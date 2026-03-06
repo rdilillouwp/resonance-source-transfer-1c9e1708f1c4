@@ -8,10 +8,12 @@ A full-stack enforcement application implementing the Urban Wolf/RESONANCE Proto
 ### Two Separate Interface Layers
 
 **1. Public User Interface** (`/`)
-- Clean product landing page, no sidebar, no auth required
-- Simple input + provider selection + "RUN PROTOCOL" button
-- Auto-executes all 21 phases in background on submit
-- Shows only: phase progress indicators (Phase N ✓), final VALIDATED/HARDLOCKED status
+- Premium command-platform visual design: three-zone layout (left sidebar + center workspace + right telemetry panel)
+- Animated neural-grid background with ambient glow blobs (CSS-only, no JS)
+- Left sidebar (Shadcn): Runtime / Execution / Benchmarks / Proof / Audit navigation
+- Center workspace: command-style input panel, node-based pipeline timeline, dual comparison panels, benchmark table
+- Right telemetry panel: SVG circular integrity gauge, real-time metrics (status, retries, hardlocks, phases)
+- Proof modal overlay: certificate-style display of runId, hashes, validation result
 - Never exposes: protocol schema, validators, phase descriptions, audit logs, retry logic
 
 **2. Admin Control Panel** (`/admin/*`)
