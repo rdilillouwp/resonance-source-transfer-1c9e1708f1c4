@@ -17,7 +17,7 @@ import {
 const TOTAL_PHASES = 21;
 
 type RunState = "idle" | "running" | "completed" | "hardlocked" | "error";
-type StageState = "pending" | "processing" | "complete" | "retry" | "hardlock";
+type StageState = "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped";
 type Section = "runtime" | "execution" | "proof" | "audit";
 type ProviderName = "openai" | "anthropic" | "gemini";
 
@@ -27,7 +27,7 @@ const PROVIDER_LIST: { id: ProviderName; label: string; model: string; integrate
   { id: "gemini",    label: "Gemini",    model: "Gemini 1.5 Flash",  integrated: false },
 ];
 
-interface TimelineStage { name: string; state: StageState }
+interface TimelineStage { name: string; state: StageState; retries?: number }
 
 interface ProofData {
   runId: string; protocolVersion: string; provider: string;
@@ -35,12 +35,22 @@ interface ProofData {
   inputHash: string; executionHash: string; validationResult: "CERTIFIED" | "BLOCKED";
 }
 
+interface PhaseTimelineEntry {
+  phaseNumber: number;
+  state: "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped";
+  retries: number;
+}
+
 interface PublicStatus {
   status: "running" | "completed" | "hardlocked";
   currentPhase: number; totalPhases: number; completedPhases: number[];
   completedCount: number; totalRetries: number; hasRetried: boolean;
   timeline: TimelineStage[];
-  standardOutput: string | null; standardLoading: boolean; protocolOutput: string | null;
+  phaseTimeline: PhaseTimelineEntry[];
+  routeProfile: "full" | "creative" | "analysis";
+  routePhaseCount: number;
+  standardOutput: string | null; standardLoading: boolean;
+  protocolOutput: string | null; protocolComplete: boolean;
   integrityScore: number; proof: ProofData | null;
 }
 
@@ -95,6 +105,7 @@ function nodeClass(s: StageState) {
     case "processing": return "border-primary/60 bg-primary/20 node-active";
     case "retry":      return "border-yellow-500/60 bg-yellow-950/50 node-retry";
     case "hardlock":   return "border-destructive/60 bg-red-950/50 node-hardlock";
+    case "skipped":    return "border-white/5 bg-white/[0.01] opacity-35";
     default:           return "border-white/8 bg-white/[0.02]";
   }
 }
@@ -104,6 +115,7 @@ function nodeTextClass(s: StageState) {
     case "processing": return "text-primary";
     case "retry":      return "text-yellow-400/80";
     case "hardlock":   return "text-destructive";
+    case "skipped":    return "text-white/15 line-through";
     default:           return "text-white/20";
   }
 }
@@ -112,6 +124,7 @@ function connectorClass(s: StageState) {
     case "complete":   return "bg-green-500/30 connector-active";
     case "processing": return "bg-primary/30 connector-processing";
     case "hardlock":   return "bg-destructive/30";
+    case "skipped":    return "bg-white/3";
     default:           return "bg-white/5";
   }
 }
@@ -122,6 +135,7 @@ function NodeIcon({ state }: { state: StageState }) {
     case "processing": return <Loader2 className={`${cls} text-primary animate-spin`} />;
     case "retry":      return <RefreshCw className={`${cls} text-yellow-400 animate-spin`} />;
     case "hardlock":   return <Lock className={`${cls} text-destructive`} />;
+    case "skipped":    return <div className="w-1.5 h-0.5 rounded-full bg-white/15" />;
     default:           return <div className="w-2 h-2 rounded-full bg-white/15" />;
   }
 }
@@ -133,9 +147,16 @@ function PipelineTimeline({ stages }: { stages: TimelineStage[] }) {
         {stages.map((stage, idx) => (
           <div key={stage.name} className="flex items-center">
             <div className="flex flex-col items-center gap-2">
-              <div className={`w-9 h-9 rounded-full border-2 flex items-center justify-center transition-all duration-500 ${nodeClass(stage.state)}`}
-                data-testid={`pipeline-node-${idx + 1}`}>
-                <NodeIcon state={stage.state} />
+              <div className="relative">
+                <div className={`w-9 h-9 rounded-full border-2 flex items-center justify-center transition-all duration-500 ${nodeClass(stage.state)}`}
+                  data-testid={`pipeline-node-${idx + 1}`}>
+                  <NodeIcon state={stage.state} />
+                </div>
+                {(stage.retries ?? 0) > 0 && stage.state !== "skipped" && (
+                  <div className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-yellow-500 border border-black/40 flex items-center justify-center z-10">
+                    <span className="text-[8px] font-bold text-black leading-none">{stage.retries}</span>
+                  </div>
+                )}
               </div>
               <span className={`text-[9px] font-mono uppercase tracking-wider transition-colors duration-300 ${nodeTextClass(stage.state)}`}>
                 {stage.name}
@@ -181,7 +202,7 @@ function RightTelemetryPanel({ runState, status, provider }: { runState: RunStat
             {systemStatus}
           </div>
           {runState === "running" && (
-            <div className="text-[9px] font-mono text-white/25">Phase {completedCount} / {TOTAL_PHASES}</div>
+            <div className="text-[9px] font-mono text-white/25">Phase {completedCount} / {status?.routePhaseCount ?? TOTAL_PHASES}</div>
           )}
         </div>
       </div>
@@ -204,7 +225,7 @@ function RightTelemetryPanel({ runState, status, provider }: { runState: RunStat
       <div className="px-4 py-4 space-y-0.5">
         <div className="text-[9px] font-mono text-white/25 uppercase tracking-widest mb-3">Runtime</div>
         {([
-          ["Phases",     runState === "idle" ? "— / 21" : `${completedCount} / ${TOTAL_PHASES}`, "text-white/50"],
+          ["Phases",     runState === "idle" ? "— / 21" : `${completedCount} / ${status?.routePhaseCount ?? TOTAL_PHASES}`, "text-white/50"],
           ["Retries",    runState === "idle" ? "—" : String(totalRetries), totalRetries > 0 ? "text-yellow-400/70" : "text-white/50"],
           ["Hardlocks",  runState === "idle" ? "—" : String(hardlocks),   hardlocks > 0   ? "text-destructive" : "text-white/50"],
           ["Protocol",   "21-PHASE", "text-white/50"],
@@ -524,10 +545,47 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
 
 // ── Comparison Panels ─────────────────────────────────────────────────────────
 
+function PhaseDotGrid({ phaseTimeline }: { phaseTimeline: PhaseTimelineEntry[] }) {
+  return (
+    <div className="flex flex-wrap gap-1 px-4 pb-3" data-testid="phase-dot-grid">
+      {phaseTimeline.map(({ phaseNumber, state, retries }) => {
+        const dotColor = state === "complete"   ? "bg-green-500/70"
+          : state === "processing" ? "bg-primary animate-pulse"
+          : state === "retry"      ? "bg-yellow-500/70"
+          : state === "hardlock"   ? "bg-red-500/70"
+          : state === "skipped"    ? "bg-white/8"
+          : "bg-white/15";
+        return (
+          <div key={phaseNumber} className="relative" title={`Phase ${phaseNumber}${state === "skipped" ? " (skipped)" : ""}${retries > 0 ? ` — ${retries} retr${retries === 1 ? "y" : "ies"}` : ""}`}>
+            <div className={`w-3 h-3 rounded-full transition-all duration-500 ${dotColor} ${state === "skipped" ? "opacity-30" : ""}`} />
+            {retries > 0 && state !== "skipped" && (
+              <div className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-yellow-500/80 flex items-center justify-center">
+                <span className="text-[6px] font-bold text-black leading-none">{retries}</span>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function ComparisonPanels({ status, runState, onViewProof }: {
   status: PublicStatus | null; runState: RunState; onViewProof: () => void;
 }) {
   const completedCount = status?.completedCount ?? 0;
+  const routePhaseCount = status?.routePhaseCount ?? TOTAL_PHASES;
+  const routeProfile = status?.routeProfile ?? "full";
+  const phaseTimeline = status?.phaseTimeline ?? [];
+  const totalRetries = status?.totalRetries ?? 0;
+  const hasProgressiveOutput = !!status?.protocolOutput && !status?.protocolComplete;
+
+  const profileLabel: Record<string, string> = {
+    full: "Full · 21 phases",
+    creative: "Creative · 13 phases",
+    analysis: "Analysis · 11 phases",
+  };
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 animate-fade-up">
       {/* Baseline Model panel */}
@@ -575,31 +633,41 @@ function ComparisonPanels({ status, runState, onViewProof }: {
             <Shield className="w-3.5 h-3.5 text-primary" />
             <span className="text-xs font-mono font-bold text-primary/90">Protocol-Validated Model</span>
           </div>
-          <div>
+          <div className="flex items-center gap-1.5">
+            {totalRetries > 0 && (
+              <span className="inline-flex items-center gap-1 text-[9px] font-mono bg-yellow-950/30 border border-yellow-500/20 text-yellow-400/70 px-1.5 py-0.5 rounded" data-testid="badge-retry-count">
+                <RefreshCw className="w-2 h-2" />{totalRetries}
+              </span>
+            )}
             {runState === "hardlocked" && (
               <span className="inline-flex items-center gap-1 text-[9px] font-mono font-bold bg-red-950/40 border border-destructive/30 text-destructive px-2 py-0.5 rounded">
                 <Lock className="w-2.5 h-2.5" />HARDLOCKED
               </span>
             )}
-            {runState === "completed" && status?.hasRetried && (
+            {status?.protocolComplete && totalRetries > 0 && (
               <span className="inline-flex items-center gap-1 text-[9px] font-mono font-bold bg-yellow-950/30 border border-yellow-500/30 text-yellow-400/80 px-2 py-0.5 rounded">
-                <RefreshCw className="w-2.5 h-2.5" />RETRY APPLIED
+                RETRY APPLIED
               </span>
             )}
-            {runState === "completed" && !status?.hasRetried && (
+            {status?.protocolComplete && totalRetries === 0 && (
               <span className="inline-flex items-center gap-1 text-[9px] font-mono font-bold bg-green-950/30 border border-green-500/30 text-green-400/80 px-2 py-0.5 rounded">
                 <CheckCircle2 className="w-2.5 h-2.5" />VALIDATED
               </span>
             )}
-            {runState === "running" && (
+            {runState === "running" && !hasProgressiveOutput && (
               <span className="inline-flex items-center gap-1 text-[9px] font-mono bg-primary/10 border border-primary/20 text-primary px-2 py-0.5 rounded">
                 <Loader2 className="w-2.5 h-2.5 animate-spin" />EXECUTING
+              </span>
+            )}
+            {runState === "running" && hasProgressiveOutput && (
+              <span className="inline-flex items-center gap-1 text-[9px] font-mono bg-primary/10 border border-primary/20 text-primary px-2 py-0.5 rounded animate-pulse">
+                PHASE {completedCount}/{routePhaseCount}
               </span>
             )}
           </div>
         </div>
         <div className="flex-1 p-4 min-h-[150px] flex flex-col">
-          {runState === "hardlocked" ? (
+          {runState === "hardlocked" && !status?.protocolOutput ? (
             <div className="flex flex-col items-center justify-center flex-1 gap-2.5 text-center">
               <div className="w-10 h-10 rounded-full border border-destructive/30 bg-red-950/40 flex items-center justify-center">
                 <Lock className="w-5 h-5 text-destructive" />
@@ -607,35 +675,42 @@ function ComparisonPanels({ status, runState, onViewProof }: {
               <span className="text-sm font-mono text-destructive/70 font-bold">Output Blocked</span>
               <span className="text-xs text-white/25 font-mono">Protocol hardlock triggered. No output released.</span>
             </div>
-          ) : runState === "completed" && status?.protocolOutput ? (
-            <pre className="text-xs font-mono text-white/75 whitespace-pre-wrap break-words leading-relaxed flex-1">{status.protocolOutput}</pre>
-          ) : runState === "completed" ? (
-            <div className="flex flex-col items-center justify-center flex-1 gap-2.5">
-              <div className="w-10 h-10 rounded-full border border-green-500/30 bg-green-950/40 flex items-center justify-center">
-                <CheckCircle2 className="w-5 h-5 text-green-400" />
-              </div>
-              <span className="text-sm font-mono text-green-400/70 font-bold">All {TOTAL_PHASES} Phases Passed</span>
-            </div>
+          ) : status?.protocolOutput ? (
+            <>
+              <pre className="text-xs font-mono text-white/75 whitespace-pre-wrap break-words leading-relaxed flex-1">{status.protocolOutput}</pre>
+              {hasProgressiveOutput && (
+                <div className="mt-3 pt-3 border-t border-primary/10 flex items-center gap-2 text-[9px] font-mono text-primary/40">
+                  <Loader2 className="w-3 h-3 animate-spin text-primary/50" />
+                  Analyzing — phase {completedCount} of {routePhaseCount} complete. Output will update as phases advance.
+                </div>
+              )}
+            </>
           ) : (
             <div className="flex flex-col items-center justify-center flex-1 gap-3">
               <Loader2 className="w-5 h-5 text-primary/60 animate-spin" />
               <span className="text-xs font-mono text-primary/50">
-                {completedCount < 1  ? "Initializing..."
-                  : completedCount < 7  ? "Early phase validation..."
-                  : completedCount < 14 ? "Structural analysis..."
-                  : completedCount < 20 ? "Deep integrity checks..."
-                  : "Final output preparation..."}
+                {completedCount < 1 ? "Initializing..."
+                  : completedCount < Math.ceil(routePhaseCount * 0.3) ? "Early phase validation..."
+                  : completedCount < Math.ceil(routePhaseCount * 0.65) ? "Structural analysis..."
+                  : "Deep integrity checks..."}
               </span>
               <div className="w-full h-1 bg-white/5 rounded-full overflow-hidden">
                 <div className="h-full bg-primary/50 rounded-full transition-all duration-700"
                   data-testid="progress-bar"
-                  style={{ width: `${(completedCount / TOTAL_PHASES) * 100}%` }} />
+                  style={{ width: `${(completedCount / routePhaseCount) * 100}%` }} />
               </div>
             </div>
           )}
         </div>
+        {phaseTimeline.length > 0 && (
+          <PhaseDotGrid phaseTimeline={phaseTimeline} />
+        )}
         <div className="px-4 pb-4 grid grid-cols-3 gap-2">
-          {[["Execution", "Controlled"], ["Validation", "Enforced"], ["Output", "Verified"]].map(([l, v]) => (
+          <div className="p-2 rounded-md bg-primary/5 border border-primary/10 text-center">
+            <div className="text-[9px] font-mono text-white/25 uppercase">Route</div>
+            <div className={`text-[10px] font-mono mt-0.5 font-semibold truncate ${runState === "completed" ? "text-primary/60" : "text-primary/40"}`}>{profileLabel[routeProfile] ?? "Full"}</div>
+          </div>
+          {[["Validation", "Enforced"], ["Output", "Verified"]].map(([l, v]) => (
             <div key={l} className="p-2 rounded-md bg-primary/5 border border-primary/10 text-center">
               <div className="text-[9px] font-mono text-white/25 uppercase">{l}</div>
               <div className={`text-[10px] font-mono mt-0.5 font-semibold ${runState === "completed" ? "text-primary/60" : runState === "hardlocked" ? "text-destructive/50" : "text-primary/40"}`}>{v}</div>
@@ -871,6 +946,7 @@ export default function PublicHome() {
   const [lastRunContext, setLastRunContext] = useState<{ input: string; provider: ProviderName; userApiKey?: string; inputContentType?: string } | null>(null);
   const [reproduced, setReproduced] = useState<{ proof: ProofData; match: boolean } | null>(null);
   const [reproducing, setReproducing] = useState(false);
+  const [runRoute, setRunRoute] = useState<{ profile: string; phaseCount: number } | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
@@ -921,7 +997,7 @@ export default function PublicHome() {
       ? (byokKeys[provider] ?? undefined)
       : undefined;
     setRunState("running"); setStatus(null); setError(null); stopPolling();
-    setReproduced(null);
+    setReproduced(null); setRunRoute(null);
     setActiveSection("execution");
     const effectiveContentType = contentType === "auto" ? undefined : contentType;
     setLastRunContext({ input: input.trim(), provider, userApiKey, inputContentType: effectiveContentType });
@@ -939,6 +1015,9 @@ export default function PublicHome() {
       if (!res.ok) throw new Error((await res.json()).message || "Failed");
       const data = await res.json();
       setSessionId(data.sessionId);
+      if (data.routeProfile && data.routePhaseCount) {
+        setRunRoute({ profile: data.routeProfile, phaseCount: data.routePhaseCount });
+      }
       startPolling(data.sessionId);
     } catch (err: any) {
       setRunState("error"); setError(err.message);
@@ -948,7 +1027,7 @@ export default function PublicHome() {
   const handleReset = () => {
     stopPolling();
     setRunState("idle"); setStatus(null); setSessionId(null);
-    setError(null); setInput(""); setReproduced(null); setReproducing(false);
+    setError(null); setInput(""); setReproduced(null); setReproducing(false); setRunRoute(null);
   };
 
   const handleReproduce = async () => {
@@ -1057,12 +1136,24 @@ export default function PublicHome() {
                       {/* Pipeline */}
                       <div className="glass-panel rounded-xl p-4 space-y-4">
                         <div className="flex items-center justify-between">
-                          <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest">Execution Pipeline</span>
+                          <div className="flex items-center gap-2.5">
+                            <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest">Execution Pipeline</span>
+                            {(runRoute || status?.routeProfile) && (
+                              <span className="inline-flex items-center gap-1 text-[9px] font-mono bg-primary/10 border border-primary/20 text-primary/70 px-2 py-0.5 rounded" data-testid="badge-route-profile">
+                                {(() => {
+                                  const profile = status?.routeProfile ?? runRoute?.profile ?? "full";
+                                  const count = status?.routePhaseCount ?? runRoute?.phaseCount ?? TOTAL_PHASES;
+                                  const labels: Record<string, string> = { full: "Full", creative: "Creative", analysis: "Analysis" };
+                                  return `${labels[profile] ?? profile} Route · ${count} phases`;
+                                })()}
+                              </span>
+                            )}
+                          </div>
                           <div className="flex items-center gap-3 text-[9px] font-mono text-white/25">
                             {runState === "running" && status?.hasRetried && (
                               <span className="text-yellow-400/70 flex items-center gap-1"><RefreshCw className="w-2.5 h-2.5" />Retry in progress</span>
                             )}
-                            <span>{completedCount} / {TOTAL_PHASES} phases</span>
+                            <span>{completedCount} / {status?.routePhaseCount ?? TOTAL_PHASES} phases</span>
                           </div>
                         </div>
                         <PipelineTimeline stages={timeline} />
@@ -1070,7 +1161,7 @@ export default function PublicHome() {
                           <div className="h-0.5 bg-white/5 rounded-full overflow-hidden">
                             <div className="h-full bg-primary/60 rounded-full transition-all duration-700"
                               data-testid="progress-bar"
-                              style={{ width: `${(completedCount / TOTAL_PHASES) * 100}%` }} />
+                              style={{ width: `${(completedCount / (status?.routePhaseCount ?? TOTAL_PHASES)) * 100}%` }} />
                           </div>
                         )}
                       </div>

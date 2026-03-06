@@ -128,6 +128,32 @@ Section 0 is a global enforcement layer that overrides all model defaults. Appli
 - 0 = hardlocked (output blocked)
 - In-progress: partial score based on phase count
 
+## Phase Router
+
+Pre-flight phase selection based on input keywords and content type. Determines which of the 21 phases are actually needed before execution starts, reducing run time for non-commercial content.
+
+**Profiles:**
+- **Full** (21 phases — all): commercial/product input OR `inputContentType === "factual"`. Keywords: product, sell, price, listing, store, shop, print, merch, t-shirt, art print, commission, download
+- **Creative** (13 phases — 1-7, 12, 15, 17, 19-21): interpretive content with public-facing intent. Keywords: artwork, illustration, post, share, publish, audience
+- **Analysis** (10 phases — 1-6, 17, 19-21): pure interpretive/personal input. Keywords: dream, poem, feeling, memory, journal, emotion, personal
+
+Detection logic:
+1. Commercial keywords → "full" (overrides all)
+2. `inputContentType === "factual"` → "full"
+3. Interpretive + public-facing keywords → "creative"
+4. Interpretive + personal keywords → "analysis"
+5. Default fallback → "full"
+
+`detectPhaseRoute()` in `server/routes.ts`. Route stored as `phaseRoute` (JSON array of phase IDs) + `routeProfile` (string) on the session. `phase-controller.ts` filters the phase list based on `session.phaseRoute` — `currentPhaseIndex` works against the filtered list; completion triggers when all route phases are done.
+
+UI shows: route profile badge in pipeline header (e.g., "Analysis Route · 10 phases"), phase dot grid (21 dots; skipped phases dimmed with strikethrough), and "PHASE X/Y" live counter in protocol panel header.
+
+## Progressive Protocol Output
+
+The status endpoint returns `protocolOutput` (last completed phase's output) at all times — not gated on `status === "completed"`. Protocol panel shows content as phases complete (~60s) rather than waiting for all phases to finish.
+
+Additional status fields: `protocolComplete: boolean`, `routeProfile`, `routePhaseCount`, `phaseTimeline` (per-phase state + retries), `totalRetries`.
+
 ## Key Technical Notes
 - Protocol is seeded from `protocol/generated/protocol.phases.json` on first run; always force-updated on each restart via `updateProtocol()` in storage interface
 - Session status: "in_progress" | "completed" | "hardlocked"

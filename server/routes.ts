@@ -17,10 +17,11 @@ const sessionStore = new Map<number, { output: string; loading: boolean; error?:
 function computeIntegrityScore(
   status: "running" | "completed" | "hardlocked",
   totalRetries: number,
-  completedCount: number
+  completedCount: number,
+  totalPhases: number = 21
 ): number {
   if (status === "hardlocked") return 0;
-  if (status === "running") return Math.floor((completedCount / 21) * 70);
+  if (status === "running") return Math.floor((completedCount / totalPhases) * 70);
   if (totalRetries === 0) return 100;
   if (totalRetries === 1) return 94;
   if (totalRetries === 2) return 88;
@@ -78,6 +79,59 @@ function detectInputContentType(input: string): "interpretive" | "factual" {
     "image", "portrait", "landscape", "cinema", "film", "theater", "dance",
   ];
   return interpretiveMarkers.some(m => text.includes(m)) ? "interpretive" : "factual";
+}
+
+// All 21 phase IDs in order
+const ALL_PHASE_IDS = [
+  "phase_1","phase_2","phase_3","phase_4","phase_5","phase_6","phase_7",
+  "phase_8","phase_9","phase_10","phase_11","phase_12","phase_13","phase_14",
+  "phase_15","phase_16","phase_17","phase_18","phase_19","phase_20","phase_21",
+];
+
+// Analysis profile: core interpretation + emotional defense + final delivery (10 phases)
+const ANALYSIS_ROUTE = [
+  "phase_1","phase_2","phase_3","phase_4","phase_5","phase_6",
+  "phase_17","phase_19","phase_20","phase_21",
+];
+
+// Creative profile: analysis + marketing voice + suppression risk + identity protection (13 phases)
+const CREATIVE_ROUTE = [
+  "phase_1","phase_2","phase_3","phase_4","phase_5","phase_6","phase_7",
+  "phase_12","phase_15","phase_17","phase_19","phase_20","phase_21",
+];
+
+// Determine which phase profile to run based on input content
+function detectPhaseRoute(input: string, inputContentType: "interpretive" | "factual"): {
+  profile: "full" | "creative" | "analysis";
+  phaseIds: string[];
+} {
+  const text = input.toLowerCase();
+
+  // Commercial keywords → always run all 21 phases
+  const commercialKeywords = [
+    "product", "sell", "selling", "price", "pricing", "listing", "store", "shop",
+    "print-on-demand", "print on demand", "merch", "merchandise", "t-shirt", "tshirt",
+    "art print", "commission", "download", "purchase", "buy", "etsy", "redbubble",
+    "shopify", "marketplace", "bundle", "affiliate", "revenue", "income", "profit",
+    "brand", "branding", "marketing", "campaign", "audience", "customers",
+  ];
+
+  if (inputContentType === "factual" || commercialKeywords.some(k => text.includes(k))) {
+    return { profile: "full", phaseIds: ALL_PHASE_IDS };
+  }
+
+  // Public-facing artistic content → creative route (13 phases)
+  const publicKeywords = [
+    "artwork", "illustration", "portfolio", "gallery", "exhibition",
+    "display", "collection", "series", "post", "share", "publish",
+  ];
+
+  if (publicKeywords.some(k => text.includes(k))) {
+    return { profile: "creative", phaseIds: CREATIVE_ROUTE };
+  }
+
+  // Personal/interpretive/journaling → analysis route (11 phases)
+  return { profile: "analysis", phaseIds: ANALYSIS_ROUTE };
 }
 
 async function seedDatabase() {
@@ -336,9 +390,14 @@ export async function registerRoutes(
       }
       const protocol = protocols[0];
 
+      // Determine which phases to run based on content type and input keywords
+      const { profile: routeProfile, phaseIds: phaseRoute } = detectPhaseRoute(input, inputContentType);
+
       const session = await storage.createSession({
         protocolId: protocol.id,
         provider,
+        phaseRoute,
+        routeProfile,
       });
 
       const protocolDef = {
@@ -374,11 +433,10 @@ export async function registerRoutes(
         }
       })();
 
-      // Background: full protocol execution — all phases sequentially
+      // Background: protocol execution — runs only the phases in the route
       (async () => {
         try {
-          const totalPhases = protocolDef.definition.phases?.length || 21;
-          for (let i = 0; i < totalPhases; i++) {
+          for (let i = 0; i < phaseRoute.length; i++) {
             const currentSession = await storage.getSession(session.id);
             if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed") {
               break;
@@ -390,7 +448,7 @@ export async function registerRoutes(
         }
       })();
 
-      res.json({ sessionId: session.id, inputContentType });
+      res.json({ sessionId: session.id, inputContentType, routeProfile, routePhaseCount: phaseRoute.length });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
@@ -419,14 +477,49 @@ export async function registerRoutes(
         .sort((a, b) => a - b);
 
       const completedCount = completedPhases.length;
-      const totalPhases = 21;
       const currentPhase = session.currentPhaseIndex;
+
+      // Get route info from session (null = full 21)
+      const sessionPhaseRoute = (session.phaseRoute as string[] | null) || ALL_PHASE_IDS;
+      const sessionRouteProfile = (session.routeProfile as string) || "full";
+      const totalPhases = sessionPhaseRoute.length;
 
       let status: "running" | "completed" | "hardlocked" = "running";
       if (session.status === "completed") status = "completed";
       else if (session.status === "hardlocked") status = "hardlocked";
 
-      // Derive timeline stages (behavioral view only — no internal phase names)
+      // Build per-phase timeline: all 21 phases, each tagged as in-route or skipped
+      // Uses phase numbers only (no names exposed to public)
+      const phaseExecMap = new Map(phaseExecutions.map(pe => [pe.phaseId, pe]));
+      const phaseTimeline = ALL_PHASE_IDS.map((phaseId, idx) => {
+        const inRoute = sessionPhaseRoute.includes(phaseId);
+        const exec = phaseExecMap.get(phaseId);
+        const phaseNumber = idx + 1;
+
+        if (!inRoute) {
+          return { phaseNumber, state: "skipped" as const, retries: 0 };
+        }
+
+        if (!exec) {
+          // Determine if this phase is currently being processed
+          const routeIdx = sessionPhaseRoute.indexOf(phaseId);
+          const isNext = routeIdx === currentPhase;
+          return {
+            phaseNumber,
+            state: (status === "running" && isNext) ? "processing" as const : "pending" as const,
+            retries: 0,
+          };
+        }
+
+        const phaseState = exec.status === "passed" ? "complete" as const
+          : exec.status === "hardlocked" ? "hardlock" as const
+          : exec.retries > 0 ? "retry" as const
+          : "processing" as const;
+
+        return { phaseNumber, state: phaseState, retries: exec.retries };
+      });
+
+      // Derive behavioral timeline stages (high-level view)
       type StageState = "pending" | "processing" | "complete" | "retry" | "hardlock";
       const timeline: { name: string; state: StageState }[] = [
         { name: "Input Received", state: "complete" },
@@ -436,28 +529,29 @@ export async function registerRoutes(
         },
         {
           name: "AI Generation",
-          state: completedCount >= 5 ? "complete" : completedCount >= 1 ? "processing" : "pending",
+          state: completedCount >= Math.ceil(totalPhases * 0.25) ? "complete"
+            : completedCount >= 1 ? "processing" : "pending",
         },
         {
           name: "Validation",
           state: status === "hardlocked" ? "hardlock"
-            : totalRetries > 0 && completedCount < 10 ? "retry"
-            : completedCount >= 10 ? "complete"
+            : totalRetries > 0 && completedCount < Math.ceil(totalPhases * 0.5) ? "retry"
+            : completedCount >= Math.ceil(totalPhases * 0.5) ? "complete"
             : completedCount >= 1 ? "processing"
             : "pending",
         },
         {
           name: "Integrity Check",
           state: status === "hardlocked" ? "hardlock"
-            : completedCount >= 18 ? "complete"
-            : completedCount >= 10 ? "processing"
+            : completedCount >= Math.ceil(totalPhases * 0.85) ? "complete"
+            : completedCount >= Math.ceil(totalPhases * 0.5) ? "processing"
             : "pending",
         },
         {
           name: "Output Approval",
           state: status === "completed" ? "complete"
             : status === "hardlocked" ? "hardlock"
-            : completedCount >= 18 ? "processing"
+            : completedCount >= Math.ceil(totalPhases * 0.85) ? "processing"
             : "pending",
         },
       ];
@@ -468,19 +562,19 @@ export async function registerRoutes(
       const standardLoading = cached?.loading ?? true;
       const storedInput = cached?.input || "";
 
-      // Get protocol output (only when completed — use the LAST passed phase's output)
+      // Get protocol output progressively — return the last completed phase's output
+      // regardless of whether all phases have run (not gated on completion)
       let protocolOutput: string | null = null;
-      if (status === "completed") {
-        const logs = await storage.getAuditLogs(sessionId);
-        const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
-        const lastPassedLog = passedLogs[passedLogs.length - 1];
-        if (lastPassedLog?.output) {
-          protocolOutput = lastPassedLog.output.slice(0, 3000);
-        }
+      const logs = await storage.getAuditLogs(sessionId);
+      const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
+      const lastPassedLog = passedLogs[passedLogs.length - 1];
+      if (lastPassedLog?.output) {
+        protocolOutput = lastPassedLog.output.slice(0, 3000);
       }
+      const protocolComplete = status === "completed";
 
       // Compute integrity score and execution proof
-      const integrityScore = computeIntegrityScore(status, totalRetries, completedCount);
+      const integrityScore = computeIntegrityScore(status, totalRetries, completedCount, totalPhases);
       const proof = buildProof(sessionId, session.provider, status, totalRetries, completedPhases, storedInput);
 
       res.json({
@@ -492,9 +586,13 @@ export async function registerRoutes(
         totalRetries,
         hasRetried: totalRetries > 0,
         timeline,
+        phaseTimeline,
+        routeProfile: sessionRouteProfile,
+        routePhaseCount: totalPhases,
         standardOutput,
         standardLoading,
         protocolOutput,
+        protocolComplete,
         integrityScore,
         proof,
       });

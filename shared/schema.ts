@@ -18,6 +18,8 @@ export const sessions = pgTable("sessions", {
   provider: text("provider").notNull(),
   status: text("status").notNull(), // "in_progress", "completed", "hardlocked"
   currentPhaseIndex: integer("current_phase_index").notNull().default(0),
+  phaseRoute: json("phase_route"), // null = all 21 phases; array of phase IDs = routed subset
+  routeProfile: text("route_profile"), // "full" | "creative" | "analysis"
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });

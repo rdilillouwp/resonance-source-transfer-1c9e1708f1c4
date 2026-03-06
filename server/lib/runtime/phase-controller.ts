@@ -47,7 +47,13 @@ export async function advanceSession(
     };
   }
 
-  const phases = protocol.definition.phases;
+  // Filter phases to only those in the session's route (null = run all)
+  const allPhases = protocol.definition.phases;
+  const sessionPhaseRoute = session.phaseRoute as string[] | null;
+  const phases = sessionPhaseRoute
+    ? allPhases.filter((p: any) => sessionPhaseRoute.includes(p.id))
+    : allPhases;
+
   const currentPhaseIndex = session.currentPhaseIndex;
 
   if (currentPhaseIndex >= phases.length) {
@@ -63,7 +69,7 @@ export async function advanceSession(
 
   const currentPhase = phases[currentPhaseIndex];
 
-  // Gather prior outputs from audit logs
+  // Gather prior outputs from audit logs (using filtered phase list)
   const priorOutputs = await gatherPriorOutputs(sessionId, phases, currentPhaseIndex);
 
   const ctx: PhaseExecutionContext = {
