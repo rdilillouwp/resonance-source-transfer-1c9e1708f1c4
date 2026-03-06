@@ -10,7 +10,7 @@ import {
 import {
   Loader2, CheckCircle2, Lock, AlertCircle, Cog, Zap, RefreshCw,
   Shield, FileText, X, Activity, Play, ScrollText, Terminal, ChevronRight,
-  Key, Settings2, CheckCheck, Trash2, KeyRound, ArrowLeftRight,
+  Key, Settings2, CheckCheck, Trash2, KeyRound, ArrowLeftRight, Clock,
 } from "lucide-react";
 
 // ── Constants & Types ─────────────────────────────────────────────────────────
@@ -548,6 +548,12 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
             : <><Zap className="w-3.5 h-3.5 mr-2" />EXECUTE PROTOCOL</>}
         </Button>
       </div>
+      {!isRunning && (
+        <div className="px-5 py-2 border-t border-white/[0.03] flex items-center justify-center gap-1.5 text-[9px] font-mono text-white/20">
+          <Clock className="w-3 h-3 shrink-0" />
+          Protocol execution takes 3–5 minutes · Do not refresh during processing
+        </div>
+      )}
     </div>
   );
 }
@@ -1152,6 +1158,9 @@ function TermsModal({ onAccept }: { onAccept: () => void }) {
         <div className="px-6 py-5 space-y-4 max-h-72 overflow-y-auto">
           <p className="text-xs text-white/45 leading-relaxed">
             This tool uses an automated multi-stage review process to analyse and structure your content. All submissions are processed, logged, and reviewed for quality and compliance.
+          </p>
+          <p className="text-xs text-white/55 leading-relaxed border border-white/8 rounded-lg px-3 py-2.5 bg-white/[0.02]">
+            This is a multi-phase analysis process. Each submission runs through up to 21 sequential protocol stages before output is released. Processing typically takes <span className="text-white/70 font-semibold">3–5 minutes</span>. Please do not close or refresh the page while a run is in progress.
           </p>
           <p className="text-xs text-white/45 leading-relaxed">
             Some content may not pass review. If your submission is not approved, no output will be released. This is by design — the system is built to enforce a strict standard.
