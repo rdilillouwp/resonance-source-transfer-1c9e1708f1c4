@@ -679,6 +679,21 @@ function ComparisonPanels({ status, runState, onViewProof }: {
   const totalRetries = status?.totalRetries ?? 0;
   const hasProgressiveOutput = !!status?.protocolOutput && !status?.protocolComplete && runState !== "hardlocked";
 
+  // Progress-synchronized baseline reveal: during a run, drip-feed the baseline
+  // output proportionally to protocol phase progress so both panels advance together.
+  const revealedStandardOutput = useMemo(() => {
+    const full = status?.standardOutput ?? null;
+    if (!full) return null;
+    if (runState === "completed" || runState === "hardlocked") return full;
+    if (runState === "running") {
+      const words = full.split(/(\s+)/);
+      const progress = routePhaseCount > 0 ? completedCount / routePhaseCount : 0;
+      const revealCount = Math.floor(progress * words.length);
+      return words.slice(0, revealCount).join("") || null;
+    }
+    return full;
+  }, [status?.standardOutput, runState, completedCount, routePhaseCount]);
+
   const profileLabel: Record<string, string> = {
     full: "Full · 21 phases",
     creative: "Creative · 13 phases",
@@ -701,8 +716,13 @@ function ComparisonPanels({ status, runState, onViewProof }: {
             <div className="flex items-center gap-2 text-xs text-white/25 m-auto font-mono">
               <Loader2 className="w-3.5 h-3.5 animate-spin" />Generating response...
             </div>
-          ) : status?.standardOutput ? (
-            <pre className="text-xs font-mono text-white/60 whitespace-pre-wrap break-words leading-relaxed flex-1">{status.standardOutput}</pre>
+          ) : revealedStandardOutput ? (
+            <pre className="text-xs font-mono text-white/60 whitespace-pre-wrap break-words leading-relaxed flex-1">
+              {revealedStandardOutput}
+              {runState === "running" && revealedStandardOutput !== status?.standardOutput && (
+                <span className="animate-pulse text-white/40">▋</span>
+              )}
+            </pre>
           ) : (
             <div className="flex items-center justify-center flex-1 text-xs font-mono text-white/15">Awaiting response...</div>
           )}
