@@ -66,10 +66,24 @@ function loadProtocolDefinition() {
   };
 }
 
+// Auto-detect whether input is interpretive (art, dreams, poetry, creative) or factual
+function detectInputContentType(input: string): "interpretive" | "factual" {
+  const text = input.toLowerCase();
+  const interpretiveMarkers = [
+    "dream", "art", "poem", "poetry", "painting", "song", "lyric", "fiction",
+    "story", "narrative", "metaphor", "symbol", "interpret", "meaning",
+    "feeling", "emotion", "spiritual", "aesthetic", "creative", "imagine",
+    "vision", "fantasy", "myth", "archetype", "surreal", "abstract",
+    "artwork", "illustration", "canvas", "mural", "sculpture", "photograph",
+    "image", "portrait", "landscape", "cinema", "film", "theater", "dance",
+  ];
+  return interpretiveMarkers.some(m => text.includes(m)) ? "interpretive" : "factual";
+}
+
 async function seedDatabase() {
+  const protocolDef = loadProtocolDefinition();
   const protocols = await storage.getProtocols();
   if (protocols.length === 0) {
-    const protocolDef = loadProtocolDefinition();
     await storage.createProtocol({
       name: protocolDef.metadata.name,
       version: protocolDef.metadata.version,
@@ -80,6 +94,19 @@ async function seedDatabase() {
       },
     });
     console.log("[RESONANCE] Protocol seeded:", protocolDef.metadata.name, protocolDef.metadata.version);
+  } else {
+    // Always update the existing protocol to reflect the latest JSON definition
+    const existing = protocols[0];
+    await storage.updateProtocol(existing.id, {
+      name: protocolDef.metadata.name,
+      version: protocolDef.metadata.version,
+      description: `${protocolDef.metadata.codename}. ${protocolDef.metadata.description}`,
+      definition: {
+        phases: protocolDef.phases,
+        metadata: protocolDef.metadata,
+      },
+    });
+    console.log("[RESONANCE] Protocol definition refreshed from JSON:", protocolDef.metadata.name, protocolDef.metadata.version);
   }
 }
 
@@ -289,13 +316,19 @@ export async function registerRoutes(
   // --- PUBLIC RUN (no internals exposed) ---
   app.post("/api/public/run", async (req, res) => {
     try {
-      const { input, provider = "openai", userApiKey } = req.body;
+      const { input, provider = "openai", userApiKey, inputContentType: userContentType } = req.body;
       if (!input?.trim()) {
         return res.status(400).json({ message: "Input is required" });
       }
       if (provider !== "openai" && !userApiKey) {
         return res.status(400).json({ message: `Provider "${provider}" requires a user-supplied API key.` });
       }
+
+      // Use user-supplied content type if provided, otherwise auto-detect from input
+      const inputContentType: "interpretive" | "factual" =
+        (userContentType === "interpretive" || userContentType === "factual")
+          ? userContentType
+          : detectInputContentType(input);
 
       const protocols = await storage.getProtocols();
       if (!protocols.length) {
@@ -350,14 +383,14 @@ export async function registerRoutes(
             if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed") {
               break;
             }
-            await advanceSession(session.id, protocolDef, input, provider, userApiKey);
+            await advanceSession(session.id, protocolDef, input, provider, userApiKey, inputContentType);
           }
         } catch (err) {
           console.error("[PUBLIC RUN] Background execution error:", err);
         }
       })();
 
-      res.json({ sessionId: session.id });
+      res.json({ sessionId: session.id, inputContentType });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }

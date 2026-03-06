@@ -1,6 +1,8 @@
 import type { PhaseDefinition } from "../types";
 import * as crypto from "crypto";
 
+export type InputContentType = "interpretive" | "factual";
+
 export type ValidationSeverity = "repass" | "hardlock";
 
 export interface ValidationRuleResult {
@@ -22,17 +24,26 @@ export interface ValidationResult {
 }
 
 // Core heading validator
+// For interpretive content, use flexible matching: each heading only needs its first
+// significant word present (e.g. "TEXTURE AND DETAIL" matches if "TEXTURE" is present).
 function validateHeadings(
   output: string,
-  phase: PhaseDefinition
+  phase: PhaseDefinition,
+  inputContentType: InputContentType = "factual"
 ): ValidationRuleResult {
   const missingHeadings: string[] = [];
   const outputUpper = output.toUpperCase();
 
   for (const heading of phase.requiredHeadings) {
-    if (!outputUpper.includes(heading.toUpperCase())) {
-      missingHeadings.push(heading);
+    const headingUpper = heading.toUpperCase();
+    // Exact match first
+    if (outputUpper.includes(headingUpper)) continue;
+    // For interpretive content, try partial match using significant words
+    if (inputContentType === "interpretive") {
+      const significantWords = headingUpper.split(/\s+/).filter(w => w.length > 3 && w !== "AND" && w !== "THE");
+      if (significantWords.some(w => outputUpper.includes(w))) continue;
     }
+    missingHeadings.push(heading);
   }
 
   return {
@@ -47,28 +58,54 @@ function validateHeadings(
   };
 }
 
+// Words that are too generic to be useful forbidden-pattern signals.
+// Even in factual analysis, these appear constantly in valid sentences.
+const GENERIC_WORDS_SKIP = new Set(["means", "represents", "suggests", "implies"]);
+
+// Words that only carry symbolic meaning in an interpretive context — skip when content is interpretive.
+const SYMBOLIC_TERMS_IN_PATTERNS = new Set([
+  "symbolize", "connotes", "evokes", "metaphor", "signifies",
+  "alludes", "blood moon of anger", "emotional resonance",
+]);
+
 // Forbidden pattern validator
 function validateForbiddenPatterns(
   output: string,
-  phase: PhaseDefinition
+  phase: PhaseDefinition,
+  inputContentType: InputContentType = "factual"
 ): ValidationRuleResult {
   const detected: string[] = [];
   const outputLower = output.toLowerCase();
 
   for (const pattern of phase.forbiddenPatterns) {
-    if (outputLower.includes(pattern.toLowerCase())) {
+    const patternLower = pattern.toLowerCase();
+    // Skip overly generic words regardless of content type
+    if (GENERIC_WORDS_SKIP.has(patternLower)) continue;
+    // Skip symbolic terms for interpretive content — this language is expected
+    if (inputContentType === "interpretive" && SYMBOLIC_TERMS_IN_PATTERNS.has(patternLower)) continue;
+    if (outputLower.includes(patternLower)) {
       detected.push(pattern);
     }
   }
 
-  // Also check for universal Section 0 violations
-  const section0Patterns = [
-    "to summarize", "in brief", "briefly", "in short",
-    "in conclusion", "to wrap up", "summary:", "tldr",
+  // Always check universal Section 0 violations (structural, not symbolic)
+  // Phrase patterns: catch anywhere in text
+  const section0PhrasePatterns = [
+    "to summarize", "in brief", "in short",
+    "in conclusion", "to wrap up", "tldr",
   ];
+  // Heading patterns: only catch when appearing at the start of a line (standalone headings)
+  const section0HeadingPatterns = ["summary:"];
 
-  for (const pattern of section0Patterns) {
+  for (const pattern of section0PhrasePatterns) {
     if (outputLower.includes(pattern.toLowerCase()) && !phase.forbiddenPatterns.includes(pattern)) {
+      detected.push(`[Section 0 Global] ${pattern}`);
+    }
+  }
+
+  for (const pattern of section0HeadingPatterns) {
+    const lineStartRegex = new RegExp(`^${pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, "im");
+    if (lineStartRegex.test(outputLower) && !phase.forbiddenPatterns.includes(pattern)) {
       detected.push(`[Section 0 Global] ${pattern}`);
     }
   }
@@ -106,16 +143,24 @@ function validateCompleteness(
 }
 
 // Phase I specific: no symbolic interpretation allowed
+// Only applies to factual inputs. Interpretive content (art, dreams, poetry) naturally
+// uses symbolic language — enforcing this check would always fail those inputs.
 function validateNoSymbolic(
   output: string,
-  phase: PhaseDefinition
+  phase: PhaseDefinition,
+  inputContentType: InputContentType = "factual"
 ): ValidationRuleResult | null {
   if (phase.id !== "phase_1") return null;
 
+  // For interpretive content, symbolic language is expected — skip this check entirely
+  if (inputContentType === "interpretive") return null;
+
+  // For factual content, only flag terms that unambiguously signal symbolic interpretation.
+  // Generic words like "means", "represents", "suggests", "implies" appear in any factual
+  // analysis and are NOT reliable indicators of symbolic drift.
   const symbolicTerms = [
-    "symbolize", "represents", "means", "metaphor", "implies",
-    "suggests", "connotes", "evokes", "signifies", "alludes",
-    "blood moon of anger", "deeper meaning",
+    "symbolize", "metaphor", "connotes", "evokes", "signifies",
+    "alludes", "blood moon of anger", "deeper meaning",
   ];
 
   const outputLower = output.toLowerCase();
@@ -264,21 +309,22 @@ function sanitizeCorrection(message: string): string {
 // Main validation function
 export function validatePhaseOutput(
   output: string,
-  phase: PhaseDefinition
+  phase: PhaseDefinition,
+  inputContentType: InputContentType = "factual"
 ): ValidationResult {
   const rules: ValidationRuleResult[] = [];
 
-  // Always run heading validator
-  rules.push(validateHeadings(output, phase));
+  // Always run heading validator (context-aware for interpretive content)
+  rules.push(validateHeadings(output, phase, inputContentType));
 
-  // Always run forbidden pattern validator
-  rules.push(validateForbiddenPatterns(output, phase));
+  // Always run forbidden pattern validator (context-aware)
+  rules.push(validateForbiddenPatterns(output, phase, inputContentType));
 
   // Always run completeness validator
   rules.push(validateCompleteness(output, phase, 100));
 
-  // Phase-specific validators
-  const noSymbolic = validateNoSymbolic(output, phase);
+  // Phase-specific validators (context-aware)
+  const noSymbolic = validateNoSymbolic(output, phase, inputContentType);
   if (noSymbolic) rules.push(noSymbolic);
 
   const symbolicComplete = validateSymbolicCompleteness(output, phase);

@@ -6,6 +6,7 @@ export interface IStorage {
   getProtocols(): Promise<Protocol[]>;
   getProtocol(id: number): Promise<Protocol | undefined>;
   createProtocol(protocol: InsertProtocol): Promise<Protocol>;
+  updateProtocol(id: number, protocol: InsertProtocol): Promise<Protocol>;
 
   getSessions(): Promise<Session[]>;
   getSession(id: number): Promise<Session | undefined>;
@@ -33,6 +34,14 @@ export class DatabaseStorage implements IStorage {
   async createProtocol(protocol: InsertProtocol): Promise<Protocol> {
     const [created] = await db.insert(protocols).values(protocol).returning();
     return created;
+  }
+
+  async updateProtocol(id: number, protocol: InsertProtocol): Promise<Protocol> {
+    const [updated] = await db.update(protocols)
+      .set({ ...protocol })
+      .where(eq(protocols.id, id))
+      .returning();
+    return updated;
   }
 
   async getSessions(): Promise<Session[]> {

@@ -54,7 +54,7 @@ export async function executeWithRetry(
       const callResult = await callModel({
         provider: ctx.provider as any,
         messages: currentMessages,
-        maxTokens: 8192,
+        maxTokens: 16000,
         userApiKey: ctx.userApiKey,
       });
       output = callResult.output;
@@ -107,8 +107,8 @@ export async function executeWithRetry(
 
     lastOutput = output;
 
-    // Validate output
-    const validation = validatePhaseOutput(output, phase);
+    // Validate output (context-aware: interpretive vs factual)
+    const validation = validatePhaseOutput(output, phase, ctx.inputContentType ?? "factual");
     lastValidation = validation;
 
     // Check hardlock conditions

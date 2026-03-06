@@ -79,6 +79,14 @@ Supporting files: validators.json, breach_types.json, identity_tiers.json, legal
 - Any detection → immediate `ProtocolLeakageError` → hardlock + `security_violation` audit log
 - No protocol text, schema, phase names, or validator logic ever reaches any AI model
 
+### Context-Aware Validation
+`inputContentType: "interpretive" | "factual"` is auto-detected from input text and threads through all phases:
+- **Interpretive** (art, dreams, poetry, etc.): symbolic validators skip entirely; partial heading matching enabled
+- **Factual** (documents, news, technical): symbolic validators enforce on unambiguous terms only (not generic words like "means", "represents")
+- Auto-detection uses keyword scan for: dream, art, poem, poetry, painting, song, lyric, fiction, story, narrative, metaphor, symbol, interpret, feeling, emotion, spiritual, aesthetic, creative, imagine, vision, fantasy, myth, archetype, surreal, abstract, artwork, cinema, film
+- User can override in UI via pill toggle: Auto / Factual / Interpretive
+- `detectInputContentType()` in `server/routes.ts`; stored in session context and passed through `advanceSession()` → `PhaseExecutionContext`
+
 ### Section 0 Enforcement
 Section 0 is a global enforcement layer that overrides all model defaults. Applied to every phase via:
 - Forbidden pattern detection (summarization, compression, protocol violations)
@@ -86,12 +94,14 @@ Section 0 is a global enforcement layer that overrides all model defaults. Appli
 - Minimum completeness threshold
 - Symbolic contamination detection (Phase I specific)
 - Retry limit hardlock (max 3 retries per phase)
+- Global patterns checked: "to summarize", "in brief", "in short", "in conclusion", "to wrap up", "tldr", standalone "summary:" heading
+- "briefly" removed from global patterns (too generic — common adverb in analytical writing)
 
 ## API Routes
 
 ### Public (no auth)
 - POST /api/public/run — Create session + start background auto-execution
-  - Body: `{ input, provider?, userApiKey? }` — userApiKey required for anthropic/gemini
+  - Body: `{ input, provider?, userApiKey?, inputContentType? }` — userApiKey required for anthropic/gemini; inputContentType defaults to auto-detected value
 - GET /api/public/status/:id — Sanitized phase progress (no internals exposed)
 
 ### Admin Auth
@@ -119,9 +129,13 @@ Section 0 is a global enforcement layer that overrides all model defaults. Appli
 - In-progress: partial score based on phase count
 
 ## Key Technical Notes
-- Protocol is seeded from `protocol/generated/protocol.phases.json` on first run
+- Protocol is seeded from `protocol/generated/protocol.phases.json` on first run; always force-updated on each restart via `updateProtocol()` in storage interface
 - Session status: "in_progress" | "completed" | "hardlocked"
 - Phase execution status: "pending" | "executing" | "retrying" | "passed" | "hardlocked" | "failed"
 - Hardlock is permanent — manual review required to unblock
 - All validator failures with severity "hardlock" immediately terminate session
 - Retry failures (severity "repass") trigger corrective instruction injection
+- `maxTokens: 16000` — GPT-5.x uses internal reasoning tokens heavily; lower limits yield zero output
+- Prior outputs embedded in next-phase context are sanitized via `sanitizePriorOutput()` in `phase-executor.ts`, which redacts terms that would trigger the prompt inspector (urban wolf, resonance protocol, hardlock, phase_N IDs, section 0, etc.)
+- Phase 8 headings use "UWP TAGS" not "URBAN WOLF PROTOCOL TAGS" — brand name in headings would trigger prompt inspector
+- "summary:" is a heading-start-only check (not substring match) to avoid false positives on required headings like "VALIDATION SUMMARY:"

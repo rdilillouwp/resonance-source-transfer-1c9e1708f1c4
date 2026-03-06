@@ -445,12 +445,21 @@ function ProviderPanel({
   );
 }
 
-function CommandInput({ input, setInput, onRun, runState, selectedProvider }: {
+const CONTENT_TYPE_OPTIONS: { value: "auto" | "interpretive" | "factual"; label: string; desc: string }[] = [
+  { value: "auto",         label: "Auto-Detect",      desc: "Detected from input" },
+  { value: "factual",      label: "Factual",           desc: "Documents, news, technical" },
+  { value: "interpretive", label: "Interpretive / Art",desc: "Art, dreams, poetry, creative" },
+];
+
+function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType }: {
   input: string; setInput: (v: string) => void;
   onRun: () => void; runState: RunState;
   selectedProvider: ProviderName;
+  contentType: "auto" | "interpretive" | "factual";
+  setContentType: (v: "auto" | "interpretive" | "factual") => void;
 }) {
   const isRunning = runState === "running";
+  const selectedOption = CONTENT_TYPE_OPTIONS.find(o => o.value === contentType)!;
   return (
     <div className="glass-panel rounded-xl overflow-hidden command-input">
       <div className="px-5 py-3 border-b border-white/5 flex items-center justify-between">
@@ -471,6 +480,28 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider }: {
         disabled={isRunning}
         className="resize-none h-28 border-0 bg-transparent font-mono text-sm focus-visible:ring-0 rounded-none text-white/80 placeholder:text-white/20"
       />
+      {/* Content type selector */}
+      <div className="px-5 py-2.5 border-t border-white/5 flex items-center gap-3">
+        <span className="text-[9px] font-mono text-white/30 uppercase tracking-widest shrink-0">Content Type</span>
+        <div className="flex items-center gap-1" data-testid="toggle-content-type">
+          {CONTENT_TYPE_OPTIONS.map(opt => (
+            <button
+              key={opt.value}
+              data-testid={`content-type-${opt.value}`}
+              onClick={() => !isRunning && setContentType(opt.value)}
+              disabled={isRunning}
+              className={`px-2.5 py-1 rounded text-[9px] font-mono tracking-wide transition-all ${
+                contentType === opt.value
+                  ? "bg-primary/20 text-primary border border-primary/30"
+                  : "text-white/25 border border-white/8 hover:text-white/50 hover:border-white/15"
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+        <span className="text-[9px] font-mono text-white/20 ml-1">{selectedOption.desc}</span>
+      </div>
       <div className="px-5 py-3 border-t border-white/5 flex items-center justify-between gap-3">
         <div className="text-[9px] font-mono text-white/20 flex items-center gap-2">
           <div className={`w-1 h-1 rounded-full ${isRunning ? "bg-primary animate-pulse" : "bg-white/20"}`} />
@@ -835,8 +866,9 @@ export default function PublicHome() {
   const [showProof, setShowProof] = useState(false);
   const [lastProof, setLastProof] = useState<ProofData | null>(null);
   const [provider, setProvider]   = useState<ProviderName>("openai");
+  const [contentType, setContentType] = useState<"auto" | "interpretive" | "factual">("auto");
   const [byokKeys, setByokKeys]   = useState<Record<string, string>>({});
-  const [lastRunContext, setLastRunContext] = useState<{ input: string; provider: ProviderName; userApiKey?: string } | null>(null);
+  const [lastRunContext, setLastRunContext] = useState<{ input: string; provider: ProviderName; userApiKey?: string; inputContentType?: string } | null>(null);
   const [reproduced, setReproduced] = useState<{ proof: ProofData; match: boolean } | null>(null);
   const [reproducing, setReproducing] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -891,12 +923,18 @@ export default function PublicHome() {
     setRunState("running"); setStatus(null); setError(null); stopPolling();
     setReproduced(null);
     setActiveSection("execution");
-    setLastRunContext({ input: input.trim(), provider, userApiKey });
+    const effectiveContentType = contentType === "auto" ? undefined : contentType;
+    setLastRunContext({ input: input.trim(), provider, userApiKey, inputContentType: effectiveContentType });
     try {
       const res = await fetch("/api/public/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ input: input.trim(), provider, ...(userApiKey ? { userApiKey } : {}) }),
+        body: JSON.stringify({
+          input: input.trim(),
+          provider,
+          ...(userApiKey ? { userApiKey } : {}),
+          ...(effectiveContentType ? { inputContentType: effectiveContentType } : {}),
+        }),
       });
       if (!res.ok) throw new Error((await res.json()).message || "Failed");
       const data = await res.json();
@@ -999,7 +1037,7 @@ export default function PublicHome() {
                         onSaveKey={handleSaveKey}
                         onClearKey={handleClearKey}
                       />
-                      <CommandInput input={input} setInput={setInput} onRun={handleRun} runState={runState} selectedProvider={provider} />
+                      <CommandInput input={input} setInput={setInput} onRun={handleRun} runState={runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} />
                     </>
                   )}
 

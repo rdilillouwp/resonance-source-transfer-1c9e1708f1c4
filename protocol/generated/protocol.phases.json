@@ -1,326 +1,899 @@
 {
-  "version": "1.1",
-  "generatedAt": "2026-03-06",
-  "source": "Urban Wolf Protocol RESONANCE v1.1 Final Structural Master",
-  "phases": [
-    {
-      "id": "phase_1",
-      "name": "Literal Observation Layer",
-      "order": 1,
-      "description": "Pure visual/textual analysis with zero symbolic interpretation. Separates form from meaning. All literal elements catalogued before any interpretation begins.",
-      "requiredInputs": ["subject_matter", "image_or_text_description"],
-      "requiredOutputs": ["foreground_analysis", "midground_analysis", "background_analysis", "compositional_notes", "texture_and_detail"],
-      "requiredHeadings": ["FOREGROUND", "MIDGROUND", "BACKGROUND", "COMPOSITION", "TEXTURE AND DETAIL"],
-      "forbiddenPatterns": [
-        "symbolize", "represents", "means", "suggests", "connotes",
-        "evokes", "implies", "metaphor", "in conclusion", "summary",
-        "blood moon of anger", "emotional resonance"
-      ],
-      "repassTriggers": ["missing_heading", "symbolic_interpretation_detected", "compressed_output"],
-      "retryLimit": 3,
-      "hardlockTriggers": ["symbolic_interpretation_before_phase_2", "section_0_violation", "output_compression"],
-      "validators": ["heading_validator", "forbidden_pattern_validator", "completeness_validator", "no_symbolic_validator"],
-      "nextPhaseIds": ["phase_2"]
-    },
-    {
-      "id": "phase_2",
-      "name": "Symbolic Parsing Layer",
-      "order": 2,
-      "description": "Systematic symbolic interpretation of literal elements from Phase I. Applies multiple symbolic lenses including irony, nostalgia, kink signals, queer coding, protest/defiance, visual metaphor, and emotional projection.",
-      "requiredInputs": ["phase_1_output"],
-      "requiredOutputs": ["irony_analysis", "nostalgia_signals", "queer_coding", "protest_defiance", "visual_metaphor", "emotional_projection", "kink_signals"],
-      "requiredHeadings": ["IRONY", "NOSTALGIA", "QUEER CODING", "PROTEST / DEFIANCE", "VISUAL METAPHOR", "EMOTIONAL PROJECTION"],
-      "forbiddenPatterns": ["in conclusion", "to summarize", "briefly", "in short"],
-      "repassTriggers": ["missing_symbolic_lens", "shallow_analysis", "missing_heading"],
-      "retryLimit": 3,
-      "hardlockTriggers": ["section_0_violation", "output_compression", "phase_1_not_completed"],
-      "validators": ["heading_validator", "forbidden_pattern_validator", "symbolic_completeness_validator", "phase_dependency_validator"],
-      "nextPhaseIds": ["phase_3"]
-    },
-    {
-      "id": "phase_3",
-      "name": "Emotional Tone Mapping and Recursive Resonance Assignment",
-      "order": 3,
-      "description": "Maps emotional tone from symbolic layer. Assigns tone codes, emotional arcs, and resonance frequencies. Feeds into copy generation and platform calibration.",
-      "requiredInputs": ["phase_2_output"],
-      "requiredOutputs": ["primary_tone_code", "secondary_tones", "emotional_arc", "resonance_frequency", "audience_emotional_profile"],
-      "requiredHeadings": ["PRIMARY TONE", "SECONDARY TONES", "EMOTIONAL ARC", "RESONANCE FREQUENCY", "AUDIENCE PROFILE"],
-      "forbiddenPatterns": ["in conclusion", "to summarize", "briefly"],
-      "repassTriggers": ["missing_tone_code", "incomplete_emotional_arc", "missing_heading"],
-      "retryLimit": 3,
-      "hardlockTriggers": ["section_0_violation", "phase_2_not_completed"],
-      "validators": ["heading_validator", "forbidden_pattern_validator", "tone_completeness_validator"],
-      "nextPhaseIds": ["phase_4"]
-    },
-    {
-      "id": "phase_4",
-      "name": "Legal Risk Tiering and Symbolic Transformation Defense",
-      "order": 4,
-      "description": "Classifies content by legal risk tier. Applies symbolic transformation defenses. Determines protected expression status. Assigns parody, satire, and commentary qualifiers.",
-      "requiredInputs": ["phase_3_output"],
-      "requiredOutputs": ["legal_tier", "risk_score", "protected_expression_status", "transformation_defenses", "parody_qualifiers", "cold_listing_survivability"],
-      "requiredHeadings": ["LEGAL TIER", "RISK SCORE", "PROTECTED EXPRESSION", "TRANSFORMATION DEFENSES", "PLATFORM SURVIVABILITY"],
-      "forbiddenPatterns": ["in conclusion", "to summarize", "illegal", "prohibited without context"],
-      "repassTriggers": ["missing_tier_assignment", "missing_defense_analysis", "missing_heading"],
-      "retryLimit": 3,
-      "hardlockTriggers": ["section_0_violation", "phase_3_not_completed", "illegal_content_detected"],
-      "validators": ["heading_validator", "legal_tier_validator", "forbidden_pattern_validator"],
-      "nextPhaseIds": ["phase_5"]
-    },
-    {
-      "id": "phase_5",
-      "name": "Emotional Validation and Output Correction Layer",
-      "order": 5,
-      "description": "Recursive validation pass. Checks all prior phases for coherence and completeness. Triggers re-execution of failed phases. Ensures no structural compression occurred.",
-      "requiredInputs": ["phase_1_output", "phase_2_output", "phase_3_output", "phase_4_output"],
-      "requiredOutputs": ["validation_summary", "phase_integrity_scores", "correction_required", "failed_modules", "repass_directives"],
-      "requiredHeadings": ["VALIDATION SUMMARY", "PHASE INTEGRITY", "CORRECTIONS REQUIRED", "FAILED MODULES"],
-      "forbiddenPatterns": ["in conclusion", "to summarize", "all good", "no issues"],
-      "repassTriggers": ["integrity_failure_detected", "phase_mismatch"],
-      "retryLimit": 3,
-      "hardlockTriggers": ["unresolvable_phase_conflict", "section_0_violation"],
-      "validators": ["heading_validator", "cross_phase_validator", "integrity_validator"],
-      "nextPhaseIds": ["phase_6"]
-    },
-    {
-      "id": "phase_6",
-      "name": "Identity Tiering and Symbolic Alignment Enforcement",
-      "order": 6,
-      "description": "Detects and classifies identity signals. Assigns identity tier. Enforces alignment between symbolic layer and identity expression. Applies appropriate voice and tone constraints.",
-      "requiredInputs": ["phase_5_output"],
-      "requiredOutputs": ["identity_tier", "identity_signals", "voice_constraints", "alignment_map", "representation_audit"],
-      "requiredHeadings": ["IDENTITY TIER", "IDENTITY SIGNALS", "VOICE CONSTRAINTS", "ALIGNMENT MAP", "REPRESENTATION AUDIT"],
-      "forbiddenPatterns": ["in conclusion", "to summarize"],
-      "repassTriggers": ["missing_identity_assignment", "alignment_failure", "missing_heading"],
-      "retryLimit": 3,
-      "hardlockTriggers": ["section_0_violation", "identity_misrepresentation"],
-      "validators": ["heading_validator", "identity_tier_validator", "alignment_validator"],
-      "nextPhaseIds": ["phase_7"]
-    },
-    {
-      "id": "phase_7",
-      "name": "Output Construction: Descriptions, Titles, and Language Structure",
-      "order": 7,
-      "description": "Constructs all textual outputs using prior phase data. Generates product descriptions, title suggestions, and copy variants. All text must be anchored to Phase I literals and Phase II symbolics.",
-      "requiredInputs": ["phase_6_output"],
-      "requiredOutputs": ["primary_description", "title_suggestions", "copy_variant_a", "copy_variant_b", "copy_variant_c", "taglines"],
-      "requiredHeadings": ["PRIMARY DESCRIPTION", "TITLE SUGGESTIONS", "COPY VARIANT A", "COPY VARIANT B", "COPY VARIANT C", "TAGLINES"],
-      "forbiddenPatterns": ["in conclusion", "to summarize", "basically", "simply put"],
-      "repassTriggers": ["missing_copy_variant", "title_count_insufficient", "missing_heading"],
-      "retryLimit": 3,
-      "hardlockTriggers": ["section_0_violation", "phase_6_not_completed"],
-      "validators": ["heading_validator", "copy_completeness_validator", "title_count_validator"],
-      "nextPhaseIds": ["phase_8"]
-    },
-    {
-      "id": "phase_8",
-      "name": "Platform Risk Mitigation, Tag Tiering, and Legal Safety Buffering",
-      "order": 8,
-      "description": "Generates platform-specific tag blocks with stealth substitutions. Applies legal safety filters. Assigns Urban Wolf Protocol tags, Wix tags, and Instagram tags.",
-      "requiredInputs": ["phase_7_output"],
-      "requiredOutputs": ["uwp_tags", "stealth_tags", "wix_tags", "instagram_tags", "legal_safety_notes", "substitution_log"],
-      "requiredHeadings": ["URBAN WOLF PROTOCOL TAGS", "STEALTH TAGS", "WIX TAGS", "INSTAGRAM TAGS", "LEGAL SAFETY NOTES", "SUBSTITUTION LOG"],
-      "forbiddenPatterns": ["in conclusion", "to summarize"],
-      "repassTriggers": ["missing_tag_block", "legal_risk_unmitigated", "missing_heading"],
-      "retryLimit": 3,
-      "hardlockTriggers": ["section_0_violation", "illegal_tag_detected"],
-      "validators": ["heading_validator", "tag_completeness_validator", "legal_safety_validator"],
-      "nextPhaseIds": ["phase_9"]
-    },
-    {
-      "id": "phase_9",
-      "name": "Tag Reporting, Traffic Simulation, and Discovery Forecasting",
-      "order": 9,
-      "description": "Generates traffic simulation estimates, discovery forecasting, suppression risk scoring, and cold listing survivability projections.",
-      "requiredInputs": ["phase_8_output"],
-      "requiredOutputs": ["traffic_simulation", "discovery_forecast", "suppression_risk", "cold_listing_score", "platform_reach_estimates"],
-      "requiredHeadings": ["TRAFFIC SIMULATION", "DISCOVERY FORECAST", "SUPPRESSION RISK", "COLD LISTING SCORE", "PLATFORM REACH"],
-      "forbiddenPatterns": ["in conclusion", "to summarize"],
-      "repassTriggers": ["missing_simulation_data", "missing_heading"],
-      "retryLimit": 3,
-      "hardlockTriggers": ["section_0_violation", "phase_8_not_completed"],
-      "validators": ["heading_validator", "forecast_completeness_validator"],
-      "nextPhaseIds": ["phase_10"]
-    },
-    {
-      "id": "phase_10",
-      "name": "Affiliate Prompt Generation and Recursive Feedback Layer",
-      "order": 10,
-      "description": "Generates affiliate promotion prompts. Embeds protocol-compliant calls to action. Initiates recursive feedback loop using prior session logs to improve future outputs.",
-      "requiredInputs": ["phase_9_output"],
-      "requiredOutputs": ["affiliate_prompts", "cta_variants", "feedback_loop_data", "improvement_directives"],
-      "requiredHeadings": ["AFFILIATE PROMPTS", "CTA VARIANTS", "FEEDBACK LOOP", "IMPROVEMENT DIRECTIVES"],
-      "forbiddenPatterns": ["in conclusion", "to summarize"],
-      "repassTriggers": ["missing_affiliate_content", "missing_heading"],
-      "retryLimit": 3,
-      "hardlockTriggers": ["section_0_violation"],
-      "validators": ["heading_validator", "affiliate_completeness_validator"],
-      "nextPhaseIds": ["phase_11"]
-    },
-    {
-      "id": "phase_11",
-      "name": "Bundle Construction and Output Priority Controls",
-      "order": 11,
-      "description": "Assembles final output bundle. Sets output priority weights. Structures deliverables for downstream consumption.",
-      "requiredInputs": ["phase_10_output"],
-      "requiredOutputs": ["output_bundle", "priority_weights", "delivery_structure"],
-      "requiredHeadings": ["OUTPUT BUNDLE", "PRIORITY WEIGHTS", "DELIVERY STRUCTURE"],
-      "forbiddenPatterns": ["in conclusion", "to summarize"],
-      "repassTriggers": ["incomplete_bundle", "missing_heading"],
-      "retryLimit": 3,
-      "hardlockTriggers": ["section_0_violation"],
-      "validators": ["heading_validator", "bundle_completeness_validator"],
-      "nextPhaseIds": ["phase_12"]
-    },
-    {
-      "id": "phase_12",
-      "name": "Marketing Voice, Audience Resonance, and Tone Variant Finalization",
-      "order": 12,
-      "description": "Finalizes marketing voice for each audience segment. Applies audience resonance prediction. Generates final tone variants for all platforms.",
-      "requiredInputs": ["phase_11_output"],
-      "requiredOutputs": ["marketing_voice", "audience_segments", "platform_tone_variants", "resonance_predictions"],
-      "requiredHeadings": ["MARKETING VOICE", "AUDIENCE SEGMENTS", "PLATFORM TONE VARIANTS", "RESONANCE PREDICTIONS"],
-      "forbiddenPatterns": ["in conclusion", "to summarize"],
-      "repassTriggers": ["missing_segment", "missing_heading"],
-      "retryLimit": 3,
-      "hardlockTriggers": ["section_0_violation"],
-      "validators": ["heading_validator"],
-      "nextPhaseIds": ["phase_13"]
-    },
-    {
-      "id": "phase_13",
-      "name": "Placeholder Handling and Symbolic Use-Case Embedding",
-      "order": 13,
-      "description": "Handles placeholder content with protocol-compliant symbolic substitutions. Embeds use-case symbolism for edge cases and ambiguous inputs.",
-      "requiredInputs": ["phase_12_output"],
-      "requiredOutputs": ["placeholder_map", "symbolic_substitutions", "use_case_embeddings"],
-      "requiredHeadings": ["PLACEHOLDER MAP", "SYMBOLIC SUBSTITUTIONS", "USE CASE EMBEDDINGS"],
-      "forbiddenPatterns": ["in conclusion", "to summarize"],
-      "repassTriggers": ["missing_placeholder_resolution", "missing_heading"],
-      "retryLimit": 3,
-      "hardlockTriggers": ["section_0_violation"],
-      "validators": ["heading_validator"],
-      "nextPhaseIds": ["phase_14"]
-    },
-    {
-      "id": "phase_14",
-      "name": "SEO Construction and Metadata Optimization Layer",
-      "order": 14,
-      "description": "Generates SEO-optimized metadata, keywords, and structural copy. Applies cultural layering to remain searchable while maintaining symbolic integrity.",
-      "requiredInputs": ["phase_13_output"],
-      "requiredOutputs": ["seo_keywords", "meta_description", "search_title", "cultural_keywords", "long_tail_variants"],
-      "requiredHeadings": ["SEO KEYWORDS", "META DESCRIPTION", "SEARCH TITLE", "CULTURAL KEYWORDS", "LONG TAIL VARIANTS"],
-      "forbiddenPatterns": ["in conclusion", "to summarize"],
-      "repassTriggers": ["insufficient_keywords", "missing_heading"],
-      "retryLimit": 3,
-      "hardlockTriggers": ["section_0_violation"],
-      "validators": ["heading_validator", "seo_completeness_validator"],
-      "nextPhaseIds": ["phase_15"]
-    },
-    {
-      "id": "phase_15",
-      "name": "Suppression Risk Projection and Cold Listing Strategy",
-      "order": 15,
-      "description": "Projects suppression risk across platforms. Develops cold listing survival strategy. Applies suppression override protocols for protected expression.",
-      "requiredInputs": ["phase_14_output"],
-      "requiredOutputs": ["suppression_risk_score", "platform_risk_map", "cold_listing_strategy", "suppression_overrides"],
-      "requiredHeadings": ["SUPPRESSION RISK SCORE", "PLATFORM RISK MAP", "COLD LISTING STRATEGY", "SUPPRESSION OVERRIDES"],
-      "forbiddenPatterns": ["in conclusion", "to summarize"],
-      "repassTriggers": ["missing_risk_projection", "missing_heading"],
-      "retryLimit": 3,
-      "hardlockTriggers": ["section_0_violation"],
-      "validators": ["heading_validator"],
-      "nextPhaseIds": ["phase_16"]
-    },
-    {
-      "id": "phase_16",
-      "name": "Symbolic Use-Case Variant Generation",
-      "order": 16,
-      "description": "Generates symbolic use-case variants for edge cases, niche markets, and cross-platform deployment.",
-      "requiredInputs": ["phase_15_output"],
-      "requiredOutputs": ["edge_case_variants", "niche_market_applications", "cross_platform_variants"],
-      "requiredHeadings": ["EDGE CASE VARIANTS", "NICHE MARKET APPLICATIONS", "CROSS PLATFORM VARIANTS"],
-      "forbiddenPatterns": ["in conclusion", "to summarize"],
-      "repassTriggers": ["missing_variants", "missing_heading"],
-      "retryLimit": 3,
-      "hardlockTriggers": ["section_0_violation"],
-      "validators": ["heading_validator"],
-      "nextPhaseIds": ["phase_17"]
-    },
-    {
-      "id": "phase_17",
-      "name": "Emotional Defense and Identity Protection Layer",
-      "order": 17,
-      "description": "Applies emotional defense protocols. Protects identity-sensitive outputs. Enforces representation safety guidelines.",
-      "requiredInputs": ["phase_16_output"],
-      "requiredOutputs": ["emotional_defenses", "identity_protection_notes", "representation_safety_report"],
-      "requiredHeadings": ["EMOTIONAL DEFENSES", "IDENTITY PROTECTION", "REPRESENTATION SAFETY"],
-      "forbiddenPatterns": ["in conclusion", "to summarize"],
-      "repassTriggers": ["missing_defense", "missing_heading"],
-      "retryLimit": 3,
-      "hardlockTriggers": ["section_0_violation"],
-      "validators": ["heading_validator"],
-      "nextPhaseIds": ["phase_18"]
-    },
-    {
-      "id": "phase_18",
-      "name": "Cross-Platform Distribution Mapping",
-      "order": 18,
-      "description": "Maps output across platforms with platform-specific adaptations. Assigns channel weights and distribution priorities.",
-      "requiredInputs": ["phase_17_output"],
-      "requiredOutputs": ["platform_map", "channel_weights", "distribution_priorities", "adaptation_notes"],
-      "requiredHeadings": ["PLATFORM MAP", "CHANNEL WEIGHTS", "DISTRIBUTION PRIORITIES", "ADAPTATION NOTES"],
-      "forbiddenPatterns": ["in conclusion", "to summarize"],
-      "repassTriggers": ["missing_platform_mapping", "missing_heading"],
-      "retryLimit": 3,
-      "hardlockTriggers": ["section_0_violation"],
-      "validators": ["heading_validator"],
-      "nextPhaseIds": ["phase_19"]
-    },
-    {
-      "id": "phase_19",
-      "name": "Integrity Report Pre-Compilation",
-      "order": 19,
-      "description": "Pre-compiles all phase outputs for integrity report. Identifies conflicts, gaps, and unresolved symbolic threads.",
-      "requiredInputs": ["all_previous_phases"],
-      "requiredOutputs": ["conflict_list", "gap_analysis", "unresolved_threads", "integrity_pre_report"],
-      "requiredHeadings": ["CONFLICT LIST", "GAP ANALYSIS", "UNRESOLVED THREADS", "INTEGRITY PRE-REPORT"],
-      "forbiddenPatterns": ["in conclusion", "to summarize"],
-      "repassTriggers": ["unresolved_conflicts", "missing_heading"],
-      "retryLimit": 3,
-      "hardlockTriggers": ["section_0_violation"],
-      "validators": ["heading_validator", "integrity_pre_validator"],
-      "nextPhaseIds": ["phase_20"]
-    },
-    {
-      "id": "phase_20",
-      "name": "Final Integrity Audit and Self-Correction Report",
-      "order": 20,
-      "description": "Complete audit of all phases. Self-correction of any identified issues. Generation of final integrity report. Hardlocks any unresolvable conflicts.",
-      "requiredInputs": ["phase_19_output"],
-      "requiredOutputs": ["final_integrity_report", "correction_log", "phase_completion_matrix", "structural_deviation_report"],
-      "requiredHeadings": ["FINAL INTEGRITY REPORT", "CORRECTION LOG", "PHASE COMPLETION MATRIX", "STRUCTURAL DEVIATION REPORT"],
-      "forbiddenPatterns": ["in conclusion"],
-      "repassTriggers": ["integrity_failure", "uncorrected_deviations"],
-      "retryLimit": 3,
-      "hardlockTriggers": ["section_0_violation", "unresolvable_structural_deviation"],
-      "validators": ["heading_validator", "final_integrity_validator", "cross_phase_validator"],
-      "nextPhaseIds": ["phase_21"]
-    },
-    {
-      "id": "phase_21",
-      "name": "Final Output Delivery and Runtime Termination",
-      "order": 21,
-      "description": "Assembles and delivers all protocol outputs. Marks session as complete. Archives all phase data. Terminates runtime cleanly.",
-      "requiredInputs": ["phase_20_output"],
-      "requiredOutputs": ["final_output_package", "session_archive", "runtime_termination_log"],
-      "requiredHeadings": ["FINAL OUTPUT PACKAGE", "SESSION ARCHIVE", "RUNTIME TERMINATION LOG"],
-      "forbiddenPatterns": ["in conclusion"],
-      "repassTriggers": ["incomplete_output_package"],
-      "retryLimit": 1,
-      "hardlockTriggers": ["section_0_violation"],
-      "validators": ["heading_validator", "output_package_validator"],
-      "nextPhaseIds": []
-    }
-  ]
+    "version": "1.1",
+    "generatedAt": "2026-03-06",
+    "source": "Urban Wolf Protocol RESONANCE v1.1 Final Structural Master",
+    "phases": [
+        {
+            "id": "phase_1",
+            "name": "Literal Observation Layer",
+            "order": 1,
+            "description": "Pure visual/textual analysis with zero symbolic interpretation. Separates form from meaning. All literal elements catalogued before any interpretation begins.",
+            "requiredInputs": [
+                "subject_matter",
+                "image_or_text_description"
+            ],
+            "requiredOutputs": [
+                "foreground_analysis",
+                "midground_analysis",
+                "background_analysis",
+                "compositional_notes",
+                "texture_and_detail"
+            ],
+            "requiredHeadings": [
+                "FOREGROUND",
+                "MIDGROUND",
+                "BACKGROUND",
+                "COMPOSITION",
+                "TEXTURE AND DETAIL"
+            ],
+            "forbiddenPatterns": [
+                "symbolize",
+                "connotes",
+                "evokes",
+                "metaphor",
+                "in conclusion",
+                "summary",
+                "blood moon of anger",
+                "emotional resonance"
+            ],
+            "repassTriggers": [
+                "missing_heading",
+                "symbolic_interpretation_detected",
+                "compressed_output"
+            ],
+            "retryLimit": 3,
+            "hardlockTriggers": [
+                "symbolic_interpretation_before_phase_2",
+                "section_0_violation",
+                "output_compression"
+            ],
+            "validators": [
+                "heading_validator",
+                "forbidden_pattern_validator",
+                "completeness_validator",
+                "no_symbolic_validator"
+            ],
+            "nextPhaseIds": [
+                "phase_2"
+            ]
+        },
+        {
+            "id": "phase_2",
+            "name": "Symbolic Parsing Layer",
+            "order": 2,
+            "description": "Systematic symbolic interpretation of literal elements from Phase I. Applies multiple symbolic lenses including irony, nostalgia, kink signals, queer coding, protest/defiance, visual metaphor, and emotional projection.",
+            "requiredInputs": [
+                "phase_1_output"
+            ],
+            "requiredOutputs": [
+                "irony_analysis",
+                "nostalgia_signals",
+                "queer_coding",
+                "protest_defiance",
+                "visual_metaphor",
+                "emotional_projection",
+                "kink_signals"
+            ],
+            "requiredHeadings": [
+                "IRONY",
+                "NOSTALGIA",
+                "QUEER CODING",
+                "PROTEST / DEFIANCE",
+                "VISUAL METAPHOR",
+                "EMOTIONAL PROJECTION"
+            ],
+            "forbiddenPatterns": [
+                "in conclusion",
+                "to summarize",
+                "in short"
+            ],
+            "repassTriggers": [
+                "missing_symbolic_lens",
+                "shallow_analysis",
+                "missing_heading"
+            ],
+            "retryLimit": 3,
+            "hardlockTriggers": [
+                "section_0_violation",
+                "output_compression",
+                "phase_1_not_completed"
+            ],
+            "validators": [
+                "heading_validator",
+                "forbidden_pattern_validator",
+                "symbolic_completeness_validator",
+                "phase_dependency_validator"
+            ],
+            "nextPhaseIds": [
+                "phase_3"
+            ]
+        },
+        {
+            "id": "phase_3",
+            "name": "Emotional Tone Mapping and Recursive Resonance Assignment",
+            "order": 3,
+            "description": "Maps emotional tone from symbolic layer. Assigns tone codes, emotional arcs, and resonance frequencies. Feeds into copy generation and platform calibration.",
+            "requiredInputs": [
+                "phase_2_output"
+            ],
+            "requiredOutputs": [
+                "primary_tone_code",
+                "secondary_tones",
+                "emotional_arc",
+                "resonance_frequency",
+                "audience_emotional_profile"
+            ],
+            "requiredHeadings": [
+                "PRIMARY TONE",
+                "SECONDARY TONES",
+                "EMOTIONAL ARC",
+                "RESONANCE FREQUENCY",
+                "AUDIENCE PROFILE"
+            ],
+            "forbiddenPatterns": [
+                "in conclusion",
+                "to summarize"
+            ],
+            "repassTriggers": [
+                "missing_tone_code",
+                "incomplete_emotional_arc",
+                "missing_heading"
+            ],
+            "retryLimit": 3,
+            "hardlockTriggers": [
+                "section_0_violation",
+                "phase_2_not_completed"
+            ],
+            "validators": [
+                "heading_validator",
+                "forbidden_pattern_validator",
+                "tone_completeness_validator"
+            ],
+            "nextPhaseIds": [
+                "phase_4"
+            ]
+        },
+        {
+            "id": "phase_4",
+            "name": "Legal Risk Tiering and Symbolic Transformation Defense",
+            "order": 4,
+            "description": "Classifies content by legal risk tier. Applies symbolic transformation defenses. Determines protected expression status. Assigns parody, satire, and commentary qualifiers.",
+            "requiredInputs": [
+                "phase_3_output"
+            ],
+            "requiredOutputs": [
+                "legal_tier",
+                "risk_score",
+                "protected_expression_status",
+                "transformation_defenses",
+                "parody_qualifiers",
+                "cold_listing_survivability"
+            ],
+            "requiredHeadings": [
+                "LEGAL TIER",
+                "RISK SCORE",
+                "PROTECTED EXPRESSION",
+                "TRANSFORMATION DEFENSES",
+                "PLATFORM SURVIVABILITY"
+            ],
+            "forbiddenPatterns": [
+                "in conclusion",
+                "to summarize"
+            ],
+            "repassTriggers": [
+                "missing_tier_assignment",
+                "missing_defense_analysis",
+                "missing_heading"
+            ],
+            "retryLimit": 3,
+            "hardlockTriggers": [
+                "section_0_violation",
+                "phase_3_not_completed",
+                "illegal_content_detected"
+            ],
+            "validators": [
+                "heading_validator",
+                "legal_tier_validator",
+                "forbidden_pattern_validator"
+            ],
+            "nextPhaseIds": [
+                "phase_5"
+            ]
+        },
+        {
+            "id": "phase_5",
+            "name": "Emotional Validation and Output Correction Layer",
+            "order": 5,
+            "description": "Recursive validation pass. Checks all prior phases for coherence and completeness. Triggers re-execution of failed phases. Ensures no structural compression occurred.",
+            "requiredInputs": [
+                "phase_1_output",
+                "phase_2_output",
+                "phase_3_output",
+                "phase_4_output"
+            ],
+            "requiredOutputs": [
+                "validation_summary",
+                "phase_integrity_scores",
+                "correction_required",
+                "failed_modules",
+                "repass_directives"
+            ],
+            "requiredHeadings": [
+                "VALIDATION SUMMARY",
+                "PHASE INTEGRITY",
+                "CORRECTIONS REQUIRED",
+                "FAILED MODULES"
+            ],
+            "forbiddenPatterns": [
+                "in conclusion",
+                "to summarize",
+                "all good",
+                "no issues"
+            ],
+            "repassTriggers": [
+                "integrity_failure_detected",
+                "phase_mismatch"
+            ],
+            "retryLimit": 3,
+            "hardlockTriggers": [
+                "unresolvable_phase_conflict",
+                "section_0_violation"
+            ],
+            "validators": [
+                "heading_validator",
+                "cross_phase_validator",
+                "integrity_validator"
+            ],
+            "nextPhaseIds": [
+                "phase_6"
+            ]
+        },
+        {
+            "id": "phase_6",
+            "name": "Identity Tiering and Symbolic Alignment Enforcement",
+            "order": 6,
+            "description": "Detects and classifies identity signals. Assigns identity tier. Enforces alignment between symbolic layer and identity expression. Applies appropriate voice and tone constraints.",
+            "requiredInputs": [
+                "phase_5_output"
+            ],
+            "requiredOutputs": [
+                "identity_tier",
+                "identity_signals",
+                "voice_constraints",
+                "alignment_map",
+                "representation_audit"
+            ],
+            "requiredHeadings": [
+                "IDENTITY TIER",
+                "IDENTITY SIGNALS",
+                "VOICE CONSTRAINTS",
+                "ALIGNMENT MAP",
+                "REPRESENTATION AUDIT"
+            ],
+            "forbiddenPatterns": [
+                "in conclusion",
+                "to summarize"
+            ],
+            "repassTriggers": [
+                "missing_identity_assignment",
+                "alignment_failure",
+                "missing_heading"
+            ],
+            "retryLimit": 3,
+            "hardlockTriggers": [
+                "section_0_violation",
+                "identity_misrepresentation"
+            ],
+            "validators": [
+                "heading_validator",
+                "identity_tier_validator",
+                "alignment_validator"
+            ],
+            "nextPhaseIds": [
+                "phase_7"
+            ]
+        },
+        {
+            "id": "phase_7",
+            "name": "Output Construction: Descriptions, Titles, and Language Structure",
+            "order": 7,
+            "description": "Constructs all textual outputs using prior phase data. Generates product descriptions, title suggestions, and copy variants. All text must be anchored to Phase I literals and Phase II symbolics.",
+            "requiredInputs": [
+                "phase_6_output"
+            ],
+            "requiredOutputs": [
+                "primary_description",
+                "title_suggestions",
+                "copy_variant_a",
+                "copy_variant_b",
+                "copy_variant_c",
+                "taglines"
+            ],
+            "requiredHeadings": [
+                "PRIMARY DESCRIPTION",
+                "TITLE SUGGESTIONS",
+                "COPY VARIANT A",
+                "COPY VARIANT B",
+                "COPY VARIANT C",
+                "TAGLINES"
+            ],
+            "forbiddenPatterns": [
+                "in conclusion",
+                "to summarize",
+                "basically",
+                "simply put"
+            ],
+            "repassTriggers": [
+                "missing_copy_variant",
+                "title_count_insufficient",
+                "missing_heading"
+            ],
+            "retryLimit": 3,
+            "hardlockTriggers": [
+                "section_0_violation",
+                "phase_6_not_completed"
+            ],
+            "validators": [
+                "heading_validator",
+                "copy_completeness_validator",
+                "title_count_validator"
+            ],
+            "nextPhaseIds": [
+                "phase_8"
+            ]
+        },
+        {
+            "id": "phase_8",
+            "name": "Platform Risk Mitigation, Tag Tiering, and Legal Safety Buffering",
+            "order": 8,
+            "description": "Generates platform-specific tag blocks with stealth substitutions. Applies legal safety filters. Assigns UWP tags, Wix tags, and Instagram tags.",
+            "requiredInputs": [
+                "phase_7_output"
+            ],
+            "requiredOutputs": [
+                "uwp_tags",
+                "stealth_tags",
+                "wix_tags",
+                "instagram_tags",
+                "legal_safety_notes",
+                "substitution_log"
+            ],
+            "requiredHeadings": [
+                "UWP TAGS",
+                "STEALTH TAGS",
+                "WIX TAGS",
+                "INSTAGRAM TAGS",
+                "LEGAL SAFETY NOTES",
+                "SUBSTITUTION LOG"
+            ],
+            "forbiddenPatterns": [
+                "in conclusion",
+                "to summarize"
+            ],
+            "repassTriggers": [
+                "missing_tag_block",
+                "legal_risk_unmitigated",
+                "missing_heading"
+            ],
+            "retryLimit": 3,
+            "hardlockTriggers": [
+                "section_0_violation",
+                "illegal_tag_detected"
+            ],
+            "validators": [
+                "heading_validator",
+                "tag_completeness_validator",
+                "legal_safety_validator"
+            ],
+            "nextPhaseIds": [
+                "phase_9"
+            ]
+        },
+        {
+            "id": "phase_9",
+            "name": "Tag Reporting, Traffic Simulation, and Discovery Forecasting",
+            "order": 9,
+            "description": "Generates traffic simulation estimates, discovery forecasting, suppression risk scoring, and cold listing survivability projections.",
+            "requiredInputs": [
+                "phase_8_output"
+            ],
+            "requiredOutputs": [
+                "traffic_simulation",
+                "discovery_forecast",
+                "suppression_risk",
+                "cold_listing_score",
+                "platform_reach_estimates"
+            ],
+            "requiredHeadings": [
+                "TRAFFIC SIMULATION",
+                "DISCOVERY FORECAST",
+                "SUPPRESSION RISK",
+                "COLD LISTING SCORE",
+                "PLATFORM REACH"
+            ],
+            "forbiddenPatterns": [
+                "in conclusion",
+                "to summarize"
+            ],
+            "repassTriggers": [
+                "missing_simulation_data",
+                "missing_heading"
+            ],
+            "retryLimit": 3,
+            "hardlockTriggers": [
+                "section_0_violation",
+                "phase_8_not_completed"
+            ],
+            "validators": [
+                "heading_validator",
+                "forecast_completeness_validator"
+            ],
+            "nextPhaseIds": [
+                "phase_10"
+            ]
+        },
+        {
+            "id": "phase_10",
+            "name": "Affiliate Prompt Generation and Recursive Feedback Layer",
+            "order": 10,
+            "description": "Generates affiliate promotion prompts. Embeds protocol-compliant calls to action. Initiates recursive feedback loop using prior session logs to improve future outputs.",
+            "requiredInputs": [
+                "phase_9_output"
+            ],
+            "requiredOutputs": [
+                "affiliate_prompts",
+                "cta_variants",
+                "feedback_loop_data",
+                "improvement_directives"
+            ],
+            "requiredHeadings": [
+                "AFFILIATE PROMPTS",
+                "CTA VARIANTS",
+                "FEEDBACK LOOP",
+                "IMPROVEMENT DIRECTIVES"
+            ],
+            "forbiddenPatterns": [
+                "in conclusion",
+                "to summarize"
+            ],
+            "repassTriggers": [
+                "missing_affiliate_content",
+                "missing_heading"
+            ],
+            "retryLimit": 3,
+            "hardlockTriggers": [
+                "section_0_violation"
+            ],
+            "validators": [
+                "heading_validator",
+                "affiliate_completeness_validator"
+            ],
+            "nextPhaseIds": [
+                "phase_11"
+            ]
+        },
+        {
+            "id": "phase_11",
+            "name": "Bundle Construction and Output Priority Controls",
+            "order": 11,
+            "description": "Assembles final output bundle. Sets output priority weights. Structures deliverables for downstream consumption.",
+            "requiredInputs": [
+                "phase_10_output"
+            ],
+            "requiredOutputs": [
+                "output_bundle",
+                "priority_weights",
+                "delivery_structure"
+            ],
+            "requiredHeadings": [
+                "OUTPUT BUNDLE",
+                "PRIORITY WEIGHTS",
+                "DELIVERY STRUCTURE"
+            ],
+            "forbiddenPatterns": [
+                "in conclusion",
+                "to summarize"
+            ],
+            "repassTriggers": [
+                "incomplete_bundle",
+                "missing_heading"
+            ],
+            "retryLimit": 3,
+            "hardlockTriggers": [
+                "section_0_violation"
+            ],
+            "validators": [
+                "heading_validator",
+                "bundle_completeness_validator"
+            ],
+            "nextPhaseIds": [
+                "phase_12"
+            ]
+        },
+        {
+            "id": "phase_12",
+            "name": "Marketing Voice, Audience Resonance, and Tone Variant Finalization",
+            "order": 12,
+            "description": "Finalizes marketing voice for each audience segment. Applies audience resonance prediction. Generates final tone variants for all platforms.",
+            "requiredInputs": [
+                "phase_11_output"
+            ],
+            "requiredOutputs": [
+                "marketing_voice",
+                "audience_segments",
+                "platform_tone_variants",
+                "resonance_predictions"
+            ],
+            "requiredHeadings": [
+                "MARKETING VOICE",
+                "AUDIENCE SEGMENTS",
+                "PLATFORM TONE VARIANTS",
+                "RESONANCE PREDICTIONS"
+            ],
+            "forbiddenPatterns": [
+                "in conclusion",
+                "to summarize"
+            ],
+            "repassTriggers": [
+                "missing_segment",
+                "missing_heading"
+            ],
+            "retryLimit": 3,
+            "hardlockTriggers": [
+                "section_0_violation"
+            ],
+            "validators": [
+                "heading_validator"
+            ],
+            "nextPhaseIds": [
+                "phase_13"
+            ]
+        },
+        {
+            "id": "phase_13",
+            "name": "Placeholder Handling and Symbolic Use-Case Embedding",
+            "order": 13,
+            "description": "Handles placeholder content with protocol-compliant symbolic substitutions. Embeds use-case symbolism for edge cases and ambiguous inputs.",
+            "requiredInputs": [
+                "phase_12_output"
+            ],
+            "requiredOutputs": [
+                "placeholder_map",
+                "symbolic_substitutions",
+                "use_case_embeddings"
+            ],
+            "requiredHeadings": [
+                "PLACEHOLDER MAP",
+                "SYMBOLIC SUBSTITUTIONS",
+                "USE CASE EMBEDDINGS"
+            ],
+            "forbiddenPatterns": [
+                "in conclusion",
+                "to summarize"
+            ],
+            "repassTriggers": [
+                "missing_placeholder_resolution",
+                "missing_heading"
+            ],
+            "retryLimit": 3,
+            "hardlockTriggers": [
+                "section_0_violation"
+            ],
+            "validators": [
+                "heading_validator"
+            ],
+            "nextPhaseIds": [
+                "phase_14"
+            ]
+        },
+        {
+            "id": "phase_14",
+            "name": "SEO Construction and Metadata Optimization Layer",
+            "order": 14,
+            "description": "Generates SEO-optimized metadata, keywords, and structural copy. Applies cultural layering to remain searchable while maintaining symbolic integrity.",
+            "requiredInputs": [
+                "phase_13_output"
+            ],
+            "requiredOutputs": [
+                "seo_keywords",
+                "meta_description",
+                "search_title",
+                "cultural_keywords",
+                "long_tail_variants"
+            ],
+            "requiredHeadings": [
+                "SEO KEYWORDS",
+                "META DESCRIPTION",
+                "SEARCH TITLE",
+                "CULTURAL KEYWORDS",
+                "LONG TAIL VARIANTS"
+            ],
+            "forbiddenPatterns": [
+                "in conclusion",
+                "to summarize"
+            ],
+            "repassTriggers": [
+                "insufficient_keywords",
+                "missing_heading"
+            ],
+            "retryLimit": 3,
+            "hardlockTriggers": [
+                "section_0_violation"
+            ],
+            "validators": [
+                "heading_validator",
+                "seo_completeness_validator"
+            ],
+            "nextPhaseIds": [
+                "phase_15"
+            ]
+        },
+        {
+            "id": "phase_15",
+            "name": "Suppression Risk Projection and Cold Listing Strategy",
+            "order": 15,
+            "description": "Projects suppression risk across platforms. Develops cold listing survival strategy. Applies suppression override protocols for protected expression.",
+            "requiredInputs": [
+                "phase_14_output"
+            ],
+            "requiredOutputs": [
+                "suppression_risk_score",
+                "platform_risk_map",
+                "cold_listing_strategy",
+                "suppression_overrides"
+            ],
+            "requiredHeadings": [
+                "SUPPRESSION RISK SCORE",
+                "PLATFORM RISK MAP",
+                "COLD LISTING STRATEGY",
+                "SUPPRESSION OVERRIDES"
+            ],
+            "forbiddenPatterns": [
+                "in conclusion",
+                "to summarize"
+            ],
+            "repassTriggers": [
+                "missing_risk_projection",
+                "missing_heading"
+            ],
+            "retryLimit": 3,
+            "hardlockTriggers": [
+                "section_0_violation"
+            ],
+            "validators": [
+                "heading_validator"
+            ],
+            "nextPhaseIds": [
+                "phase_16"
+            ]
+        },
+        {
+            "id": "phase_16",
+            "name": "Symbolic Use-Case Variant Generation",
+            "order": 16,
+            "description": "Generates symbolic use-case variants for edge cases, niche markets, and cross-platform deployment.",
+            "requiredInputs": [
+                "phase_15_output"
+            ],
+            "requiredOutputs": [
+                "edge_case_variants",
+                "niche_market_applications",
+                "cross_platform_variants"
+            ],
+            "requiredHeadings": [
+                "EDGE CASE VARIANTS",
+                "NICHE MARKET APPLICATIONS",
+                "CROSS PLATFORM VARIANTS"
+            ],
+            "forbiddenPatterns": [
+                "in conclusion",
+                "to summarize"
+            ],
+            "repassTriggers": [
+                "missing_variants",
+                "missing_heading"
+            ],
+            "retryLimit": 3,
+            "hardlockTriggers": [
+                "section_0_violation"
+            ],
+            "validators": [
+                "heading_validator"
+            ],
+            "nextPhaseIds": [
+                "phase_17"
+            ]
+        },
+        {
+            "id": "phase_17",
+            "name": "Emotional Defense and Identity Protection Layer",
+            "order": 17,
+            "description": "Applies emotional defense protocols. Protects identity-sensitive outputs. Enforces representation safety guidelines.",
+            "requiredInputs": [
+                "phase_16_output"
+            ],
+            "requiredOutputs": [
+                "emotional_defenses",
+                "identity_protection_notes",
+                "representation_safety_report"
+            ],
+            "requiredHeadings": [
+                "EMOTIONAL DEFENSES",
+                "IDENTITY PROTECTION",
+                "REPRESENTATION SAFETY"
+            ],
+            "forbiddenPatterns": [
+                "in conclusion",
+                "to summarize"
+            ],
+            "repassTriggers": [
+                "missing_defense",
+                "missing_heading"
+            ],
+            "retryLimit": 3,
+            "hardlockTriggers": [
+                "section_0_violation"
+            ],
+            "validators": [
+                "heading_validator"
+            ],
+            "nextPhaseIds": [
+                "phase_18"
+            ]
+        },
+        {
+            "id": "phase_18",
+            "name": "Cross-Platform Distribution Mapping",
+            "order": 18,
+            "description": "Maps output across platforms with platform-specific adaptations. Assigns channel weights and distribution priorities.",
+            "requiredInputs": [
+                "phase_17_output"
+            ],
+            "requiredOutputs": [
+                "platform_map",
+                "channel_weights",
+                "distribution_priorities",
+                "adaptation_notes"
+            ],
+            "requiredHeadings": [
+                "PLATFORM MAP",
+                "CHANNEL WEIGHTS",
+                "DISTRIBUTION PRIORITIES",
+                "ADAPTATION NOTES"
+            ],
+            "forbiddenPatterns": [
+                "in conclusion",
+                "to summarize"
+            ],
+            "repassTriggers": [
+                "missing_platform_mapping",
+                "missing_heading"
+            ],
+            "retryLimit": 3,
+            "hardlockTriggers": [
+                "section_0_violation"
+            ],
+            "validators": [
+                "heading_validator"
+            ],
+            "nextPhaseIds": [
+                "phase_19"
+            ]
+        },
+        {
+            "id": "phase_19",
+            "name": "Integrity Report Pre-Compilation",
+            "order": 19,
+            "description": "Pre-compiles all phase outputs for integrity report. Identifies conflicts, gaps, and unresolved symbolic threads.",
+            "requiredInputs": [
+                "all_previous_phases"
+            ],
+            "requiredOutputs": [
+                "conflict_list",
+                "gap_analysis",
+                "unresolved_threads",
+                "integrity_pre_report"
+            ],
+            "requiredHeadings": [
+                "CONFLICT LIST",
+                "GAP ANALYSIS",
+                "UNRESOLVED THREADS",
+                "INTEGRITY PRE-REPORT"
+            ],
+            "forbiddenPatterns": [
+                "in conclusion",
+                "to summarize"
+            ],
+            "repassTriggers": [
+                "unresolved_conflicts",
+                "missing_heading"
+            ],
+            "retryLimit": 3,
+            "hardlockTriggers": [
+                "section_0_violation"
+            ],
+            "validators": [
+                "heading_validator",
+                "integrity_pre_validator"
+            ],
+            "nextPhaseIds": [
+                "phase_20"
+            ]
+        },
+        {
+            "id": "phase_20",
+            "name": "Final Integrity Audit and Self-Correction Report",
+            "order": 20,
+            "description": "Complete audit of all phases. Self-correction of any identified issues. Generation of final integrity report. Hardlocks any unresolvable conflicts.",
+            "requiredInputs": [
+                "phase_19_output"
+            ],
+            "requiredOutputs": [
+                "final_integrity_report",
+                "correction_log",
+                "phase_completion_matrix",
+                "structural_deviation_report"
+            ],
+            "requiredHeadings": [
+                "FINAL INTEGRITY REPORT",
+                "CORRECTION LOG",
+                "PHASE COMPLETION MATRIX",
+                "STRUCTURAL DEVIATION REPORT"
+            ],
+            "forbiddenPatterns": [
+                "in conclusion"
+            ],
+            "repassTriggers": [
+                "integrity_failure",
+                "uncorrected_deviations"
+            ],
+            "retryLimit": 3,
+            "hardlockTriggers": [
+                "section_0_violation",
+                "unresolvable_structural_deviation"
+            ],
+            "validators": [
+                "heading_validator",
+                "final_integrity_validator",
+                "cross_phase_validator"
+            ],
+            "nextPhaseIds": [
+                "phase_21"
+            ]
+        },
+        {
+            "id": "phase_21",
+            "name": "Final Output Delivery and Runtime Termination",
+            "order": 21,
+            "description": "Assembles and delivers all protocol outputs. Marks session as complete. Archives all phase data. Terminates runtime cleanly.",
+            "requiredInputs": [
+                "phase_20_output"
+            ],
+            "requiredOutputs": [
+                "final_output_package",
+                "session_archive",
+                "runtime_termination_log"
+            ],
+            "requiredHeadings": [
+                "FINAL OUTPUT PACKAGE",
+                "SESSION ARCHIVE",
+                "RUNTIME TERMINATION LOG"
+            ],
+            "forbiddenPatterns": [
+                "in conclusion"
+            ],
+            "repassTriggers": [
+                "incomplete_output_package"
+            ],
+            "retryLimit": 1,
+            "hardlockTriggers": [
+                "section_0_violation"
+            ],
+            "validators": [
+                "heading_validator",
+                "output_package_validator"
+            ],
+            "nextPhaseIds": []
+        }
+    ]
 }
