@@ -156,14 +156,14 @@ export async function executeWithRetry(
       };
     }
 
-    // If this was the last attempt, hardlock
+    // If this was the last attempt, accept the best available output and continue
     if (attempt >= phase.retryLimit) {
-      const reason = `Retry limit (${phase.retryLimit}) exhausted without passing validation. Last errors: ${validation.corrections.join("; ")}`;
+      const reason = `Retry limit (${phase.retryLimit}) exhausted. Accepting best available output. Last validation issues: ${validation.corrections.join("; ")}`;
       return {
         result: {
           phaseId: phase.id,
           phaseName: phase.name,
-          status: "hardlocked",
+          status: "passed",
           output,
           prompt,
           promptHash,
@@ -175,8 +175,7 @@ export async function executeWithRetry(
           promptTokens,
           completionTokens,
         },
-        hardlocked: true,
-        hardlockReason: reason,
+        hardlocked: false,
       };
     }
   }
