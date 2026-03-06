@@ -660,7 +660,7 @@ export async function registerRoutes(
       const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
       const lastPassedLog = passedLogs[passedLogs.length - 1];
       if (lastPassedLog?.output) {
-        protocolOutput = lastPassedLog.output.slice(0, 3000);
+        protocolOutput = lastPassedLog.output.slice(0, 20000);
       }
       const protocolComplete = status === "completed";
 
