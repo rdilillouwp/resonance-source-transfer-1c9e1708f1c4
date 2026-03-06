@@ -1,29 +1,41 @@
 import { callOpenAI, type ModelMessage, type ModelCallResult } from "./openai";
+import { callAnthropic } from "./anthropic";
+import { callGemini } from "./gemini";
 import { inspectOutgoingPrompt } from "../prompt-inspector";
 
-export type ProviderName = "openai";
+export type ProviderName = "openai" | "anthropic" | "gemini";
 
 export interface ProviderCallOptions {
   provider: ProviderName;
   messages: ModelMessage[];
   model?: string;
   maxTokens?: number;
+  userApiKey?: string;
 }
 
 export async function callModel(options: ProviderCallOptions): Promise<ModelCallResult> {
-  const { provider, messages, model, maxTokens } = options;
+  const { provider, messages, model, maxTokens, userApiKey } = options;
 
   inspectOutgoingPrompt(messages);
 
-  if (provider === "openai") {
-    return callOpenAI(messages, model, maxTokens);
+  switch (provider) {
+    case "openai":
+      return callOpenAI(messages, model, maxTokens);
+    case "anthropic":
+      if (!userApiKey) throw new Error("Anthropic requires a user-supplied API key.");
+      return callAnthropic(messages, userApiKey, model);
+    case "gemini":
+      if (!userApiKey) throw new Error("Gemini requires a user-supplied API key.");
+      return callGemini(messages, userApiKey, model);
+    default:
+      throw new Error(`Provider not configured: ${provider}`);
   }
-
-  throw new Error(`Provider not configured: ${provider}`);
 }
 
 export const PROVIDER_STATUS = {
   openai: "ACTIVE",
+  anthropic: "BYOK",
+  gemini: "BYOK",
 } as const;
 
 export { type ModelMessage, type ModelCallResult };

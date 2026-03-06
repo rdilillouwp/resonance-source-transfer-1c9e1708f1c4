@@ -289,9 +289,12 @@ export async function registerRoutes(
   // --- PUBLIC RUN (no internals exposed) ---
   app.post("/api/public/run", async (req, res) => {
     try {
-      const { input, provider = "openai" } = req.body;
+      const { input, provider = "openai", userApiKey } = req.body;
       if (!input?.trim()) {
         return res.status(400).json({ message: "Input is required" });
+      }
+      if (provider !== "openai" && !userApiKey) {
+        return res.status(400).json({ message: `Provider "${provider}" requires a user-supplied API key.` });
       }
 
       const protocols = await storage.getProtocols();
@@ -347,7 +350,7 @@ export async function registerRoutes(
             if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed") {
               break;
             }
-            await advanceSession(session.id, protocolDef, input, provider);
+            await advanceSession(session.id, protocolDef, input, provider, userApiKey);
           }
         } catch (err) {
           console.error("[PUBLIC RUN] Background execution error:", err);

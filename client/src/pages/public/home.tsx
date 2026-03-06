@@ -9,6 +9,7 @@ import {
 import {
   Loader2, CheckCircle2, Lock, AlertCircle, Cog, Zap, RefreshCw,
   Shield, FileText, X, Activity, Play, ScrollText, Terminal, ChevronRight,
+  Key, Settings2, CheckCheck, Trash2,
 } from "lucide-react";
 
 // ── Constants & Types ─────────────────────────────────────────────────────────
@@ -18,6 +19,13 @@ const TOTAL_PHASES = 21;
 type RunState = "idle" | "running" | "completed" | "hardlocked" | "error";
 type StageState = "pending" | "processing" | "complete" | "retry" | "hardlock";
 type Section = "runtime" | "execution" | "proof" | "audit";
+type ProviderName = "openai" | "anthropic" | "gemini";
+
+const PROVIDER_LIST: { id: ProviderName; label: string; model: string; integrated: boolean }[] = [
+  { id: "openai",    label: "OpenAI",    model: "GPT-4o",            integrated: true  },
+  { id: "anthropic", label: "Anthropic", model: "Claude 3.5 Sonnet", integrated: false },
+  { id: "gemini",    label: "Gemini",    model: "Gemini 1.5 Flash",  integrated: false },
+];
 
 interface TimelineStage { name: string; state: StageState }
 
@@ -303,9 +311,144 @@ function ProofModal({ proof, onClose }: { proof: ProofData; onClose: () => void 
 
 // ── Command Input ─────────────────────────────────────────────────────────────
 
-function CommandInput({ input, setInput, onRun, runState }: {
+function ProviderPanel({
+  selectedProvider, onSelectProvider, byokKeys, onSaveKey, onClearKey,
+}: {
+  selectedProvider: ProviderName;
+  onSelectProvider: (p: ProviderName) => void;
+  byokKeys: Record<string, string>;
+  onSaveKey: (provider: ProviderName, key: string) => void;
+  onClearKey: (provider: ProviderName) => void;
+}) {
+  const [editTarget, setEditTarget] = useState<ProviderName | null>(null);
+  const [keyInput, setKeyInput] = useState("");
+
+  const handleSelect = (p: ProviderName) => {
+    const pInfo = PROVIDER_LIST.find(x => x.id === p)!;
+    if (!pInfo.integrated && !byokKeys[p]) {
+      setEditTarget(p); setKeyInput("");
+    } else {
+      onSelectProvider(p); setEditTarget(null);
+    }
+  };
+
+  const handleSave = () => {
+    if (!editTarget || !keyInput.trim()) return;
+    onSaveKey(editTarget, keyInput.trim());
+    onSelectProvider(editTarget);
+    setEditTarget(null); setKeyInput("");
+  };
+
+  const handleClear = (p: ProviderName, e: React.MouseEvent) => {
+    e.stopPropagation();
+    onClearKey(p);
+    if (selectedProvider === p) onSelectProvider("openai");
+    if (editTarget === p) setEditTarget(null);
+  };
+
+  return (
+    <div className="glass-panel rounded-xl overflow-hidden">
+      <div className="px-5 py-3 border-b border-white/5 flex items-center gap-2">
+        <Settings2 className="w-3.5 h-3.5 text-primary/60" />
+        <span className="text-[10px] font-mono uppercase tracking-widest text-white/40">Provider Configuration</span>
+        <span className="ml-auto text-[9px] font-mono text-white/20">SELECT ACTIVE ENGINE</span>
+      </div>
+      <div className="p-4 grid grid-cols-3 gap-3">
+        {PROVIDER_LIST.map(p => {
+          const isSelected = selectedProvider === p.id;
+          const hasKey = p.integrated || !!byokKeys[p.id];
+          return (
+            <button
+              key={p.id}
+              data-testid={`button-provider-${p.id}`}
+              onClick={() => handleSelect(p.id)}
+              className={`text-left rounded-lg border p-3 transition-all duration-200 ${
+                isSelected
+                  ? "border-primary/50 bg-primary/10 shadow-[0_0_12px_rgba(59,130,246,0.15)]"
+                  : "border-white/8 bg-white/[0.02] hover:border-white/15 hover:bg-white/[0.04]"
+              }`}
+            >
+              <div className="flex items-start justify-between gap-1 mb-2">
+                <span className="text-xs font-mono font-medium text-white/70">{p.label}</span>
+                {!p.integrated && hasKey && (
+                  <button
+                    data-testid={`button-clear-key-${p.id}`}
+                    onClick={(e) => handleClear(p.id, e)}
+                    className="text-white/20 hover:text-red-400/70 transition-colors"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              <div className="text-[9px] font-mono text-white/30 mb-2">{p.model}</div>
+              {p.integrated ? (
+                <div className="flex items-center gap-1 text-[9px] font-mono text-green-400/70">
+                  <CheckCheck className="w-2.5 h-2.5" />
+                  INTEGRATED
+                </div>
+              ) : hasKey ? (
+                <div className="flex items-center gap-1 text-[9px] font-mono text-primary/70">
+                  <Key className="w-2.5 h-2.5" />
+                  KEY ACTIVE
+                </div>
+              ) : (
+                <div className="flex items-center gap-1 text-[9px] font-mono text-white/20">
+                  <Lock className="w-2.5 h-2.5" />
+                  REQUIRES KEY
+                </div>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      {editTarget && (
+        <div className="px-4 pb-4 border-t border-white/5 pt-4">
+          <div className="text-[10px] font-mono text-white/40 mb-2 flex items-center gap-1.5">
+            <Key className="w-3 h-3 text-primary/60" />
+            ENTER {editTarget.toUpperCase()} API KEY
+          </div>
+          <div className="text-[9px] font-mono text-white/20 mb-3">
+            Your key is used only for this browser session and is never stored on our servers.
+          </div>
+          <div className="flex gap-2">
+            <input
+              data-testid={`input-apikey-${editTarget}`}
+              type="password"
+              placeholder={`${editTarget === "anthropic" ? "sk-ant-..." : "AIzaSy..."}`}
+              value={keyInput}
+              onChange={e => setKeyInput(e.target.value)}
+              onKeyDown={e => { if (e.key === "Enter") handleSave(); }}
+              className="flex-1 bg-white/[0.04] border border-white/10 rounded-md px-3 py-1.5 text-xs font-mono text-white/70 placeholder:text-white/20 focus:outline-none focus:border-primary/40"
+            />
+            <Button
+              data-testid={`button-save-key-${editTarget}`}
+              onClick={handleSave}
+              disabled={!keyInput.trim()}
+              size="sm"
+              className="text-xs font-mono bg-primary/80 hover:bg-primary shrink-0"
+            >
+              Save Key
+            </Button>
+            <Button
+              data-testid="button-cancel-key"
+              onClick={() => setEditTarget(null)}
+              size="sm"
+              variant="outline"
+              className="text-xs border-white/10 text-white/40 hover:text-white/70 shrink-0"
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CommandInput({ input, setInput, onRun, runState, selectedProvider }: {
   input: string; setInput: (v: string) => void;
   onRun: () => void; runState: RunState;
+  selectedProvider: ProviderName;
 }) {
   const isRunning = runState === "running";
   return (
@@ -317,7 +460,7 @@ function CommandInput({ input, setInput, onRun, runState }: {
         </div>
         <div className="flex items-center gap-2 text-[10px] font-mono text-white/20 border border-white/8 px-3 py-1 rounded-md">
           <div className="w-1.5 h-1.5 rounded-full bg-green-500/70" />
-          OpenAI
+          {PROVIDER_LIST.find(p => p.id === selectedProvider)?.label ?? "OpenAI"}
         </div>
       </div>
       <Textarea
@@ -690,7 +833,30 @@ export default function PublicHome() {
   const [error, setError]         = useState<string | null>(null);
   const [showProof, setShowProof] = useState(false);
   const [lastProof, setLastProof] = useState<ProofData | null>(null);
+  const [provider, setProvider]   = useState<ProviderName>("openai");
+  const [byokKeys, setByokKeys]   = useState<Record<string, string>>({});
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    const loaded: Record<string, string> = {};
+    for (const p of PROVIDER_LIST) {
+      if (!p.integrated) {
+        const k = sessionStorage.getItem(`byok_${p.id}`);
+        if (k) loaded[p.id] = k;
+      }
+    }
+    setByokKeys(loaded);
+  }, []);
+
+  const handleSaveKey = (p: ProviderName, key: string) => {
+    sessionStorage.setItem(`byok_${p}`, key);
+    setByokKeys(prev => ({ ...prev, [p]: key }));
+  };
+
+  const handleClearKey = (p: ProviderName) => {
+    sessionStorage.removeItem(`byok_${p}`);
+    setByokKeys(prev => { const n = { ...prev }; delete n[p]; return n; });
+  };
 
   const stopPolling = () => {
     if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
@@ -715,13 +881,16 @@ export default function PublicHome() {
 
   const handleRun = async () => {
     if (!input.trim()) return;
+    const userApiKey = !PROVIDER_LIST.find(p => p.id === provider)?.integrated
+      ? (byokKeys[provider] ?? undefined)
+      : undefined;
     setRunState("running"); setStatus(null); setError(null); stopPolling();
     setActiveSection("execution");
     try {
       const res = await fetch("/api/public/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ input: input.trim(), provider: "openai" }),
+        body: JSON.stringify({ input: input.trim(), provider, ...(userApiKey ? { userApiKey } : {}) }),
       });
       if (!res.ok) throw new Error((await res.json()).message || "Failed");
       const data = await res.json();

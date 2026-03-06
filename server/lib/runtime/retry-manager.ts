@@ -55,6 +55,7 @@ export async function executeWithRetry(
         provider: ctx.provider as any,
         messages: currentMessages,
         maxTokens: 8192,
+        userApiKey: ctx.userApiKey,
       });
       output = callResult.output;
       promptTokens += callResult.promptTokens;

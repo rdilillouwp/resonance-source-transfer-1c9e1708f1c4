@@ -1,0 +1,82 @@
+
+MASTER FIX PROMPT – POLISHED PROTOCOL ENGINE & UI REDESIGN
+
+**Objective:**
+Finish and polish the RES⚙NANCE Runtime Engine so it delivers a professional, premium user experience, removes placeholder outputs, supports user‑supplied API keys, and hides providers until real keys are present. All protocol functionality (validation, hardlocks, reproducibility, proof generation and comparison) must remain intact, and the protocol must never be exposed to any AI model. This update should consolidate previous changes into a single, cohesive implementation.
+
+---
+
+### 1. Remove Simulated Outputs
+
+* Delete all stub or mock implementations for providers that do not have valid API credentials (Anthropic, Gemini). Do not simulate outputs. 
+* Hide these providers from the provider selector until a valid API key is configured (either via environment variables for your own keys or via user‑supplied keys, see section 3).
+* Remove the Benchmark panel unless at least two real providers are configured. Do not display benchmark results for non‑integrated providers.
+
+### 2. Support User‑Supplied API Keys (BYOK)
+
+* Add a secure way for users to supply their own API keys for optional providers (e.g., Anthropic, Gemini). 
+* When a user selects a provider that does not have an owner‑configured key, display a modal prompting the user to enter and save their API key for that provider. Include a brief note: “Your key is used only for this session and is not stored on our servers.” 
+* Store the key in front‑end session state (e.g., sessionStorage). Do not persist it to the backend, do not log it, and do not expose it in any logs or audit entries. Remove the key from session on logout or session end.
+* Modify provider adapters so they pull the API key from session storage and include it in the API request. If no key is present, disable or hide the provider option.
+
+### 3. Polished UI & Copy
+
+Refactor the entire user interface to feel like a high‑end AI command platform rather than a generic dashboard:
+
+* **Branding**
+  - Rename the application: **RES⚙NANCE Runtime Engine**. 
+  - Tagline: **“Controlled AI, Certified Output.”** 
+  - Replace generic labels with meaningful ones. Use **“Baseline Model”** instead of “Standard AI” and **“Protocol‑Validated Model”** instead of “RES⚙NANCE Engine”.
+* **Layout**
+  - Use a three‑zone layout: left sidebar for navigation, center workspace for execution and comparison, right sidebar for runtime telemetry (integrity score, retries, hardlock events, provider & protocol info). 
+  - Implement a visually layered design using a dark theme with subtle neural grid or circuit motifs in the background. Panels should appear as elevated glass surfaces. 
+  - Improve spatial hierarchy: group related elements, separate unrelated ones with whitespace (not heavy lines)https://www.datacamp.com/tutorial/dashboard-design-tutorial#:~:text=To%20reduce%20the%20mental%20effort,It%20is%20best%20practice%20to. Follow a simple grid with even gutters to convey orderhttps://www.datacamp.com/tutorial/dashboard-design-tutorial#:~:text=Layout.
+  - Place critical information along the top‑left to bottom‑right “Z” pattern so users see the most important items firsthttps://www.datacamp.com/tutorial/dashboard-design-tutorial#:~:text=Visual%20hierarchy.
+* **Visual Elements**
+  - Execution timeline: use glowing nodes connected by lines; animate through stages (Input Received → Protocol Runtime → AI Generation → Validation Layer → Integrity Check → Output Approval). Show states like Pending, Processing, Complete, Retry, Hardlock. Do not reveal phase names.
+  - Comparison panel: use two glass panels labelled “Baseline Model” and “Protocol‑Validated Model”. The validated panel should have a subtle accent border. Each panel shows the output and a small info box summarising speed, structure, validation and integrity status.
+  - Integrity score gauge: display a circular gauge showing the integrity score (e.g., 100% when fully validated). Below, list Structure Compliance, Validation Status and whether the output is Certified.
+  - Execution proof: provide a button (“View Execution Proof”) that opens a modal with Run ID, Protocol Version, Provider, Retry Count, Hardlock Count, Integrity Score, Input Hash, Execution Hash and Output Hash. Do not show any protocol text.
+* **Colour & Typography**
+  - Use deep graphite/near‑black backgrounds with electric blue or teal accents. Reserve a warm colour (amber) for retry states and red for hardlocks. 
+  - Limit the palette to maintain consistent meaning across the applicationhttps://www.datacamp.com/tutorial/dashboard-design-tutorial#:~:text=,the%20color%20palette%20is%20accessible. Use one or two technical typefaces with fixed roles for titles, labels and noteshttps://www.datacamp.com/tutorial/dashboard-design-tutorial#:~:text=Consistency%20lets%20people%20reuse%20what,surprise%20the%20user%20between%20tabs.
+  - Ensure sufficient contrast and test the dark theme for accessibility.
+
+### 4. Standard vs Protocol Comparison & Timeline
+
+* Run the **Baseline** model call with a simple, unstructured prompt. Show the baseline output in its pane with no protocol enforcement. 
+* Run the **Protocol** call through the full runtime with validation, retries, hardlocks, proof generation and reproducibility. Show the validated output in its pane with the appropriate status badge (Protocol Validated ✓, Retry Applied, or Hardlock Triggered). 
+* The execution timeline should animate visibly during the protocol run, illustrating controlled progression. Do not reveal or summarise the protocol structure; only show the high‑level stages.
+
+### 5. Integrity Score & Execution Proof
+
+* After each run, compute a deterministic integrity score reflecting compliance with the protocol and display it prominently in the telemetry panel. 
+* Generate a proof object containing Run ID, Protocol Version, Provider, Retry Count, Hardlock Count, Integrity Score, Input Hash, Execution Hash and Output Hash. 
+* Provide a “View Execution Proof” button that opens the proof modal. Do not expose any protocol rules.
+
+### 6. Reproducible Execution
+
+* For every run, generate and store a reproducibility record that captures the execution seed, runtime path, model version and relevant hashes. 
+* Add a button “Reproduce Execution” to allow the user to re-run the protocol with the exact same settings. Compare original and reproduced outputs via hashes to show match or variation.
+
+### 7. Protocol Isolation & Security
+
+* Maintain strict protocol isolation. At no point should any portion of the protocol document, schema, phase definitions, validators, or enforcement logic be sent to the AI models. Only send the minimal user query and runtime instructions necessary to produce a response. 
+* Keep all protocol logic server-side. Do not reveal it in the public UI or proof objects. 
+* Enforce the rule that if any component tries to expose protocol logic to a model, the system must hardlock and log a security violation.
+
+### 8. Documentation & Tests
+
+* Update README and in‑app tooltips to reflect the new features: user‑supplied keys, hidden providers, polished UI, integrity scoring, proof objects, reproducibility. 
+* Write tests to ensure that hiding logic works (providers are not displayed without keys), reproducibility reproduces the same output, integrity scores reflect actual validation, and that protocol isolation is never violated.
+
+### 9. Overall Goals
+
+The final system should demonstrate: 
+- Controlled AI vs uncontrolled baseline 
+- Visible multi‑stage runtime enforcement 
+- Verified integrity of outputs 
+- Proof and reproducibility 
+- High‑quality enterprise UI 
+- Secure, user‑supplied API flexibility 
+- No dummy outputs or protocol leakage

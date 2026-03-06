@@ -1,0 +1,60 @@
+import type { ModelMessage, ModelCallResult } from "./openai";
+
+export async function callAnthropic(
+  messages: ModelMessage[],
+  userApiKey: string,
+  model: string = "claude-3-5-sonnet-20241022"
+): Promise<ModelCallResult> {
+  const systemMessages = messages.filter(m => m.role === "system");
+  const conversationMessages = messages.filter(m => m.role !== "system");
+
+  const system = systemMessages.map(m => m.content).join("\n\n") || undefined;
+
+  const anthropicMessages = conversationMessages.map(m => ({
+    role: m.role === "assistant" ? "assistant" : "user",
+    content: m.content,
+  }));
+
+  if (anthropicMessages.length === 0) {
+    throw new Error("Anthropic requires at least one non-system message");
+  }
+
+  const response = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "x-api-key": userApiKey,
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      model,
+      max_tokens: 8192,
+      ...(system ? { system } : {}),
+      messages: anthropicMessages,
+    }),
+  });
+
+  if (!response.ok) {
+    const errorBody = await response.text().catch(() => "");
+    const status = response.status;
+    if (status === 401) throw new Error("Anthropic API key is invalid or unauthorized.");
+    if (status === 429) throw new Error("Anthropic rate limit exceeded. Please try again later.");
+    if (status === 400) throw new Error("Anthropic rejected the request. Check your key and model selection.");
+    throw new Error(`Anthropic API error ${status}: request failed`);
+  }
+
+  const data = await response.json() as {
+    content: { type: string; text: string }[];
+    model: string;
+    usage: { input_tokens: number; output_tokens: number };
+  };
+
+  const text = data.content.filter(b => b.type === "text").map(b => b.text).join("");
+
+  return {
+    output: text,
+    promptTokens: data.usage?.input_tokens ?? 0,
+    completionTokens: data.usage?.output_tokens ?? 0,
+    model: data.model ?? model,
+  };
+}

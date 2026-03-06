@@ -31,6 +31,7 @@ export interface PhaseExecutionContext {
   provider: string;
   userInput: string;
   priorOutputs: Record<string, string>;
+  userApiKey?: string;
 }
 
 export interface PhaseExecutionResult {
