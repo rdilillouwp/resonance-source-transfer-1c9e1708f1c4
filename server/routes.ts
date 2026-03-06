@@ -8,9 +8,54 @@ import { join } from "path";
 import { advanceSession } from "./lib/runtime/phase-controller";
 import { logSessionEvent } from "./lib/runtime/audit-logger";
 import { callModel } from "./lib/runtime/providers";
+import { createHash } from "crypto";
 
-// In-memory store for standard AI outputs (ephemeral, display only)
-const standardOutputCache = new Map<number, { output: string; loading: boolean; error?: string }>();
+// In-memory session store: standard AI output + input for proof hashing (ephemeral)
+const sessionStore = new Map<number, { output: string; loading: boolean; error?: string; input: string }>();
+
+// In-memory benchmark store: tracks sessions per provider run (ephemeral)
+const benchmarkStore = new Map<string, { input: string; sessionIds: Record<string, number> }>();
+
+// Compute deterministic integrity score from execution results
+function computeIntegrityScore(
+  status: "running" | "completed" | "hardlocked",
+  totalRetries: number,
+  completedCount: number
+): number {
+  if (status === "hardlocked") return 0;
+  if (status === "running") return Math.floor((completedCount / 21) * 70);
+  if (totalRetries === 0) return 100;
+  if (totalRetries === 1) return 94;
+  if (totalRetries === 2) return 88;
+  if (totalRetries <= 4) return 80;
+  return Math.max(70, 100 - totalRetries * 4);
+}
+
+// Build execution proof object from session data (no protocol internals exposed)
+function buildProof(
+  sessionId: number,
+  providerName: string,
+  status: "running" | "completed" | "hardlocked",
+  totalRetries: number,
+  completedPhases: number[],
+  input: string
+) {
+  const integrityScore = computeIntegrityScore(status, totalRetries, completedPhases.length);
+  const inputHash = createHash("sha256").update(input || "").digest("hex").slice(0, 16);
+  const execData = `${sessionId}:${completedPhases.join(",")}:${totalRetries}:${status}`;
+  const executionHash = createHash("sha256").update(execData).digest("hex").slice(0, 16);
+  return {
+    runId: `RUN-${sessionId.toString().padStart(5, "0")}`,
+    protocolVersion: "1.1",
+    provider: providerName,
+    retriesApplied: totalRetries,
+    hardlocks: status === "hardlocked" ? 1 : 0,
+    integrityScore,
+    inputHash,
+    executionHash,
+    validationResult: status === "completed" ? ("CERTIFIED" as const) : ("BLOCKED" as const),
+  };
+}
 
 // Load protocol definition from JSON files
 function loadProtocolDefinition() {
@@ -272,14 +317,14 @@ export async function registerRoutes(
         definition: protocol.definition as { phases: any[] },
       };
 
-      // Mark standard output as loading
-      standardOutputCache.set(session.id, { output: "", loading: true });
+      // Mark standard output as loading, store input for proof hashing
+      sessionStore.set(session.id, { output: "", loading: true, input });
 
       // Background: standard AI call (simple, no protocol)
       (async () => {
         try {
           const callResult = await callModel({
-            provider: "openai", // always use openai for standard comparison
+            provider: "openai",
             messages: [
               {
                 role: "system",
@@ -292,13 +337,9 @@ export async function registerRoutes(
             ],
             maxTokens: 1024,
           });
-          standardOutputCache.set(session.id, { output: callResult.output, loading: false });
+          sessionStore.set(session.id, { output: callResult.output, loading: false, input });
         } catch (err: any) {
-          standardOutputCache.set(session.id, {
-            output: "",
-            loading: false,
-            error: "Standard AI response unavailable.",
-          });
+          sessionStore.set(session.id, { output: "", loading: false, error: "Standard AI response unavailable.", input });
         }
       })();
 
@@ -390,20 +431,26 @@ export async function registerRoutes(
         },
       ];
 
-      // Get standard AI output (no protocol logic exposed)
-      const cached = standardOutputCache.get(sessionId);
+      // Get standard AI output and stored input (no protocol logic exposed)
+      const cached = sessionStore.get(sessionId);
       const standardOutput = cached?.output || null;
       const standardLoading = cached?.loading ?? true;
+      const storedInput = cached?.input || "";
 
-      // Get protocol output (only when completed — use latest audit log with output)
+      // Get protocol output (only when completed — use the LAST passed phase's output)
       let protocolOutput: string | null = null;
       if (status === "completed") {
         const logs = await storage.getAuditLogs(sessionId);
-        const passedLog = logs.find(l => l.action === "phase_passed" && l.output);
-        if (passedLog?.output) {
-          protocolOutput = passedLog.output.slice(0, 3000);
+        const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
+        const lastPassedLog = passedLogs[passedLogs.length - 1];
+        if (lastPassedLog?.output) {
+          protocolOutput = lastPassedLog.output.slice(0, 3000);
         }
       }
+
+      // Compute integrity score and execution proof
+      const integrityScore = computeIntegrityScore(status, totalRetries, completedCount);
+      const proof = buildProof(sessionId, session.provider, status, totalRetries, completedPhases, storedInput);
 
       res.json({
         status,
@@ -417,7 +464,111 @@ export async function registerRoutes(
         standardOutput,
         standardLoading,
         protocolOutput,
+        integrityScore,
+        proof,
       });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- BENCHMARK MODE: run all providers through same protocol runtime ---
+  app.post("/api/public/benchmark", async (req, res) => {
+    try {
+      const { input } = req.body;
+      if (!input?.trim()) {
+        return res.status(400).json({ message: "Input is required" });
+      }
+
+      const protocols = await storage.getProtocols();
+      if (!protocols.length) {
+        return res.status(503).json({ message: "No protocol available" });
+      }
+      const protocol = protocols[0];
+      const protocolDef = {
+        id: protocol.id,
+        name: protocol.name,
+        version: protocol.version,
+        definition: protocol.definition as { phases: any[] },
+      };
+
+      const BENCHMARK_PROVIDERS = ["openai", "anthropic", "gemini"];
+      const sessionIds: Record<string, number> = {};
+
+      // Create one session per provider
+      for (const prov of BENCHMARK_PROVIDERS) {
+        const session = await storage.createSession({ protocolId: protocol.id, provider: prov });
+        sessionIds[prov] = session.id;
+      }
+
+      const benchmarkId = createHash("sha256")
+        .update(`${Date.now()}-${Object.values(sessionIds).join(",")}`)
+        .digest("hex")
+        .slice(0, 12);
+
+      benchmarkStore.set(benchmarkId, { input, sessionIds });
+
+      // Run all 3 protocols in parallel background tasks
+      for (const prov of BENCHMARK_PROVIDERS) {
+        const sid = sessionIds[prov];
+        (async () => {
+          try {
+            const totalPhases = protocolDef.definition.phases?.length || 21;
+            for (let i = 0; i < totalPhases; i++) {
+              const currentSession = await storage.getSession(sid);
+              if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed") {
+                break;
+              }
+              await advanceSession(sid, protocolDef, input, prov);
+            }
+          } catch (err) {
+            console.error(`[BENCHMARK] Provider ${prov} error:`, err);
+          }
+        })();
+      }
+
+      res.json({ benchmarkId, sessionIds });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- BENCHMARK STATUS ---
+  app.get("/api/public/benchmark/:id", async (req, res) => {
+    try {
+      const bench = benchmarkStore.get(req.params.id);
+      if (!bench) {
+        return res.status(404).json({ message: "Benchmark not found" });
+      }
+
+      const results = [];
+      for (const [prov, sid] of Object.entries(bench.sessionIds)) {
+        const session = await storage.getSession(sid);
+        if (!session) {
+          results.push({ provider: prov, status: "pending", retries: 0, hardlocks: 0, integrityScore: 0, validation: "PENDING" });
+          continue;
+        }
+
+        const phaseExecutions = await storage.getPhaseExecutions(sid);
+        const totalRetries = phaseExecutions.reduce((sum, pe) => sum + pe.retries, 0);
+        const completedCount = phaseExecutions.filter(pe => pe.status === "passed").length;
+
+        let sessionStatus: "running" | "completed" | "hardlocked" = "running";
+        if (session.status === "completed") sessionStatus = "completed";
+        else if (session.status === "hardlocked") sessionStatus = "hardlocked";
+
+        const hardlocks = sessionStatus === "hardlocked" ? 1 : 0;
+        const integrityScore = computeIntegrityScore(sessionStatus, totalRetries, completedCount);
+        const validation =
+          sessionStatus === "completed" ? "PASS" :
+          sessionStatus === "hardlocked" ? "FAIL" :
+          "RUNNING";
+
+        results.push({ provider: prov, status: sessionStatus, retries: totalRetries, hardlocks, integrityScore, validation, completedCount });
+      }
+
+      const allDone = results.every(r => r.status === "completed" || r.status === "hardlocked");
+      res.json({ benchmarkId: req.params.id, results, allDone });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
