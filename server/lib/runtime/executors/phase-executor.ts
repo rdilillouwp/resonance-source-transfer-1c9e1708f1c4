@@ -57,7 +57,7 @@ const PRIOR_OUTPUT_REDACTIONS: Array<[RegExp, string]> = [
   [/\bphase_\d+\b/gi, "[prior stage]"],
 ];
 
-function sanitizePriorOutput(text: string): string {
+export function sanitizePriorOutput(text: string): string {
   let result = text;
   for (const [pattern, replacement] of PRIOR_OUTPUT_REDACTIONS) {
     result = result.replace(pattern, replacement);

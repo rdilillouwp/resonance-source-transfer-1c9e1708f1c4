@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, type CSSProperties } from "react";
+import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -9,7 +10,7 @@ import {
 import {
   Loader2, CheckCircle2, Lock, AlertCircle, Cog, Zap, RefreshCw,
   Shield, FileText, X, Activity, Play, ScrollText, Terminal, ChevronRight,
-  Key, Settings2, CheckCheck, Trash2,
+  Key, Settings2, CheckCheck, Trash2, KeyRound,
 } from "lucide-react";
 
 // ── Constants & Types ─────────────────────────────────────────────────────────
@@ -523,6 +524,14 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
         </div>
         <span className="text-[9px] font-mono text-white/20 ml-1">{selectedOption.desc}</span>
       </div>
+      <div className="px-5 py-1.5 border-t border-white/5 flex items-center justify-between">
+        <span className={`text-[9px] font-mono tabular-nums transition-colors ${input.length >= 2000 ? "text-red-400/70" : input.length > 1800 ? "text-yellow-400/60" : "text-white/15"}`}>
+          {input.length} / 2000
+        </span>
+        {input.length >= 2000 && (
+          <span className="text-[9px] font-mono text-red-400/60">Input limit reached</span>
+        )}
+      </div>
       <div className="px-5 py-3 border-t border-white/5 flex items-center justify-between gap-3">
         <div className="text-[9px] font-mono text-white/20 flex items-center gap-2">
           <div className={`w-1 h-1 rounded-full ${isRunning ? "bg-primary animate-pulse" : "bg-white/20"}`} />
@@ -531,7 +540,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
         <Button
           data-testid="button-run-protocol"
           onClick={onRun}
-          disabled={!input.trim() || isRunning}
+          disabled={!input.trim() || isRunning || input.length > 2000}
           size="sm"
           className="font-mono tracking-wider text-xs bg-primary hover:bg-primary/90 shadow-[0_0_20px_rgba(59,130,246,0.25)] min-w-[160px]">
           {isRunning
@@ -547,20 +556,32 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
 
 function PhaseDotGrid({ phaseTimeline }: { phaseTimeline: PhaseTimelineEntry[] }) {
   return (
-    <div className="flex flex-wrap gap-1 px-4 pb-3" data-testid="phase-dot-grid">
+    <div className="flex flex-wrap gap-1.5 px-4 pb-3" data-testid="phase-dot-grid">
       {phaseTimeline.map(({ phaseNumber, state, retries }) => {
-        const dotColor = state === "complete"   ? "bg-green-500/70"
+        const isSkipped = state === "skipped";
+        const dotBg = isSkipped ? "bg-white/10"
+          : state === "complete"   ? "bg-green-500/70"
           : state === "processing" ? "bg-primary animate-pulse"
           : state === "retry"      ? "bg-yellow-500/70"
           : state === "hardlock"   ? "bg-red-500/70"
-          : state === "skipped"    ? "bg-white/8"
           : "bg-white/15";
+        const textColor = isSkipped ? "text-white/40"
+          : state === "complete"   ? "text-black/80"
+          : state === "processing" ? "text-white/90"
+          : state === "retry"      ? "text-black/80"
+          : state === "hardlock"   ? "text-white/90"
+          : "text-white/50";
         return (
-          <div key={phaseNumber} className="relative" title={`Phase ${phaseNumber}${state === "skipped" ? " (skipped)" : ""}${retries > 0 ? ` — ${retries} retr${retries === 1 ? "y" : "ies"}` : ""}`}>
-            <div className={`w-3 h-3 rounded-full transition-all duration-500 ${dotColor} ${state === "skipped" ? "opacity-30" : ""}`} />
-            {retries > 0 && state !== "skipped" && (
-              <div className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-yellow-500/80 flex items-center justify-center">
-                <span className="text-[6px] font-bold text-black leading-none">{retries}</span>
+          <div key={phaseNumber} className="relative" title={`Phase ${phaseNumber}${isSkipped ? " (skipped)" : ""}${retries > 0 ? ` — ${retries} retr${retries === 1 ? "y" : "ies"}` : ""}`}>
+            <div className={`w-6 h-6 rounded-full relative flex items-center justify-center transition-all duration-500 ${dotBg} ${isSkipped ? "opacity-40" : ""}`}>
+              <span className={`text-[8px] font-bold font-mono leading-none select-none ${textColor}`}>{phaseNumber}</span>
+              {isSkipped && (
+                <span className="absolute inset-x-0.5 top-1/2 h-[1.5px] bg-white/50 -translate-y-1/2 rounded-full pointer-events-none" />
+              )}
+            </div>
+            {retries > 0 && !isSkipped && (
+              <div className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-yellow-500 border border-black/40 flex items-center justify-center z-10">
+                <span className="text-[7px] font-bold text-black leading-none">{retries}</span>
               </div>
             )}
           </div>
@@ -578,7 +599,7 @@ function ComparisonPanels({ status, runState, onViewProof }: {
   const routeProfile = status?.routeProfile ?? "full";
   const phaseTimeline = status?.phaseTimeline ?? [];
   const totalRetries = status?.totalRetries ?? 0;
-  const hasProgressiveOutput = !!status?.protocolOutput && !status?.protocolComplete;
+  const hasProgressiveOutput = !!status?.protocolOutput && !status?.protocolComplete && runState !== "hardlocked";
 
   const profileLabel: Record<string, string> = {
     full: "Full · 21 phases",
@@ -672,8 +693,8 @@ function ComparisonPanels({ status, runState, onViewProof }: {
               <div className="w-10 h-10 rounded-full border border-destructive/30 bg-red-950/40 flex items-center justify-center">
                 <Lock className="w-5 h-5 text-destructive" />
               </div>
-              <span className="text-sm font-mono text-destructive/70 font-bold">Output Blocked</span>
-              <span className="text-xs text-white/25 font-mono">Protocol hardlock triggered. No output released.</span>
+              <span className="text-sm font-mono text-destructive/70 font-bold">Content Could Not Be Approved</span>
+              <span className="text-xs text-white/25 font-mono">This submission was reviewed and could not be cleared for output. No content has been released.</span>
             </div>
           ) : status?.protocolOutput ? (
             <>
@@ -851,7 +872,7 @@ function AuditSection() {
       <div>
         <div className="text-sm font-bold text-white/60 mb-1">Audit Logs</div>
         <div className="text-xs text-white/30 leading-relaxed">
-          Full audit trail is available in the admin panel. All protocol executions, phase results, retry events, and hardlock triggers are logged with full telemetry for each session.
+          All protocol executions, phase results, retry events, and hardlock triggers are immutably logged with full telemetry. Execution records are retained for audit and compliance verification.
         </div>
       </div>
     </div>
@@ -868,6 +889,7 @@ const NAV_ITEMS = [
 ];
 
 function PublicSidebar({ activeSection, onSelect }: { activeSection: Section; onSelect: (s: Section) => void }) {
+  const [, setLocation] = useLocation();
   return (
     <Sidebar>
       <SidebarHeader>
@@ -914,9 +936,140 @@ function PublicSidebar({ activeSection, onSelect }: { activeSection: Section; on
             <span className="text-[9px] font-mono text-white/25 uppercase tracking-widest">Runtime Active</span>
           </div>
           <div className="text-[8px] font-mono text-white/15">Section 0: Enforced</div>
+          <button
+            data-testid="link-admin-access"
+            onClick={() => setLocation("/admin")}
+            className="flex items-center gap-1 text-[8px] font-mono text-white/15 hover:text-white/35 transition-colors mt-1"
+          >
+            <KeyRound className="w-3 h-3" />
+            Admin Access
+          </button>
         </div>
       </SidebarFooter>
     </Sidebar>
+  );
+}
+
+// ── Feedback Widget ───────────────────────────────────────────────────────────
+
+function FeedbackWidget({ sessionId }: { sessionId: number | null }) {
+  const [selected, setSelected] = useState<number | null>(null);
+  const [comment, setComment] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async () => {
+    if (!selected) return;
+    setLoading(true);
+    try {
+      await fetch("/api/public/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId, rating: selected, comment: comment.trim() || null }),
+      });
+      setSubmitted(true);
+    } catch { }
+    finally { setLoading(false); }
+  };
+
+  if (submitted) {
+    return (
+      <div className="glass-panel rounded-xl p-4 flex items-center gap-3 animate-fade-up" data-testid="widget-feedback">
+        <CheckCircle2 className="w-4 h-4 text-green-400/70 shrink-0" />
+        <span className="text-xs font-mono text-white/40">Thank you for your feedback.</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="glass-panel rounded-xl p-4 space-y-3 animate-fade-up" data-testid="widget-feedback">
+      <div className="text-[10px] font-mono text-white/30 uppercase tracking-widest">Rate this run</div>
+      <div className="flex items-center gap-2">
+        {[1, 2, 3, 4, 5].map(n => (
+          <button
+            key={n}
+            data-testid={`star-${n}`}
+            onClick={() => setSelected(n)}
+            className={`w-8 h-8 rounded-md border text-xs font-mono font-bold transition-all duration-150 ${
+              selected === n
+                ? "border-primary/50 bg-primary/20 text-primary"
+                : "border-white/8 bg-white/[0.02] text-white/25 hover:border-white/20 hover:text-white/50"
+            }`}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+      <textarea
+        data-testid="input-feedback-comment"
+        placeholder="Add a comment (optional)..."
+        value={comment}
+        onChange={e => setComment(e.target.value)}
+        rows={2}
+        className="w-full bg-white/[0.03] border border-white/8 rounded-md px-3 py-2 text-xs font-mono text-white/60 placeholder:text-white/20 focus:outline-none focus:border-white/15 resize-none"
+      />
+      <Button
+        data-testid="button-submit-feedback"
+        onClick={handleSubmit}
+        disabled={!selected || loading}
+        size="sm"
+        variant="outline"
+        className="text-xs font-mono border-white/10 text-white/40 hover:text-white/70 hover:border-primary/30"
+      >
+        {loading ? <><Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" />Submitting...</> : "Submit Feedback"}
+      </Button>
+    </div>
+  );
+}
+
+// ── Terms Modal ───────────────────────────────────────────────────────────────
+
+function TermsModal({ onAccept }: { onAccept: () => void }) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ background: "rgba(4,8,14,0.92)", backdropFilter: "blur(16px)" }}
+      data-testid="modal-terms"
+    >
+      <div
+        className="relative w-full max-w-md rounded-xl border border-white/10 glass-panel animate-fade-up"
+        style={{ boxShadow: "0 0 60px rgba(59,130,246,0.08), 0 0 0 1px rgba(255,255,255,0.05)" }}
+      >
+        <div className="px-6 py-5 border-b border-white/5">
+          <div className="flex items-center gap-3 mb-1">
+            <div className="w-8 h-8 rounded-md border border-primary/30 bg-primary/10 flex items-center justify-center">
+              <Shield className="w-4 h-4 text-primary" />
+            </div>
+            <div className="text-sm font-bold tracking-wide text-white/80">Before You Continue</div>
+          </div>
+          <div className="text-[9px] font-mono text-white/25 uppercase tracking-widest mt-1">Terms of Use</div>
+        </div>
+        <div className="px-6 py-5 space-y-4 max-h-72 overflow-y-auto">
+          <p className="text-xs text-white/45 leading-relaxed">
+            This tool uses an automated multi-stage review process to analyse and structure your content. All submissions are processed, logged, and reviewed for quality and compliance.
+          </p>
+          <p className="text-xs text-white/45 leading-relaxed">
+            Some content may not pass review. If your submission is not approved, no output will be released. This is by design — the system is built to enforce a strict standard.
+          </p>
+          <p className="text-xs text-white/45 leading-relaxed">
+            By using this tool you agree not to attempt to probe, test, or reverse-engineer the review process, submit content at scale or in an automated manner, or attempt to circumvent access restrictions. Repeated violations will result in permanent access restriction.
+          </p>
+          <p className="text-xs text-white/30 leading-relaxed">
+            Submissions and associated metadata (including your IP address) are retained for audit and compliance purposes.
+          </p>
+        </div>
+        <div className="px-6 py-4 border-t border-white/5">
+          <Button
+            data-testid="button-accept-terms"
+            onClick={onAccept}
+            className="w-full font-mono tracking-wider text-xs bg-primary hover:bg-primary/90 shadow-[0_0_20px_rgba(59,130,246,0.2)]"
+          >
+            <CheckCheck className="w-3.5 h-3.5 mr-2" />
+            I Understand and Agree
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -947,6 +1100,9 @@ export default function PublicHome() {
   const [reproduced, setReproduced] = useState<{ proof: ProofData; match: boolean } | null>(null);
   const [reproducing, setReproducing] = useState(false);
   const [runRoute, setRunRoute] = useState<{ profile: string; phaseCount: number } | null>(null);
+  const [termsAccepted, setTermsAccepted] = useState<boolean>(() => {
+    try { return localStorage.getItem("resonance_terms_accepted") === "true"; } catch { return false; }
+  });
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
@@ -1028,6 +1184,11 @@ export default function PublicHome() {
     stopPolling();
     setRunState("idle"); setStatus(null); setSessionId(null);
     setError(null); setInput(""); setReproduced(null); setReproducing(false); setRunRoute(null);
+  };
+
+  const handleAcceptTerms = () => {
+    try { localStorage.setItem("resonance_terms_accepted", "true"); } catch { }
+    setTermsAccepted(true);
   };
 
   const handleReproduce = async () => {
@@ -1170,8 +1331,8 @@ export default function PublicHome() {
                         <div className="glass-panel rounded-xl p-4 flex items-start gap-3 border-destructive/20 bg-red-950/10 animate-fade-up">
                           <Lock className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
                           <div>
-                            <div className="text-sm font-bold text-destructive font-mono mb-1">Execution Halted — Protocol Hardlock Triggered</div>
-                            <div className="text-xs text-white/30">Output blocked by protocol validation. No content released.</div>
+                            <div className="text-sm font-bold text-destructive font-mono mb-1">Review Complete — Submission Not Approved</div>
+                            <div className="text-xs text-white/30">This content was reviewed and did not meet the required standards. You're welcome to adjust your prompt and try again.</div>
                           </div>
                         </div>
                       )}
@@ -1209,6 +1370,10 @@ export default function PublicHome() {
                       )}
 
                       {isFinished && (
+                        <FeedbackWidget sessionId={sessionId} />
+                      )}
+
+                      {isFinished && (
                         <Button onClick={handleReset} variant="outline" data-testid="button-run-again"
                           className="w-full border-white/10 text-white/30 hover:text-white/60 font-mono text-xs">
                           Run Another Comparison
@@ -1242,6 +1407,8 @@ export default function PublicHome() {
       {showProof && (status?.proof || lastProof) && (
         <ProofModal proof={(status?.proof || lastProof)!} onClose={() => setShowProof(false)} />
       )}
+
+      {!termsAccepted && <TermsModal onAccept={handleAcceptTerms} />}
     </SidebarProvider>
   );
 }

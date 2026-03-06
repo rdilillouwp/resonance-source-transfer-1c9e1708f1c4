@@ -1,6 +1,6 @@
 import { db } from "./db";
-import { protocols, sessions, phaseExecutions, auditLogs, type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog } from "@shared/schema";
-import { eq, desc } from "drizzle-orm";
+import { protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan } from "@shared/schema";
+import { eq, desc, and, gte, count } from "drizzle-orm";
 
 export interface IStorage {
   getProtocols(): Promise<Protocol[]>;
@@ -19,6 +19,16 @@ export interface IStorage {
 
   getAuditLogs(sessionId?: number, limit?: number): Promise<AuditLog[]>;
   createAuditLog(log: Omit<AuditLog, "id" | "createdAt">): Promise<AuditLog>;
+
+  submitFeedback(data: InsertFeedback): Promise<Feedback>;
+
+  countRecentSessionsByIp(ip: string, windowMinutes: number): Promise<number>;
+  countRecentHardlocksByIp(ip: string, windowMinutes: number): Promise<number>;
+
+  getIpBan(ip: string): Promise<IpBan | undefined>;
+  recordIpOffense(ip: string): Promise<IpBan>;
+  listIpBans(): Promise<IpBan[]>;
+  removeIpBan(ip: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -105,6 +115,53 @@ export class DatabaseStorage implements IStorage {
   async createAuditLog(log: Omit<AuditLog, "id" | "createdAt">): Promise<AuditLog> {
     const [created] = await db.insert(auditLogs).values(log).returning();
     return created;
+  }
+
+  async submitFeedback(data: InsertFeedback): Promise<Feedback> {
+    const [created] = await db.insert(feedback).values(data).returning();
+    return created;
+  }
+
+  async countRecentSessionsByIp(ip: string, windowMinutes: number): Promise<number> {
+    const since = new Date(Date.now() - windowMinutes * 60 * 1000);
+    const [result] = await db.select({ total: count() }).from(sessions)
+      .where(and(eq(sessions.clientIp, ip), gte(sessions.createdAt, since)));
+    return result?.total ?? 0;
+  }
+
+  async countRecentHardlocksByIp(ip: string, windowMinutes: number): Promise<number> {
+    const since = new Date(Date.now() - windowMinutes * 60 * 1000);
+    const [result] = await db.select({ total: count() }).from(sessions)
+      .where(and(eq(sessions.clientIp, ip), eq(sessions.status, "hardlocked"), gte(sessions.createdAt, since)));
+    return result?.total ?? 0;
+  }
+
+  async getIpBan(ip: string): Promise<IpBan | undefined> {
+    const [ban] = await db.select().from(ipBans).where(eq(ipBans.ip, ip));
+    return ban;
+  }
+
+  async recordIpOffense(ip: string): Promise<IpBan> {
+    const existing = await this.getIpBan(ip);
+    if (!existing) {
+      const [created] = await db.insert(ipBans).values({ ip, offenseCount: 1, isPermanent: false }).returning();
+      return created;
+    }
+    const newCount = existing.offenseCount + 1;
+    const isPermanent = newCount >= 3;
+    const [updated] = await db.update(ipBans)
+      .set({ offenseCount: newCount, isPermanent, updatedAt: new Date() })
+      .where(eq(ipBans.id, existing.id))
+      .returning();
+    return updated;
+  }
+
+  async listIpBans(): Promise<IpBan[]> {
+    return await db.select().from(ipBans).orderBy(desc(ipBans.bannedAt));
+  }
+
+  async removeIpBan(ip: string): Promise<void> {
+    await db.delete(ipBans).where(eq(ipBans.ip, ip));
   }
 }
 

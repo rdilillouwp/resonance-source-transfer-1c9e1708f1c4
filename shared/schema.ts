@@ -16,10 +16,11 @@ export const sessions = pgTable("sessions", {
   id: serial("id").primaryKey(),
   protocolId: integer("protocol_id").references(() => protocols.id).notNull(),
   provider: text("provider").notNull(),
-  status: text("status").notNull(), // "in_progress", "completed", "hardlocked"
+  status: text("status").notNull(),
   currentPhaseIndex: integer("current_phase_index").notNull().default(0),
-  phaseRoute: json("phase_route"), // null = all 21 phases; array of phase IDs = routed subset
-  routeProfile: text("route_profile"), // "full" | "creative" | "analysis"
+  phaseRoute: json("phase_route"),
+  routeProfile: text("route_profile"),
+  clientIp: text("client_ip"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
@@ -45,8 +46,27 @@ export const auditLogs = pgTable("audit_logs", {
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
+export const feedback = pgTable("feedback", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id),
+  rating: integer("rating").notNull(),
+  comment: text("comment"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const ipBans = pgTable("ip_bans", {
+  id: serial("id").primaryKey(),
+  ip: text("ip").notNull().unique(),
+  offenseCount: integer("offense_count").notNull().default(1),
+  isPermanent: boolean("is_permanent").notNull().default(false),
+  bannedAt: timestamp("banned_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 export const insertProtocolSchema = createInsertSchema(protocols).omit({ id: true, createdAt: true });
 export const insertSessionSchema = createInsertSchema(sessions).omit({ id: true, createdAt: true, updatedAt: true, status: true, currentPhaseIndex: true });
+export const insertFeedbackSchema = createInsertSchema(feedback).omit({ id: true, createdAt: true });
+export const insertIpBanSchema = createInsertSchema(ipBans).omit({ id: true, bannedAt: true, updatedAt: true });
 
 export type Protocol = typeof protocols.$inferSelect;
 export type InsertProtocol = z.infer<typeof insertProtocolSchema>;
@@ -54,5 +74,9 @@ export type Session = typeof sessions.$inferSelect;
 export type InsertSession = z.infer<typeof insertSessionSchema>;
 export type PhaseExecution = typeof phaseExecutions.$inferSelect;
 export type AuditLog = typeof auditLogs.$inferSelect;
+export type Feedback = typeof feedback.$inferSelect;
+export type InsertFeedback = z.infer<typeof insertFeedbackSchema>;
+export type IpBan = typeof ipBans.$inferSelect;
+export type InsertIpBan = z.infer<typeof insertIpBanSchema>;
 
 export type CreateSessionRequest = InsertSession;

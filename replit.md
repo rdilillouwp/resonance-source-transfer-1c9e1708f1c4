@@ -43,7 +43,36 @@ A full-stack enforcement application implementing the Urban Wolf/RESONANCE Proto
 
 ### Database
 - PostgreSQL (via DATABASE_URL)
-- Tables: protocols, sessions, phase_executions, audit_logs
+- Tables: protocols, sessions, phase_executions, audit_logs, feedback, ip_bans
+
+## Abuse Prevention & Security
+
+### Rate Limiting (IP-based, database-backed)
+- Max 10 runs per IP per hour; max 3 hardlocks per IP per hour
+- `sessions.client_ip` column tracks IP per run
+- 3-strike ban system escalates: strike 1 = cooldown 429, strike 2 = final warning 429, strike 3 = permanent 403 ban
+- Permanent ban message: "You've been permanently banned. Go find somewhere else to be."
+- `ip_bans` table tracks offense count and permanent flag
+- Admin dashboard shows all banned IPs with unban capability (`GET /api/admin/bans`, `DELETE /api/admin/bans/:ip`)
+- `app.set("trust proxy", 1)` enabled for accurate IP behind Replit proxy
+
+### Input Validation
+- Max 2000 character input enforced both client-side (counter + disabled button) and server-side (400 error)
+- Admin auth: max 5 login attempts per IP per 15 minutes (in-memory Map, resets on success)
+
+### Retry Hardlock Bug Fix
+- `sanitizePriorOutput()` exported from phase-executor and applied to `lastOutput` in retry-manager
+- Prevents Phase 20/21 integrity language from triggering PROTOCOL_ISOLATION_BREACH on retry
+
+### Terms of Use Modal
+- One-time first-visit modal stored in `localStorage("resonance_terms_accepted")`
+- Explains: review process, approval standards, prohibited behavior (probing, automation, circumvention), IP retention
+- No decline option — users must agree to use the tool
+
+## Feedback System
+- `POST /api/public/feedback` accepts `sessionId`, `rating` (1-5), optional `comment`
+- `FeedbackWidget` shown after every completed or hardlocked run
+- Thank-you state after submission
 
 ## BYOK (Bring Your Own Key) System
 

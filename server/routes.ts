@@ -13,6 +13,15 @@ import { createHash } from "crypto";
 // In-memory session store: standard AI output + input for proof hashing (ephemeral)
 const sessionStore = new Map<number, { output: string; loading: boolean; error?: string; input: string }>();
 
+// In-memory admin auth attempt tracker for brute-force protection
+const adminAuthAttempts = new Map<string, { count: number; resetAt: number }>();
+
+// Extract real client IP from request (handles Replit proxy)
+function getClientIp(req: any): string {
+  const forwarded = req.headers["x-forwarded-for"] as string | undefined;
+  return forwarded?.split(",")[0]?.trim() || req.ip || "unknown";
+}
+
 // Compute deterministic integrity score from execution results
 function computeIntegrityScore(
   status: "running" | "completed" | "hardlocked",
@@ -358,12 +367,60 @@ export async function registerRoutes(
 
   // --- ADMIN AUTHENTICATION ---
   app.post("/api/admin/auth", (req, res) => {
+    const clientIp = getClientIp(req);
+    const now = Date.now();
+    const record = adminAuthAttempts.get(clientIp);
+
+    if (record && now < record.resetAt && record.count >= 5) {
+      return res.status(429).json({ message: "Too many login attempts. Try again later." });
+    }
+
     const { password } = req.body;
     const adminPassword = process.env.ADMIN_PASSWORD || "resonance-admin";
     if (password === adminPassword) {
+      adminAuthAttempts.delete(clientIp);
       res.json({ ok: true });
     } else {
+      if (record && now < record.resetAt) {
+        record.count++;
+      } else {
+        adminAuthAttempts.set(clientIp, { count: 1, resetAt: now + 15 * 60 * 1000 });
+      }
       res.status(401).json({ message: "Invalid password" });
+    }
+  });
+
+  // --- ADMIN BAN MANAGEMENT ---
+  app.get("/api/admin/bans", async (_req, res) => {
+    try {
+      const bans = await storage.listIpBans();
+      res.json(bans);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.delete("/api/admin/bans/:ip", async (req, res) => {
+    try {
+      const ip = decodeURIComponent(req.params.ip);
+      await storage.removeIpBan(ip);
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- PUBLIC FEEDBACK ---
+  app.post("/api/public/feedback", async (req, res) => {
+    try {
+      const { sessionId, rating, comment } = req.body;
+      if (!rating || typeof rating !== "number" || rating < 1 || rating > 5) {
+        return res.status(400).json({ message: "Rating must be a number between 1 and 5" });
+      }
+      const result = await storage.submitFeedback({ sessionId: sessionId ?? null, rating, comment: comment || null });
+      res.json({ success: true, id: result.id });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
     }
   });
 
@@ -371,11 +428,44 @@ export async function registerRoutes(
   app.post("/api/public/run", async (req, res) => {
     try {
       const { input, provider = "openai", userApiKey, inputContentType: userContentType } = req.body;
+
+      // Extract client IP
+      const clientIp = getClientIp(req);
+
+      // Check permanent ban first
+      const existingBan = await storage.getIpBan(clientIp);
+      if (existingBan?.isPermanent) {
+        return res.status(403).json({ message: "You've been permanently banned. Go find somewhere else to be." });
+      }
+
       if (!input?.trim()) {
         return res.status(400).json({ message: "Input is required" });
       }
+
+      // Input length cap — prevents expensive abuse via enormous prompts
+      if (input.length > 2000) {
+        return res.status(400).json({ message: "Input too long. Maximum 2000 characters." });
+      }
+
       if (provider !== "openai" && !userApiKey) {
         return res.status(400).json({ message: `Provider "${provider}" requires a user-supplied API key.` });
+      }
+
+      // Rate limiting — check recent activity from this IP
+      const [recentCount, hardlockCount] = await Promise.all([
+        storage.countRecentSessionsByIp(clientIp, 60),
+        storage.countRecentHardlocksByIp(clientIp, 60),
+      ]);
+
+      if (recentCount >= 10 || hardlockCount >= 3) {
+        const ban = await storage.recordIpOffense(clientIp);
+        if (ban.isPermanent) {
+          return res.status(403).json({ message: "You've been permanently banned. Go find somewhere else to be." });
+        }
+        if (ban.offenseCount >= 2) {
+          return res.status(429).json({ message: "Final warning: further abuse will result in permanent restriction." });
+        }
+        return res.status(429).json({ message: "Too many requests. Please wait before submitting again." });
       }
 
       // Use user-supplied content type if provided, otherwise auto-detect from input
@@ -398,6 +488,7 @@ export async function registerRoutes(
         provider,
         phaseRoute,
         routeProfile,
+        clientIp,
       });
 
       const protocolDef = {

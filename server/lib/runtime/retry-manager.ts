@@ -4,7 +4,7 @@ import { checkHardlockConditions } from "./hardlock-manager";
 import { logRetry, logSecurityViolation } from "./audit-logger";
 import { callModel } from "./providers";
 import { hashPrompt } from "./validators";
-import { buildPhasePrompt } from "./executors/phase-executor";
+import { buildPhasePrompt, sanitizePriorOutput } from "./executors/phase-executor";
 import { storage } from "../../storage";
 import { ProtocolLeakageError } from "./prompt-inspector";
 
@@ -36,7 +36,7 @@ export async function executeWithRetry(
       // Append correction to conversation
       currentMessages = [
         ...currentMessages,
-        { role: "assistant" as const, content: lastOutput },
+        { role: "assistant" as const, content: sanitizePriorOutput(lastOutput) },
         { role: "user" as const, content: corrective },
       ];
 
