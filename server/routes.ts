@@ -228,6 +228,113 @@ export async function registerRoutes(
     }
   });
 
+  // --- ADMIN AUTHENTICATION ---
+  app.post("/api/admin/auth", (req, res) => {
+    const { password } = req.body;
+    const adminPassword = process.env.ADMIN_PASSWORD || "resonance-admin";
+    if (password === adminPassword) {
+      res.json({ ok: true });
+    } else {
+      res.status(401).json({ message: "Invalid password" });
+    }
+  });
+
+  // --- PUBLIC RUN (no internals exposed) ---
+  app.post("/api/public/run", async (req, res) => {
+    try {
+      const { input, provider = "openai" } = req.body;
+      if (!input?.trim()) {
+        return res.status(400).json({ message: "Input is required" });
+      }
+
+      const protocols = await storage.getProtocols();
+      if (!protocols.length) {
+        return res.status(503).json({ message: "No protocol available" });
+      }
+      const protocol = protocols[0];
+
+      const session = await storage.createSession({
+        protocolId: protocol.id,
+        provider,
+      });
+
+      const protocolDef = {
+        id: protocol.id,
+        name: protocol.name,
+        version: protocol.version,
+        definition: protocol.definition as { phases: any[] },
+      };
+
+      // Background execution — all phases sequentially
+      (async () => {
+        try {
+          const totalPhases = protocolDef.definition.phases?.length || 21;
+          for (let i = 0; i < totalPhases; i++) {
+            const currentSession = await storage.getSession(session.id);
+            if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed") {
+              break;
+            }
+            await advanceSession(session.id, protocolDef, input, provider);
+          }
+        } catch (err) {
+          console.error("[PUBLIC RUN] Background execution error:", err);
+        }
+      })();
+
+      res.json({ sessionId: session.id });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- PUBLIC STATUS (sanitized — no internals) ---
+  app.get("/api/public/status/:id", async (req, res) => {
+    try {
+      const sessionId = Number(req.params.id);
+      const session = await storage.getSession(sessionId);
+      if (!session) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      const phaseExecutions = await storage.getPhaseExecutions(sessionId);
+      const completedPhases = phaseExecutions
+        .filter(pe => pe.status === "passed")
+        .map(pe => {
+          const match = pe.phaseId.match(/\d+/);
+          return match ? parseInt(match[0]) : 0;
+        })
+        .filter(n => n > 0)
+        .sort((a, b) => a - b);
+
+      const totalPhases = 21;
+      const currentPhase = session.currentPhaseIndex;
+
+      let status: "running" | "completed" | "hardlocked" = "running";
+      if (session.status === "completed") status = "completed";
+      else if (session.status === "hardlocked") status = "hardlocked";
+
+      const response: any = {
+        status,
+        currentPhase,
+        totalPhases,
+        completedPhases,
+      };
+
+      // Only include output when completed — use last phase execution output
+      if (status === "completed" && phaseExecutions.length > 0) {
+        const lastExecution = phaseExecutions[0];
+        const lastOutput = (lastExecution as any).output as string | undefined;
+        if (lastOutput) {
+          response.output = lastOutput.slice(0, 4000);
+        }
+      }
+
+      res.json(response);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   // --- SYSTEM STATUS ---
   app.get("/api/system/status", async (_req, res) => {
     try {

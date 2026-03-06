@@ -128,7 +128,7 @@ export default function AuditLogs() {
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2">
-                            <Link href={`/sessions/${log.sessionId}`} className="text-xs font-mono text-primary hover:underline" onClick={e => e.stopPropagation()}>
+                            <Link href={`/admin/sessions/${log.sessionId}`} className="text-xs font-mono text-primary hover:underline" onClick={e => e.stopPropagation()}>
                               SES-{String(log.sessionId).padStart(4, "0")}
                             </Link>
                             {details?.phaseId && (

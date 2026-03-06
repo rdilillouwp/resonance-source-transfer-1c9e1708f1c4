@@ -1,0 +1,118 @@
+import { useState, useEffect } from "react";
+import { Shield, Lock, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+const ADMIN_AUTH_KEY = "resonance_admin_auth";
+
+async function verifyAdminPassword(password: string): Promise<boolean> {
+  try {
+    const res = await fetch("/api/admin/auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export function AdminGuard({ children }: { children: React.ReactNode }) {
+  const [authenticated, setAuthenticated] = useState<boolean | null>(null);
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState(false);
+  const [isVerifying, setIsVerifying] = useState(false);
+
+  useEffect(() => {
+    const token = sessionStorage.getItem(ADMIN_AUTH_KEY);
+    if (token === "true") {
+      setAuthenticated(true);
+    } else {
+      setAuthenticated(false);
+    }
+  }, []);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsVerifying(true);
+    setError(false);
+
+    const ok = await verifyAdminPassword(password);
+
+    if (ok) {
+      sessionStorage.setItem(ADMIN_AUTH_KEY, "true");
+      setAuthenticated(true);
+    } else {
+      setError(true);
+      setPassword("");
+    }
+    setIsVerifying(false);
+  };
+
+  if (authenticated === null) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (!authenticated) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="w-full max-w-sm space-y-6 animate-in fade-in duration-300">
+          <div className="text-center space-y-3">
+            <div className="w-12 h-12 rounded-xl bg-primary/20 border border-primary/40 flex items-center justify-center mx-auto shadow-[0_0_20px_rgba(59,130,246,0.2)]">
+              <Lock className="w-6 h-6 text-primary" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold tracking-tight">Admin Access Required</h1>
+              <p className="text-sm text-muted-foreground mt-1 font-mono">RESONANCE Control Panel</p>
+            </div>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-4 bg-black/40 border border-border/50 rounded-xl p-6">
+            <div className="space-y-2">
+              <Label className="text-xs font-mono uppercase text-muted-foreground">Admin Password</Label>
+              <Input
+                data-testid="input-admin-password"
+                type="password"
+                placeholder="Enter admin password..."
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                className={`bg-black/50 font-mono ${error ? "border-destructive focus-visible:ring-destructive" : ""}`}
+                autoFocus
+              />
+              {error && (
+                <p className="text-xs text-destructive font-mono" data-testid="text-auth-error">
+                  Invalid password. Access denied.
+                </p>
+              )}
+            </div>
+
+            <Button
+              data-testid="button-admin-login"
+              type="submit"
+              disabled={isVerifying || !password}
+              className="w-full hover-elevate shadow-lg shadow-primary/20"
+            >
+              {isVerifying ? (
+                <><Loader2 className="w-4 h-4 animate-spin mr-2" />Verifying...</>
+              ) : (
+                <><Shield className="w-4 h-4 mr-2" />Access Control Panel</>
+              )}
+            </Button>
+          </form>
+
+          <p className="text-center text-[10px] font-mono text-muted-foreground/40">
+            OPERATOR INTERFACE — AUTHORIZED PERSONNEL ONLY
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return <>{children}</>;
+}

@@ -6,24 +6,39 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 
 import { AppLayout } from "@/components/layout/app-layout";
+import { AdminGuard } from "@/components/admin-guard";
+import PublicHome from "@/pages/public/home";
 import Dashboard from "@/pages/dashboard";
 import Protocols from "@/pages/protocols";
 import Sessions from "@/pages/sessions";
 import SessionRunner from "@/pages/session-runner";
 import AuditLogs from "@/pages/audit-logs";
 
+function AdminPanel() {
+  return (
+    <AdminGuard>
+      <AppLayout>
+        <Switch>
+          <Route path="/admin" component={Dashboard} />
+          <Route path="/admin/protocols" component={Protocols} />
+          <Route path="/admin/sessions" component={Sessions} />
+          <Route path="/admin/sessions/:id" component={SessionRunner} />
+          <Route path="/admin/audit-logs" component={AuditLogs} />
+          <Route component={NotFound} />
+        </Switch>
+      </AppLayout>
+    </AdminGuard>
+  );
+}
+
 function Router() {
   return (
-    <AppLayout>
-      <Switch>
-        <Route path="/" component={Dashboard}/>
-        <Route path="/protocols" component={Protocols}/>
-        <Route path="/sessions" component={Sessions}/>
-        <Route path="/sessions/:id" component={SessionRunner}/>
-        <Route path="/logs" component={AuditLogs}/>
-        <Route component={NotFound} />
-      </Switch>
-    </AppLayout>
+    <Switch>
+      <Route path="/" component={PublicHome} />
+      <Route path="/admin" component={AdminPanel} />
+      <Route path="/admin/:rest*" component={AdminPanel} />
+      <Route component={NotFound} />
+    </Switch>
   );
 }
 

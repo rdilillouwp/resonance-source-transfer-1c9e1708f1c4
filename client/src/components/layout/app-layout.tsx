@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Shield, Activity, List, Terminal, Settings, Menu } from "lucide-react";
+import { Shield, Activity, List, Terminal, Settings, Menu, LogOut } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -12,15 +12,21 @@ import {
   SidebarProvider,
   SidebarTrigger,
   SidebarHeader,
+  SidebarFooter,
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 
 const navItems = [
-  { title: "Dashboard", url: "/", icon: Activity },
-  { title: "Protocols", url: "/protocols", icon: List },
-  { title: "Sessions", url: "/sessions", icon: Terminal },
-  { title: "Audit Logs", url: "/logs", icon: Shield },
+  { title: "Dashboard", url: "/admin", icon: Activity, exact: true },
+  { title: "Protocols", url: "/admin/protocols", icon: List },
+  { title: "Sessions", url: "/admin/sessions", icon: Terminal },
+  { title: "Audit Logs", url: "/admin/audit-logs", icon: Shield },
 ];
+
+function handleAdminLogout() {
+  sessionStorage.removeItem("resonance_admin_auth");
+  window.location.href = "/admin";
+}
 
 export function AppSidebar() {
   const [location] = useLocation();
@@ -33,7 +39,7 @@ export function AppSidebar() {
         </div>
         <div className="flex flex-col">
           <span className="font-bold tracking-wider text-sm">RESONANCE</span>
-          <span className="text-[10px] text-muted-foreground font-mono uppercase tracking-widest leading-none">Enforcement Eng.</span>
+          <span className="text-[10px] text-muted-foreground font-mono uppercase tracking-widest leading-none">Control Panel</span>
         </div>
       </SidebarHeader>
       <SidebarContent>
@@ -42,7 +48,9 @@ export function AppSidebar() {
           <SidebarGroupContent>
             <SidebarMenu>
               {navItems.map((item) => {
-                const isActive = location === item.url || (item.url !== "/" && location.startsWith(item.url));
+                const isActive = item.exact
+                  ? location === item.url
+                  : location.startsWith(item.url);
                 return (
                   <SidebarMenuItem key={item.title}>
                     <SidebarMenuButton asChild tooltip={item.title} isActive={isActive}>
@@ -58,6 +66,21 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
+      <SidebarFooter className="p-3 border-t border-border/30">
+        <div className="flex items-center justify-between px-2">
+          <div className="text-[10px] font-mono text-muted-foreground/50">OPERATOR MODE</div>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7 text-muted-foreground hover:text-foreground"
+            onClick={handleAdminLogout}
+            title="Sign out"
+            data-testid="button-admin-logout"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+          </Button>
+        </div>
+      </SidebarFooter>
     </Sidebar>
   );
 }
@@ -76,9 +99,10 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border/50 bg-background/50 backdrop-blur-md px-4 z-10">
             <SidebarTrigger className="hover-elevate active-elevate" />
             <div className="flex-1" />
-            <Button variant="ghost" size="icon" className="hover-elevate text-muted-foreground hover:text-foreground">
-              <Settings className="w-4 h-4" />
-            </Button>
+            <div className="flex items-center gap-2 text-[10px] font-mono text-muted-foreground/50">
+              <div className="w-1.5 h-1.5 rounded-full bg-green-500" />
+              <span>S0: ENFORCED</span>
+            </div>
           </header>
           <main className="flex-1 overflow-auto p-4 md:p-6 lg:p-8 relative">
             <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808008_1px,transparent_1px),linear-gradient(to_bottom,#80808008_1px,transparent_1px)] bg-[size:24px_24px] pointer-events-none" />

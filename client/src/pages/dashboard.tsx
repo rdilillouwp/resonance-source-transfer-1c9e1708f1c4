@@ -91,7 +91,7 @@ export default function Dashboard() {
             {activeSessions.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-40 text-center border border-dashed rounded-lg bg-black/20">
                 <p className="text-sm text-muted-foreground">No active sessions</p>
-                <Link href="/sessions">
+                <Link href="/admin/sessions">
                   <Button variant="link" className="mt-2 text-primary">Start New Session</Button>
                 </Link>
               </div>
@@ -110,7 +110,7 @@ export default function Dashboard() {
                           {protocol?.name || 'Unknown Protocol'} • Phase {session.currentPhaseIndex}
                         </div>
                       </div>
-                      <Link href={`/sessions/${session.id}`}>
+                      <Link href={`/admin/sessions/${session.id}`}>
                         <Button size="sm" variant="secondary" className="hover-elevate">View</Button>
                       </Link>
                     </div>
@@ -151,7 +151,7 @@ export default function Dashboard() {
               )}
             </div>
             <div className="mt-4 text-center">
-              <Link href="/logs">
+              <Link href="/admin/audit-logs">
                 <Button variant="ghost" size="sm" className="text-muted-foreground">View All Logs</Button>
               </Link>
             </div>

@@ -5,9 +5,24 @@ A full-stack enforcement application implementing the Urban Wolf/RESONANCE Proto
 
 ## Architecture
 
+### Two Separate Interface Layers
+
+**1. Public User Interface** (`/`)
+- Clean product landing page, no sidebar, no auth required
+- Simple input + provider selection + "RUN PROTOCOL" button
+- Auto-executes all 21 phases in background on submit
+- Shows only: phase progress indicators (Phase N ✓), final VALIDATED/HARDLOCKED status
+- Never exposes: protocol schema, validators, phase descriptions, audit logs, retry logic
+
+**2. Admin Control Panel** (`/admin/*`)
+- Password-gated (ADMIN_PASSWORD env var, default: "resonance-admin")
+- Session-based auth stored in sessionStorage
+- Contains all monitoring tools: dashboard, protocols, sessions, session runner, audit logs
+- Full phase execution details, validator results, retry traces, hardlock events
+
 ### Frontend
 - React + TypeScript + Vite
-- Wouter routing (5 pages: Dashboard, Protocols, Sessions, SessionRunner, AuditLogs)
+- Wouter routing (public: /; admin: /admin, /admin/protocols, /admin/sessions, /admin/sessions/:id, /admin/audit-logs)
 - TanStack Query for data fetching with auto-refresh
 - Shadcn/ui components with Tailwind CSS
 - Dark mode professional aesthetic
@@ -46,9 +61,18 @@ Section 0 is a global enforcement layer that overrides all model defaults. Appli
 - Retry limit hardlock (max 3 retries per phase)
 
 ## API Routes
+
+### Public (no auth)
+- POST /api/public/run — Create session + start background auto-execution, returns sessionId
+- GET /api/public/status/:id — Sanitized phase progress (no internals exposed)
+
+### Admin Auth
+- POST /api/admin/auth — Verify admin password (checks ADMIN_PASSWORD env var)
+
+### Internal (admin UI use)
 - GET/POST /api/protocols — Protocol management
 - GET/POST /api/sessions — Session management
-- POST /api/sessions/:id/execute — Execute next phase
+- POST /api/sessions/:id/execute — Execute next phase (manual, admin only)
 - GET /api/sessions/:id/phases — Phase execution history
 - GET /api/logs?sessionId= — Audit logs
 - GET /api/system/status — System status

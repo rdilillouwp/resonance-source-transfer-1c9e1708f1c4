@@ -107,7 +107,7 @@ export default function SessionRunner() {
       <div className="flex flex-col items-center justify-center min-h-[400px] text-center space-y-4">
         <AlertCircle className="w-12 h-12 text-destructive" />
         <h2 className="text-xl font-bold">Session Not Found</h2>
-        <Link href="/sessions"><Button variant="outline">Back to Sessions</Button></Link>
+        <Link href="/admin/sessions"><Button variant="outline">Back to Sessions</Button></Link>
       </div>
     );
   }
@@ -153,7 +153,7 @@ export default function SessionRunner() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div className="flex items-center gap-3">
-          <Link href="/sessions">
+          <Link href="/admin/sessions">
             <Button variant="ghost" size="icon" className="hover-elevate -ml-2 text-muted-foreground hover:text-foreground" data-testid="button-back-sessions">
               <ArrowLeft className="w-5 h-5" />
             </Button>

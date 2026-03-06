@@ -49,7 +49,7 @@ export default function Sessions() {
         toast({ title: "Session initialized", description: `SES-${String(session.id).padStart(4,"0")} ready for execution.` });
         setOpen(false);
         setFormData({ protocolId: "", provider: "openai" });
-        navigate(`/sessions/${session.id}`);
+        navigate(`/admin/sessions/${session.id}`);
       },
       onError: (err) => {
         toast({ title: "Error starting session", description: err.message, variant: "destructive" });
@@ -227,7 +227,7 @@ export default function Sessions() {
                         {formatDistanceToNow(new Date(session.createdAt), { addSuffix: true })}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Link href={`/sessions/${session.id}`}>
+                        <Link href={`/admin/sessions/${session.id}`}>
                           <Button
                             size="sm"
                             variant={session.status === "in_progress" ? "default" : "secondary"}
