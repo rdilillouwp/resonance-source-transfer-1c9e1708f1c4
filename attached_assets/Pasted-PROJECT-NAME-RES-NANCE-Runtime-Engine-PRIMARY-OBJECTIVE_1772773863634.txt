@@ -1,0 +1,416 @@
+PROJECT NAME:
+RES⚙NANCE Runtime Engine
+
+PRIMARY OBJECTIVE:
+Build a production-ready full-stack web application that implements the Urban Wolf / RES⚙NANCE protocol as a deterministic runtime enforcement system governing AI model behavior.
+
+The application must execute the protocol structure programmatically and must never rely on a single system prompt or loose instruction wrapper.
+
+The protocol document uploaded with this build request is the authoritative specification.
+
+The application must interpret the protocol, convert it into machine-readable rules, and enforce them step-by-step during AI execution.
+
+------------------------------------------------
+NON-NEGOTIABLE EXECUTION RULES
+------------------------------------------------
+
+You are NOT allowed to:
+
+• fake module completeness  
+• collapse phases into a single AI call  
+• silently skip protocol modules  
+• hide unimplemented sections  
+• simulate enforcement with UI only  
+• claim a module is implemented unless working code exists  
+
+Every module must be marked as:
+
+IMPLEMENTED  
+PARTIAL  
+STUBBED  
+
+Failure transparency is mandatory.
+
+------------------------------------------------
+BUILD ORDER (MANDATORY)
+------------------------------------------------
+
+STEP 1 — PROTOCOL PARSING
+
+Before building the UI or runtime, parse the uploaded protocol document into structured machine-readable schema.
+
+Generate these files:
+
+/protocol/generated/protocol.metadata.json
+/protocol/generated/protocol.phases.json
+/protocol/generated/protocol.modules.json
+/protocol/generated/protocol.symbols.json
+/protocol/generated/protocol.identity_tiers.json
+/protocol/generated/protocol.legal_tiers.json
+/protocol/generated/protocol.validators.json
+/protocol/generated/protocol.breach_types.json
+
+Each phase object must contain:
+
+{
+  id
+  name
+  order
+  description
+  requiredInputs
+  requiredOutputs
+  requiredHeadings
+  forbiddenPatterns
+  repassTriggers
+  retryLimit
+  hardlockTriggers
+  validators
+  nextPhaseIds
+}
+
+Do not simplify protocol logic.
+
+If the protocol document contains ambiguous or duplicated sections, preserve them and flag them in a parse report.
+
+Generate:
+
+/protocol/parse-report.md
+
+This report must list:
+
+• duplicated sections
+• ambiguous headings
+• inferred mappings
+• unresolved references
+• parsing assumptions
+
+------------------------------------------------
+STEP 2 — IMPLEMENTATION MATRIX
+------------------------------------------------
+
+Generate a mapping file:
+
+/protocol/implementation-matrix.md
+
+For every protocol phase and module include:
+
+Protocol Element  
+Source Section  
+Target Code Module  
+Implementation Status  
+Validator Coverage  
+Retry Coverage  
+Hardlock Coverage  
+Audit Logging Coverage  
+
+Status must be one of:
+
+IMPLEMENTED  
+PARTIAL  
+STUBBED
+
+------------------------------------------------
+STEP 3 — APPLICATION ARCHITECTURE
+------------------------------------------------
+
+Create a Next.js 14 + TypeScript application.
+
+Directory structure MUST be:
+
+/app
+/components
+/lib
+/lib/protocol
+/lib/protocol/loaders
+/lib/protocol/parsers
+/lib/protocol/schemas
+/lib/runtime
+/lib/runtime/phase-controller
+/lib/runtime/validators
+/lib/runtime/retries
+/lib/runtime/hardlocks
+/lib/runtime/audit
+/lib/runtime/providers
+/lib/runtime/providers/openai
+/lib/runtime/providers/anthropic
+/lib/runtime/providers/gemini
+/lib/runtime/executors
+/lib/runtime/executors/phases
+/lib/runtime/executors/modules
+/lib/db
+/lib/types
+/protocol
+/protocol/generated
+/tests
+/tests/unit
+/tests/integration
+/tests/fixtures
+
+All protocol logic must live in runtime modules.
+
+UI must never contain business logic.
+
+------------------------------------------------
+RUNTIME SYSTEM DESIGN
+------------------------------------------------
+
+The application must operate as:
+
+User Input
+↓
+Protocol Runtime
+↓
+AI Model Provider
+↓
+Validator Engine
+↓
+Retry Manager
+↓
+Hardlock Manager
+↓
+Audit Logger
+↓
+Final Output
+
+The protocol runtime must control model execution.
+
+The model must not control the protocol.
+
+------------------------------------------------
+MODEL PROVIDER ADAPTER
+------------------------------------------------
+
+Implement a provider interface:
+
+callModel(providerName, messages, functions)
+
+Providers:
+
+OpenAI (fully implemented)
+Anthropic (stub adapter)
+Gemini (stub adapter)
+
+Adapters must be easily extendable.
+
+------------------------------------------------
+VALIDATION ENGINE
+------------------------------------------------
+
+Every phase must include deterministic validation.
+
+Validators must detect:
+
+• missing headings
+• missing sections
+• structural order violations
+• summarization attempts
+• compressed outputs
+• forbidden phrases
+• skipped protocol steps
+• symbolic interpretation before observation phase
+
+Validators must return structured rule results.
+
+------------------------------------------------
+RETRY MANAGER
+------------------------------------------------
+
+If validation fails:
+
+1. generate corrective instruction
+2. append correction to prompt
+3. retry execution
+
+Retry attempts must be tracked.
+
+Retries stop when:
+
+retryLimit reached
+OR
+hardlock triggered.
+
+------------------------------------------------
+HARDLOCK SYSTEM
+------------------------------------------------
+
+Hardlocks must halt execution immediately when:
+
+• forbidden content detected
+• phase order violation occurs
+• protocol deviation detected
+• retries exhausted
+
+Hardlock must produce:
+
+error message
+failure trace
+audit log entry
+
+------------------------------------------------
+PHASE CONTROLLER
+------------------------------------------------
+
+The runtime must enforce strict sequential phase order.
+
+No phase may execute until the previous phase is validated.
+
+User must confirm transition when protocol requires.
+
+UI must disable skipping.
+
+------------------------------------------------
+AUDIT LOGGING
+------------------------------------------------
+
+Every runtime event must produce a trace record:
+
+{
+  sessionId
+  phaseId
+  phaseName
+  moduleIds
+  attemptNumber
+  provider
+  model
+  promptHash
+  validatorResults
+  retryTriggered
+  hardlockTriggered
+  failureLocation
+  timestamp
+}
+
+FailureLocation must include:
+
+file
+function
+phase
+module
+
+Logs must be queryable and exportable.
+
+------------------------------------------------
+USER INTERFACE
+------------------------------------------------
+
+Pages required:
+
+Protocol Upload
+Protocol Version Viewer
+AI Provider Selection
+Execution Dashboard
+Phase Viewer
+Validator Result Panel
+Retry Status
+Hardlock Alerts
+Audit Log Viewer
+
+UI theme:
+
+dark
+minimal
+technical
+professional
+
+------------------------------------------------
+DATABASE
+------------------------------------------------
+
+Use PostgreSQL or SQLite.
+
+Tables:
+
+users
+protocol_versions
+sessions
+phase_runs
+validator_results
+retry_attempts
+hardlock_events
+audit_logs
+
+------------------------------------------------
+TESTING
+------------------------------------------------
+
+Write tests for:
+
+protocol parsing
+phase sequencing
+validator logic
+retry logic
+hardlock logic
+provider adapters
+
+------------------------------------------------
+IMPLEMENTATION AUDIT REPORT
+------------------------------------------------
+
+After building the system generate:
+
+/IMPLEMENTATION_AUDIT.md
+
+This must list:
+
+all phases implemented
+all modules implemented
+all stubs
+all partial implementations
+validator coverage
+retry coverage
+hardlock coverage
+unimplemented protocol sections
+
+This report must be honest.
+
+------------------------------------------------
+CONSTRAINTS
+------------------------------------------------
+
+The application must NOT:
+
+• reduce the protocol to one prompt
+• summarize protocol steps
+• allow skipped phases
+• hide validation failures
+• allow unvalidated output release
+
+Structural deviation tolerance = ZERO.
+
+------------------------------------------------
+FINAL DELIVERABLE
+------------------------------------------------
+
+Generate a complete runnable application including:
+
+package.json  
+Next.js app  
+API routes  
+runtime modules  
+database schema  
+protocol schema files  
+test suite  
+README setup instructions  
+
+The application must start with:
+
+npm install
+npm run dev
+
+------------------------------------------------
+SUCCESS CONDITION
+------------------------------------------------
+
+A user can:
+
+upload the protocol
+select an AI provider
+run the full protocol chain
+see each phase execute
+see validation pass/fail
+see retries
+see hardlocks
+view audit logs
+export trace reports
+
+The system must clearly demonstrate that the protocol runtime enforces AI behavior rather than relying on prompt compliance.
