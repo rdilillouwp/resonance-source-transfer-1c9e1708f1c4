@@ -153,7 +153,7 @@ function PipelineTimeline({ stages }: { stages: TimelineStage[] }) {
 
 // ── Right Telemetry Panel ─────────────────────────────────────────────────────
 
-function RightTelemetryPanel({ runState, status }: { runState: RunState; status: PublicStatus | null }) {
+function RightTelemetryPanel({ runState, status, provider }: { runState: RunState; status: PublicStatus | null; provider: ProviderName }) {
   const completedCount = status?.completedCount ?? 0;
   const totalRetries   = status?.totalRetries ?? 0;
   const hardlocks      = runState === "hardlocked" ? 1 : 0;
@@ -192,7 +192,7 @@ function RightTelemetryPanel({ runState, status }: { runState: RunState; status:
           ["Status",   systemStatus, statusColor],
           ["Version",  "v1.1",       "text-white/50"],
           ["Section",  "0 ENFORCED", "text-white/50"],
-          ["Provider", "OpenAI",     "text-white/50"],
+          ["Provider", PROVIDER_LIST.find(p => p.id === provider)?.label ?? "OpenAI", "text-white/50"],
         ] as [string, string, string][]).map(([label, value, cls]) => (
           <div key={label} className="telem-row">
             <span className="text-[10px] font-mono text-white/30">{label}</span>
@@ -499,12 +499,12 @@ function ComparisonPanels({ status, runState, onViewProof }: {
   const completedCount = status?.completedCount ?? 0;
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 animate-fade-up">
-      {/* Standard AI panel */}
+      {/* Baseline Model panel */}
       <div className="glass-panel rounded-xl overflow-hidden flex flex-col" data-testid="panel-standard-ai">
         <div className="px-4 py-2.5 border-b border-white/5 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
             <div className="w-2 h-2 rounded-full bg-white/20" />
-            <span className="text-xs font-mono font-bold text-white/50">Standard AI</span>
+            <span className="text-xs font-mono font-bold text-white/50">Baseline Model</span>
           </div>
           <span className="text-[9px] font-mono text-white/20 border border-white/8 px-2 py-0.5 rounded">Unvalidated</span>
         </div>
@@ -542,7 +542,7 @@ function ComparisonPanels({ status, runState, onViewProof }: {
         <div className={`px-4 py-2.5 border-b flex items-center justify-between shrink-0 ${runState === "hardlocked" ? "border-destructive/15 bg-red-950/20" : "border-primary/10 bg-primary/5"}`}>
           <div className="flex items-center gap-2">
             <Shield className="w-3.5 h-3.5 text-primary" />
-            <span className="text-xs font-mono font-bold text-primary/90">RES<Cog className="inline w-2.5 h-2.5 -mt-0.5" />NANCE Engine</span>
+            <span className="text-xs font-mono font-bold text-primary/90">Protocol-Validated Model</span>
           </div>
           <div>
             {runState === "hardlocked" && (
@@ -774,6 +774,7 @@ function PublicSidebar({ activeSection, onSelect }: { activeSection: Section; on
               RES<span className="text-primary">●</span>NANCE
             </div>
             <div className="text-[8px] font-mono text-white/25 tracking-widest leading-none mt-0.5">ENGINE v1.1</div>
+            <div className="text-[7px] font-mono text-white/15 tracking-wide leading-none mt-1">Controlled AI, Certified Output.</div>
           </div>
         </div>
       </SidebarHeader>
@@ -835,6 +836,9 @@ export default function PublicHome() {
   const [lastProof, setLastProof] = useState<ProofData | null>(null);
   const [provider, setProvider]   = useState<ProviderName>("openai");
   const [byokKeys, setByokKeys]   = useState<Record<string, string>>({});
+  const [lastRunContext, setLastRunContext] = useState<{ input: string; provider: ProviderName; userApiKey?: string } | null>(null);
+  const [reproduced, setReproduced] = useState<{ proof: ProofData; match: boolean } | null>(null);
+  const [reproducing, setReproducing] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
@@ -885,7 +889,9 @@ export default function PublicHome() {
       ? (byokKeys[provider] ?? undefined)
       : undefined;
     setRunState("running"); setStatus(null); setError(null); stopPolling();
+    setReproduced(null);
     setActiveSection("execution");
+    setLastRunContext({ input: input.trim(), provider, userApiKey });
     try {
       const res = await fetch("/api/public/run", {
         method: "POST",
@@ -904,7 +910,44 @@ export default function PublicHome() {
   const handleReset = () => {
     stopPolling();
     setRunState("idle"); setStatus(null); setSessionId(null);
-    setError(null); setInput("");
+    setError(null); setInput(""); setReproduced(null); setReproducing(false);
+  };
+
+  const handleReproduce = async () => {
+    if (!lastRunContext || !lastProof) return;
+    setReproducing(true); setReproduced(null);
+    try {
+      const res = await fetch("/api/public/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          input: lastRunContext.input,
+          provider: lastRunContext.provider,
+          ...(lastRunContext.userApiKey ? { userApiKey: lastRunContext.userApiKey } : {}),
+        }),
+      });
+      if (!res.ok) throw new Error((await res.json()).message || "Reproduce failed");
+      const { sessionId: repSid } = await res.json();
+      const waitForCompletion = (): Promise<ProofData | null> => new Promise((resolve) => {
+        const interval = setInterval(async () => {
+          try {
+            const r = await fetch(`/api/public/status/${repSid}`);
+            if (!r.ok) return;
+            const d = await r.json();
+            if (d.status === "completed" || d.status === "hardlocked") {
+              clearInterval(interval);
+              resolve(d.proof ?? null);
+            }
+          } catch { clearInterval(interval); resolve(null); }
+        }, 2000);
+      });
+      const repProof = await waitForCompletion();
+      if (repProof) {
+        const match = repProof.executionHash === lastProof.executionHash;
+        setReproduced({ proof: repProof, match });
+      }
+    } catch { }
+    finally { setReproducing(false); }
   };
 
   const isRunActive = runState === "running" || runState === "completed" || runState === "hardlocked";
@@ -948,7 +991,16 @@ export default function PublicHome() {
               {activeSection === "execution" && (
                 <>
                   {(runState === "idle" || runState === "error") && (
-                    <CommandInput input={input} setInput={setInput} onRun={handleRun} runState={runState} />
+                    <>
+                      <ProviderPanel
+                        selectedProvider={provider}
+                        onSelectProvider={setProvider}
+                        byokKeys={byokKeys}
+                        onSaveKey={handleSaveKey}
+                        onClearKey={handleClearKey}
+                      />
+                      <CommandInput input={input} setInput={setInput} onRun={handleRun} runState={runState} selectedProvider={provider} />
+                    </>
                   )}
 
                   {runState === "error" && (
@@ -997,6 +1049,36 @@ export default function PublicHome() {
 
                       <ComparisonPanels status={status} runState={runState} onViewProof={() => setShowProof(true)} />
 
+                      {isFinished && lastProof && (
+                        <div className="glass-panel rounded-xl p-4 space-y-3">
+                          <div className="flex items-center gap-2 text-[10px] font-mono text-white/30 uppercase tracking-widest">
+                            <RefreshCw className="w-3 h-3 text-primary/50" />Execution Reproducibility
+                          </div>
+                          <div className="text-[9px] font-mono text-white/20 leading-relaxed">
+                            Re-run with the same input and provider to compare output hashes and verify execution consistency.
+                          </div>
+                          {reproduced && (
+                            <div className={`rounded-lg border p-3 text-xs font-mono flex items-start gap-3 ${reproduced.match ? "bg-green-950/20 border-green-500/20 text-green-400/70" : "bg-yellow-950/20 border-yellow-500/20 text-yellow-400/70"}`}>
+                              {reproduced.match
+                                ? <><CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" /><div><div className="font-bold mb-0.5">Hash Match — Execution Consistent</div><div className="text-[9px] text-white/30 font-mono">Original: {lastProof.executionHash} / Reproduced: {reproduced.proof.executionHash}</div></div></>
+                                : <><AlertCircle className="w-4 h-4 shrink-0 mt-0.5" /><div><div className="font-bold mb-0.5">Hash Variation Detected</div><div className="text-[9px] text-white/30 font-mono">Original: {lastProof.executionHash} / Reproduced: {reproduced.proof.executionHash}</div></div></>
+                              }
+                            </div>
+                          )}
+                          <Button
+                            data-testid="button-reproduce"
+                            onClick={handleReproduce}
+                            disabled={reproducing}
+                            variant="outline"
+                            size="sm"
+                            className="font-mono text-xs border-white/10 text-white/40 hover:text-white/70 hover:border-primary/30">
+                            {reproducing
+                              ? <><Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" />Reproducing...</>
+                              : <><RefreshCw className="w-3.5 h-3.5 mr-2" />Reproduce Execution</>}
+                          </Button>
+                        </div>
+                      )}
+
                       {isFinished && (
                         <Button onClick={handleReset} variant="outline" data-testid="button-run-again"
                           className="w-full border-white/10 text-white/30 hover:text-white/60 font-mono text-xs">
@@ -1023,7 +1105,7 @@ export default function PublicHome() {
 
             </main>
 
-            <RightTelemetryPanel runState={runState} status={status} />
+            <RightTelemetryPanel runState={runState} status={status} provider={provider} />
           </div>
         </SidebarInset>
       </div>

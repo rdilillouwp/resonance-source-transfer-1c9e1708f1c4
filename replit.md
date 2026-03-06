@@ -1,7 +1,9 @@
 # RESONANCE Runtime Engine
 
 ## Overview
-A full-stack enforcement application implementing the Urban Wolf/RESONANCE Protocol v1.1 — a 21-phase AI content analysis and output structuring system. Enforces strict phase sequencing, deterministic validators, retry logic with hardlock, and Section 0 global enforcement.
+A full-stack enforcement application implementing the Urban Wolf/RESONANCE Protocol v1.1 — a 21-phase AI content analysis and output structuring system. Enforces strict phase sequencing, deterministic validators, retry logic with hardlock, Section 0 global enforcement, and provides verified execution proofs.
+
+**Tagline: "Controlled AI, Certified Output."**
 
 ## Architecture
 
@@ -10,10 +12,13 @@ A full-stack enforcement application implementing the Urban Wolf/RESONANCE Proto
 **1. Public User Interface** (`/`)
 - Premium command-platform visual design: three-zone layout (left sidebar + center workspace + right telemetry panel)
 - Animated neural-grid background with ambient glow blobs (CSS-only, no JS)
-- Left sidebar (Shadcn): Runtime / Execution / Benchmarks / Proof / Audit navigation
-- Center workspace: command-style input panel, node-based pipeline timeline, dual comparison panels, benchmark table
-- Right telemetry panel: SVG circular integrity gauge, real-time metrics (status, retries, hardlocks, phases)
+- Left sidebar (Shadcn): Runtime / Execution / Proof / Audit navigation
+- Provider Configuration panel: OpenAI (integrated), Anthropic/Gemini (BYOK)
+- Center workspace: command-style input panel, node-based pipeline timeline, dual comparison panels
+- Comparison panels: "Baseline Model" (unvalidated) vs "Protocol-Validated Model" (enforced)
+- Right telemetry panel: SVG circular integrity gauge, real-time metrics (status, retries, hardlocks, phases, provider)
 - Proof modal overlay: certificate-style display of runId, hashes, validation result
+- Reproducibility panel: "Reproduce Execution" button with hash match/variation display
 - Never exposes: protocol schema, validators, phase descriptions, audit logs, retry logic
 
 **2. Admin Control Panel** (`/admin/*`)
@@ -32,12 +37,23 @@ A full-stack enforcement application implementing the Urban Wolf/RESONANCE Proto
 ### Backend
 - Express.js + TypeScript
 - PostgreSQL via Drizzle ORM
-- OpenAI GPT-5.1 via Replit AI Integrations
+- OpenAI GPT via Replit AI Integrations (integrated)
+- Anthropic Claude + Google Gemini (BYOK — user-supplied key, never persisted server-side)
 - Full runtime engine in `server/lib/runtime/`
 
 ### Database
 - PostgreSQL (via DATABASE_URL)
 - Tables: protocols, sessions, phase_executions, audit_logs
+
+## BYOK (Bring Your Own Key) System
+
+Users can supply their own API keys for Anthropic and Gemini providers:
+- Keys stored only in browser `sessionStorage` (cleared on tab close)
+- Keys passed in request body (HTTPS only) for the duration of one request
+- Never persisted server-side, never logged, never in error messages
+- Provider selector shows "INTEGRATED" / "KEY ACTIVE" / "REQUIRES KEY" states
+- Providers only unlocked when a valid key is configured
+- `sessionStorage` keys: `byok_anthropic`, `byok_gemini`
 
 ## Protocol System
 
@@ -52,7 +68,16 @@ Supporting files: validators.json, breach_types.json, identity_tiers.json, legal
 - `server/lib/runtime/audit-logger.ts` — Immutable audit trail
 - `server/lib/runtime/phase-controller.ts` — Phase sequencing and session state
 - `server/lib/runtime/executors/phase-executor.ts` — Phase execution orchestration
-- `server/lib/runtime/providers/` — OpenAI (ACTIVE), Anthropic/Gemini (STUBBED)
+- `server/lib/runtime/prompt-inspector.ts` — Protocol isolation enforcement (25 forbidden patterns)
+- `server/lib/runtime/providers/index.ts` — Provider dispatcher (OpenAI/Anthropic/Gemini)
+- `server/lib/runtime/providers/openai.ts` — OpenAI adapter (Replit AI Integrations)
+- `server/lib/runtime/providers/anthropic.ts` — Anthropic adapter (user-supplied key)
+- `server/lib/runtime/providers/gemini.ts` — Gemini adapter (user-supplied key)
+
+### Protocol Isolation
+- `prompt-inspector.ts` checks every outgoing prompt for 25 forbidden patterns
+- Any detection → immediate `ProtocolLeakageError` → hardlock + `security_violation` audit log
+- No protocol text, schema, phase names, or validator logic ever reaches any AI model
 
 ### Section 0 Enforcement
 Section 0 is a global enforcement layer that overrides all model defaults. Applied to every phase via:
@@ -65,7 +90,8 @@ Section 0 is a global enforcement layer that overrides all model defaults. Appli
 ## API Routes
 
 ### Public (no auth)
-- POST /api/public/run — Create session + start background auto-execution, returns sessionId
+- POST /api/public/run — Create session + start background auto-execution
+  - Body: `{ input, provider?, userApiKey? }` — userApiKey required for anthropic/gemini
 - GET /api/public/status/:id — Sanitized phase progress (no internals exposed)
 
 ### Admin Auth
@@ -79,10 +105,18 @@ Section 0 is a global enforcement layer that overrides all model defaults. Appli
 - GET /api/logs?sessionId= — Audit logs
 - GET /api/system/status — System status
 
-## AI Provider
-- Primary: OpenAI GPT-5.1 via `AI_INTEGRATIONS_OPENAI_API_KEY` and `AI_INTEGRATIONS_OPENAI_BASE_URL`
+## AI Provider Setup
+- Primary: OpenAI GPT via `AI_INTEGRATIONS_OPENAI_API_KEY` and `AI_INTEGRATIONS_OPENAI_BASE_URL`
 - Uses `max_completion_tokens` (not `max_tokens`) for GPT-5.x
 - No temperature parameter for GPT-5.x
+
+## Integrity Score System
+- 100 = clean (no retries, no hardlocks)
+- 94 = 1 retry applied
+- 88 = 2 retries applied
+- 80 = 3–4 retries applied
+- 0 = hardlocked (output blocked)
+- In-progress: partial score based on phase count
 
 ## Key Technical Notes
 - Protocol is seeded from `protocol/generated/protocol.phases.json` on first run
