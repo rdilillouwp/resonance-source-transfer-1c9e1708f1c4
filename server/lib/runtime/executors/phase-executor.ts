@@ -34,6 +34,8 @@ function buildSystemPrompt(
     "- All required output sections must be fully developed.",
     "- Each required heading must appear exactly as specified in the task.",
     "- Do not skip or omit any section.",
+    "- Do not use closing or transitional summary phrases such as: 'in conclusion', 'to summarize', 'to conclude', 'in brief', 'briefly', 'in short', 'in summary', 'to wrap up', or 'overall'.",
+    "- Do not end your response with a summary paragraph.",
     "",
     `TASK SCOPE: ${phase.description}`,
   ];

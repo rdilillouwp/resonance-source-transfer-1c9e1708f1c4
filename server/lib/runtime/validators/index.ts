@@ -77,9 +77,9 @@ function validateForbiddenPatterns(
     ruleId: "forbidden_pattern_validator",
     ruleName: "Forbidden Pattern Detector",
     passed: detected.length === 0,
-    severity: "hardlock",
+    severity: "repass",
     message: detected.length > 0
-      ? `Section 0 Violation - Forbidden pattern(s) detected: ${detected.join("; ")}`
+      ? `Section 0 Violation - Forbidden pattern(s) detected: ${detected.join("; ")}. Remove all summary/compression phrases and regenerate.`
       : undefined,
     evidence: detected.length > 0 ? detected.join("; ") : undefined,
   };
@@ -125,9 +125,9 @@ function validateNoSymbolic(
     ruleId: "no_symbolic_validator",
     ruleName: "Phase I Symbolic Contamination Detector",
     passed: detected.length === 0,
-    severity: "hardlock",
+    severity: "repass",
     message: detected.length > 0
-      ? `HARDLOCK: Phase I contains symbolic interpretation. Detected: ${detected.join(", ")}. Symbolic analysis belongs in Phase II only.`
+      ? `Phase I must not contain symbolic interpretation. Detected: ${detected.join(", ")}. Describe only what is literally present — no metaphor, symbolism, or interpretive language.`
       : undefined,
     evidence: detected.length > 0 ? detected.join(", ") : undefined,
   };
