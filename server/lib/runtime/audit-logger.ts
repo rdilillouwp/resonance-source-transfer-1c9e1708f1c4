@@ -107,3 +107,32 @@ export async function logSessionEvent(
     details,
   });
 }
+
+export async function logSecurityViolation(
+  sessionId: number,
+  violation: string,
+  matchedContent: string,
+  messageRole: string,
+  phaseId?: string
+): Promise<void> {
+  await storage.createAuditLog({
+    sessionId,
+    action: "security_violation",
+    details: {
+      violationType: "PROTOCOL_ISOLATION_BREACH",
+      violation,
+      matchedContent,
+      messageRole,
+      phaseId,
+      severity: "CRITICAL",
+      timestamp: new Date().toISOString(),
+      enforcement: "PROMPT_INSPECTOR",
+      message: "Attempt to expose protocol internals to AI model was blocked and logged.",
+      failureLocation: {
+        file: "server/lib/runtime/providers/index.ts",
+        function: "callModel",
+        module: "PromptInspector",
+      },
+    },
+  });
+}

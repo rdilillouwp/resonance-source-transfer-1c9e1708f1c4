@@ -1,11 +1,12 @@
 import type { PhaseDefinition, PhaseExecutionContext, PhaseExecutionResult } from "./types";
 import { validatePhaseOutput, generateCorrectiveInstructions } from "./validators";
 import { checkHardlockConditions } from "./hardlock-manager";
-import { logRetry } from "./audit-logger";
+import { logRetry, logSecurityViolation } from "./audit-logger";
 import { callModel } from "./providers";
 import { hashPrompt } from "./validators";
 import { buildPhasePrompt } from "./executors/phase-executor";
 import { storage } from "../../storage";
+import { ProtocolLeakageError } from "./prompt-inspector";
 
 export interface RetryResult {
   result: PhaseExecutionResult;
@@ -60,6 +61,45 @@ export async function executeWithRetry(
       completionTokens += callResult.completionTokens;
       model = callResult.model;
     } catch (error: any) {
+      // Protocol isolation enforcement: if the prompt inspector detected a leak,
+      // block execution, log the violation, and immediately hardlock this session.
+      if (error instanceof ProtocolLeakageError) {
+        const prompt = currentMessages.map(m => `[${m.role.toUpperCase()}]: [BLOCKED]`).join("\n");
+        const reason = `PROTOCOL_ISOLATION_BREACH: ${error.violation} (matched in ${error.messageRole} message)`;
+        await logSecurityViolation(
+          ctx.sessionId,
+          error.violation,
+          error.matchedContent,
+          error.messageRole,
+          phase.id
+        );
+        return {
+          result: {
+            phaseId: phase.id,
+            phaseName: phase.name,
+            status: "hardlocked",
+            output: "[EXECUTION BLOCKED: Protocol isolation violation detected]",
+            prompt,
+            promptHash: hashPrompt(prompt),
+            validatorResults: {
+              phaseId: phase.id,
+              passed: false,
+              hardlocked: true,
+              rules: [],
+              summary: reason,
+              corrections: [reason],
+            },
+            retries,
+            hardlockReason: reason,
+            model: "",
+            provider: ctx.provider,
+            promptTokens: 0,
+            completionTokens: 0,
+          },
+          hardlocked: true,
+          hardlockReason: reason,
+        };
+      }
       callError = error.message;
       output = `[MODEL ERROR]: ${error.message}`;
     }

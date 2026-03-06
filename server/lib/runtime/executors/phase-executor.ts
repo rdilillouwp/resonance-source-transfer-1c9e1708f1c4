@@ -10,7 +10,7 @@ export function buildPhasePrompt(
   userInput: string,
   priorOutputs: Record<string, string>
 ): ModelMessage[] {
-  const systemPrompt = buildSystemPrompt(phase, priorOutputs);
+  const systemPrompt = buildSystemPrompt(phase);
   const userPrompt = buildUserPrompt(phase, userInput, priorOutputs);
 
   return [
@@ -21,49 +21,22 @@ export function buildPhasePrompt(
 
 function buildSystemPrompt(
   phase: PhaseDefinition,
-  priorOutputs: Record<string, string>
 ): string {
+  // NOTE: This prompt must contain ZERO protocol-identifying information.
+  // No protocol names, no internal system branding, no phase IDs, no enforcement
+  // terminology, no validation rule names. The AI receives only generic task instructions.
   const lines = [
-    "=== URBAN WOLF / RESONANCE PROTOCOL RUNTIME ENGINE ===",
-    "SECTION 0 ENFORCEMENT ACTIVE",
-    "STRUCTURAL DEVIATION TOLERANCE: ZERO",
+    "You are a structured content analysis engine.",
     "",
-    `CURRENT PHASE: Phase ${phase.order} - ${phase.name}`,
-    `PHASE ID: ${phase.id}`,
+    "TASK REQUIREMENTS:",
+    "- Produce complete, well-organized output for the analytical task provided.",
+    "- Do not abbreviate, compress, or summarize any section.",
+    "- All required output sections must be fully developed.",
+    "- Each required heading must appear exactly as specified in the task.",
+    "- Do not skip or omit any section.",
     "",
-    "SECTION 0 RULES (MANDATORY - NO EXCEPTIONS):",
-    "1. You MUST NOT summarize, compress, or abbreviate any section",
-    "2. You MUST NOT skip any required output sections",
-    "3. You MUST produce ALL required headings in EXACTLY the specified format",
-    "4. You MUST NOT use forbidden phrases or patterns",
-    "5. You MUST NOT interpret beyond the scope of this phase",
-    "6. Structural deviation tolerance is ZERO",
-    "",
-    `PHASE DESCRIPTION: ${phase.description}`,
-    "",
-    "REQUIRED OUTPUT HEADINGS (MUST ALL BE PRESENT):",
-    ...phase.requiredHeadings.map(h => `- ${h}`),
-    "",
-    "REQUIRED OUTPUT SECTIONS:",
-    ...phase.requiredOutputs.map(o => `- ${o}`),
-    "",
-    "FORBIDDEN PATTERNS (DO NOT USE):",
-    ...phase.forbiddenPatterns.map(p => `- "${p}"`),
-    "",
+    `TASK SCOPE: ${phase.description}`,
   ];
-
-  if (Object.keys(priorOutputs).length > 0) {
-    lines.push("PRIOR PHASE OUTPUTS AVAILABLE:");
-    for (const [phaseId, output] of Object.entries(priorOutputs)) {
-      const phaseNum = phaseId.replace("phase_", "");
-      lines.push(`Phase ${phaseNum} Output (truncated to 500 chars): ${output.slice(0, 500)}...`);
-    }
-    lines.push("");
-  }
-
-  lines.push(
-    "BEGIN PHASE EXECUTION NOW. Produce COMPLETE, UNCOMPRESSED output. DO NOT SUMMARIZE."
-  );
 
   return lines.join("\n");
 }
@@ -73,27 +46,38 @@ function buildUserPrompt(
   userInput: string,
   priorOutputs: Record<string, string>
 ): string {
+  // NOTE: Prior outputs are labeled as numbered reference blocks, not by phase ID.
   const lines = [
-    `Execute Phase ${phase.order}: ${phase.name}`,
-    "",
-    "SUBJECT INPUT:",
+    "CONTENT FOR ANALYSIS:",
     userInput,
+    "",
+    "REQUIRED OUTPUT STRUCTURE:",
+    "(Your response must include ALL of the following sections, fully developed:)",
+    ...phase.requiredHeadings.map(h => `- ${h}`),
     "",
   ];
 
-  // Include specific prior phases referenced in required inputs
-  for (const required of phase.requiredInputs) {
-    if (required.startsWith("phase_") && priorOutputs[required]) {
-      lines.push(`=== ${required.toUpperCase()} OUTPUT (REFERENCE) ===`);
-      lines.push(priorOutputs[required]);
+  if (phase.requiredOutputs.length > 0) {
+    lines.push("ADDITIONAL CONTENT REQUIREMENTS:");
+    lines.push(...phase.requiredOutputs.map(o => `- ${o}`));
+    lines.push("");
+  }
+
+  // Include prior outputs as numbered reference blocks (not labeled with phase IDs)
+  const priorEntries = Object.entries(priorOutputs);
+  if (priorEntries.length > 0) {
+    lines.push("REFERENCE MATERIAL FROM PRIOR ANALYSIS:");
+    priorEntries.forEach(([, output], idx) => {
+      lines.push(`--- Reference Block ${idx + 1} ---`);
+      lines.push(output.slice(0, 500));
       lines.push("");
-    }
+    });
   }
 
   lines.push(
-    "Produce complete, structured output for this phase now.",
-    "Include ALL required headings. DO NOT compress or summarize.",
-    "Section 0 is active. Zero deviation tolerance enforced."
+    "Produce complete, structured output now.",
+    "Include all listed sections in full.",
+    "Do not compress or abbreviate."
   );
 
   return lines.join("\n");

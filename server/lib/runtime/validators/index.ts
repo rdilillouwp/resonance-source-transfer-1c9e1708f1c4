@@ -205,37 +205,60 @@ function validateCopyCompleteness(
   };
 }
 
-// Generate corrective instructions for failed validations
+// Generate corrective instructions for failed validations.
+// NOTE: This function must produce output containing ZERO protocol-identifying
+// information. No protocol names, no phase IDs, no rule IDs, no enforcement
+// system terminology. The AI sees only generic corrective task guidance.
 export function generateCorrectiveInstructions(
   result: ValidationResult,
   phase: PhaseDefinition
 ): string {
   const corrections: string[] = [
-    `CORRECTION REQUIRED for Phase ${phase.order} - ${phase.name}:`,
+    "Your previous response did not meet the output requirements for this task.",
     "",
-    "The previous output FAILED validation. The following issues MUST be corrected:",
+    "The following issues must be corrected:",
     "",
   ];
 
   for (const rule of result.rules) {
     if (!rule.passed) {
-      corrections.push(`[${rule.ruleId.toUpperCase()}] ${rule.message}`);
-      if (rule.evidence) {
-        corrections.push(`  Evidence: ${rule.evidence}`);
-      }
+      const sanitized = sanitizeCorrection(rule.message || "An output requirement was not met.");
+      corrections.push(`- ${sanitized}`);
       corrections.push("");
     }
   }
 
   corrections.push(
-    "You MUST produce a complete, structured output with ALL required headings.",
-    "You MUST NOT summarize, compress, or skip any sections.",
-    "Section 0 is enforced. Structural deviation tolerance is ZERO.",
-    "",
-    "REGENERATE the complete phase output now:",
+    "Regenerate the complete output now.",
+    "Ensure all required sections from the task are present and fully developed.",
+    "Do not abbreviate or compress any section.",
   );
 
   return corrections.join("\n");
+}
+
+// Strips all protocol-internal terminology from correction messages
+// before they are sent back to the AI model in retry context.
+function sanitizeCorrection(message: string): string {
+  return message
+    // Remove hardlock labels
+    .replace(/\bHARDLOCK\s*:\s*/gi, "Issue: ")
+    // Remove "Phase N - PhaseName" references
+    .replace(/Phase\s+\d+\s*[-–]?\s*\w[\w\s]*/g, "the task")
+    // Remove "Phase N" alone
+    .replace(/Phase\s+\d+/gi, "this task")
+    // Remove Section 0 references
+    .replace(/\bSection\s+0\b[^.]*\./gi, "Output must be complete.")
+    .replace(/\bSection\s+0\b/gi, "output requirements")
+    // Remove structural deviation tolerance phrase
+    .replace(/[Ss]tructural deviation tolerance is ZERO\.?/g, "")
+    // Remove validator rule ID brackets like [HEADING_VALIDATOR]
+    .replace(/\[[A-Z0-9_]+_VALIDATOR\]/gi, "")
+    // Remove [Section 0 Global] prefix
+    .replace(/\[Section\s+0\s+Global\]\s*/gi, "")
+    // Clean up extra whitespace
+    .replace(/\s{2,}/g, " ")
+    .trim();
 }
 
 // Main validation function
