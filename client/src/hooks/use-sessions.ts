@@ -9,6 +9,7 @@ export function useSessions() {
       if (!res.ok) throw new Error("Failed to fetch sessions");
       return api.sessions.list.responses[200].parse(await res.json());
     },
+    refetchInterval: 5000,
   });
 }
 
@@ -23,6 +24,7 @@ export function useSession(id: number) {
       return api.sessions.get.responses[200].parse(await res.json());
     },
     enabled: !!id,
+    refetchInterval: 3000,
   });
 }
 
@@ -62,20 +64,41 @@ export function useExecuteSession() {
         body: JSON.stringify({ input }),
         credentials: "include",
       });
+      const data = await res.json();
       if (!res.ok) {
-        if (res.status === 400) {
-          const error = api.sessions.execute.responses[400].parse(await res.json());
-          throw new Error(error.message);
-        }
-        if (res.status === 404) throw new Error("Session not found");
-        throw new Error("Failed to execute phase");
+        throw new Error(data.message || "Failed to execute phase");
       }
-      return api.sessions.execute.responses[200].parse(await res.json());
+      return data;
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: [api.sessions.get.path, variables.id] });
       queryClient.invalidateQueries({ queryKey: [api.sessions.list.path] });
       queryClient.invalidateQueries({ queryKey: [api.logs.list.path] });
+      queryClient.invalidateQueries({ queryKey: ["/api/sessions", variables.id, "phases"] });
     },
   });
 }
+
+export function usePhaseExecutions(sessionId: number) {
+  return useQuery({
+    queryKey: ["/api/sessions", sessionId, "phases"],
+    queryFn: async () => {
+      const res = await fetch(`/api/sessions/${sessionId}/phases`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch phase executions");
+      return res.json() as Promise<Array<{
+        id: number;
+        sessionId: number;
+        phaseId: string;
+        status: string;
+        retries: number;
+        createdAt: string;
+        updatedAt: string;
+      }>>;
+    },
+    enabled: !!sessionId,
+    refetchInterval: 3000,
+  });
+}
+
+// Re-export for convenience
+export { api } from "@shared/routes";

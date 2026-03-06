@@ -1,0 +1,52 @@
+{
+  "identityTiers": [
+    {
+      "id": "TIER_0",
+      "name": "Unclassified / Neutral",
+      "description": "No strong identity signal present. Neutral expression.",
+      "voiceConstraints": ["neutral tone", "no identity-coded language"],
+      "copyRules": ["standard commercial voice acceptable"],
+      "platformRestrictions": []
+    },
+    {
+      "id": "TIER_1",
+      "name": "Cultural Marker - Ambient",
+      "description": "Soft cultural identity signals. Subcultural resonance without explicit coding.",
+      "voiceConstraints": ["culturally aware language", "avoid appropriation"],
+      "copyRules": ["acknowledge cultural context", "avoid stereotyping"],
+      "platformRestrictions": []
+    },
+    {
+      "id": "TIER_2",
+      "name": "Subcultural Signaling",
+      "description": "Clear subcultural identity markers. Requires community-aware language.",
+      "voiceConstraints": ["subcultural vocabulary acceptable", "insider language may be used"],
+      "copyRules": ["stealth tags required", "community signal embedded"],
+      "platformRestrictions": ["Instagram - stealth mode required"]
+    },
+    {
+      "id": "TIER_3",
+      "name": "Identity-Forward Expression",
+      "description": "Strong identity signaling. Queer coding, protest signals, or explicit representation.",
+      "voiceConstraints": ["identity-affirming language required", "allyship language acceptable"],
+      "copyRules": ["legal review required", "platform substitutions mandatory"],
+      "platformRestrictions": ["Etsy - transformation defense required", "Facebook - legal buffer required"]
+    },
+    {
+      "id": "TIER_4",
+      "name": "Protected Expression",
+      "description": "Explicitly political, sexual, or controversial identity content with legal protection.",
+      "voiceConstraints": ["protected expression framing required", "parody/satire language if applicable"],
+      "copyRules": ["Section 230B protection invoked", "legal tier Tier 5 mandatory"],
+      "platformRestrictions": ["Most platforms - requires stealth packaging", "Adult platforms only for explicit content"]
+    },
+    {
+      "id": "TIER_5",
+      "name": "Hardlock Identity",
+      "description": "Content requiring immediate review. Potential misrepresentation or harm detected.",
+      "voiceConstraints": ["NO OUTPUT PERMITTED"],
+      "copyRules": ["SESSION HARDLOCKED"],
+      "platformRestrictions": ["ALL PLATFORMS RESTRICTED"]
+    }
+  ]
+}

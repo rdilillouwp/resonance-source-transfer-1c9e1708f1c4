@@ -6,22 +6,23 @@ export interface IStorage {
   getProtocols(): Promise<Protocol[]>;
   getProtocol(id: number): Promise<Protocol | undefined>;
   createProtocol(protocol: InsertProtocol): Promise<Protocol>;
-  
+
   getSessions(): Promise<Session[]>;
   getSession(id: number): Promise<Session | undefined>;
   createSession(session: InsertSession): Promise<Session>;
   updateSessionStatus(id: number, status: string, phaseIndex: number): Promise<Session>;
-  
+
   createPhaseExecution(execution: Omit<PhaseExecution, "id" | "createdAt" | "updatedAt">): Promise<PhaseExecution>;
   updatePhaseExecution(id: number, status: string, retries: number): Promise<PhaseExecution>;
-  
-  getAuditLogs(sessionId?: number): Promise<AuditLog[]>;
+  getPhaseExecutions(sessionId: number): Promise<PhaseExecution[]>;
+
+  getAuditLogs(sessionId?: number, limit?: number): Promise<AuditLog[]>;
   createAuditLog(log: Omit<AuditLog, "id" | "createdAt">): Promise<AuditLog>;
 }
 
 export class DatabaseStorage implements IStorage {
   async getProtocols(): Promise<Protocol[]> {
-    return await db.select().from(protocols);
+    return await db.select().from(protocols).orderBy(desc(protocols.createdAt));
   }
 
   async getProtocol(id: number): Promise<Protocol | undefined> {
@@ -35,7 +36,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getSessions(): Promise<Session[]> {
-    return await db.select().from(sessions);
+    return await db.select().from(sessions).orderBy(desc(sessions.createdAt));
   }
 
   async getSession(id: number): Promise<Session | undefined> {
@@ -47,7 +48,7 @@ export class DatabaseStorage implements IStorage {
     const [created] = await db.insert(sessions).values({
       ...session,
       status: "in_progress",
-      currentPhaseIndex: 0
+      currentPhaseIndex: 0,
     }).returning();
     return created;
   }
@@ -63,7 +64,7 @@ export class DatabaseStorage implements IStorage {
   async createPhaseExecution(execution: Omit<PhaseExecution, "id" | "createdAt" | "updatedAt">): Promise<PhaseExecution> {
     const [created] = await db.insert(phaseExecutions).values({
       ...execution,
-      updatedAt: new Date()
+      updatedAt: new Date(),
     }).returning();
     return created;
   }
@@ -76,12 +77,20 @@ export class DatabaseStorage implements IStorage {
     return updated;
   }
 
-  async getAuditLogs(sessionId?: number): Promise<AuditLog[]> {
-    let query = db.select().from(auditLogs);
+  async getPhaseExecutions(sessionId: number): Promise<PhaseExecution[]> {
+    return await db.select().from(phaseExecutions)
+      .where(eq(phaseExecutions.sessionId, sessionId))
+      .orderBy(desc(phaseExecutions.createdAt));
+  }
+
+  async getAuditLogs(sessionId?: number, limit?: number): Promise<AuditLog[]> {
+    let query = db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)) as any;
     if (sessionId) {
-      query = query.where(eq(auditLogs.sessionId, sessionId)) as any;
+      query = db.select().from(auditLogs)
+        .where(eq(auditLogs.sessionId, sessionId))
+        .orderBy(desc(auditLogs.createdAt));
     }
-    return await query.orderBy(desc(auditLogs.createdAt));
+    return await query;
   }
 
   async createAuditLog(log: Omit<AuditLog, "id" | "createdAt">): Promise<AuditLog> {

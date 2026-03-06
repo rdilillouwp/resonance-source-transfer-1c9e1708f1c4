@@ -1,0 +1,53 @@
+{
+  "symbolicFrameworks": [
+    {
+      "id": "IRONY",
+      "name": "Irony Framework",
+      "description": "Detects and classifies ironic content. Includes sarcasm, understatement, and inverted meaning.",
+      "signals": ["tonal mismatch", "visual contrast", "expectation subversion", "semantic inversion"],
+      "outputFormat": "irony_type + evidence + cultural_context"
+    },
+    {
+      "id": "NOSTALGIA",
+      "name": "Nostalgia Framework",
+      "description": "Maps nostalgic signals and temporal references. Identifies yearning, memory, and cultural callbacks.",
+      "signals": ["retro aesthetics", "vintage references", "cultural callbacks", "generational markers"],
+      "outputFormat": "era + trigger_elements + emotional_weight"
+    },
+    {
+      "id": "KINK_SIGNALS",
+      "name": "Kink Signal Framework",
+      "description": "Identifies coded sexuality and fetish signaling within legal and platform-compliant expression.",
+      "signals": ["dominant-submissive dynamics", "power aesthetics", "BDSM coding", "leather/latex signals"],
+      "outputFormat": "signal_type + intensity_level + platform_safety_rating"
+    },
+    {
+      "id": "QUEER_CODING",
+      "name": "Queer Coding Framework",
+      "description": "Identifies LGBTQ+ cultural signals, queer aesthetics, and identity expression.",
+      "signals": ["rainbow coding", "camp aesthetics", "pronoun signals", "pride symbolism", "drag culture"],
+      "outputFormat": "coding_type + visibility_level + community_resonance"
+    },
+    {
+      "id": "PROTEST_DEFIANCE",
+      "name": "Protest and Defiance Framework",
+      "description": "Maps protest symbolism, political defiance, and resistance narratives.",
+      "signals": ["raised fist", "anti-establishment aesthetics", "counter-culture markers", "political statements"],
+      "outputFormat": "protest_type + political_alignment + platform_risk_level"
+    },
+    {
+      "id": "VISUAL_METAPHOR",
+      "name": "Visual Metaphor Framework",
+      "description": "Decodes visual metaphors, symbolic objects, and representational imagery.",
+      "signals": ["color symbolism", "object substitution", "spatial metaphors", "compositional meaning"],
+      "outputFormat": "metaphor_type + literal_referent + symbolic_meaning"
+    },
+    {
+      "id": "EMOTIONAL_PROJECTION",
+      "name": "Emotional Projection Framework",
+      "description": "Maps emotional projection from creator to audience. Identifies empathy triggers and emotional resonance points.",
+      "signals": ["vulnerability signals", "power projection", "emotional exposure", "grief/joy markers"],
+      "outputFormat": "projection_type + audience_target + resonance_depth"
+    }
+  ]
+}

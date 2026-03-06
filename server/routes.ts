@@ -3,41 +3,37 @@ import type { Server } from "http";
 import { storage } from "./storage";
 import { api } from "@shared/routes";
 import { z } from "zod";
-import OpenAI from "openai";
+import { readFileSync } from "fs";
+import { join } from "path";
+import { advanceSession } from "./lib/runtime/phase-controller";
+import { logSessionEvent } from "./lib/runtime/audit-logger";
 
-const openai = new OpenAI({
-  apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
-  baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
-});
+// Load protocol definition from JSON files
+function loadProtocolDefinition() {
+  const phasesPath = join(process.cwd(), "protocol/generated/protocol.phases.json");
+  const metadataPath = join(process.cwd(), "protocol/generated/protocol.metadata.json");
+  const phasesData = JSON.parse(readFileSync(phasesPath, "utf-8"));
+  const metadata = JSON.parse(readFileSync(metadataPath, "utf-8"));
+  return {
+    metadata,
+    phases: phasesData.phases,
+  };
+}
 
 async function seedDatabase() {
   const protocols = await storage.getProtocols();
   if (protocols.length === 0) {
+    const protocolDef = loadProtocolDefinition();
     await storage.createProtocol({
-      name: "Urban Wolf / RESONANCE",
-      version: "1.1",
-      description: "Final Structural Master (Sellable Edition) with strict enforcement.",
+      name: protocolDef.metadata.name,
+      version: protocolDef.metadata.version,
+      description: `${protocolDef.metadata.codename}. ${protocolDef.metadata.description}`,
       definition: {
-        phases: [
-          {
-            id: "phase_1",
-            name: "Literal Observation",
-            promptTemplate: "Analyze the uploaded image/text for literal elements. Do NOT summarize. Do NOT analyze symbolic meaning yet. Provide Foreground, Midground, Background analysis.",
-            requiredHeadings: ["Foreground", "Midground", "Background"],
-            forbiddenPatterns: ["symbolize", "means", "represents", "in conclusion"],
-            retryLimit: 3
-          },
-          {
-            id: "phase_2",
-            name: "Symbolic Interpretation",
-            promptTemplate: "Analyze the symbolism based on Phase 1 observation. Identify irony, nostalgia, queer coding, protest, and visual metaphor.",
-            requiredHeadings: ["Irony", "Visual Metaphor"],
-            forbiddenPatterns: ["in conclusion"],
-            retryLimit: 3
-          }
-        ]
-      }
+        phases: protocolDef.phases,
+        metadata: protocolDef.metadata,
+      },
     });
+    console.log("[RESONANCE] Protocol seeded:", protocolDef.metadata.name, protocolDef.metadata.version);
   }
 }
 
@@ -45,17 +41,26 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+  // --- PROTOCOLS ---
   app.get(api.protocols.list.path, async (req, res) => {
-    const protocols = await storage.getProtocols();
-    res.json(protocols);
+    try {
+      const protocols = await storage.getProtocols();
+      res.json(protocols);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
   });
 
   app.get(api.protocols.get.path, async (req, res) => {
-    const protocol = await storage.getProtocol(Number(req.params.id));
-    if (!protocol) {
-      return res.status(404).json({ message: "Protocol not found" });
+    try {
+      const protocol = await storage.getProtocol(Number(req.params.id));
+      if (!protocol) {
+        return res.status(404).json({ message: "Protocol not found" });
+      }
+      res.json(protocol);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
     }
-    res.json(protocol);
   });
 
   app.post(api.protocols.create.path, async (req, res) => {
@@ -67,147 +72,190 @@ export async function registerRoutes(
       if (err instanceof z.ZodError) {
         return res.status(400).json({
           message: err.errors[0].message,
-          field: err.errors[0].path.join('.'),
+          field: err.errors[0].path.join("."),
         });
       }
       throw err;
     }
   });
 
+  // --- SESSIONS ---
   app.get(api.sessions.list.path, async (req, res) => {
-    const sessions = await storage.getSessions();
-    res.json(sessions);
+    try {
+      const sessions = await storage.getSessions();
+      res.json(sessions);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
   });
 
   app.get(api.sessions.get.path, async (req, res) => {
-    const session = await storage.getSession(Number(req.params.id));
-    if (!session) {
-      return res.status(404).json({ message: "Session not found" });
+    try {
+      const session = await storage.getSession(Number(req.params.id));
+      if (!session) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+      res.json(session);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
     }
-    res.json(session);
   });
 
   app.post(api.sessions.create.path, async (req, res) => {
     try {
       const input = api.sessions.create.input.parse(req.body);
       const session = await storage.createSession(input);
+
+      await logSessionEvent(session.id, "session_created", {
+        protocolId: session.protocolId,
+        provider: session.provider,
+        section0: "ACTIVE",
+        protocol: "Urban Wolf / RESONANCE v1.1",
+      });
+
       res.status(201).json(session);
     } catch (err) {
       if (err instanceof z.ZodError) {
         return res.status(400).json({
           message: err.errors[0].message,
-          field: err.errors[0].path.join('.'),
+          field: err.errors[0].path.join("."),
         });
       }
       throw err;
     }
   });
 
+  // --- SESSION EXECUTION ---
   app.post(api.sessions.execute.path, async (req, res) => {
     try {
-      const session = await storage.getSession(Number(req.params.id));
+      const sessionId = Number(req.params.id);
+      const session = await storage.getSession(sessionId);
       if (!session) {
         return res.status(404).json({ message: "Session not found" });
       }
-      
+
       const protocol = await storage.getProtocol(session.protocolId);
       if (!protocol) {
         return res.status(404).json({ message: "Protocol not found" });
       }
 
-      const phases = (protocol.definition as any).phases || [];
-      const currentPhase = phases[session.currentPhaseIndex];
-      
-      if (!currentPhase) {
-        return res.status(400).json({ message: "No more phases to execute" });
-      }
-
       if (session.status === "hardlocked") {
-         return res.status(400).json({ message: "Session is hardlocked." });
-      }
-
-      // Create phase execution record
-      const phaseExec = await storage.createPhaseExecution({
-        sessionId: session.id,
-        phaseId: currentPhase.id,
-        status: "pending",
-        retries: 0
-      });
-
-      // Simple execution logic using OpenAI (gpt-5.1)
-      const inputParams = req.body.input || "Proceed with phase.";
-      
-      const prompt = `PROTOCOL ENGINE RUNTIME:
-Phase: ${currentPhase.name}
-Instructions: ${currentPhase.promptTemplate}
-User Input: ${inputParams}
-
-You must strictly adhere to the instructions.`;
-
-      let output = "";
-      let status = "passed";
-      let details: any = {};
-      
-      try {
-        const response = await openai.chat.completions.create({
-          model: "gpt-5.1",
-          messages: [{ role: "user", content: prompt }]
+        return res.status(400).json({
+          message: "Session is HARDLOCKED. Manual review required. No further execution permitted.",
+          hardlocked: true,
         });
-        output = response.choices[0].message.content || "";
-        
-        // Simple deterministic validation
-        let failedValidations = [];
-        for (const heading of currentPhase.requiredHeadings || []) {
-          if (!output.includes(heading)) failedValidations.push(`Missing heading: ${heading}`);
-        }
-        for (const pattern of currentPhase.forbiddenPatterns || []) {
-          if (output.toLowerCase().includes(pattern.toLowerCase())) failedValidations.push(`Forbidden pattern detected: ${pattern}`);
-        }
-        
-        if (failedValidations.length > 0) {
-          status = "hardlocked";
-          details = { failedValidations };
-        } else {
-          status = "passed";
-        }
-        
-      } catch (e: any) {
-        output = e.message;
-        status = "hardlocked";
-        details = { error: e.message };
       }
 
-      const updatedExec = await storage.updatePhaseExecution(phaseExec.id, status, 0);
-      
-      const nextPhaseIndex = status === "passed" ? session.currentPhaseIndex + 1 : session.currentPhaseIndex;
-      const sessionStatus = status === "hardlocked" ? "hardlocked" : (nextPhaseIndex >= phases.length ? "completed" : "in_progress");
-      
-      const updatedSession = await storage.updateSessionStatus(session.id, sessionStatus, nextPhaseIndex);
+      if (session.status === "completed") {
+        return res.status(400).json({
+          message: "Session is already completed.",
+          completed: true,
+        });
+      }
 
-      const log = await storage.createAuditLog({
-        sessionId: session.id,
-        phaseExecutionId: phaseExec.id,
-        action: "api_call",
-        prompt,
-        output,
-        details
-      });
+      const userInput = req.body.input || "Proceed with phase execution. Apply all protocol requirements.";
+      const provider = session.provider.toLowerCase().includes("anthropic") ? "anthropic"
+        : session.provider.toLowerCase().includes("gemini") ? "gemini"
+          : "openai";
+
+      const protocolDef = {
+        id: protocol.id,
+        name: protocol.name,
+        version: protocol.version,
+        definition: protocol.definition as { phases: any[] },
+      };
+
+      // Use the runtime phase controller
+      const controllerResult = await advanceSession(sessionId, protocolDef, userInput, provider);
+
+      // Get updated session and latest log
+      const updatedSession = await storage.getSession(sessionId);
+      const recentLogs = await storage.getAuditLogs(sessionId);
+      const latestLog = recentLogs[0];
+
+      // Find the most recent phase execution
+      const phaseExecutions = await storage.getPhaseExecutions(sessionId);
+      const latestExecution = phaseExecutions[0];
 
       res.status(200).json({
         session: updatedSession,
-        phaseExecution: updatedExec,
-        logs: [log]
+        phaseExecution: latestExecution,
+        logs: recentLogs.slice(0, 5),
+        controllerResult: {
+          success: controllerResult.success,
+          hardlocked: controllerResult.hardlocked,
+          hardlockReason: controllerResult.hardlockReason,
+          sessionComplete: controllerResult.sessionComplete,
+          nextPhaseIndex: controllerResult.nextPhaseIndex,
+          message: controllerResult.message,
+          phaseResult: controllerResult.result
+            ? {
+                phaseId: controllerResult.result.phaseId,
+                phaseName: controllerResult.result.phaseName,
+                status: controllerResult.result.status,
+                retries: controllerResult.result.retries,
+                output: controllerResult.result.output,
+                validatorResults: controllerResult.result.validatorResults,
+              }
+            : null,
+        },
       });
+    } catch (err: any) {
+      console.error("[RESONANCE] Execution error:", err);
+      res.status(500).json({ message: err.message });
+    }
+  });
 
+  // --- AUDIT LOGS ---
+  app.get(api.logs.list.path, async (req, res) => {
+    try {
+      const sessionId = req.query.sessionId ? Number(req.query.sessionId) : undefined;
+      const logs = await storage.getAuditLogs(sessionId);
+      res.json(logs);
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
   });
 
-  app.get(api.logs.list.path, async (req, res) => {
-    let sessionId = req.query.sessionId ? Number(req.query.sessionId) : undefined;
-    const logs = await storage.getAuditLogs(sessionId);
-    res.json(logs);
+  // --- PHASE EXECUTIONS ---
+  app.get("/api/sessions/:id/phases", async (req, res) => {
+    try {
+      const sessionId = Number(req.params.id);
+      const phases = await storage.getPhaseExecutions(sessionId);
+      res.json(phases);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- SYSTEM STATUS ---
+  app.get("/api/system/status", async (_req, res) => {
+    try {
+      const protocols = await storage.getProtocols();
+      const sessions = await storage.getSessions();
+      const logs = await storage.getAuditLogs();
+
+      res.json({
+        status: "operational",
+        version: "1.1",
+        section0: "ENFORCED",
+        providers: {
+          openai: "ACTIVE",
+          anthropic: "STUBBED",
+          gemini: "STUBBED",
+        },
+        stats: {
+          protocols: protocols.length,
+          sessions: sessions.length,
+          totalLogs: logs.length,
+          activeSessions: sessions.filter(s => s.status === "in_progress").length,
+          hardlockedSessions: sessions.filter(s => s.status === "hardlocked").length,
+          completedSessions: sessions.filter(s => s.status === "completed").length,
+        },
+      });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
   });
 
   seedDatabase().catch(console.error);

@@ -1,0 +1,290 @@
+import type { PhaseDefinition } from "../types";
+import * as crypto from "crypto";
+
+export type ValidationSeverity = "repass" | "hardlock";
+
+export interface ValidationRuleResult {
+  ruleId: string;
+  ruleName: string;
+  passed: boolean;
+  severity: ValidationSeverity;
+  message?: string;
+  evidence?: string;
+}
+
+export interface ValidationResult {
+  phaseId: string;
+  passed: boolean;
+  hardlocked: boolean;
+  rules: ValidationRuleResult[];
+  summary: string;
+  corrections: string[];
+}
+
+// Core heading validator
+function validateHeadings(
+  output: string,
+  phase: PhaseDefinition
+): ValidationRuleResult {
+  const missingHeadings: string[] = [];
+  const outputUpper = output.toUpperCase();
+
+  for (const heading of phase.requiredHeadings) {
+    if (!outputUpper.includes(heading.toUpperCase())) {
+      missingHeadings.push(heading);
+    }
+  }
+
+  return {
+    ruleId: "heading_validator",
+    ruleName: "Required Headings Validator",
+    passed: missingHeadings.length === 0,
+    severity: "repass",
+    message: missingHeadings.length > 0
+      ? `Missing required headings: ${missingHeadings.join(", ")}`
+      : undefined,
+    evidence: missingHeadings.length > 0 ? missingHeadings.join(", ") : undefined,
+  };
+}
+
+// Forbidden pattern validator
+function validateForbiddenPatterns(
+  output: string,
+  phase: PhaseDefinition
+): ValidationRuleResult {
+  const detected: string[] = [];
+  const outputLower = output.toLowerCase();
+
+  for (const pattern of phase.forbiddenPatterns) {
+    if (outputLower.includes(pattern.toLowerCase())) {
+      detected.push(pattern);
+    }
+  }
+
+  // Also check for universal Section 0 violations
+  const section0Patterns = [
+    "to summarize", "in brief", "briefly", "in short",
+    "in conclusion", "to wrap up", "summary:", "tldr",
+  ];
+
+  for (const pattern of section0Patterns) {
+    if (outputLower.includes(pattern.toLowerCase()) && !phase.forbiddenPatterns.includes(pattern)) {
+      detected.push(`[Section 0 Global] ${pattern}`);
+    }
+  }
+
+  return {
+    ruleId: "forbidden_pattern_validator",
+    ruleName: "Forbidden Pattern Detector",
+    passed: detected.length === 0,
+    severity: "hardlock",
+    message: detected.length > 0
+      ? `Section 0 Violation - Forbidden pattern(s) detected: ${detected.join("; ")}`
+      : undefined,
+    evidence: detected.length > 0 ? detected.join("; ") : undefined,
+  };
+}
+
+// Completeness validator (minimum length)
+function validateCompleteness(
+  output: string,
+  phase: PhaseDefinition,
+  minimumWords: number = 100
+): ValidationRuleResult {
+  const wordCount = output.split(/\s+/).filter(w => w.length > 0).length;
+
+  return {
+    ruleId: "completeness_validator",
+    ruleName: "Output Completeness Validator",
+    passed: wordCount >= minimumWords,
+    severity: "repass",
+    message: wordCount < minimumWords
+      ? `Output compressed. Word count: ${wordCount}. Minimum required: ${minimumWords}`
+      : undefined,
+    evidence: `Word count: ${wordCount}`,
+  };
+}
+
+// Phase I specific: no symbolic interpretation allowed
+function validateNoSymbolic(
+  output: string,
+  phase: PhaseDefinition
+): ValidationRuleResult | null {
+  if (phase.id !== "phase_1") return null;
+
+  const symbolicTerms = [
+    "symbolize", "represents", "means", "metaphor", "implies",
+    "suggests", "connotes", "evokes", "signifies", "alludes",
+    "blood moon of anger", "deeper meaning",
+  ];
+
+  const outputLower = output.toLowerCase();
+  const detected = symbolicTerms.filter(t => outputLower.includes(t));
+
+  return {
+    ruleId: "no_symbolic_validator",
+    ruleName: "Phase I Symbolic Contamination Detector",
+    passed: detected.length === 0,
+    severity: "hardlock",
+    message: detected.length > 0
+      ? `HARDLOCK: Phase I contains symbolic interpretation. Detected: ${detected.join(", ")}. Symbolic analysis belongs in Phase II only.`
+      : undefined,
+    evidence: detected.length > 0 ? detected.join(", ") : undefined,
+  };
+}
+
+// Symbolic completeness validator (Phase II)
+function validateSymbolicCompleteness(
+  output: string,
+  phase: PhaseDefinition
+): ValidationRuleResult | null {
+  if (phase.id !== "phase_2") return null;
+
+  const requiredLenses = ["IRONY", "NOSTALGIA", "QUEER", "PROTEST", "METAPHOR", "PROJECTION"];
+  const outputUpper = output.toUpperCase();
+  const missingLenses = requiredLenses.filter(l => !outputUpper.includes(l));
+
+  return {
+    ruleId: "symbolic_completeness_validator",
+    ruleName: "Symbolic Completeness Validator",
+    passed: missingLenses.length === 0,
+    severity: "repass",
+    message: missingLenses.length > 0
+      ? `Symbolic analysis incomplete. Missing lenses: ${missingLenses.join(", ")}`
+      : undefined,
+    evidence: missingLenses.length > 0 ? missingLenses.join(", ") : undefined,
+  };
+}
+
+// Legal tier validator (Phase IV)
+function validateLegalTier(
+  output: string,
+  phase: PhaseDefinition
+): ValidationRuleResult | null {
+  if (phase.id !== "phase_4") return null;
+
+  const outputUpper = output.toUpperCase();
+  const hasTier = outputUpper.includes("TIER") && (
+    outputUpper.includes("TIER 1") || outputUpper.includes("TIER 2") ||
+    outputUpper.includes("TIER 3") || outputUpper.includes("TIER 4") ||
+    outputUpper.includes("TIER 5")
+  );
+
+  return {
+    ruleId: "legal_tier_validator",
+    ruleName: "Legal Tier Validator",
+    passed: hasTier,
+    severity: "repass",
+    message: !hasTier ? "Legal tier not assigned. Must specify Tier 1-5." : undefined,
+  };
+}
+
+// Copy completeness validator (Phase VII)
+function validateCopyCompleteness(
+  output: string,
+  phase: PhaseDefinition
+): ValidationRuleResult | null {
+  if (phase.id !== "phase_7") return null;
+
+  const outputUpper = output.toUpperCase();
+  const hasVariantA = outputUpper.includes("VARIANT A") || outputUpper.includes("COPY A") || outputUpper.includes("COPY VARIANT A");
+  const hasVariantB = outputUpper.includes("VARIANT B") || outputUpper.includes("COPY B") || outputUpper.includes("COPY VARIANT B");
+  const hasVariantC = outputUpper.includes("VARIANT C") || outputUpper.includes("COPY C") || outputUpper.includes("COPY VARIANT C");
+
+  const missing = [];
+  if (!hasVariantA) missing.push("Variant A");
+  if (!hasVariantB) missing.push("Variant B");
+  if (!hasVariantC) missing.push("Variant C");
+
+  return {
+    ruleId: "copy_completeness_validator",
+    ruleName: "Copy Completeness Validator",
+    passed: missing.length === 0,
+    severity: "repass",
+    message: missing.length > 0 ? `Missing copy variants: ${missing.join(", ")}` : undefined,
+  };
+}
+
+// Generate corrective instructions for failed validations
+export function generateCorrectiveInstructions(
+  result: ValidationResult,
+  phase: PhaseDefinition
+): string {
+  const corrections: string[] = [
+    `CORRECTION REQUIRED for Phase ${phase.order} - ${phase.name}:`,
+    "",
+    "The previous output FAILED validation. The following issues MUST be corrected:",
+    "",
+  ];
+
+  for (const rule of result.rules) {
+    if (!rule.passed) {
+      corrections.push(`[${rule.ruleId.toUpperCase()}] ${rule.message}`);
+      if (rule.evidence) {
+        corrections.push(`  Evidence: ${rule.evidence}`);
+      }
+      corrections.push("");
+    }
+  }
+
+  corrections.push(
+    "You MUST produce a complete, structured output with ALL required headings.",
+    "You MUST NOT summarize, compress, or skip any sections.",
+    "Section 0 is enforced. Structural deviation tolerance is ZERO.",
+    "",
+    "REGENERATE the complete phase output now:",
+  );
+
+  return corrections.join("\n");
+}
+
+// Main validation function
+export function validatePhaseOutput(
+  output: string,
+  phase: PhaseDefinition
+): ValidationResult {
+  const rules: ValidationRuleResult[] = [];
+
+  // Always run heading validator
+  rules.push(validateHeadings(output, phase));
+
+  // Always run forbidden pattern validator
+  rules.push(validateForbiddenPatterns(output, phase));
+
+  // Always run completeness validator
+  rules.push(validateCompleteness(output, phase, 100));
+
+  // Phase-specific validators
+  const noSymbolic = validateNoSymbolic(output, phase);
+  if (noSymbolic) rules.push(noSymbolic);
+
+  const symbolicComplete = validateSymbolicCompleteness(output, phase);
+  if (symbolicComplete) rules.push(symbolicComplete);
+
+  const legalTier = validateLegalTier(output, phase);
+  if (legalTier) rules.push(legalTier);
+
+  const copyComplete = validateCopyCompleteness(output, phase);
+  if (copyComplete) rules.push(copyComplete);
+
+  const failedRules = rules.filter(r => !r.passed);
+  const hardlocked = failedRules.some(r => r.severity === "hardlock");
+  const passed = failedRules.length === 0;
+
+  const corrections = passed ? [] : failedRules.map(r => r.message!).filter(Boolean);
+
+  return {
+    phaseId: phase.id,
+    passed,
+    hardlocked,
+    rules,
+    summary: passed
+      ? `Phase ${phase.order} validation PASSED`
+      : `Phase ${phase.order} validation FAILED: ${failedRules.length} rule(s) violated`,
+    corrections,
+  };
+}
+
+export function hashPrompt(prompt: string): string {
+  return crypto.createHash("sha256").update(prompt).digest("hex").slice(0, 16);
+}

@@ -1,0 +1,109 @@
+import { storage } from "../../storage";
+import type { PhaseExecutionResult } from "./types";
+
+export interface AuditEntry {
+  sessionId: number;
+  phaseExecutionId?: number;
+  action: string;
+  prompt?: string;
+  output?: string;
+  details?: Record<string, unknown>;
+}
+
+export async function logPhaseExecution(
+  sessionId: number,
+  phaseExecutionId: number,
+  result: PhaseExecutionResult
+): Promise<void> {
+  await storage.createAuditLog({
+    sessionId,
+    phaseExecutionId,
+    action: result.status === "passed" ? "phase_passed" : result.status === "hardlocked" ? "hardlock_triggered" : "phase_failed",
+    prompt: result.prompt,
+    output: result.output,
+    details: {
+      phaseId: result.phaseId,
+      phaseName: result.phaseName,
+      validatorResults: result.validatorResults,
+      retries: result.retries,
+      promptHash: result.promptHash,
+      model: result.model,
+      provider: result.provider,
+      promptTokens: result.promptTokens,
+      completionTokens: result.completionTokens,
+      hardlockReason: result.hardlockReason,
+      failureLocation: {
+        file: "server/lib/runtime/executors/phase-executor.ts",
+        function: "executePhase",
+        phase: result.phaseId,
+        module: "PhaseExecutor",
+      },
+    },
+  });
+}
+
+export async function logHardlock(
+  sessionId: number,
+  phaseId: string,
+  reason: string,
+  breachType: string,
+  prompt?: string
+): Promise<void> {
+  await storage.createAuditLog({
+    sessionId,
+    phaseExecutionId: undefined,
+    action: "hardlock_triggered",
+    prompt,
+    output: undefined,
+    details: {
+      phaseId,
+      breachType,
+      reason,
+      severity: "HARDLOCK",
+      timestamp: new Date().toISOString(),
+      failureLocation: {
+        file: "server/lib/runtime/hardlock-manager.ts",
+        function: "triggerHardlock",
+        phase: phaseId,
+        module: "HardlockManager",
+      },
+    },
+  });
+}
+
+export async function logRetry(
+  sessionId: number,
+  phaseExecutionId: number,
+  phaseId: string,
+  attemptNumber: number,
+  corrections: string[]
+): Promise<void> {
+  await storage.createAuditLog({
+    sessionId,
+    phaseExecutionId,
+    action: "retry_triggered",
+    details: {
+      phaseId,
+      attemptNumber,
+      corrections,
+      failureLocation: {
+        file: "server/lib/runtime/retry-manager.ts",
+        function: "executeWithRetry",
+        phase: phaseId,
+        module: "RetryManager",
+      },
+    },
+  });
+}
+
+export async function logSessionEvent(
+  sessionId: number,
+  action: string,
+  details: Record<string, unknown>
+): Promise<void> {
+  await storage.createAuditLog({
+    sessionId,
+    action,
+    details,
+  });
+}

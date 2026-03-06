@@ -1,0 +1,162 @@
+import type { PhaseDefinition, PhaseExecutionContext, PhaseExecutionResult } from "./types";
+import { validatePhaseOutput, generateCorrectiveInstructions } from "./validators";
+import { checkHardlockConditions } from "./hardlock-manager";
+import { logRetry } from "./audit-logger";
+import { callModel } from "./providers";
+import { hashPrompt } from "./validators";
+import { buildPhasePrompt } from "./executors/phase-executor";
+import { storage } from "../../storage";
+
+export interface RetryResult {
+  result: PhaseExecutionResult;
+  hardlocked: boolean;
+  hardlockReason?: string;
+}
+
+export async function executeWithRetry(
+  ctx: PhaseExecutionContext,
+  phaseExecutionId: number
+): Promise<RetryResult> {
+  const phase = ctx.phaseDefinition;
+  let currentMessages = buildPhasePrompt(phase, ctx.userInput, ctx.priorOutputs);
+  let lastOutput = "";
+  let lastValidation = null;
+  let retries = 0;
+  let promptTokens = 0;
+  let completionTokens = 0;
+  let model = "";
+
+  for (let attempt = 0; attempt <= phase.retryLimit; attempt++) {
+    if (attempt > 0) {
+      // Generate corrective instructions and append to prompt
+      const corrective = generateCorrectiveInstructions(lastValidation!, phase);
+      await logRetry(ctx.sessionId, phaseExecutionId, phase.id, attempt, lastValidation!.corrections);
+
+      // Append correction to conversation
+      currentMessages = [
+        ...currentMessages,
+        { role: "assistant" as const, content: lastOutput },
+        { role: "user" as const, content: corrective },
+      ];
+
+      retries = attempt;
+      await storage.updatePhaseExecution(phaseExecutionId, "retrying", retries);
+    }
+
+    const prompt = currentMessages.map(m => `[${m.role.toUpperCase()}]: ${m.content}`).join("\n\n");
+    const promptHash = hashPrompt(prompt);
+
+    let output = "";
+    let callError: string | undefined;
+
+    try {
+      const callResult = await callModel({
+        provider: ctx.provider as any,
+        messages: currentMessages,
+        maxTokens: 8192,
+      });
+      output = callResult.output;
+      promptTokens += callResult.promptTokens;
+      completionTokens += callResult.completionTokens;
+      model = callResult.model;
+    } catch (error: any) {
+      callError = error.message;
+      output = `[MODEL ERROR]: ${error.message}`;
+    }
+
+    lastOutput = output;
+
+    // Validate output
+    const validation = validatePhaseOutput(output, phase);
+    lastValidation = validation;
+
+    // Check hardlock conditions
+    const hardlockCheck = checkHardlockConditions(output, phase.id, validation);
+
+    if (hardlockCheck.shouldHardlock) {
+      return {
+        result: {
+          phaseId: phase.id,
+          phaseName: phase.name,
+          status: "hardlocked",
+          output,
+          prompt,
+          promptHash,
+          validatorResults: validation,
+          retries,
+          hardlockReason: hardlockCheck.reason,
+          model,
+          provider: ctx.provider,
+          promptTokens,
+          completionTokens,
+        },
+        hardlocked: true,
+        hardlockReason: hardlockCheck.reason,
+      };
+    }
+
+    if (validation.passed) {
+      return {
+        result: {
+          phaseId: phase.id,
+          phaseName: phase.name,
+          status: "passed",
+          output,
+          prompt,
+          promptHash,
+          validatorResults: validation,
+          retries,
+          model,
+          provider: ctx.provider,
+          promptTokens,
+          completionTokens,
+        },
+        hardlocked: false,
+      };
+    }
+
+    // If this was the last attempt, hardlock
+    if (attempt >= phase.retryLimit) {
+      const reason = `Retry limit (${phase.retryLimit}) exhausted without passing validation. Last errors: ${validation.corrections.join("; ")}`;
+      return {
+        result: {
+          phaseId: phase.id,
+          phaseName: phase.name,
+          status: "hardlocked",
+          output,
+          prompt,
+          promptHash,
+          validatorResults: validation,
+          retries,
+          hardlockReason: reason,
+          model,
+          provider: ctx.provider,
+          promptTokens,
+          completionTokens,
+        },
+        hardlocked: true,
+        hardlockReason: reason,
+      };
+    }
+  }
+
+  // Should never reach here, but TypeScript needs it
+  const prompt = currentMessages.map(m => m.content).join("\n");
+  return {
+    result: {
+      phaseId: phase.id,
+      phaseName: phase.name,
+      status: "failed",
+      output: lastOutput,
+      prompt,
+      promptHash: hashPrompt(prompt),
+      validatorResults: lastValidation!,
+      retries,
+      model,
+      provider: ctx.provider,
+      promptTokens,
+      completionTokens,
+    },
+    hardlocked: false,
+  };
+}
