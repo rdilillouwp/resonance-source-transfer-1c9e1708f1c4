@@ -7,6 +7,10 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { advanceSession } from "./lib/runtime/phase-controller";
 import { logSessionEvent } from "./lib/runtime/audit-logger";
+import { callModel } from "./lib/runtime/providers";
+
+// In-memory store for standard AI outputs (ephemeral, display only)
+const standardOutputCache = new Map<number, { output: string; loading: boolean; error?: string }>();
 
 // Load protocol definition from JSON files
 function loadProtocolDefinition() {
@@ -228,6 +232,9 @@ export async function registerRoutes(
     }
   });
 
+  // --- IN-MEMORY STORE FOR STANDARD AI OUTPUTS ---
+  // (ephemeral — display only, not persisted)
+
   // --- ADMIN AUTHENTICATION ---
   app.post("/api/admin/auth", (req, res) => {
     const { password } = req.body;
@@ -265,7 +272,37 @@ export async function registerRoutes(
         definition: protocol.definition as { phases: any[] },
       };
 
-      // Background execution — all phases sequentially
+      // Mark standard output as loading
+      standardOutputCache.set(session.id, { output: "", loading: true });
+
+      // Background: standard AI call (simple, no protocol)
+      (async () => {
+        try {
+          const callResult = await callModel({
+            provider: "openai", // always use openai for standard comparison
+            messages: [
+              {
+                role: "system",
+                content: "You are a helpful AI assistant. Provide a direct, helpful response to the user's input.",
+              },
+              {
+                role: "user",
+                content: input,
+              },
+            ],
+            maxTokens: 1024,
+          });
+          standardOutputCache.set(session.id, { output: callResult.output, loading: false });
+        } catch (err: any) {
+          standardOutputCache.set(session.id, {
+            output: "",
+            loading: false,
+            error: "Standard AI response unavailable.",
+          });
+        }
+      })();
+
+      // Background: full protocol execution — all phases sequentially
       (async () => {
         try {
           const totalPhases = protocolDef.definition.phases?.length || 21;
@@ -297,8 +334,11 @@ export async function registerRoutes(
       }
 
       const phaseExecutions = await storage.getPhaseExecutions(sessionId);
-      const completedPhases = phaseExecutions
-        .filter(pe => pe.status === "passed")
+      const passedPhases = phaseExecutions.filter(pe => pe.status === "passed");
+      const retriedPhases = phaseExecutions.filter(pe => pe.retries > 0);
+      const totalRetries = phaseExecutions.reduce((sum, pe) => sum + pe.retries, 0);
+
+      const completedPhases = passedPhases
         .map(pe => {
           const match = pe.phaseId.match(/\d+/);
           return match ? parseInt(match[0]) : 0;
@@ -306,6 +346,7 @@ export async function registerRoutes(
         .filter(n => n > 0)
         .sort((a, b) => a - b);
 
+      const completedCount = completedPhases.length;
       const totalPhases = 21;
       const currentPhase = session.currentPhaseIndex;
 
@@ -313,23 +354,70 @@ export async function registerRoutes(
       if (session.status === "completed") status = "completed";
       else if (session.status === "hardlocked") status = "hardlocked";
 
-      const response: any = {
+      // Derive timeline stages (behavioral view only — no internal phase names)
+      type StageState = "pending" | "processing" | "complete" | "retry" | "hardlock";
+      const timeline: { name: string; state: StageState }[] = [
+        { name: "Input Received", state: "complete" },
+        {
+          name: "Protocol Processing",
+          state: completedCount >= 1 ? "complete" : "processing",
+        },
+        {
+          name: "AI Generation",
+          state: completedCount >= 5 ? "complete" : completedCount >= 1 ? "processing" : "pending",
+        },
+        {
+          name: "Validation",
+          state: status === "hardlocked" ? "hardlock"
+            : totalRetries > 0 && completedCount < 10 ? "retry"
+            : completedCount >= 10 ? "complete"
+            : completedCount >= 1 ? "processing"
+            : "pending",
+        },
+        {
+          name: "Integrity Check",
+          state: status === "hardlocked" ? "hardlock"
+            : completedCount >= 18 ? "complete"
+            : completedCount >= 10 ? "processing"
+            : "pending",
+        },
+        {
+          name: "Output Approval",
+          state: status === "completed" ? "complete"
+            : status === "hardlocked" ? "hardlock"
+            : completedCount >= 18 ? "processing"
+            : "pending",
+        },
+      ];
+
+      // Get standard AI output (no protocol logic exposed)
+      const cached = standardOutputCache.get(sessionId);
+      const standardOutput = cached?.output || null;
+      const standardLoading = cached?.loading ?? true;
+
+      // Get protocol output (only when completed — use latest audit log with output)
+      let protocolOutput: string | null = null;
+      if (status === "completed") {
+        const logs = await storage.getAuditLogs(sessionId);
+        const passedLog = logs.find(l => l.action === "phase_passed" && l.output);
+        if (passedLog?.output) {
+          protocolOutput = passedLog.output.slice(0, 3000);
+        }
+      }
+
+      res.json({
         status,
         currentPhase,
         totalPhases,
         completedPhases,
-      };
-
-      // Only include output when completed — use last phase execution output
-      if (status === "completed" && phaseExecutions.length > 0) {
-        const lastExecution = phaseExecutions[0];
-        const lastOutput = (lastExecution as any).output as string | undefined;
-        if (lastOutput) {
-          response.output = lastOutput.slice(0, 4000);
-        }
-      }
-
-      res.json(response);
+        completedCount,
+        totalRetries,
+        hasRetried: totalRetries > 0,
+        timeline,
+        standardOutput,
+        standardLoading,
+        protocolOutput,
+      });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
