@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef, type CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent,
   SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton,
@@ -9,29 +8,16 @@ import {
 } from "@/components/ui/sidebar";
 import {
   Loader2, CheckCircle2, Lock, AlertCircle, Cog, Zap, RefreshCw,
-  BarChart3, Shield, FileText, X, Activity, Play, ScrollText, Terminal,
-  ChevronRight,
+  Shield, FileText, X, Activity, Play, ScrollText, Terminal, ChevronRight,
 } from "lucide-react";
 
-// ── Types ─────────────────────────────────────────────────────────────────────
+// ── Constants & Types ─────────────────────────────────────────────────────────
 
 const TOTAL_PHASES = 21;
 
-const PROVIDERS = [
-  { value: "openai", label: "OpenAI GPT" },
-  { value: "anthropic", label: "Claude (Anthropic)" },
-  { value: "gemini", label: "Gemini (Google)" },
-];
-
-const BENCHMARK_PROVIDER_LABELS: Record<string, string> = {
-  openai: "OpenAI",
-  anthropic: "Claude",
-  gemini: "Gemini",
-};
-
 type RunState = "idle" | "running" | "completed" | "hardlocked" | "error";
 type StageState = "pending" | "processing" | "complete" | "retry" | "hardlock";
-type Section = "runtime" | "execution" | "benchmarks" | "proof" | "audit";
+type Section = "runtime" | "execution" | "proof" | "audit";
 
 interface TimelineStage { name: string; state: StageState }
 
@@ -50,18 +36,12 @@ interface PublicStatus {
   integrityScore: number; proof: ProofData | null;
 }
 
-interface BenchmarkResult {
-  provider: string; status: "pending" | "running" | "completed" | "hardlocked";
-  retries: number; hardlocks: number; integrityScore: number;
-  validation: "PASS" | "FAIL" | "RUNNING" | "PENDING"; completedCount?: number;
-}
-
 // ── Animated Background ───────────────────────────────────────────────────────
 
 function AnimatedBackground() {
   return (
     <div className="fixed inset-0 pointer-events-none overflow-hidden" style={{ zIndex: 0 }}>
-      <div className="absolute inset-0 neural-grid opacity-100" />
+      <div className="absolute inset-0 neural-grid" />
       <div className="absolute top-[-5%] left-[15%] w-[600px] h-[500px] ambient-glow-blue" />
       <div className="absolute bottom-[10%] right-[10%] w-[500px] h-[400px] ambient-glow-violet" />
       <div className="absolute top-[50%] left-[60%] w-[400px] h-[300px] ambient-glow-cyan" />
@@ -69,7 +49,7 @@ function AnimatedBackground() {
   );
 }
 
-// ── CircularGauge ─────────────────────────────────────────────────────────────
+// ── Circular Gauge ────────────────────────────────────────────────────────────
 
 function CircularGauge({ score, label, size = 108 }: { score: number | null; label: string; size?: number }) {
   const r = 40;
@@ -78,30 +58,22 @@ function CircularGauge({ score, label, size = 108 }: { score: number | null; lab
   const offset = score === null ? circ : circ * (1 - safeScore / 100);
   const color = score === null ? "rgba(255,255,255,0.1)"
     : safeScore === 100 ? "#4ade80"
-    : safeScore >= 80 ? "#fbbf24"
-    : safeScore > 0 ? "#f97316"
+    : safeScore >= 80  ? "#fbbf24"
+    : safeScore > 0    ? "#f97316"
     : "#ef4444";
-  const displayText = score === null ? "—" : `${safeScore}%`;
-
   return (
     <div className="relative flex items-center justify-center" style={{ width: size, height: size }}>
       <svg width={size} height={size} viewBox="0 0 100 100" className="absolute inset-0">
         <circle cx="50" cy="50" r={r} fill="none" stroke="rgba(255,255,255,0.05)" strokeWidth="7" />
-        <circle
-          cx="50" cy="50" r={r} fill="none"
-          stroke={color} strokeWidth="7"
+        <circle cx="50" cy="50" r={r} fill="none" stroke={color} strokeWidth="7"
           strokeDasharray={circ} strokeDashoffset={offset}
-          strokeLinecap="round" transform="rotate(-90 50 50)"
-          className="gauge-circle"
-        />
+          strokeLinecap="round" transform="rotate(-90 50 50)" className="gauge-circle" />
       </svg>
       <div className="relative text-center select-none">
         <div className="font-bold font-mono leading-none" style={{ fontSize: size < 90 ? 14 : 18, color }}>
-          {displayText}
+          {score === null ? "—" : `${safeScore}%`}
         </div>
-        <div className="text-[8px] font-mono uppercase tracking-widest text-white/30 mt-0.5">
-          {label}
-        </div>
+        <div className="text-[8px] font-mono uppercase tracking-widest text-white/30 mt-0.5">{label}</div>
       </div>
     </div>
   );
@@ -109,19 +81,17 @@ function CircularGauge({ score, label, size = 108 }: { score: number | null; lab
 
 // ── Pipeline Timeline ─────────────────────────────────────────────────────────
 
-const PIPELINE_STAGES = ["Input", "Runtime", "AI", "Validation", "Integrity", "Release"];
-
-function nodeClass(state: StageState): string {
-  switch (state) {
-    case "complete":    return "border-green-500/60 bg-green-950/50 node-complete";
-    case "processing":  return "border-primary/60 bg-primary/20 node-active";
-    case "retry":       return "border-yellow-500/60 bg-yellow-950/50 node-retry";
-    case "hardlock":    return "border-destructive/60 bg-red-950/50 node-hardlock";
-    default:            return "border-white/8 bg-white/[0.02]";
+function nodeClass(s: StageState) {
+  switch (s) {
+    case "complete":   return "border-green-500/60 bg-green-950/50 node-complete";
+    case "processing": return "border-primary/60 bg-primary/20 node-active";
+    case "retry":      return "border-yellow-500/60 bg-yellow-950/50 node-retry";
+    case "hardlock":   return "border-destructive/60 bg-red-950/50 node-hardlock";
+    default:           return "border-white/8 bg-white/[0.02]";
   }
 }
-function nodeTextClass(state: StageState): string {
-  switch (state) {
+function nodeTextClass(s: StageState) {
+  switch (s) {
     case "complete":   return "text-green-400/80";
     case "processing": return "text-primary";
     case "retry":      return "text-yellow-400/80";
@@ -129,15 +99,14 @@ function nodeTextClass(state: StageState): string {
     default:           return "text-white/20";
   }
 }
-function connectorClass(state: StageState): string {
-  switch (state) {
+function connectorClass(s: StageState) {
+  switch (s) {
     case "complete":   return "bg-green-500/30 connector-active";
     case "processing": return "bg-primary/30 connector-processing";
     case "hardlock":   return "bg-destructive/30";
     default:           return "bg-white/5";
   }
 }
-
 function NodeIcon({ state }: { state: StageState }) {
   const cls = "w-3.5 h-3.5";
   switch (state) {
@@ -174,18 +143,9 @@ function PipelineTimeline({ stages }: { stages: TimelineStage[] }) {
   );
 }
 
-// ── Right Telemetry Panel ────────────────────────────────────────────────────
+// ── Right Telemetry Panel ─────────────────────────────────────────────────────
 
-interface TelemetryProps {
-  runState: RunState;
-  status: PublicStatus | null;
-  provider: string;
-  benchmarkResults: BenchmarkResult[];
-  benchmarkDone: boolean;
-  isBenchmarkMode: boolean;
-}
-
-function RightTelemetryPanel({ runState, status, provider, benchmarkResults, benchmarkDone, isBenchmarkMode }: TelemetryProps) {
+function RightTelemetryPanel({ runState, status }: { runState: RunState; status: PublicStatus | null }) {
   const completedCount = status?.completedCount ?? 0;
   const totalRetries   = status?.totalRetries ?? 0;
   const hardlocks      = runState === "hardlocked" ? 1 : 0;
@@ -195,63 +155,37 @@ function RightTelemetryPanel({ runState, status, provider, benchmarkResults, ben
   let systemStatus = "READY";
   let statusColor  = "text-white/30";
 
-  if (isBenchmarkMode) {
-    if (benchmarkDone) {
-      const openAiResult = benchmarkResults.find(r => r.provider === "openai");
-      gaugeScore = openAiResult?.integrityScore ?? null;
-      gaugeLabel = "BENCHMARK";
-      systemStatus = "COMPLETE";
-      statusColor  = "text-green-400/80";
-    } else if (runState === "running") {
-      gaugeLabel = "BENCHMARK";
-      systemStatus = "RUNNING";
-      statusColor  = "text-primary";
-    }
-  } else {
-    if (runState === "running" || runState === "completed" || runState === "hardlocked") {
-      gaugeScore = status?.integrityScore ?? null;
-    }
-    if (runState === "running")     { gaugeLabel = "EXECUTING";  systemStatus = "EXECUTING";  statusColor = "text-primary"; }
-    if (runState === "completed")   { gaugeLabel = "CERTIFIED";  systemStatus = "CERTIFIED";  statusColor = "text-green-400/80"; }
-    if (runState === "hardlocked")  { gaugeLabel = "BLOCKED";    systemStatus = "HARDLOCKED"; statusColor = "text-destructive"; }
-  }
-
-  const providerLabel = PROVIDERS.find(p => p.value === provider)?.label ?? provider;
-  const activeProviderDisplay = isBenchmarkMode ? "All Providers" : providerLabel;
+  if (runState === "running")    { gaugeScore = status?.integrityScore ?? null; gaugeLabel = "EXECUTING"; systemStatus = "EXECUTING"; statusColor = "text-primary"; }
+  if (runState === "completed")  { gaugeScore = status?.integrityScore ?? null; gaugeLabel = "CERTIFIED"; systemStatus = "CERTIFIED"; statusColor = "text-green-400/80"; }
+  if (runState === "hardlocked") { gaugeScore = 0; gaugeLabel = "BLOCKED";   systemStatus = "HARDLOCKED"; statusColor = "text-destructive"; }
 
   return (
     <aside className="hidden xl:flex flex-col w-64 shrink-0 border-l border-white/5 bg-black/20 backdrop-blur-sm overflow-y-auto">
-      <div className="px-4 py-3 border-b border-white/5">
-        <div className="flex items-center gap-2">
-          <Activity className="w-3.5 h-3.5 text-primary/60" />
-          <span className="text-[10px] font-mono uppercase tracking-widest text-white/40">Telemetry</span>
-        </div>
+      <div className="px-4 py-3 border-b border-white/5 flex items-center gap-2">
+        <Activity className="w-3.5 h-3.5 text-primary/60" />
+        <span className="text-[10px] font-mono uppercase tracking-widest text-white/40">Telemetry</span>
       </div>
 
-      {/* Circular gauge */}
       <div className="flex flex-col items-center py-6 border-b border-white/5 gap-3">
         <CircularGauge score={gaugeScore} label={gaugeLabel} size={110} />
         <div className="text-center space-y-1">
           <div className={`text-[11px] font-mono font-bold uppercase tracking-widest ${statusColor}`}>
             {systemStatus}
           </div>
-          {runState === "running" && !isBenchmarkMode && (
-            <div className="text-[9px] font-mono text-white/25">
-              Phase {completedCount} / {TOTAL_PHASES}
-            </div>
+          {runState === "running" && (
+            <div className="text-[9px] font-mono text-white/25">Phase {completedCount} / {TOTAL_PHASES}</div>
           )}
         </div>
       </div>
 
-      {/* System metrics */}
       <div className="px-4 py-4 border-b border-white/5 space-y-0.5">
         <div className="text-[9px] font-mono text-white/25 uppercase tracking-widest mb-3">System</div>
-        {[
+        {([
           ["Status",   systemStatus, statusColor],
           ["Version",  "v1.1",       "text-white/50"],
           ["Section",  "0 ENFORCED", "text-white/50"],
-          ["Provider", activeProviderDisplay, "text-white/50"],
-        ].map(([label, value, cls]) => (
+          ["Provider", "OpenAI",     "text-white/50"],
+        ] as [string, string, string][]).map(([label, value, cls]) => (
           <div key={label} className="telem-row">
             <span className="text-[10px] font-mono text-white/30">{label}</span>
             <span className={`text-[10px] font-mono font-semibold truncate max-w-[130px] ${cls}`}>{value}</span>
@@ -259,15 +193,14 @@ function RightTelemetryPanel({ runState, status, provider, benchmarkResults, ben
         ))}
       </div>
 
-      {/* Runtime metrics */}
       <div className="px-4 py-4 space-y-0.5">
         <div className="text-[9px] font-mono text-white/25 uppercase tracking-widest mb-3">Runtime</div>
-        {[
+        {([
           ["Phases",     runState === "idle" ? "— / 21" : `${completedCount} / ${TOTAL_PHASES}`, "text-white/50"],
-          ["Retries",    runState === "idle" ? "—" : String(isBenchmarkMode ? benchmarkResults.reduce((s, r) => s + r.retries, 0) : totalRetries), totalRetries > 0 ? "text-yellow-400/70" : "text-white/50"],
-          ["Hardlocks",  runState === "idle" ? "—" : String(isBenchmarkMode ? benchmarkResults.reduce((s, r) => s + r.hardlocks, 0) : hardlocks), hardlocks > 0 ? "text-destructive" : "text-white/50"],
-          ["Protocol",   "21-PHASE",  "text-white/50"],
-        ].map(([label, value, cls]) => (
+          ["Retries",    runState === "idle" ? "—" : String(totalRetries), totalRetries > 0 ? "text-yellow-400/70" : "text-white/50"],
+          ["Hardlocks",  runState === "idle" ? "—" : String(hardlocks),   hardlocks > 0   ? "text-destructive" : "text-white/50"],
+          ["Protocol",   "21-PHASE", "text-white/50"],
+        ] as [string, string, string][]).map(([label, value, cls]) => (
           <div key={label} className="telem-row">
             <span className="text-[10px] font-mono text-white/30">{label}</span>
             <span className={`text-[10px] font-mono font-semibold ${cls}`}>{value}</span>
@@ -275,13 +208,12 @@ function RightTelemetryPanel({ runState, status, provider, benchmarkResults, ben
         ))}
       </div>
 
-      {/* Structure compliance indicator */}
       <div className="px-4 py-4 mt-auto border-t border-white/5 space-y-2">
         <div className="text-[9px] font-mono text-white/25 uppercase tracking-widest">Compliance</div>
         {[
-          { label: "Structure", active: runState === "completed" },
-          { label: "Validation", active: runState === "completed" },
-          { label: "Certification", active: runState === "completed" && !status?.hasRetried },
+          { label: "Structure",    active: runState === "completed" },
+          { label: "Validation",   active: runState === "completed" },
+          { label: "Certification",active: runState === "completed" && !(status?.hasRetried) },
         ].map(({ label, active }) => (
           <div key={label} className="flex items-center justify-between">
             <span className="text-[9px] font-mono text-white/30">{label}</span>
@@ -302,18 +234,15 @@ function RightTelemetryPanel({ runState, status, provider, benchmarkResults, ben
 
 function ProofModal({ proof, onClose }: { proof: ProofData; onClose: () => void }) {
   const isCertified = proof.validationResult === "CERTIFIED";
-  const borderColor = isCertified ? "border-green-500/20" : "border-destructive/20";
+  const borderCls = isCertified ? "border-green-500/20" : "border-destructive/20";
   const glowStyle: CSSProperties = isCertified
     ? { boxShadow: "0 0 60px rgba(74,222,128,0.08), 0 0 0 1px rgba(74,222,128,0.15)" }
     : { boxShadow: "0 0 60px rgba(239,68,68,0.08), 0 0 0 1px rgba(239,68,68,0.15)" };
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 md:p-8"
       style={{ background: "rgba(4,8,14,0.88)", backdropFilter: "blur(16px)" }}>
-      <div className={`relative w-full max-w-xl rounded-xl border glass-panel animate-fade-up ${borderColor}`}
+      <div className={`relative w-full max-w-xl rounded-xl border glass-panel animate-fade-up ${borderCls}`}
         style={glowStyle} data-testid="proof-modal">
-
-        {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/5">
           <div className="flex items-center gap-3">
             <div className={`w-8 h-8 rounded-md border flex items-center justify-center ${isCertified ? "border-green-500/30 bg-green-950/40" : "border-destructive/30 bg-red-950/40"}`}>
@@ -328,8 +257,6 @@ function ProofModal({ proof, onClose }: { proof: ProofData; onClose: () => void 
             <X className="w-4 h-4" />
           </button>
         </div>
-
-        {/* Validation result banner */}
         <div className={`px-6 py-3 border-b border-white/5 flex items-center justify-between ${isCertified ? "bg-green-950/20" : "bg-red-950/20"}`}>
           <span className="text-[10px] font-mono text-white/40 uppercase tracking-widest">Validation Result</span>
           <div className={`flex items-center gap-2 font-mono font-bold text-sm ${isCertified ? "text-green-400" : "text-destructive"}`}>
@@ -337,42 +264,32 @@ function ProofModal({ proof, onClose }: { proof: ProofData; onClose: () => void 
             {proof.validationResult}
           </div>
         </div>
-
-        {/* Proof fields */}
         <div className="px-6 py-5 space-y-0">
-          {[
-            { label: "Run ID",           value: proof.runId, mono: true },
-            { label: "Protocol Version", value: `v${proof.protocolVersion}`, mono: true },
-            { label: "Provider",         value: proof.provider.toUpperCase(), mono: true },
-            { label: "Retries Applied",  value: String(proof.retriesApplied), mono: true, warn: proof.retriesApplied > 0 },
-            { label: "Hardlocks",        value: String(proof.hardlocks), mono: true, danger: proof.hardlocks > 0 },
-            { label: "Integrity Score",  value: `${proof.integrityScore}%`, mono: true },
-          ].map(({ label, value, mono, warn, danger }) => (
+          {([
+            ["Run ID",           proof.runId,                    ""],
+            ["Protocol Version", `v${proof.protocolVersion}`,   ""],
+            ["Provider",         proof.provider.toUpperCase(),  ""],
+            ["Retries Applied",  String(proof.retriesApplied),  proof.retriesApplied > 0 ? "text-yellow-400/80" : ""],
+            ["Hardlocks",        String(proof.hardlocks),       proof.hardlocks > 0 ? "text-destructive" : ""],
+            ["Integrity Score",  `${proof.integrityScore}%`,    ""],
+          ] as [string, string, string][]).map(([label, value, cls]) => (
             <div key={label} className="telem-row">
               <span className="text-[10px] font-mono text-white/35">{label}</span>
-              <span className={`text-[10px] ${mono ? "font-mono tracking-wide" : ""} font-semibold ${danger ? "text-destructive" : warn ? "text-yellow-400/80" : "text-white/70"}`}>
-                {value}
-              </span>
+              <span className={`text-[10px] font-mono tracking-wide font-semibold ${cls || "text-white/70"}`}>{value}</span>
             </div>
           ))}
         </div>
-
-        {/* Hashes */}
         <div className="px-6 py-4 border-t border-white/5 space-y-2.5">
-          {[
-            { label: "Input Hash",     value: proof.inputHash },
-            { label: "Execution Hash", value: proof.executionHash },
-          ].map(({ label, value }) => (
+          {([
+            ["Input Hash",     proof.inputHash],
+            ["Execution Hash", proof.executionHash],
+          ] as [string, string][]).map(([label, value]) => (
             <div key={label} className="space-y-1">
               <div className="text-[9px] font-mono text-white/25 uppercase tracking-widest">{label}</div>
-              <div className="text-[11px] font-mono text-white/50 tracking-widest bg-white/[0.03] px-3 py-1.5 rounded-md border border-white/5">
-                {value}
-              </div>
+              <div className="text-[11px] font-mono text-white/50 tracking-widest bg-white/[0.03] px-3 py-1.5 rounded-md border border-white/5">{value}</div>
             </div>
           ))}
         </div>
-
-        {/* Certificate footer */}
         <div className="px-6 py-3 border-t border-white/5 flex items-center justify-center gap-2">
           <div className={`w-1.5 h-1.5 rounded-full ${isCertified ? "bg-green-500 shadow-[0_0_6px_rgba(74,222,128,0.6)]" : "bg-destructive"}`} />
           <span className="text-[9px] font-mono text-white/25 uppercase tracking-widest">
@@ -384,16 +301,11 @@ function ProofModal({ proof, onClose }: { proof: ProofData; onClose: () => void 
   );
 }
 
-// ── Command Input Section ─────────────────────────────────────────────────────
+// ── Command Input ─────────────────────────────────────────────────────────────
 
-function CommandInputSection({
-  input, setInput, provider, setProvider, isBenchmarkMode,
-  onRun, onRunBenchmark, runState,
-}: {
+function CommandInput({ input, setInput, onRun, runState }: {
   input: string; setInput: (v: string) => void;
-  provider: string; setProvider: (v: string) => void;
-  isBenchmarkMode: boolean; onRun: () => void; onRunBenchmark: () => void;
-  runState: RunState;
+  onRun: () => void; runState: RunState;
 }) {
   const isRunning = runState === "running";
   return (
@@ -403,28 +315,14 @@ function CommandInputSection({
           <Terminal className="w-3.5 h-3.5 text-primary/60" />
           <span className="text-[10px] font-mono uppercase tracking-widest text-white/40">Submit Input to Runtime</span>
         </div>
-        {!isBenchmarkMode && (
-          <Select value={provider} onValueChange={setProvider}>
-            <SelectTrigger className="w-44 h-7 text-xs font-mono border-white/10 bg-white/[0.03] focus:ring-primary/30" data-testid="select-provider">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {PROVIDERS.map(p => <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        )}
-        {isBenchmarkMode && (
-          <div className="flex items-center gap-2 text-[10px] font-mono text-white/30 border border-white/8 px-3 py-1 rounded-md">
-            <BarChart3 className="w-3 h-3" />
-            OpenAI · Claude · Gemini
-          </div>
-        )}
+        <div className="flex items-center gap-2 text-[10px] font-mono text-white/20 border border-white/8 px-3 py-1 rounded-md">
+          <div className="w-1.5 h-1.5 rounded-full bg-green-500/70" />
+          OpenAI
+        </div>
       </div>
       <Textarea
         data-testid="input-subject"
-        placeholder={isBenchmarkMode
-          ? "Enter content for multi-provider benchmark analysis..."
-          : "Enter content or subject matter for protocol enforcement..."}
+        placeholder="Enter content or subject matter for protocol enforcement..."
         value={input}
         onChange={e => setInput(e.target.value)}
         disabled={isRunning}
@@ -437,17 +335,13 @@ function CommandInputSection({
         </div>
         <Button
           data-testid="button-run-protocol"
-          onClick={isBenchmarkMode ? onRunBenchmark : onRun}
+          onClick={onRun}
           disabled={!input.trim() || isRunning}
           size="sm"
           className="font-mono tracking-wider text-xs bg-primary hover:bg-primary/90 shadow-[0_0_20px_rgba(59,130,246,0.25)] min-w-[160px]">
-          {isRunning ? (
-            <><Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" />EXECUTING...</>
-          ) : isBenchmarkMode ? (
-            <><BarChart3 className="w-3.5 h-3.5 mr-2" />RUN BENCHMARK</>
-          ) : (
-            <><Zap className="w-3.5 h-3.5 mr-2" />EXECUTE PROTOCOL</>
-          )}
+          {isRunning
+            ? <><Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" />EXECUTING...</>
+            : <><Zap className="w-3.5 h-3.5 mr-2" />EXECUTE PROTOCOL</>}
         </Button>
       </div>
     </div>
@@ -469,9 +363,7 @@ function ComparisonPanels({ status, runState, onViewProof }: {
             <div className="w-2 h-2 rounded-full bg-white/20" />
             <span className="text-xs font-mono font-bold text-white/50">Standard AI</span>
           </div>
-          <span className="text-[9px] font-mono text-white/20 uppercase tracking-widest border border-white/8 px-2 py-0.5 rounded">
-            Unvalidated
-          </span>
+          <span className="text-[9px] font-mono text-white/20 border border-white/8 px-2 py-0.5 rounded">Unvalidated</span>
         </div>
         <div className="flex-1 p-4 min-h-[150px] flex flex-col">
           {status?.standardLoading ? (
@@ -498,7 +390,7 @@ function ComparisonPanels({ status, runState, onViewProof }: {
       <div
         className={`rounded-xl overflow-hidden flex flex-col border transition-all duration-500 ${
           runState === "hardlocked"
-            ? "bg-red-950/10 border-destructive/20" + " shadow-[0_0_30px_rgba(239,68,68,0.06)]"
+            ? "bg-red-950/10 border-destructive/20 shadow-[0_0_30px_rgba(239,68,68,0.06)]"
             : runState === "completed"
             ? "bg-primary/5 border-primary/15 shadow-[0_0_30px_rgba(59,130,246,0.08)]"
             : "glass-panel border-primary/10"
@@ -554,8 +446,8 @@ function ComparisonPanels({ status, runState, onViewProof }: {
             <div className="flex flex-col items-center justify-center flex-1 gap-3">
               <Loader2 className="w-5 h-5 text-primary/60 animate-spin" />
               <span className="text-xs font-mono text-primary/50">
-                {completedCount < 1 ? "Initializing..."
-                  : completedCount < 7 ? "Early phase validation..."
+                {completedCount < 1  ? "Initializing..."
+                  : completedCount < 7  ? "Early phase validation..."
                   : completedCount < 14 ? "Structural analysis..."
                   : completedCount < 20 ? "Deep integrity checks..."
                   : "Final output preparation..."}
@@ -578,7 +470,7 @@ function ComparisonPanels({ status, runState, onViewProof }: {
         </div>
       </div>
 
-      {/* View proof button */}
+      {/* View proof row */}
       {(runState === "completed" || runState === "hardlocked") && status?.proof && (
         <div className="lg:col-span-2">
           <button
@@ -602,73 +494,7 @@ function ComparisonPanels({ status, runState, onViewProof }: {
   );
 }
 
-// ── Benchmark Section ─────────────────────────────────────────────────────────
-
-function BenchmarkSection({ results, runState }: { results: BenchmarkResult[]; runState: RunState }) {
-  const doneCount = results.filter(r => r.status === "completed" || r.status === "hardlocked").length;
-  return (
-    <div className="glass-panel rounded-xl overflow-hidden animate-fade-up" data-testid="benchmark-table">
-      <div className="px-5 py-3 border-b border-white/5 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <BarChart3 className="w-4 h-4 text-primary/60" />
-          <span className="text-xs font-mono font-bold text-white/60 uppercase tracking-widest">Protocol Benchmark</span>
-        </div>
-        <div className="text-[10px] font-mono text-white/25">
-          {runState === "running" ? `${doneCount} / ${results.length} complete` : "All providers finished"}
-        </div>
-      </div>
-
-      {/* Column headers */}
-      <div className="grid grid-cols-5 gap-0 px-5 py-2 border-b border-white/[0.04]">
-        {["Provider", "Validation", "Retries", "Hardlocks", "Integrity"].map(h => (
-          <div key={h} className="text-[9px] font-mono text-white/20 uppercase tracking-widest">{h}</div>
-        ))}
-      </div>
-
-      {results.map((r, idx) => {
-        const isActive = r.status === "running" || r.status === "pending";
-        const scoreColor = r.integrityScore === 100 ? "text-green-400"
-          : r.integrityScore >= 80 ? "text-yellow-400"
-          : r.integrityScore > 0 ? "text-orange-400"
-          : r.status === "pending" ? "text-white/20"
-          : "text-destructive";
-        return (
-          <div key={r.provider}
-            className={`grid grid-cols-5 gap-0 px-5 py-3.5 border-b border-white/[0.03] last:border-b-0 transition-opacity duration-300 ${isActive ? "opacity-60" : ""}`}
-            data-testid={`benchmark-row-${idx}`}>
-            <div className="flex items-center gap-2 font-mono text-xs text-white/70">
-              {isActive ? <Loader2 className="w-3 h-3 text-primary animate-spin shrink-0" />
-                : r.validation === "PASS" ? <CheckCircle2 className="w-3 h-3 text-green-400 shrink-0" />
-                : <Lock className="w-3 h-3 text-destructive shrink-0" />}
-              {BENCHMARK_PROVIDER_LABELS[r.provider] ?? r.provider}
-            </div>
-            <div className="flex items-center font-mono text-[10px]">
-              {r.validation === "PASS" && <span className="text-green-400 font-bold flex items-center gap-1"><CheckCircle2 className="w-3 h-3" />PASS</span>}
-              {r.validation === "FAIL" && <span className="text-destructive font-bold flex items-center gap-1"><X className="w-3 h-3" />FAIL</span>}
-              {r.validation === "RUNNING" && <span className="text-primary flex items-center gap-1"><Loader2 className="w-3 h-3 animate-spin" />RUNNING</span>}
-              {r.validation === "PENDING" && <span className="text-white/20">—</span>}
-            </div>
-            <div className="flex items-center font-mono text-[10px] text-white/40">
-              {r.status === "pending" ? "—" : <span className={r.retries > 0 ? "text-yellow-400/70" : ""}>{r.retries}</span>}
-            </div>
-            <div className="flex items-center font-mono text-[10px]">
-              {r.status === "pending" ? <span className="text-white/20">—</span>
-                : r.hardlocks > 0 ? <span className="text-destructive font-bold">{r.hardlocks}</span>
-                : <span className="text-green-400/60">0</span>}
-            </div>
-            <div className={`flex items-center font-mono text-[10px] font-bold ${scoreColor}`}>
-              {r.status === "pending" ? "—"
-                : isActive ? `${r.integrityScore}%...`
-                : `${r.integrityScore}%`}
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-// ── Runtime Overview Section ──────────────────────────────────────────────────
+// ── Section: Runtime Overview ─────────────────────────────────────────────────
 
 function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => void }) {
   return (
@@ -677,7 +503,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
         <div className="w-12 h-12 rounded-xl border border-primary/30 bg-primary/10 flex items-center justify-center shrink-0 shadow-[0_0_20px_rgba(59,130,246,0.15)]">
           <Activity className="w-6 h-6 text-primary" />
         </div>
-        <div className="space-y-1">
+        <div className="flex-1 space-y-1">
           <div className="text-sm font-bold text-white/80 tracking-wide">Runtime Operational</div>
           <div className="text-xs text-white/40 leading-relaxed">
             RESONANCE Enforcement Engine v1.1 is active and ready. Section 0 enforcement is globally applied to all AI operations. The 21-phase protocol is loaded and standing by.
@@ -688,12 +514,11 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
           <span className="text-[10px] font-mono text-green-400/70">ONLINE</span>
         </div>
       </div>
-
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {[
-          { icon: Zap,       label: "Protocol Phases",  value: "21",        sub: "Active enforcement stages" },
-          { icon: Shield,    label: "Section 0",        value: "ENFORCED",  sub: "Global governance active" },
-          { icon: Lock,      label: "Hardlock System",  value: "ARMED",     sub: "Output blocking enabled" },
+          { icon: Zap,    label: "Protocol Phases", value: "21",       sub: "Active enforcement stages" },
+          { icon: Shield, label: "Section 0",       value: "ENFORCED", sub: "Global governance active"  },
+          { icon: Lock,   label: "Hardlock System", value: "ARMED",    sub: "Output blocking enabled"   },
         ].map(({ icon: Icon, label, value, sub }) => (
           <div key={label} className="glass-panel rounded-xl p-4 space-y-3">
             <div className="flex items-center gap-2">
@@ -705,7 +530,6 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
           </div>
         ))}
       </div>
-
       <Button onClick={onGoToExecution} className="w-full bg-primary hover:bg-primary/90 font-mono tracking-wider shadow-[0_0_20px_rgba(59,130,246,0.2)]">
         <Zap className="w-4 h-4 mr-2" />BEGIN EXECUTION
       </Button>
@@ -713,7 +537,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
   );
 }
 
-// ── Proof Section (sidebar-selected) ─────────────────────────────────────────
+// ── Section: Proof ────────────────────────────────────────────────────────────
 
 function ProofSection({ proof, onViewModal }: { proof: ProofData | null; onViewModal: () => void }) {
   if (!proof) {
@@ -747,15 +571,15 @@ function ProofSection({ proof, onViewModal }: { proof: ProofData | null; onViewM
           </span>
         </div>
         <div className="px-5 py-4 space-y-0">
-          {[
-            ["Run ID",       proof.runId],
-            ["Protocol",     `v${proof.protocolVersion}`],
-            ["Provider",     proof.provider.toUpperCase()],
-            ["Retries",      String(proof.retriesApplied)],
-            ["Integrity",    `${proof.integrityScore}%`],
-            ["Input Hash",   proof.inputHash],
-            ["Exec Hash",    proof.executionHash],
-          ].map(([l, v]) => (
+          {([
+            ["Run ID",    proof.runId],
+            ["Protocol", `v${proof.protocolVersion}`],
+            ["Provider", proof.provider.toUpperCase()],
+            ["Retries",  String(proof.retriesApplied)],
+            ["Integrity",`${proof.integrityScore}%`],
+            ["In Hash",  proof.inputHash],
+            ["Ex Hash",  proof.executionHash],
+          ] as [string, string][]).map(([l, v]) => (
             <div key={l} className="telem-row">
               <span className="text-[10px] font-mono text-white/25">{l}</span>
               <span className="text-[10px] font-mono text-white/60 font-semibold tracking-wide">{v}</span>
@@ -767,7 +591,7 @@ function ProofSection({ proof, onViewModal }: { proof: ProofData | null; onViewM
   );
 }
 
-// ── Audit Section ─────────────────────────────────────────────────────────────
+// ── Section: Audit ────────────────────────────────────────────────────────────
 
 function AuditSection() {
   return (
@@ -788,11 +612,10 @@ function AuditSection() {
 // ── Sidebar ───────────────────────────────────────────────────────────────────
 
 const NAV_ITEMS = [
-  { key: "runtime"    as Section, icon: Activity,    label: "Runtime"    },
-  { key: "execution"  as Section, icon: Play,         label: "Execution"  },
-  { key: "benchmarks" as Section, icon: BarChart3,    label: "Benchmarks" },
-  { key: "proof"      as Section, icon: FileText,     label: "Proof"      },
-  { key: "audit"      as Section, icon: ScrollText,   label: "Audit"      },
+  { key: "runtime"   as Section, icon: Activity,  label: "Runtime"   },
+  { key: "execution" as Section, icon: Play,       label: "Execution" },
+  { key: "proof"     as Section, icon: FileText,   label: "Proof"     },
+  { key: "audit"     as Section, icon: ScrollText, label: "Audit"     },
 ];
 
 function PublicSidebar({ activeSection, onSelect }: { activeSection: Section; onSelect: (s: Section) => void }) {
@@ -811,7 +634,6 @@ function PublicSidebar({ activeSection, onSelect }: { activeSection: Section; on
           </div>
         </div>
       </SidebarHeader>
-
       <SidebarContent>
         <SidebarGroup>
           <SidebarGroupLabel className="text-[9px] font-mono uppercase tracking-widest text-white/20 px-4">
@@ -835,7 +657,6 @@ function PublicSidebar({ activeSection, onSelect }: { activeSection: Section; on
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-
       <SidebarFooter>
         <div className="px-4 py-3 border-t border-sidebar-border/50 space-y-2">
           <div className="flex items-center gap-2">
@@ -863,28 +684,20 @@ const DEFAULT_TIMELINE: TimelineStage[] = [
 export default function PublicHome() {
   const [activeSection, setActiveSection] = useState<Section>("execution");
   const [input, setInput]         = useState("");
-  const [provider, setProvider]   = useState("openai");
   const [runState, setRunState]   = useState<RunState>("idle");
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [status, setStatus]       = useState<PublicStatus | null>(null);
   const [error, setError]         = useState<string | null>(null);
   const [showProof, setShowProof] = useState(false);
   const [lastProof, setLastProof] = useState<ProofData | null>(null);
-  const [benchmarkId, setBenchmarkId]         = useState<string | null>(null);
-  const [benchmarkResults, setBenchmarkResults] = useState<BenchmarkResult[]>([]);
-  const [benchmarkDone, setBenchmarkDone]     = useState(false);
-  const pollRef      = useRef<ReturnType<typeof setInterval> | null>(null);
-  const benchPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  const isBenchmarkMode = activeSection === "benchmarks";
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const stopPolling = () => {
-    if (pollRef.current)      { clearInterval(pollRef.current);      pollRef.current = null; }
-    if (benchPollRef.current) { clearInterval(benchPollRef.current); benchPollRef.current = null; }
+    if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
   };
   useEffect(() => () => stopPolling(), []);
 
-  const startComparisonPolling = (sid: number) => {
+  const startPolling = (sid: number) => {
     const poll = async () => {
       try {
         const res = await fetch(`/api/public/status/${sid}`);
@@ -900,57 +713,20 @@ export default function PublicHome() {
     pollRef.current = setInterval(poll, 2000);
   };
 
-  const startBenchmarkPolling = (bid: string) => {
-    const poll = async () => {
-      try {
-        const res = await fetch(`/api/public/benchmark/${bid}`);
-        if (!res.ok) return;
-        const data = await res.json();
-        setBenchmarkResults(data.results || []);
-        if (data.allDone) { setBenchmarkDone(true); setRunState("completed"); stopPolling(); }
-      } catch { }
-    };
-    poll();
-    benchPollRef.current = setInterval(poll, 2000);
-  };
-
   const handleRun = async () => {
     if (!input.trim()) return;
     setRunState("running"); setStatus(null); setError(null); stopPolling();
+    setActiveSection("execution");
     try {
       const res = await fetch("/api/public/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ input: input.trim(), provider }),
+        body: JSON.stringify({ input: input.trim(), provider: "openai" }),
       });
       if (!res.ok) throw new Error((await res.json()).message || "Failed");
       const data = await res.json();
       setSessionId(data.sessionId);
-      startComparisonPolling(data.sessionId);
-    } catch (err: any) {
-      setRunState("error"); setError(err.message);
-    }
-  };
-
-  const handleRunBenchmark = async () => {
-    if (!input.trim()) return;
-    setRunState("running");
-    setBenchmarkResults([
-      { provider: "openai",    status: "pending", retries: 0, hardlocks: 0, integrityScore: 0, validation: "PENDING" },
-      { provider: "anthropic", status: "pending", retries: 0, hardlocks: 0, integrityScore: 0, validation: "PENDING" },
-      { provider: "gemini",    status: "pending", retries: 0, hardlocks: 0, integrityScore: 0, validation: "PENDING" },
-    ]);
-    setBenchmarkDone(false); setError(null); stopPolling();
-    try {
-      const res = await fetch("/api/public/benchmark", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ input: input.trim() }),
-      });
-      if (!res.ok) throw new Error((await res.json()).message || "Failed");
-      const data = await res.json();
-      setBenchmarkId(data.benchmarkId);
-      startBenchmarkPolling(data.benchmarkId);
+      startPolling(data.sessionId);
     } catch (err: any) {
       setRunState("error"); setError(err.message);
     }
@@ -959,24 +735,19 @@ export default function PublicHome() {
   const handleReset = () => {
     stopPolling();
     setRunState("idle"); setStatus(null); setSessionId(null);
-    setError(null); setBenchmarkId(null); setBenchmarkResults([]);
-    setBenchmarkDone(false); setInput("");
+    setError(null); setInput("");
   };
 
-  const timeline = status?.timeline || DEFAULT_TIMELINE;
-  const completedCount = status?.completedCount ?? 0;
   const isRunActive = runState === "running" || runState === "completed" || runState === "hardlocked";
   const isFinished  = runState === "completed" || runState === "hardlocked";
+  const timeline    = status?.timeline || DEFAULT_TIMELINE;
+  const completedCount = status?.completedCount ?? 0;
 
   return (
     <SidebarProvider style={{ "--sidebar-width": "13rem" } as CSSProperties}>
       <div className="flex h-screen w-full relative overflow-hidden">
         <AnimatedBackground />
-
-        <PublicSidebar activeSection={activeSection} onSelect={s => {
-          setActiveSection(s);
-          if (s === "execution" && isRunActive) { /* stay in result view */ }
-        }} />
+        <PublicSidebar activeSection={activeSection} onSelect={setActiveSection} />
 
         <SidebarInset className="flex flex-col flex-1 min-h-0 overflow-hidden relative z-10">
           {/* Top bar */}
@@ -1000,25 +771,17 @@ export default function PublicHome() {
             </div>
           </header>
 
-          {/* Content row: center + right telemetry */}
+          {/* Content + right panel */}
           <div className="flex flex-1 min-h-0 overflow-hidden">
             <main className="flex-1 overflow-y-auto p-5 space-y-5">
 
-              {/* EXECUTION section */}
+              {/* EXECUTION */}
               {activeSection === "execution" && (
                 <>
-                  {/* Command input (always shown unless running/done) */}
                   {(runState === "idle" || runState === "error") && (
-                    <CommandInputSection
-                      input={input} setInput={setInput}
-                      provider={provider} setProvider={setProvider}
-                      isBenchmarkMode={false}
-                      onRun={handleRun} onRunBenchmark={handleRunBenchmark}
-                      runState={runState}
-                    />
+                    <CommandInput input={input} setInput={setInput} onRun={handleRun} runState={runState} />
                   )}
 
-                  {/* Error */}
                   {runState === "error" && (
                     <div className="glass-panel rounded-xl p-4 flex items-start gap-3 border-yellow-500/15">
                       <AlertCircle className="w-5 h-5 text-yellow-500 shrink-0 mt-0.5" />
@@ -1030,10 +793,9 @@ export default function PublicHome() {
                     </div>
                   )}
 
-                  {/* Active run: pipeline + panels */}
                   {isRunActive && (
                     <>
-                      {/* Pipeline header */}
+                      {/* Pipeline */}
                       <div className="glass-panel rounded-xl p-4 space-y-4">
                         <div className="flex items-center justify-between">
                           <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest">Execution Pipeline</span>
@@ -1054,7 +816,6 @@ export default function PublicHome() {
                         )}
                       </div>
 
-                      {/* Hardlock alert */}
                       {runState === "hardlocked" && (
                         <div className="glass-panel rounded-xl p-4 flex items-start gap-3 border-destructive/20 bg-red-950/10 animate-fade-up">
                           <Lock className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
@@ -1078,75 +839,26 @@ export default function PublicHome() {
                 </>
               )}
 
-              {/* BENCHMARKS section */}
-              {activeSection === "benchmarks" && (
-                <>
-                  {(runState === "idle" || runState === "error" || (isRunActive && !isBenchmarkMode)) && (
-                    <CommandInputSection
-                      input={input} setInput={setInput}
-                      provider={provider} setProvider={setProvider}
-                      isBenchmarkMode={true}
-                      onRun={handleRun} onRunBenchmark={handleRunBenchmark}
-                      runState={runState === "idle" ? "idle" : "running"}
-                    />
-                  )}
-                  {isBenchmarkMode && isRunActive && (
-                    <>
-                      {/* Active benchmark input */}
-                      {runState === "running" && (
-                        <CommandInputSection
-                          input={input} setInput={setInput}
-                          provider={provider} setProvider={setProvider}
-                          isBenchmarkMode={true}
-                          onRun={handleRun} onRunBenchmark={handleRunBenchmark}
-                          runState="running"
-                        />
-                      )}
-                      <BenchmarkSection results={benchmarkResults} runState={runState} />
-                      {benchmarkDone && (
-                        <Button onClick={handleReset} variant="outline" data-testid="button-run-again"
-                          className="w-full border-white/10 text-white/30 hover:text-white/60 font-mono text-xs">
-                          Run Another Benchmark
-                        </Button>
-                      )}
-                    </>
-                  )}
-                  {/* Show benchmark table from ongoing run if already in progress */}
-                  {!isBenchmarkMode && activeSection === "benchmarks" && benchmarkResults.length > 0 && (
-                    <BenchmarkSection results={benchmarkResults} runState={runState} />
-                  )}
-                </>
-              )}
-
-              {/* RUNTIME section */}
+              {/* RUNTIME */}
               {activeSection === "runtime" && (
                 <RuntimeOverviewSection onGoToExecution={() => setActiveSection("execution")} />
               )}
 
-              {/* PROOF section */}
+              {/* PROOF */}
               {activeSection === "proof" && (
                 <ProofSection proof={lastProof} onViewModal={() => setShowProof(true)} />
               )}
 
-              {/* AUDIT section */}
+              {/* AUDIT */}
               {activeSection === "audit" && <AuditSection />}
 
             </main>
 
-            {/* Right telemetry panel */}
-            <RightTelemetryPanel
-              runState={runState}
-              status={status}
-              provider={provider}
-              benchmarkResults={benchmarkResults}
-              benchmarkDone={benchmarkDone}
-              isBenchmarkMode={isBenchmarkMode && isRunActive}
-            />
+            <RightTelemetryPanel runState={runState} status={status} />
           </div>
         </SidebarInset>
       </div>
 
-      {/* Proof modal overlay */}
       {showProof && (status?.proof || lastProof) && (
         <ProofModal proof={(status?.proof || lastProof)!} onClose={() => setShowProof(false)} />
       )}
