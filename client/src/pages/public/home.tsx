@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type CSSProperties } from "react";
+import { useState, useEffect, useRef, useMemo, type CSSProperties } from "react";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -10,7 +10,7 @@ import {
 import {
   Loader2, CheckCircle2, Lock, AlertCircle, Cog, Zap, RefreshCw,
   Shield, FileText, X, Activity, Play, ScrollText, Terminal, ChevronRight,
-  Key, Settings2, CheckCheck, Trash2, KeyRound,
+  Key, Settings2, CheckCheck, Trash2, KeyRound, ArrowLeftRight,
 } from "lucide-react";
 
 // ── Constants & Types ─────────────────────────────────────────────────────────
@@ -591,6 +591,84 @@ function PhaseDotGrid({ phaseTimeline }: { phaseTimeline: PhaseTimelineEntry[] }
   );
 }
 
+function computeWordSet(text: string): Set<string> {
+  return new Set(
+    text.toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter(w => w.length > 2)
+  );
+}
+
+function renderHighlighted(text: string, uniqueSet: Set<string>, highlightClass: string) {
+  const tokens = text.split(/(\s+)/);
+  return tokens.map((token, i) => {
+    const normalized = token.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (normalized.length > 2 && uniqueSet.has(normalized)) {
+      return <mark key={i} className={`${highlightClass} rounded px-0.5 not-italic`}>{token}</mark>;
+    }
+    return <span key={i} className="text-white/45">{token}</span>;
+  });
+}
+
+function DiffPanel({ baseline, protocol }: { baseline: string; protocol: string }) {
+  const baselineWords = useMemo(() => computeWordSet(baseline), [baseline]);
+  const protocolWords = useMemo(() => computeWordSet(protocol), [protocol]);
+
+  const { baselineOnly, protocolOnly, overlapPct, baselineCount, protocolCount } = useMemo(() => {
+    const shared = new Set([...baselineWords].filter(w => protocolWords.has(w)));
+    const baselineOnly = new Set([...baselineWords].filter(w => !protocolWords.has(w)));
+    const protocolOnly = new Set([...protocolWords].filter(w => !baselineWords.has(w)));
+    const totalUnique = baselineWords.size + protocolWords.size - shared.size;
+    const overlapPct = totalUnique > 0 ? Math.round((shared.size / totalUnique) * 100) : 0;
+    return {
+      baselineOnly,
+      protocolOnly,
+      overlapPct,
+      baselineCount: baseline.split(/\s+/).filter(w => w.length > 0).length,
+      protocolCount: protocol.split(/\s+/).filter(w => w.length > 0).length,
+    };
+  }, [baseline, protocol, baselineWords, protocolWords]);
+
+  return (
+    <div className="glass-panel rounded-xl overflow-hidden animate-fade-up" data-testid="panel-diff">
+      <div className="px-4 py-2.5 border-b border-white/5 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <ArrowLeftRight className="w-3.5 h-3.5 text-white/30" />
+          <span className="text-xs font-mono font-bold text-white/40 uppercase tracking-widest">Differential Analysis</span>
+        </div>
+        <div className="flex items-center gap-3 text-[9px] font-mono text-white/20">
+          <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-red-400/50 inline-block" />Baseline only</span>
+          <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-blue-400/50 inline-block" />Protocol only</span>
+          <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-white/20 inline-block" />Shared</span>
+        </div>
+      </div>
+      <div className="px-4 py-2.5 border-b border-white/5 flex items-center gap-4 text-[9px] font-mono text-white/25">
+        <span data-testid="stat-baseline-words">Baseline: <span className="text-white/40 font-semibold">{baselineCount} words</span></span>
+        <span className="text-white/10">·</span>
+        <span data-testid="stat-protocol-words">Protocol: <span className="text-white/40 font-semibold">{protocolCount} words</span></span>
+        <span className="text-white/10">·</span>
+        <span data-testid="stat-overlap">Vocabulary overlap: <span className="text-white/40 font-semibold">{overlapPct}%</span></span>
+        <span className="text-white/10">·</span>
+        <span>Unique to baseline: <span className="text-red-400/50 font-semibold">{baselineOnly.size}</span></span>
+        <span className="text-white/10">·</span>
+        <span>Unique to protocol: <span className="text-blue-400/50 font-semibold">{protocolOnly.size}</span></span>
+      </div>
+      <div className="grid grid-cols-2 divide-x divide-white/5">
+        <div className="p-4">
+          <div className="text-[9px] font-mono text-white/20 uppercase tracking-widest mb-2">Baseline</div>
+          <p className="text-xs font-mono leading-relaxed break-words whitespace-pre-wrap">
+            {renderHighlighted(baseline, baselineOnly, "bg-red-900/30 text-red-300/80")}
+          </p>
+        </div>
+        <div className="p-4">
+          <div className="text-[9px] font-mono text-white/20 uppercase tracking-widest mb-2">Protocol</div>
+          <p className="text-xs font-mono leading-relaxed break-words whitespace-pre-wrap">
+            {renderHighlighted(protocol, protocolOnly, "bg-blue-900/30 text-blue-300/80")}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ComparisonPanels({ status, runState, onViewProof }: {
   status: PublicStatus | null; runState: RunState; onViewProof: () => void;
 }) {
@@ -739,6 +817,13 @@ function ComparisonPanels({ status, runState, onViewProof }: {
           ))}
         </div>
       </div>
+
+      {/* Differential Analysis */}
+      {runState === "completed" && status?.standardOutput && status?.protocolOutput && (
+        <div className="lg:col-span-2">
+          <DiffPanel baseline={status.standardOutput} protocol={status.protocolOutput} />
+        </div>
+      )}
 
       {/* View proof row */}
       {(runState === "completed" || runState === "hardlocked") && status?.proof && (
