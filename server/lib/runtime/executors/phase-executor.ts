@@ -93,7 +93,7 @@ function buildUserPrompt(
     lines.push("REFERENCE MATERIAL FROM PRIOR ANALYSIS:");
     priorEntries.forEach(([, output], idx) => {
       lines.push(`--- Reference Block ${idx + 1} ---`);
-      lines.push(sanitizePriorOutput(output.slice(0, 500)));
+      lines.push(sanitizePriorOutput(output.slice(0, 300)));
       lines.push("");
     });
   }

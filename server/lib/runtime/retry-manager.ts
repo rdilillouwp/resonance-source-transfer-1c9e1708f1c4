@@ -54,7 +54,7 @@ export async function executeWithRetry(
       const callResult = await callModel({
         provider: ctx.provider as any,
         messages: currentMessages,
-        maxTokens: 16000,
+        maxTokens: 5000,
         userApiKey: ctx.userApiKey,
       });
       output = callResult.output;
