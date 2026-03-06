@@ -15,6 +15,7 @@ export interface ModelCallResult {
   promptTokens: number;
   completionTokens: number;
   model: string;
+  finishReason: string;
   error?: string;
 }
 
@@ -34,5 +35,6 @@ export async function callOpenAI(
     promptTokens: response.usage?.prompt_tokens || 0,
     completionTokens: response.usage?.completion_tokens || 0,
     model: response.model,
+    finishReason: response.choices[0]?.finish_reason ?? "stop",
   };
 }

@@ -61,6 +61,38 @@ export async function executeWithRetry(
       promptTokens += callResult.promptTokens;
       completionTokens += callResult.completionTokens;
       model = callResult.model;
+
+      // Continuation loop: if the model was cut off mid-output, silently continue
+      const MAX_CONTINUATIONS = 3;
+      const CONTINUATION_TOKENS = 8192;
+      const isTruncated = (reason: string) =>
+        reason === "length" || reason === "max_tokens" || reason === "MAX_TOKENS";
+
+      let continuationMessages = currentMessages;
+      let continuations = 0;
+      let lastFinishReason = callResult.finishReason;
+
+      while (isTruncated(lastFinishReason) && continuations < MAX_CONTINUATIONS) {
+        continuationMessages = [
+          ...continuationMessages,
+          { role: "assistant" as const, content: output },
+          {
+            role: "user" as const,
+            content: "Continue exactly where you left off. Output only the continuation with no preamble, repeated content, or commentary.",
+          },
+        ];
+        const cont = await callModel({
+          provider: ctx.provider as any,
+          messages: continuationMessages,
+          maxTokens: CONTINUATION_TOKENS,
+          userApiKey: ctx.userApiKey,
+        });
+        output += cont.output;
+        promptTokens += cont.promptTokens;
+        completionTokens += cont.completionTokens;
+        lastFinishReason = cont.finishReason;
+        continuations++;
+      }
     } catch (error: any) {
       // Protocol isolation enforcement: if the prompt inspector detected a leak,
       // block execution, log the violation, and immediately hardlock this session.

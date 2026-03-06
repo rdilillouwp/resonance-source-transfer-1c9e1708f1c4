@@ -42,7 +42,7 @@ export async function callGemini(
   }
 
   const data = await response.json() as {
-    candidates: { content: { parts: { text: string }[] } }[];
+    candidates: { content: { parts: { text: string }[] }; finishReason?: string }[];
     usageMetadata?: { promptTokenCount: number; candidatesTokenCount: number };
   };
 
@@ -53,5 +53,6 @@ export async function callGemini(
     promptTokens: data.usageMetadata?.promptTokenCount ?? 0,
     completionTokens: data.usageMetadata?.candidatesTokenCount ?? 0,
     model,
+    finishReason: data.candidates?.[0]?.finishReason ?? "STOP",
   };
 }

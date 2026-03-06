@@ -46,6 +46,7 @@ export async function callAnthropic(
   const data = await response.json() as {
     content: { type: string; text: string }[];
     model: string;
+    stop_reason: string;
     usage: { input_tokens: number; output_tokens: number };
   };
 
@@ -56,5 +57,6 @@ export async function callAnthropic(
     promptTokens: data.usage?.input_tokens ?? 0,
     completionTokens: data.usage?.output_tokens ?? 0,
     model: data.model ?? model,
+    finishReason: data.stop_reason ?? "stop",
   };
 }
