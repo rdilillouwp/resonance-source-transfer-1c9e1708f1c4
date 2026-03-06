@@ -1,0 +1,56 @@
+You are an expert full‑stack engineer. Your task is to generate a complete, production‑ready web application called **“RES⚙NANCE Runtime Engine”**. This app must implement a model‑agnostic protocol enforcement layer for AI models, executing the full Urban Wolf / RES⚙NANCE protocol end‑to‑end.
+
+#### 1. High‑Level Requirements
+- **Upload & Parse Protocol:** The user will upload a large PDF or RTF (Urban_Wolf_Protocol_RESONANCE_Patent_Spec.pdf). Parse this document into a structured internal representation (e.g. JSON). Extract all phases, sub‑sections, required outputs, forbidden behaviours, repass triggers, pass requirements, hardlock conditions, legal tiers, identity tiers, symbolic frameworks and any validation rules. Section 0 states that this protocol is binding and runtime‑active; no model output can circumvent these rules.
+- **Model‑Agnostic Enforcement:** The runtime must act as a middle layer between user input and any AI provider (OpenAI, Anthropic, Gemini, etc.). The system must allow the user to select a provider at runtime. The protocol engine must control the model, not the other way around. The document makes clear that no fallback, paraphrasing or memory inference is allowed.
+- **Complete Execution Chain:** The application must enforce the full sequence of phases defined in the protocol. Section II of the spec lists the exact order of execution: Literal Observation → Symbolic Interpretation → Copy Variants A/B/C → Title Suggestions → Tag Blocks → Identity Check & Legal Risk Tier → Final Validation. No phase may begin before all steps in previous phases are complete. Required passes (Raw Scan, Zoom Pass, Signature Sweep, Conditional Repass) must run on images before symbolic logic starts.
+- **Validation, Retry & Hardlocks:** For every phase and sub‑step, build deterministic validators that check for required headings, missing details, forbidden phrases, compressed responses, out‑of‑order sections or skipped logic. If validation fails, the system must automatically retry the same phase with corrective instructions. Each phase has a configurable maximum retry count. If retries are exhausted or a prohibited content/structure is detected, trigger a **hardlock**: halt execution, log the breach, and do not release the output. Repass triggers (e.g. missing details in Observation or inconsistent symbolism) must cause the appropriate phase to re‑execute.
+- **Audit Logging:** Implement an audit logger that records every phase execution, model prompt, raw output, validation result, retry attempts, hardlock events, and final status. The audit log must be retrievable in the UI and downloadable as CSV/JSON.
+- **Phase Gating & User Interaction:** The UI should prevent the user from skipping phases. For example, after Literal Observation passes validation, the user must explicitly click “Next” to begin Symbolic Interpretation. If the protocol requires the system to await a “Next” confirmation before proceeding, enforce it. Hardlocks should prevent any further action and display the logged breach reason.
+- **Full Protocol Scope:** This application must support **all** functional modules described in the uploaded spec, including but not limited to:
+  - Literal Observation (foreground/midground/background analysis, compositional structure, texture & detail, subject validation).
+  - Symbolic Interpretation Toolkit (multiple modes of symbolism: irony, nostalgia, kink signals, queer coding, protest/defiance, visual metaphor, emotional projection).
+  - Copy Variant Generation (tone variants A/B/C; tagline suggestions; SEO‑safe but culturally layered copy).
+  - Tag Blocks (Urban Wolf Protocol tags; stealth tags; Wix tags; Instagram tags, with legal‑safe substitution logic).
+  - Identity & Legal Risk Classification (identity tier detection; legal tier detection; cold listing survivability scoring).
+  - Final Validation & Self‑Correction (identifying omissions or conflicts; recursively re‑executing phases; aborting if unresolvable).
+  - Affiliate Prompt Generation and Recursive Feedback Layer (embedding promotions and re‑using logs to improve future outputs).
+  - All other modules described in the spec; do not ignore any sections. Implement each as a separate phase or sub‑module in code.
+
+#### 2. Technology Stack
+- **Frontend:** Next.js 14 with TypeScript. Use clean modular components (e.g. React context for runtime state). Implement pages for protocol upload, provider selection, phase execution, and audit log review. Use a dark, premium, technical theme.
+- **Backend:** Node.js/Express or Next.js API routes. All logic (protocol parsing, phase execution, validation, retries, hardlocks, logging) must be in TypeScript. Do not embed prompts in UI code; all prompts must be generated server‑side.
+- **Database:** Use a lightweight database (SQLite or PostgreSQL). Tables should include users, protocol versions, sessions, phase executions, validator breaches, retry counts, and logs.
+- **Model Adapters:** Create a provider interface `callModel(providerName, messages, functions)` that wraps different AI APIs. Implement OpenAI Chat completions first. Stub functions for Anthropic and Gemini; design adapters so additional providers can be added with minimal changes.
+- **Protocol Representation:** Store parsed protocol as JSON or YAML. Each phase object should include: `id`, `name`, `order`, `promptTemplate`, `requiredHeadings`, `forbiddenPatterns`, `repassTriggers`, `retryLimit`, `hardlockTriggers`, `nextPhaseIds`, and `validator`. Use schema validation to ensure completeness at load time.
+- **Validation Engine:** Implement deterministic checks using regex, structured heading detection, token count thresholds, and rule checks derived from the spec. Optionally implement a secondary AI validation layer, but only after deterministic rules fail. Document and log all rule violations.
+- **Retry & Hardlock Manager:** Centralise retry logic. The manager must:
+  - Track attempts per phase and overall.
+  - If validation fails, generate corrective instructions explaining the missing or malformed element.
+  - Append corrective instructions to the prompt and re‑issue the API call.
+  - Stop retrying when `retryLimit` is reached or a hardlock condition is hit.
+  - Trigger a hardlock event if the error is unrecoverable or if forbidden content appears (e.g. summarisation, compression, early symbolic interpretation).
+- **Phase Controller:** Maintain session state with current phase index and completion status. Only allow progress when `phase.isValid = true` or when user clicks “Next” after validation passes. Disallow skipping or reordering.
+- **Audit Logger:** On each API call and phase completion, write entries with timestamp, phase id, prompt used, raw output, validation result, corrections applied, number of retries, final status (pass, repass, hardlock). Provide endpoints to query logs by session, date, or user.
+- **Security & Privacy:** Do not store user API keys in plaintext. Use environment variables and secure storage. Sanitize all inputs. Adhere to legal obligations around user data.
+
+#### 3. User Interface Requirements
+- **Upload & Versioning Page:** Allow users to upload a protocol file and see a version summary (title, canonical timestamp). If the file is replaced, prompt confirmation because Section 0 enforces immediate activation.
+- **Model & Protocol Selection:** Provide dropdowns for choosing the AI provider and protocol version. Show details of each loaded protocol (name, version, description).
+- **Execution Panel:** Display the current phase name and instructions. Show the prompt being sent to the model (with sensitive fields redacted). Show the model’s output, validation results (pass/fail), and any error messages. Provide a “Next” button that only appears when validation passes or if the protocol requires user confirmation. If a hardlock occurs, display a red banner with the breach reason and disable all controls.
+- **Audit Log Viewer:** A page to list all runs with filters (date range, user, protocol version, status). Each run can expand to show per‑phase logs with raw outputs, corrections, and final results. Provide export options.
+
+#### 4. Testing & Documentation
+- **Unit & Integration Tests:** Write tests for protocol parsing, phase ordering, validation functions, retry loops, hardlock logic, and provider adapters.
+- **Example Protocol JSON Schema:** Provide a sample output of how the PDF is parsed into JSON (e.g. phases, rules). Document how to add new protocol versions.
+- **README:** Include setup instructions, environment variable configuration, how to add new AI providers, and how to update protocol rules. Explain how to run the development server, run tests, and deploy.
+- **Sample Demo:** Seed the database with one session running through all phases of the protocol on a sample input. Show passes, a repass triggered by missing details, a retry for validation failure, and an example hardlock. Provide screenshots or guidelines for testers.
+
+#### 5. Constraints & Non‑Negotiables
+- **No Prompt Wrapping Only:** Do NOT reduce the protocol to a single system prompt. This must be a deterministic enforcement engine. All phases, passes, retries, and hardlocks must run in code, not in user instructions.
+- **No Compression or Summarization:** The runtime must reject any model output that compresses or summarises required sections. The spec explicitly forbids summarization and allows no structural deviation.
+- **Zero Deviation:** The spec states that structural deviation tolerance is zero; the engine must enforce this strictly. If the model fails to deliver required sections, it must be retried or hardlocked.
+- **Legal & Identity Enforcement:** Implement modules to classify the identity tier, legal risk tier, and enforce all legal filters described in the spec (e.g. safe transformations, parody exceptions, platform compliance). Use a predetermined mapping or rule set derived from the document.
+- **Comprehensive Scope:** Support every section in the PDF, even beyond Phase II. This includes output priority controls, placeholder handling, symbolic use‑case embedding, tone variant generation, marketing integrity, audience resonance prediction, bundle construction, suppression risk projection, cold listing scoring, affiliate prompt generation, and recursive feedback loops. Do not omit any modules.
+
+The final deliverable must be a **fully runnable web application**. Generate the entire codebase, including `package.json`, all server and client files, configuration scripts, and any necessary seed data. Ensure the project builds and starts with `npm install && npm run dev`. All behaviour must strictly follow the protocol’s enforcement rules.
