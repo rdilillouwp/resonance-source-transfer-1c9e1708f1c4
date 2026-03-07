@@ -658,7 +658,7 @@ export async function registerRoutes(
       let protocolOutput: string | null = null;
       const logs = await storage.getAuditLogs(sessionId);
       const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
-      const lastPassedLog = passedLogs[passedLogs.length - 1];
+      const lastPassedLog = passedLogs[0];
       if (lastPassedLog?.output) {
         protocolOutput = lastPassedLog.output.slice(0, 50000);
       }
