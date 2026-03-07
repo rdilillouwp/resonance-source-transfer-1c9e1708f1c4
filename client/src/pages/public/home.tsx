@@ -551,7 +551,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
       {!isRunning && (
         <div className="px-5 py-2 border-t border-white/[0.03] flex items-center justify-center gap-1.5 text-[9px] font-mono text-white/20">
           <Clock className="w-3 h-3 shrink-0" />
-          Protocol execution takes 3–5 minutes · Do not refresh during processing
+          Protocol execution takes 15–30 minutes · Do not refresh during processing
         </div>
       )}
     </div>
@@ -675,8 +675,8 @@ function DiffPanel({ baseline, protocol }: { baseline: string; protocol: string 
   );
 }
 
-function ComparisonPanels({ status, runState, onViewProof }: {
-  status: PublicStatus | null; runState: RunState; onViewProof: () => void;
+function ComparisonPanels({ status, runState, onViewProof, elapsedSeconds }: {
+  status: PublicStatus | null; runState: RunState; onViewProof: () => void; elapsedSeconds: number;
 }) {
   const completedCount = status?.completedCount ?? 0;
   const routePhaseCount = status?.routePhaseCount ?? TOTAL_PHASES;
@@ -684,6 +684,15 @@ function ComparisonPanels({ status, runState, onViewProof }: {
   const phaseTimeline = status?.phaseTimeline ?? [];
   const totalRetries = status?.totalRetries ?? 0;
   const hasProgressiveOutput = !!status?.protocolOutput && !status?.protocolComplete && runState !== "hardlocked";
+
+  const fmtTime = (secs: number) => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return m > 0 ? `${m}m ${s.toString().padStart(2, "0")}s` : `${s}s`;
+  };
+  const etaSecs = completedCount > 0 && elapsedSeconds > 0
+    ? Math.max(0, Math.round((elapsedSeconds / completedCount) * (routePhaseCount - completedCount)))
+    : null;
 
   // Progress-synchronized baseline reveal: during a run, drip-feed the baseline
   // output proportionally to protocol phase progress so both panels advance together.
@@ -785,8 +794,9 @@ function ComparisonPanels({ status, runState, onViewProof }: {
               </span>
             )}
             {runState === "running" && hasProgressiveOutput && (
-              <span className="inline-flex items-center gap-1 text-[9px] font-mono bg-primary/10 border border-primary/20 text-primary px-2 py-0.5 rounded animate-pulse">
+              <span className="inline-flex items-center gap-2 text-[9px] font-mono bg-primary/10 border border-primary/20 text-primary px-2 py-0.5 rounded animate-pulse">
                 PHASE {completedCount}/{routePhaseCount}
+                {elapsedSeconds > 0 && <span className="opacity-60">· {fmtTime(elapsedSeconds)}</span>}
               </span>
             )}
           </div>
@@ -804,9 +814,15 @@ function ComparisonPanels({ status, runState, onViewProof }: {
             <>
               <pre className="text-xs font-mono text-white/75 whitespace-pre-wrap break-words leading-relaxed flex-1">{status.protocolOutput}</pre>
               {hasProgressiveOutput && (
-                <div className="mt-3 pt-3 border-t border-primary/10 flex items-center gap-2 text-[9px] font-mono text-primary/40">
-                  <Loader2 className="w-3 h-3 animate-spin text-primary/50" />
-                  Analyzing — phase {completedCount} of {routePhaseCount} complete. Output will update as phases advance.
+                <div className="mt-3 pt-3 border-t border-primary/10 flex items-center justify-between gap-2 text-[9px] font-mono text-primary/40">
+                  <span className="flex items-center gap-2">
+                    <Loader2 className="w-3 h-3 animate-spin text-primary/50" />
+                    Phase {completedCount}/{routePhaseCount} complete · output updating
+                  </span>
+                  <span className="flex items-center gap-2 shrink-0">
+                    {elapsedSeconds > 0 && <span className="text-white/20">{fmtTime(elapsedSeconds)} elapsed</span>}
+                    {etaSecs !== null && etaSecs > 5 && <span className="text-primary/30">~{fmtTime(etaSecs)} remaining</span>}
+                  </span>
                 </div>
               )}
             </>
@@ -824,6 +840,12 @@ function ComparisonPanels({ status, runState, onViewProof }: {
                   data-testid="progress-bar"
                   style={{ width: `${(completedCount / routePhaseCount) * 100}%` }} />
               </div>
+              {elapsedSeconds > 0 && (
+                <div className="flex items-center gap-3 text-[9px] font-mono text-white/20">
+                  <span>{fmtTime(elapsedSeconds)} elapsed</span>
+                  {etaSecs !== null && etaSecs > 5 && <span className="text-primary/25">~{fmtTime(etaSecs)} remaining</span>}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1160,7 +1182,7 @@ function TermsModal({ onAccept }: { onAccept: () => void }) {
             This tool uses an automated multi-stage review process to analyse and structure your content. All submissions are processed, logged, and reviewed for quality and compliance.
           </p>
           <p className="text-xs text-white/55 leading-relaxed border border-white/8 rounded-lg px-3 py-2.5 bg-white/[0.02]">
-            This is a multi-phase analysis process. Each submission runs through up to 21 sequential protocol stages before output is released. Processing typically takes <span className="text-white/70 font-semibold">3–5 minutes</span>. Please do not close or refresh the page while a run is in progress.
+            This is a multi-phase analysis process. Each submission runs through up to 21 sequential protocol stages before output is released. Processing typically takes <span className="text-white/70 font-semibold">15–30 minutes</span> depending on input complexity. Please do not close or refresh the page while a run is in progress.
           </p>
           <p className="text-xs text-white/45 leading-relaxed">
             Some content may not pass review. If your submission is not approved, no output will be released. This is by design — the system is built to enforce a strict standard.
@@ -1217,7 +1239,10 @@ export default function PublicHome() {
   const [termsAccepted, setTermsAccepted] = useState<boolean>(() => {
     try { return localStorage.getItem("resonance_terms_accepted") === "true"; } catch { return false; }
   });
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const runStartRef = useRef<number | null>(null);
 
   useEffect(() => {
     const loaded: Record<string, string> = {};
@@ -1229,6 +1254,21 @@ export default function PublicHome() {
     }
     setByokKeys(loaded);
   }, []);
+
+  useEffect(() => {
+    if (runState === "running") {
+      runStartRef.current = Date.now();
+      setElapsedSeconds(0);
+      timerRef.current = setInterval(() => {
+        if (runStartRef.current !== null) {
+          setElapsedSeconds(Math.floor((Date.now() - runStartRef.current) / 1000));
+        }
+      }, 1000);
+    } else {
+      if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
+    }
+    return () => { if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; } };
+  }, [runState]);
 
   const handleSaveKey = (p: ProviderName, key: string) => {
     sessionStorage.setItem(`byok_${p}`, key);
@@ -1451,7 +1491,7 @@ export default function PublicHome() {
                         </div>
                       )}
 
-                      <ComparisonPanels status={status} runState={runState} onViewProof={() => setShowProof(true)} />
+                      <ComparisonPanels status={status} runState={runState} onViewProof={() => setShowProof(true)} elapsedSeconds={elapsedSeconds} />
 
                       {isFinished && lastProof && (
                         <div className="glass-panel rounded-xl p-4 space-y-3">
