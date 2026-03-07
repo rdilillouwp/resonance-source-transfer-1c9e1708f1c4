@@ -64,7 +64,10 @@ export async function executeWithRetry(
 
       // Continuation loop: if the model was cut off mid-output, silently continue
       const MAX_CONTINUATIONS = 3;
-      const CONTINUATION_TOKENS = 8192;
+      const CONTINUATION_TOKENS = 4096;
+      // Tail context cap: only send the last N chars of accumulated output to avoid
+      // exponential prompt growth across multiple continuations
+      const CONTINUATION_TAIL_CHARS = 6000;
       const isTruncated = (reason: string) =>
         reason === "length" || reason === "max_tokens" || reason === "MAX_TOKENS";
 
@@ -75,7 +78,7 @@ export async function executeWithRetry(
       while (isTruncated(lastFinishReason) && continuations < MAX_CONTINUATIONS) {
         continuationMessages = [
           ...continuationMessages,
-          { role: "assistant" as const, content: output },
+          { role: "assistant" as const, content: output.slice(-CONTINUATION_TAIL_CHARS) },
           {
             role: "user" as const,
             content: "Continue exactly where you left off. Output only the continuation with no preamble, repeated content, or commentary.",
