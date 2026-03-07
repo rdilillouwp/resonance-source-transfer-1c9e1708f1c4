@@ -43,6 +43,28 @@ function buildSystemPrompt(
   return lines.join("\n");
 }
 
+// Strip conversational gating instructions from user input so the protocol
+// always delivers all requested content in one complete output. Users who ask
+// the AI to "wait for Next" or "stop after each section" will still receive
+// everything — the protocol runs end-to-end and cannot pause mid-session.
+const USER_INPUT_GATING_PATTERNS: Array<RegExp> = [
+  /,?\s*and\s+wait\s+for\s+me\s+to\s+say\s+['"]?next['"]?\s+before\s+moving\s+on(\s+to\s+the\s+next\s+section)?/gi,
+  /,?\s*wait\s+for\s+me\s+to\s+say\s+['"]?next['"]?\s+before\s+(moving|proceeding|continuing|going)\s+\S+/gi,
+  /,?\s*do\s+not\s+(move|proceed|continue|go)\s+\S+\s+until\s+I\s+say\s+['"]?next['"]?/gi,
+  /,?\s*stop\s+(after|between)\s+each\s+(section|part|step)\s+and\s+wait(\s+for\s+(my\s+)?confirmation)?/gi,
+  /,?\s*pause\s+(after|between)\s+each\s+(section|part|step)\s+and\s+wait(\s+for\s+(my\s+)?confirmation)?/gi,
+  /,?\s*wait\s+for\s+my\s+(confirmation|response|reply|signal)\s+before\s+(moving|proceeding|continuing)/gi,
+  /,?\s*only\s+continue\s+(when|after|once)\s+I\s+(say|type|respond\s+with)\s+['"]?next['"]?/gi,
+];
+
+function sanitizeUserInput(input: string): string {
+  let result = input;
+  for (const pattern of USER_INPUT_GATING_PATTERNS) {
+    result = result.replace(pattern, "");
+  }
+  return result.trim();
+}
+
 // Redact any terms that would trigger the prompt inspector when prior outputs are
 // embedded into the next phase's user message. These are replaced with neutral
 // stand-in phrases so the analytical content is preserved without leaking internals.
@@ -70,10 +92,11 @@ function buildUserPrompt(
   userInput: string,
   priorOutputs: Record<string, string>
 ): string {
+  const cleanInput = sanitizeUserInput(userInput);
   // NOTE: Prior outputs are labeled as numbered reference blocks, not by phase ID.
   const lines = [
     "CONTENT FOR ANALYSIS:",
-    userInput,
+    cleanInput,
     "",
     "REQUIRED OUTPUT STRUCTURE:",
     "(Your response must include ALL of the following sections, fully developed:)",
