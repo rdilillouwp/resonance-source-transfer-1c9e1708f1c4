@@ -33,6 +33,7 @@ export interface PhaseExecutionContext {
   priorOutputs: Record<string, string>;
   userApiKey?: string;
   inputContentType?: "interpretive" | "factual";
+  imageData?: string;
 }
 
 export interface PhaseExecutionResult {

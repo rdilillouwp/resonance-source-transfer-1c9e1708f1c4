@@ -1,4 +1,16 @@
-import type { ModelMessage, ModelCallResult } from "./openai";
+import type { ModelMessage, ModelCallResult, ContentBlock } from "./openai";
+
+function toGeminiParts(content: string | ContentBlock[]) {
+  if (typeof content === "string") return [{ text: content }];
+  return content.map(b => {
+    if (b.type === "text") return { text: b.text };
+    if (b.type === "image_url") {
+      const match = b.image_url.url.match(/^data:([^;]+);base64,(.+)$/);
+      if (match) return { inline_data: { mime_type: match[1], data: match[2] } };
+    }
+    return { text: "" };
+  });
+}
 
 export async function callGemini(
   messages: ModelMessage[],
@@ -9,12 +21,12 @@ export async function callGemini(
   const conversationMessages = messages.filter(m => m.role !== "system");
 
   const systemInstruction = systemMessages.length > 0
-    ? { parts: [{ text: systemMessages.map(m => m.content).join("\n\n") }] }
+    ? { parts: [{ text: systemMessages.map(m => typeof m.content === "string" ? m.content : "").join("\n\n") }] }
     : undefined;
 
   const contents = conversationMessages.map(m => ({
     role: m.role === "assistant" ? "model" : "user",
-    parts: [{ text: m.content }],
+    parts: toGeminiParts(m.content),
   }));
 
   if (contents.length === 0) {

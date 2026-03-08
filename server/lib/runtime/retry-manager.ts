@@ -19,7 +19,7 @@ export async function executeWithRetry(
   phaseExecutionId: number
 ): Promise<RetryResult> {
   const phase = ctx.phaseDefinition;
-  let currentMessages = buildPhasePrompt(phase, ctx.userInput, ctx.priorOutputs);
+  let currentMessages = buildPhasePrompt(phase, ctx.userInput, ctx.priorOutputs, ctx.imageData);
   let lastOutput = "";
   let lastValidation = null;
   let retries = 0;
@@ -44,7 +44,10 @@ export async function executeWithRetry(
       await storage.updatePhaseExecution(phaseExecutionId, "retrying", retries);
     }
 
-    const prompt = currentMessages.map(m => `[${m.role.toUpperCase()}]: ${m.content}`).join("\n\n");
+    const prompt = currentMessages.map(m => {
+      const c = typeof m.content === "string" ? m.content : m.content.map(b => b.type === "text" ? b.text : "[IMAGE]").join("\n");
+      return `[${m.role.toUpperCase()}]: ${c}`;
+    }).join("\n\n");
     const promptHash = hashPrompt(prompt);
 
     let output = "";
@@ -216,7 +219,7 @@ export async function executeWithRetry(
   }
 
   // Should never reach here, but TypeScript needs it
-  const prompt = currentMessages.map(m => m.content).join("\n");
+  const prompt = currentMessages.map(m => typeof m.content === "string" ? m.content : "[MULTIMODAL]").join("\n");
   return {
     result: {
       phaseId: phase.id,

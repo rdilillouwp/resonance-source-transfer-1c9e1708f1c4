@@ -10,7 +10,8 @@ export async function runTestMode(
   provider: string,
   protocol: ProtocolDefinition,
   userApiKey?: string,
-  inputContentType?: "interpretive" | "factual"
+  inputContentType?: "interpretive" | "factual",
+  imageData?: string
 ): Promise<void> {
   const phases = protocol.definition.phases;
   const testStartMs = Date.now();
@@ -26,6 +27,7 @@ export async function runTestMode(
     priorOutputs: {},
     userApiKey,
     inputContentType,
+    imageData,
   }));
 
   const results = await Promise.allSettled(phaseContexts.map(ctx => executePhase(ctx)));

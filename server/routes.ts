@@ -592,7 +592,7 @@ export async function registerRoutes(
   // --- PUBLIC RUN (no internals exposed) ---
   app.post("/api/public/run", async (req, res) => {
     try {
-      const { input, provider = "openai", userApiKey, inputContentType: userContentType } = req.body;
+      const { input, provider = "openai", userApiKey, inputContentType: userContentType, imageData } = req.body;
 
       // Extract client IP
       const clientIp = getClientIp(req);
@@ -669,6 +669,9 @@ export async function registerRoutes(
       // Background: standard AI call (simple, no protocol)
       (async () => {
         try {
+          const userContent = imageData
+            ? [{ type: "image_url" as const, image_url: { url: imageData } }, { type: "text" as const, text: input }]
+            : input;
           const callResult = await callModel({
             provider: "openai",
             messages: [
@@ -678,7 +681,7 @@ export async function registerRoutes(
               },
               {
                 role: "user",
-                content: input,
+                content: userContent,
               },
             ],
             maxTokens: 1024,
@@ -697,7 +700,7 @@ export async function registerRoutes(
             if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed") {
               break;
             }
-            await advanceSession(session.id, protocolDef, input, provider, userApiKey, inputContentType);
+            await advanceSession(session.id, protocolDef, input, provider, userApiKey, inputContentType, imageData);
           }
         } catch (err) {
           console.error("[PUBLIC RUN] Background execution error:", err);

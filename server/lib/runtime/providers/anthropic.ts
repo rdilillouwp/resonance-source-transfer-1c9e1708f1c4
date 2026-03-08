@@ -1,4 +1,19 @@
-import type { ModelMessage, ModelCallResult } from "./openai";
+import type { ModelMessage, ModelCallResult, ContentBlock } from "./openai";
+
+function toAnthropicContent(content: string | ContentBlock[]) {
+  if (typeof content === "string") return content;
+  return content.map(b => {
+    if (b.type === "text") return { type: "text", text: b.text };
+    if (b.type === "image_url") {
+      const match = b.image_url.url.match(/^data:([^;]+);base64,(.+)$/);
+      if (match) {
+        return { type: "image", source: { type: "base64", media_type: match[1], data: match[2] } };
+      }
+      return { type: "image", source: { type: "url", url: b.image_url.url } };
+    }
+    return { type: "text", text: "" };
+  });
+}
 
 export async function callAnthropic(
   messages: ModelMessage[],
@@ -8,11 +23,13 @@ export async function callAnthropic(
   const systemMessages = messages.filter(m => m.role === "system");
   const conversationMessages = messages.filter(m => m.role !== "system");
 
-  const system = systemMessages.map(m => m.content).join("\n\n") || undefined;
+  const system = systemMessages
+    .map(m => typeof m.content === "string" ? m.content : "")
+    .join("\n\n") || undefined;
 
   const anthropicMessages = conversationMessages.map(m => ({
     role: m.role === "assistant" ? "assistant" : "user",
-    content: m.content,
+    content: toAnthropicContent(m.content),
   }));
 
   if (anthropicMessages.length === 0) {

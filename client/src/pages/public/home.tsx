@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo, type CSSProperties } from "react"
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent,
   SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton,
@@ -9,7 +10,7 @@ import {
 } from "@/components/ui/sidebar";
 import {
   Loader2, CheckCircle2, Lock, AlertCircle, Cog, Zap, RefreshCw,
-  Shield, FileText, X, Activity, Play, ScrollText, Terminal, ChevronRight,
+  Shield, FileText, X, Activity, Play, ScrollText, Terminal, ChevronRight, ChevronDown,
   Key, Settings2, CheckCheck, Trash2, KeyRound, ArrowLeftRight, Clock,
   Upload, XCircle, ChevronLeft,
 } from "lucide-react";
@@ -475,10 +476,16 @@ const CONTENT_TYPE_OPTIONS: { value: "auto" | "interpretive" | "factual"; label:
   { value: "interpretive", label: "Interpretive / Art",desc: "Art, dreams, poetry, creative" },
 ];
 
+const IMAGE_EXTS = [".jpg", ".jpeg", ".png", ".gif", ".webp"];
+const TEXT_EXTS = [".txt", ".md", ".csv", ".json"];
+const IMAGE_ACCEPT = IMAGE_EXTS.join(",");
+const TEXT_ACCEPT = TEXT_EXTS.join(",");
+const ALL_ACCEPT = `${TEXT_ACCEPT},${IMAGE_ACCEPT}`;
+
 const ACCEPTED_FILE_TYPES: Record<ProviderName, { exts: string[]; accept: string }> = {
-  openai:    { exts: [".txt", ".md", ".csv", ".json"], accept: ".txt,.md,.csv,.json" },
-  anthropic: { exts: [".txt", ".md", ".csv", ".json"], accept: ".txt,.md,.csv,.json" },
-  gemini:    { exts: [".txt", ".md", ".csv", ".json"], accept: ".txt,.md,.csv,.json" },
+  openai:    { exts: [...TEXT_EXTS, ...IMAGE_EXTS], accept: ALL_ACCEPT },
+  anthropic: { exts: [...TEXT_EXTS, ...IMAGE_EXTS], accept: ALL_ACCEPT },
+  gemini:    { exts: [...TEXT_EXTS, ...IMAGE_EXTS], accept: ALL_ACCEPT },
 };
 
 const INPUT_LIMIT = 10000;
@@ -494,6 +501,7 @@ function AnalysisTypeSelector({
   setAnalysisType: (v: SelectedAnalysisType | null) => void;
   disabled?: boolean;
 }) {
+  const [open, setOpen] = useState(false);
   const [activeCategory, setActiveCategory] = useState<AnalysisCategory | null>(null);
 
   function selectType(cat: AnalysisCategory, typeId: string, typeName: string) {
@@ -508,104 +516,133 @@ function AnalysisTypeSelector({
       timeColor: cat.timeColor,
     });
     setActiveCategory(null);
+    setOpen(false);
   }
 
-  if (analysisType) {
-    return (
-      <div className="flex items-center gap-2 px-3 py-2 rounded-lg border border-white/8 bg-white/[0.02] text-[9px] font-mono">
-        <span className="text-white/35">{analysisType.categoryShortName}</span>
-        <span className="text-white/15">·</span>
-        <span className="text-white/55 flex-1 truncate">{analysisType.typeName}</span>
-        <span className="text-white/15">·</span>
-        <span className={`font-bold ${analysisType.timeColor}`}>{analysisType.minTime}–{analysisType.maxTime} min</span>
-        {!disabled && (
-          <button
-            data-testid="button-clear-analysis-type"
-            onClick={() => setAnalysisType(null)}
-            className="text-white/20 hover:text-white/50 transition-colors ml-1"
-          >
-            <X className="w-3 h-3" />
-          </button>
-        )}
-      </div>
-    );
-  }
-
-  if (activeCategory) {
-    return (
-      <div className="rounded-lg border border-white/8 bg-white/[0.02] overflow-hidden">
-        <div className="px-3 py-2 border-b border-white/5 flex items-center gap-2">
-          <button
-            data-testid="button-back-categories"
-            onClick={() => setActiveCategory(null)}
-            disabled={disabled}
-            className="text-white/25 hover:text-white/55 transition-colors"
-          >
-            <ChevronLeft className="w-3.5 h-3.5" />
-          </button>
-          <span className="text-[9px] font-mono text-white/45 flex-1">{activeCategory.fullName}</span>
-          <span className={`text-[9px] font-bold ${activeCategory.timeColor}`}>
-            {activeCategory.minTime}–{activeCategory.maxTime} min
-          </span>
-        </div>
-        <div className="px-3 py-2 border-b border-white/5">
-          <p className="text-[8px] font-mono text-white/25 leading-relaxed">{activeCategory.description}</p>
-        </div>
-        <div className="divide-y divide-white/[0.04] max-h-52 overflow-y-auto">
-          {activeCategory.types.map(type => (
-            <button
-              key={type.id}
-              data-testid={`analysis-type-${type.id}`}
-              disabled={disabled}
-              onClick={() => selectType(activeCategory, type.id, type.name)}
-              className="w-full text-left px-3 py-2.5 hover:bg-white/[0.04] transition-colors group"
-            >
-              <div className="text-[9px] font-mono text-white/55 group-hover:text-white/80 transition-colors">{type.name}</div>
-              <div className="text-[8px] font-mono text-white/20 mt-0.5 leading-relaxed">{type.description}</div>
-            </button>
-          ))}
-        </div>
-      </div>
-    );
+  function handleOpenChange(next: boolean) {
+    if (disabled) return;
+    setOpen(next);
+    if (!next) setActiveCategory(null);
   }
 
   return (
-    <div className="grid grid-cols-2 gap-1.5">
-      {ANALYSIS_CATEGORIES.map(cat => (
-        <button
-          key={cat.id}
-          data-testid={`analysis-category-${cat.id}`}
-          disabled={disabled}
-          onClick={() => {
-            if (cat.isFullProtocol) {
-              selectType(cat, cat.types[0].id, cat.types[0].name);
-            } else {
-              setActiveCategory(cat);
-            }
-          }}
-          className={`relative text-left px-3 py-2.5 rounded-lg border transition-all group ${
-            cat.isFullProtocol
-              ? "border-primary/40 bg-primary/5 hover:bg-primary/10 hover:border-primary/60 shadow-[0_0_12px_rgba(59,130,246,0.08)]"
-              : "border-white/8 bg-white/[0.02] hover:bg-white/[0.04] hover:border-white/15"
-          } disabled:opacity-40 disabled:cursor-not-allowed`}
+    <div className="flex items-center gap-2">
+      <Popover open={open} onOpenChange={handleOpenChange}>
+        <PopoverTrigger asChild>
+          <button
+            data-testid="button-analysis-type-selector"
+            disabled={disabled}
+            className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-[9px] font-mono transition-all min-w-0 flex-1 ${
+              analysisType
+                ? "border-white/12 bg-white/[0.03] text-white/70 hover:border-white/20"
+                : "border-white/8 bg-white/[0.02] text-white/30 hover:border-white/15 hover:text-white/50"
+            } disabled:opacity-40 disabled:cursor-not-allowed`}
+          >
+            {analysisType ? (
+              <>
+                <span className="text-white/35 shrink-0">{analysisType.categoryShortName}</span>
+                <span className="text-white/15 shrink-0">·</span>
+                <span className="text-white/55 flex-1 truncate text-left">{analysisType.typeName}</span>
+                <span className="text-white/15 shrink-0">·</span>
+                <span className={`font-bold shrink-0 ${analysisType.timeColor}`}>{analysisType.minTime}–{analysisType.maxTime} min</span>
+              </>
+            ) : (
+              <>
+                <ChevronDown className="w-3 h-3 shrink-0 text-white/20" />
+                <span className="flex-1 text-left">Select analysis type...</span>
+              </>
+            )}
+          </button>
+        </PopoverTrigger>
+        <PopoverContent
+          side="bottom"
+          align="start"
+          sideOffset={4}
+          className="w-[380px] p-0 bg-[#0d0d0d] border border-white/10 shadow-2xl"
         >
-          <div className="text-[9px] font-mono text-white/60 group-hover:text-white/80 transition-colors mb-0.5 font-medium">{cat.shortName}</div>
-          <div className="text-[8px] font-mono text-white/20 leading-relaxed line-clamp-2">{cat.description}</div>
-          <div className={`text-[9px] font-bold mt-1.5 ${cat.timeColor}`}>{cat.minTime}–{cat.maxTime} min</div>
+          {activeCategory ? (
+            <>
+              <div className="px-3 py-2.5 border-b border-white/5 flex items-center gap-2">
+                <button
+                  data-testid="button-back-categories"
+                  onClick={() => setActiveCategory(null)}
+                  className="text-white/25 hover:text-white/55 transition-colors"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <span className="text-[9px] font-mono text-white/45 flex-1">{activeCategory.fullName}</span>
+                <span className={`text-[9px] font-bold ${activeCategory.timeColor}`}>
+                  {activeCategory.minTime}–{activeCategory.maxTime} min
+                </span>
+              </div>
+              <div className="px-3 py-2 border-b border-white/5">
+                <p className="text-[8px] font-mono text-white/25 leading-relaxed">{activeCategory.description}</p>
+              </div>
+              <div className="divide-y divide-white/[0.04] max-h-56 overflow-y-auto">
+                {activeCategory.types.map(type => (
+                  <button
+                    key={type.id}
+                    data-testid={`analysis-type-${type.id}`}
+                    onClick={() => selectType(activeCategory, type.id, type.name)}
+                    className="w-full text-left px-3 py-2.5 hover:bg-white/[0.04] transition-colors group"
+                  >
+                    <div className="text-[9px] font-mono text-white/55 group-hover:text-white/80 transition-colors">{type.name}</div>
+                    <div className="text-[8px] font-mono text-white/20 mt-0.5 leading-relaxed">{type.description}</div>
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="grid grid-cols-2 gap-1.5 p-2">
+              {ANALYSIS_CATEGORIES.map(cat => (
+                <button
+                  key={cat.id}
+                  data-testid={`analysis-category-${cat.id}`}
+                  onClick={() => {
+                    if (cat.isFullProtocol) {
+                      selectType(cat, cat.types[0].id, cat.types[0].name);
+                    } else {
+                      setActiveCategory(cat);
+                    }
+                  }}
+                  className={`relative text-left px-3 py-2.5 rounded-lg border transition-all group ${
+                    cat.isFullProtocol
+                      ? "border-primary/40 bg-primary/5 hover:bg-primary/10 hover:border-primary/60 shadow-[0_0_12px_rgba(59,130,246,0.08)]"
+                      : "border-white/8 bg-white/[0.02] hover:bg-white/[0.04] hover:border-white/15"
+                  }`}
+                >
+                  <div className="text-[9px] font-mono text-white/60 group-hover:text-white/80 transition-colors mb-0.5 font-medium">{cat.shortName}</div>
+                  <div className="text-[8px] font-mono text-white/20 leading-relaxed line-clamp-2">{cat.description}</div>
+                  <div className={`text-[9px] font-bold mt-1.5 ${cat.timeColor}`}>{cat.minTime}–{cat.maxTime} min</div>
+                </button>
+              ))}
+            </div>
+          )}
+        </PopoverContent>
+      </Popover>
+      {analysisType && !disabled && (
+        <button
+          data-testid="button-clear-analysis-type"
+          onClick={() => setAnalysisType(null)}
+          className="text-white/20 hover:text-white/50 transition-colors shrink-0"
+        >
+          <X className="w-3.5 h-3.5" />
         </button>
-      ))}
+      )}
     </div>
   );
 }
 
 // ── CommandInput ──────────────────────────────────────────────────────────────
 
-function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType }: {
+function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData }: {
   input: string; setInput: (v: string) => void;
   onRun: () => void; runState: RunState;
   selectedProvider: ProviderName;
   contentType: "auto" | "interpretive" | "factual";
   setContentType: (v: "auto" | "interpretive" | "factual") => void;
+  imageData: string | null;
+  setImageData: (v: string | null) => void;
 }) {
   const isRunning = runState === "running";
   const selectedOption = CONTENT_TYPE_OPTIONS.find(o => o.value === contentType)!;
@@ -613,6 +650,8 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
   const [analysisType, setAnalysisType] = useState<SelectedAnalysisType | null>(null);
   const fileConfig = ACCEPTED_FILE_TYPES[selectedProvider];
+
+  const isImageFile = (file: File) => file.type.startsWith("image/");
 
   function handleSetAnalysisType(v: SelectedAnalysisType | null) {
     setAnalysisType(v);
@@ -623,17 +662,29 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = (ev) => {
-      const text = (ev.target?.result as string) ?? "";
-      setInput(text.slice(0, INPUT_LIMIT));
-      setUploadedFileName(file.name);
-    };
-    reader.readAsText(file);
+    if (isImageFile(file)) {
+      reader.onload = (ev) => {
+        const dataUrl = (ev.target?.result as string) ?? "";
+        setImageData(dataUrl);
+        setInput("");
+        setUploadedFileName(file.name);
+      };
+      reader.readAsDataURL(file);
+    } else {
+      reader.onload = (ev) => {
+        const text = (ev.target?.result as string) ?? "";
+        setInput(text.slice(0, INPUT_LIMIT));
+        setImageData(null);
+        setUploadedFileName(file.name);
+      };
+      reader.readAsText(file);
+    }
     e.target.value = "";
   }
 
   function clearUpload() {
     setInput("");
+    setImageData(null);
     setUploadedFileName(null);
   }
 
@@ -650,11 +701,8 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
         </div>
       </div>
       {/* Analysis type selector */}
-      <div className="px-4 py-3 border-b border-white/5">
-        <div className="flex items-center gap-2 mb-2">
-          <span className="text-[9px] font-mono text-white/30 uppercase tracking-widest">Analysis Type</span>
-          {!analysisType && <span className="text-[8px] font-mono text-white/15">Select a category to target your analysis</span>}
-        </div>
+      <div className="px-4 py-2.5 border-b border-white/5 flex items-center gap-3">
+        <span className="text-[9px] font-mono text-white/30 uppercase tracking-widest shrink-0">Analysis</span>
         <AnalysisTypeSelector
           analysisType={analysisType}
           setAnalysisType={handleSetAnalysisType}
@@ -662,7 +710,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
         />
       </div>
       {/* File upload row */}
-      <div className="px-5 py-2 border-b border-white/5 flex items-center gap-2">
+      <div className="px-5 py-2 border-b border-white/5 flex items-center gap-2 flex-wrap">
         <input
           ref={fileInputRef}
           type="file"
@@ -676,27 +724,31 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
           data-testid="button-upload-file"
           onClick={() => !isRunning && fileInputRef.current?.click()}
           disabled={isRunning}
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded text-[9px] font-mono tracking-wide border border-white/10 text-white/30 hover:text-white/60 hover:border-white/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded text-[9px] font-mono tracking-wide border border-white/10 text-white/30 hover:text-white/60 hover:border-white/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
         >
           <Upload className="w-3 h-3" />
           Upload File
         </button>
         {uploadedFileName ? (
-          <div className="flex items-center gap-1.5 text-[9px] font-mono text-primary/60">
-            <FileText className="w-3 h-3 shrink-0" />
-            <span className="truncate max-w-[200px]">{uploadedFileName}</span>
+          <div className="flex items-center gap-2 text-[9px] font-mono text-primary/60 min-w-0">
+            {imageData ? (
+              <img src={imageData} alt="preview" className="w-6 h-6 rounded object-cover border border-white/10 shrink-0" data-testid="img-upload-preview" />
+            ) : (
+              <FileText className="w-3 h-3 shrink-0" />
+            )}
+            <span className="truncate max-w-[180px]">{uploadedFileName}</span>
             <button
               data-testid="button-clear-upload"
               onClick={clearUpload}
               disabled={isRunning}
-              className="text-white/30 hover:text-white/60 transition-colors ml-0.5"
+              className="text-white/30 hover:text-white/60 transition-colors ml-0.5 shrink-0"
             >
               <XCircle className="w-3 h-3" />
             </button>
           </div>
         ) : (
           <span className="text-[9px] font-mono text-white/15">
-            {fileConfig.exts.join(", ")} · text files only
+            Text (.txt .md .csv .json) or image (.jpg .png .webp .gif)
           </span>
         )}
       </div>
@@ -746,7 +798,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
         <Button
           data-testid="button-run-protocol"
           onClick={onRun}
-          disabled={!input.trim() || isRunning || input.length > INPUT_LIMIT}
+          disabled={(!input.trim() && !imageData) || isRunning || input.length > INPUT_LIMIT}
           size="sm"
           className="font-mono tracking-wider text-xs bg-primary hover:bg-primary/90 shadow-[0_0_20px_rgba(59,130,246,0.25)] min-w-[160px]">
           {isRunning
@@ -1469,6 +1521,7 @@ export default function PublicHome() {
   const [lastProof, setLastProof] = useState<ProofData | null>(null);
   const [provider, setProvider]   = useState<ProviderName>("openai");
   const [contentType, setContentType] = useState<"auto" | "interpretive" | "factual">("auto");
+  const [imageData, setImageData] = useState<string | null>(null);
   const [byokKeys, setByokKeys]   = useState<Record<string, string>>({});
   const [lastRunContext, setLastRunContext] = useState<{ input: string; provider: ProviderName; userApiKey?: string; inputContentType?: string } | null>(null);
   const [reproduced, setReproduced] = useState<{ proof: ProofData; match: boolean } | null>(null);
@@ -1540,7 +1593,7 @@ export default function PublicHome() {
   };
 
   const handleRun = async () => {
-    if (!input.trim()) return;
+    if (!input.trim() && !imageData) return;
     const userApiKey = !PROVIDER_LIST.find(p => p.id === provider)?.integrated
       ? (byokKeys[provider] ?? undefined)
       : undefined;
@@ -1558,6 +1611,7 @@ export default function PublicHome() {
           provider,
           ...(userApiKey ? { userApiKey } : {}),
           ...(effectiveContentType ? { inputContentType: effectiveContentType } : {}),
+          ...(imageData ? { imageData } : {}),
         }),
       });
       if (!res.ok) throw new Error((await res.json()).message || "Failed");
@@ -1669,7 +1723,7 @@ export default function PublicHome() {
                         onSaveKey={handleSaveKey}
                         onClearKey={handleClearKey}
                       />
-                      <CommandInput input={input} setInput={setInput} onRun={handleRun} runState={runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} />
+                      <CommandInput input={input} setInput={setInput} onRun={handleRun} runState={runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} />
                     </>
                   )}
 

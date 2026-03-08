@@ -1,5 +1,5 @@
 import type { PhaseDefinition, PhaseExecutionContext, PhaseExecutionResult } from "../types";
-import type { ModelMessage } from "../providers";
+import type { ModelMessage, ContentBlock } from "../providers";
 import { executeWithRetry } from "../retry-manager";
 import { triggerHardlock } from "../hardlock-manager";
 import { logPhaseExecution, logSessionEvent } from "../audit-logger";
@@ -8,14 +8,22 @@ import { storage } from "../../../storage";
 export function buildPhasePrompt(
   phase: PhaseDefinition,
   userInput: string,
-  priorOutputs: Record<string, string>
+  priorOutputs: Record<string, string>,
+  imageData?: string
 ): ModelMessage[] {
   const systemPrompt = buildSystemPrompt(phase);
-  const userPrompt = buildUserPrompt(phase, userInput, priorOutputs);
+  const userText = buildUserPrompt(phase, userInput, priorOutputs);
+
+  const userContent: string | ContentBlock[] = imageData
+    ? [
+        { type: "image_url", image_url: { url: imageData } },
+        { type: "text", text: userText },
+      ]
+    : userText;
 
   return [
     { role: "system", content: systemPrompt },
-    { role: "user", content: userPrompt },
+    { role: "user", content: userContent },
   ];
 }
 

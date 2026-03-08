@@ -5,9 +5,13 @@ export const openai = new OpenAI({
   baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
 });
 
+export type ContentBlock =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string } };
+
 export interface ModelMessage {
   role: "system" | "user" | "assistant";
-  content: string;
+  content: string | ContentBlock[];
 }
 
 export interface ModelCallResult {
@@ -26,7 +30,7 @@ export async function callOpenAI(
 ): Promise<ModelCallResult> {
   const response = await openai.chat.completions.create({
     model,
-    messages,
+    messages: messages as any,
     max_completion_tokens: maxTokens,
   });
 

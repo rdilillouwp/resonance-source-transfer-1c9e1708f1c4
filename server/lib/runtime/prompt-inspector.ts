@@ -69,11 +69,20 @@ const PROTOCOL_LEAK_PATTERNS: LeakPattern[] = [
   { description: "CORRECTION REQUIRED phrase (retry leak)", regex: /CORRECTION REQUIRED for Phase/i },
 ];
 
+function extractTextContent(content: ModelMessage["content"]): string {
+  if (typeof content === "string") return content;
+  return content
+    .filter(b => b.type === "text")
+    .map(b => (b as { type: "text"; text: string }).text)
+    .join("\n");
+}
+
 export function inspectOutgoingPrompt(messages: ModelMessage[]): void {
   for (const message of messages) {
+    const text = extractTextContent(message.content);
     for (const pattern of PROTOCOL_LEAK_PATTERNS) {
-      if (pattern.regex.test(message.content)) {
-        const match = message.content.match(pattern.regex);
+      if (pattern.regex.test(text)) {
+        const match = text.match(pattern.regex);
         throw new ProtocolLeakageError(
           pattern.description,
           match ? match[0] : "(matched)",

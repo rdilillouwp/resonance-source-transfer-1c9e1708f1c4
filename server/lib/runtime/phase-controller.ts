@@ -19,7 +19,8 @@ export async function advanceSession(
   userInput: string,
   provider: string,
   userApiKey?: string,
-  inputContentType?: "interpretive" | "factual"
+  inputContentType?: "interpretive" | "factual",
+  imageData?: string
 ): Promise<PhaseControllerResult> {
   const session = await storage.getSession(sessionId);
   if (!session) {
@@ -81,6 +82,7 @@ export async function advanceSession(
     priorOutputs,
     userApiKey,
     inputContentType,
+    imageData,
   };
 
   // Execute the phase

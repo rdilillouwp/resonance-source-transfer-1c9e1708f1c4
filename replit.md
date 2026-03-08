@@ -16,12 +16,17 @@ A full-stack enforcement application implementing the Urban Wolf/RESONANCE Proto
 - Provider Configuration panel: OpenAI (integrated), Anthropic/Gemini (BYOK)
 - Center workspace: command-style input panel, node-based pipeline timeline, dual comparison panels
 - **Two-level Analysis Type Selector** (`client/src/lib/analysis-types.ts` + `home.tsx`):
-  - 14 categories with short name, description, route tier, and expected runtime
-  - Level 1: 2-column category grid — each card shows name, description, and bold colored runtime (green=15–60, amber=20–80, blue=30–150)
-  - Level 2: type list within selected category — back arrow, category description, runtime badge, selectable types
-  - Full Protocol category: single-click selection (no level 2)
-  - Collapsed/selected state: shows "Category · Type · X–Y min" with dynamic colored timing
+  - Wrapped in shadcn `Popover` (trigger button + portal content — won't clip)
+  - Trigger shows "Select analysis type..." or "Category · Type · X–Y min" when selected; separate × clear button
+  - Popover Level 1: 2-column category grid — short name, description, bold colored runtime
+  - Popover Level 2: type list within selected category — back arrow, description, runtime badge
+  - Full Protocol category: single-click selection (closes popover immediately)
   - Auto-sets contentType when a type is selected; clears with × button
+- **Image Upload Support**: file upload accepts text files (.txt .md .csv .json) and images (.jpg .jpeg .png .gif .webp)
+  - Text files: read as text, populate the textarea
+  - Images: read as dataURL, stored separately as `imageData` (base64), shown as thumbnail
+  - `imageData` lifted to parent component; sent in API body to `/api/public/run`
+  - Backend: injected as ContentBlock[] into phase prompts; Gemini uses `inline_data`, OpenAI/Anthropic use `image_url`
 - Comparison panels: "Baseline Model" (unvalidated) vs "Protocol-Validated Model" (enforced)
 - Right telemetry panel: SVG circular integrity gauge, real-time metrics (status, retries, hardlocks, phases, provider)
 - Proof modal overlay: certificate-style display of runId, hashes, validation result
