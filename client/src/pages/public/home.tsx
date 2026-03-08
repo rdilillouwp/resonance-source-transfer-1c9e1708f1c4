@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent,
   SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton,
@@ -13,7 +14,7 @@ import {
   Loader2, CheckCircle2, Lock, AlertCircle, Cog, Zap, RefreshCw,
   Shield, FileText, X, Activity, Play, ScrollText, Terminal, ChevronRight, ChevronDown,
   Key, Settings2, CheckCheck, Trash2, KeyRound, ArrowLeftRight, Clock,
-  Upload, XCircle, ChevronLeft, Star, ChevronUp,
+  Upload, XCircle, ChevronLeft, Star, ChevronUp, Square, StopCircle,
 } from "lucide-react";
 import { ANALYSIS_CATEGORIES, type AnalysisCategory, type SelectedAnalysisType } from "@/lib/analysis-types";
 
@@ -551,7 +552,8 @@ function AnalysisTypeSelector({
             ) : (
               <>
                 <ChevronDown className="w-3 h-3 shrink-0 text-white/20" />
-                <span className="flex-1 text-left">Select analysis type...</span>
+                <span className="flex-1 text-left text-white/40">Auto — Default</span>
+                <span className="text-[8px] font-mono text-white/20 shrink-0">may take longer</span>
               </>
             )}
           </button>
@@ -830,39 +832,78 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
 
 // ── Comparison Panels ─────────────────────────────────────────────────────────
 
+const PHASE_STATE_INFO: Record<string, { label: string; desc: string }> = {
+  pending:    { label: "Queued",              desc: "This analysis stage is queued and waiting to begin." },
+  processing: { label: "In Progress",         desc: "This stage is actively being processed right now." },
+  complete:   { label: "Complete",            desc: "This stage completed successfully with no issues." },
+  retry:      { label: "Correction Applied",  desc: "An output quality check required a correction. This stage re-ran to meet enforcement standards." },
+  hardlock:   { label: "Review Required",     desc: "This stage required additional review. Output was held for compliance assessment." },
+  skipped:    { label: "Not Run",             desc: "This stage was not required for the selected analysis type." },
+};
+
+function PhaseDot({ phaseNumber, state, retries }: PhaseTimelineEntry) {
+  const isSkipped = state === "skipped";
+  const dotBg = isSkipped ? "bg-white/10"
+    : state === "complete"   ? "bg-green-500/70"
+    : state === "processing" ? "bg-primary animate-pulse"
+    : state === "retry"      ? "bg-yellow-500/70"
+    : state === "hardlock"   ? "bg-red-500/70"
+    : "bg-white/15";
+  const textColor = isSkipped ? "text-white/40"
+    : state === "complete"   ? "text-black/80"
+    : state === "processing" ? "text-white/90"
+    : state === "retry"      ? "text-black/80"
+    : state === "hardlock"   ? "text-white/90"
+    : "text-white/50";
+  const info = PHASE_STATE_INFO[state] ?? PHASE_STATE_INFO.pending;
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <div className="relative cursor-pointer" data-testid={`phase-dot-${phaseNumber}`}>
+          <div className={`w-6 h-6 rounded-full relative flex items-center justify-center transition-all duration-500 hover:ring-1 hover:ring-white/30 ${dotBg} ${isSkipped ? "opacity-40" : ""}`}>
+            <span className={`text-[8px] font-bold font-mono leading-none select-none ${textColor}`}>{phaseNumber}</span>
+            {isSkipped && (
+              <span className="absolute inset-x-0.5 top-1/2 h-[1.5px] bg-white/50 -translate-y-1/2 rounded-full pointer-events-none" />
+            )}
+          </div>
+          {retries > 0 && !isSkipped && (
+            <div className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-yellow-500 border border-black/40 flex items-center justify-center z-10">
+              <span className="text-[7px] font-bold text-black leading-none">{retries}</span>
+            </div>
+          )}
+        </div>
+      </PopoverTrigger>
+      <PopoverContent className="w-52 p-3 bg-black/90 border-white/10 text-left" side="top">
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[9px] font-mono text-white/30 uppercase tracking-widest">Stage {phaseNumber}</span>
+            {retries > 0 && (
+              <span className="text-[8px] font-mono text-yellow-400/70 border border-yellow-500/20 px-1.5 py-0.5 rounded">
+                {retries} correction{retries > 1 ? "s" : ""}
+              </span>
+            )}
+          </div>
+          <div className={`text-[10px] font-bold ${
+            state === "complete"   ? "text-green-400"
+            : state === "processing" ? "text-primary"
+            : state === "retry"      ? "text-yellow-400"
+            : state === "hardlock"   ? "text-red-400"
+            : state === "skipped"    ? "text-white/30"
+            : "text-white/50"
+          }`}>{info.label}</div>
+          <div className="text-[9px] text-white/40 leading-relaxed">{info.desc}</div>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 function PhaseDotGrid({ phaseTimeline }: { phaseTimeline: PhaseTimelineEntry[] }) {
   return (
     <div className="flex flex-wrap gap-1.5 px-4 pb-3" data-testid="phase-dot-grid">
-      {phaseTimeline.map(({ phaseNumber, state, retries }) => {
-        const isSkipped = state === "skipped";
-        const dotBg = isSkipped ? "bg-white/10"
-          : state === "complete"   ? "bg-green-500/70"
-          : state === "processing" ? "bg-primary animate-pulse"
-          : state === "retry"      ? "bg-yellow-500/70"
-          : state === "hardlock"   ? "bg-red-500/70"
-          : "bg-white/15";
-        const textColor = isSkipped ? "text-white/40"
-          : state === "complete"   ? "text-black/80"
-          : state === "processing" ? "text-white/90"
-          : state === "retry"      ? "text-black/80"
-          : state === "hardlock"   ? "text-white/90"
-          : "text-white/50";
-        return (
-          <div key={phaseNumber} className="relative" title={`Phase ${phaseNumber}${isSkipped ? " (skipped)" : ""}${retries > 0 ? ` — ${retries} retr${retries === 1 ? "y" : "ies"}` : ""}`}>
-            <div className={`w-6 h-6 rounded-full relative flex items-center justify-center transition-all duration-500 ${dotBg} ${isSkipped ? "opacity-40" : ""}`}>
-              <span className={`text-[8px] font-bold font-mono leading-none select-none ${textColor}`}>{phaseNumber}</span>
-              {isSkipped && (
-                <span className="absolute inset-x-0.5 top-1/2 h-[1.5px] bg-white/50 -translate-y-1/2 rounded-full pointer-events-none" />
-              )}
-            </div>
-            {retries > 0 && !isSkipped && (
-              <div className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-yellow-500 border border-black/40 flex items-center justify-center z-10">
-                <span className="text-[7px] font-bold text-black leading-none">{retries}</span>
-              </div>
-            )}
-          </div>
-        );
-      })}
+      {phaseTimeline.map(entry => (
+        <PhaseDot key={entry.phaseNumber} {...entry} />
+      ))}
     </div>
   );
 }
@@ -988,13 +1029,28 @@ function ComparisonPanels({ status, runState, onViewProof, elapsedSeconds }: {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 animate-fade-up">
       {/* Baseline Model panel */}
-      <div className="glass-panel rounded-xl overflow-hidden flex flex-col" data-testid="panel-standard-ai">
-        <div className="px-4 py-2.5 border-b border-white/5 flex items-center justify-between shrink-0">
+      <div className={`rounded-xl overflow-hidden flex flex-col transition-all duration-500 ${
+        runState === "running"
+          ? "bg-green-950/10 border border-green-500/20 shadow-[0_0_24px_rgba(74,222,128,0.06)]"
+          : runState === "completed"
+          ? "glass-panel border border-green-500/10"
+          : "glass-panel"
+      }`} data-testid="panel-standard-ai">
+        <div className={`px-4 py-2.5 border-b flex items-center justify-between shrink-0 ${runState === "running" ? "border-green-500/10 bg-green-950/20" : "border-white/5"}`}>
           <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-white/20" />
-            <span className="text-xs font-mono font-bold text-white/50">Baseline Model</span>
+            <div className={`w-2 h-2 rounded-full transition-all duration-500 ${runState === "running" ? "bg-green-500 animate-pulse shadow-[0_0_6px_rgba(74,222,128,0.6)]" : "bg-white/20"}`} />
+            <span className={`text-xs font-mono font-bold transition-colors duration-500 ${runState === "running" ? "text-green-400/80" : "text-white/50"}`}>Baseline Model</span>
           </div>
-          <span className="text-[9px] font-mono text-white/20 border border-white/8 px-2 py-0.5 rounded">Unvalidated</span>
+          <div className="flex items-center gap-1.5">
+            {runState === "running" && (
+              <span className="inline-flex items-center gap-1 text-[9px] font-mono bg-green-950/30 border border-green-500/20 text-green-400/70 px-2 py-0.5 rounded animate-pulse">
+                <Loader2 className="w-2.5 h-2.5 animate-spin" />ONLINE
+              </span>
+            )}
+            {runState !== "running" && (
+              <span className="text-[9px] font-mono text-white/20 border border-white/8 px-2 py-0.5 rounded">Unvalidated</span>
+            )}
+          </div>
         </div>
         <div className="flex-1 p-4 min-h-[150px] flex flex-col">
           {status?.standardLoading ? (
@@ -1008,6 +1064,22 @@ function ComparisonPanels({ status, runState, onViewProof, elapsedSeconds }: {
                 <span className="animate-pulse text-white/40">▋</span>
               )}
             </pre>
+          ) : runState === "running" ? (
+            <div className="flex flex-col items-center justify-center flex-1 gap-3">
+              <Loader2 className="w-5 h-5 text-green-400/60 animate-spin" />
+              <span className="text-xs font-mono text-green-400/50">
+                {completedCount < 1 ? "Response generating..." : "Processing in parallel..."}
+              </span>
+              <div className="w-full h-1 bg-white/5 rounded-full overflow-hidden">
+                <div className="h-full bg-green-500/50 rounded-full transition-all duration-700"
+                  style={{ width: `${Math.max(5, (completedCount / routePhaseCount) * 100)}%` }} />
+              </div>
+              {elapsedSeconds > 0 && (
+                <div className="text-[9px] font-mono text-white/20">
+                  {fmtTime(elapsedSeconds)} elapsed
+                </div>
+              )}
+            </div>
           ) : (
             <div className="flex items-center justify-center flex-1 text-xs font-mono text-white/15">Awaiting response...</div>
           )}
@@ -1246,6 +1318,30 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
         </div>
       </div>
 
+      {/* RESONANCE acronym */}
+      <div className="glass-panel rounded-xl px-5 py-4 border border-white/[0.04]">
+        <div className="text-[8px] font-mono text-white/20 uppercase tracking-widest mb-3">What RESONANCE stands for</div>
+        <div className="grid grid-cols-1 gap-1">
+          {[
+            ["R", "Recursive",     "Iterative self-correction through every phase"],
+            ["E", "Emotional",     "Sentiment, tone, and affect mapping"],
+            ["S", "Symbolism",     "Symbolic encoding and identity signal detection"],
+            ["O", "Output",        "Protocol-governed output construction"],
+            ["N", "Navigation",    "Phase routing and execution architecture"],
+            ["A", "Architecture",  "Structural enforcement and schema integrity"],
+            ["N", "Neural",        "AI model interaction and prompt control"],
+            ["C", "Cognition",     "Pattern recognition and semantic analysis"],
+            ["E", "Expression",    "Final validated output delivery"],
+          ].map(([letter, word, desc]) => (
+            <div key={`${letter}-${word}`} className="flex items-start gap-3 py-0.5">
+              <span className="text-[13px] font-bold font-mono text-primary/60 w-4 shrink-0 mt-0.5">{letter}</span>
+              <span className="text-[10px] font-bold text-white/50 w-24 shrink-0 mt-0.5">{word}</span>
+              <span className="text-[9px] font-mono text-white/20 leading-relaxed mt-0.5">{desc}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
       {/* Hero pitch */}
       <div className="glass-panel rounded-xl px-6 py-5 space-y-3 border border-white/[0.04]">
         <div className="text-base font-bold text-white/85 leading-snug">
@@ -1402,12 +1498,17 @@ const NAV_ITEMS = [
   { key: "reviews"   as Section, icon: Star,       label: "Reviews"   },
 ];
 
-function PublicSidebar({ activeSection, onSelect }: { activeSection: Section; onSelect: (s: Section) => void }) {
+function PublicSidebar({ activeSection, onSelect, onCogClick }: { activeSection: Section; onSelect: (s: Section) => void; onCogClick: () => void }) {
   const [, setLocation] = useLocation();
   return (
     <Sidebar>
       <SidebarHeader>
-        <div className="px-4 py-4 flex items-center gap-3">
+        <button
+          onClick={onCogClick}
+          className="w-full px-4 py-4 flex items-center gap-3 hover:bg-white/[0.02] transition-colors text-left rounded-lg"
+          data-testid="button-cog-home"
+          title="Return to home"
+        >
           <div className="w-8 h-8 rounded-lg border border-primary/40 bg-primary/15 flex items-center justify-center shrink-0 shadow-[0_0_14px_rgba(59,130,246,0.25)]">
             <Cog className="w-4 h-4 text-primary animate-spin [animation-duration:6s] [animation-direction:reverse]" />
           </div>
@@ -1418,7 +1519,7 @@ function PublicSidebar({ activeSection, onSelect }: { activeSection: Section; on
             </div>
             <div className="text-[7px] font-mono text-white/15 tracking-wide leading-none mt-1">Controlled AI, Certified Output.</div>
           </div>
-        </div>
+        </button>
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
@@ -1975,7 +2076,7 @@ const DEFAULT_TIMELINE: TimelineStage[] = [
 ];
 
 export default function PublicHome() {
-  const [activeSection, setActiveSection] = useState<Section>("execution");
+  const [activeSection, setActiveSection] = useState<Section>("runtime");
   const [input, setInput]         = useState("");
   const [runState, setRunState]   = useState<RunState>("idle");
   const [sessionId, setSessionId] = useState<number | null>(null);
@@ -1999,9 +2100,13 @@ export default function PublicHome() {
     try { return localStorage.getItem("resonance_terms_accepted") === "true"; } catch { return false; }
   });
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [tickerMessages, setTickerMessages] = useState<string[]>([]);
+  const [showStopConfirm, setShowStopConfirm] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const runStartRef = useRef<number | null>(null);
+  const prevCompletedRef = useRef<number>(0);
 
   useEffect(() => {
     const loaded: Record<string, string> = {};
@@ -2044,7 +2149,17 @@ export default function PublicHome() {
   };
   useEffect(() => () => stopPolling(), []);
 
+  const TICKER_MSGS_PROCESSING = [
+    "Analysis in progress — reviewing structure",
+    "Checking output integrity",
+    "Verifying content patterns",
+    "Running enforcement checks",
+    "Evaluating response quality",
+    "Validating output standards",
+  ];
+
   const startPolling = (sid: number) => {
+    prevCompletedRef.current = 0;
     const poll = async () => {
       try {
         const res = await fetch(`/api/public/status/${sid}`);
@@ -2052,8 +2167,30 @@ export default function PublicHome() {
         const data: PublicStatus = await res.json();
         setStatus(data);
         if (data.proof) setLastProof(data.proof);
-        if (data.status === "completed")   { setRunState("completed");   stopPolling(); }
-        else if (data.status === "hardlocked") { setRunState("hardlocked"); stopPolling(); }
+
+        const newCount = data.completedCount ?? 0;
+        const prev = prevCompletedRef.current;
+        if (newCount > prev) {
+          const newMsgs: string[] = [];
+          for (let i = prev; i < newCount; i++) {
+            const phaseData = data.phaseTimeline?.find(p => p.phaseNumber === i + 1);
+            if (phaseData?.state === "retry") {
+              newMsgs.push(`Output correction applied at stage ${i + 1}`);
+            } else if (phaseData?.state === "hardlock") {
+              newMsgs.push(`Content review required at stage ${i + 1}`);
+            } else {
+              newMsgs.push(TICKER_MSGS_PROCESSING[i % TICKER_MSGS_PROCESSING.length]);
+            }
+          }
+          if (newMsgs.length) {
+            setTickerMessages(prev => [...newMsgs, ...prev].slice(0, 6));
+          }
+          prevCompletedRef.current = newCount;
+        }
+
+        if (data.status === "completed")       { setRunState("completed");   stopPolling(); }
+        else if (data.status === "hardlocked") { setRunState("hardlocked");  stopPolling(); }
+        else if (data.status === "cancelled")  { setRunState("idle");        stopPolling(); }
       } catch { }
     };
     poll();
@@ -2066,7 +2203,7 @@ export default function PublicHome() {
       ? (byokKeys[provider] ?? undefined)
       : undefined;
     setRunState("running"); setStatus(null); setError(null); stopPolling();
-    setReproduced(null); setRunRoute(null);
+    setReproduced(null); setRunRoute(null); setTickerMessages([]);
     setActiveSection("execution");
     const effectiveContentType = contentType === "auto" ? undefined : contentType;
     setLastRunContext({ input: input.trim(), provider, userApiKey, inputContentType: effectiveContentType });
@@ -2107,6 +2244,26 @@ export default function PublicHome() {
     setRunState("idle"); setStatus(null); setSessionId(null);
     setError(null); setInput(""); setReproduced(null); setReproducing(false); setRunRoute(null);
     setReviewSubmitted(false);
+  };
+
+  const handleStop = async () => {
+    if (!sessionId || stopping) return;
+    setStopping(true);
+    try {
+      await fetch(`/api/public/sessions/${sessionId}/stop`, { method: "POST" });
+    } catch { }
+    stopPolling();
+    setRunState("idle");
+    setStopping(false);
+    setShowStopConfirm(false);
+  };
+
+  const handleCogClick = () => {
+    if (runState === "running") {
+      setShowStopConfirm(true);
+    } else {
+      setActiveSection("runtime");
+    }
   };
 
   const handleAcceptTerms = () => {
@@ -2163,7 +2320,7 @@ export default function PublicHome() {
     <SidebarProvider style={{ "--sidebar-width": "13rem" } as CSSProperties}>
       <div className="flex h-screen w-full relative overflow-hidden">
         <AnimatedBackground />
-        <PublicSidebar activeSection={activeSection} onSelect={setActiveSection} />
+        <PublicSidebar activeSection={activeSection} onSelect={setActiveSection} onCogClick={handleCogClick} />
 
         <SidebarInset className="flex flex-col flex-1 min-h-0 overflow-hidden relative z-10">
           {/* Top bar */}
@@ -2241,6 +2398,16 @@ export default function PublicHome() {
                               <span className="text-yellow-400/70 flex items-center gap-1"><RefreshCw className="w-2.5 h-2.5" />Retry in progress</span>
                             )}
                             <span>{completedCount} / {status?.routePhaseCount ?? TOTAL_PHASES} phases</span>
+                            {runState === "running" && (
+                              <button
+                                onClick={() => setShowStopConfirm(true)}
+                                disabled={stopping}
+                                data-testid="button-stop-run"
+                                className="flex items-center gap-1 text-red-400/50 hover:text-red-400/80 border border-red-500/20 hover:border-red-500/40 px-2 py-0.5 rounded transition-colors font-mono text-[8px] uppercase tracking-widest"
+                              >
+                                <Square className="w-2.5 h-2.5 fill-current" />Stop
+                              </button>
+                            )}
                           </div>
                         </div>
                         <PipelineTimeline stages={timeline} />
@@ -2255,6 +2422,20 @@ export default function PublicHome() {
 
                       {runState === "hardlocked" && (
                         <HardlockPanel hardlockReason={status?.hardlockReason ?? null} />
+                      )}
+
+                      {runState === "running" && tickerMessages.length > 0 && (
+                        <div className="glass-panel rounded-xl p-3 space-y-1.5 border border-white/[0.04]">
+                          <div className="text-[8px] font-mono text-white/20 uppercase tracking-widest mb-2 flex items-center gap-2">
+                            <Activity className="w-2.5 h-2.5 text-primary/40" />Live Activity
+                          </div>
+                          {tickerMessages.map((msg, i) => (
+                            <div key={i} className={`flex items-center gap-2 text-[9px] font-mono transition-opacity ${i === 0 ? "text-white/50 opacity-100" : "text-white/25 opacity-70"}`}>
+                              <div className={`w-1 h-1 rounded-full shrink-0 ${i === 0 ? "bg-primary/60" : "bg-white/15"}`} />
+                              {msg}
+                            </div>
+                          ))}
+                        </div>
                       )}
 
                       <ComparisonPanels status={status} runState={runState} onViewProof={() => setShowProof(true)} elapsedSeconds={elapsedSeconds} />
@@ -2344,6 +2525,38 @@ export default function PublicHome() {
 
       {!termsAccepted && <TermsModal onAccept={handleAcceptTerms} />}
       {termsAccepted && !accessToken && <InviteGate onUnlocked={setAccessToken} />}
+
+      <Dialog open={showStopConfirm} onOpenChange={setShowStopConfirm}>
+        <DialogContent className="bg-black/95 border-white/10 text-white max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-sm font-bold text-white/90">Stop Analysis Run?</DialogTitle>
+            <DialogDescription className="text-xs text-white/45 leading-relaxed">
+              Stopping will cancel the current execution. You will be returned to the home screen. Progress cannot be recovered.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-white/10 text-white/40 hover:text-white/70 font-mono text-xs"
+              onClick={() => setShowStopConfirm(false)}
+              data-testid="button-cancel-stop"
+            >
+              Continue Running
+            </Button>
+            <Button
+              size="sm"
+              variant="destructive"
+              className="font-mono text-xs"
+              onClick={handleStop}
+              disabled={stopping}
+              data-testid="button-confirm-stop"
+            >
+              {stopping ? <><Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />Stopping...</> : <><Square className="w-3.5 h-3.5 mr-1.5" />Stop & Go Home</>}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </SidebarProvider>
   );
 }

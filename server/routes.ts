@@ -687,9 +687,10 @@ export async function registerRoutes(
       const phaseExecutions = await storage.getPhaseExecutions(sessionId);
       const execByPhaseId = new Map(phaseExecutions.map(pe => [pe.phaseId, pe]));
 
-      let runStatus: "running" | "completed" | "hardlocked" = "running";
+      let runStatus: "running" | "completed" | "hardlocked" | "cancelled" = "running";
       if (session.status === "completed") runStatus = "completed";
       else if (session.status === "hardlocked") runStatus = "hardlocked";
+      else if (session.status === "cancelled") runStatus = "cancelled";
 
       const sessionCreatedAt = new Date(session.createdAt).getTime();
 
@@ -783,6 +784,54 @@ export async function registerRoutes(
           concurrencyEfficiency,
         },
       });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- STOP: user session ---
+  app.post("/api/public/sessions/:id/stop", async (req, res) => {
+    try {
+      const sessionId = Number(req.params.id);
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+      if (session.status !== "in_progress") {
+        return res.status(400).json({ message: "Session is not in progress" });
+      }
+      await storage.updateSessionStatus(sessionId, "cancelled", session.currentPhaseIndex);
+      await storage.createAuditLog({
+        sessionId,
+        action: "session_stopped",
+        details: { reason: "user_requested", stoppedAtPhase: session.currentPhaseIndex },
+      });
+      res.json({ ok: true });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- STOP: admin test run ---
+  app.post("/api/admin/test-run/:id/stop", async (req, res) => {
+    try {
+      const sessionId = Number(req.params.id);
+      const session = await storage.getSession(sessionId);
+      if (!session || session.routeProfile !== "test_mode") {
+        return res.status(404).json({ message: "Test run not found" });
+      }
+      if (session.status !== "in_progress") {
+        return res.status(400).json({ message: "Test run is not in progress" });
+      }
+      const timing = testTimingStore.get(sessionId);
+      if (timing && !timing.testEndMs) {
+        testTimingStore.set(sessionId, { ...timing, testEndMs: Date.now() });
+      }
+      await storage.updateSessionStatus(sessionId, "cancelled", session.currentPhaseIndex);
+      await storage.createAuditLog({
+        sessionId,
+        action: "test_stopped",
+        details: { reason: "admin_requested", stoppedAtPhase: session.currentPhaseIndex },
+      });
+      res.json({ ok: true });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }

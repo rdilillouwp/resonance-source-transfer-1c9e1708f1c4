@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Zap, Clock, TrendingUp, CheckCircle2, XCircle, AlertTriangle, Timer, BarChart3 } from "lucide-react";
+import { Loader2, Zap, Clock, TrendingUp, CheckCircle2, XCircle, AlertTriangle, Timer, BarChart3, Square, Activity } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 
 interface TestModule {
@@ -20,7 +20,7 @@ interface TestModule {
 
 interface TestRunResult {
   runId: number;
-  status: "running" | "completed" | "hardlocked";
+  status: "running" | "completed" | "hardlocked" | "cancelled";
   totalModules: number;
   completedCount: number;
   modules: TestModule[];
@@ -87,6 +87,29 @@ export default function TestRun() {
   const [input, setInput] = useState("");
   const [runId, setRunId] = useState<number | null>(null);
   const [runComplete, setRunComplete] = useState(false);
+  const [liveWallClockMs, setLiveWallClockMs] = useState<number | null>(null);
+  const [tickerEvents, setTickerEvents] = useState<string[]>([]);
+  const [stopping, setStopping] = useState(false);
+  const wallClockRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const wallClockStartRef = useRef<number | null>(null);
+  const prevCompletedRef = useRef<number>(0);
+
+  const clearWallClock = () => {
+    if (wallClockRef.current) { clearInterval(wallClockRef.current); wallClockRef.current = null; }
+  };
+
+  const startWallClock = () => {
+    clearWallClock();
+    wallClockStartRef.current = Date.now();
+    setLiveWallClockMs(0);
+    wallClockRef.current = setInterval(() => {
+      if (wallClockStartRef.current !== null) {
+        setLiveWallClockMs(Date.now() - wallClockStartRef.current);
+      }
+    }, 100);
+  };
+
+  useEffect(() => () => clearWallClock(), []);
 
   const startMutation = useMutation({
     mutationFn: async () => {
@@ -96,6 +119,9 @@ export default function TestRun() {
     onSuccess: (data: { runId: number }) => {
       setRunId(data.runId);
       setRunComplete(false);
+      setTickerEvents([]);
+      prevCompletedRef.current = 0;
+      startWallClock();
     },
   });
 
@@ -109,24 +135,61 @@ export default function TestRun() {
     enabled: runId !== null && !runComplete,
     refetchInterval: (query) => {
       const data = query.state.data as TestRunResult | undefined;
-      if (data?.status === "completed" || data?.status === "hardlocked") {
+      if (data?.status === "completed" || data?.status === "hardlocked" || data?.status === "cancelled") {
         setRunComplete(true);
+        clearWallClock();
         return false;
+      }
+      if (data?.completedCount !== undefined) {
+        const newCount = data.completedCount;
+        const prev = prevCompletedRef.current;
+        if (newCount > prev) {
+          const newEvents: string[] = [];
+          for (let i = prev; i < newCount; i++) {
+            const mod = data.modules?.[i];
+            if (mod) {
+              const timing = mod.durationMs !== null ? ` — ${formatMs(mod.durationMs)}` : "";
+              const event = `${mod.moduleId}: ${mod.status}${timing}${mod.retries > 0 ? ` (${mod.retries}r)` : ""}`;
+              newEvents.push(event);
+            }
+          }
+          if (newEvents.length) {
+            setTickerEvents(prev => [...newEvents, ...prev].slice(0, 12));
+          }
+          prevCompletedRef.current = newCount;
+        }
       }
       return 2000;
     },
   });
 
+  const handleStop = async () => {
+    if (!runId || stopping) return;
+    setStopping(true);
+    try {
+      await fetch(`/api/admin/test-run/${runId}/stop`, { method: "POST" });
+    } catch { }
+    clearWallClock();
+    setRunComplete(true);
+    setStopping(false);
+  };
+
   const isRunning = testResult?.status === "running" || (runId !== null && !runComplete && !testResult);
   const agg = testResult?.aggregated;
   const modules = testResult?.modules ?? [];
+  const completedCount = testResult?.completedCount ?? 0;
+  const totalModules = testResult?.totalModules ?? 21;
   const completedModules = modules.filter(m => m.status !== "PENDING" && m.durationMs !== null);
   const sortedByDuration = [...completedModules].sort((a, b) => (b.durationMs ?? 0) - (a.durationMs ?? 0));
 
   function handleReset() {
+    clearWallClock();
     setRunId(null);
     setRunComplete(false);
     setInput("");
+    setLiveWallClockMs(null);
+    setTickerEvents([]);
+    prevCompletedRef.current = 0;
   }
 
   return (
@@ -193,27 +256,67 @@ export default function TestRun() {
             <div className="flex items-center gap-3">
               <div data-testid="status-run-status" className="flex items-center gap-2 text-xs font-mono">
                 {isRunning ? (
-                  <><Loader2 className="w-3.5 h-3.5 text-amber-400 animate-spin" /><span className="text-amber-400">EXECUTING — {testResult?.completedCount ?? 0} / 21 modules complete</span></>
+                  <><Loader2 className="w-3.5 h-3.5 text-amber-400 animate-spin" /><span className="text-amber-400">EXECUTING — {completedCount} / {totalModules} modules complete</span></>
                 ) : testResult?.status === "hardlocked" ? (
                   <><AlertTriangle className="w-3.5 h-3.5 text-red-400" /><span className="text-red-400">HARDLOCKED — run ended with breach</span></>
+                ) : testResult?.status === "cancelled" ? (
+                  <><Square className="w-3.5 h-3.5 text-white/40" /><span className="text-white/40">STOPPED — run cancelled</span></>
                 ) : (
                   <><CheckCircle2 className="w-3.5 h-3.5 text-green-400" /><span className="text-green-400">COMPLETE — all modules finished</span></>
                 )}
               </div>
               <span className="text-[10px] font-mono text-white/25">RUN #{runId}</span>
+              {isRunning && liveWallClockMs !== null && (
+                <span className="text-[10px] font-mono text-amber-400/60 border border-amber-500/20 px-2 py-0.5 rounded">
+                  {formatMs(liveWallClockMs)} elapsed
+                </span>
+              )}
             </div>
-            {!isRunning && (
-              <Button
-                data-testid="button-new-test"
-                variant="ghost"
-                size="sm"
-                className="text-xs font-mono text-white/40 hover:text-white/70"
-                onClick={handleReset}
-              >
-                NEW TEST
-              </Button>
-            )}
+            <div className="flex items-center gap-2">
+              {isRunning && (
+                <Button
+                  data-testid="button-stop-test"
+                  variant="outline"
+                  size="sm"
+                  className="text-xs font-mono text-red-400/70 hover:text-red-400 border-red-500/20 hover:border-red-500/40 hover:bg-red-950/20"
+                  onClick={handleStop}
+                  disabled={stopping}
+                >
+                  {stopping
+                    ? <><Loader2 className="w-3 h-3 mr-1.5 animate-spin" />Stopping…</>
+                    : <><Square className="w-3 h-3 mr-1.5 fill-current" />Stop Run</>
+                  }
+                </Button>
+              )}
+              {!isRunning && (
+                <Button
+                  data-testid="button-new-test"
+                  variant="ghost"
+                  size="sm"
+                  className="text-xs font-mono text-white/40 hover:text-white/70"
+                  onClick={handleReset}
+                >
+                  NEW TEST
+                </Button>
+              )}
+            </div>
           </div>
+
+          {isRunning && (
+            <div className="space-y-1.5">
+              <div className="h-1 bg-white/5 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-amber-500/60 rounded-full transition-all duration-700"
+                  data-testid="admin-progress-bar"
+                  style={{ width: `${Math.max(2, (completedCount / totalModules) * 100)}%` }}
+                />
+              </div>
+              <div className="text-[9px] font-mono text-white/20 flex items-center justify-between">
+                <span>{completedCount} of {totalModules} modules complete</span>
+                <span>{Math.round((completedCount / totalModules) * 100)}%</span>
+              </div>
+            </div>
+          )}
 
           <Card className="glass-panel border-amber-500/10">
             <CardHeader className="pb-3">
@@ -243,6 +346,31 @@ export default function TestRun() {
               </div>
             </CardContent>
           </Card>
+
+          {isRunning && tickerEvents.length > 0 && (
+            <Card className="glass-panel border-white/5">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-xs font-mono text-white/40 tracking-wider flex items-center gap-2">
+                  <Activity className="w-3 h-3 text-amber-400/60 animate-pulse" />LIVE EXECUTION FEED
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="pt-0">
+                <div className="space-y-1">
+                  {tickerEvents.map((event, i) => (
+                    <div key={i} className={`flex items-center gap-2 text-[10px] font-mono transition-opacity ${i === 0 ? "text-white/70 opacity-100" : "text-white/30 opacity-60"}`}>
+                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                        event.includes("PASS") ? "bg-green-500/70"
+                        : event.includes("HARDLOCKED") ? "bg-red-400/70"
+                        : event.includes("FAIL") ? "bg-red-500/70"
+                        : "bg-amber-400/70"
+                      }`} />
+                      {event}
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           {agg && (
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -300,7 +428,7 @@ export default function TestRun() {
             </div>
           )}
 
-          {agg && (agg.wallClockMs !== null || agg.estimatedSequentialMs !== null) && (
+          {agg && (isRunning || agg.wallClockMs !== null || agg.estimatedSequentialMs !== null) && (
             <Card className="glass-panel border-amber-500/10">
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-mono text-amber-400/70 tracking-wider">ETA CALIBRATION DATA</CardTitle>
@@ -312,8 +440,10 @@ export default function TestRun() {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="space-y-1">
                     <div className="text-[10px] font-mono text-white/35 uppercase tracking-wider">Wall-Clock (concurrent)</div>
-                    <div data-testid="metric-wall-clock" className="text-2xl font-bold font-mono text-white">
-                      {agg.wallClockMs !== null ? formatMs(agg.wallClockMs) : "—"}
+                    <div data-testid="metric-wall-clock" className={`text-2xl font-bold font-mono ${isRunning ? "text-amber-300" : "text-white"}`}>
+                      {isRunning && liveWallClockMs !== null
+                        ? <>{formatMs(liveWallClockMs)}<span className="text-xs text-white/30 ml-1 animate-pulse">live</span></>
+                        : agg.wallClockMs !== null ? formatMs(agg.wallClockMs) : "—"}
                     </div>
                     <div className="text-[9px] font-mono text-white/25">actual elapsed time for this run</div>
                   </div>

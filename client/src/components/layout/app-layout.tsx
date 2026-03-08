@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Shield, Activity, List, Terminal, LogOut, Zap, Key, Settings, DollarSign } from "lucide-react";
+import { Shield, Activity, List, Terminal, LogOut, Zap, Key, Settings, DollarSign, Globe } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -29,7 +29,7 @@ const navItems = [
 
 function handleAdminLogout() {
   localStorage.removeItem("resonance_admin_auth");
-  window.location.href = "/admin";
+  window.location.href = "/";
 }
 
 export function AppSidebar() {
@@ -73,16 +73,28 @@ export function AppSidebar() {
       <SidebarFooter className="p-3 border-t border-border/30">
         <div className="flex items-center justify-between px-2">
           <div className="text-[10px] font-mono text-muted-foreground/50">OPERATOR MODE</div>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7 text-muted-foreground hover:text-foreground"
-            onClick={handleAdminLogout}
-            title="Sign out"
-            data-testid="button-admin-logout"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-          </Button>
+          <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 text-muted-foreground/60 hover:text-foreground"
+              onClick={() => window.open("/", "_blank")}
+              title="View user site"
+              data-testid="button-view-user-site"
+            >
+              <Globe className="w-3.5 h-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 text-muted-foreground hover:text-foreground"
+              onClick={handleAdminLogout}
+              title="Sign out"
+              data-testid="button-admin-logout"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </Button>
+          </div>
         </div>
       </SidebarFooter>
     </Sidebar>

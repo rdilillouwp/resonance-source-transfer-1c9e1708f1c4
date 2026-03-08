@@ -63,7 +63,20 @@ The application features two distinct interface layers: a Public User Interface 
 - **Named Log Sessions**: Admin can define named date-window sessions (e.g., "Session 1", "Beta Wave A") on the Audit Logs page. Each session shows stat cards counting only real external-user sessions (admin test and localhost sessions excluded). Sessions appear as teal badges in the session list table.
 - **API Usage Page** (`/admin/usage`): Aggregates token consumption from `audit_logs.details` per session and per IP. Shows 4 summary cards (Total Tokens, Est. Total Cost, Most Expensive Session, Highest-Use IP), a per-IP breakdown table, and a per-session breakdown table.
 - **API Pricing Config** (`/admin/settings`): Admin-configurable $/1M rates for input and output tokens (defaults: $2.50 input / $10.00 output). Stored in `app_settings` table and used for cost calculations on the Usage page.
+- **Runtime Test Enhancements**: Live wall-clock timer (100ms interval), progress bar (completedCount/totalModules), live execution feed ticker (per-module PASS/FAIL/HARDLOCK events with timing), and stop button that calls `POST /api/admin/test-run/:id/stop`.
+- **Admin Logout**: Redirects to `/` (public home) instead of admin login.
+- **View User Site**: Globe icon button in admin sidebar footer opens `/` in a new tab.
 - **DB Tables**: `protocols`, `sessions`, `phase_executions`, `audit_logs`, `feedback`, `ip_bans`, `invite_codes`, `user_sessions`, `app_settings`, `log_sessions`.
+
+## Public UI Features (recent additions)
+- **Stop Run**: Users can stop an in-progress run via stop button in pipeline header or via cog click (with confirmation dialog). Calls `POST /api/public/sessions/:id/stop`.
+- **Cog = Home**: Sidebar logo/cog button navigates to Runtime Overview section; if a run is in progress, shows a confirmation dialog first.
+- **Live Activity Ticker**: Plain-language messages appear while a run is executing (e.g. "Analysis in progress", "Output correction applied at stage N"), newest first, max 6.
+- **Baseline Model Panel**: Green tinted border/header while running, with progress bar and elapsed time. Animated ONLINE badge. Reverts after completion.
+- **Analysis Type Selector**: Default placeholder shows "Auto — Default" with "may take longer" note.
+- **RESONANCE Acronym**: Runtime Overview section shows a breakdown of each letter: R=Recursive, E=Emotional, S=Symbolism, O=Output, N=Navigation, A=Architecture, N=Neural, C=Cognition, E=Expression.
+- **Phase Dots Clickable**: Each dot in PhaseDotGrid opens a Popover with Stage number, status label, plain-language description, and retry count. No protocol methodology disclosed.
+- **Default Section**: After invite/terms acceptance, defaults to "runtime" (overview) section instead of "execution".
 
 ## External Dependencies
 - **Database**: PostgreSQL
