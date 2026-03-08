@@ -1,102 +1,383 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useLogs } from "@/hooks/use-logs";
 import { useSessions, usePhaseExecutions } from "@/hooks/use-sessions";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2, Search, Shield, ChevronDown, ChevronRight, Lock, Check, AlertTriangle, RefreshCw, X, Activity } from "lucide-react";
+import {
+  Loader2, Search, Shield, ChevronDown, ChevronRight, Lock,
+  Check, RefreshCw, X, Activity, ArrowLeft, AlertTriangle,
+  Cpu, Zap, Users, FlaskConical, Terminal
+} from "lucide-react";
 import { format } from "date-fns";
 import { Link } from "wouter";
 
-const PHASE_NAMES = [
-  "Literal Observation","Symbolic Parsing","Emotional Tone Mapping","Legal Risk Tiering",
-  "Output Correction Layer","Identity Tiering","Output Construction","Platform Risk Mitigation",
-  "Tag Reporting","Affiliate Prompts","Bundle Construction","Marketing Voice",
-  "Placeholder Handling","SEO Construction","Suppression Risk","Symbolic Variants",
-  "Emotional Defense","Cross-Platform Mapping","Integrity Pre-Compilation","Final Integrity Audit",
-  "Final Output Delivery",
-];
+// ─── Constants ───────────────────────────────────────────────────────────────
 
-function phaseGridColor(status: string | undefined) {
+const PHASE_NAMES: Record<string, string> = {
+  phase_1: "Literal Observation",
+  phase_2: "Symbolic Parsing",
+  phase_3: "Emotional Tone Mapping",
+  phase_4: "Legal Risk Tiering",
+  phase_5: "Output Correction Layer",
+  phase_6: "Identity Tiering",
+  phase_7: "Output Construction",
+  phase_8: "Platform Risk Mitigation",
+  phase_9: "Tag Reporting",
+  phase_10: "Affiliate Prompts",
+  phase_11: "Bundle Construction",
+  phase_12: "Marketing Voice",
+  phase_13: "Placeholder Handling",
+  phase_14: "SEO Construction",
+  phase_15: "Suppression Risk",
+  phase_16: "Symbolic Variants",
+  phase_17: "Emotional Defense",
+  phase_18: "Cross-Platform Mapping",
+  phase_19: "Integrity Pre-Compilation",
+  phase_20: "Final Integrity Audit",
+  phase_21: "Final Output Delivery",
+};
+
+// ─── Session classification ──────────────────────────────────────────────────
+
+function classifySession(s: { routeProfile?: string | null; clientIp?: string | null }) {
+  if (s.routeProfile === "test_mode") return "admin_test";
+  if (
+    s.clientIp === "127.0.0.1" ||
+    s.clientIp?.startsWith("10.") ||
+    s.clientIp?.startsWith("192.168.")
+  ) return "internal";
+  return "user";
+}
+
+// ─── Phase grid ──────────────────────────────────────────────────────────────
+
+function phaseGridColor(status: string | undefined, sessionDone: boolean) {
+  if (sessionDone && (status === "retrying" || status === "executing"))
+    return "bg-red-500/70 border-red-500/50";
   switch (status) {
-    case "passed":    return "bg-green-500/70 border-green-500/50";
+    case "passed":     return "bg-green-500/70 border-green-500/50";
     case "hardlocked":
-    case "failed":    return "bg-red-500/70 border-red-500/50";
+    case "failed":     return "bg-red-500/70 border-red-500/50";
     case "executing":
-    case "retrying":  return "bg-yellow-500/70 border-yellow-500/50";
-    default:          return "bg-white/5 border-white/10";
+    case "retrying":   return "bg-yellow-500/70 border-yellow-500/50";
+    default:           return "bg-white/5 border-white/10";
   }
 }
 
-function PhaseGrid({ sessionId }: { sessionId: number }) {
+function PhaseGrid({ sessionId, sessionDone }: { sessionId: number; sessionDone: boolean }) {
   const { data: executions, isLoading } = usePhaseExecutions(sessionId);
-
-  const getExec = (phaseNum: number) =>
-    executions?.find(pe => pe.phaseId === `phase_${phaseNum}`);
-
+  const getExec = (n: number) => executions?.find(pe => pe.phaseId === `phase_${n}`);
   return (
-    <div className="px-4 py-4 border-b border-border/30 bg-black/20 space-y-3">
+    <div className="space-y-2">
       <div className="flex items-center gap-2">
         <Activity className="w-3.5 h-3.5 text-primary/60" />
         <span className="text-[10px] font-mono text-muted-foreground uppercase tracking-widest">Phase Execution Map</span>
         {isLoading && <Loader2 className="w-3 h-3 animate-spin text-muted-foreground" />}
       </div>
-      <div className="grid grid-cols-21 gap-1" style={{ gridTemplateColumns: "repeat(21, minmax(0, 1fr))" }}>
-        {PHASE_NAMES.map((name, idx) => {
-          const exec = getExec(idx + 1);
+      <div className="grid gap-1" style={{ gridTemplateColumns: "repeat(21, minmax(0, 1fr))" }}>
+        {Array.from({ length: 21 }, (_, i) => {
+          const exec = getExec(i + 1);
+          const displayStatus = sessionDone && (exec?.status === "retrying" || exec?.status === "executing")
+            ? "failed" : exec?.status;
           return (
             <div
-              key={idx}
-              title={`${idx + 1}: ${name}${exec ? ` — ${exec.status}${exec.retries > 0 ? ` (${exec.retries}r)` : ""}` : " — pending"}`}
-              className={`h-6 rounded-sm border transition-colors cursor-default ${phaseGridColor(exec?.status)}`}
+              key={i}
+              title={`${i + 1}: ${PHASE_NAMES[`phase_${i + 1}`]}${exec ? ` — ${displayStatus}${exec.retries > 0 ? ` (${exec.retries}r)` : ""}` : " — pending"}`}
+              className={`h-6 rounded-sm border transition-colors cursor-default ${phaseGridColor(exec?.status, sessionDone)}`}
             />
           );
         })}
       </div>
       <div className="flex items-center gap-4 text-[9px] font-mono text-muted-foreground/50">
-        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-green-500/70 inline-block" /> passed</span>
-        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-red-500/70 inline-block" /> failed / hardlocked</span>
-        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-yellow-500/70 inline-block" /> retrying</span>
-        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-white/5 border border-white/10 inline-block" /> pending</span>
+        <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-sm bg-green-500/70 inline-block" />passed</span>
+        <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-sm bg-red-500/70 inline-block" />failed / hardlocked</span>
+        <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-sm bg-yellow-500/70 inline-block" />retrying (live)</span>
+        <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-sm bg-white/5 border border-white/10 inline-block" />pending</span>
       </div>
     </div>
   );
 }
 
-function ActionBadge({ action }: { action: string }) {
-  const a = action.toLowerCase();
-  if (a.includes("hardlock")) return <Badge variant="destructive" className="text-[10px] font-mono uppercase">{action}</Badge>;
-  if (a.includes("passed") || a.includes("success")) return <Badge className="text-[10px] font-mono uppercase bg-green-700 hover:bg-green-700 text-white">{action}</Badge>;
-  if (a.includes("retry")) return <Badge variant="outline" className="text-[10px] font-mono uppercase border-yellow-500/50 text-yellow-400">{action}</Badge>;
-  if (a.includes("created") || a.includes("started")) return <Badge variant="outline" className="text-[10px] font-mono uppercase border-blue-500/50 text-blue-400">{action}</Badge>;
-  if (a.includes("failed")) return <Badge variant="destructive" className="text-[10px] font-mono uppercase opacity-70">{action}</Badge>;
-  return <Badge variant="outline" className="text-[10px] font-mono uppercase">{action}</Badge>;
+// ─── Types ───────────────────────────────────────────────────────────────────
+
+type AuditLog = {
+  id: number;
+  sessionId: number;
+  action: string;
+  prompt?: string | null;
+  output?: string | null;
+  details?: Record<string, any> | null;
+  createdAt: string;
+};
+
+type PhaseGroup = {
+  phaseId: string;
+  phaseNum: number;
+  phaseName: string;
+  retries: { attempt: number; corrections: string[] }[];
+  outcome: "passed" | "hardlocked" | "accepted" | "pending";
+  hardlockReason?: string;
+  validatorRules?: { ruleId: string; ruleName: string; passed: boolean; message?: string; evidence?: string }[];
+  promptTokens?: number;
+  completionTokens?: number;
+  retryCount: number;
+  rawLogs: AuditLog[];
+};
+
+function buildPhaseGroups(logs: AuditLog[]): PhaseGroup[] {
+  const phaseMap = new Map<string, PhaseGroup>();
+
+  for (const log of logs) {
+    const d = log.details as any;
+    const phaseId = d?.phaseId as string | undefined;
+    if (!phaseId) continue;
+    const phaseNum = parseInt(phaseId.replace("phase_", ""), 10);
+
+    if (!phaseMap.has(phaseId)) {
+      phaseMap.set(phaseId, {
+        phaseId,
+        phaseNum,
+        phaseName: PHASE_NAMES[phaseId] || phaseId,
+        retries: [],
+        outcome: "pending",
+        retryCount: 0,
+        rawLogs: [],
+      });
+    }
+    const group = phaseMap.get(phaseId)!;
+    group.rawLogs.push(log);
+
+    if (log.action === "retry_triggered") {
+      group.retries.push({
+        attempt: d.attemptNumber ?? group.retries.length + 1,
+        corrections: Array.isArray(d.corrections) ? d.corrections : [],
+      });
+      group.retryCount = group.retries.length;
+    }
+
+    if (log.action === "phase_passed") {
+      const hardlockReason = d?.hardlockReason as string | undefined;
+      group.outcome = hardlockReason?.includes("exhausted") ? "accepted" : "passed";
+      group.validatorRules = d?.validatorResults?.rules;
+      group.promptTokens = d?.promptTokens;
+      group.completionTokens = d?.completionTokens;
+      group.retryCount = d?.retries ?? group.retries.length;
+    }
+
+    if (log.action === "hardlock_triggered") {
+      group.outcome = "hardlocked";
+      group.hardlockReason = d?.hardlockReason || d?.reason;
+      group.validatorRules = d?.validatorResults?.rules;
+      group.promptTokens = d?.promptTokens;
+      group.completionTokens = d?.completionTokens;
+    }
+  }
+
+  return Array.from(phaseMap.values()).sort((a, b) => a.phaseNum - b.phaseNum);
 }
 
-function ActionIcon({ action }: { action: string }) {
-  const a = action.toLowerCase();
-  if (a.includes("hardlock")) return <Lock className="w-3.5 h-3.5 text-destructive" />;
-  if (a.includes("passed")) return <Check className="w-3.5 h-3.5 text-green-500" />;
-  if (a.includes("retry")) return <RefreshCw className="w-3.5 h-3.5 text-yellow-500" />;
-  if (a.includes("failed")) return <X className="w-3.5 h-3.5 text-red-400" />;
-  return <Shield className="w-3.5 h-3.5 text-blue-400" />;
-}
+// ─── Phase Accordion Item ────────────────────────────────────────────────────
 
-export default function AuditLogs() {
-  const [filterSessionId, setFilterSessionId] = useState<string>("all");
-  const { data: logs, isLoading: isLoadingLogs } = useLogs(filterSessionId !== "all" ? parseInt(filterSessionId) : undefined);
-  const { data: sessions, isLoading: isLoadingSessions } = useSessions();
-  const [search, setSearch] = useState("");
-  const [expandedRows, setExpandedRows] = useState<Set<number>>(new Set());
+function PhaseItem({ group }: { group: PhaseGroup }) {
+  const [open, setOpen] = useState(false);
+  const isProblematic = group.outcome !== "passed" || group.retryCount > 0;
 
-  const filteredLogs = logs?.filter(log =>
-    log.action.toLowerCase().includes(search.toLowerCase()) ||
-    (log.output && log.output.toLowerCase().includes(search.toLowerCase())) ||
-    (log.prompt && log.prompt.toLowerCase().includes(search.toLowerCase())) ||
-    JSON.stringify(log.details || {}).toLowerCase().includes(search.toLowerCase())
+  const outcomeColor = {
+    passed: open ? "bg-green-950/30 border-green-800/30" : "border-green-900/20",
+    accepted: open ? "bg-yellow-950/20 border-yellow-800/30" : "border-yellow-900/20",
+    hardlocked: open ? "bg-red-950/30 border-red-800/40" : "border-red-900/30",
+    pending: "border-white/5",
+  }[group.outcome];
+
+  const outcomeIcon = {
+    passed: <Check className="w-3.5 h-3.5 text-green-500 shrink-0" />,
+    accepted: <AlertTriangle className="w-3.5 h-3.5 text-yellow-500 shrink-0" />,
+    hardlocked: <Lock className="w-3.5 h-3.5 text-red-400 shrink-0" />,
+    pending: <div className="w-3.5 h-3.5 rounded-full border border-white/20 shrink-0" />,
+  }[group.outcome];
+
+  const outcomeBadge = {
+    passed: <span className="text-[9px] font-mono text-green-400/80 uppercase tracking-widest">passed</span>,
+    accepted: <span className="text-[9px] font-mono text-yellow-400/80 uppercase tracking-widest">accepted*</span>,
+    hardlocked: <span className="text-[9px] font-mono text-red-400 uppercase tracking-widest">hardlocked</span>,
+    pending: <span className="text-[9px] font-mono text-muted-foreground/40 uppercase tracking-widest">pending</span>,
+  }[group.outcome];
+
+  const failedRules = group.validatorRules?.filter(r => !r.passed) ?? [];
+
+  return (
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <CollapsibleTrigger
+        data-testid={`phase-item-${group.phaseId}`}
+        className={`w-full text-left px-4 py-2.5 border-b transition-colors hover:bg-black/20 ${outcomeColor} ${isProblematic ? "border-l-2" : ""} ${
+          group.outcome === "hardlocked" ? "border-l-red-600/60" :
+          group.outcome === "accepted" ? "border-l-yellow-600/60" :
+          group.retryCount > 0 ? "border-l-blue-600/30" : ""
+        }`}
+      >
+        <div className="flex items-center gap-3">
+          {open ? <ChevronDown className="w-3 h-3 text-muted-foreground shrink-0" /> : <ChevronRight className="w-3 h-3 text-muted-foreground shrink-0" />}
+          <span className="text-[10px] font-mono text-muted-foreground/50 w-12 shrink-0">
+            PH-{String(group.phaseNum).padStart(2, "0")}
+          </span>
+          {outcomeIcon}
+          <span className="text-xs font-medium text-foreground/80 flex-1 truncate">{group.phaseName}</span>
+          <div className="flex items-center gap-3 shrink-0">
+            {group.retryCount > 0 && (
+              <span className="flex items-center gap-1 text-[9px] font-mono text-yellow-400/70">
+                <RefreshCw className="w-2.5 h-2.5" />{group.retryCount}r
+              </span>
+            )}
+            {(group.promptTokens || group.completionTokens) && (
+              <span className="text-[9px] font-mono text-muted-foreground/40">
+                {((group.promptTokens ?? 0) + (group.completionTokens ?? 0)).toLocaleString()}t
+              </span>
+            )}
+            {outcomeBadge}
+          </div>
+        </div>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className="bg-black/30 border-b border-border/20 px-8 py-3 space-y-3">
+          {group.hardlockReason && (
+            <div className="p-2.5 bg-red-950/20 border border-red-800/30 rounded">
+              <p className="text-[10px] font-mono text-red-400/70 uppercase mb-1">Hardlock Reason</p>
+              <p className="text-xs text-red-300/80">{group.hardlockReason}</p>
+            </div>
+          )}
+          {group.outcome === "accepted" && (
+            <div className="p-2.5 bg-yellow-950/20 border border-yellow-800/30 rounded">
+              <p className="text-[10px] font-mono text-yellow-400/70 uppercase mb-1">Retry Limit Exhausted — Best Available Accepted</p>
+              <p className="text-xs text-yellow-300/70">This phase never passed full validation. Output was accepted after exhausting retry attempts.</p>
+            </div>
+          )}
+          {group.retries.length > 0 && (
+            <div>
+              <p className="text-[10px] font-mono text-muted-foreground/50 uppercase mb-2">Retry History</p>
+              <div className="space-y-1.5">
+                {group.retries.map((r) => (
+                  <div key={r.attempt} className="bg-black/20 border border-yellow-900/20 rounded px-3 py-2">
+                    <span className="text-[9px] font-mono text-yellow-400/60 uppercase">Attempt {r.attempt}</span>
+                    {r.corrections.map((c, i) => (
+                      <p key={i} className="text-xs text-foreground/60 mt-0.5">{c}</p>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {failedRules.length > 0 && (
+            <div>
+              <p className="text-[10px] font-mono text-muted-foreground/50 uppercase mb-2">Validator Failures</p>
+              <div className="space-y-1">
+                {failedRules.map((rule) => (
+                  <div key={rule.ruleId} className="flex items-start gap-2 text-xs bg-red-950/10 border border-red-900/20 rounded px-2 py-1.5">
+                    <X className="w-3 h-3 text-red-400 shrink-0 mt-0.5" />
+                    <div>
+                      <span className="font-mono text-red-400/80">{rule.ruleId}: </span>
+                      <span className="text-foreground/60">{rule.message}</span>
+                      {rule.evidence && <span className="text-muted-foreground/40 ml-1">({rule.evidence})</span>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {(group.promptTokens || group.completionTokens) && (
+            <div className="flex items-center gap-4 text-[10px] font-mono text-muted-foreground/40">
+              <span>Prompt: {(group.promptTokens ?? 0).toLocaleString()} tokens</span>
+              <span>Completion: {(group.completionTokens ?? 0).toLocaleString()} tokens</span>
+              <span>Total: {((group.promptTokens ?? 0) + (group.completionTokens ?? 0)).toLocaleString()} tokens</span>
+            </div>
+          )}
+          {group.outcome === "pending" && (
+            <p className="text-xs text-muted-foreground/40 italic">No outcome recorded — phase may not have executed.</p>
+          )}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
   );
+}
+
+// ─── Session row (all-sessions view) ─────────────────────────────────────────
+
+type SessionRowData = {
+  id: number;
+  status: string;
+  routeProfile?: string | null;
+  clientIp?: string | null;
+  createdAt: string;
+};
+
+function statusColor(status: string) {
+  if (status === "completed") return "text-green-400";
+  if (status === "hardlocked") return "text-red-400";
+  if (status === "failed") return "text-red-400/60";
+  if (status === "in_progress") return "text-blue-400";
+  return "text-muted-foreground";
+}
+
+function SessionRow({
+  session,
+  logCounts,
+  onSelect,
+}: {
+  session: SessionRowData;
+  logCounts: { retries: number; hardlocks: number; passed: number };
+  onSelect: () => void;
+}) {
+  const cls = classifySession(session);
+  return (
+    <button
+      data-testid={`session-row-${session.id}`}
+      onClick={onSelect}
+      className="w-full text-left flex items-center gap-4 px-4 py-3 border-b border-border/20 hover:bg-black/20 transition-colors group"
+    >
+      <span className="text-xs font-mono font-bold text-foreground/70 w-20 shrink-0">
+        SES-{String(session.id).padStart(4, "0")}
+      </span>
+      <span className={`text-[10px] font-mono uppercase w-20 shrink-0 ${statusColor(session.status)}`}>
+        {session.status.replace("_", " ")}
+      </span>
+      <span className="text-[10px] font-mono text-muted-foreground/40 w-24 shrink-0">
+        {session.routeProfile ?? "—"}
+      </span>
+      <span className="text-[10px] font-mono text-muted-foreground/40 w-28 shrink-0">
+        {session.clientIp ?? "—"}
+      </span>
+      <span className={`text-[9px] font-mono px-1.5 py-0.5 rounded shrink-0 ${
+        cls === "user" ? "bg-blue-950/30 text-blue-400/70" :
+        cls === "admin_test" ? "bg-orange-950/30 text-orange-400/70" :
+        "bg-zinc-900 text-zinc-500"
+      }`}>
+        {cls === "user" ? "LIVE" : cls === "admin_test" ? "ADMIN TEST" : "INTERNAL"}
+      </span>
+      <div className="flex-1" />
+      <div className="flex items-center gap-3 text-[10px] font-mono shrink-0">
+        {logCounts.hardlocks > 0 && (
+          <span className="text-red-400">{logCounts.hardlocks} hardlock{logCounts.hardlocks > 1 ? "s" : ""}</span>
+        )}
+        {logCounts.retries > 0 && (
+          <span className="text-yellow-400/70">{logCounts.retries} retr{logCounts.retries > 1 ? "ies" : "y"}</span>
+        )}
+        <span className="text-green-400/60">{logCounts.passed} passed</span>
+      </div>
+      <span className="text-[10px] font-mono text-muted-foreground/30 shrink-0 w-28 text-right">
+        {format(new Date(session.createdAt), "MMM d HH:mm")}
+      </span>
+      <ChevronRight className="w-3.5 h-3.5 text-muted-foreground/30 group-hover:text-muted-foreground shrink-0 transition-colors" />
+    </button>
+  );
+}
+
+// ─── Raw log trace (collapsed) ────────────────────────────────────────────────
+
+function RawTrace({ logs }: { logs: AuditLog[] }) {
+  const [open, setOpen] = useState(false);
+  const [expandedRows, setExpandedRows] = useState<Set<number>>(new Set());
 
   const toggleRow = (id: number) => {
     setExpandedRows(prev => {
@@ -106,197 +387,340 @@ export default function AuditLogs() {
     });
   };
 
-  const hardlockCount = filteredLogs?.filter(l => l.action.includes("hardlock")).length || 0;
-  const passedCount = filteredLogs?.filter(l => l.action.includes("passed")).length || 0;
-  const retryCount = filteredLogs?.filter(l => l.action.includes("retry")).length || 0;
-
-  const selectedSessionId = filterSessionId !== "all" ? parseInt(filterSessionId) : null;
-  const selectedSession = sessions?.find(s => s.id === selectedSessionId);
+  const summary = (log: AuditLog) => {
+    const d = log.details as any;
+    const phase = d?.phaseId ? `PH-${String(parseInt(d.phaseId.replace("phase_", ""))).padStart(2, "0")} ` : "";
+    if (log.action === "retry_triggered") {
+      const c = Array.isArray(d?.corrections) && d.corrections[0] ? d.corrections[0] : "";
+      return `${phase}Attempt #${d?.attemptNumber ?? "?"}: ${c.slice(0, 90)}${c.length > 90 ? "…" : ""}`;
+    }
+    if (log.action === "phase_passed") {
+      const t = (d?.promptTokens ?? 0) + (d?.completionTokens ?? 0);
+      const r = d?.retries ?? 0;
+      return `${phase}Passed${r > 0 ? ` in ${r} retr${r > 1 ? "ies" : "y"}` : ""} · ${t.toLocaleString()} tokens`;
+    }
+    if (log.action === "hardlock_triggered") {
+      const reason = d?.hardlockReason || d?.reason || "";
+      return `${phase}HARDLOCK: ${reason.slice(0, 90)}${reason.length > 90 ? "…" : ""}`;
+    }
+    if (log.action === "phase_started") return `${phase}Phase started`;
+    if (log.action === "security_violation") return `Security violation: ${(d?.reason || "").slice(0, 80)}`;
+    return log.action;
+  };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Audit Logs</h1>
-          <p className="text-muted-foreground mt-1">Immutable record of all engine executions, validations, and decisions.</p>
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <CollapsibleTrigger className="w-full flex items-center gap-3 px-4 py-3 bg-black/20 border-t border-border/30 hover:bg-black/30 transition-colors" data-testid="raw-trace-toggle">
+        <Terminal className="w-3.5 h-3.5 text-muted-foreground/50" />
+        <span className="text-[10px] font-mono text-muted-foreground/50 uppercase tracking-widest">Raw Execution Trace</span>
+        <span className="text-[10px] font-mono text-muted-foreground/30">({logs.length} entries)</span>
+        <div className="flex-1" />
+        {open ? <ChevronDown className="w-3.5 h-3.5 text-muted-foreground/40" /> : <ChevronRight className="w-3.5 h-3.5 text-muted-foreground/40" />}
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className="divide-y divide-border/20">
+          {logs.map(log => {
+            const isExpanded = expandedRows.has(log.id);
+            const d = log.details as any;
+            const isHardlock = log.action === "hardlock_triggered";
+            const isRetry = log.action === "retry_triggered";
+            const isPassed = log.action === "phase_passed";
+            return (
+              <Collapsible key={log.id} open={isExpanded} onOpenChange={() => toggleRow(log.id)}>
+                <CollapsibleTrigger className="w-full text-left flex items-center gap-3 px-4 py-2 hover:bg-black/20 transition-colors">
+                  <span className={`text-[9px] font-mono uppercase w-28 shrink-0 ${
+                    isHardlock ? "text-red-400" :
+                    isRetry ? "text-yellow-400/70" :
+                    isPassed ? "text-green-400/70" : "text-muted-foreground/40"
+                  }`}>{log.action.replace("_", " ")}</span>
+                  <span className="text-xs font-mono text-foreground/50 flex-1 truncate">{summary(log)}</span>
+                  <span className="text-[9px] font-mono text-muted-foreground/30 shrink-0">
+                    {format(new Date(log.createdAt), "HH:mm:ss")}
+                  </span>
+                  {isExpanded ? <ChevronDown className="w-3 h-3 text-muted-foreground/30" /> : <ChevronRight className="w-3 h-3 text-muted-foreground/30" />}
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <div className="bg-black/30 px-6 py-3 space-y-2 border-t border-border/10">
+                    {log.output && (
+                      <pre className={`text-xs font-mono p-2 rounded border whitespace-pre-wrap max-h-40 overflow-auto ${
+                        isHardlock ? "text-red-300/60 bg-red-950/10 border-red-900/20" : "text-green-300/50 bg-green-950/10 border-green-900/10"
+                      }`}>{log.output.slice(0, 500)}{log.output.length > 500 ? "\n[…truncated]" : ""}</pre>
+                    )}
+                    {d && (
+                      <div className="text-[10px] font-mono text-muted-foreground/40 grid grid-cols-3 gap-1">
+                        {d.model && <span>Model: {d.model}</span>}
+                        {d.promptTokens && <span>Prompt: {d.promptTokens}t</span>}
+                        {d.completionTokens && <span>Completion: {d.completionTokens}t</span>}
+                        {d.promptHash && <span>Hash: {d.promptHash}</span>}
+                        {d.retries !== undefined && <span>Retries: {d.retries}</span>}
+                        {d.breachType && <span className="text-red-400/70">Breach: {d.breachType}</span>}
+                      </div>
+                    )}
+                  </div>
+                </CollapsibleContent>
+              </Collapsible>
+            );
+          })}
         </div>
-        <div className="flex gap-3 text-xs font-mono">
-          <div className="px-3 py-1.5 bg-green-950/20 border border-green-900/30 rounded text-green-400" data-testid="stat-passed">
-            {passedCount} PASSED
-          </div>
-          <div className="px-3 py-1.5 bg-yellow-950/20 border border-yellow-900/30 rounded text-yellow-400" data-testid="stat-retries">
-            {retryCount} RETRIES
-          </div>
-          <div className="px-3 py-1.5 bg-red-950/20 border border-red-900/30 rounded text-destructive" data-testid="stat-hardlocked">
-            {hardlockCount} HARDLOCKED
-          </div>
-        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+// ─── Main page ────────────────────────────────────────────────────────────────
+
+export default function AuditLogs() {
+  const [selectedSessionId, setSelectedSessionId] = useState<number | null>(null);
+  const [search, setSearch] = useState("");
+
+  const { data: sessions, isLoading: isLoadingSessions } = useSessions();
+  const { data: sessionLogs, isLoading: isLoadingLogs } = useLogs(selectedSessionId ?? undefined);
+
+  // ── Pre/post launch stats ──
+  const stats = useMemo(() => {
+    if (!sessions) return null;
+    const pre = sessions.filter(s => classifySession(s) !== "user");
+    const post = sessions.filter(s => classifySession(s) === "user");
+    const count = (arr: typeof sessions, status: string) => arr.filter(s => s.status === status).length;
+    return {
+      pre: {
+        total: pre.length,
+        completed: count(pre, "completed"),
+        failed: count(pre, "failed"),
+        hardlocked: count(pre, "hardlocked"),
+      },
+      post: {
+        total: post.length,
+        completed: count(post, "completed"),
+        failed: count(post, "failed"),
+        hardlocked: count(post, "hardlocked"),
+      },
+    };
+  }, [sessions]);
+
+  // ── Log counts per session (for all-sessions list) ──
+  const sessionLogCounts = useMemo(() => {
+    const map = new Map<number, { retries: number; hardlocks: number; passed: number }>();
+    return map;
+  }, []);
+
+  // ── Filtered sessions list ──
+  const filteredSessions = useMemo(() => {
+    if (!sessions) return [];
+    return sessions.filter(s => {
+      const q = search.toLowerCase();
+      if (!q) return true;
+      return (
+        String(s.id).includes(q) ||
+        s.status.includes(q) ||
+        (s.clientIp ?? "").includes(q) ||
+        (s.routeProfile ?? "").includes(q)
+      );
+    });
+  }, [sessions, search]);
+
+  // ── Phase incident groups (session view) ──
+  const phaseGroups = useMemo(() => {
+    if (!sessionLogs) return [];
+    return buildPhaseGroups(sessionLogs as AuditLog[]);
+  }, [sessionLogs]);
+
+  const selectedSession = sessions?.find(s => s.id === selectedSessionId);
+  const sessionDone = selectedSession ? selectedSession.status !== "in_progress" : false;
+
+  return (
+    <div className="space-y-5 animate-in fade-in duration-500">
+      {/* ── Header ── */}
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight">Audit Logs</h1>
+        <p className="text-muted-foreground mt-1 text-sm">Immutable execution record. Select a session to inspect phase-by-phase.</p>
       </div>
 
-      <Card className="glass-panel border-t-4 border-t-accent">
-        <div className="p-4 border-b border-border/50 flex flex-col sm:flex-row gap-4 bg-black/20">
+      {/* ── Pre/Post launch stats ── */}
+      {stats && (
+        <div className="grid grid-cols-2 gap-4">
+          <Card className="glass-panel border border-orange-900/20 bg-orange-950/5">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2 mb-3">
+                <FlaskConical className="w-4 h-4 text-orange-400/70" />
+                <span className="text-[10px] font-mono uppercase tracking-widest text-orange-400/70">Pre-Launch / Internal</span>
+              </div>
+              <div className="grid grid-cols-4 gap-2">
+                {[
+                  { label: "Sessions", value: stats.pre.total, color: "text-foreground/80" },
+                  { label: "Completed", value: stats.pre.completed, color: "text-green-400" },
+                  { label: "Failed", value: stats.pre.failed, color: "text-red-400/70" },
+                  { label: "Hardlocked", value: stats.pre.hardlocked, color: "text-red-400" },
+                ].map(({ label, value, color }) => (
+                  <div key={label} className="text-center">
+                    <div className={`text-xl font-mono font-bold ${color}`}>{value}</div>
+                    <div className="text-[9px] font-mono text-muted-foreground/40 uppercase">{label}</div>
+                  </div>
+                ))}
+              </div>
+              <p className="text-[9px] font-mono text-muted-foreground/30 mt-2">admin test · localhost · 10.x / 192.168.x</p>
+            </CardContent>
+          </Card>
+          <Card className="glass-panel border border-blue-900/20 bg-blue-950/5">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2 mb-3">
+                <Users className="w-4 h-4 text-blue-400/70" />
+                <span className="text-[10px] font-mono uppercase tracking-widest text-blue-400/70">Post-Launch / Live Users</span>
+              </div>
+              <div className="grid grid-cols-4 gap-2">
+                {[
+                  { label: "Sessions", value: stats.post.total, color: "text-foreground/80" },
+                  { label: "Completed", value: stats.post.completed, color: "text-green-400" },
+                  { label: "Failed", value: stats.post.failed, color: "text-red-400/70" },
+                  { label: "Hardlocked", value: stats.post.hardlocked, color: "text-red-400" },
+                ].map(({ label, value, color }) => (
+                  <div key={label} className="text-center">
+                    <div className={`text-xl font-mono font-bold ${color}`}>{value}</div>
+                    <div className="text-[9px] font-mono text-muted-foreground/40 uppercase">{label}</div>
+                  </div>
+                ))}
+              </div>
+              <p className="text-[9px] font-mono text-muted-foreground/30 mt-2">external IPs · invite code sessions</p>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* ── Main panel ── */}
+      <Card className="glass-panel border-t-4 border-t-accent overflow-hidden">
+        {/* Toolbar */}
+        <div className="px-4 py-3 border-b border-border/40 bg-black/20 flex items-center gap-3">
+          {selectedSessionId !== null && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setSelectedSessionId(null)}
+              className="h-7 px-2 text-[10px] font-mono text-muted-foreground hover:text-foreground"
+              data-testid="button-back-sessions"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 mr-1" />All Sessions
+            </Button>
+          )}
           <div className="relative flex-1 max-w-sm">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-muted-foreground" />
             <Input
               data-testid="input-search-logs"
-              placeholder="Search actions, outputs, details..."
-              className="pl-9 bg-black/50 border-border/50 focus-visible:ring-accent"
+              placeholder={selectedSessionId ? "Search phases…" : "Search sessions…"}
+              className="pl-9 h-8 text-xs bg-black/50 border-border/50 focus-visible:ring-accent"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={e => setSearch(e.target.value)}
             />
           </div>
-          <div className="w-full sm:w-[220px]">
-            <Select disabled={isLoadingSessions} value={filterSessionId} onValueChange={setFilterSessionId}>
-              <SelectTrigger className="bg-black/50 border-border/50" data-testid="select-session-filter">
-                <SelectValue placeholder="All Sessions" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Sessions</SelectItem>
-                {sessions?.map(s => (
-                  <SelectItem key={s.id} value={s.id.toString()}>
-                    SES-{String(s.id).padStart(4, "0")} · {s.status}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-
-        {selectedSessionId && (
-          <div className="border-b border-border/30">
-            <div className="px-4 pt-3 pb-1 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <span className="text-xs font-mono font-bold text-foreground/80">
-                  SES-{String(selectedSessionId).padStart(4, "0")}
-                </span>
-                {selectedSession && (
-                  <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
-                    selectedSession.status === "completed" ? "bg-green-950/40 text-green-400" :
-                    selectedSession.status === "hardlocked" ? "bg-red-950/40 text-destructive" :
-                    selectedSession.status === "failed" ? "bg-red-950/20 text-red-400/70" :
-                    "bg-blue-950/40 text-blue-400"
-                  }`}>
-                    {selectedSession.status.replace("_", " ").toUpperCase()}
-                  </span>
-                )}
-              </div>
+          {selectedSessionId !== null && selectedSession && (
+            <div className="flex items-center gap-2 ml-auto">
+              <span className="text-xs font-mono font-bold text-foreground/80">
+                SES-{String(selectedSessionId).padStart(4, "0")}
+              </span>
+              <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
+                selectedSession.status === "completed" ? "bg-green-950/40 text-green-400" :
+                selectedSession.status === "hardlocked" ? "bg-red-950/40 text-red-400" :
+                selectedSession.status === "failed" ? "bg-red-950/20 text-red-400/60" :
+                "bg-blue-950/40 text-blue-400"
+              }`}>{selectedSession.status.replace("_", " ").toUpperCase()}</span>
+              <span className={`text-[9px] font-mono px-1.5 py-0.5 rounded ${
+                classifySession(selectedSession) === "user"
+                  ? "bg-blue-950/30 text-blue-400/70"
+                  : classifySession(selectedSession) === "admin_test"
+                  ? "bg-orange-950/30 text-orange-400/70"
+                  : "bg-zinc-900 text-zinc-500"
+              }`}>
+                {classifySession(selectedSession) === "user" ? "LIVE" :
+                 classifySession(selectedSession) === "admin_test" ? "ADMIN TEST" : "INTERNAL"}
+              </span>
               <Link href={`/admin/sessions/${selectedSessionId}`} className="text-[10px] font-mono text-primary/60 hover:text-primary">
-                Open session →
+                Open runner →
               </Link>
             </div>
-            <PhaseGrid sessionId={selectedSessionId} />
-          </div>
+          )}
+        </div>
+
+        {/* ── ALL SESSIONS VIEW ── */}
+        {selectedSessionId === null && (
+          <>
+            {/* Column headers */}
+            <div className="flex items-center gap-4 px-4 py-2 bg-black/30 border-b border-border/20">
+              <span className="text-[9px] font-mono text-muted-foreground/30 uppercase w-20 shrink-0">Session</span>
+              <span className="text-[9px] font-mono text-muted-foreground/30 uppercase w-20 shrink-0">Status</span>
+              <span className="text-[9px] font-mono text-muted-foreground/30 uppercase w-24 shrink-0">Profile</span>
+              <span className="text-[9px] font-mono text-muted-foreground/30 uppercase w-28 shrink-0">Client IP</span>
+              <span className="text-[9px] font-mono text-muted-foreground/30 uppercase w-20 shrink-0">Type</span>
+              <div className="flex-1" />
+              <span className="text-[9px] font-mono text-muted-foreground/30 uppercase">Activity</span>
+              <span className="text-[9px] font-mono text-muted-foreground/30 uppercase w-28 text-right shrink-0">Date</span>
+              <span className="w-3.5 shrink-0" />
+            </div>
+            {isLoadingSessions ? (
+              <div className="flex justify-center p-12"><Loader2 className="w-8 h-8 animate-spin text-accent" /></div>
+            ) : !filteredSessions.length ? (
+              <div className="flex flex-col items-center justify-center p-16 text-center">
+                <Shield className="w-12 h-12 text-muted-foreground/20 mb-4" />
+                <p className="text-sm text-muted-foreground">No sessions found.</p>
+              </div>
+            ) : (
+              <div>
+                {filteredSessions.map(s => (
+                  <SessionRow
+                    key={s.id}
+                    session={s as SessionRowData}
+                    logCounts={sessionLogCounts.get(s.id) ?? { retries: 0, hardlocks: 0, passed: 0 }}
+                    onSelect={() => setSelectedSessionId(s.id)}
+                  />
+                ))}
+              </div>
+            )}
+          </>
         )}
 
-        <CardContent className="p-0">
-          {isLoadingLogs ? (
-            <div className="flex justify-center p-12"><Loader2 className="w-8 h-8 animate-spin text-accent" /></div>
-          ) : !filteredLogs?.length ? (
-            <div className="flex flex-col items-center justify-center p-16 text-center">
-              <Shield className="w-12 h-12 text-muted-foreground/30 mb-4" />
-              <h3 className="text-lg font-medium">No logs found</h3>
-              <p className="text-muted-foreground mt-1 text-sm">Start a session to generate audit entries.</p>
+        {/* ── SESSION INCIDENT VIEW ── */}
+        {selectedSessionId !== null && (
+          <>
+            {/* Phase grid */}
+            <div className="px-4 py-4 border-b border-border/20 bg-black/10">
+              <PhaseGrid sessionId={selectedSessionId} sessionDone={sessionDone} />
             </div>
-          ) : (
-            <div className="divide-y divide-border/30">
-              {filteredLogs.map((log) => {
-                const isExpanded = expandedRows.has(log.id);
-                const details = log.details as any;
-                const isHardlock = log.action.includes("hardlock");
 
-                return (
-                  <Collapsible key={log.id} open={isExpanded} onOpenChange={() => toggleRow(log.id)}>
-                    <CollapsibleTrigger className="w-full" data-testid={`log-row-${log.id}`}>
-                      <div className={`flex items-center gap-3 px-4 py-3 hover:bg-black/20 transition-colors text-left ${isHardlock ? "bg-red-950/5" : ""}`}>
-                        <ActionIcon action={log.action} />
-                        <div className="w-40 shrink-0">
-                          <ActionBadge action={log.action} />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <Link href={`/admin/sessions/${log.sessionId}`} className="text-xs font-mono text-primary hover:underline" onClick={e => e.stopPropagation()}>
-                              SES-{String(log.sessionId).padStart(4, "0")}
-                            </Link>
-                            {details?.phaseId && (
-                              <span className="text-xs font-mono text-muted-foreground/60">{details.phaseId}</span>
-                            )}
-                            {details?.phaseName && (
-                              <span className="text-xs text-muted-foreground/60 truncate">{details.phaseName}</span>
-                            )}
-                          </div>
-                          {details?.reason && (
-                            <p className="text-xs text-red-400/70 truncate mt-0.5">{details.reason}</p>
-                          )}
-                          {details?.corrections?.length > 0 && (
-                            <p className="text-xs text-yellow-400/70 truncate mt-0.5">{details.corrections[0]}</p>
-                          )}
-                        </div>
-                        <div className="text-right shrink-0">
-                          <span className="text-[10px] font-mono text-muted-foreground/50">
-                            {format(new Date(log.createdAt), "MM-dd HH:mm:ss")}
-                          </span>
-                          <div className="mt-1">
-                            {isExpanded ? <ChevronDown className="w-3 h-3 text-muted-foreground ml-auto" /> : <ChevronRight className="w-3 h-3 text-muted-foreground ml-auto" />}
-                          </div>
-                        </div>
-                      </div>
-                    </CollapsibleTrigger>
-                    <CollapsibleContent>
-                      <div className="bg-black/20 border-t border-border/20 px-4 py-3 space-y-3">
-                        {log.prompt && (
-                          <div>
-                            <p className="text-[10px] font-mono text-muted-foreground uppercase mb-1">Prompt (preview)</p>
-                            <pre className="text-xs font-mono text-blue-300/60 bg-blue-950/10 p-2 rounded border border-blue-900/20 whitespace-pre-wrap max-h-28 overflow-auto">
-                              {log.prompt.slice(0, 500)}{log.prompt.length > 500 ? "\n[...truncated]" : ""}
-                            </pre>
-                          </div>
-                        )}
-                        {log.output && (
-                          <div>
-                            <p className="text-[10px] font-mono text-muted-foreground uppercase mb-1">Output (preview)</p>
-                            <pre className={`text-xs font-mono p-2 rounded border whitespace-pre-wrap max-h-40 overflow-auto ${isHardlock ? "text-red-300/60 bg-red-950/10 border-red-900/20" : "text-green-300/60 bg-green-950/10 border-green-900/20"}`}>
-                              {log.output.slice(0, 600)}{log.output.length > 600 ? "\n[...truncated]" : ""}
-                            </pre>
-                          </div>
-                        )}
-                        {details && Object.keys(details).length > 0 && (
-                          <div>
-                            <p className="text-[10px] font-mono text-muted-foreground uppercase mb-1">Details</p>
-                            <div className="grid grid-cols-2 gap-2 text-xs font-mono">
-                              {details.promptHash && <div><span className="text-muted-foreground">Hash: </span><span className="text-foreground/70">{details.promptHash}</span></div>}
-                              {details.retries !== undefined && <div><span className="text-muted-foreground">Retries: </span><span className="text-foreground/70">{details.retries}</span></div>}
-                              {details.model && <div><span className="text-muted-foreground">Model: </span><span className="text-foreground/70">{details.model}</span></div>}
-                              {details.provider && <div><span className="text-muted-foreground">Provider: </span><span className="text-foreground/70">{details.provider}</span></div>}
-                              {details.promptTokens && <div><span className="text-muted-foreground">Prompt tokens: </span><span className="text-foreground/70">{details.promptTokens}</span></div>}
-                              {details.completionTokens && <div><span className="text-muted-foreground">Completion tokens: </span><span className="text-foreground/70">{details.completionTokens}</span></div>}
-                              {details.breachType && <div><span className="text-muted-foreground">Breach: </span><span className="text-destructive">{details.breachType}</span></div>}
-                              {details.severity && <div><span className="text-muted-foreground">Severity: </span><span className="text-destructive">{details.severity}</span></div>}
-                            </div>
-                            {details.failureLocation && (
-                              <div className="mt-2 p-2 bg-black/30 rounded text-[10px] font-mono text-muted-foreground/60">
-                                {details.failureLocation.file} → {details.failureLocation.function} [{details.failureLocation.module}]
-                              </div>
-                            )}
-                            {details.validatorResults?.rules && (
-                              <div className="mt-2 space-y-1">
-                                {details.validatorResults.rules.filter((r: any) => !r.passed).map((rule: any) => (
-                                  <div key={rule.ruleId} className="flex items-start gap-2 text-xs text-red-300/70 bg-red-950/10 p-1.5 rounded">
-                                    <X className="w-3 h-3 shrink-0 mt-0.5" />
-                                    <div><span className="font-bold">{rule.ruleId}: </span>{rule.message}</div>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </CollapsibleContent>
-                  </Collapsible>
-                );
-              })}
-            </div>
-          )}
-        </CardContent>
+            {/* Phase accordion */}
+            {isLoadingLogs ? (
+              <div className="flex justify-center p-12"><Loader2 className="w-8 h-8 animate-spin text-accent" /></div>
+            ) : phaseGroups.length === 0 ? (
+              <div className="flex flex-col items-center p-12 text-center">
+                <Cpu className="w-10 h-10 text-muted-foreground/20 mb-3" />
+                <p className="text-sm text-muted-foreground">No phase log data found for this session.</p>
+              </div>
+            ) : (
+              <>
+                {/* Section header */}
+                <div className="flex items-center gap-2 px-4 py-2.5 bg-black/20 border-b border-border/20">
+                  <Zap className="w-3.5 h-3.5 text-accent/60" />
+                  <span className="text-[10px] font-mono text-muted-foreground/50 uppercase tracking-widest">Phase Incident Report</span>
+                  <span className="text-[10px] font-mono text-muted-foreground/30">
+                    ({phaseGroups.length} phases · {phaseGroups.reduce((a, g) => a + g.retryCount, 0)} retries · {phaseGroups.filter(g => g.outcome === "hardlocked").length} hardlocks)
+                  </span>
+                </div>
+                {/* Filter within session */}
+                {phaseGroups
+                  .filter(g => {
+                    if (!search) return true;
+                    return (
+                      g.phaseName.toLowerCase().includes(search.toLowerCase()) ||
+                      g.phaseId.includes(search.toLowerCase()) ||
+                      g.retries.some(r => r.corrections.some(c => c.toLowerCase().includes(search.toLowerCase()))) ||
+                      (g.hardlockReason ?? "").toLowerCase().includes(search.toLowerCase())
+                    );
+                  })
+                  .map(group => <PhaseItem key={group.phaseId} group={group} />)
+                }
+                {/* Raw trace at bottom, collapsed */}
+                {sessionLogs && <RawTrace logs={sessionLogs as AuditLog[]} />}
+              </>
+            )}
+          </>
+        )}
       </Card>
     </div>
   );

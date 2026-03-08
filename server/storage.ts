@@ -209,12 +209,13 @@ export class DatabaseStorage implements IStorage {
 
   async cleanupStaleSessions(): Promise<number> {
     const cutoff = new Date(Date.now() - 10 * 60 * 1000); // 10 minutes ago
+
+    // 1. Mark in_progress sessions older than 10 min as failed (and their phase executions)
     const staleSessions = await db.select({ id: sessions.id })
       .from(sessions)
       .where(and(eq(sessions.status, "in_progress"), lt(sessions.updatedAt, cutoff)));
-    if (staleSessions.length === 0) return 0;
-    const staleIds = staleSessions.map(s => s.id);
-    for (const id of staleIds) {
+
+    for (const { id } of staleSessions) {
       await db.update(phaseExecutions)
         .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP` })
         .where(and(eq(phaseExecutions.sessionId, id), sql`status IN ('executing','retrying')`));
@@ -222,7 +223,17 @@ export class DatabaseStorage implements IStorage {
         .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP` })
         .where(eq(sessions.id, id));
     }
-    return staleIds.length;
+
+    // 2. Also clean up any phase_executions still stuck in retrying/executing
+    //    for sessions that are already in a terminal state (failed/completed/hardlocked)
+    //    This catches sessions that were batch-fixed without updating their phase executions.
+    await db.update(phaseExecutions)
+      .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP` })
+      .where(sql`status IN ('executing','retrying') AND session_id IN (
+        SELECT id FROM sessions WHERE status IN ('failed','completed','hardlocked')
+      )`);
+
+    return staleSessions.length;
   }
 
   async redeemAdminCode(): Promise<{ token: string }> {
