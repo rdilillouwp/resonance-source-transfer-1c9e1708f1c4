@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession } from "@shared/schema";
+import { protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession } from "@shared/schema";
 import { eq, desc, and, gte, count, lt, sql } from "drizzle-orm";
 import { randomBytes, randomUUID } from "crypto";
 
@@ -35,6 +35,9 @@ export interface IStorage {
   recordIpOffense(ip: string): Promise<IpBan>;
   listIpBans(): Promise<IpBan[]>;
   removeIpBan(ip: string): Promise<void>;
+
+  getSetting(key: string): Promise<string | null>;
+  setSetting(key: string, value: string): Promise<void>;
 
   createInviteCode(label?: string, maxUses?: number): Promise<InviteCode>;
   listInviteCodes(): Promise<InviteCode[]>;
@@ -189,6 +192,17 @@ export class DatabaseStorage implements IStorage {
 
   async listInviteCodes(): Promise<InviteCode[]> {
     return await db.select().from(inviteCodes).orderBy(desc(inviteCodes.createdAt));
+  }
+
+  async getSetting(key: string): Promise<string | null> {
+    const [row] = await db.select().from(appSettings).where(eq(appSettings.key, key));
+    return row ? row.value : null;
+  }
+
+  async setSetting(key: string, value: string): Promise<void> {
+    await db.insert(appSettings)
+      .values({ key, value })
+      .onConflictDoUpdate({ target: appSettings.key, set: { value, updatedAt: sql`CURRENT_TIMESTAMP` } });
   }
 
   async redeemAdminCode(): Promise<{ token: string }> {

@@ -15,6 +15,7 @@ import SessionRunner from "@/pages/session-runner";
 import AuditLogs from "@/pages/audit-logs";
 import TestRun from "@/pages/test-run";
 import AdminInvites from "@/pages/admin/invites";
+import AdminSettings from "@/pages/admin/settings";
 
 function AdminPanel() {
   return (
@@ -28,6 +29,7 @@ function AdminPanel() {
           <Route path="/admin/audit-logs" component={AuditLogs} />
           <Route path="/admin/test-run" component={TestRun} />
           <Route path="/admin/invites" component={AdminInvites} />
+          <Route path="/admin/settings" component={AdminSettings} />
           <Route component={NotFound} />
         </Switch>
       </AppLayout>

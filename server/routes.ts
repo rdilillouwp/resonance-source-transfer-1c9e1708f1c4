@@ -367,7 +367,7 @@ export async function registerRoutes(
   // (ephemeral — display only, not persisted)
 
   // --- ADMIN AUTHENTICATION ---
-  app.post("/api/admin/auth", (req, res) => {
+  app.post("/api/admin/auth", async (req, res) => {
     const clientIp = getClientIp(req);
     const now = Date.now();
     const record = adminAuthAttempts.get(clientIp);
@@ -377,7 +377,8 @@ export async function registerRoutes(
     }
 
     const { password } = req.body;
-    const adminPassword = process.env.ADMIN_PASSWORD || "resonance-admin";
+    const storedPassword = await storage.getSetting("admin_password");
+    const adminPassword = storedPassword || process.env.ADMIN_PASSWORD || "resonance-admin";
     if (password === adminPassword) {
       adminAuthAttempts.delete(clientIp);
       res.json({ ok: true });
@@ -388,6 +389,28 @@ export async function registerRoutes(
         adminAuthAttempts.set(clientIp, { count: 1, resetAt: now + 15 * 60 * 1000 });
       }
       res.status(401).json({ message: "Invalid password" });
+    }
+  });
+
+  // --- ADMIN CHANGE PASSWORD ---
+  app.post("/api/admin/change-password", async (req, res) => {
+    try {
+      const { currentPassword, newPassword } = req.body;
+      if (!currentPassword || !newPassword || typeof currentPassword !== "string" || typeof newPassword !== "string") {
+        return res.status(400).json({ message: "currentPassword and newPassword are required." });
+      }
+      if (newPassword.length < 8) {
+        return res.status(400).json({ message: "New password must be at least 8 characters." });
+      }
+      const storedPassword = await storage.getSetting("admin_password");
+      const adminPassword = storedPassword || process.env.ADMIN_PASSWORD || "resonance-admin";
+      if (currentPassword !== adminPassword) {
+        return res.status(401).json({ message: "Current password is incorrect." });
+      }
+      await storage.setSetting("admin_password", newPassword);
+      res.json({ ok: true });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
     }
   });
 
@@ -628,7 +651,8 @@ export async function registerRoutes(
       if (!code || typeof code !== "string") {
         return res.status(400).json({ message: "Invite code is required." });
       }
-      const adminPassword = process.env.ADMIN_PASSWORD || "resonance-admin";
+      const storedAdminPw = await storage.getSetting("admin_password");
+      const adminPassword = storedAdminPw || process.env.ADMIN_PASSWORD || "resonance-admin";
       if (code.trim() === adminPassword) {
         const result = await storage.redeemAdminCode();
         return res.json({ token: result.token });
