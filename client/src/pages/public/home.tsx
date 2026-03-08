@@ -1167,17 +1167,75 @@ function ComparisonPanels({ status, runState, onViewProof, elapsedSeconds }: {
 
 // ── Section: Runtime Overview ─────────────────────────────────────────────────
 
+const USE_CASES = [
+  {
+    icon: Shield,
+    title: "Content Enforcement",
+    audience: "Enterprise / Compliance",
+    color: "text-blue-400",
+    border: "border-blue-500/10",
+    bg: "bg-blue-500/[0.04]",
+    desc: "Automatically validate AI-generated content against structured governance rules before it reaches your audience. Every output is signed with a cryptographic proof of compliance.",
+  },
+  {
+    icon: Activity,
+    title: "Creative & Symbolic Analysis",
+    audience: "Writers / Artists / Researchers",
+    color: "text-violet-400",
+    border: "border-violet-500/10",
+    bg: "bg-violet-500/[0.04]",
+    desc: "Uncover the hidden architecture of any creative work — its symbolic layers, subtext, cultural encoding, and ideological framing — across 21 analytical dimensions.",
+  },
+  {
+    icon: CheckCheck,
+    title: "AI Output Verification",
+    audience: "Developers / QA / Auditors",
+    color: "text-green-400",
+    border: "border-green-500/10",
+    bg: "bg-green-500/[0.04]",
+    desc: "Compare raw model output against protocol-enforced output side by side. Spot drift, hallucination, and bias in real time with an immutable audit trail for every run.",
+  },
+  {
+    icon: ArrowLeftRight,
+    title: "Differential Analysis",
+    audience: "Analysts / Policy / Media",
+    color: "text-amber-400",
+    border: "border-amber-500/10",
+    bg: "bg-amber-500/[0.04]",
+    desc: "See exactly what changed between the AI's first instinct and its enforced output. Understand which phases triggered, how many retries were needed, and why.",
+  },
+];
+
+const HOW_IT_WORKS = [
+  {
+    step: "01",
+    title: "Submit Your Content",
+    desc: "Paste text, upload a file, or attach an image. Any content type is accepted — fiction, journalism, research, AI outputs, social media, or raw data.",
+  },
+  {
+    step: "02",
+    title: "21-Phase Protocol Runs",
+    desc: "RESONANCE routes your input through up to 21 sequential enforcement phases — surface layer, structural layer, symbolic analysis, identity framing, ideological audit, and more. Each phase validates, retries if needed, and can trigger a hardlock if the content fails critical thresholds.",
+  },
+  {
+    step: "03",
+    title: "Certified Output Delivered",
+    desc: "You receive the original baseline response alongside the protocol-validated version. A cryptographic execution proof records exactly what happened, which phases ran, and what the integrity score was.",
+  },
+];
+
 function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => void }) {
   return (
     <div className="space-y-6 animate-fade-up">
-      <div className="glass-panel rounded-xl p-6 flex items-start gap-5">
-        <div className="w-12 h-12 rounded-xl border border-primary/30 bg-primary/10 flex items-center justify-center shrink-0 shadow-[0_0_20px_rgba(59,130,246,0.15)]">
-          <Activity className="w-6 h-6 text-primary" />
+      {/* Status banner */}
+      <div className="glass-panel rounded-xl p-5 flex items-center gap-4">
+        <div className="w-10 h-10 rounded-xl border border-primary/30 bg-primary/10 flex items-center justify-center shrink-0 shadow-[0_0_16px_rgba(59,130,246,0.15)]">
+          <Activity className="w-5 h-5 text-primary" />
         </div>
-        <div className="flex-1 space-y-1">
-          <div className="text-sm font-bold text-white/80 tracking-wide">Runtime Operational</div>
-          <div className="text-xs text-white/40 leading-relaxed">
-            RESONANCE Enforcement Engine v1.1 is active and ready. Section 0 enforcement is globally applied to all AI operations. The 21-phase protocol is loaded and standing by.
+        <div className="flex-1 min-w-0">
+          <div className="text-sm font-bold text-white/80 tracking-wide">RESONANCE Runtime Operational</div>
+          <div className="text-xs text-white/35 leading-relaxed mt-0.5">
+            Urban Wolf / RESONANCE Protocol v1.1 — Section 0 enforcement active. 21-phase analysis engine loaded and standing by.
           </div>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
@@ -1185,22 +1243,74 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
           <span className="text-[10px] font-mono text-green-400/70">ONLINE</span>
         </div>
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+
+      {/* Hero pitch */}
+      <div className="glass-panel rounded-xl px-6 py-5 space-y-3 border border-white/[0.04]">
+        <div className="text-base font-bold text-white/85 leading-snug">
+          What does AI <span className="text-primary">actually</span> say — before anyone enforces anything?
+        </div>
+        <p className="text-xs text-white/45 leading-relaxed">
+          Most AI tools give you one response and call it done. RESONANCE runs every submission through a 21-phase enforcement protocol — systematically interrogating surface language, structural intent, symbolic encoding, identity framing, and ideological underpinning. You see the raw output <em>and</em> the enforced output, side by side, with a full differential trace and a signed execution proof.
+        </p>
+        <p className="text-xs text-white/35 leading-relaxed">
+          Whether you're a researcher, compliance officer, content creator, or engineer — if you've ever wondered what's really inside an AI response, this is the tool that shows you.
+        </p>
+      </div>
+
+      {/* Use-case grid */}
+      <div>
+        <div className="text-[9px] font-mono text-white/25 uppercase tracking-widest mb-3 px-1">What people use this for</div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {USE_CASES.map(({ icon: Icon, title, audience, color, border, bg, desc }) => (
+            <div key={title} className={`glass-panel rounded-xl p-4 border ${border} ${bg} space-y-2`}>
+              <div className="flex items-center gap-2">
+                <Icon className={`w-4 h-4 ${color} shrink-0`} />
+                <div>
+                  <div className="text-[11px] font-bold text-white/75 leading-none">{title}</div>
+                  <div className={`text-[9px] font-mono mt-0.5 ${color} opacity-70`}>{audience}</div>
+                </div>
+              </div>
+              <p className="text-[10px] text-white/35 leading-relaxed">{desc}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* How it works */}
+      <div>
+        <div className="text-[9px] font-mono text-white/25 uppercase tracking-widest mb-3 px-1">How it works</div>
+        <div className="space-y-2">
+          {HOW_IT_WORKS.map(({ step, title, desc }) => (
+            <div key={step} className="glass-panel rounded-xl px-4 py-3.5 flex gap-4 items-start">
+              <div className="text-[11px] font-bold font-mono text-primary/40 shrink-0 mt-0.5 w-6">{step}</div>
+              <div className="space-y-1 min-w-0">
+                <div className="text-[11px] font-bold text-white/70">{title}</div>
+                <p className="text-[10px] text-white/30 leading-relaxed">{desc}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Metrics */}
+      <div className="grid grid-cols-3 gap-3">
         {[
           { icon: Zap,    label: "Protocol Phases", value: "21",       sub: "Active enforcement stages" },
           { icon: Shield, label: "Section 0",       value: "ENFORCED", sub: "Global governance active"  },
           { icon: Lock,   label: "Hardlock System", value: "ARMED",    sub: "Output blocking enabled"   },
         ].map(({ icon: Icon, label, value, sub }) => (
-          <div key={label} className="glass-panel rounded-xl p-4 space-y-3">
-            <div className="flex items-center gap-2">
-              <Icon className="w-4 h-4 text-primary/60" />
-              <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest">{label}</span>
+          <div key={label} className="glass-panel rounded-xl p-3.5 space-y-2">
+            <div className="flex items-center gap-1.5">
+              <Icon className="w-3.5 h-3.5 text-primary/50" />
+              <span className="text-[9px] font-mono text-white/25 uppercase tracking-widest">{label}</span>
             </div>
-            <div className="text-xl font-bold font-mono text-white/80">{value}</div>
-            <div className="text-[10px] text-white/25">{sub}</div>
+            <div className="text-lg font-bold font-mono text-white/80">{value}</div>
+            <div className="text-[9px] text-white/20">{sub}</div>
           </div>
         ))}
       </div>
+
+      {/* CTA */}
       <Button onClick={onGoToExecution} className="w-full bg-primary hover:bg-primary/90 font-mono tracking-wider shadow-[0_0_20px_rgba(59,130,246,0.2)]">
         <Zap className="w-4 h-4 mr-2" />BEGIN EXECUTION
       </Button>
