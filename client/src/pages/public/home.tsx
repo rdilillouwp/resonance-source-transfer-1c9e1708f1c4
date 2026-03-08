@@ -11,8 +11,9 @@ import {
   Loader2, CheckCircle2, Lock, AlertCircle, Cog, Zap, RefreshCw,
   Shield, FileText, X, Activity, Play, ScrollText, Terminal, ChevronRight,
   Key, Settings2, CheckCheck, Trash2, KeyRound, ArrowLeftRight, Clock,
-  Upload, XCircle,
+  Upload, XCircle, ChevronLeft,
 } from "lucide-react";
+import { ANALYSIS_CATEGORIES, type AnalysisCategory, type SelectedAnalysisType } from "@/lib/analysis-types";
 
 // ── Constants & Types ─────────────────────────────────────────────────────────
 
@@ -482,6 +483,123 @@ const ACCEPTED_FILE_TYPES: Record<ProviderName, { exts: string[]; accept: string
 
 const INPUT_LIMIT = 10000;
 
+// ── AnalysisTypeSelector ──────────────────────────────────────────────────────
+
+function AnalysisTypeSelector({
+  analysisType,
+  setAnalysisType,
+  disabled,
+}: {
+  analysisType: SelectedAnalysisType | null;
+  setAnalysisType: (v: SelectedAnalysisType | null) => void;
+  disabled?: boolean;
+}) {
+  const [activeCategory, setActiveCategory] = useState<AnalysisCategory | null>(null);
+
+  function selectType(cat: AnalysisCategory, typeId: string, typeName: string) {
+    setAnalysisType({
+      categoryId: cat.id,
+      typeId,
+      typeName,
+      categoryShortName: cat.shortName,
+      contentType: cat.contentType,
+      minTime: cat.minTime,
+      maxTime: cat.maxTime,
+      timeColor: cat.timeColor,
+    });
+    setActiveCategory(null);
+  }
+
+  if (analysisType) {
+    return (
+      <div className="flex items-center gap-2 px-3 py-2 rounded-lg border border-white/8 bg-white/[0.02] text-[9px] font-mono">
+        <span className="text-white/35">{analysisType.categoryShortName}</span>
+        <span className="text-white/15">·</span>
+        <span className="text-white/55 flex-1 truncate">{analysisType.typeName}</span>
+        <span className="text-white/15">·</span>
+        <span className={`font-bold ${analysisType.timeColor}`}>{analysisType.minTime}–{analysisType.maxTime} min</span>
+        {!disabled && (
+          <button
+            data-testid="button-clear-analysis-type"
+            onClick={() => setAnalysisType(null)}
+            className="text-white/20 hover:text-white/50 transition-colors ml-1"
+          >
+            <X className="w-3 h-3" />
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  if (activeCategory) {
+    return (
+      <div className="rounded-lg border border-white/8 bg-white/[0.02] overflow-hidden">
+        <div className="px-3 py-2 border-b border-white/5 flex items-center gap-2">
+          <button
+            data-testid="button-back-categories"
+            onClick={() => setActiveCategory(null)}
+            disabled={disabled}
+            className="text-white/25 hover:text-white/55 transition-colors"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+          </button>
+          <span className="text-[9px] font-mono text-white/45 flex-1">{activeCategory.fullName}</span>
+          <span className={`text-[9px] font-bold ${activeCategory.timeColor}`}>
+            {activeCategory.minTime}–{activeCategory.maxTime} min
+          </span>
+        </div>
+        <div className="px-3 py-2 border-b border-white/5">
+          <p className="text-[8px] font-mono text-white/25 leading-relaxed">{activeCategory.description}</p>
+        </div>
+        <div className="divide-y divide-white/[0.04] max-h-52 overflow-y-auto">
+          {activeCategory.types.map(type => (
+            <button
+              key={type.id}
+              data-testid={`analysis-type-${type.id}`}
+              disabled={disabled}
+              onClick={() => selectType(activeCategory, type.id, type.name)}
+              className="w-full text-left px-3 py-2.5 hover:bg-white/[0.04] transition-colors group"
+            >
+              <div className="text-[9px] font-mono text-white/55 group-hover:text-white/80 transition-colors">{type.name}</div>
+              <div className="text-[8px] font-mono text-white/20 mt-0.5 leading-relaxed">{type.description}</div>
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-2 gap-1.5">
+      {ANALYSIS_CATEGORIES.map(cat => (
+        <button
+          key={cat.id}
+          data-testid={`analysis-category-${cat.id}`}
+          disabled={disabled}
+          onClick={() => {
+            if (cat.isFullProtocol) {
+              selectType(cat, cat.types[0].id, cat.types[0].name);
+            } else {
+              setActiveCategory(cat);
+            }
+          }}
+          className={`relative text-left px-3 py-2.5 rounded-lg border transition-all group ${
+            cat.isFullProtocol
+              ? "border-primary/40 bg-primary/5 hover:bg-primary/10 hover:border-primary/60 shadow-[0_0_12px_rgba(59,130,246,0.08)]"
+              : "border-white/8 bg-white/[0.02] hover:bg-white/[0.04] hover:border-white/15"
+          } disabled:opacity-40 disabled:cursor-not-allowed`}
+        >
+          <div className="text-[9px] font-mono text-white/60 group-hover:text-white/80 transition-colors mb-0.5 font-medium">{cat.shortName}</div>
+          <div className="text-[8px] font-mono text-white/20 leading-relaxed line-clamp-2">{cat.description}</div>
+          <div className={`text-[9px] font-bold mt-1.5 ${cat.timeColor}`}>{cat.minTime}–{cat.maxTime} min</div>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ── CommandInput ──────────────────────────────────────────────────────────────
+
 function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType }: {
   input: string; setInput: (v: string) => void;
   onRun: () => void; runState: RunState;
@@ -493,7 +611,13 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
   const selectedOption = CONTENT_TYPE_OPTIONS.find(o => o.value === contentType)!;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const [analysisType, setAnalysisType] = useState<SelectedAnalysisType | null>(null);
   const fileConfig = ACCEPTED_FILE_TYPES[selectedProvider];
+
+  function handleSetAnalysisType(v: SelectedAnalysisType | null) {
+    setAnalysisType(v);
+    if (v) setContentType(v.contentType);
+  }
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -524,6 +648,18 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
           <div className="w-1.5 h-1.5 rounded-full bg-green-500/70" />
           {PROVIDER_LIST.find(p => p.id === selectedProvider)?.label ?? "OpenAI"}
         </div>
+      </div>
+      {/* Analysis type selector */}
+      <div className="px-4 py-3 border-b border-white/5">
+        <div className="flex items-center gap-2 mb-2">
+          <span className="text-[9px] font-mono text-white/30 uppercase tracking-widest">Analysis Type</span>
+          {!analysisType && <span className="text-[8px] font-mono text-white/15">Select a category to target your analysis</span>}
+        </div>
+        <AnalysisTypeSelector
+          analysisType={analysisType}
+          setAnalysisType={handleSetAnalysisType}
+          disabled={isRunning}
+        />
       </div>
       {/* File upload row */}
       <div className="px-5 py-2 border-b border-white/5 flex items-center gap-2">
@@ -621,7 +757,17 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
       {!isRunning && (
         <div className="px-5 py-2 border-t border-white/[0.03] flex items-center justify-center gap-1.5 text-[9px] font-mono text-white/20">
           <Clock className="w-3 h-3 shrink-0" />
-          Protocol execution takes 15–30 minutes · Do not refresh during processing
+          {analysisType ? (
+            <>
+              <span>{analysisType.typeName}</span>
+              <span className="text-white/10">·</span>
+              <span className={`font-bold ${analysisType.timeColor}`}>{analysisType.minTime}–{analysisType.maxTime} min</span>
+              <span className="text-white/10">·</span>
+              <span>Do not refresh during processing</span>
+            </>
+          ) : (
+            <span>Select an analysis type above · 15–150 min range · Do not refresh during processing</span>
+          )}
         </div>
       )}
     </div>
@@ -1251,9 +1397,31 @@ function TermsModal({ onAccept }: { onAccept: () => void }) {
           <p className="text-xs text-white/45 leading-relaxed">
             This tool uses an automated multi-stage review process to analyse and structure your content. All submissions are processed, logged, and reviewed for quality and compliance.
           </p>
-          <p className="text-xs text-white/55 leading-relaxed border border-white/8 rounded-lg px-3 py-2.5 bg-white/[0.02]">
-            This is a multi-phase analysis process. Each submission runs through up to 21 sequential protocol stages before output is released. Processing typically takes <span className="text-white/70 font-semibold">15–30 minutes</span> depending on input complexity. Please do not close or refresh the page while a run is in progress.
-          </p>
+          <div className="border border-white/8 rounded-lg px-3 py-2.5 bg-white/[0.02] space-y-2.5">
+            <p className="text-xs text-white/55 leading-relaxed">
+              Each submission runs through sequential protocol stages before output is released. Expected runtime depends on which analysis type you select:
+            </p>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[10px] font-mono">
+                <span className="text-white/35">Psychology / Personal (10 phases)</span>
+                <span className="text-green-400 font-bold">15–60 min</span>
+              </div>
+              <div className="flex items-center justify-between text-[10px] font-mono">
+                <span className="text-white/35">Creative / Symbolic (13 phases)</span>
+                <span className="text-amber-400 font-bold">20–80 min</span>
+              </div>
+              <div className="flex items-center justify-between text-[10px] font-mono">
+                <span className="text-white/35">Full / Investigative (21 phases)</span>
+                <span className="text-primary font-bold">30–150 min</span>
+              </div>
+            </div>
+            <p className="text-[10px] font-mono text-white/25 leading-relaxed">
+              Dark, symbolic, or emotionally layered content pushes runtime toward the upper end. Select an analysis type before submitting to see your estimated time.
+            </p>
+            <p className="text-[10px] font-mono text-white/30 leading-relaxed">
+              Do not close or refresh the page while a run is in progress.
+            </p>
+          </div>
           <p className="text-xs text-white/45 leading-relaxed">
             Some content may not pass review. If your submission is not approved, no output will be released. This is by design — the system is built to enforce a strict standard.
           </p>

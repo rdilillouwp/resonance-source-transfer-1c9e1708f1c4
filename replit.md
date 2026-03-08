@@ -15,6 +15,13 @@ A full-stack enforcement application implementing the Urban Wolf/RESONANCE Proto
 - Left sidebar (Shadcn): Runtime / Execution / Proof / Audit navigation
 - Provider Configuration panel: OpenAI (integrated), Anthropic/Gemini (BYOK)
 - Center workspace: command-style input panel, node-based pipeline timeline, dual comparison panels
+- **Two-level Analysis Type Selector** (`client/src/lib/analysis-types.ts` + `home.tsx`):
+  - 14 categories with short name, description, route tier, and expected runtime
+  - Level 1: 2-column category grid — each card shows name, description, and bold colored runtime (green=15–60, amber=20–80, blue=30–150)
+  - Level 2: type list within selected category — back arrow, category description, runtime badge, selectable types
+  - Full Protocol category: single-click selection (no level 2)
+  - Collapsed/selected state: shows "Category · Type · X–Y min" with dynamic colored timing
+  - Auto-sets contentType when a type is selected; clears with × button
 - Comparison panels: "Baseline Model" (unvalidated) vs "Protocol-Validated Model" (enforced)
 - Right telemetry panel: SVG circular integrity gauge, real-time metrics (status, retries, hardlocks, phases, provider)
 - Proof modal overlay: certificate-style display of runId, hashes, validation result
