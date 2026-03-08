@@ -1404,15 +1404,15 @@ function TermsModal({ onAccept }: { onAccept: () => void }) {
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[10px] font-mono">
                 <span className="text-white/35">Psychology / Personal (10 phases)</span>
-                <span className="text-green-400 font-bold">15–60 min</span>
+                <span className="text-green-400 font-bold">15–75 min</span>
               </div>
               <div className="flex items-center justify-between text-[10px] font-mono">
                 <span className="text-white/35">Creative / Symbolic (13 phases)</span>
-                <span className="text-amber-400 font-bold">20–80 min</span>
+                <span className="text-amber-400 font-bold">20–100 min</span>
               </div>
               <div className="flex items-center justify-between text-[10px] font-mono">
                 <span className="text-white/35">Full / Investigative (21 phases)</span>
-                <span className="text-primary font-bold">30–150 min</span>
+                <span className="text-primary font-bold">45–180 min</span>
               </div>
             </div>
             <p className="text-[10px] font-mono text-white/25 leading-relaxed">
