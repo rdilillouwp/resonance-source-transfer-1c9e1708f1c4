@@ -159,7 +159,7 @@ export default function TestRun() {
               value={input}
               onChange={e => setInput(e.target.value)}
               placeholder="Enter test content here — use content similar to what real users submit to get accurate timing data…"
-              className="min-h-[160px] font-mono text-sm bg-white/3 border-white/10 resize-none"
+              className="min-h-[160px] font-mono text-sm bg-white/[0.03] border-white/10 resize-none text-white/80 placeholder:text-white/20"
               maxLength={10000}
             />
             <div className="flex items-center justify-between">
