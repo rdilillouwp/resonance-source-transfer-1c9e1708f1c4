@@ -1409,8 +1409,8 @@ function PublicSidebar({ activeSection, onSelect }: { activeSection: Section; on
             <Cog className="w-4 h-4 text-primary animate-spin [animation-duration:6s]" />
           </div>
           <div>
-            <div className="text-[11px] font-bold tracking-[0.2em] text-white/90 flex items-baseline gap-0.5">
-              RES<span className="text-primary">●</span>NANCE
+            <div className="text-[11px] font-bold tracking-[0.2em] text-white/90 flex items-center gap-0.5">
+              RES<Cog className="w-2.5 h-2.5 text-primary animate-spin [animation-duration:6s] shrink-0" />NANCE
             </div>
             <div className="text-[8px] font-mono text-white/25 tracking-widest leading-none mt-0.5">ENGINE v1.1</div>
             <div className="text-[7px] font-mono text-white/15 tracking-wide leading-none mt-1">Controlled AI, Certified Output.</div>
