@@ -285,7 +285,7 @@ function ProofModal({ proof, onClose }: { proof: ProofData; onClose: () => void 
             </div>
             <div>
               <div className="text-sm font-bold tracking-wider">Execution Proof</div>
-              <div className="text-[9px] font-mono text-white/30 uppercase tracking-widest">RESONANCE Runtime Certificate</div>
+              <div className="text-[9px] font-mono text-white/30 uppercase tracking-widest">Urban Wolf Protocol: Resonance Certificate</div>
             </div>
           </div>
           <button onClick={onClose} className="w-7 h-7 rounded-md flex items-center justify-center text-white/30 hover:text-white/60 hover:bg-white/5 transition-all">
@@ -328,7 +328,7 @@ function ProofModal({ proof, onClose }: { proof: ProofData; onClose: () => void 
         <div className="px-6 py-3 border-t border-white/5 flex items-center justify-center gap-2">
           <div className={`w-1.5 h-1.5 rounded-full ${isCertified ? "bg-green-500 shadow-[0_0_6px_rgba(74,222,128,0.6)]" : "bg-destructive"}`} />
           <span className="text-[9px] font-mono text-white/25 uppercase tracking-widest">
-            Verified by RESONANCE Runtime v{proof.protocolVersion}
+            Verified by Urban Wolf Protocol: Resonance v{proof.protocolVersion}
           </span>
         </div>
       </div>
@@ -1217,7 +1217,7 @@ const HOW_IT_WORKS = [
   {
     step: "02",
     title: "21-Phase Protocol Runs",
-    desc: "RESONANCE routes your input through up to 21 sequential enforcement phases — surface layer, structural layer, symbolic analysis, identity framing, ideological audit, and more. Each phase validates, retries if needed, and can trigger a hardlock if the content fails critical thresholds.",
+    desc: "Urban Wolf Protocol: Resonance routes your input through up to 21 sequential enforcement phases — surface layer, structural layer, symbolic analysis, identity framing, ideological audit, and more. Each phase validates, retries if needed, and can trigger a hardlock if the content fails critical thresholds.",
   },
   {
     step: "03",
@@ -1235,9 +1235,9 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
           <Activity className="w-5 h-5 text-primary" />
         </div>
         <div className="flex-1 min-w-0">
-          <div className="text-sm font-bold text-white/80 tracking-wide">RESONANCE Runtime Operational</div>
+          <div className="text-sm font-bold text-white/80 tracking-wide">Urban Wolf Protocol: Resonance — Operational</div>
           <div className="text-xs text-white/35 leading-relaxed mt-0.5">
-            Urban Wolf / RESONANCE Protocol v1.1 — Section 0 enforcement active. 21-phase analysis engine loaded and standing by.
+            Urban Wolf Protocol: Resonance v1.1 — Section 0 enforcement active. 21-phase analysis engine loaded and standing by.
           </div>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
@@ -1252,7 +1252,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
           What does AI <span className="text-primary">actually</span> say — before anyone enforces anything?
         </div>
         <p className="text-xs text-white/45 leading-relaxed">
-          Most AI tools give you one response and call it done. RESONANCE runs every submission through a 21-phase enforcement protocol — systematically interrogating surface language, structural intent, symbolic encoding, identity framing, and ideological underpinning. You see the raw output <em>and</em> the enforced output, side by side, with a full differential trace and a signed execution proof.
+          Most AI tools give you one response and call it done. Urban Wolf Protocol: Resonance runs every submission through a 21-phase enforcement protocol — systematically interrogating surface language, structural intent, symbolic encoding, identity framing, and ideological underpinning. You see the raw output <em>and</em> the enforced output, side by side, with a full differential trace and a signed execution proof.
         </p>
         <p className="text-xs text-white/35 leading-relaxed">
           Whether you're a researcher, compliance officer, content creator, or engineer — if you've ever wondered what's really inside an AI response, this is the tool that shows you.
@@ -1412,10 +1412,10 @@ function PublicSidebar({ activeSection, onSelect }: { activeSection: Section; on
             <Cog className="w-4 h-4 text-primary animate-spin [animation-duration:6s] [animation-direction:reverse]" />
           </div>
           <div>
-            <div className="text-[11px] font-bold tracking-[0.2em] text-white/90 flex items-center gap-0.5">
+            <div className="text-[9px] font-bold tracking-[0.18em] text-white/50 uppercase leading-none">URBAN WOLF PROTOCOL</div>
+            <div className="text-[11px] font-bold tracking-[0.2em] text-white/90 flex items-center gap-0.5 mt-0.5">
               RES<Cog className="w-2.5 h-2.5 text-primary animate-spin [animation-duration:6s] shrink-0" />NANCE
             </div>
-            <div className="text-[8px] font-mono text-white/25 tracking-widest leading-none mt-0.5">ENGINE v1.1</div>
             <div className="text-[7px] font-mono text-white/15 tracking-wide leading-none mt-1">Controlled AI, Certified Output.</div>
           </div>
         </div>
@@ -1843,7 +1843,10 @@ function InviteGate({ onUnlocked }: { onUnlocked: (token: string) => void }) {
             </div>
           </div>
           <div>
-            <div className="text-lg font-bold tracking-wide text-white/80 mb-1">RESONANCE</div>
+            <div className="text-[10px] font-mono text-white/35 tracking-widest uppercase leading-none mb-1">Urban Wolf Protocol</div>
+            <div className="text-lg font-bold tracking-wide text-white/80 flex items-center justify-center gap-1 mb-1">
+              RES<Cog className="w-4 h-4 text-primary animate-spin inline-block" style={{ animationDuration: "6s" }} />NANCE
+            </div>
             <div className="text-xs font-mono text-white/40">This tool is invite only.</div>
             <div className="text-[10px] font-mono text-white/25 mt-1">Enter your invite code to continue.</div>
           </div>
@@ -1877,7 +1880,7 @@ function InviteGate({ onUnlocked }: { onUnlocked: (token: string) => void }) {
           </div>
         </div>
         <div className="px-6 pb-4 text-center text-[9px] font-mono text-white/15">
-          Urban Wolf / RESONANCE Protocol v1.1 · Section 0 Enforced
+          Urban Wolf Protocol: Resonance v1.1 · Section 0 Enforced
         </div>
       </div>
     </div>
