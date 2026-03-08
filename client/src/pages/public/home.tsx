@@ -1406,7 +1406,7 @@ function PublicSidebar({ activeSection, onSelect }: { activeSection: Section; on
       <SidebarHeader>
         <div className="px-4 py-4 flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg border border-primary/40 bg-primary/15 flex items-center justify-center shrink-0 shadow-[0_0_14px_rgba(59,130,246,0.25)]">
-            <Cog className="w-4 h-4 text-primary animate-spin [animation-duration:6s]" />
+            <Cog className="w-4 h-4 text-primary animate-spin [animation-duration:6s] [animation-direction:reverse]" />
           </div>
           <div>
             <div className="text-[11px] font-bold tracking-[0.2em] text-white/90 flex items-center gap-0.5">
