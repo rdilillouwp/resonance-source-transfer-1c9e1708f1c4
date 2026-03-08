@@ -55,49 +55,57 @@ export default function Dashboard() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="glass-panel border-l-4 border-l-primary/50">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">Total Protocols</CardTitle>
-            <List className="w-4 h-4 text-primary" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{protocols?.length || 0}</div>
-            <p className="text-xs text-muted-foreground mt-1 font-mono">DEFINED_SCHEMAS</p>
-          </CardContent>
-        </Card>
+        <Link href="/admin/protocols">
+          <Card className="glass-panel border-l-4 border-l-primary/50 cursor-pointer hover:border-primary/80 hover:bg-primary/5 transition-all">
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <CardTitle className="text-sm font-medium">Total Protocols</CardTitle>
+              <List className="w-4 h-4 text-primary" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{protocols?.length || 0}</div>
+              <p className="text-xs text-muted-foreground mt-1 font-mono">DEFINED_SCHEMAS</p>
+            </CardContent>
+          </Card>
+        </Link>
         
-        <Card className="glass-panel border-l-4 border-l-blue-500/50">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">Active Sessions</CardTitle>
-            <Activity className="w-4 h-4 text-blue-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{activeSessions.length}</div>
-            <p className="text-xs text-muted-foreground mt-1 font-mono">STATUS: IN_PROGRESS</p>
-          </CardContent>
-        </Card>
+        <Link href="/admin/audit-logs?status=in_progress">
+          <Card className="glass-panel border-l-4 border-l-blue-500/50 cursor-pointer hover:border-blue-500/80 hover:bg-blue-500/5 transition-all">
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <CardTitle className="text-sm font-medium">Active Sessions</CardTitle>
+              <Activity className="w-4 h-4 text-blue-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{activeSessions.length}</div>
+              <p className="text-xs text-muted-foreground mt-1 font-mono">STATUS: IN_PROGRESS</p>
+            </CardContent>
+          </Card>
+        </Link>
 
-        <Card className="glass-panel border-l-4 border-l-destructive/50">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">Hardlocked</CardTitle>
-            <ShieldAlert className="w-4 h-4 text-destructive" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{lockedSessions.length}</div>
-            <p className="text-xs text-muted-foreground mt-1 font-mono">REQUIRES_ATTENTION</p>
-          </CardContent>
-        </Card>
+        <Link href="/admin/audit-logs?status=hardlocked">
+          <Card className="glass-panel border-l-4 border-l-destructive/50 cursor-pointer hover:border-destructive/80 hover:bg-destructive/5 transition-all">
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <CardTitle className="text-sm font-medium">Hardlocked</CardTitle>
+              <ShieldAlert className="w-4 h-4 text-destructive" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{lockedSessions.length}</div>
+              <p className="text-xs text-muted-foreground mt-1 font-mono">REQUIRES_ATTENTION</p>
+            </CardContent>
+          </Card>
+        </Link>
 
-        <Card className="glass-panel border-l-4 border-l-green-500/50">
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">Completed</CardTitle>
-            <CheckCircle2 className="w-4 h-4 text-green-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{completedSessions.length}</div>
-            <p className="text-xs text-muted-foreground mt-1 font-mono">SUCCESS_RATE</p>
-          </CardContent>
-        </Card>
+        <Link href="/admin/audit-logs?status=completed">
+          <Card className="glass-panel border-l-4 border-l-green-500/50 cursor-pointer hover:border-green-500/80 hover:bg-green-500/5 transition-all">
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <CardTitle className="text-sm font-medium">Completed</CardTitle>
+              <CheckCircle2 className="w-4 h-4 text-green-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{completedSessions.length}</div>
+              <p className="text-xs text-muted-foreground mt-1 font-mono">SUCCESS_RATE</p>
+            </CardContent>
+          </Card>
+        </Link>
       </div>
 
       {/* Banned IPs */}

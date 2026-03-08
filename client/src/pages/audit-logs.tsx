@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useLogs } from "@/hooks/use-logs";
@@ -13,7 +13,7 @@ import {
   Cpu, Zap, Terminal, Plus, Trash2, CalendarDays
 } from "lucide-react";
 import { format } from "date-fns";
-import { Link } from "wouter";
+import { Link, useSearch } from "wouter";
 
 type LogSession = {
   id: number;
@@ -550,12 +550,28 @@ function RawTrace({ logs }: { logs: AuditLog[] }) {
 
 // ─── Main page ────────────────────────────────────────────────────────────────
 
+const STATUS_FILTERS = [
+  { value: "", label: "All" },
+  { value: "in_progress", label: "Active" },
+  { value: "hardlocked", label: "Hardlocked" },
+  { value: "completed", label: "Completed" },
+  { value: "failed", label: "Failed" },
+] as const;
+
 export default function AuditLogs() {
+  const searchStr = useSearch();
   const [selectedSessionId, setSelectedSessionId] = useState<number | null>(null);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<string>("");
   const [showNewForm, setShowNewForm] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newDate, setNewDate] = useState("");
+
+  useEffect(() => {
+    const params = new URLSearchParams(searchStr);
+    const s = params.get("status") ?? "";
+    setStatusFilter(s);
+  }, [searchStr]);
 
   const { data: sessions, isLoading: isLoadingSessions } = useSessions();
   const { data: sessionLogs, isLoading: isLoadingLogs } = useLogs(selectedSessionId ?? undefined);
@@ -624,6 +640,7 @@ export default function AuditLogs() {
   const filteredSessions = useMemo(() => {
     if (!sessions) return [];
     return sessions.filter(s => {
+      if (statusFilter && s.status !== statusFilter) return false;
       const q = search.toLowerCase();
       if (!q) return true;
       return (
@@ -633,7 +650,7 @@ export default function AuditLogs() {
         (s.routeProfile ?? "").includes(q)
       );
     });
-  }, [sessions, search]);
+  }, [sessions, search, statusFilter]);
 
   // ── Phase incident groups (session view) ──
   const phaseGroups = useMemo(() => {
@@ -770,7 +787,7 @@ export default function AuditLogs() {
       {/* ── Main panel ── */}
       <Card className="glass-panel border-t-4 border-t-accent overflow-hidden">
         {/* Toolbar */}
-        <div className="px-4 py-3 border-b border-border/40 bg-black/20 flex items-center gap-3">
+        <div className="px-4 py-3 border-b border-border/40 bg-black/20 flex items-center gap-3 flex-wrap">
           {selectedSessionId !== null && (
             <Button
               variant="ghost"
@@ -792,6 +809,37 @@ export default function AuditLogs() {
               onChange={e => setSearch(e.target.value)}
             />
           </div>
+          {selectedSessionId === null && (
+            <div className="flex items-center gap-1" data-testid="filter-status-tabs">
+              {STATUS_FILTERS.map(f => (
+                <button
+                  key={f.value}
+                  data-testid={`filter-status-${f.value || "all"}`}
+                  onClick={() => setStatusFilter(f.value)}
+                  className={`h-7 px-2.5 text-[10px] font-mono rounded transition-colors ${
+                    statusFilter === f.value
+                      ? f.value === "hardlocked"
+                        ? "bg-red-950/60 text-red-400 border border-red-500/40"
+                        : f.value === "completed"
+                        ? "bg-green-950/60 text-green-400 border border-green-500/40"
+                        : f.value === "in_progress"
+                        ? "bg-blue-950/60 text-blue-400 border border-blue-500/40"
+                        : f.value === "failed"
+                        ? "bg-orange-950/60 text-orange-400 border border-orange-500/40"
+                        : "bg-accent/20 text-accent border border-accent/30"
+                      : "text-muted-foreground/50 hover:text-muted-foreground border border-transparent hover:border-border/30"
+                  }`}
+                >
+                  {f.label}
+                  {f.value !== "" && sessions && (
+                    <span className="ml-1 opacity-50">
+                      {sessions.filter(s => s.status === f.value).length}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
           {selectedSessionId !== null && selectedSession && (
             <div className="flex items-center gap-2 ml-auto">
               <span className="text-xs font-mono font-bold text-foreground/80">
