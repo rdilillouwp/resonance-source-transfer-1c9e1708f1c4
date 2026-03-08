@@ -39,6 +39,8 @@ export interface IStorage {
   getSetting(key: string): Promise<string | null>;
   setSetting(key: string, value: string): Promise<void>;
 
+  cleanupStaleSessions(): Promise<number>;
+
   createInviteCode(label?: string, maxUses?: number): Promise<InviteCode>;
   listInviteCodes(): Promise<InviteCode[]>;
   redeemInviteCode(code: string): Promise<{ token: string } | null>;
@@ -203,6 +205,24 @@ export class DatabaseStorage implements IStorage {
     await db.insert(appSettings)
       .values({ key, value })
       .onConflictDoUpdate({ target: appSettings.key, set: { value, updatedAt: sql`CURRENT_TIMESTAMP` } });
+  }
+
+  async cleanupStaleSessions(): Promise<number> {
+    const cutoff = new Date(Date.now() - 10 * 60 * 1000); // 10 minutes ago
+    const staleSessions = await db.select({ id: sessions.id })
+      .from(sessions)
+      .where(and(eq(sessions.status, "in_progress"), lt(sessions.updatedAt, cutoff)));
+    if (staleSessions.length === 0) return 0;
+    const staleIds = staleSessions.map(s => s.id);
+    for (const id of staleIds) {
+      await db.update(phaseExecutions)
+        .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP` })
+        .where(and(eq(phaseExecutions.sessionId, id), sql`status IN ('executing','retrying')`));
+      await db.update(sessions)
+        .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP` })
+        .where(eq(sessions.id, id));
+    }
+    return staleIds.length;
   }
 
   async redeemAdminCode(): Promise<{ token: string }> {

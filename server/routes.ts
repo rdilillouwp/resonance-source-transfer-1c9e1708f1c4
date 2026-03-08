@@ -178,6 +178,11 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+  // --- STARTUP: clean up orphaned in-progress sessions ---
+  storage.cleanupStaleSessions().then(n => {
+    if (n > 0) console.log(`[startup] Marked ${n} stale in-progress session(s) as failed.`);
+  }).catch(() => {});
+
   // --- PROTOCOLS ---
   app.get(api.protocols.list.path, async (req, res) => {
     try {
