@@ -6,6 +6,7 @@ import { z } from "zod";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { advanceSession } from "./lib/runtime/phase-controller";
+import { runTestMode, testTimingStore } from "./lib/runtime/test-mode-executor";
 import { logSessionEvent } from "./lib/runtime/audit-logger";
 import { callModel } from "./lib/runtime/providers";
 import { createHash } from "crypto";
@@ -405,6 +406,170 @@ export async function registerRoutes(
       const ip = decodeURIComponent(req.params.ip);
       await storage.removeIpBan(ip);
       res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- ADMIN TEST RUN (concurrent execution of all modules for ETA calibration) ---
+  app.post("/api/admin/test-run", async (req, res) => {
+    try {
+      const { input, provider = "openai", userApiKey } = req.body;
+
+      if (!input?.trim()) {
+        return res.status(400).json({ message: "Input is required" });
+      }
+      if (input.length > 10000) {
+        return res.status(400).json({ message: "Input too long. Maximum 10,000 characters." });
+      }
+
+      const protocolJson = loadProtocolDefinition();
+      const protocols = await storage.getProtocols();
+      if (!protocols.length) {
+        return res.status(503).json({ message: "No protocol available" });
+      }
+      const protocol = protocols[0];
+
+      const protocolDef = {
+        id: protocol.id,
+        name: protocol.name,
+        version: protocol.version,
+        definition: { phases: protocolJson.phases },
+      };
+
+      const session = await storage.createSession({
+        protocolId: protocol.id,
+        provider,
+        phaseRoute: ALL_PHASE_IDS,
+        routeProfile: "test_mode",
+        clientIp: getClientIp(req),
+      });
+
+      (async () => {
+        try {
+          await runTestMode(session.id, input, provider, protocolDef, userApiKey);
+        } catch (err) {
+          console.error("[ADMIN TEST RUN] Execution error:", err);
+          await storage.updateSessionStatus(session.id, "completed", 21).catch(() => {});
+        }
+      })();
+
+      res.json({ runId: session.id, totalModules: ALL_PHASE_IDS.length, status: "running" });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/test-run/:id", async (req, res) => {
+    try {
+      const sessionId = Number(req.params.id);
+      const session = await storage.getSession(sessionId);
+
+      if (!session || session.routeProfile !== "test_mode") {
+        return res.status(404).json({ message: "Test run not found" });
+      }
+
+      const allPhases: any[] = loadProtocolDefinition().phases;
+
+      const phaseExecutions = await storage.getPhaseExecutions(sessionId);
+      const execByPhaseId = new Map(phaseExecutions.map(pe => [pe.phaseId, pe]));
+
+      let runStatus: "running" | "completed" | "hardlocked" = "running";
+      if (session.status === "completed") runStatus = "completed";
+      else if (session.status === "hardlocked") runStatus = "hardlocked";
+
+      const sessionCreatedAt = new Date(session.createdAt).getTime();
+
+      const modules = allPhases.map((phase: any) => {
+        const moduleId = `M${String(phase.order).padStart(2, "0")}`;
+        const pe = execByPhaseId.get(phase.id);
+        const validatorsRun = (phase.validators || []).length;
+
+        if (!pe) {
+          return {
+            moduleId,
+            phaseOrder: phase.order,
+            status: "PENDING" as const,
+            durationMs: null,
+            startOffsetMs: null,
+            retries: 0,
+            validatorsRun,
+            dependencyBreaches: 0,
+          };
+        }
+
+        const startMs = new Date(pe.createdAt).getTime();
+        const endMs = new Date(pe.updatedAt).getTime();
+        const moduleStatus =
+          pe.status === "passed" ? "PASS" as const :
+          pe.status === "hardlocked" ? "HARDLOCKED" as const :
+          "FAIL" as const;
+
+        return {
+          moduleId,
+          phaseOrder: phase.order,
+          status: moduleStatus,
+          durationMs: endMs - startMs,
+          startOffsetMs: startMs - sessionCreatedAt,
+          retries: pe.retries,
+          validatorsRun,
+          dependencyBreaches: pe.status === "hardlocked" ? 1 : 0,
+        };
+      });
+
+      const completedModules = modules.filter(m => m.status !== "PENDING" && m.durationMs !== null);
+      const completedCount = completedModules.length;
+      const passCount = modules.filter(m => m.status === "PASS").length;
+      const failCount = modules.filter(m => m.status === "FAIL").length;
+      const hardlockCount = modules.filter(m => m.status === "HARDLOCKED").length;
+
+      const timings = completedModules.map(m => m.durationMs as number);
+      const longestMs = timings.length ? Math.max(...timings) : null;
+      const shortestMs = timings.length === allPhases.length ? Math.min(...timings) : null;
+      const averageMs = timings.length === allPhases.length
+        ? Math.round(timings.reduce((a, b) => a + b, 0) / timings.length)
+        : null;
+      const estimatedSequentialMs = timings.length === allPhases.length
+        ? timings.reduce((a, b) => a + b, 0)
+        : null;
+
+      const longestModule = longestMs !== null
+        ? (modules.find(m => m.durationMs === longestMs)?.moduleId ?? null)
+        : null;
+      const shortestModule = shortestMs !== null
+        ? (modules.find(m => m.durationMs === shortestMs)?.moduleId ?? null)
+        : null;
+
+      const timing = testTimingStore.get(sessionId);
+      const wallClockMs = timing?.testEndMs != null
+        ? timing.testEndMs - timing.testStartMs
+        : null;
+
+      const concurrencyEfficiency =
+        wallClockMs && estimatedSequentialMs
+          ? `${(estimatedSequentialMs / wallClockMs).toFixed(1)}x`
+          : null;
+
+      res.json({
+        runId: sessionId,
+        status: runStatus,
+        totalModules: allPhases.length,
+        completedCount,
+        modules,
+        aggregated: {
+          passCount,
+          failCount,
+          hardlockCount,
+          longestMs,
+          longestModule,
+          shortestMs,
+          shortestModule,
+          averageMs,
+          wallClockMs,
+          estimatedSequentialMs,
+          concurrencyEfficiency,
+        },
+      });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }

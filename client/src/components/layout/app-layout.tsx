@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Shield, Activity, List, Terminal, Settings, Menu, LogOut } from "lucide-react";
+import { Shield, Activity, List, Terminal, LogOut, Zap } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -21,6 +21,7 @@ const navItems = [
   { title: "Protocols", url: "/admin/protocols", icon: List },
   { title: "Sessions", url: "/admin/sessions", icon: Terminal },
   { title: "Audit Logs", url: "/admin/audit-logs", icon: Shield },
+  { title: "Runtime Test", url: "/admin/test-run", icon: Zap },
 ];
 
 function handleAdminLogout() {

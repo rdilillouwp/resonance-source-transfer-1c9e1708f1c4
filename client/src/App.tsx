@@ -13,6 +13,7 @@ import Protocols from "@/pages/protocols";
 import Sessions from "@/pages/sessions";
 import SessionRunner from "@/pages/session-runner";
 import AuditLogs from "@/pages/audit-logs";
+import TestRun from "@/pages/test-run";
 
 function AdminPanel() {
   return (
@@ -24,6 +25,7 @@ function AdminPanel() {
           <Route path="/admin/sessions" component={Sessions} />
           <Route path="/admin/sessions/:id" component={SessionRunner} />
           <Route path="/admin/audit-logs" component={AuditLogs} />
+          <Route path="/admin/test-run" component={TestRun} />
           <Route component={NotFound} />
         </Switch>
       </AppLayout>
