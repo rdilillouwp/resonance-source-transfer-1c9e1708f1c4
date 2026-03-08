@@ -560,6 +560,16 @@ export default function AuditLogs() {
   const { data: sessions, isLoading: isLoadingSessions } = useSessions();
   const { data: sessionLogs, isLoading: isLoadingLogs } = useLogs(selectedSessionId ?? undefined);
 
+  const { data: sessionContent } = useQuery<{ userInput: string | null; finalOutput: string | null }>({
+    queryKey: ["/api/admin/sessions", selectedSessionId, "content"],
+    queryFn: async () => {
+      const res = await fetch(`/api/admin/sessions/${selectedSessionId}/content`);
+      if (!res.ok) return { userInput: null, finalOutput: null };
+      return res.json();
+    },
+    enabled: selectedSessionId !== null,
+  });
+
   const { data: logSessions = [], isLoading: isLoadingLogSessions } = useQuery<LogSession[]>({
     queryKey: ["/api/admin/log-sessions"],
   });
@@ -860,6 +870,48 @@ export default function AuditLogs() {
         {/* ── SESSION INCIDENT VIEW ── */}
         {selectedSessionId !== null && (
           <>
+            {/* Input / Output panels */}
+            {(sessionContent?.userInput || sessionContent?.finalOutput) && (
+              <div className="grid grid-cols-2 divide-x divide-border/20 border-b border-border/20">
+                {/* User Input */}
+                <div className="p-4 space-y-2 bg-black/10">
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground/40">User Input</span>
+                    {sessionContent?.userInput && (
+                      <span className="text-[9px] font-mono text-muted-foreground/25">
+                        {sessionContent.userInput.length.toLocaleString()} chars
+                      </span>
+                    )}
+                  </div>
+                  {sessionContent?.userInput ? (
+                    <pre className="text-xs font-mono text-foreground/70 whitespace-pre-wrap bg-black/20 rounded p-3 border border-border/20 max-h-48 overflow-auto leading-relaxed">
+                      {sessionContent.userInput}
+                    </pre>
+                  ) : (
+                    <p className="text-xs text-muted-foreground/30 italic">Not recorded for this session</p>
+                  )}
+                </div>
+                {/* Protocol Output */}
+                <div className="p-4 space-y-2 bg-black/10">
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground/40">Protocol Output</span>
+                    {sessionContent?.finalOutput && (
+                      <span className="text-[9px] font-mono text-muted-foreground/25">
+                        {sessionContent.finalOutput.length.toLocaleString()} chars
+                      </span>
+                    )}
+                  </div>
+                  {sessionContent?.finalOutput ? (
+                    <pre className="text-xs font-mono text-foreground/70 whitespace-pre-wrap bg-black/20 rounded p-3 border border-border/20 max-h-48 overflow-auto leading-relaxed">
+                      {sessionContent.finalOutput}
+                    </pre>
+                  ) : (
+                    <p className="text-xs text-muted-foreground/30 italic">No output recorded — session may still be running or hardlocked before completion</p>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Phase grid */}
             <div className="px-4 py-4 border-b border-border/20 bg-black/10">
               <PhaseGrid

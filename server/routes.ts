@@ -472,6 +472,25 @@ export async function registerRoutes(
     }
   });
 
+  // --- ADMIN SESSION CONTENT (input + final output) ---
+  app.get("/api/admin/sessions/:id/content", async (req, res) => {
+    try {
+      const sessionId = Number(req.params.id);
+      const logs = await storage.getAuditLogs(sessionId);
+
+      const inputLog = logs.find(l => l.action === "session_input");
+      const userInput = inputLog?.prompt ?? null;
+
+      // Logs are DESC order — passedLogs[0] is the most recently completed phase (phase_21 or last in route)
+      const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
+      const finalOutput = passedLogs.length > 0 ? passedLogs[0].output : null;
+
+      res.json({ userInput, finalOutput });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   // --- ADMIN LOG SESSIONS ---
   app.get("/api/admin/log-sessions", async (_req, res) => {
     try {
@@ -630,6 +649,13 @@ export async function registerRoutes(
         phaseRoute: ALL_PHASE_IDS,
         routeProfile: "test_mode",
         clientIp: getClientIp(req),
+      });
+
+      await storage.createAuditLog({
+        sessionId: session.id,
+        action: "session_input",
+        prompt: input,
+        details: { inputLength: input.length, provider, routeProfile: "test_mode" },
       });
 
       (async () => {
@@ -900,6 +926,14 @@ export async function registerRoutes(
         version: protocol.version,
         definition: protocol.definition as { phases: any[] },
       };
+
+      // Persist user input to audit_logs for admin visibility
+      await storage.createAuditLog({
+        sessionId: session.id,
+        action: "session_input",
+        prompt: input,
+        details: { inputLength: input.length, contentType: inputContentType, routeProfile, provider },
+      });
 
       // Mark standard output as loading, store input for proof hashing
       sessionStore.set(session.id, { output: "", loading: true, input });
