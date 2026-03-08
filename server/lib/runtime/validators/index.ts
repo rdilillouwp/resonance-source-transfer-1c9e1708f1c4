@@ -24,8 +24,12 @@ export interface ValidationResult {
 }
 
 // Core heading validator
-// For interpretive content, use flexible matching: each heading only needs its first
-// significant word present (e.g. "TEXTURE AND DETAIL" matches if "TEXTURE" is present).
+// Uses two-pass matching for all content types:
+// 1. Exact match — heading string must appear verbatim (case-insensitive)
+// 2. Partial match — any significant word (>3 chars, not AND/THE) from the heading
+//    must appear in the output. This handles cases where the model writes
+//    "SURFACE ANALYSIS" for a heading called "SURFACE LAYER", or uses slightly
+//    different phrasing than the exact heading label.
 function validateHeadings(
   output: string,
   phase: PhaseDefinition,
@@ -38,11 +42,9 @@ function validateHeadings(
     const headingUpper = heading.toUpperCase();
     // Exact match first
     if (outputUpper.includes(headingUpper)) continue;
-    // For interpretive content, try partial match using significant words
-    if (inputContentType === "interpretive") {
-      const significantWords = headingUpper.split(/\s+/).filter(w => w.length > 3 && w !== "AND" && w !== "THE");
-      if (significantWords.some(w => outputUpper.includes(w))) continue;
-    }
+    // Partial match using significant words — applies to all content types
+    const significantWords = headingUpper.split(/\s+/).filter(w => w.length > 3 && w !== "AND" && w !== "THE");
+    if (significantWords.some(w => outputUpper.includes(w))) continue;
     missingHeadings.push(heading);
   }
 
@@ -185,7 +187,7 @@ function validateSymbolicCompleteness(
 ): ValidationRuleResult | null {
   if (phase.id !== "phase_2") return null;
 
-  const requiredLenses = ["IRONY", "NOSTALGIA", "QUEER", "PROTEST", "METAPHOR", "PROJECTION"];
+  const requiredLenses = ["IRONY", "NOSTALGIA", "IDENTITY", "PROTEST", "METAPHOR", "PROJECTION"];
   const outputUpper = output.toUpperCase();
   const missingLenses = requiredLenses.filter(l => !outputUpper.includes(l));
 

@@ -41,7 +41,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     routeTier: "analysis",
     contentType: "interpretive",
     minTime: 15,
-    maxTime: 75,
+    maxTime: 90,
     timeColor: "text-green-400",
     phaseCount: 10,
     types: [
@@ -60,7 +60,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     routeTier: "full",
     contentType: "factual",
     minTime: 45,
-    maxTime: 180,
+    maxTime: 200,
     timeColor: "text-primary",
     phaseCount: 21,
     types: [
@@ -78,7 +78,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     routeTier: "full",
     contentType: "factual",
     minTime: 45,
-    maxTime: 180,
+    maxTime: 200,
     timeColor: "text-primary",
     phaseCount: 21,
     types: [
@@ -96,7 +96,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     routeTier: "analysis",
     contentType: "interpretive",
     minTime: 15,
-    maxTime: 75,
+    maxTime: 90,
     timeColor: "text-green-400",
     phaseCount: 10,
     types: [
@@ -115,7 +115,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     routeTier: "full",
     contentType: "factual",
     minTime: 45,
-    maxTime: 180,
+    maxTime: 200,
     timeColor: "text-primary",
     phaseCount: 21,
     types: [
@@ -134,7 +134,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     routeTier: "creative",
     contentType: "interpretive",
     minTime: 20,
-    maxTime: 100,
+    maxTime: 120,
     timeColor: "text-amber-400",
     phaseCount: 13,
     types: [
@@ -154,7 +154,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     routeTier: "full",
     contentType: "factual",
     minTime: 45,
-    maxTime: 180,
+    maxTime: 200,
     timeColor: "text-primary",
     phaseCount: 21,
     types: [
@@ -171,7 +171,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     routeTier: "creative",
     contentType: "interpretive",
     minTime: 20,
-    maxTime: 100,
+    maxTime: 120,
     timeColor: "text-amber-400",
     phaseCount: 13,
     types: [
@@ -191,7 +191,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     routeTier: "analysis",
     contentType: "interpretive",
     minTime: 15,
-    maxTime: 75,
+    maxTime: 90,
     timeColor: "text-green-400",
     phaseCount: 10,
     types: [
@@ -209,7 +209,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     routeTier: "full",
     contentType: "factual",
     minTime: 45,
-    maxTime: 180,
+    maxTime: 200,
     timeColor: "text-primary",
     phaseCount: 21,
     types: [
@@ -227,7 +227,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     routeTier: "full",
     contentType: "factual",
     minTime: 45,
-    maxTime: 180,
+    maxTime: 200,
     timeColor: "text-primary",
     phaseCount: 21,
     types: [
@@ -243,7 +243,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     routeTier: "full",
     contentType: "factual",
     minTime: 45,
-    maxTime: 180,
+    maxTime: 200,
     timeColor: "text-primary",
     phaseCount: 21,
     types: [
@@ -259,7 +259,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     routeTier: "creative",
     contentType: "interpretive",
     minTime: 20,
-    maxTime: 100,
+    maxTime: 120,
     timeColor: "text-amber-400",
     phaseCount: 13,
     types: [
@@ -275,7 +275,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     routeTier: "full",
     contentType: "factual",
     minTime: 45,
-    maxTime: 180,
+    maxTime: 200,
     timeColor: "text-primary",
     phaseCount: 21,
     isFullProtocol: true,
