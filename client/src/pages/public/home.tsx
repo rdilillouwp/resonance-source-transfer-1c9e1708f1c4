@@ -1855,11 +1855,11 @@ function InviteGate({ onUnlocked }: { onUnlocked: (token: string) => void }) {
               data-testid="input-invite-code"
               type="text"
               value={code}
-              onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
+              onChange={e => setCode(e.target.value)}
               onKeyDown={e => e.key === "Enter" && handleRedeem()}
-              placeholder="XXXXXXXXXX"
-              maxLength={12}
-              className="w-full bg-white/[0.04] border border-white/10 rounded-md px-4 py-2.5 text-center text-sm font-mono tracking-[0.3em] text-white/80 placeholder:text-white/15 focus:outline-none focus:border-primary/35 transition-colors uppercase"
+              placeholder="Enter invite code"
+              maxLength={64}
+              className="w-full bg-white/[0.04] border border-white/10 rounded-md px-4 py-2.5 text-center text-sm font-mono tracking-wider text-white/80 placeholder:text-white/15 focus:outline-none focus:border-primary/35 transition-colors"
               autoComplete="off"
               spellCheck={false}
             />
