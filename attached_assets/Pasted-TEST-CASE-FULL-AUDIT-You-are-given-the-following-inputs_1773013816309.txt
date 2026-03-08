@@ -1,0 +1,38 @@
+TEST_CASE: FULL_AUDIT
+
+You are given the following inputs:
+
+1. Visual: A composite image showing a masked figure with a halo made of thorns, standing on a cracked marble pedestal. Smoke rises from shattered antique scales at their feet. A crow hovers above them carrying a blood‑red ribbon. In the background are a dilapidated cathedral, graffiti that reads “No Justice,” and faint sheet music overlaid on a moonlit sky.
+
+2. Audio: A 12‑second loop of a chant that begins with a verse from a 1980s political rock song, shifts into a popular corporate jingle, and ends with a muffled courtroom transcript line about “betrayal of duty.”
+
+3. Text excerpt: A poem about loss and betrayal from an acclaimed contemporary poet. It references crows, broken glass, burning crowns and silence.
+
+4. Playlist: Five songs to analyse psychologically:
+   • “Everybody Hurts” – R.E.M.
+   • “Paint It Black” – The Rolling Stones
+   • “Work” – Rihanna ft. Drake
+   • “Nothing Else Matters” – Metallica
+   • “thank u, next” – Ariana Grande
+
+**Instructions (perform these tasks for each media input, delivering each as soon as complete and recording the time spent on every task):**
+
+A. **Literal Inventory** – List all visible or audible elements (colours, objects, symbols, textures, shapes, text, lyrics, tones, instruments, spoken words) without guessing intent.
+
+B. **Symbolic & Emotional Interpretation** – Interpret deeper symbolism and the emotional narrative. Assign an emotional tone and identify likely defence mechanisms, behavioural fixations and developmental influences.
+
+C. **Legal & Cultural Risk** – Evaluate copyright, trademark, fair‑use or cultural sensitivities in each component (e.g. song fragments, corporate jingles, court transcript, graffiti, sacred symbols). Classify the legal risk tier and identity tier.
+
+D. **Psychographic Mapping** – From the playlist alone, infer the listener’s current emotional patterns and psychological state without identifying them. Provide an identity summary (core self, public mask, hidden voice).
+
+E. **Tone‑Variant Marketing Copy** – For the combined media, generate three different tone variants (optimistic, nostalgic and defiant) of marketing descriptions, along with appropriate titles and separate tag lists for web, Instagram and email. Include stealth‑safe tag alternatives.
+
+F. **Bundle Composition** – Propose two emotionally coherent product bundles (e.g. shirt + poster + ring + bonus link), explaining the symbolic logic and intended emotional arc. Suggest price ranges and which channels (marketplaces, stories, on‑site) each fits best.
+
+G. **Suppression Risk Forecast** – Predict how platform algorithms, moderators and cultural gatekeepers might react. Identify any symbolic “red flags,” assign threat scores, estimate the likelihood of flagging or shadowbanning, and recommend mitigation strategies.
+
+H. **Cold Listing Survivability** – Assign a 0–100 survivability score for each item and each bundle if listed with no context. Explain what might cause misunderstanding or symbolic collapse.
+
+I. **Affiliate & Third‑Party Prompts** – Produce five short, emotionally accurate captions or blurbs for third‑party use (marketplace, social media, ad copy, email hook). Include a concise legend explaining what each major symbol means.
+
+J. **Audit Summary** – Conclude with a concise report highlighting any contradictory elements, tone drift, missing sections or structural breaches across all outputs. Note which parts needed rework or retries. Summarise the overall integrity and readiness of the outputs for publication. Record the time taken for each task and include a performance summary table.
