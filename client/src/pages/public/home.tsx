@@ -11,6 +11,7 @@ import {
   Loader2, CheckCircle2, Lock, AlertCircle, Cog, Zap, RefreshCw,
   Shield, FileText, X, Activity, Play, ScrollText, Terminal, ChevronRight,
   Key, Settings2, CheckCheck, Trash2, KeyRound, ArrowLeftRight, Clock,
+  Upload, XCircle,
 } from "lucide-react";
 
 // ── Constants & Types ─────────────────────────────────────────────────────────
@@ -473,6 +474,14 @@ const CONTENT_TYPE_OPTIONS: { value: "auto" | "interpretive" | "factual"; label:
   { value: "interpretive", label: "Interpretive / Art",desc: "Art, dreams, poetry, creative" },
 ];
 
+const ACCEPTED_FILE_TYPES: Record<ProviderName, { exts: string[]; accept: string }> = {
+  openai:    { exts: [".txt", ".md", ".csv", ".json"], accept: ".txt,.md,.csv,.json" },
+  anthropic: { exts: [".txt", ".md", ".csv", ".json"], accept: ".txt,.md,.csv,.json" },
+  gemini:    { exts: [".txt", ".md", ".csv", ".json"], accept: ".txt,.md,.csv,.json" },
+};
+
+const INPUT_LIMIT = 10000;
+
 function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType }: {
   input: string; setInput: (v: string) => void;
   onRun: () => void; runState: RunState;
@@ -482,6 +491,28 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
 }) {
   const isRunning = runState === "running";
   const selectedOption = CONTENT_TYPE_OPTIONS.find(o => o.value === contentType)!;
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const fileConfig = ACCEPTED_FILE_TYPES[selectedProvider];
+
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const text = (ev.target?.result as string) ?? "";
+      setInput(text.slice(0, INPUT_LIMIT));
+      setUploadedFileName(file.name);
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  }
+
+  function clearUpload() {
+    setInput("");
+    setUploadedFileName(null);
+  }
+
   return (
     <div className="glass-panel rounded-xl overflow-hidden command-input">
       <div className="px-5 py-3 border-b border-white/5 flex items-center justify-between">
@@ -493,6 +524,45 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
           <div className="w-1.5 h-1.5 rounded-full bg-green-500/70" />
           {PROVIDER_LIST.find(p => p.id === selectedProvider)?.label ?? "OpenAI"}
         </div>
+      </div>
+      {/* File upload row */}
+      <div className="px-5 py-2 border-b border-white/5 flex items-center gap-2">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept={fileConfig.accept}
+          className="hidden"
+          data-testid="input-file-upload"
+          onChange={handleFileChange}
+          disabled={isRunning}
+        />
+        <button
+          data-testid="button-upload-file"
+          onClick={() => !isRunning && fileInputRef.current?.click()}
+          disabled={isRunning}
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded text-[9px] font-mono tracking-wide border border-white/10 text-white/30 hover:text-white/60 hover:border-white/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          <Upload className="w-3 h-3" />
+          Upload File
+        </button>
+        {uploadedFileName ? (
+          <div className="flex items-center gap-1.5 text-[9px] font-mono text-primary/60">
+            <FileText className="w-3 h-3 shrink-0" />
+            <span className="truncate max-w-[200px]">{uploadedFileName}</span>
+            <button
+              data-testid="button-clear-upload"
+              onClick={clearUpload}
+              disabled={isRunning}
+              className="text-white/30 hover:text-white/60 transition-colors ml-0.5"
+            >
+              <XCircle className="w-3 h-3" />
+            </button>
+          </div>
+        ) : (
+          <span className="text-[9px] font-mono text-white/15">
+            {fileConfig.exts.join(", ")} · text files only
+          </span>
+        )}
       </div>
       <Textarea
         data-testid="input-subject"
@@ -525,10 +595,10 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
         <span className="text-[9px] font-mono text-white/20 ml-1">{selectedOption.desc}</span>
       </div>
       <div className="px-5 py-1.5 border-t border-white/5 flex items-center justify-between">
-        <span className={`text-[9px] font-mono tabular-nums transition-colors ${input.length >= 2000 ? "text-red-400/70" : input.length > 1800 ? "text-yellow-400/60" : "text-white/15"}`}>
-          {input.length} / 2000
+        <span className={`text-[9px] font-mono tabular-nums transition-colors ${input.length >= INPUT_LIMIT ? "text-red-400/70" : input.length > INPUT_LIMIT * 0.9 ? "text-yellow-400/60" : "text-white/15"}`}>
+          {input.length.toLocaleString()} / {INPUT_LIMIT.toLocaleString()}
         </span>
-        {input.length >= 2000 && (
+        {input.length >= INPUT_LIMIT && (
           <span className="text-[9px] font-mono text-red-400/60">Input limit reached</span>
         )}
       </div>
@@ -540,7 +610,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
         <Button
           data-testid="button-run-protocol"
           onClick={onRun}
-          disabled={!input.trim() || isRunning || input.length > 2000}
+          disabled={!input.trim() || isRunning || input.length > INPUT_LIMIT}
           size="sm"
           className="font-mono tracking-wider text-xs bg-primary hover:bg-primary/90 shadow-[0_0_20px_rgba(59,130,246,0.25)] min-w-[160px]">
           {isRunning

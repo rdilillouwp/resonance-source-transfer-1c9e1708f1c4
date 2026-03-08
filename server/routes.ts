@@ -443,8 +443,8 @@ export async function registerRoutes(
       }
 
       // Input length cap — prevents expensive abuse via enormous prompts
-      if (input.length > 2000) {
-        return res.status(400).json({ message: "Input too long. Maximum 2000 characters." });
+      if (input.length > 10000) {
+        return res.status(400).json({ message: "Input too long. Maximum 10,000 characters." });
       }
 
       if (provider !== "openai" && !userApiKey) {
