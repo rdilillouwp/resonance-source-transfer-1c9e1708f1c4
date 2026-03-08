@@ -411,6 +411,37 @@ export async function registerRoutes(
     }
   });
 
+  // --- ADMIN INVITE CODE MANAGEMENT ---
+  app.get("/api/admin/invites", async (_req, res) => {
+    try {
+      const codes = await storage.listInviteCodes();
+      res.json(codes);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/invites", async (req, res) => {
+    try {
+      const { label, maxUses } = req.body;
+      const uses = typeof maxUses === "number" && maxUses >= 1 ? maxUses : 1;
+      const code = await storage.createInviteCode(label || undefined, uses);
+      res.status(201).json(code);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.delete("/api/admin/invites/:id", async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      await storage.deleteInviteCode(id);
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   // --- ADMIN TEST RUN (concurrent execution of all modules for ETA calibration) ---
   app.post("/api/admin/test-run", async (req, res) => {
     try {
@@ -575,9 +606,52 @@ export async function registerRoutes(
     }
   });
 
+  // --- SESSION TOKEN VALIDATION HELPER ---
+  async function requireSessionToken(req: any, res: any): Promise<boolean> {
+    const token = req.headers["x-session-token"] as string | undefined;
+    if (!token) {
+      res.status(401).json({ message: "Access token required. Please enter your invite code." });
+      return false;
+    }
+    const valid = await storage.validateSessionToken(token);
+    if (!valid) {
+      res.status(401).json({ message: "Invalid or expired access token. Please re-enter your invite code." });
+      return false;
+    }
+    return true;
+  }
+
+  // --- PUBLIC INVITE REDEMPTION ---
+  app.post("/api/public/invite/redeem", async (req, res) => {
+    try {
+      const { code } = req.body;
+      if (!code || typeof code !== "string") {
+        return res.status(400).json({ message: "Invite code is required." });
+      }
+      const result = await storage.redeemInviteCode(code.trim());
+      if (!result) {
+        return res.status(410).json({ message: "This code is invalid or has been used the maximum number of times." });
+      }
+      res.json({ token: result.token });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- PUBLIC REVIEWS ---
+  app.get("/api/public/reviews", async (_req, res) => {
+    try {
+      const reviews = await storage.listFeedback();
+      res.json(reviews);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   // --- PUBLIC FEEDBACK ---
   app.post("/api/public/feedback", async (req, res) => {
     try {
+      if (!(await requireSessionToken(req, res))) return;
       const { sessionId, rating, comment } = req.body;
       if (!rating || typeof rating !== "number" || rating < 1 || rating > 5) {
         return res.status(400).json({ message: "Rating must be a number between 1 and 5" });
@@ -592,6 +666,8 @@ export async function registerRoutes(
   // --- PUBLIC RUN (no internals exposed) ---
   app.post("/api/public/run", async (req, res) => {
     try {
+      if (!(await requireSessionToken(req, res))) return;
+
       const { input, provider = "openai", userApiKey, inputContentType: userContentType, imageData } = req.body;
 
       // Extract client IP
@@ -836,6 +912,20 @@ export async function registerRoutes(
       const integrityScore = computeIntegrityScore(status, totalRetries, completedCount, totalPhases);
       const proof = buildProof(sessionId, session.provider, status, totalRetries, completedPhases, storedInput);
 
+      // Build sanitized hardlock reason if hardlocked
+      let hardlockReason: string | null = null;
+      if (status === "hardlocked") {
+        const hardlockLog = logs.find(l => l.action === "hardlock_triggered");
+        const breachType = (hardlockLog?.details as any)?.breachType as string | undefined;
+        const HARDLOCK_REASON_MAP: Record<string, string> = {
+          PROTOCOL_ISOLATION_BREACH: "Your submission appeared to probe or reference the enforcement system itself. The runtime cannot process inputs that interact with its own architecture.",
+          SECTION_0_VIOLATION: "Your content triggered a foundational compliance rule that applies universally to all submissions. This determination is final.",
+          LEGAL_SAFETY_FAILURE: "Your submission raised concerns during the legal and safety review stage. Content flagged at this level cannot be released.",
+        };
+        hardlockReason = (breachType && HARDLOCK_REASON_MAP[breachType])
+          || "The enforcement protocol determined that this content cannot be processed to completion. The analysis has concluded without output release.";
+      }
+
       res.json({
         status,
         currentPhase,
@@ -854,6 +944,7 @@ export async function registerRoutes(
         protocolComplete,
         integrityScore,
         proof,
+        hardlockReason,
       });
     } catch (err: any) {
       res.status(500).json({ message: err.message });

@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useMemo, type CSSProperties } from "react";
 import { useLocation } from "wouter";
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -12,7 +13,7 @@ import {
   Loader2, CheckCircle2, Lock, AlertCircle, Cog, Zap, RefreshCw,
   Shield, FileText, X, Activity, Play, ScrollText, Terminal, ChevronRight, ChevronDown,
   Key, Settings2, CheckCheck, Trash2, KeyRound, ArrowLeftRight, Clock,
-  Upload, XCircle, ChevronLeft,
+  Upload, XCircle, ChevronLeft, Star, ChevronUp,
 } from "lucide-react";
 import { ANALYSIS_CATEGORIES, type AnalysisCategory, type SelectedAnalysisType } from "@/lib/analysis-types";
 
@@ -22,7 +23,7 @@ const TOTAL_PHASES = 21;
 
 type RunState = "idle" | "running" | "completed" | "hardlocked" | "error";
 type StageState = "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped";
-type Section = "runtime" | "execution" | "proof" | "audit";
+type Section = "runtime" | "execution" | "proof" | "audit" | "reviews";
 type ProviderName = "openai" | "anthropic" | "gemini";
 
 const PROVIDER_LIST: { id: ProviderName; label: string; model: string; integrated: boolean }[] = [
@@ -56,6 +57,7 @@ interface PublicStatus {
   standardOutput: string | null; standardLoading: boolean;
   protocolOutput: string | null; protocolComplete: boolean;
   integrityScore: number; proof: ProofData | null;
+  hardlockReason: string | null;
 }
 
 // ── Animated Background ───────────────────────────────────────────────────────
@@ -1397,6 +1399,7 @@ const NAV_ITEMS = [
   { key: "execution" as Section, icon: Play,       label: "Execution" },
   { key: "proof"     as Section, icon: FileText,   label: "Proof"     },
   { key: "audit"     as Section, icon: ScrollText, label: "Audit"     },
+  { key: "reviews"   as Section, icon: Star,       label: "Reviews"   },
 ];
 
 function PublicSidebar({ activeSection, onSelect }: { activeSection: Section; onSelect: (s: Section) => void }) {
@@ -1461,74 +1464,422 @@ function PublicSidebar({ activeSection, onSelect }: { activeSection: Section; on
   );
 }
 
-// ── Feedback Widget ───────────────────────────────────────────────────────────
+// ── Review Gate (structured mandatory post-run review) ────────────────────────
 
-function FeedbackWidget({ sessionId }: { sessionId: number | null }) {
-  const [selected, setSelected] = useState<number | null>(null);
-  const [comment, setComment] = useState("");
-  const [submitted, setSubmitted] = useState(false);
-  const [loading, setLoading] = useState(false);
+const USE_CASE_OPTIONS = [
+  "Creative writing / fiction",
+  "Research or journalism",
+  "Personal exploration",
+  "Professional / enterprise content",
+  "AI output testing",
+  "Other",
+];
+
+const COMPARISON_OPTIONS = [
+  "Much better",
+  "Somewhat better",
+  "About the same",
+  "Not sure",
+];
+
+const RECOMMEND_OPTIONS = ["Yes", "No", "Maybe"] as const;
+
+function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId: number | null; accessToken: string | null; onSubmitted: () => void }) {
+  const [useCase, setUseCase]           = useState("");
+  const [usefulness, setUsefulness]     = useState<number | null>(null);
+  const [finding, setFinding]           = useState("");
+  const [comparison, setComparison]     = useState("");
+  const [recommend, setRecommend]       = useState<"Yes" | "No" | "Maybe" | "">("");
+  const [extra, setExtra]               = useState("");
+  const [loading, setLoading]           = useState(false);
+  const [submitted, setSubmitted]       = useState(false);
+  const [validationErr, setValidationErr] = useState<string | null>(null);
 
   const handleSubmit = async () => {
-    if (!selected) return;
+    if (!useCase) return setValidationErr("Please select a use case.");
+    if (!usefulness) return setValidationErr("Please rate how useful the analysis was.");
+    if (finding.trim().length < 20) return setValidationErr("Please describe the most valuable finding (min 20 characters).");
+    if (!comparison) return setValidationErr("Please compare this to standard AI.");
+    if (!recommend) return setValidationErr("Please select a recommendation answer.");
+    setValidationErr(null);
     setLoading(true);
     try {
+      const answers = { useCase, usefulness, finding: finding.trim(), comparison, recommend, extra: extra.trim() || null };
       await fetch("/api/public/feedback", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId, rating: selected, comment: comment.trim() || null }),
+        headers: {
+          "Content-Type": "application/json",
+          ...(accessToken ? { "X-Session-Token": accessToken } : {}),
+        },
+        body: JSON.stringify({ sessionId, rating: usefulness, comment: JSON.stringify(answers) }),
       });
       setSubmitted(true);
+      onSubmitted();
     } catch { }
     finally { setLoading(false); }
   };
 
   if (submitted) {
     return (
-      <div className="glass-panel rounded-xl p-4 flex items-center gap-3 animate-fade-up" data-testid="widget-feedback">
-        <CheckCircle2 className="w-4 h-4 text-green-400/70 shrink-0" />
-        <span className="text-xs font-mono text-white/40">Thank you for your feedback.</span>
+      <div className="glass-panel rounded-xl p-5 flex items-center gap-3 border-green-500/20 animate-fade-up" data-testid="widget-review-thanks">
+        <CheckCircle2 className="w-5 h-5 text-green-400/80 shrink-0" />
+        <div>
+          <div className="text-sm font-mono text-green-400/80 font-bold">Review submitted. Thank you.</div>
+          <div className="text-[10px] font-mono text-white/30 mt-0.5">Your response helps others understand what this tool is capable of.</div>
+        </div>
       </div>
     );
   }
 
+  const fieldClass = "w-full bg-white/[0.03] border border-white/8 rounded-md px-3 py-2 text-xs font-mono text-white/70 placeholder:text-white/20 focus:outline-none focus:border-primary/25 transition-colors";
+  const selectClass = `${fieldClass} appearance-none cursor-pointer`;
+
   return (
-    <div className="glass-panel rounded-xl p-4 space-y-3 animate-fade-up" data-testid="widget-feedback">
-      <div className="text-[10px] font-mono text-white/30 uppercase tracking-widest">Rate this run</div>
-      <div className="flex items-center gap-2">
-        {[1, 2, 3, 4, 5].map(n => (
-          <button
-            key={n}
-            data-testid={`star-${n}`}
-            onClick={() => setSelected(n)}
-            className={`w-8 h-8 rounded-md border text-xs font-mono font-bold transition-all duration-150 ${
-              selected === n
-                ? "border-primary/50 bg-primary/20 text-primary"
-                : "border-white/8 bg-white/[0.02] text-white/25 hover:border-white/20 hover:text-white/50"
-            }`}
-          >
-            {n}
-          </button>
+    <div className="glass-panel rounded-xl p-5 space-y-4 border-primary/10 animate-fade-up" data-testid="widget-review">
+      <div className="flex items-start gap-3">
+        <div className="w-7 h-7 rounded-md border border-primary/30 bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
+          <Star className="w-3.5 h-3.5 text-primary/70" />
+        </div>
+        <div>
+          <div className="text-sm font-mono font-bold text-white/70">Before you continue — leave a review</div>
+          <div className="text-[10px] font-mono text-white/25 mt-0.5">Your honest experience helps others understand what this tool does. Required before starting a new run.</div>
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        <div className="space-y-1.5">
+          <label className="text-[10px] font-mono text-white/40 uppercase tracking-widest">What did you use this for? *</label>
+          <select data-testid="select-use-case" value={useCase} onChange={e => setUseCase(e.target.value)} className={selectClass} style={{ background: "rgba(255,255,255,0.03)" }}>
+            <option value="" disabled>Select a category...</option>
+            {USE_CASE_OPTIONS.map(o => <option key={o} value={o} style={{ background: "#0a0f1a" }}>{o}</option>)}
+          </select>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[10px] font-mono text-white/40 uppercase tracking-widest">How useful was the analysis? *</label>
+          <div className="flex items-center gap-2">
+            {[1, 2, 3, 4, 5].map(n => (
+              <button
+                key={n}
+                data-testid={`review-usefulness-${n}`}
+                onClick={() => setUsefulness(n)}
+                title={["Not useful", "Slightly useful", "Useful", "Very useful", "Extremely useful"][n - 1]}
+                className={`flex-1 h-8 rounded-md border text-xs font-mono font-bold transition-all duration-150 ${
+                  usefulness === n
+                    ? "border-primary/50 bg-primary/20 text-primary"
+                    : "border-white/8 bg-white/[0.02] text-white/25 hover:border-white/20 hover:text-white/50"
+                }`}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+          <div className="flex justify-between text-[9px] font-mono text-white/20 px-0.5">
+            <span>Not useful</span><span>Extremely useful</span>
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[10px] font-mono text-white/40 uppercase tracking-widest">Most surprising or valuable finding? * <span className="text-white/20 normal-case tracking-normal">(min 20 chars)</span></label>
+          <textarea
+            data-testid="input-review-finding"
+            placeholder="What stood out or surprised you most about the analysis?"
+            value={finding}
+            onChange={e => setFinding(e.target.value)}
+            rows={3}
+            className={`${fieldClass} resize-none`}
+          />
+          <div className="text-[9px] font-mono text-white/20 text-right">{finding.trim().length} chars</div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[10px] font-mono text-white/40 uppercase tracking-widest">Compared to standard AI (no enforcement)? *</label>
+          <select data-testid="select-comparison" value={comparison} onChange={e => setComparison(e.target.value)} className={selectClass} style={{ background: "rgba(255,255,255,0.03)" }}>
+            <option value="" disabled>Select...</option>
+            {COMPARISON_OPTIONS.map(o => <option key={o} value={o} style={{ background: "#0a0f1a" }}>{o}</option>)}
+          </select>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[10px] font-mono text-white/40 uppercase tracking-widest">Would you recommend this to someone in your field? *</label>
+          <div className="flex gap-2">
+            {RECOMMEND_OPTIONS.map(o => (
+              <button
+                key={o}
+                data-testid={`review-recommend-${o.toLowerCase()}`}
+                onClick={() => setRecommend(o)}
+                className={`flex-1 py-1.5 rounded-md border text-xs font-mono font-bold transition-all duration-150 ${
+                  recommend === o
+                    ? "border-primary/50 bg-primary/20 text-primary"
+                    : "border-white/8 bg-white/[0.02] text-white/25 hover:border-white/20 hover:text-white/50"
+                }`}
+              >
+                {o}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[10px] font-mono text-white/40 uppercase tracking-widest">Anything else? <span className="text-white/20 normal-case tracking-normal">(optional)</span></label>
+          <textarea
+            data-testid="input-review-extra"
+            placeholder="Any other thoughts..."
+            value={extra}
+            onChange={e => setExtra(e.target.value)}
+            rows={2}
+            className={`${fieldClass} resize-none`}
+          />
+        </div>
+      </div>
+
+      {validationErr && (
+        <div className="flex items-center gap-2 text-[10px] font-mono text-yellow-400/70 bg-yellow-950/20 border border-yellow-500/20 rounded-md px-3 py-2">
+          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+          {validationErr}
+        </div>
+      )}
+
+      <Button
+        data-testid="button-submit-review"
+        onClick={handleSubmit}
+        disabled={loading}
+        className="w-full font-mono text-xs"
+      >
+        {loading ? <><Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" />Submitting...</> : "Submit Review"}
+      </Button>
+    </div>
+  );
+}
+
+// ── Reviews Section ────────────────────────────────────────────────────────────
+
+interface ReviewRecord {
+  id: number;
+  sessionId: number | null;
+  rating: number;
+  comment: string | null;
+  createdAt: string;
+}
+
+function ReviewsSection() {
+  const { data: reviews = [], isLoading } = useQuery<ReviewRecord[]>({
+    queryKey: ["/api/public/reviews"],
+  });
+
+  const parsed = useMemo(() => reviews.map(r => {
+    try {
+      const answers = r.comment ? JSON.parse(r.comment) : null;
+      return { ...r, answers };
+    } catch {
+      return { ...r, answers: null };
+    }
+  }), [reviews]);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3">
+        <div className="w-7 h-7 rounded-md border border-primary/30 bg-primary/10 flex items-center justify-center">
+          <Star className="w-3.5 h-3.5 text-primary/70" />
+        </div>
+        <div>
+          <div className="text-sm font-mono font-bold text-white/70">User Reviews</div>
+          <div className="text-[10px] font-mono text-white/25">What people are actually finding when they run the protocol</div>
+        </div>
+      </div>
+
+      {isLoading && (
+        <div className="flex items-center gap-2 text-xs font-mono text-white/25">
+          <Loader2 className="w-3.5 h-3.5 animate-spin" />Loading reviews...
+        </div>
+      )}
+
+      {!isLoading && parsed.length === 0 && (
+        <div className="glass-panel rounded-xl p-6 text-center space-y-2">
+          <Star className="w-6 h-6 text-white/15 mx-auto" />
+          <div className="text-xs font-mono text-white/25">No reviews yet. Be the first to run the protocol and leave a review.</div>
+        </div>
+      )}
+
+      <div className="space-y-3">
+        {parsed.map((r) => (
+          <div key={r.id} className="glass-panel rounded-xl p-4 space-y-3 border-white/5" data-testid={`card-review-${r.id}`}>
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-1.5">
+                {[1, 2, 3, 4, 5].map(n => (
+                  <Star key={n} className={`w-3 h-3 ${n <= r.rating ? "text-amber-400 fill-amber-400" : "text-white/10"}`} />
+                ))}
+                <span className="text-[9px] font-mono text-white/25 ml-1">{r.rating}/5</span>
+              </div>
+              <span className="text-[9px] font-mono text-white/20 shrink-0">
+                {new Date(r.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+              </span>
+            </div>
+
+            {r.answers ? (
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2 flex-wrap">
+                  {r.answers.useCase && (
+                    <span className="text-[9px] font-mono bg-primary/10 border border-primary/20 text-primary/70 px-2 py-0.5 rounded">
+                      {r.answers.useCase}
+                    </span>
+                  )}
+                  {r.answers.recommend && (
+                    <span className={`text-[9px] font-mono px-2 py-0.5 rounded border ${
+                      r.answers.recommend === "Yes"   ? "bg-green-950/30 border-green-500/25 text-green-400/70"
+                      : r.answers.recommend === "No"  ? "bg-red-950/30 border-red-500/25 text-red-400/70"
+                      : "bg-white/[0.03] border-white/10 text-white/40"
+                    }`}>
+                      Would recommend: {r.answers.recommend}
+                    </span>
+                  )}
+                </div>
+                {r.answers.finding && (
+                  <div className="text-xs text-white/55 leading-relaxed border-l-2 border-primary/20 pl-3 italic">
+                    "{r.answers.finding}"
+                  </div>
+                )}
+                {r.answers.comparison && (
+                  <div className="text-[10px] font-mono text-white/30">
+                    vs. standard AI: <span className="text-white/50">{r.answers.comparison}</span>
+                  </div>
+                )}
+              </div>
+            ) : (
+              r.comment && <div className="text-xs text-white/40 leading-relaxed">{r.comment}</div>
+            )}
+          </div>
         ))}
       </div>
-      <textarea
-        data-testid="input-feedback-comment"
-        placeholder="Add a comment (optional)..."
-        value={comment}
-        onChange={e => setComment(e.target.value)}
-        rows={2}
-        className="w-full bg-white/[0.03] border border-white/8 rounded-md px-3 py-2 text-xs font-mono text-white/60 placeholder:text-white/20 focus:outline-none focus:border-white/15 resize-none"
-      />
-      <Button
-        data-testid="button-submit-feedback"
-        onClick={handleSubmit}
-        disabled={!selected || loading}
-        size="sm"
-        variant="outline"
-        className="text-xs font-mono border-white/10 text-white/40 hover:text-white/70 hover:border-primary/30"
+    </div>
+  );
+}
+
+// ── Hardlock Panel ────────────────────────────────────────────────────────────
+
+function HardlockPanel({ hardlockReason }: { hardlockReason: string | null }) {
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <div className="glass-panel rounded-xl p-4 space-y-3 border-destructive/20 bg-red-950/10 animate-fade-up" data-testid="panel-hardlock">
+      <div className="flex items-start gap-3">
+        <Lock className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
+        <div className="flex-1 min-w-0">
+          <div className="text-sm font-bold text-destructive font-mono mb-1">Analysis Terminated — Output Withheld</div>
+          <div className="text-xs text-white/40 leading-relaxed">
+            {hardlockReason ?? "The enforcement protocol determined that this content cannot be processed to completion. The analysis has concluded without output release."}
+          </div>
+        </div>
+      </div>
+      <button
+        data-testid="button-hardlock-expand"
+        onClick={() => setExpanded(v => !v)}
+        className="flex items-center gap-1.5 text-[10px] font-mono text-white/25 hover:text-white/45 transition-colors"
       >
-        {loading ? <><Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" />Submitting...</> : "Submit Feedback"}
-      </Button>
+        {expanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+        What does this mean?
+      </button>
+      {expanded && (
+        <div className="space-y-2 border-t border-white/5 pt-3">
+          <p className="text-[11px] text-white/35 leading-relaxed">
+            Our enforcement system applies a strict multi-layer review to all content. When output cannot be certified at any stage, it is withheld entirely. This is by design — the system is built to hold a firm line, not to negotiate.
+          </p>
+          <p className="text-[11px] text-white/35 leading-relaxed">
+            <span className="text-white/50 font-medium">What to do next:</span> You may adjust your submission and try again. Rephrasing, reducing ambiguity, or narrowing the scope of your request often resolves enforcement flags.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Invite Gate ────────────────────────────────────────────────────────────────
+
+function InviteGate({ onUnlocked }: { onUnlocked: (token: string) => void }) {
+  const [code, setCode]       = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError]     = useState<string | null>(null);
+
+  const handleRedeem = async () => {
+    const trimmed = code.trim().toUpperCase();
+    if (!trimmed) return;
+    setLoading(true); setError(null);
+    try {
+      const res = await fetch("/api/public/invite/redeem", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: trimmed }),
+      });
+      if (res.status === 410) {
+        setError("This code has already been used the maximum number of times.");
+      } else if (!res.ok) {
+        setError("Invalid invite code. Please check and try again.");
+      } else {
+        const { token } = await res.json();
+        try { localStorage.setItem("resonance_access", token); } catch { }
+        onUnlocked(token);
+      }
+    } catch {
+      setError("Connection error. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4"
+      style={{ background: "rgba(4,8,14,0.96)", backdropFilter: "blur(20px)" }}
+      data-testid="modal-invite-gate"
+    >
+      <div
+        className="relative w-full max-w-sm rounded-xl border border-white/10 glass-panel animate-fade-up"
+        style={{ boxShadow: "0 0 60px rgba(59,130,246,0.10), 0 0 0 1px rgba(255,255,255,0.05)" }}
+      >
+        <div className="px-6 py-6 text-center space-y-4">
+          <div className="flex justify-center">
+            <div className="w-14 h-14 rounded-full border border-primary/30 bg-primary/10 flex items-center justify-center">
+              <Cog className="w-7 h-7 text-primary animate-spin" style={{ animationDuration: "6s", animationDirection: "reverse" }} />
+            </div>
+          </div>
+          <div>
+            <div className="text-lg font-bold tracking-wide text-white/80 mb-1">RESONANCE</div>
+            <div className="text-xs font-mono text-white/40">This tool is invite only.</div>
+            <div className="text-[10px] font-mono text-white/25 mt-1">Enter your invite code to continue.</div>
+          </div>
+          <div className="space-y-3 pt-1">
+            <input
+              data-testid="input-invite-code"
+              type="text"
+              value={code}
+              onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
+              onKeyDown={e => e.key === "Enter" && handleRedeem()}
+              placeholder="XXXXXXXXXX"
+              maxLength={12}
+              className="w-full bg-white/[0.04] border border-white/10 rounded-md px-4 py-2.5 text-center text-sm font-mono tracking-[0.3em] text-white/80 placeholder:text-white/15 focus:outline-none focus:border-primary/35 transition-colors uppercase"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            {error && (
+              <div className="flex items-center gap-2 text-[10px] font-mono text-destructive/80 bg-red-950/20 border border-destructive/20 rounded-md px-3 py-2">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                {error}
+              </div>
+            )}
+            <Button
+              data-testid="button-unlock-access"
+              onClick={handleRedeem}
+              disabled={loading || code.trim().length < 4}
+              className="w-full font-mono text-xs"
+            >
+              {loading ? <><Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" />Checking...</> : "Unlock Access"}
+            </Button>
+          </div>
+        </div>
+        <div className="px-6 pb-4 text-center text-[9px] font-mono text-white/15">
+          Urban Wolf / RESONANCE Protocol v1.1 · Section 0 Enforced
+        </div>
+      </div>
     </div>
   );
 }
@@ -1637,6 +1988,10 @@ export default function PublicHome() {
   const [reproduced, setReproduced] = useState<{ proof: ProofData; match: boolean } | null>(null);
   const [reproducing, setReproducing] = useState(false);
   const [runRoute, setRunRoute] = useState<{ profile: string; phaseCount: number } | null>(null);
+  const [reviewSubmitted, setReviewSubmitted] = useState(false);
+  const [accessToken, setAccessToken] = useState<string | null>(() => {
+    try { return localStorage.getItem("resonance_access"); } catch { return null; }
+  });
   const [termsAccepted, setTermsAccepted] = useState<boolean>(() => {
     try { return localStorage.getItem("resonance_terms_accepted") === "true"; } catch { return false; }
   });
@@ -1715,7 +2070,10 @@ export default function PublicHome() {
     try {
       const res = await fetch("/api/public/run", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(accessToken ? { "X-Session-Token": accessToken } : {}),
+        },
         body: JSON.stringify({
           input: input.trim(),
           provider,
@@ -1724,6 +2082,11 @@ export default function PublicHome() {
           ...(imageData ? { imageData } : {}),
         }),
       });
+      if (res.status === 401) {
+        try { localStorage.removeItem("resonance_access"); } catch { }
+        setAccessToken(null);
+        throw new Error("Access token invalid. Please re-enter your invite code.");
+      }
       if (!res.ok) throw new Error((await res.json()).message || "Failed");
       const data = await res.json();
       setSessionId(data.sessionId);
@@ -1740,6 +2103,7 @@ export default function PublicHome() {
     stopPolling();
     setRunState("idle"); setStatus(null); setSessionId(null);
     setError(null); setInput(""); setReproduced(null); setReproducing(false); setRunRoute(null);
+    setReviewSubmitted(false);
   };
 
   const handleAcceptTerms = () => {
@@ -1753,7 +2117,10 @@ export default function PublicHome() {
     try {
       const res = await fetch("/api/public/run", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(accessToken ? { "X-Session-Token": accessToken } : {}),
+        },
         body: JSON.stringify({
           input: lastRunContext.input,
           provider: lastRunContext.provider,
@@ -1884,13 +2251,7 @@ export default function PublicHome() {
                       </div>
 
                       {runState === "hardlocked" && (
-                        <div className="glass-panel rounded-xl p-4 flex items-start gap-3 border-destructive/20 bg-red-950/10 animate-fade-up">
-                          <Lock className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
-                          <div>
-                            <div className="text-sm font-bold text-destructive font-mono mb-1">Review Complete — Submission Not Approved</div>
-                            <div className="text-xs text-white/30">This content was reviewed and did not meet the required standards. You're welcome to adjust your prompt and try again.</div>
-                          </div>
-                        </div>
+                        <HardlockPanel hardlockReason={status?.hardlockReason ?? null} />
                       )}
 
                       <ComparisonPanels status={status} runState={runState} onViewProof={() => setShowProof(true)} elapsedSeconds={elapsedSeconds} />
@@ -1925,11 +2286,22 @@ export default function PublicHome() {
                         </div>
                       )}
 
-                      {isFinished && (
-                        <FeedbackWidget sessionId={sessionId} />
+                      {isFinished && !reviewSubmitted && (
+                        <ReviewGate
+                          sessionId={sessionId}
+                          accessToken={accessToken}
+                          onSubmitted={() => setReviewSubmitted(true)}
+                        />
                       )}
 
-                      {isFinished && (
+                      {isFinished && reviewSubmitted && (
+                        <div className="glass-panel rounded-xl p-4 flex items-center gap-3 border-green-500/20">
+                          <CheckCircle2 className="w-4 h-4 text-green-400/70 shrink-0" />
+                          <span className="text-xs font-mono text-white/40">Review submitted. Thank you for your response.</span>
+                        </div>
+                      )}
+
+                      {isFinished && reviewSubmitted && (
                         <Button onClick={handleReset} variant="outline" data-testid="button-run-again"
                           className="w-full border-white/10 text-white/30 hover:text-white/60 font-mono text-xs">
                           Run Another Comparison
@@ -1953,6 +2325,9 @@ export default function PublicHome() {
               {/* AUDIT */}
               {activeSection === "audit" && <AuditSection />}
 
+              {/* REVIEWS */}
+              {activeSection === "reviews" && <ReviewsSection />}
+
             </main>
 
             <RightTelemetryPanel runState={runState} status={status} provider={provider} />
@@ -1965,6 +2340,7 @@ export default function PublicHome() {
       )}
 
       {!termsAccepted && <TermsModal onAccept={handleAcceptTerms} />}
+      {termsAccepted && !accessToken && <InviteGate onUnlocked={setAccessToken} />}
     </SidebarProvider>
   );
 }

@@ -10,9 +10,10 @@ A full-stack enforcement application implementing the Urban Wolf/RESONANCE Proto
 ### Two Separate Interface Layers
 
 **1. Public User Interface** (`/`)
+- **Invite-only access**: Users must enter a valid invite code before accessing the tool. Token stored in `localStorage("resonance_access")`. InviteGate appears after terms are accepted.
 - Premium command-platform visual design: three-zone layout (left sidebar + center workspace + right telemetry panel)
 - Animated neural-grid background with ambient glow blobs (CSS-only, no JS)
-- Left sidebar (Shadcn): Runtime / Execution / Proof / Audit navigation
+- Left sidebar (Shadcn): Runtime / Execution / Proof / Audit / Reviews navigation
 - Provider Configuration panel: OpenAI (integrated), Anthropic/Gemini (BYOK)
 - Center workspace: command-style input panel, node-based pipeline timeline, dual comparison panels
 - **Two-level Analysis Type Selector** (`client/src/lib/analysis-types.ts` + `home.tsx`):
@@ -55,7 +56,7 @@ A full-stack enforcement application implementing the Urban Wolf/RESONANCE Proto
 
 ### Database
 - PostgreSQL (via DATABASE_URL)
-- Tables: protocols, sessions, phase_executions, audit_logs, feedback, ip_bans
+- Tables: protocols, sessions, phase_executions, audit_logs, feedback, ip_bans, invite_codes, user_sessions
 
 ## Abuse Prevention & Security
 
@@ -81,10 +82,32 @@ A full-stack enforcement application implementing the Urban Wolf/RESONANCE Proto
 - Explains: review process, approval standards, prohibited behavior (probing, automation, circumvention), IP retention
 - No decline option — users must agree to use the tool
 
-## Feedback System
-- `POST /api/public/feedback` accepts `sessionId`, `rating` (1-5), optional `comment`
-- `FeedbackWidget` shown after every completed or hardlocked run
-- Thank-you state after submission
+## Invite System
+- `invite_codes` table: `id`, `code`, `label`, `maxUses`, `useCount`, `createdAt`
+- `user_sessions` table: `id`, `inviteCodeId`, `sessionToken`, `createdAt`
+- Admin can generate codes with configurable max-use counts (`POST /api/admin/invites`)
+- Admin invite management page at `/admin/invites` — generates codes, shows usage stats (e.g. "2 / 5"), copy-to-clipboard
+- `POST /api/public/invite/redeem` — redeems a code, returns a UUID session token; 410 if exhausted
+- All public run/feedback endpoints require `X-Session-Token` header with a valid token
+- Token validated against `user_sessions` table
+- Frontend: `InviteGate` component appears after terms accepted if no token in localStorage
+- Token stored as `localStorage("resonance_access")`
+
+## Review System
+- Mandatory structured review form (`ReviewGate`) appears after every completed or hardlocked run
+- Users cannot start a new run until the review is submitted
+- Review questions: use case (dropdown), usefulness (1-5), most surprising finding (min 20 chars free text), comparison to standard AI (dropdown), recommendation (Yes/No/Maybe), anything else (optional)
+- Review data serialized as JSON in the `feedback.comment` column; rating = usefulness score
+- `GET /api/public/reviews` returns all reviews (newest first) for public display
+- Reviews sidebar section (`ReviewsSection`) — shown when "Reviews" nav item selected
+- Each review card shows: star rating, use case badge, finding quote, comparison, recommendation label
+- `reviewSubmitted` state in parent; reset on `handleReset`; review gate shown when `isFinished && !reviewSubmitted`
+
+## Hardlock Messaging
+- `GET /api/public/status/:id` includes `hardlockReason` when status is "hardlocked"
+- Sanitized reason mapped from `details.breachType` in the `hardlock_triggered` audit log
+- Breach type mapping: PROTOCOL_ISOLATION_BREACH, SECTION_0_VIOLATION, LEGAL_SAFETY_FAILURE → plain-English explanations
+- `HardlockPanel` component shows: "Analysis Terminated — Output Withheld" header, the sanitized reason, expandable "What does this mean?" section with guidance
 
 ## BYOK (Bring Your Own Key) System
 
@@ -140,10 +163,13 @@ Section 0 is a global enforcement layer that overrides all model defaults. Appli
 
 ## API Routes
 
-### Public (no auth)
-- POST /api/public/run — Create session + start background auto-execution
-  - Body: `{ input, provider?, userApiKey?, inputContentType? }` — userApiKey required for anthropic/gemini; inputContentType defaults to auto-detected value
-- GET /api/public/status/:id — Sanitized phase progress (no internals exposed)
+### Public (requires X-Session-Token header after invite redemption)
+- POST /api/public/invite/redeem — Redeem an invite code; returns `{ token }`; 410 if exhausted
+- GET /api/public/reviews — Public list of all submitted reviews
+- POST /api/public/run — Create session + start background auto-execution (requires token)
+  - Body: `{ input, provider?, userApiKey?, inputContentType?, imageData? }` — userApiKey required for anthropic/gemini
+- GET /api/public/status/:id — Sanitized phase progress; includes `hardlockReason` when hardlocked
+- POST /api/public/feedback — Submit structured review (requires token)
 
 ### Admin Auth
 - POST /api/admin/auth — Verify admin password (checks ADMIN_PASSWORD env var)
@@ -155,6 +181,9 @@ Section 0 is a global enforcement layer that overrides all model defaults. Appli
 - GET /api/sessions/:id/phases — Phase execution history
 - GET /api/logs?sessionId= — Audit logs
 - GET /api/system/status — System status
+- GET /api/admin/invites — List all invite codes
+- POST /api/admin/invites — Generate new code (`{ label?, maxUses? }`)
+- DELETE /api/admin/invites/:id — Delete a code
 
 ## AI Provider Setup
 - Primary: OpenAI GPT via `AI_INTEGRATIONS_OPENAI_API_KEY` and `AI_INTEGRATIONS_OPENAI_BASE_URL`

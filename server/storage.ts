@@ -1,6 +1,11 @@
 import { db } from "./db";
-import { protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan } from "@shared/schema";
-import { eq, desc, and, gte, count } from "drizzle-orm";
+import { protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession } from "@shared/schema";
+import { eq, desc, and, gte, count, lt, sql } from "drizzle-orm";
+import { randomBytes, randomUUID } from "crypto";
+
+function generateCode(): string {
+  return randomBytes(6).toString("hex").toUpperCase();
+}
 
 export interface IStorage {
   getProtocols(): Promise<Protocol[]>;
@@ -21,6 +26,7 @@ export interface IStorage {
   createAuditLog(log: Omit<AuditLog, "id" | "createdAt">): Promise<AuditLog>;
 
   submitFeedback(data: InsertFeedback): Promise<Feedback>;
+  listFeedback(): Promise<Feedback[]>;
 
   countRecentSessionsByIp(ip: string, windowMinutes: number): Promise<number>;
   countRecentHardlocksByIp(ip: string, windowMinutes: number): Promise<number>;
@@ -29,6 +35,12 @@ export interface IStorage {
   recordIpOffense(ip: string): Promise<IpBan>;
   listIpBans(): Promise<IpBan[]>;
   removeIpBan(ip: string): Promise<void>;
+
+  createInviteCode(label?: string, maxUses?: number): Promise<InviteCode>;
+  listInviteCodes(): Promise<InviteCode[]>;
+  redeemInviteCode(code: string): Promise<{ token: string } | null>;
+  validateSessionToken(token: string): Promise<boolean>;
+  deleteInviteCode(id: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -122,6 +134,10 @@ export class DatabaseStorage implements IStorage {
     return created;
   }
 
+  async listFeedback(): Promise<Feedback[]> {
+    return await db.select().from(feedback).orderBy(desc(feedback.createdAt));
+  }
+
   async countRecentSessionsByIp(ip: string, windowMinutes: number): Promise<number> {
     const since = new Date(Date.now() - windowMinutes * 60 * 1000);
     const [result] = await db.select({ total: count() }).from(sessions)
@@ -162,6 +178,44 @@ export class DatabaseStorage implements IStorage {
 
   async removeIpBan(ip: string): Promise<void> {
     await db.delete(ipBans).where(eq(ipBans.ip, ip));
+  }
+
+  async createInviteCode(label?: string, maxUses: number = 1): Promise<InviteCode> {
+    const code = generateCode();
+    const [created] = await db.insert(inviteCodes).values({ code, label: label || null, maxUses }).returning();
+    return created;
+  }
+
+  async listInviteCodes(): Promise<InviteCode[]> {
+    return await db.select().from(inviteCodes).orderBy(desc(inviteCodes.createdAt));
+  }
+
+  async redeemInviteCode(code: string): Promise<{ token: string } | null> {
+    const [invite] = await db.select().from(inviteCodes)
+      .where(and(eq(inviteCodes.code, code.toUpperCase()), lt(inviteCodes.useCount, inviteCodes.maxUses)));
+    if (!invite) return null;
+
+    const token = randomUUID();
+
+    await db.update(inviteCodes)
+      .set({ useCount: invite.useCount + 1 })
+      .where(eq(inviteCodes.id, invite.id));
+
+    await db.insert(userSessions).values({ inviteCodeId: invite.id, sessionToken: token });
+
+    return { token };
+  }
+
+  async validateSessionToken(token: string): Promise<boolean> {
+    const [row] = await db.select({ id: userSessions.id })
+      .from(userSessions)
+      .where(eq(userSessions.sessionToken, token));
+    return !!row;
+  }
+
+  async deleteInviteCode(id: number): Promise<void> {
+    await db.delete(userSessions).where(eq(userSessions.inviteCodeId, id));
+    await db.delete(inviteCodes).where(eq(inviteCodes.id, id));
   }
 }
 
