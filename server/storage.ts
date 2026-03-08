@@ -39,6 +39,7 @@ export interface IStorage {
   createInviteCode(label?: string, maxUses?: number): Promise<InviteCode>;
   listInviteCodes(): Promise<InviteCode[]>;
   redeemInviteCode(code: string): Promise<{ token: string } | null>;
+  redeemAdminCode(): Promise<{ token: string }>;
   validateSessionToken(token: string): Promise<boolean>;
   deleteInviteCode(id: number): Promise<void>;
 }
@@ -188,6 +189,20 @@ export class DatabaseStorage implements IStorage {
 
   async listInviteCodes(): Promise<InviteCode[]> {
     return await db.select().from(inviteCodes).orderBy(desc(inviteCodes.createdAt));
+  }
+
+  async redeemAdminCode(): Promise<{ token: string }> {
+    const ADMIN_CODE = "__ADMIN__";
+    let [invite] = await db.select().from(inviteCodes).where(eq(inviteCodes.code, ADMIN_CODE));
+    if (!invite) {
+      [invite] = await db.insert(inviteCodes)
+        .values({ code: ADMIN_CODE, label: "Admin master", maxUses: 2147483647 })
+        .returning();
+    }
+    const token = randomUUID();
+    await db.update(inviteCodes).set({ useCount: invite.useCount + 1 }).where(eq(inviteCodes.id, invite.id));
+    await db.insert(userSessions).values({ inviteCodeId: invite.id, sessionToken: token });
+    return { token };
   }
 
   async redeemInviteCode(code: string): Promise<{ token: string } | null> {
