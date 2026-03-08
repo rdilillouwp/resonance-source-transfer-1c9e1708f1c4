@@ -28,7 +28,7 @@ const navItems = [
 ];
 
 function handleAdminLogout() {
-  sessionStorage.removeItem("resonance_admin_auth");
+  localStorage.removeItem("resonance_admin_auth");
   window.location.href = "/admin";
 }
 

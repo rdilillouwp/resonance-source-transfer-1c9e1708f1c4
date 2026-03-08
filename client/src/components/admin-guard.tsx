@@ -26,7 +26,7 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
   const [isVerifying, setIsVerifying] = useState(false);
 
   useEffect(() => {
-    const token = sessionStorage.getItem(ADMIN_AUTH_KEY);
+    const token = localStorage.getItem(ADMIN_AUTH_KEY);
     if (token === "true") {
       setAuthenticated(true);
     } else {
@@ -42,7 +42,7 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
     const ok = await verifyAdminPassword(password);
 
     if (ok) {
-      sessionStorage.setItem(ADMIN_AUTH_KEY, "true");
+      localStorage.setItem(ADMIN_AUTH_KEY, "true");
       setAuthenticated(true);
     } else {
       setError(true);
