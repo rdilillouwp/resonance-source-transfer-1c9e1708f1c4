@@ -1,6 +1,8 @@
 import type { Express } from "express";
 import type { Server } from "http";
 import { storage } from "./storage";
+import { db } from "./db";
+import { sql } from "drizzle-orm";
 import { api } from "@shared/routes";
 import { z } from "zod";
 import { readFileSync } from "fs";
@@ -465,6 +467,132 @@ export async function registerRoutes(
       const id = Number(req.params.id);
       await storage.deleteInviteCode(id);
       res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- ADMIN LOG SESSIONS ---
+  app.get("/api/admin/log-sessions", async (_req, res) => {
+    try {
+      const sessions = await storage.getLogSessions();
+      res.json(sessions);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/log-sessions", async (req, res) => {
+    try {
+      const { title, startDate } = req.body;
+      if (!title?.trim()) return res.status(400).json({ message: "Title is required" });
+      if (!startDate) return res.status(400).json({ message: "Start date is required" });
+      const session = await storage.createLogSession({ title: title.trim(), startDate: new Date(startDate) });
+      res.json(session);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.delete("/api/admin/log-sessions/:id", async (req, res) => {
+    try {
+      await storage.deleteLogSession(Number(req.params.id));
+      res.status(204).send();
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- ADMIN PRICING SETTINGS ---
+  app.get("/api/admin/settings/pricing", async (_req, res) => {
+    try {
+      const inputPer1m = await storage.getSetting("price_input_per_1m") || "2.50";
+      const outputPer1m = await storage.getSetting("price_output_per_1m") || "10.00";
+      res.json({ inputPer1m, outputPer1m });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/settings/pricing", async (req, res) => {
+    try {
+      const { inputPer1m, outputPer1m } = req.body;
+      if (inputPer1m !== undefined) await storage.setSetting("price_input_per_1m", String(inputPer1m));
+      if (outputPer1m !== undefined) await storage.setSetting("price_output_per_1m", String(outputPer1m));
+      res.json({ ok: true });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- ADMIN USAGE / COST ---
+  app.get("/api/admin/usage", async (_req, res) => {
+    try {
+
+      const inputRate = parseFloat(await storage.getSetting("price_input_per_1m") || "2.50");
+      const outputRate = parseFloat(await storage.getSetting("price_output_per_1m") || "10.00");
+
+      const rows = await db.execute(sql`
+        SELECT
+          al.session_id,
+          s.client_ip,
+          s.status,
+          s.route_profile,
+          s.provider,
+          s.created_at,
+          COALESCE(SUM((al.details->>'promptTokens')::int), 0)::int AS prompt_tokens,
+          COALESCE(SUM((al.details->>'completionTokens')::int), 0)::int AS completion_tokens
+        FROM audit_logs al
+        JOIN sessions s ON s.id = al.session_id
+        WHERE al.action IN ('phase_passed', 'phase_failed')
+          AND al.details->>'promptTokens' IS NOT NULL
+        GROUP BY al.session_id, s.client_ip, s.status, s.route_profile, s.provider, s.created_at
+        ORDER BY (COALESCE(SUM((al.details->>'promptTokens')::int),0) + COALESCE(SUM((al.details->>'completionTokens')::int),0)) DESC
+      `);
+
+      const sessions = (rows.rows as any[]).map(r => {
+        const promptTokens = Number(r.prompt_tokens);
+        const completionTokens = Number(r.completion_tokens);
+        const totalTokens = promptTokens + completionTokens;
+        const estimatedCostUsd = (promptTokens / 1_000_000) * inputRate + (completionTokens / 1_000_000) * outputRate;
+        return {
+          sessionId: Number(r.session_id),
+          clientIp: r.client_ip ?? "unknown",
+          status: r.status,
+          routeProfile: r.route_profile,
+          provider: r.provider,
+          createdAt: r.created_at,
+          promptTokens,
+          completionTokens,
+          totalTokens,
+          estimatedCostUsd: Math.round(estimatedCostUsd * 10000) / 10000,
+        };
+      });
+
+      // Per-IP aggregation
+      const ipMap = new Map<string, { sessionCount: number; totalTokens: number; estimatedCostUsd: number }>();
+      for (const s of sessions) {
+        const key = s.clientIp;
+        const existing = ipMap.get(key) || { sessionCount: 0, totalTokens: 0, estimatedCostUsd: 0 };
+        ipMap.set(key, {
+          sessionCount: existing.sessionCount + 1,
+          totalTokens: existing.totalTokens + s.totalTokens,
+          estimatedCostUsd: Math.round((existing.estimatedCostUsd + s.estimatedCostUsd) * 10000) / 10000,
+        });
+      }
+      const byIp = Array.from(ipMap.entries())
+        .map(([clientIp, data]) => ({ clientIp, ...data }))
+        .sort((a, b) => b.estimatedCostUsd - a.estimatedCostUsd);
+
+      const summary = {
+        totalSessions: sessions.length,
+        totalPromptTokens: sessions.reduce((a, s) => a + s.promptTokens, 0),
+        totalCompletionTokens: sessions.reduce((a, s) => a + s.completionTokens, 0),
+        totalTokens: sessions.reduce((a, s) => a + s.totalTokens, 0),
+        totalCostUsd: Math.round(sessions.reduce((a, s) => a + s.estimatedCostUsd, 0) * 10000) / 10000,
+      };
+
+      res.json({ sessions, byIp, summary });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }

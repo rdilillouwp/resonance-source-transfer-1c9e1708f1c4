@@ -1,6 +1,6 @@
 import { db } from "./db";
-import { protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession } from "@shared/schema";
-import { eq, desc, and, gte, count, lt, sql } from "drizzle-orm";
+import { protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession } from "@shared/schema";
+import { eq, desc, asc, and, gte, count, lt, sql } from "drizzle-orm";
 import { randomBytes, randomUUID } from "crypto";
 
 function generateCode(): string {
@@ -38,6 +38,10 @@ export interface IStorage {
 
   getSetting(key: string): Promise<string | null>;
   setSetting(key: string, value: string): Promise<void>;
+
+  getLogSessions(): Promise<LogSession[]>;
+  createLogSession(data: InsertLogSession): Promise<LogSession>;
+  deleteLogSession(id: number): Promise<void>;
 
   cleanupStaleSessions(): Promise<number>;
 
@@ -205,6 +209,19 @@ export class DatabaseStorage implements IStorage {
     await db.insert(appSettings)
       .values({ key, value })
       .onConflictDoUpdate({ target: appSettings.key, set: { value, updatedAt: sql`CURRENT_TIMESTAMP` } });
+  }
+
+  async getLogSessions(): Promise<LogSession[]> {
+    return await db.select().from(logSessions).orderBy(asc(logSessions.startDate));
+  }
+
+  async createLogSession(data: InsertLogSession): Promise<LogSession> {
+    const [created] = await db.insert(logSessions).values(data).returning();
+    return created;
+  }
+
+  async deleteLogSession(id: number): Promise<void> {
+    await db.delete(logSessions).where(eq(logSessions.id, id));
   }
 
   async cleanupStaleSessions(): Promise<number> {

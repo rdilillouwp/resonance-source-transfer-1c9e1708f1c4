@@ -85,11 +85,19 @@ export const appSettings = pgTable("app_settings", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+export const logSessions = pgTable("log_sessions", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull(),
+  startDate: timestamp("start_date").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 export const insertProtocolSchema = createInsertSchema(protocols).omit({ id: true, createdAt: true });
 export const insertSessionSchema = createInsertSchema(sessions).omit({ id: true, createdAt: true, updatedAt: true, status: true, currentPhaseIndex: true });
 export const insertFeedbackSchema = createInsertSchema(feedback).omit({ id: true, createdAt: true });
 export const insertIpBanSchema = createInsertSchema(ipBans).omit({ id: true, bannedAt: true, updatedAt: true });
 export const insertInviteCodeSchema = createInsertSchema(inviteCodes).omit({ id: true, createdAt: true, useCount: true });
+export const insertLogSessionSchema = createInsertSchema(logSessions).omit({ id: true, createdAt: true });
 
 export type Protocol = typeof protocols.$inferSelect;
 export type InsertProtocol = z.infer<typeof insertProtocolSchema>;
@@ -104,5 +112,7 @@ export type InsertIpBan = z.infer<typeof insertIpBanSchema>;
 export type InviteCode = typeof inviteCodes.$inferSelect;
 export type InsertInviteCode = z.infer<typeof insertInviteCodeSchema>;
 export type UserSession = typeof userSessions.$inferSelect;
+export type LogSession = typeof logSessions.$inferSelect;
+export type InsertLogSession = z.infer<typeof insertLogSessionSchema>;
 
 export type CreateSessionRequest = InsertSession;

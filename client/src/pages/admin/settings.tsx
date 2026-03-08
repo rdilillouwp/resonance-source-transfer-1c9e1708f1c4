@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/queryClient";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { KeyRound, Eye, EyeOff, CheckCircle2 } from "lucide-react";
+import { KeyRound, Eye, EyeOff, CheckCircle2, DollarSign } from "lucide-react";
 
 export default function AdminSettings() {
   const { toast } = useToast();
@@ -16,6 +16,14 @@ export default function AdminSettings() {
   const [showCurrent, setShowCurrent] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+
+  const [inputRate, setInputRate] = useState("");
+  const [outputRate, setOutputRate] = useState("");
+
+  const { data: pricingData } = useQuery<{ inputPer1m: number; outputPer1m: number }>({
+    queryKey: ["/api/admin/settings/pricing"],
+    staleTime: 60_000,
+  });
 
   const changePw = useMutation({
     mutationFn: () =>
@@ -28,6 +36,21 @@ export default function AdminSettings() {
     },
     onError: (err: any) => {
       toast({ title: "Failed to update password", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const savePricing = useMutation({
+    mutationFn: () =>
+      apiRequest("POST", "/api/admin/settings/pricing", {
+        inputPer1m: parseFloat(inputRate || String(pricingData?.inputPer1m ?? 2.5)),
+        outputPer1m: parseFloat(outputRate || String(pricingData?.outputPer1m ?? 10.0)),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/settings/pricing"] });
+      toast({ title: "Pricing saved", description: "API pricing rates have been updated." });
+    },
+    onError: (err: any) => {
+      toast({ title: "Failed to save pricing", description: err.message, variant: "destructive" });
     },
   });
 
@@ -151,6 +174,63 @@ export default function AdminSettings() {
               {changePw.isPending ? "Updating..." : "Update Password"}
             </Button>
           </form>
+        </CardContent>
+      </Card>
+
+      <Card className="max-w-md">
+        <CardHeader>
+          <div className="flex items-center gap-2">
+            <DollarSign className="w-4 h-4 text-primary" />
+            <CardTitle className="text-base">API Pricing Rates</CardTitle>
+          </div>
+          <CardDescription className="text-xs">
+            Token pricing used to calculate estimated cost on the Usage page. Rates are per 1 million tokens.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="input-rate" className="text-xs">Input tokens $/1M</Label>
+                <Input
+                  id="input-rate"
+                  data-testid="input-pricing-input-rate"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={inputRate !== "" ? inputRate : (pricingData?.inputPer1m ?? "")}
+                  onChange={e => setInputRate(e.target.value)}
+                  placeholder="2.50"
+                  className="text-sm"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="output-rate" className="text-xs">Output tokens $/1M</Label>
+                <Input
+                  id="output-rate"
+                  data-testid="input-pricing-output-rate"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={outputRate !== "" ? outputRate : (pricingData?.outputPer1m ?? "")}
+                  onChange={e => setOutputRate(e.target.value)}
+                  placeholder="10.00"
+                  className="text-sm"
+                />
+              </div>
+            </div>
+            <Button
+              data-testid="button-save-pricing"
+              disabled={savePricing.isPending}
+              onClick={() => savePricing.mutate()}
+              className="w-full"
+            >
+              {savePricing.isPending ? "Saving..." : "Save Rates"}
+            </Button>
+            <p className="text-[11px] text-muted-foreground/50">
+              Defaults: $2.50 input / $10.00 output per 1M tokens. Actual billed amounts may differ.
+            </p>
+          </div>
         </CardContent>
       </Card>
     </div>

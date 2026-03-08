@@ -2,25 +2,14 @@ import { useState } from "react";
 import { useProtocols, useProtocol } from "@/hooks/use-protocols";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Loader2, Shield, ChevronDown, ChevronRight, Check, X, AlertTriangle, FileText, Lock } from "lucide-react";
+import { Loader2, Shield, ChevronDown, ChevronRight, Lock } from "lucide-react";
 import { format } from "date-fns";
-import { Link } from "wouter";
 
 const ROMAN_NUMERALS = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV","XVI","XVII","XVIII","XIX","XX","XXI"];
 
 function PhaseCard({ phase, index }: { phase: any; index: number }) {
   const [expanded, setExpanded] = useState(false);
-
-  const isFullyImplemented = phase.validators?.length >= 3;
-  const isPartial = phase.validators?.length >= 1 && !isFullyImplemented;
-  const isStubbed = !phase.validators?.length;
-
-  const implStatus = isFullyImplemented ? "IMPLEMENTED" : isPartial ? "PARTIAL" : "STUBBED";
-  const implColor = isFullyImplemented ? "text-green-400 border-green-500/30 bg-green-950/20"
-    : isPartial ? "text-yellow-400 border-yellow-500/30 bg-yellow-950/20"
-      : "text-muted-foreground border-border/30 bg-black/20";
 
   return (
     <Collapsible open={expanded} onOpenChange={setExpanded}>
@@ -33,7 +22,6 @@ function PhaseCard({ phase, index }: { phase: any; index: number }) {
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
                 <span className="font-medium text-sm truncate">{phase.name}</span>
-                <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${implColor}`}>{implStatus}</span>
               </div>
               <p className="text-xs text-muted-foreground/70 truncate mt-0.5">{phase.description?.slice(0, 80)}...</p>
             </div>
@@ -113,10 +101,6 @@ function ProtocolDetail({ protocolId }: { protocolId: number }) {
   const phases = def?.phases || [];
   const metadata = def?.metadata;
 
-  const implemented = phases.filter((p: any) => p.validators?.length >= 3).length;
-  const partial = phases.filter((p: any) => p.validators?.length >= 1 && p.validators?.length < 3).length;
-  const stubbed = phases.filter((p: any) => !p.validators?.length).length;
-
   return (
     <div className="space-y-6">
       {/* Protocol Header */}
@@ -145,9 +129,9 @@ function ProtocolDetail({ protocolId }: { protocolId: number }) {
             </div>
           </div>
         </CardHeader>
-        <CardContent>
-          {metadata?.section0 && (
-            <div className="p-3 bg-primary/5 border border-primary/20 rounded-lg mb-4">
+        {metadata?.section0 && (
+          <CardContent>
+            <div className="p-3 bg-primary/5 border border-primary/20 rounded-lg">
               <p className="text-xs font-mono text-primary mb-2 uppercase font-bold">Section 0 — Core Runtime Law</p>
               <p className="text-sm text-muted-foreground">{metadata.section0.definition}</p>
               <div className="mt-2 space-y-1">
@@ -159,23 +143,8 @@ function ProtocolDetail({ protocolId }: { protocolId: number }) {
                 ))}
               </div>
             </div>
-          )}
-
-          <div className="grid grid-cols-3 gap-3 text-center">
-            <div className="p-3 bg-green-950/20 border border-green-900/30 rounded-lg">
-              <div className="text-2xl font-bold text-green-400">{implemented}</div>
-              <div className="text-[10px] font-mono text-muted-foreground uppercase mt-1">Implemented</div>
-            </div>
-            <div className="p-3 bg-yellow-950/20 border border-yellow-900/30 rounded-lg">
-              <div className="text-2xl font-bold text-yellow-400">{partial}</div>
-              <div className="text-[10px] font-mono text-muted-foreground uppercase mt-1">Partial</div>
-            </div>
-            <div className="p-3 bg-black/30 border border-border/30 rounded-lg">
-              <div className="text-2xl font-bold text-muted-foreground">{stubbed}</div>
-              <div className="text-[10px] font-mono text-muted-foreground uppercase mt-1">Stubbed</div>
-            </div>
-          </div>
-        </CardContent>
+          </CardContent>
+        )}
       </Card>
 
       {/* Phases */}
