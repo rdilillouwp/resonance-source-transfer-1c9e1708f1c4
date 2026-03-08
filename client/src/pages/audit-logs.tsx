@@ -54,7 +54,8 @@ function classifySession(s: { routeProfile?: string | null; clientIp?: string | 
 
 // ─── Phase grid ──────────────────────────────────────────────────────────────
 
-function phaseGridColor(status: string | undefined, sessionDone: boolean) {
+function phaseGridColor(status: string | undefined, sessionDone: boolean, inRoute: boolean) {
+  if (!inRoute) return "bg-transparent border-white/5 opacity-20";
   if (sessionDone && (status === "retrying" || status === "executing"))
     return "bg-red-500/70 border-red-500/50";
   switch (status) {
@@ -67,27 +68,73 @@ function phaseGridColor(status: string | undefined, sessionDone: boolean) {
   }
 }
 
-function PhaseGrid({ sessionId, sessionDone }: { sessionId: number; sessionDone: boolean }) {
+function PhaseGrid({
+  sessionId,
+  sessionDone,
+  phaseRoute,
+}: {
+  sessionId: number;
+  sessionDone: boolean;
+  phaseRoute?: string[] | null;
+}) {
   const { data: executions, isLoading } = usePhaseExecutions(sessionId);
   const getExec = (n: number) => executions?.find(pe => pe.phaseId === `phase_${n}`);
+
+  const routeSet = phaseRoute ? new Set(phaseRoute) : null;
+  const routeCount = phaseRoute?.length ?? 21;
+
+  const completedInRoute = executions
+    ? executions.filter(pe => pe.status === "passed" && (!routeSet || routeSet.has(pe.phaseId))).length
+    : 0;
+  const pct = routeCount > 0 ? Math.round((completedInRoute / routeCount) * 100) : 0;
+  const pctColor = pct === 100 ? "bg-green-500" : pct >= 50 ? "bg-yellow-500" : "bg-red-500";
+
   return (
-    <div className="space-y-2">
-      <div className="flex items-center gap-2">
-        <Activity className="w-3.5 h-3.5 text-primary/60" />
-        <span className="text-[10px] font-mono text-muted-foreground uppercase tracking-widest">Phase Execution Map</span>
-        {isLoading && <Loader2 className="w-3 h-3 animate-spin text-muted-foreground" />}
+    <div className="space-y-2.5">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Activity className="w-3.5 h-3.5 text-primary/60" />
+          <span className="text-[10px] font-mono text-muted-foreground uppercase tracking-widest">Phase Execution Map</span>
+          {isLoading && <Loader2 className="w-3 h-3 animate-spin text-muted-foreground" />}
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="text-[10px] font-mono text-muted-foreground/50">
+            {completedInRoute}/{routeCount} phases
+          </span>
+          <span className={`text-[10px] font-mono font-bold ${pct === 100 ? "text-green-400" : pct >= 50 ? "text-yellow-400" : "text-red-400"}`}>
+            {pct}%
+          </span>
+        </div>
+      </div>
+      {/* Completion bar */}
+      <div className="h-1 w-full bg-white/5 rounded-full overflow-hidden">
+        <div
+          className={`h-full rounded-full transition-all duration-500 ${pctColor}`}
+          style={{ width: `${pct}%` }}
+        />
       </div>
       <div className="grid gap-1" style={{ gridTemplateColumns: "repeat(21, minmax(0, 1fr))" }}>
         {Array.from({ length: 21 }, (_, i) => {
+          const phaseId = `phase_${i + 1}`;
+          const inRoute = !routeSet || routeSet.has(phaseId);
           const exec = getExec(i + 1);
           const displayStatus = sessionDone && (exec?.status === "retrying" || exec?.status === "executing")
             ? "failed" : exec?.status;
+          const tooltip = inRoute
+            ? `${i + 1}: ${PHASE_NAMES[phaseId]}${exec ? ` — ${displayStatus}${exec.retries > 0 ? ` (${exec.retries}r)` : ""}` : " — pending"}`
+            : `${i + 1}: ${PHASE_NAMES[phaseId]} — not used in this route`;
           return (
             <div
               key={i}
-              title={`${i + 1}: ${PHASE_NAMES[`phase_${i + 1}`]}${exec ? ` — ${displayStatus}${exec.retries > 0 ? ` (${exec.retries}r)` : ""}` : " — pending"}`}
-              className={`h-6 rounded-sm border transition-colors cursor-default ${phaseGridColor(exec?.status, sessionDone)}`}
-            />
+              title={tooltip}
+              className={`h-6 rounded-sm border transition-colors cursor-default relative ${phaseGridColor(exec?.status, sessionDone, inRoute)}`}
+            >
+              {!inRoute && (
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <div className="w-full h-px bg-white/15 rotate-0" />
+                </div>
+              )}
+            </div>
           );
         })}
       </div>
@@ -96,6 +143,7 @@ function PhaseGrid({ sessionId, sessionDone }: { sessionId: number; sessionDone:
         <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-sm bg-red-500/70 inline-block" />failed / hardlocked</span>
         <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-sm bg-yellow-500/70 inline-block" />retrying (live)</span>
         <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-sm bg-white/5 border border-white/10 inline-block" />pending</span>
+        <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-sm border border-white/5 opacity-30 inline-block" />not in route</span>
       </div>
     </div>
   );
@@ -681,7 +729,11 @@ export default function AuditLogs() {
           <>
             {/* Phase grid */}
             <div className="px-4 py-4 border-b border-border/20 bg-black/10">
-              <PhaseGrid sessionId={selectedSessionId} sessionDone={sessionDone} />
+              <PhaseGrid
+                sessionId={selectedSessionId}
+                sessionDone={sessionDone}
+                phaseRoute={selectedSession?.phaseRoute as string[] | null}
+              />
             </div>
 
             {/* Phase accordion */}
