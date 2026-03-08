@@ -1801,7 +1801,7 @@ function InviteGate({ onUnlocked }: { onUnlocked: (token: string) => void }) {
   const [error, setError]     = useState<string | null>(null);
 
   const handleRedeem = async () => {
-    const trimmed = code.trim().toUpperCase();
+    const trimmed = code.trim();
     if (!trimmed) return;
     setLoading(true); setError(null);
     try {
