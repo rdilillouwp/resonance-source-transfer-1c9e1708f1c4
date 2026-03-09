@@ -1710,16 +1710,27 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
           borderBottom: "1px solid rgba(207,164,92,0.30)",
           boxShadow: "inset 0 1px 0 rgba(207,164,92,0.07), 0 2px 12px rgba(0,0,0,0.5)"
         }}>
-        <span className="font-orbitron text-[11px] font-bold tracking-[0.26em] uppercase" style={{ color: "rgba(207,164,92,0.85)" }}>
-          RESONANCE SYMBOLIC ENGINE
-        </span>
-        <div className="hidden md:flex items-center gap-5">
-          {[["PROTOCOL", "v1.1"], ["SECTION 0", "ACTIVE"], ["21-PHASE", "ENGINE"]].map(([lbl, val]) => (
-            <div key={lbl} className="flex items-center gap-1.5">
-              <span className="font-mono text-[8px] tracking-widest uppercase" style={{ color: "rgba(207,164,92,0.50)" }}>{lbl}</span>
-              <span className="font-mono text-[8px] font-bold" style={{ color: "rgba(207,164,92,0.90)" }}>{val}</span>
-            </div>
-          ))}
+        <div className="flex items-center gap-2.5">
+          {/* Spinning gear — precision machine indicator */}
+          <svg width="14" height="14" viewBox="0 0 22 22" fill="none">
+            <g className="ring-cw-idle">
+              <circle cx="11" cy="11" r="6" fill="rgba(7,10,16,0.90)" stroke="#cfa45c" strokeOpacity="0.32" strokeWidth="0.8" />
+              {Array.from({ length: 8 }, (_, i) => {
+                const ba = (i / 8) * 2 * Math.PI;
+                const rh = 12 * (Math.PI / 180); const th = 8 * (Math.PI / 180);
+                const rR = 6; const tR = 9.5;
+                const p1x = 11 + rR * Math.cos(ba - rh), p1y = 11 + rR * Math.sin(ba - rh);
+                const p2x = 11 + tR * Math.cos(ba - th), p2y = 11 + tR * Math.sin(ba - th);
+                const p3x = 11 + tR * Math.cos(ba + th), p3y = 11 + tR * Math.sin(ba + th);
+                const p4x = 11 + rR * Math.cos(ba + rh), p4y = 11 + rR * Math.sin(ba + rh);
+                return <polygon key={i} points={`${p1x},${p1y} ${p2x},${p2y} ${p3x},${p3y} ${p4x},${p4y}`} fill="#cfa45c" fillOpacity="0.65" />;
+              })}
+              <circle cx="11" cy="11" r="2.5" fill="rgba(7,10,16,0.95)" stroke="#cfa45c" strokeOpacity="0.45" strokeWidth="0.7" />
+            </g>
+          </svg>
+          <span className="font-orbitron text-[11px] font-bold tracking-[0.26em] uppercase" style={{ color: "rgba(207,164,92,0.85)" }}>
+            RESONANCE SYMBOLIC ENGINE
+          </span>
         </div>
         <div className="flex items-center gap-1.5">
           <div className="w-2 h-2 rounded-full animate-pulse" style={{ background: "#cfa45c", boxShadow: "0 0 6px rgba(207,164,92,0.9)" }} />
@@ -1770,39 +1781,61 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
           </div>
 
           {/* R.E.S.O.N.A.N.C.E — engraved industrial machine plate */}
-          <div className="metal-plate relative shrink-0 text-center mx-4 mb-3 rounded px-6 py-4">
+          <div className="metal-plate relative shrink-0 text-center mx-2 mb-3 rounded px-8 py-5">
             {/* Corner rivets */}
             {([
-              { top: "7px", left: "7px" },
-              { top: "7px", right: "7px" },
-              { bottom: "7px", left: "7px" },
-              { bottom: "7px", right: "7px" },
+              { top: "9px", left: "9px" },
+              { top: "9px", right: "9px" },
+              { bottom: "9px", left: "9px" },
+              { bottom: "9px", right: "9px" },
             ] as {top?:string;bottom?:string;left?:string;right?:string}[]).map((pos, i) => (
-              <div key={i} className="absolute w-2.5 h-2.5 rounded-full"
+              <div key={i} className="absolute w-3 h-3 rounded-full"
                 style={{
                   ...pos,
-                  background: "radial-gradient(circle at 35% 35%, rgba(207,164,92,0.50), rgba(207,164,92,0.18))",
-                  border: "1px solid rgba(207,164,92,0.30)",
-                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.07), 0 1px 3px rgba(0,0,0,0.6)"
+                  background: "radial-gradient(circle at 32% 32%, rgba(245,210,122,0.55), rgba(207,164,92,0.20))",
+                  border: "1px solid rgba(207,164,92,0.35)",
+                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.10), inset 0 -1px 0 rgba(0,0,0,0.40), 0 1px 4px rgba(0,0,0,0.70)"
                 }}
               />
             ))}
+            {/* Eyebrow designation label */}
+            <div className="font-mono text-[7px] tracking-[0.38em] uppercase mb-3"
+              style={{ color: "rgba(207,164,92,0.38)" }}>
+              DESIGNATION · PROTOCOL
+            </div>
             {/* Plate title */}
-            <div className="font-orbitron text-[15px] font-bold tracking-[0.32em] mb-2"
-              style={{ color: "rgba(207,164,92,0.92)", textShadow: "0 0 12px rgba(207,164,92,0.18)" }}>
+            <div className="font-orbitron text-[18px] font-bold tracking-[0.36em] mb-3"
+              style={{ color: "rgba(207,164,92,0.96)", textShadow: "0 0 22px rgba(207,164,92,0.28), 0 0 6px rgba(207,164,92,0.14)" }}>
               R.E.S.O.N.A.N.C.E
             </div>
-            {/* Divider rule */}
-            <div className="flex items-center gap-3 mb-2">
-              <div className="flex-1 h-px" style={{ background: "rgba(207,164,92,0.22)" }} />
-              <div className="w-1 h-1 rounded-full" style={{ background: "rgba(207,164,92,0.45)" }} />
-              <div className="flex-1 h-px" style={{ background: "rgba(207,164,92,0.22)" }} />
+            {/* Divider rule — centre dot with fading lines */}
+            <div className="flex items-center gap-2.5 mb-4">
+              <div className="flex-1 h-px" style={{ background: "linear-gradient(90deg, transparent, rgba(207,164,92,0.32))" }} />
+              <div className="flex items-center gap-1">
+                <div className="w-0.5 h-0.5 rounded-full" style={{ background: "rgba(207,164,92,0.38)" }} />
+                <div className="w-1.5 h-0.5 rounded-full" style={{ background: "rgba(207,164,92,0.62)" }} />
+                <div className="w-0.5 h-0.5 rounded-full" style={{ background: "rgba(207,164,92,0.38)" }} />
+              </div>
+              <div className="flex-1 h-px" style={{ background: "linear-gradient(90deg, rgba(207,164,92,0.32), transparent)" }} />
             </div>
-            {/* Acronym lines */}
-            <div className="font-mono text-[9px] leading-relaxed" style={{ color: "rgba(229,233,240,0.55)" }}>
-              <div>Recursive Emotional Symbolism</div>
-              <div>and Output Navigation Architecture</div>
-              <div>for Neural Cognition and Expression</div>
+            {/* 3×3 acronym grid — gold initials + dim expansion */}
+            <div className="grid grid-cols-3 gap-x-3 gap-y-2.5 px-2">
+              {([
+                ["R","ecursive"],  ["E","motional"],   ["S","ymbolism"],
+                ["O","utput"],     ["N","avigation"],  ["A","rchitecture"],
+                ["N","eural"],     ["C","ognition"],   ["E","xpression"],
+              ] as [string,string][]).map(([initial, rest], i) => (
+                <div key={i} className="flex items-baseline justify-center gap-0.5">
+                  <span className="font-orbitron text-[11px] font-bold leading-none"
+                    style={{ color: "rgba(207,164,92,0.96)", textShadow: "0 0 8px rgba(207,164,92,0.28)" }}>
+                    {initial}
+                  </span>
+                  <span className="font-mono text-[8px] font-medium leading-none"
+                    style={{ color: "rgba(229,233,240,0.40)" }}>
+                    {rest}
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
         </div>
@@ -1958,15 +1991,25 @@ function PublicSidebar({ activeSection, onSelect, onCogClick }: { activeSection:
           title="Return to home"
         >
           <div className="flex items-center gap-2.5 mb-2">
-            {/* Pulsing engine indicator */}
+            {/* Spinning gear engine indicator */}
             <div className="relative shrink-0">
               <div className="w-7 h-7 rounded-full flex items-center justify-center"
-                style={{ border: "1px solid rgba(207,164,92,0.50)", background: "rgba(207,164,92,0.08)", boxShadow: "0 0 14px rgba(207,164,92,0.20)" }}>
-                <svg width="16" height="16" viewBox="0 0 22 22" fill="none">
-                  <polygon points="11,2 14,7 11,6 8,7" fill="none" stroke="#cfa45c" strokeOpacity="0.90" strokeWidth="0.9"/>
-                  <polygon points="8,7 5,7 3,11 5,15 11,18 17,15 19,11 17,7 14,7" fill="none" stroke="#cfa45c" strokeOpacity="0.75" strokeWidth="0.9"/>
-                  <circle cx="8" cy="10" r="1.5" fill="#cfa45c" fillOpacity="0.90"/>
-                  <circle cx="14" cy="10" r="1.5" fill="#cfa45c" fillOpacity="0.90"/>
+                style={{ border: "1px solid rgba(207,164,92,0.50)", background: "rgba(207,164,92,0.06)", boxShadow: "0 0 14px rgba(207,164,92,0.20)" }}>
+                <svg width="18" height="18" viewBox="0 0 22 22" fill="none">
+                  <g className="ring-cw-idle">
+                    <circle cx="11" cy="11" r="6" fill="rgba(7,10,16,0.90)" stroke="#cfa45c" strokeOpacity="0.35" strokeWidth="0.8" />
+                    {Array.from({ length: 8 }, (_, i) => {
+                      const ba = (i / 8) * 2 * Math.PI;
+                      const rh = 12 * (Math.PI / 180); const th = 8 * (Math.PI / 180);
+                      const rR = 6; const tR = 9.5;
+                      const p1x = 11 + rR * Math.cos(ba - rh), p1y = 11 + rR * Math.sin(ba - rh);
+                      const p2x = 11 + tR * Math.cos(ba - th), p2y = 11 + tR * Math.sin(ba - th);
+                      const p3x = 11 + tR * Math.cos(ba + th), p3y = 11 + tR * Math.sin(ba + th);
+                      const p4x = 11 + rR * Math.cos(ba + rh), p4y = 11 + rR * Math.sin(ba + rh);
+                      return <polygon key={i} points={`${p1x},${p1y} ${p2x},${p2y} ${p3x},${p3y} ${p4x},${p4y}`} fill="#cfa45c" fillOpacity="0.75" />;
+                    })}
+                    <circle cx="11" cy="11" r="2.5" fill="rgba(7,10,16,0.95)" stroke="#cfa45c" strokeOpacity="0.50" strokeWidth="0.7" />
+                  </g>
                 </svg>
               </div>
               <div className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full animate-pulse"
@@ -2559,23 +2602,36 @@ function InviteGate({ onUnlocked }: { onUnlocked: (token: string, code: string) 
   return (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center p-4"
-      style={{ background: "rgba(4,8,14,0.96)", backdropFilter: "blur(20px)" }}
+      style={{ background: "rgba(4,8,14,0.96)" }}
       data-testid="modal-invite-gate"
     >
       <div
         className="relative w-full max-w-sm rounded-xl animate-fade-up"
-        style={{ background: "#121821", border: "1px solid rgba(207,164,92,0.20)", boxShadow: "0 0 60px rgba(207,164,92,0.08), 0 0 0 1px rgba(207,164,92,0.06)" }}
+        style={{
+          background: "linear-gradient(160deg, #141b24 0%, #0e1520 60%, #0a1018 100%)",
+          border: "1px solid rgba(207,164,92,0.26)",
+          boxShadow: "0 0 60px rgba(207,164,92,0.10), 0 0 0 1px rgba(207,164,92,0.06), inset 0 1px 0 rgba(207,164,92,0.08), inset 0 -1px 0 rgba(0,0,0,0.40)"
+        }}
       >
         <div className="px-6 py-6 text-center space-y-4">
           <div className="flex justify-center">
-            <div className="w-16 h-16 rounded-full overflow-hidden flex items-center justify-center"
-              style={{ border: "2px solid rgba(207,164,92,0.35)", boxShadow: "0 0 16px rgba(207,164,92,0.15)", background: "rgba(207,164,92,0.04)" }}>
-              <svg width="36" height="36" viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <polygon points="11,2 14,7 11,6 8,7" fill="none" stroke="#cfa45c" strokeOpacity="0.8" strokeWidth="0.8"/>
-                <polygon points="8,7 5,7 3,11 5,15 11,18 17,15 19,11 17,7 14,7" fill="none" stroke="#cfa45c" strokeOpacity="0.6" strokeWidth="0.8"/>
-                <circle cx="8" cy="10" r="1.5" fill="#cfa45c" fillOpacity="0.7"/>
-                <circle cx="14" cy="10" r="1.5" fill="#cfa45c" fillOpacity="0.7"/>
-                <polygon points="9.5,13 11,15 12.5,13 11,13.5" fill="#cfa45c" fillOpacity="0.5"/>
+            <div className="w-16 h-16 rounded-full flex items-center justify-center"
+              style={{ border: "2px solid rgba(207,164,92,0.38)", boxShadow: "0 0 20px rgba(207,164,92,0.18), inset 0 0 12px rgba(207,164,92,0.04)", background: "rgba(207,164,92,0.05)" }}>
+              <svg width="40" height="40" viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <g className="ring-cw-idle">
+                  <circle cx="11" cy="11" r="6" fill="rgba(7,10,16,0.90)" stroke="#cfa45c" strokeOpacity="0.38" strokeWidth="0.9" />
+                  {Array.from({ length: 8 }, (_, i) => {
+                    const ba = (i / 8) * 2 * Math.PI;
+                    const rh = 12 * (Math.PI / 180); const th = 8 * (Math.PI / 180);
+                    const rR = 6; const tR = 9.5;
+                    const p1x = 11 + rR * Math.cos(ba - rh), p1y = 11 + rR * Math.sin(ba - rh);
+                    const p2x = 11 + tR * Math.cos(ba - th), p2y = 11 + tR * Math.sin(ba - th);
+                    const p3x = 11 + tR * Math.cos(ba + th), p3y = 11 + tR * Math.sin(ba + th);
+                    const p4x = 11 + rR * Math.cos(ba + rh), p4y = 11 + rR * Math.sin(ba + rh);
+                    return <polygon key={i} points={`${p1x},${p1y} ${p2x},${p2y} ${p3x},${p3y} ${p4x},${p4y}`} fill="#cfa45c" fillOpacity="0.70" />;
+                  })}
+                  <circle cx="11" cy="11" r="2.5" fill="rgba(7,10,16,0.95)" stroke="#cfa45c" strokeOpacity="0.52" strokeWidth="0.8" />
+                </g>
               </svg>
             </div>
           </div>
@@ -2632,12 +2688,16 @@ function TermsModal({ onAccept }: { onAccept: () => void }) {
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ background: "rgba(4,8,14,0.92)", backdropFilter: "blur(16px)" }}
+      style={{ background: "rgba(4,8,14,0.92)" }}
       data-testid="modal-terms"
     >
       <div
         className="relative w-full max-w-md rounded-xl animate-fade-up"
-        style={{ background: "#121821", border: "1px solid rgba(207,164,92,0.18)", boxShadow: "0 0 60px rgba(207,164,92,0.08), 0 0 0 1px rgba(207,164,92,0.06)" }}
+        style={{
+          background: "linear-gradient(160deg, #141b24 0%, #0e1520 60%, #0a1018 100%)",
+          border: "1px solid rgba(207,164,92,0.26)",
+          boxShadow: "0 0 60px rgba(207,164,92,0.10), 0 0 0 1px rgba(207,164,92,0.06), inset 0 1px 0 rgba(207,164,92,0.08), inset 0 -1px 0 rgba(0,0,0,0.40)"
+        }}
       >
         <div className="px-6 py-5" style={{ borderBottom: "1px solid rgba(207,164,92,0.08)" }}>
           <div className="flex items-center gap-3 mb-1">

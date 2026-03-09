@@ -367,21 +367,22 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           </g>
         )}
 
+        {/* Phase node guide ring — static, anchors the dial face position */}
+        <circle cx={CX} cy={CY} r={NODE_RADIUS} fill="none" stroke="#cfa45c"
+          strokeOpacity={runState === "running" ? 0.18 : 0.10}
+          strokeWidth="0.8"
+          strokeDasharray="2 6" />
+
         <g className={innerRingClass}>
-          {/* Phase node guide ring (dashed) */}
-          <circle cx={CX} cy={CY} r={NODE_RADIUS} fill="none" stroke="#cfa45c"
-            strokeOpacity={runState === "running" ? 0.20 : 0.12}
-            strokeWidth="0.8"
-            strokeDasharray="2 5" />
-          {/* Inner cog base rings */}
-          <circle cx={CX} cy={CY} r={111} fill="none" stroke="#cfa45c" strokeOpacity="0.18" strokeWidth="0.8" />
-          <circle cx={CX} cy={CY} r={132} fill="none" stroke="#cfa45c" strokeOpacity="0.12" strokeWidth="0.5" />
-          {/* 24 inner cog teeth — CCW rotating, meshing against outer gear */}
-          {Array.from({ length: 24 }, (_, i) => {
-            const baseAngle = (i / 24) * 2 * Math.PI;
-            const rootHalf = 4.5 * (Math.PI / 180);
-            const tipHalf = 3.0 * (Math.PI / 180);
-            const rootR = 111; const tipR = 128;
+          {/* Inner cog annular base — solid backing ring, dark fill with gold edge */}
+          <circle cx={CX} cy={CY} r={111}
+            fill="rgba(7,10,16,0.90)" stroke="#cfa45c" strokeOpacity="0.30" strokeWidth="1.0" />
+          {/* 36 inner cog teeth — refined precision profile, CCW rotating */}
+          {Array.from({ length: 36 }, (_, i) => {
+            const baseAngle = (i / 36) * 2 * Math.PI;
+            const rootHalf = 2.5 * (Math.PI / 180);
+            const tipHalf = 1.8 * (Math.PI / 180);
+            const rootR = 111; const tipR = 120;
             const p1x = CX + rootR * Math.cos(baseAngle - rootHalf);
             const p1y = CY + rootR * Math.sin(baseAngle - rootHalf);
             const p2x = CX + tipR * Math.cos(baseAngle - tipHalf);
@@ -394,33 +395,19 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
               <polygon key={`cog-${i}`}
                 points={`${p1x},${p1y} ${p2x},${p2y} ${p3x},${p3y} ${p4x},${p4y}`}
                 fill="#cfa45c"
-                fillOpacity={runState === "running" ? 0.38 : 0.22}
+                fillOpacity={runState === "running" ? 0.45 : 0.30}
                 stroke="#cfa45c"
-                strokeOpacity="0.16"
+                strokeOpacity="0.20"
                 strokeWidth="0.4"
               />
             );
           })}
+          {/* Cog hub inner boundary ring */}
+          <circle cx={CX} cy={CY} r={100}
+            fill="none" stroke="#cfa45c" strokeOpacity="0.12" strokeWidth="0.5" />
         </g>
 
-        {[
-          { label: "SYMBOLIC",   angle: -135 },
-          { label: "STRUCTURAL", angle:  -45 },
-          { label: "IDENTITY",   angle:   45 },
-          { label: "AUDIT",      angle:  135 },
-        ].map(({ label, angle }) => {
-          const rad = (angle - 90) * (Math.PI / 180);
-          const x = CX + 235 * Math.cos(rad);
-          const y = CY + 235 * Math.sin(rad);
-          return (
-            <text key={label} x={x} y={y}
-              textAnchor="middle" dominantBaseline="middle"
-              fontSize="6" fontFamily="'JetBrains Mono', monospace"
-              fill="#cfa45c" fillOpacity="0.22" letterSpacing="1.5">
-              {label}
-            </text>
-          );
-        })}
+        
 
         {phaseTimeline.filter(p => p.state === "complete").map(p => {
           const nextNum = p.phaseNumber + 1;
@@ -474,15 +461,15 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           const tx2 = CX + tickOuterR * Math.cos(angle);
           const ty2 = CY + tickOuterR * Math.sin(angle);
 
-          // Phase number label — just inside gear root (R=205)
-          const lx = CX + 201 * Math.cos(angle);
-          const ly = CY + 201 * Math.sin(angle);
+          // Phase number label — clear inner zone between cog ring (R=120) and tick inner edge (R=172)
+          const lx = CX + 155 * Math.cos(angle);
+          const ly = CY + 155 * Math.sin(angle);
 
           // Tick state colors
           let tickColor = "#cfa45c";
           let tickOpacity = isSkipped ? 0.04 : isTraveling ? 0.65 : isIgniting ? 1.0 : 0.20;
           let tickWidth = isActive ? 3.2 : isIgniting ? 3.5 : isTraveling ? 2.2 : isComplete ? 2.0 : 1.4;
-          let labelOpacity = isActive ? 0.92 : isComplete ? 0.58 : isTraveling ? 0.70 : isIgniting ? 1.0 : 0.20;
+          let labelOpacity = isActive ? 0.95 : isComplete ? 0.65 : isTraveling ? 0.75 : isIgniting ? 1.0 : 0.30;
 
           if (isActive) { tickColor = "#f5d27a"; tickOpacity = 1.0; }
           if (isError)  { tickColor = "#ff5c5c"; tickOpacity = 0.90; tickWidth = 3.0; }
@@ -526,7 +513,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
               {/* Phase number — engraved just inside gear ring */}
               <text x={lx} y={ly}
                 textAnchor="middle" dominantBaseline="middle"
-                fontSize={isActive ? "7.5" : "6.5"}
+                fontSize={isActive ? "9.5" : "8"}
                 fontFamily="'JetBrains Mono', monospace"
                 fill={isActive ? "#f5d27a" : isError ? "#ff5c5c" : "#cfa45c"}
                 fillOpacity={labelOpacity}
