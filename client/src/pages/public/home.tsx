@@ -1813,32 +1813,35 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               R.E.S.O.N.A.N.C.E
             </div>
             {/* Matrix top frame — engraved rule anchoring the grid */}
-            <div style={{ borderTop: "1px solid rgba(207,164,92,0.35)", margin: "0 0 10px 0" }} />
-            {/* 9-column vertical acronym matrix — words rotated to fit compact columns */}
+            <div style={{ borderTop: "1px solid rgba(207,164,92,0.35)", margin: "0 0 8px 0" }} />
+            {/* 9-column vertical acronym matrix — uniform 35° engraved labels */}
             {(() => {
               const words = ["Recursive","Emotional","Symbolism","Output","Navigation","Architecture","Neural","Cognition","Expression"];
               return (
-                <div className="flex justify-center" style={{ gap: "8px" }}>
+                <div className="flex justify-center" style={{ gap: "20px" }}>
                   {words.map((word, col) => (
-                    <div key={col} className="flex flex-col items-center" style={{ width: "22px" }}>
+                    <div key={col} className="flex flex-col items-center" style={{ width: "24px" }}>
                       {/* Column header — gold Orbitron initial */}
                       <span className="font-orbitron font-bold leading-none"
                         style={{ fontSize: "14px", color: "rgba(207,164,92,0.97)", textShadow: "0 0 10px rgba(207,164,92,0.32)" }}>
                         {word[0]}
                       </span>
-                      {/* Vertical connector line */}
-                      <div style={{ width: "1px", height: "9px", background: "rgba(207,164,92,0.45)", margin: "4px 0" }} />
-                      {/* Word — uniform 35° angle, engraved machine plate label */}
-                      <div style={{ position: "relative", height: "90px", overflow: "visible", display: "flex", alignItems: "flex-start", justifyContent: "flex-start" }}>
+                      {/* Vertical connector tick — uniform, centered under header */}
+                      <div style={{ width: "1px", height: "10px", background: "rgba(207,164,92,0.50)", margin: "3px 0" }} />
+                      {/* Word — 35° uniform angle, pivots from column center directly under header */}
+                      <div style={{ position: "relative", width: "0px", height: "105px", overflow: "visible" }}>
                         <span className="font-mono font-medium"
                           style={{
-                            fontSize: "10px",
-                            letterSpacing: "1.5px",
-                            color: "rgba(229,233,240,0.60)",
+                            fontSize: "12px",
+                            letterSpacing: "2px",
+                            color: "rgba(229,233,240,0.68)",
                             whiteSpace: "nowrap",
                             transformOrigin: "top left",
                             transform: "rotate(35deg)",
                             display: "block",
+                            position: "absolute",
+                            top: 0,
+                            left: 0,
                           }}>
                           {word.slice(1)}
                         </span>
@@ -1849,7 +1852,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               );
             })()}
             {/* Matrix bottom frame — engraved rule closing the grid */}
-            <div style={{ borderTop: "1px solid rgba(207,164,92,0.35)", margin: "10px 0 6px 0" }} />
+            <div style={{ borderTop: "1px solid rgba(207,164,92,0.35)", margin: "8px 0 6px 0" }} />
             {/* Bottom spec line */}
             <span className="font-mono text-[7px]" style={{ color: "rgba(207,164,92,0.38)", letterSpacing: "0.15em" }}>
               SYM-ENG · REV 1.1 · 21-PH
