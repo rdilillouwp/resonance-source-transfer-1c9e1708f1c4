@@ -1550,127 +1550,263 @@ const HOW_IT_WORKS = [
   },
 ];
 
-function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => void }) {
+function TelemetryConsole({ runState, completedCount, totalPhases, elapsedSeconds, provider }: {
+  runState: RunState;
+  completedCount: number;
+  totalPhases: number;
+  elapsedSeconds?: number;
+  provider?: string;
+}) {
+  const isRunning = runState === "running";
+  const isComplete = runState === "completed";
+  const isLocked = runState === "hardlocked";
+  const isIdle = runState === "idle" || runState === "error";
+
+  const stateLabel = isRunning ? "EXECUTING" : isComplete ? "CERTIFIED" : isLocked ? "HARDLOCKED" : "STANDBY";
+  const stateColor = isRunning ? "rgba(245,210,122,0.85)" : isComplete ? "rgba(207,164,92,0.85)" : isLocked ? "rgba(255,92,92,0.80)" : "rgba(207,164,92,0.45)";
+  const protoState = isRunning ? "PROCESSING" : isComplete ? "COMPLETE" : isLocked ? "ERROR" : "STANDBY";
+
+  const sealFilled = isIdle ? 0 : Math.round(8 * Math.min(1, completedCount / totalPhases));
+  const sealBar = "▓".repeat(sealFilled) + "░".repeat(8 - sealFilled);
+
+  const fmtTime = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+
+  const modules = [
+    { label: "ENGINE STATUS", value: stateLabel, color: stateColor },
+    { label: "PROTOCOL STATE", value: protoState, color: isRunning ? "rgba(245,210,122,0.70)" : "rgba(207,164,92,0.40)" },
+    { label: "PHASE SYSTEM", value: isIdle ? "21 NODES" : `${completedCount} / ${totalPhases}`, color: "rgba(207,164,92,0.50)" },
+    { label: "SECTION 0", value: "ENFORCED", color: "rgba(207,164,92,0.45)" },
+    { label: "RUNTIME", value: elapsedSeconds !== undefined && elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "ACTIVE", color: "rgba(207,164,92,0.45)" },
+    { label: "SEAL", value: sealBar, color: isRunning ? "rgba(245,210,122,0.60)" : "rgba(207,164,92,0.30)" },
+  ];
+
   return (
-    <div className="space-y-6 animate-fade-up">
-      {/* Status banner — dormant engine */}
-      <div className="flex justify-center pt-2 pb-2">
-        <CircularProtocolEngine phaseTimeline={[]} runState="idle" completedCount={0} />
-      </div>
-      <div className="rounded-xl p-5 flex items-center gap-4" style={{ background: "#121821", border: "1px solid rgba(207,164,92,0.12)", boxShadow: "inset 0 1px 0 rgba(207,164,92,0.06)" }}>
-        <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-          style={{ border: "1px solid rgba(207,164,92,0.3)", background: "rgba(207,164,92,0.08)", boxShadow: "0 0 14px rgba(207,164,92,0.12)" }}>
-          <Activity className="w-5 h-5" style={{ color: "#cfa45c" }} />
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="font-orbitron text-[11px] tracking-[0.1em]" style={{ color: "rgba(229,233,240,0.80)" }}>URBAN WOLF PROTOCOL — OPERATIONAL</div>
-          <div className="text-xs font-mono mt-0.5" style={{ color: "rgba(229,233,240,0.30)" }}>
-            Resonance v1.1 — Section 0 enforcement active. 21-phase engine standing by.
+    <div className="shrink-0 flex" style={{ background: "#06080c", borderTop: "1px solid rgba(207,164,92,0.12)" }}>
+      {modules.map(({ label, value, color }, i) => (
+        <div key={label} className="telem-module" style={{ minWidth: 0 }}>
+          <div className="text-[6.5px] font-mono uppercase tracking-[0.18em] mb-1 whitespace-nowrap" style={{ color: "rgba(207,164,92,0.22)" }}>
+            {label}
+          </div>
+          <div
+            className={`font-mono text-[9px] font-bold whitespace-nowrap ${isRunning ? "animate-telemetry" : ""}`}
+            style={{ color, fontFamily: "'JetBrains Mono', monospace", letterSpacing: label === "SEAL" ? "0.02em" : "0.08em" }}
+          >
+            {value}
           </div>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          <div className="w-2 h-2 rounded-full animate-pulse"
-            style={{ background: "#cfa45c", boxShadow: "0 0 6px rgba(207,164,92,0.6)" }} />
-          <span className="text-[10px] font-mono" style={{ color: "rgba(207,164,92,0.65)" }}>ONLINE</span>
-        </div>
-      </div>
+      ))}
+    </div>
+  );
+}
 
-      {/* RESONANCE acronym */}
-      <div className="glass-panel rounded-xl px-5 py-4 border border-white/[0.04]">
-        <div className="text-[8px] font-mono text-white/20 uppercase tracking-widest mb-3">What RESONANCE stands for</div>
-        <div className="grid grid-cols-1 gap-1">
-          {[
-            ["R", "Recursive",     "Iterative self-correction through every phase"],
-            ["E", "Emotional",     "Sentiment, tone, and affect mapping"],
-            ["S", "Symbolism",     "Symbolic encoding and identity signal detection"],
-            ["O", "Output",        "Protocol-governed output construction"],
-            ["N", "Navigation",    "Phase routing and execution architecture"],
-            ["A", "Architecture",  "Structural enforcement and schema integrity"],
-            ["N", "Neural",        "AI model interaction and prompt control"],
-            ["C", "Cognition",     "Pattern recognition and semantic analysis"],
-            ["E", "Expression",    "Final validated output delivery"],
-          ].map(([letter, word, desc]) => (
-            <div key={`${letter}-${word}`} className="flex items-start gap-3 py-0.5">
-              <span className="text-[13px] font-bold font-mono w-4 shrink-0 mt-0.5" style={{ color: "rgba(207,164,92,0.65)" }}>{letter}</span>
-              <span className="text-[10px] font-bold text-white/50 w-24 shrink-0 mt-0.5">{word}</span>
-              <span className="text-[9px] font-mono text-white/20 leading-relaxed mt-0.5">{desc}</span>
+function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSeconds, provider, executionHash, hasRetried, stopping, onStop }: {
+  runState: RunState;
+  completedCount: number;
+  totalPhases: number;
+  elapsedSeconds: number;
+  provider: string;
+  executionHash?: string | null;
+  hasRetried?: boolean;
+  stopping?: boolean;
+  onStop?: () => void;
+}) {
+  const isRunning = runState === "running";
+  const isComplete = runState === "completed";
+  const isLocked = runState === "hardlocked";
+
+  const stateLabel = isRunning ? "EXECUTING" : isComplete ? "CERTIFIED" : isLocked ? "HARDLOCKED" : "STANDBY";
+  const stateColor = isRunning ? "rgba(245,210,122,0.85)" : isComplete ? "rgba(207,164,92,0.80)" : isLocked ? "rgba(255,92,92,0.80)" : "rgba(207,164,92,0.45)";
+
+  const sealFilled = Math.round(8 * Math.min(1, completedCount / totalPhases));
+  const sealBar = "▓".repeat(sealFilled) + "░".repeat(8 - sealFilled);
+
+  const fmtTime = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+
+  const providerShort = provider === "openai" ? "GPT-5" : provider === "anthropic" ? "CLAUDE" : provider === "google" ? "GEMINI" : provider.toUpperCase().slice(0, 6);
+
+  const sep = <span style={{ color: "rgba(207,164,92,0.14)", margin: "0 10px" }}>|</span>;
+
+  return (
+    <div className="shrink-0 flex items-center px-5 py-2 flex-wrap gap-y-1" style={{ background: "#06080c", borderTop: "1px solid rgba(207,164,92,0.12)" }}>
+      <div className="flex items-center flex-wrap gap-y-1">
+        <span className="text-[7.5px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.22)" }}>SYSTEM</span>
+        <span className="text-[8.5px] font-mono font-bold ml-1.5" style={{ color: stateColor }}>
+          {stateLabel}
+        </span>
+        {sep}
+        <span className="text-[7.5px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.22)" }}>PHASE</span>
+        <span className={`text-[8.5px] font-mono ml-1.5 ${isRunning ? "animate-telemetry" : ""}`} style={{ color: "rgba(207,164,92,0.65)" }}>
+          {completedCount}/{totalPhases}
+        </span>
+        {sep}
+        <span className="text-[7.5px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.22)" }}>ELAPSED</span>
+        <span className={`text-[8.5px] font-mono ml-1.5 ${isRunning ? "animate-telemetry" : ""}`} style={{ color: "rgba(207,164,92,0.55)" }}>
+          {elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "--:--"}
+        </span>
+        {sep}
+        <span className="text-[7.5px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.22)" }}>ENGINE</span>
+        <span className="text-[8.5px] font-mono ml-1.5" style={{ color: "rgba(207,164,92,0.55)" }}>{providerShort}</span>
+        {sep}
+        <span className="text-[7.5px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.22)" }}>SEAL</span>
+        <span className={`text-[8.5px] font-mono ml-1.5 tracking-tighter ${isRunning ? "animate-telemetry" : ""}`} style={{ color: "rgba(207,164,92,0.45)", fontFamily: "'JetBrains Mono', monospace" }}>
+          {sealBar}
+        </span>
+        {hasRetried && (
+          <>{sep}<span className="text-[7.5px] font-mono" style={{ color: "rgba(251,191,36,0.65)" }}>RETRY ACTIVE</span></>
+        )}
+      </div>
+      {isRunning && onStop && (
+        <button
+          onClick={onStop}
+          disabled={stopping}
+          data-testid="button-stop-run"
+          className="ml-auto flex items-center gap-1 text-red-400/50 hover:text-red-400/80 border border-red-500/20 hover:border-red-500/40 px-2 py-0.5 rounded transition-colors font-mono text-[8px] uppercase tracking-widest shrink-0"
+        >
+          <Square className="w-2.5 h-2.5 fill-current" />Stop
+        </button>
+      )}
+    </div>
+  );
+}
+
+function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => void }) {
+  const resonanceLetters = [
+    ["R", "Recursive"],
+    ["E", "Emotional"],
+    ["S", "Symbolism"],
+    ["O", "Output"],
+    ["N", "Navigation"],
+    ["A", "Architecture"],
+    ["N", "Neural"],
+    ["C", "Cognition"],
+    ["E", "Expression"],
+  ] as const;
+
+  return (
+    <div className="h-full flex flex-col animate-fade-up" style={{ background: "#0b0f14" }}>
+
+      {/* ── Chamber Header Strip ── */}
+      <div className="shrink-0 flex items-center justify-between px-5 py-2"
+        style={{ background: "rgba(6,8,12,0.80)", borderBottom: "1px solid rgba(207,164,92,0.10)" }}>
+        <span className="font-orbitron text-[7px] tracking-[0.32em] uppercase" style={{ color: "rgba(207,164,92,0.40)" }}>
+          RESONANCE SYMBOLIC ENGINE
+        </span>
+        <div className="hidden md:flex items-center gap-5">
+          {[["PROTOCOL", "v1.1"], ["SECTION 0", "ACTIVE"], ["21-PHASE", "ENGINE"]].map(([lbl, val]) => (
+            <div key={lbl} className="flex items-center gap-1.5">
+              <span className="font-mono text-[7px] tracking-widest uppercase" style={{ color: "rgba(207,164,92,0.18)" }}>{lbl}</span>
+              <span className="font-mono text-[7px]" style={{ color: "rgba(207,164,92,0.45)" }}>{val}</span>
             </div>
           ))}
         </div>
+        <div className="flex items-center gap-1.5">
+          <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "#cfa45c", boxShadow: "0 0 5px rgba(207,164,92,0.7)" }} />
+          <span className="font-mono text-[7px] uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.50)" }}>ONLINE</span>
+        </div>
       </div>
 
-      {/* Hero pitch */}
-      <div className="glass-panel rounded-xl px-6 py-5 space-y-3 border border-white/[0.04]">
-        <div className="text-base font-bold text-white/85 leading-snug">
+      {/* ── 3-Column Engine Chamber ── */}
+      <div className="flex flex-1 min-h-0 overflow-hidden">
+
+        {/* Left panel — RESONANCE acronym */}
+        <div className="hidden lg:flex flex-col justify-center px-5 py-6 shrink-0 w-44"
+          style={{ borderRight: "1px solid rgba(207,164,92,0.07)", background: "rgba(6,8,12,0.40)" }}>
+          <div className="font-mono text-[7px] tracking-[0.22em] uppercase mb-4" style={{ color: "rgba(207,164,92,0.22)" }}>
+            SYSTEM · ID
+          </div>
+          <div className="space-y-0.5">
+            {resonanceLetters.map(([letter, word], i) => (
+              <div key={`${letter}-${i}`} className="flex items-baseline gap-2 py-0.5"
+                style={{ borderBottom: "1px solid rgba(207,164,92,0.04)" }}>
+                <span className="font-orbitron text-[15px] font-bold w-5 shrink-0 leading-none"
+                  style={{ color: "rgba(207,164,92,0.65)", textShadow: "0 0 8px rgba(207,164,92,0.20)" }}>
+                  {letter}
+                </span>
+                <span className="font-mono text-[8.5px] tracking-wide" style={{ color: "rgba(229,233,240,0.35)" }}>
+                  {word}
+                </span>
+              </div>
+            ))}
+          </div>
+          <div className="mt-5 pt-4" style={{ borderTop: "1px solid rgba(207,164,92,0.08)" }}>
+            <div className="font-mono text-[6.5px] tracking-[0.18em] uppercase" style={{ color: "rgba(207,164,92,0.20)" }}>SYMBOLIC ENGINE</div>
+            <div className="font-mono text-[6.5px] mt-0.5" style={{ color: "rgba(207,164,92,0.15)" }}>21-PHASE PROTOCOL</div>
+          </div>
+        </div>
+
+        {/* Center — engine dominant */}
+        <div className="flex-1 flex flex-col items-center justify-center py-2 overflow-hidden"
+          style={{ background: "radial-gradient(ellipse at 50% 50%, rgba(207,164,92,0.03) 0%, transparent 70%)" }}>
+          {/* Engine */}
+          <CircularProtocolEngine phaseTimeline={[]} runState="idle" completedCount={0} size={500} />
+
+          {/* RESONANCE identity plate — directly below engine */}
+          <div className="text-center mt-2 px-4">
+            <div className="font-orbitron text-[12px] tracking-[0.28em] uppercase mb-1"
+              style={{ color: "rgba(207,164,92,0.60)", textShadow: "0 0 20px rgba(207,164,92,0.15)" }}>
+              RESONANCE ENGINE
+            </div>
+            <div className="font-mono text-[9px] leading-relaxed" style={{ color: "rgba(229,233,240,0.30)" }}>
+              21-phase symbolic cognition protocol for recursive emotional and structural analysis.
+            </div>
+            <div className="flex items-center justify-center gap-5 mt-2">
+              <span className="font-mono text-[8px] tracking-widest uppercase" style={{ color: "rgba(207,164,92,0.38)" }}>
+                RUNTIME READY
+              </span>
+              <span style={{ color: "rgba(207,164,92,0.15)" }}>·</span>
+              <span className="font-mono text-[8px] tracking-widest uppercase" style={{ color: "rgba(207,164,92,0.38)" }}>
+                SECTION 0 ENFORCED
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Right panel — phase node grid */}
+        <div className="hidden lg:flex flex-col justify-center px-5 py-6 shrink-0 w-44"
+          style={{ borderLeft: "1px solid rgba(207,164,92,0.07)", background: "rgba(6,8,12,0.40)" }}>
+          <div className="font-mono text-[7px] tracking-[0.22em] uppercase mb-4" style={{ color: "rgba(207,164,92,0.22)" }}>
+            PHASE · NODES
+          </div>
+          <div className="grid grid-cols-3 gap-x-2 gap-y-2">
+            {Array.from({ length: 21 }, (_, i) => (
+              <div key={i} className="flex flex-col items-center gap-0.5">
+                <div className="w-2 h-2 rounded-full"
+                  style={{ background: "rgba(207,164,92,0.22)", boxShadow: "0 0 5px rgba(207,164,92,0.10)" }} />
+                <span className="font-mono text-[6px] leading-none" style={{ color: "rgba(207,164,92,0.28)" }}>
+                  {String(i + 1).padStart(2, "0")}
+                </span>
+              </div>
+            ))}
+          </div>
+          <div className="mt-5 pt-4" style={{ borderTop: "1px solid rgba(207,164,92,0.08)" }}>
+            <div className="font-mono text-[6.5px] tracking-[0.18em] uppercase" style={{ color: "rgba(207,164,92,0.30)" }}>21 NODES ARMED</div>
+            <div className="flex items-center gap-1 mt-1">
+              <div className="w-1 h-1 rounded-full animate-pulse" style={{ background: "rgba(207,164,92,0.50)" }} />
+              <div className="w-1 h-1 rounded-full animate-pulse" style={{ background: "rgba(207,164,92,0.30)", animationDelay: "0.3s" }} />
+              <div className="w-1 h-1 rounded-full animate-pulse" style={{ background: "rgba(207,164,92,0.20)", animationDelay: "0.6s" }} />
+              <span className="font-mono text-[6px] ml-1" style={{ color: "rgba(207,164,92,0.22)" }}>STANDBY</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Bottom Telemetry Console ── */}
+      <TelemetryConsole runState="idle" completedCount={0} totalPhases={21} />
+
+      {/* ── CTA Strip ── */}
+      <div className="shrink-0 px-5 py-4 flex flex-col sm:flex-row items-center gap-3"
+        style={{ borderTop: "1px solid rgba(207,164,92,0.08)", background: "rgba(6,8,12,0.60)" }}>
+        <p className="text-[9px] font-mono flex-1 text-center sm:text-left" style={{ color: "rgba(229,233,240,0.28)" }}>
           What does AI <span style={{ color: "#cfa45c" }}>actually</span> say — before anyone enforces anything?
-        </div>
-        <p className="text-xs text-white/45 leading-relaxed">
-          Most AI tools give you one response and call it done. Urban Wolf Protocol: Resonance runs every submission through a 21-phase enforcement protocol — systematically interrogating surface language, structural intent, symbolic encoding, identity framing, and ideological underpinning. You see the raw output <em>and</em> the enforced output, side by side, with a full differential trace and a signed execution proof.
         </p>
-        <p className="text-xs text-white/35 leading-relaxed">
-          Whether you're a researcher, compliance officer, content creator, or engineer — if you've ever wondered what's really inside an AI response, this is the tool that shows you.
-        </p>
+        <Button
+          onClick={onGoToExecution}
+          data-testid="button-begin-execution"
+          className="shrink-0 font-orbitron tracking-widest text-[9px] px-6"
+          style={{ background: "#cfa45c", color: "#0b0f14", boxShadow: "0 0 20px rgba(207,164,92,0.25)" }}>
+          <Zap className="w-3.5 h-3.5 mr-2" />BEGIN EXECUTION
+        </Button>
       </div>
-
-      {/* Use-case grid */}
-      <div>
-        <div className="text-[9px] font-mono text-white/25 uppercase tracking-widest mb-3 px-1">What people use this for</div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {USE_CASES.map(({ icon: Icon, title, audience, color, border, bg, desc }) => (
-            <div key={title} className={`glass-panel rounded-xl p-4 border ${border} ${bg} space-y-2`}>
-              <div className="flex items-center gap-2">
-                <Icon className={`w-4 h-4 ${color} shrink-0`} />
-                <div>
-                  <div className="text-[11px] font-bold text-white/75 leading-none">{title}</div>
-                  <div className={`text-[9px] font-mono mt-0.5 ${color} opacity-70`}>{audience}</div>
-                </div>
-              </div>
-              <p className="text-[10px] text-white/35 leading-relaxed">{desc}</p>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* How it works */}
-      <div>
-        <div className="text-[9px] font-mono text-white/25 uppercase tracking-widest mb-3 px-1">How it works</div>
-        <div className="space-y-2">
-          {HOW_IT_WORKS.map(({ step, title, desc }) => (
-            <div key={step} className="glass-panel rounded-xl px-4 py-3.5 flex gap-4 items-start">
-              <div className="text-[11px] font-bold font-mono shrink-0 mt-0.5 w-6" style={{ color: "rgba(207,164,92,0.40)" }}>{step}</div>
-              <div className="space-y-1 min-w-0">
-                <div className="text-[11px] font-bold text-white/70">{title}</div>
-                <p className="text-[10px] text-white/30 leading-relaxed">{desc}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Metrics */}
-      <div className="grid grid-cols-3 gap-3">
-        {[
-          { icon: Zap,    label: "Protocol Phases", value: "21",       sub: "Active enforcement stages" },
-          { icon: Shield, label: "Section 0",       value: "ENFORCED", sub: "Global governance active"  },
-          { icon: Lock,   label: "Hardlock System", value: "ARMED",    sub: "Output blocking enabled"   },
-        ].map(({ icon: Icon, label, value, sub }) => (
-          <div key={label} className="glass-panel rounded-xl p-3.5 space-y-2">
-            <div className="flex items-center gap-1.5">
-              <Icon className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.50)" }} />
-              <span className="text-[9px] font-mono text-white/25 uppercase tracking-widest">{label}</span>
-            </div>
-            <div className="text-lg font-bold font-mono text-white/80">{value}</div>
-            <div className="text-[9px] text-white/20">{sub}</div>
-          </div>
-        ))}
-      </div>
-
-      {/* CTA */}
-      <Button onClick={onGoToExecution}
-        className="w-full font-orbitron tracking-widest text-[10px]"
-        style={{ background: "#cfa45c", color: "#0b0f14", boxShadow: "0 0 20px rgba(207,164,92,0.25)" }}>
-        <Zap className="w-4 h-4 mr-2" />BEGIN EXECUTION
-      </Button>
     </div>
   );
 }
@@ -1761,90 +1897,120 @@ const NAV_ITEMS = [
 function PublicSidebar({ activeSection, onSelect, onCogClick }: { activeSection: Section; onSelect: (s: Section) => void; onCogClick: () => void }) {
   const [, setLocation] = useLocation();
   return (
-    <Sidebar style={{ background: "#080b10", borderRight: "1px solid rgba(207,164,92,0.08)" }}>
-      <SidebarHeader style={{ borderBottom: "1px solid rgba(207,164,92,0.08)" }}>
+    <Sidebar style={{ background: "#060910", borderRight: "1px solid rgba(207,164,92,0.10)" }}>
+      {/* Header — system identity plate */}
+      <SidebarHeader style={{ borderBottom: "1px solid rgba(207,164,92,0.10)", padding: 0 }}>
         <button
           onClick={onCogClick}
-          className="w-full px-4 py-4 flex items-center gap-3 transition-colors text-left rounded-lg"
-          style={{ "&:hover": { background: "rgba(207,164,92,0.03)" } } as CSSProperties}
+          className="w-full text-left transition-colors"
+          style={{ padding: "14px 16px 12px" }}
           data-testid="button-cog-home"
           title="Return to home"
         >
-          {/* Wolf sigil icon — minimal inline SVG */}
-          <div className="w-9 h-9 rounded-full shrink-0 flex items-center justify-center overflow-hidden"
-            style={{ border: "1px solid rgba(207,164,92,0.35)", background: "rgba(207,164,92,0.06)", boxShadow: "0 0 10px rgba(207,164,92,0.15)" }}>
-            <svg width="22" height="22" viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <polygon points="11,2 14,7 11,6 8,7" fill="none" stroke="#cfa45c" strokeOpacity="0.8" strokeWidth="0.8"/>
-              <polygon points="8,7 5,7 3,11 5,15 11,18 17,15 19,11 17,7 14,7" fill="none" stroke="#cfa45c" strokeOpacity="0.6" strokeWidth="0.8"/>
-              <circle cx="8" cy="10" r="1.5" fill="#cfa45c" fillOpacity="0.7"/>
-              <circle cx="14" cy="10" r="1.5" fill="#cfa45c" fillOpacity="0.7"/>
-              <polygon points="9.5,13 11,15 12.5,13 11,13.5" fill="#cfa45c" fillOpacity="0.5"/>
-            </svg>
+          <div className="flex items-center gap-2.5 mb-2">
+            {/* Pulsing engine indicator */}
+            <div className="relative shrink-0">
+              <div className="w-7 h-7 rounded-full flex items-center justify-center"
+                style={{ border: "1px solid rgba(207,164,92,0.40)", background: "rgba(207,164,92,0.06)", boxShadow: "0 0 12px rgba(207,164,92,0.12)" }}>
+                <svg width="16" height="16" viewBox="0 0 22 22" fill="none">
+                  <polygon points="11,2 14,7 11,6 8,7" fill="none" stroke="#cfa45c" strokeOpacity="0.85" strokeWidth="0.9"/>
+                  <polygon points="8,7 5,7 3,11 5,15 11,18 17,15 19,11 17,7 14,7" fill="none" stroke="#cfa45c" strokeOpacity="0.65" strokeWidth="0.9"/>
+                  <circle cx="8" cy="10" r="1.5" fill="#cfa45c" fillOpacity="0.75"/>
+                  <circle cx="14" cy="10" r="1.5" fill="#cfa45c" fillOpacity="0.75"/>
+                </svg>
+              </div>
+              <div className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full animate-pulse"
+                style={{ background: "#cfa45c", boxShadow: "0 0 5px rgba(207,164,92,0.8)" }} />
+            </div>
+            <div>
+              <div className="font-orbitron text-[6.5px] tracking-[0.25em] uppercase leading-none" style={{ color: "rgba(207,164,92,0.45)" }}>
+                URBAN WOLF
+              </div>
+              <div className="font-orbitron text-[11px] tracking-[0.14em] leading-tight mt-0.5" style={{ color: "rgba(229,233,240,0.90)" }}>
+                RESONANCE
+              </div>
+            </div>
           </div>
-          <div className="min-w-0">
-            <div className="font-orbitron text-[7px] tracking-[0.22em] uppercase leading-none" style={{ color: "rgba(207,164,92,0.5)" }}>
-              URBAN WOLF PROTOCOL
-            </div>
-            <div className="font-orbitron text-[10px] tracking-[0.18em] leading-tight mt-1" style={{ color: "rgba(229,233,240,0.85)" }}>
-              RESONANCE
-            </div>
-            <div className="text-[6.5px] font-mono tracking-wide leading-none mt-1" style={{ color: "rgba(229,233,240,0.18)" }}>
-              ENGINE v1.1
-            </div>
+          <div className="flex items-center gap-1.5 pl-0.5">
+            <div className="h-px flex-1" style={{ background: "rgba(207,164,92,0.10)" }} />
+            <span className="text-[6.5px] font-mono tracking-widest uppercase" style={{ color: "rgba(207,164,92,0.30)" }}>ENGINE v1.1</span>
+            <div className="h-px flex-1" style={{ background: "rgba(207,164,92,0.10)" }} />
           </div>
         </button>
       </SidebarHeader>
-      <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel className="text-[8px] font-mono uppercase px-4" style={{ color: "rgba(207,164,92,0.28)", letterSpacing: "0.28em" }}>
-            Navigation
-          </SidebarGroupLabel>
+
+      <SidebarContent style={{ paddingTop: "6px" }}>
+        {/* Engraved separator */}
+        <div className="mx-4 mb-3" style={{ borderTop: "1px solid rgba(207,164,92,0.06)" }}>
+          <span className="block text-[7px] font-mono tracking-[0.25em] uppercase pt-2 px-0.5" style={{ color: "rgba(207,164,92,0.22)" }}>
+            CONTROL RAIL
+          </span>
+        </div>
+
+        <SidebarGroup style={{ padding: "0 6px" }}>
           <SidebarGroupContent>
             <SidebarMenu>
-              {NAV_ITEMS.map(item => (
-                <SidebarMenuItem key={item.key}>
-                  <SidebarMenuButton
-                    isActive={activeSection === item.key}
-                    onClick={() => onSelect(item.key)}
-                    data-testid={`nav-${item.key}`}
-                    className="font-mono text-[11px] tracking-wider transition-all duration-150"
-                    style={activeSection === item.key ? {
-                      borderLeft: "2px solid #cfa45c",
-                      background: "rgba(207,164,92,0.06)",
-                      color: "#cfa45c",
-                      borderRadius: "0 4px 4px 0",
-                    } : {
-                      borderLeft: "2px solid transparent",
-                      color: "rgba(229,233,240,0.38)",
-                    }}
-                  >
-                    <item.icon className="w-3.5 h-3.5" />
-                    <span>{item.label}</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
+              {NAV_ITEMS.map((item, idx) => {
+                const isActive = activeSection === item.key;
+                return (
+                  <SidebarMenuItem key={item.key}>
+                    {/* Separator before Proof */}
+                    {idx === 2 && (
+                      <div className="mx-2 my-2" style={{ borderTop: "1px solid rgba(207,164,92,0.06)" }} />
+                    )}
+                    <SidebarMenuButton
+                      isActive={isActive}
+                      onClick={() => onSelect(item.key)}
+                      data-testid={`nav-${item.key}`}
+                      className="font-mono text-[10px] tracking-wider transition-all duration-200 rounded-none"
+                      style={isActive ? {
+                        borderLeft: "2px solid #cfa45c",
+                        background: "linear-gradient(90deg, rgba(207,164,92,0.10) 0%, rgba(207,164,92,0.03) 100%)",
+                        color: "#cfa45c",
+                        boxShadow: "inset 0 0 24px rgba(207,164,92,0.04)",
+                        paddingLeft: "10px",
+                      } : {
+                        borderLeft: "2px solid rgba(207,164,92,0.08)",
+                        color: "rgba(229,233,240,0.32)",
+                        paddingLeft: "10px",
+                      }}
+                    >
+                      <item.icon className="w-3 h-3 shrink-0" style={isActive ? { color: "#cfa45c" } : { color: "rgba(207,164,92,0.30)" }} />
+                      <span className="uppercase tracking-widest text-[9px]">{item.label}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                );
+              })}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-      <SidebarFooter style={{ borderTop: "1px solid rgba(207,164,92,0.08)" }}>
-        <div className="px-4 py-3 space-y-2">
-          <div className="flex items-center gap-2">
-            <div className="w-1.5 h-1.5 rounded-full animate-pulse"
-              style={{ background: "#cfa45c", boxShadow: "0 0 6px rgba(207,164,92,0.6)" }} />
-            <span className="text-[9px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.45)" }}>Runtime Active</span>
+
+      {/* Footer — system status readout */}
+      <SidebarFooter style={{ borderTop: "1px solid rgba(207,164,92,0.10)", padding: "10px 16px 12px" }}>
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[7px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.28)" }}>RUNTIME</span>
+            <div className="flex items-center gap-1">
+              <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "#cfa45c", boxShadow: "0 0 5px rgba(207,164,92,0.7)" }} />
+              <span className="text-[7px] font-mono" style={{ color: "rgba(207,164,92,0.55)" }}>READY</span>
+            </div>
           </div>
-          <div className="text-[8px] font-mono" style={{ color: "rgba(229,233,240,0.15)" }}>Section 0: Enforced</div>
+          <div className="flex items-center justify-between">
+            <span className="text-[7px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.20)" }}>SECTION 0</span>
+            <span className="text-[7px] font-mono" style={{ color: "rgba(207,164,92,0.40)" }}>ACTIVE</span>
+          </div>
+          <div className="h-px" style={{ background: "rgba(207,164,92,0.06)", margin: "4px 0" }} />
           <button
             data-testid="link-admin-access"
             onClick={() => setLocation("/admin")}
-            className="flex items-center gap-1 text-[8px] font-mono transition-colors mt-1"
-            style={{ color: "rgba(229,233,240,0.15)" }}
-            onMouseEnter={e => (e.currentTarget.style.color = "rgba(207,164,92,0.4)")}
-            onMouseLeave={e => (e.currentTarget.style.color = "rgba(229,233,240,0.15)")}
+            className="w-full flex items-center gap-1.5 text-[7px] font-mono tracking-widest uppercase transition-colors"
+            style={{ color: "rgba(229,233,240,0.12)" }}
+            onMouseEnter={e => (e.currentTarget.style.color = "rgba(207,164,92,0.40)")}
+            onMouseLeave={e => (e.currentTarget.style.color = "rgba(229,233,240,0.12)")}
           >
-            <KeyRound className="w-3 h-3" />
-            Admin Access
+            <KeyRound className="w-2.5 h-2.5" />
+            <span>Admin Access</span>
           </button>
         </div>
       </SidebarFooter>
@@ -2803,7 +2969,7 @@ export default function PublicHome() {
 
           {/* Content + right panel */}
           <div className="flex flex-1 min-h-0 overflow-hidden">
-            <main className="flex-1 overflow-y-auto p-5 space-y-5">
+            <main className={`flex-1 min-h-0 ${activeSection === "runtime" ? "overflow-hidden" : "overflow-y-auto p-5 space-y-5"}`}>
 
               {/* EXECUTION */}
               {activeSection === "execution" && (
@@ -2869,55 +3035,52 @@ export default function PublicHome() {
 
                   {isRunActive && (
                     <>
-                      {/* Circular Protocol Engine */}
-                      <div className="flex justify-center py-2 animate-fade-up" data-testid="panel-circular-engine">
+                      {/* ── Engine Chamber — dominant center ── */}
+                      <div className="flex flex-col items-center animate-fade-up" data-testid="panel-circular-engine"
+                        style={{ background: "radial-gradient(ellipse at 50% 60%, rgba(207,164,92,0.04) 0%, transparent 65%)", marginBottom: 0 }}>
                         <CircularProtocolEngine
                           phaseTimeline={status?.phaseTimeline ?? []}
                           runState={runState}
                           completedCount={completedCount}
                         />
+                        {/* Route profile badge — compact, below engine */}
+                        {(runRoute || status?.routeProfile) && (
+                          <div className="mt-1 mb-1">
+                            <span className="inline-flex items-center gap-1 text-[8px] font-mono px-2.5 py-1 rounded" data-testid="badge-route-profile"
+                              style={{ background: "rgba(207,164,92,0.06)", border: "1px solid rgba(207,164,92,0.18)", color: "rgba(207,164,92,0.55)" }}>
+                              {(() => {
+                                const profile = status?.routeProfile ?? runRoute?.profile ?? "full";
+                                const count = status?.routePhaseCount ?? runRoute?.phaseCount ?? TOTAL_PHASES;
+                                const labels: Record<string, string> = { full: "FULL ROUTE", creative: "CREATIVE ROUTE", analysis: "ANALYSIS ROUTE" };
+                                return `${labels[profile] ?? profile} · ${count} PHASES`;
+                              })()}
+                            </span>
+                          </div>
+                        )}
                       </div>
 
-                      {/* Pipeline — secondary, compact */}
-                      <div className="rounded-xl p-4 space-y-3" style={{ background: "#121821", border: "1px solid rgba(207,164,92,0.10)" }}>
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2.5">
-                            <span className="font-orbitron text-[9px] uppercase tracking-[0.18em]" style={{ color: "rgba(207,164,92,0.55)" }}>Execution Pipeline</span>
-                            {(runRoute || status?.routeProfile) && (
-                              <span className="inline-flex items-center gap-1 text-[9px] font-mono px-2 py-0.5 rounded" data-testid="badge-route-profile"
-                                style={{ background: "rgba(207,164,92,0.08)", border: "1px solid rgba(207,164,92,0.2)", color: "rgba(207,164,92,0.65)" }}>
-                                {(() => {
-                                  const profile = status?.routeProfile ?? runRoute?.profile ?? "full";
-                                  const count = status?.routePhaseCount ?? runRoute?.phaseCount ?? TOTAL_PHASES;
-                                  const labels: Record<string, string> = { full: "Full", creative: "Creative", analysis: "Analysis" };
-                                  return `${labels[profile] ?? profile} Route · ${count} phases`;
-                                })()}
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-3 text-[9px] font-mono text-white/25">
-                            {runState === "running" && status?.hasRetried && (
-                              <span className="text-yellow-400/70 flex items-center gap-1"><RefreshCw className="w-2.5 h-2.5" />Retry in progress</span>
-                            )}
-                            <span style={{ color: "rgba(207,164,92,0.40)" }}>{completedCount} / {status?.routePhaseCount ?? TOTAL_PHASES}</span>
-                            {runState === "running" && (
-                              <button
-                                onClick={() => setShowStopConfirm(true)}
-                                disabled={stopping}
-                                data-testid="button-stop-run"
-                                className="flex items-center gap-1 text-red-400/50 hover:text-red-400/80 border border-red-500/20 hover:border-red-500/40 px-2 py-0.5 rounded transition-colors font-mono text-[8px] uppercase tracking-widest"
-                              >
-                                <Square className="w-2.5 h-2.5 fill-current" />Stop
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                        <PipelineTimeline stages={timeline} />
+                      {/* ── Engine Telemetry Strip ── */}
+                      <div className="rounded-lg overflow-hidden" style={{ border: "1px solid rgba(207,164,92,0.12)" }}>
+                        <EngineTelemetryStrip
+                          runState={runState}
+                          completedCount={completedCount}
+                          totalPhases={status?.routePhaseCount ?? TOTAL_PHASES}
+                          elapsedSeconds={elapsedSeconds}
+                          provider={provider}
+                          executionHash={status?.proof?.executionHash ?? null}
+                          hasRetried={status?.hasRetried}
+                          stopping={stopping}
+                          onStop={() => setShowStopConfirm(true)}
+                        />
+                        {/* Progress bar — thin line under telemetry strip */}
                         {runState === "running" && (
-                          <div className="h-0.5 rounded-full overflow-hidden" style={{ background: "rgba(207,164,92,0.08)" }}>
-                            <div className="h-full rounded-full transition-all duration-700"
+                          <div className="h-0.5 overflow-hidden" style={{ background: "rgba(207,164,92,0.06)" }}>
+                            <div className="h-full transition-all duration-700"
                               data-testid="progress-bar"
-                              style={{ width: `${(completedCount / (status?.routePhaseCount ?? TOTAL_PHASES)) * 100}%`, background: "#cfa45c" }} />
+                              style={{
+                                width: `${(completedCount / (status?.routePhaseCount ?? TOTAL_PHASES)) * 100}%`,
+                                background: "linear-gradient(90deg, rgba(207,164,92,0.6) 0%, #cfa45c 100%)",
+                              }} />
                           </div>
                         )}
                       </div>
@@ -2926,16 +3089,19 @@ export default function PublicHome() {
                         <HardlockPanel hardlockReason={status?.hardlockReason ?? null} />
                       )}
 
-                      {/* Trace Stream */}
-                      <TraceStream
-                        runState={runState}
-                        completedCount={completedCount}
-                        phaseTimeline={status?.phaseTimeline ?? []}
-                        tickerMessages={tickerMessages}
-                        hardlockReason={status?.hardlockReason ?? null}
-                      />
-
-                      <ComparisonPanels status={status} runState={runState} onViewProof={() => setShowProof(true)} elapsedSeconds={elapsedSeconds} sessionId={sessionId} />
+                      {/* ── 2-Column Output Chamber ── */}
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        {/* Left: Trace stream */}
+                        <TraceStream
+                          runState={runState}
+                          completedCount={completedCount}
+                          phaseTimeline={status?.phaseTimeline ?? []}
+                          tickerMessages={tickerMessages}
+                          hardlockReason={status?.hardlockReason ?? null}
+                        />
+                        {/* Right: Comparison panels */}
+                        <ComparisonPanels status={status} runState={runState} onViewProof={() => setShowProof(true)} elapsedSeconds={elapsedSeconds} sessionId={sessionId} />
+                      </div>
 
                       {isFinished && lastProof && (
                         <div className="glass-panel rounded-xl p-4 space-y-3">

@@ -337,3 +337,116 @@
 .animate-trace-blink {
   animation: trace-blink 1s step-end infinite;
 }
+
+/* ── Engine Ring Rotation — opposing cog mechanic ──────────────── */
+
+@keyframes ring-rotate-cw {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+@keyframes ring-rotate-ccw {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(-360deg); }
+}
+
+.ring-cw-idle {
+  animation: ring-rotate-cw 60s linear infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.ring-cw-running {
+  animation: ring-rotate-cw 16s linear infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.ring-cw-complete {
+  animation: ring-rotate-cw 90s linear infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.ring-ccw-idle {
+  animation: ring-rotate-ccw 80s linear infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.ring-ccw-running {
+  animation: ring-rotate-ccw 22s linear infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* ── Scan Beam Sweep ────────────────────────────────────────────── */
+
+@keyframes scan-beam-sweep {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+.scan-sweep-idle {
+  animation: scan-beam-sweep 9s linear infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.scan-sweep-running {
+  animation: scan-beam-sweep 3.5s linear infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* ── Engine Container Breathe (idle glow) ───────────────────────── */
+
+@keyframes engine-breathe {
+  0%, 100% { filter: drop-shadow(0 0 6px rgba(207,164,92,0.06)); }
+  50%       { filter: drop-shadow(0 0 22px rgba(207,164,92,0.22)) drop-shadow(0 0 44px rgba(207,164,92,0.08)); }
+}
+.engine-idle-breathe {
+  animation: engine-breathe 4s ease-in-out infinite;
+}
+
+/* ── Core Glow Breathe (SVG element) ───────────────────────────── */
+
+@keyframes core-glow-breathe {
+  0%, 100% { opacity: 0.06; }
+  50%       { opacity: 0.20; }
+}
+.core-breathe {
+  animation: core-glow-breathe 4s ease-in-out infinite;
+}
+
+/* ── Telemetry Data Flicker ─────────────────────────────────────── */
+
+@keyframes telemetry-flicker {
+  0%, 88%, 100% { opacity: 1; }
+  90%  { opacity: 0.65; }
+  93%  { opacity: 1; }
+  96%  { opacity: 0.75; }
+}
+.animate-telemetry {
+  animation: telemetry-flicker 5s ease-in-out infinite;
+}
+
+/* ── Traveling Phase Pulse ──────────────────────────────────────── */
+
+@keyframes traveling-node-glow {
+  0%   { opacity: 0; }
+  20%  { opacity: 1; }
+  80%  { opacity: 1; }
+  100% { opacity: 0; }
+}
+.traveling-node-pulse {
+  animation: traveling-node-glow 0.38s ease-in-out forwards;
+}
+
+/* ── Telemetry Console Module ───────────────────────────────────── */
+
+.telem-module {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 16px;
+  border-right: 1px solid rgba(207,164,92,0.08);
+  flex: 1;
+}
+.telem-module:last-child {
+  border-right: none;
+}
