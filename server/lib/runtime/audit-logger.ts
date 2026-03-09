@@ -1,6 +1,7 @@
 import { storage } from "../../storage";
 import type { PhaseExecutionResult } from "./types";
 import { extractSymbolsFromPhase2Output } from "./symbol-extractor";
+import { assembleOutputBundle } from "./output-bundle-assembler";
 
 export interface AuditEntry {
   sessionId: number;
@@ -45,6 +46,11 @@ export async function logPhaseExecution(
   // Fire-and-forget: extract symbols from Phase 2 output after it passes
   if (result.phaseId === "phase_2" && result.status === "passed" && result.output) {
     extractSymbolsFromPhase2Output(result.output, sessionId).catch(() => {});
+  }
+
+  // Fire-and-forget: assemble output bundle after Phase 21 passes
+  if (result.phaseId === "phase_21" && result.status === "passed") {
+    assembleOutputBundle(sessionId).catch(() => {});
   }
 }
 

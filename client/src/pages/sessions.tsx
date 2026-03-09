@@ -49,7 +49,7 @@ export default function Sessions() {
         toast({ title: "Session initialized", description: `SES-${String(session.id).padStart(4,"0")} ready for execution.` });
         setOpen(false);
         setFormData({ protocolId: "", provider: "openai" });
-        navigate(`/admin/sessions/${session.id}`);
+        navigate(`/sessions/${session.id}`);
       },
       onError: (err) => {
         toast({ title: "Error starting session", description: err.message, variant: "destructive" });
@@ -227,22 +227,36 @@ export default function Sessions() {
                         {formatDistanceToNow(new Date(session.createdAt), { addSuffix: true })}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Link href={`/admin/sessions/${session.id}`}>
-                          <Button
-                            size="sm"
-                            variant={session.status === "in_progress" ? "default" : "secondary"}
-                            className="hover-elevate"
-                            data-testid={`button-view-session-${session.id}`}
-                          >
-                            {session.status === "in_progress" ? (
-                              <><Activity className="w-3 h-3 mr-1" />Run</>
-                            ) : session.status === "hardlocked" ? (
-                              <><Lock className="w-3 h-3 mr-1" />Review</>
-                            ) : (
-                              <><Check className="w-3 h-3 mr-1" />View</>
-                            )}
-                          </Button>
-                        </Link>
+                        <div className="flex items-center justify-end gap-2">
+                          {session.status === "completed" && (
+                            <Link href={`/sessions/${session.id}/bundle`}>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="text-[10px] font-mono text-white/30 hover:text-white/60 hover:bg-white/5 border border-white/8 hover:border-white/15 h-7 px-2"
+                                data-testid={`button-bundle-session-${session.id}`}
+                              >
+                                Bundle
+                              </Button>
+                            </Link>
+                          )}
+                          <Link href={`/sessions/${session.id}`}>
+                            <Button
+                              size="sm"
+                              variant={session.status === "in_progress" ? "default" : "secondary"}
+                              className="hover-elevate"
+                              data-testid={`button-view-session-${session.id}`}
+                            >
+                              {session.status === "in_progress" ? (
+                                <><Activity className="w-3 h-3 mr-1" />Run</>
+                              ) : session.status === "hardlocked" ? (
+                                <><Lock className="w-3 h-3 mr-1" />Review</>
+                              ) : (
+                                <><Check className="w-3 h-3 mr-1" />View</>
+                              )}
+                            </Button>
+                          </Link>
+                        </div>
                       </TableCell>
                     </TableRow>
                   );

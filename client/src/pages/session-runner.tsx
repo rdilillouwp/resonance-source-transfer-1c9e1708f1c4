@@ -107,7 +107,7 @@ export default function SessionRunner() {
       <div className="flex flex-col items-center justify-center min-h-[400px] text-center space-y-4">
         <AlertCircle className="w-12 h-12 text-destructive" />
         <h2 className="text-xl font-bold">Session Not Found</h2>
-        <Link href="/admin/sessions"><Button variant="outline">Back to Sessions</Button></Link>
+        <Link href="/sessions"><Button variant="outline">Back to Sessions</Button></Link>
       </div>
     );
   }
@@ -153,7 +153,7 @@ export default function SessionRunner() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div className="flex items-center gap-3">
-          <Link href="/admin/sessions">
+          <Link href="/sessions">
             <Button variant="ghost" size="icon" className="hover-elevate -ml-2 text-muted-foreground hover:text-foreground" data-testid="button-back-sessions">
               <ArrowLeft className="w-5 h-5" />
             </Button>
@@ -237,10 +237,10 @@ export default function SessionRunner() {
 
         {/* Main Panel */}
         <div className="xl:col-span-4 flex flex-col gap-4">
-          <Tabs defaultValue="execute">
+          <Tabs defaultValue={isComplete || isLocked ? "output" : "execute"}>
             <TabsList className="bg-black/40 border border-border/50 h-9">
               <TabsTrigger value="execute" className="text-xs" data-testid="tab-execute">Execute</TabsTrigger>
-              <TabsTrigger value="output" className="text-xs" data-testid="tab-output">Last Output</TabsTrigger>
+              <TabsTrigger value="output" className="text-xs" data-testid="tab-output">Output</TabsTrigger>
               <TabsTrigger value="logs" className="text-xs" data-testid="tab-logs">Audit Logs</TabsTrigger>
             </TabsList>
 
@@ -390,11 +390,50 @@ export default function SessionRunner() {
               <Card className="glass-panel" data-testid="card-last-output">
                 <CardHeader className="py-3 px-4 border-b border-border/50">
                   <CardTitle className="text-xs font-mono text-muted-foreground uppercase tracking-wider flex items-center gap-2">
-                    <FileText className="w-3 h-3" /> Last Phase Output
+                    <FileText className="w-3 h-3" />
+                    {isComplete ? "Session Output — All Phases" : "Last Phase Output"}
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="p-0">
-                  {lastResult?.phaseResult?.output ? (
+                  {isComplete && logs && logs.length > 0 ? (
+                    (() => {
+                      const phaseLogs = [...logs]
+                        .filter(l => l.action === "phase_passed" && l.output)
+                        .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+                      if (!phaseLogs.length) {
+                        return (
+                          <div className="p-8 text-center text-muted-foreground text-sm">
+                            No phase outputs recorded for this session.
+                          </div>
+                        );
+                      }
+                      return (
+                        <div className="divide-y divide-border/20 max-h-[800px] overflow-auto" data-testid="completed-phase-outputs">
+                          {phaseLogs.map((log, i) => {
+                            const details = log.details as any;
+                            const phaseNum = details?.phaseId ? parseInt(details.phaseId.replace("phase_", "")) : i + 1;
+                            const phaseName = PHASE_NAMES[phaseNum - 1] || `Phase ${phaseNum}`;
+                            return (
+                              <div key={log.id} className="border-l-2 border-l-green-500/30">
+                                <div className="flex items-center gap-2 px-4 py-2 bg-green-950/10 border-b border-border/20 sticky top-0">
+                                  <Check className="w-3 h-3 text-green-500 shrink-0" />
+                                  <span className="text-xs font-mono font-bold text-green-400/80">
+                                    PHASE {ROMAN_NUMERALS[phaseNum - 1]} — {phaseName}
+                                  </span>
+                                  <span className="text-[10px] font-mono text-muted-foreground/40 ml-auto">
+                                    {format(new Date(log.createdAt), "HH:mm:ss")}
+                                  </span>
+                                </div>
+                                <pre className="p-4 text-xs font-mono text-foreground/80 whitespace-pre-wrap break-words">
+                                  {log.output}
+                                </pre>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()
+                  ) : lastResult?.phaseResult?.output ? (
                     <pre className="p-4 text-xs font-mono text-foreground/80 whitespace-pre-wrap break-words max-h-[600px] overflow-auto">
                       {lastResult.phaseResult.output}
                     </pre>

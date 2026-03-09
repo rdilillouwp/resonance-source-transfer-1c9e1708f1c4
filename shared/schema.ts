@@ -21,6 +21,7 @@ export const sessions = pgTable("sessions", {
   phaseRoute: json("phase_route"),
   routeProfile: text("route_profile"),
   clientIp: text("client_ip"),
+  inviteCodeId: integer("invite_code_id"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
@@ -110,8 +111,17 @@ export const generatedAssets = pgTable("generated_assets", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const outputBundles = pgTable("output_bundles", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id).notNull().unique(),
+  bundle: json("bundle").notNull(),
+  protocolVersion: text("protocol_version"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 export const insertProtocolSchema = createInsertSchema(protocols).omit({ id: true, createdAt: true });
 export const insertSessionSchema = createInsertSchema(sessions).omit({ id: true, createdAt: true, updatedAt: true, status: true, currentPhaseIndex: true });
+export const insertOutputBundleSchema = createInsertSchema(outputBundles).omit({ id: true, createdAt: true });
 export const insertFeedbackSchema = createInsertSchema(feedback).omit({ id: true, createdAt: true });
 export const insertIpBanSchema = createInsertSchema(ipBans).omit({ id: true, bannedAt: true, updatedAt: true });
 export const insertInviteCodeSchema = createInsertSchema(inviteCodes).omit({ id: true, createdAt: true, useCount: true });
@@ -138,5 +148,7 @@ export type SymbolExtraction = typeof symbolExtractions.$inferSelect;
 export type InsertSymbolExtraction = z.infer<typeof insertSymbolExtractionSchema>;
 export type GeneratedAsset = typeof generatedAssets.$inferSelect;
 export type InsertGeneratedAsset = z.infer<typeof insertGeneratedAssetSchema>;
+export type OutputBundleRecord = typeof outputBundles.$inferSelect;
+export type InsertOutputBundle = z.infer<typeof insertOutputBundleSchema>;
 
 export type CreateSessionRequest = InsertSession;

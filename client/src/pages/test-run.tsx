@@ -85,6 +85,8 @@ function ModuleTile({ module, isRunning }: { module: TestModule; isRunning: bool
 
 export default function TestRun() {
   const [input, setInput] = useState("");
+  const [provider, setProvider] = useState<"openai" | "anthropic" | "gemini">("openai");
+  const [geminiKey, setGeminiKey] = useState("");
   const [runId, setRunId] = useState<number | null>(null);
   const [runComplete, setRunComplete] = useState(false);
   const [liveWallClockMs, setLiveWallClockMs] = useState<number | null>(null);
@@ -113,7 +115,9 @@ export default function TestRun() {
 
   const startMutation = useMutation({
     mutationFn: async () => {
-      const res = await apiRequest("POST", "/api/admin/test-run", { input, provider: "openai" });
+      const payload: Record<string, string> = { input, provider };
+      if (provider === "gemini" && geminiKey) payload.userApiKey = geminiKey;
+      const res = await apiRequest("POST", "/api/admin/test-run", payload);
       return res.json();
     },
     onSuccess: (data: { runId: number }) => {
@@ -217,6 +221,38 @@ export default function TestRun() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <span className="text-[10px] font-mono text-white/40 tracking-wider">PROVIDER</span>
+              <div data-testid="select-provider" className="flex gap-2">
+                {(["openai", "anthropic", "gemini"] as const).map(p => (
+                  <button
+                    key={p}
+                    data-testid={`button-provider-${p}`}
+                    onClick={() => setProvider(p)}
+                    className={`px-3 py-1.5 rounded-lg text-[11px] font-mono border transition-all ${
+                      provider === p
+                        ? "bg-amber-500/20 border-amber-500/40 text-amber-300"
+                        : "bg-white/3 border-white/10 text-white/40 hover:text-white/60 hover:border-white/20"
+                    }`}
+                  >
+                    {p.toUpperCase()}
+                  </button>
+                ))}
+              </div>
+              {provider === "anthropic" && (
+                <p className="text-[10px] font-mono text-white/30">Admin key — no entry required</p>
+              )}
+              {provider === "gemini" && (
+                <input
+                  data-testid="input-gemini-key"
+                  type="password"
+                  value={geminiKey}
+                  onChange={e => setGeminiKey(e.target.value)}
+                  placeholder="Gemini API key…"
+                  className="w-full px-3 py-2 rounded-lg text-[11px] font-mono bg-white/5 border border-white/10 text-white/70 placeholder:text-white/25 outline-none focus:border-white/20"
+                />
+              )}
+            </div>
             <Textarea
               data-testid="input-test-content"
               value={input}

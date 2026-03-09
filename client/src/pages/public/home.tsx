@@ -16,7 +16,7 @@ import {
   Shield, FileText, X, Activity, Play, ScrollText, Terminal, ChevronRight, ChevronDown,
   Key, Settings2, CheckCheck, Trash2, KeyRound, ArrowLeftRight, Clock,
   Upload, XCircle, ChevronLeft, Star, ChevronUp, Square, StopCircle,
-  ImageIcon, Download, Copy, FileDown,
+  ImageIcon,
 } from "lucide-react";
 import { ANALYSIS_CATEGORIES, type AnalysisCategory, type SelectedAnalysisType } from "@/lib/analysis-types";
 
@@ -994,7 +994,6 @@ function ComparisonPanels({ status, runState, onViewProof, elapsedSeconds, sessi
   const [generatedImage, setGeneratedImage] = useState<{ imageBase64: string; prompt: string } | null>(null);
   const [showIpModal, setShowIpModal] = useState(false);
   const [ipDocument, setIpDocument] = useState<string | null>(null);
-  const [ipCopied, setIpCopied] = useState(false);
 
   const generateVisualMutation = useMutation({
     mutationFn: async () => {
@@ -1018,32 +1017,6 @@ function ComparisonPanels({ status, runState, onViewProof, elapsedSeconds, sessi
     },
   });
 
-  const handleDownloadImage = useCallback(() => {
-    if (!generatedImage) return;
-    const link = document.createElement("a");
-    link.href = generatedImage.imageBase64;
-    link.download = `resonance-visual-session-${sessionId}.png`;
-    link.click();
-  }, [generatedImage, sessionId]);
-
-  const handleCopyIpDoc = useCallback(() => {
-    if (!ipDocument) return;
-    navigator.clipboard.writeText(ipDocument).then(() => {
-      setIpCopied(true);
-      setTimeout(() => setIpCopied(false), 2000);
-    });
-  }, [ipDocument]);
-
-  const handleDownloadIpDoc = useCallback(() => {
-    if (!ipDocument) return;
-    const blob = new Blob([ipDocument], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `resonance-ip-record-session-${sessionId}.txt`;
-    link.click();
-    URL.revokeObjectURL(url);
-  }, [ipDocument, sessionId]);
 
   const completedCount = status?.completedCount ?? 0;
   const routePhaseCount = status?.routePhaseCount ?? TOTAL_PHASES;
@@ -1337,17 +1310,10 @@ function ComparisonPanels({ status, runState, onViewProof, elapsedSeconds, sessi
                 className="w-full object-cover rounded-t-xl"
                 data-testid="img-generated-visual"
               />
-              <div className="flex items-center justify-between px-4 py-2.5 bg-black/20">
-                <span className="text-[9px] font-mono text-white/20 truncate flex-1 pr-4">
+              <div className="px-4 py-2 bg-black/20">
+                <span className="text-[9px] font-mono text-white/20 truncate block">
                   {generatedImage.prompt.slice(0, 80)}…
                 </span>
-                <button
-                  data-testid="button-download-visual"
-                  onClick={handleDownloadImage}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-mono text-white/40 hover:text-white/70 hover:bg-white/5 transition-all"
-                >
-                  <Download className="w-3 h-3" /> Download
-                </button>
               </div>
             </div>
           )}
@@ -1410,23 +1376,6 @@ function ComparisonPanels({ status, runState, onViewProof, elapsedSeconds, sessi
             <pre className="flex-1 overflow-y-auto p-5 text-[10px] font-mono text-white/50 whitespace-pre-wrap leading-relaxed">
               {ipDocument}
             </pre>
-            <div className="flex items-center gap-2 px-5 py-3 border-t border-white/5 shrink-0">
-              <button
-                data-testid="button-copy-ip-doc"
-                onClick={handleCopyIpDoc}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-mono text-white/40 hover:text-white/70 hover:bg-white/5 transition-all"
-              >
-                {ipCopied ? <CheckCheck className="w-3.5 h-3.5 text-green-400" /> : <Copy className="w-3.5 h-3.5" />}
-                {ipCopied ? "Copied" : "Copy to Clipboard"}
-              </button>
-              <button
-                data-testid="button-download-ip-doc"
-                onClick={handleDownloadIpDoc}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-mono text-white/40 hover:text-white/70 hover:bg-white/5 transition-all"
-              >
-                <FileDown className="w-3.5 h-3.5" /> Download .txt
-              </button>
-            </div>
           </div>
         </div>
       )}
@@ -2091,7 +2040,7 @@ function HardlockPanel({ hardlockReason }: { hardlockReason: string | null }) {
 
 // ── Invite Gate ────────────────────────────────────────────────────────────────
 
-function InviteGate({ onUnlocked }: { onUnlocked: (token: string) => void }) {
+function InviteGate({ onUnlocked }: { onUnlocked: (token: string, code: string) => void }) {
   const [code, setCode]       = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState<string | null>(null);
@@ -2113,7 +2062,7 @@ function InviteGate({ onUnlocked }: { onUnlocked: (token: string) => void }) {
       } else {
         const { token } = await res.json();
         try { localStorage.setItem("resonance_access", token); } catch { }
-        onUnlocked(token);
+        onUnlocked(token, trimmed);
       }
     } catch {
       setError("Connection error. Please try again.");
@@ -2291,6 +2240,8 @@ export default function PublicHome() {
   const [accessToken, setAccessToken] = useState<string | null>(() => {
     try { return localStorage.getItem("resonance_access"); } catch { return null; }
   });
+  const [returningPhases, setReturningPhases] = useState<{ phaseId: string | null; output: string | null }[] | null>(null);
+  const [returningChecking, setReturningChecking] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState<boolean>(() => {
     try { return localStorage.getItem("resonance_terms_accepted") === "true"; } catch { return false; }
   });
@@ -2466,6 +2417,29 @@ export default function PublicHome() {
     setTermsAccepted(true);
   };
 
+  const handleUnlocked = async (token: string, code: string) => {
+    setAccessToken(token);
+    setReturningChecking(true);
+    try {
+      const res = await fetch("/api/public/check-results", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.hasResults && data.sessionId) {
+          const phaseRes = await fetch(`/api/public/sessions/${data.sessionId}/phases`);
+          if (phaseRes.ok) {
+            const phaseData = await phaseRes.json();
+            setReturningPhases(phaseData.phaseOutputs ?? []);
+          }
+        }
+      }
+    } catch { }
+    setReturningChecking(false);
+  };
+
   const handleReproduce = async () => {
     if (!lastRunContext || !lastProof) return;
     setReproducing(true); setReproduced(null);
@@ -2546,7 +2520,41 @@ export default function PublicHome() {
               {/* EXECUTION */}
               {activeSection === "execution" && (
                 <>
-                  {(runState === "idle" || runState === "error") && (
+                  {returningChecking && (
+                    <div className="flex items-center gap-3 py-12 justify-center text-white/30">
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span className="text-sm font-mono">Checking for previous results…</span>
+                    </div>
+                  )}
+
+                  {!returningChecking && returningPhases !== null && (
+                    <div data-testid="view-results-readonly" className="space-y-4">
+                      <div data-testid="banner-returning-user" className="flex items-center gap-3 px-4 py-3 rounded-xl glass-panel border border-primary/20 bg-primary/5">
+                        <CheckCheck className="w-4 h-4 text-primary shrink-0" />
+                        <span className="text-xs font-mono text-white/60">You're viewing your previous analysis. Your results are permanent.</span>
+                      </div>
+                      {returningPhases.length === 0 ? (
+                        <p className="text-xs font-mono text-white/30 py-4 text-center">No phase outputs found for this session.</p>
+                      ) : (
+                        <div className="space-y-3">
+                          {returningPhases.map((phase, i) => (
+                            <div key={i} className="glass-panel rounded-xl border border-white/5 overflow-hidden">
+                              <div className="px-4 py-2 border-b border-white/5 bg-white/[0.02]">
+                                <span className="text-[10px] font-mono text-white/40 tracking-widest uppercase">
+                                  {phase.phaseId ? phase.phaseId.replace("_", " ").toUpperCase() : `Phase ${i + 1}`}
+                                </span>
+                              </div>
+                              <pre className="p-4 text-[11px] font-mono text-white/55 whitespace-pre-wrap leading-relaxed max-h-[400px] overflow-y-auto">
+                                {phase.output ?? "—"}
+                              </pre>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {!returningChecking && returningPhases === null && (runState === "idle" || runState === "error") && (
                     <>
                       <ProviderPanel
                         selectedProvider={provider}
@@ -2719,7 +2727,7 @@ export default function PublicHome() {
       )}
 
       {!termsAccepted && <TermsModal onAccept={handleAcceptTerms} />}
-      {termsAccepted && !accessToken && <InviteGate onUnlocked={setAccessToken} />}
+      {termsAccepted && !accessToken && <InviteGate onUnlocked={handleUnlocked} />}
 
       <Dialog open={showStopConfirm} onOpenChange={setShowStopConfirm}>
         <DialogContent className="bg-black/95 border-white/10 text-white max-w-sm">

@@ -17,15 +17,15 @@ import {
 import { Button } from "@/components/ui/button";
 
 const navItems = [
-  { title: "Dashboard", url: "/admin", icon: Activity, exact: true },
-  { title: "Protocols", url: "/admin/protocols", icon: List },
-  { title: "Sessions", url: "/admin/sessions", icon: Terminal },
-  { title: "Audit Logs", url: "/admin/audit-logs", icon: Shield },
-  { title: "Usage", url: "/admin/usage", icon: DollarSign },
-  { title: "Symbol Intelligence", url: "/admin/symbol-intelligence", icon: Layers },
-  { title: "Runtime Test", url: "/admin/test-run", icon: Zap },
-  { title: "Invites", url: "/admin/invites", icon: Key },
-  { title: "Settings", url: "/admin/settings", icon: Settings },
+  { title: "Dashboard", url: "/", icon: Activity, exact: true },
+  { title: "Protocols", url: "/protocols", icon: List },
+  { title: "Sessions", url: "/sessions", icon: Terminal },
+  { title: "Audit Logs", url: "/audit-logs", icon: Shield },
+  { title: "Usage", url: "/usage", icon: DollarSign },
+  { title: "Symbol Intelligence", url: "/symbol-intelligence", icon: Layers },
+  { title: "Runtime Test", url: "/test-run", icon: Zap },
+  { title: "Invites", url: "/invites", icon: Key },
+  { title: "Settings", url: "/settings", icon: Settings },
 ];
 
 function handleAdminLogout() {

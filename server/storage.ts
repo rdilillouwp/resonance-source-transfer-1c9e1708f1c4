@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset } from "@shared/schema";
+import { protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset, type OutputBundleRecord, type InsertOutputBundle } from "@shared/schema";
 import { eq, desc, asc, and, gte, count, lt, sql } from "drizzle-orm";
 import { randomBytes, randomUUID } from "crypto";
 
@@ -59,6 +59,13 @@ export interface IStorage {
 
   createGeneratedAsset(data: InsertGeneratedAsset): Promise<GeneratedAsset>;
   getGeneratedAssetBySession(sessionId: number): Promise<GeneratedAsset | undefined>;
+
+  getUserSessionByToken(token: string): Promise<UserSession | undefined>;
+  getSessionsByInviteCode(inviteCodeId: number): Promise<Session[]>;
+  getInviteCodeByCode(code: string): Promise<InviteCode | undefined>;
+
+  createOutputBundle(data: InsertOutputBundle): Promise<OutputBundleRecord>;
+  getOutputBundleBySession(sessionId: number): Promise<OutputBundleRecord | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -433,6 +440,35 @@ export class DatabaseStorage implements IStorage {
       .where(eq(generatedAssets.sessionId, sessionId))
       .orderBy(desc(generatedAssets.createdAt))
       .limit(1);
+    return row;
+  }
+
+  async getUserSessionByToken(token: string): Promise<UserSession | undefined> {
+    const [row] = await db.select().from(userSessions)
+      .where(eq(userSessions.sessionToken, token));
+    return row;
+  }
+
+  async getSessionsByInviteCode(inviteCodeId: number): Promise<Session[]> {
+    return await db.select().from(sessions)
+      .where(eq(sessions.inviteCodeId, inviteCodeId))
+      .orderBy(desc(sessions.createdAt));
+  }
+
+  async getInviteCodeByCode(code: string): Promise<InviteCode | undefined> {
+    const [row] = await db.select().from(inviteCodes)
+      .where(eq(inviteCodes.code, code.toUpperCase()));
+    return row;
+  }
+
+  async createOutputBundle(data: InsertOutputBundle): Promise<OutputBundleRecord> {
+    const [row] = await db.insert(outputBundles).values(data).returning();
+    return row;
+  }
+
+  async getOutputBundleBySession(sessionId: number): Promise<OutputBundleRecord | undefined> {
+    const [row] = await db.select().from(outputBundles)
+      .where(eq(outputBundles.sessionId, sessionId));
     return row;
   }
 }

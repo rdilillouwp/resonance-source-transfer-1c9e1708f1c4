@@ -869,7 +869,7 @@ export default function AuditLogs() {
                   </span>
                 ) : null;
               })()}
-              <Link href={`/admin/sessions/${selectedSessionId}`} className="text-[10px] font-mono text-primary/60 hover:text-primary">
+              <Link href={`/sessions/${selectedSessionId}`} className="text-[10px] font-mono text-primary/60 hover:text-primary">
                 Open runner →
               </Link>
             </div>

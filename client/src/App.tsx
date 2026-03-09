@@ -18,22 +18,24 @@ import AdminInvites from "@/pages/admin/invites";
 import AdminSettings from "@/pages/admin/settings";
 import AdminUsage from "@/pages/admin/usage";
 import SymbolIntelligence from "@/pages/admin/symbol-intelligence";
+import OutputBundle from "@/pages/admin/output-bundle";
 
 function AdminPanel() {
   return (
     <AdminGuard>
       <AppLayout>
         <Switch>
-          <Route path="/admin" component={Dashboard} />
-          <Route path="/admin/protocols" component={Protocols} />
-          <Route path="/admin/sessions" component={Sessions} />
-          <Route path="/admin/sessions/:id" component={SessionRunner} />
-          <Route path="/admin/audit-logs" component={AuditLogs} />
-          <Route path="/admin/test-run" component={TestRun} />
-          <Route path="/admin/invites" component={AdminInvites} />
-          <Route path="/admin/usage" component={AdminUsage} />
-          <Route path="/admin/symbol-intelligence" component={SymbolIntelligence} />
-          <Route path="/admin/settings" component={AdminSettings} />
+          <Route path="/" component={Dashboard} />
+          <Route path="/protocols" component={Protocols} />
+          <Route path="/sessions" component={Sessions} />
+          <Route path="/sessions/:id/bundle" component={OutputBundle} />
+          <Route path="/sessions/:id" component={SessionRunner} />
+          <Route path="/audit-logs" component={AuditLogs} />
+          <Route path="/test-run" component={TestRun} />
+          <Route path="/invites" component={AdminInvites} />
+          <Route path="/usage" component={AdminUsage} />
+          <Route path="/symbol-intelligence" component={SymbolIntelligence} />
+          <Route path="/settings" component={AdminSettings} />
           <Route component={NotFound} />
         </Switch>
       </AppLayout>
@@ -41,12 +43,11 @@ function AdminPanel() {
   );
 }
 
-function Router() {
+function AppRouter() {
   return (
     <Switch>
       <Route path="/" component={PublicHome} />
-      <Route path="/admin" component={AdminPanel} />
-      <Route path="/admin/:rest*" component={AdminPanel} />
+      <Route path="/admin" nest component={AdminPanel} />
       <Route component={NotFound} />
     </Switch>
   );
@@ -57,7 +58,7 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <Toaster />
-        <Router />
+        <AppRouter />
       </TooltipProvider>
     </QueryClientProvider>
   );

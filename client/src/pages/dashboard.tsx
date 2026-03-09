@@ -55,7 +55,7 @@ export default function Dashboard() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Link href="/admin/protocols">
+        <Link href="/protocols">
           <Card className="glass-panel border-l-4 border-l-primary/50 cursor-pointer hover:border-primary/80 hover:bg-primary/5 transition-all">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium">Total Protocols</CardTitle>
@@ -68,7 +68,7 @@ export default function Dashboard() {
           </Card>
         </Link>
         
-        <Link href="/admin/audit-logs?status=in_progress">
+        <Link href="/audit-logs?status=in_progress">
           <Card className="glass-panel border-l-4 border-l-blue-500/50 cursor-pointer hover:border-blue-500/80 hover:bg-blue-500/5 transition-all">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium">Active Sessions</CardTitle>
@@ -81,7 +81,7 @@ export default function Dashboard() {
           </Card>
         </Link>
 
-        <Link href="/admin/audit-logs?status=hardlocked">
+        <Link href="/audit-logs?status=hardlocked">
           <Card className="glass-panel border-l-4 border-l-destructive/50 cursor-pointer hover:border-destructive/80 hover:bg-destructive/5 transition-all">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium">Hardlocked</CardTitle>
@@ -94,7 +94,7 @@ export default function Dashboard() {
           </Card>
         </Link>
 
-        <Link href="/admin/audit-logs?status=completed">
+        <Link href="/audit-logs?status=completed">
           <Card className="glass-panel border-l-4 border-l-green-500/50 cursor-pointer hover:border-green-500/80 hover:bg-green-500/5 transition-all">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium">Completed</CardTitle>
@@ -171,7 +171,7 @@ export default function Dashboard() {
             {activeSessions.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-40 text-center border border-dashed rounded-lg bg-black/20">
                 <p className="text-sm text-muted-foreground">No active sessions</p>
-                <Link href="/admin/sessions">
+                <Link href="/sessions">
                   <Button variant="link" className="mt-2 text-primary">Start New Session</Button>
                 </Link>
               </div>
@@ -190,7 +190,7 @@ export default function Dashboard() {
                           {protocol?.name || 'Unknown Protocol'} • Phase {session.currentPhaseIndex}
                         </div>
                       </div>
-                      <Link href={`/admin/sessions/${session.id}`}>
+                      <Link href={`/sessions/${session.id}`}>
                         <Button size="sm" variant="secondary" className="hover-elevate">View</Button>
                       </Link>
                     </div>
@@ -231,7 +231,7 @@ export default function Dashboard() {
               )}
             </div>
             <div className="mt-4 text-center">
-              <Link href="/admin/audit-logs">
+              <Link href="/audit-logs">
                 <Button variant="ghost" size="sm" className="text-muted-foreground">View All Logs</Button>
               </Link>
             </div>

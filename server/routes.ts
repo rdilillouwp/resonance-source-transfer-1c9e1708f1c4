@@ -627,6 +627,7 @@ export async function registerRoutes(
   app.post("/api/admin/test-run", async (req, res) => {
     try {
       const { input, provider = "openai", userApiKey } = req.body;
+      const resolvedApiKey = userApiKey ?? (provider === "anthropic" ? process.env.Anthropic_API : undefined);
 
       if (!input?.trim()) {
         return res.status(400).json({ message: "Input is required" });
@@ -666,7 +667,7 @@ export async function registerRoutes(
 
       (async () => {
         try {
-          await runTestMode(session.id, input, provider, protocolDef, userApiKey);
+          await runTestMode(session.id, input, provider, protocolDef, resolvedApiKey);
         } catch (err) {
           console.error("[ADMIN TEST RUN] Execution error:", err);
           await storage.updateSessionStatus(session.id, "completed", 21).catch(() => {});
@@ -1055,6 +1056,109 @@ export async function registerRoutes(
     }
   });
 
+  // --- OUTPUT BUNDLE ---
+  app.get("/api/sessions/:id/output-bundle", async (req, res) => {
+    try {
+      const sessionId = Number(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+      let bundle = await storage.getOutputBundleBySession(sessionId);
+      if (!bundle) {
+        const session = await storage.getSession(sessionId);
+        if (!session || session.status !== "completed") {
+          return res.status(404).json({ message: "No output bundle available for this session" });
+        }
+        const { assembleOutputBundle } = await import("./lib/runtime/output-bundle-assembler");
+        await assembleOutputBundle(sessionId);
+        bundle = await storage.getOutputBundleBySession(sessionId);
+        if (!bundle) return res.status(500).json({ message: "Bundle assembly failed" });
+      }
+      res.json(bundle.bundle);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/sessions/:id/output-bundle/export", async (req, res) => {
+    try {
+      const sessionId = Number(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+      let bundleRecord = await storage.getOutputBundleBySession(sessionId);
+      if (!bundleRecord) {
+        const session = await storage.getSession(sessionId);
+        if (!session || session.status !== "completed") {
+          return res.status(404).json({ message: "No output bundle available" });
+        }
+        const { assembleOutputBundle } = await import("./lib/runtime/output-bundle-assembler");
+        await assembleOutputBundle(sessionId);
+        bundleRecord = await storage.getOutputBundleBySession(sessionId);
+        if (!bundleRecord) return res.status(500).json({ message: "Bundle assembly failed" });
+      }
+      const b = bundleRecord.bundle as any;
+      const lines = [
+        `RESONANCE OUTPUT BUNDLE — SESSION ${sessionId}`,
+        `Generated: ${b.generatedAt}`,
+        "",
+        "── ASSET IDENTITY ─────────────────────────────────────────",
+        `ID: ${b.asset?.assetId}`, `Protocol: ${b.asset?.protocolVersion}`,
+        `Source Type: ${b.asset?.sourceType}`, `Reference: ${b.asset?.sourceReference}`,
+        "",
+        "── LITERAL OBSERVATION ────────────────────────────────────",
+        `Surface: ${b.literalObservation?.surfaceLayer}`,
+        `Structural: ${b.literalObservation?.structuralLayer}`,
+        `Contextual: ${b.literalObservation?.contextualLayer}`,
+        `Compositional: ${b.literalObservation?.compositionalAnalysis}`,
+        `Detail: ${b.literalObservation?.detailInventory}`,
+        "",
+        "── SYMBOLIC INTERPRETATION ────────────────────────────────",
+        `Irony: ${b.symbolicInterpretation?.ironyAndContradiction}`,
+        `Nostalgia: ${b.symbolicInterpretation?.nostalgiaAndMemory}`,
+        `Identity: ${b.symbolicInterpretation?.identitySubtext}`,
+        `Protest: ${b.symbolicInterpretation?.protestAndDefiance}`,
+        `Metaphor: ${b.symbolicInterpretation?.metaphoricalContent}`,
+        `Emotion: ${b.symbolicInterpretation?.emotionalProjection}`,
+        `Thesis: ${b.symbolicInterpretation?.symbolicThesis}`,
+        "",
+        "── COPY VARIANTS ───────────────────────────────────────────",
+        `A: ${b.copyVariants?.variantA}`, `B: ${b.copyVariants?.variantB}`, `C: ${b.copyVariants?.variantC}`,
+        "",
+        "── TITLE SUGGESTIONS ───────────────────────────────────────",
+        ...(b.titleSuggestions?.titles?.map((t: string) => `• ${t}`) ?? []),
+        "",
+        "── TAG BLOCKS ──────────────────────────────────────────────",
+        `UWP: ${(b.tagBlocks?.uwpTags ?? []).join(", ")}`,
+        `Stealth: ${(b.tagBlocks?.stealthTags ?? []).join(", ")}`,
+        `Wix: ${(b.tagBlocks?.wixTags ?? []).join(", ")}`,
+        `Instagram: ${(b.tagBlocks?.instagramHashtags ?? []).join(", ")}`,
+        "",
+        "── IDENTITY STATUS ─────────────────────────────────────────",
+        `Tier: ${b.identityStatus?.tier}`, `Confidence: ${b.identityStatus?.confidence}`,
+        `Rationale: ${b.identityStatus?.rationale}`,
+        "",
+        "── LEGAL TIER ──────────────────────────────────────────────",
+        `Tier: ${b.legalTier?.tier}`, `Rationale: ${b.legalTier?.rationale}`,
+        `Warnings: ${(b.legalTier?.warnings ?? []).join("; ")}`,
+        `Routing Flags: ${(b.legalTier?.routingFlags ?? []).join("; ")}`,
+        "",
+        "── VALIDATION RECORD ───────────────────────────────────────",
+        `Passed: ${b.validationResult?.passed}`, `Corrections: ${b.validationResult?.correctionsApplied}`,
+        `Errors: ${(b.validationResult?.errors ?? []).join("; ")}`,
+        "",
+        "── ISOLATION CHECK ─────────────────────────────────────────",
+        `Contamination: ${b.isolationCheck?.contaminationDetected}`,
+        `Memory Reference: ${b.isolationCheck?.memoryReferenceUsed}`,
+        `Integrity: ${b.isolationCheck?.executionIntegrity}`,
+        "",
+        "── AUDIT SUMMARY ───────────────────────────────────────────",
+        `Passes: ${b.auditLog?.passesCompleted}`, `Corrections: ${b.auditLog?.corrections}`,
+        `Hardlocks: ${b.auditLog?.hardlocks}`, `Final Status: ${b.auditLog?.finalStatus}`,
+      ].join("\n");
+      res.setHeader("Content-Type", "text/plain");
+      res.send(lines);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   // --- SESSION TOKEN VALIDATION HELPER ---
   async function requireSessionToken(req: any, res: any): Promise<boolean> {
     const token = req.headers["x-session-token"] as string | undefined;
@@ -1113,6 +1217,52 @@ export async function registerRoutes(
       }
       const result = await storage.submitFeedback({ sessionId: sessionId ?? null, rating, comment: comment || null });
       res.json({ success: true, id: result.id });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- PUBLIC CHECK RESULTS (returning user) ---
+  app.post("/api/public/check-results", async (req, res) => {
+    try {
+      const { code } = req.body;
+      if (!code || typeof code !== "string") {
+        return res.status(400).json({ message: "Code is required" });
+      }
+      const invite = await storage.getInviteCodeByCode(code.trim());
+      if (!invite) {
+        return res.status(404).json({ message: "Invite code not found" });
+      }
+      const userSessions = await storage.getSessionsByInviteCode(invite.id);
+      const completed = userSessions.find(s => s.status === "completed");
+      if (!completed) {
+        return res.json({ hasResults: false });
+      }
+      return res.json({
+        hasResults: true,
+        sessionId: completed.id,
+        completedAt: completed.updatedAt,
+        phaseRoute: completed.phaseRoute,
+        routeProfile: completed.routeProfile,
+      });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- PUBLIC SESSION PHASES (read-only returning user view) ---
+  app.get("/api/public/sessions/:id/phases", async (req, res) => {
+    try {
+      const sessionId = parseInt(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session id" });
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+      const logs = await storage.getAuditLogs(sessionId);
+      const phaseOutputs = logs
+        .filter(l => l.action === "phase_passed" && l.output)
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+        .map(l => ({ phaseId: l.details && (l.details as any).phaseId, output: l.output, createdAt: l.createdAt }));
+      return res.json({ sessionId, status: session.status, routeProfile: session.routeProfile, phaseRoute: session.phaseRoute, phaseOutputs });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
@@ -1179,12 +1329,16 @@ export async function registerRoutes(
       // Determine which phases to run based on content type and input keywords
       const { profile: routeProfile, phaseIds: phaseRoute } = detectPhaseRoute(input, inputContentType);
 
+      const runToken = req.headers["x-session-token"] as string | undefined;
+      const runUserSession = runToken ? await storage.getUserSessionByToken(runToken) : undefined;
+
       const session = await storage.createSession({
         protocolId: protocol.id,
         provider,
         phaseRoute,
         routeProfile,
         clientIp,
+        inviteCodeId: runUserSession?.inviteCodeId ?? null,
       });
 
       const protocolDef = {

@@ -59,6 +59,30 @@ The application features two distinct interface layers: a Public User Interface 
 - **Progressive Output**: `protocolOutput` from the last completed phase is always available via the status endpoint, enabling real-time UI updates.
 - **Security**: `sanitizePriorOutput()` redacts sensitive protocol-related terms from context passed to subsequent phases to prevent prompt inspector triggers.
 
+## Routing Architecture
+- The admin panel uses **wouter v3 nested routing** via `<Route path="/admin" nest component={AdminPanel} />` in the outer Switch.
+- Inside `AdminPanel`, routes are relative (no `/admin` prefix): `/`, `/sessions`, `/sessions/:id`, `/sessions/:id/bundle`, `/audit-logs`, etc.
+- Sidebar navItems and all admin-page Links also use relative paths (no `/admin` prefix).
+- Public home uses `<Route path="/" component={PublicHome} />` in the outer Switch.
+
+## Output Bundle System
+- **DB Table**: `output_bundles` — stores structured JSON bundle for each completed session.
+- **Assembler**: `server/lib/runtime/output-bundle-assembler.ts` — fires after Phase 21 passes; idempotent.
+- **API**: `GET /api/sessions/:id/output-bundle`, `GET /api/sessions/:id/output-bundle/export`.
+- **Admin Viewer**: `/admin/sessions/:id/bundle` — 11 structured cards; no download buttons.
+
+## Returning User Flow
+- Users re-enter their invite code to view previous results in read-only mode.
+- `POST /api/public/check-results` checks for a completed session linked to the invite code.
+- `GET /api/public/sessions/:id/phases` returns phase outputs for display.
+- Banner: `data-testid="banner-returning-user"` shown when viewing previous results.
+- No downloads, no re-runs — results are permanent and accessed via invite code.
+
+## Admin Test-Run Provider Selector
+- Admin can select OpenAI, Anthropic, or Gemini as the AI provider on the test-run page.
+- Anthropic uses the `Anthropic_API` environment secret automatically (no user key entry).
+- Gemini requires a BYOK key input (`data-testid="input-gemini-key"`).
+
 ## Admin Features
 - **Named Log Sessions**: Admin can define named date-window sessions (e.g., "Session 1", "Beta Wave A") on the Audit Logs page. Each session shows stat cards counting only real external-user sessions (admin test and localhost sessions excluded). Sessions appear as teal badges in the session list table.
 - **API Usage Page** (`/admin/usage`): Aggregates token consumption from `audit_logs.details` per session and per IP. Shows 4 summary cards (Total Tokens, Est. Total Cost, Most Expensive Session, Highest-Use IP), a per-IP breakdown table, and a per-session breakdown table.
