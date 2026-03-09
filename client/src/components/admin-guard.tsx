@@ -5,17 +5,20 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 const ADMIN_AUTH_KEY = "resonance_admin_auth";
+const ADMIN_TOKEN_KEY = "resonance_admin_token";
 
-async function verifyAdminPassword(password: string): Promise<boolean> {
+async function verifyAdminPassword(password: string): Promise<{ ok: boolean; token?: string }> {
   try {
     const res = await fetch("/api/admin/auth", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ password }),
     });
-    return res.ok;
+    if (!res.ok) return { ok: false };
+    const data = await res.json();
+    return { ok: !!data.ok, token: data.token };
   } catch {
-    return false;
+    return { ok: false };
   }
 }
 
@@ -26,10 +29,13 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
   const [isVerifying, setIsVerifying] = useState(false);
 
   useEffect(() => {
-    const token = localStorage.getItem(ADMIN_AUTH_KEY);
-    if (token === "true") {
+    const savedAuth = localStorage.getItem(ADMIN_AUTH_KEY);
+    const savedToken = localStorage.getItem(ADMIN_TOKEN_KEY);
+    if (savedAuth === "true" && savedToken) {
       setAuthenticated(true);
     } else {
+      localStorage.removeItem(ADMIN_AUTH_KEY);
+      localStorage.removeItem(ADMIN_TOKEN_KEY);
       setAuthenticated(false);
     }
   }, []);
@@ -39,9 +45,10 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
     setIsVerifying(true);
     setError(false);
 
-    const ok = await verifyAdminPassword(password);
+    const result = await verifyAdminPassword(password);
 
-    if (ok) {
+    if (result.ok && result.token) {
+      localStorage.setItem(ADMIN_TOKEN_KEY, result.token);
       localStorage.setItem(ADMIN_AUTH_KEY, "true");
       setAuthenticated(true);
     } else {

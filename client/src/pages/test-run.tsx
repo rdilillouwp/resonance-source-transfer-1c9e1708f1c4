@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, Zap, Clock, TrendingUp, CheckCircle2, XCircle, AlertTriangle, Timer, BarChart3, Square, Activity } from "lucide-react";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, adminFetch } from "@/lib/queryClient";
 
 interface TestModule {
   moduleId: string;
@@ -132,7 +132,7 @@ export default function TestRun() {
   const { data: testResult } = useQuery<TestRunResult>({
     queryKey: ["/api/admin/test-run", runId],
     queryFn: async () => {
-      const res = await fetch(`/api/admin/test-run/${runId}`);
+      const res = await adminFetch(`/api/admin/test-run/${runId}`);
       if (!res.ok) throw new Error("Failed to fetch test run");
       return res.json();
     },
@@ -171,7 +171,7 @@ export default function TestRun() {
     if (!runId || stopping) return;
     setStopping(true);
     try {
-      await fetch(`/api/admin/test-run/${runId}/stop`, { method: "POST" });
+      await adminFetch(`/api/admin/test-run/${runId}/stop`, { method: "POST" });
     } catch { }
     clearWallClock();
     setRunComplete(true);

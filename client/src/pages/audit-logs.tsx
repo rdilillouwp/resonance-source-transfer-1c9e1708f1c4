@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { queryClient, apiRequest } from "@/lib/queryClient";
+import { queryClient, apiRequest, adminFetch } from "@/lib/queryClient";
 import { useLogs } from "@/hooks/use-logs";
 import { useSessions, usePhaseExecutions } from "@/hooks/use-sessions";
 import { Card, CardContent } from "@/components/ui/card";
@@ -579,7 +579,7 @@ export default function AuditLogs() {
   const { data: sessionContent } = useQuery<{ userInput: string | null; finalOutput: string | null }>({
     queryKey: ["/api/admin/sessions", selectedSessionId, "content"],
     queryFn: async () => {
-      const res = await fetch(`/api/admin/sessions/${selectedSessionId}/content`);
+      const res = await adminFetch(`/api/admin/sessions/${selectedSessionId}/content`);
       if (!res.ok) return { userInput: null, finalOutput: null };
       return res.json();
     },

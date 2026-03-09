@@ -20,6 +20,23 @@ const sessionStore = new Map<number, { output: string; loading: boolean; error?:
 // In-memory admin auth attempt tracker for brute-force protection
 const adminAuthAttempts = new Map<string, { count: number; resetAt: number }>();
 
+// In-memory admin token store — issued on successful auth, revoked on logout
+const adminTokens = new Set<string>();
+
+// --- ADMIN TOKEN VALIDATION HELPER ---
+async function requireAdminToken(req: any, res: any): Promise<boolean> {
+  const token = req.headers["x-admin-token"] as string | undefined;
+  if (!token) {
+    res.status(401).json({ message: "Admin authentication required." });
+    return false;
+  }
+  if (!adminTokens.has(token)) {
+    res.status(403).json({ message: "Invalid or expired admin token. Please log in again." });
+    return false;
+  }
+  return true;
+}
+
 // Extract real client IP from request (handles Replit proxy)
 function getClientIp(req: any): string {
   const forwarded = req.headers["x-forwarded-for"] as string | undefined;
@@ -394,7 +411,10 @@ export async function registerRoutes(
     const adminPassword = storedPassword || process.env.ADMIN_PASSWORD || "resonance-admin";
     if (password === adminPassword) {
       adminAuthAttempts.delete(clientIp);
-      res.json({ ok: true });
+      const { randomUUID } = await import("crypto");
+      const token = randomUUID();
+      adminTokens.add(token);
+      res.json({ ok: true, token });
     } else {
       if (record && now < record.resetAt) {
         record.count++;
@@ -406,8 +426,15 @@ export async function registerRoutes(
   });
 
   // --- ADMIN CHANGE PASSWORD ---
+  app.post("/api/admin/logout", async (req, res) => {
+    const token = req.headers["x-admin-token"] as string | undefined;
+    if (token) adminTokens.delete(token);
+    res.json({ ok: true });
+  });
+
   app.post("/api/admin/change-password", async (req, res) => {
     try {
+      if (!(await requireAdminToken(req, res))) return;
       const { currentPassword, newPassword } = req.body;
       if (!currentPassword || !newPassword || typeof currentPassword !== "string" || typeof newPassword !== "string") {
         return res.status(400).json({ message: "currentPassword and newPassword are required." });
@@ -428,8 +455,9 @@ export async function registerRoutes(
   });
 
   // --- ADMIN BAN MANAGEMENT ---
-  app.get("/api/admin/bans", async (_req, res) => {
+  app.get("/api/admin/bans", async (req, res) => {
     try {
+      if (!(await requireAdminToken(req, res))) return;
       const bans = await storage.listIpBans();
       res.json(bans);
     } catch (err: any) {
@@ -439,6 +467,7 @@ export async function registerRoutes(
 
   app.delete("/api/admin/bans/:ip", async (req, res) => {
     try {
+      if (!(await requireAdminToken(req, res))) return;
       const ip = decodeURIComponent(req.params.ip);
       await storage.removeIpBan(ip);
       res.json({ success: true });
@@ -448,8 +477,9 @@ export async function registerRoutes(
   });
 
   // --- ADMIN INVITE CODE MANAGEMENT ---
-  app.get("/api/admin/invites", async (_req, res) => {
+  app.get("/api/admin/invites", async (req, res) => {
     try {
+      if (!(await requireAdminToken(req, res))) return;
       const codes = await storage.listInviteCodes();
       res.json(codes);
     } catch (err: any) {
@@ -459,6 +489,7 @@ export async function registerRoutes(
 
   app.post("/api/admin/invites", async (req, res) => {
     try {
+      if (!(await requireAdminToken(req, res))) return;
       const { label, maxUses } = req.body;
       const uses = typeof maxUses === "number" && maxUses >= 1 ? maxUses : 1;
       const code = await storage.createInviteCode(label || undefined, uses);
@@ -470,6 +501,7 @@ export async function registerRoutes(
 
   app.delete("/api/admin/invites/:id", async (req, res) => {
     try {
+      if (!(await requireAdminToken(req, res))) return;
       const id = Number(req.params.id);
       await storage.deleteInviteCode(id);
       res.json({ success: true });
@@ -481,6 +513,7 @@ export async function registerRoutes(
   // --- ADMIN SESSION CONTENT (input + final output) ---
   app.get("/api/admin/sessions/:id/content", async (req, res) => {
     try {
+      if (!(await requireAdminToken(req, res))) return;
       const sessionId = Number(req.params.id);
       const logs = await storage.getAuditLogs(sessionId);
 
@@ -498,8 +531,9 @@ export async function registerRoutes(
   });
 
   // --- ADMIN LOG SESSIONS ---
-  app.get("/api/admin/log-sessions", async (_req, res) => {
+  app.get("/api/admin/log-sessions", async (req, res) => {
     try {
+      if (!(await requireAdminToken(req, res))) return;
       const sessions = await storage.getLogSessions();
       res.json(sessions);
     } catch (err: any) {
@@ -509,6 +543,7 @@ export async function registerRoutes(
 
   app.post("/api/admin/log-sessions", async (req, res) => {
     try {
+      if (!(await requireAdminToken(req, res))) return;
       const { title, startDate } = req.body;
       if (!title?.trim()) return res.status(400).json({ message: "Title is required" });
       if (!startDate) return res.status(400).json({ message: "Start date is required" });
@@ -521,6 +556,7 @@ export async function registerRoutes(
 
   app.delete("/api/admin/log-sessions/:id", async (req, res) => {
     try {
+      if (!(await requireAdminToken(req, res))) return;
       await storage.deleteLogSession(Number(req.params.id));
       res.status(204).send();
     } catch (err: any) {
@@ -529,8 +565,9 @@ export async function registerRoutes(
   });
 
   // --- ADMIN PRICING SETTINGS ---
-  app.get("/api/admin/settings/pricing", async (_req, res) => {
+  app.get("/api/admin/settings/pricing", async (req, res) => {
     try {
+      if (!(await requireAdminToken(req, res))) return;
       const inputPer1m = await storage.getSetting("price_input_per_1m") || "2.50";
       const outputPer1m = await storage.getSetting("price_output_per_1m") || "10.00";
       res.json({ inputPer1m, outputPer1m });
@@ -541,6 +578,7 @@ export async function registerRoutes(
 
   app.post("/api/admin/settings/pricing", async (req, res) => {
     try {
+      if (!(await requireAdminToken(req, res))) return;
       const { inputPer1m, outputPer1m } = req.body;
       if (inputPer1m !== undefined) await storage.setSetting("price_input_per_1m", String(inputPer1m));
       if (outputPer1m !== undefined) await storage.setSetting("price_output_per_1m", String(outputPer1m));
@@ -551,9 +589,9 @@ export async function registerRoutes(
   });
 
   // --- ADMIN USAGE / COST ---
-  app.get("/api/admin/usage", async (_req, res) => {
+  app.get("/api/admin/usage", async (req, res) => {
     try {
-
+      if (!(await requireAdminToken(req, res))) return;
       const inputRate = parseFloat(await storage.getSetting("price_input_per_1m") || "2.50");
       const outputRate = parseFloat(await storage.getSetting("price_output_per_1m") || "10.00");
 
@@ -626,6 +664,7 @@ export async function registerRoutes(
   // --- ADMIN TEST RUN (concurrent execution of all modules for ETA calibration) ---
   app.post("/api/admin/test-run", async (req, res) => {
     try {
+      if (!(await requireAdminToken(req, res))) return;
       const { input, provider = "openai", userApiKey } = req.body;
       const resolvedApiKey = userApiKey ?? (provider === "anthropic" ? process.env.Anthropic_API : undefined);
 
@@ -682,6 +721,7 @@ export async function registerRoutes(
 
   app.get("/api/admin/test-run/:id", async (req, res) => {
     try {
+      if (!(await requireAdminToken(req, res))) return;
       const sessionId = Number(req.params.id);
       const session = await storage.getSession(sessionId);
 
@@ -843,6 +883,7 @@ export async function registerRoutes(
   // --- STOP: admin test run ---
   app.post("/api/admin/test-run/:id/stop", async (req, res) => {
     try {
+      if (!(await requireAdminToken(req, res))) return;
       const sessionId = Number(req.params.id);
       const session = await storage.getSession(sessionId);
       if (!session || session.routeProfile !== "test_mode") {
@@ -868,8 +909,9 @@ export async function registerRoutes(
   });
 
   // --- SYMBOL INTELLIGENCE (admin) ---
-  app.get("/api/admin/symbol-intelligence", async (_req, res) => {
+  app.get("/api/admin/symbol-intelligence", async (req, res) => {
     try {
+      if (!(await requireAdminToken(req, res))) return;
       const [symbolFrequency, creatorInsights] = await Promise.all([
         storage.getSymbolFrequency(),
         storage.getAllCreatorInsights(),
@@ -892,8 +934,9 @@ export async function registerRoutes(
   });
 
   // --- CREATOR INSIGHTS (admin) ---
-  app.get("/api/admin/creator-insights", async (_req, res) => {
+  app.get("/api/admin/creator-insights", async (req, res) => {
     try {
+      if (!(await requireAdminToken(req, res))) return;
       const insights = await storage.getAllCreatorInsights();
       res.json(insights);
     } catch (err: any) {
@@ -1080,6 +1123,7 @@ export async function registerRoutes(
 
   app.post("/api/admin/sessions/:id/recompute-bundle", async (req, res) => {
     try {
+      if (!(await requireAdminToken(req, res))) return;
       const sessionId = Number(req.params.id);
       if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
       const session = await storage.getSession(sessionId);
@@ -1434,10 +1478,20 @@ export async function registerRoutes(
   // --- PUBLIC STATUS (sanitized — no internals) ---
   app.get("/api/public/status/:id", async (req, res) => {
     try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = req.headers["x-session-token"] as string;
+      const userSession = await storage.getUserSessionByToken(token);
+
       const sessionId = Number(req.params.id);
       const session = await storage.getSession(sessionId);
       if (!session) {
         return res.status(404).json({ message: "Session not found" });
+      }
+
+      // Verify ownership: token's inviteCodeId must match session's inviteCodeId.
+      // Sessions with no inviteCodeId (e.g. admin test runs) are not accessible here.
+      if (!session.inviteCodeId || userSession?.inviteCodeId !== session.inviteCodeId) {
+        return res.status(403).json({ message: "Access denied." });
       }
 
       const phaseExecutions = await storage.getPhaseExecutions(sessionId);

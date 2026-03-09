@@ -2,6 +2,7 @@ import { useProtocols } from "@/hooks/use-protocols";
 import { useSessions } from "@/hooks/use-sessions";
 import { useLogs } from "@/hooks/use-logs";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { adminFetch } from "@/lib/queryClient";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Activity, ShieldAlert, CheckCircle2, List, Clock, Loader2, Ban, Trash2 } from "lucide-react";
 import { StatusBadge } from "@/components/status-badge";
@@ -29,7 +30,7 @@ export default function Dashboard() {
   });
   const unbanMutation = useMutation({
     mutationFn: async (ip: string) => {
-      const res = await fetch(`/api/admin/bans/${encodeURIComponent(ip)}`, { method: "DELETE" });
+      const res = await adminFetch(`/api/admin/bans/${encodeURIComponent(ip)}`, { method: "DELETE" });
       if (!res.ok) throw new Error("Failed to unban");
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/admin/bans"] }),

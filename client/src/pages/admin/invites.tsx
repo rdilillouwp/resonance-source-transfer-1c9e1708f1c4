@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { queryClient } from "@/lib/queryClient";
+import { queryClient, adminFetch } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Loader2, Copy, Check, Trash2, Plus, Key } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
@@ -41,7 +41,7 @@ export default function AdminInvites() {
   const { data: codes = [], isLoading } = useQuery<InviteCode[]>({
     queryKey: ["/api/admin/invites"],
     queryFn: async () => {
-      const res = await fetch("/api/admin/invites");
+      const res = await adminFetch("/api/admin/invites");
       if (!res.ok) throw new Error("Failed to load codes");
       return res.json();
     },
@@ -49,7 +49,7 @@ export default function AdminInvites() {
 
   const generateMutation = useMutation({
     mutationFn: async () => {
-      const res = await fetch("/api/admin/invites", {
+      const res = await adminFetch("/api/admin/invites", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ label: label.trim() || undefined, maxUses }),
@@ -68,7 +68,7 @@ export default function AdminInvites() {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
-      const res = await fetch(`/api/admin/invites/${id}`, { method: "DELETE" });
+      const res = await adminFetch(`/api/admin/invites/${id}`, { method: "DELETE" });
       if (!res.ok) throw new Error("Failed to delete");
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/admin/invites"] }),
