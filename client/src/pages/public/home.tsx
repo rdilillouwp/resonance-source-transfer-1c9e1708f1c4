@@ -1788,7 +1788,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
                     <div key={col} className="flex flex-col items-center" style={{ width: "20px" }}>
                       {/* Column header — gold Orbitron initial */}
                       <span className="font-orbitron font-bold leading-none"
-                        style={{ fontSize: "12px", color: "rgba(207,164,92,0.97)", textShadow: "0 0 10px rgba(207,164,92,0.32)" }}>
+                        style={{ fontSize: "15px", color: "rgba(207,164,92,0.97)", textShadow: "0 0 10px rgba(207,164,92,0.32)" }}>
                         {word[0]}
                       </span>
                       {/* Vertical connector tick */}
@@ -1797,7 +1797,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
                       <div style={{ position: "relative", width: "0px", height: "65px", overflow: "visible" }}>
                         <span className="font-mono font-medium"
                           style={{
-                            fontSize: "10px",
+                            fontSize: "12px",
                             letterSpacing: "1px",
                             color: "rgba(229,233,240,0.68)",
                             whiteSpace: "nowrap",
