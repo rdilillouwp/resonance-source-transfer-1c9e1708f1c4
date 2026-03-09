@@ -1584,11 +1584,11 @@ function TelemetryConsole({ runState, completedCount, totalPhases, elapsedSecond
     <div className="shrink-0 flex" style={{ background: "#06080c", borderTop: "1px solid rgba(207,164,92,0.22)" }}>
       {modules.map(({ label, value, color }, i) => (
         <div key={label} className="telem-module" style={{ minWidth: 0 }}>
-          <div className="text-[8px] font-mono font-semibold uppercase tracking-[0.18em] mb-1 whitespace-nowrap" style={{ color: "rgba(207,164,92,0.55)" }}>
+          <div className="text-[7px] font-mono font-semibold uppercase tracking-[0.16em] mb-0.5 whitespace-nowrap" style={{ color: "rgba(207,164,92,0.50)" }}>
             {label}
           </div>
           <div
-            className={`font-mono text-[10px] font-bold whitespace-nowrap ${isRunning ? "animate-telemetry" : ""}`}
+            className={`font-mono text-[9px] font-bold whitespace-nowrap ${isRunning ? "animate-telemetry" : ""}`}
             style={{ color, fontFamily: "'JetBrains Mono', monospace", letterSpacing: label === "SEAL" ? "0.02em" : "0.08em" }}
           >
             {value}
@@ -1749,6 +1749,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
 
           {/* R.E.S.O.N.A.N.C.E — engraved specification plate, 20px below the dial */}
           <div className="metal-plate relative shrink-0 text-center mx-2 rounded px-3 py-2" style={{ marginTop: "20px" }}>
+
             {/* Corner bolt rivets — small with center dot */}
             {([
               { top: "4px", left: "4px" },
@@ -1822,6 +1823,17 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               SYM-ENG · REV 1.1 · 21-PH
             </span>
           </div>
+
+          {/* BEGIN EXECUTION — anchored under the dial+plate module */}
+          <div className="flex justify-center mt-4 mb-2">
+            <Button
+              onClick={onGoToExecution}
+              data-testid="button-begin-execution"
+              className="font-orbitron tracking-widest text-[9px] px-5 font-bold h-8"
+              style={{ background: "#cfa45c", color: "#0b0f14", boxShadow: "0 0 18px rgba(207,164,92,0.28)" }}>
+              <Zap className="w-3 h-3 mr-1.5" />BEGIN EXECUTION
+            </Button>
+          </div>
         </div>
 
         {/* Right panel — phase node grid */}
@@ -1864,18 +1876,11 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
       <TelemetryConsole runState="idle" completedCount={0} totalPhases={21} />
 
       {/* ── CTA Strip ── */}
-      <div className="shrink-0 px-5 py-3 flex flex-col sm:flex-row items-center gap-3"
-        style={{ borderTop: "1px solid rgba(207,164,92,0.18)", background: "rgba(6,8,12,0.80)" }}>
-        <p className="text-[11px] font-mono font-medium flex-1 text-center sm:text-left" style={{ color: "rgba(229,233,240,0.60)" }}>
-          What does AI <span style={{ color: "#cfa45c" }}>actually</span> say — before anyone enforces anything?
+      <div className="shrink-0 px-4 py-1.5 flex items-center justify-center"
+        style={{ borderTop: "1px solid rgba(207,164,92,0.12)", background: "rgba(6,8,12,0.80)" }}>
+        <p className="text-[9px] font-mono font-medium text-center" style={{ color: "rgba(229,233,240,0.40)" }}>
+          What does AI <span style={{ color: "rgba(207,164,92,0.70)" }}>actually</span> say — before anyone enforces anything?
         </p>
-        <Button
-          onClick={onGoToExecution}
-          data-testid="button-begin-execution"
-          className="shrink-0 font-orbitron tracking-widest text-[10px] px-6 font-bold"
-          style={{ background: "#cfa45c", color: "#0b0f14", boxShadow: "0 0 24px rgba(207,164,92,0.35)" }}>
-          <Zap className="w-3.5 h-3.5 mr-2" />BEGIN EXECUTION
-        </Button>
       </div>
     </div>
   );
