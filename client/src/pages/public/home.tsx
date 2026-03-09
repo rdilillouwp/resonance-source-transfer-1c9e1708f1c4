@@ -1783,7 +1783,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             {(() => {
               const words = ["Recursive","Emotional","Symbolism","Output","Navigation","Architecture","Neural","Cognition","Expression"];
               return (
-                <div className="flex justify-center" style={{ gap: "18px" }}>
+                <div className="flex justify-center" style={{ gap: "26px" }}>
                   {words.map((word, col) => (
                     <div key={col} className="flex flex-col items-center" style={{ width: "20px" }}>
                       {/* Column header — gold Orbitron initial */}
