@@ -225,12 +225,28 @@ export class DatabaseStorage implements IStorage {
   }
 
   async cleanupStaleSessions(): Promise<number> {
-    const cutoff = new Date(Date.now() - 10 * 60 * 1000); // 10 minutes ago
+    const userCutoff = new Date(Date.now() - 5 * 60 * 1000);    // 5 min for user sessions
+    const testCutoff = new Date(Date.now() - 30 * 60 * 1000);   // 30 min for test-mode sessions
 
-    // 1. Mark in_progress sessions older than 10 min as failed (and their phase executions)
-    const staleSessions = await db.select({ id: sessions.id })
+    // 1a. Mark stale user sessions (non-test-mode) older than 5 min as failed
+    const staleUserSessions = await db.select({ id: sessions.id })
       .from(sessions)
-      .where(and(eq(sessions.status, "in_progress"), lt(sessions.updatedAt, cutoff)));
+      .where(and(
+        eq(sessions.status, "in_progress"),
+        lt(sessions.updatedAt, userCutoff),
+        sql`route_profile != 'test_mode'`
+      ));
+
+    // 1b. Mark stale test-mode sessions older than 30 min as failed
+    const staleTestSessions = await db.select({ id: sessions.id })
+      .from(sessions)
+      .where(and(
+        eq(sessions.status, "in_progress"),
+        lt(sessions.updatedAt, testCutoff),
+        sql`route_profile = 'test_mode'`
+      ));
+
+    const staleSessions = [...staleUserSessions, ...staleTestSessions];
 
     for (const { id } of staleSessions) {
       await db.update(phaseExecutions)
@@ -241,13 +257,15 @@ export class DatabaseStorage implements IStorage {
         .where(eq(sessions.id, id));
     }
 
-    // 2. Also clean up any phase_executions still stuck in retrying/executing
-    //    for sessions that are already in a terminal state (failed/completed/hardlocked)
-    //    This catches sessions that were batch-fixed without updating their phase executions.
+    // 2. Fix phase_executions stuck in retrying/executing for already-terminal sessions
+    //    Only apply to sessions older than 30 min to avoid interrupting active runs
+    const oldTerminalCutoff = new Date(Date.now() - 30 * 60 * 1000);
     await db.update(phaseExecutions)
       .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP` })
       .where(sql`status IN ('executing','retrying') AND session_id IN (
-        SELECT id FROM sessions WHERE status IN ('failed','completed','hardlocked')
+        SELECT id FROM sessions 
+        WHERE status IN ('failed','completed','hardlocked')
+        AND updated_at < ${oldTerminalCutoff.toISOString()}
       )`);
 
     return staleSessions.length;

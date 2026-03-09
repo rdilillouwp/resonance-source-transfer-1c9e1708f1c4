@@ -185,6 +185,11 @@ export async function registerRoutes(
     if (n > 0) console.log(`[startup] Marked ${n} stale in-progress session(s) as failed.`);
   }).catch(() => {});
 
+  // --- PERIODIC: re-run cleanup every 5 minutes for sessions orphaned after startup ---
+  setInterval(() => {
+    storage.cleanupStaleSessions().catch(() => {});
+  }, 5 * 60 * 1000);
+
   // --- PROTOCOLS ---
   app.get(api.protocols.list.path, async (req, res) => {
     try {
@@ -688,7 +693,7 @@ export async function registerRoutes(
       const execByPhaseId = new Map(phaseExecutions.map(pe => [pe.phaseId, pe]));
 
       let runStatus: "running" | "completed" | "hardlocked" | "cancelled" = "running";
-      if (session.status === "completed") runStatus = "completed";
+      if (session.status === "completed" || session.status === "failed") runStatus = "completed";
       else if (session.status === "hardlocked") runStatus = "hardlocked";
       else if (session.status === "cancelled") runStatus = "cancelled";
 
@@ -712,8 +717,26 @@ export async function registerRoutes(
           };
         }
 
+        const isTerminal = pe.status === "passed" || pe.status === "failed" || pe.status === "hardlocked";
+
+        // If session is still running and phase is non-terminal, show as actively PENDING
+        if (!isTerminal && runStatus === "running") {
+          return {
+            moduleId,
+            phaseOrder: phase.order,
+            status: "PENDING" as const,
+            durationMs: null,
+            startOffsetMs: null,
+            retries: pe.retries,
+            validatorsRun,
+            dependencyBreaches: 0,
+          };
+        }
+
         const startMs = new Date(pe.createdAt).getTime();
         const endMs = new Date(pe.updatedAt).getTime();
+        const rawDuration = endMs - startMs;
+        // If session is terminal but phase is still stuck (orphaned), treat as FAIL
         const moduleStatus =
           pe.status === "passed" ? "PASS" as const :
           pe.status === "hardlocked" ? "HARDLOCKED" as const :
@@ -723,8 +746,8 @@ export async function registerRoutes(
           moduleId,
           phaseOrder: phase.order,
           status: moduleStatus,
-          durationMs: endMs - startMs,
-          startOffsetMs: startMs - sessionCreatedAt,
+          durationMs: rawDuration >= 0 ? rawDuration : 0,
+          startOffsetMs: Math.max(0, startMs - sessionCreatedAt),
           retries: pe.retries,
           validatorsRun,
           dependencyBreaches: pe.status === "hardlocked" ? 1 : 0,
@@ -755,9 +778,14 @@ export async function registerRoutes(
         : null;
 
       const timing = testTimingStore.get(sessionId);
-      const wallClockMs = timing?.testEndMs != null
-        ? timing.testEndMs - timing.testStartMs
-        : null;
+      let wallClockMs: number | null = null;
+      if (timing?.testEndMs != null) {
+        wallClockMs = timing.testEndMs - timing.testStartMs;
+      } else if (runStatus !== "running" && phaseExecutions.length > 0) {
+        const maxUpdatedAt = Math.max(...phaseExecutions.map(pe => new Date(pe.updatedAt).getTime()));
+        const computed = maxUpdatedAt - sessionCreatedAt;
+        if (computed > 0) wallClockMs = computed;
+      }
 
       const concurrencyEfficiency =
         wallClockMs && estimatedSequentialMs
