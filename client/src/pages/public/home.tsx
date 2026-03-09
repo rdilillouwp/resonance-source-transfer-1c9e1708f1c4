@@ -1781,7 +1781,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             <div style={{ borderTop: "1px solid rgba(207,164,92,0.35)", margin: "0 0 5px 0" }} />
             {/* 9-column vertical acronym matrix — uniform 25° engraved labels */}
             {(() => {
-              const words = ["Recursive","Emotional","Symbolism and","Output","Navigation","Architecture for","Neural","Cognition and","Expression"];
+              const words = ["Recursive","Emotional","Symbolism &","Output","Navigation","Architecture for","Neural","Cognition &","Expression"];
               return (
                 <div className="flex justify-center" style={{ gap: "45px" }}>
                   {words.map((word, col) => (
@@ -1797,7 +1797,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
                       <div style={{ position: "relative", width: "0px", height: "65px", overflow: "visible" }}>
                         <span className="font-mono font-medium"
                           style={{
-                            fontSize: "11px",
+                            fontSize: "10.5px",
                             letterSpacing: "1px",
                             color: "rgba(229,233,240,0.68)",
                             whiteSpace: "nowrap",
