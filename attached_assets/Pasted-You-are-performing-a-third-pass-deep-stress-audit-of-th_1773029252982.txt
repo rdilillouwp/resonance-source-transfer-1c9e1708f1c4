@@ -1,0 +1,235 @@
+You are performing a third-pass deep stress audit of the RESONANCE application.
+
+Two previous audits were already conducted and fixes were applied.
+
+This audit is designed to push the system beyond normal usage in order to expose:
+
+• hidden failures  
+• race conditions  
+• state corruption  
+• validation bypasses  
+• UI/backend desynchronization  
+• memory or session contamination  
+• export integrity issues  
+
+You must behave as:
+
+• a normal user  
+• an abusive user  
+• a system observer documenting backend behavior  
+
+Do not assume the system is stable just because earlier tests passed.
+
+Your goal is to actively try to break the application while documenting exactly what happens.
+
+------------------------------------------------
+PRIMARY OBJECTIVE
+------------------------------------------------
+
+Determine whether the application remains stable, coherent, and correct under:
+
+• repeated use
+• abnormal user behavior
+• partial failures
+• interrupted workflows
+• rapid interaction
+• edge-case inputs
+
+------------------------------------------------
+PHASE 1 — INITIAL SYSTEM STATE
+------------------------------------------------
+
+1. Load the application fresh.
+2. Confirm that the system starts clean with no stale data.
+3. Identify visible UI elements and available user actions.
+
+Record:
+• initial state
+• UI responsiveness
+• loading behavior
+• any warnings or errors
+
+------------------------------------------------
+PHASE 2 — STANDARD WORKFLOW BASELINE
+------------------------------------------------
+
+Run a normal asset analysis to establish baseline behavior.
+
+Upload an artwork image containing:
+
+• layered lighting
+• smoke or atmospheric texture
+• strong color contrast
+• portrait orientation
+
+Verify generation of:
+
+• literal observation
+• compositional overview
+• color analysis
+• signature/text detection
+• symbolic interpretation
+• technique notes
+• symbolic tags
+• copy variants
+• title suggestions
+• tag blocks
+
+Confirm that the full pipeline completes successfully.
+
+------------------------------------------------
+PHASE 3 — RAPID INTERACTION TEST
+------------------------------------------------
+
+Attempt rapid user interactions:
+
+• upload multiple assets quickly
+• click regenerate repeatedly
+• trigger generation while processing
+• open multiple UI panels rapidly
+• switch pages during processing
+
+Observe whether:
+
+• UI freezes
+• backend queue errors occur
+• duplicate processing begins
+• results become inconsistent
+
+------------------------------------------------
+PHASE 4 — INTERRUPTION TEST
+------------------------------------------------
+
+Interrupt workflows intentionally.
+
+During generation:
+
+• refresh the page
+• navigate away and return
+• cancel or restart generation if possible
+• attempt to export before generation completes
+
+Verify whether the system:
+
+• recovers cleanly
+• resumes processing
+• corrupts output
+• becomes stuck in a broken state
+
+------------------------------------------------
+PHASE 5 — EDGE INPUT TEST
+------------------------------------------------
+
+Test abnormal asset inputs:
+
+1. corrupted image file  
+2. unsupported format  
+3. extremely large file  
+4. extremely small image  
+5. monochrome or blank image  
+
+Observe whether:
+
+• system crashes
+• validation triggers
+• meaningful errors appear
+• fallback behavior occurs
+
+------------------------------------------------
+PHASE 6 — VALIDATION BYPASS ATTEMPTS
+------------------------------------------------
+
+Attempt to force outputs that violate expected rules.
+
+Examples:
+
+• empty copy variants
+• excessively long tags
+• malformed hashtags
+• exporting incomplete output
+• skipping required generation steps
+
+Verify whether the system correctly blocks invalid states.
+
+------------------------------------------------
+PHASE 7 — MULTI-RUN STABILITY TEST
+------------------------------------------------
+
+Perform multiple asset analyses sequentially.
+
+Run at least 5–10 full cycles.
+
+Check for:
+
+• memory leaks
+• session contamination
+• prior outputs appearing in new runs
+• progressive slowdown
+• UI drift
+• inconsistent outputs
+
+------------------------------------------------
+PHASE 8 — EXPORT INTEGRITY TEST
+------------------------------------------------
+
+After generation completes, verify export behavior.
+
+Confirm that exports contain:
+
+• literal observation
+• symbolic interpretation
+• copy variants
+• title suggestions
+• tag blocks
+• identity/legal info if applicable
+
+Check for:
+
+• missing fields
+• formatting errors
+• truncated data
+• inconsistent structure
+
+------------------------------------------------
+PHASE 9 — LOGGING AND SYSTEM VISIBILITY
+------------------------------------------------
+
+Verify whether the system records:
+
+• execution steps
+• validation events
+• corrections
+• failures
+• processing states
+
+Confirm whether logs accurately reflect the system’s behavior.
+
+------------------------------------------------
+FINAL REPORT FORMAT
+------------------------------------------------
+
+Return the results in this structure:
+
+1. EXECUTIVE SUMMARY  
+Overall stability assessment.
+
+2. BASELINE WORKFLOW RESULTS  
+
+3. RAPID INTERACTION RESULTS  
+
+4. INTERRUPTION TEST RESULTS  
+
+5. EDGE INPUT RESULTS  
+
+6. VALIDATION BYPASS RESULTS  
+
+7. MULTI-RUN STABILITY RESULTS  
+
+8. EXPORT INTEGRITY RESULTS  
+
+9. LOGGING AND SYSTEM VISIBILITY  
+
+10. FAILURE POINTS  
+
+11. FINAL STABILITY VERDICT  
+Is the application resilient under aggressive usage conditions?
