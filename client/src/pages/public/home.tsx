@@ -1739,16 +1739,16 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
         </div>
 
         {/* Center — engine dominant */}
-        <div className="flex-1 min-w-0 flex flex-col py-2 sm:py-3"
+        <div className="flex-1 min-w-0 flex flex-col pt-4"
           style={{ background: "radial-gradient(ellipse 55% 50% at 50% 45%, rgba(207,164,92,0.06) 0%, rgba(207,164,92,0.02) 35%, transparent 65%)" }}>
 
-          {/* Engine — takes upper flex space */}
-          <div className="flex-1 flex items-center justify-center min-h-0">
+          {/* Engine — anchored to top, horizontally centered */}
+          <div className="flex justify-center">
             <CircularProtocolEngine phaseTimeline={[]} runState="idle" completedCount={0} size={engineSize} />
           </div>
 
-          {/* R.E.S.O.N.A.N.C.E — engraved specification plate */}
-          <div className="metal-plate relative shrink-0 text-center mx-2 mb-2 rounded px-3 py-2">
+          {/* R.E.S.O.N.A.N.C.E — engraved specification plate, 20px below the dial */}
+          <div className="metal-plate relative shrink-0 text-center mx-2 rounded px-3 py-2" style={{ marginTop: "20px" }}>
             {/* Corner bolt rivets — small with center dot */}
             {([
               { top: "4px", left: "4px" },
