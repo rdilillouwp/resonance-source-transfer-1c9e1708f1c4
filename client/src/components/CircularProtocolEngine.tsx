@@ -409,6 +409,26 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
         
 
+        {/* Section quadrant labels — engraved zone markers outside gear ring */}
+        {([
+          { label: "SYMBOLIC",   angle: -135 },
+          { label: "STRUCTURAL", angle:  -45 },
+          { label: "IDENTITY",   angle:   45 },
+          { label: "AUDIT",      angle:  135 },
+        ]).map(({ label, angle }) => {
+          const rad = (angle - 90) * (Math.PI / 180);
+          const x = CX + 232 * Math.cos(rad);
+          const y = CY + 232 * Math.sin(rad);
+          return (
+            <text key={label} x={x} y={y}
+              textAnchor="middle" dominantBaseline="middle"
+              fontSize="9" fontFamily="'JetBrains Mono', monospace"
+              fill="#cfa45c" fillOpacity="0.50" letterSpacing="1.5">
+              {label}
+            </text>
+          );
+        })}
+
         {phaseTimeline.filter(p => p.state === "complete").map(p => {
           const nextNum = p.phaseNumber + 1;
           const nextEntry = phaseTimeline.find(e => e.phaseNumber === nextNum);
@@ -469,7 +489,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           let tickColor = "#cfa45c";
           let tickOpacity = isSkipped ? 0.04 : isTraveling ? 0.65 : isIgniting ? 1.0 : 0.20;
           let tickWidth = isActive ? 3.2 : isIgniting ? 3.5 : isTraveling ? 2.2 : isComplete ? 2.0 : 1.4;
-          let labelOpacity = isActive ? 0.95 : isComplete ? 0.65 : isTraveling ? 0.75 : isIgniting ? 1.0 : 0.30;
+          let labelOpacity = isActive ? 0.96 : isComplete ? 0.70 : isTraveling ? 0.80 : isIgniting ? 1.0 : 0.42;
 
           if (isActive) { tickColor = "#f5d27a"; tickOpacity = 1.0; }
           if (isError)  { tickColor = "#ff5c5c"; tickOpacity = 0.90; tickWidth = 3.0; }
@@ -513,7 +533,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
               {/* Phase number — engraved just inside gear ring */}
               <text x={lx} y={ly}
                 textAnchor="middle" dominantBaseline="middle"
-                fontSize={isActive ? "9.5" : "8"}
+                fontSize={isActive ? "13" : "11"}
                 fontFamily="'JetBrains Mono', monospace"
                 fill={isActive ? "#f5d27a" : isError ? "#ff5c5c" : "#cfa45c"}
                 fillOpacity={labelOpacity}

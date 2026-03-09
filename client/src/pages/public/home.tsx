@@ -1819,13 +1819,13 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               <div className="flex-1 h-px" style={{ background: "linear-gradient(90deg, rgba(207,164,92,0.32), transparent)" }} />
             </div>
             {/* 3×3 acronym grid — gold initials + dim expansion */}
-            <div className="grid grid-cols-3 gap-x-3 gap-y-2.5 px-2">
+            <div className="grid grid-cols-3 gap-x-5 gap-y-3 px-2">
               {([
                 ["R","ecursive"],  ["E","motional"],   ["S","ymbolism"],
                 ["O","utput"],     ["N","avigation"],  ["A","rchitecture"],
                 ["N","eural"],     ["C","ognition"],   ["E","xpression"],
               ] as [string,string][]).map(([initial, rest], i) => (
-                <div key={i} className="flex items-baseline justify-center gap-0.5">
+                <div key={i} className="flex items-baseline justify-center gap-1">
                   <span className="font-orbitron text-[11px] font-bold leading-none"
                     style={{ color: "rgba(207,164,92,0.96)", textShadow: "0 0 8px rgba(207,164,92,0.28)" }}>
                     {initial}
