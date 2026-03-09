@@ -444,9 +444,19 @@
   align-items: center;
   justify-content: center;
   padding: 8px 16px;
-  border-right: 1px solid rgba(207,164,92,0.08);
+  border-right: 1px solid rgba(207,164,92,0.18);
   flex: 1;
 }
+
 .telem-module:last-child {
   border-right: none;
+}
+
+@keyframes eye-blink {
+  0%, 82%, 100% { opacity: 1; }
+  86%, 88% { opacity: 0.04; }
+}
+
+.eye-blink {
+  animation: eye-blink 2.8s ease-in-out infinite;
 }

@@ -1581,14 +1581,14 @@ function TelemetryConsole({ runState, completedCount, totalPhases, elapsedSecond
   ];
 
   return (
-    <div className="shrink-0 flex" style={{ background: "#06080c", borderTop: "1px solid rgba(207,164,92,0.12)" }}>
+    <div className="shrink-0 flex" style={{ background: "#06080c", borderTop: "1px solid rgba(207,164,92,0.22)" }}>
       {modules.map(({ label, value, color }, i) => (
         <div key={label} className="telem-module" style={{ minWidth: 0 }}>
-          <div className="text-[6.5px] font-mono uppercase tracking-[0.18em] mb-1 whitespace-nowrap" style={{ color: "rgba(207,164,92,0.22)" }}>
+          <div className="text-[8px] font-mono font-semibold uppercase tracking-[0.18em] mb-1 whitespace-nowrap" style={{ color: "rgba(207,164,92,0.55)" }}>
             {label}
           </div>
           <div
-            className={`font-mono text-[9px] font-bold whitespace-nowrap ${isRunning ? "animate-telemetry" : ""}`}
+            className={`font-mono text-[10px] font-bold whitespace-nowrap ${isRunning ? "animate-telemetry" : ""}`}
             style={{ color, fontFamily: "'JetBrains Mono', monospace", letterSpacing: label === "SEAL" ? "0.02em" : "0.08em" }}
           >
             {value}
@@ -1670,6 +1670,24 @@ function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSe
 }
 
 function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => void }) {
+  const [engineSize, setEngineSize] = useState<number>(() => {
+    const w = typeof window !== "undefined" ? window.innerWidth : 1024;
+    if (w < 640) return Math.min(w - 40, 320);
+    if (w < 1024) return 380;
+    return 440;
+  });
+
+  useEffect(() => {
+    const handler = () => {
+      const w = window.innerWidth;
+      if (w < 640) setEngineSize(Math.min(w - 40, 320));
+      else if (w < 1024) setEngineSize(380);
+      else setEngineSize(440);
+    };
+    window.addEventListener("resize", handler);
+    return () => window.removeEventListener("resize", handler);
+  }, []);
+
   const resonanceLetters = [
     ["R", "Recursive"],
     ["E", "Emotional"],
@@ -1686,22 +1704,22 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
     <div className="h-full flex flex-col animate-fade-up" style={{ background: "#0b0f14" }}>
 
       {/* ── Chamber Header Strip ── */}
-      <div className="shrink-0 flex items-center justify-between px-5 py-2"
-        style={{ background: "rgba(6,8,12,0.80)", borderBottom: "1px solid rgba(207,164,92,0.10)" }}>
-        <span className="font-orbitron text-[7px] tracking-[0.32em] uppercase" style={{ color: "rgba(207,164,92,0.40)" }}>
+      <div className="shrink-0 flex items-center justify-between px-5 py-2.5"
+        style={{ background: "rgba(6,8,12,0.90)", borderBottom: "1px solid rgba(207,164,92,0.22)" }}>
+        <span className="font-orbitron text-[11px] font-bold tracking-[0.26em] uppercase" style={{ color: "rgba(207,164,92,0.85)" }}>
           RESONANCE SYMBOLIC ENGINE
         </span>
         <div className="hidden md:flex items-center gap-5">
           {[["PROTOCOL", "v1.1"], ["SECTION 0", "ACTIVE"], ["21-PHASE", "ENGINE"]].map(([lbl, val]) => (
             <div key={lbl} className="flex items-center gap-1.5">
-              <span className="font-mono text-[7px] tracking-widest uppercase" style={{ color: "rgba(207,164,92,0.18)" }}>{lbl}</span>
-              <span className="font-mono text-[7px]" style={{ color: "rgba(207,164,92,0.45)" }}>{val}</span>
+              <span className="font-mono text-[8px] tracking-widest uppercase" style={{ color: "rgba(207,164,92,0.50)" }}>{lbl}</span>
+              <span className="font-mono text-[8px] font-bold" style={{ color: "rgba(207,164,92,0.90)" }}>{val}</span>
             </div>
           ))}
         </div>
         <div className="flex items-center gap-1.5">
-          <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "#cfa45c", boxShadow: "0 0 5px rgba(207,164,92,0.7)" }} />
-          <span className="font-mono text-[7px] uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.50)" }}>ONLINE</span>
+          <div className="w-2 h-2 rounded-full animate-pulse" style={{ background: "#cfa45c", boxShadow: "0 0 6px rgba(207,164,92,0.9)" }} />
+          <span className="font-mono text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.85)" }}>ONLINE</span>
         </div>
       </div>
 
@@ -1709,82 +1727,61 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
       <div className="flex flex-1 min-h-0 overflow-hidden">
 
         {/* Left panel — RESONANCE acronym */}
-        <div className="hidden lg:flex flex-col justify-center px-5 py-6 shrink-0 w-44"
-          style={{ borderRight: "1px solid rgba(207,164,92,0.07)", background: "rgba(6,8,12,0.40)" }}>
-          <div className="font-mono text-[7px] tracking-[0.22em] uppercase mb-4" style={{ color: "rgba(207,164,92,0.22)" }}>
+        <div className="hidden lg:flex flex-col justify-center px-5 py-4 shrink-0 w-44"
+          style={{ borderRight: "1px solid rgba(207,164,92,0.20)", background: "rgba(6,8,12,0.50)" }}>
+          <div className="font-mono text-[9px] font-semibold tracking-[0.22em] uppercase mb-4" style={{ color: "rgba(207,164,92,0.60)" }}>
             SYSTEM · ID
           </div>
           <div className="space-y-0.5">
             {resonanceLetters.map(([letter, word], i) => (
               <div key={`${letter}-${i}`} className="flex items-baseline gap-2 py-0.5"
-                style={{ borderBottom: "1px solid rgba(207,164,92,0.04)" }}>
+                style={{ borderBottom: "1px solid rgba(207,164,92,0.10)" }}>
                 <span className="font-orbitron text-[15px] font-bold w-5 shrink-0 leading-none"
-                  style={{ color: "rgba(207,164,92,0.65)", textShadow: "0 0 8px rgba(207,164,92,0.20)" }}>
+                  style={{ color: "rgba(207,164,92,0.90)", textShadow: "0 0 10px rgba(207,164,92,0.35)" }}>
                   {letter}
                 </span>
-                <span className="font-mono text-[8.5px] tracking-wide" style={{ color: "rgba(229,233,240,0.35)" }}>
+                <span className="font-mono text-[9.5px] font-semibold tracking-wide" style={{ color: "rgba(229,233,240,0.70)" }}>
                   {word}
                 </span>
               </div>
             ))}
           </div>
-          <div className="mt-5 pt-4" style={{ borderTop: "1px solid rgba(207,164,92,0.08)" }}>
-            <div className="font-mono text-[6.5px] tracking-[0.18em] uppercase" style={{ color: "rgba(207,164,92,0.20)" }}>SYMBOLIC ENGINE</div>
-            <div className="font-mono text-[6.5px] mt-0.5" style={{ color: "rgba(207,164,92,0.15)" }}>21-PHASE PROTOCOL</div>
+          <div className="mt-4 pt-3" style={{ borderTop: "1px solid rgba(207,164,92,0.14)" }}>
+            <div className="font-mono text-[9px] font-semibold tracking-[0.18em] uppercase" style={{ color: "rgba(207,164,92,0.55)" }}>SYMBOLIC ENGINE</div>
+            <div className="font-mono text-[8px] mt-0.5" style={{ color: "rgba(207,164,92,0.42)" }}>21-PHASE PROTOCOL</div>
           </div>
         </div>
 
         {/* Center — engine dominant */}
-        <div className="flex-1 min-w-0 flex flex-col items-center justify-center gap-4 py-6"
+        <div className="flex-1 min-w-0 flex flex-col items-center justify-center py-2 sm:py-4"
           style={{ background: "radial-gradient(ellipse at 50% 50%, rgba(207,164,92,0.03) 0%, transparent 70%)" }}>
-          {/* Engine */}
-          <CircularProtocolEngine phaseTimeline={[]} runState="idle" completedCount={0} size={440} />
-
-          {/* RESONANCE identity plate — directly below engine */}
-          <div className="text-center px-6 shrink-0">
-            <div className="font-orbitron text-[11px] tracking-[0.26em] uppercase mb-1"
-              style={{ color: "rgba(207,164,92,0.55)", textShadow: "0 0 18px rgba(207,164,92,0.12)" }}>
-              RESONANCE ENGINE
-            </div>
-            <div className="font-mono text-[8.5px] leading-relaxed max-w-xs mx-auto" style={{ color: "rgba(229,233,240,0.25)" }}>
-              21-phase symbolic cognition protocol for recursive emotional and structural analysis.
-            </div>
-            <div className="flex items-center justify-center gap-4 mt-2">
-              <span className="font-mono text-[7.5px] tracking-widest uppercase" style={{ color: "rgba(207,164,92,0.35)" }}>
-                RUNTIME READY
-              </span>
-              <span style={{ color: "rgba(207,164,92,0.12)" }}>·</span>
-              <span className="font-mono text-[7.5px] tracking-widest uppercase" style={{ color: "rgba(207,164,92,0.35)" }}>
-                SECTION 0 ENFORCED
-              </span>
-            </div>
-          </div>
+          <CircularProtocolEngine phaseTimeline={[]} runState="idle" completedCount={0} size={engineSize} />
         </div>
 
         {/* Right panel — phase node grid */}
-        <div className="hidden lg:flex flex-col justify-center px-5 py-6 shrink-0 w-44"
-          style={{ borderLeft: "1px solid rgba(207,164,92,0.07)", background: "rgba(6,8,12,0.40)" }}>
-          <div className="font-mono text-[7px] tracking-[0.22em] uppercase mb-4" style={{ color: "rgba(207,164,92,0.22)" }}>
+        <div className="hidden lg:flex flex-col justify-center px-5 py-4 shrink-0 w-44"
+          style={{ borderLeft: "1px solid rgba(207,164,92,0.20)", background: "rgba(6,8,12,0.50)" }}>
+          <div className="font-mono text-[9px] font-semibold tracking-[0.22em] uppercase mb-4" style={{ color: "rgba(207,164,92,0.60)" }}>
             PHASE · NODES
           </div>
-          <div className="grid grid-cols-3 gap-x-2 gap-y-2">
+          <div className="grid grid-cols-3 gap-x-2 gap-y-2.5">
             {Array.from({ length: 21 }, (_, i) => (
               <div key={i} className="flex flex-col items-center gap-0.5">
-                <div className="w-2 h-2 rounded-full"
-                  style={{ background: "rgba(207,164,92,0.22)", boxShadow: "0 0 5px rgba(207,164,92,0.10)" }} />
-                <span className="font-mono text-[6px] leading-none" style={{ color: "rgba(207,164,92,0.28)" }}>
+                <div className="w-2.5 h-2.5 rounded-full"
+                  style={{ background: "rgba(207,164,92,0.42)", boxShadow: "0 0 5px rgba(207,164,92,0.22)" }} />
+                <span className="font-mono text-[8px] font-semibold leading-none" style={{ color: "rgba(207,164,92,0.65)" }}>
                   {String(i + 1).padStart(2, "0")}
                 </span>
               </div>
             ))}
           </div>
-          <div className="mt-5 pt-4" style={{ borderTop: "1px solid rgba(207,164,92,0.08)" }}>
-            <div className="font-mono text-[6.5px] tracking-[0.18em] uppercase" style={{ color: "rgba(207,164,92,0.30)" }}>21 NODES ARMED</div>
-            <div className="flex items-center gap-1 mt-1">
-              <div className="w-1 h-1 rounded-full animate-pulse" style={{ background: "rgba(207,164,92,0.50)" }} />
-              <div className="w-1 h-1 rounded-full animate-pulse" style={{ background: "rgba(207,164,92,0.30)", animationDelay: "0.3s" }} />
-              <div className="w-1 h-1 rounded-full animate-pulse" style={{ background: "rgba(207,164,92,0.20)", animationDelay: "0.6s" }} />
-              <span className="font-mono text-[6px] ml-1" style={{ color: "rgba(207,164,92,0.22)" }}>STANDBY</span>
+          <div className="mt-4 pt-3" style={{ borderTop: "1px solid rgba(207,164,92,0.14)" }}>
+            <div className="font-mono text-[9px] font-semibold tracking-[0.18em] uppercase" style={{ color: "rgba(207,164,92,0.65)" }}>21 NODES ARMED</div>
+            <div className="flex items-center gap-1.5 mt-1.5">
+              <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "rgba(207,164,92,0.70)" }} />
+              <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "rgba(207,164,92,0.45)", animationDelay: "0.3s" }} />
+              <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "rgba(207,164,92,0.25)", animationDelay: "0.6s" }} />
+              <span className="font-mono text-[8px] font-semibold ml-0.5" style={{ color: "rgba(207,164,92,0.60)" }}>STANDBY</span>
             </div>
           </div>
         </div>
@@ -1794,16 +1791,16 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
       <TelemetryConsole runState="idle" completedCount={0} totalPhases={21} />
 
       {/* ── CTA Strip ── */}
-      <div className="shrink-0 px-5 py-4 flex flex-col sm:flex-row items-center gap-3"
-        style={{ borderTop: "1px solid rgba(207,164,92,0.08)", background: "rgba(6,8,12,0.60)" }}>
-        <p className="text-[9px] font-mono flex-1 text-center sm:text-left" style={{ color: "rgba(229,233,240,0.28)" }}>
+      <div className="shrink-0 px-5 py-3 flex flex-col sm:flex-row items-center gap-3"
+        style={{ borderTop: "1px solid rgba(207,164,92,0.18)", background: "rgba(6,8,12,0.80)" }}>
+        <p className="text-[11px] font-mono font-medium flex-1 text-center sm:text-left" style={{ color: "rgba(229,233,240,0.60)" }}>
           What does AI <span style={{ color: "#cfa45c" }}>actually</span> say — before anyone enforces anything?
         </p>
         <Button
           onClick={onGoToExecution}
           data-testid="button-begin-execution"
-          className="shrink-0 font-orbitron tracking-widest text-[9px] px-6"
-          style={{ background: "#cfa45c", color: "#0b0f14", boxShadow: "0 0 20px rgba(207,164,92,0.25)" }}>
+          className="shrink-0 font-orbitron tracking-widest text-[10px] px-6 font-bold"
+          style={{ background: "#cfa45c", color: "#0b0f14", boxShadow: "0 0 24px rgba(207,164,92,0.35)" }}>
           <Zap className="w-3.5 h-3.5 mr-2" />BEGIN EXECUTION
         </Button>
       </div>
@@ -1911,38 +1908,38 @@ function PublicSidebar({ activeSection, onSelect, onCogClick }: { activeSection:
             {/* Pulsing engine indicator */}
             <div className="relative shrink-0">
               <div className="w-7 h-7 rounded-full flex items-center justify-center"
-                style={{ border: "1px solid rgba(207,164,92,0.40)", background: "rgba(207,164,92,0.06)", boxShadow: "0 0 12px rgba(207,164,92,0.12)" }}>
+                style={{ border: "1px solid rgba(207,164,92,0.50)", background: "rgba(207,164,92,0.08)", boxShadow: "0 0 14px rgba(207,164,92,0.20)" }}>
                 <svg width="16" height="16" viewBox="0 0 22 22" fill="none">
-                  <polygon points="11,2 14,7 11,6 8,7" fill="none" stroke="#cfa45c" strokeOpacity="0.85" strokeWidth="0.9"/>
-                  <polygon points="8,7 5,7 3,11 5,15 11,18 17,15 19,11 17,7 14,7" fill="none" stroke="#cfa45c" strokeOpacity="0.65" strokeWidth="0.9"/>
-                  <circle cx="8" cy="10" r="1.5" fill="#cfa45c" fillOpacity="0.75"/>
-                  <circle cx="14" cy="10" r="1.5" fill="#cfa45c" fillOpacity="0.75"/>
+                  <polygon points="11,2 14,7 11,6 8,7" fill="none" stroke="#cfa45c" strokeOpacity="0.90" strokeWidth="0.9"/>
+                  <polygon points="8,7 5,7 3,11 5,15 11,18 17,15 19,11 17,7 14,7" fill="none" stroke="#cfa45c" strokeOpacity="0.75" strokeWidth="0.9"/>
+                  <circle cx="8" cy="10" r="1.5" fill="#cfa45c" fillOpacity="0.90"/>
+                  <circle cx="14" cy="10" r="1.5" fill="#cfa45c" fillOpacity="0.90"/>
                 </svg>
               </div>
               <div className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full animate-pulse"
-                style={{ background: "#cfa45c", boxShadow: "0 0 5px rgba(207,164,92,0.8)" }} />
+                style={{ background: "#cfa45c", boxShadow: "0 0 6px rgba(207,164,92,0.9)" }} />
             </div>
             <div>
-              <div className="font-orbitron text-[6.5px] tracking-[0.25em] uppercase leading-none" style={{ color: "rgba(207,164,92,0.45)" }}>
+              <div className="font-orbitron text-[8px] tracking-[0.25em] uppercase leading-none font-semibold" style={{ color: "rgba(207,164,92,0.70)" }}>
                 URBAN WOLF
               </div>
-              <div className="font-orbitron text-[11px] tracking-[0.14em] leading-tight mt-0.5" style={{ color: "rgba(229,233,240,0.90)" }}>
+              <div className="font-orbitron text-[11px] tracking-[0.14em] leading-tight mt-0.5 font-bold" style={{ color: "rgba(229,233,240,0.95)" }}>
                 RESONANCE
               </div>
             </div>
           </div>
           <div className="flex items-center gap-1.5 pl-0.5">
-            <div className="h-px flex-1" style={{ background: "rgba(207,164,92,0.10)" }} />
-            <span className="text-[6.5px] font-mono tracking-widest uppercase" style={{ color: "rgba(207,164,92,0.30)" }}>ENGINE v1.1</span>
-            <div className="h-px flex-1" style={{ background: "rgba(207,164,92,0.10)" }} />
+            <div className="h-px flex-1" style={{ background: "rgba(207,164,92,0.18)" }} />
+            <span className="text-[8px] font-mono font-semibold tracking-widest uppercase" style={{ color: "rgba(207,164,92,0.55)" }}>ENGINE v1.1</span>
+            <div className="h-px flex-1" style={{ background: "rgba(207,164,92,0.18)" }} />
           </div>
         </button>
       </SidebarHeader>
 
       <SidebarContent style={{ paddingTop: "6px" }}>
         {/* Engraved separator */}
-        <div className="mx-4 mb-3" style={{ borderTop: "1px solid rgba(207,164,92,0.06)" }}>
-          <span className="block text-[7px] font-mono tracking-[0.25em] uppercase pt-2 px-0.5" style={{ color: "rgba(207,164,92,0.22)" }}>
+        <div className="mx-4 mb-3" style={{ borderTop: "1px solid rgba(207,164,92,0.14)" }}>
+          <span className="block text-[9px] font-mono font-semibold tracking-[0.25em] uppercase pt-2 px-0.5" style={{ color: "rgba(207,164,92,0.50)" }}>
             CONTROL RAIL
           </span>
         </div>
@@ -1965,18 +1962,18 @@ function PublicSidebar({ activeSection, onSelect, onCogClick }: { activeSection:
                       className="font-mono text-[10px] tracking-wider transition-all duration-200 rounded-none"
                       style={isActive ? {
                         borderLeft: "2px solid #cfa45c",
-                        background: "linear-gradient(90deg, rgba(207,164,92,0.10) 0%, rgba(207,164,92,0.03) 100%)",
+                        background: "linear-gradient(90deg, rgba(207,164,92,0.14) 0%, rgba(207,164,92,0.04) 100%)",
                         color: "#cfa45c",
-                        boxShadow: "inset 0 0 24px rgba(207,164,92,0.04)",
+                        boxShadow: "inset 0 0 24px rgba(207,164,92,0.06)",
                         paddingLeft: "10px",
                       } : {
-                        borderLeft: "2px solid rgba(207,164,92,0.08)",
-                        color: "rgba(229,233,240,0.32)",
+                        borderLeft: "2px solid rgba(207,164,92,0.18)",
+                        color: "rgba(229,233,240,0.55)",
                         paddingLeft: "10px",
                       }}
                     >
-                      <item.icon className="w-3 h-3 shrink-0" style={isActive ? { color: "#cfa45c" } : { color: "rgba(207,164,92,0.30)" }} />
-                      <span className="uppercase tracking-widest text-[9px]">{item.label}</span>
+                      <item.icon className="w-3 h-3 shrink-0" style={isActive ? { color: "#cfa45c" } : { color: "rgba(207,164,92,0.55)" }} />
+                      <span className="uppercase tracking-widest text-[10px] font-semibold">{item.label}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 );
@@ -1987,18 +1984,18 @@ function PublicSidebar({ activeSection, onSelect, onCogClick }: { activeSection:
       </SidebarContent>
 
       {/* Footer — system status readout */}
-      <SidebarFooter style={{ borderTop: "1px solid rgba(207,164,92,0.10)", padding: "10px 16px 12px" }}>
+      <SidebarFooter style={{ borderTop: "1px solid rgba(207,164,92,0.20)", padding: "10px 16px 12px" }}>
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-[7px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.28)" }}>RUNTIME</span>
+            <span className="text-[8px] font-mono font-semibold uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.60)" }}>RUNTIME</span>
             <div className="flex items-center gap-1">
-              <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "#cfa45c", boxShadow: "0 0 5px rgba(207,164,92,0.7)" }} />
-              <span className="text-[7px] font-mono" style={{ color: "rgba(207,164,92,0.55)" }}>READY</span>
+              <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "#cfa45c", boxShadow: "0 0 6px rgba(207,164,92,0.9)" }} />
+              <span className="text-[8px] font-mono font-bold" style={{ color: "rgba(207,164,92,0.85)" }}>READY</span>
             </div>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-[7px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.20)" }}>SECTION 0</span>
-            <span className="text-[7px] font-mono" style={{ color: "rgba(207,164,92,0.40)" }}>ACTIVE</span>
+            <span className="text-[8px] font-mono font-semibold uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.45)" }}>SECTION 0</span>
+            <span className="text-[8px] font-mono font-bold" style={{ color: "rgba(207,164,92,0.65)" }}>ACTIVE</span>
           </div>
           <div className="h-px" style={{ background: "rgba(207,164,92,0.06)", margin: "4px 0" }} />
           <button
