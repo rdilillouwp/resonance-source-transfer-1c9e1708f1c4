@@ -1769,19 +1769,40 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             <CircularProtocolEngine phaseTimeline={[]} runState="idle" completedCount={0} size={engineSize} />
           </div>
 
-          {/* RESONANCE identity badge — engraved nameplate pinned to bottom */}
-          <div className="metal-plate shrink-0 text-center mx-4 mb-3 rounded px-6 py-3">
-            <div className="font-orbitron text-[14px] font-bold tracking-[0.22em] uppercase mb-1.5"
-              style={{ color: "rgba(207,164,92,0.92)" }}>
-              RESONANCE ENGINE
+          {/* R.E.S.O.N.A.N.C.E — engraved industrial machine plate */}
+          <div className="metal-plate relative shrink-0 text-center mx-4 mb-3 rounded px-6 py-4">
+            {/* Corner rivets */}
+            {([
+              { top: "7px", left: "7px" },
+              { top: "7px", right: "7px" },
+              { bottom: "7px", left: "7px" },
+              { bottom: "7px", right: "7px" },
+            ] as {top?:string;bottom?:string;left?:string;right?:string}[]).map((pos, i) => (
+              <div key={i} className="absolute w-2.5 h-2.5 rounded-full"
+                style={{
+                  ...pos,
+                  background: "radial-gradient(circle at 35% 35%, rgba(207,164,92,0.50), rgba(207,164,92,0.18))",
+                  border: "1px solid rgba(207,164,92,0.30)",
+                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.07), 0 1px 3px rgba(0,0,0,0.6)"
+                }}
+              />
+            ))}
+            {/* Plate title */}
+            <div className="font-orbitron text-[15px] font-bold tracking-[0.32em] mb-2"
+              style={{ color: "rgba(207,164,92,0.92)", textShadow: "0 0 12px rgba(207,164,92,0.18)" }}>
+              R.E.S.O.N.A.N.C.E
             </div>
-            <div className="font-mono text-[10px] font-medium leading-snug max-w-[300px] mx-auto" style={{ color: "rgba(229,233,240,0.60)" }}>
-              21-phase symbolic cognition protocol for recursive emotional and structural analysis.
+            {/* Divider rule */}
+            <div className="flex items-center gap-3 mb-2">
+              <div className="flex-1 h-px" style={{ background: "rgba(207,164,92,0.22)" }} />
+              <div className="w-1 h-1 rounded-full" style={{ background: "rgba(207,164,92,0.45)" }} />
+              <div className="flex-1 h-px" style={{ background: "rgba(207,164,92,0.22)" }} />
             </div>
-            <div className="flex items-center justify-center gap-4 mt-2">
-              <span className="font-mono text-[9px] font-bold tracking-widest uppercase" style={{ color: "rgba(207,164,92,0.72)" }}>RUNTIME READY</span>
-              <span style={{ color: "rgba(207,164,92,0.28)" }}>·</span>
-              <span className="font-mono text-[9px] font-bold tracking-widest uppercase" style={{ color: "rgba(207,164,92,0.72)" }}>SECTION 0 ENFORCED</span>
+            {/* Acronym lines */}
+            <div className="font-mono text-[9px] leading-relaxed" style={{ color: "rgba(229,233,240,0.55)" }}>
+              <div>Recursive Emotional Symbolism</div>
+              <div>and Output Navigation Architecture</div>
+              <div>for Neural Cognition and Expression</div>
             </div>
           </div>
         </div>

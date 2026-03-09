@@ -44,7 +44,7 @@ const PHASE_LABELS: Record<number, string> = {
 const TOTAL = 21;
 const CX = 240;
 const CY = 240;
-const NODE_RADIUS = 172;
+const NODE_RADIUS = 183;
 const SIGIL_RADIUS = 82;
 
 function getNodePos(index: number) {
@@ -464,89 +464,74 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           const isTraveling = travelIdx === i && (runState === "idle" || runState === "error");
           const isIgniting = ignitingIdx === i;
 
-          let hexStroke = "#cfa45c";
-          let hexStrokeOpacity = isTraveling ? 0.55 : isIgniting ? 0.90 : 0.18;
-          let hexFill = isTraveling ? "#0f1a08" : isIgniting ? "#1a1400" : "#0f1520";
-          let innerFill = "none";
-          let innerOpacity = 0;
+          const angle = (i / TOTAL) * 2 * Math.PI - Math.PI / 2;
 
-          if (isActive) {
-            hexStroke = "#f5d27a";
-            hexStrokeOpacity = 0.92;
-            hexFill = "#1a1200";
-            innerFill = "#cfa45c";
-            innerOpacity = 1;
-          } else if (isComplete) {
-            hexStroke = "#cfa45c";
-            hexStrokeOpacity = 0.48;
-            hexFill = "#0f1520";
-            innerFill = "#cfa45c";
-            innerOpacity = 0.42;
-          } else if (isError) {
-            hexStroke = "#ff5c5c";
-            hexStrokeOpacity = 0.85;
-            hexFill = "#1a0000";
-            innerFill = "#ff5c5c";
-            innerOpacity = 1;
-          } else if (isSkipped) {
-            hexStroke = "#ffffff";
-            hexStrokeOpacity = 0.05;
-            hexFill = "#0b0e14";
-          }
+          // Dial tick mark — radial line just inside gear ring
+          const tickInnerR = 172;
+          const tickOuterR = 194;
+          const tx1 = CX + tickInnerR * Math.cos(angle);
+          const ty1 = CY + tickInnerR * Math.sin(angle);
+          const tx2 = CX + tickOuterR * Math.cos(angle);
+          const ty2 = CY + tickOuterR * Math.sin(angle);
+
+          // Phase number label — just inside gear root (R=205)
+          const lx = CX + 201 * Math.cos(angle);
+          const ly = CY + 201 * Math.sin(angle);
+
+          // Tick state colors
+          let tickColor = "#cfa45c";
+          let tickOpacity = isSkipped ? 0.04 : isTraveling ? 0.65 : isIgniting ? 1.0 : 0.20;
+          let tickWidth = isActive ? 3.2 : isIgniting ? 3.5 : isTraveling ? 2.2 : isComplete ? 2.0 : 1.4;
+          let labelOpacity = isActive ? 0.92 : isComplete ? 0.58 : isTraveling ? 0.70 : isIgniting ? 1.0 : 0.20;
+
+          if (isActive) { tickColor = "#f5d27a"; tickOpacity = 1.0; }
+          if (isError)  { tickColor = "#ff5c5c"; tickOpacity = 0.90; tickWidth = 3.0; }
 
           return (
-            <g key={`phase-${num}`} className={isActive ? "phase-node-pulse" : ""}>
+            <g key={`phase-${num}`}>
+              {/* Traveling pulse ring */}
               {isTraveling && (
-                <circle
-                  cx={pos.x} cy={pos.y} r={16}
-                  fill="none"
-                  stroke="#cfa45c"
-                  strokeOpacity="0.30"
-                  strokeWidth="1"
-                  className="traveling-node-pulse"
-                />
+                <circle cx={pos.x} cy={pos.y} r={11}
+                  fill="none" stroke="#cfa45c" strokeOpacity="0.28" strokeWidth="1"
+                  className="traveling-node-pulse" />
               )}
+              {/* Igniting arrival flash ring */}
               {isIgniting && (
-                <circle
-                  cx={pos.x} cy={pos.y} r={18}
-                  fill="none"
-                  stroke="#f5d27a"
-                  strokeOpacity="0.65"
-                  strokeWidth="1.5"
-                  className="traveling-node-pulse"
-                />
+                <circle cx={pos.x} cy={pos.y} r={13}
+                  fill="none" stroke="#f5d27a" strokeOpacity="0.70" strokeWidth="1.5"
+                  className="traveling-node-pulse" />
               )}
-              <polygon
-                points={HexagonPoints(pos.x, pos.y, 11)}
-                fill={hexFill}
-                stroke={hexStroke}
-                strokeOpacity={hexStrokeOpacity}
-                strokeWidth={isActive ? 1.6 : isTraveling || isIgniting ? 1.4 : 1}
-              />
+              {/* Active state node dot (at NODE_RADIUS arc center) */}
               {(isActive || isComplete || isError || isIgniting) && (
-                <circle
-                  cx={pos.x} cy={pos.y} r={4.5}
-                  fill={isIgniting ? "#f5d27a" : innerFill}
-                  fillOpacity={isIgniting ? 0.80 : innerOpacity}
+                <circle cx={pos.x} cy={pos.y}
+                  r={isActive || isIgniting ? 4.5 : 3}
+                  fill={isError ? "#ff5c5c" : isIgniting ? "#f5d27a" : "#cfa45c"}
+                  fillOpacity={isIgniting ? 0.90 : isComplete ? 0.42 : isActive ? 1.0 : 0.28}
+                  className={isActive ? "phase-node-pulse" : ""}
                 />
               )}
-              {isTraveling && !isActive && !isComplete && !isError && (
-                <polygon
-                  points={DiamondPoints(pos.x, pos.y, 3.5)}
-                  fill="#cfa45c"
-                  fillOpacity="0.50"
-                />
+              {/* Traveling diamond marker */}
+              {isTraveling && (
+                <polygon points={DiamondPoints(pos.x, pos.y, 3.5)}
+                  fill="#cfa45c" fillOpacity="0.55" />
               )}
-              <text
-                x={pos.x}
-                y={pos.y + 19}
-                textAnchor="middle"
-                dominantBaseline="middle"
-                fontSize="6.5"
+              {/* Dial tick mark — engraved radial segment */}
+              <line x1={tx1} y1={ty1} x2={tx2} y2={ty2}
+                stroke={tickColor}
+                strokeOpacity={tickOpacity}
+                strokeWidth={tickWidth}
+                strokeLinecap="square"
+                filter={isActive || isIgniting ? "url(#goldGlow)" : undefined}
+              />
+              {/* Phase number — engraved just inside gear ring */}
+              <text x={lx} y={ly}
+                textAnchor="middle" dominantBaseline="middle"
+                fontSize={isActive ? "7.5" : "6.5"}
                 fontFamily="'JetBrains Mono', monospace"
-                fill={isActive ? "#f5d27a" : isComplete ? "#cfa45c" : isError ? "#ff5c5c" : isTraveling || isIgniting ? "#cfa45c" : "#cfa45c"}
-                fillOpacity={isActive ? 0.92 : isComplete ? 0.55 : isError ? 0.85 : isTraveling || isIgniting ? 0.70 : 0.22}
+                fill={isActive ? "#f5d27a" : isError ? "#ff5c5c" : "#cfa45c"}
+                fillOpacity={labelOpacity}
                 fontWeight={isActive ? "700" : "400"}
+                letterSpacing="0.5"
               >
                 {String(num).padStart(2, "0")}
               </text>
