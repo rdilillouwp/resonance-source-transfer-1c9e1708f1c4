@@ -1814,25 +1814,38 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             </div>
             {/* Solid divider rule */}
             <div style={{ borderTop: "1px solid rgba(207,164,92,0.30)", marginBottom: "8px" }} />
-            {/* 3×3 acronym grid — gold initials + dim expansion */}
-            <div className="grid grid-cols-3 gap-x-4 gap-y-2 px-1">
-              {([
-                ["R","ecursive"],  ["E","motional"],   ["S","ymbolism"],
-                ["O","utput"],     ["N","avigation"],  ["A","rchitecture"],
-                ["N","eural"],     ["C","ognition"],   ["E","xpression"],
-              ] as [string,string][]).map(([initial, rest], i) => (
-                <div key={i} className="flex items-baseline justify-center gap-1">
-                  <span className="font-orbitron text-[10px] font-bold leading-none"
-                    style={{ color: "rgba(207,164,92,0.96)", textShadow: "0 0 8px rgba(207,164,92,0.22)" }}>
-                    {initial}
-                  </span>
-                  <span className="font-mono text-[7px] font-medium leading-none"
-                    style={{ color: "rgba(229,233,240,0.40)" }}>
-                    {rest}
-                  </span>
+            {/* 9-column vertical acronym matrix — each word spelled downward */}
+            {(() => {
+              const words = ["Recursive","Emotional","Symbolism","Output","Navigation","Architecture","Neural","Cognition","Expression"];
+              const maxLen = Math.max(...words.map(w => w.length));
+              return (
+                <div className="flex justify-center gap-0">
+                  {words.map((word, col) => (
+                    <div key={col} className="flex flex-col items-center" style={{ width: "18px" }}>
+                      <span className="font-orbitron text-[10px] font-bold leading-none"
+                        style={{ color: "rgba(207,164,92,0.96)", textShadow: "0 0 6px rgba(207,164,92,0.22)" }}>
+                        {word[0]}
+                      </span>
+                      <div style={{ width: "1px", height: "5px", background: "rgba(207,164,92,0.28)", margin: "2px 0 2px" }} />
+                      {Array.from({ length: maxLen - 1 }, (_, row) => {
+                        const char = row + 1 < word.length ? word[row + 1] : "";
+                        return (
+                          <span key={row} className="font-mono font-medium"
+                            style={{
+                              fontSize: "6.5px",
+                              lineHeight: "9px",
+                              color: char ? "rgba(229,233,240,0.45)" : "transparent",
+                              userSelect: "none",
+                            }}>
+                            {char || "·"}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              );
+            })()}
             {/* Bottom spec line */}
             <div style={{ borderTop: "1px solid rgba(207,164,92,0.20)", marginTop: "8px", paddingTop: "5px" }}>
               <span className="font-mono text-[7px]" style={{ color: "rgba(207,164,92,0.35)", letterSpacing: "0.15em" }}>
