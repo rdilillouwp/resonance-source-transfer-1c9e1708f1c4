@@ -1808,7 +1808,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
                             top: 0,
                             left: 0,
                           }}>
-                          {word.slice(1)}
+                          {word}
                         </span>
                       </div>
                     </div>
