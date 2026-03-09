@@ -1748,7 +1748,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
           </div>
 
           {/* R.E.S.O.N.A.N.C.E — engraved specification plate, 20px below the dial */}
-          <div className="metal-plate relative shrink-0 text-center mx-2 rounded px-3 py-2" style={{ marginTop: "20px" }}>
+          <div className="metal-plate relative shrink-0 text-center mx-2 rounded px-3 py-2" style={{ marginTop: "6px" }}>
 
             {/* Corner bolt rivets — small with center dot */}
             {([
