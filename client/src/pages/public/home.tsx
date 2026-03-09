@@ -1744,7 +1744,19 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
 
           {/* Engine — anchored to top, horizontally centered */}
           <div className="flex justify-center">
-            <CircularProtocolEngine phaseTimeline={[]} runState="idle" completedCount={0} size={engineSize} />
+            <div className="relative" style={{ width: engineSize, height: engineSize }}>
+              <CircularProtocolEngine phaseTimeline={[]} runState="idle" completedCount={0} size={engineSize} />
+              {/* BEGIN EXECUTION — bottom-right of the circle arc */}
+              <div className="absolute" style={{ bottom: "14%", right: "4%" }}>
+                <Button
+                  onClick={onGoToExecution}
+                  data-testid="button-begin-execution"
+                  className="font-orbitron tracking-widest text-[9px] px-4 font-bold h-7"
+                  style={{ background: "#cfa45c", color: "#0b0f14", boxShadow: "0 0 18px rgba(207,164,92,0.35)" }}>
+                  <Zap className="w-3 h-3 mr-1.5" />BEGIN EXECUTION
+                </Button>
+              </div>
+            </div>
           </div>
 
           {/* R.E.S.O.N.A.N.C.E — engraved specification plate, 20px below the dial */}
@@ -1824,16 +1836,6 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             </span>
           </div>
 
-          {/* BEGIN EXECUTION — anchored under the dial+plate module */}
-          <div className="flex justify-center mt-4 mb-2">
-            <Button
-              onClick={onGoToExecution}
-              data-testid="button-begin-execution"
-              className="font-orbitron tracking-widest text-[9px] px-5 font-bold h-8"
-              style={{ background: "#cfa45c", color: "#0b0f14", boxShadow: "0 0 18px rgba(207,164,92,0.28)" }}>
-              <Zap className="w-3 h-3 mr-1.5" />BEGIN EXECUTION
-            </Button>
-          </div>
         </div>
 
         {/* Right panel — phase node grid */}
