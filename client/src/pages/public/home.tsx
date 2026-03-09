@@ -1812,29 +1812,32 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               style={{ color: "rgba(207,164,92,0.96)", textShadow: "0 0 16px rgba(207,164,92,0.22), 0 0 5px rgba(207,164,92,0.12)" }}>
               R.E.S.O.N.A.N.C.E
             </div>
-            {/* Solid divider rule */}
-            <div style={{ borderTop: "1px solid rgba(207,164,92,0.30)", marginBottom: "8px" }} />
+            {/* Matrix top frame — engraved rule anchoring the grid */}
+            <div style={{ borderTop: "1px solid rgba(207,164,92,0.35)", margin: "0 0 10px 0" }} />
             {/* 9-column vertical acronym matrix — each word spelled downward */}
             {(() => {
               const words = ["Recursive","Emotional","Symbolism","Output","Navigation","Architecture","Neural","Cognition","Expression"];
               const maxLen = Math.max(...words.map(w => w.length));
               return (
-                <div className="flex justify-center gap-0">
+                <div className="flex justify-center" style={{ gap: "3px" }}>
                   {words.map((word, col) => (
-                    <div key={col} className="flex flex-col items-center" style={{ width: "18px" }}>
-                      <span className="font-orbitron text-[10px] font-bold leading-none"
-                        style={{ color: "rgba(207,164,92,0.96)", textShadow: "0 0 6px rgba(207,164,92,0.22)" }}>
+                    <div key={col} className="flex flex-col items-center" style={{ width: "26px" }}>
+                      {/* Column header — gold Orbitron initial */}
+                      <span className="font-orbitron font-bold leading-none"
+                        style={{ fontSize: "14px", color: "rgba(207,164,92,0.97)", textShadow: "0 0 10px rgba(207,164,92,0.30)" }}>
                         {word[0]}
                       </span>
-                      <div style={{ width: "1px", height: "5px", background: "rgba(207,164,92,0.28)", margin: "2px 0 2px" }} />
+                      {/* Vertical connector line */}
+                      <div style={{ width: "1px", height: "8px", background: "rgba(207,164,92,0.42)", margin: "3px 0 3px" }} />
+                      {/* Vertical word letters */}
                       {Array.from({ length: maxLen - 1 }, (_, row) => {
                         const char = row + 1 < word.length ? word[row + 1] : "";
                         return (
                           <span key={row} className="font-mono font-medium"
                             style={{
-                              fontSize: "6.5px",
-                              lineHeight: "9px",
-                              color: char ? "rgba(229,233,240,0.45)" : "transparent",
+                              fontSize: "9px",
+                              lineHeight: "13px",
+                              color: char ? "rgba(229,233,240,0.55)" : "transparent",
                               userSelect: "none",
                             }}>
                             {char || "·"}
@@ -1846,12 +1849,12 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
                 </div>
               );
             })()}
+            {/* Matrix bottom frame — engraved rule closing the grid */}
+            <div style={{ borderTop: "1px solid rgba(207,164,92,0.35)", margin: "10px 0 6px 0" }} />
             {/* Bottom spec line */}
-            <div style={{ borderTop: "1px solid rgba(207,164,92,0.20)", marginTop: "8px", paddingTop: "5px" }}>
-              <span className="font-mono text-[7px]" style={{ color: "rgba(207,164,92,0.35)", letterSpacing: "0.15em" }}>
-                SYM-ENG · REV 1.1 · 21-PH
-              </span>
-            </div>
+            <span className="font-mono text-[7px]" style={{ color: "rgba(207,164,92,0.38)", letterSpacing: "0.15em" }}>
+              SYM-ENG · REV 1.1 · 21-PH
+            </span>
           </div>
         </div>
 
