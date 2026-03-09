@@ -1746,56 +1746,56 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
           </div>
 
           {/* R.E.S.O.N.A.N.C.E — engraved specification plate */}
-          <div className="metal-plate relative shrink-0 text-center mx-2 mb-3 rounded px-6 py-5">
+          <div className="metal-plate relative shrink-0 text-center mx-2 mb-2 rounded px-3 py-2">
             {/* Corner bolt rivets — small with center dot */}
             {([
-              { top: "6px", left: "6px" },
-              { top: "6px", right: "6px" },
-              { bottom: "6px", left: "6px" },
-              { bottom: "6px", right: "6px" },
+              { top: "4px", left: "4px" },
+              { top: "4px", right: "4px" },
+              { bottom: "4px", left: "4px" },
+              { bottom: "4px", right: "4px" },
             ] as {top?:string;bottom?:string;left?:string;right?:string}[]).map((pos, i) => (
-              <div key={i} className="absolute w-2 h-2 rounded-full flex items-center justify-center"
+              <div key={i} className="absolute w-1.5 h-1.5 rounded-full flex items-center justify-center"
                 style={{
                   ...pos,
                   background: "radial-gradient(circle at 32% 32%, rgba(245,210,122,0.55), rgba(207,164,92,0.20))",
                   border: "1px solid rgba(207,164,92,0.35)",
                   boxShadow: "inset 0 1px 0 rgba(255,255,255,0.10), inset 0 -1px 0 rgba(0,0,0,0.40), 0 1px 4px rgba(0,0,0,0.70)"
                 }}>
-                <div className="w-0.5 h-0.5 rounded-full" style={{ background: "rgba(207,164,92,0.55)" }} />
+                <div className="w-px h-px rounded-full" style={{ background: "rgba(207,164,92,0.55)" }} />
               </div>
             ))}
             {/* Eyebrow designation label */}
-            <div className="font-mono text-[7px] tracking-[0.32em] uppercase mb-1"
+            <div className="font-mono text-[7px] tracking-[0.32em] uppercase mb-0.5"
               style={{ color: "rgba(207,164,92,0.38)" }}>
               DESIGNATION · PROTOCOL
             </div>
             {/* Plate title */}
-            <div className="font-orbitron text-[14px] font-bold tracking-[0.36em] mb-1.5"
+            <div className="font-orbitron text-[13px] font-bold tracking-[0.36em] mb-1"
               style={{ color: "rgba(207,164,92,0.96)", textShadow: "0 0 16px rgba(207,164,92,0.22), 0 0 5px rgba(207,164,92,0.12)" }}>
               R.E.S.O.N.A.N.C.E
             </div>
             {/* Matrix top frame — engraved rule anchoring the grid */}
-            <div style={{ borderTop: "1px solid rgba(207,164,92,0.35)", margin: "0 0 8px 0" }} />
+            <div style={{ borderTop: "1px solid rgba(207,164,92,0.35)", margin: "0 0 5px 0" }} />
             {/* 9-column vertical acronym matrix — uniform 35° engraved labels */}
             {(() => {
               const words = ["Recursive","Emotional","Symbolism","Output","Navigation","Architecture","Neural","Cognition","Expression"];
               return (
-                <div className="flex justify-center" style={{ gap: "20px" }}>
+                <div className="flex justify-center" style={{ gap: "12px" }}>
                   {words.map((word, col) => (
-                    <div key={col} className="flex flex-col items-center" style={{ width: "24px" }}>
+                    <div key={col} className="flex flex-col items-center" style={{ width: "20px" }}>
                       {/* Column header — gold Orbitron initial */}
                       <span className="font-orbitron font-bold leading-none"
-                        style={{ fontSize: "14px", color: "rgba(207,164,92,0.97)", textShadow: "0 0 10px rgba(207,164,92,0.32)" }}>
+                        style={{ fontSize: "12px", color: "rgba(207,164,92,0.97)", textShadow: "0 0 10px rgba(207,164,92,0.32)" }}>
                         {word[0]}
                       </span>
-                      {/* Vertical connector tick — uniform, centered under header */}
-                      <div style={{ width: "1px", height: "10px", background: "rgba(207,164,92,0.50)", margin: "3px 0" }} />
-                      {/* Word — 35° uniform angle, pivots from column center directly under header */}
-                      <div style={{ position: "relative", width: "0px", height: "105px", overflow: "visible" }}>
+                      {/* Vertical connector tick */}
+                      <div style={{ width: "1px", height: "7px", background: "rgba(207,164,92,0.50)", margin: "2px 0" }} />
+                      {/* Word — 35° angle */}
+                      <div style={{ position: "relative", width: "0px", height: "80px", overflow: "visible" }}>
                         <span className="font-mono font-medium"
                           style={{
-                            fontSize: "12px",
-                            letterSpacing: "2px",
+                            fontSize: "10px",
+                            letterSpacing: "1px",
                             color: "rgba(229,233,240,0.68)",
                             whiteSpace: "nowrap",
                             transformOrigin: "top left",
@@ -1814,7 +1814,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               );
             })()}
             {/* Matrix bottom frame — engraved rule closing the grid */}
-            <div style={{ borderTop: "1px solid rgba(207,164,92,0.35)", margin: "8px 0 6px 0" }} />
+            <div style={{ borderTop: "1px solid rgba(207,164,92,0.35)", margin: "5px 0 4px 0" }} />
             {/* Bottom spec line */}
             <span className="font-mono text-[7px]" style={{ color: "rgba(207,164,92,0.38)", letterSpacing: "0.15em" }}>
               SYM-ENG · REV 1.1 · 21-PH
