@@ -1735,26 +1735,26 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
         </div>
 
         {/* Center — engine dominant */}
-        <div className="flex-1 flex flex-col items-center justify-center py-2 overflow-hidden"
+        <div className="flex-1 min-w-0 flex flex-col items-center justify-center gap-4 py-6"
           style={{ background: "radial-gradient(ellipse at 50% 50%, rgba(207,164,92,0.03) 0%, transparent 70%)" }}>
           {/* Engine */}
-          <CircularProtocolEngine phaseTimeline={[]} runState="idle" completedCount={0} size={500} />
+          <CircularProtocolEngine phaseTimeline={[]} runState="idle" completedCount={0} size={440} />
 
           {/* RESONANCE identity plate — directly below engine */}
-          <div className="text-center mt-2 px-4">
-            <div className="font-orbitron text-[12px] tracking-[0.28em] uppercase mb-1"
-              style={{ color: "rgba(207,164,92,0.60)", textShadow: "0 0 20px rgba(207,164,92,0.15)" }}>
+          <div className="text-center px-6 shrink-0">
+            <div className="font-orbitron text-[11px] tracking-[0.26em] uppercase mb-1"
+              style={{ color: "rgba(207,164,92,0.55)", textShadow: "0 0 18px rgba(207,164,92,0.12)" }}>
               RESONANCE ENGINE
             </div>
-            <div className="font-mono text-[9px] leading-relaxed" style={{ color: "rgba(229,233,240,0.30)" }}>
+            <div className="font-mono text-[8.5px] leading-relaxed max-w-xs mx-auto" style={{ color: "rgba(229,233,240,0.25)" }}>
               21-phase symbolic cognition protocol for recursive emotional and structural analysis.
             </div>
-            <div className="flex items-center justify-center gap-5 mt-2">
-              <span className="font-mono text-[8px] tracking-widest uppercase" style={{ color: "rgba(207,164,92,0.38)" }}>
+            <div className="flex items-center justify-center gap-4 mt-2">
+              <span className="font-mono text-[7.5px] tracking-widest uppercase" style={{ color: "rgba(207,164,92,0.35)" }}>
                 RUNTIME READY
               </span>
-              <span style={{ color: "rgba(207,164,92,0.15)" }}>·</span>
-              <span className="font-mono text-[8px] tracking-widest uppercase" style={{ color: "rgba(207,164,92,0.38)" }}>
+              <span style={{ color: "rgba(207,164,92,0.12)" }}>·</span>
+              <span className="font-mono text-[7.5px] tracking-widest uppercase" style={{ color: "rgba(207,164,92,0.35)" }}>
                 SECTION 0 ENFORCED
               </span>
             </div>
