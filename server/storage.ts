@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset, type OutputBundleRecord, type InsertOutputBundle } from "@shared/schema";
+import { protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, adminAuthAttempts, type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset, type OutputBundleRecord, type InsertOutputBundle, type AdminAuthAttempt } from "@shared/schema";
 import { eq, desc, asc, and, gte, count, lt, sql } from "drizzle-orm";
 import { randomBytes, randomUUID } from "crypto";
 
@@ -57,8 +57,15 @@ export interface IStorage {
   getSymbolFrequency(): Promise<{ symbol: string; count: number; sessions: number }[]>;
   getAllCreatorInsights(): Promise<{ inviteCodeId: number; code: string; label: string | null; sessionCount: number; dominantSymbols: string[]; lensProfile: Record<string, number>; lastActive: string | null }[]>;
 
+  updateSessionStandardOutput(sessionId: number, output: string): Promise<void>;
+
+  getAuthAttempt(ip: string): Promise<AdminAuthAttempt | undefined>;
+  upsertAuthAttempt(ip: string, count: number, resetAt: Date): Promise<void>;
+  clearAuthAttempt(ip: string): Promise<void>;
+
   createGeneratedAsset(data: InsertGeneratedAsset): Promise<GeneratedAsset>;
   getGeneratedAssetBySession(sessionId: number): Promise<GeneratedAsset | undefined>;
+  deleteGeneratedAsset(sessionId: number): Promise<void>;
 
   getUserSessionByToken(token: string): Promise<UserSession | undefined>;
   getSessionsByInviteCode(inviteCodeId: number): Promise<Session[]>;
@@ -431,6 +438,27 @@ export class DatabaseStorage implements IStorage {
     return results;
   }
 
+  async updateSessionStandardOutput(sessionId: number, output: string): Promise<void> {
+    await db.update(sessions)
+      .set({ standardOutput: output })
+      .where(eq(sessions.id, sessionId));
+  }
+
+  async getAuthAttempt(ip: string): Promise<AdminAuthAttempt | undefined> {
+    const [row] = await db.select().from(adminAuthAttempts).where(eq(adminAuthAttempts.ip, ip));
+    return row;
+  }
+
+  async upsertAuthAttempt(ip: string, count: number, resetAt: Date): Promise<void> {
+    await db.insert(adminAuthAttempts)
+      .values({ ip, count, resetAt })
+      .onConflictDoUpdate({ target: adminAuthAttempts.ip, set: { count, resetAt } });
+  }
+
+  async clearAuthAttempt(ip: string): Promise<void> {
+    await db.delete(adminAuthAttempts).where(eq(adminAuthAttempts.ip, ip));
+  }
+
   async createGeneratedAsset(data: InsertGeneratedAsset): Promise<GeneratedAsset> {
     const [row] = await db.insert(generatedAssets).values(data).returning();
     return row;
@@ -442,6 +470,10 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(generatedAssets.createdAt))
       .limit(1);
     return row;
+  }
+
+  async deleteGeneratedAsset(sessionId: number): Promise<void> {
+    await db.delete(generatedAssets).where(eq(generatedAssets.sessionId, sessionId));
   }
 
   async getUserSessionByToken(token: string): Promise<UserSession | undefined> {

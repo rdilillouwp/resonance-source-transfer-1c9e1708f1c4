@@ -437,9 +437,22 @@ function ProviderPanel({
             <Key className="w-3 h-3 text-primary/60" />
             ENTER {editTarget.toUpperCase()} API KEY
           </div>
-          <div className="text-[9px] font-mono text-white/20 mb-3">
+          <div className="text-[9px] font-mono text-white/20 mb-1">
             Your key is used only for this browser session and is never stored on our servers.
           </div>
+          {editTarget === "anthropic" && (
+            <div className="text-[9px] font-mono text-primary/40 mb-3">
+              Get your API key at <span className="text-primary/60">console.anthropic.com</span> → API Keys
+            </div>
+          )}
+          {editTarget === "gemini" && (
+            <div className="text-[9px] font-mono text-primary/40 mb-3">
+              Get your API key at <span className="text-primary/60">aistudio.google.com</span> → Get API Key
+            </div>
+          )}
+          {editTarget !== "anthropic" && editTarget !== "gemini" && (
+            <div className="mb-3" />
+          )}
           <div className="flex gap-2">
             <input
               data-testid={`input-apikey-${editTarget}`}
@@ -948,23 +961,27 @@ function DiffPanel({ baseline, protocol }: { baseline: string; protocol: string 
 
   return (
     <div className="glass-panel rounded-xl overflow-hidden animate-fade-up" data-testid="panel-diff">
-      <div className="px-4 py-2.5 border-b border-white/5 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <ArrowLeftRight className="w-3.5 h-3.5 text-white/30" />
-          <span className="text-xs font-mono font-bold text-white/40 uppercase tracking-widest">Differential Analysis</span>
+      <div className="px-4 py-3 border-b border-white/5">
+        <div className="flex items-center justify-between mb-1.5">
+          <div className="flex items-center gap-2">
+            <ArrowLeftRight className="w-3.5 h-3.5 text-white/30" />
+            <span className="text-xs font-mono font-bold text-white/60 uppercase tracking-widest">Protocol vs. Standard AI — Vocabulary Analysis</span>
+          </div>
+          <div className="flex items-center gap-3 text-[9px] font-mono text-white/20">
+            <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-red-400/50 inline-block" />Baseline only</span>
+            <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-blue-400/50 inline-block" />Protocol only</span>
+            <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-white/20 inline-block" />Shared</span>
+          </div>
         </div>
-        <div className="flex items-center gap-3 text-[9px] font-mono text-white/20">
-          <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-red-400/50 inline-block" />Baseline only</span>
-          <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-blue-400/50 inline-block" />Protocol only</span>
-          <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-white/20 inline-block" />Shared</span>
-        </div>
+        <p className="text-[9px] font-mono text-white/25 leading-relaxed">
+          Compares this analysis against an unstructured AI response to the same input. Protocol-exclusive terms are words the enforcement pipeline produced that unstructured AI did not.</p>
       </div>
       <div className="px-4 py-2.5 border-b border-white/5 flex items-center gap-4 text-[9px] font-mono text-white/25">
         <span data-testid="stat-baseline-words">Baseline: <span className="text-white/40 font-semibold">{baselineCount} words</span></span>
         <span className="text-white/10">·</span>
         <span data-testid="stat-protocol-words">Protocol: <span className="text-white/40 font-semibold">{protocolCount} words</span></span>
         <span className="text-white/10">·</span>
-        <span data-testid="stat-overlap">Vocabulary overlap: <span className="text-white/40 font-semibold">{overlapPct}%</span></span>
+        <span data-testid="stat-overlap" title="Percentage of unique words shared between both outputs"><span className="text-white/35">Vocabulary overlap:</span> <span className="text-white/40 font-semibold">{overlapPct}%</span></span>
         <span className="text-white/10">·</span>
         <span>Unique to baseline: <span className="text-red-400/50 font-semibold">{baselineOnly.size}</span></span>
         <span className="text-white/10">·</span>
@@ -996,8 +1013,9 @@ function ComparisonPanels({ status, runState, onViewProof, elapsedSeconds, sessi
   const [ipDocument, setIpDocument] = useState<string | null>(null);
 
   const generateVisualMutation = useMutation({
-    mutationFn: async () => {
-      const res = await apiRequest("POST", `/api/sessions/${sessionId}/generate-visual`);
+    mutationFn: async (force = false) => {
+      const url = `/api/sessions/${sessionId}/generate-visual${force ? "?force=true" : ""}`;
+      const res = await apiRequest("POST", url);
       return res.json();
     },
     onSuccess: (data) => {
@@ -1007,7 +1025,10 @@ function ComparisonPanels({ status, runState, onViewProof, elapsedSeconds, sessi
 
   const ipProtectionMutation = useMutation({
     mutationFn: async () => {
-      const res = await fetch(`/api/sessions/${sessionId}/ip-protection`);
+      const sessionToken = localStorage.getItem("resonance_access") ?? "";
+      const res = await fetch(`/api/sessions/${sessionId}/ip-protection`, {
+        headers: { "X-Session-Token": sessionToken },
+      });
       if (!res.ok) throw new Error("Failed to fetch IP document");
       return res.json();
     },
@@ -1272,7 +1293,7 @@ function ComparisonPanels({ status, runState, onViewProof, elapsedSeconds, sessi
             <button
               data-testid="button-generate-visual"
               onClick={() => {
-                if (!generatedImage) generateVisualMutation.mutate();
+                if (!generatedImage) generateVisualMutation.mutate(false);
               }}
               disabled={generateVisualMutation.isPending}
               className="flex-1 flex items-center justify-between px-5 py-3 rounded-xl glass-panel border-white/5 hover:border-violet-400/20 text-white/30 hover:text-white/60 transition-all duration-200 group disabled:opacity-50 disabled:cursor-not-allowed"
@@ -1310,10 +1331,21 @@ function ComparisonPanels({ status, runState, onViewProof, elapsedSeconds, sessi
                 className="w-full object-cover rounded-t-xl"
                 data-testid="img-generated-visual"
               />
-              <div className="px-4 py-2 bg-black/20">
-                <span className="text-[9px] font-mono text-white/20 truncate block">
+              <div className="px-4 py-2 bg-black/20 flex items-center justify-between gap-3">
+                <span className="text-[9px] font-mono text-white/20 truncate">
                   {generatedImage.prompt.slice(0, 80)}…
                 </span>
+                <button
+                  data-testid="button-regenerate-visual"
+                  onClick={() => generateVisualMutation.mutate(true)}
+                  disabled={generateVisualMutation.isPending}
+                  className="shrink-0 flex items-center gap-1 text-[9px] font-mono text-white/25 hover:text-violet-400/70 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  {generateVisualMutation.isPending
+                    ? <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                    : <RefreshCw className="w-2.5 h-2.5" />}
+                  Regenerate
+                </button>
               </div>
             </div>
           )}

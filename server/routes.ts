@@ -14,14 +14,19 @@ import { generateImageBuffer } from "./replit_integrations/image/client";
 import { callModel } from "./lib/runtime/providers";
 import { createHash } from "crypto";
 
-// In-memory session store: standard AI output + input for proof hashing (ephemeral)
+// In-memory session store: standard AI output + input for proof hashing (fast access)
+// Standard output is ALSO persisted to sessions.standardOutput so it survives server restarts.
 const sessionStore = new Map<number, { output: string; loading: boolean; error?: string; input: string }>();
 
-// In-memory admin auth attempt tracker for brute-force protection
-const adminAuthAttempts = new Map<string, { count: number; resetAt: number }>();
-
-// In-memory admin token store — issued on successful auth, revoked on logout
+// In-memory admin token store — backed by app_settings for durability across restarts
+// Loaded from DB on startup, persisted on every change.
 const adminTokens = new Set<string>();
+
+async function persistAdminTokens(): Promise<void> {
+  try {
+    await storage.setSetting("admin_tokens", JSON.stringify([...adminTokens]));
+  } catch { }
+}
 
 // --- ADMIN TOKEN VALIDATION HELPER ---
 async function requireAdminToken(req: any, res: any): Promise<boolean> {
@@ -400,9 +405,10 @@ export async function registerRoutes(
   app.post("/api/admin/auth", async (req, res) => {
     const clientIp = getClientIp(req);
     const now = Date.now();
-    const record = adminAuthAttempts.get(clientIp);
 
-    if (record && now < record.resetAt && record.count >= 5) {
+    // DB-backed brute-force check (survives server restarts)
+    const attempt = await storage.getAuthAttempt(clientIp);
+    if (attempt && attempt.resetAt.getTime() > now && attempt.count >= 5) {
       return res.status(429).json({ message: "Too many login attempts. Try again later." });
     }
 
@@ -410,25 +416,27 @@ export async function registerRoutes(
     const storedPassword = await storage.getSetting("admin_password");
     const adminPassword = storedPassword || process.env.ADMIN_PASSWORD || "resonance-admin";
     if (password === adminPassword) {
-      adminAuthAttempts.delete(clientIp);
+      await storage.clearAuthAttempt(clientIp);
       const { randomUUID } = await import("crypto");
       const token = randomUUID();
       adminTokens.add(token);
+      await persistAdminTokens();
       res.json({ ok: true, token });
     } else {
-      if (record && now < record.resetAt) {
-        record.count++;
-      } else {
-        adminAuthAttempts.set(clientIp, { count: 1, resetAt: now + 15 * 60 * 1000 });
-      }
+      const resetAt = new Date(now + 15 * 60 * 1000);
+      const newCount = attempt && attempt.resetAt.getTime() > now ? attempt.count + 1 : 1;
+      await storage.upsertAuthAttempt(clientIp, newCount, resetAt);
       res.status(401).json({ message: "Invalid password" });
     }
   });
 
-  // --- ADMIN CHANGE PASSWORD ---
+  // --- ADMIN LOGOUT ---
   app.post("/api/admin/logout", async (req, res) => {
     const token = req.headers["x-admin-token"] as string | undefined;
-    if (token) adminTokens.delete(token);
+    if (token) {
+      adminTokens.delete(token);
+      await persistAdminTokens();
+    }
     res.json({ ok: true });
   });
 
@@ -448,6 +456,7 @@ export async function registerRoutes(
         return res.status(401).json({ message: "Current password is incorrect." });
       }
       await storage.setSetting("admin_password", newPassword);
+      await storage.createAuditLog({ sessionId: null, action: "admin_password_changed", details: { timestamp: new Date().toISOString() } });
       res.json({ ok: true });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
@@ -470,6 +479,7 @@ export async function registerRoutes(
       if (!(await requireAdminToken(req, res))) return;
       const ip = decodeURIComponent(req.params.ip);
       await storage.removeIpBan(ip);
+      await storage.createAuditLog({ sessionId: null, action: "admin_ip_unbanned", details: { ip, timestamp: new Date().toISOString() } });
       res.json({ success: true });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
@@ -493,6 +503,7 @@ export async function registerRoutes(
       const { label, maxUses } = req.body;
       const uses = typeof maxUses === "number" && maxUses >= 1 ? maxUses : 1;
       const code = await storage.createInviteCode(label || undefined, uses);
+      await storage.createAuditLog({ sessionId: null, action: "admin_invite_created", details: { code: code.code, label: code.label, maxUses: code.maxUses, timestamp: new Date().toISOString() } });
       res.status(201).json(code);
     } catch (err: any) {
       res.status(500).json({ message: err.message });
@@ -504,6 +515,7 @@ export async function registerRoutes(
       if (!(await requireAdminToken(req, res))) return;
       const id = Number(req.params.id);
       await storage.deleteInviteCode(id);
+      await storage.createAuditLog({ sessionId: null, action: "admin_invite_deleted", details: { inviteId: id, timestamp: new Date().toISOString() } });
       res.json({ success: true });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
@@ -582,6 +594,7 @@ export async function registerRoutes(
       const { inputPer1m, outputPer1m } = req.body;
       if (inputPer1m !== undefined) await storage.setSetting("price_input_per_1m", String(inputPer1m));
       if (outputPer1m !== undefined) await storage.setSetting("price_output_per_1m", String(outputPer1m));
+      await storage.createAuditLog({ sessionId: null, action: "admin_pricing_updated", details: { inputPer1m, outputPer1m, timestamp: new Date().toISOString() } });
       res.json({ ok: true });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
@@ -917,16 +930,19 @@ export async function registerRoutes(
         storage.getAllCreatorInsights(),
       ]);
 
-      // Compute lens breakdown from frequency data — count extractions per lens via raw query
-      const lensRows = await db.execute(
-        sql`SELECT lens, COUNT(*) as count, COUNT(DISTINCT session_id) as sessions FROM symbol_extractions GROUP BY lens`
-      );
+      // Compute lens breakdown and total unique sessions with symbol data
+      const [lensRows, totalSessionsRow] = await Promise.all([
+        db.execute(sql`SELECT lens, COUNT(*) as count, COUNT(DISTINCT session_id) as sessions FROM symbol_extractions GROUP BY lens`),
+        db.execute(sql`SELECT COUNT(DISTINCT session_id) as total FROM symbol_extractions`),
+      ]);
+
+      const totalSessions = Number((totalSessionsRow as any).rows?.[0]?.total ?? 0);
 
       res.json({
         symbolFrequency: symbolFrequency.slice(0, 100),
         lensBreakdown: (lensRows as any).rows || [],
         creatorInsights,
-        totalSessions: new Set(symbolFrequency.flatMap ? [] : []).size,
+        totalSessions,
       });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
@@ -953,10 +969,16 @@ export async function registerRoutes(
       const session = await storage.getSession(sessionId);
       if (!session) return res.status(404).json({ message: "Session not found" });
 
-      // Return cached result if already generated
-      const existing = await storage.getGeneratedAssetBySession(sessionId);
-      if (existing) {
-        return res.json({ imageBase64: existing.imageBase64, prompt: existing.prompt, cached: true });
+      // Force-regenerate: delete cached asset if ?force=true
+      const forceRegen = req.query.force === "true";
+      if (forceRegen) {
+        await storage.deleteGeneratedAsset(sessionId);
+      } else {
+        // Return cached result if already generated
+        const existing = await storage.getGeneratedAssetBySession(sessionId);
+        if (existing) {
+          return res.json({ imageBase64: existing.imageBase64, prompt: existing.prompt, cached: true });
+        }
       }
 
       // Get Phase 2 output from audit logs
@@ -995,11 +1017,20 @@ export async function registerRoutes(
   // --- IP PROTECTION DOCUMENT ---
   app.get("/api/sessions/:id/ip-protection", async (req, res) => {
     try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = req.headers["x-session-token"] as string;
+      const userSession = await storage.getUserSessionByToken(token);
+
       const sessionId = Number(req.params.id);
       if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
 
       const session = await storage.getSession(sessionId);
       if (!session) return res.status(404).json({ message: "Session not found" });
+
+      // Verify ownership: admin test-run sessions (null inviteCodeId) remain accessible
+      if (session.inviteCodeId && userSession?.inviteCodeId !== session.inviteCodeId) {
+        return res.status(403).json({ message: "Access denied." });
+      }
 
       const logs = await storage.getAuditLogs(sessionId);
 
@@ -1311,8 +1342,6 @@ export async function registerRoutes(
         hasResults: true,
         sessionId: completed.id,
         completedAt: completed.updatedAt,
-        phaseRoute: completed.phaseRoute,
-        routeProfile: completed.routeProfile,
       });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
@@ -1449,6 +1478,8 @@ export async function registerRoutes(
             maxTokens: 1024,
           });
           sessionStore.set(session.id, { output: callResult.output, loading: false, input });
+          // Persist to DB so output survives server restarts
+          storage.updateSessionStandardOutput(session.id, callResult.output).catch(() => {});
         } catch (err: any) {
           sessionStore.set(session.id, { output: "", loading: false, error: "Standard AI response unavailable.", input });
         }
@@ -1587,10 +1618,10 @@ export async function registerRoutes(
         },
       ];
 
-      // Get standard AI output and stored input (no protocol logic exposed)
+      // Get standard AI output — check in-memory first, then fall back to DB (survives restarts)
       const cached = sessionStore.get(sessionId);
-      const standardOutput = cached?.output || null;
-      const standardLoading = cached?.loading ?? true;
+      const standardOutput = cached?.output || session.standardOutput || null;
+      const standardLoading = cached ? cached.loading : (session.standardOutput ? false : true);
       const storedInput = cached?.input || "";
 
       // Get protocol output progressively — return the last completed phase's output
@@ -1676,6 +1707,20 @@ export async function registerRoutes(
   });
 
   seedDatabase().catch(console.error);
+
+  // T010-A: Load persisted admin tokens from DB on startup
+  (async () => {
+    try {
+      const stored = await storage.getSetting("admin_tokens");
+      if (stored) {
+        const tokens: string[] = JSON.parse(stored);
+        tokens.forEach(t => adminTokens.add(t));
+        console.log(`[startup] Loaded ${tokens.length} admin token(s) from DB.`);
+      }
+    } catch (err) {
+      console.warn("[startup] Could not load admin tokens from DB:", err);
+    }
+  })();
 
   return httpServer;
 }

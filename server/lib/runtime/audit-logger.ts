@@ -50,7 +50,11 @@ export async function logPhaseExecution(
 
   // Fire-and-forget: assemble output bundle after Phase 21 passes
   if (result.phaseId === "phase_21" && result.status === "passed") {
-    assembleOutputBundle(sessionId).catch(() => {});
+    assembleOutputBundle(sessionId).catch(async (err: any) => {
+      try {
+        await storage.createAuditLog({ sessionId, action: "bundle_assembly_failed", details: { error: err?.message ?? String(err) } });
+      } catch { }
+    });
   }
 }
 

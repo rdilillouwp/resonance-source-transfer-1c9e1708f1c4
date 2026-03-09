@@ -22,6 +22,7 @@ export const sessions = pgTable("sessions", {
   routeProfile: text("route_profile"),
   clientIp: text("client_ip"),
   inviteCodeId: integer("invite_code_id"),
+  standardOutput: text("standard_output"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
@@ -38,7 +39,7 @@ export const phaseExecutions = pgTable("phase_executions", {
 
 export const auditLogs = pgTable("audit_logs", {
   id: serial("id").primaryKey(),
-  sessionId: integer("session_id").references(() => sessions.id).notNull(),
+  sessionId: integer("session_id").references(() => sessions.id),
   phaseExecutionId: integer("phase_execution_id").references(() => phaseExecutions.id),
   action: text("action").notNull(),
   prompt: text("prompt"),
@@ -91,6 +92,13 @@ export const logSessions = pgTable("log_sessions", {
   title: text("title").notNull(),
   startDate: timestamp("start_date").notNull(),
   createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const adminAuthAttempts = pgTable("admin_auth_attempts", {
+  id: serial("id").primaryKey(),
+  ip: text("ip").notNull().unique(),
+  count: integer("count").notNull().default(1),
+  resetAt: timestamp("reset_at").notNull(),
 });
 
 export const symbolExtractions = pgTable("symbol_extractions", {
@@ -150,5 +158,6 @@ export type GeneratedAsset = typeof generatedAssets.$inferSelect;
 export type InsertGeneratedAsset = z.infer<typeof insertGeneratedAssetSchema>;
 export type OutputBundleRecord = typeof outputBundles.$inferSelect;
 export type InsertOutputBundle = z.infer<typeof insertOutputBundleSchema>;
+export type AdminAuthAttempt = typeof adminAuthAttempts.$inferSelect;
 
 export type CreateSessionRequest = InsertSession;
