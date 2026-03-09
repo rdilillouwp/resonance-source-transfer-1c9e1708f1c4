@@ -1778,11 +1778,11 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             </div>
             {/* Matrix top frame — engraved rule anchoring the grid */}
             <div style={{ borderTop: "1px solid rgba(207,164,92,0.35)", margin: "0 0 5px 0" }} />
-            {/* 9-column vertical acronym matrix — uniform 35° engraved labels */}
+            {/* 9-column vertical acronym matrix — uniform 25° engraved labels */}
             {(() => {
               const words = ["Recursive","Emotional","Symbolism","Output","Navigation","Architecture","Neural","Cognition","Expression"];
               return (
-                <div className="flex justify-center" style={{ gap: "12px" }}>
+                <div className="flex justify-center" style={{ gap: "18px" }}>
                   {words.map((word, col) => (
                     <div key={col} className="flex flex-col items-center" style={{ width: "20px" }}>
                       {/* Column header — gold Orbitron initial */}
@@ -1792,8 +1792,8 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
                       </span>
                       {/* Vertical connector tick */}
                       <div style={{ width: "1px", height: "7px", background: "rgba(207,164,92,0.50)", margin: "2px 0" }} />
-                      {/* Word — 35° angle */}
-                      <div style={{ position: "relative", width: "0px", height: "80px", overflow: "visible" }}>
+                      {/* Word — 25° angle (shallower = words rise higher, less downward drop) */}
+                      <div style={{ position: "relative", width: "0px", height: "65px", overflow: "visible" }}>
                         <span className="font-mono font-medium"
                           style={{
                             fontSize: "10px",
@@ -1801,7 +1801,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
                             color: "rgba(229,233,240,0.68)",
                             whiteSpace: "nowrap",
                             transformOrigin: "top left",
-                            transform: "rotate(35deg)",
+                            transform: "rotate(25deg)",
                             display: "block",
                             position: "absolute",
                             top: 0,
