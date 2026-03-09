@@ -1825,7 +1825,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
           </div>
 
           {/* BEGIN EXECUTION — centered below the plate */}
-          <div className="flex justify-center mt-4 mb-2">
+          <div className="flex justify-center mb-2" style={{ marginTop: "6px" }}>
             <Button
               onClick={onGoToExecution}
               data-testid="button-begin-execution"
