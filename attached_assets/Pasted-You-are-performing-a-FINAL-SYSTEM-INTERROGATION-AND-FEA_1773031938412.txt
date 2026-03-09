@@ -1,0 +1,313 @@
+You are performing a FINAL SYSTEM INTERROGATION AND FEATURE DISCOVERY AUDIT of the RESONANCE application.
+
+This is the last pre-launch and pre-patent verification test.
+
+Your objective is to:
+
+1. Stress test the system under hostile and chaotic usage.
+2. Map every visible and hidden feature in the application.
+3. Identify undocumented or emergent behaviors.
+4. Detect architectural weaknesses.
+5. Reveal capabilities that may represent novel invention elements.
+6. Identify any functionality that is implemented but not explicitly surfaced in the UI.
+7. Expose any subsystem that could represent a distinct technical mechanism.
+
+Assume the role of:
+
+• hostile user  
+• QA engineer  
+• reverse-engineer  
+• product architect  
+• systems auditor  
+• invention analyst  
+
+You must assume that unknown functionality may exist inside the system and attempt to reveal it.
+
+Your job is to expose:
+
+• hidden features  
+• undocumented behavior  
+• emergent capabilities  
+• backend mechanisms not visible in the UI  
+• incomplete or partially implemented systems  
+• architectural innovations embedded in the software  
+• internal structures that may represent patentable mechanisms  
+
+Do not trust documentation.  
+Do not trust UI descriptions.  
+Discover behavior through interaction and system observation.
+
+------------------------------------------------
+PHASE 1 — COMPLETE SYSTEM SURFACE MAPPING
+------------------------------------------------
+
+Identify every user-accessible surface.
+
+Map:
+
+• pages
+• routes
+• UI panels
+• menus
+• buttons
+• hidden panels
+• configuration areas
+• debug or development interfaces
+
+Attempt to access functionality through:
+
+• navigation
+• unusual interaction patterns
+• repeated actions
+• UI exploration
+
+Document the full product surface.
+
+------------------------------------------------
+PHASE 2 — FUNCTIONAL CAPABILITY DISCOVERY
+------------------------------------------------
+
+For every discovered UI element or control:
+
+Determine:
+
+• what function it triggers
+• what backend process it invokes
+• what data it generates or modifies
+• what system state it affects
+
+Attempt to trigger behavior through:
+
+• repeated actions
+• invalid inputs
+• unexpected sequences
+
+Identify any capability that exists but is not clearly described to the user.
+
+------------------------------------------------
+PHASE 3 — BACKEND MECHANISM REVEAL
+------------------------------------------------
+
+Attempt to infer underlying system mechanisms.
+
+Observe:
+
+• how the pipeline processes assets
+• how outputs are structured
+• how validation is enforced
+• how state transitions occur
+• how generation steps interact
+
+Identify:
+
+• distinct processing stages
+• transformation mechanisms
+• internal rule systems
+• decision engines
+• routing logic
+• correction or retry loops
+
+Document every identifiable subsystem.
+
+------------------------------------------------
+PHASE 4 — HIDDEN FEATURE DISCOVERY
+------------------------------------------------
+
+Attempt to discover hidden or undocumented features by:
+
+• using controls in unusual sequences
+• forcing edge cases
+• interrupting workflows
+• repeating operations
+• navigating during processing
+
+Look for:
+
+• alternate generation behaviors
+• additional output variants
+• hidden configuration options
+• alternate execution paths
+• fallback mechanisms
+
+Document anything that appears to represent a separate capability.
+
+------------------------------------------------
+PHASE 5 — HOSTILE SYSTEM TESTING
+------------------------------------------------
+
+Perform aggressive interaction:
+
+• rapid repeated clicks
+• simultaneous actions
+• mid-process interruptions
+• repeated uploads
+• repeated regenerations
+
+Determine whether the system:
+
+• duplicates jobs
+• corrupts state
+• produces inconsistent outputs
+• exposes backend behavior through errors
+
+------------------------------------------------
+PHASE 6 — INPUT HOSTILITY
+------------------------------------------------
+
+Test abnormal asset inputs:
+
+• corrupted images
+• unsupported formats
+• extremely large files
+• extremely small images
+• blank or monochrome images
+
+Observe system behavior.
+
+Identify whether fallback logic or alternate analysis paths activate.
+
+------------------------------------------------
+PHASE 7 — STATE CONTAMINATION TEST
+------------------------------------------------
+
+Run multiple analysis cycles sequentially.
+
+Look for:
+
+• cross-run contamination
+• reused outputs
+• inconsistent results
+• memory persistence
+
+Determine whether hidden caching or reuse mechanisms exist.
+
+------------------------------------------------
+PHASE 8 — EXPORT STRUCTURE ANALYSIS
+------------------------------------------------
+
+Inspect generated outputs carefully.
+
+Determine:
+
+• how outputs are structured
+• whether internal structures are consistent
+• whether multiple output templates exist
+• whether formatting mechanisms exist
+
+Document internal output architecture.
+
+------------------------------------------------
+PHASE 9 — EMERGENT BEHAVIOR ANALYSIS
+------------------------------------------------
+
+Analyze system behavior across multiple runs.
+
+Identify patterns where the system:
+
+• adapts output structure
+• changes generation behavior
+• modifies interpretation based on inputs
+• produces unexpected but consistent capabilities
+
+These behaviors may indicate underlying mechanisms not explicitly described.
+
+------------------------------------------------
+PHASE 10 — INVENTION DISCOVERY ANALYSIS
+------------------------------------------------
+
+From the full interrogation identify:
+
+• unique technical mechanisms
+• distinctive processing pipelines
+• internal architectures that represent invention
+• transformation methods applied to inputs
+• rule systems governing output generation
+• structured output frameworks
+
+List all components that could represent:
+
+• novel software architecture
+• novel processing method
+• novel data structure
+• novel generation pipeline
+
+------------------------------------------------
+PHASE 11 — ARCHITECTURAL WEAKNESS IDENTIFICATION
+------------------------------------------------
+
+Identify areas where the system is:
+
+• fragile
+• inconsistent
+• partially implemented
+• poorly validated
+• vulnerable to misuse
+
+Recommend where the architecture must be hardened.
+
+------------------------------------------------
+PHASE 12 — PRODUCT COMPLETENESS ANALYSIS
+------------------------------------------------
+
+Identify missing product features or incomplete workflows.
+
+Determine where:
+
+• UI suggests functionality that is not fully implemented
+• backend capability exists without UI exposure
+• user workflows terminate prematurely
+
+------------------------------------------------
+SCORING MODEL
+------------------------------------------------
+
+Score each category from 0-10:
+
+• UI clarity
+• pipeline robustness
+• validation strength
+• state isolation
+• export reliability
+• abuse resistance
+• architectural strength
+• system honesty
+• product completeness
+• feature discoverability
+
+------------------------------------------------
+FINAL REPORT FORMAT
+------------------------------------------------
+
+1. EXECUTIVE SUMMARY
+
+2. COMPLETE SYSTEM SURFACE MAP
+
+3. DISCOVERED FEATURES AND FUNCTIONS
+
+4. BACKEND MECHANISM ANALYSIS
+
+5. HIDDEN OR UNDOCUMENTED CAPABILITIES
+
+6. HOSTILE TEST RESULTS
+
+7. STATE CONTAMINATION RESULTS
+
+8. EXPORT STRUCTURE ANALYSIS
+
+9. EMERGENT SYSTEM BEHAVIOR
+
+10. POTENTIAL INVENTION ELEMENTS
+
+11. ARCHITECTURAL WEAKNESSES
+
+12. PRODUCT COMPLETENESS GAPS
+
+13. FAILURE LIST
+
+14. SCORECARD
+
+15. FINAL VERDICT
+
+Answer:
+
+What does this system actually do that was not immediately obvious?
