@@ -1747,7 +1747,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             <div className="relative" style={{ width: engineSize, height: engineSize }}>
               <CircularProtocolEngine phaseTimeline={[]} runState="idle" completedCount={0} size={engineSize} />
               {/* BEGIN EXECUTION — bottom-right of the circle arc */}
-              <div className="absolute" style={{ bottom: "calc(14% - 55px)", right: "calc(4% - 125px)" }}>
+              <div className="absolute" style={{ bottom: "calc(14% - 55px)", right: "calc(4% - 115px)" }}>
                 <Button
                   onClick={onGoToExecution}
                   data-testid="button-begin-execution"
