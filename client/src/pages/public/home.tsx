@@ -1744,19 +1744,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
 
           {/* Engine — anchored to top, horizontally centered */}
           <div className="flex justify-center">
-            <div className="relative" style={{ width: engineSize, height: engineSize }}>
-              <CircularProtocolEngine phaseTimeline={[]} runState="idle" completedCount={0} size={engineSize} />
-              {/* BEGIN EXECUTION — bottom-right of the circle arc */}
-              <div className="absolute" style={{ bottom: "calc(14% - 55px)", right: "calc(4% - 100px)" }}>
-                <Button
-                  onClick={onGoToExecution}
-                  data-testid="button-begin-execution"
-                  className="font-orbitron tracking-widest text-[9px] px-4 font-bold h-7"
-                  style={{ background: "#cfa45c", color: "#0b0f14", boxShadow: "0 0 18px rgba(207,164,92,0.35)" }}>
-                  <Zap className="w-3 h-3 mr-1.5" />BEGIN EXECUTION
-                </Button>
-              </div>
-            </div>
+            <CircularProtocolEngine phaseTimeline={[]} runState="idle" completedCount={0} size={engineSize} />
           </div>
 
           {/* R.E.S.O.N.A.N.C.E — engraved specification plate, 20px below the dial */}
@@ -1780,12 +1768,12 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               </div>
             ))}
             {/* Eyebrow designation label */}
-            <div className="font-mono text-[7px] tracking-[0.32em] uppercase mb-0.5"
+            <div className="font-mono text-[17px] tracking-[0.32em] uppercase mb-0.5"
               style={{ color: "rgba(207,164,92,0.38)" }}>
               DESIGNATION · PROTOCOL
             </div>
             {/* Plate title */}
-            <div className="font-orbitron text-[13px] font-bold tracking-[0.36em] mb-1"
+            <div className="font-orbitron text-[23px] font-bold tracking-[0.36em] mb-1"
               style={{ color: "rgba(207,164,92,0.96)", textShadow: "0 0 16px rgba(207,164,92,0.22), 0 0 5px rgba(207,164,92,0.12)" }}>
               R.E.S.O.N.A.N.C.E
             </div>
@@ -1800,16 +1788,16 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
                     <div key={col} className="flex flex-col items-center" style={{ width: "20px" }}>
                       {/* Column header — gold Orbitron initial */}
                       <span className="font-orbitron font-bold leading-none"
-                        style={{ fontSize: "15px", color: "rgba(207,164,92,0.97)", textShadow: "0 0 10px rgba(207,164,92,0.32)" }}>
+                        style={{ fontSize: "25px", color: "rgba(207,164,92,0.97)", textShadow: "0 0 10px rgba(207,164,92,0.32)" }}>
                         {word[0]}
                       </span>
                       {/* Vertical connector tick */}
                       <div style={{ width: "1px", height: "7px", background: "rgba(207,164,92,0.50)", margin: "2px 0" }} />
                       {/* Word — 25° angle (shallower = words rise higher, less downward drop) */}
-                      <div style={{ position: "relative", width: "0px", height: "65px", overflow: "visible" }}>
+                      <div style={{ position: "relative", width: "0px", height: "100px", overflow: "visible" }}>
                         <span className="font-mono font-medium"
                           style={{
-                            fontSize: "10.5px",
+                            fontSize: "20.5px",
                             letterSpacing: "1px",
                             color: "rgba(229,233,240,0.68)",
                             whiteSpace: "nowrap",
@@ -1831,11 +1819,21 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             {/* Matrix bottom frame — engraved rule closing the grid */}
             <div style={{ borderTop: "1px solid rgba(207,164,92,0.35)", margin: "5px 0 4px 0" }} />
             {/* Bottom spec line */}
-            <span className="font-mono text-[7px]" style={{ color: "rgba(207,164,92,0.38)", letterSpacing: "0.15em" }}>
+            <span className="font-mono text-[17px]" style={{ color: "rgba(207,164,92,0.38)", letterSpacing: "0.15em" }}>
               SYM-ENG · REV 1.1 · 21-PH
             </span>
           </div>
 
+          {/* BEGIN EXECUTION — centered below the plate */}
+          <div className="flex justify-center mt-4 mb-2">
+            <Button
+              onClick={onGoToExecution}
+              data-testid="button-begin-execution"
+              className="font-orbitron tracking-widest text-[9px] px-5 font-bold h-8"
+              style={{ background: "#cfa45c", color: "#0b0f14", boxShadow: "0 0 18px rgba(207,164,92,0.28)" }}>
+              <Zap className="w-3 h-3 mr-1.5" />BEGIN EXECUTION
+            </Button>
+          </div>
         </div>
 
         {/* Right panel — phase node grid */}
