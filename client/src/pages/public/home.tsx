@@ -1703,44 +1703,6 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
   return (
     <div className="h-full flex flex-col animate-fade-up" style={{ background: "#0b0f14" }}>
 
-      {/* ── Chamber Header Strip ── */}
-      <div className="shrink-0 flex items-center justify-between px-5 py-2.5"
-        style={{
-          background: "linear-gradient(180deg, #0c1219 0%, #080e16 100%)",
-          borderBottom: "1px solid rgba(207,164,92,0.30)",
-          boxShadow: "inset 0 1px 0 rgba(207,164,92,0.07), 0 2px 12px rgba(0,0,0,0.5)"
-        }}>
-        <div className="flex items-center gap-2">
-          {/* Spinning gear — precision machine indicator */}
-          <svg width="14" height="14" viewBox="0 0 22 22" fill="none">
-            <g className="ring-cw-idle">
-              <circle cx="11" cy="11" r="6" fill="rgba(7,10,16,0.90)" stroke="#cfa45c" strokeOpacity="0.32" strokeWidth="0.8" />
-              {Array.from({ length: 8 }, (_, i) => {
-                const ba = (i / 8) * 2 * Math.PI;
-                const rh = 12 * (Math.PI / 180); const th = 8 * (Math.PI / 180);
-                const rR = 6; const tR = 9.5;
-                const p1x = 11 + rR * Math.cos(ba - rh), p1y = 11 + rR * Math.sin(ba - rh);
-                const p2x = 11 + tR * Math.cos(ba - th), p2y = 11 + tR * Math.sin(ba - th);
-                const p3x = 11 + tR * Math.cos(ba + th), p3y = 11 + tR * Math.sin(ba + th);
-                const p4x = 11 + rR * Math.cos(ba + rh), p4y = 11 + rR * Math.sin(ba + rh);
-                return <polygon key={i} points={`${p1x},${p1y} ${p2x},${p2y} ${p3x},${p3y} ${p4x},${p4y}`} fill="#cfa45c" fillOpacity="0.65" />;
-              })}
-              <circle cx="11" cy="11" r="2.5" fill="rgba(7,10,16,0.95)" stroke="#cfa45c" strokeOpacity="0.45" strokeWidth="0.7" />
-            </g>
-          </svg>
-          {/* Machine label plate — engraved instrument designation */}
-          <div style={{ borderTop: "1px solid rgba(207,164,92,0.26)", borderBottom: "1px solid rgba(207,164,92,0.26)", padding: "3px 8px" }}>
-            <span className="font-orbitron text-[10px] font-bold tracking-[0.22em] uppercase" style={{ color: "rgba(207,164,92,0.85)" }}>
-              RESONANCE SYMBOLIC ENGINE
-            </span>
-          </div>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <div className="w-2 h-2 rounded-full animate-pulse" style={{ background: "#e8a832", boxShadow: "0 0 6px rgba(232,168,50,0.9)" }} />
-          <span className="font-mono text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(232,168,50,0.85)" }}>ONLINE</span>
-        </div>
-      </div>
-
       {/* ── 3-Column Engine Chamber ── */}
       <div className="flex flex-1 min-h-0 overflow-hidden">
 
@@ -2001,53 +1963,48 @@ function PublicSidebar({ activeSection, onSelect, onCogClick }: { activeSection:
   const [, setLocation] = useLocation();
   return (
     <Sidebar style={{ background: "#060910", borderRight: "1px solid rgba(207,164,92,0.10)" }}>
-      {/* Header — system identity plate */}
-      <SidebarHeader style={{ borderBottom: "1px solid rgba(207,164,92,0.10)", padding: 0 }}>
+      {/* Header — chamber designation plate */}
+      <SidebarHeader style={{
+        borderBottom: "1px solid rgba(207,164,92,0.30)",
+        padding: 0,
+        background: "linear-gradient(180deg, #0c1219 0%, #080e16 100%)",
+        boxShadow: "inset 0 1px 0 rgba(207,164,92,0.07), 0 2px 12px rgba(0,0,0,0.5)"
+      }}>
         <button
           onClick={onCogClick}
-          className="w-full text-left transition-colors"
-          style={{ padding: "14px 16px 12px" }}
+          className="w-full flex items-center justify-between gap-2 transition-opacity hover:opacity-80"
+          style={{ padding: "10px 14px" }}
           data-testid="button-cog-home"
           title="Return to home"
         >
-          <div className="flex items-center gap-2.5 mb-2">
-            {/* Spinning gear engine indicator */}
-            <div className="relative shrink-0">
-              <div className="w-7 h-7 rounded-full flex items-center justify-center"
-                style={{ border: "1px solid rgba(207,164,92,0.50)", background: "rgba(207,164,92,0.06)", boxShadow: "0 0 14px rgba(207,164,92,0.20)" }}>
-                <svg width="18" height="18" viewBox="0 0 22 22" fill="none">
-                  <g className="ring-cw-idle">
-                    <circle cx="11" cy="11" r="6" fill="rgba(7,10,16,0.90)" stroke="#cfa45c" strokeOpacity="0.35" strokeWidth="0.8" />
-                    {Array.from({ length: 8 }, (_, i) => {
-                      const ba = (i / 8) * 2 * Math.PI;
-                      const rh = 12 * (Math.PI / 180); const th = 8 * (Math.PI / 180);
-                      const rR = 6; const tR = 9.5;
-                      const p1x = 11 + rR * Math.cos(ba - rh), p1y = 11 + rR * Math.sin(ba - rh);
-                      const p2x = 11 + tR * Math.cos(ba - th), p2y = 11 + tR * Math.sin(ba - th);
-                      const p3x = 11 + tR * Math.cos(ba + th), p3y = 11 + tR * Math.sin(ba + th);
-                      const p4x = 11 + rR * Math.cos(ba + rh), p4y = 11 + rR * Math.sin(ba + rh);
-                      return <polygon key={i} points={`${p1x},${p1y} ${p2x},${p2y} ${p3x},${p3y} ${p4x},${p4y}`} fill="#cfa45c" fillOpacity="0.75" />;
-                    })}
-                    <circle cx="11" cy="11" r="2.5" fill="rgba(7,10,16,0.95)" stroke="#cfa45c" strokeOpacity="0.50" strokeWidth="0.7" />
-                  </g>
-                </svg>
-              </div>
-              <div className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full animate-pulse"
-                style={{ background: "#cfa45c", boxShadow: "0 0 6px rgba(207,164,92,0.9)" }} />
-            </div>
-            <div>
-              <div className="font-orbitron text-[8px] tracking-[0.25em] uppercase leading-none font-semibold" style={{ color: "rgba(207,164,92,0.70)" }}>
-                URBAN WOLF
-              </div>
-              <div className="font-orbitron text-[11px] tracking-[0.14em] leading-tight mt-0.5 font-bold" style={{ color: "rgba(229,233,240,0.95)" }}>
-                RESONANCE
-              </div>
+          <div className="flex items-center gap-2 min-w-0">
+            {/* Spinning gear — precision machine indicator */}
+            <svg width="14" height="14" viewBox="0 0 22 22" fill="none" className="shrink-0">
+              <g className="ring-cw-idle">
+                <circle cx="11" cy="11" r="6" fill="rgba(7,10,16,0.90)" stroke="#cfa45c" strokeOpacity="0.32" strokeWidth="0.8" />
+                {Array.from({ length: 8 }, (_, i) => {
+                  const ba = (i / 8) * 2 * Math.PI;
+                  const rh = 12 * (Math.PI / 180); const th = 8 * (Math.PI / 180);
+                  const rR = 6; const tR = 9.5;
+                  const p1x = 11 + rR * Math.cos(ba - rh), p1y = 11 + rR * Math.sin(ba - rh);
+                  const p2x = 11 + tR * Math.cos(ba - th), p2y = 11 + tR * Math.sin(ba - th);
+                  const p3x = 11 + tR * Math.cos(ba + th), p3y = 11 + tR * Math.sin(ba + th);
+                  const p4x = 11 + rR * Math.cos(ba + rh), p4y = 11 + rR * Math.sin(ba + rh);
+                  return <polygon key={i} points={`${p1x},${p1y} ${p2x},${p2y} ${p3x},${p3y} ${p4x},${p4y}`} fill="#cfa45c" fillOpacity="0.65" />;
+                })}
+                <circle cx="11" cy="11" r="2.5" fill="rgba(7,10,16,0.95)" stroke="#cfa45c" strokeOpacity="0.45" strokeWidth="0.7" />
+              </g>
+            </svg>
+            {/* Machine label plate */}
+            <div className="min-w-0" style={{ borderTop: "1px solid rgba(207,164,92,0.26)", borderBottom: "1px solid rgba(207,164,92,0.26)", padding: "3px 8px" }}>
+              <span className="font-orbitron text-[10px] font-bold tracking-[0.22em] uppercase whitespace-nowrap" style={{ color: "rgba(207,164,92,0.85)" }}>
+                RESONANCE SYMBOLIC ENGINE
+              </span>
             </div>
           </div>
-          <div className="flex items-center gap-1.5 pl-0.5">
-            <div className="h-px flex-1" style={{ background: "rgba(207,164,92,0.18)" }} />
-            <span className="text-[8px] font-mono font-semibold tracking-widest uppercase" style={{ color: "rgba(207,164,92,0.55)" }}>ENGINE v1.1</span>
-            <div className="h-px flex-1" style={{ background: "rgba(207,164,92,0.18)" }} />
+          <div className="flex items-center gap-1.5 shrink-0">
+            <div className="w-2 h-2 rounded-full animate-pulse" style={{ background: "#e8a832", boxShadow: "0 0 6px rgba(232,168,50,0.9)" }} />
+            <span className="font-mono text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(232,168,50,0.85)" }}>ONLINE</span>
           </div>
         </button>
       </SidebarHeader>
