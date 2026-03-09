@@ -1783,8 +1783,8 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             <CircularProtocolEngine phaseTimeline={[]} runState="idle" completedCount={0} size={engineSize} />
           </div>
 
-          {/* R.E.S.O.N.A.N.C.E — compact engraved specification plate */}
-          <div className="metal-plate relative shrink-0 text-center mx-2 mb-3 rounded px-4 py-2.5">
+          {/* R.E.S.O.N.A.N.C.E — engraved specification plate */}
+          <div className="metal-plate relative shrink-0 text-center mx-2 mb-3 rounded px-6 py-5">
             {/* Corner bolt rivets — small with center dot */}
             {([
               { top: "6px", left: "6px" },
@@ -1818,22 +1818,22 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             {(() => {
               const words = ["Recursive","Emotional","Symbolism","Output","Navigation","Architecture","Neural","Cognition","Expression"];
               return (
-                <div className="flex justify-center" style={{ gap: "2px" }}>
+                <div className="flex justify-center" style={{ gap: "8px" }}>
                   {words.map((word, col) => (
-                    <div key={col} className="flex flex-col items-center" style={{ width: "16px" }}>
+                    <div key={col} className="flex flex-col items-center" style={{ width: "22px" }}>
                       {/* Column header — gold Orbitron initial */}
                       <span className="font-orbitron font-bold leading-none"
-                        style={{ fontSize: "13px", color: "rgba(207,164,92,0.97)", textShadow: "0 0 8px rgba(207,164,92,0.28)" }}>
+                        style={{ fontSize: "14px", color: "rgba(207,164,92,0.97)", textShadow: "0 0 10px rgba(207,164,92,0.32)" }}>
                         {word[0]}
                       </span>
                       {/* Vertical connector line */}
-                      <div style={{ width: "1px", height: "7px", background: "rgba(207,164,92,0.42)", margin: "3px 0" }} />
-                      {/* Word remainder — rotated vertical text */}
+                      <div style={{ width: "1px", height: "9px", background: "rgba(207,164,92,0.45)", margin: "4px 0" }} />
+                      {/* Word remainder — rotated bottom-to-top, reads like engraved equipment label */}
                       <span className="font-mono font-medium"
                         style={{
-                          fontSize: "8px",
-                          letterSpacing: "1px",
-                          color: "rgba(229,233,240,0.52)",
+                          fontSize: "10px",
+                          letterSpacing: "1.5px",
+                          color: "rgba(229,233,240,0.60)",
                           writingMode: "vertical-rl",
                           textOrientation: "mixed",
                           transform: "rotate(180deg)",
