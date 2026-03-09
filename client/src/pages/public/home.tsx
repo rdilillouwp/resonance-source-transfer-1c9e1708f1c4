@@ -1797,7 +1797,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
                       <div style={{ position: "relative", width: "0px", height: "65px", overflow: "visible" }}>
                         <span className="font-mono font-medium"
                           style={{
-                            fontSize: "13.5px",
+                            fontSize: "11px",
                             letterSpacing: "1px",
                             color: "rgba(229,233,240,0.68)",
                             whiteSpace: "nowrap",
