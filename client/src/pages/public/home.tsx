@@ -1781,7 +1781,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             <div style={{ borderTop: "1px solid rgba(207,164,92,0.35)", margin: "0 0 5px 0" }} />
             {/* 9-column vertical acronym matrix — uniform 25° engraved labels */}
             {(() => {
-              const words = ["Recursive","Emotional","Symbolism","Output","Navigation","Architecture","Neural","Cognition","Expression"];
+              const words = ["Recursive","Emotional","Symbolism and","Output","Navigation","Architecture for","Neural","Cognition and","Expression"];
               return (
                 <div className="flex justify-center" style={{ gap: "45px" }}>
                   {words.map((word, col) => (
