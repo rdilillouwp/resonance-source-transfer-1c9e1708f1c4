@@ -1836,6 +1836,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
                           color: "rgba(229,233,240,0.52)",
                           writingMode: "vertical-rl",
                           textOrientation: "mixed",
+                          transform: "rotate(180deg)",
                         }}>
                         {word.slice(1)}
                       </span>
