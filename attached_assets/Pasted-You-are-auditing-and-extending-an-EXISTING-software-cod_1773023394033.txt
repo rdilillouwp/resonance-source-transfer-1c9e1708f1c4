@@ -1,0 +1,277 @@
+You are auditing and extending an EXISTING software codebase for the RESONANCE engine.
+
+Do NOT rebuild from scratch.
+Do NOT duplicate systems that already exist.
+Do NOT rename working structures unless necessary.
+Do NOT invent new product features outside the filed provisional-supported architecture.
+
+Your job is to:
+
+1. Inspect the current codebase first
+2. Identify what already exists
+3. Map existing code to the protocol-supported architecture
+4. Detect missing, incomplete, duplicated, or structurally weak components
+5. Patch only the missing or weak parts
+6. Reuse existing functions, models, and folders whenever possible
+7. Preserve backward compatibility unless a structural fix is required
+
+Important:
+Treat this as an audit-first, patch-only refactor.
+Assume the codebase may already contain partial or full implementations of:
+- typed schemas
+- output bundle generation
+- validators
+- state handling
+- tag routing
+- legal tier logic
+- audit logging
+- correction/repass logic
+
+Your first task is NOT coding.
+Your first task is to produce a structural audit of the existing repo.
+
+------------------------------------------------
+SCOPE BOUNDARY
+------------------------------------------------
+
+Only work within software concepts clearly supported by the filed provisional architecture, including:
+
+- ordered execution chain
+- structured output bundle assembly
+- typed internal objects / canonical schema
+- identity status and legal tier handling
+- platform-specific tag block generation
+- validation, correction, repass, and halt logic
+- audit logging
+- isolation / fresh execution enforcement
+
+Do NOT add:
+- autonomous learning systems
+- memory graphs
+- trend scraping
+- external platform integrations
+- new analytics products
+- unrelated AI features
+unless they are already present in the repo and necessary for stability
+
+------------------------------------------------
+PHASE 1 — CODEBASE AUDIT
+------------------------------------------------
+
+Read the entire repository and return a structured report with these sections:
+
+1. EXISTING ARCHITECTURE FOUND
+For each item found, list:
+- file path
+- component name
+- purpose
+- whether it is active, partial, duplicated, or dead code
+
+Audit for these categories:
+- Asset model
+- Literal observation model
+- Symbolic interpretation model
+- Copy variant generation
+- Title suggestion generation
+- Tag block generation
+- Identity status logic
+- Legal tier logic
+- Validation logic
+- Correction / repass logic
+- Audit log logic
+- Isolation / memory prevention logic
+- Export / output bundle assembly
+- State machine / execution order enforcement
+
+2. DUPLICATION DETECTION
+List:
+- overlapping files
+- duplicated schemas
+- repeated utilities
+- legacy structures that conflict with newer ones
+- places where the same logic is implemented twice
+
+3. STRUCTURAL GAP ANALYSIS
+Identify what is missing or incomplete relative to this supported architecture:
+
+Canonical models / objects:
+- Asset
+- LiteralObservation
+- SymbolicInterpretation
+- CopyVariants
+- TitleSuggestions
+- TagBlocks
+- IdentityStatus
+- LegalTier
+- ValidationResult
+- AuditLog
+- IsolationCheck
+- OutputBundle
+
+Execution states:
+- uploaded
+- literal_observation_complete
+- symbolic_interpretation_complete
+- copy_complete
+- titles_complete
+- tags_complete
+- identity_complete
+- legal_complete
+- validation_complete
+- corrected
+- export_ready
+- halted
+
+4. PATCH PLAN
+Return a minimal patch plan with:
+- what should be kept
+- what should be merged
+- what should be deleted
+- what should be added
+- what should be refactored lightly
+- what should not be touched
+
+Do not code yet until this audit is complete.
+
+------------------------------------------------
+PHASE 2 — PATCH ONLY WHAT IS MISSING
+------------------------------------------------
+
+After the audit, implement only the missing or weak structures.
+
+Priority order:
+1. canonical typed models
+2. execution state machine
+3. validation and repass engine
+4. output bundle builder
+5. audit log normalization
+6. platform routing normalization
+7. isolation enforcement
+
+Rules:
+- preserve existing working code
+- prefer extension over replacement
+- if an existing structure is 70% correct, patch it instead of rebuilding
+- if duplicate systems exist, consolidate carefully
+- keep naming stable where possible
+- avoid giant rewrites
+
+------------------------------------------------
+REQUIRED TARGET ARCHITECTURE
+------------------------------------------------
+
+Ensure the repo ultimately supports these typed structures, either by reusing existing ones or patching them into shape:
+
+Asset
+- assetId
+- createdAt
+- protocolVersion
+- sourceType
+- sourceReference
+
+LiteralObservation
+- foreground
+- midground
+- background
+- compositionOverview
+- textureAndDetail
+- signatureOrTextDetection
+- colorPayloadReport
+
+SymbolicInterpretation
+- symbolicThesis
+- symbolicTags
+- techniqueNotes
+- uncertaintyFlags
+
+CopyVariants
+- variantA
+- variantB
+- variantC
+
+TitleSuggestions
+- titles
+
+TagBlocks
+- uwpTags
+- stealthTags
+- wixTags
+- instagramHashtags
+
+IdentityStatus
+- tier
+- confidence
+- rationale
+- overrideStatus
+
+LegalTier
+- tier
+- rationale
+- warnings
+- routingFlags
+
+ValidationResult
+- passed
+- errors
+- correctionsApplied
+- repassTriggered
+
+AuditLog
+- timestamp
+- assetId
+- passesCompleted
+- corrections
+- hardlocks
+- userOverrides
+- logicTests
+- finalStatus
+
+IsolationCheck
+- contaminationDetected
+- memoryReferenceUsed
+- executionIntegrity
+
+OutputBundle
+- literalObservation
+- compositionalOverview
+- signatureOrTextDetection
+- identityStatus
+- legalTier
+- copyVariants
+- titleSuggestions
+- tagBlocks
+- auditLog
+- hardlockOverrideLog
+- isolationCheck
+
+------------------------------------------------
+EXECUTION RULES
+------------------------------------------------
+
+Enforce ordered execution:
+- no later phase can run before prior phase is complete
+- validation may trigger correction
+- correction may trigger repass
+- hardlocks halt export
+- export cannot run before validation success
+
+------------------------------------------------
+DELIVERABLES
+------------------------------------------------
+
+Return in this order:
+
+1. Codebase audit report
+2. Minimal patch plan
+3. File-by-file change list
+4. Actual code changes
+5. Updated folder tree
+6. Sample JSON output bundle
+7. Sample human-readable export
+8. Notes on anything intentionally left untouched to avoid duplicate rebuilds
+
+Preferred approach:
+Choose the stack already used by the repo.
+Do not migrate frameworks unless absolutely necessary.
+Do not create a parallel architecture beside the existing one.
+Integrate into the current codebase cleanly.
