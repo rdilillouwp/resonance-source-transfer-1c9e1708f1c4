@@ -95,14 +95,55 @@ export function sanitizePriorOutput(text: string): string {
   return result;
 }
 
+// Detect whether input is multi-source / multi-cultural (STRESS-class complexity).
+// Used to decide whether to inject a pre-segmentation scope notice for Phase 2.
+function isComplexMultiSourceInput(input: string): boolean {
+  let signals = 0;
+
+  // Signal 1: long input
+  if (input.length > 800) signals++;
+
+  // Signal 2: multiple numbered list items (e.g. "1. ...", "2. ...", "3. ...")
+  const numberedItems = input.match(/\b[1-9]\d*\.\s/g);
+  if (numberedItems && numberedItems.length >= 3) signals++;
+
+  // Signal 3: multiple content-type keywords present
+  const contentTypeKeywords = ["image", "photo", "audio", "video", "film", "text", "track", "playlist", "collage", "composition"];
+  const contentTypeHits = contentTypeKeywords.filter(k => input.toLowerCase().includes(k));
+  if (contentTypeHits.length >= 2) signals++;
+
+  // Signal 4: multiple language references
+  const languageKeywords = ["spanish", "french", "mandarin", "arabic", "hindi", "yoruba", "swahili", "portuguese", "japanese", "russian", "german", "english"];
+  const languageHits = languageKeywords.filter(l => input.toLowerCase().includes(l));
+  if (languageHits.length >= 2) signals++;
+
+  return signals >= 2;
+}
+
 function buildUserPrompt(
   phase: PhaseDefinition,
   userInput: string,
   priorOutputs: Record<string, string>
 ): string {
   const cleanInput = sanitizeUserInput(userInput);
+
+  // Phase 2 pre-segmentation scope hint: when input is multi-source/multi-cultural,
+  // tell the AI upfront to cover ALL content sources in every symbolic lens —
+  // rather than discovering this requirement through correction cycles.
+  const phase2ScopeNotice =
+    phase.id === "phase_2" && isComplexMultiSourceInput(cleanInput)
+      ? [
+          "SCOPE NOTICE: The content submitted contains multiple distinct sources, formats, and/or cultural contexts.",
+          "For EACH required section below, your analysis must explicitly address ALL distinct content elements individually.",
+          "Do not generalise, collapse, or omit any source. Every symbolic lens must be applied across the complete range",
+          "of submitted content before moving to the next section.",
+          "",
+        ]
+      : [];
+
   // NOTE: Prior outputs are labeled as numbered reference blocks, not by phase ID.
   const lines = [
+    ...phase2ScopeNotice,
     "CONTENT FOR ANALYSIS:",
     cleanInput,
     "",
