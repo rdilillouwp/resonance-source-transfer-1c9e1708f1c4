@@ -1710,7 +1710,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
           borderBottom: "1px solid rgba(207,164,92,0.30)",
           boxShadow: "inset 0 1px 0 rgba(207,164,92,0.07), 0 2px 12px rgba(0,0,0,0.5)"
         }}>
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           {/* Spinning gear — precision machine indicator */}
           <svg width="14" height="14" viewBox="0 0 22 22" fill="none">
             <g className="ring-cw-idle">
@@ -1728,13 +1728,16 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               <circle cx="11" cy="11" r="2.5" fill="rgba(7,10,16,0.95)" stroke="#cfa45c" strokeOpacity="0.45" strokeWidth="0.7" />
             </g>
           </svg>
-          <span className="font-orbitron text-[11px] font-bold tracking-[0.26em] uppercase" style={{ color: "rgba(207,164,92,0.85)" }}>
-            RESONANCE SYMBOLIC ENGINE
-          </span>
+          {/* Machine label plate — engraved instrument designation */}
+          <div style={{ borderTop: "1px solid rgba(207,164,92,0.26)", borderBottom: "1px solid rgba(207,164,92,0.26)", padding: "3px 8px" }}>
+            <span className="font-orbitron text-[10px] font-bold tracking-[0.22em] uppercase" style={{ color: "rgba(207,164,92,0.85)" }}>
+              RESONANCE SYMBOLIC ENGINE
+            </span>
+          </div>
         </div>
         <div className="flex items-center gap-1.5">
-          <div className="w-2 h-2 rounded-full animate-pulse" style={{ background: "#cfa45c", boxShadow: "0 0 6px rgba(207,164,92,0.9)" }} />
-          <span className="font-mono text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.85)" }}>ONLINE</span>
+          <div className="w-2 h-2 rounded-full animate-pulse" style={{ background: "#e8a832", boxShadow: "0 0 6px rgba(232,168,50,0.9)" }} />
+          <span className="font-mono text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(232,168,50,0.85)" }}>ONLINE</span>
         </div>
       </div>
 
@@ -1780,62 +1783,61 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             <CircularProtocolEngine phaseTimeline={[]} runState="idle" completedCount={0} size={engineSize} />
           </div>
 
-          {/* R.E.S.O.N.A.N.C.E — engraved industrial machine plate */}
-          <div className="metal-plate relative shrink-0 text-center mx-2 mb-3 rounded px-8 py-5">
-            {/* Corner rivets */}
+          {/* R.E.S.O.N.A.N.C.E — compact engraved specification plate */}
+          <div className="metal-plate relative shrink-0 text-center mx-2 mb-3 rounded px-4 py-2.5">
+            {/* Corner bolt rivets — small with center dot */}
             {([
-              { top: "9px", left: "9px" },
-              { top: "9px", right: "9px" },
-              { bottom: "9px", left: "9px" },
-              { bottom: "9px", right: "9px" },
+              { top: "6px", left: "6px" },
+              { top: "6px", right: "6px" },
+              { bottom: "6px", left: "6px" },
+              { bottom: "6px", right: "6px" },
             ] as {top?:string;bottom?:string;left?:string;right?:string}[]).map((pos, i) => (
-              <div key={i} className="absolute w-3 h-3 rounded-full"
+              <div key={i} className="absolute w-2 h-2 rounded-full flex items-center justify-center"
                 style={{
                   ...pos,
                   background: "radial-gradient(circle at 32% 32%, rgba(245,210,122,0.55), rgba(207,164,92,0.20))",
                   border: "1px solid rgba(207,164,92,0.35)",
                   boxShadow: "inset 0 1px 0 rgba(255,255,255,0.10), inset 0 -1px 0 rgba(0,0,0,0.40), 0 1px 4px rgba(0,0,0,0.70)"
-                }}
-              />
+                }}>
+                <div className="w-0.5 h-0.5 rounded-full" style={{ background: "rgba(207,164,92,0.55)" }} />
+              </div>
             ))}
             {/* Eyebrow designation label */}
-            <div className="font-mono text-[7px] tracking-[0.38em] uppercase mb-3"
+            <div className="font-mono text-[7px] tracking-[0.32em] uppercase mb-1"
               style={{ color: "rgba(207,164,92,0.38)" }}>
               DESIGNATION · PROTOCOL
             </div>
             {/* Plate title */}
-            <div className="font-orbitron text-[18px] font-bold tracking-[0.36em] mb-3"
-              style={{ color: "rgba(207,164,92,0.96)", textShadow: "0 0 22px rgba(207,164,92,0.28), 0 0 6px rgba(207,164,92,0.14)" }}>
+            <div className="font-orbitron text-[14px] font-bold tracking-[0.36em] mb-1.5"
+              style={{ color: "rgba(207,164,92,0.96)", textShadow: "0 0 16px rgba(207,164,92,0.22), 0 0 5px rgba(207,164,92,0.12)" }}>
               R.E.S.O.N.A.N.C.E
             </div>
-            {/* Divider rule — centre dot with fading lines */}
-            <div className="flex items-center gap-2.5 mb-4">
-              <div className="flex-1 h-px" style={{ background: "linear-gradient(90deg, transparent, rgba(207,164,92,0.32))" }} />
-              <div className="flex items-center gap-1">
-                <div className="w-0.5 h-0.5 rounded-full" style={{ background: "rgba(207,164,92,0.38)" }} />
-                <div className="w-1.5 h-0.5 rounded-full" style={{ background: "rgba(207,164,92,0.62)" }} />
-                <div className="w-0.5 h-0.5 rounded-full" style={{ background: "rgba(207,164,92,0.38)" }} />
-              </div>
-              <div className="flex-1 h-px" style={{ background: "linear-gradient(90deg, rgba(207,164,92,0.32), transparent)" }} />
-            </div>
+            {/* Solid divider rule */}
+            <div style={{ borderTop: "1px solid rgba(207,164,92,0.30)", marginBottom: "8px" }} />
             {/* 3×3 acronym grid — gold initials + dim expansion */}
-            <div className="grid grid-cols-3 gap-x-5 gap-y-3 px-2">
+            <div className="grid grid-cols-3 gap-x-4 gap-y-2 px-1">
               {([
                 ["R","ecursive"],  ["E","motional"],   ["S","ymbolism"],
                 ["O","utput"],     ["N","avigation"],  ["A","rchitecture"],
                 ["N","eural"],     ["C","ognition"],   ["E","xpression"],
               ] as [string,string][]).map(([initial, rest], i) => (
                 <div key={i} className="flex items-baseline justify-center gap-1">
-                  <span className="font-orbitron text-[11px] font-bold leading-none"
-                    style={{ color: "rgba(207,164,92,0.96)", textShadow: "0 0 8px rgba(207,164,92,0.28)" }}>
+                  <span className="font-orbitron text-[10px] font-bold leading-none"
+                    style={{ color: "rgba(207,164,92,0.96)", textShadow: "0 0 8px rgba(207,164,92,0.22)" }}>
                     {initial}
                   </span>
-                  <span className="font-mono text-[8px] font-medium leading-none"
+                  <span className="font-mono text-[7px] font-medium leading-none"
                     style={{ color: "rgba(229,233,240,0.40)" }}>
                     {rest}
                   </span>
                 </div>
               ))}
+            </div>
+            {/* Bottom spec line */}
+            <div style={{ borderTop: "1px solid rgba(207,164,92,0.20)", marginTop: "8px", paddingTop: "5px" }}>
+              <span className="font-mono text-[7px]" style={{ color: "rgba(207,164,92,0.35)", letterSpacing: "0.15em" }}>
+                SYM-ENG · REV 1.1 · 21-PH
+              </span>
             </div>
           </div>
         </div>

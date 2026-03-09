@@ -292,7 +292,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
             <stop offset="100%" stopColor="#f5d27a" stopOpacity="0.55" />
           </linearGradient>
           <radialGradient id="coreBreathGrad" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#cfa45c" stopOpacity="1" />
+            <stop offset="0%" stopColor="#cfa45c" stopOpacity="0.06" />
             <stop offset="100%" stopColor="#cfa45c" stopOpacity="0" />
           </radialGradient>
         </defs>
@@ -307,49 +307,47 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         />
 
         <g className={outerRingClass}>
-          {/* Outer gear boundary ring */}
-          <circle cx={CX} cy={CY} r={224} fill="none" stroke="#cfa45c" strokeOpacity="0.08" strokeWidth="0.5" />
-          {/* Gear root circle */}
-          <circle cx={CX} cy={CY} r={205} fill="none" stroke="#cfa45c" strokeOpacity="0.22" strokeWidth="0.8" />
-          {/* 60 trapezoidal gear teeth — wider at root, narrower at tip */}
+          {/* Outer bezel lip ring */}
+          <circle cx={CX} cy={CY} r={222} fill="none" stroke="#cfa45c" strokeOpacity="0.14" strokeWidth="0.4" />
+          {/* Bezel base ring */}
+          <circle cx={CX} cy={CY} r={205} fill="none" stroke="#cfa45c" strokeOpacity="0.32" strokeWidth="0.8" />
+          {/* 60 radial calibration tick marks — precision bezel, every 6° */}
           {Array.from({ length: 60 }, (_, i) => {
-            const baseAngle = (i / 60) * 2 * Math.PI;
-            const rootHalf = 2.0 * (Math.PI / 180);
-            const tipHalf = 1.4 * (Math.PI / 180);
-            const rootR = 205; const tipR = 220;
-            const p1x = CX + rootR * Math.cos(baseAngle - rootHalf);
-            const p1y = CY + rootR * Math.sin(baseAngle - rootHalf);
-            const p2x = CX + tipR * Math.cos(baseAngle - tipHalf);
-            const p2y = CY + tipR * Math.sin(baseAngle - tipHalf);
-            const p3x = CX + tipR * Math.cos(baseAngle + tipHalf);
-            const p3y = CY + tipR * Math.sin(baseAngle + tipHalf);
-            const p4x = CX + rootR * Math.cos(baseAngle + rootHalf);
-            const p4y = CY + rootR * Math.sin(baseAngle + rootHalf);
+            const angle = (i / 60) * 2 * Math.PI - Math.PI / 2;
+            const isCardinal = i % 15 === 0;
+            const isMajor   = i % 5 === 0;
+            const innerR = isCardinal ? 205 : isMajor ? 207 : 208;
+            const outerR = isCardinal ? 222 : isMajor ? 219 : 213;
+            const color     = isCardinal ? "#f5d27a" : isMajor ? "#cfa45c" : "#a07840";
+            const opacity   = isCardinal ? 0.85 : isMajor ? 0.70 : 0.42;
+            const width     = isCardinal ? 1.1 : isMajor ? 0.9 : 0.55;
+            const x1 = CX + innerR * Math.cos(angle);
+            const y1 = CY + innerR * Math.sin(angle);
+            const x2 = CX + outerR * Math.cos(angle);
+            const y2 = CY + outerR * Math.sin(angle);
             return (
-              <polygon key={`tooth-${i}`}
-                points={`${p1x},${p1y} ${p2x},${p2y} ${p3x},${p3y} ${p4x},${p4y}`}
-                fill="#cfa45c"
-                fillOpacity={runState === "running" ? 0.42 : 0.28}
-                stroke="#cfa45c"
-                strokeOpacity="0.18"
-                strokeWidth="0.4"
+              <line key={`tick-${i}`}
+                x1={x1} y1={y1} x2={x2} y2={y2}
+                stroke={color} strokeOpacity={opacity} strokeWidth={width}
+                strokeLinecap="round"
               />
             );
           })}
-          {/* Cardinal alignment diamonds — precision marks at 0°/90°/180°/270° */}
-          {[0, 90, 180, 270].map((deg, i) => {
-            const rad = (deg - 90) * (Math.PI / 180);
-            const x = CX + 195 * Math.cos(rad);
-            const y = CY + 195 * Math.sin(rad);
-            const s = 5.5;
+          {/* Cardinal T-bar caps — perpendicular cross-line at major tick tips */}
+          {[0, 15, 30, 45].map((i) => {
+            const angle = (i / 60) * 2 * Math.PI - Math.PI / 2;
+            const tipR = 222;
+            const cx2 = CX + tipR * Math.cos(angle);
+            const cy2 = CY + tipR * Math.sin(angle);
+            const perpX = Math.sin(angle);
+            const perpY = -Math.cos(angle);
+            const hw = 3.5;
             return (
-              <polygon key={`diamond-${i}`}
-                points={`${x},${y - s} ${x + s},${y} ${x},${y + s} ${x - s},${y}`}
-                fill="#cfa45c"
-                fillOpacity="0.70"
-                stroke="#f5d27a"
-                strokeOpacity="0.75"
-                strokeWidth="0.6"
+              <line key={`tbar-${i}`}
+                x1={cx2 - perpX * hw} y1={cy2 - perpY * hw}
+                x2={cx2 + perpX * hw} y2={cy2 + perpY * hw}
+                stroke="#f5d27a" strokeOpacity="0.80" strokeWidth="1.0"
+                strokeLinecap="round"
               />
             );
           })}
@@ -374,35 +372,35 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           strokeDasharray="2 6" />
 
         <g className={innerRingClass}>
-          {/* Inner cog annular base — solid backing ring, dark fill with gold edge */}
-          <circle cx={CX} cy={CY} r={111}
+          {/* Inner instrument face — dark backing disk */}
+          <circle cx={CX} cy={CY} r={120}
             fill="rgba(7,10,16,0.90)" stroke="#cfa45c" strokeOpacity="0.30" strokeWidth="1.0" />
-          {/* 36 inner cog teeth — refined precision profile, CCW rotating */}
+          {/* Concentric calibration rings — graduated measurement bands */}
+          <circle cx={CX} cy={CY} r={119} fill="none" stroke="#cfa45c" strokeOpacity="0.26" strokeWidth="0.6" />
+          <circle cx={CX} cy={CY} r={116} fill="none" stroke="#cfa45c" strokeOpacity="0.16" strokeWidth="0.4" />
+          <circle cx={CX} cy={CY} r={113} fill="none" stroke="#cfa45c" strokeOpacity="0.22" strokeWidth="0.5" />
+          {/* 36 inward-facing radial tick marks — precision counter-dial */}
           {Array.from({ length: 36 }, (_, i) => {
-            const baseAngle = (i / 36) * 2 * Math.PI;
-            const rootHalf = 2.5 * (Math.PI / 180);
-            const tipHalf = 1.8 * (Math.PI / 180);
-            const rootR = 111; const tipR = 120;
-            const p1x = CX + rootR * Math.cos(baseAngle - rootHalf);
-            const p1y = CY + rootR * Math.sin(baseAngle - rootHalf);
-            const p2x = CX + tipR * Math.cos(baseAngle - tipHalf);
-            const p2y = CY + tipR * Math.sin(baseAngle - tipHalf);
-            const p3x = CX + tipR * Math.cos(baseAngle + tipHalf);
-            const p3y = CY + tipR * Math.sin(baseAngle + tipHalf);
-            const p4x = CX + rootR * Math.cos(baseAngle + rootHalf);
-            const p4y = CY + rootR * Math.sin(baseAngle + rootHalf);
+            const angle = (i / 36) * 2 * Math.PI - Math.PI / 2;
+            const isMajor = i % 4 === 0;
+            const outerR = 119;
+            const innerR = isMajor ? 112 : 115;
+            const color   = isMajor ? "#cfa45c" : "#a07840";
+            const opacity = isMajor ? 0.60 : 0.35;
+            const width   = isMajor ? 0.8 : 0.5;
+            const x1 = CX + outerR * Math.cos(angle);
+            const y1 = CY + outerR * Math.sin(angle);
+            const x2 = CX + innerR * Math.cos(angle);
+            const y2 = CY + innerR * Math.sin(angle);
             return (
-              <polygon key={`cog-${i}`}
-                points={`${p1x},${p1y} ${p2x},${p2y} ${p3x},${p3y} ${p4x},${p4y}`}
-                fill="#cfa45c"
-                fillOpacity={runState === "running" ? 0.45 : 0.30}
-                stroke="#cfa45c"
-                strokeOpacity="0.20"
-                strokeWidth="0.4"
+              <line key={`cog-tick-${i}`}
+                x1={x1} y1={y1} x2={x2} y2={y2}
+                stroke={color} strokeOpacity={opacity} strokeWidth={width}
+                strokeLinecap="round"
               />
             );
           })}
-          {/* Cog hub inner boundary ring */}
+          {/* Hub inner boundary ring */}
           <circle cx={CX} cy={CY} r={100}
             fill="none" stroke="#cfa45c" strokeOpacity="0.12" strokeWidth="0.5" />
         </g>
