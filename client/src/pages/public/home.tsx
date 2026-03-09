@@ -1705,7 +1705,11 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
 
       {/* ── Chamber Header Strip ── */}
       <div className="shrink-0 flex items-center justify-between px-5 py-2.5"
-        style={{ background: "rgba(6,8,12,0.90)", borderBottom: "1px solid rgba(207,164,92,0.22)" }}>
+        style={{
+          background: "linear-gradient(180deg, #0c1219 0%, #080e16 100%)",
+          borderBottom: "1px solid rgba(207,164,92,0.30)",
+          boxShadow: "inset 0 1px 0 rgba(207,164,92,0.07), 0 2px 12px rgba(0,0,0,0.5)"
+        }}>
         <span className="font-orbitron text-[11px] font-bold tracking-[0.26em] uppercase" style={{ color: "rgba(207,164,92,0.85)" }}>
           RESONANCE SYMBOLIC ENGINE
         </span>
@@ -1728,7 +1732,11 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
 
         {/* Left panel — RESONANCE acronym */}
         <div className="hidden lg:flex flex-col justify-center px-5 py-4 shrink-0 w-44"
-          style={{ borderRight: "1px solid rgba(207,164,92,0.20)", background: "rgba(6,8,12,0.50)" }}>
+          style={{
+            borderRight: "1px solid rgba(207,164,92,0.22)",
+            background: "linear-gradient(90deg, #070c12 0%, #0b1018 100%)",
+            boxShadow: "inset -4px 0 16px rgba(0,0,0,0.4), inset 2px 0 8px rgba(0,0,0,0.25)"
+          }}>
           <div className="font-mono text-[9px] font-semibold tracking-[0.22em] uppercase mb-4" style={{ color: "rgba(207,164,92,0.60)" }}>
             SYSTEM · ID
           </div>
@@ -1754,34 +1762,37 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
 
         {/* Center — engine dominant */}
         <div className="flex-1 min-w-0 flex flex-col py-2 sm:py-3"
-          style={{ background: "radial-gradient(ellipse at 50% 50%, rgba(207,164,92,0.03) 0%, transparent 70%)" }}>
+          style={{ background: "radial-gradient(ellipse 55% 50% at 50% 45%, rgba(207,164,92,0.06) 0%, rgba(207,164,92,0.02) 35%, transparent 65%)" }}>
 
           {/* Engine — takes upper flex space */}
           <div className="flex-1 flex items-center justify-center min-h-0">
             <CircularProtocolEngine phaseTimeline={[]} runState="idle" completedCount={0} size={engineSize} />
           </div>
 
-          {/* RESONANCE identity badge — pinned to bottom */}
-          <div className="shrink-0 text-center px-4 pb-3 pt-2"
-            style={{ borderTop: "1px solid rgba(207,164,92,0.12)" }}>
-            <div className="font-orbitron text-[13px] font-bold tracking-[0.22em] uppercase mb-1.5"
-              style={{ color: "rgba(207,164,92,0.90)", textShadow: "0 0 20px rgba(207,164,92,0.25)" }}>
+          {/* RESONANCE identity badge — engraved nameplate pinned to bottom */}
+          <div className="metal-plate shrink-0 text-center mx-4 mb-3 rounded px-6 py-3">
+            <div className="font-orbitron text-[14px] font-bold tracking-[0.22em] uppercase mb-1.5"
+              style={{ color: "rgba(207,164,92,0.92)" }}>
               RESONANCE ENGINE
             </div>
-            <div className="font-mono text-[10px] font-medium leading-snug max-w-[300px] mx-auto" style={{ color: "rgba(229,233,240,0.65)" }}>
+            <div className="font-mono text-[10px] font-medium leading-snug max-w-[300px] mx-auto" style={{ color: "rgba(229,233,240,0.60)" }}>
               21-phase symbolic cognition protocol for recursive emotional and structural analysis.
             </div>
             <div className="flex items-center justify-center gap-4 mt-2">
-              <span className="font-mono text-[9px] font-bold tracking-widest uppercase" style={{ color: "rgba(207,164,92,0.75)" }}>RUNTIME READY</span>
-              <span style={{ color: "rgba(207,164,92,0.30)" }}>·</span>
-              <span className="font-mono text-[9px] font-bold tracking-widest uppercase" style={{ color: "rgba(207,164,92,0.75)" }}>SECTION 0 ENFORCED</span>
+              <span className="font-mono text-[9px] font-bold tracking-widest uppercase" style={{ color: "rgba(207,164,92,0.72)" }}>RUNTIME READY</span>
+              <span style={{ color: "rgba(207,164,92,0.28)" }}>·</span>
+              <span className="font-mono text-[9px] font-bold tracking-widest uppercase" style={{ color: "rgba(207,164,92,0.72)" }}>SECTION 0 ENFORCED</span>
             </div>
           </div>
         </div>
 
         {/* Right panel — phase node grid */}
         <div className="hidden lg:flex flex-col justify-center px-5 py-4 shrink-0 w-44"
-          style={{ borderLeft: "1px solid rgba(207,164,92,0.20)", background: "rgba(6,8,12,0.50)" }}>
+          style={{
+            borderLeft: "1px solid rgba(207,164,92,0.22)",
+            background: "linear-gradient(270deg, #070c12 0%, #0b1018 100%)",
+            boxShadow: "inset 4px 0 16px rgba(0,0,0,0.4), inset -2px 0 8px rgba(0,0,0,0.25)"
+          }}>
           <div className="font-mono text-[9px] font-semibold tracking-[0.22em] uppercase mb-4" style={{ color: "rgba(207,164,92,0.60)" }}>
             PHASE · NODES
           </div>

@@ -307,35 +307,49 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         />
 
         <g className={outerRingClass}>
-          <circle cx={CX} cy={CY} r={222} fill="none" stroke="#cfa45c" strokeOpacity="0.10" strokeWidth="0.5" />
-          <circle cx={CX} cy={CY} r={218} fill="none" stroke="#cfa45c" strokeOpacity="0.14" strokeWidth="1" strokeDasharray="1 3" />
-          {Array.from({ length: 42 }, (_, i) => {
-            const inner = getTickPos(i, 210);
-            const outer = getTickPos(i, i % 7 === 0 ? 222 : 216);
-            const isLong = i % 7 === 0;
+          {/* Outer gear boundary ring */}
+          <circle cx={CX} cy={CY} r={224} fill="none" stroke="#cfa45c" strokeOpacity="0.08" strokeWidth="0.5" />
+          {/* Gear root circle */}
+          <circle cx={CX} cy={CY} r={205} fill="none" stroke="#cfa45c" strokeOpacity="0.22" strokeWidth="0.8" />
+          {/* 60 trapezoidal gear teeth — wider at root, narrower at tip */}
+          {Array.from({ length: 60 }, (_, i) => {
+            const baseAngle = (i / 60) * 2 * Math.PI;
+            const rootHalf = 2.0 * (Math.PI / 180);
+            const tipHalf = 1.4 * (Math.PI / 180);
+            const rootR = 205; const tipR = 220;
+            const p1x = CX + rootR * Math.cos(baseAngle - rootHalf);
+            const p1y = CY + rootR * Math.sin(baseAngle - rootHalf);
+            const p2x = CX + tipR * Math.cos(baseAngle - tipHalf);
+            const p2y = CY + tipR * Math.sin(baseAngle - tipHalf);
+            const p3x = CX + tipR * Math.cos(baseAngle + tipHalf);
+            const p3y = CY + tipR * Math.sin(baseAngle + tipHalf);
+            const p4x = CX + rootR * Math.cos(baseAngle + rootHalf);
+            const p4y = CY + rootR * Math.sin(baseAngle + rootHalf);
             return (
-              <line key={`tick-${i}`}
-                x1={inner.x} y1={inner.y}
-                x2={outer.x} y2={outer.y}
+              <polygon key={`tooth-${i}`}
+                points={`${p1x},${p1y} ${p2x},${p2y} ${p3x},${p3y} ${p4x},${p4y}`}
+                fill="#cfa45c"
+                fillOpacity={runState === "running" ? 0.42 : 0.28}
                 stroke="#cfa45c"
-                strokeOpacity={isLong ? 0.40 : 0.18}
-                strokeWidth={isLong ? 1.4 : 0.7}
+                strokeOpacity="0.18"
+                strokeWidth="0.4"
               />
             );
           })}
+          {/* Cardinal alignment diamonds — precision marks at 0°/90°/180°/270° */}
           {[0, 90, 180, 270].map((deg, i) => {
             const rad = (deg - 90) * (Math.PI / 180);
-            const x = CX + 197 * Math.cos(rad);
-            const y = CY + 197 * Math.sin(rad);
+            const x = CX + 195 * Math.cos(rad);
+            const y = CY + 195 * Math.sin(rad);
             const s = 5.5;
             return (
               <polygon key={`diamond-${i}`}
                 points={`${x},${y - s} ${x + s},${y} ${x},${y + s} ${x - s},${y}`}
                 fill="#cfa45c"
-                fillOpacity="0.55"
+                fillOpacity="0.70"
                 stroke="#f5d27a"
-                strokeOpacity="0.65"
-                strokeWidth="0.5"
+                strokeOpacity="0.75"
+                strokeWidth="0.6"
               />
             );
           })}
@@ -354,22 +368,36 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         )}
 
         <g className={innerRingClass}>
+          {/* Phase node guide ring (dashed) */}
           <circle cx={CX} cy={CY} r={NODE_RADIUS} fill="none" stroke="#cfa45c"
             strokeOpacity={runState === "running" ? 0.20 : 0.12}
             strokeWidth="0.8"
             strokeDasharray="2 5" />
-          {Array.from({ length: 21 }, (_, i) => {
-            const angle = (i / 21) * 2 * Math.PI - Math.PI / 2;
-            const ix = CX + (NODE_RADIUS - 5) * Math.cos(angle);
-            const iy = CY + (NODE_RADIUS - 5) * Math.sin(angle);
-            const ox = CX + (NODE_RADIUS + 5) * Math.cos(angle);
-            const oy = CY + (NODE_RADIUS + 5) * Math.sin(angle);
+          {/* Inner cog base rings */}
+          <circle cx={CX} cy={CY} r={111} fill="none" stroke="#cfa45c" strokeOpacity="0.18" strokeWidth="0.8" />
+          <circle cx={CX} cy={CY} r={132} fill="none" stroke="#cfa45c" strokeOpacity="0.12" strokeWidth="0.5" />
+          {/* 24 inner cog teeth — CCW rotating, meshing against outer gear */}
+          {Array.from({ length: 24 }, (_, i) => {
+            const baseAngle = (i / 24) * 2 * Math.PI;
+            const rootHalf = 4.5 * (Math.PI / 180);
+            const tipHalf = 3.0 * (Math.PI / 180);
+            const rootR = 111; const tipR = 128;
+            const p1x = CX + rootR * Math.cos(baseAngle - rootHalf);
+            const p1y = CY + rootR * Math.sin(baseAngle - rootHalf);
+            const p2x = CX + tipR * Math.cos(baseAngle - tipHalf);
+            const p2y = CY + tipR * Math.sin(baseAngle - tipHalf);
+            const p3x = CX + tipR * Math.cos(baseAngle + tipHalf);
+            const p3y = CY + tipR * Math.sin(baseAngle + tipHalf);
+            const p4x = CX + rootR * Math.cos(baseAngle + rootHalf);
+            const p4y = CY + rootR * Math.sin(baseAngle + rootHalf);
             return (
-              <line key={`notch-${i}`}
-                x1={ix} y1={iy} x2={ox} y2={oy}
+              <polygon key={`cog-${i}`}
+                points={`${p1x},${p1y} ${p2x},${p2y} ${p3x},${p3y} ${p4x},${p4y}`}
+                fill="#cfa45c"
+                fillOpacity={runState === "running" ? 0.38 : 0.22}
                 stroke="#cfa45c"
-                strokeOpacity="0.10"
-                strokeWidth="0.5"
+                strokeOpacity="0.16"
+                strokeWidth="0.4"
               />
             );
           })}
