@@ -1753,9 +1753,25 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
         </div>
 
         {/* Center — engine dominant */}
-        <div className="flex-1 min-w-0 flex flex-col items-center justify-center py-2 sm:py-4"
+        <div className="flex-1 min-w-0 flex flex-col items-center justify-center py-2 sm:py-4 gap-3"
           style={{ background: "radial-gradient(ellipse at 50% 50%, rgba(207,164,92,0.03) 0%, transparent 70%)" }}>
           <CircularProtocolEngine phaseTimeline={[]} runState="idle" completedCount={0} size={engineSize} />
+
+          {/* RESONANCE identity badge */}
+          <div className="shrink-0 text-center px-4">
+            <div className="font-orbitron text-[11px] font-bold tracking-[0.26em] uppercase mb-1"
+              style={{ color: "rgba(207,164,92,0.75)", textShadow: "0 0 16px rgba(207,164,92,0.20)" }}>
+              RESONANCE ENGINE
+            </div>
+            <div className="font-mono text-[9px] leading-snug max-w-[260px] mx-auto" style={{ color: "rgba(229,233,240,0.45)" }}>
+              21-phase symbolic cognition protocol for recursive emotional and structural analysis.
+            </div>
+            <div className="flex items-center justify-center gap-4 mt-1.5">
+              <span className="font-mono text-[8px] font-semibold tracking-widest uppercase" style={{ color: "rgba(207,164,92,0.55)" }}>RUNTIME READY</span>
+              <span style={{ color: "rgba(207,164,92,0.20)" }}>·</span>
+              <span className="font-mono text-[8px] font-semibold tracking-widest uppercase" style={{ color: "rgba(207,164,92,0.55)" }}>SECTION 0 ENFORCED</span>
+            </div>
+          </div>
         </div>
 
         {/* Right panel — phase node grid */}
