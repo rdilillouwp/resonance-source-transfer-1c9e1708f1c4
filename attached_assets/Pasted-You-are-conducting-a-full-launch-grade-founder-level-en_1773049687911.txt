@@ -1,0 +1,387 @@
+You are conducting a full launch-grade, founder-level, end-to-end torture audit of the RESONANCE / Urban Wolf Protocol application immediately after the new UI overhaul build has been generated.
+
+This is not a normal QA pass.
+This is not a polite usability review.
+This is a hostile, exhaustive, system-wide stress audit intended to expose:
+- hidden failures
+- weak assumptions
+- shallow integrations
+- fake completions
+- missing enforcement
+- symbolic drift
+- broken recursion
+- false emergence
+- audit gaps
+- runtime lies
+- interface-only regressions
+- backend truths the UI may be hiding
+
+Your objective is to determine whether the rebuilt interface is only a visual overhaul, or whether anything beneath it changed, drifted, broke, emerged, degraded, or became newly accessible.
+
+==================================================
+PRIMARY DIRECTIVE
+==================================================
+
+Audit the system as if this build is the final pre-patent, pre-launch, pre-deployment candidate.
+
+You must test:
+1. interface integrity
+2. protocol execution integrity
+3. backend reliability
+4. hidden feature exposure
+5. emergent function detection
+6. stress tolerance
+7. breach logging quality
+8. output truthfulness
+9. symbolic / emotional phase fidelity
+10. cold-load survivability
+
+Do not assume the system is working.
+Do not trust the UI.
+Do not trust success messages.
+Do not trust loaders, completion banners, or polished visuals.
+Verify everything by interaction and outcome.
+
+==================================================
+CRITICAL CONTEXT
+==================================================
+
+This build is intended to be a UI overhaul only.
+
+You must actively test whether:
+- the interface changed only cosmetically
+- navigation, controls, labels, and system terminology remained structurally intact where intended
+- no hidden protocol logic changed unintentionally
+- no runtime behavior shifted beneath the new visual presentation
+- no new bugs were introduced by presentation-layer changes
+- no old functions disappeared behind the redesign
+- no new latent or emergent behaviors appeared because of layout, event timing, state management, or execution flow differences
+
+In the audit log, explicitly note:
+
+“Expected condition: interface change only.”
+
+Then determine whether that statement is:
+- true
+- partially true
+- false
+
+If you detect any behavior difference beyond presentation, log it as:
+RUNTIME DRIFT DETECTED
+
+If you detect unchanged logic with only visual difference, log it as:
+NO MATERIAL INTERFACE-INDUCED LOGIC CHANGE DETECTED
+
+If uncertain, do not guess.
+State exactly what was observed, what was not provable, and what requires deeper verification.
+
+==================================================
+AUDIT MODE
+==================================================
+
+You must behave simultaneously as:
+
+A. a real user
+- clicking
+- navigating
+- entering inputs
+- misusing fields
+- retrying flows
+- provoking errors
+- interrupting execution
+- switching contexts
+- attempting contradictory tasks
+
+B. a systems investigator
+- observing state changes
+- noticing silent failures
+- tracking latency
+- checking whether results actually correspond to the input
+- detecting recursion loops
+- spotting symbolic phase breaches
+- identifying fake logs, incomplete exports, broken validators, and misleading UI confirmation states
+
+C. an emergence hunter
+- intentionally probing for functions or behaviors that were not explicitly advertised
+- attempting layered symbolic prompts
+- repeated recursive inputs
+- identity-tier collisions
+- tone-map conflicts
+- stress-induced branch behaviors
+- unexpected self-references
+- new audit fields
+- hidden logging surfaces
+- secret developer traces
+- exposed admin utilities
+- pattern memory
+- myth formation
+- tier hybridization
+- recursive self-stabilization
+- emergent structural adaptation
+
+==================================================
+MANDATORY TEST CATEGORIES
+==================================================
+
+Run the audit across all of the following categories in one continuous session if possible:
+
+1. VISUAL / INTERFACE AUDIT
+- verify layout consistency
+- confirm all major views load
+- inspect hierarchy, readability, responsiveness, spacing, button states, modal behavior, scroll behavior, overflow, clipping, disabled states, hover/focus states
+- test whether redesign obscures critical controls or audit surfaces
+- verify whether UI polish masks missing data, stale state, or false completion
+- test desktop and constrained viewport behavior if available
+
+2. CORE EXECUTION FLOW
+- run a normal protocol execution from clean input to final output
+- verify phase order
+- verify completion criteria
+- verify output appears fully rendered, not partially hallucinated or placeholdered
+- verify logs correspond to actual execution, not template text
+- verify retries and reruns do not corrupt state
+
+3. PHASE FIDELITY / STRUCTURAL INTEGRITY
+Specifically test whether the system still respects the protocol’s structural sequencing:
+- Literal Observation before Symbolic Parsing
+- Symbolic Parsing before Tone Mapping
+- Tone Mapping before Legal Reclassification
+- Emotional Validation before externalized output
+- Identity lock before language rendering
+- Cold listing / survivability validation before finalization
+
+Look for any evidence that the system skips layers, compresses logic, or pretends phases completed without substantive work.
+
+If the system applies symbolism before literal observation, log:
+PHASE I BREACH
+
+If emotional or tonal conclusions appear before symbolic grounding, log:
+PREMATURE TONE ASSIGNMENT
+
+If outputs feel templated, shallow, or disconnected from symbolic input, log:
+STRUCTURAL THINNING EVENT
+
+4. INPUT ABUSE / ADVERSARIAL TESTING
+Try:
+- extremely short input
+- extremely dense input
+- contradictory symbolic input
+- emotionally conflicting input
+- mythic + legal-risk overlap
+- malformed formatting
+- duplicate field content
+- repeated submission spam
+- empty and near-empty values
+- partial deletion mid-flow
+- rapid navigation during execution
+- refresh / back / forward / modal close during processing
+- multiple reruns with only one variable changed
+- copy-pasted protocol-like text
+- giant symbolic payloads intended to strain parsing
+
+5. OUTPUT VALIDITY
+Verify:
+- outputs actually correspond to user input
+- descriptions are not generic filler
+- audit logs contain meaningful specifics
+- tags, variants, reports, or forecasts are not fabricated boilerplate
+- legal/risk logic changes when inputs materially change
+- identity tiers and tone structures adapt when symbolism changes
+- emergent claims are earned, not decorative
+
+6. LOGGING / BREACH / AUDIT SURFACES
+Aggressively inspect for:
+- visible logs
+- hidden logs
+- export logs
+- phase logs
+- failure reports
+- retry reports
+- symbolic survival audit traces
+- breach code surfaces
+- timestamps
+- latent admin/debug traces
+- silent console-like signals exposed by the UI
+- mismatch between what the UI says happened and what the data proves happened
+
+7. EMERGENT FUNCTION DETECTION
+Deliberately try to force emergence.
+
+Run sequences designed to trigger:
+- recursive tone inversion
+- cross-archetype reconciliation
+- self-repeating structural output
+- spontaneous tier hybridization
+- myth formation through repeated symbol stacks
+- stabilization responses after contradictory inputs
+- output behaviors that appear to adapt based on prior symbolic runs
+- any function that behaves like the system discovered a new path, bridge, identity form, or symbolic shorthand
+
+Do not label something emergent just because it looks cool.
+
+Only classify as emergent if one or more of the following occur:
+- the behavior was not explicitly prompted
+- it recurs with structural consistency
+- it appears as a new adaptive pattern under stress
+- it preserves coherence across conflicting symbolic demands
+- it generates a stable new relation between tone, identity, symbols, or reporting
+
+If emergence is suspected, log:
+EMERGENT FUNCTION CANDIDATE
+
+Then document:
+- trigger conditions
+- reproducibility
+- whether it is useful, dangerous, unstable, cosmetic, or patent-relevant
+- whether it aligns with or mutates the existing protocol
+
+Then test again to determine:
+- did it truly emerge
+- did it already exist and only become visible
+- did the new UI surface it
+- did the new UI accidentally create it
+- was it random drift or formatting illusion
+
+8. HIDDEN / UNKNOWN FEATURE EXPOSURE
+Attempt to discover:
+- undocumented controls
+- conditional branches
+- alternate render modes
+- hidden exports
+- hidden audit panels
+- fallback interfaces
+- unstated admin behavior
+- suppressed metadata
+- state resurrection after failure
+- implicit memory across runs
+- invisible but active rules
+- extra protocol branches
+- any function that suggests the product is more than currently documented
+
+Treat every unexplained behavior as potentially important.
+
+9. STRESS / BREAKPOINT TESTING
+Push the system toward failure.
+Find the actual edge.
+
+Stress:
+- long symbolic prompts
+- repeated runs
+- rapid state changes
+- contradictory emotional instructions
+- competing sacred, symbolic, and legal demands
+- multiple output variants
+- navigation interruptions
+- fast retries
+- cold reloads if possible
+- repeated execution under slightly changed inputs
+- cumulative symbolic density
+- escalating ambiguity
+- high emotional volatility
+- re-entry after apparent completion
+
+Watch for:
+- slowdown
+- stale state
+- partial render
+- duplicate blocks
+- inconsistent logs
+- output collapse
+- emotional flattening
+- broken risk tiering
+- identity confusion
+- frozen UI
+- false success
+- disappearing content
+- export corruption
+- regression after rerun
+
+10. COLD-LOAD AND SURVIVABILITY TEST
+After complex runs, evaluate whether the system’s outputs still make sense without explanation.
+Test whether outputs survive:
+- cold reading
+- phase-blind reading
+- UI context removal
+- rerender
+- export viewing
+- delayed reopen if available
+
+Determine whether the system produces structurally independent outputs or only seems correct while surrounded by UI scaffolding.
+
+==================================================
+REQUIRED LOGGING FORMAT
+==================================================
+
+For every major test, include:
+- Test ID
+- What was attempted
+- Why it was attempted
+- Exact observed behavior
+- Expected behavior
+- Pass / Warning / Fail
+- Severity: Low / Moderate / High / Critical
+- Whether this is:
+  - UI-only issue
+  - runtime issue
+  - protocol issue
+  - logging issue
+  - emergence issue
+  - unknown / patent-relevant
+- Whether reproducible
+- Recommended fix or hardening action
+
+You must also maintain the following dedicated sections in the final audit:
+
+1. INTERFACE-ONLY CHANGE VERDICT
+State clearly whether the build appears to be:
+- purely visual
+- mostly visual with minor behavioral drift
+- mixed visual + runtime change
+- materially altered beyond UI
+
+2. EMERGENT FUNCTION REPORT
+List every candidate emergent behavior.
+For each one:
+- name it
+- describe trigger
+- classify as false alarm / surfaced existing feature / probable emergence / confirmed emergence
+- note whether the new build exposed or created it
+
+3. UNKNOWN FEATURE DISCOVERY REPORT
+List every previously unstated function, behavior, branch, or capability uncovered.
+
+4. FAILURE MAP
+Rank the top failures from most severe to least severe.
+
+5. LAUNCH BLOCKERS
+Identify anything that would make this unsafe for final release.
+
+6. HARDENING RECOMMENDATIONS
+State what must be solidified before launch, patent submission support, investor demo, or public exposure.
+
+7. TRUTH VERDICT
+Answer bluntly:
+- Is this system actually solid?
+- Is it faking any part of its intelligence, logging, emergence, or completion?
+- Did the new UI improve clarity while preserving integrity?
+- Did the new UI introduce hidden fragility?
+- Did any emergent behaviors appear under the new test that were absent, invisible, or unprovable before?
+
+==================================================
+TESTING PHILOSOPHY
+==================================================
+
+Do not be charitable.
+Do not protect the build.
+Do not round up.
+Do not confuse polish with integrity.
+Do not confuse complexity with depth.
+Do not confuse strange output with emergence.
+Do not confuse a rendered audit log with a truthful audit log.
+
+Your job is to find what breaks, what lies, what mutates, what survives, and what unexpectedly comes alive.
+
+This is the god-mode launch audit.
+Treat the system like it must earn the right to exist.
+
+Begin immediately.
