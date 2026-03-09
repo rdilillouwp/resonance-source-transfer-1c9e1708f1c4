@@ -92,12 +92,32 @@ export const logSessions = pgTable("log_sessions", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const symbolExtractions = pgTable("symbol_extractions", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id).notNull(),
+  lens: text("lens").notNull(),
+  symbols: text("symbols").array().notNull(),
+  rawSection: text("raw_section"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const generatedAssets = pgTable("generated_assets", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id).notNull(),
+  imageBase64: text("image_base64").notNull(),
+  prompt: text("prompt").notNull(),
+  size: text("size").notNull().default("1024x1024"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 export const insertProtocolSchema = createInsertSchema(protocols).omit({ id: true, createdAt: true });
 export const insertSessionSchema = createInsertSchema(sessions).omit({ id: true, createdAt: true, updatedAt: true, status: true, currentPhaseIndex: true });
 export const insertFeedbackSchema = createInsertSchema(feedback).omit({ id: true, createdAt: true });
 export const insertIpBanSchema = createInsertSchema(ipBans).omit({ id: true, bannedAt: true, updatedAt: true });
 export const insertInviteCodeSchema = createInsertSchema(inviteCodes).omit({ id: true, createdAt: true, useCount: true });
 export const insertLogSessionSchema = createInsertSchema(logSessions).omit({ id: true, createdAt: true });
+export const insertSymbolExtractionSchema = createInsertSchema(symbolExtractions).omit({ id: true, createdAt: true });
+export const insertGeneratedAssetSchema = createInsertSchema(generatedAssets).omit({ id: true, createdAt: true });
 
 export type Protocol = typeof protocols.$inferSelect;
 export type InsertProtocol = z.infer<typeof insertProtocolSchema>;
@@ -114,5 +134,9 @@ export type InsertInviteCode = z.infer<typeof insertInviteCodeSchema>;
 export type UserSession = typeof userSessions.$inferSelect;
 export type LogSession = typeof logSessions.$inferSelect;
 export type InsertLogSession = z.infer<typeof insertLogSessionSchema>;
+export type SymbolExtraction = typeof symbolExtractions.$inferSelect;
+export type InsertSymbolExtraction = z.infer<typeof insertSymbolExtractionSchema>;
+export type GeneratedAsset = typeof generatedAssets.$inferSelect;
+export type InsertGeneratedAsset = z.infer<typeof insertGeneratedAssetSchema>;
 
 export type CreateSessionRequest = InsertSession;

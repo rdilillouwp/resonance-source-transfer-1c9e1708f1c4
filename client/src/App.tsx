@@ -17,6 +17,7 @@ import TestRun from "@/pages/test-run";
 import AdminInvites from "@/pages/admin/invites";
 import AdminSettings from "@/pages/admin/settings";
 import AdminUsage from "@/pages/admin/usage";
+import SymbolIntelligence from "@/pages/admin/symbol-intelligence";
 
 function AdminPanel() {
   return (
@@ -31,6 +32,7 @@ function AdminPanel() {
           <Route path="/admin/test-run" component={TestRun} />
           <Route path="/admin/invites" component={AdminInvites} />
           <Route path="/admin/usage" component={AdminUsage} />
+          <Route path="/admin/symbol-intelligence" component={SymbolIntelligence} />
           <Route path="/admin/settings" component={AdminSettings} />
           <Route component={NotFound} />
         </Switch>

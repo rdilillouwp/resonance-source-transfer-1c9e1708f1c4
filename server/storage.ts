@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession } from "@shared/schema";
+import { protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset } from "@shared/schema";
 import { eq, desc, asc, and, gte, count, lt, sql } from "drizzle-orm";
 import { randomBytes, randomUUID } from "crypto";
 
@@ -51,6 +51,14 @@ export interface IStorage {
   redeemAdminCode(): Promise<{ token: string }>;
   validateSessionToken(token: string): Promise<boolean>;
   deleteInviteCode(id: number): Promise<void>;
+
+  createSymbolExtraction(data: InsertSymbolExtraction): Promise<SymbolExtraction>;
+  getSymbolExtractionsBySession(sessionId: number): Promise<SymbolExtraction[]>;
+  getSymbolFrequency(): Promise<{ symbol: string; count: number; sessions: number }[]>;
+  getAllCreatorInsights(): Promise<{ inviteCodeId: number; code: string; label: string | null; sessionCount: number; dominantSymbols: string[]; lensProfile: Record<string, number>; lastActive: string | null }[]>;
+
+  createGeneratedAsset(data: InsertGeneratedAsset): Promise<GeneratedAsset>;
+  getGeneratedAssetBySession(sessionId: number): Promise<GeneratedAsset | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -310,6 +318,122 @@ export class DatabaseStorage implements IStorage {
   async deleteInviteCode(id: number): Promise<void> {
     await db.delete(userSessions).where(eq(userSessions.inviteCodeId, id));
     await db.delete(inviteCodes).where(eq(inviteCodes.id, id));
+  }
+
+  async createSymbolExtraction(data: InsertSymbolExtraction): Promise<SymbolExtraction> {
+    const [row] = await db.insert(symbolExtractions).values(data).returning();
+    return row;
+  }
+
+  async getSymbolExtractionsBySession(sessionId: number): Promise<SymbolExtraction[]> {
+    return await db.select().from(symbolExtractions)
+      .where(eq(symbolExtractions.sessionId, sessionId))
+      .orderBy(asc(symbolExtractions.lens));
+  }
+
+  async getSymbolFrequency(): Promise<{ symbol: string; count: number; sessions: number }[]> {
+    const rows = await db.select({
+      sessionId: symbolExtractions.sessionId,
+      symbols: symbolExtractions.symbols,
+    }).from(symbolExtractions);
+
+    const symbolMap = new Map<string, { count: number; sessions: Set<number> }>();
+    for (const row of rows) {
+      for (const sym of row.symbols) {
+        const key = sym.toLowerCase().trim();
+        if (!key || key.length < 2) continue;
+        if (!symbolMap.has(key)) symbolMap.set(key, { count: 0, sessions: new Set() });
+        const entry = symbolMap.get(key)!;
+        entry.count++;
+        entry.sessions.add(row.sessionId);
+      }
+    }
+
+    return Array.from(symbolMap.entries())
+      .map(([symbol, { count, sessions }]) => ({ symbol, count, sessions: sessions.size }))
+      .filter(e => e.count > 0)
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 200);
+  }
+
+  async getAllCreatorInsights(): Promise<{ inviteCodeId: number; code: string; label: string | null; sessionCount: number; dominantSymbols: string[]; lensProfile: Record<string, number>; lastActive: string | null }[]> {
+    const codes = await db.select().from(inviteCodes).orderBy(asc(inviteCodes.id));
+    const results = [];
+
+    for (const code of codes) {
+      if (code.code === "__ADMIN__") continue;
+
+      // Get user sessions for this invite code
+      const uSessions = await db.select({ sessionToken: userSessions.sessionToken })
+        .from(userSessions)
+        .where(eq(userSessions.inviteCodeId, code.id));
+
+      // Get all sessions created by these users via the sessions table
+      const sessionTokenSet = new Set(uSessions.map(u => u.sessionToken));
+      const allSessions = sessionTokenSet.size > 0
+        ? await db.select({ id: sessions.id, createdAt: sessions.createdAt })
+            .from(sessions)
+            .orderBy(desc(sessions.createdAt))
+        : [];
+
+      const allSymbols: string[] = [];
+      const lensCount: Record<string, number> = {};
+      let lastActive: string | null = null;
+
+      if (allSessions.length > 0) {
+        const sessionIds = allSessions.map(s => s.id);
+        if (sessionIds.length > 0) {
+          // Get all symbol extractions for these sessions
+          const extractions = await db.select({
+            lens: symbolExtractions.lens,
+            symbols: symbolExtractions.symbols,
+            sessionId: symbolExtractions.sessionId,
+          }).from(symbolExtractions);
+
+          const relevantExtractions = extractions.filter(e => sessionIds.includes(e.sessionId));
+
+          for (const e of relevantExtractions) {
+            allSymbols.push(...e.symbols);
+            lensCount[e.lens] = (lensCount[e.lens] ?? 0) + 1;
+          }
+
+          if (allSessions[0]?.createdAt) {
+            lastActive = allSessions[0].createdAt.toISOString();
+          }
+        }
+      }
+
+      const freq = new Map<string, number>();
+      allSymbols.forEach(s => freq.set(s, (freq.get(s) || 0) + 1));
+      const dominantSymbols = Array.from(freq.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 5)
+        .map(([s]) => s);
+
+      results.push({
+        inviteCodeId: code.id,
+        code: code.code,
+        label: code.label,
+        sessionCount: uSessions.length,
+        dominantSymbols,
+        lensProfile: lensCount,
+        lastActive,
+      });
+    }
+    return results;
+  }
+
+  async createGeneratedAsset(data: InsertGeneratedAsset): Promise<GeneratedAsset> {
+    const [row] = await db.insert(generatedAssets).values(data).returning();
+    return row;
+  }
+
+  async getGeneratedAssetBySession(sessionId: number): Promise<GeneratedAsset | undefined> {
+    const [row] = await db.select().from(generatedAssets)
+      .where(eq(generatedAssets.sessionId, sessionId))
+      .orderBy(desc(generatedAssets.createdAt))
+      .limit(1);
+    return row;
   }
 }
 

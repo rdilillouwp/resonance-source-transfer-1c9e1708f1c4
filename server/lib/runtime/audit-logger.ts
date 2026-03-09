@@ -1,5 +1,6 @@
 import { storage } from "../../storage";
 import type { PhaseExecutionResult } from "./types";
+import { extractSymbolsFromPhase2Output } from "./symbol-extractor";
 
 export interface AuditEntry {
   sessionId: number;
@@ -40,6 +41,11 @@ export async function logPhaseExecution(
       },
     },
   });
+
+  // Fire-and-forget: extract symbols from Phase 2 output after it passes
+  if (result.phaseId === "phase_2" && result.status === "passed" && result.output) {
+    extractSymbolsFromPhase2Output(result.output, sessionId).catch(() => {});
+  }
 }
 
 export async function logHardlock(

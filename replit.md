@@ -68,9 +68,12 @@ The application features two distinct interface layers: a Public User Interface 
 - **Orphan Recovery**: `cleanupStaleSessions` uses a 5-minute cutoff for user sessions and a 30-minute cutoff for test-mode sessions. Step 2 (orphaned phase cleanup) only applies to sessions older than 30 minutes. Periodic cleanup runs every 5 minutes via setInterval.
 - **Admin Logout**: Redirects to `/` (public home) instead of admin login.
 - **View User Site**: Globe icon button in admin sidebar footer opens `/` in a new tab.
-- **DB Tables**: `protocols`, `sessions`, `phase_executions`, `audit_logs`, `feedback`, `ip_bans`, `invite_codes`, `user_sessions`, `app_settings`, `log_sessions`.
+- **Symbol Intelligence Page** (`/admin/symbol-intelligence`): Shows Symbol Frequency table (top 100 symbols ranked by occurrence), Lens Breakdown (6 lens cards per Phase 2 lens: Irony, Nostalgia, Identity, Protest, Metaphor, Projection), and Creator Profiles (one card per invite code with dominant symbols, lens activity bar chart, session count, last active date).
+- **DB Tables**: `protocols`, `sessions`, `phase_executions`, `audit_logs`, `feedback`, `ip_bans`, `invite_codes`, `user_sessions`, `app_settings`, `log_sessions`, `symbol_extractions`, `generated_assets`.
 
 ## Public UI Features (recent additions)
+- **Generate Symbolic Visual**: After a session completes, a "Generate Symbolic Visual" button appears in the results area. Calls `POST /api/sessions/:id/generate-visual` → generates an AI image from extracted Phase 2 symbols → displays full-width preview with download button. Results are cached in `generated_assets` table.
+- **IP Protection Document**: After a session completes, an "IP Protection Document" button appears. Calls `GET /api/sessions/:id/ip-protection` → opens a scrollable modal ("Certified IP Record") with ownership certificate, certified output excerpt, symbolic transformation record, copyright claim statement, and DMCA defense template. Includes Copy to Clipboard and Download .txt actions.
 - **Stop Run**: Users can stop an in-progress run via stop button in pipeline header or via cog click (with confirmation dialog). Calls `POST /api/public/sessions/:id/stop`.
 - **Cog = Home**: Sidebar logo/cog button navigates to Runtime Overview section; if a run is in progress, shows a confirmation dialog first.
 - **Live Activity Ticker**: Plain-language messages appear while a run is executing (e.g. "Analysis in progress", "Output correction applied at stage N"), newest first, max 6.

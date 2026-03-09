@@ -10,6 +10,7 @@ import { join } from "path";
 import { advanceSession } from "./lib/runtime/phase-controller";
 import { runTestMode, testTimingStore } from "./lib/runtime/test-mode-executor";
 import { logSessionEvent } from "./lib/runtime/audit-logger";
+import { generateImageBuffer } from "./replit_integrations/image/client";
 import { callModel } from "./lib/runtime/providers";
 import { createHash } from "crypto";
 
@@ -860,6 +861,195 @@ export async function registerRoutes(
         details: { reason: "admin_requested", stoppedAtPhase: session.currentPhaseIndex },
       });
       res.json({ ok: true });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- SYMBOL INTELLIGENCE (admin) ---
+  app.get("/api/admin/symbol-intelligence", async (_req, res) => {
+    try {
+      const [symbolFrequency, creatorInsights] = await Promise.all([
+        storage.getSymbolFrequency(),
+        storage.getAllCreatorInsights(),
+      ]);
+
+      // Compute lens breakdown from frequency data — count extractions per lens via raw query
+      const lensRows = await db.execute(
+        sql`SELECT lens, COUNT(*) as count, COUNT(DISTINCT session_id) as sessions FROM symbol_extractions GROUP BY lens`
+      );
+
+      res.json({
+        symbolFrequency: symbolFrequency.slice(0, 100),
+        lensBreakdown: (lensRows as any).rows || [],
+        creatorInsights,
+        totalSessions: new Set(symbolFrequency.flatMap ? [] : []).size,
+      });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- CREATOR INSIGHTS (admin) ---
+  app.get("/api/admin/creator-insights", async (_req, res) => {
+    try {
+      const insights = await storage.getAllCreatorInsights();
+      res.json(insights);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- GENERATE VISUAL from symbolic output ---
+  app.post("/api/sessions/:id/generate-visual", async (req, res) => {
+    try {
+      const sessionId = Number(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+
+      // Return cached result if already generated
+      const existing = await storage.getGeneratedAssetBySession(sessionId);
+      if (existing) {
+        return res.json({ imageBase64: existing.imageBase64, prompt: existing.prompt, cached: true });
+      }
+
+      // Get Phase 2 output from audit logs
+      const logs = await storage.getAuditLogs(sessionId);
+      const phase2Log = logs.find(l => l.action === "phase_passed" && (l.details as any)?.phaseId === "phase_2");
+      if (!phase2Log?.output) {
+        return res.status(404).json({ message: "Phase 2 output not available for this session" });
+      }
+
+      // Get symbol extractions for image prompt construction
+      const extractions = await storage.getSymbolExtractionsBySession(sessionId);
+      const identitySymbols = extractions.find(e => e.lens === "identity")?.symbols.slice(0, 5) ?? [];
+      const metaphorSymbols = extractions.find(e => e.lens === "metaphor")?.symbols.slice(0, 5) ?? [];
+      const protestSymbols = extractions.find(e => e.lens === "protest")?.symbols.slice(0, 3) ?? [];
+      const allSymbols = [...new Set([...identitySymbols, ...metaphorSymbols, ...protestSymbols])].slice(0, 8);
+
+      const symbolList = allSymbols.length > 0
+        ? allSymbols.join(", ")
+        : "wolf, shadow, chains, halo, fire";
+
+      const prompt = `Dark symbolic graphic art composition. Visual elements: ${symbolList}. Style: deep shadows, high contrast, symbolic minimalism. Colour palette: deep blacks, muted golds, crimson accents. Mood: intense, archetypal, emotionally charged. No text. No faces. Abstract symbolic forms only.`;
+
+      // Generate the image
+      const imageBuffer = await generateImageBuffer(prompt, "1024x1024");
+      const imageBase64 = `data:image/png;base64,${imageBuffer.toString("base64")}`;
+
+      // Store the result
+      await storage.createGeneratedAsset({ sessionId, imageBase64, prompt, size: "1024x1024" });
+
+      res.json({ imageBase64, prompt, cached: false });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- IP PROTECTION DOCUMENT ---
+  app.get("/api/sessions/:id/ip-protection", async (req, res) => {
+    try {
+      const sessionId = Number(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+
+      const logs = await storage.getAuditLogs(sessionId);
+
+      // Get Phase 21 certified output
+      const phase21Log = logs.find(l => l.action === "phase_passed" && (l.details as any)?.phaseId === "phase_21");
+      const certifiedOutput = phase21Log?.output?.slice(0, 3000) ?? "[Certified output not yet available — session may still be processing]";
+
+      // Get Phase 2 symbol extractions
+      const extractions = await storage.getSymbolExtractionsBySession(sessionId);
+
+      // Compute input hash for the certificate
+      const inputLog = logs.find(l => l.action === "phase_started");
+      const inputRef = inputLog ? createHash("sha256").update(inputLog.prompt ?? session.id.toString()).digest("hex").slice(0, 16).toUpperCase() : "UNAVAILABLE";
+
+      const generatedAt = new Date().toISOString();
+      const sessionDate = session.createdAt.toISOString().split("T")[0];
+
+      const symbolSummary = extractions.length > 0
+        ? extractions.map(e =>
+            `  ${e.lens.toUpperCase().padEnd(12)} → ${e.symbols.slice(0, 6).join(", ")}`
+          ).join("\n")
+        : "  No symbol data available. Run a full analysis session to populate.";
+
+      const document = [
+        "═══════════════════════════════════════════════════════════",
+        "            CERTIFIED IP RECORD",
+        "            RESONANCE PROTOCOL · EXECUTION CERTIFICATE",
+        "═══════════════════════════════════════════════════════════",
+        "",
+        "1. OWNERSHIP CERTIFICATE",
+        "───────────────────────────────────────────────────────────",
+        `   Session ID     : ${session.id}`,
+        `   Date           : ${sessionDate}`,
+        `   Analysis Model : ${session.provider.toUpperCase()}`,
+        `   Input Reference: ${inputRef}`,
+        `   Protocol Status: ${session.status.toUpperCase()}`,
+        `   Generated At   : ${generatedAt}`,
+        "",
+        "   This record certifies that the content identified above was",
+        "   processed through the RESONANCE enforcement protocol and",
+        "   that the certified output was produced under the conditions",
+        "   documented in this record.",
+        "",
+        "2. CERTIFIED OUTPUT RECORD",
+        "───────────────────────────────────────────────────────────",
+        certifiedOutput,
+        "",
+        "3. SYMBOLIC TRANSFORMATION RECORD",
+        "───────────────────────────────────────────────────────────",
+        "   The following symbolic elements were identified and processed",
+        "   during the analysis:",
+        "",
+        symbolSummary,
+        "",
+        "4. COPYRIGHT CLAIM STATEMENT",
+        "───────────────────────────────────────────────────────────",
+        `   The creator of the work identified in Session ${session.id},`,
+        `   processed on ${sessionDate}, asserts original authorship of`,
+        "   the symbolic content, compositional arrangements, and creative",
+        "   expression documented in this record.",
+        "",
+        "   Original creation date: " + sessionDate,
+        "   Medium: Digital/conceptual/symbolic composition",
+        "   Registration reference: RESONANCE-" + session.id.toString().padStart(6, "0"),
+        "",
+        "5. DMCA DEFENSE TEMPLATE",
+        "───────────────────────────────────────────────────────────",
+        "   [USE THIS TEMPLATE IF YOUR WORK IS FALSELY CLAIMED]",
+        "",
+        "   To: [Platform DMCA Agent]",
+        "   Re: Counter-notification for content removed from [URL]",
+        "",
+        `   I am the creator of the content identified in this record`,
+        `   (RESONANCE Session ${session.id}, processed ${sessionDate}).`,
+        "   I have a good faith belief that the content was removed as a",
+        "   result of mistake or misidentification.",
+        "",
+        "   My work is original and was created independently. Proof of",
+        "   creation and symbolic originality is documented in the",
+        `   RESONANCE certified execution record attached (Session ${session.id}).`,
+        "",
+        "   I consent to jurisdiction of the federal district court for",
+        "   the judicial district in which my address is located, and I",
+        "   will accept service of process from the complainant.",
+        "",
+        "   Signature: _______________________",
+        "   Date: " + sessionDate,
+        "",
+        "═══════════════════════════════════════════════════════════",
+        "   RESONANCE CERTIFIED RECORD · DO NOT ALTER THIS DOCUMENT",
+        "═══════════════════════════════════════════════════════════",
+      ].join("\n");
+
+      res.json({ document, sessionId, generatedAt });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
