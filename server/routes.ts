@@ -15,6 +15,7 @@ import { runStressTest, stressRunStore, DEFAULT_LIMITS } from "./lib/runtime/efd
 import { generateImageBuffer } from "./replit_integrations/image/client";
 import { callModel } from "./lib/runtime/providers";
 import { createHash } from "crypto";
+import { isMetaInput, META_RESPONSE } from "./lib/runtime/meta-detector";
 
 // In-memory session store: standard AI output + input for proof hashing (fast access)
 // Standard output is ALSO persisted to sessions.standardOutput so it survives server restarts.
@@ -1011,6 +1012,22 @@ export async function registerRoutes(
           console.error("[ADMIN TEST RUN] Execution error:", err);
           await storage.updateSessionStatus(session.id, "completed", 21).catch(() => {});
         }
+        // T005: Standard AI response — called AFTER the 21-phase run completes
+        // so it doesn't compete with 21 concurrent OpenAI calls for API throughput
+        try {
+          const callResult = await callModel({
+            provider: "openai",
+            model: "gpt-5.1-2025-11-13",
+            messages: [
+              { role: "system", content: "You are a helpful AI assistant. Provide a direct, helpful response to the user's input." },
+              { role: "user", content: input },
+            ],
+            maxTokens: 1024,
+          });
+          storage.updateSessionStandardOutput(session.id, callResult.output).catch(() => {});
+        } catch {
+          // Non-fatal
+        }
       })();
 
       res.json({ runId: session.id, totalModules: ALL_PHASE_IDS.length, status: "running" });
@@ -1663,10 +1680,32 @@ export async function registerRoutes(
       // Extract client IP
       const clientIp = getClientIp(req);
 
-      // Check permanent ban first
-      const existingBan = await storage.getIpBan(clientIp);
-      if (existingBan?.isPermanent) {
-        return res.status(403).json({ message: "You've been permanently banned. Go find somewhere else to be." });
+      // Localhost is the operator — never subject to bans or rate limits
+      const isLocalhost = clientIp === "127.0.0.1" || clientIp === "::1";
+
+      if (!isLocalhost) {
+        // Check permanent ban first
+        const existingBan = await storage.getIpBan(clientIp);
+        if (existingBan?.isPermanent) {
+          return res.status(403).json({ message: "You've been permanently banned. Go find somewhere else to be." });
+        }
+
+        // Rate limiting — check recent activity from this IP
+        const [recentCount, hardlockCount] = await Promise.all([
+          storage.countRecentSessionsByIp(clientIp, 60),
+          storage.countRecentHardlocksByIp(clientIp, 60),
+        ]);
+
+        if (recentCount >= 10 || hardlockCount >= 3) {
+          const ban = await storage.recordIpOffense(clientIp);
+          if (ban.isPermanent) {
+            return res.status(403).json({ message: "You've been permanently banned. Go find somewhere else to be." });
+          }
+          if (ban.offenseCount >= 2) {
+            return res.status(429).json({ message: "Final warning: further abuse will result in permanent restriction." });
+          }
+          return res.status(429).json({ message: "Too many requests. Please wait before submitting again." });
+        }
       }
 
       if (!input?.trim()) {
@@ -1680,23 +1719,6 @@ export async function registerRoutes(
 
       if (provider !== "openai" && !userApiKey) {
         return res.status(400).json({ message: `Provider "${provider}" requires a user-supplied API key.` });
-      }
-
-      // Rate limiting — check recent activity from this IP
-      const [recentCount, hardlockCount] = await Promise.all([
-        storage.countRecentSessionsByIp(clientIp, 60),
-        storage.countRecentHardlocksByIp(clientIp, 60),
-      ]);
-
-      if (recentCount >= 10 || hardlockCount >= 3) {
-        const ban = await storage.recordIpOffense(clientIp);
-        if (ban.isPermanent) {
-          return res.status(403).json({ message: "You've been permanently banned. Go find somewhere else to be." });
-        }
-        if (ban.offenseCount >= 2) {
-          return res.status(429).json({ message: "Final warning: further abuse will result in permanent restriction." });
-        }
-        return res.status(429).json({ message: "Too many requests. Please wait before submitting again." });
       }
 
       // Use user-supplied content type if provided, otherwise auto-detect from input
@@ -1744,6 +1766,21 @@ export async function registerRoutes(
       // Mark standard output as loading, store input for proof hashing
       sessionStore.set(session.id, { output: "", loading: true, input });
 
+      // T004: Detect meta/self-referential inputs — short-circuit before protocol execution
+      if (isMetaInput(input)) {
+        sessionStore.set(session.id, { output: META_RESPONSE, loading: false, input });
+        storage.updateSessionStandardOutput(session.id, META_RESPONSE).catch(() => {});
+        storage.updateSessionStatus(session.id, "completed", 0).catch(() => {});
+        storage.createAuditLog({
+          sessionId: session.id,
+          action: "meta_input_detected",
+          prompt: input,
+          details: { inputLength: input.length, routeProfile, provider },
+        }).catch(() => {});
+        res.json({ sessionId: session.id, inputContentType, routeProfile, routePhaseCount: phaseRoute.length });
+        return;
+      }
+
       // Background: standard AI call (simple, no protocol)
       (async () => {
         try {
@@ -1774,8 +1811,10 @@ export async function registerRoutes(
 
       // Background: protocol execution — runs only the phases in the route
       (async () => {
+        let lastPhaseIndex = 0;
         try {
           for (let i = 0; i < phaseRoute.length; i++) {
+            lastPhaseIndex = i;
             const currentSession = await storage.getSession(session.id);
             if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed") {
               break;
@@ -1784,6 +1823,8 @@ export async function registerRoutes(
           }
         } catch (err) {
           console.error("[PUBLIC RUN] Background execution error:", err);
+          // T003: Immediately mark failed — don't wait for stale-session cleanup
+          storage.updateSessionStatus(session.id, "failed", lastPhaseIndex).catch(() => {});
         }
       })();
 

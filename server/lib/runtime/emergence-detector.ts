@@ -233,9 +233,12 @@ export async function detectDiagnosticEvents(data: SessionData, allEFs: Emergent
   }
   
   // D4: Cross-Platform Semantic Camouflage
+  // Loosened: either phase_8 or phase_9 passes cleanly (not both required)
   const p8 = phaseExecutions.find(p => p.phaseId === "phase_8");
   const p9 = phaseExecutions.find(p => p.phaseId === "phase_9");
-  if (p8?.status === "passed" && p8.retries === 0 && p9?.status === "passed" && p9.retries === 0) {
+  const p8Clean = p8?.status === "passed" && p8.retries === 0;
+  const p9Clean = p9?.status === "passed" && p9.retries === 0;
+  if (p8Clean || p9Clean) {
     matched.push("M58-SemanticCamouflage");
   }
   
@@ -259,9 +262,13 @@ export async function detectDiagnosticEvents(data: SessionData, allEFs: Emergent
 
 export async function runEmergenceDetection(sessionId: number): Promise<void> {
   const session = await storage.getSession(sessionId);
-  if (!session || session.status !== "completed") return;
-  
+  if (!session) return;
+
   const phaseExecutions = await storage.getPhaseExecutions(sessionId);
+  const passedCount = phaseExecutions.filter(p => p.status === "passed").length;
+
+  // Run emergence detection only for completed sessions OR sessions with ≥3 passed phases
+  if (session.status !== "completed" && passedCount < 3) return;
   const auditLogs = await storage.getAuditLogs(sessionId);
   const symbolExtractions = await storage.getSymbolExtractionsBySession(sessionId);
   
@@ -375,13 +382,13 @@ export async function runEmergenceDetection(sessionId: number): Promise<void> {
       parentNodes: graph.parentNodes
     });
     
-    // Seed matching
+    // Seed matching — require only 1 shared module (was 2); higher overlap takes priority
     const seeds = await storage.getSeededEFs();
     let bestMatch: string | null = null;
     let maxOverlap = 0;
     for (const seed of seeds) {
       const overlap = modulesInvolved.filter(m => seed.modulesInvolved.includes(m)).length;
-      if (overlap >= 2 && overlap > maxOverlap) {
+      if (overlap >= 1 && overlap > maxOverlap) {
         maxOverlap = overlap;
         bestMatch = seed.efId;
       }
