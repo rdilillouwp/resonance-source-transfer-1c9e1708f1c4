@@ -1,0 +1,172 @@
+IMPORTANT DESIGN DIRECTIVE
+
+This interface must NOT resemble a SaaS dashboard, startup analytics panel, or generic web application.
+
+The system must visually feel like a sacred mechanical machine — an industrial AI command console built to run a powerful protocol engine.
+
+
+SYSTEM NAME  
+Urban Wolf Protocol
+
+SYSTEM ENGINE
+
+R.E.S.O.N.A.N.C.E
+
+Recursive Emotional Symbolism  
+and Output Navigation Architecture  
+for Neural Cognition and Expression
+
+
+PRIMARY DESIGN LANGUAGE
+
+Mythic Machine Design Language
+
+Design the interface as an industrial AI command console that feels like a sacred mechanical system rather than a modern web dashboard.
+
+The system should feel like a machine built to run a protocol — not a website running software.
+
+
+VISUAL STYLE
+
+Dark mechanical aesthetic  
+Industrial control console  
+Mythic machine symbolism  
+Precision engineered interface  
+Architectural symmetry  
+Sacred machinery  
+Ancient machine / modern AI fusion  
+
+
+INTERFACE MATERIALS
+
+Engraved metal panels  
+Brushed steel or dark titanium surfaces  
+Subtle gold illumination accents  
+Precision mechanical separators  
+Industrial control surfaces  
+
+
+LIGHTING STYLE
+
+Low ambient lighting  
+Soft gold edge glow  
+Subtle illumination around active components  
+Mechanical console lighting rather than UI glow  
+
+
+INTERFACE STRUCTURE
+
+The UI should feel like a command console with mechanical sections.
+
+Think:
+
+Control panels  
+Engine instrumentation  
+Mechanical dial clusters  
+Industrial navigation components  
+Layered console surfaces  
+
+
+ICONOGRAPHY
+
+Preserve and emphasize the following core system symbols:
+
+Wolf emblem  
+Rotating cog mechanisms  
+Opposing rotation resonance wheel  
+Mechanical gear structures  
+
+
+These elements must feel like functional machine components rather than decorative icons.
+
+
+CORE VISUAL CENTERPIECE (RESONANCE ENGINE)
+
+The interface should feature a central mechanical system that represents the RESONANCE engine itself.
+
+Structure:
+
+Outer mechanical ring  
+Inner rotating cog system  
+Central wolf emblem  
+
+
+CRITICAL MOTION DESIGN (RESONANCE EFFECT)
+
+The outer ring and inner cog must rotate in opposing directions.
+
+Outer ring rotation: clockwise  
+Inner cog rotation: counter-clockwise  
+
+This opposing motion visually represents the system’s resonance process and creates a hypnotic mechanical balance.
+
+Speed should be slow and deliberate, similar to precision machine components.
+
+
+ACTIVATION BEHAVIOR
+
+When the protocol runs:
+
+The resonance wheel subtly accelerates  
+Gold illumination increases around the ring  
+Small mechanical elements engage or shift  
+The interface should feel like a system powering up  
+
+
+IDLE BEHAVIOR
+
+When the system is not processing:
+
+The resonance engine continues slow opposing rotation  
+Mechanical motion remains subtle and constant  
+Lighting returns to low ambient glow  
+
+
+ANIMATION LANGUAGE
+
+Subtle mechanical motion only.
+
+Examples:
+
+Slow rotating cog systems  
+Opposing rotation resonance wheel  
+Mechanical idle movement  
+Instrument activation pulses  
+
+Avoid flashy modern UI animations or excessive motion.
+
+
+LAYOUT PHILOSOPHY
+
+Architectural symmetry  
+Command console hierarchy  
+Mechanical panel grouping  
+Clear operational zones  
+
+The system should feel engineered, not styled.
+
+
+EMOTIONAL TONE
+
+Serious  
+Precise  
+Ritualistic  
+Mechanical  
+Powerful  
+Quietly mythic  
+
+
+OVERALL GOAL
+
+Transform the current interface into a machine-like protocol execution console.
+
+Users should feel like they are operating a powerful system engine, not browsing a web application.
+
+
+IMPORTANT CONSTRAINT
+
+Do NOT change the underlying software architecture, runtime logic, protocol structure, or database behavior.
+
+This task is strictly a visual and interface design transformation.
+
+All existing functionality must remain intact.
