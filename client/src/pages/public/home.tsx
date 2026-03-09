@@ -1814,36 +1814,31 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             </div>
             {/* Matrix top frame — engraved rule anchoring the grid */}
             <div style={{ borderTop: "1px solid rgba(207,164,92,0.35)", margin: "0 0 10px 0" }} />
-            {/* 9-column vertical acronym matrix — each word spelled downward */}
+            {/* 9-column vertical acronym matrix — words rotated to fit compact columns */}
             {(() => {
               const words = ["Recursive","Emotional","Symbolism","Output","Navigation","Architecture","Neural","Cognition","Expression"];
-              const maxLen = Math.max(...words.map(w => w.length));
               return (
-                <div className="flex justify-center" style={{ gap: "3px" }}>
+                <div className="flex justify-center" style={{ gap: "2px" }}>
                   {words.map((word, col) => (
-                    <div key={col} className="flex flex-col items-center" style={{ width: "26px" }}>
+                    <div key={col} className="flex flex-col items-center" style={{ width: "16px" }}>
                       {/* Column header — gold Orbitron initial */}
                       <span className="font-orbitron font-bold leading-none"
-                        style={{ fontSize: "14px", color: "rgba(207,164,92,0.97)", textShadow: "0 0 10px rgba(207,164,92,0.30)" }}>
+                        style={{ fontSize: "13px", color: "rgba(207,164,92,0.97)", textShadow: "0 0 8px rgba(207,164,92,0.28)" }}>
                         {word[0]}
                       </span>
                       {/* Vertical connector line */}
-                      <div style={{ width: "1px", height: "8px", background: "rgba(207,164,92,0.42)", margin: "3px 0 3px" }} />
-                      {/* Vertical word letters */}
-                      {Array.from({ length: maxLen - 1 }, (_, row) => {
-                        const char = row + 1 < word.length ? word[row + 1] : "";
-                        return (
-                          <span key={row} className="font-mono font-medium"
-                            style={{
-                              fontSize: "9px",
-                              lineHeight: "13px",
-                              color: char ? "rgba(229,233,240,0.55)" : "transparent",
-                              userSelect: "none",
-                            }}>
-                            {char || "·"}
-                          </span>
-                        );
-                      })}
+                      <div style={{ width: "1px", height: "7px", background: "rgba(207,164,92,0.42)", margin: "3px 0" }} />
+                      {/* Word remainder — rotated vertical text */}
+                      <span className="font-mono font-medium"
+                        style={{
+                          fontSize: "8px",
+                          letterSpacing: "1px",
+                          color: "rgba(229,233,240,0.52)",
+                          writingMode: "vertical-rl",
+                          textOrientation: "mixed",
+                        }}>
+                        {word.slice(1)}
+                      </span>
                     </div>
                   ))}
                 </div>
