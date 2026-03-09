@@ -1828,18 +1828,21 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
                       </span>
                       {/* Vertical connector line */}
                       <div style={{ width: "1px", height: "9px", background: "rgba(207,164,92,0.45)", margin: "4px 0" }} />
-                      {/* Word remainder — rotated bottom-to-top, reads like engraved equipment label */}
-                      <span className="font-mono font-medium"
-                        style={{
-                          fontSize: "10px",
-                          letterSpacing: "1.5px",
-                          color: "rgba(229,233,240,0.60)",
-                          writingMode: "vertical-rl",
-                          textOrientation: "mixed",
-                          transform: "rotate(180deg)",
-                        }}>
-                        {word.slice(1)}
-                      </span>
+                      {/* Word — angled like a clock-face label at the 8–9 o'clock position */}
+                      <div style={{ position: "relative", height: "120px", overflow: "visible", display: "flex", alignItems: "flex-start", justifyContent: "center" }}>
+                        <span className="font-mono font-medium"
+                          style={{
+                            fontSize: "10px",
+                            letterSpacing: "1.5px",
+                            color: "rgba(229,233,240,0.60)",
+                            whiteSpace: "nowrap",
+                            transformOrigin: "top center",
+                            transform: "rotate(-60deg)",
+                            display: "block",
+                          }}>
+                          {word.slice(1)}
+                        </span>
+                      </div>
                     </div>
                   ))}
                 </div>
