@@ -1768,12 +1768,12 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               </div>
             ))}
             {/* Eyebrow designation label */}
-            <div className="font-mono text-[12px] tracking-[0.32em] uppercase mb-0.5"
+            <div className="font-mono text-[10px] tracking-[0.32em] uppercase mb-0.5"
               style={{ color: "rgba(207,164,92,0.38)" }}>
               DESIGNATION · PROTOCOL
             </div>
             {/* Plate title */}
-            <div className="font-orbitron text-[18px] font-bold tracking-[0.36em] mb-1"
+            <div className="font-orbitron text-[16px] font-bold tracking-[0.36em] mb-1"
               style={{ color: "rgba(207,164,92,0.96)", textShadow: "0 0 16px rgba(207,164,92,0.22), 0 0 5px rgba(207,164,92,0.12)" }}>
               R.E.S.O.N.A.N.C.E
             </div>
@@ -1788,7 +1788,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
                     <div key={col} className="flex flex-col items-center" style={{ width: "20px" }}>
                       {/* Column header — gold Orbitron initial */}
                       <span className="font-orbitron font-bold leading-none"
-                        style={{ fontSize: "20px", color: "rgba(207,164,92,0.97)", textShadow: "0 0 10px rgba(207,164,92,0.32)" }}>
+                        style={{ fontSize: "18px", color: "rgba(207,164,92,0.97)", textShadow: "0 0 10px rgba(207,164,92,0.32)" }}>
                         {word[0]}
                       </span>
                       {/* Vertical connector tick */}
@@ -1797,7 +1797,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
                       <div style={{ position: "relative", width: "0px", height: "100px", overflow: "visible" }}>
                         <span className="font-mono font-medium"
                           style={{
-                            fontSize: "15.5px",
+                            fontSize: "13.5px",
                             letterSpacing: "1px",
                             color: "rgba(229,233,240,0.68)",
                             whiteSpace: "nowrap",
@@ -1819,7 +1819,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             {/* Matrix bottom frame — engraved rule closing the grid */}
             <div style={{ borderTop: "1px solid rgba(207,164,92,0.35)", margin: "5px 0 4px 0" }} />
             {/* Bottom spec line */}
-            <span className="font-mono text-[12px]" style={{ color: "rgba(207,164,92,0.38)", letterSpacing: "0.15em" }}>
+            <span className="font-mono text-[10px]" style={{ color: "rgba(207,164,92,0.38)", letterSpacing: "0.15em" }}>
               SYM-ENG · REV 1.1 · 21-PH
             </span>
           </div>
