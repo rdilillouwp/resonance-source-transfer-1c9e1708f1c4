@@ -1707,32 +1707,34 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
       <div className="flex flex-1 min-h-0 overflow-hidden">
 
         {/* Left panel — RESONANCE acronym */}
-        <div className="hidden lg:flex flex-col justify-center px-5 py-4 shrink-0 w-44"
+        <div className="hidden lg:flex flex-col px-4 pt-4 pb-3 shrink-0 w-40"
           style={{
             borderRight: "1px solid rgba(207,164,92,0.22)",
             background: "linear-gradient(90deg, #070c12 0%, #0b1018 100%)",
             boxShadow: "inset -4px 0 16px rgba(0,0,0,0.4), inset 2px 0 8px rgba(0,0,0,0.25)"
           }}>
-          <div className="font-mono text-[9px] font-semibold tracking-[0.22em] uppercase mb-4" style={{ color: "rgba(207,164,92,0.60)" }}>
+          <div className="font-mono text-[8px] font-semibold tracking-[0.22em] uppercase mb-2 pb-1.5"
+            style={{ color: "rgba(207,164,92,0.55)", borderBottom: "1px solid rgba(207,164,92,0.12)" }}>
             SYSTEM · ID
           </div>
-          <div className="space-y-0.5">
-            {resonanceLetters.map(([letter, word], i) => (
-              <div key={`${letter}-${i}`} className="flex items-baseline gap-2 py-0.5"
-                style={{ borderBottom: "1px solid rgba(207,164,92,0.10)" }}>
-                <span className="font-orbitron text-[15px] font-bold w-5 shrink-0 leading-none"
-                  style={{ color: "rgba(207,164,92,0.90)", textShadow: "0 0 10px rgba(207,164,92,0.35)" }}>
-                  {letter}
-                </span>
-                <span className="font-mono text-[9.5px] font-semibold tracking-wide" style={{ color: "rgba(229,233,240,0.70)" }}>
-                  {word}
-                </span>
-              </div>
-            ))}
+          <div className="flex-1 flex flex-col justify-center">
+            <div className="space-y-px">
+              {resonanceLetters.map(([letter, word], i) => (
+                <div key={`${letter}-${i}`} className="flex items-baseline gap-1.5 py-px">
+                  <span className="font-orbitron text-[13px] font-bold w-4 shrink-0 leading-none"
+                    style={{ color: "rgba(207,164,92,0.90)", textShadow: "0 0 8px rgba(207,164,92,0.35)" }}>
+                    {letter}
+                  </span>
+                  <span className="font-mono text-[8.5px] font-semibold tracking-wide" style={{ color: "rgba(229,233,240,0.65)" }}>
+                    {word}
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
-          <div className="mt-4 pt-3" style={{ borderTop: "1px solid rgba(207,164,92,0.14)" }}>
-            <div className="font-mono text-[9px] font-semibold tracking-[0.18em] uppercase" style={{ color: "rgba(207,164,92,0.55)" }}>SYMBOLIC ENGINE</div>
-            <div className="font-mono text-[8px] mt-0.5" style={{ color: "rgba(207,164,92,0.42)" }}>21-PHASE PROTOCOL</div>
+          <div className="pt-2 mt-2" style={{ borderTop: "1px solid rgba(207,164,92,0.12)" }}>
+            <div className="font-mono text-[8px] font-semibold tracking-[0.18em] uppercase" style={{ color: "rgba(207,164,92,0.50)" }}>SYMBOLIC ENGINE</div>
+            <div className="font-mono text-[7px] mt-0.5" style={{ color: "rgba(207,164,92,0.35)" }}>21-PHASE PROTOCOL</div>
           </div>
         </div>
 
@@ -1823,33 +1825,36 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
         </div>
 
         {/* Right panel — phase node grid */}
-        <div className="hidden lg:flex flex-col justify-center px-5 py-4 shrink-0 w-44"
+        <div className="hidden lg:flex flex-col px-4 pt-4 pb-3 shrink-0 w-40"
           style={{
             borderLeft: "1px solid rgba(207,164,92,0.22)",
             background: "linear-gradient(270deg, #070c12 0%, #0b1018 100%)",
             boxShadow: "inset 4px 0 16px rgba(0,0,0,0.4), inset -2px 0 8px rgba(0,0,0,0.25)"
           }}>
-          <div className="font-mono text-[9px] font-semibold tracking-[0.22em] uppercase mb-4" style={{ color: "rgba(207,164,92,0.60)" }}>
+          <div className="font-mono text-[8px] font-semibold tracking-[0.22em] uppercase mb-2 pb-1.5"
+            style={{ color: "rgba(207,164,92,0.55)", borderBottom: "1px solid rgba(207,164,92,0.12)" }}>
             PHASE · NODES
           </div>
-          <div className="grid grid-cols-3 gap-x-2 gap-y-2.5">
-            {Array.from({ length: 21 }, (_, i) => (
-              <div key={i} className="flex flex-col items-center gap-0.5">
-                <div className="w-2.5 h-2.5 rounded-full"
-                  style={{ background: "rgba(207,164,92,0.42)", boxShadow: "0 0 5px rgba(207,164,92,0.22)" }} />
-                <span className="font-mono text-[8px] font-semibold leading-none" style={{ color: "rgba(207,164,92,0.65)" }}>
-                  {String(i + 1).padStart(2, "0")}
-                </span>
-              </div>
-            ))}
+          <div className="flex-1 flex flex-col justify-center">
+            <div className="grid grid-cols-3 gap-x-2 gap-y-2">
+              {Array.from({ length: 21 }, (_, i) => (
+                <div key={i} className="flex flex-col items-center gap-0.5">
+                  <div className="w-2 h-2 rounded-full"
+                    style={{ background: "rgba(207,164,92,0.40)", boxShadow: "0 0 4px rgba(207,164,92,0.20)" }} />
+                  <span className="font-mono text-[7px] font-semibold leading-none" style={{ color: "rgba(207,164,92,0.60)" }}>
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
-          <div className="mt-4 pt-3" style={{ borderTop: "1px solid rgba(207,164,92,0.14)" }}>
-            <div className="font-mono text-[9px] font-semibold tracking-[0.18em] uppercase" style={{ color: "rgba(207,164,92,0.65)" }}>21 NODES ARMED</div>
-            <div className="flex items-center gap-1.5 mt-1.5">
+          <div className="pt-2 mt-2" style={{ borderTop: "1px solid rgba(207,164,92,0.12)" }}>
+            <div className="font-mono text-[8px] font-semibold tracking-[0.18em] uppercase" style={{ color: "rgba(207,164,92,0.55)" }}>21 NODES ARMED</div>
+            <div className="flex items-center gap-1 mt-1">
               <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "rgba(207,164,92,0.70)" }} />
               <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "rgba(207,164,92,0.45)", animationDelay: "0.3s" }} />
               <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "rgba(207,164,92,0.25)", animationDelay: "0.6s" }} />
-              <span className="font-mono text-[8px] font-semibold ml-0.5" style={{ color: "rgba(207,164,92,0.60)" }}>STANDBY</span>
+              <span className="font-mono text-[7px] font-semibold ml-0.5" style={{ color: "rgba(207,164,92,0.50)" }}>STANDBY</span>
             </div>
           </div>
         </div>
