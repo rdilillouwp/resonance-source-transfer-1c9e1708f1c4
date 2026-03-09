@@ -100,8 +100,10 @@ export async function assembleOutputBundle(sessionId: number): Promise<void> {
   const logs = await storage.getAuditLogs(sessionId);
   const allLogs = await storage.getAuditLogs(sessionId);
 
+  const allPassed = allLogs.filter(l => l.action === "phase_passed");
+
   const passedLogs = allLogs
-    .filter(l => l.action === "phase_passed" && l.output)
+    .filter(l => l.action === "phase_passed" && l.output && l.output.trim().length > 0)
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
 
   const getPhaseOutput = (phaseId: string): string => {
@@ -142,7 +144,7 @@ export async function assembleOutputBundle(sessionId: number): Promise<void> {
   const auditLog: CanonicalAuditLog = {
     timestamp: new Date().toISOString(),
     assetId: asset.assetId,
-    passesCompleted: passedLogs.length,
+    passesCompleted: allPassed.length,
     corrections,
     hardlocks,
     userOverrides,

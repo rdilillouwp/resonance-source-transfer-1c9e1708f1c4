@@ -66,6 +66,7 @@ export interface IStorage {
 
   createOutputBundle(data: InsertOutputBundle): Promise<OutputBundleRecord>;
   getOutputBundleBySession(sessionId: number): Promise<OutputBundleRecord | undefined>;
+  deleteOutputBundleBySession(sessionId: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -470,6 +471,10 @@ export class DatabaseStorage implements IStorage {
     const [row] = await db.select().from(outputBundles)
       .where(eq(outputBundles.sessionId, sessionId));
     return row;
+  }
+
+  async deleteOutputBundleBySession(sessionId: number): Promise<void> {
+    await db.delete(outputBundles).where(eq(outputBundles.sessionId, sessionId));
   }
 }
 

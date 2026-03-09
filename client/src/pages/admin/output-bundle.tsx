@@ -1,22 +1,28 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams } from "wouter";
 import { Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, ArrowLeft, Package, FileText, Layers, Type, Hash, Shield, Scale, CheckCircle2, Lock, Activity } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Loader2, ArrowLeft, Package, FileText, Layers, Type, Hash, Shield, Scale, CheckCircle2, Lock, Activity, RefreshCw } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { OutputBundle } from "@shared/canonical-types";
 
-function BundleCard({ title, icon: Icon, children }: { title: string; icon: React.ElementType; children: React.ReactNode }) {
+function BundleCard({ title, icon: Icon, children, isEmpty }: { title: string; icon: React.ElementType; children: React.ReactNode; isEmpty?: boolean }) {
   return (
     <Card className="glass-panel border-white/5">
       <CardHeader className="pb-3">
         <CardTitle className="text-xs font-mono text-white/50 tracking-widest flex items-center gap-2">
           <Icon className="w-3.5 h-3.5" />
           {title}
+          {isEmpty && <span className="ml-auto text-[9px] font-mono text-white/20 normal-case tracking-normal">no phase output</span>}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-2">
-        {children}
+        {isEmpty ? (
+          <p className="text-[11px] font-mono text-white/20 italic">No output was captured for this phase in the source session.</p>
+        ) : children}
       </CardContent>
     </Card>
   );
@@ -55,9 +61,14 @@ function ListField({ label, items }: { label: string; items: string[] | undefine
   );
 }
 
+function isEmptyStr(v: string | undefined | null) {
+  return !v || v.trim() === "";
+}
+
 export default function OutputBundlePage() {
   const { id } = useParams<{ id: string }>();
   const sessionId = Number(id);
+  const { toast } = useToast();
 
   const { data: bundle, isLoading, isError } = useQuery<OutputBundle>({
     queryKey: ["/api/sessions", sessionId, "output-bundle"],
@@ -69,6 +80,27 @@ export default function OutputBundlePage() {
     enabled: !isNaN(sessionId),
   });
 
+  const recompute = useMutation({
+    mutationFn: () => apiRequest("POST", `/api/admin/sessions/${sessionId}/recompute-bundle`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/sessions", sessionId, "output-bundle"] });
+      toast({ title: "Bundle recomputed", description: "The output bundle has been regenerated from the latest audit logs." });
+    },
+    onError: (err: any) => {
+      toast({ title: "Recompute failed", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const litObs = bundle?.literalObservation;
+  const symInt = bundle?.symbolicInterpretation;
+  const copy = bundle?.copyVariants;
+  const tags = bundle?.tagBlocks;
+
+  const litObsEmpty = !litObs || (isEmptyStr(litObs.surfaceLayer) && isEmptyStr(litObs.structuralLayer) && isEmptyStr(litObs.contextualLayer) && isEmptyStr(litObs.compositionalAnalysis) && isEmptyStr(litObs.detailInventory));
+  const symIntEmpty = !symInt || (isEmptyStr(symInt.ironyAndContradiction) && isEmptyStr(symInt.nostalgiaAndMemory) && isEmptyStr(symInt.identitySubtext) && isEmptyStr(symInt.protestAndDefiance) && isEmptyStr(symInt.metaphoricalContent) && isEmptyStr(symInt.emotionalProjection) && isEmptyStr(symInt.symbolicThesis));
+  const copyEmpty = !copy || (isEmptyStr(copy.variantA) && isEmptyStr(copy.variantB) && isEmptyStr(copy.variantC));
+  const tagsEmpty = !tags || (!tags.uwpTags?.length && !tags.stealthTags?.length && !tags.wixTags?.length && !tags.instagramHashtags?.length);
+
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       <div className="flex items-center gap-3 mb-2">
@@ -79,14 +111,29 @@ export default function OutputBundlePage() {
         </Link>
       </div>
 
-      <div className="flex items-center gap-3">
-        <div className="w-8 h-8 rounded-md bg-primary/15 border border-primary/30 flex items-center justify-center">
-          <Package className="w-4 h-4 text-primary" />
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-md bg-primary/15 border border-primary/30 flex items-center justify-center">
+            <Package className="w-4 h-4 text-primary" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-white/90">Output Bundle</h1>
+            <p className="text-xs font-mono text-white/30">Session SES-{String(sessionId).padStart(4, "0")}</p>
+          </div>
         </div>
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white/90">Output Bundle</h1>
-          <p className="text-xs font-mono text-white/30">Session SES-{String(sessionId).padStart(4, "0")}</p>
-        </div>
+        {bundle && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="text-[11px] font-mono border-white/10 text-white/40 hover:text-white/70 hover:border-white/20 gap-1.5"
+            onClick={() => recompute.mutate()}
+            disabled={recompute.isPending}
+            data-testid="button-recompute-bundle"
+          >
+            {recompute.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
+            Recompute
+          </Button>
+        )}
       </div>
 
       {isLoading && (
@@ -115,39 +162,39 @@ export default function OutputBundlePage() {
             <Field label="Source Reference" value={bundle.asset?.sourceReference} />
           </BundleCard>
 
-          <BundleCard title="Literal Observation" icon={FileText}>
-            <Field label="Surface Layer" value={bundle.literalObservation?.surfaceLayer} />
-            <Field label="Structural Layer" value={bundle.literalObservation?.structuralLayer} />
-            <Field label="Contextual Layer" value={bundle.literalObservation?.contextualLayer} />
-            <Field label="Compositional Analysis" value={bundle.literalObservation?.compositionalAnalysis} />
-            <Field label="Detail Inventory" value={bundle.literalObservation?.detailInventory} />
+          <BundleCard title="Literal Observation" icon={FileText} isEmpty={litObsEmpty}>
+            <Field label="Surface Layer" value={litObs?.surfaceLayer} />
+            <Field label="Structural Layer" value={litObs?.structuralLayer} />
+            <Field label="Contextual Layer" value={litObs?.contextualLayer} />
+            <Field label="Compositional Analysis" value={litObs?.compositionalAnalysis} />
+            <Field label="Detail Inventory" value={litObs?.detailInventory} />
           </BundleCard>
 
-          <BundleCard title="Symbolic Interpretation" icon={Layers}>
-            <Field label="Irony & Contradiction" value={bundle.symbolicInterpretation?.ironyAndContradiction} />
-            <Field label="Nostalgia & Memory" value={bundle.symbolicInterpretation?.nostalgiaAndMemory} />
-            <Field label="Identity Subtext" value={bundle.symbolicInterpretation?.identitySubtext} />
-            <Field label="Protest & Defiance" value={bundle.symbolicInterpretation?.protestAndDefiance} />
-            <Field label="Metaphorical Content" value={bundle.symbolicInterpretation?.metaphoricalContent} />
-            <Field label="Emotional Projection" value={bundle.symbolicInterpretation?.emotionalProjection} />
-            <Field label="Symbolic Thesis" value={bundle.symbolicInterpretation?.symbolicThesis} />
+          <BundleCard title="Symbolic Interpretation" icon={Layers} isEmpty={symIntEmpty}>
+            <Field label="Irony & Contradiction" value={symInt?.ironyAndContradiction} />
+            <Field label="Nostalgia & Memory" value={symInt?.nostalgiaAndMemory} />
+            <Field label="Identity Subtext" value={symInt?.identitySubtext} />
+            <Field label="Protest & Defiance" value={symInt?.protestAndDefiance} />
+            <Field label="Metaphorical Content" value={symInt?.metaphoricalContent} />
+            <Field label="Emotional Projection" value={symInt?.emotionalProjection} />
+            <Field label="Symbolic Thesis" value={symInt?.symbolicThesis} />
           </BundleCard>
 
-          <BundleCard title="Copy Variants" icon={Type}>
-            <Field label="Variant A" value={bundle.copyVariants?.variantA} />
-            <Field label="Variant B" value={bundle.copyVariants?.variantB} />
-            <Field label="Variant C" value={bundle.copyVariants?.variantC} />
+          <BundleCard title="Copy Variants" icon={Type} isEmpty={copyEmpty}>
+            <Field label="Variant A" value={copy?.variantA} />
+            <Field label="Variant B" value={copy?.variantB} />
+            <Field label="Variant C" value={copy?.variantC} />
           </BundleCard>
 
           <BundleCard title="Title Suggestions" icon={Type}>
             <ListField label="Titles" items={bundle.titleSuggestions?.titles} />
           </BundleCard>
 
-          <BundleCard title="Tag Blocks" icon={Hash}>
-            <ListField label="UWP Tags" items={bundle.tagBlocks?.uwpTags} />
-            <ListField label="Stealth Tags" items={bundle.tagBlocks?.stealthTags} />
-            <ListField label="Wix Tags" items={bundle.tagBlocks?.wixTags} />
-            <ListField label="Instagram Hashtags" items={bundle.tagBlocks?.instagramHashtags} />
+          <BundleCard title="Tag Blocks" icon={Hash} isEmpty={tagsEmpty}>
+            <ListField label="UWP Tags" items={tags?.uwpTags} />
+            <ListField label="Stealth Tags" items={tags?.stealthTags} />
+            <ListField label="Wix Tags" items={tags?.wixTags} />
+            <ListField label="Instagram Hashtags" items={tags?.instagramHashtags} />
           </BundleCard>
 
           <BundleCard title="Identity Status" icon={Shield}>

@@ -398,7 +398,7 @@ export default function SessionRunner() {
                   {isComplete && logs && logs.length > 0 ? (
                     (() => {
                       const phaseLogs = [...logs]
-                        .filter(l => l.action === "phase_passed" && l.output)
+                        .filter(l => l.action === "phase_passed")
                         .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
                       if (!phaseLogs.length) {
                         return (
@@ -413,8 +413,9 @@ export default function SessionRunner() {
                             const details = log.details as any;
                             const phaseNum = details?.phaseId ? parseInt(details.phaseId.replace("phase_", "")) : i + 1;
                             const phaseName = PHASE_NAMES[phaseNum - 1] || `Phase ${phaseNum}`;
+                            const hasOutput = log.output && log.output.trim().length > 0;
                             return (
-                              <div key={log.id} className="border-l-2 border-l-green-500/30">
+                              <div key={log.id} className={`border-l-2 ${hasOutput ? "border-l-green-500/30" : "border-l-white/10"}`}>
                                 <div className="flex items-center gap-2 px-4 py-2 bg-green-950/10 border-b border-border/20 sticky top-0">
                                   <Check className="w-3 h-3 text-green-500 shrink-0" />
                                   <span className="text-xs font-mono font-bold text-green-400/80">
@@ -424,9 +425,15 @@ export default function SessionRunner() {
                                     {format(new Date(log.createdAt), "HH:mm:ss")}
                                   </span>
                                 </div>
-                                <pre className="p-4 text-xs font-mono text-foreground/80 whitespace-pre-wrap break-words">
-                                  {log.output}
-                                </pre>
+                                {hasOutput ? (
+                                  <pre className="p-4 text-xs font-mono text-foreground/80 whitespace-pre-wrap break-words">
+                                    {log.output}
+                                  </pre>
+                                ) : (
+                                  <p className="p-4 text-xs font-mono text-muted-foreground/30 italic">
+                                    (No output stored for this phase)
+                                  </p>
+                                )}
                               </div>
                             );
                           })}

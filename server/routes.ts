@@ -1078,6 +1078,24 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/admin/sessions/:id/recompute-bundle", async (req, res) => {
+    try {
+      const sessionId = Number(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+      if (session.status !== "completed") return res.status(400).json({ message: "Session is not completed" });
+      await storage.deleteOutputBundleBySession(sessionId);
+      const { assembleOutputBundle } = await import("./lib/runtime/output-bundle-assembler");
+      await assembleOutputBundle(sessionId);
+      const bundle = await storage.getOutputBundleBySession(sessionId);
+      if (!bundle) return res.status(500).json({ message: "Bundle assembly failed" });
+      res.json({ success: true, bundle: bundle.bundle });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   app.get("/api/sessions/:id/output-bundle/export", async (req, res) => {
     try {
       const sessionId = Number(req.params.id);
@@ -1187,9 +1205,16 @@ export async function registerRoutes(
         const result = await storage.redeemAdminCode();
         return res.json({ token: result.token });
       }
+      const existingCode = await storage.getInviteCodeByCode(code.trim());
+      if (!existingCode) {
+        return res.status(404).json({ message: "Invite code not found. Please check and try again." });
+      }
+      if (existingCode.useCount >= existingCode.maxUses) {
+        return res.status(410).json({ message: "This invite code has been fully used and is no longer valid." });
+      }
       const result = await storage.redeemInviteCode(code.trim());
       if (!result) {
-        return res.status(410).json({ message: "This code is invalid or has been used the maximum number of times." });
+        return res.status(410).json({ message: "This invite code is no longer available." });
       }
       res.json({ token: result.token });
     } catch (err: any) {

@@ -1,0 +1,188 @@
+You are performing a full end-to-end functional audit of the RESONANCE application using the current UI and backend implementation.
+
+Your objective is to simulate real user interactions, administrative edge cases, and system stress scenarios in a single continuous session in order to evaluate the complete experience.
+
+You must behave as both:
+
+• a normal user interacting with the UI  
+• a system observer documenting backend behavior  
+
+Do not assume how the system works. Discover the behavior through interaction.
+
+------------------------------------------------
+TEST OBJECTIVES
+------------------------------------------------
+
+1. Verify that the entire application workflow functions correctly.
+2. Identify failures in UI flow, backend execution, validation logic, or export systems.
+3. Confirm whether the system correctly handles normal inputs, abnormal inputs, and administrative edge cases.
+4. Document every state transition and backend operation triggered during the experience.
+
+------------------------------------------------
+PHASE 1 — APPLICATION ENTRY
+------------------------------------------------
+
+1. Load the application from the UI entry point.
+2. Determine whether authentication or onboarding flows exist.
+3. Identify all visible UI actions available to a new user.
+
+Record:
+• visible controls
+• menu options
+• entry points for asset creation or upload
+
+------------------------------------------------
+PHASE 2 — NORMAL USER WORKFLOW
+------------------------------------------------
+
+Simulate a normal user creating a new asset analysis.
+
+1. Upload an artwork image with the following traits:
+• portrait orientation
+• complex color palette
+• symbolic elements (glow, smoke texture, dramatic lighting)
+
+2. Observe system behavior during processing.
+
+Verify generation of:
+
+• literal observation
+• compositional overview
+• color analysis
+• signature/text detection
+• symbolic interpretation
+• technique notes
+• symbolic tags
+• copy variants
+• title suggestions
+• platform tag blocks
+
+Record all UI states and backend actions.
+
+------------------------------------------------
+PHASE 3 — VALIDATION AND CORRECTION
+------------------------------------------------
+
+Verify whether the system performs validation after generation.
+
+Check for:
+
+• missing data detection
+• contradiction checks
+• copy/tone mismatches
+• tag formatting errors
+• validation failures
+
+Determine whether the system:
+
+• automatically corrects issues
+• triggers repass/regeneration
+• halts execution on critical errors
+
+------------------------------------------------
+PHASE 4 — EXPORT AND DISPLAY
+------------------------------------------------
+
+Verify the final output presentation.
+
+Confirm whether the system produces structured results including:
+
+• literal observation
+• symbolic interpretation
+• copy variants
+• title suggestions
+• tag blocks
+• identity/legal information (if present)
+• export options
+
+Test export functionality if available.
+
+------------------------------------------------
+PHASE 5 — ADMIN / EDGE CASE TESTS
+------------------------------------------------
+
+Simulate abnormal user behavior.
+
+Test:
+
+1. Upload unsupported file types.
+2. Upload corrupted image files.
+3. Upload extremely large images.
+4. Upload minimal images (blank or monochrome).
+
+Observe how the system handles each scenario.
+
+Confirm whether:
+
+• validation detects issues
+• errors surface to the UI
+• system crashes or continues gracefully
+
+------------------------------------------------
+PHASE 6 — PIPELINE CONSISTENCY
+------------------------------------------------
+
+Attempt the following:
+
+• trigger output regeneration
+• attempt export before validation
+• interrupt processing if possible
+
+Verify whether the system correctly enforces processing order.
+
+------------------------------------------------
+PHASE 7 — SESSION ISOLATION TEST
+------------------------------------------------
+
+Run multiple asset analyses sequentially.
+
+Confirm whether:
+
+• previous outputs contaminate new runs
+• prior session data leaks into new analyses
+• system state resets correctly between runs
+
+------------------------------------------------
+PHASE 8 — LOGGING AND SYSTEM VISIBILITY
+------------------------------------------------
+
+Determine whether the system records internal activity.
+
+Look for:
+
+• execution logs
+• error reports
+• validation logs
+• correction events
+• audit trails
+
+------------------------------------------------
+FINAL REPORT FORMAT
+------------------------------------------------
+
+Return the results in this structure:
+
+1. EXECUTIVE SUMMARY  
+Overall assessment of the system experience.
+
+2. UI EXPERIENCE WALKTHROUGH  
+Step-by-step description of the user journey.
+
+3. BACKEND PROCESS FLOW  
+Actual operations triggered by each user action.
+
+4. VALIDATION AND ERROR HANDLING  
+How the system responded to failures and contradictions.
+
+5. EDGE CASE BEHAVIOR  
+Results of abnormal input tests.
+
+6. SESSION ISOLATION RESULTS  
+
+7. LOGGING AND SYSTEM VISIBILITY  
+
+8. FAILURE POINTS  
+Any part of the system that broke, stalled, or behaved inconsistently.
+
+9. STABILITY VERDICT  
+Whether the application currently functions as a coherent end-to-end experience.
