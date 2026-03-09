@@ -1,0 +1,299 @@
+Redesign the visual interface for a web application called:
+
+URBAN WOLF PROTOCOL  
+Resonance Engine v1.1
+
+------------------------------------------------
+
+PRIMARY GOAL
+
+Transform the runtime interface from a generic SaaS dashboard into a machine-like command console that reflects the system's purpose as a symbolic AI protocol engine.
+
+The system runs a 21-phase protocol pipeline and should visually feel like operating a powerful analysis machine.
+
+------------------------------------------------
+
+IMPORTANT CONSTRAINT
+
+This task is primarily a design and interface improvement.
+
+Do NOT change the underlying system architecture, runtime behavior, protocol logic, database structure, or API behavior unless a change is clearly necessary to improve system clarity, safety, or usability.
+
+If you believe an underlying system improvement is needed, you must:
+
+1. clearly explain the issue  
+2. describe the proposed change in simple language  
+3. explain why the improvement helps the system  
+4. present it separately from the design work  
+
+Do not silently modify system behavior.
+
+------------------------------------------------
+
+NAVIGATION AND TERMINOLOGY
+
+Navigation labels, system terminology, and protocol controls should remain the same unless a small adjustment clearly improves usability.
+
+Assume the existing system logic is correct.
+
+Your role is primarily to improve:
+
+• visual design  
+• layout  
+• usability  
+• clarity  
+• visual hierarchy  
+
+------------------------------------------------
+
+SYSTEM CONTEXT
+
+The Urban Wolf Protocol is a symbolic AI interrogation and analysis engine.
+
+It processes input through a 21-phase structured protocol including symbolic analysis, structural interrogation, identity framing, ideological audit, and final validated output.
+
+The runtime interface currently functions but visually resembles a generic SaaS analytics dashboard.
+
+The new interface should feel like a control console for a protocol machine.
+
+------------------------------------------------
+
+VISUAL STYLE
+
+Dark mechanical aesthetic  
+Industrial AI command console interface  
+Mythic machine design language  
+Architectural symmetry  
+Engraved metal panels  
+Subtle glowing gold illumination  
+Precision engineering interface
+
+Inspiration references:
+
+Deus Ex UI  
+Dune technology interfaces  
+Westworld control room systems  
+Futuristic military command consoles
+
+------------------------------------------------
+
+COLOR PALETTE
+
+Background  
+#0b0f14
+
+Panels  
+#121821
+
+Gold Accent  
+#cfa45c
+
+Gold Glow  
+#f5d27a
+
+Text  
+#e5e9f0
+
+Error State  
+#ff5c5c
+
+------------------------------------------------
+
+LAYOUT STRUCTURE
+
+Maintain the current application structure but improve its visual design.
+
+Expected layout:
+
+HEADER  
+Urban Wolf Protocol | Resonance Engine
+
+LEFT PANEL  
+Protocol controls and navigation
+
+CENTER  
+Protocol engine visualization
+
+RIGHT PANEL  
+Execution output console
+
+BOTTOM PANEL  
+Trace stream and audit log
+
+------------------------------------------------
+
+CENTER ENGINE VISUALIZATION
+
+Create a circular protocol engine visualization.
+
+All 21 protocol phases are arranged around a circular ring.
+
+At the center of the ring is a mechanical wolf sigil representing the Resonance Engine core.
+
+The wolf sigil should appear:
+
+metallic  
+engraved  
+industrial  
+illuminated from within  
+
+During execution:
+
+• the wolf sigil glows  
+• phases illuminate sequentially  
+• thin glowing lines trace between phases  
+
+Each phase node should visually represent a step in the protocol machine.
+
+------------------------------------------------
+
+LEFT PANEL
+
+Protocol control interface.
+
+Preserve existing functionality such as:
+
+Arm Protocol  
+Begin Execution  
+Step Phase  
+Reset Engine  
+Run Stress Test
+
+Improve layout, spacing, hierarchy, and mechanical styling.
+
+------------------------------------------------
+
+RIGHT PANEL
+
+Execution output console.
+
+Terminal-style interface displaying protocol analysis results and phase progression.
+
+Example:
+
+Phase 01 – Literal Observation  
+Input parsed.
+
+Phase 02 – Structural Interrogation  
+Symbolic pattern detected.
+
+Phase 03 – Identity Framing  
+Voice alignment confirmed.
+
+The console should resemble a diagnostic system log.
+
+------------------------------------------------
+
+BOTTOM PANEL
+
+Trace stream displaying:
+
+system events  
+phase transitions  
+emergent function detection  
+audit results  
+protocol verification
+
+Example trace:
+
+EF-002 Hybrid Identity Detected  
+ECS Score: 72
+
+Phase 08 → Phase 09 transition  
+Audit verification complete
+
+------------------------------------------------
+
+TYPOGRAPHY
+
+Headings
+
+Orbitron  
+Eurostile  
+Rajdhani
+
+Console text
+
+JetBrains Mono  
+Fira Code
+
+------------------------------------------------
+
+INTERACTION STYLE
+
+Subtle motion only:
+
+slow glow pulses  
+phase activation illumination  
+line tracing between phases  
+
+Avoid flashy animations.
+
+The interface should feel mechanical and deliberate.
+
+------------------------------------------------
+
+PHASE ENGINE DESIGN DETAIL
+
+The 21-phase protocol engine should resemble a circular mechanical system.
+
+Example concept:
+
+center wolf sigil  
+surrounded by a ring of 21 nodes
+
+Each node represents a protocol phase.
+
+Possible states:
+
+idle  
+active  
+completed  
+error  
+
+Active phases glow gold.
+
+Completed phases dim slightly.
+
+Error phases glow red.
+
+------------------------------------------------
+
+OUTPUT REQUIREMENT
+
+Generate a complete desktop web application interface layout including:
+
+header  
+navigation panel  
+protocol engine visualization  
+execution output console  
+trace stream  
+
+The layout should look like a professional high-end AI control interface.
+
+------------------------------------------------
+
+QUALITY TARGET
+
+High-detail futuristic UI design  
+industrial AI command console interface  
+dark mechanical control panel  
+professional desktop web application layout
+
+------------------------------------------------
+
+SYSTEM CHANGE SAFETY RULE
+
+If any improvement requires modifying the underlying system architecture, clearly present it in a separate section titled:
+
+POTENTIAL SYSTEM IMPROVEMENTS
+
+Explain each suggestion in plain language before recommending implementation.
+
+Do not combine system changes with visual design changes.
+
+------------------------------------------------
+
+FINAL DESIGN GOAL
+
+The interface should feel like activating a powerful AI protocol machine, not using a standard software dashboard.
