@@ -1,6 +1,6 @@
 import { db } from "./db";
-import { protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, adminAuthAttempts, type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset, type OutputBundleRecord, type InsertOutputBundle, type AdminAuthAttempt } from "@shared/schema";
-import { eq, desc, asc, and, gte, count, lt, sql } from "drizzle-orm";
+import { protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, adminAuthAttempts, emergentFunctions, emergentStressRuns, type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset, type OutputBundleRecord, type InsertOutputBundle, type AdminAuthAttempt, type EmergentFunction, type InsertEmergentFunction, type EmergentStressRun, type InsertEmergentStressRun } from "@shared/schema";
+import { eq, desc, asc, and, gte, count, lt, sql, isNotNull, ne, isNull } from "drizzle-orm";
 import { randomBytes, randomUUID } from "crypto";
 
 function generateCode(): string {
@@ -74,6 +74,21 @@ export interface IStorage {
   createOutputBundle(data: InsertOutputBundle): Promise<OutputBundleRecord>;
   getOutputBundleBySession(sessionId: number): Promise<OutputBundleRecord | undefined>;
   deleteOutputBundleBySession(sessionId: number): Promise<void>;
+
+  createEmergentFunction(data: InsertEmergentFunction): Promise<EmergentFunction>;
+  getEmergentFunctions(filters?: { status?: string; bucket?: string; detectionClass?: string }): Promise<EmergentFunction[]>;
+  getEmergentFunction(efId: string): Promise<EmergentFunction | undefined>;
+  getEmergentFunctionByHash(hash: string): Promise<EmergentFunction | undefined>;
+  updateEmergentFunction(efId: string, updates: Partial<EmergentFunction>): Promise<EmergentFunction>;
+  getEmergentFunctionStats(): Promise<{ total: number; byStatus: Record<string,number>; byBucket: Record<string,number>; byClass: Record<string,number>; avgEcs: number; highRiskCount: number; seedHits: number; totalCompletedSessions: number }>;
+  getNextEfId(): Promise<string>;
+  getSeededEFs(): Promise<EmergentFunction[]>;
+
+  createStressRun(data: InsertEmergentStressRun): Promise<EmergentStressRun>;
+  getStressRun(runId: string): Promise<EmergentStressRun | undefined>;
+  getLatestStressRun(): Promise<EmergentStressRun | undefined>;
+  updateStressRun(runId: string, updates: Partial<EmergentStressRun>): Promise<EmergentStressRun>;
+  getNextStressRunId(): Promise<string>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -507,6 +522,115 @@ export class DatabaseStorage implements IStorage {
 
   async deleteOutputBundleBySession(sessionId: number): Promise<void> {
     await db.delete(outputBundles).where(eq(outputBundles.sessionId, sessionId));
+  }
+
+  async createEmergentFunction(data: InsertEmergentFunction): Promise<EmergentFunction> {
+    const [row] = await db.insert(emergentFunctions).values(data).returning();
+    return row;
+  }
+
+  async getEmergentFunctions(filters?: { status?: string; bucket?: string; detectionClass?: string }): Promise<EmergentFunction[]> {
+    let query = db.select().from(emergentFunctions).$dynamic();
+    const conditions = [];
+    if (filters?.status) conditions.push(eq(emergentFunctions.approvalStatus, filters.status));
+    if (filters?.bucket) conditions.push(eq(emergentFunctions.registryBucket, filters.bucket));
+    if (filters?.detectionClass) conditions.push(eq(emergentFunctions.detectionClass, filters.detectionClass));
+    if (conditions.length > 0) query = query.where(and(...conditions));
+    return await query.orderBy(desc(emergentFunctions.createdAt));
+  }
+
+  async getEmergentFunction(efId: string): Promise<EmergentFunction | undefined> {
+    const [row] = await db.select().from(emergentFunctions).where(eq(emergentFunctions.efId, efId));
+    return row;
+  }
+
+  async getEmergentFunctionByHash(hash: string): Promise<EmergentFunction | undefined> {
+    const [row] = await db.select().from(emergentFunctions).where(eq(emergentFunctions.signatureHash, hash));
+    return row;
+  }
+
+  async updateEmergentFunction(efId: string, updates: Partial<EmergentFunction>): Promise<EmergentFunction> {
+    const { id, createdAt, ...safeUpdates } = updates as any;
+    const [row] = await db.update(emergentFunctions)
+      .set({ ...safeUpdates, updatedAt: new Date() })
+      .where(eq(emergentFunctions.efId, efId))
+      .returning();
+    if (!row) throw new Error(`EmergentFunction ${efId} not found`);
+    return row;
+  }
+
+  async getEmergentFunctionStats(): Promise<{ total: number; byStatus: Record<string,number>; byBucket: Record<string,number>; byClass: Record<string,number>; avgEcs: number; highRiskCount: number; seedHits: number; totalCompletedSessions: number }> {
+    const all = await db.select().from(emergentFunctions).where(eq(emergentFunctions.isSeed, false));
+    const byStatus: Record<string,number> = {};
+    const byBucket: Record<string,number> = {};
+    const byClass: Record<string,number> = {};
+    let ecsSum = 0;
+    let highRiskCount = 0;
+    let seedHits = 0;
+    for (const ef of all) {
+      byStatus[ef.approvalStatus] = (byStatus[ef.approvalStatus] ?? 0) + 1;
+      byBucket[ef.registryBucket] = (byBucket[ef.registryBucket] ?? 0) + 1;
+      byClass[ef.detectionClass] = (byClass[ef.detectionClass] ?? 0) + 1;
+      ecsSum += ef.emergenceConfidenceScore;
+      if (ef.riskClassification === "High" || ef.riskClassification === "Critical") highRiskCount++;
+      if (ef.seedMatch) seedHits++;
+    }
+    const [sessionsRow] = await db.select({ cnt: count() }).from(sessions).where(eq(sessions.status, "completed"));
+    return {
+      total: all.length,
+      byStatus,
+      byBucket,
+      byClass,
+      avgEcs: all.length > 0 ? Math.round(ecsSum / all.length) : 0,
+      highRiskCount,
+      seedHits,
+      totalCompletedSessions: sessionsRow?.cnt ?? 0,
+    };
+  }
+
+  async getNextEfId(): Promise<string> {
+    const [row] = await db.select({ cnt: count() }).from(emergentFunctions).where(eq(emergentFunctions.isSeed, false));
+    const next = (row?.cnt ?? 0) + 1;
+    return `EF-${String(next).padStart(4, "0")}`;
+  }
+
+  async getSeededEFs(): Promise<EmergentFunction[]> {
+    return await db.select().from(emergentFunctions)
+      .where(eq(emergentFunctions.isSeed, true))
+      .orderBy(asc(emergentFunctions.efId));
+  }
+
+  async createStressRun(data: InsertEmergentStressRun): Promise<EmergentStressRun> {
+    const [row] = await db.insert(emergentStressRuns).values(data).returning();
+    return row;
+  }
+
+  async getStressRun(runId: string): Promise<EmergentStressRun | undefined> {
+    const [row] = await db.select().from(emergentStressRuns).where(eq(emergentStressRuns.runId, runId));
+    return row;
+  }
+
+  async getLatestStressRun(): Promise<EmergentStressRun | undefined> {
+    const [row] = await db.select().from(emergentStressRuns)
+      .orderBy(desc(emergentStressRuns.createdAt))
+      .limit(1);
+    return row;
+  }
+
+  async updateStressRun(runId: string, updates: Partial<EmergentStressRun>): Promise<EmergentStressRun> {
+    const { id, createdAt, ...safeUpdates } = updates as any;
+    const [row] = await db.update(emergentStressRuns)
+      .set(safeUpdates)
+      .where(eq(emergentStressRuns.runId, runId))
+      .returning();
+    if (!row) throw new Error(`StressRun ${runId} not found`);
+    return row;
+  }
+
+  async getNextStressRunId(): Promise<string> {
+    const [row] = await db.select({ cnt: count() }).from(emergentStressRuns);
+    const next = (row?.cnt ?? 0) + 1;
+    return `STRESS-${String(next).padStart(3, "0")}`;
   }
 }
 

@@ -10,6 +10,8 @@ import { join } from "path";
 import { advanceSession } from "./lib/runtime/phase-controller";
 import { runTestMode, testTimingStore } from "./lib/runtime/test-mode-executor";
 import { logSessionEvent } from "./lib/runtime/audit-logger";
+import { seedEfRegistry } from "./lib/runtime/seed-ef-registry";
+import { runStressTest, stressRunStore, DEFAULT_LIMITS } from "./lib/runtime/efdl-stress-test";
 import { generateImageBuffer } from "./replit_integrations/image/client";
 import { callModel } from "./lib/runtime/providers";
 import { createHash } from "crypto";
@@ -596,6 +598,291 @@ export async function registerRoutes(
       if (outputPer1m !== undefined) await storage.setSetting("price_output_per_1m", String(outputPer1m));
       await storage.createAuditLog({ sessionId: null, action: "admin_pricing_updated", details: { inputPer1m, outputPer1m, timestamp: new Date().toISOString() } });
       res.json({ ok: true });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- ADMIN EMERGENCE ---
+  app.get("/api/admin/emergence/functions", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const { status, bucket, detectionClass } = req.query;
+      const functions = await storage.getEmergentFunctions({
+        status: status as string,
+        bucket: bucket as string,
+        detectionClass: detectionClass as string,
+      });
+      res.json(functions);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/emergence/functions/:efId", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const ef = await storage.getEmergentFunction(req.params.efId);
+      if (!ef) return res.status(404).json({ message: "Emergent function not found" });
+      res.json(ef);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.patch("/api/admin/emergence/functions/:efId/status", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const { status, notes } = req.body;
+      const validStatuses = ["Approved", "Rejected", "Contained", "Stabilized", "Observed", "Candidate"];
+      if (!validStatuses.includes(status)) {
+        return res.status(400).json({ message: `Invalid status. Must be one of: ${validStatuses.join(", ")}` });
+      }
+
+      const updated = await storage.updateEmergentFunction(req.params.efId, {
+        approvalStatus: status,
+        notes: notes ?? undefined,
+      });
+
+      await storage.createAuditLog({
+        sessionId: null,
+        action: "emergence_status_updated",
+        details: { efId: req.params.efId, newStatus: status },
+      });
+
+      res.json(updated);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/emergence/functions/:efId/promote", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const ef = await storage.getEmergentFunction(req.params.efId);
+      if (!ef) return res.status(404).json({ message: "Emergent function not found" });
+
+      if (ef.approvalStatus === "Contained") {
+        return res.status(400).json({ message: "Cannot promote a contained function." });
+      }
+
+      let nextStatus: string;
+      switch (ef.approvalStatus) {
+        case "Observed":
+          nextStatus = "Candidate";
+          break;
+        case "Candidate":
+          nextStatus = "Stabilized";
+          break;
+        case "Stabilized":
+          nextStatus = "Approved";
+          break;
+        case "Approved":
+          return res.status(400).json({ message: "Already at maximum approval status." });
+        default:
+          nextStatus = "Candidate";
+      }
+
+      // Promotion gates
+      if (nextStatus === "Candidate" && ef.recurrenceCount < 3) {
+        return res.status(400).json({ message: "Promotion to Candidate requires recurrenceCount >= 3." });
+      }
+      if ((nextStatus === "Stabilized" || nextStatus === "Approved") && ef.emergenceConfidenceScore < 60) {
+        return res.status(400).json({ message: `Promotion to ${nextStatus} requires ECS >= 60.` });
+      }
+
+      const updated = await storage.updateEmergentFunction(ef.efId, { approvalStatus: nextStatus });
+
+      await storage.createAuditLog({
+        sessionId: null,
+        action: "emergence_promoted",
+        details: { efId: ef.efId, from: ef.approvalStatus, to: nextStatus },
+      });
+
+      res.json(updated);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/emergence/stats", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const stats = await storage.getEmergentFunctionStats();
+      res.json(stats);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/emergence/diagnostics", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+
+      const stats = await storage.getEmergentFunctionStats();
+      const allEFs = await storage.getEmergentFunctions();
+      const nonSeedEFs = allEFs.filter(ef => !ef.isSeed);
+
+      const diagnosticDefinitions = [
+        { id: "D1", name: "Symbolic Canon Formation", modules: ["M2", "M3", "M54"], meaning: "recurring symbol stacks detected", candidateModuleName: "M54-SymbolicCanonFormation" },
+        { id: "D2", name: "Hybrid Identity Tier", modules: ["M5", "M57"], meaning: "stable multi-tier voice pattern appears", candidateModuleName: "M57-HybridIdentityTier" },
+        { id: "D3", name: "Ritual Object Conversion", modules: ["M14", "M59"], meaning: "framing words like ritual/sacred detected", candidateModuleName: "M59-RitualObjectConversion" },
+        { id: "D4", name: "Cross-Platform Semantic Camouflage", modules: ["M8", "M9", "M58"], meaning: "clean stealth substitution succeeded", candidateModuleName: "M58-SemanticCamouflage" },
+        { id: "D5", name: "Recursive Tone Self-Repair", modules: ["M3", "M10", "M53"], meaning: "tone repair pattern recurring", candidateModuleName: "M53-RecursiveToneSelfRepair" },
+        { id: "D6", name: "Archetype Resonance Expansion", modules: ["M12", "M15", "M51"], meaning: "creative route resonance detected", candidateModuleName: "M51-ArchetypeResonance" },
+      ];
+
+      const events = diagnosticDefinitions.map(def => {
+        const ef = allEFs.find(e => e.candidateModuleName === def.candidateModuleName);
+        return {
+          id: def.id,
+          name: def.name,
+          modules: def.modules,
+          meaning: def.meaning,
+          detected: !!ef,
+          efId: ef?.efId ?? null,
+          recurrenceCount: ef?.recurrenceCount ?? 0,
+        };
+      });
+
+      const detectedCount = events.filter(e => e.detected).length;
+      let healthStatus = "pending";
+      if (stats.totalCompletedSessions >= 10) {
+        healthStatus = detectedCount === 6 ? "healthy" : (detectedCount > 0 ? "partial" : "unverified");
+      }
+
+      // Pipeline Health Checks (HC1-HC5)
+      const pipelineHealthChecks = [];
+
+      // HC1: Seeded events detected
+      const hc1Status = stats.seedHits > 0 ? "ok" : (stats.totalCompletedSessions >= 10 ? "critical" : "warning");
+      pipelineHealthChecks.push({
+        id: "HC1",
+        description: "Seeded events detected in first 10 runs",
+        status: hc1Status,
+        detail: `${stats.seedHits} of 7 seeds matched after ${stats.totalCompletedSessions} runs`
+      });
+
+      // HC2: EF count per run (simplified check)
+      const sessionEfCounts: Record<number, number> = {};
+      nonSeedEFs.forEach(ef => {
+        ef.seenInSessionIds.forEach(sid => {
+          sessionEfCounts[sid] = (sessionEfCounts[sid] || 0) + 1;
+        });
+      });
+      const maxEfPerRun = Math.max(0, ...Object.values(sessionEfCounts));
+      pipelineHealthChecks.push({
+        id: "HC2",
+        description: "EF count per run within threshold",
+        status: maxEfPerRun > 20 ? "warning" : "ok",
+        detail: `Max ${maxEfPerRun} EFs in any single run`
+      });
+
+      // HC3: ECS scorer connected
+      const ecsZeroCount = nonSeedEFs.filter(ef => ef.emergenceConfidenceScore === 0).length;
+      const hc3Status = (nonSeedEFs.length > 0 && ecsZeroCount === nonSeedEFs.length) ? "critical" : "ok";
+      pipelineHealthChecks.push({
+        id: "HC3",
+        description: "ECS scorer connected",
+        status: hc3Status,
+        detail: ecsZeroCount > 0 ? `${ecsZeroCount} of ${nonSeedEFs.length} EFs have ECS = 0` : "All EFs have ECS > 0"
+      });
+
+      // HC4: Graph mapper connected
+      const orphanedCount = nonSeedEFs.filter(ef => ef.parentNodes.length === 0 && ef.childNodes.length === 0).length;
+      const hc4Status = (nonSeedEFs.length > 1 && orphanedCount === nonSeedEFs.length) ? "warning" : "ok";
+      pipelineHealthChecks.push({
+        id: "HC4",
+        description: "Graph mapper connected",
+        status: hc4Status,
+        detail: `${nonSeedEFs.length - orphanedCount} of ${nonSeedEFs.length} EFs have graph edges`
+      });
+
+      // HC5: Imprint isolation healthy (J4 bucket)
+      const j4Count = stats.byBucket["J4"] || 0;
+      const j4Percent = nonSeedEFs.length > 0 ? (j4Count / nonSeedEFs.length) * 100 : 0;
+      const hc5Status = (j4Percent > 50 && stats.totalCompletedSessions >= 5) ? "warning" : "ok";
+      pipelineHealthChecks.push({
+        id: "HC5",
+        description: "Imprint isolation healthy",
+        status: hc5Status,
+        detail: `${Math.round(j4Percent)}% J4 bucket (threshold: 50%)`
+      });
+
+      res.json({
+        totalCompletedSessions: stats.totalCompletedSessions,
+        healthStatus,
+        events,
+        pipelineHealthChecks
+      });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/emergence/stress-test", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const { input, config } = req.body;
+      if (!input?.trim()) return res.status(400).json({ message: "Input is required" });
+      
+      const runId = await storage.getNextStressRunId();
+      const stressConfig = {
+        limits: { ...DEFAULT_LIMITS, ...(config?.limits || {}) },
+        selectedBranches: config?.selectedBranches || null
+      };
+
+      await storage.createStressRun({
+        runId,
+        inputText: input,
+        config: stressConfig,
+        status: "pending",
+        efCount: 0,
+        branchSessionIds: [],
+        efIdsFound: [],
+      });
+
+      // Call runStressTest in background
+      runStressTest(runId, input, stressConfig).catch(err => {
+        console.error(`Stress test ${runId} failed:`, err);
+      });
+
+      res.json({ runId, status: "running" });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/emergence/stress-test/latest", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const latest = await storage.getLatestStressRun();
+      res.json(latest || { runId: null });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/emergence/stress-test/:runId", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const run = await storage.getStressRun(req.params.runId);
+      if (!run) return res.status(404).json({ message: "Stress run not found" });
+      res.json(run);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/emergence/stress-test/:runId/stop", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const runId = req.params.runId;
+      const active = stressRunStore.get(runId);
+      if (!active) return res.status(404).json({ message: "Stress run not active" });
+      
+      active.aborted = true;
+      res.json({ message: "stop signal sent" });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
@@ -1721,6 +2008,8 @@ export async function registerRoutes(
       console.warn("[startup] Could not load admin tokens from DB:", err);
     }
   })();
+
+  seedEfRegistry().catch(err => console.error("[EFDL] Seed init failed:", err));
 
   return httpServer;
 }

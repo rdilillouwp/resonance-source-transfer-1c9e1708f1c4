@@ -127,6 +127,61 @@ export const outputBundles = pgTable("output_bundles", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const emergentFunctions = pgTable("emergent_functions", {
+  id: serial("id").primaryKey(),
+  efId: text("ef_id").notNull().unique(),
+  detectionClass: text("detection_class").notNull(),
+  registryBucket: text("registry_bucket").notNull(),
+  approvalStatus: text("approval_status").notNull().default("Observed"),
+  recurrenceCount: integer("recurrence_count").notNull().default(1),
+  observedPhases: text("observed_phases").array().notNull(),
+  modulesInvolved: text("modules_involved").array().notNull(),
+  triggerConditions: text("trigger_conditions").array().notNull(),
+  behaviorSummary: text("behavior_summary").notNull(),
+  inputPattern: text("input_pattern"),
+  outputImpact: text("output_impact"),
+  systemImpact: text("system_impact"),
+  userDependencyScore: integer("user_dependency_score").notNull().default(0),
+  generalizationScore: integer("generalization_score").notNull().default(0),
+  riskClassification: text("risk_classification").notNull().default("Low"),
+  candidateModuleName: text("candidate_module_name"),
+  signatureHash: text("signature_hash").notNull(),
+  emergenceConfidenceScore: integer("emergence_confidence_score").notNull().default(0),
+  confidenceBreakdown: json("confidence_breakdown"),
+  graphNodeId: text("graph_node_id").notNull(),
+  parentNodes: text("parent_nodes").array().notNull().default(sql`'{}'::text[]`),
+  childNodes: text("child_nodes").array().notNull().default(sql`'{}'::text[]`),
+  isSeed: boolean("is_seed").notNull().default(false),
+  seedMatch: text("seed_match"),
+  notes: text("notes"),
+  firstSeenSessionId: integer("first_seen_session_id"),
+  lastSeenSessionId: integer("last_seen_session_id"),
+  seenInSessionIds: integer("seen_in_session_ids").array().notNull().default(sql`'{}'::integer[]`),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const emergentStressRuns = pgTable("emergent_stress_runs", {
+  id: serial("id").primaryKey(),
+  runId: text("run_id").notNull().unique(),
+  inputText: text("input_text").notNull(),
+  config: json("config").notNull(),
+  status: text("status").notNull().default("pending"),
+  currentBranchIndex: integer("current_branch_index").default(0),
+  branchResults: json("branch_results"),
+  efCount: integer("ef_count").notNull().default(0),
+  branchSessionIds: integer("branch_session_ids").array().notNull().default(sql`'{}'::integer[]`),
+  efIdsFound: text("ef_ids_found").array().notNull().default(sql`'{}'::text[]`),
+  terminationReason: text("termination_reason"),
+  diagnosticReport: json("diagnostic_report"),
+  startedAt: timestamp("started_at"),
+  completedAt: timestamp("completed_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertEmergentFunctionSchema = createInsertSchema(emergentFunctions).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertEmergentStressRunSchema = createInsertSchema(emergentStressRuns).omit({ id: true, createdAt: true });
+
 export const insertProtocolSchema = createInsertSchema(protocols).omit({ id: true, createdAt: true });
 export const insertSessionSchema = createInsertSchema(sessions).omit({ id: true, createdAt: true, updatedAt: true, status: true, currentPhaseIndex: true });
 export const insertOutputBundleSchema = createInsertSchema(outputBundles).omit({ id: true, createdAt: true });
@@ -159,5 +214,9 @@ export type InsertGeneratedAsset = z.infer<typeof insertGeneratedAssetSchema>;
 export type OutputBundleRecord = typeof outputBundles.$inferSelect;
 export type InsertOutputBundle = z.infer<typeof insertOutputBundleSchema>;
 export type AdminAuthAttempt = typeof adminAuthAttempts.$inferSelect;
+export type EmergentFunction = typeof emergentFunctions.$inferSelect;
+export type InsertEmergentFunction = z.infer<typeof insertEmergentFunctionSchema>;
+export type EmergentStressRun = typeof emergentStressRuns.$inferSelect;
+export type InsertEmergentStressRun = z.infer<typeof insertEmergentStressRunSchema>;
 
 export type CreateSessionRequest = InsertSession;

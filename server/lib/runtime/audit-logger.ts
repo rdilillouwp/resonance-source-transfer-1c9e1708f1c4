@@ -2,6 +2,7 @@ import { storage } from "../../storage";
 import type { PhaseExecutionResult } from "./types";
 import { extractSymbolsFromPhase2Output } from "./symbol-extractor";
 import { assembleOutputBundle } from "./output-bundle-assembler";
+import { runEmergenceDetection } from "./emergence-detector";
 
 export interface AuditEntry {
   sessionId: number;
@@ -53,6 +54,12 @@ export async function logPhaseExecution(
     assembleOutputBundle(sessionId).catch(async (err: any) => {
       try {
         await storage.createAuditLog({ sessionId, action: "bundle_assembly_failed", details: { error: err?.message ?? String(err) } });
+      } catch { }
+    });
+
+    runEmergenceDetection(sessionId).catch(async (err: any) => {
+      try {
+        await storage.createAuditLog({ sessionId: null, action: "emergence_detection_failed", details: { sessionId, error: err?.message ?? String(err) } });
       } catch { }
     });
   }

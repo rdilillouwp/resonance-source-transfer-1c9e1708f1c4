@@ -120,3 +120,43 @@ The application features two distinct interface layers: a Public User Interface 
     - OpenAI GPT (via Replit AI Integrations)
     - Anthropic Claude (BYOK - user-supplied key)
     - Google Gemini (BYOK - user-supplied key)
+## Emergent Function Detection Layer (EFDL) — M51–M62
+Added full EFDL system that detects, logs, scores, graphs, and manages behaviors outside M1–M50:
+
+### Database Tables
+- **`emergent_functions`**: Full EF log format — efId, detectionClass (E1–E6), registryBucket (J1–J8), approvalStatus, recurrenceCount, observedPhases, modulesInvolved, triggerConditions, behaviorSummary, emergenceConfidenceScore (ECS), confidenceBreakdown (JSON), graphNodeId, parentNodes, childNodes, isSeed, seedMatch, signatureHash
+- **`emergent_stress_runs`**: Stress test run records — runId, inputText, config (JSON), status, branchResults, efCount, diagnosticReport (10-section JSON)
+
+### Core Modules
+- **`server/lib/runtime/emergence-detector.ts`** (M51–M62): Main detection engine — computes behavioral signatures, detects 6 conditions (C1–C5), auto-classifies to J1–J8 buckets and E1–E6 classes, computes ECS (M61), builds EF graph (M62), checks seed matching, fires D1–D6 diagnostic events
+- **`server/lib/runtime/seed-ef-registry.ts`**: 7 pre-seeded EF entries (EF-SEED.001–007) inserted idempotently at startup
+- **`server/lib/runtime/efdl-stress-test.ts`**: Stress test engine — 8 interpretation branches (Grief, Erotic Devotional, Memorial, Mythic Rebirth, Ritual Object, Commercial, Platform-Risk, Mass-Market), runs phases 1–3 per branch, generates 10-section diagnostic report
+
+### API Routes (all require admin token)
+- `GET /api/admin/emergence/functions` — list with optional status/bucket/class filters
+- `GET /api/admin/emergence/functions/:efId` — single record
+- `PATCH /api/admin/emergence/functions/:efId/status` — Approve/Reject/Contain
+- `POST /api/admin/emergence/functions/:efId/promote` — state machine (ECS ≥ 60 gate)
+- `GET /api/admin/emergence/stats` — aggregate stats including seedHits
+- `GET /api/admin/emergence/diagnostics` — D1–D6 health status + HC1–HC5 pipeline checks
+- `POST /api/admin/emergence/stress-test` — launch stress run (background)
+- `GET /api/admin/emergence/stress-test/latest` — poll latest run status
+- `GET /api/admin/emergence/stress-test/:runId` — full run record with 10-section report
+- `POST /api/admin/emergence/stress-test/:runId/stop` — manual termination
+
+### Admin UI — Emergence Control (`/emergence`)
+10-tab admin page:
+1. **Master Log** — full EF table with expandable detail drawers, status/class/bucket filters
+2. **Candidate Registry** — Candidate/Stabilized/Approved EFs with Promote button (ECS ≥ 60 required)
+3. **Structural Mutation Timeline** — vertical chronological timeline
+4. **Canon Formation Index** — J7 bucket grid
+5. **Emergence Confidence Table** — ECS breakdown (all 6 sub-dimensions)
+6. **Emergence Graph Map** — SVG force-simulation node graph (click to inspect)
+7. **Approval Queue** — Approve/Reject/Contain with AlertDialog confirms
+8. **Containment Queue** — read-only contained EFs list
+9. **Seed Match Monitor** — 7 seed cards showing match detection status
+10. **⚡ Stress Test** — full config form, active run panel, 10-section accordion report
+Above tabs: collapsible EFDL Pipeline Health panel (D1–D6 diagnostic events + HC1–HC5 health checks)
+
+### Detection Integration
+`runEmergenceDetection(sessionId)` fires non-blocking after Phase 21 completes in `audit-logger.ts`

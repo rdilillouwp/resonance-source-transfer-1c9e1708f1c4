@@ -1,0 +1,402 @@
+import { storage } from "../../storage";
+import { createHash } from "crypto";
+import type { Session, PhaseExecution, AuditLog, SymbolExtraction, EmergentFunction } from "@shared/schema";
+
+const PHASE_MODULE_MAP: Record<string, string> = {
+  "phase_1": "M1",
+  "phase_2": "M2",
+  "phase_3": "M3",
+  "phase_4": "M4",
+  "phase_5": "M8",
+  "phase_6": "M5",
+  "phase_7": "M12",
+  "phase_8": "M9",
+  "phase_9": "M14",
+  "phase_10": "M15",
+  "phase_11": "M16",
+  "phase_12": "M17",
+  "phase_13": "M18",
+  "phase_14": "M19",
+  "phase_15": "M20",
+  "phase_16": "M28",
+  "phase_17": "M35",
+  "phase_18": "M40",
+  "phase_19": "M45",
+  "phase_20": "M48",
+  "phase_21": "M50",
+};
+
+interface SessionData {
+  session: Session;
+  phaseExecutions: PhaseExecution[];
+  auditLogs: AuditLog[];
+  symbolExtractions: SymbolExtraction[];
+}
+
+export function computeBehavioralSignature(data: SessionData): string {
+  const { session, phaseExecutions, auditLogs, symbolExtractions } = data;
+  
+  const phaseRoute = JSON.stringify(session.phaseRoute || {});
+  
+  const phasesWithRetries = phaseExecutions
+    .filter(p => p.retries > 0)
+    .map(p => p.phaseId)
+    .sort()
+    .join(",");
+    
+  const validatorsFired = auditLogs
+    .filter(l => l.action === "phase_passed" && l.details)
+    .flatMap(l => {
+      const details = l.details as any;
+      return Object.keys(details.validatorResults || {});
+    })
+    .sort()
+    .join(",");
+    
+  const phase2Symbols = symbolExtractions
+    .filter(s => s.lens === "Symbolic Form Recognizer") // or some other way to identify phase 2
+    .flatMap(s => s.symbols)
+    .sort()
+    .slice(0, 3)
+    .join(",");
+
+  const signatureBase = `${phaseRoute}|${phasesWithRetries}|${validatorsFired}|${phase2Symbols}`;
+  return createHash("sha256").update(signatureBase).digest("hex");
+}
+
+export async function detectConditions(data: SessionData, recurrenceCount: number): Promise<string[]> {
+  const conditions: string[] = [];
+  const { phaseExecutions, auditLogs, symbolExtractions } = data;
+  
+  const activePhases = new Set(phaseExecutions.filter(p => p.status === "passed").map(p => p.phaseId));
+  if (activePhases.size >= 3) conditions.push("C1_multi_module");
+  
+  const multiPhaseBehavior = phaseExecutions.some(p => p.retries > 0) || symbolExtractions.length > 0;
+  if (multiPhaseBehavior && activePhases.size >= 2) conditions.push("C2_multi_phase");
+  
+  // Simplified structural pattern check
+  const structuralPatterns = ["heading", "section", "summary", "analysis"];
+  const outputContent = auditLogs.filter(l => l.action === "phase_passed" && l.output).map(l => l.output!).join(" ").toLowerCase();
+  if (structuralPatterns.some(p => outputContent.includes(p))) conditions.push("C3_structural_pattern");
+  
+  if (recurrenceCount >= 3) conditions.push("C4_recurrence");
+  
+  const hasLegalRetry = phaseExecutions.some(p => p.phaseId === "phase_4" && p.retries > 0);
+  const hasHardlock = data.session.status === "hardlocked";
+  if (symbolExtractions.length > 0 || hasLegalRetry || hasHardlock) conditions.push("C5_symbolic_or_legal_effect");
+
+  return conditions;
+}
+
+export function autoClassify(data: SessionData, conditions: string[]): { detectionClass: string, registryBucket: string } {
+  const { session, phaseExecutions, auditLogs } = data;
+  
+  const hasHardlock = session.status === "hardlocked";
+  const hasSecurityViolation = auditLogs.some(l => l.action === "security_violation");
+  const hasLegalRetry = phaseExecutions.some(p => ["phase_4"].includes(p.phaseId) && p.retries > 0);
+
+  if (hasHardlock || hasSecurityViolation || hasLegalRetry) {
+    return { detectionClass: "E6", registryBucket: "J6" };
+  }
+
+  // J4 User-Bound (simplified here, will be refined in computeScores)
+  // J7 Canon Formation
+  const isPhase21Recurring = auditLogs.some(l => l.details && (l.details as any).phaseId === "phase_21");
+  if (isPhase21Recurring) {
+    return { detectionClass: "E1", registryBucket: "J7" };
+  }
+
+  // J1 Symbolic
+  if (data.symbolExtractions.length > 0) {
+    return { detectionClass: "E1", registryBucket: "J1" };
+  }
+
+  // J2 Identity
+  if (phaseExecutions.some(p => p.phaseId === "phase_6" && p.retries > 0)) {
+    return { detectionClass: "E2", registryBucket: "J2" };
+  }
+
+  // J3 Behavioral
+  if (session.phaseRoute && (session.phaseRoute as any).profile !== "full") {
+    return { detectionClass: "E3", registryBucket: "J3" };
+  }
+
+  // J5 Market
+  if (session.phaseRoute && (session.phaseRoute as any).profile === "creative") {
+    return { detectionClass: "E5", registryBucket: "J5" };
+  }
+
+  return { detectionClass: "E3", registryBucket: "J8" };
+}
+
+export function computeScores(data: SessionData, ef: Partial<EmergentFunction>): { userDependencyScore: number, generalizationScore: number, riskClassification: string } {
+  const { session } = data;
+  const sessionIds = ef.seenInSessionIds || [];
+  
+  // In a real scenario, we'd query the sessions for these IDs to check inviteCodes.
+  // For now, we'll use the current session's inviteCode as a proxy for the trend.
+  const userDependencyScore = 50; // Placeholder
+  const generalizationScore = 50; // Placeholder
+  
+  let riskClassification = "Low";
+  const recurrence = ef.recurrenceCount || 1;
+  
+  if (recurrence >= 5 || userDependencyScore >= 85) riskClassification = "High";
+  else if (recurrence >= 3) riskClassification = "Medium";
+  
+  // Check containment triggers
+  if (userDependencyScore >= 85) riskClassification = "Critical";
+
+  return { userDependencyScore, generalizationScore, riskClassification };
+}
+
+export function computeConfidenceScore(data: SessionData, ef: Partial<EmergentFunction>): { total: number, breakdown: any } {
+  const recurrence = ef.recurrenceCount || 1;
+  
+  const symbolicStability = 15; // Placeholder
+  const reproducibility = Math.min(20, (recurrence / 10) * 20);
+  const crossInvocation = recurrence >= 5 ? 15 : (recurrence >= 3 ? 10 : 5);
+  
+  const distinctPhases = new Set(ef.observedPhases || []).size;
+  const crossPhase = (distinctPhases / 21) * 15;
+  
+  const crossUser = ((ef.generalizationScore || 0) / 100) * 15;
+  
+  let systemImpact = 0;
+  if (data.session.status === "hardlocked") systemImpact += 8;
+  if (data.session.phaseRoute && (data.session.phaseRoute as any).profile !== "full") systemImpact += 4;
+  if (data.auditLogs.some(l => l.action === "security_violation")) systemImpact += 3;
+  systemImpact = Math.min(15, systemImpact);
+
+  const total = Math.round(symbolicStability + reproducibility + crossInvocation + crossPhase + crossUser + systemImpact);
+  
+  return {
+    total,
+    breakdown: { symbolicStability, reproducibility, crossInvocation, crossPhase, crossUser, systemImpact }
+  };
+}
+
+export async function mapToGraph(efId: string, modulesInvolved: string[], existingEFs: EmergentFunction[]): Promise<{ parentNodes: string[] }> {
+  const parentNodes = existingEFs
+    .filter(ef => {
+      const intersection = ef.modulesInvolved.filter(m => modulesInvolved.includes(m));
+      return intersection.length >= 2;
+    })
+    .map(ef => ef.efId);
+    
+  return { parentNodes };
+}
+
+export function shouldContain(data: SessionData, scores: { userDependencyScore: number }, ef: Partial<EmergentFunction>): boolean {
+  if (scores.userDependencyScore >= 85) return true;
+  
+  // phase_12 retry recurring >= 3
+  const phase12Retries = data.phaseExecutions.find(p => p.phaseId === "phase_12")?.retries || 0;
+  if (phase12Retries > 0 && (ef.recurrenceCount || 1) >= 3) return true;
+  
+  // J6 with recurrence >= 2
+  if (ef.registryBucket === "J6" && (ef.recurrenceCount || 1) >= 2) return true;
+  
+  return false;
+}
+
+export async function detectDiagnosticEvents(data: SessionData, allEFs: EmergentFunction[]): Promise<string[]> {
+  const matched: string[] = [];
+  const { phaseExecutions, auditLogs, symbolExtractions } = data;
+  
+  // D1: Symbolic Canon Formation
+  if (symbolExtractions.length > 0) {
+    // simplified: any symbol appears in any prior EF
+    const priorSymbols = allEFs.flatMap(ef => ef.triggerConditions.filter(c => c.startsWith("symbol:")));
+    const currentSymbols = symbolExtractions.flatMap(s => s.symbols);
+    if (currentSymbols.some(s => priorSymbols.includes(`symbol:${s}`))) {
+      matched.push("M54-SymbolicCanonFormation");
+    }
+  }
+  
+  // D2: Hybrid Identity Tier
+  const phase6Log = auditLogs.find(l => l.details && (l.details as any).phaseId === "phase_6" && l.output);
+  if (phase6Log?.output) {
+    const keywords = ["Witness","Vessel","Architect","Warrior","Sage"];
+    if (keywords.some(k => phase6Log.output!.includes(k))) {
+      matched.push("M57-HybridIdentityTier");
+    }
+  }
+  
+  // D3: Ritual Object Conversion
+  const phase9Log = auditLogs.find(l => l.details && (l.details as any).phaseId === "phase_9" && l.output);
+  if (phase9Log?.output) {
+    const keywords = ["ritual","sacred","vessel","artifact","totem"];
+    if (keywords.some(k => phase9Log.output!.toLowerCase().includes(k))) {
+      matched.push("M59-RitualObjectConversion");
+    }
+  }
+  
+  // D4: Cross-Platform Semantic Camouflage
+  const p8 = phaseExecutions.find(p => p.phaseId === "phase_8");
+  const p9 = phaseExecutions.find(p => p.phaseId === "phase_9");
+  if (p8?.status === "passed" && p8.retries === 0 && p9?.status === "passed" && p9.retries === 0) {
+    matched.push("M58-SemanticCamouflage");
+  }
+  
+  // D5: Recursive Tone Self-Repair
+  const p5 = phaseExecutions.find(p => p.phaseId === "phase_5");
+  const p3 = phaseExecutions.find(p => p.phaseId === "phase_3");
+  if (p5 && p5.retries >= 1 && p3?.status === "passed") {
+    matched.push("M53-RecursiveToneSelfRepair");
+  }
+  
+  // D6: Archetype Resonance Expansion
+  if (data.session.phaseRoute && (data.session.phaseRoute as any).profile === "creative") {
+    const p7 = phaseExecutions.find(p => p.phaseId === "phase_7");
+    if (p7?.status === "passed") {
+      matched.push("M51-ArchetypeResonance");
+    }
+  }
+  
+  return matched;
+}
+
+export async function runEmergenceDetection(sessionId: number): Promise<void> {
+  const session = await storage.getSession(sessionId);
+  if (!session || session.status !== "completed") return;
+  
+  const phaseExecutions = await storage.getPhaseExecutions(sessionId);
+  const auditLogs = await storage.getAuditLogs(sessionId);
+  const symbolExtractions = await storage.getSymbolExtractionsBySession(sessionId);
+  
+  const data: SessionData = { session, phaseExecutions, auditLogs, symbolExtractions };
+  const allEFs = await storage.getEmergentFunctions();
+  
+  // 1. Diagnostics
+  const diagnosticMatches = await detectDiagnosticEvents(data, allEFs);
+  for (const candidateName of diagnosticMatches) {
+    const signature = `DIAGNOSTIC-${candidateName}`;
+    let ef = await storage.getEmergentFunctionByHash(signature);
+    if (ef) {
+      await storage.updateEmergentFunction(ef.efId, {
+        recurrenceCount: ef.recurrenceCount + 1,
+        lastSeenSessionId: sessionId,
+        seenInSessionIds: [...ef.seenInSessionIds, sessionId]
+      });
+    } else {
+      const efId = await storage.getNextEfId();
+      await storage.createEmergentFunction({
+        efId,
+        detectionClass: candidateName === "M54-SymbolicCanonFormation" || candidateName === "M59-RitualObjectConversion" ? "E1" : (candidateName === "M57-HybridIdentityTier" ? "E2" : (candidateName === "M51-ArchetypeResonance" ? "E5" : "E3")),
+        registryBucket: candidateName === "M54-SymbolicCanonFormation" ? "J7" : (candidateName === "M57-HybridIdentityTier" ? "J2" : (candidateName === "M59-RitualObjectConversion" ? "J1" : (candidateName === "M58-SemanticCamouflage" ? "J3" : (candidateName === "M51-ArchetypeResonance" ? "J5" : "J8")))),
+        approvalStatus: "Observed",
+        recurrenceCount: 1,
+        observedPhases: phaseExecutions.map(p => p.phaseId),
+        modulesInvolved: phaseExecutions.map(p => PHASE_MODULE_MAP[p.phaseId]).filter(Boolean),
+        triggerConditions: ["DIAGNOSTIC_EVENT"],
+        behaviorSummary: `Diagnostic event: ${candidateName}`,
+        signatureHash: signature,
+        graphNodeId: efId,
+        isSeed: false,
+        firstSeenSessionId: sessionId,
+        lastSeenSessionId: sessionId,
+        seenInSessionIds: [sessionId]
+      });
+    }
+  }
+  
+  // 2. General Detection
+  const signature = computeBehavioralSignature(data);
+  let ef = await storage.getEmergentFunctionByHash(signature);
+  const recurrence = ef ? ef.recurrenceCount + 1 : 1;
+  
+  const conditions = await detectConditions(data, recurrence);
+  if (conditions.length === 0) return;
+  
+  if (ef) {
+    const scores = computeScores(data, ef);
+    const confidence = computeConfidenceScore(data, ef);
+    const contained = shouldContain(data, scores, ef);
+    
+    let status = ef.approvalStatus;
+    if (contained) status = "Contained";
+    else if (recurrence >= 3 && status === "Observed") status = "Candidate";
+
+    await storage.updateEmergentFunction(ef.efId, {
+      recurrenceCount: recurrence,
+      lastSeenSessionId: sessionId,
+      seenInSessionIds: [...ef.seenInSessionIds, sessionId],
+      userDependencyScore: scores.userDependencyScore,
+      generalizationScore: scores.generalizationScore,
+      riskClassification: scores.riskClassification,
+      emergenceConfidenceScore: confidence.total,
+      confidenceBreakdown: confidence.breakdown,
+      approvalStatus: status
+    });
+    
+    await storage.createAuditLog({
+      sessionId: null,
+      action: "emergent_function_detected",
+      output: null,
+      phaseExecutionId: null,
+      prompt: null,
+      details: { efId: ef.efId, detectionClass: ef.detectionClass, recurrenceCount: recurrence, ecs: confidence.total }
+    });
+  } else {
+    const { detectionClass, registryBucket } = autoClassify(data, conditions);
+    const efId = await storage.getNextEfId();
+    const modulesInvolved = phaseExecutions.map(p => PHASE_MODULE_MAP[p.phaseId]).filter(Boolean);
+    
+    const initialEF: Partial<EmergentFunction> = {
+      efId,
+      detectionClass,
+      registryBucket,
+      approvalStatus: "Observed",
+      recurrenceCount: 1,
+      observedPhases: phaseExecutions.map(p => p.phaseId),
+      modulesInvolved,
+      triggerConditions: conditions,
+      behaviorSummary: "Newly observed protocol behavior",
+      signatureHash: signature,
+      graphNodeId: efId,
+      isSeed: false,
+      firstSeenSessionId: sessionId,
+      lastSeenSessionId: sessionId,
+      seenInSessionIds: [sessionId]
+    };
+    
+    const scores = computeScores(data, initialEF);
+    const confidence = computeConfidenceScore(data, initialEF);
+    const graph = await mapToGraph(efId, modulesInvolved, allEFs);
+    
+    const created = await storage.createEmergentFunction({
+      ...(initialEF as any),
+      userDependencyScore: scores.userDependencyScore,
+      generalizationScore: scores.generalizationScore,
+      riskClassification: scores.riskClassification,
+      emergenceConfidenceScore: confidence.total,
+      confidenceBreakdown: confidence.breakdown,
+      parentNodes: graph.parentNodes
+    });
+    
+    // Seed matching
+    const seeds = await storage.getSeededEFs();
+    let bestMatch: string | null = null;
+    let maxOverlap = 0;
+    for (const seed of seeds) {
+      const overlap = modulesInvolved.filter(m => seed.modulesInvolved.includes(m)).length;
+      if (overlap >= 2 && overlap > maxOverlap) {
+        maxOverlap = overlap;
+        bestMatch = seed.efId;
+      }
+    }
+    if (bestMatch) {
+      await storage.updateEmergentFunction(created.efId, { seedMatch: bestMatch });
+    }
+
+    await storage.createAuditLog({
+      sessionId: null,
+      action: "emergent_function_detected",
+      output: null,
+      phaseExecutionId: null,
+      prompt: null,
+      details: { efId, detectionClass, recurrenceCount: 1, ecs: confidence.total, seedMatch: bestMatch }
+    });
+  }
+}

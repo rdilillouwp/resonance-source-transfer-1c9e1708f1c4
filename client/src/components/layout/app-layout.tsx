@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Shield, Activity, List, Terminal, LogOut, Zap, Key, Settings, DollarSign, Globe, Layers } from "lucide-react";
+import { Shield, Activity, List, Terminal, LogOut, Zap, Key, Settings, DollarSign, Globe, Layers, Cpu } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -23,6 +23,7 @@ const navItems = [
   { title: "Audit Logs", url: "/audit-logs", icon: Shield },
   { title: "Usage", url: "/usage", icon: DollarSign },
   { title: "Symbol Intelligence", url: "/symbol-intelligence", icon: Layers },
+  { title: "Emergence Control", url: "/emergence", icon: Cpu },
   { title: "Runtime Test", url: "/test-run", icon: Zap },
   { title: "Invites", url: "/invites", icon: Key },
   { title: "Settings", url: "/settings", icon: Settings },
