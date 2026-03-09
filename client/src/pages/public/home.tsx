@@ -2766,7 +2766,7 @@ const DEFAULT_TIMELINE: TimelineStage[] = [
 
 export default function PublicHome() {
   const [activeSection, setActiveSection] = useState<Section>("runtime");
-  const [input, setInput]         = useState("A door appears in a room that has no walls, no ceiling, and no floor.\n\nSomeone walks through it.\n\nWhere did they go?");
+  const [input, setInput]         = useState("");
   const [runState, setRunState]   = useState<RunState>("idle");
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [status, setStatus]       = useState<PublicStatus | null>(null);
