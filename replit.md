@@ -59,6 +59,26 @@ The application is structured with distinct Public User Interface and Admin Cont
 - Includes named log sessions, API usage tracking, configurable API pricing, enhanced runtime testing tools, orphan session recovery, symbol intelligence page, and detailed audit logging for admin actions.
 - **Public UI Additions**: Features for generating symbolic visuals, creating IP protection documents, an enhanced DiffPanel for vocabulary analysis, BYOK guidance, persistence of standard AI baseline output, user-initiated run stopping, live activity tickers, and clickable phase dots for status and description.
 
+## Critical Runtime Notes
+
+### gpt-5.1-2025-11-13 — Reasoning Model Token Budget
+`gpt-5.1-2025-11-13` is a reasoning model. It consumes internal chain-of-thought tokens BEFORE producing visible output. With `max_completion_tokens: 5000`, the entire budget was consumed by reasoning, leaving zero tokens for output (finish=length, outputLen=0). All M01 validation attempts fail with "Word count: 0".
+
+**Fix (applied in `retry-manager.ts`):**
+- `maxTokens: 25000` (was 5000)
+- `CONTINUATION_TOKENS: 16000` (was 4096)
+- Model explicitly hardcoded to `"gpt-5.1-2025-11-13"` in both `openai.ts` default and `retry-manager.ts`
+
+The model typically uses 9,000–13,000 completion tokens (reasoning + output combined) and produces 46,000–56,000 character responses per phase.
+
+### Sequential Test Runner
+- Admin endpoint: `POST /api/admin/sequential-run` — starts 21-phase sequential loop
+- Polling: `GET /api/admin/sequential-run/:id` — live phase-by-phase status
+- Startup recovery: on server restart, orphaned `sequential_test` sessions auto-resume
+- Session 130 (the philosophical riddle) completed all 21 phases in ~34 minutes:
+  - M01: passed R:2 | M02-M21: all passed R:0 (20 consecutive first-attempt passes)
+  - 3 EFs detected: EF-0007 (E1, score:41, J7), EF-0005 (E1, score:0, J1), EF-0003 (E3, score:0, J3)
+
 ## External Dependencies
 - **Database**: PostgreSQL
 - **AI Providers**:

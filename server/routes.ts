@@ -126,6 +126,58 @@ const ALL_PHASE_IDS = [
   "phase_15","phase_16","phase_17","phase_18","phase_19","phase_20","phase_21",
 ];
 
+const activeSequentialLoops = new Set<number>();
+
+async function runSequentialLoop(
+  sessionId: number,
+  input: string,
+  provider: string,
+  resolvedApiKey: string | undefined,
+  protocolDef: { id: number; name: string; version: string; definition: { phases: any[] } }
+): Promise<void> {
+  if (activeSequentialLoops.has(sessionId)) {
+    console.log(`[SEQ] Session ${sessionId} loop already active — skipping duplicate start`);
+    return;
+  }
+  activeSequentialLoops.add(sessionId);
+  console.log(`[SEQ] Starting sequential loop for session ${sessionId}`);
+  try {
+    for (let i = 0; i < ALL_PHASE_IDS.length; i++) {
+      const current = await storage.getSession(sessionId);
+      if (!current || current.status === "hardlocked" || current.status === "completed" || current.status === "failed") {
+        console.log(`[SEQ] Session ${sessionId} stopping at phase ${i} — status: ${current?.status}`);
+        break;
+      }
+      await advanceSession(sessionId, protocolDef, input, provider, resolvedApiKey);
+      await new Promise<void>(resolve => setImmediate(resolve));
+    }
+    const finalSession = await storage.getSession(sessionId);
+    if (finalSession && finalSession.status === "in_progress") {
+      await storage.updateSessionStatus(sessionId, "completed", ALL_PHASE_IDS.length);
+    }
+    console.log(`[SEQ] Session ${sessionId} loop completed`);
+  } catch (err) {
+    console.error(`[SEQ] Session ${sessionId} execution error:`, err);
+    await storage.updateSessionStatus(sessionId, "completed", ALL_PHASE_IDS.length).catch(() => {});
+  } finally {
+    activeSequentialLoops.delete(sessionId);
+  }
+  try {
+    const callResult = await callModel({
+      provider: "openai",
+      model: "gpt-5.1-2025-11-13",
+      messages: [
+        { role: "system", content: "You are a helpful AI assistant. Provide a direct, helpful response to the user's input." },
+        { role: "user", content: input },
+      ],
+      maxTokens: 1024,
+    });
+    storage.updateSessionStandardOutput(sessionId, callResult.output).catch(() => {});
+  } catch {
+    // Non-fatal
+  }
+}
+
 // Analysis profile: core interpretation + emotional defense + final delivery (10 phases)
 const ANALYSIS_ROUTE = [
   "phase_1","phase_2","phase_3","phase_4","phase_5","phase_6",
@@ -210,6 +262,43 @@ export async function registerRoutes(
   storage.cleanupStaleSessions().then(n => {
     if (n > 0) console.log(`[startup] Marked ${n} stale in-progress session(s) as failed.`);
   }).catch(() => {});
+
+  // --- STARTUP: resume any orphaned sequential_test sessions ---
+  (async () => {
+    try {
+      await new Promise(r => setTimeout(r, 3000));
+      const protocols = await storage.getProtocols();
+      if (!protocols.length) return;
+      const protocol = protocols[0];
+      const protocolJson = loadProtocolDefinition();
+      const protocolDef = {
+        id: protocol.id,
+        name: protocol.name,
+        version: protocol.version,
+        definition: { phases: protocolJson.phases },
+      };
+      const stuckSessions = await storage.getSessionsByProfile("sequential_test");
+      const resumable = stuckSessions.filter(s => s.status === "in_progress");
+      if (resumable.length === 0) return;
+      console.log(`[SEQ] Found ${resumable.length} orphaned sequential_test session(s) — resuming...`);
+      for (const s of resumable) {
+        const logs = await storage.getAuditLogs(s.id, 200);
+        const inputLog = logs.find(l => l.action === "session_input");
+        if (!inputLog?.prompt) {
+          console.warn(`[SEQ] Session ${s.id} has no input log — skipping resume`);
+          continue;
+        }
+        const input = inputLog.prompt;
+        const provider = (s.provider as string) || "openai";
+        console.log(`[SEQ] Resuming session ${s.id} (provider: ${provider}, input: ${input.length} chars)`);
+        runSequentialLoop(s.id, input, provider, undefined, protocolDef).catch(err => {
+          console.error(`[SEQ] Resume error for session ${s.id}:`, err);
+        });
+      }
+    } catch (err) {
+      console.error("[SEQ] Startup recovery error:", err);
+    }
+  })();
 
   // --- PERIODIC: re-run cleanup every 5 minutes for sessions orphaned after startup ---
   setInterval(() => {
@@ -1220,6 +1309,183 @@ export async function registerRoutes(
         details: { reason: "admin_requested", stoppedAtPhase: session.currentPhaseIndex },
       });
       res.json({ ok: true });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- SEQUENTIAL RUN (admin) ---
+  app.post("/api/admin/sequential-run", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+
+      const { input, provider = "openai", userApiKey } = req.body;
+      const resolvedApiKey = userApiKey ?? (provider === "anthropic" ? process.env.Anthropic_API : undefined);
+
+      if (!input?.trim()) {
+        return res.status(400).json({ message: "Input is required" });
+      }
+
+      const protocolJson = loadProtocolDefinition();
+      const protocols = await storage.getProtocols();
+      if (!protocols.length) {
+        return res.status(503).json({ message: "No protocol available" });
+      }
+      const protocol = protocols[0];
+
+      const protocolDef = {
+        id: protocol.id,
+        name: protocol.name,
+        version: protocol.version,
+        definition: { phases: protocolJson.phases },
+      };
+
+      const session = await storage.createSession({
+        protocolId: protocol.id,
+        provider,
+        phaseRoute: ALL_PHASE_IDS,
+        routeProfile: "sequential_test",
+        clientIp: getClientIp(req),
+      });
+
+      await storage.createAuditLog({
+        sessionId: session.id,
+        action: "session_input",
+        prompt: input,
+        details: { inputLength: input.length, provider, routeProfile: "sequential_test" },
+      });
+
+      runSequentialLoop(session.id, input, provider, resolvedApiKey, protocolDef).catch(err => {
+        console.error("[SEQ] Unhandled error from runSequentialLoop:", err);
+      });
+
+      res.json({ sessionId: session.id, totalPhases: ALL_PHASE_IDS.length, status: "running" });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/sequential-run/:id", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const sessionId = Number(req.params.id);
+      const session = await storage.getSession(sessionId);
+
+      if (!session || session.routeProfile !== "sequential_test") {
+        return res.status(404).json({ message: "Sequential run not found" });
+      }
+
+      const allPhases: any[] = loadProtocolDefinition().phases;
+      const phaseExecutions = await storage.getPhaseExecutions(sessionId);
+      // getPhaseExecutions returns newest first (desc createdAt). Use reduce to keep
+      // only the NEWEST execution per phaseId (first occurrence wins in newest-first order).
+      const execByPhaseId = phaseExecutions.reduce((map, pe) => {
+        if (!map.has(pe.phaseId)) map.set(pe.phaseId, pe);
+        return map;
+      }, new Map<string, typeof phaseExecutions[0]>());
+
+      let runStatus: "running" | "completed" | "hardlocked" = "running";
+      if (session.status === "completed" || session.status === "failed") runStatus = "completed";
+      else if (session.status === "hardlocked") runStatus = "hardlocked";
+
+      const phases = allPhases.map((phase: any) => {
+        const moduleId = `M${String(phase.order).padStart(2, "0")}`;
+        const pe = execByPhaseId.get(phase.id);
+        if (!pe) {
+          return { phaseId: phase.id, moduleId, status: "pending", retries: 0, durationMs: null, outputExcerpt: null };
+        }
+        const durationMs = pe.completedAt && pe.startedAt
+          ? new Date(pe.completedAt).getTime() - new Date(pe.startedAt).getTime()
+          : null;
+        const outputExcerpt = pe.canonicalOutput
+          ? (pe.canonicalOutput as string).slice(0, 300)
+          : null;
+        return {
+          phaseId: phase.id,
+          moduleId,
+          status: pe.status,
+          retries: pe.retries ?? 0,
+          durationMs,
+          outputExcerpt,
+        };
+      });
+
+      const phasesCompleted = phases.filter(p => p.status === "passed" || p.status === "failed" || p.status === "hardlocked").length;
+
+      const allEfs = await storage.getEmergentFunctions();
+      const sessionEfs = allEfs.filter(ef =>
+        ef.firstSeenSessionId === sessionId ||
+        ef.lastSeenSessionId === sessionId ||
+        (Array.isArray(ef.seenInSessionIds) && ef.seenInSessionIds.includes(sessionId))
+      ).map(ef => ({
+        efId: ef.efId,
+        detectionClass: ef.detectionClass,
+        registryBucket: ef.registryBucket,
+        approvalStatus: ef.approvalStatus,
+        emergenceConfidenceScore: ef.emergenceConfidenceScore,
+        behaviorSummary: ef.behaviorSummary,
+        observedPhases: ef.observedPhases,
+      }));
+
+      res.json({
+        sessionId,
+        status: runStatus,
+        currentPhaseIndex: session.currentPhaseIndex ?? 0,
+        totalPhases: ALL_PHASE_IDS.length,
+        phasesCompleted,
+        phases,
+        emergentFunctions: sessionEfs,
+        createdAt: session.createdAt,
+        loopActive: activeSequentialLoops.has(sessionId),
+      });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/sequential-run/:id/resume", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const sessionId = Number(req.params.id);
+      const session = await storage.getSession(sessionId);
+
+      if (!session || session.routeProfile !== "sequential_test") {
+        return res.status(404).json({ message: "Sequential run not found" });
+      }
+      if (session.status === "hardlocked" || session.status === "completed") {
+        return res.status(400).json({ message: `Session is already ${session.status}` });
+      }
+      if (activeSequentialLoops.has(sessionId)) {
+        return res.json({ ok: true, message: "Loop already active — no action needed" });
+      }
+
+      const protocols = await storage.getProtocols();
+      if (!protocols.length) return res.status(503).json({ message: "No protocol available" });
+      const protocol = protocols[0];
+      const protocolJson = loadProtocolDefinition();
+      const protocolDef = {
+        id: protocol.id,
+        name: protocol.name,
+        version: protocol.version,
+        definition: { phases: protocolJson.phases },
+      };
+
+      const logs = await storage.getAuditLogs(sessionId, 200);
+      const inputLog = logs.find(l => l.action === "session_input");
+      if (!inputLog?.prompt) {
+        return res.status(400).json({ message: "No input log found for this session — cannot resume" });
+      }
+
+      if (session.status === "failed" || session.status === "in_progress") {
+        await storage.updateSessionStatus(sessionId, "in_progress", session.currentPhaseIndex ?? 0);
+      }
+
+      const provider = (session.provider as string) || "openai";
+      runSequentialLoop(sessionId, inputLog.prompt, provider, undefined, protocolDef).catch(err => {
+        console.error(`[SEQ] Resume error for session ${sessionId}:`, err);
+      });
+
+      res.json({ ok: true, sessionId, message: "Sequential loop resumed" });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }

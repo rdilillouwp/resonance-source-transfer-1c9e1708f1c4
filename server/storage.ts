@@ -69,6 +69,7 @@ export interface IStorage {
 
   getUserSessionByToken(token: string): Promise<UserSession | undefined>;
   getSessionsByInviteCode(inviteCodeId: number): Promise<Session[]>;
+  getSessionsByProfile(routeProfile: string): Promise<Session[]>;
   getInviteCodeByCode(code: string): Promise<InviteCode | undefined>;
 
   createOutputBundle(data: InsertOutputBundle): Promise<OutputBundleRecord>;
@@ -264,15 +265,16 @@ export class DatabaseStorage implements IStorage {
 
   async cleanupStaleSessions(): Promise<number> {
     const userCutoff = new Date(Date.now() - 5 * 60 * 1000);    // 5 min for user sessions
-    const testCutoff = new Date(Date.now() - 30 * 60 * 1000);   // 30 min for test-mode sessions
+    const testCutoff = new Date(Date.now() - 30 * 60 * 1000);     // 30 min for test-mode sessions
+    const seqCutoff  = new Date(Date.now() - 8 * 60 * 60 * 1000); // 8 hr for sequential_test sessions
 
-    // 1a. Mark stale user sessions (non-test-mode) older than 5 min as failed
+    // 1a. Mark stale user sessions (non-test-mode, non-sequential) older than 5 min as failed
     const staleUserSessions = await db.select({ id: sessions.id })
       .from(sessions)
       .where(and(
         eq(sessions.status, "in_progress"),
         lt(sessions.updatedAt, userCutoff),
-        sql`route_profile != 'test_mode'`
+        sql`route_profile NOT IN ('test_mode', 'sequential_test')`
       ));
 
     // 1b. Mark stale test-mode sessions older than 30 min as failed
@@ -284,7 +286,16 @@ export class DatabaseStorage implements IStorage {
         sql`route_profile = 'test_mode'`
       ));
 
-    const staleSessions = [...staleUserSessions, ...staleTestSessions];
+    // 1c. Mark stale sequential_test sessions older than 8 hr as failed
+    const staleSeqSessions = await db.select({ id: sessions.id })
+      .from(sessions)
+      .where(and(
+        eq(sessions.status, "in_progress"),
+        lt(sessions.updatedAt, seqCutoff),
+        sql`route_profile = 'sequential_test'`
+      ));
+
+    const staleSessions = [...staleUserSessions, ...staleTestSessions, ...staleSeqSessions];
 
     for (const { id } of staleSessions) {
       await db.update(phaseExecutions)
@@ -500,6 +511,12 @@ export class DatabaseStorage implements IStorage {
   async getSessionsByInviteCode(inviteCodeId: number): Promise<Session[]> {
     return await db.select().from(sessions)
       .where(eq(sessions.inviteCodeId, inviteCodeId))
+      .orderBy(desc(sessions.createdAt));
+  }
+
+  async getSessionsByProfile(routeProfile: string): Promise<Session[]> {
+    return await db.select().from(sessions)
+      .where(eq(sessions.routeProfile, routeProfile))
       .orderBy(desc(sessions.createdAt));
   }
 

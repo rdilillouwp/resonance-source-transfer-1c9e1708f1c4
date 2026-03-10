@@ -31,7 +31,7 @@ const CALL_TIMEOUT_MS = 1_800_000;
 
 export async function callOpenAI(
   messages: ModelMessage[],
-  model: string = "gpt-5.1",
+  model: string = "gpt-5.1-2025-11-13",
   maxTokens: number = 8192
 ): Promise<ModelCallResult> {
   const controller = new AbortController();
@@ -47,12 +47,16 @@ export async function callOpenAI(
       { signal: controller.signal }
     );
 
+    const choice = response.choices[0];
+    const content = choice?.message?.content;
+    const refusal = (choice?.message as any)?.refusal;
+    const output = content || (refusal ? `[REFUSAL]: ${refusal}` : "");
     return {
-      output: response.choices[0]?.message?.content || "",
+      output,
       promptTokens: response.usage?.prompt_tokens || 0,
       completionTokens: response.usage?.completion_tokens || 0,
       model: response.model,
-      finishReason: response.choices[0]?.finish_reason ?? "stop",
+      finishReason: choice?.finish_reason ?? "stop",
     };
   } catch (error: any) {
     if (controller.signal.aborted || error?.name === "AbortError") {

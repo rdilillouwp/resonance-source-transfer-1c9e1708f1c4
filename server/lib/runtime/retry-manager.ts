@@ -92,8 +92,9 @@ export async function executeWithRetry(
     try {
       const callResult = await callModel({
         provider: ctx.provider as any,
+        model: "gpt-5.1-2025-11-13",
         messages: currentMessages,
-        maxTokens: 5000,
+        maxTokens: 25000,
         userApiKey: ctx.userApiKey,
       });
       output = callResult.output;
@@ -103,7 +104,7 @@ export async function executeWithRetry(
 
       // Continuation loop: if the model was cut off mid-output, silently continue
       const MAX_CONTINUATIONS = 3;
-      const CONTINUATION_TOKENS = 4096;
+      const CONTINUATION_TOKENS = 16000;
       // Tail context cap: only send the last N chars of accumulated output to avoid
       // exponential prompt growth across multiple continuations
       const CONTINUATION_TAIL_CHARS = 6000;
@@ -125,6 +126,7 @@ export async function executeWithRetry(
         ];
         const cont = await callModel({
           provider: ctx.provider as any,
+          model: "gpt-5.1-2025-11-13",
           messages: continuationMessages,
           maxTokens: CONTINUATION_TOKENS,
           userApiKey: ctx.userApiKey,
