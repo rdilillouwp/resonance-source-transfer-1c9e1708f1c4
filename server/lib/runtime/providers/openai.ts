@@ -27,7 +27,7 @@ export interface ModelCallResult {
   error?: string;
 }
 
-const CALL_TIMEOUT_MS = 480_000;
+const CALL_TIMEOUT_MS = 1_800_000;
 
 export async function callOpenAI(
   messages: ModelMessage[],
