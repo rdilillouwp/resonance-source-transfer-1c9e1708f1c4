@@ -8,6 +8,28 @@ import { buildPhasePrompt, sanitizePriorOutput } from "./executors/phase-executo
 import { storage } from "../../storage";
 import { ProtocolLeakageError } from "./prompt-inspector";
 
+async function rehydrateFullCanonicalOutputs(
+  sessionId: number,
+  priorOutputKeys: string[]
+): Promise<Record<string, string>> {
+  if (priorOutputKeys.length === 0) return {};
+
+  const logs = await storage.getAuditLogs(sessionId);
+  const rehydrated: Record<string, string> = {};
+
+  for (const phaseId of priorOutputKeys) {
+    const canonicalLog = logs.find(
+      l => l.action === "phase_passed" &&
+        (l.details as any)?.phaseId === phaseId
+    );
+    if (canonicalLog?.output) {
+      rehydrated[phaseId] = canonicalLog.output;
+    }
+  }
+
+  return rehydrated;
+}
+
 export interface RetryResult {
   result: PhaseExecutionResult;
   hardlocked: boolean;
@@ -32,6 +54,20 @@ export async function executeWithRetry(
       // Generate corrective instructions and append to prompt
       const corrective = generateCorrectiveInstructions(lastValidation!, phase);
       await logRetry(ctx.sessionId, phaseExecutionId, phase.id, attempt, lastValidation!.corrections);
+
+      // On the first retry: rehydrate base prompt with full canonical outputs of all
+      // prior phases. This restores complete protocol context that was previously
+      // condensed into spine routing data — giving the model everything it needs to
+      // produce a correct output on this attempt.
+      if (attempt === 1) {
+        const priorPhaseIds = Object.keys(ctx.priorOutputs);
+        if (priorPhaseIds.length > 0) {
+          const rehydrated = await rehydrateFullCanonicalOutputs(ctx.sessionId, priorPhaseIds);
+          if (Object.keys(rehydrated).length > 0) {
+            currentMessages = buildPhasePrompt(phase, ctx.userInput, rehydrated, ctx.imageData);
+          }
+        }
+      }
 
       // Append correction to conversation
       currentMessages = [

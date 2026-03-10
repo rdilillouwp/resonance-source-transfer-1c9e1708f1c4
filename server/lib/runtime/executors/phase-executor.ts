@@ -159,13 +159,14 @@ function buildUserPrompt(
     lines.push("");
   }
 
-  // Include prior outputs as numbered reference blocks (not labeled with phase IDs)
+  // Include prior context — either formatted spine routing data (normal path)
+  // or full canonical outputs (rehydration path). Content is pre-formatted by
+  // the caller; no slicing occurs here — the protocol requires full fidelity.
   const priorEntries = Object.entries(priorOutputs);
   if (priorEntries.length > 0) {
-    lines.push("REFERENCE MATERIAL FROM PRIOR ANALYSIS:");
-    priorEntries.forEach(([, output], idx) => {
-      lines.push(`--- Reference Block ${idx + 1} ---`);
-      lines.push(sanitizePriorOutput(output.slice(0, 300)));
+    lines.push("PRIOR ANALYSIS CONTEXT:");
+    priorEntries.forEach(([, output]) => {
+      lines.push(sanitizePriorOutput(output));
       lines.push("");
     });
   }

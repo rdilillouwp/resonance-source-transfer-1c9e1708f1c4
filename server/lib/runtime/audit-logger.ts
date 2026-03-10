@@ -131,6 +131,18 @@ export async function logSessionEvent(
   });
 }
 
+export async function logRuntimeSpine(
+  sessionId: number,
+  phaseId: string,
+  spine: Record<string, unknown>
+): Promise<void> {
+  await storage.createAuditLog({
+    sessionId,
+    action: "runtime_spine",
+    details: { phaseId, spine },
+  });
+}
+
 export async function logSecurityViolation(
   sessionId: number,
   violation: string,

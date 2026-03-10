@@ -27,22 +27,39 @@ export interface ModelCallResult {
   error?: string;
 }
 
+const CALL_TIMEOUT_MS = 480_000;
+
 export async function callOpenAI(
   messages: ModelMessage[],
   model: string = "gpt-5.1",
   maxTokens: number = 8192
 ): Promise<ModelCallResult> {
-  const response = await openai.chat.completions.create({
-    model,
-    messages: messages as any,
-    max_completion_tokens: maxTokens,
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), CALL_TIMEOUT_MS);
 
-  return {
-    output: response.choices[0]?.message?.content || "",
-    promptTokens: response.usage?.prompt_tokens || 0,
-    completionTokens: response.usage?.completion_tokens || 0,
-    model: response.model,
-    finishReason: response.choices[0]?.finish_reason ?? "stop",
-  };
+  try {
+    const response = await openai.chat.completions.create(
+      {
+        model,
+        messages: messages as any,
+        max_completion_tokens: maxTokens,
+      },
+      { signal: controller.signal }
+    );
+
+    return {
+      output: response.choices[0]?.message?.content || "",
+      promptTokens: response.usage?.prompt_tokens || 0,
+      completionTokens: response.usage?.completion_tokens || 0,
+      model: response.model,
+      finishReason: response.choices[0]?.finish_reason ?? "stop",
+    };
+  } catch (error: any) {
+    if (controller.signal.aborted || error?.name === "AbortError") {
+      throw new Error("Phase execution timed out after 480s");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }

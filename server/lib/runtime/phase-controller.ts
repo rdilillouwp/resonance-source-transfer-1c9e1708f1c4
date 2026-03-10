@@ -1,7 +1,8 @@
 import { storage } from "../../storage";
 import { executePhase } from "./executors/phase-executor";
 import type { ProtocolDefinition, PhaseExecutionContext, PhaseExecutionResult } from "./types";
-import { logSessionEvent } from "./audit-logger";
+import { logSessionEvent, logRuntimeSpine } from "./audit-logger";
+import { extractSpineFromOutput, formatSpineForContext } from "./spine-generator";
 
 export interface PhaseControllerResult {
   success: boolean;
@@ -70,8 +71,8 @@ export async function advanceSession(
 
   const currentPhase = phases[currentPhaseIndex];
 
-  // Gather prior outputs from audit logs (using filtered phase list)
-  const priorOutputs = await gatherPriorOutputs(sessionId, phases, currentPhaseIndex);
+  // Gather prior spine context from audit logs (using filtered phase list)
+  const priorOutputs = await gatherPriorSpines(sessionId, phases, currentPhaseIndex);
 
   const ctx: PhaseExecutionContext = {
     sessionId,
@@ -87,6 +88,20 @@ export async function advanceSession(
 
   // Execute the phase
   const result = await executePhase(ctx);
+
+  // After a phase passes, generate and persist its runtime spine for use by downstream phases
+  if (result.status === "passed" && result.output) {
+    const priorPhaseIds = phases.slice(0, currentPhaseIndex).map((p: any) => p.id);
+    const validatorFailures = result.validatorResults?.corrections ?? [];
+    const spine = extractSpineFromOutput(
+      currentPhase.id,
+      currentPhase.name,
+      result.output,
+      validatorFailures,
+      priorPhaseIds
+    );
+    logRuntimeSpine(sessionId, currentPhase.id, spine as unknown as Record<string, unknown>).catch(() => {});
+  }
 
   // Update session state
   const isHardlocked = result.status === "hardlocked";
@@ -114,28 +129,43 @@ export async function advanceSession(
   };
 }
 
-async function gatherPriorOutputs(
+async function gatherPriorSpines(
   sessionId: number,
   phases: any[],
   currentPhaseIndex: number
 ): Promise<Record<string, string>> {
-  const priorOutputs: Record<string, string> = {};
+  const priorContext: Record<string, string> = {};
 
-  if (currentPhaseIndex === 0) return priorOutputs;
+  if (currentPhaseIndex === 0) return priorContext;
 
   const logs = await storage.getAuditLogs(sessionId);
 
   for (let i = 0; i < currentPhaseIndex; i++) {
     const phase = phases[i];
-    const phaseLog = logs.find(
+
+    // Try to find a saved runtime spine for this phase
+    const spineLog = logs.find(
+      l => l.action === "runtime_spine" &&
+        (l.details as any)?.phaseId === phase.id
+    );
+
+    if (spineLog?.details) {
+      const spine = (spineLog.details as any).spine;
+      priorContext[phase.id] = formatSpineForContext(spine, i);
+      continue;
+    }
+
+    // Fallback: no spine saved yet — generate one on-the-fly from canonical output
+    const canonicalLog = logs.find(
       l => l.action === "phase_passed" &&
         (l.details as any)?.phaseId === phase.id
     );
 
-    if (phaseLog?.output) {
-      priorOutputs[phase.id] = phaseLog.output;
+    if (canonicalLog?.output) {
+      const spine = extractSpineFromOutput(phase.id, phase.name, canonicalLog.output, [], []);
+      priorContext[phase.id] = formatSpineForContext(spine, i);
     }
   }
 
-  return priorOutputs;
+  return priorContext;
 }
