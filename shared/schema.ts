@@ -79,6 +79,7 @@ export const userSessions = pgTable("user_sessions", {
   inviteCodeId: integer("invite_code_id").notNull().references(() => inviteCodes.id),
   sessionToken: text("session_token").notNull().unique(),
   hasRun: boolean("has_run").notNull().default(false),
+  isAdmin: boolean("is_admin").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow(),
 });
 

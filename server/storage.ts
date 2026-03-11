@@ -51,6 +51,7 @@ export interface IStorage {
   redeemAdminCode(): Promise<{ token: string }>;
   validateSessionToken(token: string): Promise<boolean>;
   markSessionTokenUsed(token: string): Promise<void>;
+  unmarkSessionTokenUsed(token: string): Promise<void>;
   deleteInviteCode(id: number): Promise<void>;
 
   createSymbolExtraction(data: InsertSymbolExtraction): Promise<SymbolExtraction>;
@@ -330,7 +331,7 @@ export class DatabaseStorage implements IStorage {
         .returning();
     }
     const token = randomUUID();
-    await db.insert(userSessions).values({ inviteCodeId: invite.id, sessionToken: token });
+    await db.insert(userSessions).values({ inviteCodeId: invite.id, sessionToken: token, isAdmin: true });
     return { token };
   }
 
@@ -360,6 +361,12 @@ export class DatabaseStorage implements IStorage {
   async markSessionTokenUsed(token: string): Promise<void> {
     await db.update(userSessions)
       .set({ hasRun: true })
+      .where(eq(userSessions.sessionToken, token));
+  }
+
+  async unmarkSessionTokenUsed(token: string): Promise<void> {
+    await db.update(userSessions)
+      .set({ hasRun: false })
       .where(eq(userSessions.sessionToken, token));
   }
 

@@ -45,7 +45,7 @@ interface PhaseTimelineEntry {
 }
 
 interface PublicStatus {
-  status: "running" | "completed" | "hardlocked";
+  status: "running" | "completed" | "hardlocked" | "cancelled";
   completedCount: number;
   routePhaseCount: number;
   standardOutput: string | null; standardLoading: boolean;
@@ -2557,6 +2557,7 @@ export default function PublicHome() {
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const runStartRef = useRef<number | null>(null);
   const prevCompletedRef = useRef<number>(0);
+  const outputSeenRef = useRef<boolean>(false);
 
   useEffect(() => {
     const loaded: Record<string, string> = {};
@@ -2610,6 +2611,7 @@ export default function PublicHome() {
 
   const startPolling = (sid: number, token?: string) => {
     prevCompletedRef.current = 0;
+    outputSeenRef.current = false;
     const poll = async () => {
       try {
         const res = await fetch(`/api/public/status/${sid}`, {
@@ -2618,6 +2620,14 @@ export default function PublicHome() {
         if (!res.ok) return;
         const data: PublicStatus = await res.json();
         setStatus(data);
+
+        // Lock token the moment any output text is displayed
+        const hasOutput = !!(data.standardOutput?.length || data.protocolOutput?.length);
+        if (hasOutput && !outputSeenRef.current) {
+          outputSeenRef.current = true;
+          setViewOnly(true);
+          try { if (token) localStorage.setItem(`resonance_ran_${token}`, "1"); } catch { }
+        }
 
         const newCount = data.completedCount ?? 0;
         const prev = prevCompletedRef.current;
@@ -2634,7 +2644,15 @@ export default function PublicHome() {
 
         if (data.status === "completed")       { setRunState("completed");   stopPolling(); }
         else if (data.status === "hardlocked") { setRunState("hardlocked");  stopPolling(); }
-        else if (data.status === "cancelled")  { setRunState("idle");        stopPolling(); }
+        else if (data.status === "cancelled") {
+          stopPolling();
+          // If nothing was ever displayed, restore the run quota
+          if (!outputSeenRef.current) {
+            setViewOnly(false);
+            try { if (token) localStorage.removeItem(`resonance_ran_${token}`); } catch { }
+          }
+          setRunState("idle");
+        }
       } catch { }
     };
     poll();
@@ -2683,9 +2701,7 @@ export default function PublicHome() {
       }
       if (!res.ok) throw new Error((await res.json()).message || "Failed");
       const data = await res.json();
-      // Lock token client-side immediately on successful run start
-      setViewOnly(true);
-      try { if (accessToken) localStorage.setItem(`resonance_ran_${accessToken}`, "1"); } catch { }
+      // viewOnly is set by startPolling the moment output text appears — not on run start
       setSessionId(data.sessionId);
       startPolling(data.sessionId, accessToken ?? undefined);
     } catch (err: any) {
@@ -2703,10 +2719,19 @@ export default function PublicHome() {
   const handleStop = async () => {
     if (!sessionId || stopping) return;
     setStopping(true);
+    const hadOutput = outputSeenRef.current;
     try {
-      await fetch(`/api/public/sessions/${sessionId}/stop`, { method: "POST" });
+      await fetch(`/api/public/sessions/${sessionId}/stop`, {
+        method: "POST",
+        headers: accessToken ? { "X-Session-Token": accessToken } : {},
+      });
     } catch { }
     stopPolling();
+    // If nothing was displayed at stop time, restore the run quota
+    if (!hadOutput) {
+      setViewOnly(false);
+      try { if (accessToken) localStorage.removeItem(`resonance_ran_${accessToken}`); } catch { }
+    }
     setRunState("idle");
     setStopping(false);
     setShowStopConfirm(false);

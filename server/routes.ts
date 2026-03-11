@@ -1301,6 +1301,16 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Session is not in progress" });
       }
       await storage.updateSessionStatus(sessionId, "cancelled", session.currentPhaseIndex);
+
+      // If no phases were executed (nothing was displayed), restore the user's run quota
+      const stopToken = req.headers["x-session-token"] as string | undefined;
+      if (stopToken) {
+        const phaseExecutions = await storage.getPhaseExecutions(sessionId);
+        if (phaseExecutions.length === 0) {
+          await storage.unmarkSessionTokenUsed(stopToken).catch(() => {});
+        }
+      }
+
       await storage.createAuditLog({
         sessionId,
         action: "session_stopped",
@@ -2050,8 +2060,8 @@ export async function registerRoutes(
       const runToken = req.headers["x-session-token"] as string | undefined;
       const runUserSession = runToken ? await storage.getUserSessionByToken(runToken) : undefined;
 
-      // View-only enforcement: block re-runs after first use
-      if (runUserSession?.hasRun) {
+      // View-only enforcement: block re-runs after first use (admin sessions are exempt)
+      if (runUserSession?.hasRun && !runUserSession?.isAdmin) {
         return res.status(403).json({
           message: "This access code has already been used for a run. Your results are still viewable.",
           viewOnly: true,
@@ -2074,8 +2084,8 @@ export async function registerRoutes(
         definition: protocol.definition as { phases: any[] },
       };
 
-      // Lock the session token after first run — view-only from here on
-      if (runToken) {
+      // Lock the session token after first run — view-only from here on (admin sessions exempt)
+      if (runToken && !runUserSession?.isAdmin) {
         storage.markSessionTokenUsed(runToken).catch(() => {});
       }
 
