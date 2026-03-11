@@ -28,8 +28,8 @@ The application is structured with distinct Public User Interface and Admin Cont
 - **Technology Stack**: React, TypeScript, Vite, Wouter, TanStack Query, Shadcn/ui, and Tailwind CSS.
 - **UI/UX**: Features a dark mode aesthetic with an invite-only access model for public users.
 - **Components**: Includes an analysis type selector, image upload capabilities, comparison panels for AI model outputs, a telemetry panel with integrity gauge, proof modal for execution details, and a reproducibility panel.
-- **Abuse Prevention**: Implements mandatory terms of use, IP-based rate limiting with a 3-strike ban system, and client/server-side input validation.
-- **Review System**: Enforces mandatory structured feedback after each run.
+- **Abuse Prevention**: Implements mandatory terms of use, IP-based rate limiting with a 3-strike ban system, and client/server-side input validation. Admin tokens bypass all abuse prevention (rate limits, bans, input length caps).
+- **Review System**: Enforces mandatory structured feedback after each run (skipped for admin sessions).
 
 ### Backend
 - **Technology Stack**: Express.js, TypeScript, PostgreSQL (Drizzle ORM).

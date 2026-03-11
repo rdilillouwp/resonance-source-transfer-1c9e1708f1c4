@@ -603,7 +603,7 @@ function AnalysisTypeSelector({
 
 // ── CommandInput ──────────────────────────────────────────────────────────────
 
-function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData, viewOnly }: {
+function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData, viewOnly, isAdmin }: {
   input: string; setInput: (v: string) => void;
   onRun: () => void; runState: RunState;
   selectedProvider: ProviderName;
@@ -612,6 +612,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
   imageData: string | null;
   setImageData: (v: string | null) => void;
   viewOnly?: boolean;
+  isAdmin?: boolean;
 }) {
   const isRunning = runState === "running";
   const selectedOption = CONTENT_TYPE_OPTIONS.find(o => o.value === contentType)!;
@@ -642,7 +643,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
     } else {
       reader.onload = (ev) => {
         const text = (ev.target?.result as string) ?? "";
-        setInput(text.slice(0, INPUT_LIMIT));
+        setInput(isAdmin ? text : text.slice(0, INPUT_LIMIT));
         setImageData(null);
         setUploadedFileName(file.name);
       };
@@ -753,10 +754,10 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
         <span className="text-[9px] font-mono text-white/20 ml-1">{selectedOption.desc}</span>
       </div>
       <div className="px-5 py-1.5 border-t border-white/5 flex items-center justify-between">
-        <span className={`text-[9px] font-mono tabular-nums transition-colors ${input.length >= INPUT_LIMIT ? "text-red-400/70" : input.length > INPUT_LIMIT * 0.9 ? "text-yellow-400/60" : "text-white/15"}`}>
-          {input.length.toLocaleString()} / {INPUT_LIMIT.toLocaleString()}
+        <span className={`text-[9px] font-mono tabular-nums transition-colors ${!isAdmin && input.length >= INPUT_LIMIT ? "text-red-400/70" : !isAdmin && input.length > INPUT_LIMIT * 0.9 ? "text-yellow-400/60" : "text-white/15"}`}>
+          {input.length.toLocaleString()}{!isAdmin ? ` / ${INPUT_LIMIT.toLocaleString()}` : ""}
         </span>
-        {input.length >= INPUT_LIMIT && (
+        {!isAdmin && input.length >= INPUT_LIMIT && (
           <span className="text-[9px] font-mono text-red-400/60">Input limit reached</span>
         )}
       </div>
@@ -777,7 +778,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
         <Button
           data-testid="button-run-protocol"
           onClick={viewOnly ? undefined : onRun}
-          disabled={viewOnly || (!input.trim() && !imageData) || isRunning || input.length > INPUT_LIMIT}
+          disabled={viewOnly || (!input.trim() && !imageData) || isRunning || (!isAdmin && input.length > INPUT_LIMIT)}
           size="sm"
           className="font-orbitron tracking-widest text-[10px] min-w-[160px]"
           style={viewOnly
@@ -2328,7 +2329,7 @@ function HardlockPanel({ hardlockReason }: { hardlockReason: string | null }) {
 
 // ── Invite Gate ────────────────────────────────────────────────────────────────
 
-function InviteGate({ onUnlocked }: { onUnlocked: (token: string, code: string) => void }) {
+function InviteGate({ onUnlocked }: { onUnlocked: (token: string, code: string, isAdmin?: boolean) => void }) {
   const [code, setCode]       = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState<string | null>(null);
@@ -2348,9 +2349,16 @@ function InviteGate({ onUnlocked }: { onUnlocked: (token: string, code: string) 
       } else if (!res.ok) {
         setError("Invalid invite code. Please check and try again.");
       } else {
-        const { token } = await res.json();
-        try { localStorage.setItem("resonance_access", token); } catch { }
-        onUnlocked(token, trimmed);
+        const data = await res.json();
+        try {
+          localStorage.setItem("resonance_access", data.token);
+          if (data.isAdmin) {
+            localStorage.setItem("resonance_is_admin", "true");
+          } else {
+            localStorage.removeItem("resonance_is_admin");
+          }
+        } catch { }
+        onUnlocked(data.token, trimmed, !!data.isAdmin);
       }
     } catch {
       setError("Connection error. Please try again.");
@@ -2539,8 +2547,12 @@ export default function PublicHome() {
   const [byokKeys, setByokKeys]   = useState<Record<string, string>>({});
   const [lastRunContext, setLastRunContext] = useState<{ input: string; provider: ProviderName; userApiKey?: string; inputContentType?: string } | null>(null);
   const [reviewSubmitted, setReviewSubmitted] = useState(false);
+  const [isAdmin, setIsAdmin] = useState<boolean>(() => {
+    try { return localStorage.getItem("resonance_is_admin") === "true"; } catch { return false; }
+  });
   const [viewOnly, setViewOnly] = useState<boolean>(() => {
     try {
+      if (localStorage.getItem("resonance_is_admin") === "true") return false;
       const token = localStorage.getItem("resonance_access");
       return token ? !!localStorage.getItem(`resonance_ran_${token}`) : false;
     } catch { return false; }
@@ -2625,12 +2637,13 @@ export default function PublicHome() {
         const data: PublicStatus = await res.json();
         setStatus(data);
 
-        // Lock token the moment any output text is displayed
         const hasOutput = !!(data.standardOutput?.length || data.protocolOutput?.length);
         if (hasOutput && !outputSeenRef.current) {
           outputSeenRef.current = true;
-          setViewOnly(true);
-          try { if (token) localStorage.setItem(`resonance_ran_${token}`, "1"); } catch { }
+          if (!isAdmin) {
+            setViewOnly(true);
+            try { if (token) localStorage.setItem(`resonance_ran_${token}`, "1"); } catch { }
+          }
         }
 
         const newCount = data.completedCount ?? 0;
@@ -2689,8 +2702,9 @@ export default function PublicHome() {
         }),
       });
       if (res.status === 401) {
-        try { localStorage.removeItem("resonance_access"); } catch { }
+        try { localStorage.removeItem("resonance_access"); localStorage.removeItem("resonance_is_admin"); } catch { }
         setAccessToken(null);
+        setIsAdmin(false);
         throw new Error("Access token invalid. Please re-enter your invite code.");
       }
       if (res.status === 403) {
@@ -2718,6 +2732,8 @@ export default function PublicHome() {
     setRunState("idle"); setStatus(null); setSessionId(null);
     setError(null); setInput("");
     setReviewSubmitted(false);
+    outputSeenRef.current = false;
+    if (isAdmin) setViewOnly(false);
   };
 
   const handleStop = async () => {
@@ -2754,8 +2770,12 @@ export default function PublicHome() {
     setTermsAccepted(true);
   };
 
-  const handleUnlocked = async (token: string, code: string) => {
+  const handleUnlocked = async (token: string, code: string, adminFlag?: boolean) => {
     setAccessToken(token);
+    if (adminFlag) {
+      setIsAdmin(true);
+      setViewOnly(false);
+    }
     setReturningChecking(true);
     try {
       const res = await fetch("/api/public/check-results", {
@@ -2870,7 +2890,7 @@ export default function PublicHome() {
                         onSaveKey={handleSaveKey}
                         onClearKey={handleClearKey}
                       />
-                      <CommandInput input={input} setInput={setInput} onRun={handleRun} runState={runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} />
+                      <CommandInput input={input} setInput={setInput} onRun={handleRun} runState={runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} isAdmin={isAdmin} />
                     </>
                   )}
 
@@ -2939,7 +2959,7 @@ export default function PublicHome() {
                         <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} />
                       </div>
 
-                      {isFinished && !reviewSubmitted && (
+                      {isFinished && !reviewSubmitted && !isAdmin && (
                         <ReviewGate
                           sessionId={sessionId}
                           accessToken={accessToken}
@@ -2954,7 +2974,7 @@ export default function PublicHome() {
                         </div>
                       )}
 
-                      {isFinished && reviewSubmitted && (
+                      {isFinished && (reviewSubmitted || isAdmin) && (
                         <Button onClick={handleReset} variant="outline" data-testid="button-run-again"
                           className="w-full border-white/10 text-white/30 hover:text-white/60 font-mono text-xs">
                           Run Another Comparison

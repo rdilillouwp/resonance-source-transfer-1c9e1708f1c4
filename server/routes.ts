@@ -1953,7 +1953,7 @@ export async function registerRoutes(
       if (adminPassword && code.trim() === adminPassword) {
         await storage.clearAuthAttempt(redeemKey);
         const result = await storage.redeemAdminCode();
-        return res.json({ token: result.token });
+        return res.json({ token: result.token, isAdmin: true });
       }
 
       const result = await storage.redeemInviteCode(code.trim());
@@ -2005,14 +2005,16 @@ export async function registerRoutes(
       const checkToken = req.headers["x-session-token"] as string;
       const checkUserSession = await storage.getUserSessionByToken(checkToken);
 
-      // Rate-limit by IP to prevent invite-code enumeration
-      const checkIp = getClientIp(req);
-      const checkKey = `check:${checkIp}`;
-      const checkWindow = 15 * 60 * 1000;
-      const checkMaxAttempts = 20;
-      const checkAttempt = await storage.getAuthAttempt(checkKey);
-      if (checkAttempt && checkAttempt.count >= checkMaxAttempts && checkAttempt.resetAt > new Date()) {
-        return res.status(429).json({ message: "Too many requests. Please wait before trying again." });
+      // Rate-limit by IP to prevent invite-code enumeration (admin exempt)
+      if (!checkUserSession?.isAdmin) {
+        const checkIp = getClientIp(req);
+        const checkKey = `check:${checkIp}`;
+        const checkWindow = 15 * 60 * 1000;
+        const checkMaxAttempts = 20;
+        const checkAttempt = await storage.getAuthAttempt(checkKey);
+        if (checkAttempt && checkAttempt.count >= checkMaxAttempts && checkAttempt.resetAt > new Date()) {
+          return res.status(429).json({ message: "Too many requests. Please wait before trying again." });
+        }
       }
 
       const { code } = req.body;
@@ -2073,13 +2075,18 @@ export async function registerRoutes(
 
       const { input, provider = "openai", userApiKey, inputContentType: userContentType, imageData } = req.body;
 
+      // Resolve admin status early — admin tokens bypass all usage restrictions
+      const runToken = req.headers["x-session-token"] as string | undefined;
+      const runUserSession = runToken ? await storage.getUserSessionByToken(runToken) : undefined;
+      const isAdminSession = !!runUserSession?.isAdmin;
+
       // Extract client IP
       const clientIp = getClientIp(req);
 
-      // Localhost is the operator — never subject to bans or rate limits
+      // Admin sessions and localhost are never subject to bans or rate limits
       const isLocalhost = clientIp === "127.0.0.1" || clientIp === "::1";
 
-      if (!isLocalhost) {
+      if (!isLocalhost && !isAdminSession) {
         // Check permanent ban first
         const existingBan = await storage.getIpBan(clientIp);
         if (existingBan?.isPermanent) {
@@ -2108,8 +2115,8 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Input is required" });
       }
 
-      // Input length cap — prevents expensive abuse via enormous prompts
-      if (input.length > 10000) {
+      // Input length cap — admin sessions have no limit; public users capped at 10,000 chars
+      if (!isAdminSession && input.length > 10000) {
         return res.status(400).json({ message: "Input too long. Maximum 10,000 characters." });
       }
 
@@ -2132,13 +2139,10 @@ export async function registerRoutes(
       // Determine which phases to run based on content type and input keywords
       const { profile: routeProfile, phaseIds: phaseRoute } = detectPhaseRoute(input, inputContentType);
 
-      const runToken = req.headers["x-session-token"] as string | undefined;
-      const runUserSession = runToken ? await storage.getUserSessionByToken(runToken) : undefined;
-
       // View-only enforcement (atomic): for non-admin tokens, do a conditional UPDATE
       // WHERE has_run = false. If zero rows updated, the token was already used — reject.
       // This eliminates the TOCTOU race between the read and the mark.
-      if (runToken && !runUserSession?.isAdmin) {
+      if (runToken && !isAdminSession) {
         const claimed = await storage.tryMarkSessionTokenUsed(runToken);
         if (!claimed) {
           return res.status(403).json({
@@ -2235,11 +2239,10 @@ export async function registerRoutes(
           // T003: Immediately mark failed — don't wait for stale-session cleanup
           storage.updateSessionStatus(session.id, "failed", lastPhaseIndex).catch(() => {});
           // Restore run quota if no phase executions were committed (zero output generated)
-          if (!runUserSession?.isAdmin) {
+          if (!isAdminSession) {
             const execsOnFailure = await storage.getPhaseExecutions(session.id).catch(() => [] as any[]);
             if (execsOnFailure.length === 0) {
-              const runToken = req.headers["x-session-token"] as string;
-              await storage.unmarkSessionTokenUsed(runToken).catch(() => {});
+              await storage.unmarkSessionTokenUsed(runToken!).catch(() => {});
               console.log(`[PUBLIC RUN] Restored quota on zero-execution failure, session ${session.id}`);
             }
           }
