@@ -1,0 +1,898 @@
+# Software-First RESONANCE Orchestration with Typed Module Contracts
+
+## Executive summary
+
+A production-grade conversion of RESONANCE from a prompt-originated “multi-module pipeline” into software-first orchestration hinges on one architectural split: **model-owned cognition vs. software-owned control-plane**. The immediate fixes you called out—**M01 as runtime telemetry** and **M06 as schema-validated classification**—fall naturally out of that split and eliminate the “R:8 retry loop” class of failures by removing format ambiguity and bounding retries.
+
+Key recommendations, grounded in current structured-output and observability practices:
+
+- Use **typed module contracts (JSON Schema)** for every module boundary; rely on **constrained decoding / structured outputs** where supported to guarantee schema-conformant model outputs, reducing “format retries” dramatically. citeturn3view0turn6view0turn5view1turn3view1  
+- Implement **module typing** (`trace`, `classification`, `cognition`) and **ownership** (`runtime`, `model`, `hybrid`) in a **module registry** that drives orchestration (state machine/DAG), validation, retry policy, and telemetry routing. citeturn3view0turn3view1  
+- Make **M01** an **event stream** emitted by the orchestrator (trace/log/metric records), correlated via trace context (TraceId/SpanId) using **OpenTelemetry** conventions; don’t ask the model to narrate telemetry. citeturn3view3turn8view0turn8view1turn8view2  
+- Make **M06** a **classification object** (not prose) produced by the model but **accepted only after schema validation + domain validation**; render human-friendly identity explanations in the UI layer, not within M06. citeturn3view1turn6view1  
+- Prevent R:8 loops with: **(1) structured outputs**, **(2) strict per-module schemas**, **(3) a normalization layer**, **(4) a bounded retry policy that changes strategy per attempt**, and **(5) telemetry-driven circuit breakers**. citeturn1search0turn5view3turn6view1turn3view1  
+
+## Architecture overview
+
+### Target end state
+
+Think in two planes:
+
+- **Data plane (model cognition)**: modules that must infer (symbols, tone, legal risk, identity, etc.).  
+- **Control plane (software orchestration)**: module routing, schema validation, normalization, retries, storage, and telemetry.
+
+This aligns with how structured outputs are intended to be used: use function calls/tooling for connecting to system actions, and structured outputs for reliable structured model responses. citeturn3view0turn5view1turn3view1  
+
+### Dataflow diagram
+
+```mermaid
+flowchart TD
+  A[Raw Input] --> B[Normalization Layer]
+  B --> C[M02 Cognition: Symbol Parse]
+  C --> D[M03 Cognition: Tone Map]
+  D --> E[M04 Cognition: Legal Tier]
+  E --> F[M05 Cognition: Validation]
+  F --> G[M06 Classification: Identity Tier]
+  G --> H[Renderer: UI + Human Text]
+  
+  subgraph ControlPlane[Runtime Orchestrator]
+    R1[Module Registry] --> R2[Router/State Machine]
+    R2 --> R3[Schema Validate]
+    R3 --> R4[Retry Policy]
+    R2 --> R5[M01 Telemetry Emitter]
+  end
+  
+  C -.telemetry.-> R5
+  D -.telemetry.-> R5
+  E -.telemetry.-> R5
+  F -.telemetry.-> R5
+  G -.telemetry.-> R5
+  H -.telemetry.-> R5
+```
+
+This separation is reinforced by observability standards: logs and traces should be structured, correlate through trace context, and be emitted by the system that owns execution state. citeturn3view3turn8view1turn9view0  
+
+## Module typing, ownership, and module registry
+
+### Module typing
+
+Use exactly three module types (extend later only if necessary):
+
+- **trace**: execution telemetry and audit signals (software-owned)  
+- **classification**: structured labels, tiers, decisions; may be model-produced but must be schema-validated (hybrid)  
+- **cognition**: inference outputs (model-owned)  
+
+This matches the motivation behind structured outputs: schema reliability enables type-safety and reduces format-based retries. citeturn3view0turn5view1turn3view1  
+
+### Ownership model
+
+- **runtime**: orchestrator produces output (M01)  
+- **model**: model produces output, orchestrator validates and stores (M02–M05)  
+- **hybrid**: model proposes classification; runtime validates, may auto-correct or escalate (M06)
+
+### Proposed mapping for M01–M10 (template)
+
+Because you didn’t constrain the meaning of M07–M10, treat the following as a **copy-ready template** (you can rename modules while preserving types/ownership):
+
+| Module | Type | Owner | Purpose | Output shape |
+|---|---|---|---|---|
+| M01 | trace | runtime | Telemetry events (start/stop/retry/validate) | event records |
+| M02 | cognition | model | Symbol parsing / extraction | symbol candidates + evidence |
+| M03 | cognition | model | Tone mapping | tone codes + evidence |
+| M04 | cognition | model | Legal tier / risk | tier + risk factors |
+| M05 | cognition | model | Cross-check/validation | pass/fail + issues |
+| M06 | classification | hybrid | Identity tiering | tiers + links |
+| M07 | cognition | model | Synthesis plan (optional) | structured plan |
+| M08 | classification | runtime | UI layout plan (optional) | render blocks |
+| M09 | classification | runtime | Policy flags (optional) | flags |
+| M10 | cognition | model (or runtime render) | Final user text | text + citations/anchors |
+
+### Module registry format (copy-ready)
+
+A simple JSON registry drives orchestration behavior (routing, schemas, retries, storage, telemetry). Keep it in version control.
+
+```json
+{
+  "protocol": "resonance",
+  "protocol_version": "1.0.0",
+  "modules": [
+    {
+      "id": "M01",
+      "name": "StructuralExecutionTelemetry",
+      "type": "trace",
+      "owner": "runtime",
+      "input_schema_ref": null,
+      "output_schema_ref": "schemas/m01_trace_event.json",
+      "retry_policy": { "retryable": false },
+      "depends_on": []
+    },
+    {
+      "id": "M02",
+      "name": "SymbolParse",
+      "type": "cognition",
+      "owner": "model",
+      "input_schema_ref": "schemas/normalized_input.json",
+      "output_schema_ref": "schemas/m02_symbol_parse.json",
+      "retry_policy": { "retryable": true, "max_attempts": 2, "strategy": "repair_then_fallback" },
+      "depends_on": []
+    },
+    {
+      "id": "M03",
+      "name": "ToneMap",
+      "type": "cognition",
+      "owner": "model",
+      "input_schema_ref": "schemas/m02_symbol_parse.json",
+      "output_schema_ref": "schemas/m03_tone_map.json",
+      "retry_policy": { "retryable": true, "max_attempts": 2, "strategy": "repair_then_fallback" },
+      "depends_on": ["M02"]
+    },
+    {
+      "id": "M04",
+      "name": "LegalTier",
+      "type": "cognition",
+      "owner": "model",
+      "input_schema_ref": "schemas/m03_tone_map.json",
+      "output_schema_ref": "schemas/m04_legal_tier.json",
+      "retry_policy": { "retryable": true, "max_attempts": 2, "strategy": "repair_then_fallback" },
+      "depends_on": ["M03"]
+    },
+    {
+      "id": "M05",
+      "name": "Validation",
+      "type": "cognition",
+      "owner": "model",
+      "input_schema_ref": "schemas/m04_legal_tier.json",
+      "output_schema_ref": "schemas/m05_validation.json",
+      "retry_policy": { "retryable": true, "max_attempts": 2, "strategy": "repair_then_fallback" },
+      "depends_on": ["M04"]
+    },
+    {
+      "id": "M06",
+      "name": "IdentityTierClassification",
+      "type": "classification",
+      "owner": "hybrid",
+      "input_schema_ref": "schemas/m05_validation.json",
+      "output_schema_ref": "schemas/m06_identity_tier.json",
+      "retry_policy": { "retryable": true, "max_attempts": 2, "strategy": "tighten_constraints" },
+      "depends_on": ["M05"]
+    }
+  ]
+}
+```
+
+Using a registry to enforce schema boundaries is especially important when structured outputs support only **subsets** of JSON Schema features and impose constraints like `additionalProperties: false`. citeturn6view0turn6view1turn3view1  
+
+### Registry diagram
+
+```mermaid
+classDiagram
+  class ModuleRegistry {
+    +string protocol
+    +string protocol_version
+    +Module[] modules
+  }
+  class Module {
+    +string id
+    +string name
+    +string type
+    +string owner
+    +string input_schema_ref
+    +string output_schema_ref
+    +RetryPolicy retry_policy
+    +string[] depends_on
+  }
+  class RetryPolicy {
+    +bool retryable
+    +int max_attempts
+    +string strategy
+  }
+  ModuleRegistry "1" --> "many" Module
+  Module "1" --> "1" RetryPolicy
+```
+
+## Contract-first schemas and normalization layer
+
+### Choosing JSON Schema features that work in production
+
+#### JSON Schema versioning and constraints
+
+The current canonical JSON Schema version is Draft 2020-12. citeturn10view1turn10view2  
+In practice, both leading LLM APIs implement **restricted subsets** of JSON Schema for constrained decoding:
+
+- entity["company","OpenAI","api vendor"] Structured Outputs: supports a subset of JSON Schema; disallows some composition keywords and has limits on nesting depth/size; **requires `additionalProperties: false`** and root must be an object. citeturn6view0turn6view1turn6view3  
+- entity["company","Anthropic","ai company"] Structured Outputs: `output_config.format` with `type: "json_schema"`; schema uses standard JSON Schema format **with limitations**; the SDKs may transform schemas (including adding `additionalProperties: false`) and validate outputs. citeturn3view1  
+
+Separately, the JSON Schema standard defines what `additionalProperties` means and how setting it to `false` prohibits unknown keys—this is exactly what you want for typed module contracts. citeturn10view0  
+
+### Schema envelope recommendation
+
+Use a consistent “envelope” across all model-produced outputs. This makes storage, telemetry correlation, and UI rendering predictable.
+
+**Envelope fields** should be small and stable; put module specifics in `data`.
+
+#### Base envelope schema (copy-ready)
+
+```json
+{
+  "$id": "schemas/module_envelope.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol", "protocol_version", "run_id", "module_id", "module_type", "owner", "status", "data"],
+  "properties": {
+    "protocol": { "type": "string", "enum": ["resonance"] },
+    "protocol_version": { "type": "string" },
+    "run_id": { "type": "string" },
+    "module_id": { "type": "string" },
+    "module_type": { "type": "string", "enum": ["trace", "classification", "cognition"] },
+    "owner": { "type": "string", "enum": ["runtime", "model", "hybrid"] },
+    "status": { "type": "string", "enum": ["ok", "refusal", "invalid_input", "error"] },
+    "warnings": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "message"],
+        "properties": {
+          "code": { "type": "string" },
+          "message": { "type": "string" },
+          "pointer": { "type": "string" }
+        }
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "confidence": { "type": "number" },
+        "compute_ms": { "type": "integer" }
+      }
+    },
+    "data": { "type": "object" }
+  }
+}
+```
+
+For entity["company","OpenAI","api vendor"] Structured Outputs, remember: you must set `additionalProperties: false` on objects, and the schema must stay within Supported Schemas limits. citeturn6view0turn6view1  
+
+### Per-module JSON schema examples (M01–M10)
+
+Below are “copy-ready” output schemas for **each module’s `data`**, designed to be embedded into the envelope above. Each module schema also includes `additionalProperties: false` everywhere to align with Structured Outputs requirements. citeturn6view1turn10view0turn3view1  
+
+#### M01 (trace, runtime): telemetry event record
+
+```json
+{
+  "$id": "schemas/m01_trace_event.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["timestamp_ms", "event", "attributes"],
+  "properties": {
+    "timestamp_ms": { "type": "integer" },
+    "event": {
+      "type": "string",
+      "enum": [
+        "run_started",
+        "module_started",
+        "module_completed",
+        "schema_validation_failed",
+        "retry_scheduled",
+        "retry_exhausted",
+        "run_completed"
+      ]
+    },
+    "attributes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id", "module_id"],
+      "properties": {
+        "run_id": { "type": "string" },
+        "module_id": { "type": "string" },
+        "attempt": { "type": "integer" },
+        "status": { "type": "string" },
+        "error_code": { "type": "string" },
+        "trace_id": { "type": "string" },
+        "span_id": { "type": "string" }
+      }
+    }
+  }
+}
+```
+
+The inclusion and propagation of trace identifiers is a core observability pattern: OpenTelemetry correlates logs with traces using TraceId/SpanId, and context propagation commonly uses `traceparent` per W3C Trace Context. citeturn3view3turn8view1turn8view2  
+
+#### M02 (cognition, model): symbol parse
+
+```json
+{
+  "$id": "schemas/m02_symbol_parse.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["observations", "symbol_candidates"],
+  "properties": {
+    "observations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text"],
+        "properties": {
+          "text": { "type": "string" },
+          "salience": { "type": "number" }
+        }
+      }
+    },
+    "symbol_candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["symbol_id", "label", "confidence", "evidence"],
+        "properties": {
+          "symbol_id": { "type": "string" },
+          "label": { "type": "string" },
+          "confidence": { "type": "number" },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["snippet"],
+              "properties": {
+                "snippet": { "type": "string" },
+                "source": { "type": "string", "enum": ["user_input", "image", "doc"] }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+#### M03 (cognition, model): tone map
+
+```json
+{
+  "$id": "schemas/m03_tone_map.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["tones"],
+  "properties": {
+    "tones": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tone_code", "confidence", "rationale"],
+        "properties": {
+          "tone_code": { "type": "string" },
+          "confidence": { "type": "number" },
+          "rationale": { "type": "string" },
+          "evidence": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+#### M04 (cognition, model): legal tier
+
+```json
+{
+  "$id": "schemas/m04_legal_tier.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["legal_tier", "risk_factors"],
+  "properties": {
+    "legal_tier": { "type": "string", "enum": ["green", "yellow", "orange", "red"] },
+    "risk_factors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["category", "severity", "explanation"],
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": ["privacy", "defamation", "violence", "hate", "sexual", "illicit", "ip", "harassment", "other"]
+          },
+          "severity": { "type": "string", "enum": ["low", "medium", "high"] },
+          "explanation": { "type": "string" },
+          "mitigation": { "type": "string" }
+        }
+      }
+    }
+  }
+}
+```
+
+#### M05 (cognition, model): validation
+
+```json
+{
+  "$id": "schemas/m05_validation.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["passed", "issues"],
+  "properties": {
+    "passed": { "type": "boolean" },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "message"],
+        "properties": {
+          "code": { "type": "string" },
+          "message": { "type": "string" },
+          "severity": { "type": "string", "enum": ["info", "warn", "error"] },
+          "suggested_fix": { "type": "string" }
+        }
+      }
+    }
+  }
+}
+```
+
+#### M06 (classification, hybrid): identity tier classification
+
+```json
+{
+  "$id": "schemas/m06_identity_tier.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["primary_tier", "voice_mode", "links"],
+  "properties": {
+    "primary_tier": { "type": "string" },
+    "secondary_tier": { "type": "string" },
+    "voice_mode": { "type": "string" },
+    "conflict_flag": { "type": "string", "enum": ["none", "low", "medium", "high"] },
+    "links": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tone_codes", "symbol_ids"],
+      "properties": {
+        "tone_codes": { "type": "array", "items": { "type": "string" } },
+        "symbol_ids": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}
+```
+
+This matches what structured outputs are designed for: stable, typed classification objects rather than headings/prose. citeturn3view0turn3view1  
+
+#### M07 (cognition): synthesis plan (optional)
+
+```json
+{
+  "$id": "schemas/m07_synthesis_plan.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["outline", "key_claims"],
+  "properties": {
+    "outline": { "type": "array", "items": { "type": "string" } },
+    "key_claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["claim", "support"],
+        "properties": {
+          "claim": { "type": "string" },
+          "support": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
+  }
+}
+```
+
+#### M08 (classification, runtime): UI block plan (optional)
+
+```json
+{
+  "$id": "schemas/m08_ui_blocks.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["blocks"],
+  "properties": {
+    "blocks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "data_ref"],
+        "properties": {
+          "type": { "type": "string", "enum": ["card", "table", "bullets", "warning"] },
+          "title": { "type": "string" },
+          "data_ref": { "type": "string" }
+        }
+      }
+    }
+  }
+}
+```
+
+#### M09 (classification, runtime): policy flags (optional)
+
+```json
+{
+  "$id": "schemas/m09_policy_flags.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["flags"],
+  "properties": {
+    "flags": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["flag", "severity"],
+        "properties": {
+          "flag": { "type": "string" },
+          "severity": { "type": "string", "enum": ["low", "medium", "high"] },
+          "note": { "type": "string" }
+        }
+      }
+    }
+  }
+}
+```
+
+#### M10 (cognition or renderer): final user text
+
+```json
+{
+  "$id": "schemas/m10_final_text.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["text"],
+  "properties": {
+    "text": { "type": "string" },
+    "citations": { "type": "array", "items": { "type": "string" } }
+  }
+}
+```
+
+### Normalization layer design
+
+Normalization converts unstructured inputs into **canonical, schema-friendly** objects so downstream modules operate on stable fields instead of prompt text.
+
+A strong pattern is:
+
+1. **Normalize once** (string cleanup, segmentation, modality metadata).
+2. Provide a **controlled vocabulary** for codes (symbol IDs, tone codes) and store **free-text labels separately**.
+3. Validate normalization output with JSON Schema before calling any model modules.
+
+Example normalized input object (copy-ready specimen):
+
+```json
+{
+  "input_id": "in_01HZX...",
+  "modality": "text",
+  "language": "en",
+  "segments": [
+    { "segment_id": "s1", "text": "..." }
+  ],
+  "hints": {
+    "expected_symbol_taxonomy": "resonance_symbols_v1",
+    "expected_tone_taxonomy": "resonance_tones_v1"
+  }
+}
+```
+
+Why normalization matters for retry loops: if you keep injecting changing prose into the prompt, you also invalidate schema caches on some providers (and increase stochasticity). citeturn3view1turn1search0turn5view2  
+
+## Enforcement, validation, retries, and preventing R:8 loops
+
+### Validation flow (acceptance criteria)
+
+Implement **two validation layers**:
+
+1. **Schema validation** (mechanical): JSON must match the module’s output schema and the envelope.
+2. **Domain validation** (semantic): cross-field rules that JSON Schema can’t express (or that provider subsets don’t support), e.g., “confidence must be in [0,1]”, “legal tier must exist if risk_factors non-empty”, etc.
+
+Structured Outputs reduces the need for format retries by ensuring schema adherence at generation time. citeturn3view0turn5view1turn3view1  
+
+Important provider constraint: if you supply an unsupported schema under strict structured outputs, providers may reject the request (developer-time error), so your build pipeline should validate schemas against your provider’s supported subset ahead of runtime. citeturn6view0turn6view3turn3view1  
+
+### Retry policy rules (copy-ready)
+
+Use a bounded, strategy-changing policy:
+
+- **trace modules (M01)**: `retryable: false` (software emits telemetry deterministically)
+- **cognition modules (M02–M05)**:
+  - Attempt 1: normal
+  - Attempt 2: “repair” prompt that includes validator errors + forces minimal correction  
+  - If still failing: fallback model (more reliable / bigger) or stop with `status=error`
+- **classification modules (M06)**:
+  - Attempt 1: normal classification
+  - Attempt 2: tighten constraints: require explicit links and set `conflict_flag` if uncertain
+  - If still failing: accept “unknown” tiers + escalate to UI warning (don’t loop)
+
+You reduce latency and failure probability by reducing output tokens, because token generation dominates latency. citeturn5view2turn5view3  
+
+### Validation error example (what your runtime should store)
+
+Example “schema validation failed” response from a typical JSON schema validator (illustrative):
+
+```json
+{
+  "event": "schema_validation_failed",
+  "module_id": "M06",
+  "attempt": 1,
+  "errors": [
+    {
+      "instancePath": "/data/links",
+      "message": "must have required property 'symbol_ids'"
+    },
+    {
+      "instancePath": "/data/conflict_flag",
+      "message": "must be equal to one of the allowed values"
+    }
+  ]
+}
+```
+
+Because OpenTelemetry treats logs as structured records and recommends structured logging for efficiency (filtering/redaction/indexing per attribute), store these as key/value attributes, not blob strings. citeturn9view0turn3view3  
+
+### Token cost, stability, latency: model-generated vs runtime-generated M01
+
+The following compares the two approaches. The token/latency numbers are **typical ranges** for production systems; your exact values depend on schema verbosity and whether you stream. The qualitative latency direction is strongly supported by token-generation guidance. citeturn5view2turn5view3  
+
+| Dimension | M01 generated by model (bad fit) | M01 generated by runtime (recommended) |
+|---|---|---|
+| Output tokens | ~100–600 tokens per run (telemetry prose or “trace JSON”) | 0 model tokens |
+| Latency impact | Higher: output token generation dominates latency | Lower: no extra generation step |
+| Failure mode | Format drift (“summary reflex”), schema collision, retries (R:8) | Deterministic; schema validated |
+| Debuggability | Low: narrative logs lose structure | High: queryable event attributes |
+| Cost | Higher: extra tokens + retries | Lower: tokens saved; fewer retries |
+| Observability correlation | Harder (IDs in text) | Native (trace_id/span_id fields) |
+| UI rendering | Requires parsing text/JSON | Render directly from event objects |
+
+OpenAI’s latency guidance explicitly notes that cutting output tokens tends to reduce latency substantially, while prompt token reductions often have a smaller effect in typical contexts. citeturn5view2turn5view3  
+
+## Telemetry format, storage, and UI rendering strategy
+
+### Telemetry format (M01 as runtime emission)
+
+Emit telemetry as:
+
+- **Traces**: one trace per run; one span per module execution; span events for retries/validation failures.  
+- **Logs**: structured log records for state transitions; include trace context fields so logs correlate with traces.  
+- **Metrics**: counters and histograms: retry counts, schema failure counts, module latency histograms.
+
+OpenTelemetry explicitly describes correlating logs and traces via TraceId/SpanId and extending Resource context into logs. citeturn3view3turn8view0turn8view1turn3view4  
+W3C Trace Context defines the `traceparent` header format and propagation semantics you can use across services. citeturn8view2turn2search0  
+
+### Telemetry storage options
+
+Recommended production patterns:
+
+- **Primary storage (audit + replay)**: append-only event stream (your own DB table) keyed by `run_id`, `module_id`, `attempt`.
+- **Observability backend**: export traces/logs/metrics using OpenTelemetry exporters. OpenTelemetry traces can be exported to stdout, the OpenTelemetry Collector, or a vendor backend. citeturn8view0  
+
+Common “no constraint” examples (choose to match your infra):
+- transactional: entity["company","PostgreSQL","database"] (JSONB events, strong consistency)
+- analytics: entity["company","ClickHouse","columnar database"] (fast event queries)
+- logs search: entity["company","Elasticsearch","search engine"] (全文/attribute search)
+- traces UI: entity["organization","Jaeger","distributed tracing ui"] and dashboards via entity["company","Grafana","observability dashboards"] (OTel-compatible backends are common) citeturn8view1turn8view0  
+
+### UI rendering strategy (separate internal objects from human output)
+
+Rule: **internal objects are truth; UI text is a view**.
+
+- Store only structured module outputs and telemetry.
+- Build “renderers” that map objects to UI components:
+  - Symbol candidates → chips + evidence excerpts  
+  - Tone map → meter + confidence  
+  - Legal tier → badge + mitigation steps  
+  - Identity tier → classification card  
+
+This matches the “math tutor UI” and “UI generator” uses of structured outputs: schemas enable UI components to be generated/rendered reliably from structured fields. citeturn3view0turn5view0  
+
+A minimal render contract:
+
+```json
+{
+  "block_type": "card",
+  "title": "Identity Tier",
+  "fields": [
+    { "label": "Primary", "value_ref": "M06.data.primary_tier" },
+    { "label": "Voice", "value_ref": "M06.data.voice_mode" }
+  ]
+}
+```
+
+## Migration plan, testing, and monitoring
+
+### Migration plan from prompt-only to orchestration
+
+A practical staged approach (minimizes downtime and rewrites):
+
+1. **Introduce schemas without changing prompts**  
+   Wrap existing module outputs into the envelope structure; validate and log failures; do not retry yet—just measure.
+
+2. **Switch cognition modules to structured outputs**  
+   For model calls, use provider structured outputs:
+   - OpenAI `response_format: { type: "json_schema", json_schema: { … } }` with strict—supported on newer model snapshots. citeturn7view0turn7view1turn5view1  
+   - Anthropic `output_config.format` with `type: "json_schema"`; note grammar compilation/caching behaviors. citeturn3view1  
+
+3. **Move M01 into runtime telemetry**  
+   Stop generating “execution logs” via the model; emit trace/log/metric events on every state transition.
+
+4. **Convert M06 to classification object**  
+   Replace narrative identity tier text with schema output + UI renderer.
+
+5. **Add normalization layer**  
+   Standardize evidence snippets, codes, IDs; reduce prompt drift and simplify schemas.
+
+6. **Enable bounded retries + fallback**  
+   Add attempt limits and strategy changes per attempt; add circuit breakers so you never hit R:8 again.
+
+### Testing strategy (prevent regressions and R:8 loops)
+
+- **Schema unit tests**: validate that every schema is accepted by your chosen provider’s supported subset (especially important because OpenAI Structured Outputs support only a subset of JSON Schema and impose limits like `additionalProperties: false` and nesting depth). citeturn6view0turn6view1  
+- **Golden test cases**: fixed inputs → expected normalized objects → expected module outputs; lock these in CI.
+- **Property-based tests**: generate random valid/invalid JSON to ensure validators and error reporting are correct.
+- **Replay tests**: re-run stored runs deterministically (same normalized input + same module configs) to detect drift.
+- **Load tests**: measure p50/p95 module latency; token output size; retry rates—token generation dominates latency. citeturn5view2turn5view3  
+
+### Monitoring and alerting
+
+Instrument and alert on:
+
+- `schema_validation_failed_total{module_id}`  
+- `module_retry_attempts_total{module_id}` and **rate of retries**  
+- `module_latency_ms_bucket{module_id}` (histograms)  
+- `run_failed_total` with `failure_class` (schema vs semantic vs policy/refusal)  
+- `circuit_breaker_open_total` (when retries exceed thresholds)
+
+OpenTelemetry’s correlation model (traces/logs/metrics) is designed to let you pivot from a failed run → trace → correlated logs with shared IDs. citeturn3view3turn8view1turn8view0  
+
+## Copyblock-ready prompts and production snippets for M02–M05, M06
+
+### Minimal system prompt kernel (reuse across all model-owned modules)
+
+Use a **short, invariant** kernel. Your schema and runtime validation do the heavy lifting.
+
+```text
+SYSTEM (RESonance Module Kernel)
+
+You are executing a single RESONANCE module in a production pipeline.
+Return ONLY a JSON object that matches the provided JSON Schema.
+Do not output markdown, code fences, headings, or extra keys.
+If the input is insufficient, still return a schema-valid object and express uncertainty via confidence fields or warnings (never by changing the schema).
+```
+
+This approach relies on structured outputs to enforce schema conformance rather than “strongly worded prompts,” which is a major advertised benefit of structured outputs. citeturn3view0turn5view1  
+
+### entity["company","OpenAI","api vendor"] production snippet (Structured Outputs via `response_format`)
+
+The OpenAI docs show supplying a JSON Schema via `response_format` (`type: "json_schema"`) and using strict mode; this produces responses that adhere to the schema within the supported subset constraints. citeturn7view1turn6view0turn6view1  
+
+#### Example: M02 call (Python-style pseudocode)
+
+```python
+response = client.responses.create(
+  model="gpt-4o-2024-08-06",
+  input=[
+    {"role": "system", "content": KERNEL_SYSTEM_PROMPT},
+    {"role": "user", "content": f"MODULE=M02\nINPUT_JSON={normalized_input_json}"}
+  ],
+  response_format={
+    "type": "json_schema",
+    "json_schema": {
+      "name": "m02_symbol_parse",
+      "strict": True,
+      "schema": {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["protocol","protocol_version","run_id","module_id","module_type","owner","status","data"],
+        "properties": {
+          "protocol": {"type":"string","enum":["resonance"]},
+          "protocol_version": {"type":"string"},
+          "run_id": {"type":"string"},
+          "module_id": {"type":"string","enum":["M02"]},
+          "module_type": {"type":"string","enum":["cognition"]},
+          "owner": {"type":"string","enum":["model"]},
+          "status": {"type":"string","enum":["ok","refusal","invalid_input","error"]},
+          "warnings": {"type":"array","items":{"type":"string"}},
+          "data": { "$ref": "schemas/m02_symbol_parse.json" }
+        }
+      }
+    }
+  }
+)
+```
+
+Notes you should enforce in your build tooling:
+- OpenAI Structured Outputs supports a subset of JSON Schema and **requires** `additionalProperties: false`. citeturn6view0turn6view1  
+- Structured Outputs via `response_format` is supported on specific/newer model snapshots. citeturn7view0  
+
+#### Short module-specific user prompts (M02–M05, M06)
+
+These are intentionally tiny—schemas carry the constraint burden.
+
+```text
+M02 USER PROMPT
+Given INPUT_JSON (normalized user content), extract observations and symbol candidates with evidence snippets.
+
+M03 USER PROMPT
+Given INPUT_JSON (M02 output), infer tone codes with confidence and brief rationale anchored to evidence.
+
+M04 USER PROMPT
+Given INPUT_JSON (M03 output), assign legal_tier and list risk factors + mitigation.
+
+M05 USER PROMPT
+Given INPUT_JSON (M04 output), validate cross-module consistency; output passed plus issues.
+
+M06 USER PROMPT
+Given INPUT_JSON (M05 output), assign identity tiers and link them to tone_codes and symbol_ids.
+```
+
+### entity["company","Anthropic","ai company"] production snippet (Structured Outputs via `output_config.format`)
+
+Anthropic’s docs describe defining a JSON schema and passing it via `output_config.format` with type `json_schema`; the response is valid JSON matching your schema (with limitations), and SDKs may transform schemas and validate outputs. citeturn3view1  
+
+#### Example: M06 call shape (TypeScript-style pseudocode)
+
+```ts
+const resp = await anthropic.messages.create({
+  model: "claude-sonnet-4.5",
+  system: KERNEL_SYSTEM_PROMPT,
+  messages: [
+    { role: "user", content: `MODULE=M06\nINPUT_JSON=${m05Json}` }
+  ],
+  output_config: {
+    format: {
+      type: "json_schema",
+      schema: M06_ENVELOPE_SCHEMA
+    }
+  }
+});
+const jsonText = resp.content[0].text; // schema-valid JSON per docs
+```
+
+Operational note: Anthropic structured outputs compile grammars and cache them; first-use schema changes can add latency, and changing schema structure invalidates cache. citeturn3view1  
+
+### “Repair attempt” prompt (bounded retries)
+
+Use this only on attempt 2 and only when schema validation fails (or when the provider returns JSON-but-wrong-shape in non-strict modes).
+
+```text
+SYSTEM (Repair Mode)
+You produced JSON that failed validation.
+Return ONLY corrected JSON matching the same schema.
+Do not add new keys. Do not remove required keys.
+
+USER
+VALIDATION_ERRORS:
+- <paste validator messages with JSON pointers>
+
+PREVIOUS_OUTPUT_JSON:
+<paste previous JSON>
+```
+
+This is the last line of defense; the primary fix is structured outputs, since those are intended to eliminate schema/format retries. citeturn3view0turn5view1turn3view1
