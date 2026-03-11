@@ -92,27 +92,9 @@ app.use((req, res, next) => {
   // It is the only port that is not firewalled.
   const port = parseInt(process.env.PORT || "5000", 10);
 
-  const startServer = (attempt = 1) => {
-    httpServer.listen({ port, host: "0.0.0.0", reusePort: true }, () => {
-      log(`serving on port ${port}`);
-    });
-  };
-
-  httpServer.on("error", (err: any) => {
-    if (err.code === "EADDRINUSE") {
-      log(`Port ${port} busy, retrying in 1s... (attempt ${(httpServer as any)._attempt || 1})`);
-      httpServer.close();
-      setTimeout(() => {
-        httpServer.listen({ port, host: "0.0.0.0", reusePort: true }, () => {
-          log(`serving on port ${port}`);
-        });
-      }, 1000);
-    } else {
-      throw err;
-    }
+  httpServer.listen({ port, host: "0.0.0.0", reusePort: true }, () => {
+    log(`serving on port ${port}`);
   });
-
-  startServer();
 
   const shutdown = () => {
     httpServer.close(() => process.exit(0));
