@@ -1,3 +1,4 @@
+import { WolfPageHeader } from "@/components/wolf-page-header";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import {
@@ -447,10 +448,7 @@ export default function EmergenceControl() {
   return (
     <div className="flex flex-col gap-6">
       <header className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Emergence Control</h1>
-          <p className="text-muted-foreground text-sm">EFDL pipeline monitor and emergent function lifecycle management — M51–M62</p>
-        </div>
+        <WolfPageHeader title="Emergence Control" subtitle="EFDL pipeline monitor and emergent function lifecycle management — M51–M62" icon={Cpu} />
         <Button variant="outline" size="sm" className="gap-2" onClick={() => queryClient.invalidateQueries()}>
           <RefreshCcw className="w-4 h-4" /> Refresh
         </Button>

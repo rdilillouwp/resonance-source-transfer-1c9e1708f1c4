@@ -1,3 +1,4 @@
+import { WolfPageHeader } from "@/components/wolf-page-header";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Loader2, Zap, DollarSign, Server, Wifi } from "lucide-react";
@@ -64,10 +65,7 @@ export default function AdminUsage() {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">API Usage</h1>
-        <p className="text-sm text-muted-foreground mt-1">Token consumption and estimated cost by session and IP.</p>
-      </div>
+      <WolfPageHeader title="API Usage" subtitle="Token consumption and estimated cost by session and IP" icon={DollarSign} />
 
       {isLoading ? (
         <div className="flex justify-center py-20">

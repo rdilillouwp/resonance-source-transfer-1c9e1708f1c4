@@ -1740,7 +1740,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
 
         {/* Center — engine dominant */}
         <div className="flex-1 min-w-0 flex flex-col pt-4"
-          style={{ background: "radial-gradient(ellipse 55% 50% at 50% 45%, rgba(207,164,92,0.06) 0%, rgba(207,164,92,0.02) 35%, transparent 65%)" }}>
+          style={{ background: "radial-gradient(ellipse 55% 50% at 50% 45%, rgba(249,115,22,0.07) 0%, rgba(207,164,92,0.05) 22%, rgba(207,164,92,0.02) 45%, transparent 65%)" }}>
 
           {/* Engine — anchored to top, horizontally centered */}
           <div className="flex justify-center">
@@ -1750,21 +1750,21 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
           {/* R.E.S.O.N.A.N.C.E — engraved specification plate, 20px below the dial */}
           <div className="metal-plate relative shrink-0 text-center mx-2 rounded px-3 py-2" style={{ marginTop: "6px" }}>
 
-            {/* Corner bolt rivets — small with center dot */}
+            {/* Corner bolt rivets */}
             {([
-              { top: "4px", left: "4px" },
-              { top: "4px", right: "4px" },
-              { bottom: "4px", left: "4px" },
-              { bottom: "4px", right: "4px" },
+              { top: "5px", left: "5px" },
+              { top: "5px", right: "5px" },
+              { bottom: "5px", left: "5px" },
+              { bottom: "5px", right: "5px" },
             ] as {top?:string;bottom?:string;left?:string;right?:string}[]).map((pos, i) => (
-              <div key={i} className="absolute w-1.5 h-1.5 rounded-full flex items-center justify-center"
+              <div key={i} className="absolute w-2 h-2 rounded-full flex items-center justify-center"
                 style={{
                   ...pos,
-                  background: "radial-gradient(circle at 32% 32%, rgba(245,210,122,0.55), rgba(207,164,92,0.20))",
-                  border: "1px solid rgba(207,164,92,0.35)",
-                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.10), inset 0 -1px 0 rgba(0,0,0,0.40), 0 1px 4px rgba(0,0,0,0.70)"
+                  background: "radial-gradient(circle at 32% 32%, rgba(245,210,122,0.65), rgba(207,164,92,0.28))",
+                  border: "1px solid rgba(207,164,92,0.45)",
+                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.12), inset 0 -1px 0 rgba(0,0,0,0.50), 0 0 6px rgba(207,164,92,0.35), 0 1px 4px rgba(0,0,0,0.60)"
                 }}>
-                <div className="w-px h-px rounded-full" style={{ background: "rgba(207,164,92,0.55)" }} />
+                <div className="w-0.5 h-0.5 rounded-full" style={{ background: "rgba(245,210,122,0.75)" }} />
               </div>
             ))}
             {/* Eyebrow designation label */}
@@ -1773,12 +1773,19 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               DESIGNATION · PROTOCOL
             </div>
             {/* Plate title */}
-            <div className="font-orbitron text-[13px] font-bold tracking-[0.36em] mb-1"
-              style={{ color: "rgba(207,164,92,0.96)", textShadow: "0 0 16px rgba(207,164,92,0.22), 0 0 5px rgba(207,164,92,0.12)" }}>
+            <div className="font-orbitron text-[13px] font-bold tracking-[0.36em] mb-0.5"
+              style={{ color: "rgba(207,164,92,0.97)", textShadow: "0 0 22px rgba(207,164,92,0.35), 0 0 8px rgba(207,164,92,0.16)" }}>
               R.E.S.O.N.A.N.C.E
             </div>
+            {/* Ornate divider with diamond */}
+            <div className="ornate-divider mx-6" />
+            {/* Subtitle */}
+            <div className="font-mono text-[6.5px] tracking-[0.20em] uppercase mb-1"
+              style={{ color: "rgba(207,164,92,0.40)" }}>
+              URBAN WOLF PROTOCOL · 21-PHASE SYMBOLIC ENGINE
+            </div>
             {/* Matrix top frame — engraved rule anchoring the grid */}
-            <div style={{ borderTop: "1px solid rgba(207,164,92,0.35)", margin: "0 0 5px 0" }} />
+            <div style={{ borderTop: "1px solid rgba(207,164,92,0.30)", margin: "0 0 5px 0" }} />
             {/* 9-column vertical acronym matrix — uniform 25° engraved labels */}
             {(() => {
               const words = ["Recursive","Emotional","Symbolism &","Output","Navigation","Architecture for","Neural","Cognition &","Expression"];
@@ -1911,16 +1918,26 @@ function ProofSection({ proof, onViewModal }: { proof: ProofData | null; onViewM
           <FileText className="w-3.5 h-3.5 mr-1.5" />View Full Certificate
         </Button>
       </div>
-      <div className="glass-panel rounded-xl border overflow-hidden" style={{ borderColor: isCertified ? "rgba(207,164,92,0.18)" : "rgba(239,68,68,0.18)" }}>
-        <div className="px-5 py-3 border-b border-white/5 flex items-center justify-between"
-          style={{ background: isCertified ? "rgba(26,18,0,0.25)" : "rgba(30,0,0,0.20)" }}>
-          <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest">Validation Result</span>
+      <div className="rounded-xl border overflow-hidden" style={{
+        borderColor: isCertified ? "rgba(207,164,92,0.35)" : "rgba(239,68,68,0.28)",
+        background: isCertified ? "linear-gradient(160deg, #0e1420 0%, #0a1018 100%)" : "linear-gradient(160deg, #150a0a 0%, #100808 100%)",
+        boxShadow: isCertified
+          ? "inset 0 1px 0 rgba(207,164,92,0.10), 0 0 28px rgba(207,164,92,0.10), 0 6px 24px rgba(0,0,0,0.65)"
+          : "inset 0 1px 0 rgba(239,68,68,0.08), 0 0 20px rgba(239,68,68,0.08), 0 6px 24px rgba(0,0,0,0.65)",
+      }}>
+        <div className="px-5 py-3 border-b flex items-center justify-between" style={{
+          borderColor: isCertified ? "rgba(207,164,92,0.14)" : "rgba(239,68,68,0.14)",
+          background: isCertified ? "rgba(207,164,92,0.06)" : "rgba(239,68,68,0.07)",
+        }}>
+          <span className="font-mono text-[9px] tracking-[0.22em] uppercase" style={{ color: "rgba(207,164,92,0.40)" }}>
+            VALIDATION RESULT
+          </span>
           <span className="text-xs font-mono font-bold flex items-center gap-1.5" style={{ color: isCertified ? "#cfa45c" : "hsl(var(--destructive))" }}>
             {isCertified ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
             {proof.validationResult}
           </span>
         </div>
-        <div className="px-5 py-4 space-y-0">
+        <div className="px-5 py-3 space-y-0">
           {([
             ["Run ID",    proof.runId],
             ["Protocol", `v${proof.protocolVersion}`],
@@ -1931,8 +1948,9 @@ function ProofSection({ proof, onViewModal }: { proof: ProofData | null; onViewM
             ["Ex Hash",  proof.executionHash],
           ] as [string, string][]).map(([l, v]) => (
             <div key={l} className="telem-row">
-              <span className="text-[10px] font-mono text-white/25">{l}</span>
-              <span className="text-[10px] font-mono text-white/60 font-semibold tracking-wide">{v}</span>
+              <span className="text-[9px] font-mono" style={{ color: "rgba(207,164,92,0.32)" }}>{l}</span>
+              <span className="text-[9px] font-mono font-semibold tracking-wide"
+                style={{ color: isCertified ? "rgba(207,164,92,0.82)" : "rgba(229,233,240,0.65)" }}>{v}</span>
             </div>
           ))}
         </div>

@@ -1,3 +1,4 @@
+import { WolfPageHeader } from "@/components/wolf-page-header";
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useSessions, useCreateSession } from "@/hooks/use-sessions";
@@ -64,10 +65,7 @@ export default function Sessions() {
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Execution Sessions</h1>
-          <p className="text-muted-foreground mt-1">Manage RESONANCE protocol enforcement sessions.</p>
-        </div>
+        <WolfPageHeader title="Execution Sessions" subtitle="Manage RESONANCE protocol enforcement sessions" icon={Terminal} />
 
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2 text-xs font-mono">

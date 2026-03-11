@@ -104,9 +104,39 @@ The model typically uses 9,000–13,000 completion tokens (reasoning + output co
 - Color-coded event badges: START (gray), DONE (green), RETRY (yellow), EXHAUST (red), RUN END (blue)
 - Token usage shown per `module_completed` event; run summary on `run_completed`
 
+## Visual Identity — Urban Wolf Protocol Theme
+
+### Wolf Identity Palette
+- Base background: `#060a0f`
+- Burnished gold: `rgba(207,164,92,*)` — used for borders, text, dividers
+- Amber ember: `#f97316` — running-state glow, scan beam, active indicators
+- Wolf mask image: `@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png` (dramatic full-mask, glowing amber eye)
+
+### Global CSS Utilities (`client/src/index.css`)
+- `.wolf-panel`: deep dark with amber edge-glow
+- `.ornate-divider`: thin horizontal rule with center diamond ornament
+- `.amber-ember`: #f97316 glow text for status labels
+- `.scrollwork-bg`: subtle diagonal fine-grid SVG overlay
+- `.wolf-header`: Orbitron + wide tracking + gold text shadow
+
+### Admin Layout (`client/src/components/layout/app-layout.tsx`)
+- Sidebar: wolf mask circular emblem + "URBAN WOLF / PROTOCOL · RESONANCE" header in Orbitron
+- Top header bar: "S0: ENFORCED" with amber pulse dot
+- Active nav item: gold left border + amber background glow
+
+### Reusable WolfPageHeader (`client/src/components/wolf-page-header.tsx`)
+- Props: `title`, `subtitle?`, `icon` (Lucide)
+- 2px amber gradient accent bar at top, icon in gold box, Orbitron title, ornate-divider below, wolf mask watermark
+- Applied to: dashboard, sessions, protocols, audit-logs, usage, settings, invites, emergence pages
+
+### AI Provider Priority (`server/lib/runtime/providers/openai.ts`)
+- `replitClient` (Replit managed integration) is always primary
+- `fallbackClient` (user's `process.env.OpenAI`) fires only on 429/401 from Replit client
+- Logs: `[AI] Primary: Replit managed integration` / `[AI] Fallback: user direct key available`
+
 ## External Dependencies
 - **Database**: PostgreSQL
 - **AI Providers**:
-    - OpenAI GPT (via Replit AI Integrations)
+    - OpenAI GPT (via Replit AI Integrations — primary; user direct key as fallback)
     - Anthropic Claude (BYOK)
     - Google Gemini (BYOK)

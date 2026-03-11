@@ -1,3 +1,4 @@
+import { WolfPageHeader } from "@/components/wolf-page-header";
 import { useState } from "react";
 import { useProtocols, useProtocol } from "@/hooks/use-protocols";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -185,12 +186,7 @@ export default function Protocols() {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Protocols</h1>
-          <p className="text-muted-foreground mt-1">Enforcement schemas and phase logic flows.</p>
-        </div>
-      </div>
+      <WolfPageHeader title="Protocols" subtitle="Enforcement schemas and phase logic flows" icon={Shield} />
 
       {!protocols?.length ? (
         <Card className="glass-panel">

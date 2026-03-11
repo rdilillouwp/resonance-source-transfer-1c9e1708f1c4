@@ -1,5 +1,6 @@
+import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import { Link, useLocation } from "wouter";
-import { Shield, Activity, List, Terminal, LogOut, Zap, Key, Settings, DollarSign, Globe, Layers, Cpu } from "lucide-react";
+import { Activity, List, Terminal, LogOut, Zap, Key, Settings, DollarSign, Globe, Layers, Cpu, Shield } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -38,19 +39,64 @@ export function AppSidebar() {
   const [location] = useLocation();
 
   return (
-    <Sidebar variant="inset" className="border-r border-border/50">
-      <SidebarHeader className="p-4 flex items-center justify-start gap-3 border-b border-border/50">
-        <div className="w-8 h-8 rounded-lg bg-primary/20 border border-primary/50 flex items-center justify-center text-primary shadow-[0_0_15px_rgba(59,130,246,0.3)]">
-          <Shield className="w-4 h-4" />
+    <Sidebar variant="inset" className="border-r"
+      style={{ borderColor: "rgba(207,164,92,0.14)", background: "#070b10" }}>
+      <SidebarHeader className="p-0 border-b" style={{ borderColor: "rgba(207,164,92,0.12)" }}>
+        <div className="flex items-center gap-3 px-4 py-3"
+          style={{ background: "linear-gradient(180deg, #0c1018 0%, #07090e 100%)" }}>
+          {/* Wolf mask emblem */}
+          <div className="relative shrink-0"
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: "50%",
+              overflow: "hidden",
+              border: "1.5px solid rgba(207,164,92,0.38)",
+              boxShadow: "0 0 16px rgba(207,164,92,0.14), inset 0 0 10px rgba(0,0,0,0.65)",
+            }}>
+            <img
+              src={wolfMaskPath}
+              alt="Urban Wolf Protocol"
+              style={{
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+                objectPosition: "center 18%",
+                filter: "brightness(0.80) saturate(0.90)",
+              }}
+            />
+            <div style={{
+              position: "absolute", inset: 0, borderRadius: "50%",
+              background: "radial-gradient(circle at 50% 50%, transparent 42%, rgba(6,10,15,0.60) 100%)",
+              pointerEvents: "none",
+            }} />
+          </div>
+          {/* Header text */}
+          <div className="flex flex-col min-w-0">
+            <span className="font-orbitron text-[11px] font-bold tracking-[0.16em] leading-tight"
+              style={{ color: "rgba(207,164,92,0.96)", textShadow: "0 0 14px rgba(207,164,92,0.28)" }}>
+              URBAN WOLF
+            </span>
+            <span className="font-mono text-[7.5px] tracking-[0.22em] uppercase leading-tight mt-0.5"
+              style={{ color: "rgba(207,164,92,0.42)" }}>
+              PROTOCOL · RESONANCE
+            </span>
+          </div>
         </div>
-        <div className="flex flex-col">
-          <span className="font-bold tracking-wider text-sm">RESONANCE</span>
-          <span className="text-[10px] text-muted-foreground font-mono uppercase tracking-widest leading-none">Control Panel</span>
-        </div>
+        {/* Ornate accent line */}
+        <div style={{
+          height: "1px",
+          background: "linear-gradient(90deg, transparent 0%, rgba(207,164,92,0.18) 20%, rgba(207,164,92,0.32) 50%, rgba(207,164,92,0.18) 80%, transparent 100%)",
+        }} />
       </SidebarHeader>
-      <SidebarContent>
+
+      <SidebarContent style={{ background: "#070b10" }}>
         <SidebarGroup>
-          <SidebarGroupLabel className="text-xs font-mono text-muted-foreground mt-4 mb-2">OPERATIONS</SidebarGroupLabel>
+          <SidebarGroupLabel
+            className="font-mono mt-4 mb-1 px-4"
+            style={{ color: "rgba(207,164,92,0.35)", letterSpacing: "0.22em", fontSize: "9px", textTransform: "uppercase" }}>
+            OPERATIONS
+          </SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               {navItems.map((item) => {
@@ -60,9 +106,25 @@ export function AppSidebar() {
                 return (
                   <SidebarMenuItem key={item.title}>
                     <SidebarMenuButton asChild tooltip={item.title} isActive={isActive}>
-                      <Link href={item.url} className="flex items-center gap-3 py-2 transition-all">
-                        <item.icon className="w-4 h-4" />
-                        <span className="font-medium">{item.title}</span>
+                      <Link href={item.url}
+                        className="flex items-center gap-3 py-2 px-3 transition-all relative"
+                        style={{
+                          borderLeft: isActive ? "2px solid rgba(207,164,92,0.70)" : "2px solid transparent",
+                          background: isActive ? "linear-gradient(90deg, rgba(207,164,92,0.07) 0%, transparent 100%)" : "transparent",
+                          color: isActive ? "rgba(207,164,92,0.92)" : "rgba(229,233,240,0.60)",
+                        }}>
+                        <item.icon className="w-4 h-4 shrink-0 transition-colors"
+                          style={{ color: isActive ? "rgba(207,164,92,0.88)" : "rgba(207,164,92,0.40)" }} />
+                        <span className="font-medium text-sm">{item.title}</span>
+                        {isActive && (
+                          <div style={{
+                            position: "absolute",
+                            left: 0, top: 0, bottom: 0,
+                            width: "2px",
+                            background: "rgba(207,164,92,0.70)",
+                            boxShadow: "0 0 8px rgba(207,164,92,0.50)",
+                          }} />
+                        )}
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -72,14 +134,19 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-      <SidebarFooter className="p-3 border-t border-border/30">
-        <div className="flex items-center justify-between px-2">
-          <div className="text-[10px] font-mono text-muted-foreground/50">OPERATOR MODE</div>
+
+      <SidebarFooter className="p-3 border-t" style={{ borderColor: "rgba(207,164,92,0.10)", background: "#070b10" }}>
+        <div className="flex items-center justify-between px-1">
+          <div className="font-mono tracking-[0.18em] text-[8px]"
+            style={{ color: "rgba(207,164,92,0.32)" }}>
+            OPERATOR MODE
+          </div>
           <div className="flex items-center gap-1">
             <Button
               variant="ghost"
               size="icon"
-              className="h-7 w-7 text-muted-foreground/60 hover:text-foreground"
+              className="h-7 w-7"
+              style={{ color: "rgba(207,164,92,0.38)" }}
               onClick={() => window.open("/", "_blank")}
               title="View user site"
               data-testid="button-view-user-site"
@@ -89,7 +156,8 @@ export function AppSidebar() {
             <Button
               variant="ghost"
               size="icon"
-              className="h-7 w-7 text-muted-foreground hover:text-foreground"
+              className="h-7 w-7"
+              style={{ color: "rgba(207,164,92,0.48)" }}
               onClick={handleAdminLogout}
               title="Sign out"
               data-testid="button-admin-logout"
@@ -111,19 +179,29 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <SidebarProvider style={style}>
-      <div className="flex h-screen w-full bg-background overflow-hidden selection:bg-primary/30">
+      <div className="flex h-screen w-full overflow-hidden selection:bg-primary/30"
+        style={{ background: "#060a0f" }}>
         <AppSidebar />
         <div className="flex flex-col flex-1 w-full min-w-0">
-          <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border/50 bg-background/50 backdrop-blur-md px-4 z-10">
-            <SidebarTrigger className="hover-elevate active-elevate" />
+          <header className="flex h-14 shrink-0 items-center gap-2 px-4 z-10"
+            style={{
+              background: "linear-gradient(180deg, #0a0e14 0%, #070b10 100%)",
+              borderBottom: "1px solid rgba(207,164,92,0.16)",
+              boxShadow: "0 1px 0 rgba(207,164,92,0.05), 0 2px 14px rgba(0,0,0,0.55)",
+            }}>
+            <SidebarTrigger className="hover-elevate active-elevate"
+              style={{ color: "rgba(207,164,92,0.52)" }} />
             <div className="flex-1" />
-            <div className="flex items-center gap-2 text-[10px] font-mono text-muted-foreground/50">
-              <div className="w-1.5 h-1.5 rounded-full bg-green-500" />
-              <span>S0: ENFORCED</span>
+            <div className="flex items-center gap-2">
+              <div className="w-1.5 h-1.5 rounded-full"
+                style={{ background: "#f97316", boxShadow: "0 0 6px rgba(249,115,22,0.75)" }} />
+              <span className="font-mono text-[9px] tracking-[0.18em] amber-ember">
+                S0: ENFORCED
+              </span>
             </div>
           </header>
           <main className="flex-1 overflow-auto p-4 md:p-6 lg:p-8 relative">
-            <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808008_1px,transparent_1px),linear-gradient(to_bottom,#80808008_1px,transparent_1px)] bg-[size:24px_24px] pointer-events-none" />
+            <div className="absolute inset-0 scrollwork-bg pointer-events-none" style={{ opacity: 0.55 }} />
             <div className="max-w-7xl mx-auto relative z-10">
               {children}
             </div>

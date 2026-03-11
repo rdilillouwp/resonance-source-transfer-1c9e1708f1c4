@@ -1,3 +1,4 @@
+import { WolfPageHeader } from "@/components/wolf-page-header";
 import { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest, adminFetch } from "@/lib/queryClient";
@@ -664,10 +665,7 @@ export default function AuditLogs() {
   return (
     <div className="space-y-5 animate-in fade-in duration-500">
       {/* ── Header ── */}
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Audit Logs</h1>
-        <p className="text-muted-foreground mt-1 text-sm">Immutable execution record. Select a session to inspect phase-by-phase.</p>
-      </div>
+      <WolfPageHeader title="Audit Logs" subtitle="Immutable execution record · Select a session to inspect phase-by-phase" icon={Shield} />
 
       {/* ── Log Sessions panel ── */}
       <div className="space-y-3">

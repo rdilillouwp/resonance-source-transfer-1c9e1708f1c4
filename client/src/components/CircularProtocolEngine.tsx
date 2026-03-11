@@ -1,4 +1,4 @@
-import wolfSigilPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773037466864.png";
+import wolfSigilPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import { useState, useEffect, useRef } from "react";
 
 type RunState = "idle" | "running" | "completed" | "hardlocked" | "error";
@@ -169,12 +169,12 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
   const sigilFilter = runState === "running" ? "sigil-running" : "";
 
   const sigilStyle: React.CSSProperties = runState === "running"
-    ? { filter: "brightness(1.0) saturate(1.1)" }
+    ? { filter: "brightness(1.05) saturate(1.2)" }
     : runState === "completed"
-    ? { filter: "brightness(0.9) saturate(1.0) drop-shadow(0 0 10px rgba(207,164,92,0.4))" }
+    ? { filter: "brightness(0.92) saturate(1.0) drop-shadow(0 0 10px rgba(207,164,92,0.4))" }
     : runState === "hardlocked"
-    ? { filter: "brightness(0.5) saturate(0.2) drop-shadow(0 0 10px rgba(255,92,92,0.5))" }
-    : { filter: "brightness(0.65) saturate(0.8)" };
+    ? { filter: "brightness(0.4) saturate(0.15) drop-shadow(0 0 14px rgba(255,80,80,0.6))" }
+    : { filter: "brightness(0.60) saturate(0.75)" };
 
   const statusLabel = runState === "idle" || runState === "error"
     ? "DORMANT"
@@ -187,7 +187,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
   const statusColor = runState === "completed"
     ? "#cfa45c"
     : runState === "running"
-    ? "#f5d27a"
+    ? "#f97316"
     : runState === "hardlocked"
     ? "#ff5c5c"
     : "rgba(229,233,240,0.20)";
@@ -216,20 +216,20 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
     : "";
 
   const sigilGlow = runState === "running"
-    ? "0 0 28px rgba(207,164,92,0.35), inset 0 0 20px rgba(0,0,0,0.5)"
+    ? "0 0 36px rgba(249,115,22,0.55), 0 0 18px rgba(249,115,22,0.30), inset 0 0 20px rgba(0,0,0,0.5)"
     : runState === "completed"
-    ? "0 0 18px rgba(207,164,92,0.28), inset 0 0 16px rgba(0,0,0,0.5)"
+    ? "0 0 22px rgba(207,164,92,0.38), inset 0 0 16px rgba(0,0,0,0.5)"
     : runState === "hardlocked"
-    ? "0 0 20px rgba(255,92,92,0.35), inset 0 0 16px rgba(0,0,0,0.5)"
-    : "0 0 10px rgba(207,164,92,0.06), inset 0 0 20px rgba(0,0,0,0.7)";
+    ? "0 0 24px rgba(255,80,80,0.50), inset 0 0 16px rgba(0,0,0,0.6)"
+    : "0 0 12px rgba(207,164,92,0.08), inset 0 0 24px rgba(0,0,0,0.75)";
 
   const sigilBorder = runState === "running"
-    ? "2px solid rgba(245,210,122,0.55)"
+    ? "2px solid rgba(249,115,22,0.70)"
     : runState === "completed"
-    ? "2px solid rgba(207,164,92,0.45)"
+    ? "2px solid rgba(207,164,92,0.50)"
     : runState === "hardlocked"
-    ? "2px solid rgba(255,92,92,0.45)"
-    : "2px solid rgba(207,164,92,0.18)";
+    ? "2px solid rgba(255,80,80,0.55)"
+    : "2px solid rgba(207,164,92,0.22)";
 
   let particleX = 0;
   let particleY = 0;
@@ -244,6 +244,13 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
     particleX = CX + NODE_RADIUS * Math.cos(angle);
     particleY = CY + NODE_RADIUS * Math.sin(angle);
   }
+
+  const compassPoints = [
+    { angle: -Math.PI / 2, label: "N" },
+    { angle: 0,            label: "E" },
+    { angle: Math.PI / 2,  label: "S" },
+    { angle: Math.PI,      label: "W" },
+  ];
 
   return (
     <div
@@ -278,21 +285,26 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
             <feGaussianBlur stdDeviation="4" result="blur" />
             <feComposite in="SourceGraphic" in2="blur" operator="over" />
           </filter>
+          <filter id="amberGlow" x="-80%" y="-80%" width="260%" height="260%">
+            <feGaussianBlur stdDeviation="6" result="blur" />
+            <feComposite in="SourceGraphic" in2="blur" operator="over" />
+          </filter>
           <radialGradient id="centerGrad" cx="50%" cy="50%" r="50%">
             <stop offset="0%" stopColor="#cfa45c" stopOpacity="0.08" />
-            <stop offset="100%" stopColor="#0b0f14" stopOpacity="0" />
+            <stop offset="100%" stopColor="#060a0f" stopOpacity="0" />
           </radialGradient>
           <radialGradient id="runningGrad" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#f5d27a" stopOpacity="0.14" />
-            <stop offset="100%" stopColor="#0b0f14" stopOpacity="0" />
+            <stop offset="0%" stopColor="#f97316" stopOpacity="0.16" />
+            <stop offset="60%" stopColor="#cfa45c" stopOpacity="0.05" />
+            <stop offset="100%" stopColor="#060a0f" stopOpacity="0" />
           </radialGradient>
           <linearGradient id="scanBeamGrad" x1="0" y1="1" x2="0" y2="0">
-            <stop offset="0%" stopColor="#f5d27a" stopOpacity="0" />
-            <stop offset="40%" stopColor="#f5d27a" stopOpacity="0.08" />
-            <stop offset="100%" stopColor="#f5d27a" stopOpacity="0.55" />
+            <stop offset="0%" stopColor={runState === "running" ? "#f97316" : "#f5d27a"} stopOpacity="0" />
+            <stop offset="40%" stopColor={runState === "running" ? "#f97316" : "#f5d27a"} stopOpacity="0.09" />
+            <stop offset="100%" stopColor={runState === "running" ? "#f97316" : "#f5d27a"} stopOpacity="0.60" />
           </linearGradient>
           <radialGradient id="coreBreathGrad" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#cfa45c" stopOpacity="0.06" />
+            <stop offset="0%" stopColor={runState === "running" ? "#f97316" : "#cfa45c"} stopOpacity="0.07" />
             <stop offset="100%" stopColor="#cfa45c" stopOpacity="0" />
           </radialGradient>
         </defs>
@@ -307,10 +319,12 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         />
 
         <g className={outerRingClass}>
+          {/* Architectural outer guard ring */}
+          <circle cx={CX} cy={CY} r={230} fill="none" stroke="#cfa45c" strokeOpacity="0.06" strokeWidth="0.4" />
           {/* Outer bezel lip ring */}
-          <circle cx={CX} cy={CY} r={222} fill="none" stroke="#cfa45c" strokeOpacity="0.14" strokeWidth="0.4" />
+          <circle cx={CX} cy={CY} r={222} fill="none" stroke="#cfa45c" strokeOpacity="0.18" strokeWidth="0.5" />
           {/* Bezel base ring */}
-          <circle cx={CX} cy={CY} r={205} fill="none" stroke="#cfa45c" strokeOpacity="0.32" strokeWidth="0.8" />
+          <circle cx={CX} cy={CY} r={205} fill="none" stroke="#cfa45c" strokeOpacity="0.35" strokeWidth="0.9" />
           {/* 60 radial calibration tick marks — precision bezel, every 6° */}
           {Array.from({ length: 60 }, (_, i) => {
             const angle = (i / 60) * 2 * Math.PI - Math.PI / 2;
@@ -319,8 +333,8 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
             const innerR = isCardinal ? 205 : isMajor ? 207 : 208;
             const outerR = isCardinal ? 222 : isMajor ? 219 : 213;
             const color     = isCardinal ? "#f5d27a" : isMajor ? "#cfa45c" : "#a07840";
-            const opacity   = isCardinal ? 0.85 : isMajor ? 0.70 : 0.42;
-            const width     = isCardinal ? 1.1 : isMajor ? 0.9 : 0.55;
+            const opacity   = isCardinal ? 0.90 : isMajor ? 0.72 : 0.44;
+            const width     = isCardinal ? 1.2 : isMajor ? 0.9 : 0.55;
             const x1 = CX + innerR * Math.cos(angle);
             const y1 = CY + innerR * Math.sin(angle);
             const x2 = CX + outerR * Math.cos(angle);
@@ -333,7 +347,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
               />
             );
           })}
-          {/* Cardinal T-bar caps — perpendicular cross-line at major tick tips */}
+          {/* Cardinal T-bar caps */}
           {[0, 15, 30, 45].map((i) => {
             const angle = (i / 60) * 2 * Math.PI - Math.PI / 2;
             const tipR = 222;
@@ -346,9 +360,30 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
               <line key={`tbar-${i}`}
                 x1={cx2 - perpX * hw} y1={cy2 - perpY * hw}
                 x2={cx2 + perpX * hw} y2={cy2 + perpY * hw}
-                stroke="#f5d27a" strokeOpacity="0.80" strokeWidth="1.0"
+                stroke="#f5d27a" strokeOpacity="0.85" strokeWidth="1.1"
                 strokeLinecap="round"
               />
+            );
+          })}
+          {/* Compass notch diamonds — architectural anchor points at N/S/E/W */}
+          {compassPoints.map(({ angle, label }) => {
+            const nx = CX + 230 * Math.cos(angle);
+            const ny = CY + 230 * Math.sin(angle);
+            return (
+              <g key={`compass-${label}`}>
+                <polygon
+                  points={DiamondPoints(nx, ny, 5.5)}
+                  fill={runState === "running" ? "rgba(249,115,22,0.75)" : "rgba(207,164,92,0.65)"}
+                  stroke={runState === "running" ? "rgba(249,115,22,0.90)" : "rgba(245,210,122,0.85)"}
+                  strokeWidth="0.6"
+                  filter={runState === "running" ? "url(#amberGlow)" : undefined}
+                />
+                <polygon
+                  points={DiamondPoints(nx, ny, 2.5)}
+                  fill={runState === "running" ? "#f97316" : "#f5d27a"}
+                  fillOpacity="0.90"
+                />
+              </g>
             );
           })}
         </g>
@@ -365,28 +400,27 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           </g>
         )}
 
-        {/* Phase node guide ring — static, anchors the dial face position */}
+        {/* Phase node guide ring */}
         <circle cx={CX} cy={CY} r={NODE_RADIUS} fill="none" stroke="#cfa45c"
-          strokeOpacity={runState === "running" ? 0.18 : 0.10}
+          strokeOpacity={runState === "running" ? 0.20 : 0.12}
           strokeWidth="0.8"
           strokeDasharray="2 6" />
 
         <g className={innerRingClass}>
-          {/* Inner instrument face — dark backing disk */}
+          {/* Inner instrument face */}
           <circle cx={CX} cy={CY} r={120}
-            fill="rgba(7,10,16,0.90)" stroke="#cfa45c" strokeOpacity="0.30" strokeWidth="1.0" />
-          {/* Concentric calibration rings — graduated measurement bands */}
-          <circle cx={CX} cy={CY} r={119} fill="none" stroke="#cfa45c" strokeOpacity="0.26" strokeWidth="0.6" />
-          <circle cx={CX} cy={CY} r={116} fill="none" stroke="#cfa45c" strokeOpacity="0.16" strokeWidth="0.4" />
-          <circle cx={CX} cy={CY} r={113} fill="none" stroke="#cfa45c" strokeOpacity="0.22" strokeWidth="0.5" />
-          {/* 36 inward-facing radial tick marks — precision counter-dial */}
+            fill="rgba(4,7,12,0.92)" stroke="#cfa45c" strokeOpacity="0.35" strokeWidth="1.1" />
+          <circle cx={CX} cy={CY} r={119} fill="none" stroke="#cfa45c" strokeOpacity="0.28" strokeWidth="0.6" />
+          <circle cx={CX} cy={CY} r={116} fill="none" stroke="#cfa45c" strokeOpacity="0.18" strokeWidth="0.4" />
+          <circle cx={CX} cy={CY} r={113} fill="none" stroke="#cfa45c" strokeOpacity="0.24" strokeWidth="0.5" />
+          {/* 36 inward-facing radial tick marks */}
           {Array.from({ length: 36 }, (_, i) => {
             const angle = (i / 36) * 2 * Math.PI - Math.PI / 2;
             const isMajor = i % 4 === 0;
             const outerR = 119;
             const innerR = isMajor ? 112 : 115;
             const color   = isMajor ? "#cfa45c" : "#a07840";
-            const opacity = isMajor ? 0.60 : 0.35;
+            const opacity = isMajor ? 0.65 : 0.38;
             const width   = isMajor ? 0.8 : 0.5;
             const x1 = CX + outerR * Math.cos(angle);
             const y1 = CY + outerR * Math.sin(angle);
@@ -400,14 +434,11 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
               />
             );
           })}
-          {/* Hub inner boundary ring */}
           <circle cx={CX} cy={CY} r={100}
-            fill="none" stroke="#cfa45c" strokeOpacity="0.12" strokeWidth="0.5" />
+            fill="none" stroke="#cfa45c" strokeOpacity="0.14" strokeWidth="0.5" />
         </g>
 
-        
-
-        {/* Section quadrant labels — engraved zone markers outside gear ring */}
+        {/* Section quadrant labels */}
         {([
           { label: "SYMBOLIC",   angle: -135 },
           { label: "STRUCTURAL", angle:  -45 },
@@ -421,7 +452,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
             <text key={label} x={x} y={y}
               textAnchor="middle" dominantBaseline="middle"
               fontSize="9" fontFamily="'JetBrains Mono', monospace"
-              fill="#cfa45c" fillOpacity="0.50" letterSpacing="1.5">
+              fill="#cfa45c" fillOpacity="0.52" letterSpacing="1.5">
               {label}
             </text>
           );
@@ -436,7 +467,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
               d={buildArcPath(p.phaseNumber - 1, nextNum - 1)}
               fill="none"
               stroke="#cfa45c"
-              strokeOpacity="0.30"
+              strokeOpacity="0.32"
               strokeWidth="1.2"
             />
           );
@@ -450,9 +481,9 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           return (
             <>
               <line x1={startX} y1={startY} x2={nodePos.x} y2={nodePos.y}
-                stroke="#f5d27a" strokeOpacity="0.18" strokeWidth="1.5" />
+                stroke="#f97316" strokeOpacity="0.20" strokeWidth="1.5" />
               <line x1={startX} y1={startY} x2={nodePos.x} y2={nodePos.y}
-                stroke="#f5d27a" strokeOpacity="0.55" strokeWidth="0.6"
+                stroke="#f97316" strokeOpacity="0.60" strokeWidth="0.6"
                 strokeDasharray="3 4" className="animate-gold-pulse" />
             </>
           );
@@ -471,7 +502,6 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
           const angle = (i / TOTAL) * 2 * Math.PI - Math.PI / 2;
 
-          // Dial tick mark — radial line just inside gear ring
           const tickInnerR = 172;
           const tickOuterR = 194;
           const tx1 = CX + tickInnerR * Math.cos(angle);
@@ -479,48 +509,41 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           const tx2 = CX + tickOuterR * Math.cos(angle);
           const ty2 = CY + tickOuterR * Math.sin(angle);
 
-          // Phase number label — clear inner zone between cog ring (R=120) and tick inner edge (R=172)
           const lx = CX + 155 * Math.cos(angle);
           const ly = CY + 155 * Math.sin(angle);
 
-          // Tick state colors
           let tickColor = "#cfa45c";
-          let tickOpacity = isSkipped ? 0.04 : isTraveling ? 0.65 : isIgniting ? 1.0 : 0.20;
+          let tickOpacity = isSkipped ? 0.04 : isTraveling ? 0.65 : isIgniting ? 1.0 : 0.22;
           let tickWidth = isActive ? 3.2 : isIgniting ? 3.5 : isTraveling ? 2.2 : isComplete ? 2.0 : 1.4;
-          let labelOpacity = isActive ? 0.96 : isComplete ? 0.70 : isTraveling ? 0.80 : isIgniting ? 1.0 : 0.42;
+          let labelOpacity = isActive ? 0.96 : isComplete ? 0.72 : isTraveling ? 0.80 : isIgniting ? 1.0 : 0.44;
 
-          if (isActive) { tickColor = "#f5d27a"; tickOpacity = 1.0; }
+          if (isActive) { tickColor = "#f97316"; tickOpacity = 1.0; }
           if (isError)  { tickColor = "#ff5c5c"; tickOpacity = 0.90; tickWidth = 3.0; }
 
           return (
             <g key={`phase-${num}`}>
-              {/* Traveling pulse ring */}
               {isTraveling && (
                 <circle cx={pos.x} cy={pos.y} r={11}
-                  fill="none" stroke="#cfa45c" strokeOpacity="0.28" strokeWidth="1"
+                  fill="none" stroke="#cfa45c" strokeOpacity="0.30" strokeWidth="1"
                   className="traveling-node-pulse" />
               )}
-              {/* Igniting arrival flash ring */}
               {isIgniting && (
                 <circle cx={pos.x} cy={pos.y} r={13}
-                  fill="none" stroke="#f5d27a" strokeOpacity="0.70" strokeWidth="1.5"
+                  fill="none" stroke="#f97316" strokeOpacity="0.72" strokeWidth="1.5"
                   className="traveling-node-pulse" />
               )}
-              {/* Active state node dot (at NODE_RADIUS arc center) */}
               {(isActive || isComplete || isError || isIgniting) && (
                 <circle cx={pos.x} cy={pos.y}
                   r={isActive || isIgniting ? 4.5 : 3}
-                  fill={isError ? "#ff5c5c" : isIgniting ? "#f5d27a" : "#cfa45c"}
-                  fillOpacity={isIgniting ? 0.90 : isComplete ? 0.42 : isActive ? 1.0 : 0.28}
+                  fill={isError ? "#ff5c5c" : isIgniting ? "#f97316" : isActive ? "#f97316" : "#cfa45c"}
+                  fillOpacity={isIgniting ? 0.90 : isComplete ? 0.44 : isActive ? 1.0 : 0.28}
                   className={isActive ? "phase-node-pulse" : ""}
                 />
               )}
-              {/* Traveling diamond marker */}
               {isTraveling && (
                 <polygon points={DiamondPoints(pos.x, pos.y, 3.5)}
                   fill="#cfa45c" fillOpacity="0.55" />
               )}
-              {/* Dial tick mark — engraved radial segment */}
               <line x1={tx1} y1={ty1} x2={tx2} y2={ty2}
                 stroke={tickColor}
                 strokeOpacity={tickOpacity}
@@ -528,12 +551,11 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
                 strokeLinecap="square"
                 filter={isActive || isIgniting ? "url(#goldGlow)" : undefined}
               />
-              {/* Phase number — engraved just inside gear ring */}
               <text x={lx} y={ly}
                 textAnchor="middle" dominantBaseline="middle"
                 fontSize={isActive ? "13" : "11"}
                 fontFamily="'JetBrains Mono', monospace"
-                fill={isActive ? "#f5d27a" : isError ? "#ff5c5c" : "#cfa45c"}
+                fill={isActive ? "#f97316" : isError ? "#ff5c5c" : "#cfa45c"}
                 fillOpacity={labelOpacity}
                 fontWeight={isActive ? "700" : "400"}
                 letterSpacing="0.5"
@@ -548,15 +570,15 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           <g>
             <circle
               cx={particleX} cy={particleY} r={10}
-              fill="#f5d27a"
-              fillOpacity={0.10}
+              fill="#f97316"
+              fillOpacity={0.12}
             />
             <polygon
               points={DiamondPoints(particleX, particleY, 5.5)}
-              fill="#f5d27a"
-              fillOpacity="0.92"
+              fill="#f97316"
+              fillOpacity="0.94"
               stroke="#ffffff"
-              strokeOpacity="0.60"
+              strokeOpacity="0.50"
               strokeWidth="0.6"
               filter="url(#particleGlow)"
             />
@@ -569,9 +591,9 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
                 <circle
                   cx={toPos.x} cy={toPos.y}
                   r={flareR}
-                  fill="#f5d27a"
+                  fill="#f97316"
                   fillOpacity={flareOpacity * 0.3}
-                  stroke="#f5d27a"
+                  stroke="#f97316"
                   strokeOpacity={flareOpacity}
                   strokeWidth="1"
                 />
@@ -580,30 +602,32 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           </g>
         )}
 
+        {/* Inner sigil boundary ring — dashed orbit */}
         <circle cx={CX} cy={CY} r={SIGIL_RADIUS + 6}
           fill="none"
-          stroke="#cfa45c"
-          strokeOpacity={runState === "running" ? 0.50 : 0.20}
-          strokeWidth={runState === "running" ? 1.5 : 0.8}
-          strokeDasharray={runState === "running" ? "6 4" : "4 8"}
+          stroke={runState === "running" ? "#f97316" : "#cfa45c"}
+          strokeOpacity={runState === "running" ? 0.60 : 0.22}
+          strokeWidth={runState === "running" ? 1.5 : 0.9}
+          strokeDasharray={runState === "running" ? "5 3" : "4 8"}
           className={runState === "running" ? "animate-gold-pulse" : ""}
         />
-
+        {/* Second orbit ring — architectural */}
         <circle cx={CX} cy={CY} r={SIGIL_RADIUS + 14}
           fill="none"
-          stroke="#cfa45c"
-          strokeOpacity="0.08"
+          stroke={runState === "running" ? "#f97316" : "#cfa45c"}
+          strokeOpacity={runState === "running" ? 0.18 : 0.07}
           strokeWidth="0.5"
           strokeDasharray="1 6"
         />
 
+        {/* Status label */}
         <text x={CX} y={CY + 106}
           textAnchor="middle"
           dominantBaseline="middle"
           fontSize="8"
           fontFamily="'Orbitron', monospace"
           fill={statusColor}
-          fillOpacity="0.9"
+          fillOpacity="0.92"
           letterSpacing="3">
           {statusLabel}
         </text>
@@ -614,15 +638,15 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
             dominantBaseline="middle"
             fontSize="6"
             fontFamily="'JetBrains Mono', monospace"
-            fill="#cfa45c"
-            fillOpacity="0.50"
+            fill="#f97316"
+            fillOpacity="0.60"
             letterSpacing="1">
             {completedCount} / {TOTAL}
           </text>
         )}
       </svg>
 
-      {/* Wolf sigil — profile crop framing face */}
+      {/* Wolf sigil — new dramatic mask photo */}
       <div
         className={`relative z-10 overflow-hidden ${sigilFilter}`}
         style={{
@@ -641,39 +665,42 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
             width: "100%",
             height: "100%",
             objectFit: "cover",
-            objectPosition: "center 22%",
+            objectPosition: "center 18%",
             ...sigilStyle,
             transition: "filter 0.8s ease",
           }}
         />
 
-        {/* Red eye overlay — blinks when processing */}
+        {/* Amber eye overlay — glowing when running */}
         <div
           className={runState === "running" ? "eye-blink" : ""}
           style={{
             position: "absolute",
-            top: "46%",
-            left: "34%",
-            width: "23%",
-            height: "15%",
+            top: "41%",
+            left: "52%",
+            width: "20%",
+            height: "13%",
             borderRadius: "50%",
             background: runState === "running"
-              ? "radial-gradient(ellipse at 50% 50%, rgba(255,30,10,0.95) 0%, rgba(255,60,20,0.60) 35%, transparent 70%)"
-              : "radial-gradient(ellipse at 50% 50%, rgba(207,120,30,0.40) 0%, transparent 60%)",
+              ? "radial-gradient(ellipse at 50% 50%, rgba(249,115,22,0.98) 0%, rgba(234,88,12,0.70) 35%, transparent 72%)"
+              : runState === "completed"
+              ? "radial-gradient(ellipse at 50% 50%, rgba(207,164,92,0.55) 0%, transparent 65%)"
+              : "radial-gradient(ellipse at 50% 50%, rgba(180,110,30,0.30) 0%, transparent 60%)",
             pointerEvents: "none",
             mixBlendMode: "screen",
             transition: "background 0.8s ease",
           }}
         />
 
+        {/* Vignette edge */}
         <div
           style={{
             position: "absolute",
             inset: 0,
             borderRadius: "50%",
             background: runState === "running"
-              ? "radial-gradient(circle at 50% 50%, transparent 50%, rgba(11,15,20,0.4) 100%)"
-              : "radial-gradient(circle at 50% 50%, transparent 40%, rgba(11,15,20,0.60) 100%)",
+              ? "radial-gradient(circle at 50% 50%, transparent 45%, rgba(6,10,15,0.45) 100%)"
+              : "radial-gradient(circle at 50% 50%, transparent 38%, rgba(6,10,15,0.65) 100%)",
             pointerEvents: "none",
           }}
         />

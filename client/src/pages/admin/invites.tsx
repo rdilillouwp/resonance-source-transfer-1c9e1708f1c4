@@ -1,3 +1,4 @@
+import { WolfPageHeader } from "@/components/wolf-page-header";
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, adminFetch } from "@/lib/queryClient";
@@ -79,15 +80,7 @@ export default function AdminInvites() {
 
   return (
     <div className="p-6 space-y-6 max-w-3xl">
-      <div className="flex items-center gap-3">
-        <div className="w-8 h-8 rounded-lg border border-primary/30 bg-primary/10 flex items-center justify-center">
-          <Key className="w-4 h-4 text-primary/70" />
-        </div>
-        <div>
-          <h1 className="text-base font-bold tracking-wide text-white/80">Invite Codes</h1>
-          <p className="text-[11px] font-mono text-white/30">Generate and manage access codes for the public runtime.</p>
-        </div>
-      </div>
+      <WolfPageHeader title="Invite Codes" subtitle="Generate and manage access codes for the public runtime" icon={Key} />
 
       <div className="border border-white/8 rounded-xl p-5 space-y-4 bg-white/[0.02]">
         <div className="text-[10px] font-mono text-white/30 uppercase tracking-widest">Generate New Code</div>

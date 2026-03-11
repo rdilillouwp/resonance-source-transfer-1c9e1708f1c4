@@ -1,3 +1,4 @@
+import { WolfPageHeader } from "@/components/wolf-page-header";
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
@@ -69,10 +70,7 @@ export default function AdminSettings() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
-        <p className="text-sm text-muted-foreground mt-1">Manage admin account configuration.</p>
-      </div>
+      <WolfPageHeader title="Settings" subtitle="Manage admin account configuration" icon={KeyRound} />
 
       <Card className="max-w-md">
         <CardHeader>
