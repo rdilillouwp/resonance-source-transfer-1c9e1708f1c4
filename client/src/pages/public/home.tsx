@@ -27,7 +27,7 @@ const TOTAL_PHASES = 21;
 
 type RunState = "idle" | "running" | "completed" | "hardlocked" | "error";
 type StageState = "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped";
-type Section = "runtime" | "execution" | "proof" | "audit" | "reviews";
+type Section = "runtime" | "execution" | "reviews";
 type ProviderName = "openai" | "anthropic" | "gemini";
 
 const PROVIDER_LIST: { id: ProviderName; label: string; model: string; integrated: boolean }[] = [
@@ -38,12 +38,6 @@ const PROVIDER_LIST: { id: ProviderName; label: string; model: string; integrate
 
 interface TimelineStage { name: string; state: StageState; retries?: number }
 
-interface ProofData {
-  runId: string; protocolVersion: string; provider: string;
-  retriesApplied: number; hardlocks: number; integrityScore: number;
-  inputHash: string; executionHash: string; validationResult: "CERTIFIED" | "BLOCKED";
-}
-
 interface PhaseTimelineEntry {
   phaseNumber: number;
   state: "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped";
@@ -52,15 +46,10 @@ interface PhaseTimelineEntry {
 
 interface PublicStatus {
   status: "running" | "completed" | "hardlocked";
-  currentPhase: number; totalPhases: number; completedPhases: number[];
-  completedCount: number; totalRetries: number; hasRetried: boolean;
-  timeline: TimelineStage[];
-  phaseTimeline: PhaseTimelineEntry[];
-  routeProfile: "full" | "creative" | "analysis";
+  completedCount: number;
   routePhaseCount: number;
   standardOutput: string | null; standardLoading: boolean;
   protocolOutput: string | null; protocolComplete: boolean;
-  integrityScore: number; proof: ProofData | null;
   hardlockReason: string | null;
 }
 
@@ -186,8 +175,6 @@ function PipelineTimeline({ stages }: { stages: TimelineStage[] }) {
 
 function RightTelemetryPanel({ runState, status, provider }: { runState: RunState; status: PublicStatus | null; provider: ProviderName }) {
   const completedCount = status?.completedCount ?? 0;
-  const totalRetries   = status?.totalRetries ?? 0;
-  const hardlocks      = runState === "hardlocked" ? 1 : 0;
   const phaseLogRef    = useRef<HTMLDivElement>(null);
 
   let systemStatus = "STANDBY";
@@ -197,23 +184,11 @@ function RightTelemetryPanel({ runState, status, provider }: { runState: RunStat
   if (runState === "completed")  { systemStatus = "CERTIFIED"; statusColor = "text-[#cfa45c]"; }
   if (runState === "hardlocked") { systemStatus = "HARDLOCKED"; statusColor = "text-destructive"; }
 
-  const completedPhases = (status?.phaseTimeline ?? []).filter(p => p.state === "complete");
-
   useEffect(() => {
     if (phaseLogRef.current) {
       phaseLogRef.current.scrollTop = phaseLogRef.current.scrollHeight;
     }
   }, [completedCount]);
-
-  const PHASE_SHORT_NAMES: Record<number, string> = {
-    1: "LITERAL OBSERVATION", 2: "STRUCTURAL INTERR.", 3: "IDENTITY FRAMING",
-    4: "VOICE ALIGNMENT", 5: "SYMBOLIC SCAN", 6: "PATTERN RECOGNITION",
-    7: "IDEOLOGICAL AUDIT", 8: "TRUTH VERIFICATION", 9: "CONTENT INTEGRITY",
-    10: "CONTEXT MAPPING", 11: "DEPTH PROBE", 12: "NARRATIVE ARC",
-    13: "AGENT PROFILE", 14: "RISK ASSESSMENT", 15: "CANON CHECK",
-    16: "STRUCT. VALIDATION", 17: "FINAL REVIEW", 18: "CERT. PREPARATION",
-    19: "HASH SIGNING", 20: "OUTPUT SEALING", 21: "RELEASE GATE",
-  };
 
   return (
     <aside className="hidden xl:flex flex-col w-64 shrink-0 overflow-y-auto" style={{ background: "#080b10", borderLeft: "1px solid rgba(207,164,92,0.10)" }}>
@@ -229,20 +204,12 @@ function RightTelemetryPanel({ runState, status, provider }: { runState: RunStat
         <div className="rounded p-3 space-y-1" style={{ background: "#0b0f14", border: "1px solid rgba(207,164,92,0.08)" }}>
           {[
             ["SYSTEM", systemStatus],
-            ["PHASES", runState === "idle" ? `— / 21` : `${completedCount} / ${status?.routePhaseCount ?? TOTAL_PHASES}`],
-            ["RETRIES", runState === "idle" ? "—" : String(totalRetries)],
-            ["LOCKS", runState === "idle" ? "—" : String(hardlocks)],
             ["PROVIDER", PROVIDER_LIST.find(p => p.id === provider)?.label?.toUpperCase() ?? "OPENAI"],
           ].map(([key, val]) => (
             <div key={key} className="flex items-center gap-1 font-mono text-[9px]">
               <span style={{ color: "rgba(207,164,92,0.35)", width: 52, flexShrink: 0 }}>{key}</span>
               <span style={{ color: "rgba(207,164,92,0.18)" }}>:</span>
-              <span className={
-                key === "SYSTEM" ? statusColor
-                : key === "RETRIES" && totalRetries > 0 ? "text-yellow-400/70"
-                : key === "LOCKS" && hardlocks > 0 ? "text-destructive"
-                : "text-[#e5e9f0]/50"
-              }>{val}</span>
+              <span className={key === "SYSTEM" ? statusColor : "text-[#e5e9f0]/50"}>{val}</span>
             </div>
           ))}
         </div>
@@ -250,7 +217,7 @@ function RightTelemetryPanel({ runState, status, provider }: { runState: RunStat
 
       {/* Phase log feed */}
       <div className="flex flex-col px-4 py-3 flex-1 min-h-0" style={{ borderBottom: "1px solid rgba(207,164,92,0.06)" }}>
-        <div className="text-[8px] font-mono mb-2 uppercase tracking-[0.2em] shrink-0" style={{ color: "rgba(207,164,92,0.3)" }}>PHASE LOG</div>
+        <div className="text-[8px] font-mono mb-2 uppercase tracking-[0.2em] shrink-0" style={{ color: "rgba(207,164,92,0.3)" }}>ANALYSIS LOG</div>
         <div
           ref={phaseLogRef}
           className="overflow-y-auto flex-1 space-y-1 pr-1"
@@ -260,19 +227,15 @@ function RightTelemetryPanel({ runState, status, provider }: { runState: RunStat
             <div className="font-mono text-[9px] py-2" style={{ color: "rgba(229,233,240,0.18)" }}>
               <span style={{ color: "rgba(207,164,92,0.25)" }}>_</span> Awaiting execution...
             </div>
-          ) : completedPhases.length === 0 ? (
+          ) : completedCount === 0 ? (
             <div className="font-mono text-[9px] py-2" style={{ color: "rgba(229,233,240,0.18)" }}>
               Initializing protocol...
             </div>
           ) : (
-            completedPhases.map(p => (
-              <div key={p.phaseNumber} className="space-y-0">
+            Array.from({ length: completedCount }, (_, i) => (
+              <div key={i} className="space-y-0">
                 <div className="font-mono text-[9px] leading-relaxed" style={{ color: "rgba(207,164,92,0.7)" }}>
-                  ▶ PH.{String(p.phaseNumber).padStart(2, "0")} {PHASE_SHORT_NAMES[p.phaseNumber] ?? `PHASE ${p.phaseNumber}`}
-                </div>
-                <div className="font-mono text-[8px] leading-relaxed pl-3" style={{ color: "rgba(229,233,240,0.35)" }}>
-                  {p.state === "complete" ? "Verification complete." : p.state === "retry" ? "Correction applied." : "Processing..."}
-                  {(p.retries ?? 0) > 0 && <span style={{ color: "rgba(251,191,36,0.6)" }}> [{p.retries} retry]</span>}
+                  ▶ Analysis step complete.
                 </div>
               </div>
             ))
@@ -299,7 +262,7 @@ function RightTelemetryPanel({ runState, status, provider }: { runState: RunStat
         {[
           { label: "Structure",     active: runState === "completed" },
           { label: "Validation",    active: runState === "completed" },
-          { label: "Certification", active: runState === "completed" && !status?.hasRetried },
+          { label: "Certification", active: runState === "completed" },
         ].map(({ label, active }) => (
           <div key={label} className="flex items-center justify-between py-1.5" style={{ borderBottom: "1px solid rgba(207,164,92,0.04)" }}>
             <span className="text-[9px] font-mono" style={{ color: "rgba(229,233,240,0.30)" }}>{label}</span>
@@ -319,79 +282,6 @@ function RightTelemetryPanel({ runState, status, provider }: { runState: RunStat
         ))}
       </div>
     </aside>
-  );
-}
-
-// ── Proof Modal ───────────────────────────────────────────────────────────────
-
-function ProofModal({ proof, onClose }: { proof: ProofData; onClose: () => void }) {
-  const isCertified = proof.validationResult === "CERTIFIED";
-  const glowStyle: CSSProperties = isCertified
-    ? { boxShadow: "0 0 60px rgba(207,164,92,0.10), 0 0 0 1px rgba(207,164,92,0.18)" }
-    : { boxShadow: "0 0 60px rgba(239,68,68,0.08), 0 0 0 1px rgba(239,68,68,0.15)" };
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 md:p-8"
-      style={{ background: "rgba(4,8,14,0.88)", backdropFilter: "blur(16px)" }}>
-      <div className={`relative w-full max-w-xl rounded-xl animate-fade-up`}
-        style={{ ...glowStyle, background: "#121821", border: isCertified ? "1px solid rgba(207,164,92,0.18)" : "1px solid rgba(239,68,68,0.18)" }}
-        data-testid="proof-modal">
-        <div className="flex items-center justify-between px-6 py-4" style={{ borderBottom: "1px solid rgba(207,164,92,0.08)" }}>
-          <div className="flex items-center gap-3">
-            <div className={`w-8 h-8 rounded-md border flex items-center justify-center`}
-              style={isCertified ? { border: "1px solid rgba(207,164,92,0.3)", background: "rgba(207,164,92,0.08)" } : { border: "1px solid rgba(239,68,68,0.3)", background: "rgba(239,68,68,0.08)" }}>
-              {isCertified ? <Shield className="w-4 h-4" style={{ color: "#cfa45c" }} /> : <Lock className="w-4 h-4 text-destructive" />}
-            </div>
-            <div>
-              <div className="font-orbitron text-[11px] tracking-wider" style={{ color: "rgba(229,233,240,0.85)" }}>Execution Proof</div>
-              <div className="text-[9px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.35)" }}>Urban Wolf Protocol: Resonance Certificate</div>
-            </div>
-          </div>
-          <button onClick={onClose} className="w-7 h-7 rounded-md flex items-center justify-center text-white/30 hover:text-white/60 hover:bg-white/5 transition-all">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-        <div className={`px-6 py-3 flex items-center justify-between`}
-          style={{ borderBottom: "1px solid rgba(207,164,92,0.06)", background: isCertified ? "rgba(26,18,0,0.3)" : "rgba(30,0,0,0.3)" }}>
-          <span className="text-[10px] font-mono uppercase tracking-widest" style={{ color: "rgba(229,233,240,0.35)" }}>Validation Result</span>
-          <div className={`flex items-center gap-2 font-mono font-bold text-sm`} style={{ color: isCertified ? "#cfa45c" : "hsl(var(--destructive))" }}>
-            {isCertified ? <CheckCircle2 className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
-            {proof.validationResult}
-          </div>
-        </div>
-        <div className="px-6 py-5 space-y-0">
-          {([
-            ["Run ID",           proof.runId,                    ""],
-            ["Protocol Version", `v${proof.protocolVersion}`,   ""],
-            ["Provider",         proof.provider.toUpperCase(),  ""],
-            ["Retries Applied",  String(proof.retriesApplied),  proof.retriesApplied > 0 ? "text-yellow-400/80" : ""],
-            ["Hardlocks",        String(proof.hardlocks),       proof.hardlocks > 0 ? "text-destructive" : ""],
-            ["Integrity Score",  `${proof.integrityScore}%`,    ""],
-          ] as [string, string, string][]).map(([label, value, cls]) => (
-            <div key={label} className="telem-row">
-              <span className="text-[10px] font-mono text-white/35">{label}</span>
-              <span className={`text-[10px] font-mono tracking-wide font-semibold ${cls || "text-white/70"}`}>{value}</span>
-            </div>
-          ))}
-        </div>
-        <div className="px-6 py-4 border-t border-white/5 space-y-2.5">
-          {([
-            ["Input Hash",     proof.inputHash],
-            ["Execution Hash", proof.executionHash],
-          ] as [string, string][]).map(([label, value]) => (
-            <div key={label} className="space-y-1">
-              <div className="text-[9px] font-mono text-white/25 uppercase tracking-widest">{label}</div>
-              <div className="text-[11px] font-mono text-white/50 tracking-widest bg-white/[0.03] px-3 py-1.5 rounded-md border border-white/5">{value}</div>
-            </div>
-          ))}
-        </div>
-        <div className="px-6 py-3 border-t border-white/5 flex items-center justify-center gap-2">
-          <div className={`w-1.5 h-1.5 rounded-full`} style={isCertified ? { background: "#cfa45c", boxShadow: "0 0 6px rgba(207,164,92,0.6)" } : { background: "hsl(var(--destructive))" }} />
-          <span className="text-[9px] font-mono text-white/25 uppercase tracking-widest">
-            Verified by Urban Wolf Protocol: Resonance v{proof.protocolVersion}
-          </span>
-        </div>
-      </div>
-    </div>
   );
 }
 
@@ -1066,8 +956,8 @@ function DiffPanel({ baseline, protocol }: { baseline: string; protocol: string 
   );
 }
 
-function ComparisonPanels({ status, runState, onViewProof, elapsedSeconds, sessionId }: {
-  status: PublicStatus | null; runState: RunState; onViewProof: () => void; elapsedSeconds: number; sessionId: number | null;
+function ComparisonPanels({ status, runState, elapsedSeconds, sessionId }: {
+  status: PublicStatus | null; runState: RunState; elapsedSeconds: number; sessionId: number | null;
 }) {
   const [generatedImage, setGeneratedImage] = useState<{ imageBase64: string; prompt: string } | null>(null);
   const [showIpModal, setShowIpModal] = useState(false);
@@ -1102,9 +992,6 @@ function ComparisonPanels({ status, runState, onViewProof, elapsedSeconds, sessi
 
   const completedCount = status?.completedCount ?? 0;
   const routePhaseCount = status?.routePhaseCount ?? TOTAL_PHASES;
-  const routeProfile = status?.routeProfile ?? "full";
-  const phaseTimeline = status?.phaseTimeline ?? [];
-  const totalRetries = status?.totalRetries ?? 0;
   const hasProgressiveOutput = !!status?.protocolOutput && !status?.protocolComplete && runState !== "hardlocked";
 
   const fmtTime = (secs: number) => {
@@ -1130,12 +1017,6 @@ function ComparisonPanels({ status, runState, onViewProof, elapsedSeconds, sessi
     }
     return full;
   }, [status?.standardOutput, runState, completedCount, routePhaseCount]);
-
-  const profileLabel: Record<string, string> = {
-    full: "Full · 21 phases",
-    creative: "Creative · 13 phases",
-    analysis: "Analysis · 11 phases",
-  };
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 animate-fade-up">
@@ -1230,22 +1111,12 @@ function ComparisonPanels({ status, runState, onViewProof, elapsedSeconds, sessi
             <span className="font-orbitron text-[10px] tracking-widest" style={{ color: "rgba(207,164,92,0.85)" }}>Protocol-Validated Model</span>
           </div>
           <div className="flex items-center gap-1.5">
-            {totalRetries > 0 && (
-              <span className="inline-flex items-center gap-1 text-[9px] font-mono bg-yellow-950/30 border border-yellow-500/20 text-yellow-400/70 px-1.5 py-0.5 rounded" data-testid="badge-retry-count">
-                <RefreshCw className="w-2 h-2" />{totalRetries}
-              </span>
-            )}
             {runState === "hardlocked" && (
               <span className="inline-flex items-center gap-1 text-[9px] font-mono font-bold bg-red-950/40 border border-destructive/30 text-destructive px-2 py-0.5 rounded">
                 <Lock className="w-2.5 h-2.5" />HARDLOCKED
               </span>
             )}
-            {status?.protocolComplete && totalRetries > 0 && (
-              <span className="inline-flex items-center gap-1 text-[9px] font-mono font-bold bg-yellow-950/30 border border-yellow-500/30 text-yellow-400/80 px-2 py-0.5 rounded">
-                RETRY APPLIED
-              </span>
-            )}
-            {status?.protocolComplete && totalRetries === 0 && (
+            {status?.protocolComplete && (
               <span className="inline-flex items-center gap-1 text-[9px] font-mono font-bold px-2 py-0.5 rounded"
                 style={{ background: "rgba(207,164,92,0.12)", border: "1px solid rgba(207,164,92,0.3)", color: "#cfa45c" }}>
                 <CheckCircle2 className="w-2.5 h-2.5" />VALIDATED
@@ -1314,14 +1185,7 @@ function ComparisonPanels({ status, runState, onViewProof, elapsedSeconds, sessi
             </div>
           )}
         </div>
-        {phaseTimeline.length > 0 && (
-          <PhaseDotGrid phaseTimeline={phaseTimeline} />
-        )}
-        <div className="px-4 pb-4 grid grid-cols-3 gap-2">
-          <div className="p-2 rounded-md text-center" style={{ background: "rgba(207,164,92,0.04)", border: "1px solid rgba(207,164,92,0.10)" }}>
-            <div className="text-[9px] font-mono text-white/25 uppercase">Route</div>
-            <div className="text-[10px] font-mono mt-0.5 font-semibold truncate" style={{ color: runState === "completed" ? "rgba(207,164,92,0.65)" : "rgba(207,164,92,0.40)" }}>{profileLabel[routeProfile] ?? "Full"}</div>
-          </div>
+        <div className="px-4 pb-4 grid grid-cols-2 gap-2">
           {[["Validation", "Enforced"], ["Output", "Verified"]].map(([l, v]) => (
             <div key={l} className="p-2 rounded-md text-center" style={{ background: "rgba(207,164,92,0.04)", border: "1px solid rgba(207,164,92,0.10)" }}>
               <div className="text-[9px] font-mono text-white/25 uppercase">{l}</div>
@@ -1335,30 +1199,6 @@ function ComparisonPanels({ status, runState, onViewProof, elapsedSeconds, sessi
       {runState === "completed" && status?.standardOutput && status?.protocolOutput && (
         <div className="lg:col-span-2">
           <DiffPanel baseline={status.standardOutput} protocol={status.protocolOutput} />
-        </div>
-      )}
-
-      {/* View proof row */}
-      {(runState === "completed" || runState === "hardlocked") && status?.proof && (
-        <div className="lg:col-span-2">
-          <button
-            data-testid="button-view-proof"
-            onClick={onViewProof}
-            className="w-full flex items-center justify-between px-5 py-3 rounded-xl glass-panel border-white/5 text-white/30 hover:text-white/60 transition-all duration-200 group"
-            style={{ "--tw-ring-color": "rgba(207,164,92,0.2)" } as React.CSSProperties}
-            onMouseEnter={e => (e.currentTarget.style.borderColor = "rgba(207,164,92,0.20)")}
-            onMouseLeave={e => (e.currentTarget.style.borderColor = "")}>
-            <div className="flex items-center gap-2.5">
-              <FileText className="w-4 h-4 group-hover:text-[#cfa45c] transition-colors" />
-              <span className="text-xs font-mono">View Execution Proof</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-[9px] font-mono text-white/20 uppercase tracking-widest">
-                {status.proof.runId} · {status.proof.validationResult}
-              </span>
-              <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-            </div>
-          </button>
         </div>
       )}
 
@@ -1748,14 +1588,14 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
           </div>
 
           {/* R.E.S.O.N.A.N.C.E — engraved specification plate, 20px below the dial */}
-          <div className="metal-plate relative shrink-0 text-center mx-2 rounded px-3 py-2" style={{ marginTop: "6px" }}>
+          <div className="metal-plate relative shrink-0 text-center mx-2 rounded px-3 py-3" style={{ marginTop: "6px" }}>
 
             {/* Corner bolt rivets */}
             {([
-              { top: "5px", left: "5px" },
-              { top: "5px", right: "5px" },
-              { bottom: "5px", left: "5px" },
-              { bottom: "5px", right: "5px" },
+              { top: "6px", left: "6px" },
+              { top: "6px", right: "6px" },
+              { bottom: "6px", left: "6px" },
+              { bottom: "6px", right: "6px" },
             ] as {top?:string;bottom?:string;left?:string;right?:string}[]).map((pos, i) => (
               <div key={i} className="absolute w-2 h-2 rounded-full flex items-center justify-center"
                 style={{
@@ -1778,14 +1618,14 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               R.E.S.O.N.A.N.C.E
             </div>
             {/* Ornate divider with diamond */}
-            <div className="ornate-divider mx-6" />
+            <div className="ornate-divider mx-6 mt-1 mb-1.5" />
             {/* Subtitle */}
-            <div className="font-mono text-[6.5px] tracking-[0.20em] uppercase mb-1"
+            <div className="font-mono text-[6.5px] tracking-[0.20em] uppercase mb-2"
               style={{ color: "rgba(207,164,92,0.40)" }}>
               URBAN WOLF PROTOCOL · 21-PHASE SYMBOLIC ENGINE
             </div>
             {/* Matrix top frame — engraved rule anchoring the grid */}
-            <div style={{ borderTop: "1px solid rgba(207,164,92,0.30)", margin: "0 0 5px 0" }} />
+            <div style={{ borderTop: "1px solid rgba(207,164,92,0.30)", margin: "0 0 8px 0" }} />
             {/* 9-column vertical acronym matrix — uniform 25° engraved labels */}
             {(() => {
               const words = ["Recursive","Emotional","Symbolism &","Output","Navigation","Architecture for","Neural","Cognition &","Expression"];
@@ -1893,98 +1733,12 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
   );
 }
 
-// ── Section: Proof ────────────────────────────────────────────────────────────
-
-function ProofSection({ proof, onViewModal }: { proof: ProofData | null; onViewModal: () => void }) {
-  if (!proof) {
-    return (
-      <div className="glass-panel rounded-xl p-8 flex flex-col items-center justify-center gap-4 text-center animate-fade-up">
-        <div className="w-12 h-12 rounded-xl border border-white/8 bg-white/[0.025] flex items-center justify-center">
-          <FileText className="w-6 h-6 text-white/20" />
-        </div>
-        <div>
-          <div className="text-sm font-bold text-white/40 mb-1">No Proof Available</div>
-          <div className="text-xs text-white/20 font-mono">Run a comparison to generate an execution proof.</div>
-        </div>
-      </div>
-    );
-  }
-  const isCertified = proof.validationResult === "CERTIFIED";
-  return (
-    <div className="space-y-4 animate-fade-up">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-bold text-white/60 uppercase tracking-widest font-mono">Last Execution Proof</h2>
-        <Button variant="outline" size="sm" onClick={onViewModal} className="text-xs font-mono border-white/10 text-white/40 hover:text-white/70">
-          <FileText className="w-3.5 h-3.5 mr-1.5" />View Full Certificate
-        </Button>
-      </div>
-      <div className="rounded-xl border overflow-hidden" style={{
-        borderColor: isCertified ? "rgba(207,164,92,0.35)" : "rgba(239,68,68,0.28)",
-        background: isCertified ? "linear-gradient(160deg, #0e1420 0%, #0a1018 100%)" : "linear-gradient(160deg, #150a0a 0%, #100808 100%)",
-        boxShadow: isCertified
-          ? "inset 0 1px 0 rgba(207,164,92,0.10), 0 0 28px rgba(207,164,92,0.10), 0 6px 24px rgba(0,0,0,0.65)"
-          : "inset 0 1px 0 rgba(239,68,68,0.08), 0 0 20px rgba(239,68,68,0.08), 0 6px 24px rgba(0,0,0,0.65)",
-      }}>
-        <div className="px-5 py-3 border-b flex items-center justify-between" style={{
-          borderColor: isCertified ? "rgba(207,164,92,0.14)" : "rgba(239,68,68,0.14)",
-          background: isCertified ? "rgba(207,164,92,0.06)" : "rgba(239,68,68,0.07)",
-        }}>
-          <span className="font-mono text-[9px] tracking-[0.22em] uppercase" style={{ color: "rgba(207,164,92,0.40)" }}>
-            VALIDATION RESULT
-          </span>
-          <span className="text-xs font-mono font-bold flex items-center gap-1.5" style={{ color: isCertified ? "#cfa45c" : "hsl(var(--destructive))" }}>
-            {isCertified ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-            {proof.validationResult}
-          </span>
-        </div>
-        <div className="px-5 py-3 space-y-0">
-          {([
-            ["Run ID",    proof.runId],
-            ["Protocol", `v${proof.protocolVersion}`],
-            ["Provider", proof.provider.toUpperCase()],
-            ["Retries",  String(proof.retriesApplied)],
-            ["Integrity",`${proof.integrityScore}%`],
-            ["In Hash",  proof.inputHash],
-            ["Ex Hash",  proof.executionHash],
-          ] as [string, string][]).map(([l, v]) => (
-            <div key={l} className="telem-row">
-              <span className="text-[9px] font-mono" style={{ color: "rgba(207,164,92,0.32)" }}>{l}</span>
-              <span className="text-[9px] font-mono font-semibold tracking-wide"
-                style={{ color: isCertified ? "rgba(207,164,92,0.82)" : "rgba(229,233,240,0.65)" }}>{v}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ── Section: Audit ────────────────────────────────────────────────────────────
-
-function AuditSection() {
-  return (
-    <div className="glass-panel rounded-xl p-6 flex items-start gap-4 animate-fade-up">
-      <div className="w-10 h-10 rounded-lg border border-white/8 bg-white/[0.025] flex items-center justify-center shrink-0">
-        <ScrollText className="w-5 h-5 text-white/30" />
-      </div>
-      <div>
-        <div className="text-sm font-bold text-white/60 mb-1">Audit Logs</div>
-        <div className="text-xs text-white/30 leading-relaxed">
-          All protocol executions, phase results, retry events, and hardlock triggers are immutably logged with full telemetry. Execution records are retained for audit and compliance verification.
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ── Sidebar ───────────────────────────────────────────────────────────────────
 
 const NAV_ITEMS = [
-  { key: "runtime"   as Section, icon: Activity,  label: "Runtime"   },
-  { key: "execution" as Section, icon: Play,       label: "Execution" },
-  { key: "proof"     as Section, icon: FileText,   label: "Proof"     },
-  { key: "audit"     as Section, icon: ScrollText, label: "Audit"     },
-  { key: "reviews"   as Section, icon: Star,       label: "Reviews"   },
+  { key: "runtime"   as Section, icon: Activity, label: "Runtime"   },
+  { key: "execution" as Section, icon: Play,     label: "Execution" },
+  { key: "reviews"   as Section, icon: Star,     label: "Reviews"   },
 ];
 
 function PublicSidebar({ activeSection, onSelect, onCogClick }: { activeSection: Section; onSelect: (s: Section) => void; onCogClick: () => void }) {
@@ -2048,14 +1802,10 @@ function PublicSidebar({ activeSection, onSelect, onCogClick }: { activeSection:
         <SidebarGroup style={{ padding: "0 6px" }}>
           <SidebarGroupContent>
             <SidebarMenu>
-              {NAV_ITEMS.map((item, idx) => {
+              {NAV_ITEMS.map((item) => {
                 const isActive = activeSection === item.key;
                 return (
                   <SidebarMenuItem key={item.key}>
-                    {/* Separator before Proof */}
-                    {idx === 2 && (
-                      <div className="mx-2 my-2" style={{ borderTop: "1px solid rgba(207,164,92,0.06)" }} />
-                    )}
                     <SidebarMenuButton
                       isActive={isActive}
                       onClick={() => onSelect(item.key)}
@@ -2102,10 +1852,10 @@ function PublicSidebar({ activeSection, onSelect, onCogClick }: { activeSection:
           <button
             data-testid="link-admin-access"
             onClick={() => setLocation("/admin")}
-            className="w-full flex items-center gap-1.5 text-[7px] font-mono tracking-widest uppercase transition-colors"
-            style={{ color: "rgba(229,233,240,0.12)" }}
-            onMouseEnter={e => (e.currentTarget.style.color = "rgba(207,164,92,0.40)")}
-            onMouseLeave={e => (e.currentTarget.style.color = "rgba(229,233,240,0.12)")}
+            className="w-full flex items-center gap-1.5 text-[9px] font-mono tracking-widest uppercase transition-colors"
+            style={{ color: "rgba(207,164,92,0.55)" }}
+            onMouseEnter={e => (e.currentTarget.style.color = "rgba(207,164,92,0.85)")}
+            onMouseLeave={e => (e.currentTarget.style.color = "rgba(207,164,92,0.55)")}
           >
             <KeyRound className="w-2.5 h-2.5" />
             <span>Admin Access</span>
@@ -2428,16 +2178,6 @@ function TraceStream({ runState, completedCount, phaseTimeline, tickerMessages, 
   const prevCountRef = useRef(0);
   const eventIdRef = useRef(0);
 
-  const PHASE_NAMES: Record<number, string> = {
-    1: "LITERAL OBSERVATION", 2: "STRUCTURAL INTERROGATION", 3: "IDENTITY FRAMING",
-    4: "VOICE ALIGNMENT", 5: "SYMBOLIC SCAN", 6: "PATTERN RECOGNITION",
-    7: "IDEOLOGICAL AUDIT", 8: "TRUTH VERIFICATION", 9: "CONTENT INTEGRITY",
-    10: "CONTEXT MAPPING", 11: "DEPTH PROBE", 12: "NARRATIVE ARC",
-    13: "AGENT PROFILE", 14: "RISK ASSESSMENT", 15: "CANON CHECK",
-    16: "STRUCTURAL VALIDATION", 17: "FINAL REVIEW", 18: "CERTIFICATION PREP",
-    19: "HASH SIGNING", 20: "OUTPUT SEALING", 21: "RELEASE GATE",
-  };
-
   const nowStr = () => new Date().toLocaleTimeString("en-US", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
   useEffect(() => {
@@ -2456,13 +2196,12 @@ function TraceStream({ runState, completedCount, phaseTimeline, tickerMessages, 
       const newEvents: TraceEvent[] = [];
       for (let i = prevCountRef.current + 1; i <= completedCount; i++) {
         const entry = phaseTimeline.find(p => p.phaseNumber === i);
-        const name = PHASE_NAMES[i] ?? `PHASE ${i}`;
         const type = entry?.state === "hardlock" ? "error" : "phase";
         newEvents.push({
           id: ++eventIdRef.current,
           time: nowStr(),
           type,
-          message: `PH.${String(i).padStart(2, "0")} ${name}${(entry?.retries ?? 0) > 0 ? ` [${entry?.retries} correction]` : ""}`,
+          message: `Analysis step complete.`,
         });
       }
       setEvents(prev => [...prev, ...newEvents].slice(-40));
@@ -2771,15 +2510,6 @@ function TermsModal({ onAccept }: { onAccept: () => void }) {
 
 // ── Main Component ────────────────────────────────────────────────────────────
 
-const DEFAULT_TIMELINE: TimelineStage[] = [
-  { name: "Input",      state: "complete"   },
-  { name: "Runtime",    state: "processing" },
-  { name: "AI",         state: "pending"    },
-  { name: "Validation", state: "pending"    },
-  { name: "Integrity",  state: "pending"    },
-  { name: "Release",    state: "pending"    },
-];
-
 export default function PublicHome() {
   const [activeSection, setActiveSection] = useState<Section>("runtime");
   const [input, setInput]         = useState("");
@@ -2787,16 +2517,11 @@ export default function PublicHome() {
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [status, setStatus]       = useState<PublicStatus | null>(null);
   const [error, setError]         = useState<string | null>(null);
-  const [showProof, setShowProof] = useState(false);
-  const [lastProof, setLastProof] = useState<ProofData | null>(null);
   const [provider, setProvider]   = useState<ProviderName>("openai");
   const [contentType, setContentType] = useState<"auto" | "interpretive" | "factual">("auto");
   const [imageData, setImageData] = useState<string | null>(null);
   const [byokKeys, setByokKeys]   = useState<Record<string, string>>({});
   const [lastRunContext, setLastRunContext] = useState<{ input: string; provider: ProviderName; userApiKey?: string; inputContentType?: string } | null>(null);
-  const [reproduced, setReproduced] = useState<{ proof: ProofData; match: boolean } | null>(null);
-  const [reproducing, setReproducing] = useState(false);
-  const [runRoute, setRunRoute] = useState<{ profile: string; phaseCount: number } | null>(null);
   const [reviewSubmitted, setReviewSubmitted] = useState(false);
   const [accessToken, setAccessToken] = useState<string | null>(() => {
     try { return localStorage.getItem("resonance_access"); } catch { return null; }
@@ -2873,21 +2598,13 @@ export default function PublicHome() {
         if (!res.ok) return;
         const data: PublicStatus = await res.json();
         setStatus(data);
-        if (data.proof) setLastProof(data.proof);
 
         const newCount = data.completedCount ?? 0;
         const prev = prevCompletedRef.current;
         if (newCount > prev) {
           const newMsgs: string[] = [];
           for (let i = prev; i < newCount; i++) {
-            const phaseData = data.phaseTimeline?.find(p => p.phaseNumber === i + 1);
-            if (phaseData?.state === "retry") {
-              newMsgs.push(`Output correction applied at stage ${i + 1}`);
-            } else if (phaseData?.state === "hardlock") {
-              newMsgs.push(`Content review required at stage ${i + 1}`);
-            } else {
-              newMsgs.push(TICKER_MSGS_PROCESSING[i % TICKER_MSGS_PROCESSING.length]);
-            }
+            newMsgs.push(TICKER_MSGS_PROCESSING[i % TICKER_MSGS_PROCESSING.length]);
           }
           if (newMsgs.length) {
             setTickerMessages(prev => [...newMsgs, ...prev].slice(0, 6));
@@ -2910,7 +2627,7 @@ export default function PublicHome() {
       ? (byokKeys[provider] ?? undefined)
       : undefined;
     setRunState("running"); setStatus(null); setError(null); stopPolling();
-    setReproduced(null); setRunRoute(null); setTickerMessages([]);
+    setTickerMessages([]);
     setActiveSection("execution");
     const effectiveContentType = contentType === "auto" ? undefined : contentType;
     setLastRunContext({ input: input.trim(), provider, userApiKey, inputContentType: effectiveContentType });
@@ -2937,9 +2654,6 @@ export default function PublicHome() {
       if (!res.ok) throw new Error((await res.json()).message || "Failed");
       const data = await res.json();
       setSessionId(data.sessionId);
-      if (data.routeProfile && data.routePhaseCount) {
-        setRunRoute({ profile: data.routeProfile, phaseCount: data.routePhaseCount });
-      }
       startPolling(data.sessionId);
     } catch (err: any) {
       setRunState("error"); setError(err.message);
@@ -2949,7 +2663,7 @@ export default function PublicHome() {
   const handleReset = () => {
     stopPolling();
     setRunState("idle"); setStatus(null); setSessionId(null);
-    setError(null); setInput(""); setReproduced(null); setReproducing(false); setRunRoute(null);
+    setError(null); setInput("");
     setReviewSubmitted(false);
   };
 
@@ -3001,49 +2715,8 @@ export default function PublicHome() {
     setReturningChecking(false);
   };
 
-  const handleReproduce = async () => {
-    if (!lastRunContext || !lastProof) return;
-    setReproducing(true); setReproduced(null);
-    try {
-      const res = await fetch("/api/public/run", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(accessToken ? { "X-Session-Token": accessToken } : {}),
-        },
-        body: JSON.stringify({
-          input: lastRunContext.input,
-          provider: lastRunContext.provider,
-          ...(lastRunContext.userApiKey ? { userApiKey: lastRunContext.userApiKey } : {}),
-        }),
-      });
-      if (!res.ok) throw new Error((await res.json()).message || "Reproduce failed");
-      const { sessionId: repSid } = await res.json();
-      const waitForCompletion = (): Promise<ProofData | null> => new Promise((resolve) => {
-        const interval = setInterval(async () => {
-          try {
-            const r = await fetch(`/api/public/status/${repSid}`);
-            if (!r.ok) return;
-            const d = await r.json();
-            if (d.status === "completed" || d.status === "hardlocked") {
-              clearInterval(interval);
-              resolve(d.proof ?? null);
-            }
-          } catch { clearInterval(interval); resolve(null); }
-        }, 2000);
-      });
-      const repProof = await waitForCompletion();
-      if (repProof) {
-        const match = repProof.executionHash === lastProof.executionHash;
-        setReproduced({ proof: repProof, match });
-      }
-    } catch { }
-    finally { setReproducing(false); }
-  };
-
   const isRunActive = runState === "running" || runState === "completed" || runState === "hardlocked";
   const isFinished  = runState === "completed" || runState === "hardlocked";
-  const timeline    = status?.timeline || DEFAULT_TIMELINE;
   const completedCount = status?.completedCount ?? 0;
 
   return (
@@ -3154,24 +2827,10 @@ export default function PublicHome() {
                       <div className="flex flex-col items-center animate-fade-up" data-testid="panel-circular-engine"
                         style={{ background: "radial-gradient(ellipse at 50% 60%, rgba(207,164,92,0.04) 0%, transparent 65%)", marginBottom: 0 }}>
                         <CircularProtocolEngine
-                          phaseTimeline={status?.phaseTimeline ?? []}
+                          phaseTimeline={[]}
                           runState={runState}
                           completedCount={completedCount}
                         />
-                        {/* Route profile badge — compact, below engine */}
-                        {(runRoute || status?.routeProfile) && (
-                          <div className="mt-1 mb-1">
-                            <span className="inline-flex items-center gap-1 text-[8px] font-mono px-2.5 py-1 rounded" data-testid="badge-route-profile"
-                              style={{ background: "rgba(207,164,92,0.06)", border: "1px solid rgba(207,164,92,0.18)", color: "rgba(207,164,92,0.55)" }}>
-                              {(() => {
-                                const profile = status?.routeProfile ?? runRoute?.profile ?? "full";
-                                const count = status?.routePhaseCount ?? runRoute?.phaseCount ?? TOTAL_PHASES;
-                                const labels: Record<string, string> = { full: "FULL ROUTE", creative: "CREATIVE ROUTE", analysis: "ANALYSIS ROUTE" };
-                                return `${labels[profile] ?? profile} · ${count} PHASES`;
-                              })()}
-                            </span>
-                          </div>
-                        )}
                       </div>
 
                       {/* ── Engine Telemetry Strip ── */}
@@ -3182,8 +2841,6 @@ export default function PublicHome() {
                           totalPhases={status?.routePhaseCount ?? TOTAL_PHASES}
                           elapsedSeconds={elapsedSeconds}
                           provider={provider}
-                          executionHash={status?.proof?.executionHash ?? null}
-                          hasRetried={status?.hasRetried}
                           stopping={stopping}
                           onStop={() => setShowStopConfirm(true)}
                         />
@@ -3210,44 +2867,13 @@ export default function PublicHome() {
                         <TraceStream
                           runState={runState}
                           completedCount={completedCount}
-                          phaseTimeline={status?.phaseTimeline ?? []}
+                          phaseTimeline={[]}
                           tickerMessages={tickerMessages}
                           hardlockReason={status?.hardlockReason ?? null}
                         />
                         {/* Right: Comparison panels */}
-                        <ComparisonPanels status={status} runState={runState} onViewProof={() => setShowProof(true)} elapsedSeconds={elapsedSeconds} sessionId={sessionId} />
+                        <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} />
                       </div>
-
-                      {isFinished && lastProof && (
-                        <div className="glass-panel rounded-xl p-4 space-y-3">
-                          <div className="flex items-center gap-2 text-[10px] font-mono text-white/30 uppercase tracking-widest">
-                            <RefreshCw className="w-3 h-3" style={{ color: "rgba(207,164,92,0.50)" }} />Execution Reproducibility
-                          </div>
-                          <div className="text-[9px] font-mono text-white/20 leading-relaxed">
-                            Re-run with the same input and provider to compare output hashes and verify execution consistency.
-                          </div>
-                          {reproduced && (
-                            <div className={`rounded-lg border p-3 text-xs font-mono flex items-start gap-3 ${reproduced.match ? "" : "bg-yellow-950/20 border-yellow-500/20 text-yellow-400/70"}`}
-                              style={reproduced.match ? { background: "rgba(207,164,92,0.06)", border: "1px solid rgba(207,164,92,0.20)", color: "rgba(207,164,92,0.70)" } : undefined}>
-                              {reproduced.match
-                                ? <><CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" /><div><div className="font-bold mb-0.5">Hash Match — Execution Consistent</div><div className="text-[9px] text-white/30 font-mono">Original: {lastProof.executionHash} / Reproduced: {reproduced.proof.executionHash}</div></div></>
-                                : <><AlertCircle className="w-4 h-4 shrink-0 mt-0.5" /><div><div className="font-bold mb-0.5">Hash Variation Detected</div><div className="text-[9px] text-white/30 font-mono">Original: {lastProof.executionHash} / Reproduced: {reproduced.proof.executionHash}</div></div></>
-                              }
-                            </div>
-                          )}
-                          <Button
-                            data-testid="button-reproduce"
-                            onClick={handleReproduce}
-                            disabled={reproducing}
-                            variant="outline"
-                            size="sm"
-                            className="font-mono text-xs border-white/10 text-white/40 hover:text-white/70 hover:border-[#cfa45c]/25">
-                            {reproducing
-                              ? <><Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" />Reproducing...</>
-                              : <><RefreshCw className="w-3.5 h-3.5 mr-2" />Reproduce Execution</>}
-                          </Button>
-                        </div>
-                      )}
 
                       {isFinished && !reviewSubmitted && (
                         <ReviewGate
@@ -3280,14 +2906,6 @@ export default function PublicHome() {
                 <RuntimeOverviewSection onGoToExecution={() => setActiveSection("execution")} />
               )}
 
-              {/* PROOF */}
-              {activeSection === "proof" && (
-                <ProofSection proof={lastProof} onViewModal={() => setShowProof(true)} />
-              )}
-
-              {/* AUDIT */}
-              {activeSection === "audit" && <AuditSection />}
-
               {/* REVIEWS */}
               {activeSection === "reviews" && <ReviewsSection />}
 
@@ -3298,9 +2916,6 @@ export default function PublicHome() {
         </SidebarInset>
       </div>
 
-      {showProof && (status?.proof || lastProof) && (
-        <ProofModal proof={(status?.proof || lastProof)!} onClose={() => setShowProof(false)} />
-      )}
 
       {!termsAccepted && <TermsModal onAccept={handleAcceptTerms} />}
       {termsAccepted && !accessToken && <InviteGate onUnlocked={handleUnlocked} />}

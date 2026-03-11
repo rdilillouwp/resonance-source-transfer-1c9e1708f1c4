@@ -325,6 +325,7 @@ export async function registerRoutes(
 
   // --- PROTOCOLS ---
   app.get(api.protocols.list.path, async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
     try {
       const protocols = await storage.getProtocols();
       res.json(protocols);
@@ -334,6 +335,7 @@ export async function registerRoutes(
   });
 
   app.get(api.protocols.get.path, async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
     try {
       const protocol = await storage.getProtocol(Number(req.params.id));
       if (!protocol) {
@@ -346,6 +348,7 @@ export async function registerRoutes(
   });
 
   app.post(api.protocols.create.path, async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
     try {
       const input = api.protocols.create.input.parse(req.body);
       const protocol = await storage.createProtocol(input);
@@ -460,22 +463,25 @@ export async function registerRoutes(
       res.status(200).json({
         session: updatedSession,
         phaseExecution: latestExecution,
-        logs: recentLogs.slice(0, 5),
         controllerResult: {
           success: controllerResult.success,
           hardlocked: controllerResult.hardlocked,
-          hardlockReason: controllerResult.hardlockReason,
+          hardlockReason: controllerResult.hardlocked
+            ? "Content enforcement action taken. This session is permanently closed."
+            : null,
           sessionComplete: controllerResult.sessionComplete,
           nextPhaseIndex: controllerResult.nextPhaseIndex,
           message: controllerResult.message,
           phaseResult: controllerResult.result
             ? {
-                phaseId: controllerResult.result.phaseId,
-                phaseName: controllerResult.result.phaseName,
+                stageIndex: controllerResult.nextPhaseIndex,
                 status: controllerResult.result.status,
                 retries: controllerResult.result.retries,
                 output: controllerResult.result.output,
-                validatorResults: controllerResult.result.validatorResults,
+                validationSummary: {
+                  passed: controllerResult.result.validatorResults?.every((v: any) => v.passed) ?? true,
+                  failCount: controllerResult.result.validatorResults?.filter((v: any) => !v.passed).length ?? 0,
+                },
               }
             : null,
         },
@@ -488,6 +494,7 @@ export async function registerRoutes(
 
   // --- AUDIT LOGS ---
   app.get(api.logs.list.path, async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
     try {
       const sessionId = req.query.sessionId ? Number(req.query.sessionId) : undefined;
       const logs = await storage.getAuditLogs(sessionId);
@@ -499,6 +506,7 @@ export async function registerRoutes(
 
   // --- PHASE EXECUTIONS ---
   app.get("/api/sessions/:id/phases", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
     try {
       const sessionId = Number(req.params.id);
       const phases = await storage.getPhaseExecutions(sessionId);
@@ -2080,7 +2088,7 @@ export async function registerRoutes(
           prompt: input,
           details: { inputLength: input.length, routeProfile, provider },
         }).catch(() => {});
-        res.json({ sessionId: session.id, inputContentType, routeProfile, routePhaseCount: phaseRoute.length });
+        res.json({ sessionId: session.id, inputContentType, routePhaseCount: phaseRoute.length });
         return;
       }
 
@@ -2131,7 +2139,7 @@ export async function registerRoutes(
         }
       })();
 
-      res.json({ sessionId: session.id, inputContentType, routeProfile, routePhaseCount: phaseRoute.length });
+      res.json({ sessionId: session.id, inputContentType, routePhaseCount: phaseRoute.length });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
@@ -2286,22 +2294,12 @@ export async function registerRoutes(
 
       res.json({
         status,
-        currentPhase,
-        totalPhases,
-        completedPhases,
         completedCount,
-        totalRetries,
-        hasRetried: totalRetries > 0,
-        timeline,
-        phaseTimeline,
-        routeProfile: sessionRouteProfile,
         routePhaseCount: totalPhases,
         standardOutput,
         standardLoading,
         protocolOutput,
         protocolComplete,
-        integrityScore,
-        proof,
         hardlockReason,
       });
     } catch (err: any) {
