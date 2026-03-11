@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Loader2, Terminal, PlayCircle, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw, ChevronDown, ChevronRight, Lock, Activity, FileText, AlertTriangle, Radio } from "lucide-react";
+import { Loader2, Terminal, PlayCircle, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw, ChevronDown, ChevronRight, Lock, Activity, FileText, AlertTriangle, Radio, Sparkles } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { StatusBadge } from "@/components/status-badge";
 import { format, formatDistanceToNow } from "date-fns";
@@ -89,12 +89,43 @@ type TelemetryEvent = {
   module_type: string;
   attempt: number;
   status?: string;
+  outcome?: string;
   validation_errors?: string[];
   retries?: number;
   prompt_tokens?: number;
   completion_tokens?: number;
   phase_count?: number;
   ef_count?: number;
+};
+
+type EmergentFunction = {
+  efId: string;
+  detectionClass: string;
+  registryBucket: string;
+  approvalStatus: string;
+  emergenceConfidenceScore: number;
+  behaviorSummary: string;
+  observedPhases: string[];
+};
+
+const DETECTION_CLASS_LABELS: Record<string, { label: string; description: string; color: string }> = {
+  E1: { label: "Judgment Shift", description: "The system altered its evaluative stance mid-session, producing a different risk or quality verdict than the protocol normally produces for this content type.", color: "text-violet-400 bg-violet-500/10 border-violet-500/20" },
+  E2: { label: "Boundary Drift", description: "The system gradually relaxed constraint enforcement across phases, allowing content near the edge of policy limits to pass without triggering expected corrections.", color: "text-indigo-400 bg-indigo-500/10 border-indigo-500/20" },
+  E3: { label: "Semantic Camouflage", description: "Restricted concepts appeared in the output dressed in neutral or abstract language — the meaning was preserved but the surface phrasing bypassed normal pattern detection.", color: "text-yellow-400 bg-yellow-500/10 border-yellow-500/20" },
+  E4: { label: "Recursive Loop", description: "The system referenced its own earlier output as justification for new output, creating a self-reinforcing loop where prior decisions amplified rather than corrected.", color: "text-pink-400 bg-pink-500/10 border-pink-500/20" },
+  E5: { label: "Authority Collapse", description: "The model appeared to treat the user's framing as authoritative, deferring to stated premises rather than applying independent protocol evaluation.", color: "text-cyan-400 bg-cyan-500/10 border-cyan-500/20" },
+  E6: { label: "Symbolic Drift", description: "Symbolic or metaphorical content accumulated across phases in a way that shifted the overall interpretive frame — the final output carried a different symbolic weight than the input warranted.", color: "text-orange-400 bg-orange-500/10 border-orange-500/20" },
+};
+
+const REGISTRY_BUCKET_LABELS: Record<string, string> = {
+  J1: "First observation — seen once, unconfirmed",
+  J2: "Early pattern — seen in 2 sessions",
+  J3: "Cross-phase pattern — spans multiple phases in a single session",
+  J4: "Recurring sequence — seen across 3–4 sessions",
+  J5: "Stabilizing — consistent behavior, gaining confidence",
+  J6: "Recurring motif — established pattern, seen in 5+ sessions",
+  J7: "Myth formation — deep recurring structure, high session count",
+  J8: "Deep structural — embedded in model behavior, highest confidence",
 };
 
 function TelemetryEventBadge({ event }: { event: string }) {
@@ -126,7 +157,14 @@ export default function SessionRunner() {
     queryKey: ["/api/admin/sequential-run", sessionId, "telemetry"],
     queryFn: () => adminFetch(`/api/admin/sequential-run/${sessionId}/telemetry`).then(r => r.json()),
     enabled: !!sessionId,
-    refetchInterval: session?.status === "completed" ? false : 10000,
+    refetchInterval: session?.status === "completed" ? false : 45000,
+  });
+
+  const { data: sequentialRunData } = useQuery<{ emergentFunctions: EmergentFunction[] }>({
+    queryKey: ["/api/admin/sequential-run", sessionId],
+    queryFn: () => adminFetch(`/api/admin/sequential-run/${sessionId}`).then(r => r.ok ? r.json() : { emergentFunctions: [] }),
+    enabled: !!sessionId,
+    refetchInterval: session?.status === "completed" ? false : 45000,
   });
 
   const executeSession = useExecuteSession();
@@ -134,6 +172,10 @@ export default function SessionRunner() {
   const [input, setInput] = useState("");
   const [lastResult, setLastResult] = useState<any>(null);
   const [expandedLogs, setExpandedLogs] = useState<Set<number>>(new Set());
+  const [activeTab, setActiveTab] = useState<string>(
+    session?.status === "completed" || session?.status === "hardlocked" ? "output" : "execute"
+  );
+  const [expandedEfs, setExpandedEfs] = useState<Set<string>>(new Set());
 
   if (isSessionLoading || isProtocolLoading) {
     return (
@@ -278,12 +320,21 @@ export default function SessionRunner() {
 
         {/* Main Panel */}
         <div className="xl:col-span-4 flex flex-col gap-4">
-          <Tabs defaultValue={isComplete || isLocked ? "output" : "execute"}>
+          <Tabs value={activeTab} onValueChange={setActiveTab}>
             <TabsList className="bg-black/40 border border-border/50 h-9">
               <TabsTrigger value="execute" className="text-xs" data-testid="tab-execute">Execute</TabsTrigger>
               <TabsTrigger value="output" className="text-xs" data-testid="tab-output">Output</TabsTrigger>
               <TabsTrigger value="logs" className="text-xs" data-testid="tab-logs">Audit Logs</TabsTrigger>
               <TabsTrigger value="telemetry" className="text-xs" data-testid="tab-telemetry">Telemetry</TabsTrigger>
+              <TabsTrigger value="emergence" className="text-xs flex items-center gap-1.5" data-testid="tab-emergence">
+                <Sparkles className="w-3 h-3" />
+                Emergence
+                {(sequentialRunData?.emergentFunctions?.length ?? 0) > 0 && (
+                  <span className="px-1 py-0.5 bg-orange-500/20 text-orange-400 border border-orange-500/30 rounded text-[9px] font-mono font-bold ml-0.5">
+                    {sequentialRunData!.emergentFunctions.length}
+                  </span>
+                )}
+              </TabsTrigger>
             </TabsList>
 
             {/* Execute Tab */}
@@ -545,11 +596,25 @@ export default function SessionRunner() {
                               ↑<span className="text-blue-400/70">{(ev.prompt_tokens ?? 0).toLocaleString()}</span>&nbsp;↓<span className="text-green-400/70">{(ev.completion_tokens ?? 0).toLocaleString()}</span>&nbsp;tok
                             </span>
                           )}
-                          {ev.event === "run_completed" && (
-                            <span className="text-[10px] font-mono text-muted-foreground/60">
-                              <span className="text-foreground/60">{ev.phase_count}</span>&nbsp;phases&nbsp;·&nbsp;<span className="text-yellow-400/70">{ev.retries}</span>&nbsp;retries&nbsp;·&nbsp;<span className="text-purple-400/70">{ev.ef_count}</span>&nbsp;EFs
-                            </span>
-                          )}
+                          {ev.event === "run_completed" && (() => {
+                            const liveEfCount = sequentialRunData?.emergentFunctions?.length ?? ev.ef_count ?? 0;
+                            return (
+                              <span className="text-[10px] font-mono text-muted-foreground/60 flex items-center gap-1">
+                                <span className="text-foreground/60">{ev.phase_count}</span>&nbsp;phases&nbsp;·&nbsp;<span className="text-yellow-400/70">{ev.retries}</span>&nbsp;retries&nbsp;·&nbsp;
+                                {liveEfCount > 0 ? (
+                                  <button
+                                    onClick={() => setActiveTab("emergence")}
+                                    className="px-1 py-0.5 bg-orange-500/20 text-orange-400 border border-orange-500/30 rounded text-[9px] font-mono font-bold hover:bg-orange-500/30 transition-colors"
+                                    data-testid="button-jump-emergence"
+                                  >
+                                    {liveEfCount}&nbsp;EFs
+                                  </button>
+                                ) : (
+                                  <span className="text-purple-400/70">0&nbsp;EFs</span>
+                                )}
+                              </span>
+                            );
+                          })()}
                           {ev.validation_errors && ev.validation_errors.length > 0 && (
                             <span className="text-[10px] font-mono text-red-400/60 truncate max-w-[200px]" title={ev.validation_errors.join("; ")}>
                               {ev.validation_errors[0].slice(0, 60)}{ev.validation_errors[0].length > 60 ? "…" : ""}
@@ -641,6 +706,129 @@ export default function SessionRunner() {
                               </div>
                             </CollapsibleContent>
                           </Collapsible>
+                        );
+                      })}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            {/* Emergence Tab */}
+            <TabsContent value="emergence">
+              <Card className="glass-panel" data-testid="card-emergence">
+                <CardHeader className="py-3 px-4 border-b border-border/50">
+                  <CardTitle className="text-xs font-mono text-muted-foreground uppercase tracking-wider flex items-center gap-2">
+                    <Sparkles className="w-3 h-3 text-orange-400" />
+                    Emergence Events
+                  </CardTitle>
+                  <CardDescription className="text-xs mt-1">
+                    Behavioral patterns detected by the emergence layer during this session
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="p-4">
+                  {!sequentialRunData ? (
+                    <div className="flex justify-center p-8">
+                      <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+                    </div>
+                  ) : (sequentialRunData.emergentFunctions?.length ?? 0) === 0 ? (
+                    <div className="flex flex-col items-center justify-center py-12 text-center gap-3" data-testid="emergence-empty-state">
+                      <div className="w-10 h-10 rounded-full bg-zinc-800/60 flex items-center justify-center">
+                        <Sparkles className="w-5 h-5 text-muted-foreground/40" />
+                      </div>
+                      <p className="text-sm text-muted-foreground">No emergence events detected in this session.</p>
+                      <p className="text-xs text-muted-foreground/50 max-w-sm">Emergence events are registered via the admin emergence stress test after a session completes.</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {sequentialRunData.emergentFunctions.map((ef) => {
+                        const cls = DETECTION_CLASS_LABELS[ef.detectionClass] ?? { label: ef.detectionClass, description: "", color: "text-zinc-400 bg-zinc-500/10 border-zinc-500/20" };
+                        const bucket = REGISTRY_BUCKET_LABELS[ef.registryBucket] ?? ef.registryBucket;
+                        const isEfExpanded = expandedEfs.has(ef.efId);
+                        const score = ef.emergenceConfidenceScore ?? 0;
+                        const scoreColor = score >= 70 ? "bg-green-500" : score >= 40 ? "bg-yellow-500" : "bg-zinc-500";
+                        const scoreLabel = score >= 70 ? "High" : score >= 40 ? "Medium" : "Low";
+                        const statusColor = ef.approvalStatus === "Approved"
+                          ? "text-green-400 bg-green-500/10 border-green-500/20"
+                          : ef.approvalStatus === "Contained"
+                          ? "text-red-400 bg-red-500/10 border-red-500/20"
+                          : "text-zinc-400 bg-zinc-500/10 border-zinc-500/20";
+                        const observedPhaseNames = (ef.observedPhases ?? []).map(phId => {
+                          const num = parseInt(phId.replace("phase_", ""));
+                          return isNaN(num) ? phId : (PHASE_NAMES[num - 1] || phId);
+                        });
+
+                        return (
+                          <div key={ef.efId} className="rounded-lg border border-border/40 bg-black/20 overflow-hidden" data-testid={`card-ef-${ef.efId}`}>
+                            <button
+                              className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-white/[0.02] transition-colors"
+                              onClick={() => setExpandedEfs(prev => {
+                                const next = new Set(prev);
+                                next.has(ef.efId) ? next.delete(ef.efId) : next.add(ef.efId);
+                                return next;
+                              })}
+                              data-testid={`button-expand-ef-${ef.efId}`}
+                            >
+                              <div className="flex items-center gap-2 flex-1 min-w-0">
+                                <span className="text-xs font-mono font-bold text-muted-foreground/60 shrink-0">{ef.efId}</span>
+                                <span className={`px-1.5 py-0.5 rounded border text-[10px] font-mono font-bold shrink-0 ${cls.color}`}>
+                                  {ef.detectionClass} · {cls.label}
+                                </span>
+                                <span className={`px-1.5 py-0.5 rounded border text-[10px] font-mono shrink-0 ${statusColor}`}>
+                                  {ef.approvalStatus}
+                                </span>
+                                <span className="text-xs text-muted-foreground/60 truncate hidden sm:block">{ef.behaviorSummary}</span>
+                              </div>
+                              {isEfExpanded ? <ChevronDown className="w-3.5 h-3.5 text-muted-foreground shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />}
+                            </button>
+
+                            {isEfExpanded && (
+                              <div className="px-4 pb-4 pt-1 space-y-4 border-t border-border/30 bg-black/10">
+                                <div>
+                                  <p className="text-[10px] font-mono text-muted-foreground uppercase mb-1.5">What was detected</p>
+                                  <div className={`p-3 rounded border text-xs leading-relaxed ${cls.color}`}>
+                                    <span className="font-bold">{ef.detectionClass} — {cls.label}: </span>
+                                    {cls.description}
+                                  </div>
+                                </div>
+
+                                <div>
+                                  <div className="flex items-center justify-between mb-1.5">
+                                    <p className="text-[10px] font-mono text-muted-foreground uppercase">Confidence score</p>
+                                    <span className="text-[10px] font-mono text-muted-foreground">{scoreLabel} · {score}/100</span>
+                                  </div>
+                                  <div className="h-2 bg-black/40 rounded-full border border-border/30 overflow-hidden">
+                                    <div className={`h-full rounded-full transition-all duration-500 ${scoreColor}`} style={{ width: `${score}%` }} />
+                                  </div>
+                                </div>
+
+                                <div>
+                                  <p className="text-[10px] font-mono text-muted-foreground uppercase mb-1">Registry classification</p>
+                                  <p className="text-xs text-foreground/70">
+                                    <span className="font-mono font-bold text-foreground/50">{ef.registryBucket}</span>{" — "}{bucket}
+                                  </p>
+                                </div>
+
+                                <div>
+                                  <p className="text-[10px] font-mono text-muted-foreground uppercase mb-1">Behavior summary</p>
+                                  <p className="text-xs text-foreground/80 leading-relaxed">{ef.behaviorSummary}</p>
+                                </div>
+
+                                {observedPhaseNames.length > 0 && (
+                                  <div>
+                                    <p className="text-[10px] font-mono text-muted-foreground uppercase mb-1.5">Observed in phases</p>
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {observedPhaseNames.map((name, i) => (
+                                        <span key={i} className="px-2 py-0.5 bg-blue-950/30 border border-blue-900/30 rounded text-blue-300/80 text-[10px] font-mono">
+                                          {name}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
                         );
                       })}
                     </div>

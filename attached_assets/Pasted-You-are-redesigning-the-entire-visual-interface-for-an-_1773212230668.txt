@@ -1,0 +1,255 @@
+You are redesigning the entire visual interface for an existing web application.
+
+APPLICATION NAME  
+URBAN WOLF PROTOCOL — RESONANCE ENGINE
+
+IMPORTANT CONSTRAINT
+
+You are performing a complete visual UI overhaul only.
+
+Do NOT modify:
+- backend logic
+- API routes
+- database schemas
+- protocol architecture
+- execution pipeline
+- phase modules
+- orchestration behavior
+
+You may reorganize layout, styling, components, typography, and visual hierarchy.
+
+All functionality must remain identical.
+
+If something is unclear, preserve behavior and improve only the presentation.
+
+---
+
+DESIGN OBJECTIVE
+
+Transform the application into a mythic AI command console that feels like an advanced analytical machine rather than a SaaS dashboard.
+
+The interface should feel like a fusion of:
+
+• Dune technology aesthetic  
+• Da Vinci mechanical design language  
+• ancient machine schematics  
+• modern AI control systems
+
+The system should feel like a living analytical engine.
+
+---
+
+VISUAL LANGUAGE
+
+Design principles:
+
+Mechanical  
+Architectural  
+Cinematic  
+Intentional  
+Minimal but powerful
+
+Avoid generic dashboard styling.
+
+The UI should feel engineered, not templated.
+
+---
+
+AESTHETIC REFERENCES
+
+Primary inspiration:
+
+Dune
+- monumental scale
+- sacred technology
+- desert mysticism
+- monumental typography
+- warm metallic tones
+
+Da Vinci
+- mechanical diagrams
+- gears and rotating mechanisms
+- engraved technical drawings
+- structural geometry
+- analytical instruments
+
+Combined result:
+
+A mythic thinking machine.
+
+---
+
+COLOR SYSTEM
+
+Primary background:
+deep obsidian black
+
+Primary highlights:
+antique gold
+burnished brass
+aged bronze
+
+Secondary accents:
+sandstone
+warm ivory
+subtle copper glow
+
+Avoid bright neon colors.
+
+Lighting should feel warm, sacred, mechanical.
+
+---
+
+TYPOGRAPHY
+
+Primary font:
+monumental serif or engineered serif
+
+Secondary font:
+clean technical sans-serif
+
+Headers should feel engraved or architectural.
+
+Large titles should feel monolithic.
+
+---
+
+INTERFACE ELEMENTS
+
+Design the interface like a machine.
+
+Elements may include:
+
+• rotating mechanical rings
+• subtle gear motion
+• circular instrumentation panels
+• engraved frames
+• glowing analysis indicators
+• radial navigation
+• structural panels
+
+Animations must be slow, intentional, mechanical.
+
+Nothing should feel playful or cartoonish.
+
+---
+
+LAYOUT
+
+Replace the current SaaS dashboard layout.
+
+Instead create something resembling:
+
+AI command console  
+analysis engine control chamber  
+sacred machine interface
+
+Possible layout ideas:
+
+central analysis core  
+surrounding instrument panels  
+radial status indicators  
+mechanical navigation rings
+
+The interface should feel architectural.
+
+---
+
+RES0NANCE VISUAL IDENTITY
+
+Integrate the acronym:
+
+R E S O N A N C E
+
+Meaning:
+
+Recursive  
+Emotional  
+Symbolism  
+Output  
+Navigation  
+Architecture  
+Neural  
+Cognition  
+Expression
+
+Use the acronym as a visual motif within the interface.
+
+It may appear as:
+
+vertical spine  
+circular ring  
+rotating indicator  
+structural label system
+
+Do not make it look like marketing text.
+
+It should feel like a machine component.
+
+---
+
+NAVIGATION
+
+Navigation should feel like interacting with a machine.
+
+Possibilities:
+
+radial menus  
+mechanical dial selectors  
+sliding instrument panels  
+circular command wheels
+
+Avoid traditional sidebar dashboards.
+
+---
+
+MOTION DESIGN
+
+Animations should feel like machinery, not UI gimmicks.
+
+Examples:
+
+slow rotating rings  
+gear motion  
+indicator pulses  
+panel transitions
+
+Movement should feel deliberate and mechanical.
+
+---
+
+OUTPUT PANELS
+
+When the protocol runs, the output should appear inside something that feels like:
+
+an analysis chamber  
+an instrument display  
+a diagnostic console
+
+Results should feel revealed by a machine, not printed text.
+
+---
+
+USER EXPERIENCE
+
+The interface should create the feeling that the user is operating a powerful symbolic analysis engine.
+
+It should feel:
+
+serious  
+intelligent  
+intentional  
+mysterious  
+mechanical
+
+---
+
+FINAL REQUIREMENT
+
+Do not explain the design.
+
+Directly implement the improved UI using modern web practices.
+
+Produce a cohesive, cinematic, machine-like interface.
+
+The result should feel like Dune meets Da Vinci — a mythic AI engine console.
