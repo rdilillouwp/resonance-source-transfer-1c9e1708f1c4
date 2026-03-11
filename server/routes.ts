@@ -2068,6 +2068,18 @@ export async function registerRoutes(
     }
   });
 
+  // --- PUBLIC TOKEN INFO (lightweight admin status check) ---
+  app.get("/api/public/token-info", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = req.headers["x-session-token"] as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      res.json({ isAdmin: !!userSession?.isAdmin });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   // --- PUBLIC RUN (no internals exposed) ---
   app.post("/api/public/run", async (req, res) => {
     try {

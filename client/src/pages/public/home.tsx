@@ -660,18 +660,18 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
 
   return (
     <div className="glass-panel rounded-xl overflow-hidden command-input">
-      <div className="px-5 py-3 border-b border-white/5 flex items-center justify-between">
+      <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-b border-white/5 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Terminal className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.60)" }} />
-          <span className="font-orbitron text-[9px] uppercase tracking-widest" style={{ color: "rgba(229,233,240,0.35)" }}>Submit Input to Runtime</span>
+          <span className="font-orbitron text-[8px] sm:text-[9px] uppercase tracking-widest" style={{ color: "rgba(229,233,240,0.35)" }}>Submit Input to Runtime</span>
         </div>
-        <div className="flex items-center gap-2 text-[10px] font-mono border px-3 py-1 rounded-md" style={{ borderColor: "rgba(207,164,92,0.12)", color: "rgba(229,233,240,0.25)" }}>
+        <div className="flex items-center gap-2 text-[9px] sm:text-[10px] font-mono border px-2 sm:px-3 py-1 rounded-md" style={{ borderColor: "rgba(207,164,92,0.12)", color: "rgba(229,233,240,0.25)" }}>
           <div className="w-1.5 h-1.5 rounded-full" style={{ background: "#cfa45c", boxShadow: "0 0 4px rgba(207,164,92,0.5)" }} />
           {PROVIDER_LIST.find(p => p.id === selectedProvider)?.label ?? "OpenAI"}
         </div>
       </div>
       {/* Analysis type selector */}
-      <div className="px-4 py-2.5 border-b border-white/5 flex items-center gap-3">
+      <div className="px-3 sm:px-5 py-2.5 border-b border-white/5 flex items-center gap-2 sm:gap-3">
         <span className="text-[9px] font-mono text-white/30 uppercase tracking-widest shrink-0">Analysis</span>
         <AnalysisTypeSelector
           analysisType={analysisType}
@@ -680,7 +680,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
         />
       </div>
       {/* File upload row */}
-      <div className="px-5 py-2 border-b border-white/5 flex items-center gap-2 flex-wrap">
+      <div className="px-3 sm:px-5 py-2 border-b border-white/5 flex items-center gap-2 flex-wrap">
         <input
           ref={fileInputRef}
           type="file"
@@ -731,16 +731,16 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
         className="resize-none h-28 border-0 bg-transparent font-mono text-sm focus-visible:ring-0 rounded-none text-white/80 placeholder:text-white/20"
       />
       {/* Content type selector */}
-      <div className="px-5 py-2.5 border-t border-white/5 flex items-center gap-3">
+      <div className="px-3 sm:px-5 py-2.5 border-t border-white/5 flex items-center gap-2 sm:gap-3 flex-wrap">
         <span className="text-[9px] font-mono text-white/30 uppercase tracking-widest shrink-0">Content Type</span>
-        <div className="flex items-center gap-1" data-testid="toggle-content-type">
+        <div className="flex items-center gap-1 flex-wrap" data-testid="toggle-content-type">
           {CONTENT_TYPE_OPTIONS.map(opt => (
             <button
               key={opt.value}
               data-testid={`content-type-${opt.value}`}
               onClick={() => !isRunning && setContentType(opt.value)}
               disabled={isRunning}
-              className={`px-2.5 py-1 rounded text-[9px] font-mono tracking-wide transition-all ${
+              className={`px-2 sm:px-2.5 py-1 rounded text-[8px] sm:text-[9px] font-mono tracking-wide transition-all ${
                 contentType === opt.value
                   ? "border"
                   : "text-white/25 border border-white/8 hover:text-white/50 hover:border-white/15"
@@ -751,9 +751,9 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
             </button>
           ))}
         </div>
-        <span className="text-[9px] font-mono text-white/20 ml-1">{selectedOption.desc}</span>
+        <span className="text-[9px] font-mono text-white/20 ml-1 hidden sm:inline">{selectedOption.desc}</span>
       </div>
-      <div className="px-5 py-1.5 border-t border-white/5 flex items-center justify-between">
+      <div className="px-3 sm:px-5 py-1.5 border-t border-white/5 flex items-center justify-between">
         <span className={`text-[9px] font-mono tabular-nums transition-colors ${!isAdmin && input.length >= INPUT_LIMIT ? "text-red-400/70" : !isAdmin && input.length > INPUT_LIMIT * 0.9 ? "text-yellow-400/60" : "text-white/15"}`}>
           {input.length.toLocaleString()}{!isAdmin ? ` / ${INPUT_LIMIT.toLocaleString()}` : ""}
         </span>
@@ -761,18 +761,18 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
           <span className="text-[9px] font-mono text-red-400/60">Input limit reached</span>
         )}
       </div>
-      <div className="px-5 py-3 border-t border-white/5 flex items-center justify-between gap-3">
+      <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-t border-white/5 flex items-center justify-between gap-2 sm:gap-3">
         {viewOnly ? (
-          <div className="flex items-center gap-2">
-            <span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded border tracking-widest"
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-[8px] sm:text-[9px] font-mono font-bold px-2 py-0.5 rounded border tracking-widest shrink-0"
               style={{ background: "rgba(207,164,92,0.08)", borderColor: "rgba(207,164,92,0.25)", color: "rgba(207,164,92,0.65)" }}
               data-testid="badge-view-only">VIEW ONLY</span>
-            <span className="text-[9px] font-mono" style={{ color: "rgba(229,233,240,0.22)" }}>Results from your run are displayed below.</span>
+            <span className="text-[8px] sm:text-[9px] font-mono hidden sm:inline" style={{ color: "rgba(229,233,240,0.22)" }}>Results from your run are displayed below.</span>
           </div>
         ) : (
-          <div className="text-[9px] font-mono text-white/20 flex items-center gap-2">
+          <div className="text-[8px] sm:text-[9px] font-mono text-white/20 flex items-center gap-2">
             <div className="w-1 h-1 rounded-full" style={isRunning ? { background: "#cfa45c", boxShadow: "0 0 4px rgba(207,164,92,0.6)" } : { background: "rgba(255,255,255,0.20)" }} />
-            {isRunning ? "PROTOCOL EXECUTING..." : "RUNTIME READY"}
+            {isRunning ? "EXECUTING..." : "READY"}
           </div>
         )}
         <Button
@@ -780,7 +780,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
           onClick={viewOnly ? undefined : onRun}
           disabled={viewOnly || (!input.trim() && !imageData) || isRunning || (!isAdmin && input.length > INPUT_LIMIT)}
           size="sm"
-          className="font-orbitron tracking-widest text-[10px] min-w-[160px]"
+          className="font-orbitron tracking-widest text-[8px] sm:text-[10px] min-w-[120px] sm:min-w-[160px] shrink-0"
           style={viewOnly
             ? { background: "rgba(207,164,92,0.08)", color: "rgba(207,164,92,0.30)", cursor: "not-allowed", boxShadow: "none" }
             : { background: "#cfa45c", color: "#0b0f14", boxShadow: isRunning ? "none" : "0 0 20px rgba(207,164,92,0.25)" }}>
@@ -790,18 +790,18 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
         </Button>
       </div>
       {!isRunning && (
-        <div className="px-5 py-2 border-t border-white/[0.03] flex items-center justify-center gap-1.5 text-[9px] font-mono text-white/20">
+        <div className="px-3 sm:px-5 py-2 border-t border-white/[0.03] flex items-center justify-center gap-1.5 text-[8px] sm:text-[9px] font-mono text-white/20">
           <Clock className="w-3 h-3 shrink-0" />
           {analysisType ? (
             <>
-              <span>{analysisType.typeName}</span>
-              <span className="text-white/10">·</span>
+              <span className="hidden sm:inline">{analysisType.typeName}</span>
+              <span className="hidden sm:inline text-white/10">·</span>
               <span className={`font-bold ${analysisType.timeColor}`}>{analysisType.minTime}–{analysisType.maxTime} min</span>
               <span className="text-white/10">·</span>
-              <span>Do not refresh during processing</span>
+              <span>Do not refresh</span>
             </>
           ) : (
-            <span>Select an analysis type above · 15–150 min range · Do not refresh during processing</span>
+            <span>Select an analysis type above · 15–150 min range · Do not refresh</span>
           )}
         </div>
       )}
@@ -1647,18 +1647,15 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             {(() => {
               const words = ["Recursive","Emotional","Symbolism &","Output","Navigation","Architecture for","Neural","Cognition &","Expression"];
               return (
-                <div className="flex justify-center" style={{ gap: "30px" }}>
+                <div className="flex justify-center gap-2 sm:gap-4 md:gap-[30px]">
                   {words.map((word, col) => (
-                    <div key={col} className="flex flex-col items-center" style={{ width: "20px" }}>
-                      {/* Column header — gold Orbitron initial */}
-                      <span className="font-orbitron font-bold leading-none"
-                        style={{ fontSize: "15px", color: "rgba(207,164,92,0.97)", textShadow: "0 0 10px rgba(207,164,92,0.32)" }}>
+                    <div key={col} className="flex flex-col items-center" style={{ width: "16px" }}>
+                      <span className="font-orbitron font-bold leading-none text-[12px] sm:text-[15px]"
+                        style={{ color: "rgba(207,164,92,0.97)", textShadow: "0 0 10px rgba(207,164,92,0.32)" }}>
                         {word[0]}
                       </span>
-                      {/* Vertical connector tick */}
                       <div style={{ width: "1px", height: "7px", background: "rgba(207,164,92,0.50)", margin: "2px 0" }} />
-                      {/* Word — 25° angle (shallower = words rise higher, less downward drop) */}
-                      <div style={{ position: "relative", width: "0px", height: "100px", overflow: "visible" }}>
+                      <div className="hidden sm:block" style={{ position: "relative", width: "0px", height: "100px", overflow: "visible" }}>
                         <span className="font-mono font-medium"
                           style={{
                             fontSize: "10.5px",
@@ -1681,7 +1678,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               );
             })()}
             {/* Matrix bottom frame — engraved rule closing the grid */}
-            <div style={{ borderTop: "1px solid rgba(207,164,92,0.35)", margin: "5px 0 4px 0" }} />
+            <div className="mt-1 sm:mt-0" style={{ borderTop: "1px solid rgba(207,164,92,0.35)", marginBottom: "4px" }} />
             {/* Bottom spec line */}
             <span className="font-mono text-[7px]" style={{ color: "rgba(207,164,92,0.38)", letterSpacing: "0.15em" }}>
               SYM-ENG · REV 1.1 · 21-PH
@@ -2587,6 +2584,28 @@ export default function PublicHome() {
   }, []);
 
   useEffect(() => {
+    if (!accessToken) return;
+    (async () => {
+      try {
+        const res = await fetch("/api/public/token-info", {
+          headers: { "X-Session-Token": accessToken },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.isAdmin) {
+            setIsAdmin(true);
+            setViewOnly(false);
+            try { localStorage.setItem("resonance_is_admin", "true"); } catch { }
+          } else {
+            setIsAdmin(false);
+            try { localStorage.removeItem("resonance_is_admin"); } catch { }
+          }
+        }
+      } catch { }
+    })();
+  }, [accessToken]);
+
+  useEffect(() => {
     if (runState === "running") {
       runStartRef.current = Date.now();
       setElapsedSeconds(0);
@@ -2841,7 +2860,7 @@ export default function PublicHome() {
 
           {/* Content + right panel */}
           <div className="flex flex-1 min-h-0 overflow-hidden">
-            <main className={`flex-1 min-h-0 ${activeSection === "runtime" ? "overflow-hidden" : "overflow-y-auto p-5 space-y-5"}`}>
+            <main className={`flex-1 min-h-0 ${activeSection === "runtime" ? "overflow-hidden" : "overflow-y-auto p-3 sm:p-5 space-y-3 sm:space-y-5"}`}>
 
               {/* EXECUTION */}
               {activeSection === "execution" && (
