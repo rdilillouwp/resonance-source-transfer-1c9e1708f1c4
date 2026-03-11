@@ -1600,11 +1600,17 @@ export async function registerRoutes(
   // --- GENERATE VISUAL from symbolic output ---
   app.post("/api/sessions/:id/generate-visual", async (req, res) => {
     try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = req.headers["x-session-token"] as string;
+      const userSession = await storage.getUserSessionByToken(token);
+
       const sessionId = Number(req.params.id);
-      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+      if (isNaN(sessionId)) return res.status(404).json({ message: "Session not found" });
 
       const session = await storage.getSession(sessionId);
-      if (!session) return res.status(404).json({ message: "Session not found" });
+      if (!session || !session.inviteCodeId || userSession?.inviteCodeId !== session.inviteCodeId) {
+        return res.status(404).json({ message: "Session not found" });
+      }
 
       // Force-regenerate: delete cached asset if ?force=true
       const forceRegen = req.query.force === "true";
@@ -1770,12 +1776,21 @@ export async function registerRoutes(
   // --- OUTPUT BUNDLE ---
   app.get("/api/sessions/:id/output-bundle", async (req, res) => {
     try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = req.headers["x-session-token"] as string;
+      const userSession = await storage.getUserSessionByToken(token);
+
       const sessionId = Number(req.params.id);
-      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+      if (isNaN(sessionId)) return res.status(404).json({ message: "Session not found" });
+
+      const session = await storage.getSession(sessionId);
+      if (!session || !session.inviteCodeId || userSession?.inviteCodeId !== session.inviteCodeId) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
       let bundle = await storage.getOutputBundleBySession(sessionId);
       if (!bundle) {
-        const session = await storage.getSession(sessionId);
-        if (!session || session.status !== "completed") {
+        if (session.status !== "completed") {
           return res.status(404).json({ message: "No output bundle available for this session" });
         }
         const { assembleOutputBundle } = await import("./lib/runtime/output-bundle-assembler");
@@ -1810,12 +1825,21 @@ export async function registerRoutes(
 
   app.get("/api/sessions/:id/output-bundle/export", async (req, res) => {
     try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = req.headers["x-session-token"] as string;
+      const userSession = await storage.getUserSessionByToken(token);
+
       const sessionId = Number(req.params.id);
-      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+      if (isNaN(sessionId)) return res.status(404).json({ message: "Session not found" });
+
+      const session = await storage.getSession(sessionId);
+      if (!session || !session.inviteCodeId || userSession?.inviteCodeId !== session.inviteCodeId) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
       let bundleRecord = await storage.getOutputBundleBySession(sessionId);
       if (!bundleRecord) {
-        const session = await storage.getSession(sessionId);
-        if (!session || session.status !== "completed") {
+        if (session.status !== "completed") {
           return res.status(404).json({ message: "No output bundle available" });
         }
         const { assembleOutputBundle } = await import("./lib/runtime/output-bundle-assembler");
@@ -1982,7 +2006,7 @@ export async function registerRoutes(
       const checkUserSession = await storage.getUserSessionByToken(checkToken);
 
       // Rate-limit by IP to prevent invite-code enumeration
-      const checkIp = (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() || req.socket.remoteAddress || "unknown";
+      const checkIp = getClientIp(req);
       const checkKey = `check:${checkIp}`;
       const checkWindow = 15 * 60 * 1000;
       const checkMaxAttempts = 20;

@@ -337,19 +337,18 @@ export class DatabaseStorage implements IStorage {
   }
 
   async redeemInviteCode(code: string): Promise<{ token: string } | null> {
-    const [invite] = await db.select().from(inviteCodes)
-      .where(and(eq(inviteCodes.code, code.toUpperCase()), lt(inviteCodes.useCount, inviteCodes.maxUses)));
-    if (!invite) return null;
+    return await db.transaction(async (tx) => {
+      const [updated] = await tx.update(inviteCodes)
+        .set({ useCount: sql`${inviteCodes.useCount} + 1` })
+        .where(and(eq(inviteCodes.code, code.toUpperCase()), lt(inviteCodes.useCount, inviteCodes.maxUses)))
+        .returning();
+      if (!updated) return null;
 
-    const token = randomUUID();
+      const token = randomUUID();
+      await tx.insert(userSessions).values({ inviteCodeId: updated.id, sessionToken: token, termsAcceptedAt: new Date() });
 
-    await db.update(inviteCodes)
-      .set({ useCount: invite.useCount + 1 })
-      .where(eq(inviteCodes.id, invite.id));
-
-    await db.insert(userSessions).values({ inviteCodeId: invite.id, sessionToken: token, termsAcceptedAt: new Date() });
-
-    return { token };
+      return { token };
+    });
   }
 
   async validateSessionToken(token: string): Promise<boolean> {

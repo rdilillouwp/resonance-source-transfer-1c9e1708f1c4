@@ -143,22 +143,28 @@ async function gatherPriorSpines(
   for (let i = 0; i < currentPhaseIndex; i++) {
     const phase = phases[i];
 
+    const detailsHasPhaseId = (d: unknown, id: string): boolean => {
+      if (d && typeof d === "object" && "phaseId" in (d as Record<string, unknown>)) {
+        return (d as Record<string, unknown>).phaseId === id;
+      }
+      return false;
+    };
+
     // Try to find a saved runtime spine for this phase
     const spineLog = logs.find(
-      l => l.action === "runtime_spine" &&
-        (l.details as any)?.phaseId === phase.id
+      l => l.action === "runtime_spine" && detailsHasPhaseId(l.details, phase.id)
     );
 
     if (spineLog?.details) {
-      const spine = (spineLog.details as any).spine;
+      const spineDetails = spineLog.details as Record<string, unknown>;
+      const spine = spineDetails.spine;
       priorContext[phase.id] = formatSpineForContext(spine, i);
       continue;
     }
 
     // Fallback: no spine saved yet — generate one on-the-fly from canonical output
     const canonicalLog = logs.find(
-      l => l.action === "phase_passed" &&
-        (l.details as any)?.phaseId === phase.id
+      l => l.action === "phase_passed" && detailsHasPhaseId(l.details, phase.id)
     );
 
     if (canonicalLog?.output) {
