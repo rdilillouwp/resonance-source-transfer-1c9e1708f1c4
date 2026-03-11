@@ -3,13 +3,15 @@ import { useParams, Link } from "wouter";
 import { useSession, useExecuteSession, usePhaseExecutions } from "@/hooks/use-sessions";
 import { useProtocol } from "@/hooks/use-protocols";
 import { useLogs } from "@/hooks/use-logs";
+import { useQuery } from "@tanstack/react-query";
+import { adminFetch } from "@/lib/queryClient";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Loader2, Terminal, PlayCircle, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw, ChevronDown, ChevronRight, Lock, Activity, FileText, AlertTriangle } from "lucide-react";
+import { Loader2, Terminal, PlayCircle, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw, ChevronDown, ChevronRight, Lock, Activity, FileText, AlertTriangle, Radio } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { StatusBadge } from "@/components/status-badge";
 import { format, formatDistanceToNow } from "date-fns";
@@ -79,6 +81,39 @@ function ValidatorResultBlock({ validatorResults }: { validatorResults: any }) {
   );
 }
 
+type TelemetryEvent = {
+  event: string;
+  timestamp_ms: number;
+  run_id: string;
+  module_id: string;
+  module_type: string;
+  attempt: number;
+  status?: string;
+  validation_errors?: string[];
+  retries?: number;
+  prompt_tokens?: number;
+  completion_tokens?: number;
+  phase_count?: number;
+  ef_count?: number;
+};
+
+function TelemetryEventBadge({ event }: { event: string }) {
+  switch (event) {
+    case "module_started":
+      return <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-zinc-800/80 text-zinc-400 border border-zinc-700/50">START</span>;
+    case "module_completed":
+      return <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-green-950/60 text-green-400 border border-green-800/40">DONE</span>;
+    case "retry_scheduled":
+      return <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-yellow-950/60 text-yellow-400 border border-yellow-800/40">RETRY</span>;
+    case "retry_exhausted":
+      return <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-red-950/60 text-red-400 border border-red-800/40">EXHAUST</span>;
+    case "run_completed":
+      return <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-950/60 text-blue-400 border border-blue-800/40">RUN END</span>;
+    default:
+      return <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-zinc-800/80 text-zinc-500 border border-zinc-700/50">{event.toUpperCase()}</span>;
+  }
+}
+
 export default function SessionRunner() {
   const { id } = useParams<{ id: string }>();
   const sessionId = parseInt(id || "0");
@@ -87,6 +122,12 @@ export default function SessionRunner() {
   const { data: protocol, isLoading: isProtocolLoading } = useProtocol(session?.protocolId || 0);
   const { data: logs, isLoading: isLogsLoading } = useLogs(sessionId);
   const { data: phaseExecutions } = usePhaseExecutions(sessionId);
+  const { data: telemetryData, isLoading: isTelemetryLoading } = useQuery<{ sessionId: number; events: TelemetryEvent[] }>({
+    queryKey: ["/api/admin/sequential-run", sessionId, "telemetry"],
+    queryFn: () => adminFetch(`/api/admin/sequential-run/${sessionId}/telemetry`).then(r => r.json()),
+    enabled: !!sessionId,
+    refetchInterval: session?.status === "completed" ? false : 10000,
+  });
 
   const executeSession = useExecuteSession();
   const { toast } = useToast();
@@ -242,6 +283,7 @@ export default function SessionRunner() {
               <TabsTrigger value="execute" className="text-xs" data-testid="tab-execute">Execute</TabsTrigger>
               <TabsTrigger value="output" className="text-xs" data-testid="tab-output">Output</TabsTrigger>
               <TabsTrigger value="logs" className="text-xs" data-testid="tab-logs">Audit Logs</TabsTrigger>
+              <TabsTrigger value="telemetry" className="text-xs" data-testid="tab-telemetry">Telemetry</TabsTrigger>
             </TabsList>
 
             {/* Execute Tab */}
@@ -447,6 +489,77 @@ export default function SessionRunner() {
                   ) : (
                     <div className="p-8 text-center text-muted-foreground text-sm">
                       No output yet. Execute a phase to see results.
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            {/* Telemetry Tab */}
+            <TabsContent value="telemetry">
+              <Card className="glass-panel" data-testid="card-telemetry-timeline">
+                <CardHeader className="py-3 px-4 border-b border-border/50 flex flex-row items-center justify-between">
+                  <CardTitle className="text-xs font-mono text-muted-foreground uppercase tracking-wider flex items-center gap-2">
+                    <Radio className="w-3 h-3 text-blue-400" />
+                    Telemetry Timeline
+                  </CardTitle>
+                  <span className="text-xs font-mono text-muted-foreground" data-testid="text-telemetry-event-count">
+                    {telemetryData?.events?.length ?? 0} events
+                  </span>
+                </CardHeader>
+                <CardContent className="p-0 max-h-[600px] overflow-auto">
+                  {isTelemetryLoading ? (
+                    <div className="flex justify-center p-8"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
+                  ) : !telemetryData?.events?.length ? (
+                    <div className="flex flex-col items-center justify-center p-8 text-muted-foreground text-sm gap-2">
+                      <Radio className="w-5 h-5 opacity-30" />
+                      <span>No telemetry events yet. Events are emitted for sessions run after this feature was deployed.</span>
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-border/20">
+                      {telemetryData.events.map((ev, i) => (
+                        <div
+                          key={i}
+                          className="flex items-center gap-3 px-4 py-2.5 hover:bg-black/10 transition-colors"
+                          data-testid={`telemetry-event-${i}`}
+                        >
+                          <div className="relative flex flex-col items-center shrink-0">
+                            <div className={`w-1.5 h-1.5 rounded-full ${
+                              ev.event === "module_completed" ? "bg-green-500" :
+                              ev.event === "retry_scheduled" ? "bg-yellow-500" :
+                              ev.event === "retry_exhausted" ? "bg-red-500" :
+                              ev.event === "run_completed" ? "bg-blue-500" :
+                              "bg-zinc-500"
+                            }`} />
+                          </div>
+                          <TelemetryEventBadge event={ev.event} />
+                          <span className="text-xs font-mono font-bold text-foreground/80 w-10 shrink-0" data-testid={`telemetry-module-${i}`}>{ev.module_id}</span>
+                          <span className="text-[10px] font-mono text-muted-foreground/50 w-16 shrink-0">{ev.module_type}</span>
+                          {ev.event !== "module_started" && ev.event !== "run_completed" && (
+                            <span className="text-[10px] font-mono text-muted-foreground/60">
+                              attempt&nbsp;<span className="text-foreground/60">{ev.attempt}</span>
+                            </span>
+                          )}
+                          {ev.event === "module_completed" && ev.prompt_tokens !== undefined && (
+                            <span className="text-[10px] font-mono text-muted-foreground/50 ml-1">
+                              ↑<span className="text-blue-400/70">{(ev.prompt_tokens ?? 0).toLocaleString()}</span>&nbsp;↓<span className="text-green-400/70">{(ev.completion_tokens ?? 0).toLocaleString()}</span>&nbsp;tok
+                            </span>
+                          )}
+                          {ev.event === "run_completed" && (
+                            <span className="text-[10px] font-mono text-muted-foreground/60">
+                              <span className="text-foreground/60">{ev.phase_count}</span>&nbsp;phases&nbsp;·&nbsp;<span className="text-yellow-400/70">{ev.retries}</span>&nbsp;retries&nbsp;·&nbsp;<span className="text-purple-400/70">{ev.ef_count}</span>&nbsp;EFs
+                            </span>
+                          )}
+                          {ev.validation_errors && ev.validation_errors.length > 0 && (
+                            <span className="text-[10px] font-mono text-red-400/60 truncate max-w-[200px]" title={ev.validation_errors.join("; ")}>
+                              {ev.validation_errors[0].slice(0, 60)}{ev.validation_errors[0].length > 60 ? "…" : ""}
+                            </span>
+                          )}
+                          <span className="text-[10px] font-mono text-muted-foreground/40 ml-auto shrink-0">
+                            {ev.timestamp_ms ? format(new Date(ev.timestamp_ms), "HH:mm:ss.SSS") : "—"}
+                          </span>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </CardContent>

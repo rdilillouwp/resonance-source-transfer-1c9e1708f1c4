@@ -1,3 +1,8 @@
+export interface PhaseRetryPolicy {
+  maxAttempts: number;
+  strategy: "rehydrate_then_repair" | "repair_only";
+}
+
 export interface PhaseDefinition {
   id: string;
   name: string;
@@ -9,6 +14,10 @@ export interface PhaseDefinition {
   forbiddenPatterns: string[];
   repassTriggers: string[];
   retryLimit: number;
+  retryStrategy: "rehydrate_then_repair" | "repair_only";
+  moduleType: "cognition" | "classification";
+  moduleOwner: "model";
+  retryPolicy: PhaseRetryPolicy;
   hardlockTriggers: string[];
   validators: string[];
   nextPhaseIds: string[];

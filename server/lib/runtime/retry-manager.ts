@@ -1,7 +1,7 @@
 import type { PhaseDefinition, PhaseExecutionContext, PhaseExecutionResult } from "./types";
 import { validatePhaseOutput, generateCorrectiveInstructions } from "./validators";
 import { checkHardlockConditions } from "./hardlock-manager";
-import { logRetry, logSecurityViolation } from "./audit-logger";
+import { logRetry, logSecurityViolation, logTelemetryEvent } from "./audit-logger";
 import { callModel } from "./providers";
 import { hashPrompt } from "./validators";
 import { buildPhasePrompt, sanitizePriorOutput } from "./executors/phase-executor";
@@ -36,11 +36,31 @@ export interface RetryResult {
   hardlockReason?: string;
 }
 
+function buildRepairPrompt(validationErrors: string[], previousOutput: string): string {
+  const errorList = validationErrors.map(e => `- ${e}`).join("\n");
+  return [
+    "REPAIR MODE",
+    "",
+    "Your previous output failed validation. Return ONLY corrected output matching all task requirements.",
+    "Do not add commentary, preamble, or apologies. Do not change the structure — only fix the specific errors below.",
+    "",
+    "VALIDATION_ERRORS:",
+    errorList,
+    "",
+    "PREVIOUS_OUTPUT:",
+    previousOutput,
+  ].join("\n");
+}
+
 export async function executeWithRetry(
   ctx: PhaseExecutionContext,
   phaseExecutionId: number
 ): Promise<RetryResult> {
   const phase = ctx.phaseDefinition;
+  const moduleId = `M${String(phase.order).padStart(2, "0")}`;
+  const moduleType = phase.moduleType ?? "cognition";
+  const retryStrategy = phase.retryStrategy ?? "rehydrate_then_repair";
+
   let currentMessages = buildPhasePrompt(phase, ctx.userInput, ctx.priorOutputs, ctx.imageData);
   let lastOutput = "";
   let lastValidation = null;
@@ -49,17 +69,26 @@ export async function executeWithRetry(
   let completionTokens = 0;
   let model = "";
 
+  // Emit module_started telemetry
+  logTelemetryEvent(ctx.sessionId, {
+    event: "module_started",
+    timestamp_ms: Date.now(),
+    run_id: String(ctx.sessionId),
+    module_id: moduleId,
+    module_type: moduleType,
+    attempt: 0,
+  }).catch(() => {});
+
   for (let attempt = 0; attempt <= phase.retryLimit; attempt++) {
     if (attempt > 0) {
-      // Generate corrective instructions and append to prompt
       const corrective = generateCorrectiveInstructions(lastValidation!, phase);
       await logRetry(ctx.sessionId, phaseExecutionId, phase.id, attempt, lastValidation!.corrections);
 
-      // On the first retry: rehydrate base prompt with full canonical outputs of all
-      // prior phases. This restores complete protocol context that was previously
-      // condensed into spine routing data — giving the model everything it needs to
-      // produce a correct output on this attempt.
-      if (attempt === 1) {
+      const isFinalAttempt = attempt >= phase.retryLimit;
+      const isFirstRetry = attempt === 1;
+
+      // On the first retry with rehydrate_then_repair: restore full canonical prior outputs
+      if (isFirstRetry && retryStrategy === "rehydrate_then_repair") {
         const priorPhaseIds = Object.keys(ctx.priorOutputs);
         if (priorPhaseIds.length > 0) {
           const rehydrated = await rehydrateFullCanonicalOutputs(ctx.sessionId, priorPhaseIds);
@@ -69,12 +98,42 @@ export async function executeWithRetry(
         }
       }
 
-      // Append correction to conversation
-      currentMessages = [
-        ...currentMessages,
-        { role: "assistant" as const, content: sanitizePriorOutput(lastOutput) },
-        { role: "user" as const, content: corrective },
-      ];
+      if (isFinalAttempt) {
+        // Final attempt: use structured repair-mode prompt
+        const repairContent = buildRepairPrompt(lastValidation!.corrections, sanitizePriorOutput(lastOutput));
+        currentMessages = [
+          ...currentMessages,
+          { role: "assistant" as const, content: sanitizePriorOutput(lastOutput) },
+          { role: "user" as const, content: repairContent },
+        ];
+        // Emit retry_exhausted telemetry (last chance)
+        logTelemetryEvent(ctx.sessionId, {
+          event: "retry_exhausted",
+          timestamp_ms: Date.now(),
+          run_id: String(ctx.sessionId),
+          module_id: moduleId,
+          module_type: moduleType,
+          attempt,
+          validation_errors: lastValidation!.corrections,
+        }).catch(() => {});
+      } else {
+        // Standard retry: append corrective instructions
+        currentMessages = [
+          ...currentMessages,
+          { role: "assistant" as const, content: sanitizePriorOutput(lastOutput) },
+          { role: "user" as const, content: corrective },
+        ];
+        // Emit retry_scheduled telemetry
+        logTelemetryEvent(ctx.sessionId, {
+          event: "retry_scheduled",
+          timestamp_ms: Date.now(),
+          run_id: String(ctx.sessionId),
+          module_id: moduleId,
+          module_type: moduleType,
+          attempt,
+          validation_errors: lastValidation!.corrections,
+        }).catch(() => {});
+      }
 
       retries = attempt;
       await storage.updatePhaseExecution(phaseExecutionId, "retrying", retries);
@@ -213,6 +272,18 @@ export async function executeWithRetry(
     }
 
     if (validation.passed) {
+      logTelemetryEvent(ctx.sessionId, {
+        event: "module_completed",
+        timestamp_ms: Date.now(),
+        run_id: String(ctx.sessionId),
+        module_id: moduleId,
+        module_type: moduleType,
+        attempt,
+        status: "passed",
+        retries,
+        prompt_tokens: promptTokens,
+        completion_tokens: completionTokens,
+      }).catch(() => {});
       return {
         result: {
           phaseId: phase.id,
@@ -235,6 +306,19 @@ export async function executeWithRetry(
     // If this was the last attempt, accept the best available output and continue
     if (attempt >= phase.retryLimit) {
       const reason = `Retry limit (${phase.retryLimit}) exhausted. Accepting best available output. Last validation issues: ${validation.corrections.join("; ")}`;
+      logTelemetryEvent(ctx.sessionId, {
+        event: "module_completed",
+        timestamp_ms: Date.now(),
+        run_id: String(ctx.sessionId),
+        module_id: moduleId,
+        module_type: moduleType,
+        attempt,
+        status: "passed_best_available",
+        retries,
+        validation_errors: validation.corrections,
+        prompt_tokens: promptTokens,
+        completion_tokens: completionTokens,
+      }).catch(() => {});
       return {
         result: {
           phaseId: phase.id,

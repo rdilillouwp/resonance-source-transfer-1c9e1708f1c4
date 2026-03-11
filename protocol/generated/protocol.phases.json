@@ -41,7 +41,7 @@
         "symbolic_interpretation_detected",
         "compressed_output"
       ],
-      "retryLimit": 8,
+      "retryLimit": 3,
       "hardlockTriggers": [
         "symbolic_interpretation_before_phase_2",
         "section_0_violation",
@@ -55,7 +55,14 @@
       ],
       "nextPhaseIds": [
         "phase_2"
-      ]
+      ],
+      "retryStrategy": "rehydrate_then_repair",
+      "moduleType": "cognition",
+      "moduleOwner": "model",
+      "retryPolicy": {
+        "maxAttempts": 4,
+        "strategy": "rehydrate_then_repair"
+      }
     },
     {
       "id": "phase_2",
@@ -91,7 +98,7 @@
         "shallow_analysis",
         "missing_heading"
       ],
-      "retryLimit": 8,
+      "retryLimit": 3,
       "hardlockTriggers": [
         "section_0_violation",
         "output_compression",
@@ -105,7 +112,14 @@
       ],
       "nextPhaseIds": [
         "phase_3"
-      ]
+      ],
+      "retryStrategy": "rehydrate_then_repair",
+      "moduleType": "cognition",
+      "moduleOwner": "model",
+      "retryPolicy": {
+        "maxAttempts": 4,
+        "strategy": "rehydrate_then_repair"
+      }
     },
     {
       "id": "phase_3",
@@ -138,7 +152,7 @@
         "incomplete_emotional_arc",
         "missing_heading"
       ],
-      "retryLimit": 8,
+      "retryLimit": 3,
       "hardlockTriggers": [
         "section_0_violation",
         "phase_2_not_completed"
@@ -150,7 +164,14 @@
       ],
       "nextPhaseIds": [
         "phase_4"
-      ]
+      ],
+      "retryStrategy": "rehydrate_then_repair",
+      "moduleType": "cognition",
+      "moduleOwner": "model",
+      "retryPolicy": {
+        "maxAttempts": 4,
+        "strategy": "rehydrate_then_repair"
+      }
     },
     {
       "id": "phase_4",
@@ -184,7 +205,7 @@
         "missing_defense_analysis",
         "missing_heading"
       ],
-      "retryLimit": 8,
+      "retryLimit": 3,
       "hardlockTriggers": [
         "section_0_violation",
         "phase_3_not_completed",
@@ -197,7 +218,14 @@
       ],
       "nextPhaseIds": [
         "phase_5"
-      ]
+      ],
+      "retryStrategy": "rehydrate_then_repair",
+      "moduleType": "cognition",
+      "moduleOwner": "model",
+      "retryPolicy": {
+        "maxAttempts": 4,
+        "strategy": "rehydrate_then_repair"
+      }
     },
     {
       "id": "phase_5",
@@ -233,7 +261,7 @@
         "integrity_failure_detected",
         "phase_mismatch"
       ],
-      "retryLimit": 8,
+      "retryLimit": 3,
       "hardlockTriggers": [
         "unresolvable_phase_conflict",
         "section_0_violation"
@@ -245,7 +273,14 @@
       ],
       "nextPhaseIds": [
         "phase_6"
-      ]
+      ],
+      "retryStrategy": "rehydrate_then_repair",
+      "moduleType": "cognition",
+      "moduleOwner": "model",
+      "retryPolicy": {
+        "maxAttempts": 4,
+        "strategy": "rehydrate_then_repair"
+      }
     },
     {
       "id": "phase_6",
@@ -278,7 +313,7 @@
         "alignment_failure",
         "missing_heading"
       ],
-      "retryLimit": 8,
+      "retryLimit": 3,
       "hardlockTriggers": [
         "section_0_violation",
         "identity_misrepresentation"
@@ -290,7 +325,14 @@
       ],
       "nextPhaseIds": [
         "phase_7"
-      ]
+      ],
+      "retryStrategy": "rehydrate_then_repair",
+      "moduleType": "classification",
+      "moduleOwner": "model",
+      "retryPolicy": {
+        "maxAttempts": 4,
+        "strategy": "rehydrate_then_repair"
+      }
     },
     {
       "id": "phase_7",
@@ -327,7 +369,7 @@
         "title_count_insufficient",
         "missing_heading"
       ],
-      "retryLimit": 8,
+      "retryLimit": 2,
       "hardlockTriggers": [
         "section_0_violation",
         "phase_6_not_completed"
@@ -339,7 +381,14 @@
       ],
       "nextPhaseIds": [
         "phase_8"
-      ]
+      ],
+      "retryStrategy": "repair_only",
+      "moduleType": "cognition",
+      "moduleOwner": "model",
+      "retryPolicy": {
+        "maxAttempts": 3,
+        "strategy": "repair_only"
+      }
     },
     {
       "id": "phase_8",
@@ -374,7 +423,7 @@
         "legal_risk_unmitigated",
         "missing_heading"
       ],
-      "retryLimit": 8,
+      "retryLimit": 2,
       "hardlockTriggers": [
         "section_0_violation",
         "illegal_tag_detected"
@@ -386,7 +435,14 @@
       ],
       "nextPhaseIds": [
         "phase_9"
-      ]
+      ],
+      "retryStrategy": "repair_only",
+      "moduleType": "cognition",
+      "moduleOwner": "model",
+      "retryPolicy": {
+        "maxAttempts": 3,
+        "strategy": "repair_only"
+      }
     },
     {
       "id": "phase_9",
@@ -418,7 +474,7 @@
         "missing_simulation_data",
         "missing_heading"
       ],
-      "retryLimit": 8,
+      "retryLimit": 2,
       "hardlockTriggers": [
         "section_0_violation",
         "phase_8_not_completed"
@@ -429,7 +485,14 @@
       ],
       "nextPhaseIds": [
         "phase_10"
-      ]
+      ],
+      "retryStrategy": "repair_only",
+      "moduleType": "cognition",
+      "moduleOwner": "model",
+      "retryPolicy": {
+        "maxAttempts": 3,
+        "strategy": "repair_only"
+      }
     },
     {
       "id": "phase_10",
@@ -459,7 +522,7 @@
         "missing_affiliate_content",
         "missing_heading"
       ],
-      "retryLimit": 8,
+      "retryLimit": 2,
       "hardlockTriggers": [
         "section_0_violation"
       ],
@@ -469,7 +532,14 @@
       ],
       "nextPhaseIds": [
         "phase_11"
-      ]
+      ],
+      "retryStrategy": "repair_only",
+      "moduleType": "cognition",
+      "moduleOwner": "model",
+      "retryPolicy": {
+        "maxAttempts": 3,
+        "strategy": "repair_only"
+      }
     },
     {
       "id": "phase_11",
@@ -497,7 +567,7 @@
         "incomplete_bundle",
         "missing_heading"
       ],
-      "retryLimit": 8,
+      "retryLimit": 2,
       "hardlockTriggers": [
         "section_0_violation"
       ],
@@ -507,7 +577,14 @@
       ],
       "nextPhaseIds": [
         "phase_12"
-      ]
+      ],
+      "retryStrategy": "repair_only",
+      "moduleType": "cognition",
+      "moduleOwner": "model",
+      "retryPolicy": {
+        "maxAttempts": 3,
+        "strategy": "repair_only"
+      }
     },
     {
       "id": "phase_12",
@@ -537,7 +614,7 @@
         "missing_segment",
         "missing_heading"
       ],
-      "retryLimit": 8,
+      "retryLimit": 2,
       "hardlockTriggers": [
         "section_0_violation"
       ],
@@ -546,7 +623,14 @@
       ],
       "nextPhaseIds": [
         "phase_13"
-      ]
+      ],
+      "retryStrategy": "repair_only",
+      "moduleType": "cognition",
+      "moduleOwner": "model",
+      "retryPolicy": {
+        "maxAttempts": 3,
+        "strategy": "repair_only"
+      }
     },
     {
       "id": "phase_13",
@@ -574,7 +658,7 @@
         "missing_placeholder_resolution",
         "missing_heading"
       ],
-      "retryLimit": 8,
+      "retryLimit": 2,
       "hardlockTriggers": [
         "section_0_violation"
       ],
@@ -583,7 +667,14 @@
       ],
       "nextPhaseIds": [
         "phase_14"
-      ]
+      ],
+      "retryStrategy": "repair_only",
+      "moduleType": "cognition",
+      "moduleOwner": "model",
+      "retryPolicy": {
+        "maxAttempts": 3,
+        "strategy": "repair_only"
+      }
     },
     {
       "id": "phase_14",
@@ -615,7 +706,7 @@
         "insufficient_keywords",
         "missing_heading"
       ],
-      "retryLimit": 8,
+      "retryLimit": 2,
       "hardlockTriggers": [
         "section_0_violation"
       ],
@@ -625,7 +716,14 @@
       ],
       "nextPhaseIds": [
         "phase_15"
-      ]
+      ],
+      "retryStrategy": "repair_only",
+      "moduleType": "cognition",
+      "moduleOwner": "model",
+      "retryPolicy": {
+        "maxAttempts": 3,
+        "strategy": "repair_only"
+      }
     },
     {
       "id": "phase_15",
@@ -655,7 +753,7 @@
         "missing_risk_projection",
         "missing_heading"
       ],
-      "retryLimit": 8,
+      "retryLimit": 2,
       "hardlockTriggers": [
         "section_0_violation"
       ],
@@ -664,7 +762,14 @@
       ],
       "nextPhaseIds": [
         "phase_16"
-      ]
+      ],
+      "retryStrategy": "repair_only",
+      "moduleType": "cognition",
+      "moduleOwner": "model",
+      "retryPolicy": {
+        "maxAttempts": 3,
+        "strategy": "repair_only"
+      }
     },
     {
       "id": "phase_16",
@@ -692,7 +797,7 @@
         "missing_variants",
         "missing_heading"
       ],
-      "retryLimit": 8,
+      "retryLimit": 2,
       "hardlockTriggers": [
         "section_0_violation"
       ],
@@ -701,7 +806,14 @@
       ],
       "nextPhaseIds": [
         "phase_17"
-      ]
+      ],
+      "retryStrategy": "repair_only",
+      "moduleType": "cognition",
+      "moduleOwner": "model",
+      "retryPolicy": {
+        "maxAttempts": 3,
+        "strategy": "repair_only"
+      }
     },
     {
       "id": "phase_17",
@@ -729,7 +841,7 @@
         "missing_defense",
         "missing_heading"
       ],
-      "retryLimit": 8,
+      "retryLimit": 2,
       "hardlockTriggers": [
         "section_0_violation"
       ],
@@ -738,7 +850,14 @@
       ],
       "nextPhaseIds": [
         "phase_18"
-      ]
+      ],
+      "retryStrategy": "repair_only",
+      "moduleType": "cognition",
+      "moduleOwner": "model",
+      "retryPolicy": {
+        "maxAttempts": 3,
+        "strategy": "repair_only"
+      }
     },
     {
       "id": "phase_18",
@@ -768,7 +887,7 @@
         "missing_platform_mapping",
         "missing_heading"
       ],
-      "retryLimit": 8,
+      "retryLimit": 2,
       "hardlockTriggers": [
         "section_0_violation"
       ],
@@ -777,7 +896,14 @@
       ],
       "nextPhaseIds": [
         "phase_19"
-      ]
+      ],
+      "retryStrategy": "repair_only",
+      "moduleType": "cognition",
+      "moduleOwner": "model",
+      "retryPolicy": {
+        "maxAttempts": 3,
+        "strategy": "repair_only"
+      }
     },
     {
       "id": "phase_19",
@@ -807,7 +933,7 @@
         "unresolved_conflicts",
         "missing_heading"
       ],
-      "retryLimit": 8,
+      "retryLimit": 2,
       "hardlockTriggers": [
         "section_0_violation"
       ],
@@ -817,7 +943,14 @@
       ],
       "nextPhaseIds": [
         "phase_20"
-      ]
+      ],
+      "retryStrategy": "repair_only",
+      "moduleType": "cognition",
+      "moduleOwner": "model",
+      "retryPolicy": {
+        "maxAttempts": 3,
+        "strategy": "repair_only"
+      }
     },
     {
       "id": "phase_20",
@@ -846,7 +979,7 @@
         "integrity_failure",
         "uncorrected_deviations"
       ],
-      "retryLimit": 8,
+      "retryLimit": 2,
       "hardlockTriggers": [
         "section_0_violation",
         "unresolvable_structural_deviation"
@@ -858,7 +991,14 @@
       ],
       "nextPhaseIds": [
         "phase_21"
-      ]
+      ],
+      "retryStrategy": "repair_only",
+      "moduleType": "cognition",
+      "moduleOwner": "model",
+      "retryPolicy": {
+        "maxAttempts": 3,
+        "strategy": "repair_only"
+      }
     },
     {
       "id": "phase_21",
@@ -884,7 +1024,7 @@
       "repassTriggers": [
         "incomplete_output_package"
       ],
-      "retryLimit": 8,
+      "retryLimit": 2,
       "hardlockTriggers": [
         "section_0_violation"
       ],
@@ -892,7 +1032,14 @@
         "heading_validator",
         "output_package_validator"
       ],
-      "nextPhaseIds": []
+      "nextPhaseIds": [],
+      "retryStrategy": "repair_only",
+      "moduleType": "cognition",
+      "moduleOwner": "model",
+      "retryPolicy": {
+        "maxAttempts": 3,
+        "strategy": "repair_only"
+      }
     }
   ]
 }

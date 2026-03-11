@@ -4,6 +4,40 @@ import { extractSymbolsFromPhase2Output } from "./symbol-extractor";
 import { assembleOutputBundle } from "./output-bundle-assembler";
 import { runEmergenceDetection } from "./emergence-detector";
 
+export type TelemetryEventType =
+  | "module_started"
+  | "module_completed"
+  | "retry_scheduled"
+  | "retry_exhausted"
+  | "run_completed";
+
+export interface TelemetryEvent {
+  event: TelemetryEventType;
+  timestamp_ms: number;
+  run_id: string;
+  module_id: string;
+  module_type: string;
+  attempt: number;
+  status?: string;
+  validation_errors?: string[];
+  retries?: number;
+  prompt_tokens?: number;
+  completion_tokens?: number;
+  phase_count?: number;
+  ef_count?: number;
+}
+
+export async function logTelemetryEvent(
+  sessionId: number,
+  event: TelemetryEvent
+): Promise<void> {
+  await storage.createAuditLog({
+    sessionId,
+    action: "telemetry_event",
+    details: event as unknown as Record<string, unknown>,
+  });
+}
+
 export interface AuditEntry {
   sessionId: number;
   phaseExecutionId?: number;

@@ -74,10 +74,35 @@ The model typically uses 9,000–13,000 completion tokens (reasoning + output co
 ### Sequential Test Runner
 - Admin endpoint: `POST /api/admin/sequential-run` — starts 21-phase sequential loop
 - Polling: `GET /api/admin/sequential-run/:id` — live phase-by-phase status
+- Telemetry: `GET /api/admin/sequential-run/:id/telemetry` — returns structured event stream
 - Startup recovery: on server restart, orphaned `sequential_test` sessions auto-resume
 - Session 130 (the philosophical riddle) completed all 21 phases in ~34 minutes:
   - M01: passed R:2 | M02-M21: all passed R:0 (20 consecutive first-attempt passes)
   - 3 EFs detected: EF-0007 (E1, score:41, J7), EF-0005 (E1, score:0, J1), EF-0003 (E3, score:0, J3)
+
+### Software-First Orchestration Upgrade (Session 134+)
+
+**Module typing + registry** (`protocol/generated/protocol.phases.json`):
+- All 21 phases now carry: `moduleType` (cognition/classification), `moduleOwner: "model"`, `retryPolicy { maxAttempts, strategy }`
+- Phase 6 (Identity Tiering) is `moduleType: "classification"`; all others are `"cognition"`
+- `retryStrategy` field: `"rehydrate_then_repair"` (phases 1–6), `"repair_only"` (phases 7–21)
+
+**Bounded retry policy** (`protocol.phases.json`, `retry-manager.ts`):
+- Phases 1–6: `retryLimit: 3` (was 8) — complex validator set with hardlock risks
+- Phases 7–21: `retryLimit: 2` (was 8) — heading-validator-only, low retry need
+- Final retry attempt always uses repair-mode prompt: structured `VALIDATION_ERRORS:` list + `PREVIOUS_OUTPUT:` block
+
+**Structured runtime telemetry** (`audit-logger.ts`, `retry-manager.ts`, `routes.ts`):
+- `logTelemetryEvent()` emits typed events: `module_started`, `module_completed`, `retry_scheduled`, `retry_exhausted`, `run_completed`
+- Events stored in audit_logs as `action: "telemetry_event"` with structured `details` payload
+- Token totals (prompt/completion) captured per-module on `module_completed`
+- `run_completed` emits phase count, total retries, EF count for the run
+
+**Telemetry Timeline UI** (`session-runner.tsx`):
+- New "Telemetry" tab on the session runner page
+- Fetches from `/api/admin/sequential-run/:id/telemetry`
+- Color-coded event badges: START (gray), DONE (green), RETRY (yellow), EXHAUST (red), RUN END (blue)
+- Token usage shown per `module_completed` event; run summary on `run_completed`
 
 ## External Dependencies
 - **Database**: PostgreSQL

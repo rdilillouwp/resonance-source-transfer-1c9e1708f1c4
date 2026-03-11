@@ -9,7 +9,7 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { advanceSession } from "./lib/runtime/phase-controller";
 import { runTestMode, testTimingStore } from "./lib/runtime/test-mode-executor";
-import { logSessionEvent } from "./lib/runtime/audit-logger";
+import { logSessionEvent, logTelemetryEvent } from "./lib/runtime/audit-logger";
 import { seedEfRegistry } from "./lib/runtime/seed-ef-registry";
 import { runStressTest, stressRunStore, DEFAULT_LIMITS } from "./lib/runtime/efdl-stress-test";
 import { generateImageBuffer } from "./replit_integrations/image/client";
@@ -156,6 +156,23 @@ async function runSequentialLoop(
     if (finalSession && finalSession.status === "in_progress") {
       await storage.updateSessionStatus(sessionId, "completed", ALL_PHASE_IDS.length);
     }
+    // Emit run_completed telemetry
+    const allPhaseExecs = await storage.getPhaseExecutions(sessionId).catch(() => []);
+    const totalRetries = allPhaseExecs.reduce((sum: number, p: any) => sum + (p.retries ?? 0), 0);
+    const efRows = await storage.getEmergentFunctions().catch(() => []);
+    const efCount = efRows.filter((e: any) => e.firstSeenSessionId === sessionId || e.lastSeenSessionId === sessionId).length;
+    logTelemetryEvent(sessionId, {
+      event: "run_completed",
+      timestamp_ms: Date.now(),
+      run_id: String(sessionId),
+      module_id: "RUNNER",
+      module_type: "runtime",
+      attempt: 0,
+      status: "completed",
+      retries: totalRetries,
+      phase_count: allPhaseExecs.length,
+      ef_count: efCount,
+    }).catch(() => {});
     console.log(`[SEQ] Session ${sessionId} loop completed`);
   } catch (err) {
     console.error(`[SEQ] Session ${sessionId} execution error:`, err);
@@ -1439,6 +1456,25 @@ export async function registerRoutes(
         createdAt: session.createdAt,
         loopActive: activeSequentialLoops.has(sessionId),
       });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/sequential-run/:id/telemetry", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const sessionId = Number(req.params.id);
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+
+      const logs = await storage.getAuditLogs(sessionId);
+      const events = logs
+        .filter((l: any) => l.action === "telemetry_event")
+        .map((l: any) => l.details)
+        .sort((a: any, b: any) => (a.timestamp_ms ?? 0) - (b.timestamp_ms ?? 0));
+
+      res.json({ sessionId, events });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
