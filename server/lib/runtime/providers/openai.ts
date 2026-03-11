@@ -80,7 +80,7 @@ function isQuotaOrAuthError(error: any): boolean {
 
 export async function callOpenAI(
   messages: ModelMessage[],
-  model: string = "gpt-5.1-2025-11-13",
+  model: string = "gpt-5.1",
   maxTokens: number = 8192
 ): Promise<ModelCallResult> {
   const controller = new AbortController();

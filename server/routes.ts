@@ -183,7 +183,7 @@ async function runSequentialLoop(
   try {
     const callResult = await callModel({
       provider: "openai",
-      model: "gpt-5.1-2025-11-13",
+      model: "gpt-5.1",
       messages: [
         { role: "system", content: "You are a helpful AI assistant. Provide a direct, helpful response to the user's input." },
         { role: "user", content: input },
@@ -1138,7 +1138,7 @@ export async function registerRoutes(
         try {
           const callResult = await callModel({
             provider: "openai",
-            model: "gpt-5.1-2025-11-13",
+            model: "gpt-5.1",
             messages: [
               { role: "system", content: "You are a helpful AI assistant. Provide a direct, helpful response to the user's input." },
               { role: "user", content: input },

@@ -61,15 +61,13 @@ The application is structured with distinct Public User Interface and Admin Cont
 
 ## Critical Runtime Notes
 
-### gpt-5.1-2025-11-13 — Reasoning Model Token Budget
-`gpt-5.1-2025-11-13` is a reasoning model. It consumes internal chain-of-thought tokens BEFORE producing visible output. With `max_completion_tokens: 5000`, the entire budget was consumed by reasoning, leaving zero tokens for output (finish=length, outputLen=0). All M01 validation attempts fail with "Word count: 0".
+### gpt-5.1 — Token Budget
+`gpt-5.1` is used as the primary model. Token budgets are set high to accommodate detailed multi-phase output.
 
-**Fix (applied in `retry-manager.ts`):**
-- `maxTokens: 25000` (was 5000)
-- `CONTINUATION_TOKENS: 16000` (was 4096)
-- Model explicitly hardcoded to `"gpt-5.1-2025-11-13"` in both `openai.ts` default and `retry-manager.ts`
-
-The model typically uses 9,000–13,000 completion tokens (reasoning + output combined) and produces 46,000–56,000 character responses per phase.
+**Token settings (in `retry-manager.ts`):**
+- `maxTokens: 25000`
+- `CONTINUATION_TOKENS: 16000`
+- Model set to `"gpt-5.1"` in `openai.ts` default, `retry-manager.ts`, and `routes.ts`
 
 ### Sequential Test Runner
 - Admin endpoint: `POST /api/admin/sequential-run` — starts 21-phase sequential loop
