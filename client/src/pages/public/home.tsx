@@ -1605,7 +1605,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
           </div>
 
           {/* R.E.S.O.N.A.N.C.E — engraved specification plate, 20px below the dial */}
-          <div className="metal-plate relative shrink-0 text-center mx-2 rounded px-3 py-3" style={{ marginTop: "6px" }}>
+          <div className="metal-plate relative shrink-0 text-center mx-2 rounded px-3 py-3 overflow-hidden" style={{ marginTop: "6px" }}>
 
             {/* Corner bolt rivets */}
             {([
@@ -1655,7 +1655,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
                         {word[0]}
                       </span>
                       <div style={{ width: "1px", height: "7px", background: "rgba(207,164,92,0.50)", margin: "2px 0" }} />
-                      <div className="hidden sm:block" style={{ position: "relative", width: "0px", height: "100px", overflow: "visible" }}>
+                      <div className="hidden sm:block" style={{ position: "relative", width: "0px", height: "100px" }}>
                         <span className="font-mono font-medium"
                           style={{
                             fontSize: "10.5px",
@@ -1664,7 +1664,6 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
                             whiteSpace: "nowrap",
                             transformOrigin: "top left",
                             transform: "rotate(25deg)",
-                            display: "block",
                             position: "absolute",
                             top: 0,
                             left: 0,
@@ -2547,6 +2546,8 @@ export default function PublicHome() {
   const [isAdmin, setIsAdmin] = useState<boolean>(() => {
     try { return localStorage.getItem("resonance_is_admin") === "true"; } catch { return false; }
   });
+  const isAdminRef = useRef(isAdmin);
+  useEffect(() => { isAdminRef.current = isAdmin; }, [isAdmin]);
   const [viewOnly, setViewOnly] = useState<boolean>(() => {
     try {
       if (localStorage.getItem("resonance_is_admin") === "true") return false;
@@ -2593,10 +2594,12 @@ export default function PublicHome() {
         if (res.ok) {
           const data = await res.json();
           if (data.isAdmin) {
+            isAdminRef.current = true;
             setIsAdmin(true);
             setViewOnly(false);
             try { localStorage.setItem("resonance_is_admin", "true"); } catch { }
           } else {
+            isAdminRef.current = false;
             setIsAdmin(false);
             try { localStorage.removeItem("resonance_is_admin"); } catch { }
           }
@@ -2659,7 +2662,7 @@ export default function PublicHome() {
         const hasOutput = !!(data.standardOutput?.length || data.protocolOutput?.length);
         if (hasOutput && !outputSeenRef.current) {
           outputSeenRef.current = true;
-          if (!isAdmin) {
+          if (!isAdminRef.current) {
             setViewOnly(true);
             try { if (token) localStorage.setItem(`resonance_ran_${token}`, "1"); } catch { }
           }
@@ -2723,14 +2726,17 @@ export default function PublicHome() {
       if (res.status === 401) {
         try { localStorage.removeItem("resonance_access"); localStorage.removeItem("resonance_is_admin"); } catch { }
         setAccessToken(null);
+        isAdminRef.current = false;
         setIsAdmin(false);
         throw new Error("Access token invalid. Please re-enter your invite code.");
       }
       if (res.status === 403) {
         const body = await res.json();
         if (body.viewOnly) {
-          setViewOnly(true);
-          try { if (accessToken) localStorage.setItem(`resonance_ran_${accessToken}`, "1"); } catch { }
+          if (!isAdminRef.current) {
+            setViewOnly(true);
+            try { if (accessToken) localStorage.setItem(`resonance_ran_${accessToken}`, "1"); } catch { }
+          }
           setRunState("idle");
           return;
         }
@@ -2792,6 +2798,7 @@ export default function PublicHome() {
   const handleUnlocked = async (token: string, code: string, adminFlag?: boolean) => {
     setAccessToken(token);
     if (adminFlag) {
+      isAdminRef.current = true;
       setIsAdmin(true);
       setViewOnly(false);
     }
