@@ -33,6 +33,9 @@ export default defineConfig({
   },
   server: {
     allowedHosts: "all",
+    hmr: {
+      clientPort: 443,
+    },
     fs: {
       strict: true,
       deny: ["**/.*"],
