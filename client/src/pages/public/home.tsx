@@ -908,9 +908,9 @@ function DiffPanel({ baseline, protocol }: { baseline: string; protocol: string 
   const protocolWords = useMemo(() => computeWordSet(protocol), [protocol]);
 
   const { baselineOnly, protocolOnly, overlapPct, baselineCount, protocolCount } = useMemo(() => {
-    const shared = new Set([...baselineWords].filter(w => protocolWords.has(w)));
-    const baselineOnly = new Set([...baselineWords].filter(w => !protocolWords.has(w)));
-    const protocolOnly = new Set([...protocolWords].filter(w => !baselineWords.has(w)));
+    const shared = new Set(Array.from(baselineWords).filter(w => protocolWords.has(w)));
+    const baselineOnly = new Set(Array.from(baselineWords).filter(w => !protocolWords.has(w)));
+    const protocolOnly = new Set(Array.from(protocolWords).filter(w => !baselineWords.has(w)));
     const totalUnique = baselineWords.size + protocolWords.size - shared.size;
     const overlapPct = totalUnique > 0 ? Math.round((shared.size / totalUnique) * 100) : 0;
     return {
@@ -976,7 +976,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId }: {
   const [ipDocument, setIpDocument] = useState<string | null>(null);
 
   const generateVisualMutation = useMutation({
-    mutationFn: async (force = false) => {
+    mutationFn: async (force: boolean = false) => {
       const url = `/api/sessions/${sessionId}/generate-visual${force ? "?force=true" : ""}`;
       const res = await apiRequest("POST", url);
       return res.json();
@@ -2239,10 +2239,10 @@ function TraceStream({ runState, completedCount, phaseTimeline, tickerMessages, 
       setEvents(prev => {
         if (prev.length > 0 && prev[prev.length - 1].type === "activity") {
           const updated = [...prev];
-          updated[updated.length - 1] = { id: updated[updated.length - 1].id, time: nowStr(), type: "activity", message: msg };
+          updated[updated.length - 1] = { id: updated[updated.length - 1].id, time: nowStr(), type: "activity" as const, message: msg };
           return updated;
         }
-        return [...prev, { id: ++eventIdRef.current, time: nowStr(), type: "activity", message: msg }].slice(-40);
+        return [...prev, { id: ++eventIdRef.current, time: nowStr(), type: "activity" as const, message: msg }].slice(-40);
       });
     }
   }, [tickerMessages.length]);

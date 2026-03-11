@@ -27,7 +27,7 @@ const adminTokens = new Set<string>();
 
 async function persistAdminTokens(): Promise<void> {
   try {
-    await storage.setSetting("admin_tokens", JSON.stringify([...adminTokens]));
+    await storage.setSetting("admin_tokens", JSON.stringify(Array.from(adminTokens)));
   } catch { }
 }
 
@@ -479,8 +479,8 @@ export async function registerRoutes(
                 retries: controllerResult.result.retries,
                 output: controllerResult.result.output,
                 validationSummary: {
-                  passed: controllerResult.result.validatorResults?.every((v: any) => v.passed) ?? true,
-                  failCount: controllerResult.result.validatorResults?.filter((v: any) => !v.passed).length ?? 0,
+                  passed: (controllerResult.result.validatorResults as unknown as any[])?.every((v: any) => v.passed) ?? true,
+                  failCount: (controllerResult.result.validatorResults as unknown as any[])?.filter((v: any) => !v.passed).length ?? 0,
                 },
               }
             : null,
@@ -1441,11 +1441,12 @@ export async function registerRoutes(
         if (!pe) {
           return { phaseId: phase.id, moduleId, status: "pending", retries: 0, durationMs: null, outputExcerpt: null };
         }
-        const durationMs = pe.completedAt && pe.startedAt
-          ? new Date(pe.completedAt).getTime() - new Date(pe.startedAt).getTime()
+        const peAny = pe as any;
+        const durationMs = peAny.completedAt && peAny.startedAt
+          ? new Date(peAny.completedAt).getTime() - new Date(peAny.startedAt).getTime()
           : null;
-        const outputExcerpt = pe.canonicalOutput
-          ? (pe.canonicalOutput as string).slice(0, 300)
+        const outputExcerpt = peAny.canonicalOutput
+          ? (peAny.canonicalOutput as string).slice(0, 300)
           : null;
         return {
           phaseId: phase.id,
@@ -1629,7 +1630,7 @@ export async function registerRoutes(
       const identitySymbols = extractions.find(e => e.lens === "identity")?.symbols.slice(0, 5) ?? [];
       const metaphorSymbols = extractions.find(e => e.lens === "metaphor")?.symbols.slice(0, 5) ?? [];
       const protestSymbols = extractions.find(e => e.lens === "protest")?.symbols.slice(0, 3) ?? [];
-      const allSymbols = [...new Set([...identitySymbols, ...metaphorSymbols, ...protestSymbols])].slice(0, 8);
+      const allSymbols = Array.from(new Set([...identitySymbols, ...metaphorSymbols, ...protestSymbols])).slice(0, 8);
 
       const symbolList = allSymbols.length > 0
         ? allSymbols.join(", ")
@@ -1976,14 +1977,32 @@ export async function registerRoutes(
   // --- PUBLIC CHECK RESULTS (returning user) ---
   app.post("/api/public/check-results", async (req, res) => {
     try {
+      if (!(await requireSessionToken(req, res))) return;
+      const checkToken = req.headers["x-session-token"] as string;
+      const checkUserSession = await storage.getUserSessionByToken(checkToken);
+
+      // Rate-limit by IP to prevent invite-code enumeration
+      const checkIp = (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() || req.socket.remoteAddress || "unknown";
+      const checkKey = `check:${checkIp}`;
+      const checkWindow = 15 * 60 * 1000;
+      const checkMaxAttempts = 20;
+      const checkAttempt = await storage.getAuthAttempt(checkKey);
+      if (checkAttempt && checkAttempt.count >= checkMaxAttempts && checkAttempt.resetAt > new Date()) {
+        return res.status(429).json({ message: "Too many requests. Please wait before trying again." });
+      }
+
       const { code } = req.body;
       if (!code || typeof code !== "string") {
         return res.status(400).json({ message: "Code is required" });
       }
       const invite = await storage.getInviteCodeByCode(code.trim());
-      if (!invite) {
+      // Ownership: token's inviteCodeId must match this invite code (collapse oracle)
+      if (!invite || checkUserSession?.inviteCodeId !== invite.id) {
+        const newCount = checkAttempt ? checkAttempt.count + 1 : 1;
+        await storage.upsertAuthAttempt(checkKey, newCount, new Date(Date.now() + checkWindow));
         return res.status(404).json({ message: "Invite code not found" });
       }
+
       const userSessions = await storage.getSessionsByInviteCode(invite.id);
       const completed = userSessions.find(s => s.status === "completed");
       if (!completed) {
@@ -2092,12 +2111,17 @@ export async function registerRoutes(
       const runToken = req.headers["x-session-token"] as string | undefined;
       const runUserSession = runToken ? await storage.getUserSessionByToken(runToken) : undefined;
 
-      // View-only enforcement: block re-runs after first use (admin sessions are exempt)
-      if (runUserSession?.hasRun && !runUserSession?.isAdmin) {
-        return res.status(403).json({
-          message: "This access code has already been used for a run. Your results are still viewable.",
-          viewOnly: true,
-        });
+      // View-only enforcement (atomic): for non-admin tokens, do a conditional UPDATE
+      // WHERE has_run = false. If zero rows updated, the token was already used — reject.
+      // This eliminates the TOCTOU race between the read and the mark.
+      if (runToken && !runUserSession?.isAdmin) {
+        const claimed = await storage.tryMarkSessionTokenUsed(runToken);
+        if (!claimed) {
+          return res.status(403).json({
+            message: "This access code has already been used for a run. Your results are still viewable.",
+            viewOnly: true,
+          });
+        }
       }
 
       const session = await storage.createSession({
@@ -2115,11 +2139,6 @@ export async function registerRoutes(
         version: protocol.version,
         definition: protocol.definition as { phases: any[] },
       };
-
-      // Lock the session token after first run — view-only from here on (admin sessions exempt)
-      if (runToken && !runUserSession?.isAdmin) {
-        storage.markSessionTokenUsed(runToken).catch(() => {});
-      }
 
       // Persist user input to audit_logs for admin visibility
       await storage.createAuditLog({

@@ -23,7 +23,7 @@ export interface IStorage {
   getPhaseExecutions(sessionId: number): Promise<PhaseExecution[]>;
 
   getAuditLogs(sessionId?: number, limit?: number): Promise<AuditLog[]>;
-  createAuditLog(log: Omit<AuditLog, "id" | "createdAt">): Promise<AuditLog>;
+  createAuditLog(log: Pick<AuditLog, "sessionId" | "action"> & Partial<Omit<AuditLog, "id" | "createdAt">>): Promise<AuditLog>;
 
   submitFeedback(data: InsertFeedback): Promise<Feedback>;
   listFeedback(): Promise<Feedback[]>;
@@ -51,6 +51,7 @@ export interface IStorage {
   redeemAdminCode(): Promise<{ token: string }>;
   validateSessionToken(token: string): Promise<boolean>;
   markSessionTokenUsed(token: string): Promise<void>;
+  tryMarkSessionTokenUsed(token: string): Promise<boolean>;
   unmarkSessionTokenUsed(token: string): Promise<void>;
   deleteInviteCode(id: number): Promise<void>;
 
@@ -175,8 +176,8 @@ export class DatabaseStorage implements IStorage {
     return await query;
   }
 
-  async createAuditLog(log: Omit<AuditLog, "id" | "createdAt">): Promise<AuditLog> {
-    const [created] = await db.insert(auditLogs).values(log).returning();
+  async createAuditLog(log: Pick<AuditLog, "sessionId" | "action"> & Partial<Omit<AuditLog, "id" | "createdAt">>): Promise<AuditLog> {
+    const [created] = await db.insert(auditLogs).values(log as any).returning();
     return created;
   }
 
@@ -362,6 +363,14 @@ export class DatabaseStorage implements IStorage {
     await db.update(userSessions)
       .set({ hasRun: true })
       .where(eq(userSessions.sessionToken, token));
+  }
+
+  async tryMarkSessionTokenUsed(token: string): Promise<boolean> {
+    const result = await db.update(userSessions)
+      .set({ hasRun: true })
+      .where(and(eq(userSessions.sessionToken, token), eq(userSessions.hasRun, false)))
+      .returning({ id: userSessions.id });
+    return result.length > 0;
   }
 
   async unmarkSessionTokenUsed(token: string): Promise<void> {

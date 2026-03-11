@@ -1,4 +1,4 @@
-import { callOpenAI, type ModelMessage, type ModelCallResult } from "./openai";
+import { callOpenAI, type ModelMessage, type ModelCallResult, type ContentBlock } from "./openai";
 import { callAnthropic } from "./anthropic";
 import { callGemini } from "./gemini";
 import { inspectOutgoingPrompt } from "../prompt-inspector";
@@ -38,4 +38,4 @@ export const PROVIDER_STATUS = {
   gemini: "BYOK",
 } as const;
 
-export { type ModelMessage, type ModelCallResult };
+export { type ModelMessage, type ModelCallResult, type ContentBlock };

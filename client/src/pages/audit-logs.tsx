@@ -656,7 +656,7 @@ export default function AuditLogs() {
   // ── Phase incident groups (session view) ──
   const phaseGroups = useMemo(() => {
     if (!sessionLogs) return [];
-    return buildPhaseGroups(sessionLogs as AuditLog[]);
+    return buildPhaseGroups(sessionLogs as unknown as AuditLog[]);
   }, [sessionLogs]);
 
   const selectedSession = sessions?.find(s => s.id === selectedSessionId);
@@ -860,7 +860,7 @@ export default function AuditLogs() {
                  classifySession(selectedSession) === "admin_test" ? "ADMIN TEST" : "INTERNAL"}
               </span>
               {(() => {
-                const label = getLogSessionLabel(selectedSession.createdAt, logSessions);
+                const label = getLogSessionLabel(String(selectedSession.createdAt), logSessions);
                 return label ? (
                   <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-cyan-950/30 text-cyan-400/70">
                     {label}
@@ -902,7 +902,7 @@ export default function AuditLogs() {
                 {filteredSessions.map(s => (
                   <SessionRow
                     key={s.id}
-                    session={s as SessionRowData}
+                    session={s as unknown as SessionRowData}
                     logCounts={sessionLogCounts.get(s.id) ?? { retries: 0, hardlocks: 0, passed: 0 }}
                     logSessions={logSessions}
                     onSelect={() => setSelectedSessionId(s.id)}
@@ -999,7 +999,7 @@ export default function AuditLogs() {
                   .map(group => <PhaseItem key={group.phaseId} group={group} />)
                 }
                 {/* Raw trace at bottom, collapsed */}
-                {sessionLogs && <RawTrace logs={sessionLogs as AuditLog[]} />}
+                {sessionLogs && <RawTrace logs={sessionLogs as unknown as AuditLog[]} />}
               </>
             )}
           </>
