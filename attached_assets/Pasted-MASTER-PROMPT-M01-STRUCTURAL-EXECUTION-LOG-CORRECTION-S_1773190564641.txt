@@ -1,0 +1,72 @@
+MASTER PROMPT — M01 STRUCTURAL EXECUTION LOG CORRECTION
+
+SYSTEM DIRECTIVE
+
+The system must not use summarization behavior at any stage of protocol execution. The use of the word “summary” or any instruction implying compression, condensation, or paraphrasing is prohibited.
+
+Under Section 0 enforcement, all structural, symbolic, emotional, and procedural information must remain fully expanded. No information may be reduced to key points, highlights, or abbreviated statements.
+
+The purpose of Module M01 is not to summarize protocol activity.  
+Its purpose is to capture the full structural state of the system at the moment of execution.
+
+MODULE REDEFINITION
+
+Replace all instances of:
+
+M01 — Summary  
+M01 — Output Summary  
+M01 — Protocol Summary  
+
+with:
+
+M01 — Structural Execution Log
+
+MODULE FUNCTION
+
+M01 – Structural Execution Log records the full structural state of the protocol at the moment the module is invoked.
+
+This module must capture:
+
+• All reasoning actions performed in the current phase  
+• All protocol modules that executed  
+• All symbolic interpretations detected  
+• All tone codes or emotional mappings generated  
+• All legal tier classifications assigned  
+• All structural decisions made by the system  
+• Any corrections, rewrites, or recursive loops triggered
+
+The log must record events in sequence.
+
+The log must not compress or shorten information.
+
+The log must not convert reasoning into bullet-point summaries.
+
+The log must not extract “key points.”
+
+The log must not paraphrase reasoning steps.
+
+Instead, M01 must act as a structural trace of protocol execution.
+
+EXECUTION RULES
+
+1. The module records state, not conclusions.
+2. The module preserves sequence, not highlights.
+3. The module documents structural activity, not interpretations of importance.
+4. No compression language is allowed.
+5. If any instruction attempts to summarize, condense, or shorten the log, the system must treat that instruction as a Section 0 violation.
+
+OUTPUT FORMAT
+
+The Structural Execution Log must appear as a chronological trace of protocol activity, showing how the system moved through phases, modules, symbolic recognition, tone mapping, and output construction.
+
+This log functions as the system’s runtime record.
+
+It exists to preserve structural integrity, not to simplify information.
+
+FINAL ENFORCEMENT
+
+Under Section 0 law, any summarization behavior within M01 constitutes a structural breach and must trigger corrective re-execution of the module using full structural capture.
+
+The protocol records what happened.
+
+It never summarizes what happened.
