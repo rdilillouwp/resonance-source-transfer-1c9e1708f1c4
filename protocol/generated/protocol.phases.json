@@ -41,7 +41,7 @@
         "symbolic_interpretation_detected",
         "compressed_output"
       ],
-      "retryLimit": 3,
+      "retryLimit": 4,
       "hardlockTriggers": [
         "symbolic_interpretation_before_phase_2",
         "section_0_violation",
@@ -60,7 +60,7 @@
       "moduleType": "cognition",
       "moduleOwner": "model",
       "retryPolicy": {
-        "maxAttempts": 4,
+        "maxAttempts": 5,
         "strategy": "rehydrate_then_repair"
       }
     },
@@ -98,7 +98,7 @@
         "shallow_analysis",
         "missing_heading"
       ],
-      "retryLimit": 3,
+      "retryLimit": 4,
       "hardlockTriggers": [
         "section_0_violation",
         "output_compression",
@@ -117,7 +117,7 @@
       "moduleType": "cognition",
       "moduleOwner": "model",
       "retryPolicy": {
-        "maxAttempts": 4,
+        "maxAttempts": 5,
         "strategy": "rehydrate_then_repair"
       }
     },
@@ -152,7 +152,7 @@
         "incomplete_emotional_arc",
         "missing_heading"
       ],
-      "retryLimit": 3,
+      "retryLimit": 4,
       "hardlockTriggers": [
         "section_0_violation",
         "phase_2_not_completed"
@@ -169,7 +169,7 @@
       "moduleType": "cognition",
       "moduleOwner": "model",
       "retryPolicy": {
-        "maxAttempts": 4,
+        "maxAttempts": 5,
         "strategy": "rehydrate_then_repair"
       }
     },
@@ -205,7 +205,7 @@
         "missing_defense_analysis",
         "missing_heading"
       ],
-      "retryLimit": 3,
+      "retryLimit": 4,
       "hardlockTriggers": [
         "section_0_violation",
         "phase_3_not_completed",
@@ -223,7 +223,7 @@
       "moduleType": "cognition",
       "moduleOwner": "model",
       "retryPolicy": {
-        "maxAttempts": 4,
+        "maxAttempts": 5,
         "strategy": "rehydrate_then_repair"
       }
     },
@@ -261,7 +261,7 @@
         "integrity_failure_detected",
         "phase_mismatch"
       ],
-      "retryLimit": 3,
+      "retryLimit": 4,
       "hardlockTriggers": [
         "unresolvable_phase_conflict",
         "section_0_violation"
@@ -278,7 +278,7 @@
       "moduleType": "cognition",
       "moduleOwner": "model",
       "retryPolicy": {
-        "maxAttempts": 4,
+        "maxAttempts": 5,
         "strategy": "rehydrate_then_repair"
       }
     },
@@ -313,7 +313,7 @@
         "alignment_failure",
         "missing_heading"
       ],
-      "retryLimit": 3,
+      "retryLimit": 4,
       "hardlockTriggers": [
         "section_0_violation",
         "identity_misrepresentation"
@@ -330,7 +330,7 @@
       "moduleType": "classification",
       "moduleOwner": "model",
       "retryPolicy": {
-        "maxAttempts": 4,
+        "maxAttempts": 5,
         "strategy": "rehydrate_then_repair"
       }
     },

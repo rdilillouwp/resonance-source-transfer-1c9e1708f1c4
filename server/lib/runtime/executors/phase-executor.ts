@@ -172,6 +172,12 @@ function buildUserPrompt(
   }
 
   lines.push(
+    "PROHIBITED OUTPUT PHRASES:",
+    "Do not use any of the following phrases or any synonym that serves the same function:",
+    "'in conclusion', 'to summarize', 'in brief', 'in short', 'to wrap up', 'tldr',",
+    "'overall', 'ultimately', 'to sum up', 'in closing', 'all in all', 'to put it simply', 'in other words'.",
+    "Do not use any phrase that signals the analysis is ending or draws a final synthesis. Write through every section as continued analysis.",
+    "",
     "Produce complete, structured output now.",
     "Include all listed sections in full.",
     "Do not compress or abbreviate."

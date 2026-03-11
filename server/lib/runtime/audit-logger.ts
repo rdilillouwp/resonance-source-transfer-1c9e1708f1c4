@@ -19,6 +19,7 @@ export interface TelemetryEvent {
   module_type: string;
   attempt: number;
   status?: string;
+  outcome?: string;
   validation_errors?: string[];
   retries?: number;
   prompt_tokens?: number;

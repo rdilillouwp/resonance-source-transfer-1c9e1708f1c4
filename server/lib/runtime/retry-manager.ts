@@ -38,18 +38,68 @@ export interface RetryResult {
 
 function buildRepairPrompt(validationErrors: string[], previousOutput: string): string {
   const errorList = validationErrors.map(e => `- ${e}`).join("\n");
-  return [
+
+  // Extract the exact forbidden phrases that triggered this repair so the model
+  // gets a direct behavioral anchor — not just the generic error message.
+  const detectedPhrases: string[] = [];
+  for (const err of validationErrors) {
+    const match = err.match(/detected:\s*([^.]+)\./i);
+    if (match) {
+      match[1]
+        .split(/[;,]/)
+        .map(p => p.replace(/\[Section 0 Global\]/gi, "").trim())
+        .filter(Boolean)
+        .forEach(p => detectedPhrases.push(p));
+    }
+  }
+
+  const lines = [
     "REPAIR MODE",
     "",
     "Your previous output failed validation. Return ONLY corrected output matching all task requirements.",
     "Do not add commentary, preamble, or apologies. Do not change the structure — only fix the specific errors below.",
     "",
+  ];
+
+  if (detectedPhrases.length > 0) {
+    lines.push(
+      `SPECIFIC PHRASES TO REMOVE: ${detectedPhrases.map(p => `'${p}'`).join(", ")}`,
+      "Do not substitute these with any synonym. This prohibition covers the entire class of closing/summary language:",
+      "'overall', 'ultimately', 'to sum up', 'in closing', 'all in all', 'to put it simply', 'in other words' — or any phrase that signals the analysis is ending.",
+      "",
+    );
+  }
+
+  lines.push(
     "VALIDATION_ERRORS:",
     errorList,
     "",
     "PREVIOUS_OUTPUT:",
     previousOutput,
-  ].join("\n");
+  );
+
+  return lines.join("\n");
+}
+
+const SECTION_0_STRIP_PHRASES = [
+  "to summarize", "in brief", "in short",
+  "in conclusion", "to wrap up", "tldr",
+];
+
+function stripForbiddenPhrases(output: string, phaseId: string): string {
+  const lines = output.split("\n");
+  const filtered = lines.filter(line => {
+    const lower = line.toLowerCase();
+    for (const phrase of SECTION_0_STRIP_PHRASES) {
+      if (lower.includes(phrase)) {
+        console.debug(`[sanitize] stripped line containing '${phrase}' from ${phaseId}`);
+        return false;
+      }
+    }
+    return true;
+  });
+  if (filtered.length === lines.length) return output;
+  return filtered.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 export async function executeWithRetry(
@@ -106,16 +156,6 @@ export async function executeWithRetry(
           { role: "assistant" as const, content: sanitizePriorOutput(lastOutput) },
           { role: "user" as const, content: repairContent },
         ];
-        // Emit retry_exhausted telemetry (last chance)
-        logTelemetryEvent(ctx.sessionId, {
-          event: "retry_exhausted",
-          timestamp_ms: Date.now(),
-          run_id: String(ctx.sessionId),
-          module_id: moduleId,
-          module_type: moduleType,
-          attempt,
-          validation_errors: lastValidation!.corrections,
-        }).catch(() => {});
       } else {
         // Standard retry: append corrective instructions
         currentMessages = [
@@ -240,6 +280,8 @@ export async function executeWithRetry(
       output = `[MODEL ERROR]: ${error.message}`;
     }
 
+    // Strip known Section 0 phrase patterns before validation (deterministic safety net)
+    output = stripForbiddenPhrases(output, phase.id);
     lastOutput = output;
 
     // Validate output (context-aware: interpretive vs factual)
@@ -248,6 +290,25 @@ export async function executeWithRetry(
 
     // Check hardlock conditions
     const hardlockCheck = checkHardlockConditions(output, phase.id, validation);
+
+    // Emit retry_exhausted AFTER the final attempt completes, reporting the actual outcome
+    if (attempt >= phase.retryLimit && attempt > 0) {
+      const exhaustedOutcome = hardlockCheck.shouldHardlock
+        ? "hardlocked"
+        : validation.passed
+          ? "passed"
+          : "accepted_best_available";
+      logTelemetryEvent(ctx.sessionId, {
+        event: "retry_exhausted",
+        timestamp_ms: Date.now(),
+        run_id: String(ctx.sessionId),
+        module_id: moduleId,
+        module_type: moduleType,
+        attempt,
+        outcome: exhaustedOutcome,
+        validation_errors: validation.corrections,
+      }).catch(() => {});
+    }
 
     if (hardlockCheck.shouldHardlock) {
       return {

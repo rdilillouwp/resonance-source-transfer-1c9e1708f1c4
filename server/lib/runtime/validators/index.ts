@@ -275,6 +275,22 @@ export function generateCorrectiveInstructions(
     }
   }
 
+  const hasForbiddenPatternFailure = result.rules.some(
+    r => !r.passed && r.ruleId === "forbidden_pattern_validator"
+  );
+
+  if (hasForbiddenPatternFailure) {
+    corrections.push(
+      "IMPORTANT — PROHIBITED PHRASE CLASS:",
+      "The following phrases are prohibited regardless of exact wording or synonym:",
+      "'in conclusion', 'to summarize', 'in brief', 'in short', 'to wrap up', 'tldr',",
+      "'overall', 'ultimately', 'to sum up', 'in closing', 'all in all', 'to put it simply', 'in other words',",
+      "or any phrase that signals the analysis is ending, synthesizes what preceded it, or draws a final conclusion.",
+      "Do not substitute one of these for another. Write through the final required section as a continued analytical statement without signaling the analysis is ending.",
+      "",
+    );
+  }
+
   corrections.push(
     "Regenerate the complete output now.",
     "Ensure all required sections from the task are present and fully developed.",
