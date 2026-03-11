@@ -2608,11 +2608,13 @@ export default function PublicHome() {
     "Validating output standards",
   ];
 
-  const startPolling = (sid: number) => {
+  const startPolling = (sid: number, token?: string) => {
     prevCompletedRef.current = 0;
     const poll = async () => {
       try {
-        const res = await fetch(`/api/public/status/${sid}`);
+        const res = await fetch(`/api/public/status/${sid}`, {
+          headers: token ? { "X-Session-Token": token } : {},
+        });
         if (!res.ok) return;
         const data: PublicStatus = await res.json();
         setStatus(data);
@@ -2685,7 +2687,7 @@ export default function PublicHome() {
       setViewOnly(true);
       try { if (accessToken) localStorage.setItem(`resonance_ran_${accessToken}`, "1"); } catch { }
       setSessionId(data.sessionId);
-      startPolling(data.sessionId);
+      startPolling(data.sessionId, accessToken ?? undefined);
     } catch (err: any) {
       setRunState("error"); setError(err.message);
     }
