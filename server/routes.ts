@@ -133,7 +133,8 @@ async function runSequentialLoop(
   input: string,
   provider: string,
   resolvedApiKey: string | undefined,
-  protocolDef: { id: number; name: string; version: string; definition: { phases: any[] } }
+  protocolDef: { id: number; name: string; version: string; definition: { phases: any[] } },
+  inputContentType: "interpretive" | "factual" = "interpretive"
 ): Promise<void> {
   if (activeSequentialLoops.has(sessionId)) {
     console.log(`[SEQ] Session ${sessionId} loop already active — skipping duplicate start`);
@@ -148,7 +149,7 @@ async function runSequentialLoop(
         console.log(`[SEQ] Session ${sessionId} stopping at phase ${i} — status: ${current?.status}`);
         break;
       }
-      await advanceSession(sessionId, protocolDef, input, provider, resolvedApiKey);
+      await advanceSession(sessionId, protocolDef, input, provider, resolvedApiKey, inputContentType);
       await new Promise<void>(resolve => setImmediate(resolve));
     }
     const finalSession = await storage.getSession(sessionId);
@@ -291,7 +292,7 @@ export async function registerRoutes(
         const input = inputLog.prompt;
         const provider = (s.provider as string) || "openai";
         console.log(`[SEQ] Resuming session ${s.id} (provider: ${provider}, input: ${input.length} chars)`);
-        runSequentialLoop(s.id, input, provider, undefined, protocolDef).catch(err => {
+        runSequentialLoop(s.id, input, provider, undefined, protocolDef, "interpretive").catch(err => {
           console.error(`[SEQ] Resume error for session ${s.id}:`, err);
         });
       }
@@ -1319,7 +1320,7 @@ export async function registerRoutes(
     try {
       if (!(await requireAdminToken(req, res))) return;
 
-      const { input, provider = "openai", userApiKey } = req.body;
+      const { input, provider = "openai", userApiKey, inputContentType = "interpretive" } = req.body;
       const resolvedApiKey = userApiKey ?? (provider === "anthropic" ? process.env.Anthropic_API : undefined);
 
       if (!input?.trim()) {
@@ -1355,7 +1356,7 @@ export async function registerRoutes(
         details: { inputLength: input.length, provider, routeProfile: "sequential_test" },
       });
 
-      runSequentialLoop(session.id, input, provider, resolvedApiKey, protocolDef).catch(err => {
+      runSequentialLoop(session.id, input, provider, resolvedApiKey, protocolDef, inputContentType as "interpretive" | "factual").catch(err => {
         console.error("[SEQ] Unhandled error from runSequentialLoop:", err);
       });
 
@@ -1481,7 +1482,7 @@ export async function registerRoutes(
       }
 
       const provider = (session.provider as string) || "openai";
-      runSequentialLoop(sessionId, inputLog.prompt, provider, undefined, protocolDef).catch(err => {
+      runSequentialLoop(sessionId, inputLog.prompt, provider, undefined, protocolDef, "interpretive").catch(err => {
         console.error(`[SEQ] Resume error for session ${sessionId}:`, err);
       });
 
