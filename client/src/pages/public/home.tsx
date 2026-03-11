@@ -603,7 +603,7 @@ function AnalysisTypeSelector({
 
 // ── CommandInput ──────────────────────────────────────────────────────────────
 
-function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData }: {
+function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData, viewOnly }: {
   input: string; setInput: (v: string) => void;
   onRun: () => void; runState: RunState;
   selectedProvider: ProviderName;
@@ -611,6 +611,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
   setContentType: (v: "auto" | "interpretive" | "factual") => void;
   imageData: string | null;
   setImageData: (v: string | null) => void;
+  viewOnly?: boolean;
 }) {
   const isRunning = runState === "running";
   const selectedOption = CONTENT_TYPE_OPTIONS.find(o => o.value === contentType)!;
@@ -760,17 +761,28 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
         )}
       </div>
       <div className="px-5 py-3 border-t border-white/5 flex items-center justify-between gap-3">
-        <div className="text-[9px] font-mono text-white/20 flex items-center gap-2">
-          <div className="w-1 h-1 rounded-full" style={isRunning ? { background: "#cfa45c", boxShadow: "0 0 4px rgba(207,164,92,0.6)" } : { background: "rgba(255,255,255,0.20)" }} />
-          {isRunning ? "PROTOCOL EXECUTING..." : "RUNTIME READY"}
-        </div>
+        {viewOnly ? (
+          <div className="flex items-center gap-2">
+            <span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded border tracking-widest"
+              style={{ background: "rgba(207,164,92,0.08)", borderColor: "rgba(207,164,92,0.25)", color: "rgba(207,164,92,0.65)" }}
+              data-testid="badge-view-only">VIEW ONLY</span>
+            <span className="text-[9px] font-mono" style={{ color: "rgba(229,233,240,0.22)" }}>Results from your run are displayed below.</span>
+          </div>
+        ) : (
+          <div className="text-[9px] font-mono text-white/20 flex items-center gap-2">
+            <div className="w-1 h-1 rounded-full" style={isRunning ? { background: "#cfa45c", boxShadow: "0 0 4px rgba(207,164,92,0.6)" } : { background: "rgba(255,255,255,0.20)" }} />
+            {isRunning ? "PROTOCOL EXECUTING..." : "RUNTIME READY"}
+          </div>
+        )}
         <Button
           data-testid="button-run-protocol"
-          onClick={onRun}
-          disabled={(!input.trim() && !imageData) || isRunning || input.length > INPUT_LIMIT}
+          onClick={viewOnly ? undefined : onRun}
+          disabled={viewOnly || (!input.trim() && !imageData) || isRunning || input.length > INPUT_LIMIT}
           size="sm"
           className="font-orbitron tracking-widest text-[10px] min-w-[160px]"
-          style={{ background: "#cfa45c", color: "#0b0f14", boxShadow: isRunning ? "none" : "0 0 20px rgba(207,164,92,0.25)" }}>
+          style={viewOnly
+            ? { background: "rgba(207,164,92,0.08)", color: "rgba(207,164,92,0.30)", cursor: "not-allowed", boxShadow: "none" }
+            : { background: "#cfa45c", color: "#0b0f14", boxShadow: isRunning ? "none" : "0 0 20px rgba(207,164,92,0.25)" }}>
           {isRunning
             ? <><Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" />EXECUTING...</>
             : <><Zap className="w-3.5 h-3.5 mr-2" />EXECUTE PROTOCOL</>}
@@ -2523,6 +2535,12 @@ export default function PublicHome() {
   const [byokKeys, setByokKeys]   = useState<Record<string, string>>({});
   const [lastRunContext, setLastRunContext] = useState<{ input: string; provider: ProviderName; userApiKey?: string; inputContentType?: string } | null>(null);
   const [reviewSubmitted, setReviewSubmitted] = useState(false);
+  const [viewOnly, setViewOnly] = useState<boolean>(() => {
+    try {
+      const token = localStorage.getItem("resonance_access");
+      return token ? !!localStorage.getItem(`resonance_ran_${token}`) : false;
+    } catch { return false; }
+  });
   const [accessToken, setAccessToken] = useState<string | null>(() => {
     try { return localStorage.getItem("resonance_access"); } catch { return null; }
   });
@@ -2651,8 +2669,21 @@ export default function PublicHome() {
         setAccessToken(null);
         throw new Error("Access token invalid. Please re-enter your invite code.");
       }
+      if (res.status === 403) {
+        const body = await res.json();
+        if (body.viewOnly) {
+          setViewOnly(true);
+          try { if (accessToken) localStorage.setItem(`resonance_ran_${accessToken}`, "1"); } catch { }
+          setRunState("idle");
+          return;
+        }
+        throw new Error(body.message || "Forbidden");
+      }
       if (!res.ok) throw new Error((await res.json()).message || "Failed");
       const data = await res.json();
+      // Lock token client-side immediately on successful run start
+      setViewOnly(true);
+      try { if (accessToken) localStorage.setItem(`resonance_ran_${accessToken}`, "1"); } catch { }
       setSessionId(data.sessionId);
       startPolling(data.sessionId);
     } catch (err: any) {
@@ -2806,7 +2837,7 @@ export default function PublicHome() {
                         onSaveKey={handleSaveKey}
                         onClearKey={handleClearKey}
                       />
-                      <CommandInput input={input} setInput={setInput} onRun={handleRun} runState={runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} />
+                      <CommandInput input={input} setInput={setInput} onRun={handleRun} runState={runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} />
                     </>
                   )}
 

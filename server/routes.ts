@@ -2050,6 +2050,14 @@ export async function registerRoutes(
       const runToken = req.headers["x-session-token"] as string | undefined;
       const runUserSession = runToken ? await storage.getUserSessionByToken(runToken) : undefined;
 
+      // View-only enforcement: block re-runs after first use
+      if (runUserSession?.hasRun) {
+        return res.status(403).json({
+          message: "This access code has already been used for a run. Your results are still viewable.",
+          viewOnly: true,
+        });
+      }
+
       const session = await storage.createSession({
         protocolId: protocol.id,
         provider,
@@ -2065,6 +2073,11 @@ export async function registerRoutes(
         version: protocol.version,
         definition: protocol.definition as { phases: any[] },
       };
+
+      // Lock the session token after first run — view-only from here on
+      if (runToken) {
+        storage.markSessionTokenUsed(runToken).catch(() => {});
+      }
 
       // Persist user input to audit_logs for admin visibility
       await storage.createAuditLog({
