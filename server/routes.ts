@@ -532,7 +532,10 @@ export async function registerRoutes(
 
     const { password } = req.body;
     const storedPassword = await storage.getSetting("admin_password");
-    const adminPassword = storedPassword || process.env.ADMIN_PASSWORD || "resonance-admin";
+    const adminPassword = storedPassword || process.env.ADMIN_PASSWORD;
+    if (!adminPassword) {
+      return res.status(503).json({ message: "Admin authentication is not configured." });
+    }
     if (password === adminPassword) {
       await storage.clearAuthAttempt(clientIp);
       const { randomUUID } = await import("crypto");
@@ -569,7 +572,10 @@ export async function registerRoutes(
         return res.status(400).json({ message: "New password must be at least 8 characters." });
       }
       const storedPassword = await storage.getSetting("admin_password");
-      const adminPassword = storedPassword || process.env.ADMIN_PASSWORD || "resonance-admin";
+      const adminPassword = storedPassword || process.env.ADMIN_PASSWORD;
+      if (!adminPassword) {
+        return res.status(503).json({ message: "Admin authentication is not configured." });
+      }
       if (currentPassword !== adminPassword) {
         return res.status(401).json({ message: "Current password is incorrect." });
       }
@@ -1294,16 +1300,21 @@ export async function registerRoutes(
   // --- STOP: user session ---
   app.post("/api/public/sessions/:id/stop", async (req, res) => {
     try {
+      if (!(await requireSessionToken(req, res))) return;
+      const stopToken = req.headers["x-session-token"] as string;
+      const stopUserSession = await storage.getUserSessionByToken(stopToken);
       const sessionId = Number(req.params.id);
       const session = await storage.getSession(sessionId);
-      if (!session) return res.status(404).json({ message: "Session not found" });
+      // Return 404 for missing session or sessions not owned by this token (no existence oracle)
+      if (!session || !session.inviteCodeId || stopUserSession?.inviteCodeId !== session.inviteCodeId) {
+        return res.status(404).json({ message: "Session not found" });
+      }
       if (session.status !== "in_progress") {
         return res.status(400).json({ message: "Session is not in progress" });
       }
       await storage.updateSessionStatus(sessionId, "cancelled", session.currentPhaseIndex);
 
       // If no phases were executed (nothing was displayed), restore the user's run quota
-      const stopToken = req.headers["x-session-token"] as string | undefined;
       if (stopToken) {
         const phaseExecutions = await storage.getPhaseExecutions(sessionId);
         if (phaseExecutions.length === 0) {
@@ -1895,27 +1906,42 @@ export async function registerRoutes(
   // --- PUBLIC INVITE REDEMPTION ---
   app.post("/api/public/invite/redeem", async (req, res) => {
     try {
-      const { code } = req.body;
+      const { code, termsAccepted } = req.body;
       if (!code || typeof code !== "string") {
         return res.status(400).json({ message: "Invite code is required." });
       }
+      if (!termsAccepted) {
+        return res.status(400).json({ message: "You must accept the terms to continue." });
+      }
+
+      // Rate-limit invite redemption by IP (reuses existing auth-attempt mechanism)
+      const redeemIp = getClientIp(req);
+      const redeemKey = `redeem:${redeemIp}`;
+      const redeemWindow = 15 * 60 * 1000;
+      const redeemAttempt = await storage.getAuthAttempt(redeemKey);
+      if (redeemAttempt && redeemAttempt.resetAt.getTime() > Date.now() && redeemAttempt.count >= 10) {
+        return res.status(429).json({ message: "Too many attempts. Please wait before trying again." });
+      }
+
       const storedAdminPw = await storage.getSetting("admin_password");
-      const adminPassword = storedAdminPw || process.env.ADMIN_PASSWORD || "resonance-admin";
-      if (code.trim() === adminPassword) {
+      const adminPassword = storedAdminPw || process.env.ADMIN_PASSWORD;
+      if (adminPassword && code.trim() === adminPassword) {
+        await storage.clearAuthAttempt(redeemKey);
         const result = await storage.redeemAdminCode();
         return res.json({ token: result.token });
       }
-      const existingCode = await storage.getInviteCodeByCode(code.trim());
-      if (!existingCode) {
-        return res.status(404).json({ message: "Invite code not found. Please check and try again." });
-      }
-      if (existingCode.useCount >= existingCode.maxUses) {
-        return res.status(410).json({ message: "This invite code has been fully used and is no longer valid." });
-      }
+
       const result = await storage.redeemInviteCode(code.trim());
       if (!result) {
-        return res.status(410).json({ message: "This invite code is no longer available." });
+        // Increment attempt counter on failure (collapses invalid vs exhausted oracle)
+        const newCount = redeemAttempt && redeemAttempt.resetAt.getTime() > Date.now()
+          ? redeemAttempt.count + 1
+          : 1;
+        await storage.upsertAuthAttempt(redeemKey, newCount, new Date(Date.now() + redeemWindow));
+        return res.status(404).json({ message: "Invalid invite code. Please check and try again." });
       }
+
+      await storage.clearAuthAttempt(redeemKey);
       res.json({ token: result.token });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
@@ -1976,10 +2002,16 @@ export async function registerRoutes(
   // --- PUBLIC SESSION PHASES (read-only returning user view) ---
   app.get("/api/public/sessions/:id/phases", async (req, res) => {
     try {
+      if (!(await requireSessionToken(req, res))) return;
+      const phasesToken = req.headers["x-session-token"] as string;
+      const phasesUserSession = await storage.getUserSessionByToken(phasesToken);
       const sessionId = parseInt(req.params.id);
       if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session id" });
       const session = await storage.getSession(sessionId);
-      if (!session) return res.status(404).json({ message: "Session not found" });
+      // Return 404 for missing or foreign sessions (no existence oracle)
+      if (!session || !session.inviteCodeId || phasesUserSession?.inviteCodeId !== session.inviteCodeId) {
+        return res.status(404).json({ message: "Session not found" });
+      }
       const logs = await storage.getAuditLogs(sessionId);
       const phaseOutputs = logs
         .filter(l => l.action === "phase_passed" && l.output)
@@ -2159,6 +2191,15 @@ export async function registerRoutes(
           console.error("[PUBLIC RUN] Background execution error:", err);
           // T003: Immediately mark failed — don't wait for stale-session cleanup
           storage.updateSessionStatus(session.id, "failed", lastPhaseIndex).catch(() => {});
+          // Restore run quota if no phase executions were committed (zero output generated)
+          if (!runUserSession?.isAdmin) {
+            const execsOnFailure = await storage.getPhaseExecutions(session.id).catch(() => [] as any[]);
+            if (execsOnFailure.length === 0) {
+              const runToken = req.headers["x-session-token"] as string;
+              await storage.unmarkSessionTokenUsed(runToken).catch(() => {});
+              console.log(`[PUBLIC RUN] Restored quota on zero-execution failure, session ${session.id}`);
+            }
+          }
         }
       })();
 
@@ -2184,7 +2225,7 @@ export async function registerRoutes(
       // Verify ownership: token's inviteCodeId must match session's inviteCodeId.
       // Sessions with no inviteCodeId (e.g. admin test runs) are not accessible here.
       if (!session.inviteCodeId || userSession?.inviteCodeId !== session.inviteCodeId) {
-        return res.status(403).json({ message: "Access denied." });
+        return res.status(404).json({ message: "Session not found" });
       }
 
       const phaseExecutions = await storage.getPhaseExecutions(sessionId);
@@ -2283,8 +2324,14 @@ export async function registerRoutes(
       // Get standard AI output — check in-memory first, then fall back to DB (survives restarts)
       const cached = sessionStore.get(sessionId);
       const standardOutput = cached?.output || session.standardOutput || null;
-      const standardLoading = cached ? cached.loading : (session.standardOutput ? false : true);
-      const storedInput = cached?.input || "";
+      // Terminal sessions never remain loading — if no output exists it has failed permanently
+      const standardLoading = cached
+        ? cached.loading
+        : session.standardOutput
+          ? false
+          : status === "running";
+      const standardError = cached?.error
+        || (!session.standardOutput && status !== "running" ? "Standard output unavailable." : null);
 
       // Get protocol output progressively — return the last completed phase's output
       // regardless of whether all phases have run (not gated on completion)
@@ -2296,6 +2343,12 @@ export async function registerRoutes(
         protocolOutput = lastPassedLog.output.slice(0, 50000);
       }
       const protocolComplete = status === "completed";
+
+      // storedInput: prefer in-memory cache (set at run start); fall back to DB audit log
+      // so proof hashing survives server restarts
+      const storedInput = cached?.input
+        || logs.find(l => l.action === "session_input")?.prompt
+        || "";
 
       // Compute integrity score and execution proof
       const integrityScore = computeIntegrityScore(status, totalRetries, completedCount, totalPhases);
@@ -2321,9 +2374,13 @@ export async function registerRoutes(
         routePhaseCount: totalPhases,
         standardOutput,
         standardLoading,
+        standardError,
         protocolOutput,
         protocolComplete,
         hardlockReason,
+        phaseTimeline,
+        integrityScore,
+        proof: (status === "completed" || status === "hardlocked") ? proof : null,
       });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
@@ -2331,8 +2388,9 @@ export async function registerRoutes(
   });
 
   // --- SYSTEM STATUS ---
-  app.get("/api/system/status", async (_req, res) => {
+  app.get("/api/system/status", async (req, res) => {
     try {
+      if (!(await requireAdminToken(req, res))) return;
       const protocols = await storage.getProtocols();
       const sessions = await storage.getSessions();
       const logs = await storage.getAuditLogs();

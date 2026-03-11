@@ -48,7 +48,7 @@ interface PublicStatus {
   status: "running" | "completed" | "hardlocked" | "cancelled";
   completedCount: number;
   routePhaseCount: number;
-  standardOutput: string | null; standardLoading: boolean;
+  standardOutput: string | null; standardLoading: boolean; standardError: string | null;
   protocolOutput: string | null; protocolComplete: boolean;
   hardlockReason: string | null;
 }
@@ -1064,7 +1064,11 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId }: {
           </div>
         </div>
         <div className="flex-1 p-4 min-h-[150px] flex flex-col">
-          {status?.standardLoading ? (
+          {status?.standardError && !status?.standardOutput ? (
+            <div className="flex items-center gap-2 text-xs text-white/30 m-auto font-mono">
+              <span className="opacity-60">{status.standardError}</span>
+            </div>
+          ) : status?.standardLoading ? (
             <div className="flex items-center gap-2 text-xs text-white/25 m-auto font-mono">
               <Loader2 className="w-3.5 h-3.5 animate-spin" />Generating response...
             </div>
@@ -2337,7 +2341,7 @@ function InviteGate({ onUnlocked }: { onUnlocked: (token: string, code: string) 
       const res = await fetch("/api/public/invite/redeem", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: trimmed }),
+        body: JSON.stringify({ code: trimmed, termsAccepted: true }),
       });
       if (res.status === 410) {
         setError("This code has already been used the maximum number of times.");
@@ -2762,7 +2766,9 @@ export default function PublicHome() {
       if (res.ok) {
         const data = await res.json();
         if (data.hasResults && data.sessionId) {
-          const phaseRes = await fetch(`/api/public/sessions/${data.sessionId}/phases`);
+          const phaseRes = await fetch(`/api/public/sessions/${data.sessionId}/phases`, {
+            headers: { "X-Session-Token": token },
+          });
           if (phaseRes.ok) {
             const phaseData = await phaseRes.json();
             setReturningPhases(phaseData.phaseOutputs ?? []);

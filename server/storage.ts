@@ -331,7 +331,7 @@ export class DatabaseStorage implements IStorage {
         .returning();
     }
     const token = randomUUID();
-    await db.insert(userSessions).values({ inviteCodeId: invite.id, sessionToken: token, isAdmin: true });
+    await db.insert(userSessions).values({ inviteCodeId: invite.id, sessionToken: token, isAdmin: true, termsAcceptedAt: new Date() });
     return { token };
   }
 
@@ -346,7 +346,7 @@ export class DatabaseStorage implements IStorage {
       .set({ useCount: invite.useCount + 1 })
       .where(eq(inviteCodes.id, invite.id));
 
-    await db.insert(userSessions).values({ inviteCodeId: invite.id, sessionToken: token });
+    await db.insert(userSessions).values({ inviteCodeId: invite.id, sessionToken: token, termsAcceptedAt: new Date() });
 
     return { token };
   }

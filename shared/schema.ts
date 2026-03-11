@@ -80,6 +80,7 @@ export const userSessions = pgTable("user_sessions", {
   sessionToken: text("session_token").notNull().unique(),
   hasRun: boolean("has_run").notNull().default(false),
   isAdmin: boolean("is_admin").notNull().default(false),
+  termsAcceptedAt: timestamp("terms_accepted_at"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
