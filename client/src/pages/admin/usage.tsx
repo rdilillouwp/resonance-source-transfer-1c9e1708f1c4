@@ -294,7 +294,7 @@ export default function AdminUsage() {
                   </div>
                 ) : (
                   sortedByIp.map((row, i) => {
-                    const isTop = topIp && row.clientIp === topIp.clientIp;
+                    const isTop = i === 0 && sortedByIp.length > 1;
                     return (
                       <div
                         key={i}
