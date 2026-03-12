@@ -1997,28 +1997,23 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               style={{ color: "rgba(207,164,92,0.38)" }}>
               URBAN WOLF PROTOCOL
             </div>
-            {/* Plate title */}
-            <div className="font-orbitron text-[13px] font-bold tracking-[0.36em] mb-0.5"
-              style={{ color: "rgba(207,164,92,0.97)", textShadow: "0 0 22px rgba(207,164,92,0.35), 0 0 8px rgba(207,164,92,0.16)" }}>
-              R.E.S.O.N.A.N.C.E
-            </div>
             {/* Ornate divider with diamond */}
             <div className="ornate-divider mx-6 mt-1 mb-1.5" />
             {/* Subtitle */}
-            <div className="font-mono text-[6.5px] tracking-[0.20em] uppercase mb-2"
+            <div className="font-mono text-[6.5px] tracking-[0.20em] uppercase mb-3"
               style={{ color: "rgba(207,164,92,0.40)" }}>
               21-PHASE SYMBOLIC ENGINE
             </div>
             {/* Letter row — spaced gold capitals with dot separators */}
-            <div className="flex items-center justify-center gap-[6px] sm:gap-[10px] md:gap-[14px] mt-1">
+            <div className="flex items-center justify-center gap-[8px] sm:gap-[12px] md:gap-[16px]">
               {["R","E","S","O","N","A","N","C","E"].map((letter, i) => (
-                <div key={i} className="flex items-center gap-[6px] sm:gap-[10px] md:gap-[14px]">
-                  <span className="font-orbitron font-bold text-[14px] sm:text-[16px] md:text-[18px] leading-none"
-                    style={{ color: "rgba(207,164,92,0.97)", textShadow: "0 0 12px rgba(207,164,92,0.35), 0 0 4px rgba(207,164,92,0.15)" }}>
+                <div key={i} className="flex items-center gap-[8px] sm:gap-[12px] md:gap-[16px]">
+                  <span className="font-orbitron font-bold text-[18px] sm:text-[20px] md:text-[22px] leading-none"
+                    style={{ color: "rgba(207,164,92,0.97)", textShadow: "0 0 22px rgba(207,164,92,0.35), 0 0 8px rgba(207,164,92,0.16)" }}>
                     {letter}
                   </span>
                   {i < 8 && (
-                    <span className="text-[4px] sm:text-[5px] leading-none" style={{ color: "rgba(207,164,92,0.30)" }}>●</span>
+                    <span className="text-[4px] sm:text-[5px] md:text-[6px] leading-none" style={{ color: "rgba(207,164,92,0.35)" }}>●</span>
                   )}
                 </div>
               ))}
