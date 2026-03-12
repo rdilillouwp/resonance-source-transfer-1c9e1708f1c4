@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, adminAuthAttempts, emergentFunctions, emergentStressRuns, organizations, apiKeys, protocolTiers, entitlements, creditsLedger, parseRuns, parsePhaseEvents, billingEvents, apiAccessRequests, type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset, type OutputBundleRecord, type InsertOutputBundle, type AdminAuthAttempt, type EmergentFunction, type InsertEmergentFunction, type EmergentStressRun, type InsertEmergentStressRun, type Organization, type InsertOrganization, type ApiKey, type InsertApiKey, type ProtocolTier, type InsertProtocolTier, type Entitlement, type InsertEntitlement, type CreditsLedgerEntry, type InsertCreditsLedger, type ParseRun, type InsertParseRun, type ParsePhaseEvent, type InsertParsePhaseEvent, type BillingEvent, type InsertBillingEvent, type ApiAccessRequest, type InsertApiAccessRequest } from "@shared/schema";
+import { protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, adminAuthAttempts, emergentFunctions, emergentStressRuns, organizations, apiKeys, protocolTiers, entitlements, creditsLedger, parseRuns, parsePhaseEvents, billingEvents, apiAccessRequests, stripeCustomers, stripeWebhookEvents, type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset, type OutputBundleRecord, type InsertOutputBundle, type AdminAuthAttempt, type EmergentFunction, type InsertEmergentFunction, type EmergentStressRun, type InsertEmergentStressRun, type Organization, type InsertOrganization, type ApiKey, type InsertApiKey, type ProtocolTier, type InsertProtocolTier, type Entitlement, type InsertEntitlement, type CreditsLedgerEntry, type InsertCreditsLedger, type ParseRun, type InsertParseRun, type ParsePhaseEvent, type InsertParsePhaseEvent, type BillingEvent, type InsertBillingEvent, type ApiAccessRequest, type InsertApiAccessRequest, type StripeCustomer, type InsertStripeCustomer, type StripeWebhookEvent, type InsertStripeWebhookEvent } from "@shared/schema";
 import { eq, desc, asc, and, gte, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID } from "crypto";
 
@@ -132,6 +132,18 @@ export interface IStorage {
   getApiAccessRequests(status?: string): Promise<ApiAccessRequest[]>;
   getApiAccessRequest(id: number): Promise<ApiAccessRequest | undefined>;
   updateApiAccessRequest(id: number, updates: Partial<ApiAccessRequest>): Promise<ApiAccessRequest>;
+
+  getStripeCustomerByInviteCode(inviteCodeId: number): Promise<StripeCustomer | undefined>;
+  getStripeCustomerByStripeId(stripeCustomerId: string): Promise<StripeCustomer | undefined>;
+  createStripeCustomer(data: InsertStripeCustomer): Promise<StripeCustomer>;
+  updateStripeCustomer(id: number, updates: Partial<StripeCustomer>): Promise<StripeCustomer>;
+  deleteStripeCustomer(id: number): Promise<void>;
+  listStripeCustomers(): Promise<StripeCustomer[]>;
+
+  getStripeWebhookEvent(eventId: string): Promise<StripeWebhookEvent | undefined>;
+  createStripeWebhookEvent(data: InsertStripeWebhookEvent): Promise<StripeWebhookEvent>;
+  upsertStripeWebhookEvent(data: InsertStripeWebhookEvent): Promise<{ row: StripeWebhookEvent; isNew: boolean }>;
+  markStripeWebhookEventProcessed(eventId: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -924,6 +936,80 @@ export class DatabaseStorage implements IStorage {
     const [row] = await db.update(apiAccessRequests).set(safeUpdates).where(eq(apiAccessRequests.id, id)).returning();
     if (!row) throw new Error(`ApiAccessRequest ${id} not found`);
     return row;
+  }
+
+  async getStripeCustomerByInviteCode(inviteCodeId: number): Promise<StripeCustomer | undefined> {
+    const [row] = await db.select().from(stripeCustomers)
+      .where(eq(stripeCustomers.inviteCodeId, inviteCodeId));
+    return row;
+  }
+
+  async getStripeCustomerByStripeId(stripeCustomerId: string): Promise<StripeCustomer | undefined> {
+    const [row] = await db.select().from(stripeCustomers)
+      .where(eq(stripeCustomers.stripeCustomerId, stripeCustomerId));
+    return row;
+  }
+
+  async createStripeCustomer(data: InsertStripeCustomer): Promise<StripeCustomer> {
+    const [row] = await db.insert(stripeCustomers).values(data).returning();
+    return row;
+  }
+
+  async updateStripeCustomer(id: number, updates: Partial<StripeCustomer>): Promise<StripeCustomer> {
+    const { id: _id, createdAt, ...safeUpdates } = updates as any;
+    const [row] = await db.update(stripeCustomers)
+      .set({ ...safeUpdates, updatedAt: new Date() })
+      .where(eq(stripeCustomers.id, id))
+      .returning();
+    if (!row) throw new Error(`StripeCustomer ${id} not found`);
+    return row;
+  }
+
+  async deleteStripeCustomer(id: number): Promise<void> {
+    await db.delete(stripeCustomers).where(eq(stripeCustomers.id, id));
+  }
+
+  async listStripeCustomers(): Promise<StripeCustomer[]> {
+    return await db.select().from(stripeCustomers).orderBy(desc(stripeCustomers.createdAt));
+  }
+
+  async getStripeWebhookEvent(eventId: string): Promise<StripeWebhookEvent | undefined> {
+    const [row] = await db.select().from(stripeWebhookEvents)
+      .where(eq(stripeWebhookEvents.eventId, eventId));
+    return row;
+  }
+
+  async createStripeWebhookEvent(data: InsertStripeWebhookEvent): Promise<StripeWebhookEvent> {
+    const [row] = await db.insert(stripeWebhookEvents).values(data).returning();
+    return row;
+  }
+
+  async upsertStripeWebhookEvent(data: InsertStripeWebhookEvent): Promise<{ row: StripeWebhookEvent; isNew: boolean }> {
+    const existing = await this.getStripeWebhookEvent(data.eventId);
+    if (existing) {
+      return { row: existing, isNew: false };
+    }
+    try {
+      const [row] = await db.insert(stripeWebhookEvents)
+        .values(data)
+        .onConflictDoNothing({ target: stripeWebhookEvents.eventId })
+        .returning();
+      if (!row) {
+        const found = await this.getStripeWebhookEvent(data.eventId);
+        return { row: found!, isNew: false };
+      }
+      return { row, isNew: true };
+    } catch {
+      const found = await this.getStripeWebhookEvent(data.eventId);
+      if (found) return { row: found, isNew: false };
+      throw new Error(`Failed to upsert webhook event ${data.eventId}`);
+    }
+  }
+
+  async markStripeWebhookEventProcessed(eventId: string): Promise<void> {
+    await db.update(stripeWebhookEvents)
+      .set({ processed: true })
+      .where(eq(stripeWebhookEvents.eventId, eventId));
   }
 }
 

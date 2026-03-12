@@ -21,6 +21,7 @@ import { isMetaInput, META_RESPONSE } from "./lib/runtime/meta-detector";
 import { lookupIpIntelligence, getIpIntelligence } from "./lib/intelligence/ip-lookup";
 import { aggregateBehavior } from "./lib/intelligence/behavioral-aggregator";
 import { generateRiskAnalysis, saveUserProfile, getUserProfile } from "./lib/intelligence/risk-scorer";
+import { verifyWebhookSignature, emitMeterEvent, verifyMetersExist, isStripeConfigured } from "./lib/stripe-service";
 
 // In-memory session store: standard AI output + input for proof hashing (fast access)
 // Standard output is ALSO persisted to sessions.standardOutput so it survives server restarts.
@@ -3257,6 +3258,165 @@ Be specific about content differences, not process details. Do not mention inter
     }
   });
 
+  app.post("/v1/webhooks/stripe", async (req, res) => {
+    try {
+      const signature = req.headers["stripe-signature"] as string;
+      if (!signature) {
+        return res.status(400).json({ message: "Missing stripe-signature header" });
+      }
+
+      const rawBody = (req as any).rawBody;
+      if (!rawBody) {
+        return res.status(400).json({ message: "Missing raw body" });
+      }
+
+      const event = await verifyWebhookSignature(rawBody, signature);
+      if (!event) {
+        return res.status(400).json({ message: "Invalid webhook signature" });
+      }
+
+      const { row: webhookRecord, isNew } = await storage.upsertStripeWebhookEvent({
+        eventId: event.id,
+        eventType: event.type,
+        processed: false,
+        payload: event.data.object as any,
+      });
+
+      if (!isNew && webhookRecord.processed) {
+        console.log(`[stripe-webhook] Event ${event.id} already processed — skipping`);
+        return res.json({ received: true, deduplicated: true });
+      }
+
+      if (!isNew) {
+        console.log(`[stripe-webhook] Retrying unprocessed event ${event.id}`);
+      }
+
+      switch (event.type) {
+        case "customer.subscription.updated": {
+          const subscription = event.data.object as any;
+          const stripeCustomer = await storage.getStripeCustomerByStripeId(subscription.customer);
+          if (stripeCustomer) {
+            await storage.updateStripeCustomer(stripeCustomer.id, {
+              stripeSubscriptionId: subscription.id,
+              subscriptionStatus: subscription.status,
+            });
+            console.log(`[stripe-webhook] Subscription updated for customer ${subscription.customer}: ${subscription.status}`);
+          }
+          break;
+        }
+
+        case "customer.subscription.deleted": {
+          const subscription = event.data.object as any;
+          const stripeCustomer = await storage.getStripeCustomerByStripeId(subscription.customer);
+          if (stripeCustomer) {
+            await storage.updateStripeCustomer(stripeCustomer.id, {
+              subscriptionStatus: "canceled",
+            });
+            console.log(`[stripe-webhook] Subscription deleted for customer ${subscription.customer}`);
+          }
+          break;
+        }
+
+        case "invoice.paid": {
+          const invoice = event.data.object as any;
+          console.log(`[stripe-webhook] Invoice paid for customer ${invoice.customer}: $${(invoice.amount_paid / 100).toFixed(2)}`);
+          break;
+        }
+
+        case "invoice.payment_failed": {
+          const invoice = event.data.object as any;
+          const stripeCustomer = await storage.getStripeCustomerByStripeId(invoice.customer);
+          if (stripeCustomer) {
+            await storage.updateStripeCustomer(stripeCustomer.id, {
+              subscriptionStatus: "past_due",
+            });
+            console.log(`[stripe-webhook] Payment failed for customer ${invoice.customer} — marked past_due`);
+          }
+          break;
+        }
+
+        default:
+          console.log(`[stripe-webhook] Unhandled event type: ${event.type}`);
+      }
+
+      await storage.markStripeWebhookEventProcessed(event.id);
+      res.json({ received: true });
+    } catch (err: any) {
+      console.error("[stripe-webhook] Error processing webhook:", err.message);
+      res.status(500).json({ message: "Webhook processing failed" });
+    }
+  });
+
+  app.get("/api/admin/stripe/customers", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const customers = await storage.listStripeCustomers();
+      res.json(customers);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/stripe/customers", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const { inviteCodeId, stripeCustomerId } = req.body;
+      if (!inviteCodeId || !stripeCustomerId) {
+        return res.status(400).json({ message: "inviteCodeId and stripeCustomerId are required" });
+      }
+
+      const existing = await storage.getStripeCustomerByInviteCode(inviteCodeId);
+      if (existing) {
+        return res.status(409).json({ message: "This invite code is already linked to a Stripe customer" });
+      }
+
+      const customer = await storage.createStripeCustomer({
+        inviteCodeId,
+        stripeCustomerId,
+      });
+
+      await storage.createAuditLog({
+        sessionId: null,
+        action: "stripe_customer_linked",
+        details: { inviteCodeId, stripeCustomerId, timestamp: new Date().toISOString() },
+      });
+
+      res.json(customer);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.delete("/api/admin/stripe/customers/:id", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ message: "Invalid ID" });
+      }
+
+      await storage.deleteStripeCustomer(id);
+
+      await storage.createAuditLog({
+        sessionId: null,
+        action: "stripe_customer_unlinked",
+        details: { stripeCustomerRecordId: id, timestamp: new Date().toISOString() },
+      });
+
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/stripe/status", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    res.json({
+      configured: isStripeConfigured(),
+      webhookSecretConfigured: !!process.env.STRIPE_WEBHOOK_SECRET,
+    });
+  });
+
   seedDatabase().catch(console.error);
 
   // T010-A: Load persisted admin tokens from DB on startup
@@ -3277,6 +3437,8 @@ Be specific about content differences, not process details. Do not mention inter
   seedProtocolTiers().catch(err => console.error("[BILLING] Protocol tier seed failed:", err));
 
   registerV1Routes(app, requireAdminToken);
+
+  verifyMetersExist().catch(err => console.error("[stripe] Meter verification failed:", err));
 
   return httpServer;
 }
