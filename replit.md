@@ -67,7 +67,9 @@ The application is structured with distinct Public User Interface and Admin Cont
 
 ### Admin Features
 - Includes named log sessions, API usage tracking, configurable API pricing, enhanced runtime testing tools, orphan session recovery, symbol intelligence page, and detailed audit logging for admin actions.
+- **Custom Invite Codes**: Admin can type a custom code (letters, numbers, hyphens, underscores, max 64 chars) or leave blank for auto-generated random hex. Duplicate codes return 409 error.
 - **Public UI Additions**: Features for generating symbolic visuals, creating IP protection documents, an enhanced DiffPanel for vocabulary analysis, BYOK guidance, persistence of standard AI baseline output, user-initiated run stopping, live activity tickers, and clickable phase dots for status and description.
+- **User Guidance Tooltips**: Contextual tooltips on sidebar nav items, Execute Protocol button, analysis mode cards, provider panel, and command input header. Uses shadcn Tooltip with gold-tinted dark styling.
 
 ## Critical Runtime Notes
 

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent,
   SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton,
@@ -17,7 +18,7 @@ import {
   Shield, FileText, X, Activity, Play, ScrollText, Terminal, ChevronRight, ChevronDown,
   Key, Settings2, CheckCheck, Trash2, KeyRound, ArrowLeftRight, Clock,
   Upload, XCircle, ChevronLeft, Star, ChevronUp, Square, StopCircle,
-  ImageIcon, Database, Hash, Scale, Layers, Package, Type, Heart,
+  ImageIcon, Database, Hash, Scale, Layers, Package, Type, Heart, HelpCircle,
 } from "lucide-react";
 import { ANALYSIS_CATEGORIES, type AnalysisCategory, type SelectedAnalysisType } from "@/lib/analysis-types";
 import type { OutputBundle } from "@shared/canonical-types";
@@ -409,6 +410,16 @@ function ProviderPanel({
       <div className="px-5 py-3 border-b border-white/5 flex items-center gap-2">
         <Settings2 className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.55)" }} />
         <span className="text-[10px] font-mono uppercase tracking-widest text-white/40">Provider Configuration</span>
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <HelpCircle className="w-3 h-3 text-white/15 hover:text-white/35 transition-colors cursor-help" />
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="font-mono text-[10px] max-w-[200px] border-amber-500/20 bg-[#0b1018] text-amber-200/70">
+              Choose which AI model processes your content
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
         <span className="ml-auto text-[9px] font-mono text-white/20">SELECT ACTIVE ENGINE</span>
       </div>
       <div className="p-4 grid grid-cols-3 gap-3">
@@ -746,6 +757,16 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
         <div className="flex items-center gap-2">
           <Terminal className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.60)" }} />
           <span className="font-orbitron text-[8px] sm:text-[9px] uppercase tracking-widest" style={{ color: "rgba(229,233,240,0.35)" }}>Submit Input to Runtime</span>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <HelpCircle className="w-3 h-3 text-white/15 hover:text-white/35 transition-colors cursor-help" />
+              </TooltipTrigger>
+              <TooltipContent side="bottom" className="font-mono text-[10px] max-w-[220px] border-amber-500/20 bg-[#0b1018] text-amber-200/70">
+                Paste or type the content you want analyzed, or upload a file
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
         </div>
         <div className="flex items-center gap-2 text-[9px] sm:text-[10px] font-mono border px-2 sm:px-3 py-1 rounded-md" style={{ borderColor: "rgba(207,164,92,0.12)", color: "rgba(229,233,240,0.25)" }}>
           <div className="w-1.5 h-1.5 rounded-full" style={{ background: "#cfa45c", boxShadow: "0 0 4px rgba(207,164,92,0.5)" }} />
@@ -1974,20 +1995,21 @@ function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSe
 }
 
 function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => void }) {
-  const [engineSize, setEngineSize] = useState<number>(() => {
+  const computeEngineSize = () => {
     const w = typeof window !== "undefined" ? window.innerWidth : 1024;
-    if (w < 640) return Math.min(w - 40, 320);
-    if (w < 1024) return 380;
-    return 440;
-  });
+    const h = typeof window !== "undefined" ? window.innerHeight : 800;
+    const heightBudget = h - 380;
+    let widthBased: number;
+    if (w < 640) widthBased = Math.min(w - 40, 320);
+    else if (w < 1024) widthBased = 380;
+    else widthBased = 440;
+    return Math.max(200, Math.min(widthBased, heightBudget));
+  };
+
+  const [engineSize, setEngineSize] = useState<number>(computeEngineSize);
 
   useEffect(() => {
-    const handler = () => {
-      const w = window.innerWidth;
-      if (w < 640) setEngineSize(Math.min(w - 40, 320));
-      else if (w < 1024) setEngineSize(380);
-      else setEngineSize(440);
-    };
+    const handler = () => setEngineSize(computeEngineSize());
     window.addEventListener("resize", handler);
     return () => window.removeEventListener("resize", handler);
   }, []);
@@ -2043,7 +2065,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
         </div>
 
         {/* Center — engine dominant */}
-        <div className="flex-1 min-w-0 flex flex-col pt-4"
+        <div className="flex-1 min-w-0 flex flex-col pt-2 overflow-y-auto"
           style={{ background: "radial-gradient(ellipse 55% 50% at 50% 45%, rgba(249,115,22,0.07) 0%, rgba(207,164,92,0.05) 22%, rgba(207,164,92,0.02) 45%, transparent 65%)" }}>
 
           {/* Engine — anchored to top, horizontally centered */}
@@ -2051,8 +2073,33 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             <CircularProtocolEngine phaseTimeline={[]} runState="idle" completedCount={0} size={engineSize} />
           </div>
 
-          {/* R.E.S.O.N.A.N.C.E — engraved specification plate, 20px below the dial */}
-          <div className="metal-plate relative shrink-0 text-center mx-2 rounded px-3 py-3" style={{ marginTop: "6px" }}>
+          {/* EXECUTE PROTOCOL — prominent CTA between engine and plate */}
+          <TooltipProvider>
+            <div className="flex justify-center my-1.5">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    onClick={onGoToExecution}
+                    data-testid="button-begin-execution"
+                    className="font-orbitron tracking-[0.2em] text-[11px] sm:text-[12px] px-7 sm:px-10 font-bold h-10 sm:h-11 transition-all duration-200 hover:scale-[1.03]"
+                    style={{
+                      background: "linear-gradient(135deg, #cfa45c 0%, #e5c070 50%, #cfa45c 100%)",
+                      color: "#0b0f14",
+                      boxShadow: "0 0 28px rgba(207,164,92,0.35), 0 0 56px rgba(207,164,92,0.12), inset 0 1px 0 rgba(255,255,255,0.20)",
+                      border: "1px solid rgba(245,210,122,0.50)",
+                    }}>
+                    <Zap className="w-4 h-4 mr-2" />EXECUTE PROTOCOL
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" className="font-mono text-[10px] border-amber-500/20 bg-[#0b1018] text-amber-200/70">
+                  Submit content for AI analysis using the 21-phase engine
+                </TooltipContent>
+              </Tooltip>
+            </div>
+          </TooltipProvider>
+
+          {/* R.E.S.O.N.A.N.C.E — engraved specification plate */}
+          <div className="metal-plate relative shrink-0 text-center mx-2 rounded px-3 py-3" style={{ marginTop: "2px" }}>
 
             {/* Corner bolt rivets */}
             {([
@@ -2117,45 +2164,38 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
           </div>
 
           {/* Analysis categories with runtime estimates */}
-          <div className="mx-2 mt-2 rounded px-3 py-2.5" data-testid="analysis-categories-overview"
-            style={{ border: "1px solid rgba(207,164,92,0.10)", background: "rgba(207,164,92,0.03)" }}>
-            <div className="font-mono text-[7px] tracking-[0.22em] uppercase mb-2 text-center"
-              style={{ color: "rgba(207,164,92,0.45)" }}>
-              ANALYSIS MODES · EXPECTED RUNTIME
+          <TooltipProvider>
+            <div className="mx-2 mt-1 rounded px-3 py-2" data-testid="analysis-categories-overview"
+              style={{ border: "1px solid rgba(207,164,92,0.10)", background: "rgba(207,164,92,0.03)" }}>
+              <div className="font-mono text-[7px] tracking-[0.22em] uppercase mb-2 text-center"
+                style={{ color: "rgba(207,164,92,0.45)" }}>
+                ANALYSIS MODES · EXPECTED RUNTIME
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                {[
+                  { label: "Psychology / Personal", phases: 10, time: "15–90 min", color: "rgba(74,222,128,0.7)", tip: "Core interpretation, emotional defense, and delivery phases" },
+                  { label: "Creative / Symbolic", phases: 13, time: "20–120 min", color: "rgba(251,191,36,0.8)", tip: "Analysis plus marketing voice, suppression risk, and identity protection" },
+                  { label: "Full / Investigative", phases: 21, time: "45–200 min", color: "rgba(207,164,92,0.9)", tip: "Complete 21-phase protocol — all enforcement and analysis layers" },
+                ].map((tier) => (
+                  <Tooltip key={tier.label}>
+                    <TooltipTrigger asChild>
+                      <div className="flex items-center justify-between sm:flex-col sm:items-center sm:gap-0.5 px-2 py-1 rounded cursor-default"
+                        style={{ background: "rgba(207,164,92,0.04)", border: "1px solid rgba(207,164,92,0.06)" }}>
+                        <div className="flex items-center gap-1.5 sm:flex-col sm:gap-0.5">
+                          <span className="font-mono text-[9px] text-white/40">{tier.label}</span>
+                          <span className="font-mono text-[8px] text-white/25 hidden sm:inline">({tier.phases} phases)</span>
+                        </div>
+                        <span className="font-mono text-[10px] font-bold" style={{ color: tier.color }}>{tier.time}</span>
+                      </div>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" className="font-mono text-[10px] max-w-[220px] border-amber-500/20 bg-[#0b1018] text-amber-200/70">
+                      {tier.tip}
+                    </TooltipContent>
+                  </Tooltip>
+                ))}
+              </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
-              {[
-                { label: "Psychology / Personal", phases: 10, time: "15–90 min", color: "rgba(74,222,128,0.7)" },
-                { label: "Creative / Symbolic", phases: 13, time: "20–120 min", color: "rgba(251,191,36,0.8)" },
-                { label: "Full / Investigative", phases: 21, time: "45–200 min", color: "rgba(207,164,92,0.9)" },
-              ].map((tier) => (
-                <div key={tier.label} className="flex items-center justify-between sm:flex-col sm:items-center sm:gap-0.5 px-2 py-1 rounded"
-                  style={{ background: "rgba(207,164,92,0.04)", border: "1px solid rgba(207,164,92,0.06)" }}>
-                  <div className="flex items-center gap-1.5 sm:flex-col sm:gap-0.5">
-                    <span className="font-mono text-[9px] text-white/40">{tier.label}</span>
-                    <span className="font-mono text-[8px] text-white/25 hidden sm:inline">({tier.phases} phases)</span>
-                  </div>
-                  <span className="font-mono text-[10px] font-bold" style={{ color: tier.color }}>{tier.time}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* EXECUTE PROTOCOL — prominent CTA below the plate */}
-          <div className="flex justify-center mb-2" style={{ marginTop: "10px" }}>
-            <Button
-              onClick={onGoToExecution}
-              data-testid="button-begin-execution"
-              className="font-orbitron tracking-[0.2em] text-[11px] sm:text-[12px] px-7 sm:px-10 font-bold h-10 sm:h-11 transition-all duration-200 hover:scale-[1.03]"
-              style={{
-                background: "linear-gradient(135deg, #cfa45c 0%, #e5c070 50%, #cfa45c 100%)",
-                color: "#0b0f14",
-                boxShadow: "0 0 28px rgba(207,164,92,0.35), 0 0 56px rgba(207,164,92,0.12), inset 0 1px 0 rgba(255,255,255,0.20)",
-                border: "1px solid rgba(245,210,122,0.50)",
-              }}>
-              <Zap className="w-4 h-4 mr-2" />EXECUTE PROTOCOL
-            </Button>
-          </div>
+          </TooltipProvider>
         </div>
 
         {/* Right panel — phase node grid */}
@@ -2211,9 +2251,9 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
 // ── Sidebar ───────────────────────────────────────────────────────────────────
 
 const NAV_ITEMS = [
-  { key: "runtime"   as Section, icon: Activity, label: "Runtime"   },
-  { key: "execution" as Section, icon: Play,     label: "Execution" },
-  { key: "reviews"   as Section, icon: Star,     label: "Reviews"   },
+  { key: "runtime"   as Section, icon: Activity, label: "Runtime",   tip: "Engine overview and system status" },
+  { key: "execution" as Section, icon: Play,     label: "Execution", tip: "Submit content for AI analysis" },
+  { key: "reviews"   as Section, icon: Star,     label: "Reviews",   tip: "Community reviews and testimonials" },
 ];
 
 function PublicSidebar({ activeSection, onSelect, onCogClick }: { activeSection: Section; onSelect: (s: Section) => void; onCogClick: () => void }) {
@@ -2277,33 +2317,42 @@ function PublicSidebar({ activeSection, onSelect, onCogClick }: { activeSection:
         <SidebarGroup style={{ padding: "0 6px" }}>
           <SidebarGroupContent>
             <SidebarMenu>
-              {NAV_ITEMS.map((item) => {
-                const isActive = activeSection === item.key;
-                return (
-                  <SidebarMenuItem key={item.key}>
-                    <SidebarMenuButton
-                      isActive={isActive}
-                      onClick={() => onSelect(item.key)}
-                      data-testid={`nav-${item.key}`}
-                      className="font-mono text-[10px] tracking-wider transition-all duration-200 rounded-none"
-                      style={isActive ? {
-                        borderLeft: "2px solid #cfa45c",
-                        background: "linear-gradient(90deg, rgba(207,164,92,0.14) 0%, rgba(207,164,92,0.04) 100%)",
-                        color: "#cfa45c",
-                        boxShadow: "inset 0 0 24px rgba(207,164,92,0.06)",
-                        paddingLeft: "10px",
-                      } : {
-                        borderLeft: "2px solid rgba(207,164,92,0.18)",
-                        color: "rgba(229,233,240,0.55)",
-                        paddingLeft: "10px",
-                      }}
-                    >
-                      <item.icon className="w-3 h-3 shrink-0" style={isActive ? { color: "#cfa45c" } : { color: "rgba(207,164,92,0.55)" }} />
-                      <span className="uppercase tracking-widest text-[10px] font-semibold">{item.label}</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                );
-              })}
+              <TooltipProvider delayDuration={400}>
+                {NAV_ITEMS.map((item) => {
+                  const isActive = activeSection === item.key;
+                  return (
+                    <SidebarMenuItem key={item.key}>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <SidebarMenuButton
+                            isActive={isActive}
+                            onClick={() => onSelect(item.key)}
+                            data-testid={`nav-${item.key}`}
+                            className="font-mono text-[10px] tracking-wider transition-all duration-200 rounded-none"
+                            style={isActive ? {
+                              borderLeft: "2px solid #cfa45c",
+                              background: "linear-gradient(90deg, rgba(207,164,92,0.14) 0%, rgba(207,164,92,0.04) 100%)",
+                              color: "#cfa45c",
+                              boxShadow: "inset 0 0 24px rgba(207,164,92,0.06)",
+                              paddingLeft: "10px",
+                            } : {
+                              borderLeft: "2px solid rgba(207,164,92,0.18)",
+                              color: "rgba(229,233,240,0.55)",
+                              paddingLeft: "10px",
+                            }}
+                          >
+                            <item.icon className="w-3 h-3 shrink-0" style={isActive ? { color: "#cfa45c" } : { color: "rgba(207,164,92,0.55)" }} />
+                            <span className="uppercase tracking-widest text-[10px] font-semibold">{item.label}</span>
+                          </SidebarMenuButton>
+                        </TooltipTrigger>
+                        <TooltipContent side="right" className="font-mono text-[10px] border-amber-500/20 bg-[#0b1018] text-amber-200/70">
+                          {item.tip}
+                        </TooltipContent>
+                      </Tooltip>
+                    </SidebarMenuItem>
+                  );
+                })}
+              </TooltipProvider>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

@@ -45,7 +45,7 @@ export interface IStorage {
 
   cleanupStaleSessions(): Promise<number>;
 
-  createInviteCode(label?: string, maxUses?: number): Promise<InviteCode>;
+  createInviteCode(label?: string, maxUses?: number, customCode?: string): Promise<InviteCode>;
   listInviteCodes(): Promise<InviteCode[]>;
   redeemInviteCode(code: string): Promise<{ token: string } | null>;
   redeemAdminCode(): Promise<{ token: string }>;
@@ -232,8 +232,8 @@ export class DatabaseStorage implements IStorage {
     await db.delete(ipBans).where(eq(ipBans.ip, ip));
   }
 
-  async createInviteCode(label?: string, maxUses: number = 1): Promise<InviteCode> {
-    const code = generateCode();
+  async createInviteCode(label?: string, maxUses: number = 1, customCode?: string): Promise<InviteCode> {
+    const code = customCode?.trim() || generateCode();
     const [created] = await db.insert(inviteCodes).values({ code, label: label || null, maxUses }).returning();
     return created;
   }

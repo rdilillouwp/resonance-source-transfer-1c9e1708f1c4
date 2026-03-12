@@ -624,13 +624,29 @@ export async function registerRoutes(
   app.post("/api/admin/invites", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;
-      const { label, maxUses } = req.body;
+      const { label, maxUses, customCode } = req.body;
       const uses = typeof maxUses === "number" && maxUses >= 1 ? maxUses : 1;
-      const code = await storage.createInviteCode(label || undefined, uses);
-      await storage.createAuditLog({ sessionId: null, action: "admin_invite_created", details: { code: code.code, label: code.label, maxUses: code.maxUses, timestamp: new Date().toISOString() } });
+      const trimmedCustom = typeof customCode === "string" ? customCode.trim().toUpperCase() : undefined;
+      if (trimmedCustom !== undefined) {
+        if (trimmedCustom.length === 0) {
+          return res.status(400).json({ message: "Custom code cannot be empty." });
+        }
+        if (trimmedCustom.length > 64) {
+          return res.status(400).json({ message: "Custom code must be 64 characters or fewer." });
+        }
+        if (!/^[A-Z0-9\-_]+$/.test(trimmedCustom)) {
+          return res.status(400).json({ message: "Custom code can only contain letters, numbers, hyphens, and underscores." });
+        }
+      }
+      const code = await storage.createInviteCode(label || undefined, uses, trimmedCustom || undefined);
+      await storage.createAuditLog({ sessionId: null, action: "admin_invite_created", details: { code: code.code, label: code.label, maxUses: code.maxUses, custom: !!trimmedCustom, timestamp: new Date().toISOString() } });
       res.status(201).json(code);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      if (err.message?.includes("duplicate key") || err.message?.includes("unique constraint") || err.code === "23505") {
+        return res.status(409).json({ message: "That code already exists. Please choose a different one." });
+      }
+      console.error("[admin/invites] Error creating invite code:", err);
+      res.status(500).json({ message: "Failed to create invite code." });
     }
   });
 

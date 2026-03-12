@@ -234,6 +234,7 @@ export default function AdminInvites() {
   const { toast } = useToast();
   const [label, setLabel] = useState("");
   const [maxUses, setMaxUses] = useState(1);
+  const [customCode, setCustomCode] = useState("");
   const [recipientEmail, setRecipientEmail] = useState("");
   const [templateCode, setTemplateCode] = useState<string | null>(null);
   const [templateRecipient, setTemplateRecipient] = useState("");
@@ -249,12 +250,17 @@ export default function AdminInvites() {
 
   const generateMutation = useMutation({
     mutationFn: async () => {
+      const body: Record<string, unknown> = { label: label.trim() || undefined, maxUses };
+      if (customCode.trim()) body.customCode = customCode.trim();
       const res = await adminFetch("/api/admin/invites", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ label: label.trim() || undefined, maxUses }),
+        body: JSON.stringify(body),
       });
-      if (!res.ok) throw new Error("Failed to generate code");
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({ message: "Failed to generate code" }));
+        throw new Error(data.message || "Failed to generate code");
+      }
       return res.json();
     },
     onSuccess: (code: InviteCode) => {
@@ -263,10 +269,11 @@ export default function AdminInvites() {
       setTemplateRecipient(recipientEmail.trim());
       setLabel("");
       setMaxUses(1);
+      setCustomCode("");
       setRecipientEmail("");
       toast({ title: "Code generated", description: `Code: ${code.code}` });
     },
-    onError: () => toast({ title: "Error", description: "Failed to generate code", variant: "destructive" }),
+    onError: (err: Error) => toast({ title: "Error", description: err.message, variant: "destructive" }),
   });
 
   const deleteMutation = useMutation({
@@ -351,6 +358,17 @@ export default function AdminInvites() {
               className={`w-full ${inputClass}`}
             />
           </div>
+        </div>
+        <div className="space-y-1.5">
+          <label className="text-[10px] font-mono text-white/30">Custom Code <span className="text-white/15">(optional — leave blank to auto-generate)</span></label>
+          <input
+            data-testid="input-invite-custom-code"
+            type="text"
+            placeholder="e.g. WOLF2024, VIP-ACCESS..."
+            value={customCode}
+            onChange={e => setCustomCode(e.target.value.toUpperCase())}
+            className={`w-full ${inputClass}`}
+          />
         </div>
         <div className="space-y-1.5">
           <label className="text-[10px] font-mono text-white/30">Recipient <span className="text-white/15">(optional — name or email for the invite template)</span></label>
