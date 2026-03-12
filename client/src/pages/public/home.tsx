@@ -2013,7 +2013,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             <div style={{ borderTop: "1px solid rgba(207,164,92,0.30)", margin: "0 0 8px 0" }} />
             {/* 9-column vertical acronym matrix — uniform 25° engraved labels */}
             {(() => {
-              const words = ["Recursive","Emotional","Symbolism","Output","Navigation","Architecture","Neural","Cognition","Expression"];
+              const words = ["Recursive","Emotional","Symbolism &","Output","Navigation","Architecture for","Neural","Cognition &","Expression"];
               return (
                 <>
                   <div className="hidden sm:flex justify-center gap-2 sm:gap-4 md:gap-[30px]">
