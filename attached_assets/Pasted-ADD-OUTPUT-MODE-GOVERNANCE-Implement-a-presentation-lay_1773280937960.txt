@@ -1,0 +1,218 @@
+ADD OUTPUT MODE GOVERNANCE
+
+Implement a presentation-layer output mode system for the Urban Wolf Protocol: Resonance application.
+
+This is a delivery-control feature, not a protocol redesign.
+
+Do not change the protocol logic.
+Do not change phase execution.
+Do not change validators.
+Do not change emergence behavior.
+Do not change retry behavior.
+Do not change audit logging.
+Do not change proof generation.
+Do not remove any existing internal records.
+
+The protocol must continue to execute fully in all cases.
+
+Only change how the final output is presented to the user.
+
+------------------------------------------------
+OBJECTIVE
+------------------------------------------------
+
+Add a user-selectable output mode with two settings:
+
+1. USER MODE
+Return only the requested results.
+
+2. SYSTEM MODE
+Include logs, archives, verification, and termination records.
+
+The key rule is:
+
+Execution must remain identical in both modes.
+Only the visible output changes.
+
+------------------------------------------------
+MODE DEFINITIONS
+------------------------------------------------
+
+USER MODE
+- Show only the user-requested answer or final result
+- Do not show session archive
+- Do not show runtime termination log
+- Do not show structural compliance log
+- Do not show checksum notes
+- Do not show protocol artifact blocks unless explicitly requested
+- Keep output clean, direct, and readable
+
+SYSTEM MODE
+- Show the complete protocol artifact
+- Include:
+  - final output package
+  - calculation or reasoning structure if already generated
+  - verification checks
+  - session archive
+  - structural compliance log
+  - checksum / consistency notes
+  - runtime termination log
+  - any existing audit-style output blocks already produced by the system
+
+------------------------------------------------
+NON-NEGOTIABLE RULES
+------------------------------------------------
+
+1. USER MODE must not disable internal logging.
+2. USER MODE must not disable verification.
+3. USER MODE must not disable archives.
+4. USER MODE must not disable proof generation.
+5. USER MODE only hides internal artifacts from the visible response.
+6. SYSTEM MODE exposes the full artifact already produced by the system.
+7. The underlying protocol execution path must be the same in both modes.
+8. The mode affects presentation only, not computation.
+
+------------------------------------------------
+IMPLEMENTATION REQUIREMENTS
+------------------------------------------------
+
+Add a new output mode state with exactly these values:
+
+- "user"
+- "system"
+
+Default mode must be:
+- "user"
+
+Add a simple UI control that allows switching between these two modes.
+
+Suggested label:
+
+OUTPUT MODE
+
+Options:
+- USER MODE — Return only the requested results
+- SYSTEM MODE — Include logs, archives, verification, and termination records
+
+Persist the selected mode in the session UI state.
+If local persistence already exists for comparable settings, reuse that pattern.
+
+------------------------------------------------
+RENDERING LOGIC
+------------------------------------------------
+
+Refactor the final response rendering layer so that the system can derive two visible output forms from the same completed protocol result:
+
+VISIBLE OUTPUT RULES
+
+If outputMode === "user":
+- render only the requested result
+- suppress internal artifact sections
+- suppress audit blocks
+- suppress archive blocks
+- suppress runtime termination blocks
+- suppress compliance / checksum / structural logs
+
+If outputMode === "system":
+- render the full protocol artifact exactly as generated
+- include all internal logs and structured sections already available
+
+Important:
+Do not create two separate protocol pipelines.
+Do not fork execution.
+Do not duplicate analysis work.
+Use one execution result and two delivery envelopes.
+
+------------------------------------------------
+ARCHITECTURE GOAL
+------------------------------------------------
+
+The final architecture should behave like this:
+
+Input
+↓
+Protocol Execution
+↓
+Verification / Logging / Proof / Archive
+↓
+Output Mode Filter
+↓
+User-visible Render
+
+The Output Mode Filter must determine what the user sees without changing what the engine actually did.
+
+------------------------------------------------
+SAFETY / CONSISTENCY REQUIREMENTS
+------------------------------------------------
+
+Confirm the following after implementation:
+
+- USER MODE still produces the same final answer as SYSTEM MODE
+- SYSTEM MODE still contains all audit artifacts
+- proof and internal logs still exist even when hidden in USER MODE
+- no protocol data is lost
+- no existing admin/debug behavior is broken
+- no security fix is reverted
+- no route behavior changes
+- no session lifecycle behavior changes
+
+------------------------------------------------
+TEST CASES TO PASS
+------------------------------------------------
+
+Test 1 — USER MODE
+Run a deterministic test input.
+Expected:
+- user sees only the requested result
+- no session archive
+- no termination log
+- no structural compliance log
+
+Test 2 — SYSTEM MODE
+Run the same deterministic test input.
+Expected:
+- user sees full output artifact
+- archive and runtime sections are present
+- final numeric answer matches USER MODE exactly
+
+Test 3 — Mode Consistency
+Run identical input in both modes.
+Expected:
+- same final answer
+- different presentation depth only
+
+Test 4 — Persistence
+Switch modes in UI.
+Reload if applicable.
+Expected:
+- selected mode persists if using local persistence
+- no corruption of session state
+
+Test 5 — Regression
+Verify this change does not affect:
+- protocol execution
+- retries
+- validators
+- proof generation
+- logging
+- session restore behavior
+- security patch behavior
+
+------------------------------------------------
+OUTPUT FORMAT FOR YOUR RESPONSE
+------------------------------------------------
+
+After implementing, respond with:
+
+1. FILES CHANGED
+2. OUTPUT MODE STATE ADDED
+3. UI CONTROL ADDED
+4. RENDERING LOGIC CHANGED
+5. HOW USER MODE WORKS
+6. HOW SYSTEM MODE WORKS
+7. REGRESSION RISKS
+8. TESTS PERFORMED
+
+Do not redesign the product.
+Do not rewrite the protocol.
+Implement only the output mode governance layer exactly as described.
