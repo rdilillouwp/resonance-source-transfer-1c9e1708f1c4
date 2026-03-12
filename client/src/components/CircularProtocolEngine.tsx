@@ -1,5 +1,5 @@
 import wolfSigilPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 
 type RunState = "idle" | "running" | "completed" | "hardlocked" | "error";
 type PhaseState = "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped";
@@ -18,27 +18,11 @@ interface CircularProtocolEngineProps {
 }
 
 const PHASE_LABELS: Record<number, string> = {
-  1:  "LITERAL OBS",
-  2:  "STRUCT INTERR",
-  3:  "IDENTITY FRME",
-  4:  "VOICE ALIGN",
-  5:  "SYMBOLIC SCAN",
-  6:  "PATTERN RECOG",
-  7:  "IDEOL AUDIT",
-  8:  "TRUTH VERIFY",
-  9:  "CONTENT INTEG",
-  10: "CONTEXT MAP",
-  11: "DEPTH PROBE",
-  12: "NARRATIVE ARC",
-  13: "AGENT PROFILE",
-  14: "RISK ASSESS",
-  15: "CANON CHECK",
-  16: "STRUCT VALID",
-  17: "FINAL REVIEW",
-  18: "CERT PREP",
-  19: "HASH SIGN",
-  20: "OUTPUT SEAL",
-  21: "RELEASE GATE",
+  1: "LITERAL OBS", 2: "STRUCT INTERR", 3: "IDENTITY FRME", 4: "VOICE ALIGN",
+  5: "SYMBOLIC SCAN", 6: "PATTERN RECOG", 7: "IDEOL AUDIT", 8: "TRUTH VERIFY",
+  9: "CONTENT INTEG", 10: "CONTEXT MAP", 11: "DEPTH PROBE", 12: "NARRATIVE ARC",
+  13: "AGENT PROFILE", 14: "RISK ASSESS", 15: "CANON CHECK", 16: "STRUCT VALID",
+  17: "FINAL REVIEW", 18: "CERT PREP", 19: "HASH SIGN", 20: "OUTPUT SEAL", 21: "RELEASE GATE",
 };
 
 const ROMAN: Record<number, string> = {
@@ -53,161 +37,255 @@ const CX = 240;
 const CY = 240;
 const SIGIL_RADIUS = 72;
 
-const OUTER_GEAR_OUTER_R = 230;
-const OUTER_GEAR_INNER_R = 208;
-const OUTER_TEETH = 24;
+const OUTER_GEAR_OUTER_R = 232;
+const OUTER_GEAR_INNER_R = 210;
+const OUTER_TEETH = 36;
 
-const PHASE_RING_OUTER_R = 200;
-const PHASE_RING_INNER_R = 148;
-const INNER_CORE_R = 142;
-const INNER_IRIS_R = 100;
+const PHASE_RING_OUTER_R = 202;
+const PHASE_RING_INNER_R = 150;
+const INNER_CORE_R = 144;
 
-interface GearDef {
+interface GearSpec {
   cx: number;
   cy: number;
-  bodyR: number;
-  toothR: number;
+  innerR: number;
+  outerR: number;
   teeth: number;
-  speedMul: number;
-  layer: "deep" | "mid" | "top";
-  spokeCount: number;
+  speed: number;
+  material: "brass" | "steel" | "tungsten";
+  hubR: number;
+  holeCount: number;
 }
 
-const INNER_GEARS: GearDef[] = [
-  { cx: 240, cy: 240, bodyR: 38, toothR: 48, teeth: 16, speedMul: 1.0, layer: "mid", spokeCount: 8 },
-  { cx: 198, cy: 200, bodyR: 24, toothR: 32, teeth: 12, speedMul: -1.33, layer: "top", spokeCount: 6 },
-  { cx: 282, cy: 208, bodyR: 22, toothR: 29, teeth: 10, speedMul: -1.6, layer: "top", spokeCount: 5 },
-  { cx: 218, cy: 278, bodyR: 20, toothR: 27, teeth: 10, speedMul: -1.6, layer: "top", spokeCount: 5 },
-  { cx: 270, cy: 268, bodyR: 18, toothR: 24, teeth: 8, speedMul: 2.0, layer: "top", spokeCount: 4 },
-  { cx: 205, cy: 240, bodyR: 14, toothR: 19, teeth: 8, speedMul: 2.0, layer: "mid", spokeCount: 4 },
-  { cx: 258, cy: 230, bodyR: 12, toothR: 17, teeth: 6, speedMul: -2.67, layer: "mid", spokeCount: 3 },
+const ANCHOR_GEAR: GearSpec = {
+  cx: CX, cy: CY, innerR: 62, outerR: 85, teeth: 24,
+  speed: 0.8, material: "brass", hubR: 10, holeCount: 8,
+};
+
+const MEDIUM_GEARS: GearSpec[] = (() => {
+  const R = 100;
+  const specs: GearSpec[] = [];
+  const angles = [0, 60, 120, 180, 240, 300];
+  const sizes: [number, number, number, "brass" | "steel" | "tungsten"][] = [
+    [20, 30, 12, "steel"], [22, 32, 14, "brass"], [18, 27, 10, "tungsten"],
+    [21, 31, 12, "steel"], [19, 28, 10, "brass"], [23, 33, 14, "tungsten"],
+  ];
+  angles.forEach((deg, i) => {
+    const rad = (deg - 90) * Math.PI / 180;
+    const [bR, tR, tc, mat] = sizes[i];
+    specs.push({
+      cx: CX + R * Math.cos(rad), cy: CY + R * Math.sin(rad),
+      innerR: bR, outerR: tR, teeth: tc, speed: -1.2 - i * 0.15,
+      material: mat, hubR: 6, holeCount: i % 2 === 0 ? 5 : 4,
+    });
+  });
+  return specs;
+})();
+
+const MICRO_GEARS: GearSpec[] = (() => {
+  const R = 122;
+  const specs: GearSpec[] = [];
+  const angles = [30, 90, 150, 210, 270, 330];
+  angles.forEach((deg, i) => {
+    const rad = (deg - 90) * Math.PI / 180;
+    const mat: ("brass" | "steel" | "tungsten")[] = ["tungsten", "steel", "brass", "tungsten", "brass", "steel"];
+    specs.push({
+      cx: CX + R * Math.cos(rad), cy: CY + R * Math.sin(rad),
+      innerR: 9 + (i % 3) * 2, outerR: 14 + (i % 3) * 3, teeth: 8 + (i % 3) * 2,
+      speed: 2.5 + i * 0.3, material: mat[i], hubR: 3.5, holeCount: 0,
+    });
+  });
+  return specs;
+})();
+
+const SAT_ANGLES = [40, 160, 280];
+const SAT_DIST = 250;
+const SAT_SPECS: [number, number, number, "brass" | "steel"][] = [
+  [32, 46, 16, "brass"], [28, 40, 14, "steel"], [30, 43, 14, "brass"],
 ];
 
-const SAT_GEARS: GearDef[] = [
-  { cx: 0, cy: 0, bodyR: 38, toothR: 50, teeth: 16, speedMul: -1.5, layer: "mid", spokeCount: 6 },
-  { cx: 0, cy: 0, bodyR: 34, toothR: 45, teeth: 14, speedMul: -1.71, layer: "mid", spokeCount: 5 },
-  { cx: 0, cy: 0, bodyR: 30, toothR: 40, teeth: 12, speedMul: -2.0, layer: "mid", spokeCount: 4 },
+const DEEP_SPECS: GearSpec[] = [
+  { cx: 180, cy: 180, innerR: 40, outerR: 54, teeth: 18, speed: 0.25, material: "tungsten", hubR: 8, holeCount: 6 },
+  { cx: 305, cy: 285, innerR: 36, outerR: 48, teeth: 16, speed: -0.3, material: "tungsten", hubR: 7, holeCount: 5 },
+  { cx: 240, cy: 315, innerR: 28, outerR: 38, teeth: 12, speed: 0.35, material: "tungsten", hubR: 6, holeCount: 4 },
+  { cx: 170, cy: 300, innerR: 22, outerR: 30, teeth: 10, speed: -0.4, material: "tungsten", hubR: 5, holeCount: 3 },
 ];
-const SAT_ANGLES_DEG = [35, 155, 275];
-const SAT_DIST = 255;
-
-const DEEP_GEARS: GearDef[] = [
-  { cx: 175, cy: 175, bodyR: 50, toothR: 62, teeth: 20, speedMul: 0.3, layer: "deep", spokeCount: 8 },
-  { cx: 310, cy: 280, bodyR: 45, toothR: 56, teeth: 18, speedMul: -0.35, layer: "deep", spokeCount: 7 },
-  { cx: 240, cy: 320, bodyR: 35, toothR: 44, teeth: 14, speedMul: 0.4, layer: "deep", spokeCount: 5 },
-];
-
-function getPhaseAngle(index: number): number {
-  return (index / TOTAL) * 2 * Math.PI - Math.PI / 2;
-}
 
 function buildGearPath(cx: number, cy: number, innerR: number, outerR: number, toothCount: number): string {
   const parts: string[] = [];
   const step = (2 * Math.PI) / toothCount;
-  const halfTooth = step * 0.40;
-  const topHalf = halfTooth * 0.48;
-
+  const toothW = step * 0.38;
+  const tipW = toothW * 0.55;
   for (let i = 0; i < toothCount; i++) {
-    const baseAngle = i * step - Math.PI / 2;
-    const b1a = baseAngle - halfTooth;
-    const t1a = baseAngle - topHalf;
-    const t2a = baseAngle + topHalf;
-    const b2a = baseAngle + halfTooth;
-
-    const b1x = cx + innerR * Math.cos(b1a), b1y = cy + innerR * Math.sin(b1a);
-    const t1x = cx + outerR * Math.cos(t1a), t1y = cy + outerR * Math.sin(t1a);
-    const t2x = cx + outerR * Math.cos(t2a), t2y = cy + outerR * Math.sin(t2a);
-    const b2x = cx + innerR * Math.cos(b2a), b2y = cy + innerR * Math.sin(b2a);
-
-    if (i === 0) parts.push(`M ${b1x} ${b1y}`);
-    else parts.push(`L ${b1x} ${b1y}`);
-    parts.push(`L ${t1x} ${t1y}`, `L ${t2x} ${t2y}`, `L ${b2x} ${b2y}`);
+    const base = i * step - Math.PI / 2;
+    const b1 = base - toothW, t1 = base - tipW, t2 = base + tipW, b2 = base + toothW;
+    const pts = [
+      [cx + innerR * Math.cos(b1), cy + innerR * Math.sin(b1)],
+      [cx + outerR * Math.cos(t1), cy + outerR * Math.sin(t1)],
+      [cx + outerR * Math.cos(t2), cy + outerR * Math.sin(t2)],
+      [cx + innerR * Math.cos(b2), cy + innerR * Math.sin(b2)],
+    ];
+    if (i === 0) parts.push(`M ${pts[0][0]} ${pts[0][1]}`);
+    else parts.push(`L ${pts[0][0]} ${pts[0][1]}`);
+    parts.push(`L ${pts[1][0]} ${pts[1][1]}`, `L ${pts[2][0]} ${pts[2][1]}`, `L ${pts[3][0]} ${pts[3][1]}`);
   }
   parts.push("Z");
   return parts.join(" ");
 }
 
-interface TransferParticle { fromIdx: number; toIdx: number; startTime: number; }
-function easeInOut(t: number): number { return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t; }
+function getPhaseAngle(index: number): number {
+  return (index / TOTAL) * 2 * Math.PI - Math.PI / 2;
+}
 
-function GearComponent({ gear, rotation, gradId, strokeColor, highlightOpacity }: {
-  gear: GearDef; rotation: number; gradId: string; strokeColor: string; highlightOpacity: number;
-}) {
-  const path = useMemo(() => buildGearPath(0, 0, gear.bodyR, gear.toothR, gear.teeth), [gear]);
-  const rot = (rotation * gear.speedMul) % 360;
+function easeInOut(t: number): number {
+  return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+}
+
+const GRAD_IDS: Record<string, string> = { brass: "matBrass", steel: "matSteel", tungsten: "matTungsten" };
+const STROKE_COLORS: Record<string, string> = { brass: "#8B7330", steel: "#5A6570", tungsten: "#2E2E2E" };
+const HIGHLIGHT_COLORS: Record<string, string> = { brass: "#F0E0B0", steel: "#C0CCD8", tungsten: "#606060" };
+
+function Gear({ spec, rotation, pulseBrightness }: { spec: GearSpec; rotation: number; pulseBrightness: number }) {
+  const path = useMemo(() => buildGearPath(0, 0, spec.innerR, spec.outerR, spec.teeth), [spec.innerR, spec.outerR, spec.teeth]);
+  const rot = (rotation * spec.speed) % 360;
+  const grad = GRAD_IDS[spec.material];
+  const stroke = STROKE_COLORS[spec.material];
+  const highlight = HIGHLIGHT_COLORS[spec.material];
+
+  const spokes = useMemo(() => {
+    const count = Math.max(spec.holeCount, 4);
+    return Array.from({ length: count }, (_, i) => {
+      const a = (i / count) * 2 * Math.PI;
+      return { x1: spec.hubR * Math.cos(a), y1: spec.hubR * Math.sin(a),
+               x2: (spec.innerR - 2) * Math.cos(a), y2: (spec.innerR - 2) * Math.sin(a) };
+    });
+  }, [spec.hubR, spec.innerR, spec.holeCount]);
+
+  const holes = useMemo(() => {
+    if (spec.holeCount < 3 || spec.innerR < 16) return [];
+    return Array.from({ length: spec.holeCount }, (_, i) => {
+      const a = ((i + 0.5) / spec.holeCount) * 2 * Math.PI;
+      const dist = spec.innerR * 0.62;
+      return { cx: dist * Math.cos(a), cy: dist * Math.sin(a), r: spec.innerR * 0.14 };
+    });
+  }, [spec.innerR, spec.holeCount]);
+
+  const machiningRings = useMemo(() => {
+    if (spec.innerR < 18) return [];
+    const rings = [];
+    for (let r = spec.hubR + 4; r < spec.innerR - 4; r += 6) rings.push(r);
+    return rings;
+  }, [spec.innerR, spec.hubR]);
 
   return (
     <g style={{
-      transform: `translate(${gear.cx}px, ${gear.cy}px) rotate(${rot}deg)`,
+      transform: `translate(${spec.cx}px, ${spec.cy}px) rotate(${rot}deg)`,
       transformOrigin: "0px 0px",
     }}>
-      <path d={path} fill={`url(#${gradId})`} stroke={strokeColor} strokeWidth="1.8" />
-      <path d={path} fill="none" stroke="#F0E0B0" strokeWidth="0.5" strokeOpacity={highlightOpacity} />
+      <path d={path} fill={`url(#${grad})`} stroke={stroke} strokeWidth="1.5" />
+      <path d={path} fill="none" stroke={highlight} strokeWidth="0.4"
+        strokeOpacity={0.15 + pulseBrightness * 0.15} />
 
-      <circle cx={0} cy={0} r={gear.bodyR} fill="none" stroke={strokeColor} strokeWidth="1.5" strokeOpacity="0.7" />
+      <circle cx={0} cy={0} r={spec.innerR}
+        fill="none" stroke={stroke} strokeWidth="1.2" strokeOpacity="0.6" />
 
-      {Array.from({ length: gear.spokeCount }, (_, i) => {
-        const a = (i / gear.spokeCount) * 2 * Math.PI;
-        const r1 = 7;
-        const r2 = gear.bodyR - 3;
-        return (
-          <line key={i}
-            x1={r1 * Math.cos(a)} y1={r1 * Math.sin(a)}
-            x2={r2 * Math.cos(a)} y2={r2 * Math.sin(a)}
-            stroke={strokeColor} strokeWidth="2" strokeOpacity="0.6" />
-        );
-      })}
+      {machiningRings.map((r, i) => (
+        <circle key={`mr${i}`} cx={0} cy={0} r={r}
+          fill="none" stroke={stroke} strokeWidth="0.3" strokeOpacity="0.2" />
+      ))}
 
-      {gear.spokeCount >= 5 && Array.from({ length: gear.spokeCount }, (_, i) => {
-        const a = (i / gear.spokeCount) * 2 * Math.PI;
-        const holeR_dist = gear.bodyR * 0.6;
-        const hx = holeR_dist * Math.cos(a);
-        const hy = holeR_dist * Math.sin(a);
-        return (
-          <circle key={`h${i}`} cx={hx} cy={hy} r={gear.bodyR * 0.12}
-            fill="#0D0B07" stroke={strokeColor} strokeWidth="0.6" strokeOpacity="0.5" />
-        );
-      })}
+      {spokes.map((s, i) => (
+        <line key={`sp${i}`} x1={s.x1} y1={s.y1} x2={s.x2} y2={s.y2}
+          stroke={stroke} strokeWidth="1.5" strokeOpacity="0.5" />
+      ))}
 
-      <circle cx={0} cy={0} r={8} fill={`url(#hubGrad)`} stroke="#C9A84C" strokeWidth="1.2" />
-      <circle cx={0} cy={0} r={4} fill="#1A1510" stroke="#8B7330" strokeWidth="1" />
-      <line x1={-2.5} y1={0} x2={2.5} y2={0} stroke="#A08535" strokeWidth="0.8" />
-      <line x1={0} y1={-2.5} x2={0} y2={2.5} stroke="#A08535" strokeWidth="0.8" />
+      {holes.map((h, i) => (
+        <circle key={`hl${i}`} cx={h.cx} cy={h.cy} r={h.r}
+          fill="#080808" stroke={stroke} strokeWidth="0.5" strokeOpacity="0.4" />
+      ))}
+
+      <circle cx={0} cy={0} r={spec.hubR} fill={`url(#hubGrad)`} stroke={stroke} strokeWidth="1" />
+      <circle cx={0} cy={0} r={spec.hubR * 0.45} fill="#121010" stroke={stroke} strokeWidth="0.8" />
+      <line x1={-spec.hubR * 0.3} y1={0} x2={spec.hubR * 0.3} y2={0}
+        stroke={highlight} strokeWidth="0.6" strokeOpacity="0.5" />
+      <line x1={0} y1={-spec.hubR * 0.3} x2={0} y2={spec.hubR * 0.3}
+        stroke={highlight} strokeWidth="0.6" strokeOpacity="0.5" />
     </g>
   );
 }
 
-export default function CircularProtocolEngine({ phaseTimeline, runState, completedCount, size = 480 }: CircularProtocolEngineProps) {
+interface Spark {
+  id: number;
+  gearIdx: number;
+  angle: number;
+  progress: number;
+  radius: number;
+}
+
+interface TransferParticle { fromIdx: number; toIdx: number; startTime: number; }
+
+export default function CircularProtocolEngine({
+  phaseTimeline, runState, completedCount, size = 480
+}: CircularProtocolEngineProps) {
   const scale = size / 480;
 
+  const [rotation, setRotation] = useState(0);
+  const [heartbeatPhase, setHeartbeatPhase] = useState(0);
+  const [sparks, setSparks] = useState<Spark[]>([]);
+  const sparkIdRef = useRef(0);
+  const [haloDust, setHaloDust] = useState<{ id: number; angle: number; r: number; opacity: number; speed: number }[]>([]);
+
   const [transferParticle, setTransferParticle] = useState<TransferParticle | null>(null);
-  const [particleProgress, setParticleProgress] = useState<number>(0);
+  const [particleProgress, setParticleProgress] = useState(0);
   const [ignitingIdx, setIgnitingIdx] = useState<number | null>(null);
   const prevCompletedRef = useRef<Set<number>>(new Set());
   const prevActiveRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
   const igniteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [cogRotation, setCogRotation] = useState(0);
-  const [cogSnapOffset, setCogSnapOffset] = useState(0);
-  const cogRafRef = useRef<number | null>(null);
   const [torquePulse, setTorquePulse] = useState(false);
-  const [snapJolt, setSnapJolt] = useState(false);
-  const [activeRadialTicks, setActiveRadialTicks] = useState(false);
-  const snapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const torqueTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const activeTickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const snapResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    let startTime: number | null = null;
-    const speed = runState === "running" ? 0.012 : runState === "completed" ? 0.003 : 0.005;
-    const animate = (now: number) => {
-      if (!startTime) startTime = now;
-      setCogRotation((now - startTime) * speed);
-      cogRafRef.current = requestAnimationFrame(animate);
+    let prev = performance.now();
+    const baseSpeed = runState === "running" ? 0.014 : runState === "completed" ? 0.004 : 0.006;
+
+    const dust: typeof haloDust = Array.from({ length: 12 }, (_, i) => ({
+      id: i, angle: (i / 12) * Math.PI * 2, r: OUTER_GEAR_OUTER_R + 12 + Math.random() * 18,
+      opacity: 0.15 + Math.random() * 0.2, speed: 0.0003 + Math.random() * 0.0004,
+    }));
+    setHaloDust(dust);
+
+    const frame = (now: number) => {
+      const dt = now - prev;
+      prev = now;
+      setRotation(r => r + dt * baseSpeed);
+      setHeartbeatPhase(p => (p + dt * 0.00056) % 1);
+
+      setSparks(prev => {
+        let next = prev.map(s => ({ ...s, progress: s.progress + dt * 0.0018 })).filter(s => s.progress < 1);
+        if (Math.random() < (runState === "running" ? 0.025 : 0.008)) {
+          const allGears = [...MEDIUM_GEARS, ...MICRO_GEARS];
+          const gi = Math.floor(Math.random() * allGears.length);
+          const g = allGears[gi];
+          sparkIdRef.current++;
+          next.push({
+            id: sparkIdRef.current, gearIdx: gi,
+            angle: Math.random() * Math.PI * 2,
+            progress: 0, radius: g.outerR,
+          });
+        }
+        return next;
+      });
+
+      setHaloDust(prev => prev.map(d => ({
+        ...d, angle: d.angle + d.speed * dt,
+        opacity: 0.08 + 0.12 * Math.sin(now * 0.001 + d.id),
+      })));
+
+      rafRef.current = requestAnimationFrame(frame);
     };
-    cogRafRef.current = requestAnimationFrame(animate);
-    return () => { if (cogRafRef.current) cancelAnimationFrame(cogRafRef.current); };
+    rafRef.current = requestAnimationFrame(frame);
+    return () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); };
   }, [runState]);
 
   useEffect(() => {
@@ -215,14 +293,8 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
     const newActiveNum = activePhase ? activePhase.phaseNumber : null;
     if (newActiveNum !== null && newActiveNum !== prevActiveRef.current) {
       setTorquePulse(true);
-      setActiveRadialTicks(true);
-      setCogSnapOffset(prev => prev + (360 / OUTER_TEETH));
       if (torqueTimerRef.current) clearTimeout(torqueTimerRef.current);
       torqueTimerRef.current = setTimeout(() => setTorquePulse(false), 600);
-      if (activeTickTimerRef.current) clearTimeout(activeTickTimerRef.current);
-      activeTickTimerRef.current = setTimeout(() => setActiveRadialTicks(false), 800);
-      if (snapResetTimerRef.current) clearTimeout(snapResetTimerRef.current);
-      snapResetTimerRef.current = setTimeout(() => setCogSnapOffset(0), 300);
     }
     prevActiveRef.current = newActiveNum;
   }, [phaseTimeline]);
@@ -233,16 +305,9 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
     currentCompleted.forEach(n => { if (!prevCompletedRef.current.has(n)) newlyCompleted.push(n); });
     prevCompletedRef.current = currentCompleted;
     if (newlyCompleted.length > 0) {
-      setSnapJolt(true); setTorquePulse(true); setActiveRadialTicks(true);
-      if (snapTimerRef.current) clearTimeout(snapTimerRef.current);
-      snapTimerRef.current = setTimeout(() => setSnapJolt(false), 180);
+      setTorquePulse(true);
       if (torqueTimerRef.current) clearTimeout(torqueTimerRef.current);
       torqueTimerRef.current = setTimeout(() => setTorquePulse(false), 600);
-      if (activeTickTimerRef.current) clearTimeout(activeTickTimerRef.current);
-      activeTickTimerRef.current = setTimeout(() => setActiveRadialTicks(false), 800);
-      setCogSnapOffset(prev => prev + (360 / OUTER_TEETH));
-      if (snapResetTimerRef.current) clearTimeout(snapResetTimerRef.current);
-      snapResetTimerRef.current = setTimeout(() => setCogSnapOffset(0), 300);
       if (!transferParticle) {
         const fromPhase = newlyCompleted[0];
         setTransferParticle({ fromIdx: fromPhase - 1, toIdx: fromPhase % TOTAL, startTime: performance.now() });
@@ -253,39 +318,48 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
   useEffect(() => {
     if (!transferParticle) return;
+    let raf: number;
     const animate = (now: number) => {
       const raw = Math.min((now - transferParticle.startTime) / 500, 1);
       setParticleProgress(raw);
-      if (raw < 1) { rafRef.current = requestAnimationFrame(animate); }
+      if (raw < 1) { raf = requestAnimationFrame(animate); }
       else {
-        rafRef.current = null;
         const toIdx = transferParticle.toIdx;
         setTransferParticle(null);
         setIgnitingIdx(toIdx);
+        if (igniteTimerRef.current) clearTimeout(igniteTimerRef.current);
         igniteTimerRef.current = setTimeout(() => setIgnitingIdx(null), 400);
       }
     };
-    rafRef.current = requestAnimationFrame(animate);
-    return () => { if (rafRef.current !== null) cancelAnimationFrame(rafRef.current); };
+    raf = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(raf);
   }, [transferParticle]);
 
   useEffect(() => {
     return () => {
       if (igniteTimerRef.current) clearTimeout(igniteTimerRef.current);
-      if (activeTickTimerRef.current) clearTimeout(activeTickTimerRef.current);
-      if (snapTimerRef.current) clearTimeout(snapTimerRef.current);
       if (torqueTimerRef.current) clearTimeout(torqueTimerRef.current);
-      if (snapResetTimerRef.current) clearTimeout(snapResetTimerRef.current);
     };
   }, []);
 
-  const getPhaseState = (num: number): PhaseState => {
-    const entry = phaseTimeline.find(p => p.phaseNumber === num);
-    return entry?.state ?? "pending";
-  };
+  const phaseStateMap = useMemo(() => {
+    const m = new Map<number, PhaseState>();
+    phaseTimeline.forEach(p => m.set(p.phaseNumber, p.state));
+    return m;
+  }, [phaseTimeline]);
 
-  const activePhaseIdx = phaseTimeline.findIndex(p => p.state === "processing" || p.state === "retry");
-  const activePhaseNum = activePhaseIdx >= 0 ? phaseTimeline[activePhaseIdx].phaseNumber : null;
+  const getPhaseState = useCallback((num: number): PhaseState => {
+    return phaseStateMap.get(num) ?? "pending";
+  }, [phaseStateMap]);
+
+  const activePhaseNum = useMemo(() => {
+    const entry = phaseTimeline.find(p => p.state === "processing" || p.state === "retry");
+    return entry ? entry.phaseNumber : null;
+  }, [phaseTimeline]);
+
+  const heartbeatPulse = Math.sin(heartbeatPhase * Math.PI * 2);
+  const pulseIntensity = Math.max(0, heartbeatPulse);
+  const pulseBright = pulseIntensity * (runState === "running" ? 0.5 : 0.2);
 
   const statusLabel = runState === "idle" || runState === "error" ? "DORMANT"
     : runState === "running" ? "EXECUTING"
@@ -333,7 +407,9 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
   }
 
   const outerGearPath = useMemo(() => buildGearPath(CX, CY, OUTER_GEAR_INNER_R, OUTER_GEAR_OUTER_R, OUTER_TEETH), []);
-  const mainRotDeg = (cogRotation + cogSnapOffset) % 360;
+
+  const allGears = [...MEDIUM_GEARS, ...MICRO_GEARS];
+  const energyPulseR = SIGIL_RADIUS + 4;
 
   return (
     <div
@@ -344,140 +420,152 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
       <svg width={size} height={size} viewBox="0 0 480 480" xmlns="http://www.w3.org/2000/svg"
         style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
         <defs>
-          <filter id="amberSeamGlow" x="-80%" y="-80%" width="260%" height="260%">
+          <filter id="glowAmber" x="-80%" y="-80%" width="260%" height="260%">
             <feGaussianBlur stdDeviation="2.5" result="blur" />
             <feComposite in="SourceGraphic" in2="blur" operator="over" />
           </filter>
-          <filter id="deepAmberGlow" x="-100%" y="-100%" width="300%" height="300%">
+          <filter id="glowDeep" x="-100%" y="-100%" width="300%" height="300%">
             <feGaussianBlur stdDeviation="4" result="blur" />
             <feComposite in="SourceGraphic" in2="blur" operator="over" />
           </filter>
-          <filter id="subtleGlow" x="-50%" y="-50%" width="200%" height="200%">
+          <filter id="glowSubtle" x="-50%" y="-50%" width="200%" height="200%">
             <feGaussianBlur stdDeviation="1.5" result="blur" />
             <feComposite in="SourceGraphic" in2="blur" operator="over" />
           </filter>
-          <filter id="crimsonBleed" x="-80%" y="-80%" width="260%" height="260%">
+          <filter id="glowCrimson" x="-80%" y="-80%" width="260%" height="260%">
             <feGaussianBlur stdDeviation="3" result="blur" />
             <feComposite in="SourceGraphic" in2="blur" operator="over" />
           </filter>
-          <filter id="gearShadow" x="-30%" y="-30%" width="160%" height="160%">
-            <feDropShadow dx="1" dy="2" stdDeviation="3" floodColor="#000000" floodOpacity="0.7" />
+          <filter id="shadowGear" x="-20%" y="-20%" width="140%" height="140%">
+            <feDropShadow dx="1" dy="2" stdDeviation="2.5" floodColor="#000" floodOpacity="0.65" />
           </filter>
-          <filter id="deepShadow" x="-20%" y="-20%" width="140%" height="140%">
-            <feDropShadow dx="0" dy="1" stdDeviation="2" floodColor="#000000" floodOpacity="0.5" />
+          <filter id="shadowDeep" x="-15%" y="-15%" width="130%" height="130%">
+            <feDropShadow dx="0" dy="1" stdDeviation="1.5" floodColor="#000" floodOpacity="0.45" />
+          </filter>
+          <filter id="sparkGlow" x="-200%" y="-200%" width="500%" height="500%">
+            <feGaussianBlur stdDeviation="2" result="blur" />
+            <feComposite in="SourceGraphic" in2="blur" operator="over" />
           </filter>
 
-          <radialGradient id="gearBrass" cx="40%" cy="35%" r="70%">
-            <stop offset="0%" stopColor="#D4B85C" />
-            <stop offset="20%" stopColor="#C9A84C" />
-            <stop offset="50%" stopColor="#A08535" />
-            <stop offset="80%" stopColor="#7B6B30" />
-            <stop offset="100%" stopColor="#5C4A25" />
+          <radialGradient id="matBrass" cx="38%" cy="32%" r="72%">
+            <stop offset="0%" stopColor="#E0C870" />
+            <stop offset="18%" stopColor="#D4B85C" />
+            <stop offset="40%" stopColor="#B8982C" />
+            <stop offset="65%" stopColor="#8B7330" />
+            <stop offset="85%" stopColor="#6B5A28" />
+            <stop offset="100%" stopColor="#4A3D1C" />
           </radialGradient>
-          <radialGradient id="gearGold" cx="45%" cy="40%" r="65%">
-            <stop offset="0%" stopColor="#E8D5A0" />
-            <stop offset="15%" stopColor="#D4AF37" />
-            <stop offset="45%" stopColor="#B89840" />
-            <stop offset="75%" stopColor="#8B7330" />
-            <stop offset="100%" stopColor="#5C4A25" />
+          <radialGradient id="matSteel" cx="42%" cy="35%" r="68%">
+            <stop offset="0%" stopColor="#9AAAB8" />
+            <stop offset="20%" stopColor="#788898" />
+            <stop offset="45%" stopColor="#5A6A78" />
+            <stop offset="70%" stopColor="#3D4D58" />
+            <stop offset="100%" stopColor="#252D35" />
           </radialGradient>
-          <radialGradient id="gearDarkBrass" cx="50%" cy="50%" r="55%">
-            <stop offset="0%" stopColor="#8B7330" />
-            <stop offset="40%" stopColor="#6B5A28" />
-            <stop offset="80%" stopColor="#4A3D1C" />
-            <stop offset="100%" stopColor="#2E2512" />
-          </radialGradient>
-          <radialGradient id="gearDeep" cx="50%" cy="50%" r="60%">
-            <stop offset="0%" stopColor="#5C4A25" stopOpacity="0.6" />
-            <stop offset="50%" stopColor="#3D3118" stopOpacity="0.5" />
-            <stop offset="100%" stopColor="#1A1510" stopOpacity="0.4" />
+          <radialGradient id="matTungsten" cx="45%" cy="40%" r="60%">
+            <stop offset="0%" stopColor="#4A4A4A" />
+            <stop offset="30%" stopColor="#353535" />
+            <stop offset="60%" stopColor="#252525" />
+            <stop offset="100%" stopColor="#151515" />
           </radialGradient>
           <linearGradient id="hubGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#D4AF37" />
-            <stop offset="50%" stopColor="#8B7330" />
-            <stop offset="100%" stopColor="#3D3118" />
+            <stop offset="0%" stopColor="#C9A84C" />
+            <stop offset="50%" stopColor="#6B5A28" />
+            <stop offset="100%" stopColor="#2E2512" />
           </linearGradient>
-          <radialGradient id="phaseRingFill" cx="50%" cy="50%" r="52%">
-            <stop offset="0%" stopColor="#352C1F" />
-            <stop offset="60%" stopColor="#2A231A" />
-            <stop offset="100%" stopColor="#1A1510" />
+          <radialGradient id="phaseRingMetal" cx="50%" cy="50%" r="52%">
+            <stop offset="0%" stopColor="#2A2620" />
+            <stop offset="50%" stopColor="#1E1B17" />
+            <stop offset="100%" stopColor="#141210" />
           </radialGradient>
-          <radialGradient id="coreAmber" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor={runState === "running" ? "#C9A84C" : "#5C4A25"} stopOpacity={runState === "running" ? 0.12 : 0.04} />
-            <stop offset="100%" stopColor="#0D0B07" stopOpacity="0" />
+          <radialGradient id="coreDark" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#0A0908" />
+            <stop offset="70%" stopColor="#080706" />
+            <stop offset="100%" stopColor="#060505" />
           </radialGradient>
 
           <clipPath id="innerCoreClip">
-            <circle cx={CX} cy={CY} r={INNER_CORE_R - 2} />
+            <circle cx={CX} cy={CY} r={INNER_CORE_R} />
+          </clipPath>
+          <clipPath id="outerBounds">
+            <circle cx={CX} cy={CY} r={238} />
           </clipPath>
         </defs>
 
-        <circle cx={CX} cy={CY} r={238} fill="url(#coreAmber)" />
+        {/* === LAYER 0: DEEP BACKGROUND === */}
+        <circle cx={CX} cy={CY} r={238} fill="#050404" />
 
-        {DEEP_GEARS.map((g, i) => (
-          <GearComponent key={`deep-${i}`} gear={g} rotation={cogRotation}
-            gradId="gearDeep" strokeColor="#3D3118" highlightOpacity={0.08} />
-        ))}
+        {/* === LAYER 1: DEEP GEARS (behind everything) === */}
+        <g opacity="0.35" clipPath="url(#outerBounds)">
+          {DEEP_SPECS.map((g, i) => (
+            <Gear key={`deep${i}`} spec={g} rotation={rotation} pulseBrightness={pulseBright * 0.3} />
+          ))}
+        </g>
 
-        {SAT_GEARS.map((sat, si) => {
-          const aRad = (SAT_ANGLES_DEG[si] * Math.PI) / 180;
-          const positioned = { ...sat, cx: CX + SAT_DIST * Math.cos(aRad), cy: CY + SAT_DIST * Math.sin(aRad) };
+        {/* === LAYER 2: SATELLITE GEARS === */}
+        {SAT_SPECS.map((sat, si) => {
+          const aRad = (SAT_ANGLES[si] - 90) * Math.PI / 180;
+          const spec: GearSpec = {
+            cx: CX + SAT_DIST * Math.cos(aRad), cy: CY + SAT_DIST * Math.sin(aRad),
+            innerR: sat[0], outerR: sat[1], teeth: sat[2],
+            speed: -1.5 - si * 0.2, material: sat[3], hubR: 7, holeCount: 5,
+          };
           return (
-            <g key={`sat-${si}`} filter="url(#gearShadow)">
-              <GearComponent gear={positioned} rotation={cogRotation}
-                gradId={si === 0 ? "gearBrass" : si === 1 ? "gearGold" : "gearDarkBrass"}
-                strokeColor="#8B7330" highlightOpacity={0.25} />
+            <g key={`sat${si}`} filter="url(#shadowGear)">
+              <Gear spec={spec} rotation={rotation} pulseBrightness={pulseBright * 0.4} />
             </g>
           );
         })}
 
-        <g className="cog-outer-rotation" filter="url(#gearShadow)"
-          style={{
-            transformOrigin: `${CX}px ${CY}px`,
-            transform: `rotate(${mainRotDeg}deg)`,
-            transition: cogSnapOffset > 0 ? "transform 0.12s cubic-bezier(0.2, 0, 0.8, 1)" : "none",
-          }}>
-          <path d={outerGearPath} fill="url(#gearBrass)" stroke="#8B7330" strokeWidth="2" />
-          <path d={outerGearPath} fill="none" stroke="#F0E0B0" strokeWidth="0.6" strokeOpacity="0.2" />
-          <circle cx={CX} cy={CY} r={OUTER_GEAR_INNER_R} fill="none" stroke="#A08535" strokeWidth="2.5" strokeOpacity="0.7" />
+        {/* === LAYER 3: OUTER GEAR RING === */}
+        <g filter="url(#shadowGear)" style={{
+          transformOrigin: `${CX}px ${CY}px`,
+          transform: `rotate(${(rotation * 0.5) % 360}deg)`,
+        }}>
+          <path d={outerGearPath} fill="url(#matBrass)" stroke="#6B5A28" strokeWidth="1.8" />
+          <path d={outerGearPath} fill="none" stroke="#E0C870" strokeWidth="0.35" strokeOpacity={0.12 + pulseBright * 0.1} />
+          <circle cx={CX} cy={CY} r={OUTER_GEAR_INNER_R} fill="none" stroke="#8B7330" strokeWidth="2" strokeOpacity="0.6" />
+          <circle cx={CX} cy={CY} r={OUTER_GEAR_INNER_R + 1} fill="none" stroke="#4A3D1C" strokeWidth="0.5" strokeOpacity="0.3" />
 
-          {Array.from({ length: OUTER_TEETH }, (_, i) => {
-            const angle = (i / OUTER_TEETH) * 2 * Math.PI - Math.PI / 2;
+          {Array.from({ length: 12 }, (_, i) => {
+            const a = (i / 12) * 2 * Math.PI - Math.PI / 2;
             const midR = (OUTER_GEAR_INNER_R + OUTER_GEAR_OUTER_R) / 2;
-            const x = CX + midR * Math.cos(angle);
-            const y = CY + midR * Math.sin(angle);
-            return i % 4 === 0 ? (
-              <g key={`rivet-${i}`}>
-                <circle cx={x} cy={y} r={3.5} fill="#5C4A25" stroke="#A08535" strokeWidth="1" />
-                <circle cx={x} cy={y} r={1.5} fill="#8B7330" />
+            return (
+              <g key={`riv${i}`}>
+                <circle cx={CX + midR * Math.cos(a)} cy={CY + midR * Math.sin(a)}
+                  r={3} fill="#3D3118" stroke="#8B7330" strokeWidth="0.8" />
+                <circle cx={CX + midR * Math.cos(a)} cy={CY + midR * Math.sin(a)}
+                  r={1.2} fill="#6B5A28" />
               </g>
-            ) : null;
+            );
           })}
         </g>
 
+        {/* === LAYER 4: PHASE CHRONOMETER === */}
         <circle cx={CX} cy={CY} r={PHASE_RING_OUTER_R}
-          fill="url(#phaseRingFill)" stroke="#A08535" strokeWidth="1.8" strokeOpacity="0.6" />
+          fill="url(#phaseRingMetal)" stroke="#6B5A28" strokeWidth="1.5" strokeOpacity="0.5" />
         <circle cx={CX} cy={CY} r={PHASE_RING_INNER_R}
-          fill="none" stroke="#A08535" strokeWidth="1.5" strokeOpacity="0.5" />
+          fill="none" stroke="#6B5A28" strokeWidth="1.2" strokeOpacity="0.4" />
 
         {Array.from({ length: 84 }, (_, i) => {
-          const angle = (i / 84) * 2 * Math.PI - Math.PI / 2;
-          const isMajor = i % 4 === 0;
-          const r1 = PHASE_RING_OUTER_R - 3;
-          const r2 = PHASE_RING_OUTER_R - (isMajor ? 10 : 6);
+          const a = (i / 84) * 2 * Math.PI - Math.PI / 2;
+          const major = i % 4 === 0;
           return (
-            <line key={`tick-${i}`}
-              x1={CX + r1 * Math.cos(angle)} y1={CY + r1 * Math.sin(angle)}
-              x2={CX + r2 * Math.cos(angle)} y2={CY + r2 * Math.sin(angle)}
-              stroke="#A08535" strokeWidth={isMajor ? 0.8 : 0.35}
-              strokeOpacity={isMajor ? 0.5 : 0.25} />
+            <line key={`tk${i}`}
+              x1={CX + (PHASE_RING_OUTER_R - 3) * Math.cos(a)}
+              y1={CY + (PHASE_RING_OUTER_R - 3) * Math.sin(a)}
+              x2={CX + (PHASE_RING_OUTER_R - (major ? 10 : 5)) * Math.cos(a)}
+              y2={CY + (PHASE_RING_OUTER_R - (major ? 10 : 5)) * Math.sin(a)}
+              stroke="#8B7330" strokeWidth={major ? 0.7 : 0.3}
+              strokeOpacity={major ? 0.45 : 0.2} />
           );
         })}
 
+        {/* Phase segments */}
         {Array.from({ length: TOTAL }, (_, i) => {
-          const angle1 = getPhaseAngle(i);
-          const angle2 = getPhaseAngle(i + 1);
-          const midAngle = (angle1 + angle2) / 2;
+          const a1 = getPhaseAngle(i);
+          const a2 = getPhaseAngle(i + 1);
+          const midA = (a1 + a2) / 2;
           const num = i + 1;
           const state = getPhaseState(num);
           const isActive = state === "processing" || state === "retry";
@@ -486,121 +574,96 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           const isSkipped = state === "skipped";
           const isIgniting = ignitingIdx === i;
 
-          const etchX1o = CX + PHASE_RING_OUTER_R * Math.cos(angle1);
-          const etchY1o = CY + PHASE_RING_OUTER_R * Math.sin(angle1);
-          const etchX1i = CX + PHASE_RING_INNER_R * Math.cos(angle1);
-          const etchY1i = CY + PHASE_RING_INNER_R * Math.sin(angle1);
+          const gap = 0.006;
+          const sa1 = a1 + gap, sa2 = a2 - gap;
+          const oR = PHASE_RING_OUTER_R - 2, iR = PHASE_RING_INNER_R + 2;
+          const segPath = `M ${CX + oR * Math.cos(sa1)} ${CY + oR * Math.sin(sa1)} A ${oR} ${oR} 0 0 1 ${CX + oR * Math.cos(sa2)} ${CY + oR * Math.sin(sa2)} L ${CX + iR * Math.cos(sa2)} ${CY + iR * Math.sin(sa2)} A ${iR} ${iR} 0 0 0 ${CX + iR * Math.cos(sa1)} ${CY + iR * Math.sin(sa1)} Z`;
+
+          let segFill = "transparent", segOp = 0;
+          if (isActive) { segFill = "#D4AF37"; segOp = 0.14 + pulseBright * 0.08; }
+          if (isComplete) { segFill = "#C9A84C"; segOp = 0.07; }
+          if (isError) { segFill = "#8B0000"; segOp = 0.12; }
+          if (isIgniting) { segFill = "#D4AF37"; segOp = 0.22; }
 
           const labelR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2 + 6;
-          const labelX = CX + labelR * Math.cos(midAngle);
-          const labelY = CY + labelR * Math.sin(midAngle);
-          const labelAngleDeg = (midAngle * 180) / Math.PI;
-          const flip = labelAngleDeg > 90 || labelAngleDeg < -90;
-          const textRotation = flip ? labelAngleDeg + 180 : labelAngleDeg;
+          const lx = CX + labelR * Math.cos(midA), ly = CY + labelR * Math.sin(midA);
+          const deg = (midA * 180) / Math.PI;
+          const flip = deg > 90 || deg < -90;
+          const textRot = flip ? deg + 180 : deg;
 
-          const sublabelR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2 - 8;
-          const sublabelX = CX + sublabelR * Math.cos(midAngle);
-          const sublabelY = CY + sublabelR * Math.sin(midAngle);
+          const subR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2 - 8;
+          const sx = CX + subR * Math.cos(midA), sy = CY + subR * Math.sin(midA);
 
-          const indicatorR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2 - 20;
-          const indX = CX + indicatorR * Math.cos(midAngle);
-          const indY = CY + indicatorR * Math.sin(midAngle);
+          const indR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2 - 20;
+          const ix = CX + indR * Math.cos(midA), iy = CY + indR * Math.sin(midA);
 
-          let etchColor = "#A08535", etchOpacity = 0.5, etchWidth = 0.8;
-          if (isActive) { etchColor = "#D4AF37"; etchOpacity = 0.85; etchWidth = 1.5; }
-          if (isComplete) { etchColor = "#C9A84C"; etchOpacity = 0.65; etchWidth = 1.0; }
-          if (isError) { etchColor = "#8B0000"; etchOpacity = 0.75; etchWidth = 1.2; }
+          let etchCol = "#6B5A28", etchOp = 0.4, etchW = 0.7;
+          if (isActive) { etchCol = "#D4AF37"; etchOp = 0.85; etchW = 1.5; }
+          if (isComplete) { etchCol = "#C9A84C"; etchOp = 0.6; etchW = 0.9; }
+          if (isError) { etchCol = "#8B0000"; etchOp = 0.7; etchW = 1.2; }
 
           const nearActive = activePhaseNum !== null &&
             (Math.abs(num - activePhaseNum) <= 1 || (activePhaseNum === 1 && num === 21) || (activePhaseNum === 21 && num === 1));
-          if (nearActive && !isActive) { etchColor = "#D4AF37"; etchOpacity = 0.35; }
-
-          let segmentFill = "transparent", segmentOpacity = 0;
-          if (isActive) { segmentFill = "#D4AF37"; segmentOpacity = 0.12; }
-          if (isComplete) { segmentFill = "#C9A84C"; segmentOpacity = 0.06; }
-          if (isError) { segmentFill = "#8B0000"; segmentOpacity = 0.10; }
-          if (isIgniting) { segmentFill = "#D4AF37"; segmentOpacity = 0.18; }
-
-          const segArc1 = angle1 + 0.005, segArc2 = angle2 - 0.005;
-          const so1x = CX + (PHASE_RING_OUTER_R - 2) * Math.cos(segArc1);
-          const so1y = CY + (PHASE_RING_OUTER_R - 2) * Math.sin(segArc1);
-          const so2x = CX + (PHASE_RING_OUTER_R - 2) * Math.cos(segArc2);
-          const so2y = CY + (PHASE_RING_OUTER_R - 2) * Math.sin(segArc2);
-          const si1x = CX + (PHASE_RING_INNER_R + 2) * Math.cos(segArc2);
-          const si1y = CY + (PHASE_RING_INNER_R + 2) * Math.sin(segArc2);
-          const si2x = CX + (PHASE_RING_INNER_R + 2) * Math.cos(segArc1);
-          const si2y = CY + (PHASE_RING_INNER_R + 2) * Math.sin(segArc1);
-          const segPath = `M ${so1x} ${so1y} A ${PHASE_RING_OUTER_R - 2} ${PHASE_RING_OUTER_R - 2} 0 0 1 ${so2x} ${so2y} L ${si1x} ${si1y} A ${PHASE_RING_INNER_R + 2} ${PHASE_RING_INNER_R + 2} 0 0 0 ${si2x} ${si2y} Z`;
+          if (nearActive && !isActive) { etchCol = "#D4AF37"; etchOp = 0.3; }
 
           return (
-            <g key={`phase-seg-${num}`}>
-              {segmentOpacity > 0 && (
-                <path d={segPath} fill={segmentFill} fillOpacity={segmentOpacity}
-                  filter={isActive || isIgniting ? "url(#amberSeamGlow)" : undefined}
+            <g key={`ph${num}`}>
+              {segOp > 0 && (
+                <path d={segPath} fill={segFill} fillOpacity={segOp}
+                  filter={isActive || isIgniting ? "url(#glowAmber)" : undefined}
                   className={isActive ? "cog-active-segment" : ""} />
               )}
-              <line x1={etchX1o} y1={etchY1o} x2={etchX1i} y2={etchY1i}
-                stroke={etchColor} strokeOpacity={etchOpacity} strokeWidth={etchWidth}
-                filter={isActive || nearActive ? "url(#subtleGlow)" : undefined} />
-              <text x={labelX} y={labelY} textAnchor="middle" dominantBaseline="middle"
-                fontSize={isActive ? "9" : "8"}
-                fontFamily="'Cinzel', 'Georgia', serif"
+
+              {/* Light leak gap lines */}
+              <line x1={CX + PHASE_RING_OUTER_R * Math.cos(a1)} y1={CY + PHASE_RING_OUTER_R * Math.sin(a1)}
+                x2={CX + PHASE_RING_INNER_R * Math.cos(a1)} y2={CY + PHASE_RING_INNER_R * Math.sin(a1)}
+                stroke={etchCol} strokeOpacity={etchOp} strokeWidth={etchW}
+                filter={isActive || nearActive ? "url(#glowSubtle)" : undefined} />
+
+              <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle"
+                fontSize={isActive ? "9" : "7.5"} fontFamily="'Cinzel', 'Georgia', serif"
                 fontWeight={isActive ? "700" : "500"}
-                fill={isActive ? "#F0E0B0" : isComplete ? "#C9A84C" : isError ? "#8B0000" : isSkipped ? "#3D3425" : "#A08535"}
-                fillOpacity={isActive ? 1.0 : isComplete ? 0.85 : isSkipped ? 0.25 : 0.65}
+                fill={isActive ? "#F0E0B0" : isComplete ? "#C9A84C" : isError ? "#8B0000" : isSkipped ? "#3D3425" : "#8B7330"}
+                fillOpacity={isActive ? 1.0 : isComplete ? 0.8 : isSkipped ? 0.2 : 0.55}
                 letterSpacing="0.8"
-                transform={`rotate(${textRotation}, ${labelX}, ${labelY})`}
-                filter={isActive ? "url(#amberSeamGlow)" : undefined}>
+                transform={`rotate(${textRot}, ${lx}, ${ly})`}
+                filter={isActive ? "url(#glowAmber)" : undefined}>
                 {ROMAN[num]}
               </text>
-              <text x={sublabelX} y={sublabelY} textAnchor="middle" dominantBaseline="middle"
-                fontSize="3.2" fontFamily="'JetBrains Mono', monospace"
-                fill={isActive ? "#D4AF37" : isComplete ? "#C9A84C" : isError ? "#8B0000" : "#8B7330"}
-                fillOpacity={isActive ? 0.75 : isComplete ? 0.55 : 0.35}
-                letterSpacing="0.2"
-                transform={`rotate(${textRotation}, ${sublabelX}, ${sublabelY})`}>
+
+              <text x={sx} y={sy} textAnchor="middle" dominantBaseline="middle"
+                fontSize="3" fontFamily="'JetBrains Mono', monospace"
+                fill={isActive ? "#D4AF37" : isComplete ? "#C9A84C" : isError ? "#8B0000" : "#6B5A28"}
+                fillOpacity={isActive ? 0.7 : isComplete ? 0.5 : 0.3}
+                letterSpacing="0.15"
+                transform={`rotate(${textRot}, ${sx}, ${sy})`}>
                 {PHASE_LABELS[num]}
               </text>
+
               {isComplete && (
-                <circle cx={indX} cy={indY} r={3} fill="#C9A84C" fillOpacity="0.65"
-                  stroke="#D4AF37" strokeWidth="0.5" strokeOpacity="0.4" />
+                <circle cx={ix} cy={iy} r={2.5} fill="#C9A84C" fillOpacity="0.6"
+                  stroke="#D4AF37" strokeWidth="0.4" strokeOpacity="0.35" />
               )}
               {isActive && (
                 <>
-                  <circle cx={indX} cy={indY} r={4.5} fill="#D4AF37" fillOpacity="0.7"
-                    filter="url(#deepAmberGlow)" className="cog-active-indicator" />
-                  <circle cx={indX} cy={indY} r={2} fill="#F0E0B0" fillOpacity="0.9" />
+                  <circle cx={ix} cy={iy} r={4} fill="#D4AF37" fillOpacity="0.7"
+                    filter="url(#glowDeep)" className="cog-active-indicator" />
+                  <circle cx={ix} cy={iy} r={1.8} fill="#F0E0B0" fillOpacity="0.9" />
                 </>
               )}
               {isError && (
-                <circle cx={indX} cy={indY} r={3.5} fill="#8B0000" fillOpacity="0.7"
-                  filter="url(#crimsonBleed)" />
+                <circle cx={ix} cy={iy} r={3} fill="#8B0000" fillOpacity="0.7"
+                  filter="url(#glowCrimson)" />
               )}
               {isIgniting && (
-                <circle cx={indX} cy={indY} r={5.5} fill="#D4AF37" fillOpacity="0.6"
-                  filter="url(#deepAmberGlow)" className="cog-ignite-flash" />
+                <circle cx={ix} cy={iy} r={5} fill="#D4AF37" fillOpacity="0.5"
+                  filter="url(#glowDeep)" className="cog-ignite-flash" />
               )}
             </g>
           );
         })}
 
-        {activePhaseNum !== null && activeRadialTicks && (() => {
-          const midAngle = getPhaseAngle(activePhaseNum - 1) + (Math.PI / TOTAL);
-          return Array.from({ length: 5 }, (_, i) => {
-            const spread = ((i - 2) / 4) * 0.06;
-            const a = midAngle + spread;
-            const r1 = PHASE_RING_OUTER_R + 2;
-            const r2 = PHASE_RING_OUTER_R + 6 + i * 1.5;
-            return (
-              <line key={`radial-tick-${i}`}
-                x1={CX + r1 * Math.cos(a)} y1={CY + r1 * Math.sin(a)}
-                x2={CX + r2 * Math.cos(a)} y2={CY + r2 * Math.sin(a)}
-                stroke="#D4AF37" strokeOpacity={0.45 - i * 0.06} strokeWidth="0.8"
-                className="cog-radial-tick" style={{ animationDelay: `${i * 40}ms` }} />
-            );
-          });
-        })()}
-
+        {/* Progress arc */}
         {completedCount > 0 && (() => {
           const r = PHASE_RING_OUTER_R + 3;
           const startA = -Math.PI / 2;
@@ -610,63 +673,158 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
             <path
               d={`M ${CX + r * Math.cos(startA)} ${CY + r * Math.sin(startA)} A ${r} ${r} 0 ${large} 1 ${CX + r * Math.cos(endA)} ${CY + r * Math.sin(endA)}`}
               fill="none" stroke={runState === "completed" ? "#D4AF37" : "#C9A84C"}
-              strokeOpacity={runState === "completed" ? 0.6 : 0.4}
-              strokeWidth="2.5" strokeLinecap="round" filter="url(#subtleGlow)" />
+              strokeOpacity={runState === "completed" ? 0.55 : 0.35}
+              strokeWidth="2" strokeLinecap="round" filter="url(#glowSubtle)" />
           );
         })()}
 
-        <circle cx={CX} cy={CY} r={INNER_CORE_R}
-          fill="#0D0B07" stroke="#A08535" strokeWidth="1.5" strokeOpacity="0.5" />
+        {/* === LAYER 5: INNER CORE (Cognition Mechanism) === */}
+        <circle cx={CX} cy={CY} r={INNER_CORE_R} fill="url(#coreDark)"
+          stroke="#4A3D1C" strokeWidth="1.5" strokeOpacity="0.5" />
 
-        <g clipPath="url(#innerCoreClip)" filter="url(#deepShadow)">
-          {INNER_GEARS.map((g, i) => (
-            <GearComponent key={`inner-${i}`} gear={g} rotation={cogRotation}
-              gradId={i === 0 ? "gearGold" : i < 4 ? "gearBrass" : "gearDarkBrass"}
-              strokeColor={i < 4 ? "#A08535" : "#7B6B30"}
-              highlightOpacity={i < 4 ? 0.3 : 0.15} />
+        {/* Radial machining grooves in core */}
+        {Array.from({ length: 60 }, (_, i) => {
+          const a = (i / 60) * 2 * Math.PI;
+          return (
+            <line key={`groove${i}`}
+              x1={CX + 70 * Math.cos(a)} y1={CY + 70 * Math.sin(a)}
+              x2={CX + INNER_CORE_R * Math.cos(a)} y2={CY + INNER_CORE_R * Math.sin(a)}
+              stroke="#1A1815" strokeWidth="0.4" strokeOpacity="0.3" />
+          );
+        })}
+
+        {/* Concentric machining rings */}
+        {[80, 95, 110, 125, 138].map(r => (
+          <circle key={`cmr${r}`} cx={CX} cy={CY} r={r}
+            fill="none" stroke="#1A1815" strokeWidth="0.3" strokeOpacity="0.2" />
+        ))}
+
+        {/* Dense gear cluster inside core */}
+        <g clipPath="url(#innerCoreClip)" filter="url(#shadowDeep)">
+          <Gear spec={ANCHOR_GEAR} rotation={rotation} pulseBrightness={pulseBright} />
+          {MEDIUM_GEARS.map((g, i) => (
+            <Gear key={`med${i}`} spec={g} rotation={rotation} pulseBrightness={pulseBright * 0.7} />
+          ))}
+          {MICRO_GEARS.map((g, i) => (
+            <Gear key={`mic${i}`} spec={g} rotation={rotation} pulseBrightness={pulseBright * 0.5} />
           ))}
         </g>
 
-        <circle cx={CX} cy={CY} r={INNER_CORE_R - 1}
-          fill="none" stroke="#A08535" strokeWidth="1" strokeOpacity="0.4" />
+        {/* Inner core rim (engraved edge) */}
+        <circle cx={CX} cy={CY} r={INNER_CORE_R}
+          fill="none" stroke="#6B5A28" strokeWidth="1" strokeOpacity="0.35" />
+        <circle cx={CX} cy={CY} r={INNER_CORE_R - 1.5}
+          fill="none" stroke="#3D3118" strokeWidth="0.5" strokeOpacity="0.2" />
 
+        {/* === ENERGY SPARKS === */}
+        {sparks.map(spark => {
+          const g = allGears[spark.gearIdx];
+          if (!g) return null;
+          const currentRot = (rotation * g.speed * Math.PI / 180);
+          const a = spark.angle + currentRot;
+          const r = spark.radius;
+          const sx = g.cx + r * Math.cos(a);
+          const sy = g.cy + r * Math.sin(a);
+          const op = 1 - spark.progress;
+          return (
+            <g key={spark.id} filter="url(#sparkGlow)">
+              <circle cx={sx} cy={sy} r={2.5} fill="#E8F0FF" fillOpacity={op * 0.9} />
+              <circle cx={sx} cy={sy} r={1} fill="#FFFFFF" fillOpacity={op} />
+            </g>
+          );
+        })}
+
+        {/* === HEARTBEAT ENERGY RING === */}
+        <circle cx={CX} cy={CY} r={energyPulseR}
+          fill="none"
+          stroke={runState === "running" ? "#6BA8D4" : runState === "completed" ? "#D4AF37" : "#4A6880"}
+          strokeWidth={1.2 + pulseIntensity * 1.5}
+          strokeOpacity={0.15 + pulseIntensity * (runState === "running" ? 0.45 : 0.15)}
+          filter={pulseIntensity > 0.3 ? "url(#glowSubtle)" : undefined} />
+
+        {/* Heartbeat wave ripple */}
+        {pulseIntensity > 0.2 && (
+          <circle cx={CX} cy={CY} r={energyPulseR + pulseIntensity * 20}
+            fill="none"
+            stroke={runState === "running" ? "#6BA8D4" : "#4A6880"}
+            strokeWidth="0.6"
+            strokeOpacity={pulseIntensity * 0.12} />
+        )}
+
+        {/* Active phase connector */}
         {activePhaseNum !== null && (() => {
-          const midAngle = getPhaseAngle(activePhaseNum - 1) + (Math.PI / TOTAL);
-          const sx = CX + PHASE_RING_INNER_R * Math.cos(midAngle);
-          const sy = CY + PHASE_RING_INNER_R * Math.sin(midAngle);
-          const ex = CX + INNER_CORE_R * Math.cos(midAngle);
-          const ey = CY + INNER_CORE_R * Math.sin(midAngle);
+          const midA = getPhaseAngle(activePhaseNum - 1) + (Math.PI / TOTAL);
           return (
             <>
-              <line x1={sx} y1={sy} x2={ex} y2={ey} stroke="#D4AF37" strokeOpacity="0.15" strokeWidth="1.5" />
-              <line x1={sx} y1={sy} x2={ex} y2={ey} stroke="#D4AF37" strokeOpacity="0.4" strokeWidth="0.6"
+              <line
+                x1={CX + PHASE_RING_INNER_R * Math.cos(midA)} y1={CY + PHASE_RING_INNER_R * Math.sin(midA)}
+                x2={CX + INNER_CORE_R * Math.cos(midA)} y2={CY + INNER_CORE_R * Math.sin(midA)}
+                stroke="#D4AF37" strokeOpacity="0.12" strokeWidth="1.5" />
+              <line
+                x1={CX + PHASE_RING_INNER_R * Math.cos(midA)} y1={CY + PHASE_RING_INNER_R * Math.sin(midA)}
+                x2={CX + INNER_CORE_R * Math.cos(midA)} y2={CY + INNER_CORE_R * Math.sin(midA)}
+                stroke="#D4AF37" strokeOpacity="0.4" strokeWidth="0.5"
                 strokeDasharray="2 3" className="cog-active-link" />
             </>
           );
         })()}
 
+        {/* Transfer particle */}
         {transferParticle && (
           <g>
-            <circle cx={particleX} cy={particleY} r={7} fill="#D4AF37" fillOpacity={0.08} />
-            <circle cx={particleX} cy={particleY} r={3.5} fill="#D4AF37" fillOpacity="0.8"
-              stroke="#F0E0B0" strokeOpacity="0.4" strokeWidth="0.6" filter="url(#deepAmberGlow)" />
+            <circle cx={particleX} cy={particleY} r={6} fill="#D4AF37" fillOpacity={0.06} />
+            <circle cx={particleX} cy={particleY} r={3} fill="#D4AF37" fillOpacity="0.8"
+              stroke="#F0E0B0" strokeOpacity="0.4" strokeWidth="0.5" filter="url(#glowDeep)" />
           </g>
         )}
 
+        {/* Completed arcs */}
         {phaseTimeline.filter(p => p.state === "complete").map(p => {
-          const nextNum = p.phaseNumber + 1;
-          const nextEntry = phaseTimeline.find(e => e.phaseNumber === nextNum);
-          if (!nextEntry) return null;
+          const next = p.phaseNumber + 1;
+          if (!phaseTimeline.find(e => e.phaseNumber === next)) return null;
           const midR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2;
           const a1 = getPhaseAngle(p.phaseNumber - 1) + (Math.PI / TOTAL);
-          const a2 = getPhaseAngle(nextNum - 1) + (Math.PI / TOTAL);
+          const a2 = getPhaseAngle(next - 1) + (Math.PI / TOTAL);
           return (
-            <path key={`arc-${p.phaseNumber}`}
+            <path key={`arc${p.phaseNumber}`}
               d={`M ${CX + midR * Math.cos(a1)} ${CY + midR * Math.sin(a1)} A ${midR} ${midR} 0 0 1 ${CX + midR * Math.cos(a2)} ${CY + midR * Math.sin(a2)}`}
-              fill="none" stroke="#C9A84C" strokeOpacity="0.3" strokeWidth="1.0" />
+              fill="none" stroke="#C9A84C" strokeOpacity="0.25" strokeWidth="0.8" />
           );
         })}
 
+        {/* === LAYER 6: TEMPORAL HALO === */}
+        <circle cx={CX} cy={CY} r={OUTER_GEAR_OUTER_R + 6}
+          fill="none" stroke="#4A3D1C" strokeWidth="0.4"
+          strokeOpacity={0.15 + pulseIntensity * 0.15} strokeDasharray="1 4" />
+        <circle cx={CX} cy={CY} r={OUTER_GEAR_OUTER_R + 10}
+          fill="none" stroke="#3D3118" strokeWidth="0.3"
+          strokeOpacity={0.08 + pulseIntensity * 0.1} />
+
+        {haloDust.map(d => (
+          <circle key={`dust${d.id}`}
+            cx={CX + d.r * Math.cos(d.angle)} cy={CY + d.r * Math.sin(d.angle)}
+            r={1.2} fill="#8B7330" fillOpacity={d.opacity} />
+        ))}
+
+        {/* Corner labels */}
+        {([
+          { label: "SYMBOLIC", angle: -135 }, { label: "STRUCTURAL", angle: -45 },
+          { label: "IDENTITY", angle: 45 }, { label: "AUDIT", angle: 135 },
+        ]).map(({ label, angle }) => {
+          const rad = (angle - 90) * (Math.PI / 180);
+          return (
+            <text key={label}
+              x={CX + (OUTER_GEAR_OUTER_R + 16) * Math.cos(rad)}
+              y={CY + (OUTER_GEAR_OUTER_R + 16) * Math.sin(rad)}
+              textAnchor="middle" dominantBaseline="middle"
+              fontSize="6" fontFamily="'Cinzel', 'Georgia', serif"
+              fill="#6B5A28" fillOpacity="0.3" letterSpacing="1.5">
+              {label}
+            </text>
+          );
+        })}
+
+        {/* Status label */}
         <text x={CX} y={CY + INNER_CORE_R + 18} textAnchor="middle" dominantBaseline="middle"
           fontSize="8" fontFamily="'Cinzel', 'Georgia', serif"
           fill={statusColor} fillOpacity="0.9" letterSpacing="3" data-testid="engine-status">
@@ -680,23 +838,9 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
             {completedCount} / {TOTAL}
           </text>
         )}
-
-        {([
-          { label: "SYMBOLIC", angle: -135 }, { label: "STRUCTURAL", angle: -45 },
-          { label: "IDENTITY", angle: 45 }, { label: "AUDIT", angle: 135 },
-        ]).map(({ label, angle }) => {
-          const rad = (angle - 90) * (Math.PI / 180);
-          return (
-            <text key={label} x={CX + (OUTER_GEAR_OUTER_R + 14) * Math.cos(rad)} y={CY + (OUTER_GEAR_OUTER_R + 14) * Math.sin(rad)}
-              textAnchor="middle" dominantBaseline="middle"
-              fontSize="6.5" fontFamily="'Cinzel', 'Georgia', serif"
-              fill="#A08535" fillOpacity="0.35" letterSpacing="1.5">
-              {label}
-            </text>
-          );
-        })}
       </svg>
 
+      {/* === WOLF SIGIL OVERLAY === */}
       <div className="relative z-10"
         style={{
           width: SIGIL_RADIUS * 2 * scale, height: SIGIL_RADIUS * 2 * scale,
@@ -709,8 +853,10 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         }}
         data-testid="engine-sigil">
         <img src={wolfSigilPath} alt="Resonance Engine Core"
-          style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "center 25%",
-            ...sigilStyle, transition: "filter 0.8s ease" }} />
+          style={{
+            width: "100%", height: "100%", objectFit: "cover", objectPosition: "center 25%",
+            ...sigilStyle, transition: "filter 0.8s ease",
+          }} />
         <div style={{
           position: "absolute", inset: 0, borderRadius: "50%",
           background: runState === "running"
