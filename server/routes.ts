@@ -15,7 +15,7 @@ import { seedEfRegistry } from "./lib/runtime/seed-ef-registry";
 import { runStressTest, stressRunStore, DEFAULT_LIMITS } from "./lib/runtime/efdl-stress-test";
 import { generateImageBuffer } from "./replit_integrations/image/client";
 import { callModel } from "./lib/runtime/providers";
-import { createHash } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import { isMetaInput, META_RESPONSE } from "./lib/runtime/meta-detector";
 import { lookupIpIntelligence, getIpIntelligence } from "./lib/intelligence/ip-lookup";
 import { aggregateBehavior } from "./lib/intelligence/behavioral-aggregator";
@@ -2658,6 +2658,334 @@ export async function registerRoutes(
       })();
 
       res.json({ sessionId: session.id, inputContentType, routePhaseCount: phaseRoute.length });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- PUBLIC MULTI-MODEL COMPARISON RUN ---
+  app.post("/api/public/run-comparison", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+
+      const { input, providers: requestedProviders, byokKeys: clientByokKeys = {}, inputContentType: userContentType, imageData } = req.body;
+
+      const runToken = getSessionToken(req) as string | undefined;
+      const runUserSession = runToken ? await storage.getUserSessionByToken(runToken) : undefined;
+      const isAdminSession = !!runUserSession?.isAdmin;
+      const clientIp = getClientIp(req);
+      const isLocalhost = clientIp === "127.0.0.1" || clientIp === "::1";
+
+      if (!isLocalhost && !isAdminSession) {
+        const existingBan = await storage.getIpBan(clientIp);
+        if (existingBan?.isPermanent) {
+          return res.status(403).json({ message: "You've been permanently banned." });
+        }
+        const [recentCount, hardlockCount] = await Promise.all([
+          storage.countRecentSessionsByIp(clientIp, 60),
+          storage.countRecentHardlocksByIp(clientIp, 60),
+        ]);
+        if (recentCount >= 10 || hardlockCount >= 3) {
+          return res.status(429).json({ message: "Too many requests. Please wait before submitting again." });
+        }
+      }
+
+      if (!input?.trim()) {
+        return res.status(400).json({ message: "Input is required" });
+      }
+      if (!isAdminSession && input.length > 10000) {
+        return res.status(400).json({ message: "Input too long. Maximum 10,000 characters." });
+      }
+
+      if (!Array.isArray(requestedProviders) || requestedProviders.length < 2 || requestedProviders.length > 3) {
+        return res.status(400).json({ message: "Select 2 to 3 providers for comparison." });
+      }
+
+      const validProviders = ["openai", "anthropic", "gemini"];
+      for (const p of requestedProviders) {
+        if (!validProviders.includes(p)) {
+          return res.status(400).json({ message: `Invalid provider: ${p}` });
+        }
+        if (p !== "openai" && !clientByokKeys[p]) {
+          return res.status(400).json({ message: `Provider "${p}" requires a user-supplied API key.` });
+        }
+      }
+
+      const inputContentType: "interpretive" | "factual" =
+        (userContentType === "interpretive" || userContentType === "factual")
+          ? userContentType
+          : detectInputContentType(input);
+
+      const protocols = await storage.getProtocols();
+      if (!protocols.length) {
+        return res.status(503).json({ message: "No protocol available" });
+      }
+      const protocol = protocols[0];
+      const { profile: routeProfile, phaseIds: phaseRoute } = detectPhaseRoute(input, inputContentType);
+
+      if (runToken && !isAdminSession) {
+        const claimed = await storage.tryMarkSessionTokenUsed(runToken);
+        if (!claimed) {
+          return res.status(403).json({
+            message: "This access code has already been used for a run.",
+            viewOnly: true,
+          });
+        }
+      }
+
+      const comparisonGroupId = randomUUID();
+      const sessionIds: number[] = [];
+
+      const protocolDef = {
+        id: protocol.id,
+        name: protocol.name,
+        version: protocol.version,
+        definition: protocol.definition as { phases: any[] },
+      };
+
+      for (const providerName of requestedProviders) {
+        const session = await storage.createSession({
+          protocolId: protocol.id,
+          provider: providerName,
+          phaseRoute,
+          routeProfile,
+          clientIp,
+          inviteCodeId: runUserSession?.inviteCodeId ?? null,
+          comparisonGroupId,
+        });
+        sessionIds.push(session.id);
+
+        await storage.createAuditLog({
+          sessionId: session.id,
+          action: "session_input",
+          prompt: input,
+          details: { inputLength: input.length, contentType: inputContentType, routeProfile, provider: providerName, comparisonGroupId },
+        });
+
+        sessionStore.set(session.id, { output: "", loading: true, input });
+
+        const userApiKey = clientByokKeys[providerName] || undefined;
+
+        if (isMetaInput(input)) {
+          sessionStore.set(session.id, { output: META_RESPONSE, loading: false, input });
+          storage.updateSessionStandardOutput(session.id, META_RESPONSE).catch(() => {});
+          storage.updateSessionStatus(session.id, "completed", 0).catch(() => {});
+          continue;
+        }
+
+        const sid = session.id;
+        (async () => {
+          try {
+            const userContent = imageData
+              ? [{ type: "image_url" as const, image_url: { url: imageData } }, { type: "text" as const, text: input }]
+              : input;
+            const callResult = await callModel({
+              provider: providerName as any,
+              messages: [
+                { role: "system", content: "You are a helpful AI assistant. Provide a direct, helpful response to the user's input." },
+                { role: "user", content: userContent },
+              ],
+              maxTokens: 1024,
+              userApiKey,
+            });
+            sessionStore.set(sid, { output: callResult.output, loading: false, input });
+            storage.updateSessionStandardOutput(sid, callResult.output).catch(() => {});
+          } catch (err: any) {
+            sessionStore.set(sid, { output: "", loading: false, error: "Standard AI response unavailable.", input });
+          }
+        })();
+
+        ((currentSid: number) => {
+          (async () => {
+            let lastPhaseIndex = 0;
+            try {
+              for (let i = 0; i < phaseRoute.length; i++) {
+                lastPhaseIndex = i;
+                const currentSession = await storage.getSession(currentSid);
+                if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed") break;
+                await advanceSession(currentSid, protocolDef, input, providerName, userApiKey, inputContentType, imageData);
+              }
+            } catch (err) {
+              console.error(`[COMPARISON RUN] Background execution error for session ${currentSid}:`, err);
+              storage.updateSessionStatus(currentSid, "failed", lastPhaseIndex).catch(() => {});
+            }
+          })();
+        })(sid);
+      }
+
+      res.json({
+        comparisonGroupId,
+        sessionIds,
+        inputContentType,
+        routePhaseCount: phaseRoute.length,
+      });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- PUBLIC COMPARISON GROUP STATUS ---
+  app.get("/api/public/comparison-group/:groupId/status", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+
+      const groupId = req.params.groupId;
+      const groupSessions = await storage.getSessionsByComparisonGroup(groupId);
+
+      if (groupSessions.length === 0) {
+        return res.status(404).json({ message: "Comparison group not found" });
+      }
+
+      if (!userSession?.isAdmin) {
+        const firstSession = groupSessions[0];
+        if (!firstSession.inviteCodeId || userSession?.inviteCodeId !== firstSession.inviteCodeId) {
+          return res.status(404).json({ message: "Comparison group not found" });
+        }
+      }
+
+      const results = await Promise.all(groupSessions.map(async (session) => {
+        const phaseExecs = await storage.getPhaseExecutions(session.id);
+        const passedPhases = phaseExecs.filter(pe => pe.status === "passed");
+        const completedCount = passedPhases.length;
+        const totalRetries = phaseExecs.reduce((sum, pe) => sum + pe.retries, 0);
+
+        const sessionPhaseRoute = (session.phaseRoute as string[] | null) || ALL_PHASE_IDS;
+        const totalPhases = sessionPhaseRoute.length;
+
+        let status: "running" | "completed" | "hardlocked" | "failed" = "running";
+        if (session.status === "completed") status = "completed";
+        else if (session.status === "hardlocked") status = "hardlocked";
+        else if (session.status === "failed") status = "failed";
+
+        const cached = sessionStore.get(session.id);
+        const standardOutput = cached?.output || session.standardOutput || null;
+        const standardLoading = cached ? cached.loading : session.standardOutput ? false : status === "running";
+        const standardError = cached?.error || (!session.standardOutput && status !== "running" ? "Standard output unavailable." : null);
+
+        let protocolOutput: string | null = null;
+        const isAdmin = !!userSession?.isAdmin;
+        if (isAdmin || status === "completed" || status === "hardlocked") {
+          const logs = await storage.getAuditLogs(session.id);
+          const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
+          const lastPassedLog = passedLogs[0];
+          if (lastPassedLog?.output) {
+            protocolOutput = lastPassedLog.output.slice(0, 50000);
+          }
+        }
+
+        let hardlockReason: string | null = null;
+        if (status === "hardlocked") {
+          const logs = await storage.getAuditLogs(session.id);
+          const hardlockLog = logs.find(l => l.action === "hardlock_triggered");
+          hardlockReason = "The enforcement protocol determined that this content cannot be processed to completion.";
+        }
+
+        return {
+          sessionId: session.id,
+          provider: session.provider,
+          status,
+          completedCount,
+          routePhaseCount: totalPhases,
+          standardOutput,
+          standardLoading,
+          standardError,
+          protocolOutput,
+          protocolComplete: status === "completed",
+          hardlockReason,
+        };
+      }));
+
+      const allDone = results.every(r => r.status === "completed" || r.status === "hardlocked" || r.status === "failed");
+
+      res.json({
+        comparisonGroupId: groupId,
+        sessions: results,
+        allComplete: allDone,
+      });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- CROSS-MODEL AI SUMMARY ---
+  app.post("/api/public/comparison-group/:groupId/cross-model-summary", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+
+      const groupId = req.params.groupId;
+      const groupSessions = await storage.getSessionsByComparisonGroup(groupId);
+
+      if (groupSessions.length === 0) {
+        return res.status(404).json({ message: "Comparison group not found" });
+      }
+
+      if (!userSession?.isAdmin) {
+        const firstSession = groupSessions[0];
+        if (!firstSession.inviteCodeId || userSession?.inviteCodeId !== firstSession.inviteCodeId) {
+          return res.status(404).json({ message: "Comparison group not found" });
+        }
+      }
+
+      const completedSessions = groupSessions.filter(s => s.status === "completed" || s.status === "hardlocked");
+      if (completedSessions.length < 2) {
+        return res.status(400).json({ message: "At least 2 completed sessions required for cross-model comparison." });
+      }
+
+      const modelOutputs: string[] = [];
+      for (const session of completedSessions) {
+        const logs = await storage.getAuditLogs(session.id);
+        const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
+        const protocolOutput = passedLogs[0]?.output?.slice(0, 6000) || "";
+        const standardOutput = session.standardOutput?.slice(0, 3000) || "";
+        const inputLog = logs.find(l => l.action === "session_input");
+        modelOutputs.push(
+          `MODEL: ${session.provider.toUpperCase()} (${session.status})\n` +
+          `STANDARD OUTPUT:\n${standardOutput}\n\n` +
+          `PROTOCOL OUTPUT:\n${protocolOutput}`
+        );
+      }
+
+      const inputLog = await storage.getAuditLogs(completedSessions[0].id);
+      const userInput = inputLog.find(l => l.action === "session_input")?.prompt?.slice(0, 2000) || "";
+
+      const summaryResult = await callModel({
+        provider: "openai",
+        model: "gpt-4o-mini",
+        maxTokens: 2000,
+        messages: [
+          {
+            role: "system",
+            content: `You are a cross-model AI comparison analyst. Given outputs from multiple AI models (both standard and protocol-validated versions), produce a comprehensive comparison. Format your response as JSON with these fields:
+- "summary": A 3-5 sentence overview of cross-model differences
+- "modelRankings": Array of { "provider": string, "strengths": string[], "weaknesses": string[] }
+- "bestModel": { "provider": string, "reason": string }
+- "keyDifferences": string[] (5-7 bullet points highlighting the most significant cross-model differences)
+- "vocabularyAnalysis": string (brief note on vocabulary/terminology differences across models)
+Be specific about content differences, not process details. Do not mention internal systems, protocols, or phases.`,
+          },
+          {
+            role: "user",
+            content: `ORIGINAL INPUT:\n${userInput}\n\n${modelOutputs.join("\n\n---\n\n")}\n\nProduce a comprehensive cross-model comparison.`,
+          },
+        ],
+      });
+
+      try {
+        const parsed = JSON.parse(summaryResult.output);
+        res.json(parsed);
+      } catch {
+        res.json({
+          summary: summaryResult.output,
+          modelRankings: [],
+          bestModel: null,
+          keyDifferences: [],
+          vocabularyAnalysis: "",
+        });
+      }
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }

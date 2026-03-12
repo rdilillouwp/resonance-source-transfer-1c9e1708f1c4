@@ -23,6 +23,7 @@ export const sessions = pgTable("sessions", {
   clientIp: text("client_ip"),
   inviteCodeId: integer("invite_code_id"),
   standardOutput: text("standard_output"),
+  comparisonGroupId: text("comparison_group_id"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });

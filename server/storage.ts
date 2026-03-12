@@ -95,6 +95,8 @@ export interface IStorage {
   getNextStressRunId(): Promise<string>;
 
   getRuntimeStats(): Promise<{ tier: string; min: number; median: number; avg: number; max: number; sampleCount: number }[]>;
+
+  getSessionsByComparisonGroup(groupId: string): Promise<Session[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -722,6 +724,12 @@ export class DatabaseStorage implements IStorage {
     }
 
     return results;
+  }
+
+  async getSessionsByComparisonGroup(groupId: string): Promise<Session[]> {
+    return await db.select().from(sessions)
+      .where(eq(sessions.comparisonGroupId, groupId))
+      .orderBy(asc(sessions.provider));
   }
 }
 

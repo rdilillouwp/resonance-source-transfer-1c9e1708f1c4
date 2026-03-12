@@ -89,6 +89,34 @@ interface PublicStatus {
   executionTrace?: ExecutionTraceSignal[] | null;
 }
 
+interface ComparisonSessionResult {
+  sessionId: number;
+  provider: string;
+  status: "running" | "completed" | "hardlocked" | "failed";
+  completedCount: number;
+  routePhaseCount: number;
+  standardOutput: string | null;
+  standardLoading: boolean;
+  standardError: string | null;
+  protocolOutput: string | null;
+  protocolComplete: boolean;
+  hardlockReason: string | null;
+}
+
+interface ComparisonGroupStatus {
+  comparisonGroupId: string;
+  sessions: ComparisonSessionResult[];
+  allComplete: boolean;
+}
+
+interface CrossModelSummary {
+  summary: string;
+  modelRankings: { provider: string; strengths: string[]; weaknesses: string[] }[];
+  bestModel: { provider: string; reason: string } | null;
+  keyDifferences: string[];
+  vocabularyAnalysis: string;
+}
+
 // ── Animated Background ───────────────────────────────────────────────────────
 
 function AnimatedBackground() {
@@ -458,12 +486,17 @@ function RightTelemetryPanel({ runState, status, provider, outputMode, isFinishe
 
 function ProviderPanel({
   selectedProvider, onSelectProvider, byokKeys, onSaveKey, onClearKey,
+  multiSelectMode, selectedProviders, onToggleProvider, onSetMultiSelectMode,
 }: {
   selectedProvider: ProviderName;
   onSelectProvider: (p: ProviderName) => void;
   byokKeys: Record<string, string>;
   onSaveKey: (provider: ProviderName, key: string) => void;
   onClearKey: (provider: ProviderName) => void;
+  multiSelectMode: boolean;
+  selectedProviders: ProviderName[];
+  onToggleProvider: (p: ProviderName) => void;
+  onSetMultiSelectMode: (enabled: boolean) => void;
 }) {
   const [editTarget, setEditTarget] = useState<ProviderName | null>(null);
   const [keyInput, setKeyInput] = useState("");
@@ -472,6 +505,10 @@ function ProviderPanel({
     const pInfo = PROVIDER_LIST.find(x => x.id === p)!;
     if (!pInfo.integrated && !byokKeys[p]) {
       setEditTarget(p); setKeyInput("");
+      return;
+    }
+    if (multiSelectMode) {
+      onToggleProvider(p);
     } else {
       onSelectProvider(p); setEditTarget(null);
     }
@@ -480,16 +517,23 @@ function ProviderPanel({
   const handleSave = () => {
     if (!editTarget || !keyInput.trim()) return;
     onSaveKey(editTarget, keyInput.trim());
-    onSelectProvider(editTarget);
+    if (multiSelectMode) {
+      onToggleProvider(editTarget);
+    } else {
+      onSelectProvider(editTarget);
+    }
     setEditTarget(null); setKeyInput("");
   };
 
   const handleClear = (p: ProviderName, e: React.MouseEvent) => {
     e.stopPropagation();
     onClearKey(p);
-    if (selectedProvider === p) onSelectProvider("openai");
+    if (!multiSelectMode && selectedProvider === p) onSelectProvider("openai");
     if (editTarget === p) setEditTarget(null);
   };
+
+  const isProviderSelected = (p: ProviderName) =>
+    multiSelectMode ? selectedProviders.includes(p) : selectedProvider === p;
 
   return (
     <div className="glass-panel rounded-xl overflow-hidden">
@@ -502,30 +546,62 @@ function ProviderPanel({
               <HelpCircle className="w-3 h-3 text-white/15 hover:text-white/35 transition-colors cursor-help" />
             </TooltipTrigger>
             <TooltipContent side="bottom" className="font-mono text-[10px] max-w-[200px] border-amber-500/20 bg-[#0b1018] text-amber-200/70">
-              Choose which AI model processes your content
+              {multiSelectMode ? "Select up to 3 models to compare side-by-side" : "Choose which AI model processes your content"}
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
-        <span className="ml-auto text-[9px] font-mono text-white/20">SELECT ACTIVE ENGINE</span>
+        <div className="ml-auto flex items-center gap-2">
+          <button
+            data-testid="button-toggle-compare-mode"
+            onClick={() => onSetMultiSelectMode(!multiSelectMode)}
+            className={`flex items-center gap-1.5 text-[9px] font-mono px-2 py-1 rounded transition-all ${
+              multiSelectMode
+                ? "border border-[#cfa45c]/40 text-[#cfa45c]/80"
+                : "border border-white/10 text-white/30 hover:border-white/20 hover:text-white/50"
+            }`}
+            style={multiSelectMode ? { background: "rgba(207,164,92,0.08)" } : {}}
+          >
+            <ArrowLeftRight className="w-3 h-3" />
+            {multiSelectMode ? "COMPARE MODE" : "COMPARE"}
+          </button>
+        </div>
       </div>
+      {multiSelectMode && (
+        <div className="px-4 py-2 border-b border-white/5 flex items-center gap-2" style={{ background: "rgba(207,164,92,0.03)" }}>
+          <Layers className="w-3 h-3" style={{ color: "rgba(207,164,92,0.5)" }} />
+          <span className="text-[9px] font-mono" style={{ color: "rgba(207,164,92,0.5)" }}>
+            Select up to 3 models · {selectedProviders.length}/3 selected
+          </span>
+        </div>
+      )}
       <div className="p-4 grid grid-cols-3 gap-3">
         {PROVIDER_LIST.map(p => {
-          const isSelected = selectedProvider === p.id;
+          const selected = isProviderSelected(p.id);
           const hasKey = p.integrated || !!byokKeys[p.id];
+          const disabled = multiSelectMode && !selected && selectedProviders.length >= 3;
           return (
             <button
               key={p.id}
               data-testid={`button-provider-${p.id}`}
-              onClick={() => handleSelect(p.id)}
-              className={`text-left rounded-lg border p-3 transition-all duration-200 ${
-                isSelected
+              onClick={() => !disabled && handleSelect(p.id)}
+              className={`text-left rounded-lg border p-3 transition-all duration-200 relative ${
+                selected
                   ? "border-[#cfa45c]/40 shadow-[0_0_12px_rgba(207,164,92,0.12)]"
+                  : disabled
+                  ? "border-white/5 bg-white/[0.01] opacity-40 cursor-not-allowed"
                   : "border-white/8 bg-white/[0.02] hover:border-white/15 hover:bg-white/[0.04]"
               }`}
             >
+              {multiSelectMode && (
+                <div className={`absolute top-2 right-2 w-4 h-4 rounded border flex items-center justify-center transition-all ${
+                  selected ? "border-[#cfa45c]/60 bg-[#cfa45c]/20" : "border-white/15 bg-white/[0.02]"
+                }`}>
+                  {selected && <CheckCheck className="w-2.5 h-2.5" style={{ color: "#cfa45c" }} />}
+                </div>
+              )}
               <div className="flex items-start justify-between gap-1 mb-2">
                 <span className="text-xs font-mono font-medium text-white/70">{p.label}</span>
-                {!p.integrated && hasKey && (
+                {!p.integrated && hasKey && !multiSelectMode && (
                   <button
                     data-testid={`button-clear-key-${p.id}`}
                     onClick={(e) => handleClear(p.id, e)}
@@ -1574,6 +1650,254 @@ function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline: strin
         >
           {expanded ? <><ChevronUp className="w-3 h-3" />Collapse</> : <><ChevronDown className="w-3 h-3" />Expand Full Text</>}
         </button>
+      )}
+    </div>
+  );
+}
+
+function MultiModelComparisonView({
+  groupStatus, elapsedSeconds, crossModelSummary, onRequestSummary, summaryLoading,
+}: {
+  groupStatus: ComparisonGroupStatus | null;
+  elapsedSeconds: number;
+  crossModelSummary: CrossModelSummary | null;
+  onRequestSummary: () => void;
+  summaryLoading: boolean;
+}) {
+  if (!groupStatus) return null;
+
+  const fmtTime = (secs: number) => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return m > 0 ? `${m}m ${s.toString().padStart(2, "0")}s` : `${s}s`;
+  };
+
+  const getProviderLabel = (p: string) => PROVIDER_LIST.find(x => x.id === p)?.label ?? p;
+  const allDone = groupStatus.allComplete;
+  const completedOrDoneCount = groupStatus.sessions.filter(s => s.status !== "running").length;
+
+  return (
+    <div className="space-y-4 animate-fade-up" data-testid="panel-multimodel-comparison">
+      <div className="flex items-center gap-3 px-1">
+        <ArrowLeftRight className="w-4 h-4" style={{ color: "rgba(207,164,92,0.6)" }} />
+        <span className="text-[10px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.6)" }}>
+          Multi-Model Comparison · {completedOrDoneCount}/{groupStatus.sessions.length} complete
+        </span>
+        {!allDone && (
+          <span className="text-[9px] font-mono text-white/20 ml-auto">{fmtTime(elapsedSeconds)} elapsed</span>
+        )}
+      </div>
+
+      <div className={`grid gap-4 ${
+        groupStatus.sessions.length === 1 ? "grid-cols-1 lg:grid-cols-2" :
+        groupStatus.sessions.length === 2 ? "grid-cols-1 lg:grid-cols-2" :
+        "grid-cols-1 lg:grid-cols-3"
+      }`}>
+        {groupStatus.sessions.map((session) => {
+          const isRunning = session.status === "running";
+          const isFailed = session.status === "failed";
+          const isHardlocked = session.status === "hardlocked";
+          const isCompleted = session.status === "completed";
+          const progress = session.routePhaseCount > 0 ? session.completedCount / session.routePhaseCount : 0;
+
+          return (
+            <div key={session.sessionId} className="space-y-3" data-testid={`comparison-model-${session.provider}`}>
+              <div className={`rounded-xl overflow-hidden flex flex-col border transition-all duration-500 ${
+                isFailed ? "border-red-500/20 bg-red-950/5" :
+                isHardlocked ? "border-red-500/15 bg-red-950/5" :
+                isCompleted ? "border-[#cfa45c]/20" :
+                isRunning ? "border-[#cfa45c]/15" : "border-white/8"
+              }`} style={isCompleted ? { background: "rgba(26, 18, 0, 0.12)" } : {}}>
+                <div className="px-3 py-2 border-b border-white/5 flex items-center justify-between" style={{ background: "rgba(255,255,255,0.02)" }}>
+                  <div className="flex items-center gap-2">
+                    <div className={`w-1.5 h-1.5 rounded-full ${isRunning ? "animate-pulse" : ""}`}
+                      style={{ background: isFailed ? "#ef4444" : isHardlocked ? "#ef4444" : isCompleted ? "#cfa45c" : isRunning ? "#cfa45c" : "rgba(255,255,255,0.2)" }} />
+                    <span className="text-[10px] font-mono font-bold text-white/50">{getProviderLabel(session.provider)}</span>
+                    <span className="text-[8px] font-mono text-white/20">BASELINE</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {isFailed && (
+                      <span className="text-[8px] font-mono font-bold px-1.5 py-0.5 rounded bg-red-950/40 border border-red-500/30 text-red-400" data-testid={`badge-failed-${session.provider}`}>
+                        FAILED
+                      </span>
+                    )}
+                    {isHardlocked && (
+                      <span className="text-[8px] font-mono font-bold px-1.5 py-0.5 rounded bg-red-950/40 border border-red-500/30 text-red-400">
+                        HARDLOCKED
+                      </span>
+                    )}
+                    {isCompleted && (
+                      <span className="text-[8px] font-mono px-1.5 py-0.5 rounded" style={{ background: "rgba(207,164,92,0.1)", border: "1px solid rgba(207,164,92,0.25)", color: "rgba(207,164,92,0.7)" }}>
+                        DONE
+                      </span>
+                    )}
+                    {isRunning && (
+                      <span className="text-[8px] font-mono px-1.5 py-0.5 rounded animate-pulse" style={{ background: "rgba(207,164,92,0.08)", border: "1px solid rgba(207,164,92,0.2)", color: "rgba(207,164,92,0.6)" }}>
+                        <Loader2 className="w-2 h-2 animate-spin inline mr-1" />{session.completedCount}/{session.routePhaseCount}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="p-3 min-h-[120px] flex flex-col">
+                  {session.standardError && !session.standardOutput ? (
+                    <div className="flex items-center gap-2 text-[10px] text-white/30 m-auto font-mono">{session.standardError}</div>
+                  ) : session.standardLoading ? (
+                    <div className="flex items-center gap-2 text-[10px] text-white/25 m-auto font-mono">
+                      <Loader2 className="w-3 h-3 animate-spin" />Generating...
+                    </div>
+                  ) : session.standardOutput ? (
+                    <pre className="text-[10px] font-mono text-white/55 whitespace-pre-wrap break-words leading-relaxed flex-1 max-h-[300px] overflow-y-auto">
+                      {session.standardOutput}
+                    </pre>
+                  ) : isRunning ? (
+                    <div className="flex flex-col items-center justify-center flex-1 gap-2">
+                      <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(207,164,92,0.5)" }} />
+                      <div className="w-full h-0.5 rounded-full overflow-hidden" style={{ background: "rgba(207,164,92,0.06)" }}>
+                        <div className="h-full rounded-full transition-all duration-700" style={{ width: `${Math.max(5, progress * 100)}%`, background: "rgba(207,164,92,0.4)" }} />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-center flex-1 text-[10px] font-mono text-white/15">No output</div>
+                  )}
+                </div>
+              </div>
+
+              <div className={`rounded-xl overflow-hidden flex flex-col border transition-all duration-500 ${
+                isFailed ? "border-red-500/10 bg-red-950/5" :
+                isHardlocked ? "border-red-500/15" :
+                isCompleted ? "border-[#cfa45c]/25 shadow-[0_0_20px_rgba(207,164,92,0.06)]" :
+                "border-[#cfa45c]/10"
+              }`} style={isCompleted ? { background: "rgba(26,18,0,0.15)" } : {}}>
+                <div className={`px-3 py-2 border-b flex items-center justify-between ${isHardlocked ? "border-red-500/10 bg-red-950/10" : "border-[#cfa45c]/8"}`}
+                  style={!isHardlocked ? { background: "rgba(207,164,92,0.03)" } : {}}>
+                  <div className="flex items-center gap-2">
+                    <Shield className="w-3 h-3" style={{ color: isHardlocked ? "#ef4444" : "#cfa45c" }} />
+                    <span className="text-[10px] font-mono font-bold" style={{ color: isHardlocked ? "rgba(239,68,68,0.7)" : "rgba(207,164,92,0.7)" }}>
+                      {getProviderLabel(session.provider)}
+                    </span>
+                    <span className="text-[8px] font-mono" style={{ color: "rgba(207,164,92,0.4)" }}>PROTOCOL</span>
+                  </div>
+                  {session.protocolComplete && (
+                    <span className="text-[8px] font-mono px-1.5 py-0.5 rounded" style={{ background: "rgba(207,164,92,0.1)", border: "1px solid rgba(207,164,92,0.25)", color: "#cfa45c" }}>
+                      <CheckCircle2 className="w-2 h-2 inline mr-1" />VALIDATED
+                    </span>
+                  )}
+                </div>
+                <div className="p-3 min-h-[120px] flex flex-col">
+                  {isHardlocked && !session.protocolOutput ? (
+                    <div className="flex flex-col items-center justify-center flex-1 gap-2 text-center">
+                      <Lock className="w-4 h-4 text-red-400/70" />
+                      <span className="text-[10px] font-mono text-red-400/60">Content could not be approved</span>
+                    </div>
+                  ) : session.protocolOutput ? (
+                    <pre className="text-[10px] font-mono text-white/65 whitespace-pre-wrap break-words leading-relaxed flex-1 max-h-[300px] overflow-y-auto">
+                      {session.protocolOutput}
+                    </pre>
+                  ) : isFailed ? (
+                    <div className="flex flex-col items-center justify-center flex-1 gap-2">
+                      <AlertCircle className="w-4 h-4 text-red-400/50" />
+                      <span className="text-[10px] font-mono text-red-400/40">Execution failed</span>
+                    </div>
+                  ) : isRunning ? (
+                    <div className="flex flex-col items-center justify-center flex-1 gap-2">
+                      <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(207,164,92,0.5)" }} />
+                      <span className="text-[9px] font-mono" style={{ color: "rgba(207,164,92,0.4)" }}>
+                        Phase {session.completedCount}/{session.routePhaseCount}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-center flex-1 text-[10px] font-mono text-white/15">Awaiting...</div>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {allDone && completedOrDoneCount >= 2 && !crossModelSummary && (
+        <div className="flex justify-center pt-2">
+          <Button
+            data-testid="button-cross-model-summary"
+            onClick={onRequestSummary}
+            disabled={summaryLoading}
+            className="text-xs font-mono gap-2"
+            style={{ background: "rgba(207,164,92,0.15)", border: "1px solid rgba(207,164,92,0.3)", color: "#cfa45c" }}
+          >
+            {summaryLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5" />}
+            {summaryLoading ? "Generating Cross-Model Analysis..." : "Generate Cross-Model Analysis"}
+          </Button>
+        </div>
+      )}
+
+      {crossModelSummary && (
+        <div className="glass-panel rounded-xl overflow-hidden border border-[#cfa45c]/15" data-testid="panel-cross-model-summary" style={{ background: "rgba(207,164,92,0.03)" }}>
+          <div className="px-4 py-2.5 border-b border-[#cfa45c]/10 flex items-center gap-2" style={{ background: "rgba(207,164,92,0.04)" }}>
+            <Zap className="w-3.5 h-3.5" style={{ color: "#cfa45c" }} />
+            <span className="text-[10px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.7)" }}>Cross-Model Analysis</span>
+          </div>
+          <div className="p-4 space-y-4">
+            <div>
+              <div className="text-[9px] font-mono uppercase tracking-widest text-white/30 mb-2">Summary</div>
+              <p className="text-xs font-mono text-white/60 leading-relaxed">{crossModelSummary.summary}</p>
+            </div>
+
+            {crossModelSummary.keyDifferences.length > 0 && (
+              <div>
+                <div className="text-[9px] font-mono uppercase tracking-widest text-white/30 mb-2">Key Differences</div>
+                <ul className="space-y-1.5">
+                  {crossModelSummary.keyDifferences.map((diff, i) => (
+                    <li key={i} className="text-[10px] font-mono text-white/50 flex gap-2">
+                      <span style={{ color: "rgba(207,164,92,0.5)" }}>·</span>
+                      <span>{diff}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {crossModelSummary.modelRankings.length > 0 && (
+              <div className={`grid gap-3 ${crossModelSummary.modelRankings.length <= 2 ? "grid-cols-2" : "grid-cols-3"}`}>
+                {crossModelSummary.modelRankings.map((ranking) => (
+                  <div key={ranking.provider} className="rounded-lg p-3 border border-white/5" style={{ background: "rgba(255,255,255,0.02)" }}>
+                    <div className="text-[10px] font-mono font-bold text-white/50 mb-2">{getProviderLabel(ranking.provider)}</div>
+                    {ranking.strengths.length > 0 && (
+                      <div className="mb-2">
+                        <div className="text-[8px] font-mono uppercase text-green-400/40 mb-1">Strengths</div>
+                        {ranking.strengths.map((s, i) => (
+                          <div key={i} className="text-[9px] font-mono text-green-400/50">+ {s}</div>
+                        ))}
+                      </div>
+                    )}
+                    {ranking.weaknesses.length > 0 && (
+                      <div>
+                        <div className="text-[8px] font-mono uppercase text-red-400/40 mb-1">Weaknesses</div>
+                        {ranking.weaknesses.map((w, i) => (
+                          <div key={i} className="text-[9px] font-mono text-red-400/50">- {w}</div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {crossModelSummary.bestModel && (
+              <div className="rounded-lg p-3 border" style={{ borderColor: "rgba(207,164,92,0.2)", background: "rgba(207,164,92,0.04)" }}>
+                <div className="text-[9px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(207,164,92,0.5)" }}>Recommended Model</div>
+                <div className="text-xs font-mono font-bold" style={{ color: "rgba(207,164,92,0.8)" }}>{getProviderLabel(crossModelSummary.bestModel.provider)}</div>
+                <div className="text-[10px] font-mono text-white/40 mt-1">{crossModelSummary.bestModel.reason}</div>
+              </div>
+            )}
+
+            {crossModelSummary.vocabularyAnalysis && (
+              <div>
+                <div className="text-[9px] font-mono uppercase tracking-widest text-white/30 mb-1">Vocabulary Analysis</div>
+                <p className="text-[10px] font-mono text-white/45 leading-relaxed">{crossModelSummary.vocabularyAnalysis}</p>
+              </div>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );
@@ -3262,6 +3586,13 @@ export default function PublicHome() {
   const [imageData, setImageData] = useState<string | null>(null);
   const [byokKeys, setByokKeys]   = useState<Record<string, string>>({});
   const [lastRunContext, setLastRunContext] = useState<{ input: string; provider: ProviderName; userApiKey?: string; inputContentType?: string } | null>(null);
+  const [multiSelectMode, setMultiSelectMode] = useState(false);
+  const [selectedProviders, setSelectedProviders] = useState<ProviderName[]>(["openai"]);
+  const [comparisonGroupId, setComparisonGroupId] = useState<string | null>(null);
+  const [comparisonGroupStatus, setComparisonGroupStatus] = useState<ComparisonGroupStatus | null>(null);
+  const [crossModelSummary, setCrossModelSummary] = useState<CrossModelSummary | null>(null);
+  const [crossModelSummaryLoading, setCrossModelSummaryLoading] = useState(false);
+  const comparisonPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [reviewSubmitted, setReviewSubmitted] = useState(false);
   const [isAdmin, setIsAdmin] = useState<boolean>(() => {
     try { return localStorage.getItem("resonance_is_admin") === "true"; } catch { return false; }
@@ -3364,10 +3695,136 @@ export default function PublicHome() {
     setByokKeys(prev => { const n = { ...prev }; delete n[p]; return n; });
   };
 
+  const handleToggleProvider = (p: ProviderName) => {
+    setSelectedProviders(prev => {
+      if (prev.includes(p)) {
+        const next = prev.filter(x => x !== p);
+        return next.length === 0 ? ["openai"] : next;
+      }
+      if (prev.length >= 3) return prev;
+      return [...prev, p];
+    });
+  };
+
+  const stopComparisonPolling = () => {
+    if (comparisonPollRef.current) { clearInterval(comparisonPollRef.current); comparisonPollRef.current = null; }
+  };
+
+  const startComparisonPolling = (groupId: string, token?: string) => {
+    outputSeenRef.current = false;
+    const poll = async () => {
+      try {
+        const res = await fetch(`/api/public/comparison-group/${groupId}/status`, {
+          credentials: "include",
+          headers: token ? { "X-Session-Token": token } : {},
+        });
+        if (!res.ok) return;
+        const data: ComparisonGroupStatus = await res.json();
+        setComparisonGroupStatus(data);
+
+        const hasAnyOutput = data.sessions.some(s => s.standardOutput || s.protocolOutput);
+        if (hasAnyOutput && !outputSeenRef.current) {
+          outputSeenRef.current = true;
+          if (!isAdminRef.current) {
+            setViewOnly(true);
+            try { if (token) localStorage.setItem(`resonance_ran_${token}`, "1"); } catch { }
+          }
+        }
+
+        if (data.allComplete) {
+          setRunState("completed");
+          stopComparisonPolling();
+        }
+      } catch { }
+    };
+    poll();
+    comparisonPollRef.current = setInterval(poll, 2500);
+  };
+
+  const handleRunComparison = async () => {
+    if (!input.trim() && !imageData) return;
+    if (selectedProviders.length < 2) return;
+
+    const clientKeys: Record<string, string> = {};
+    for (const p of selectedProviders) {
+      if (p !== "openai") {
+        const k = byokKeys[p];
+        if (!k) return;
+        clientKeys[p] = k;
+      }
+    }
+
+    setRunState("running"); setStatus(null); setError(null); stopPolling(); stopComparisonPolling();
+    setTickerMessages([]); setCrossModelSummary(null); setComparisonGroupStatus(null);
+    setActiveSection("execution");
+    const effectiveContentType = contentType === "auto" ? undefined : contentType;
+
+    try {
+      const res = await fetch("/api/public/run-comparison", {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          ...(accessToken ? { "X-Session-Token": accessToken } : {}),
+        },
+        body: JSON.stringify({
+          input: input.trim(),
+          providers: selectedProviders,
+          byokKeys: clientKeys,
+          ...(effectiveContentType ? { inputContentType: effectiveContentType } : {}),
+          ...(imageData ? { imageData } : {}),
+        }),
+      });
+
+      if (res.status === 401) {
+        try { localStorage.removeItem("resonance_access"); localStorage.removeItem("resonance_is_admin"); } catch { }
+        setAccessToken(null); isAdminRef.current = false; setIsAdmin(false);
+        throw new Error("Access token invalid. Please re-enter your invite code.");
+      }
+      if (res.status === 403) {
+        const body = await res.json();
+        if (body.viewOnly) {
+          if (!isAdminRef.current) {
+            setViewOnly(true);
+            try { if (accessToken) localStorage.setItem(`resonance_ran_${accessToken}`, "1"); } catch { }
+          }
+          setRunState("idle"); return;
+        }
+        throw new Error(body.message || "Forbidden");
+      }
+      if (!res.ok) throw new Error((await res.json()).message || "Failed");
+      const data = await res.json();
+      setComparisonGroupId(data.comparisonGroupId);
+      startComparisonPolling(data.comparisonGroupId, accessToken ?? undefined);
+    } catch (err: any) {
+      setRunState("error"); setError(err.message);
+    }
+  };
+
+  const handleRequestCrossModelSummary = async () => {
+    if (!comparisonGroupId) return;
+    setCrossModelSummaryLoading(true);
+    try {
+      const res = await fetch(`/api/public/comparison-group/${comparisonGroupId}/cross-model-summary`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          ...(accessToken ? { "X-Session-Token": accessToken } : {}),
+        },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCrossModelSummary(data);
+      }
+    } catch { }
+    setCrossModelSummaryLoading(false);
+  };
+
   const stopPolling = () => {
     if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
   };
-  useEffect(() => () => stopPolling(), []);
+  useEffect(() => () => { stopPolling(); stopComparisonPolling(); }, []);
 
   const TICKER_MSGS_PROCESSING = [
     "Analysis in progress — reviewing structure",
@@ -3486,11 +3943,13 @@ export default function PublicHome() {
   };
 
   const handleReset = () => {
-    stopPolling();
+    stopPolling(); stopComparisonPolling();
     setRunState("idle"); setStatus(null); setSessionId(null);
     setError(null); setInput("");
     setReviewSubmitted(false);
     outputSeenRef.current = false;
+    setComparisonGroupId(null); setComparisonGroupStatus(null);
+    setCrossModelSummary(null); setCrossModelSummaryLoading(false);
     if (isAdmin) setViewOnly(false);
   };
 
@@ -3655,8 +4114,12 @@ export default function PublicHome() {
                         byokKeys={byokKeys}
                         onSaveKey={handleSaveKey}
                         onClearKey={handleClearKey}
+                        multiSelectMode={multiSelectMode}
+                        selectedProviders={selectedProviders}
+                        onToggleProvider={handleToggleProvider}
+                        onSetMultiSelectMode={setMultiSelectMode}
                       />
-                      <CommandInput input={input} setInput={setInput} onRun={handleRun} runState={runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} isAdmin={isAdmin} />
+                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} isAdmin={isAdmin} />
                     </>
                   )}
 
@@ -3714,8 +4177,16 @@ export default function PublicHome() {
                         <HardlockPanel hardlockReason={status?.hardlockReason ?? null} />
                       )}
 
-                      {/* ── 2-Column Output Chamber ── */}
-                      {outputMode === "system" || runState === "running" ? (
+                      {/* ── Output Chamber ── */}
+                      {comparisonGroupId && comparisonGroupStatus ? (
+                        <MultiModelComparisonView
+                          groupStatus={comparisonGroupStatus}
+                          elapsedSeconds={elapsedSeconds}
+                          crossModelSummary={crossModelSummary}
+                          onRequestSummary={handleRequestCrossModelSummary}
+                          summaryLoading={crossModelSummaryLoading}
+                        />
+                      ) : outputMode === "system" || runState === "running" ? (
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                           <TraceStream
                             runState={runState}

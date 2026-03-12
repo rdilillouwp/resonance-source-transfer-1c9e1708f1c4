@@ -350,7 +350,12 @@ export default function Sessions() {
                         </div>
                       </TableCell>
                       <TableCell className="hidden md:table-cell text-muted-foreground text-xs font-mono">
-                        {session.provider.toUpperCase()}
+                        <span>{session.provider.toUpperCase()}</span>
+                        {(session as any).comparisonGroupId && (
+                          <span className="ml-1.5 text-[8px] px-1 py-0.5 rounded border border-amber-500/20 text-amber-400/60 bg-amber-500/5" data-testid={`badge-comparison-${session.id}`}>
+                            CMP
+                          </span>
+                        )}
                       </TableCell>
                       <TableCell className="hidden lg:table-cell text-muted-foreground text-xs">
                         {formatDistanceToNow(new Date(session.createdAt), { addSuffix: true })}
