@@ -57,12 +57,6 @@ interface ExecutionProof {
   validationResult: "CERTIFIED" | "BLOCKED";
 }
 
-interface PhaseTimelineEntry {
-  phaseNumber: number;
-  state: "complete" | "processing" | "pending" | "skipped" | "hardlock" | "retry";
-  retries: number;
-}
-
 interface PublicStatus {
   status: "running" | "completed" | "hardlocked" | "cancelled";
   completedCount: number;
@@ -1013,7 +1007,7 @@ function OutputModeToggle({ mode, onChange }: { mode: OutputMode; onChange: (m: 
               borderRight: "1px solid rgba(207,164,92,0.15)",
             }}
           >
-            User
+            USER MODE
           </button>
           <button
             data-testid="button-output-mode-system"
@@ -1024,7 +1018,7 @@ function OutputModeToggle({ mode, onChange }: { mode: OutputMode; onChange: (m: 
               color: mode === "system" ? "rgba(207,164,92,0.90)" : "rgba(229,233,240,0.30)",
             }}
           >
-            System
+            SYSTEM MODE
           </button>
         </div>
       </div>
