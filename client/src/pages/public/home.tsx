@@ -17,7 +17,7 @@ import {
   Shield, FileText, X, Activity, Play, ScrollText, Terminal, ChevronRight, ChevronDown,
   Key, Settings2, CheckCheck, Trash2, KeyRound, ArrowLeftRight, Clock,
   Upload, XCircle, ChevronLeft, Star, ChevronUp, Square, StopCircle,
-  ImageIcon, Eye, Database, Hash, Scale, Layers, Package, Type,
+  ImageIcon, Database, Hash, Scale, Layers, Package, Type,
 } from "lucide-react";
 import { ANALYSIS_CATEGORIES, type AnalysisCategory, type SelectedAnalysisType } from "@/lib/analysis-types";
 import type { OutputBundle } from "@shared/canonical-types";
@@ -988,50 +988,6 @@ function renderHighlighted(text: string, uniqueSet: Set<string>, highlightClass:
 
 type OutputMode = "user" | "system";
 
-function OutputModeToggle({ mode, onChange }: { mode: OutputMode; onChange: (m: OutputMode) => void }) {
-  return (
-    <div className="glass-panel rounded-xl overflow-hidden animate-fade-up" data-testid="panel-output-mode">
-      <div className="px-4 py-2.5 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Eye className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.55)" }} />
-          <span className="text-[9px] font-mono uppercase tracking-[0.2em]" style={{ color: "rgba(207,164,92,0.45)" }}>OUTPUT MODE</span>
-        </div>
-        <div className="flex items-center rounded-md overflow-hidden" style={{ border: "1px solid rgba(207,164,92,0.15)" }}>
-          <button
-            data-testid="button-output-mode-user"
-            onClick={() => onChange("user")}
-            className="px-3 py-1.5 text-[9px] font-mono uppercase tracking-widest transition-all duration-200"
-            style={{
-              background: mode === "user" ? "rgba(207,164,92,0.20)" : "transparent",
-              color: mode === "user" ? "rgba(207,164,92,0.90)" : "rgba(229,233,240,0.30)",
-              borderRight: "1px solid rgba(207,164,92,0.15)",
-            }}
-          >
-            USER MODE
-          </button>
-          <button
-            data-testid="button-output-mode-system"
-            onClick={() => onChange("system")}
-            className="px-3 py-1.5 text-[9px] font-mono uppercase tracking-widest transition-all duration-200"
-            style={{
-              background: mode === "system" ? "rgba(207,164,92,0.20)" : "transparent",
-              color: mode === "system" ? "rgba(207,164,92,0.90)" : "rgba(229,233,240,0.30)",
-            }}
-          >
-            SYSTEM MODE
-          </button>
-        </div>
-      </div>
-      <div className="px-4 pb-2.5">
-        <span className="text-[8px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.25)" }}>
-          {mode === "user"
-            ? "Showing requested results only. Internal logs and verification artifacts are hidden."
-            : "Showing full protocol artifact including logs, archives, verification, and termination records."}
-        </span>
-      </div>
-    </div>
-  );
-}
 
 function SystemBundleField({ label, value }: { label: string; value: string | number | boolean | null | undefined }) {
   const display = value === null || value === undefined || value === "" ? (
@@ -2921,21 +2877,12 @@ export default function PublicHome() {
   const [byokKeys, setByokKeys]   = useState<Record<string, string>>({});
   const [lastRunContext, setLastRunContext] = useState<{ input: string; provider: ProviderName; userApiKey?: string; inputContentType?: string } | null>(null);
   const [reviewSubmitted, setReviewSubmitted] = useState(false);
-  const [outputMode, setOutputMode] = useState<OutputMode>(() => {
-    try {
-      const stored = localStorage.getItem("resonance_output_mode");
-      return stored === "user" || stored === "system" ? stored : "user";
-    } catch { return "user"; }
-  });
-  const handleOutputModeChange = (m: OutputMode) => {
-    setOutputMode(m);
-    try { localStorage.setItem("resonance_output_mode", m); } catch { }
-  };
   const [isAdmin, setIsAdmin] = useState<boolean>(() => {
     try { return localStorage.getItem("resonance_is_admin") === "true"; } catch { return false; }
   });
   const isAdminRef = useRef(isAdmin);
   useEffect(() => { isAdminRef.current = isAdmin; }, [isAdmin]);
+  const outputMode: OutputMode = isAdmin ? "system" : "user";
   const [viewOnly, setViewOnly] = useState<boolean>(() => {
     try {
       if (localStorage.getItem("resonance_is_admin") === "true") return false;
@@ -3274,7 +3221,6 @@ export default function PublicHome() {
                         <CheckCheck className="w-4 h-4 shrink-0" style={{ color: "#cfa45c" }} />
                         <span className="text-xs font-mono text-white/60">You're viewing your previous analysis. Your results are permanent.</span>
                       </div>
-                      <OutputModeToggle mode={outputMode} onChange={handleOutputModeChange} />
                       {outputMode === "system" && (
                         <>
                           {returningPhases.length === 0 ? (
@@ -3326,11 +3272,6 @@ export default function PublicHome() {
 
                   {isRunActive && (
                     <>
-                      {/* ── Output Mode Toggle — visible when run is finished ── */}
-                      {isFinished && (
-                        <OutputModeToggle mode={outputMode} onChange={handleOutputModeChange} />
-                      )}
-
                       {/* ── Engine Chamber — visible in system mode or while running ── */}
                       {(outputMode === "system" || runState === "running") && (
                         <div className="flex flex-col items-center animate-fade-up" data-testid="panel-circular-engine"
