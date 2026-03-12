@@ -1647,33 +1647,48 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             {(() => {
               const words = ["Recursive","Emotional","Symbolism &","Output","Navigation","Architecture for","Neural","Cognition &","Expression"];
               return (
-                <div className="flex justify-center gap-2 sm:gap-4 md:gap-[30px]">
-                  {words.map((word, col) => (
-                    <div key={col} className="flex flex-col items-center" style={{ width: "16px" }}>
-                      <span className="font-orbitron font-bold leading-none text-[12px] sm:text-[15px]"
-                        style={{ color: "rgba(207,164,92,0.97)", textShadow: "0 0 10px rgba(207,164,92,0.32)" }}>
-                        {word[0]}
-                      </span>
-                      <div style={{ width: "1px", height: "7px", background: "rgba(207,164,92,0.50)", margin: "2px 0" }} />
-                      <div className="hidden sm:block" style={{ position: "relative", width: "0px", height: "100px" }}>
-                        <span className="font-mono font-medium"
-                          style={{
-                            fontSize: "10.5px",
-                            letterSpacing: "1px",
-                            color: "rgba(229,233,240,0.68)",
-                            whiteSpace: "nowrap",
-                            transformOrigin: "top left",
-                            transform: "rotate(25deg)",
-                            position: "absolute",
-                            top: 0,
-                            left: 0,
-                          }}>
+                <>
+                  <div className="hidden sm:flex justify-center gap-2 sm:gap-4 md:gap-[30px]">
+                    {words.map((word, col) => (
+                      <div key={col} className="flex flex-col items-center" style={{ width: "16px" }}>
+                        <span className="font-orbitron font-bold leading-none text-[15px]"
+                          style={{ color: "rgba(207,164,92,0.97)", textShadow: "0 0 10px rgba(207,164,92,0.32)" }}>
+                          {word[0]}
+                        </span>
+                        <div style={{ width: "1px", height: "7px", background: "rgba(207,164,92,0.50)", margin: "2px 0" }} />
+                        <div style={{ position: "relative", width: "0px", height: "100px" }}>
+                          <span className="font-mono font-medium"
+                            style={{
+                              fontSize: "10.5px",
+                              letterSpacing: "1px",
+                              color: "rgba(229,233,240,0.68)",
+                              whiteSpace: "nowrap",
+                              transformOrigin: "top left",
+                              transform: "rotate(25deg)",
+                              position: "absolute",
+                              top: 0,
+                              left: 0,
+                            }}>
+                            {word}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex sm:hidden flex-col items-center gap-0.5 px-2">
+                    {resonanceLetters.map(([letter, word], i) => (
+                      <div key={`${letter}-${i}`} className="flex items-baseline gap-1.5">
+                        <span className="font-orbitron text-[11px] font-bold w-3 shrink-0 leading-none text-right"
+                          style={{ color: "rgba(207,164,92,0.97)", textShadow: "0 0 10px rgba(207,164,92,0.32)" }}>
+                          {letter}
+                        </span>
+                        <span className="font-mono text-[8px] font-medium tracking-wide" style={{ color: "rgba(229,233,240,0.60)" }}>
                           {word}
                         </span>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                </>
               );
             })()}
             {/* Matrix bottom frame — engraved rule closing the grid */}
@@ -1682,6 +1697,31 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             <span className="font-mono text-[7px]" style={{ color: "rgba(207,164,92,0.38)", letterSpacing: "0.15em" }}>
               SYM-ENG · REV 1.1 · 21-PH
             </span>
+          </div>
+
+          {/* Analysis categories with runtime estimates */}
+          <div className="mx-2 mt-2 rounded px-3 py-2.5" data-testid="analysis-categories-overview"
+            style={{ border: "1px solid rgba(207,164,92,0.10)", background: "rgba(207,164,92,0.03)" }}>
+            <div className="font-mono text-[7px] tracking-[0.22em] uppercase mb-2 text-center"
+              style={{ color: "rgba(207,164,92,0.45)" }}>
+              ANALYSIS MODES · EXPECTED RUNTIME
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+              {[
+                { label: "Psychology / Personal", phases: 10, time: "15–90 min", color: "rgba(74,222,128,0.7)" },
+                { label: "Creative / Symbolic", phases: 13, time: "20–120 min", color: "rgba(251,191,36,0.8)" },
+                { label: "Full / Investigative", phases: 21, time: "45–200 min", color: "rgba(207,164,92,0.9)" },
+              ].map((tier) => (
+                <div key={tier.label} className="flex items-center justify-between sm:flex-col sm:items-center sm:gap-0.5 px-2 py-1 rounded"
+                  style={{ background: "rgba(207,164,92,0.04)", border: "1px solid rgba(207,164,92,0.06)" }}>
+                  <div className="flex items-center gap-1.5 sm:flex-col sm:gap-0.5">
+                    <span className="font-mono text-[9px] text-white/40">{tier.label}</span>
+                    <span className="font-mono text-[8px] text-white/25 hidden sm:inline">({tier.phases} phases)</span>
+                  </div>
+                  <span className="font-mono text-[10px] font-bold" style={{ color: tier.color }}>{tier.time}</span>
+                </div>
+              ))}
+            </div>
           </div>
 
           {/* BEGIN EXECUTION — centered below the plate */}
