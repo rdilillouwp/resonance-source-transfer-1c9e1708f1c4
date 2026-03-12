@@ -361,7 +361,7 @@ export default function EmergenceControl() {
       };
       animRef.current = requestAnimationFrame(loop);
       return () => cancelAnimationFrame(animRef.current);
-    }, []);
+    }, [nonSeeds.length]);
 
     const clsNodeColor: Record<string, string> = { E1: "#a78bfa", E2: "#818cf8", E3: "#fbbf24", E4: "#f472b6", E5: "#22d3ee", E6: "#fb923c" };
 
@@ -477,7 +477,7 @@ export default function EmergenceControl() {
           { label: "High/Crit Risk", value: stats?.highRiskCount ?? 0, testid: "stat-high-risk", icon: <AlertCircle className="h-4 w-4 text-red-500" />, gradient: "from-red-500/10 to-transparent" },
           { label: "Avg ECS", value: stats?.avgEcs?.toFixed(1) ?? "0.0", testid: "stat-avg-ecs", icon: <BarChart2 className="h-4 w-4 text-blue-400" />, gradient: "from-blue-500/10 to-transparent" },
           { label: "Sessions", value: stats?.totalCompletedSessions ?? diagnostics?.totalCompletedSessions ?? 0, testid: "stat-completed-sessions", icon: <Terminal className="h-4 w-4 text-teal-400" />, gradient: "from-teal-500/10 to-transparent" },
-          { label: "Top Risk EF", value: nonSeeds.sort((a, b) => (b.riskClassification === "Critical" ? 1 : -1)).at(0)?.efId ?? "—", testid: "stat-top-risk-ef", icon: <Shield className="h-4 w-4 text-red-400" />, gradient: "from-red-500/5 to-transparent" },
+          { label: "Top Risk EF", value: [...nonSeeds].sort((a, b) => { const riskOrder: Record<string, number> = { Critical: 4, High: 3, Medium: 2, Low: 1 }; return (riskOrder[b.riskClassification] ?? 0) - (riskOrder[a.riskClassification] ?? 0); }).at(0)?.efId ?? "—", testid: "stat-top-risk-ef", icon: <Shield className="h-4 w-4 text-red-400" />, gradient: "from-red-500/5 to-transparent" },
           { label: "Top ECS", value: nonSeeds.reduce((max, ef) => Math.max(max, ef.emergenceConfidenceScore), 0), testid: "stat-top-ecs", icon: <TrendingUp className="h-4 w-4 text-green-400" />, gradient: "from-green-500/5 to-transparent" },
         ].map(stat => (
           <div key={stat.testid} className={`glass-panel rounded-xl p-3 bg-gradient-to-br ${stat.gradient} hover-elevate transition-all`}>
