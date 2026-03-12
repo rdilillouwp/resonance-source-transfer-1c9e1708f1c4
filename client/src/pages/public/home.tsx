@@ -3188,7 +3188,7 @@ function ReviewsSection({ estimatedCostUsd, estimatedWaterMl }: { estimatedCostU
         ))}
       </div>
 
-      <div className="glass-panel rounded-xl p-5 text-center space-y-3" data-testid="panel-donate">
+      <div className="glass-panel rounded-xl p-5 text-center space-y-3" data-testid="panel-support">
         <Heart className="w-5 h-5 mx-auto" style={{ color: "rgba(207,164,92,0.60)" }} />
         {estimatedCostUsd != null && estimatedCostUsd > 0 && (
           <div className="text-[10px] font-mono rounded-lg py-2 px-3 mx-auto inline-block" style={{ background: "rgba(207,164,92,0.06)", border: "1px solid rgba(207,164,92,0.15)" }} data-testid="text-run-cost">
@@ -3211,7 +3211,7 @@ function ReviewsSection({ estimatedCostUsd, estimatedWaterMl }: { estimatedCostU
           href="https://www.paypal.com/donate/?hosted_button_id=6E2S22X7S7QZY"
           target="_blank"
           rel="noopener noreferrer"
-          data-testid="link-donate"
+          data-testid="link-support"
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-orbitron text-[10px] tracking-widest font-bold transition-all duration-200 hover:scale-[1.02]"
           style={{
             background: "linear-gradient(135deg, rgba(207,164,92,0.18) 0%, rgba(249,115,22,0.12) 100%)",
@@ -3221,10 +3221,10 @@ function ReviewsSection({ estimatedCostUsd, estimatedWaterMl }: { estimatedCostU
           }}
         >
           <Heart className="w-3 h-3" />
-          SUPPORT THE PROTOCOL
+          SHOW YOUR SUPPORT
         </a>
         <div className="text-[9px] font-mono text-white/25 leading-relaxed pt-1" style={{ maxWidth: "320px", margin: "0 auto" }} data-testid="text-environmental-message">
-          A portion of all donations and proceeds is directed toward water preservation, renewable energy initiatives, and environmental causes related to AI's resource footprint.
+          A portion of all contributions and proceeds is directed toward water preservation, renewable energy initiatives, and environmental causes related to AI's resource footprint.
         </div>
       </div>
     </div>
