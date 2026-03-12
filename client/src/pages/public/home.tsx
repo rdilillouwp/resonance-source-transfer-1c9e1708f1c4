@@ -1675,15 +1675,23 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
                       </div>
                     ))}
                   </div>
-                  <div className="flex sm:hidden flex-col items-center gap-0.5 px-2">
-                    {resonanceLetters.map(([letter, word], i) => (
-                      <div key={`${letter}-${i}`} className="flex items-baseline gap-1.5">
-                        <span className="font-orbitron text-[11px] font-bold w-3 shrink-0 leading-none text-right"
+                  <div className="flex sm:hidden justify-center gap-[6px] px-1">
+                    {words.map((word, col) => (
+                      <div key={col} className="flex flex-col items-center" style={{ width: "14px" }}>
+                        <span className="font-orbitron font-bold leading-none text-[12px]"
                           style={{ color: "rgba(207,164,92,0.97)", textShadow: "0 0 10px rgba(207,164,92,0.32)" }}>
-                          {letter}
+                          {word[0]}
                         </span>
-                        <span className="font-mono text-[8px] font-medium tracking-wide" style={{ color: "rgba(229,233,240,0.60)" }}>
-                          {word}
+                        <div style={{ width: "1px", height: "5px", background: "rgba(207,164,92,0.50)", margin: "2px 0" }} />
+                        <span className="font-mono leading-tight text-center"
+                          style={{
+                            fontSize: "6px",
+                            letterSpacing: "0.3px",
+                            color: "rgba(229,233,240,0.55)",
+                            wordBreak: "break-word",
+                            maxWidth: "32px",
+                          }}>
+                          {word.replace(" &", "").replace(" for", "")}
                         </span>
                       </div>
                     ))}
