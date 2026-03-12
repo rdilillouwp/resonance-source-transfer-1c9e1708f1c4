@@ -439,78 +439,85 @@
   animation: trace-blink 1s step-end infinite;
 }
 
-/* ── Engine Ring Rotation — opposing cog mechanic ──────────────── */
+/* ── Sacred Cog Engine — Active Segment Glow ──────────────────── */
 
-@keyframes ring-rotate-cw {
-  from { transform: rotate(0deg); }
-  to   { transform: rotate(360deg); }
+@keyframes cog-segment-glow {
+  0%, 100% { fill-opacity: 0.08; }
+  50%       { fill-opacity: 0.18; }
 }
-@keyframes ring-rotate-ccw {
-  from { transform: rotate(0deg); }
-  to   { transform: rotate(-360deg); }
-}
-
-.ring-cw-idle {
-  animation: ring-rotate-cw 60s linear infinite;
-  transform-box: fill-box;
-  transform-origin: center;
-}
-.ring-cw-running {
-  animation: ring-rotate-cw 14s linear infinite;
-  transform-box: fill-box;
-  transform-origin: center;
-}
-.ring-cw-complete {
-  animation: ring-rotate-cw 90s linear infinite;
-  transform-box: fill-box;
-  transform-origin: center;
-}
-.ring-ccw-idle {
-  animation: ring-rotate-ccw 80s linear infinite;
-  transform-box: fill-box;
-  transform-origin: center;
-}
-.ring-ccw-running {
-  animation: ring-rotate-ccw 20s linear infinite;
-  transform-box: fill-box;
-  transform-origin: center;
+.cog-active-segment {
+  animation: cog-segment-glow 2s ease-in-out infinite;
 }
 
-/* ── Scan Beam Sweep ────────────────────────────────────────────── */
+/* ── Sacred Cog — Active Indicator Pulse ──────────────────────── */
 
-@keyframes scan-beam-sweep {
-  from { transform: rotate(0deg); }
-  to   { transform: rotate(360deg); }
+@keyframes cog-indicator-pulse {
+  0%, 100% {
+    r: 4;
+    fill-opacity: 0.7;
+  }
+  50% {
+    r: 5.5;
+    fill-opacity: 1;
+  }
 }
-.scan-sweep-idle {
-  animation: scan-beam-sweep 9s linear infinite;
-  transform-box: fill-box;
-  transform-origin: center;
+.cog-active-indicator {
+  animation: cog-indicator-pulse 1.5s ease-in-out infinite;
 }
-.scan-sweep-running {
-  animation: scan-beam-sweep 3s linear infinite;
+
+/* ── Sacred Cog — Ignite Flash ────────────────────────────────── */
+
+@keyframes cog-ignite {
+  0%   { r: 3; fill-opacity: 0.9; }
+  50%  { r: 8; fill-opacity: 0.5; }
+  100% { r: 10; fill-opacity: 0; }
+}
+.cog-ignite-flash {
+  animation: cog-ignite 0.4s ease-out forwards;
+}
+
+/* ── Sacred Cog — Radial Tick Burst ───────────────────────────── */
+
+@keyframes cog-radial-burst {
+  0%   { stroke-opacity: 0.6; transform: scaleY(0.5); }
+  30%  { stroke-opacity: 0.8; transform: scaleY(1); }
+  100% { stroke-opacity: 0; transform: scaleY(1.5); }
+}
+.cog-radial-tick {
+  animation: cog-radial-burst 0.6s ease-out forwards;
   transform-box: fill-box;
-  transform-origin: center;
+  transform-origin: center bottom;
+}
+
+/* ── Sacred Cog — Active Phase Link Pulse ─────────────────────── */
+
+@keyframes cog-link-pulse {
+  0%, 100% { stroke-opacity: 0.3; }
+  50%       { stroke-opacity: 0.6; }
+}
+.cog-active-link {
+  animation: cog-link-pulse 1.8s ease-in-out infinite;
+}
+
+/* ── Sacred Cog — Torque Pulse on Hub ─────────────────────────── */
+
+@keyframes cog-torque {
+  0%   { stroke-opacity: 0.4; stroke-width: 1; }
+  50%  { stroke-opacity: 0.15; stroke-width: 0.5; }
+  100% { stroke-opacity: 0.4; stroke-width: 1; }
+}
+.cog-torque-pulse {
+  animation: cog-torque 0.8s ease-in-out;
 }
 
 /* ── Engine Container Breathe (idle glow) ───────────────────────── */
 
 @keyframes engine-breathe {
-  0%, 100% { filter: drop-shadow(0 0 8px rgba(207,164,92,0.07)); }
-  50%       { filter: drop-shadow(0 0 28px rgba(207,164,92,0.26)) drop-shadow(0 0 56px rgba(207,164,92,0.09)); }
+  0%, 100% { filter: drop-shadow(0 0 8px rgba(139,115,85,0.05)); }
+  50%       { filter: drop-shadow(0 0 20px rgba(139,115,85,0.18)) drop-shadow(0 0 40px rgba(139,115,85,0.06)); }
 }
 .engine-idle-breathe {
-  animation: engine-breathe 4s ease-in-out infinite;
-}
-
-/* ── Core Glow Breathe (SVG element) ───────────────────────────── */
-
-@keyframes core-glow-breathe {
-  0%, 100% { opacity: 0.07; }
-  50%       { opacity: 0.24; }
-}
-.core-breathe {
-  animation: core-glow-breathe 4s ease-in-out infinite;
+  animation: engine-breathe 5s ease-in-out infinite;
 }
 
 /* ── Telemetry Data Flicker ─────────────────────────────────────── */
@@ -523,18 +530,6 @@
 }
 .animate-telemetry {
   animation: telemetry-flicker 5s ease-in-out infinite;
-}
-
-/* ── Traveling Phase Pulse ──────────────────────────────────────── */
-
-@keyframes traveling-node-glow {
-  0%   { opacity: 0; }
-  20%  { opacity: 1; }
-  80%  { opacity: 1; }
-  100% { opacity: 0; }
-}
-.traveling-node-pulse {
-  animation: traveling-node-glow 0.38s ease-in-out forwards;
 }
 
 /* ── Telemetry Console Module ───────────────────────────────────── */

@@ -49,6 +49,16 @@ The application is structured with distinct Public User Interface and Admin Cont
 ### Routing Architecture
 - Uses wouter v3 for nested routing, separating public and admin paths.
 
+### CircularProtocolEngine (Sacred Cog Protocol Engine)
+- Located at `client/src/components/CircularProtocolEngine.tsx`
+- 3-ring concentric architecture: outer cog halo (trapezoidal gear teeth, black iron/gunmetal), phase index ring (21 Roman numeral segments, dark brass), inner core chamber (mechanical iris, riveted bolts, ratchet teeth)
+- Metal color palette: black iron (#1a1a1a–#2d2d2d), gunmetal (#3d3d3d–#4a4a4a), dark brass (#8B7355), oxidized bronze (#CD7F32), worn gold (#B8860B), amber (#FFBF00) for active illumination only
+- Phase transitions use discrete mechanical snap/click with cogSnapOffset, not smooth interpolation
+- Active phase behavior: segment glow from beneath, nearby etch line illumination, radial tick bursts, center hub torque pulse
+- Outer cog has slow continuous rotational drift via requestAnimationFrame
+- Wolf sigil sits inside mechanical iris housing with no eye glow overlay
+- CSS animations in `client/src/index.css`: cog-active-segment, cog-active-indicator, cog-ignite-flash, cog-radial-tick, cog-active-link, cog-torque-pulse
+
 ### Output Bundle System
 - Stores structured JSON bundles for completed sessions in `output_bundles` table, assembled after the final route phase.
 - Route-aware assembly: only includes sections for phases that actually ran (e.g., analysis route skips phases 7/8).
