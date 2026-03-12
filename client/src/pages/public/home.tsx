@@ -2016,7 +2016,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               const words = ["Recursive","Emotional","Symbolism &","Output","Navigation","Architecture for","Neural","Cognition &","Expression"];
               return (
                 <>
-                  <div className="hidden sm:flex justify-center gap-[15px] sm:gap-5 md:gap-[35px]">
+                  <div className="hidden sm:flex justify-center gap-[25px] sm:gap-[30px] md:gap-[45px]">
                     {words.map((word, col) => (
                       <div key={col} className="flex flex-col items-center" style={{ width: "16px" }}>
                         <span className="font-orbitron font-bold leading-none text-[15px]"
@@ -2043,7 +2043,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
                       </div>
                     ))}
                   </div>
-                  <div className="flex sm:hidden justify-center gap-[15px] px-2">
+                  <div className="flex sm:hidden justify-center gap-[25px] px-2">
                     {words.map((word, col) => (
                       <div key={col} className="flex flex-col items-center" style={{ width: "16px" }}>
                         <span className="font-orbitron font-bold leading-none text-[13px]"
