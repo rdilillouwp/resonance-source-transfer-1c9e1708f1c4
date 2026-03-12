@@ -641,11 +641,16 @@ export default function AuditLogs() {
     return map;
   }, [sessions, logSessions]);
 
-  // ── Log counts per session (for all-sessions list) ──
   const sessionLogCounts = useMemo(() => {
     const map = new Map<number, { retries: number; hardlocks: number; passed: number }>();
+    if (!sessions) return map;
+    sessions.forEach(s => {
+      const passed = s.currentPhaseIndex ?? 0;
+      const hardlocks = s.status === "hardlocked" ? 1 : 0;
+      map.set(s.id, { retries: 0, hardlocks, passed });
+    });
     return map;
-  }, []);
+  }, [sessions]);
 
   // ── Filtered sessions list ──
   const filteredSessions = useMemo(() => {

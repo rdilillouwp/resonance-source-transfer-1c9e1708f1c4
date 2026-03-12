@@ -68,7 +68,9 @@ The application is structured with distinct Public User Interface and Admin Cont
 ### Admin Features
 - Includes named log sessions, API usage tracking, configurable API pricing, enhanced runtime testing tools, orphan session recovery, symbol intelligence page, and detailed audit logging for admin actions.
 - **Custom Invite Codes**: Admin can type a custom code (letters, numbers, hyphens, underscores, max 64 chars) or leave blank for auto-generated random hex. Duplicate codes return 409 error.
+- **Dashboard**: System Health strip (active/idle, success rate, last hardlock), gradient stat cards with sparkline indicators, active sessions with progress bars, severity-coded audit log feed, collapsible banned IPs section.
 - **Public UI Additions**: Features for generating symbolic visuals, creating IP protection documents, an enhanced DiffPanel for vocabulary analysis, BYOK guidance, persistence of standard AI baseline output, user-initiated run stopping, live activity tickers, and clickable phase dots for status and description.
+- **Estimated Run Cost**: After protocol execution, the donate panel shows the approximate API cost of the analysis run (based on token usage and configured pricing rates).
 - **User Guidance Tooltips**: Contextual tooltips on sidebar nav items, Execute Protocol button, analysis mode cards, provider panel, and command input header. Uses shadcn Tooltip with gold-tinted dark styling.
 
 ## Critical Runtime Notes
@@ -131,8 +133,10 @@ The application is structured with distinct Public User Interface and Admin Cont
 
 ### Admin Layout (`client/src/components/layout/app-layout.tsx`)
 - Sidebar: wolf mask circular emblem + "URBAN WOLF / PROTOCOL · RESONANCE" header in Orbitron
-- Top header bar: "S0: ENFORCED" with amber pulse dot
+- Sidebar nav grouped into sections: CORE (Dashboard/Sessions/Audit), INTELLIGENCE (Emergence/Symbol Intel/Protocols), MANAGEMENT (Invites/Usage/Runtime Test/Settings) with gold separator lines
+- Top header bar: "S0: ENFORCED" with amber pulse dot + breadcrumb navigation (clickable path)
 - Active nav item: gold left border + amber background glow
+- Mobile bottom nav: 4 main tabs + "More" drawer for accessing all remaining pages
 
 ### Reusable WolfPageHeader (`client/src/components/wolf-page-header.tsx`)
 - Props: `title`, `subtitle?`, `icon` (Lucide)

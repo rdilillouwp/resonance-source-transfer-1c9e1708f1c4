@@ -1,6 +1,7 @@
 import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import { Link, useLocation } from "wouter";
-import { Activity, List, Terminal, LogOut, Zap, Key, Settings, DollarSign, Globe, Layers, Cpu, Shield } from "lucide-react";
+import { useState } from "react";
+import { Activity, List, Terminal, LogOut, Zap, Key, Settings, DollarSign, Globe, Layers, Cpu, Shield, ChevronRight, MoreHorizontal, X } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -17,22 +18,54 @@ import {
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 
-const navItems = [
-  { title: "Dashboard", url: "/", icon: Activity, exact: true },
-  { title: "Protocols", url: "/protocols", icon: List },
-  { title: "Sessions", url: "/sessions", icon: Terminal },
-  { title: "Audit Logs", url: "/audit-logs", icon: Shield },
-  { title: "Usage", url: "/usage", icon: DollarSign },
-  { title: "Symbol Intelligence", url: "/symbol-intelligence", icon: Layers },
-  { title: "Emergence Control", url: "/emergence", icon: Cpu },
-  { title: "Runtime Test", url: "/test-run", icon: Zap },
-  { title: "Invites", url: "/invites", icon: Key },
-  { title: "Settings", url: "/settings", icon: Settings },
+const navGroups = [
+  {
+    label: "CORE",
+    items: [
+      { title: "Dashboard", url: "/", icon: Activity, exact: true },
+      { title: "Sessions", url: "/sessions", icon: Terminal },
+      { title: "Audit Logs", url: "/audit-logs", icon: Shield },
+    ],
+  },
+  {
+    label: "INTELLIGENCE",
+    items: [
+      { title: "Emergence Control", url: "/emergence", icon: Cpu },
+      { title: "Symbol Intelligence", url: "/symbol-intelligence", icon: Layers },
+      { title: "Protocols", url: "/protocols", icon: List },
+    ],
+  },
+  {
+    label: "MANAGEMENT",
+    items: [
+      { title: "Invites", url: "/invites", icon: Key },
+      { title: "Usage", url: "/usage", icon: DollarSign },
+      { title: "Runtime Test", url: "/test-run", icon: Zap },
+      { title: "Settings", url: "/settings", icon: Settings },
+    ],
+  },
 ];
+
+const allNavItems = navGroups.flatMap(g => g.items);
 
 function handleAdminLogout() {
   localStorage.removeItem("resonance_admin_auth");
   window.location.href = "/";
+}
+
+function getBreadcrumb(location: string): { label: string; path: string }[] {
+  const crumbs: { label: string; path: string }[] = [{ label: "Admin", path: "/" }];
+  const item = allNavItems.find(i => i.exact ? location === i.url : location.startsWith(i.url));
+  if (item && !item.exact) {
+    crumbs.push({ label: item.title, path: item.url });
+    const segments = location.replace(item.url, "").split("/").filter(Boolean);
+    if (segments.length > 0) {
+      crumbs.push({ label: segments.join("/").toUpperCase(), path: location });
+    }
+  } else if (item && item.exact && location !== "/") {
+    crumbs.push({ label: item.title, path: item.url });
+  }
+  return crumbs;
 }
 
 export function AppSidebar() {
@@ -44,7 +77,6 @@ export function AppSidebar() {
       <SidebarHeader className="p-0 border-b" style={{ borderColor: "rgba(207,164,92,0.12)" }}>
         <div className="flex items-center gap-3 px-4 py-3"
           style={{ background: "linear-gradient(180deg, #0c1018 0%, #07090e 100%)" }}>
-          {/* Wolf mask emblem */}
           <div className="relative shrink-0"
             style={{
               width: 40,
@@ -71,7 +103,6 @@ export function AppSidebar() {
               pointerEvents: "none",
             }} />
           </div>
-          {/* Header text */}
           <div className="flex flex-col min-w-0">
             <span className="font-orbitron text-[11px] font-bold tracking-[0.16em] leading-tight"
               style={{ color: "rgba(207,164,92,0.96)", textShadow: "0 0 14px rgba(207,164,92,0.28)" }}>
@@ -83,7 +114,6 @@ export function AppSidebar() {
             </span>
           </div>
         </div>
-        {/* Ornate accent line */}
         <div style={{
           height: "1px",
           background: "linear-gradient(90deg, transparent 0%, rgba(207,164,92,0.18) 20%, rgba(207,164,92,0.32) 50%, rgba(207,164,92,0.18) 80%, transparent 100%)",
@@ -91,48 +121,56 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent style={{ background: "#070b10" }}>
-        <SidebarGroup>
-          <SidebarGroupLabel
-            className="font-mono mt-4 mb-1 px-4"
-            style={{ color: "rgba(207,164,92,0.35)", letterSpacing: "0.22em", fontSize: "9px", textTransform: "uppercase" }}>
-            OPERATIONS
-          </SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {navItems.map((item) => {
-                const isActive = item.exact
-                  ? location === item.url
-                  : location.startsWith(item.url);
-                return (
-                  <SidebarMenuItem key={item.title}>
-                    <SidebarMenuButton asChild tooltip={item.title} isActive={isActive}>
-                      <Link href={item.url}
-                        className="flex items-center gap-3 py-2 px-3 transition-all relative"
-                        style={{
-                          borderLeft: isActive ? "2px solid rgba(207,164,92,0.70)" : "2px solid transparent",
-                          background: isActive ? "linear-gradient(90deg, rgba(207,164,92,0.07) 0%, transparent 100%)" : "transparent",
-                          color: isActive ? "rgba(207,164,92,0.92)" : "rgba(229,233,240,0.60)",
-                        }}>
-                        <item.icon className="w-4 h-4 shrink-0 transition-colors"
-                          style={{ color: isActive ? "rgba(207,164,92,0.88)" : "rgba(207,164,92,0.40)" }} />
-                        <span className="font-medium text-sm">{item.title}</span>
-                        {isActive && (
-                          <div style={{
-                            position: "absolute",
-                            left: 0, top: 0, bottom: 0,
-                            width: "2px",
-                            background: "rgba(207,164,92,0.70)",
-                            boxShadow: "0 0 8px rgba(207,164,92,0.50)",
-                          }} />
-                        )}
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                );
-              })}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        {navGroups.map((group, gi) => (
+          <SidebarGroup key={group.label}>
+            {gi > 0 && (
+              <div className="mx-4 mb-1" style={{
+                height: "1px",
+                background: "linear-gradient(90deg, transparent 0%, rgba(207,164,92,0.12) 30%, rgba(207,164,92,0.20) 50%, rgba(207,164,92,0.12) 70%, transparent 100%)",
+              }} />
+            )}
+            <SidebarGroupLabel
+              className={`font-mono px-4 ${gi === 0 ? "mt-4" : "mt-2"} mb-1`}
+              style={{ color: "rgba(207,164,92,0.35)", letterSpacing: "0.22em", fontSize: "9px", textTransform: "uppercase" }}>
+              {group.label}
+            </SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {group.items.map((item) => {
+                  const isActive = item.exact
+                    ? location === item.url
+                    : location.startsWith(item.url);
+                  return (
+                    <SidebarMenuItem key={item.title}>
+                      <SidebarMenuButton asChild tooltip={item.title} isActive={isActive}>
+                        <Link href={item.url}
+                          className="flex items-center gap-3 py-2 px-3 transition-all relative"
+                          style={{
+                            borderLeft: isActive ? "2px solid rgba(207,164,92,0.70)" : "2px solid transparent",
+                            background: isActive ? "linear-gradient(90deg, rgba(207,164,92,0.07) 0%, transparent 100%)" : "transparent",
+                            color: isActive ? "rgba(207,164,92,0.92)" : "rgba(229,233,240,0.60)",
+                          }}>
+                          <item.icon className="w-4 h-4 shrink-0 transition-colors"
+                            style={{ color: isActive ? "rgba(207,164,92,0.88)" : "rgba(207,164,92,0.40)" }} />
+                          <span className="font-medium text-sm">{item.title}</span>
+                          {isActive && (
+                            <div style={{
+                              position: "absolute",
+                              left: 0, top: 0, bottom: 0,
+                              width: "2px",
+                              background: "rgba(207,164,92,0.70)",
+                              boxShadow: "0 0 8px rgba(207,164,92,0.50)",
+                            }} />
+                          )}
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ))}
       </SidebarContent>
 
       <SidebarFooter className="p-3 border-t" style={{ borderColor: "rgba(207,164,92,0.10)", background: "#070b10" }}>
@@ -176,39 +214,95 @@ const mobileNavItems = [
   { title: "Sessions", url: "/sessions", icon: Terminal },
   { title: "Audit", url: "/audit-logs", icon: Shield },
   { title: "Usage", url: "/usage", icon: DollarSign },
-  { title: "Settings", url: "/settings", icon: Settings },
 ];
+
+const moreNavItems = allNavItems.filter(
+  i => !mobileNavItems.some(m => m.url === i.url)
+);
 
 function MobileBottomNav() {
   const [location] = useLocation();
+  const [moreOpen, setMoreOpen] = useState(false);
+
   return (
-    <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 border-t"
-      style={{
-        background: "linear-gradient(180deg, #0c1018 0%, #080c12 100%)",
-        borderColor: "rgba(207,164,92,0.14)",
-        boxShadow: "0 -2px 16px rgba(0,0,0,0.60)",
-      }}>
-      <div className="flex items-center justify-around h-14 px-1">
-        {mobileNavItems.map(item => {
-          const isActive = item.exact ? location === item.url : location.startsWith(item.url);
-          return (
-            <Link key={item.url} href={item.url}
-              className="flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-md transition-colors"
-              style={{
-                color: isActive ? "rgba(207,164,92,0.92)" : "rgba(229,233,240,0.40)",
-                background: isActive ? "rgba(207,164,92,0.06)" : "transparent",
-              }}>
-              <item.icon className="w-4 h-4" />
-              <span className="text-[8px] font-mono tracking-wide uppercase">{item.title}</span>
-            </Link>
-          );
-        })}
-      </div>
-    </nav>
+    <>
+      {moreOpen && (
+        <div className="md:hidden fixed inset-0 z-[60]" onClick={() => setMoreOpen(false)}>
+          <div className="absolute inset-0 bg-black/60" />
+          <div className="absolute bottom-14 left-0 right-0 rounded-t-xl p-3 space-y-1"
+            style={{
+              background: "linear-gradient(180deg, #0e1420 0%, #080c12 100%)",
+              borderTop: "1px solid rgba(207,164,92,0.18)",
+            }}
+            onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-3 pb-2">
+              <span className="font-mono text-[9px] tracking-[0.18em] uppercase" style={{ color: "rgba(207,164,92,0.45)" }}>
+                MORE PAGES
+              </span>
+              <button onClick={() => setMoreOpen(false)} className="p-1 rounded" style={{ color: "rgba(207,164,92,0.50)" }}>
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {moreNavItems.map(item => {
+              const isActive = item.exact ? location === item.url : location.startsWith(item.url);
+              return (
+                <Link key={item.url} href={item.url}
+                  onClick={() => setMoreOpen(false)}
+                  className="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors"
+                  data-testid={`mobile-more-${item.title.toLowerCase().replace(/\s+/g, "-")}`}
+                  style={{
+                    color: isActive ? "rgba(207,164,92,0.92)" : "rgba(229,233,240,0.55)",
+                    background: isActive ? "rgba(207,164,92,0.08)" : "transparent",
+                  }}>
+                  <item.icon className="w-4 h-4" style={{ color: isActive ? "rgba(207,164,92,0.80)" : "rgba(207,164,92,0.35)" }} />
+                  <span className="text-sm font-medium">{item.title}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 border-t"
+        style={{
+          background: "linear-gradient(180deg, #0c1018 0%, #080c12 100%)",
+          borderColor: "rgba(207,164,92,0.14)",
+          boxShadow: "0 -2px 16px rgba(0,0,0,0.60)",
+        }}>
+        <div className="flex items-center justify-around h-14 px-1">
+          {mobileNavItems.map(item => {
+            const isActive = item.exact ? location === item.url : location.startsWith(item.url);
+            return (
+              <Link key={item.url} href={item.url}
+                className="flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-md transition-colors"
+                style={{
+                  color: isActive ? "rgba(207,164,92,0.92)" : "rgba(229,233,240,0.40)",
+                  background: isActive ? "rgba(207,164,92,0.06)" : "transparent",
+                }}>
+                <item.icon className="w-4 h-4" />
+                <span className="text-[8px] font-mono tracking-wide uppercase">{item.title}</span>
+              </Link>
+            );
+          })}
+          <button
+            onClick={() => setMoreOpen(o => !o)}
+            className="flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-md transition-colors"
+            data-testid="button-mobile-more"
+            style={{
+              color: moreOpen ? "rgba(207,164,92,0.92)" : "rgba(229,233,240,0.40)",
+              background: moreOpen ? "rgba(207,164,92,0.06)" : "transparent",
+            }}>
+            <MoreHorizontal className="w-4 h-4" />
+            <span className="text-[8px] font-mono tracking-wide uppercase">More</span>
+          </button>
+        </div>
+      </nav>
+    </>
   );
 }
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
+  const [location] = useLocation();
+  const breadcrumbs = getBreadcrumb(location);
   const style = {
     "--sidebar-width": "16rem",
     "--sidebar-width-icon": "4rem",
@@ -228,6 +322,25 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             }}>
             <SidebarTrigger className="hover-elevate active-elevate md:hidden"
               style={{ color: "rgba(207,164,92,0.52)" }} />
+            <div className="hidden md:flex items-center gap-1.5 ml-2" data-testid="breadcrumb-nav">
+              {breadcrumbs.map((crumb, i) => (
+                <div key={i} className="flex items-center gap-1.5">
+                  {i > 0 && <ChevronRight className="w-3 h-3" style={{ color: "rgba(207,164,92,0.25)" }} />}
+                  {i < breadcrumbs.length - 1 ? (
+                    <Link href={crumb.path}
+                      className="font-mono text-[10px] tracking-[0.12em] uppercase transition-colors hover:underline"
+                      style={{ color: "rgba(207,164,92,0.45)" }}>
+                      {crumb.label}
+                    </Link>
+                  ) : (
+                    <span className="font-mono text-[10px] tracking-[0.12em] uppercase"
+                      style={{ color: "rgba(207,164,92,0.75)" }}>
+                      {crumb.label}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
             <div className="flex-1" />
             <div className="flex items-center gap-2">
               <div className="w-1.5 h-1.5 rounded-full"
