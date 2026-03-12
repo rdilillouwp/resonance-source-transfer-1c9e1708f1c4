@@ -822,9 +822,10 @@ export async function registerRoutes(
   app.get("/api/admin/settings/pricing", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;
-      const inputPer1m = await storage.getSetting("price_input_per_1m") || "2.50";
-      const outputPer1m = await storage.getSetting("price_output_per_1m") || "10.00";
-      res.json({ inputPer1m, outputPer1m });
+      const inputPer1m = parseFloat(await storage.getSetting("price_input_per_1m") || "2.50");
+      const outputPer1m = parseFloat(await storage.getSetting("price_output_per_1m") || "10.00");
+      const waterLitersPer1m = parseFloat(await storage.getSetting("water_liters_per_1m_tokens") || "0.5");
+      res.json({ inputPer1m, outputPer1m, waterLitersPer1m });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
@@ -833,10 +834,23 @@ export async function registerRoutes(
   app.post("/api/admin/settings/pricing", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;
-      const { inputPer1m, outputPer1m } = req.body;
-      if (inputPer1m !== undefined) await storage.setSetting("price_input_per_1m", String(inputPer1m));
-      if (outputPer1m !== undefined) await storage.setSetting("price_output_per_1m", String(outputPer1m));
-      await storage.createAuditLog({ sessionId: null, action: "admin_pricing_updated", details: { inputPer1m, outputPer1m, timestamp: new Date().toISOString() } });
+      const { inputPer1m, outputPer1m, waterLitersPer1m } = req.body;
+      if (inputPer1m !== undefined) {
+        const val = parseFloat(inputPer1m);
+        if (!Number.isFinite(val) || val < 0) return res.status(400).json({ message: "Invalid input rate" });
+        await storage.setSetting("price_input_per_1m", String(val));
+      }
+      if (outputPer1m !== undefined) {
+        const val = parseFloat(outputPer1m);
+        if (!Number.isFinite(val) || val < 0) return res.status(400).json({ message: "Invalid output rate" });
+        await storage.setSetting("price_output_per_1m", String(val));
+      }
+      if (waterLitersPer1m !== undefined) {
+        const val = parseFloat(waterLitersPer1m);
+        if (!Number.isFinite(val) || val < 0) return res.status(400).json({ message: "Invalid water rate" });
+        await storage.setSetting("water_liters_per_1m_tokens", String(val));
+      }
+      await storage.createAuditLog({ sessionId: null, action: "admin_pricing_updated", details: { inputPer1m, outputPer1m, waterLitersPer1m, timestamp: new Date().toISOString() } });
       res.json({ ok: true });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
@@ -1134,6 +1148,7 @@ export async function registerRoutes(
       if (!(await requireAdminToken(req, res))) return;
       const inputRate = parseFloat(await storage.getSetting("price_input_per_1m") || "2.50");
       const outputRate = parseFloat(await storage.getSetting("price_output_per_1m") || "10.00");
+      const waterRate = parseFloat(await storage.getSetting("water_liters_per_1m_tokens") || "0.5");
 
       const rows = await db.execute(sql`
         SELECT
@@ -1158,6 +1173,7 @@ export async function registerRoutes(
         const completionTokens = Number(r.completion_tokens);
         const totalTokens = promptTokens + completionTokens;
         const estimatedCostUsd = (promptTokens / 1_000_000) * inputRate + (completionTokens / 1_000_000) * outputRate;
+        const estimatedWaterLiters = (totalTokens / 1_000_000) * waterRate;
         return {
           sessionId: Number(r.session_id),
           clientIp: r.client_ip ?? "unknown",
@@ -1169,18 +1185,20 @@ export async function registerRoutes(
           completionTokens,
           totalTokens,
           estimatedCostUsd: Math.round(estimatedCostUsd * 10000) / 10000,
+          estimatedWaterLiters: Math.round(estimatedWaterLiters * 10000) / 10000,
         };
       });
 
       // Per-IP aggregation
-      const ipMap = new Map<string, { sessionCount: number; totalTokens: number; estimatedCostUsd: number }>();
+      const ipMap = new Map<string, { sessionCount: number; totalTokens: number; estimatedCostUsd: number; estimatedWaterLiters: number }>();
       for (const s of sessions) {
         const key = s.clientIp;
-        const existing = ipMap.get(key) || { sessionCount: 0, totalTokens: 0, estimatedCostUsd: 0 };
+        const existing = ipMap.get(key) || { sessionCount: 0, totalTokens: 0, estimatedCostUsd: 0, estimatedWaterLiters: 0 };
         ipMap.set(key, {
           sessionCount: existing.sessionCount + 1,
           totalTokens: existing.totalTokens + s.totalTokens,
           estimatedCostUsd: Math.round((existing.estimatedCostUsd + s.estimatedCostUsd) * 10000) / 10000,
+          estimatedWaterLiters: Math.round((existing.estimatedWaterLiters + s.estimatedWaterLiters) * 10000) / 10000,
         });
       }
       const byIp = Array.from(ipMap.entries())
@@ -1193,9 +1211,10 @@ export async function registerRoutes(
         totalCompletionTokens: sessions.reduce((a, s) => a + s.completionTokens, 0),
         totalTokens: sessions.reduce((a, s) => a + s.totalTokens, 0),
         totalCostUsd: Math.round(sessions.reduce((a, s) => a + s.estimatedCostUsd, 0) * 10000) / 10000,
+        totalWaterLiters: Math.round(sessions.reduce((a, s) => a + s.estimatedWaterLiters, 0) * 10000) / 10000,
       };
 
-      res.json({ sessions, byIp, summary });
+      res.json({ sessions, byIp, summary, waterRateLitersPer1m: waterRate });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
@@ -3136,7 +3155,10 @@ Be specific about content differences, not process details. Do not mention inter
       }, { prompt: 0, completion: 0 });
       const inputRate = parseFloat(await storage.getSetting("price_input_per_1m") || "2.50");
       const outputRate = parseFloat(await storage.getSetting("price_output_per_1m") || "10.00");
+      const waterRate = parseFloat(await storage.getSetting("water_liters_per_1m_tokens") || "0.5");
       const estimatedCostUsd = Math.round(((tokenSummary.prompt / 1_000_000) * inputRate + (tokenSummary.completion / 1_000_000) * outputRate) * 10000) / 10000;
+      const totalTokens = tokenSummary.prompt + tokenSummary.completion;
+      const estimatedWaterMl = Math.round((totalTokens / 1_000_000) * waterRate * 1000 * 100) / 100;
 
       // storedInput: prefer in-memory cache (set at run start); fall back to DB audit log
       // so proof hashing survives server restarts
@@ -3195,7 +3217,8 @@ Be specific about content differences, not process details. Do not mention inter
         timeline: isAdmin ? timeline : userTimeline,
         integrityScore,
         proof: isAdmin && (status === "completed" || status === "hardlocked") ? proof : null,
-        estimatedCostUsd: isAdmin && (status === "completed" || status === "hardlocked") ? estimatedCostUsd : null,
+        estimatedCostUsd: (status === "completed" || status === "hardlocked") ? estimatedCostUsd : null,
+        estimatedWaterMl: (status === "completed" || status === "hardlocked") ? estimatedWaterMl : null,
         executionTrace,
         isAdmin,
       });

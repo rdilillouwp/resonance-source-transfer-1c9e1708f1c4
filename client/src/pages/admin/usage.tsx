@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import { Loader2, Zap, DollarSign, Server, Wifi, Search, BarChart3, Database } from "lucide-react";
+import { Loader2, Zap, DollarSign, Server, Wifi, Search, BarChart3, Database, Droplets } from "lucide-react";
 import { format } from "date-fns";
 import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
 import { useState, useMemo } from "react";
@@ -19,6 +19,7 @@ type SessionUsage = {
   completionTokens: number;
   totalTokens: number;
   estimatedCostUsd: number;
+  estimatedWaterLiters: number;
 };
 
 type IpUsage = {
@@ -26,6 +27,7 @@ type IpUsage = {
   sessionCount: number;
   totalTokens: number;
   estimatedCostUsd: number;
+  estimatedWaterLiters: number;
 };
 
 type UsageSummary = {
@@ -34,12 +36,14 @@ type UsageSummary = {
   totalCompletionTokens: number;
   totalTokens: number;
   totalCostUsd: number;
+  totalWaterLiters: number;
 };
 
 type UsageData = {
   sessions: SessionUsage[];
   byIp: IpUsage[];
   summary: UsageSummary;
+  waterRateLitersPer1m: number;
 };
 
 function fmt(n: number) {
@@ -48,6 +52,12 @@ function fmt(n: number) {
 
 function fmtCost(n: number) {
   return `$${n.toFixed(4)}`;
+}
+
+function fmtWater(liters: number) {
+  if (liters < 0.001) return "<0.001 L";
+  if (liters < 1) return `${(liters * 1000).toFixed(1)} mL`;
+  return `${liters.toFixed(3)} L`;
 }
 
 function statusBadge(status: string) {
@@ -66,7 +76,7 @@ function statusBadge(status: string) {
 }
 
 type IpSortKey = "clientIp" | "sessionCount" | "totalTokens" | "estimatedCostUsd";
-type SessionSortKey = "sessionId" | "createdAt" | "clientIp" | "routeProfile" | "status" | "promptTokens" | "completionTokens" | "totalTokens" | "estimatedCostUsd";
+type SessionSortKey = "sessionId" | "createdAt" | "clientIp" | "routeProfile" | "status" | "promptTokens" | "completionTokens" | "totalTokens" | "estimatedCostUsd" | "estimatedWaterLiters";
 
 const ipComparators: Record<IpSortKey, (a: IpUsage, b: IpUsage) => number> = {
   clientIp: (a, b) => (a.clientIp ?? "").localeCompare(b.clientIp ?? ""),
@@ -85,6 +95,7 @@ const sessionComparators: Record<SessionSortKey, (a: SessionUsage, b: SessionUsa
   completionTokens: (a, b) => a.completionTokens - b.completionTokens,
   totalTokens: (a, b) => a.totalTokens - b.totalTokens,
   estimatedCostUsd: (a, b) => a.estimatedCostUsd - b.estimatedCostUsd,
+  estimatedWaterLiters: (a, b) => a.estimatedWaterLiters - b.estimatedWaterLiters,
 };
 
 const sortBtnClass = "text-[9px] font-mono text-white/25 uppercase cursor-pointer select-none hover:text-white/50 transition-colors whitespace-nowrap inline-flex items-center gap-1";
@@ -147,7 +158,7 @@ export default function AdminUsage() {
         </Card>
       ) : data ? (
         <>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
             <Card className="glass-panel bg-gradient-to-br from-violet-500/10 to-transparent" data-testid="stat-total-tokens">
               <CardContent className="p-4 flex items-start gap-3">
                 <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-violet-500/10 border border-violet-500/20">
@@ -214,6 +225,21 @@ export default function AdminUsage() {
                   ) : (
                     <p className="text-sm text-white/20 mt-1">—</p>
                   )}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="glass-panel bg-gradient-to-br from-cyan-500/10 to-transparent" data-testid="stat-total-water">
+              <CardContent className="p-4 flex items-start gap-3">
+                <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-cyan-500/10 border border-cyan-500/20">
+                  <Droplets className="w-4 h-4 text-cyan-400" />
+                </div>
+                <div>
+                  <p className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Total Water Used</p>
+                  <p className="text-2xl font-mono font-bold mt-0.5 text-cyan-400">{fmtWater(data.summary.totalWaterLiters)}</p>
+                  <p className="text-[10px] font-mono text-white/25 mt-1">
+                    {Number(data.waterRateLitersPer1m).toFixed(2)} L per 1M tokens
+                  </p>
                 </div>
               </CardContent>
             </Card>
@@ -339,7 +365,7 @@ export default function AdminUsage() {
             </div>
             <div className="overflow-x-auto">
               <div className="min-w-[800px]">
-                <div className="grid grid-cols-9 px-4 py-2 bg-black/30 border-b border-white/5 sticky top-0 z-10">
+                <div className="grid grid-cols-10 px-4 py-2 bg-black/30 border-b border-white/5 sticky top-0 z-10">
                   <button className={sortBtnClass} onClick={() => toggleSessionSort("sessionId")} data-testid="sort-session-sessionId" aria-label="Sort by Session ID">
                     Session{sortIndicator("sessionId", sessionSort)}
                   </button>
@@ -364,6 +390,9 @@ export default function AdminUsage() {
                   <button className={`${sortBtnClass} justify-end`} onClick={() => toggleSessionSort("totalTokens")} data-testid="sort-session-totalTokens" aria-label="Sort by Total Tokens">
                     Total{sortIndicator("totalTokens", sessionSort)}
                   </button>
+                  <button className={`${sortBtnClass} justify-end`} onClick={() => toggleSessionSort("estimatedWaterLiters")} data-testid="sort-session-estimatedWaterLiters" aria-label="Sort by Water Used">
+                    Water{sortIndicator("estimatedWaterLiters", sessionSort)}
+                  </button>
                   <button className={`${sortBtnClass} justify-end`} onClick={() => toggleSessionSort("estimatedCostUsd")} data-testid="sort-session-estimatedCostUsd" aria-label="Sort by Est. Cost">
                     Est. Cost{sortIndicator("estimatedCostUsd", sessionSort)}
                   </button>
@@ -377,7 +406,7 @@ export default function AdminUsage() {
                   sortedSessions.map((row, i) => (
                     <div
                       key={row.sessionId}
-                      className={`grid grid-cols-9 px-4 py-2.5 border-b border-white/5 text-xs font-mono transition-colors ${
+                      className={`grid grid-cols-10 px-4 py-2.5 border-b border-white/5 text-xs font-mono transition-colors ${
                         i % 2 === 0 ? "bg-transparent" : "bg-white/[0.015]"
                       } hover:bg-white/[0.04]`}
                       data-testid={`row-session-usage-${row.sessionId}`}
@@ -390,6 +419,7 @@ export default function AdminUsage() {
                       <span className="text-white/35 text-right">{fmt(row.promptTokens)}</span>
                       <span className="text-white/35 text-right">{fmt(row.completionTokens)}</span>
                       <span className="text-white/60 text-right">{fmt(row.totalTokens)}</span>
+                      <span className="text-cyan-400/70 text-right">{fmtWater(row.estimatedWaterLiters)}</span>
                       <span className="text-green-400/80 text-right">{fmtCost(row.estimatedCostUsd)}</span>
                     </div>
                   ))

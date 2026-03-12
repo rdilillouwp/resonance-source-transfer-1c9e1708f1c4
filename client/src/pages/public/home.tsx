@@ -86,6 +86,7 @@ interface PublicStatus {
   integrityScore?: number;
   proof?: ExecutionProof | null;
   estimatedCostUsd?: number | null;
+  estimatedWaterMl?: number | null;
   executionTrace?: ExecutionTraceSignal[] | null;
 }
 
@@ -3085,7 +3086,7 @@ interface ReviewRecord {
   createdAt: string;
 }
 
-function ReviewsSection({ estimatedCostUsd }: { estimatedCostUsd?: number | null }) {
+function ReviewsSection({ estimatedCostUsd, estimatedWaterMl }: { estimatedCostUsd?: number | null; estimatedWaterMl?: number | null }) {
   const { data: reviews = [], isLoading } = useQuery<ReviewRecord[]>({
     queryKey: ["/api/public/reviews"],
   });
@@ -3185,6 +3186,13 @@ function ReviewsSection({ estimatedCostUsd }: { estimatedCostUsd?: number | null
             <span className="text-white/35"> to run</span>
           </div>
         )}
+        {estimatedWaterMl != null && estimatedWaterMl > 0 && (
+          <div className="text-[10px] font-mono rounded-lg py-2 px-3 mx-auto inline-block" style={{ background: "rgba(56,189,248,0.06)", border: "1px solid rgba(56,189,248,0.15)" }} data-testid="text-water-usage">
+            <span className="text-white/35">Your analysis used approximately </span>
+            <span className="font-bold" style={{ color: "rgba(56,189,248,0.85)" }}>{estimatedWaterMl < 1 ? "<1" : estimatedWaterMl.toFixed(1)} mL</span>
+            <span className="text-white/35"> of water</span>
+          </div>
+        )}
         <div className="text-xs font-mono text-white/40 leading-relaxed">
           If this protocol revealed something valuable, consider supporting its development.
         </div>
@@ -3204,6 +3212,9 @@ function ReviewsSection({ estimatedCostUsd }: { estimatedCostUsd?: number | null
           <Heart className="w-3 h-3" />
           SUPPORT THE PROTOCOL
         </a>
+        <div className="text-[9px] font-mono text-white/25 leading-relaxed pt-1" style={{ maxWidth: "320px", margin: "0 auto" }} data-testid="text-environmental-message">
+          A portion of all donations and proceeds is directed toward water preservation, renewable energy initiatives, and environmental causes related to AI's resource footprint.
+        </div>
       </div>
     </div>
   );
@@ -4284,7 +4295,7 @@ export default function PublicHome() {
               )}
 
               {/* REVIEWS */}
-              {activeSection === "reviews" && <ReviewsSection estimatedCostUsd={status?.estimatedCostUsd} />}
+              {activeSection === "reviews" && <ReviewsSection estimatedCostUsd={status?.estimatedCostUsd} estimatedWaterMl={status?.estimatedWaterMl} />}
 
             </main>
 

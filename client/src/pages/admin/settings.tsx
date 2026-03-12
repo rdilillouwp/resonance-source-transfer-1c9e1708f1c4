@@ -4,7 +4,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { KeyRound, Eye, EyeOff, CheckCircle2, DollarSign, Server, Database, Globe, Shield } from "lucide-react";
+import { KeyRound, Eye, EyeOff, CheckCircle2, DollarSign, Server, Database, Globe, Shield, Droplets } from "lucide-react";
 
 export default function AdminSettings() {
   const { toast } = useToast();
@@ -17,8 +17,9 @@ export default function AdminSettings() {
 
   const [inputRate, setInputRate] = useState("");
   const [outputRate, setOutputRate] = useState("");
+  const [waterRate, setWaterRate] = useState("");
 
-  const { data: pricingData } = useQuery<{ inputPer1m: number; outputPer1m: number }>({
+  const { data: pricingData } = useQuery<{ inputPer1m: number; outputPer1m: number; waterLitersPer1m: number }>({
     queryKey: ["/api/admin/settings/pricing"],
     staleTime: 60_000,
   });
@@ -42,6 +43,7 @@ export default function AdminSettings() {
       apiRequest("POST", "/api/admin/settings/pricing", {
         inputPer1m: parseFloat(inputRate || String(pricingData?.inputPer1m ?? 2.5)),
         outputPer1m: parseFloat(outputRate || String(pricingData?.outputPer1m ?? 10.0)),
+        waterLitersPer1m: parseFloat(waterRate || String(pricingData?.waterLitersPer1m ?? 0.5)),
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/settings/pricing"] });
@@ -67,6 +69,7 @@ export default function AdminSettings() {
 
   const currentInput = Number(pricingData?.inputPer1m ?? 2.5);
   const currentOutput = Number(pricingData?.outputPer1m ?? 10.0);
+  const currentWater = Number(pricingData?.waterLitersPer1m ?? 0.5);
 
   const inputCls = "bg-white/[0.04] border border-white/10 rounded-md px-3 py-2.5 text-sm font-mono text-white/70 placeholder:text-white/20 focus:outline-none focus:border-amber-500/30 transition-colors w-full";
 
@@ -202,7 +205,7 @@ export default function AdminSettings() {
         <div className="p-5 space-y-4">
           <div className="bg-black/20 rounded-lg border border-white/5 p-3" data-testid="panel-current-rates">
             <div className="text-[9px] font-mono text-white/20 uppercase tracking-wider mb-2">Current Rates</div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-3 gap-4">
               <div>
                 <span className="text-[10px] font-mono text-white/30">Input tokens</span>
                 <p className="text-lg font-mono font-bold text-green-400/80">${currentInput.toFixed(2)} <span className="text-[10px] text-white/20 font-normal">/1M</span></p>
@@ -211,10 +214,17 @@ export default function AdminSettings() {
                 <span className="text-[10px] font-mono text-white/30">Output tokens</span>
                 <p className="text-lg font-mono font-bold text-green-400/80">${currentOutput.toFixed(2)} <span className="text-[10px] text-white/20 font-normal">/1M</span></p>
               </div>
+              <div>
+                <div className="flex items-center gap-1">
+                  <Droplets className="w-3 h-3 text-cyan-400/60" />
+                  <span className="text-[10px] font-mono text-white/30">Water usage</span>
+                </div>
+                <p className="text-lg font-mono font-bold text-cyan-400/80">{currentWater.toFixed(2)} <span className="text-[10px] text-white/20 font-normal">L/1M tokens</span></p>
+              </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-3 gap-4">
             <div className="space-y-1.5">
               <label htmlFor="input-rate" className="text-[10px] font-mono text-white/30 uppercase tracking-wider">New Input $/1M</label>
               <input
@@ -243,6 +253,20 @@ export default function AdminSettings() {
                 className={inputCls}
               />
             </div>
+            <div className="space-y-1.5">
+              <label htmlFor="water-rate" className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Water L/1M Tokens</label>
+              <input
+                id="water-rate"
+                data-testid="input-pricing-water-rate"
+                type="number"
+                step="0.01"
+                min="0"
+                value={waterRate !== "" ? waterRate : ""}
+                onChange={e => setWaterRate(e.target.value)}
+                placeholder={currentWater.toFixed(2)}
+                className={inputCls}
+              />
+            </div>
           </div>
           <Button
             data-testid="button-save-pricing"
@@ -253,7 +277,7 @@ export default function AdminSettings() {
             {savePricing.isPending ? "Saving..." : "Save Rates"}
           </Button>
           <p className="text-[10px] font-mono text-white/15">
-            Defaults: $2.50 input / $10.00 output per 1M tokens. Actual billed amounts may differ.
+            Defaults: $2.50 input / $10.00 output per 1M tokens / 0.50 L water per 1M tokens. Actual billed amounts may differ.
           </p>
         </div>
       </div>
