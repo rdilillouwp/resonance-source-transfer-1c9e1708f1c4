@@ -2468,6 +2468,16 @@ export async function registerRoutes(
       }
       const protocolComplete = status === "completed";
 
+      const tokenSummary = logs.reduce((acc, log) => {
+        const d = log.details as any;
+        if (d && typeof d.promptTokens === "number") acc.prompt += d.promptTokens;
+        if (d && typeof d.completionTokens === "number") acc.completion += d.completionTokens;
+        return acc;
+      }, { prompt: 0, completion: 0 });
+      const inputRate = parseFloat(await storage.getSetting("price_input_per_1m") || "2.50");
+      const outputRate = parseFloat(await storage.getSetting("price_output_per_1m") || "10.00");
+      const estimatedCostUsd = Math.round(((tokenSummary.prompt / 1_000_000) * inputRate + (tokenSummary.completion / 1_000_000) * outputRate) * 10000) / 10000;
+
       // storedInput: prefer in-memory cache (set at run start); fall back to DB audit log
       // so proof hashing survives server restarts
       const storedInput = cached?.input
@@ -2505,6 +2515,7 @@ export async function registerRoutes(
         phaseTimeline,
         integrityScore,
         proof: (status === "completed" || status === "hardlocked") ? proof : null,
+        estimatedCostUsd: (status === "completed" || status === "hardlocked") ? estimatedCostUsd : null,
       });
     } catch (err: any) {
       res.status(500).json({ message: err.message });

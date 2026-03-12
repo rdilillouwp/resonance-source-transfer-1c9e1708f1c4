@@ -68,6 +68,7 @@ interface PublicStatus {
   phaseTimeline?: PhaseTimelineEntry[];
   integrityScore?: number;
   proof?: ExecutionProof | null;
+  estimatedCostUsd?: number | null;
 }
 
 // ── Animated Background ───────────────────────────────────────────────────────
@@ -2592,7 +2593,7 @@ interface ReviewRecord {
   createdAt: string;
 }
 
-function ReviewsSection() {
+function ReviewsSection({ estimatedCostUsd }: { estimatedCostUsd?: number | null }) {
   const { data: reviews = [], isLoading } = useQuery<ReviewRecord[]>({
     queryKey: ["/api/public/reviews"],
   });
@@ -2685,6 +2686,13 @@ function ReviewsSection() {
 
       <div className="glass-panel rounded-xl p-5 text-center space-y-3" data-testid="panel-donate">
         <Heart className="w-5 h-5 mx-auto" style={{ color: "rgba(207,164,92,0.60)" }} />
+        {estimatedCostUsd != null && estimatedCostUsd > 0 && (
+          <div className="text-[10px] font-mono rounded-lg py-2 px-3 mx-auto inline-block" style={{ background: "rgba(207,164,92,0.06)", border: "1px solid rgba(207,164,92,0.15)" }} data-testid="text-run-cost">
+            <span className="text-white/35">Your analysis cost approximately </span>
+            <span className="font-bold" style={{ color: "rgba(207,164,92,0.85)" }}>${estimatedCostUsd < 0.01 ? "<0.01" : estimatedCostUsd.toFixed(2)}</span>
+            <span className="text-white/35"> to run</span>
+          </div>
+        )}
         <div className="text-xs font-mono text-white/40 leading-relaxed">
           If this protocol revealed something valuable, consider supporting its development.
         </div>
@@ -3581,7 +3589,7 @@ export default function PublicHome() {
               )}
 
               {/* REVIEWS */}
-              {activeSection === "reviews" && <ReviewsSection />}
+              {activeSection === "reviews" && <ReviewsSection estimatedCostUsd={status?.estimatedCostUsd} />}
 
             </main>
 
