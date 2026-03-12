@@ -1684,17 +1684,18 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
                         </span>
                         <div style={{ width: "1px", height: "5px", background: "rgba(207,164,92,0.50)", margin: "1px 0" }} />
                         <div style={{ position: "relative", width: "0px", height: "70px", overflow: "visible" }}>
-                          <span className="font-mono font-medium"
+                          <span className="font-mono font-semibold"
                             style={{
-                              fontSize: "7.5px",
+                              fontSize: "8px",
                               letterSpacing: "0.5px",
-                              color: "rgba(229,233,240,0.55)",
+                              color: "rgba(207,164,92,0.85)",
                               whiteSpace: "nowrap",
                               transformOrigin: "top left",
                               transform: "rotate(25deg)",
                               position: "absolute",
                               top: 0,
                               left: 0,
+                              textShadow: "0 0 6px rgba(207,164,92,0.25)",
                             }}>
                             {word}
                           </span>
