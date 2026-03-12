@@ -1228,7 +1228,28 @@ function SystemModeArtifacts({ sessionId, accessToken }: { sessionId: number; ac
   );
 }
 
-function DiffPanel({ baseline, protocol }: { baseline: string; protocol: string }) {
+function generateAlgorithmicBullets(baseline: string, protocol: string, baselineOnly: Set<string>, protocolOnly: Set<string>, overlapPct: number, baselineCount: number, protocolCount: number) {
+  const bullets: string[] = [];
+  const diff = protocolCount - baselineCount;
+  const pctDiff = baselineCount > 0 ? Math.round(Math.abs(diff) / baselineCount * 100) : 0;
+  if (diff > 0) bullets.push(`Protocol output is ${pctDiff}% more detailed (${protocolCount} vs ${baselineCount} words)`);
+  else if (diff < 0) bullets.push(`Baseline output is ${pctDiff}% longer (${baselineCount} vs ${protocolCount} words)`);
+  else bullets.push(`Both outputs are equal length at ${baselineCount} words`);
+  if (overlapPct < 30) bullets.push(`Only ${overlapPct}% vocabulary overlap — outputs are highly differentiated`);
+  else if (overlapPct < 60) bullets.push(`${overlapPct}% vocabulary overlap — moderate differentiation between outputs`);
+  else bullets.push(`${overlapPct}% vocabulary overlap — outputs share significant common ground`);
+  if (protocolOnly.size > 0) bullets.push(`Protocol introduced ${protocolOnly.size} unique term${protocolOnly.size > 1 ? "s" : ""} not found in the baseline`);
+  if (baselineOnly.size > 0) bullets.push(`Baseline used ${baselineOnly.size} term${baselineOnly.size > 1 ? "s" : ""} the protocol did not reproduce`);
+  const baselineSentences = baseline.split(/[.!?]+/).filter(s => s.trim().length > 5).length;
+  const protocolSentences = protocol.split(/[.!?]+/).filter(s => s.trim().length > 5).length;
+  if (protocolSentences > baselineSentences) bullets.push(`Protocol output has greater structural depth (${protocolSentences} vs ${baselineSentences} sentences)`);
+  else if (baselineSentences > protocolSentences) bullets.push(`Baseline has more structural segments (${baselineSentences} vs ${protocolSentences} sentences)`);
+  return bullets;
+}
+
+function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline: string; protocol: string; sessionId: number | null; isAdmin?: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+  const [aiAnalysis, setAiAnalysis] = useState<string[] | null>(null);
   const baselineWords = useMemo(() => computeWordSet(baseline), [baseline]);
   const protocolWords = useMemo(() => computeWordSet(protocol), [protocol]);
 
@@ -1247,54 +1268,156 @@ function DiffPanel({ baseline, protocol }: { baseline: string; protocol: string 
     };
   }, [baseline, protocol, baselineWords, protocolWords]);
 
+  const bullets = useMemo(() => generateAlgorithmicBullets(baseline, protocol, baselineOnly, protocolOnly, overlapPct, baselineCount, protocolCount), [baseline, protocol, baselineOnly, protocolOnly, overlapPct, baselineCount, protocolCount]);
+
+  const aiMutation = useMutation({
+    mutationFn: async () => {
+      const sessionToken = localStorage.getItem("resonance_access") ?? "";
+      const res = await fetch(`/api/sessions/${sessionId}/comparative-analysis`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Session-Token": sessionToken },
+      });
+      if (!res.ok) throw new Error("Analysis failed");
+      return res.json();
+    },
+    onSuccess: (data) => setAiAnalysis(data.bullets),
+  });
+
+  const PREVIEW_WORDS = 150;
+  const truncate = (text: string) => {
+    const words = text.split(/\s+/);
+    if (words.length <= PREVIEW_WORDS) return text;
+    return words.slice(0, PREVIEW_WORDS).join(" ") + "…";
+  };
+
+  const handleExport = () => {
+    const lines = [
+      "RESONANCE — COMPARATIVE ANALYSIS",
+      "═".repeat(50),
+      "",
+      "INSIGHTS",
+      "─".repeat(30),
+      ...bullets.map(b => `• ${b}`),
+      ...(aiAnalysis ? ["", "AI ANALYSIS", "─".repeat(30), ...aiAnalysis.map(b => `• ${b}`)] : []),
+      "",
+      "STATISTICS",
+      "─".repeat(30),
+      `Baseline: ${baselineCount} words`,
+      `Protocol: ${protocolCount} words`,
+      `Vocabulary overlap: ${overlapPct}%`,
+      `Unique to baseline: ${baselineOnly.size}`,
+      `Unique to protocol: ${protocolOnly.size}`,
+      "",
+      "STANDARD AI OUTPUT",
+      "─".repeat(30),
+      baseline,
+      "",
+      "RESONANCE PROTOCOL OUTPUT",
+      "─".repeat(30),
+      protocol,
+    ];
+    const blob = new Blob([lines.join("\n")], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `resonance-analysis-${sessionId}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="glass-panel rounded-xl overflow-hidden animate-fade-up" data-testid="panel-diff">
       <div className="px-4 py-3 border-b border-white/5">
         <div className="flex items-center justify-between mb-1.5">
           <div className="flex items-center gap-2">
             <ArrowLeftRight className="w-3.5 h-3.5 text-white/30" />
-            <span className="text-xs font-mono font-bold text-white/60 uppercase tracking-widest">Protocol vs. Standard AI — Vocabulary Analysis</span>
+            <span className="text-xs font-mono font-bold text-white/60 uppercase tracking-widest">Comparative Analysis</span>
           </div>
-          <div className="flex items-center gap-3 text-[9px] font-mono text-white/20">
-            <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-red-400/50 inline-block" />Baseline only</span>
-            <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-blue-400/50 inline-block" />Protocol only</span>
-            <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-white/20 inline-block" />Shared</span>
+          <div className="flex items-center gap-2">
+            {isAdmin && (
+              <button onClick={handleExport} className="flex items-center gap-1 text-[9px] font-mono px-2 py-1 rounded border transition-colors text-white/25 border-white/8 hover:text-white/50 hover:border-white/15" data-testid="button-export-analysis">
+                <Database className="w-2.5 h-2.5" />Export
+              </button>
+            )}
+            <div className="flex items-center gap-3 text-[9px] font-mono text-white/20">
+              <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-red-400/50 inline-block" />Baseline</span>
+              <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-blue-400/50 inline-block" />Protocol</span>
+            </div>
           </div>
         </div>
-        <p className="text-[9px] font-mono text-white/25 leading-relaxed">
-          Compares this analysis against an unstructured AI response to the same input. Protocol-exclusive terms are words the enforcement pipeline produced that unstructured AI did not.</p>
       </div>
-      <div className="px-4 py-2.5 border-b border-white/5 flex items-center gap-4 text-[9px] font-mono text-white/25">
-        <span data-testid="stat-baseline-words">Baseline: <span className="text-white/40 font-semibold">{baselineCount} words</span></span>
-        <span className="text-white/10">·</span>
-        <span data-testid="stat-protocol-words">Protocol: <span className="text-white/40 font-semibold">{protocolCount} words</span></span>
-        <span className="text-white/10">·</span>
-        <span data-testid="stat-overlap" title="Percentage of unique words shared between both outputs"><span className="text-white/35">Vocabulary overlap:</span> <span className="text-white/40 font-semibold">{overlapPct}%</span></span>
-        <span className="text-white/10">·</span>
-        <span>Unique to baseline: <span className="text-red-400/50 font-semibold">{baselineOnly.size}</span></span>
-        <span className="text-white/10">·</span>
-        <span>Unique to protocol: <span className="text-blue-400/50 font-semibold">{protocolOnly.size}</span></span>
+
+      <div className="px-4 py-3 border-b border-white/5">
+        <div className="space-y-1.5">
+          {bullets.map((bullet, i) => (
+            <div key={i} className="flex items-start gap-2">
+              <span className="mt-1 w-1.5 h-1.5 rounded-full shrink-0" style={{ background: "rgba(207,164,92,0.55)" }} />
+              <span className="text-[10px] font-mono text-white/50 leading-relaxed">{bullet}</span>
+            </div>
+          ))}
+          {aiAnalysis && aiAnalysis.map((bullet, i) => (
+            <div key={`ai-${i}`} className="flex items-start gap-2">
+              <span className="mt-1 w-1.5 h-1.5 rounded-full shrink-0" style={{ background: "rgba(139,92,246,0.55)" }} />
+              <span className="text-[10px] font-mono text-white/50 leading-relaxed">{bullet}</span>
+            </div>
+          ))}
+        </div>
+        {!aiAnalysis && sessionId && (
+          <button
+            onClick={() => aiMutation.mutate()}
+            disabled={aiMutation.isPending}
+            className="mt-2.5 flex items-center gap-1.5 text-[9px] font-mono px-2.5 py-1.5 rounded border transition-all disabled:opacity-40"
+            style={{ color: "rgba(139,92,246,0.60)", borderColor: "rgba(139,92,246,0.20)" }}
+            data-testid="button-ai-analysis"
+          >
+            {aiMutation.isPending ? <Loader2 className="w-2.5 h-2.5 animate-spin" /> : <Star className="w-2.5 h-2.5" />}
+            {aiMutation.isPending ? "Generating…" : "Generate AI Analysis"}
+          </button>
+        )}
       </div>
-      <div className="grid grid-cols-2 divide-x divide-white/5">
+
+      <div className="px-4 py-2.5 border-b border-white/5 flex flex-wrap items-center gap-4 text-[9px] font-mono text-white/25">
+        <span data-testid="stat-baseline-words">Baseline: <span className="text-white/40 font-semibold">{baselineCount}</span></span>
+        <span className="text-white/10">·</span>
+        <span data-testid="stat-protocol-words">Protocol: <span className="text-white/40 font-semibold">{protocolCount}</span></span>
+        <span className="text-white/10">·</span>
+        <span data-testid="stat-overlap">Overlap: <span className="text-white/40 font-semibold">{overlapPct}%</span></span>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-white/5">
         <div className="p-4">
-          <div className="text-[9px] font-mono text-white/20 uppercase tracking-widest mb-2">Baseline</div>
-          <p className="text-xs font-mono leading-relaxed break-words whitespace-pre-wrap">
-            {renderHighlighted(baseline, baselineOnly, "bg-red-900/30 text-red-300/80")}
+          <div className="text-[9px] font-mono text-white/20 uppercase tracking-widest mb-2">Standard AI</div>
+          <p className="text-[11px] font-mono leading-relaxed break-words whitespace-pre-wrap">
+            {expanded
+              ? renderHighlighted(baseline, baselineOnly, "bg-red-900/30 text-red-300/80")
+              : renderHighlighted(truncate(baseline), baselineOnly, "bg-red-900/30 text-red-300/80")}
           </p>
         </div>
         <div className="p-4">
-          <div className="text-[9px] font-mono text-white/20 uppercase tracking-widest mb-2">Protocol</div>
-          <p className="text-xs font-mono leading-relaxed break-words whitespace-pre-wrap">
-            {renderHighlighted(protocol, protocolOnly, "bg-blue-900/30 text-blue-300/80")}
+          <div className="text-[9px] font-mono text-white/20 uppercase tracking-widest mb-2">Resonance Protocol</div>
+          <p className="text-[11px] font-mono leading-relaxed break-words whitespace-pre-wrap">
+            {expanded
+              ? renderHighlighted(protocol, protocolOnly, "bg-blue-900/30 text-blue-300/80")
+              : renderHighlighted(truncate(protocol), protocolOnly, "bg-blue-900/30 text-blue-300/80")}
           </p>
         </div>
       </div>
+
+      {(baselineCount > PREVIEW_WORDS || protocolCount > PREVIEW_WORDS) && (
+        <button
+          onClick={() => setExpanded(!expanded)}
+          className="w-full py-2 border-t border-white/5 text-[9px] font-mono text-white/25 hover:text-white/40 transition-colors flex items-center justify-center gap-1"
+          data-testid="button-toggle-full-text"
+        >
+          {expanded ? <><ChevronUp className="w-3 h-3" />Collapse</> : <><ChevronDown className="w-3 h-3" />Expand Full Text</>}
+        </button>
+      )}
     </div>
   );
 }
 
-function ComparisonPanels({ status, runState, elapsedSeconds, sessionId }: {
-  status: PublicStatus | null; runState: RunState; elapsedSeconds: number; sessionId: number | null;
+function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin }: {
+  status: PublicStatus | null; runState: RunState; elapsedSeconds: number; sessionId: number | null; isAdmin?: boolean;
 }) {
   const [generatedImage, setGeneratedImage] = useState<{ imageBase64: string; prompt: string } | null>(null);
   const [showIpModal, setShowIpModal] = useState(false);
@@ -1539,7 +1662,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId }: {
       {/* Differential Analysis */}
       {runState === "completed" && status?.standardOutput && status?.protocolOutput && (
         <div className="lg:col-span-2">
-          <DiffPanel baseline={status.standardOutput} protocol={status.protocolOutput} />
+          <DiffPanel baseline={status.standardOutput} protocol={status.protocolOutput} sessionId={sessionId} isAdmin={isAdmin} />
         </div>
       )}
 
@@ -3323,10 +3446,10 @@ export default function PublicHome() {
                             tickerMessages={tickerMessages}
                             hardlockReason={status?.hardlockReason ?? null}
                           />
-                          <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} />
+                          <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} />
                         </div>
                       ) : (
-                        <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} />
+                        <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} />
                       )}
 
                       {/* ── System Mode: Phase Timeline + Execution Proof ── */}

@@ -171,6 +171,43 @@ export function AppSidebar() {
   );
 }
 
+const mobileNavItems = [
+  { title: "Home", url: "/", icon: Activity, exact: true },
+  { title: "Sessions", url: "/sessions", icon: Terminal },
+  { title: "Audit", url: "/audit-logs", icon: Shield },
+  { title: "Usage", url: "/usage", icon: DollarSign },
+  { title: "Settings", url: "/settings", icon: Settings },
+];
+
+function MobileBottomNav() {
+  const [location] = useLocation();
+  return (
+    <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 border-t"
+      style={{
+        background: "linear-gradient(180deg, #0c1018 0%, #080c12 100%)",
+        borderColor: "rgba(207,164,92,0.14)",
+        boxShadow: "0 -2px 16px rgba(0,0,0,0.60)",
+      }}>
+      <div className="flex items-center justify-around h-14 px-1">
+        {mobileNavItems.map(item => {
+          const isActive = item.exact ? location === item.url : location.startsWith(item.url);
+          return (
+            <Link key={item.url} href={item.url}
+              className="flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-md transition-colors"
+              style={{
+                color: isActive ? "rgba(207,164,92,0.92)" : "rgba(229,233,240,0.40)",
+                background: isActive ? "rgba(207,164,92,0.06)" : "transparent",
+              }}>
+              <item.icon className="w-4 h-4" />
+              <span className="text-[8px] font-mono tracking-wide uppercase">{item.title}</span>
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const style = {
     "--sidebar-width": "16rem",
@@ -178,7 +215,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   } as React.CSSProperties;
 
   return (
-    <SidebarProvider style={style}>
+    <SidebarProvider style={style} defaultOpen={true}>
       <div className="flex h-screen w-full overflow-hidden selection:bg-primary/30"
         style={{ background: "#060a0f" }}>
         <AppSidebar />
@@ -189,7 +226,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               borderBottom: "1px solid rgba(207,164,92,0.16)",
               boxShadow: "0 1px 0 rgba(207,164,92,0.05), 0 2px 14px rgba(0,0,0,0.55)",
             }}>
-            <SidebarTrigger className="hover-elevate active-elevate"
+            <SidebarTrigger className="hover-elevate active-elevate md:hidden"
               style={{ color: "rgba(207,164,92,0.52)" }} />
             <div className="flex-1" />
             <div className="flex items-center gap-2">
@@ -200,13 +237,14 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               </span>
             </div>
           </header>
-          <main className="flex-1 overflow-auto p-4 md:p-6 lg:p-8 relative">
+          <main className="flex-1 overflow-auto p-4 md:p-6 lg:p-8 pb-20 md:pb-8 relative">
             <div className="absolute inset-0 scrollwork-bg pointer-events-none" style={{ opacity: 0.55 }} />
             <div className="max-w-7xl mx-auto relative z-10">
               {children}
             </div>
           </main>
         </div>
+        <MobileBottomNav />
       </div>
     </SidebarProvider>
   );

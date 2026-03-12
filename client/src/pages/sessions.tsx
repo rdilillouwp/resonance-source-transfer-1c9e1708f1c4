@@ -193,7 +193,7 @@ export default function Sessions() {
                       </TableCell>
                       <TableCell>
                         <div>
-                          <span className="font-medium text-sm">{protocol?.name || "Unknown"}</span>
+                          <span className="font-medium text-sm">{protocol?.name || ((session as any).routeProfile ? (session as any).routeProfile.charAt(0).toUpperCase() + (session as any).routeProfile.slice(1) : "Unknown")}</span>
                           {currentPhaseName && (
                             <div className="text-xs text-muted-foreground truncate max-w-[160px]">
                               {ROMAN_NUMERALS[session.currentPhaseIndex]}: {currentPhaseName}

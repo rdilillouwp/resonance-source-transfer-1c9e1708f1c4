@@ -50,7 +50,17 @@ The application is structured with distinct Public User Interface and Admin Cont
 - Uses wouter v3 for nested routing, separating public and admin paths.
 
 ### Output Bundle System
-- Stores structured JSON bundles for completed sessions in `output_bundles` table, assembled after Phase 21.
+- Stores structured JSON bundles for completed sessions in `output_bundles` table, assembled after the final route phase.
+- Route-aware assembly: only includes sections for phases that actually ran (e.g., analysis route skips phases 7/8).
+
+### Comparative Analysis
+- Algorithmic bullet-point insights generated from word-diff analysis (vocabulary overlap, unique terms, structural depth).
+- AI-powered deeper analysis via `POST /api/sessions/:id/comparative-analysis` using GPT-5.1 to produce 5-7 insight bullets.
+- Admin export: download comparison results as text file.
+
+### Admin Mobile Navigation
+- Bottom tab bar on mobile (Home, Sessions, Audit, Usage, Settings) — always visible, no drawer needed.
+- Desktop sidebar defaults to expanded.
 
 ### Returning User Flow
 - Allows users to view previous results in read-only mode using their invite code.

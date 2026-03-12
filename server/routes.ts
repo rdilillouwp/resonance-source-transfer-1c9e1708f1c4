@@ -1823,6 +1823,56 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/sessions/:id/comparative-analysis", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const sessionId = Number(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+
+      const session = await storage.getSession(sessionId);
+      if (!session || session.status !== "completed") {
+        return res.status(400).json({ message: "Session must be completed for analysis" });
+      }
+
+      const logs = await storage.getAuditLogs(sessionId);
+      const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
+      const protocolOutput = passedLogs[0]?.output || "";
+      const standardOutput = session.standardOutput || sessionStore.get(sessionId)?.output || "";
+
+      if (!protocolOutput || !standardOutput) {
+        return res.status(400).json({ message: "Both outputs required for analysis" });
+      }
+
+      const analysisResult = await callModel({
+        provider: "openai",
+        model: "gpt-5.1",
+        messages: [
+          {
+            role: "system",
+            content: "You are a concise analytical assistant. Compare two AI outputs for the same input. Return ONLY a JSON array of 5-7 short insight strings (each under 120 chars). Focus on: depth of analysis, emotional intelligence, structural sophistication, vocabulary precision, unique perspectives, and practical utility. No markdown, no explanation — just the JSON array.",
+          },
+          {
+            role: "user",
+            content: `STANDARD AI OUTPUT:\n${standardOutput.slice(0, 8000)}\n\nPROTOCOL-VALIDATED OUTPUT:\n${protocolOutput.slice(0, 8000)}`,
+          },
+        ],
+        maxTokens: 1000,
+      });
+
+      let bullets: string[];
+      try {
+        const parsed = JSON.parse(analysisResult.text.replace(/```json\n?|```/g, "").trim());
+        bullets = Array.isArray(parsed) ? parsed.map(String).slice(0, 7) : ["Analysis could not be parsed"];
+      } catch {
+        bullets = analysisResult.text.split("\n").filter(l => l.trim().length > 10).slice(0, 7).map(l => l.replace(/^[-•*\d.]\s*/, "").trim());
+      }
+
+      res.json({ bullets });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   app.get("/api/sessions/:id/output-bundle/export", async (req, res) => {
     try {
       if (!(await requireSessionToken(req, res))) return;

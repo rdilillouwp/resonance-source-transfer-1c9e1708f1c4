@@ -111,14 +111,18 @@ export async function assembleOutputBundle(sessionId: number): Promise<void> {
     return log?.output ?? "";
   };
 
+  const phaseRoute: string[] = (session as any).phaseRoute ?? [];
+  const routeSet = new Set(phaseRoute);
+  const inRoute = (id: string) => routeSet.size === 0 || routeSet.has(id);
+
   const phase1 = getPhaseOutput("phase_1");
   const phase2 = getPhaseOutput("phase_2");
   const phase4 = getPhaseOutput("phase_4");
   const phase6 = getPhaseOutput("phase_6");
-  const phase7 = getPhaseOutput("phase_7");
-  const phase8 = getPhaseOutput("phase_8");
+  const phase7 = inRoute("phase_7") ? getPhaseOutput("phase_7") : "";
+  const phase8 = inRoute("phase_8") ? getPhaseOutput("phase_8") : "";
 
-  const inputLog = allLogs.find(l => l.action === "user_input");
+  const inputLog = allLogs.find(l => l.action === "session_input" || l.action === "user_input");
   const sourceRef = inputLog?.prompt?.slice(0, 120) ?? "";
 
   const asset: Asset = {

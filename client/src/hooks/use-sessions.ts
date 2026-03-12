@@ -83,7 +83,10 @@ export function usePhaseExecutions(sessionId: number) {
   return useQuery({
     queryKey: ["/api/sessions", sessionId, "phases"],
     queryFn: async () => {
-      const res = await fetch(`/api/sessions/${sessionId}/phases`, { credentials: "include" });
+      const token = localStorage.getItem("resonance_admin_token");
+      const headers: Record<string, string> = {};
+      if (token) headers["X-Admin-Token"] = token;
+      const res = await fetch(`/api/sessions/${sessionId}/phases`, { credentials: "include", headers });
       if (!res.ok) throw new Error("Failed to fetch phase executions");
       return res.json() as Promise<Array<{
         id: number;
