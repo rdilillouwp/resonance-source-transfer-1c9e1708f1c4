@@ -1087,6 +1087,63 @@ function SystemBundleCard({ title, icon: Icon, children }: { title: string; icon
   );
 }
 
+function RawPhaseOutputs({ sessionId, accessToken }: { sessionId: number; accessToken: string | null }) {
+  const { data, isLoading } = useQuery<{ phaseOutputs: { phaseId: string | null; output: string | null; createdAt: string }[] }>({
+    queryKey: ["/api/public/sessions", sessionId, "phases"],
+    queryFn: async () => {
+      const res = await fetch(`/api/public/sessions/${sessionId}/phases`, {
+        headers: accessToken ? { "X-Session-Token": accessToken } : {},
+      });
+      if (!res.ok) throw new Error("Phases not available");
+      return res.json();
+    },
+    enabled: !!sessionId && !!accessToken,
+    staleTime: 60000,
+  });
+
+  if (isLoading) {
+    return (
+      <div className="glass-panel rounded-xl p-4 flex items-center gap-3 animate-fade-up" data-testid="panel-raw-phases-loading">
+        <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(207,164,92,0.55)" }} />
+        <span className="text-xs font-mono" style={{ color: "rgba(207,164,92,0.45)" }}>Loading raw phase outputs…</span>
+      </div>
+    );
+  }
+
+  const outputs = data?.phaseOutputs ?? [];
+  if (outputs.length === 0) return null;
+
+  return (
+    <div className="space-y-3 animate-fade-up" data-testid="panel-raw-phase-outputs">
+      <div className="flex items-center gap-2 px-1">
+        <ScrollText className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.50)" }} />
+        <span className="text-[10px] font-mono uppercase tracking-[0.2em] font-semibold" style={{ color: "rgba(207,164,92,0.55)" }}>
+          RAW PHASE OUTPUTS
+        </span>
+      </div>
+      <div className="space-y-3">
+        {outputs.map((phase, i) => (
+          <div key={i} className="glass-panel rounded-xl border border-white/5 overflow-hidden">
+            <div className="px-4 py-2 border-b border-white/5 bg-white/[0.02] flex items-center justify-between">
+              <span className="text-[10px] font-mono text-white/40 tracking-widest uppercase">
+                {phase.phaseId ? phase.phaseId.replace("_", " ").toUpperCase() : `Phase ${i + 1}`}
+              </span>
+              {phase.createdAt && (
+                <span className="text-[8px] font-mono" style={{ color: "rgba(207,164,92,0.25)" }}>
+                  {new Date(phase.createdAt).toLocaleTimeString()}
+                </span>
+              )}
+            </div>
+            <pre className="p-4 text-[11px] font-mono text-white/55 whitespace-pre-wrap leading-relaxed max-h-[400px] overflow-y-auto">
+              {phase.output ?? "—"}
+            </pre>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function SystemModeArtifacts({ sessionId, accessToken }: { sessionId: number; accessToken: string | null }) {
   const { data: bundle, isLoading, isError } = useQuery<OutputBundle>({
     queryKey: ["/api/sessions", sessionId, "output-bundle"],
@@ -3268,23 +3325,28 @@ export default function PublicHome() {
                         <CheckCheck className="w-4 h-4 shrink-0" style={{ color: "#cfa45c" }} />
                         <span className="text-xs font-mono text-white/60">You're viewing your previous analysis. Your results are permanent.</span>
                       </div>
-                      {returningPhases.length === 0 ? (
-                        <p className="text-xs font-mono text-white/30 py-4 text-center">No phase outputs found for this session.</p>
-                      ) : (
-                        <div className="space-y-3">
-                          {returningPhases.map((phase, i) => (
-                            <div key={i} className="glass-panel rounded-xl border border-white/5 overflow-hidden">
-                              <div className="px-4 py-2 border-b border-white/5 bg-white/[0.02]">
-                                <span className="text-[10px] font-mono text-white/40 tracking-widest uppercase">
-                                  {phase.phaseId ? phase.phaseId.replace("_", " ").toUpperCase() : `Phase ${i + 1}`}
-                                </span>
-                              </div>
-                              <pre className="p-4 text-[11px] font-mono text-white/55 whitespace-pre-wrap leading-relaxed max-h-[400px] overflow-y-auto">
-                                {phase.output ?? "—"}
-                              </pre>
+                      <OutputModeToggle mode={outputMode} onChange={handleOutputModeChange} />
+                      {outputMode === "system" && (
+                        <>
+                          {returningPhases.length === 0 ? (
+                            <p className="text-xs font-mono text-white/30 py-4 text-center">No phase outputs found for this session.</p>
+                          ) : (
+                            <div className="space-y-3">
+                              {returningPhases.map((phase, i) => (
+                                <div key={i} className="glass-panel rounded-xl border border-white/5 overflow-hidden">
+                                  <div className="px-4 py-2 border-b border-white/5 bg-white/[0.02]">
+                                    <span className="text-[10px] font-mono text-white/40 tracking-widest uppercase">
+                                      {phase.phaseId ? phase.phaseId.replace("_", " ").toUpperCase() : `Phase ${i + 1}`}
+                                    </span>
+                                  </div>
+                                  <pre className="p-4 text-[11px] font-mono text-white/55 whitespace-pre-wrap leading-relaxed max-h-[400px] overflow-y-auto">
+                                    {phase.output ?? "—"}
+                                  </pre>
+                                </div>
+                              ))}
                             </div>
-                          ))}
-                        </div>
+                          )}
+                        </>
                       )}
                     </div>
                   )}
@@ -3385,6 +3447,11 @@ export default function PublicHome() {
                             <ExecutionProofPanel proof={status.proof} integrityScore={status.integrityScore} />
                           )}
                         </div>
+                      )}
+
+                      {/* ── System Mode: Raw Phase Outputs ── */}
+                      {isFinished && outputMode === "system" && sessionId && (
+                        <RawPhaseOutputs sessionId={sessionId} accessToken={accessToken} />
                       )}
 
                       {/* ── System Mode Artifacts — full output bundle ── */}
