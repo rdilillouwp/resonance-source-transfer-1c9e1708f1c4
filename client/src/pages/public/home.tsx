@@ -17,9 +17,10 @@ import {
   Shield, FileText, X, Activity, Play, ScrollText, Terminal, ChevronRight, ChevronDown,
   Key, Settings2, CheckCheck, Trash2, KeyRound, ArrowLeftRight, Clock,
   Upload, XCircle, ChevronLeft, Star, ChevronUp, Square, StopCircle,
-  ImageIcon,
+  ImageIcon, Eye, Database, Hash, Scale, Layers, Package, Type,
 } from "lucide-react";
 import { ANALYSIS_CATEGORIES, type AnalysisCategory, type SelectedAnalysisType } from "@/lib/analysis-types";
+import type { OutputBundle } from "@shared/canonical-types";
 
 // ── Constants & Types ─────────────────────────────────────────────────────────
 
@@ -902,6 +903,235 @@ function renderHighlighted(text: string, uniqueSet: Set<string>, highlightClass:
     }
     return <span key={i} className="text-white/45">{token}</span>;
   });
+}
+
+type OutputMode = "user" | "system";
+
+function OutputModeToggle({ mode, onChange }: { mode: OutputMode; onChange: (m: OutputMode) => void }) {
+  return (
+    <div className="glass-panel rounded-xl overflow-hidden animate-fade-up" data-testid="panel-output-mode">
+      <div className="px-4 py-2.5 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Eye className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.55)" }} />
+          <span className="text-[9px] font-mono uppercase tracking-[0.2em]" style={{ color: "rgba(207,164,92,0.45)" }}>OUTPUT MODE</span>
+        </div>
+        <div className="flex items-center rounded-md overflow-hidden" style={{ border: "1px solid rgba(207,164,92,0.15)" }}>
+          <button
+            data-testid="button-output-mode-user"
+            onClick={() => onChange("user")}
+            className="px-3 py-1.5 text-[9px] font-mono uppercase tracking-widest transition-all duration-200"
+            style={{
+              background: mode === "user" ? "rgba(207,164,92,0.20)" : "transparent",
+              color: mode === "user" ? "rgba(207,164,92,0.90)" : "rgba(229,233,240,0.30)",
+              borderRight: "1px solid rgba(207,164,92,0.15)",
+            }}
+          >
+            User
+          </button>
+          <button
+            data-testid="button-output-mode-system"
+            onClick={() => onChange("system")}
+            className="px-3 py-1.5 text-[9px] font-mono uppercase tracking-widest transition-all duration-200"
+            style={{
+              background: mode === "system" ? "rgba(207,164,92,0.20)" : "transparent",
+              color: mode === "system" ? "rgba(207,164,92,0.90)" : "rgba(229,233,240,0.30)",
+            }}
+          >
+            System
+          </button>
+        </div>
+      </div>
+      <div className="px-4 pb-2.5">
+        <span className="text-[8px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.25)" }}>
+          {mode === "user"
+            ? "Showing requested results only. Internal logs and verification artifacts are hidden."
+            : "Showing full protocol artifact including logs, archives, verification, and termination records."}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function SystemBundleField({ label, value }: { label: string; value: string | number | boolean | null | undefined }) {
+  const display = value === null || value === undefined || value === "" ? (
+    <span style={{ color: "rgba(229,233,240,0.15)" }}>—</span>
+  ) : (
+    <span style={{ color: "rgba(229,233,240,0.55)" }}>{String(value)}</span>
+  );
+  return (
+    <div className="flex flex-col gap-0.5">
+      <span className="text-[8px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.35)" }}>{label}</span>
+      <p className="text-[10px] font-mono leading-relaxed">{display}</p>
+    </div>
+  );
+}
+
+function SystemBundleList({ label, items }: { label: string; items: string[] | undefined }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-[8px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.35)" }}>{label}</span>
+      {!items?.length ? (
+        <span className="text-[10px] font-mono" style={{ color: "rgba(229,233,240,0.15)" }}>—</span>
+      ) : (
+        <div className="flex flex-wrap gap-1.5">
+          {items.map((item, i) => (
+            <span key={i} className="text-[9px] font-mono px-1.5 py-0.5 rounded"
+              style={{ background: "rgba(207,164,92,0.06)", border: "1px solid rgba(207,164,92,0.12)", color: "rgba(229,233,240,0.45)" }}>
+              {item}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SystemBundleCard({ title, icon: Icon, children }: { title: string; icon: React.ElementType; children: React.ReactNode }) {
+  return (
+    <div className="rounded-xl overflow-hidden" style={{ background: "rgba(11,15,20,0.6)", border: "1px solid rgba(207,164,92,0.08)" }}>
+      <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(207,164,92,0.06)" }}>
+        <Icon className="w-3 h-3" style={{ color: "rgba(207,164,92,0.45)" }} />
+        <span className="text-[9px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.50)" }}>{title}</span>
+      </div>
+      <div className="p-4 space-y-2">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function SystemModeArtifacts({ sessionId, accessToken }: { sessionId: number; accessToken: string | null }) {
+  const { data: bundle, isLoading, isError } = useQuery<OutputBundle>({
+    queryKey: ["/api/sessions", sessionId, "output-bundle"],
+    queryFn: async () => {
+      const res = await fetch(`/api/sessions/${sessionId}/output-bundle`, {
+        headers: accessToken ? { "X-Session-Token": accessToken } : {},
+      });
+      if (!res.ok) throw new Error("Bundle not available");
+      return res.json();
+    },
+    enabled: !!sessionId && !!accessToken,
+    staleTime: 60000,
+  });
+
+  if (isLoading) {
+    return (
+      <div className="glass-panel rounded-xl p-6 flex items-center justify-center gap-3 animate-fade-up" data-testid="panel-system-artifacts-loading">
+        <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(207,164,92,0.55)" }} />
+        <span className="text-xs font-mono" style={{ color: "rgba(207,164,92,0.45)" }}>Assembling system artifacts…</span>
+      </div>
+    );
+  }
+
+  if (isError || !bundle) {
+    return (
+      <div className="glass-panel rounded-xl p-4 flex items-center gap-3 animate-fade-up" style={{ borderColor: "rgba(255,92,92,0.15)" }} data-testid="panel-system-artifacts-error">
+        <AlertCircle className="w-4 h-4 shrink-0" style={{ color: "rgba(255,92,92,0.50)" }} />
+        <span className="text-xs font-mono" style={{ color: "rgba(229,233,240,0.35)" }}>System artifacts not available for this session.</span>
+      </div>
+    );
+  }
+
+  const litObs = bundle.literalObservation;
+  const symInt = bundle.symbolicInterpretation;
+  const copy = bundle.copyVariants;
+  const tags = bundle.tagBlocks;
+
+  return (
+    <div className="space-y-3 animate-fade-up" data-testid="panel-system-artifacts">
+      <div className="flex items-center gap-2 px-1">
+        <Database className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.50)" }} />
+        <span className="text-[10px] font-mono uppercase tracking-[0.2em] font-semibold" style={{ color: "rgba(207,164,92,0.55)" }}>
+          SYSTEM ARTIFACTS — SESSION {sessionId}
+        </span>
+        <span className="text-[8px] font-mono ml-auto" style={{ color: "rgba(207,164,92,0.30)" }}>
+          {bundle.generatedAt ? new Date(bundle.generatedAt).toLocaleString() : ""}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        <SystemBundleCard title="Validation Record" icon={CheckCircle2}>
+          <SystemBundleField label="Passed" value={String(bundle.validationResult?.passed)} />
+          <SystemBundleField label="Corrections Applied" value={bundle.validationResult?.correctionsApplied} />
+          <SystemBundleField label="Repass Triggered" value={String(bundle.validationResult?.repassTriggered)} />
+          <SystemBundleList label="Errors" items={bundle.validationResult?.errors} />
+        </SystemBundleCard>
+
+        <SystemBundleCard title="Isolation Check" icon={Lock}>
+          <SystemBundleField label="Contamination Detected" value={String(bundle.isolationCheck?.contaminationDetected)} />
+          <SystemBundleField label="Memory Reference Used" value={String(bundle.isolationCheck?.memoryReferenceUsed)} />
+          <SystemBundleField label="Execution Integrity" value={String(bundle.isolationCheck?.executionIntegrity)} />
+        </SystemBundleCard>
+
+        <SystemBundleCard title="Audit Summary" icon={Activity}>
+          <SystemBundleField label="Timestamp" value={bundle.auditLog?.timestamp} />
+          <SystemBundleField label="Asset ID" value={bundle.auditLog?.assetId} />
+          <SystemBundleField label="Passes Completed" value={bundle.auditLog?.passesCompleted} />
+          <SystemBundleField label="Corrections" value={bundle.auditLog?.corrections} />
+          <SystemBundleField label="Hardlocks" value={bundle.auditLog?.hardlocks} />
+          <SystemBundleField label="User Overrides" value={bundle.auditLog?.userOverrides} />
+          <SystemBundleField label="Logic Tests" value={bundle.auditLog?.logicTests} />
+          <SystemBundleField label="Final Status" value={bundle.auditLog?.finalStatus} />
+        </SystemBundleCard>
+
+        <SystemBundleCard title="Asset Identity" icon={Package}>
+          <SystemBundleField label="Asset ID" value={bundle.asset?.assetId} />
+          <SystemBundleField label="Protocol Version" value={bundle.asset?.protocolVersion} />
+          <SystemBundleField label="Source Type" value={bundle.asset?.sourceType} />
+          <SystemBundleField label="Created" value={bundle.asset?.createdAt} />
+          <SystemBundleField label="Source Reference" value={bundle.asset?.sourceReference} />
+        </SystemBundleCard>
+
+        <SystemBundleCard title="Literal Observation" icon={FileText}>
+          <SystemBundleField label="Surface Layer" value={litObs?.surfaceLayer} />
+          <SystemBundleField label="Structural Layer" value={litObs?.structuralLayer} />
+          <SystemBundleField label="Contextual Layer" value={litObs?.contextualLayer} />
+          <SystemBundleField label="Compositional Analysis" value={litObs?.compositionalAnalysis} />
+          <SystemBundleField label="Detail Inventory" value={litObs?.detailInventory} />
+        </SystemBundleCard>
+
+        <SystemBundleCard title="Symbolic Interpretation" icon={Layers}>
+          <SystemBundleField label="Irony & Contradiction" value={symInt?.ironyAndContradiction} />
+          <SystemBundleField label="Nostalgia & Memory" value={symInt?.nostalgiaAndMemory} />
+          <SystemBundleField label="Identity Subtext" value={symInt?.identitySubtext} />
+          <SystemBundleField label="Protest & Defiance" value={symInt?.protestAndDefiance} />
+          <SystemBundleField label="Metaphorical Content" value={symInt?.metaphoricalContent} />
+          <SystemBundleField label="Emotional Projection" value={symInt?.emotionalProjection} />
+          <SystemBundleField label="Symbolic Thesis" value={symInt?.symbolicThesis} />
+        </SystemBundleCard>
+
+        <SystemBundleCard title="Copy Variants" icon={Type}>
+          <SystemBundleField label="Variant A" value={copy?.variantA} />
+          <SystemBundleField label="Variant B" value={copy?.variantB} />
+          <SystemBundleField label="Variant C" value={copy?.variantC} />
+        </SystemBundleCard>
+
+        <SystemBundleCard title="Title Suggestions" icon={Type}>
+          <SystemBundleList label="Titles" items={bundle.titleSuggestions?.titles} />
+        </SystemBundleCard>
+
+        <SystemBundleCard title="Tag Blocks" icon={Hash}>
+          <SystemBundleList label="UWP Tags" items={tags?.uwpTags} />
+          <SystemBundleList label="Stealth Tags" items={tags?.stealthTags} />
+          <SystemBundleList label="Wix Tags" items={tags?.wixTags} />
+          <SystemBundleList label="Instagram Hashtags" items={tags?.instagramHashtags} />
+        </SystemBundleCard>
+
+        <SystemBundleCard title="Identity Status" icon={Shield}>
+          <SystemBundleField label="Tier" value={bundle.identityStatus?.tier} />
+          <SystemBundleField label="Confidence" value={bundle.identityStatus?.confidence} />
+          <SystemBundleField label="Rationale" value={bundle.identityStatus?.rationale} />
+        </SystemBundleCard>
+
+        <SystemBundleCard title="Legal Tier" icon={Scale}>
+          <SystemBundleField label="Tier" value={bundle.legalTier?.tier} />
+          <SystemBundleField label="Rationale" value={bundle.legalTier?.rationale} />
+          <SystemBundleList label="Warnings" items={bundle.legalTier?.warnings} />
+          <SystemBundleList label="Routing Flags" items={bundle.legalTier?.routingFlags} />
+        </SystemBundleCard>
+      </div>
+    </div>
+  );
 }
 
 function DiffPanel({ baseline, protocol }: { baseline: string; protocol: string }) {
@@ -2598,6 +2828,16 @@ export default function PublicHome() {
   const [byokKeys, setByokKeys]   = useState<Record<string, string>>({});
   const [lastRunContext, setLastRunContext] = useState<{ input: string; provider: ProviderName; userApiKey?: string; inputContentType?: string } | null>(null);
   const [reviewSubmitted, setReviewSubmitted] = useState(false);
+  const [outputMode, setOutputMode] = useState<OutputMode>(() => {
+    try {
+      const stored = localStorage.getItem("resonance_output_mode");
+      return stored === "user" || stored === "system" ? stored : "user";
+    } catch { return "user"; }
+  });
+  const handleOutputModeChange = (m: OutputMode) => {
+    setOutputMode(m);
+    try { localStorage.setItem("resonance_output_mode", m); } catch { }
+  };
   const [isAdmin, setIsAdmin] = useState<boolean>(() => {
     try { return localStorage.getItem("resonance_is_admin") === "true"; } catch { return false; }
   });
@@ -2988,57 +3228,72 @@ export default function PublicHome() {
 
                   {isRunActive && (
                     <>
-                      {/* ── Engine Chamber — dominant center ── */}
-                      <div className="flex flex-col items-center animate-fade-up" data-testid="panel-circular-engine"
-                        style={{ background: "radial-gradient(ellipse at 50% 60%, rgba(207,164,92,0.04) 0%, transparent 65%)", marginBottom: 0 }}>
-                        <CircularProtocolEngine
-                          phaseTimeline={[]}
-                          runState={runState}
-                          completedCount={completedCount}
-                        />
-                      </div>
+                      {/* ── Output Mode Toggle — visible when run is finished ── */}
+                      {isFinished && (
+                        <OutputModeToggle mode={outputMode} onChange={handleOutputModeChange} />
+                      )}
 
-                      {/* ── Engine Telemetry Strip ── */}
-                      <div className="rounded-lg overflow-hidden" style={{ border: "1px solid rgba(207,164,92,0.12)" }}>
-                        <EngineTelemetryStrip
-                          runState={runState}
-                          completedCount={completedCount}
-                          totalPhases={status?.routePhaseCount ?? TOTAL_PHASES}
-                          elapsedSeconds={elapsedSeconds}
-                          provider={provider}
-                          stopping={stopping}
-                          onStop={() => setShowStopConfirm(true)}
-                        />
-                        {/* Progress bar — thin line under telemetry strip */}
-                        {runState === "running" && (
-                          <div className="h-0.5 overflow-hidden" style={{ background: "rgba(207,164,92,0.06)" }}>
-                            <div className="h-full transition-all duration-700"
-                              data-testid="progress-bar"
-                              style={{
-                                width: `${(completedCount / (status?.routePhaseCount ?? TOTAL_PHASES)) * 100}%`,
-                                background: "linear-gradient(90deg, rgba(207,164,92,0.6) 0%, #cfa45c 100%)",
-                              }} />
-                          </div>
-                        )}
-                      </div>
+                      {/* ── Engine Chamber — visible in system mode or while running ── */}
+                      {(outputMode === "system" || runState === "running") && (
+                        <div className="flex flex-col items-center animate-fade-up" data-testid="panel-circular-engine"
+                          style={{ background: "radial-gradient(ellipse at 50% 60%, rgba(207,164,92,0.04) 0%, transparent 65%)", marginBottom: 0 }}>
+                          <CircularProtocolEngine
+                            phaseTimeline={[]}
+                            runState={runState}
+                            completedCount={completedCount}
+                          />
+                        </div>
+                      )}
+
+                      {/* ── Engine Telemetry Strip — visible in system mode or while running ── */}
+                      {(outputMode === "system" || runState === "running") && (
+                        <div className="rounded-lg overflow-hidden" style={{ border: "1px solid rgba(207,164,92,0.12)" }}>
+                          <EngineTelemetryStrip
+                            runState={runState}
+                            completedCount={completedCount}
+                            totalPhases={status?.routePhaseCount ?? TOTAL_PHASES}
+                            elapsedSeconds={elapsedSeconds}
+                            provider={provider}
+                            stopping={stopping}
+                            onStop={() => setShowStopConfirm(true)}
+                          />
+                          {runState === "running" && (
+                            <div className="h-0.5 overflow-hidden" style={{ background: "rgba(207,164,92,0.06)" }}>
+                              <div className="h-full transition-all duration-700"
+                                data-testid="progress-bar"
+                                style={{
+                                  width: `${(completedCount / (status?.routePhaseCount ?? TOTAL_PHASES)) * 100}%`,
+                                  background: "linear-gradient(90deg, rgba(207,164,92,0.6) 0%, #cfa45c 100%)",
+                                }} />
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                       {runState === "hardlocked" && (
                         <HardlockPanel hardlockReason={status?.hardlockReason ?? null} />
                       )}
 
                       {/* ── 2-Column Output Chamber ── */}
-                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                        {/* Left: Trace stream */}
-                        <TraceStream
-                          runState={runState}
-                          completedCount={completedCount}
-                          phaseTimeline={[]}
-                          tickerMessages={tickerMessages}
-                          hardlockReason={status?.hardlockReason ?? null}
-                        />
-                        {/* Right: Comparison panels */}
+                      {outputMode === "system" || runState === "running" ? (
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                          <TraceStream
+                            runState={runState}
+                            completedCount={completedCount}
+                            phaseTimeline={[]}
+                            tickerMessages={tickerMessages}
+                            hardlockReason={status?.hardlockReason ?? null}
+                          />
+                          <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} />
+                        </div>
+                      ) : (
                         <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} />
-                      </div>
+                      )}
+
+                      {/* ── System Mode Artifacts — full output bundle ── */}
+                      {isFinished && outputMode === "system" && sessionId && (
+                        <SystemModeArtifacts sessionId={sessionId} accessToken={accessToken} />
+                      )}
 
                       {isFinished && !reviewSubmitted && !isAdmin && (
                         <ReviewGate
