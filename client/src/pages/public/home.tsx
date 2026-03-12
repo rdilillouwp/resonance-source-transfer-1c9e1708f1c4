@@ -1992,10 +1992,10 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
                 <div className="w-0.5 h-0.5 rounded-full" style={{ background: "rgba(245,210,122,0.75)" }} />
               </div>
             ))}
-            {/* Eyebrow designation label */}
+            {/* Eyebrow — brand */}
             <div className="font-mono text-[7px] tracking-[0.32em] uppercase mb-0.5"
               style={{ color: "rgba(207,164,92,0.38)" }}>
-              DESIGNATION · PROTOCOL
+              URBAN WOLF PROTOCOL
             </div>
             {/* Plate title */}
             <div className="font-orbitron text-[13px] font-bold tracking-[0.36em] mb-0.5"
@@ -2007,13 +2007,13 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             {/* Subtitle */}
             <div className="font-mono text-[6.5px] tracking-[0.20em] uppercase mb-2"
               style={{ color: "rgba(207,164,92,0.40)" }}>
-              URBAN WOLF PROTOCOL · 21-PHASE SYMBOLIC ENGINE
+              21-PHASE SYMBOLIC ENGINE
             </div>
             {/* Matrix top frame — engraved rule anchoring the grid */}
             <div style={{ borderTop: "1px solid rgba(207,164,92,0.30)", margin: "0 0 8px 0" }} />
             {/* 9-column vertical acronym matrix — uniform 25° engraved labels */}
             {(() => {
-              const words = ["Recursive","Emotional","Symbolism &","Output","Navigation","Architecture for","Neural","Cognition &","Expression"];
+              const words = ["Recursive","Emotional","Symbolism","Output","Navigation","Architecture","Neural","Cognition","Expression"];
               return (
                 <>
                   <div className="hidden sm:flex justify-center gap-2 sm:gap-4 md:gap-[30px]">
