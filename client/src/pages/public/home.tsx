@@ -1998,12 +1998,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               URBAN WOLF PROTOCOL
             </div>
             {/* Ornate divider with diamond */}
-            <div className="ornate-divider mx-6 mt-1 mb-1.5" />
-            {/* Subtitle */}
-            <div className="font-mono text-[6.5px] tracking-[0.20em] uppercase mb-3"
-              style={{ color: "rgba(207,164,92,0.40)" }}>
-              21-PHASE SYMBOLIC ENGINE
-            </div>
+            <div className="ornate-divider mx-6 mt-1 mb-3" />
             {/* Letter row — spaced gold capitals with dot separators */}
             <div className="flex items-center justify-center gap-[8px] sm:gap-[12px] md:gap-[16px]">
               {["R","E","S","O","N","A","N","C","E"].map((letter, i) => (
@@ -2038,7 +2033,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             <div className="mx-4 sm:mx-8 mt-2.5" style={{ borderTop: "1px solid rgba(207,164,92,0.25)", marginBottom: "4px" }} />
             {/* Bottom spec line */}
             <span className="font-mono text-[7px]" style={{ color: "rgba(207,164,92,0.38)", letterSpacing: "0.15em" }}>
-              SYM-ENG · REV 1.1 · 21-PH
+              21-PHASE SYMBOLIC ENGINE · REV 1.1
             </span>
           </div>
 
