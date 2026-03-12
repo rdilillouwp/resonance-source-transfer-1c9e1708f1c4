@@ -17,6 +17,9 @@ import { generateImageBuffer } from "./replit_integrations/image/client";
 import { callModel } from "./lib/runtime/providers";
 import { createHash } from "crypto";
 import { isMetaInput, META_RESPONSE } from "./lib/runtime/meta-detector";
+import { lookupIpIntelligence, getIpIntelligence } from "./lib/intelligence/ip-lookup";
+import { aggregateBehavior } from "./lib/intelligence/behavioral-aggregator";
+import { generateRiskAnalysis, saveUserProfile, getUserProfile } from "./lib/intelligence/risk-scorer";
 
 // In-memory session store: standard AI output + input for proof hashing (fast access)
 // Standard output is ALSO persisted to sessions.standardOutput so it survives server restarts.
@@ -465,6 +468,11 @@ export async function registerRoutes(
     try {
       const input = api.sessions.create.input.parse(req.body);
       const session = await storage.createSession(input);
+
+      const clientIp = getClientIp(req);
+      if (clientIp && clientIp !== "unknown") {
+        lookupIpIntelligence(clientIp).catch(() => {});
+      }
 
       await logSessionEvent(session.id, "session_created", {
         protocolId: session.protocolId,
@@ -1229,6 +1237,8 @@ export async function registerRoutes(
         clientIp: getClientIp(req),
       });
 
+      lookupIpIntelligence(getClientIp(req)).catch(() => {});
+
       await storage.createAuditLog({
         sessionId: session.id,
         action: "session_input",
@@ -1504,6 +1514,8 @@ export async function registerRoutes(
         routeProfile: "sequential_test",
         clientIp: getClientIp(req),
       });
+
+      lookupIpIntelligence(getClientIp(req)).catch(() => {});
 
       await storage.createAuditLog({
         sessionId: session.id,
@@ -2273,6 +2285,139 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/admin/sessions/:id/intelligence", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const sessionId = parseInt(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session id" });
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+
+      const ipIntel = session.clientIp ? await getIpIntelligence(session.clientIp) : null;
+
+      const behavior = session.inviteCodeId
+        ? await aggregateBehavior({ inviteCodeId: session.inviteCodeId })
+        : session.clientIp
+          ? await aggregateBehavior({ ip: session.clientIp })
+          : null;
+
+      let profile = null;
+      const identifierType = session.inviteCodeId ? "invite_code" : (session.clientIp ? "ip" : null);
+      const identifierValue = session.inviteCodeId ? String(session.inviteCodeId) : session.clientIp;
+      if (identifierType && identifierValue) {
+        profile = await getUserProfile(identifierType, identifierValue);
+      }
+
+      res.json({
+        sessionId,
+        clientIp: session.clientIp,
+        inviteCodeId: session.inviteCodeId,
+        ipIntelligence: ipIntel,
+        behavioralSummary: behavior,
+        riskScore: profile?.riskScore ?? null,
+        riskBreakdown: profile?.riskBreakdown ?? null,
+        psychProfile: profile?.psychProfile ?? null,
+        lastAnalyzedAt: profile?.lastAnalyzedAt ?? null,
+      });
+    } catch (err: unknown) {
+      console.error("[INTELLIGENCE] GET error:", err);
+      res.status(500).json({ message: "Failed to fetch intelligence data" });
+    }
+  });
+
+  app.post("/api/admin/sessions/:id/intelligence/analyze", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const sessionId = parseInt(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session id" });
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+
+      const formAnswers = req.body?.formAnswers;
+      if (formAnswers && (typeof formAnswers !== "string" || formAnswers.length > 5000)) {
+        return res.status(400).json({ message: "formAnswers must be a string under 5000 characters" });
+      }
+
+      const ipIntel = session.clientIp ? await lookupIpIntelligence(session.clientIp) : null;
+
+      const behavior = session.inviteCodeId
+        ? await aggregateBehavior({ inviteCodeId: session.inviteCodeId })
+        : session.clientIp
+          ? await aggregateBehavior({ ip: session.clientIp })
+          : { totalSessions: 0, completedSessions: 0, failedSessions: 0, hardlockedSessions: 0, inProgressSessions: 0, completionRate: 0, hardlockRate: 0, contentTypes: {}, avgPhaseDepth: 0, maxPhaseDepth: 0, totalTokensConsumed: 0, routeProfiles: {}, activityTimeline: [], firstSeen: null, lastSeen: null, relatedIps: [], relatedInviteCodes: [] };
+
+      const analysis = await generateRiskAnalysis(ipIntel, behavior, formAnswers);
+
+      const identifierType = session.inviteCodeId ? "invite_code" : (session.clientIp ? "ip" : null);
+      const identifierValue = session.inviteCodeId ? String(session.inviteCodeId) : session.clientIp;
+      let profile = null;
+      if (identifierType && identifierValue) {
+        profile = await saveUserProfile(identifierType, identifierValue, analysis, behavior);
+      }
+
+      res.json({
+        sessionId,
+        clientIp: session.clientIp,
+        ipIntelligence: ipIntel,
+        behavioralSummary: behavior,
+        riskScore: analysis.riskScore,
+        riskBreakdown: analysis.riskBreakdown,
+        psychProfile: analysis.psychProfile,
+        profileId: profile?.id ?? null,
+        lastAnalyzedAt: profile?.lastAnalyzedAt ?? null,
+      });
+    } catch (err: unknown) {
+      console.error("[INTELLIGENCE] Analyze error:", err);
+      res.status(500).json({ message: "Failed to run intelligence analysis" });
+    }
+  });
+
+  app.get("/api/admin/intelligence/ip/:ip", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const ip = req.params.ip;
+      let ipIntel = await getIpIntelligence(ip);
+      if (!ipIntel) {
+        ipIntel = await lookupIpIntelligence(ip);
+      }
+      const behavior = await aggregateBehavior({ ip });
+      const profile = await getUserProfile("ip", ip);
+      res.json({ ip, ipIntelligence: ipIntel, behavioralSummary: behavior, profile });
+    } catch (err: unknown) {
+      console.error("[INTELLIGENCE] IP lookup error:", err);
+      res.status(500).json({ message: "Failed to fetch IP intelligence" });
+    }
+  });
+
+  app.get("/api/admin/intelligence/batch", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const ipsParam = req.query.ips;
+      if (!ipsParam || typeof ipsParam !== "string") {
+        return res.json({});
+      }
+      const ips = ipsParam.split(",").filter(Boolean).slice(0, 100);
+      const result: Record<string, { city?: string | null; country?: string | null; countryCode?: string | null; isVpn?: boolean; isHosting?: boolean; lookupStatus: string }> = {};
+      for (const ip of ips) {
+        const intel = await getIpIntelligence(ip);
+        if (intel) {
+          result[ip] = {
+            city: intel.city,
+            country: intel.country,
+            countryCode: intel.countryCode,
+            isVpn: intel.isVpn,
+            isHosting: intel.isHosting,
+            lookupStatus: intel.lookupStatus,
+          };
+        }
+      }
+      res.json(result);
+    } catch (err: unknown) {
+      console.error("[INTELLIGENCE] Batch lookup error:", err);
+      res.status(500).json({ message: "Failed to fetch batch IP intelligence" });
+    }
+  });
+
   app.get("/api/admin/sessions/:id/execution-trace", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;
@@ -2421,6 +2566,8 @@ export async function registerRoutes(
         clientIp,
         inviteCodeId: runUserSession?.inviteCodeId ?? null,
       });
+
+      lookupIpIntelligence(clientIp).catch(() => {});
 
       const protocolDef = {
         id: protocol.id,

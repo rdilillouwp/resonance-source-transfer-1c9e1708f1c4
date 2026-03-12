@@ -11,7 +11,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Loader2, Terminal, PlayCircle, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw, ChevronDown, ChevronRight, Lock, Activity, FileText, AlertTriangle, Radio, Sparkles } from "lucide-react";
+import { Loader2, Terminal, PlayCircle, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw, ChevronDown, ChevronRight, Lock, Activity, FileText, AlertTriangle, Radio, Sparkles, Eye } from "lucide-react";
+import { UserIntelligencePanel } from "@/components/user-intelligence-panel";
 import { useToast } from "@/hooks/use-toast";
 import { StatusBadge } from "@/components/status-badge";
 import { format, formatDistanceToNow } from "date-fns";
@@ -334,6 +335,10 @@ export default function SessionRunner() {
                     {sequentialRunData!.emergentFunctions.length}
                   </span>
                 )}
+              </TabsTrigger>
+              <TabsTrigger value="intelligence" className="text-xs flex items-center gap-1.5" data-testid="tab-intelligence">
+                <Eye className="w-3 h-3" />
+                Intel
               </TabsTrigger>
             </TabsList>
 
@@ -835,6 +840,10 @@ export default function SessionRunner() {
                   )}
                 </CardContent>
               </Card>
+            </TabsContent>
+
+            <TabsContent value="intelligence">
+              <UserIntelligencePanel sessionId={sessionId} />
             </TabsContent>
           </Tabs>
         </div>

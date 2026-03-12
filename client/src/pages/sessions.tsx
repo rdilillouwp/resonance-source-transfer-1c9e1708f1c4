@@ -1,8 +1,10 @@
 import { WolfPageHeader } from "@/components/wolf-page-header";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Link, useLocation } from "wouter";
 import { useSessions, useCreateSession } from "@/hooks/use-sessions";
 import { useProtocols } from "@/hooks/use-protocols";
+import { useQuery } from "@tanstack/react-query";
+import { adminFetch } from "@/lib/queryClient";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -10,12 +12,31 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Play, Terminal, Shield, Lock, Check, Activity } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Loader2, Play, Terminal, Shield, Lock, Check, Activity, Globe, ShieldAlert, Server, Users } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { format, formatDistanceToNow } from "date-fns";
 import { StatusBadge } from "@/components/status-badge";
 import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
 import type { Session } from "@shared/schema";
+
+interface IpIntelBatch {
+  [ip: string]: {
+    city?: string | null;
+    country?: string | null;
+    countryCode?: string | null;
+    isVpn?: boolean;
+    isHosting?: boolean;
+    lookupStatus: string;
+  };
+}
+
+function countryCodeToFlag(code: string | null | undefined): string {
+  if (!code || code.length !== 2) return "";
+  return String.fromCodePoint(
+    ...code.toUpperCase().split("").map(c => 0x1F1E6 + c.charCodeAt(0) - 65)
+  );
+}
 
 const ROMAN_NUMERALS = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV","XVI","XVII","XVIII","XIX","XX","XXI"];
 
@@ -43,9 +64,38 @@ export default function Sessions() {
   const { toast } = useToast();
   const [, navigate] = useLocation();
 
+  const urlParams = new URLSearchParams(window.location.search);
+  const filterIp = urlParams.get("ip");
+  const filterInvite = urlParams.get("invite");
+  const isFiltered = !!filterIp || !!filterInvite;
+
+  const filteredSessions = useMemo(() => {
+    if (!sessions) return undefined;
+    if (!isFiltered) return sessions;
+    return sessions.filter(s => {
+      if (filterIp && s.clientIp === filterIp) return true;
+      if (filterInvite && s.inviteCodeId === parseInt(filterInvite)) return true;
+      return false;
+    });
+  }, [sessions, filterIp, filterInvite, isFiltered]);
+
   const { sortedData, sortConfig, toggleSort } = useSortableTable(
-    sessions, "createdAt" as SessionSortKey, "desc", sessionComparators
+    filteredSessions, "createdAt" as SessionSortKey, "desc", sessionComparators
   );
+
+  const uniqueIps = useMemo(() => {
+    if (!filteredSessions) return "";
+    return [...new Set(filteredSessions.map(s => s.clientIp).filter((ip): ip is string => !!ip))].join(",");
+  }, [filteredSessions]);
+
+  const { data: ipIntelMap } = useQuery<IpIntelBatch>({
+    queryKey: ["/api/admin/intelligence/batch", uniqueIps],
+    queryFn: () => uniqueIps
+      ? adminFetch(`/api/admin/intelligence/batch?ips=${encodeURIComponent(uniqueIps)}`).then(r => r.json())
+      : Promise.resolve({}),
+    enabled: !!uniqueIps,
+    staleTime: 60000,
+  });
 
   const [open, setOpen] = useState(false);
   const [formData, setFormData] = useState({
@@ -75,12 +125,26 @@ export default function Sessions() {
     });
   };
 
-  const activeSessions = sessions?.filter(s => s.status === "in_progress") || [];
-  const lockedSessions = sessions?.filter(s => s.status === "hardlocked") || [];
-  const completedSessions = sessions?.filter(s => s.status === "completed") || [];
+  const activeSessions = filteredSessions?.filter(s => s.status === "in_progress") || [];
+  const lockedSessions = filteredSessions?.filter(s => s.status === "hardlocked") || [];
+  const completedSessions = filteredSessions?.filter(s => s.status === "completed") || [];
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
+      {isFiltered && (
+        <div className="flex items-center gap-3 px-4 py-2.5 bg-indigo-950/30 border border-indigo-500/30 rounded-lg" data-testid="filter-banner">
+          <Users className="w-4 h-4 text-indigo-400" />
+          <span className="text-sm text-indigo-300">
+            Showing sessions for {filterIp ? `IP: ${filterIp}` : `invite code: ${filterInvite}`}
+            <span className="text-muted-foreground ml-2">({filteredSessions?.length ?? 0} sessions)</span>
+          </span>
+          <Link href="/sessions">
+            <Button size="sm" variant="ghost" className="text-xs h-7 text-indigo-400 hover:text-indigo-300" data-testid="button-clear-filter">
+              Clear filter
+            </Button>
+          </Link>
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <WolfPageHeader title="Execution Sessions" subtitle="Manage RESONANCE protocol enforcement sessions" icon={Terminal} />
 
@@ -192,6 +256,7 @@ export default function Sessions() {
                   <TableHead className={sortHeaderClass} onClick={() => toggleSort("status")} data-testid="sort-session-status">
                     Status{sortIndicator("status", sortConfig)}
                   </TableHead>
+                  <TableHead className="hidden lg:table-cell">Origin</TableHead>
                   <TableHead className="hidden md:table-cell">Progress</TableHead>
                   <TableHead className={`hidden md:table-cell ${sortHeaderClass}`} onClick={() => toggleSort("provider")} data-testid="sort-session-provider">
                     Provider{sortIndicator("provider", sortConfig)}
@@ -228,6 +293,47 @@ export default function Sessions() {
                       </TableCell>
                       <TableCell>
                         <StatusBadge status={session.status} />
+                      </TableCell>
+                      <TableCell className="hidden lg:table-cell text-xs text-muted-foreground font-mono" data-testid={`cell-origin-${session.id}`}>
+                        {session.clientIp ? (() => {
+                          const intel = ipIntelMap?.[session.clientIp];
+                          return (
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <div className="flex items-center gap-1.5 max-w-[180px]">
+                                    {intel?.countryCode ? (
+                                      <span className="text-base leading-none" data-testid={`flag-${session.id}`}>{countryCodeToFlag(intel.countryCode)}</span>
+                                    ) : (
+                                      <Globe className="w-3 h-3 opacity-40" />
+                                    )}
+                                    <span className="truncate">
+                                      {intel?.city || session.clientIp}
+                                    </span>
+                                    {intel?.isVpn && (
+                                      <Badge variant="outline" className="text-[9px] px-1 py-0 h-4 border-amber-500/40 text-amber-400 bg-amber-950/30" data-testid={`vpn-badge-${session.id}`}>
+                                        <ShieldAlert className="w-2.5 h-2.5 mr-0.5" />VPN
+                                      </Badge>
+                                    )}
+                                    {intel?.isHosting && !intel?.isVpn && (
+                                      <Badge variant="outline" className="text-[9px] px-1 py-0 h-4 border-orange-500/40 text-orange-400 bg-orange-950/30" data-testid={`hosting-badge-${session.id}`}>
+                                        <Server className="w-2.5 h-2.5 mr-0.5" />DC
+                                      </Badge>
+                                    )}
+                                  </div>
+                                </TooltipTrigger>
+                                <TooltipContent side="top" className="text-xs">
+                                  <div>{session.clientIp}</div>
+                                  {intel?.city && <div>{intel.city}, {intel.country}</div>}
+                                  {intel?.isVpn && <div className="text-amber-400">VPN/Proxy detected</div>}
+                                  {intel?.isHosting && <div className="text-orange-400">Datacenter/Hosting IP</div>}
+                                </TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                          );
+                        })() : (
+                          <span className="opacity-40">—</span>
+                        )}
                       </TableCell>
                       <TableCell className="hidden md:table-cell">
                         <div className="space-y-1 w-32">

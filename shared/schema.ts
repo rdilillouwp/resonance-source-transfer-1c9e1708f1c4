@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, timestamp, json, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, timestamp, json, boolean, uniqueIndex } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
@@ -182,6 +182,45 @@ export const emergentStressRuns = pgTable("emergent_stress_runs", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const ipIntelligence = pgTable("ip_intelligence", {
+  id: serial("id").primaryKey(),
+  ip: text("ip").notNull().unique(),
+  city: text("city"),
+  region: text("region"),
+  country: text("country"),
+  countryCode: text("country_code"),
+  isp: text("isp"),
+  org: text("org"),
+  asNumber: text("as_number"),
+  timezone: text("timezone"),
+  isVpn: boolean("is_vpn").notNull().default(false),
+  isProxy: boolean("is_proxy").notNull().default(false),
+  isHosting: boolean("is_hosting").notNull().default(false),
+  lat: text("lat"),
+  lon: text("lon"),
+  lookupStatus: text("lookup_status").notNull().default("pending"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const userProfiles = pgTable("user_profiles", {
+  id: serial("id").primaryKey(),
+  identifierType: text("identifier_type").notNull(),
+  identifierValue: text("identifier_value").notNull(),
+  riskScore: integer("risk_score"),
+  riskBreakdown: json("risk_breakdown"),
+  psychProfile: json("psych_profile"),
+  behavioralSummary: json("behavioral_summary"),
+  lastAnalyzedAt: timestamp("last_analyzed_at"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => [
+  uniqueIndex("user_profiles_identity_idx").on(table.identifierType, table.identifierValue),
+]);
+
+export const insertIpIntelligenceSchema = createInsertSchema(ipIntelligence).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertUserProfileSchema = createInsertSchema(userProfiles).omit({ id: true, createdAt: true, updatedAt: true });
+
 export const insertEmergentFunctionSchema = createInsertSchema(emergentFunctions).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertEmergentStressRunSchema = createInsertSchema(emergentStressRuns).omit({ id: true, createdAt: true });
 
@@ -221,5 +260,10 @@ export type EmergentFunction = typeof emergentFunctions.$inferSelect;
 export type InsertEmergentFunction = z.infer<typeof insertEmergentFunctionSchema>;
 export type EmergentStressRun = typeof emergentStressRuns.$inferSelect;
 export type InsertEmergentStressRun = z.infer<typeof insertEmergentStressRunSchema>;
+
+export type IpIntelligenceRecord = typeof ipIntelligence.$inferSelect;
+export type InsertIpIntelligence = z.infer<typeof insertIpIntelligenceSchema>;
+export type UserProfile = typeof userProfiles.$inferSelect;
+export type InsertUserProfile = z.infer<typeof insertUserProfileSchema>;
 
 export type CreateSessionRequest = InsertSession;
