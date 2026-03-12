@@ -2009,73 +2009,38 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               style={{ color: "rgba(207,164,92,0.40)" }}>
               21-PHASE SYMBOLIC ENGINE
             </div>
-            {/* Matrix top frame — engraved rule anchoring the grid */}
-            <div style={{ borderTop: "1px solid rgba(207,164,92,0.30)", margin: "0 0 8px 0" }} />
-            {/* 9-column vertical acronym matrix — uniform 25° engraved labels */}
-            {(() => {
-              const words = ["Recursive","Emotional","Symbolism &","Output","Navigation","Architecture for","Neural","Cognition &","Expression"];
-              return (
-                <>
-                  <div className="hidden sm:flex justify-center gap-[25px] sm:gap-[30px] md:gap-[45px]">
-                    {words.map((word, col) => (
-                      <div key={col} className="flex flex-col items-center" style={{ width: "16px" }}>
-                        <span className="font-orbitron font-bold leading-none text-[15px]"
-                          style={{ color: "rgba(207,164,92,0.97)", textShadow: "0 0 10px rgba(207,164,92,0.32)" }}>
-                          {word[0]}
-                        </span>
-                        <div style={{ width: "1px", height: "7px", background: "rgba(207,164,92,0.50)", margin: "2px 0" }} />
-                        <div style={{ position: "relative", width: "0px", height: "85px" }}>
-                          <span className="font-mono font-medium"
-                            style={{
-                              fontSize: "9.5px",
-                              letterSpacing: "1px",
-                              color: "rgba(229,233,240,0.68)",
-                              whiteSpace: "nowrap",
-                              transformOrigin: "top left",
-                              transform: "rotate(18deg)",
-                              position: "absolute",
-                              top: 0,
-                              left: 0,
-                            }}>
-                            {word}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="flex sm:hidden justify-center gap-[18px] px-2">
-                    {words.map((word, col) => (
-                      <div key={col} className="flex flex-col items-center" style={{ width: "16px" }}>
-                        <span className="font-orbitron font-bold leading-none text-[13px]"
-                          style={{ color: "rgba(207,164,92,0.97)", textShadow: "0 0 10px rgba(207,164,92,0.32)" }}>
-                          {word[0]}
-                        </span>
-                        <div style={{ width: "1px", height: "5px", background: "rgba(207,164,92,0.50)", margin: "2px 0" }} />
-                        <div style={{ position: "relative", width: "0px", height: "65px", overflow: "visible" }}>
-                          <span className="font-mono font-semibold"
-                            style={{
-                              fontSize: "8px",
-                              letterSpacing: "0.5px",
-                              color: "rgba(207,164,92,0.85)",
-                              whiteSpace: "nowrap",
-                              transformOrigin: "top left",
-                              transform: "rotate(20deg)",
-                              position: "absolute",
-                              top: 0,
-                              left: 0,
-                              textShadow: "0 0 6px rgba(207,164,92,0.25)",
-                            }}>
-                            {word}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </>
-              );
-            })()}
-            {/* Matrix bottom frame — engraved rule closing the grid */}
-            <div className="mt-1 sm:mt-0" style={{ borderTop: "1px solid rgba(207,164,92,0.35)", marginBottom: "4px" }} />
+            {/* Letter row — spaced gold capitals with dot separators */}
+            <div className="flex items-center justify-center gap-[6px] sm:gap-[10px] md:gap-[14px] mt-1">
+              {["R","E","S","O","N","A","N","C","E"].map((letter, i) => (
+                <div key={i} className="flex items-center gap-[6px] sm:gap-[10px] md:gap-[14px]">
+                  <span className="font-orbitron font-bold text-[14px] sm:text-[16px] md:text-[18px] leading-none"
+                    style={{ color: "rgba(207,164,92,0.97)", textShadow: "0 0 12px rgba(207,164,92,0.35), 0 0 4px rgba(207,164,92,0.15)" }}>
+                    {letter}
+                  </span>
+                  {i < 8 && (
+                    <span className="text-[4px] sm:text-[5px] leading-none" style={{ color: "rgba(207,164,92,0.30)" }}>●</span>
+                  )}
+                </div>
+              ))}
+            </div>
+            {/* Engraved rule */}
+            <div className="mx-4 sm:mx-8 mt-3 mb-2.5" style={{ borderTop: "1px solid rgba(207,164,92,0.25)" }} />
+            {/* Flowing inscription — words grouped in threes */}
+            <div className="text-center px-2 sm:px-4 leading-relaxed">
+              <span className="font-mono text-[7.5px] sm:text-[8.5px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.50)" }}>
+                Recursive Emotional Symbolism
+              </span>
+              <span className="inline-block mx-[6px] sm:mx-[10px] text-[5px] sm:text-[6px] align-middle" style={{ color: "rgba(207,164,92,0.45)" }}>◆</span>
+              <span className="font-mono text-[7.5px] sm:text-[8.5px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.50)" }}>
+                Output Navigation Architecture
+              </span>
+              <span className="inline-block mx-[6px] sm:mx-[10px] text-[5px] sm:text-[6px] align-middle" style={{ color: "rgba(207,164,92,0.45)" }}>◆</span>
+              <span className="font-mono text-[7.5px] sm:text-[8.5px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.50)" }}>
+                Neural Cognition Expression
+              </span>
+            </div>
+            {/* Bottom rule */}
+            <div className="mx-4 sm:mx-8 mt-2.5" style={{ borderTop: "1px solid rgba(207,164,92,0.25)", marginBottom: "4px" }} />
             {/* Bottom spec line */}
             <span className="font-mono text-[7px]" style={{ color: "rgba(207,164,92,0.38)", letterSpacing: "0.15em" }}>
               SYM-ENG · REV 1.1 · 21-PH
