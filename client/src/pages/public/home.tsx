@@ -45,6 +45,24 @@ interface PhaseTimelineEntry {
   retries: number;
 }
 
+interface ExecutionProof {
+  runId: string;
+  protocolVersion: string;
+  provider: string;
+  totalRetries: number;
+  hardlocks: number;
+  integrityScore: number;
+  inputHash: string;
+  executionHash: string;
+  validationResult: "CERTIFIED" | "BLOCKED";
+}
+
+interface PhaseTimelineEntry {
+  phaseNumber: number;
+  state: "complete" | "processing" | "pending" | "skipped" | "hardlock" | "retry";
+  retries: number;
+}
+
 interface PublicStatus {
   status: "running" | "completed" | "hardlocked" | "cancelled";
   completedCount: number;
@@ -52,6 +70,9 @@ interface PublicStatus {
   standardOutput: string | null; standardLoading: boolean; standardError: string | null;
   protocolOutput: string | null; protocolComplete: boolean;
   hardlockReason: string | null;
+  phaseTimeline?: PhaseTimelineEntry[];
+  integrityScore?: number;
+  proof?: ExecutionProof | null;
 }
 
 // ── Animated Background ───────────────────────────────────────────────────────
@@ -174,7 +195,59 @@ function PipelineTimeline({ stages }: { stages: TimelineStage[] }) {
 
 // ── Right Telemetry Panel ─────────────────────────────────────────────────────
 
-function RightTelemetryPanel({ runState, status, provider }: { runState: RunState; status: PublicStatus | null; provider: ProviderName }) {
+function PhaseExecutionTimeline({ phases }: { phases: PhaseTimelineEntry[] }) {
+  const stateColor: Record<string, string> = {
+    complete: "rgba(207,164,92,0.85)",
+    processing: "rgba(207,164,92,0.5)",
+    pending: "rgba(255,255,255,0.12)",
+    skipped: "rgba(255,255,255,0.06)",
+    hardlock: "rgba(255,92,92,0.7)",
+    retry: "rgba(249,115,22,0.7)",
+  };
+  const stateLabel: Record<string, string> = {
+    complete: "PASS", processing: "EXEC", pending: "WAIT",
+    skipped: "SKIP", hardlock: "BLOCK", retry: "RETRY",
+  };
+
+  return (
+    <SystemBundleCard title="Phase Execution Timeline" icon={Activity}>
+      <div className="grid grid-cols-7 gap-1">
+        {phases.map(p => (
+          <div key={p.phaseNumber} className="flex flex-col items-center gap-0.5">
+            <div className="w-6 h-6 rounded flex items-center justify-center text-[8px] font-mono font-bold"
+              style={{ background: stateColor[p.state] || "rgba(255,255,255,0.08)", color: p.state === "skipped" || p.state === "pending" ? "rgba(255,255,255,0.25)" : "#0a0e14" }}>
+              {p.phaseNumber}
+            </div>
+            <span className="text-[7px] font-mono" style={{ color: stateColor[p.state] || "rgba(255,255,255,0.2)" }}>
+              {stateLabel[p.state] || p.state}
+            </span>
+            {p.retries > 0 && (
+              <span className="text-[7px] font-mono" style={{ color: "rgba(249,115,22,0.6)" }}>×{p.retries}</span>
+            )}
+          </div>
+        ))}
+      </div>
+    </SystemBundleCard>
+  );
+}
+
+function ExecutionProofPanel({ proof, integrityScore }: { proof: ExecutionProof; integrityScore?: number }) {
+  return (
+    <SystemBundleCard title="Execution Proof / Checksums" icon={Shield}>
+      <SystemBundleField label="Run ID" value={proof.runId} />
+      <SystemBundleField label="Protocol Version" value={proof.protocolVersion} />
+      <SystemBundleField label="Provider" value={proof.provider} />
+      <SystemBundleField label="Input Hash" value={proof.inputHash} />
+      <SystemBundleField label="Execution Hash" value={proof.executionHash} />
+      <SystemBundleField label="Integrity Score" value={integrityScore != null ? `${(integrityScore * 100).toFixed(1)}%` : undefined} />
+      <SystemBundleField label="Total Retries" value={String(proof.totalRetries)} />
+      <SystemBundleField label="Hardlocks" value={String(proof.hardlocks)} />
+      <SystemBundleField label="Validation Result" value={proof.validationResult} />
+    </SystemBundleCard>
+  );
+}
+
+function RightTelemetryPanel({ runState, status, provider, outputMode, isFinished }: { runState: RunState; status: PublicStatus | null; provider: ProviderName; outputMode: OutputMode; isFinished: boolean }) {
   const completedCount = status?.completedCount ?? 0;
   const phaseLogRef    = useRef<HTMLDivElement>(null);
 
@@ -216,72 +289,86 @@ function RightTelemetryPanel({ runState, status, provider }: { runState: RunStat
         </div>
       </div>
 
-      {/* Phase log feed */}
-      <div className="flex flex-col px-4 py-3 flex-1 min-h-0" style={{ borderBottom: "1px solid rgba(207,164,92,0.06)" }}>
-        <div className="text-[8px] font-mono mb-2 uppercase tracking-[0.2em] shrink-0" style={{ color: "rgba(207,164,92,0.3)" }}>ANALYSIS LOG</div>
-        <div
-          ref={phaseLogRef}
-          className="overflow-y-auto flex-1 space-y-1 pr-1"
-          style={{ maxHeight: 220, scrollbarWidth: "none" }}
-        >
-          {runState === "idle" || runState === "error" ? (
-            <div className="font-mono text-[9px] py-2" style={{ color: "rgba(229,233,240,0.18)" }}>
-              <span style={{ color: "rgba(207,164,92,0.25)" }}>_</span> Awaiting execution...
-            </div>
-          ) : completedCount === 0 ? (
-            <div className="font-mono text-[9px] py-2" style={{ color: "rgba(229,233,240,0.18)" }}>
-              Initializing protocol...
-            </div>
-          ) : (
-            Array.from({ length: completedCount }, (_, i) => (
-              <div key={i} className="space-y-0">
-                <div className="font-mono text-[9px] leading-relaxed" style={{ color: "rgba(207,164,92,0.7)" }}>
-                  ▶ Analysis step complete.
-                </div>
+      {/* Phase log feed — hidden in user mode after finish */}
+      {(outputMode === "system" || !isFinished) && (
+        <div className="flex flex-col px-4 py-3 flex-1 min-h-0" style={{ borderBottom: "1px solid rgba(207,164,92,0.06)" }}>
+          <div className="text-[8px] font-mono mb-2 uppercase tracking-[0.2em] shrink-0" style={{ color: "rgba(207,164,92,0.3)" }}>ANALYSIS LOG</div>
+          <div
+            ref={phaseLogRef}
+            className="overflow-y-auto flex-1 space-y-1 pr-1"
+            style={{ maxHeight: 220, scrollbarWidth: "none" }}
+          >
+            {runState === "idle" || runState === "error" ? (
+              <div className="font-mono text-[9px] py-2" style={{ color: "rgba(229,233,240,0.18)" }}>
+                <span style={{ color: "rgba(207,164,92,0.25)" }}>_</span> Awaiting execution...
               </div>
-            ))
-          )}
-          {runState === "running" && (
-            <span className="font-mono text-[9px] animate-trace-blink" style={{ color: "rgba(207,164,92,0.6)" }}>_</span>
-          )}
-          {runState === "completed" && (
-            <div className="font-mono text-[9px] pt-1" style={{ color: "rgba(207,164,92,0.9)" }}>
-              ✓ PROTOCOL EXECUTION COMPLETE
-            </div>
-          )}
-          {runState === "hardlocked" && (
-            <div className="font-mono text-[9px] pt-1" style={{ color: "rgba(255,92,92,0.8)" }}>
-              ✗ HARDLOCK — OUTPUT WITHHELD
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Compliance section */}
-      <div className="px-4 py-4 shrink-0">
-        <div className="text-[8px] font-mono mb-3 uppercase tracking-[0.2em]" style={{ color: "rgba(207,164,92,0.3)" }}>COMPLIANCE</div>
-        {[
-          { label: "Structure",     active: runState === "completed" },
-          { label: "Validation",    active: runState === "completed" },
-          { label: "Certification", active: runState === "completed" },
-        ].map(({ label, active }) => (
-          <div key={label} className="flex items-center justify-between py-1.5" style={{ borderBottom: "1px solid rgba(207,164,92,0.04)" }}>
-            <span className="text-[9px] font-mono" style={{ color: "rgba(229,233,240,0.30)" }}>{label}</span>
-            <div className="flex items-center gap-1.5">
-              <div className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${
-                active ? "shadow-[0_0_6px_rgba(207,164,92,0.6)]" : ""
-              }`} style={{
-                background: active ? "#cfa45c" : runState === "hardlocked" ? "rgba(255,92,92,0.5)" : "rgba(255,255,255,0.08)"
-              }} />
-              <span className="text-[9px] font-mono" style={{
-                color: active ? "rgba(207,164,92,0.7)" : runState === "hardlocked" ? "rgba(255,92,92,0.5)" : "rgba(255,255,255,0.18)"
-              }}>
-                {active ? "PASS" : runState === "hardlocked" ? "FAIL" : "—"}
-              </span>
-            </div>
+            ) : completedCount === 0 ? (
+              <div className="font-mono text-[9px] py-2" style={{ color: "rgba(229,233,240,0.18)" }}>
+                Initializing protocol...
+              </div>
+            ) : (
+              Array.from({ length: completedCount }, (_, i) => (
+                <div key={i} className="space-y-0">
+                  <div className="font-mono text-[9px] leading-relaxed" style={{ color: "rgba(207,164,92,0.7)" }}>
+                    ▶ Analysis step complete.
+                  </div>
+                </div>
+              ))
+            )}
+            {runState === "running" && (
+              <span className="font-mono text-[9px] animate-trace-blink" style={{ color: "rgba(207,164,92,0.6)" }}>_</span>
+            )}
+            {runState === "completed" && (
+              <div className="font-mono text-[9px] pt-1" style={{ color: "rgba(207,164,92,0.9)" }}>
+                ✓ PROTOCOL EXECUTION COMPLETE
+              </div>
+            )}
+            {runState === "hardlocked" && (
+              <div className="font-mono text-[9px] pt-1" style={{ color: "rgba(255,92,92,0.8)" }}>
+                ✗ HARDLOCK — OUTPUT WITHHELD
+              </div>
+            )}
           </div>
-        ))}
-      </div>
+        </div>
+      )}
+
+      {/* Compliance section — hidden in user mode after finish */}
+      {(outputMode === "system" || !isFinished) && (
+        <div className="px-4 py-4 shrink-0">
+          <div className="text-[8px] font-mono mb-3 uppercase tracking-[0.2em]" style={{ color: "rgba(207,164,92,0.3)" }}>COMPLIANCE</div>
+          {[
+            { label: "Structure",     active: runState === "completed" },
+            { label: "Validation",    active: runState === "completed" },
+            { label: "Certification", active: runState === "completed" },
+          ].map(({ label, active }) => (
+            <div key={label} className="flex items-center justify-between py-1.5" style={{ borderBottom: "1px solid rgba(207,164,92,0.04)" }}>
+              <span className="text-[9px] font-mono" style={{ color: "rgba(229,233,240,0.30)" }}>{label}</span>
+              <div className="flex items-center gap-1.5">
+                <div className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${
+                  active ? "shadow-[0_0_6px_rgba(207,164,92,0.6)]" : ""
+                }`} style={{
+                  background: active ? "#cfa45c" : runState === "hardlocked" ? "rgba(255,92,92,0.5)" : "rgba(255,255,255,0.08)"
+                }} />
+                <span className="text-[9px] font-mono" style={{
+                  color: active ? "rgba(207,164,92,0.7)" : runState === "hardlocked" ? "rgba(255,92,92,0.5)" : "rgba(255,255,255,0.18)"
+                }}>
+                  {active ? "PASS" : runState === "hardlocked" ? "FAIL" : "—"}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* User mode finish message */}
+      {outputMode === "user" && isFinished && (
+        <div className="px-4 py-4 shrink-0">
+          <div className="text-[8px] font-mono uppercase tracking-[0.2em] mb-2" style={{ color: "rgba(207,164,92,0.3)" }}>STATUS</div>
+          <div className="font-mono text-[9px]" style={{ color: "rgba(207,164,92,0.5)" }}>
+            {runState === "completed" ? "✓ Analysis complete" : "✗ Analysis terminated"}
+          </div>
+        </div>
+      )}
     </aside>
   );
 }
@@ -3290,6 +3377,16 @@ export default function PublicHome() {
                         <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} />
                       )}
 
+                      {/* ── System Mode: Phase Timeline + Execution Proof ── */}
+                      {isFinished && outputMode === "system" && status?.phaseTimeline && (
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                          <PhaseExecutionTimeline phases={status.phaseTimeline} />
+                          {status.proof && (
+                            <ExecutionProofPanel proof={status.proof} integrityScore={status.integrityScore} />
+                          )}
+                        </div>
+                      )}
+
                       {/* ── System Mode Artifacts — full output bundle ── */}
                       {isFinished && outputMode === "system" && sessionId && (
                         <SystemModeArtifacts sessionId={sessionId} accessToken={accessToken} />
@@ -3331,7 +3428,7 @@ export default function PublicHome() {
 
             </main>
 
-            <RightTelemetryPanel runState={runState} status={status} provider={provider} />
+            <RightTelemetryPanel runState={runState} status={status} provider={provider} outputMode={outputMode} isFinished={isFinished} />
           </div>
         </SidebarInset>
       </div>
