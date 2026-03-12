@@ -17,7 +17,7 @@ import {
   Shield, FileText, X, Activity, Play, ScrollText, Terminal, ChevronRight, ChevronDown,
   Key, Settings2, CheckCheck, Trash2, KeyRound, ArrowLeftRight, Clock,
   Upload, XCircle, ChevronLeft, Star, ChevronUp, Square, StopCircle,
-  ImageIcon, Database, Hash, Scale, Layers, Package, Type,
+  ImageIcon, Database, Hash, Scale, Layers, Package, Type, Heart,
 } from "lucide-react";
 import { ANALYSIS_CATEGORIES, type AnalysisCategory, type SelectedAnalysisType } from "@/lib/analysis-types";
 import type { OutputBundle } from "@shared/canonical-types";
@@ -2141,14 +2141,19 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             </div>
           </div>
 
-          {/* BEGIN EXECUTION — centered below the plate */}
-          <div className="flex justify-center mb-2" style={{ marginTop: "6px" }}>
+          {/* EXECUTE PROTOCOL — prominent CTA below the plate */}
+          <div className="flex justify-center mb-2" style={{ marginTop: "10px" }}>
             <Button
               onClick={onGoToExecution}
               data-testid="button-begin-execution"
-              className="font-orbitron tracking-widest text-[9px] px-5 font-bold h-8"
-              style={{ background: "#cfa45c", color: "#0b0f14", boxShadow: "0 0 18px rgba(207,164,92,0.28)" }}>
-              <Zap className="w-3 h-3 mr-1.5" />BEGIN EXECUTION
+              className="font-orbitron tracking-[0.2em] text-[11px] sm:text-[12px] px-7 sm:px-10 font-bold h-10 sm:h-11 transition-all duration-200 hover:scale-[1.03]"
+              style={{
+                background: "linear-gradient(135deg, #cfa45c 0%, #e5c070 50%, #cfa45c 100%)",
+                color: "#0b0f14",
+                boxShadow: "0 0 28px rgba(207,164,92,0.35), 0 0 56px rgba(207,164,92,0.12), inset 0 1px 0 rgba(255,255,255,0.20)",
+                border: "1px solid rgba(245,210,122,0.50)",
+              }}>
+              <Zap className="w-4 h-4 mr-2" />EXECUTE PROTOCOL
             </Button>
           </div>
         </div>
@@ -2627,6 +2632,29 @@ function ReviewsSection() {
             )}
           </div>
         ))}
+      </div>
+
+      <div className="glass-panel rounded-xl p-5 text-center space-y-3" data-testid="panel-donate">
+        <Heart className="w-5 h-5 mx-auto" style={{ color: "rgba(207,164,92,0.60)" }} />
+        <div className="text-xs font-mono text-white/40 leading-relaxed">
+          If this protocol revealed something valuable, consider supporting its development.
+        </div>
+        <a
+          href="https://www.paypal.com/donate/?hosted_button_id=6E2S22X7S7QZY"
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="link-donate"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-orbitron text-[10px] tracking-widest font-bold transition-all duration-200 hover:scale-[1.02]"
+          style={{
+            background: "linear-gradient(135deg, rgba(207,164,92,0.18) 0%, rgba(249,115,22,0.12) 100%)",
+            border: "1px solid rgba(207,164,92,0.35)",
+            color: "rgba(207,164,92,0.90)",
+            boxShadow: "0 0 20px rgba(207,164,92,0.10), inset 0 1px 0 rgba(207,164,92,0.12)",
+          }}
+        >
+          <Heart className="w-3 h-3" />
+          SUPPORT THE PROTOCOL
+        </a>
       </div>
     </div>
   );
