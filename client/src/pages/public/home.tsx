@@ -2051,7 +2051,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
                           {word[0]}
                         </span>
                         <div style={{ width: "1px", height: "5px", background: "rgba(207,164,92,0.50)", margin: "2px 0" }} />
-                        <div style={{ position: "relative", width: "0px", height: "48px", overflow: "visible" }}>
+                        <div style={{ position: "relative", width: "0px", height: "58px", overflow: "visible" }}>
                           <span className="font-mono font-semibold"
                             style={{
                               fontSize: "9px",
