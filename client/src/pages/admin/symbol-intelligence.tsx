@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Loader2, Layers, Hash, User, BarChart2 } from "lucide-react";
+import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
 
 type SymbolFrequencyItem = {
   symbol: string;
@@ -66,11 +67,25 @@ function FrequencyBar({ count, max }: { count: number; max: number }) {
   );
 }
 
+type SymbolSortKey = "symbol" | "sessions" | "count";
+
+const symbolComparators: Record<SymbolSortKey, (a: SymbolFrequencyItem, b: SymbolFrequencyItem) => number> = {
+  symbol: (a, b) => a.symbol.localeCompare(b.symbol),
+  sessions: (a, b) => a.sessions - b.sessions,
+  count: (a, b) => a.count - b.count,
+};
+
+const sortHeaderClass = "text-[9px] font-mono text-white/25 uppercase tracking-widest cursor-pointer select-none hover:text-white/50 transition-colors whitespace-nowrap";
+
 export default function SymbolIntelligence() {
   const { data, isLoading, error } = useQuery<SymbolIntelligenceData>({
     queryKey: ["/api/admin/symbol-intelligence"],
     staleTime: 60_000,
   });
+
+  const { sortedData: sortedSymbols, sortConfig: symbolSort, toggleSort: toggleSymbolSort } = useSortableTable<SymbolFrequencyItem, SymbolSortKey>(
+    data?.symbolFrequency, "count", "desc", symbolComparators
+  );
 
   if (isLoading) {
     return (
@@ -89,7 +104,7 @@ export default function SymbolIntelligence() {
     );
   }
 
-  const maxCount = data.symbolFrequency[0]?.count ?? 1;
+  const maxCount = data.symbolFrequency.length > 0 ? Math.max(...data.symbolFrequency.map(s => s.count)) : 1;
 
   return (
     <div className="space-y-8" data-testid="page-symbol-intelligence">
@@ -157,24 +172,32 @@ export default function SymbolIntelligence() {
             No symbol data yet. Complete sessions to see symbol frequency.
           </div>
         ) : (
-          <div className="glass-panel rounded-xl overflow-hidden">
-            <div className="grid grid-cols-[1fr_auto_160px] gap-x-4 px-4 py-2 border-b border-white/5 text-[9px] font-mono text-white/25 uppercase tracking-widest">
-              <span>Symbol</span>
-              <span className="text-right">Sessions</span>
-              <span>Frequency</span>
-            </div>
-            <div className="divide-y divide-white/5 max-h-[500px] overflow-y-auto">
-              {data.symbolFrequency.map((item, i) => (
-                <div
-                  key={`${item.symbol}-${i}`}
-                  className="grid grid-cols-[1fr_auto_160px] gap-x-4 px-4 py-2.5 items-center hover:bg-white/[0.02] transition-colors"
-                  data-testid={`row-symbol-${i}`}
-                >
-                  <span className="text-xs font-mono truncate text-white/70">{item.symbol}</span>
-                  <span className="text-[10px] font-mono text-white/30 text-right tabular-nums">{item.sessions}</span>
-                  <FrequencyBar count={item.count} max={maxCount} />
-                </div>
-              ))}
+          <div className="glass-panel rounded-xl overflow-hidden overflow-x-auto">
+            <div className="min-w-[400px]">
+              <div className="grid grid-cols-[1fr_auto_160px] gap-x-4 px-4 py-2 border-b border-white/5">
+                <span className={sortHeaderClass} onClick={() => toggleSymbolSort("symbol")} data-testid="sort-symbol-symbol">
+                  Symbol{sortIndicator("symbol", symbolSort)}
+                </span>
+                <span className={`${sortHeaderClass} text-right`} onClick={() => toggleSymbolSort("sessions")} data-testid="sort-symbol-sessions">
+                  Sessions{sortIndicator("sessions", symbolSort)}
+                </span>
+                <span className={sortHeaderClass} onClick={() => toggleSymbolSort("count")} data-testid="sort-symbol-count">
+                  Frequency{sortIndicator("count", symbolSort)}
+                </span>
+              </div>
+              <div className="divide-y divide-white/5 max-h-[500px] overflow-y-auto">
+                {sortedSymbols.map((item, i) => (
+                  <div
+                    key={`${item.symbol}-${i}`}
+                    className="grid grid-cols-[1fr_auto_160px] gap-x-4 px-4 py-2.5 items-center hover:bg-white/[0.02] transition-colors"
+                    data-testid={`row-symbol-${i}`}
+                  >
+                    <span className="text-xs font-mono truncate text-white/70">{item.symbol}</span>
+                    <span className="text-[10px] font-mono text-white/30 text-right tabular-nums">{item.sessions}</span>
+                    <FrequencyBar count={item.count} max={maxCount} />
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         )}

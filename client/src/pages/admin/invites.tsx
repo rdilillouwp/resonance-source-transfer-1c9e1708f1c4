@@ -5,6 +5,7 @@ import { queryClient, adminFetch } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Loader2, Copy, Check, Trash2, Plus, Key, Shield, X, Mail } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
 
 interface InviteCode {
   id: number;
@@ -265,6 +266,15 @@ export default function AdminInvites() {
     onError: () => toast({ title: "Error", description: "Failed to delete code", variant: "destructive" }),
   });
 
+  const { sortedData: sortedCodes, sortConfig: inviteSort, toggleSort: toggleInviteSort } = useSortableTable<InviteCode, "code" | "label" | "useCount" | "createdAt">(
+    codes, "createdAt", "desc", {
+      code: (a, b) => a.code.localeCompare(b.code),
+      label: (a, b) => (a.label ?? "").localeCompare(b.label ?? ""),
+      useCount: (a, b) => a.useCount - b.useCount,
+      createdAt: (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+    }
+  );
+
   const inputClass = "bg-white/[0.04] border border-white/10 rounded-md px-3 py-2 text-sm font-mono text-white/70 placeholder:text-white/20 focus:outline-none focus:border-primary/35 transition-colors";
 
   return (
@@ -334,8 +344,22 @@ export default function AdminInvites() {
       </div>
 
       <div className="space-y-2">
-        <div className="text-[10px] font-mono text-white/30 uppercase tracking-widest">
+        <div className="text-[10px] font-mono text-white/30 uppercase tracking-widest mb-1">
           {codes.length} code{codes.length !== 1 ? "s" : ""}
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-4 py-2 text-[9px] font-mono text-white/25 uppercase tracking-widest">
+          <span className="cursor-pointer select-none hover:text-white/50 transition-colors" onClick={() => toggleInviteSort("code")} data-testid="sort-invite-code">
+            Code{sortIndicator("code", inviteSort)}
+          </span>
+          <span className="cursor-pointer select-none hover:text-white/50 transition-colors" onClick={() => toggleInviteSort("label")} data-testid="sort-invite-label">
+            Label{sortIndicator("label", inviteSort)}
+          </span>
+          <span className="cursor-pointer select-none hover:text-white/50 transition-colors text-right" onClick={() => toggleInviteSort("useCount")} data-testid="sort-invite-useCount">
+            Uses{sortIndicator("useCount", inviteSort)}
+          </span>
+          <span className="cursor-pointer select-none hover:text-white/50 transition-colors text-right" onClick={() => toggleInviteSort("createdAt")} data-testid="sort-invite-createdAt">
+            Date{sortIndicator("createdAt", inviteSort)}
+          </span>
         </div>
 
         {isLoading && (
@@ -351,7 +375,7 @@ export default function AdminInvites() {
         )}
 
         <div className="space-y-2">
-          {codes.map(code => {
+          {sortedCodes.map(code => {
             const exhausted = code.useCount >= code.maxUses;
             return (
               <div

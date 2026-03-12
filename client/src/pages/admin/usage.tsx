@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Loader2, Zap, DollarSign, Server, Wifi } from "lucide-react";
 import { format } from "date-fns";
+import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
 
 type SessionUsage = {
   sessionId: number;
@@ -54,14 +55,46 @@ function statusColor(status: string) {
   return "text-muted-foreground";
 }
 
+type IpSortKey = "clientIp" | "sessionCount" | "totalTokens" | "estimatedCostUsd";
+type SessionSortKey = "sessionId" | "createdAt" | "clientIp" | "routeProfile" | "status" | "promptTokens" | "completionTokens" | "totalTokens" | "estimatedCostUsd";
+
+const ipComparators: Record<IpSortKey, (a: IpUsage, b: IpUsage) => number> = {
+  clientIp: (a, b) => (a.clientIp ?? "").localeCompare(b.clientIp ?? ""),
+  sessionCount: (a, b) => a.sessionCount - b.sessionCount,
+  totalTokens: (a, b) => a.totalTokens - b.totalTokens,
+  estimatedCostUsd: (a, b) => a.estimatedCostUsd - b.estimatedCostUsd,
+};
+
+const sessionComparators: Record<SessionSortKey, (a: SessionUsage, b: SessionUsage) => number> = {
+  sessionId: (a, b) => a.sessionId - b.sessionId,
+  createdAt: (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+  clientIp: (a, b) => (a.clientIp ?? "").localeCompare(b.clientIp ?? ""),
+  routeProfile: (a, b) => (a.routeProfile ?? "").localeCompare(b.routeProfile ?? ""),
+  status: (a, b) => a.status.localeCompare(b.status),
+  promptTokens: (a, b) => a.promptTokens - b.promptTokens,
+  completionTokens: (a, b) => a.completionTokens - b.completionTokens,
+  totalTokens: (a, b) => a.totalTokens - b.totalTokens,
+  estimatedCostUsd: (a, b) => a.estimatedCostUsd - b.estimatedCostUsd,
+};
+
+const sortHeaderClass = "text-[9px] font-mono text-muted-foreground/40 uppercase cursor-pointer select-none hover:text-muted-foreground/70 transition-colors whitespace-nowrap";
+
 export default function AdminUsage() {
   const { data, isLoading, error } = useQuery<UsageData>({
     queryKey: ["/api/admin/usage"],
     staleTime: 30_000,
   });
 
-  const topSession = data?.sessions[0];
-  const topIp = data?.byIp[0];
+  const { sortedData: sortedByIp, sortConfig: ipSort, toggleSort: toggleIpSort } = useSortableTable<IpUsage, IpSortKey>(
+    data?.byIp, "estimatedCostUsd", "desc", ipComparators
+  );
+
+  const { sortedData: sortedSessions, sortConfig: sessionSort, toggleSort: toggleSessionSort } = useSortableTable<SessionUsage, SessionSortKey>(
+    data?.sessions, "estimatedCostUsd", "desc", sessionComparators
+  );
+
+  const topSession = data?.sessions.length ? data.sessions.reduce((a, b) => a.estimatedCostUsd >= b.estimatedCostUsd ? a : b) : undefined;
+  const topIp = data?.byIp.length ? data.byIp.reduce((a, b) => a.totalTokens >= b.totalTokens ? a : b) : undefined;
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
@@ -79,7 +112,6 @@ export default function AdminUsage() {
         </Card>
       ) : data ? (
         <>
-          {/* Summary cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <Card className="glass-panel">
               <CardContent className="p-4 flex items-start gap-3">
@@ -144,37 +176,46 @@ export default function AdminUsage() {
             </Card>
           </div>
 
-          {/* Per-IP table */}
           <Card className="glass-panel overflow-hidden">
             <CardHeader className="px-4 py-3 border-b border-border/30 bg-black/20">
               <CardTitle className="text-sm font-mono">Usage by IP</CardTitle>
             </CardHeader>
-            <div>
-              <div className="grid grid-cols-4 px-4 py-2 bg-black/30 border-b border-border/20">
-                {["Client IP", "Sessions", "Total Tokens", "Est. Cost"].map(h => (
-                  <span key={h} className="text-[9px] font-mono text-muted-foreground/40 uppercase">{h}</span>
-                ))}
+            <div className="overflow-x-auto">
+              <div className="min-w-[500px]">
+                <div className="grid grid-cols-4 px-4 py-2 bg-black/30 border-b border-border/20">
+                  <span className={sortHeaderClass} onClick={() => toggleIpSort("clientIp")} data-testid="sort-ip-clientIp">
+                    Client IP{sortIndicator("clientIp", ipSort)}
+                  </span>
+                  <span className={`${sortHeaderClass} text-right`} onClick={() => toggleIpSort("sessionCount")} data-testid="sort-ip-sessionCount">
+                    Sessions{sortIndicator("sessionCount", ipSort)}
+                  </span>
+                  <span className={`${sortHeaderClass} text-right`} onClick={() => toggleIpSort("totalTokens")} data-testid="sort-ip-totalTokens">
+                    Total Tokens{sortIndicator("totalTokens", ipSort)}
+                  </span>
+                  <span className={`${sortHeaderClass} text-right`} onClick={() => toggleIpSort("estimatedCostUsd")} data-testid="sort-ip-estimatedCostUsd">
+                    Est. Cost{sortIndicator("estimatedCostUsd", ipSort)}
+                  </span>
+                </div>
+                {sortedByIp.length === 0 ? (
+                  <div className="py-10 text-center text-sm text-muted-foreground">No data yet</div>
+                ) : (
+                  sortedByIp.map((row, i) => (
+                    <div
+                      key={i}
+                      className="grid grid-cols-4 px-4 py-2.5 border-b border-border/10 hover:bg-black/10 text-sm font-mono"
+                      data-testid={`row-ip-usage-${i}`}
+                    >
+                      <span className="text-foreground/70">{row.clientIp ?? "unknown"}</span>
+                      <span className="text-muted-foreground text-right">{row.sessionCount}</span>
+                      <span className="text-muted-foreground text-right">{fmt(row.totalTokens)}</span>
+                      <span className="text-green-400/80 text-right">{fmtCost(row.estimatedCostUsd)}</span>
+                    </div>
+                  ))
+                )}
               </div>
-              {data.byIp.length === 0 ? (
-                <div className="py-10 text-center text-sm text-muted-foreground">No data yet</div>
-              ) : (
-                data.byIp.map((row, i) => (
-                  <div
-                    key={i}
-                    className="grid grid-cols-4 px-4 py-2.5 border-b border-border/10 hover:bg-black/10 text-sm font-mono"
-                    data-testid={`row-ip-usage-${i}`}
-                  >
-                    <span className="text-foreground/70">{row.clientIp ?? "unknown"}</span>
-                    <span className="text-muted-foreground">{row.sessionCount}</span>
-                    <span className="text-muted-foreground">{fmt(row.totalTokens)}</span>
-                    <span className="text-green-400/80">{fmtCost(row.estimatedCostUsd)}</span>
-                  </div>
-                ))
-              )}
             </div>
           </Card>
 
-          {/* Per-session table */}
           <Card className="glass-panel overflow-hidden">
             <CardHeader className="px-4 py-3 border-b border-border/30 bg-black/20">
               <CardTitle className="text-sm font-mono">Usage by Session</CardTitle>
@@ -182,14 +223,38 @@ export default function AdminUsage() {
             <div className="overflow-x-auto">
               <div className="min-w-[800px]">
                 <div className="grid grid-cols-9 px-4 py-2 bg-black/30 border-b border-border/20">
-                  {["Session", "Date", "IP", "Profile", "Status", "Prompt", "Completion", "Total", "Est. Cost"].map(h => (
-                    <span key={h} className="text-[9px] font-mono text-muted-foreground/40 uppercase">{h}</span>
-                  ))}
+                  <span className={sortHeaderClass} onClick={() => toggleSessionSort("sessionId")} data-testid="sort-session-sessionId">
+                    Session{sortIndicator("sessionId", sessionSort)}
+                  </span>
+                  <span className={sortHeaderClass} onClick={() => toggleSessionSort("createdAt")} data-testid="sort-session-createdAt">
+                    Date{sortIndicator("createdAt", sessionSort)}
+                  </span>
+                  <span className={sortHeaderClass} onClick={() => toggleSessionSort("clientIp")} data-testid="sort-session-clientIp">
+                    IP{sortIndicator("clientIp", sessionSort)}
+                  </span>
+                  <span className={sortHeaderClass} onClick={() => toggleSessionSort("routeProfile")} data-testid="sort-session-routeProfile">
+                    Profile{sortIndicator("routeProfile", sessionSort)}
+                  </span>
+                  <span className={sortHeaderClass} onClick={() => toggleSessionSort("status")} data-testid="sort-session-status">
+                    Status{sortIndicator("status", sessionSort)}
+                  </span>
+                  <span className={`${sortHeaderClass} text-right`} onClick={() => toggleSessionSort("promptTokens")} data-testid="sort-session-promptTokens">
+                    Prompt{sortIndicator("promptTokens", sessionSort)}
+                  </span>
+                  <span className={`${sortHeaderClass} text-right`} onClick={() => toggleSessionSort("completionTokens")} data-testid="sort-session-completionTokens">
+                    Completion{sortIndicator("completionTokens", sessionSort)}
+                  </span>
+                  <span className={`${sortHeaderClass} text-right`} onClick={() => toggleSessionSort("totalTokens")} data-testid="sort-session-totalTokens">
+                    Total{sortIndicator("totalTokens", sessionSort)}
+                  </span>
+                  <span className={`${sortHeaderClass} text-right`} onClick={() => toggleSessionSort("estimatedCostUsd")} data-testid="sort-session-estimatedCostUsd">
+                    Est. Cost{sortIndicator("estimatedCostUsd", sessionSort)}
+                  </span>
                 </div>
-                {data.sessions.length === 0 ? (
+                {sortedSessions.length === 0 ? (
                   <div className="py-10 text-center text-sm text-muted-foreground">No data yet</div>
                 ) : (
-                  data.sessions.map(row => (
+                  sortedSessions.map(row => (
                     <div
                       key={row.sessionId}
                       className="grid grid-cols-9 px-4 py-2.5 border-b border-border/10 hover:bg-black/10 text-xs font-mono"
@@ -200,10 +265,10 @@ export default function AdminUsage() {
                       <span className="text-muted-foreground/50 truncate">{row.clientIp ?? "—"}</span>
                       <span className="text-muted-foreground/50 truncate">{row.routeProfile ?? "—"}</span>
                       <span className={statusColor(row.status)}>{row.status.replace("_", " ")}</span>
-                      <span className="text-muted-foreground/60">{fmt(row.promptTokens)}</span>
-                      <span className="text-muted-foreground/60">{fmt(row.completionTokens)}</span>
-                      <span className="text-foreground/70">{fmt(row.totalTokens)}</span>
-                      <span className="text-green-400/80">{fmtCost(row.estimatedCostUsd)}</span>
+                      <span className="text-muted-foreground/60 text-right">{fmt(row.promptTokens)}</span>
+                      <span className="text-muted-foreground/60 text-right">{fmt(row.completionTokens)}</span>
+                      <span className="text-foreground/70 text-right">{fmt(row.totalTokens)}</span>
+                      <span className="text-green-400/80 text-right">{fmtCost(row.estimatedCostUsd)}</span>
                     </div>
                   ))
                 )}

@@ -14,6 +14,8 @@ import { Loader2, Play, Terminal, Shield, Lock, Check, Activity } from "lucide-r
 import { useToast } from "@/hooks/use-toast";
 import { format, formatDistanceToNow } from "date-fns";
 import { StatusBadge } from "@/components/status-badge";
+import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
+import type { Session } from "@shared/schema";
 
 const ROMAN_NUMERALS = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV","XVI","XVII","XVIII","XIX","XX","XXI"];
 
@@ -23,12 +25,27 @@ const PROVIDERS = [
   { value: "gemini", label: "Google Gemini", status: "STUBBED" },
 ];
 
+type SessionSortKey = "id" | "status" | "provider" | "createdAt";
+
+const sessionComparators: Record<SessionSortKey, (a: Session, b: Session) => number> = {
+  id: (a, b) => a.id - b.id,
+  status: (a, b) => a.status.localeCompare(b.status),
+  provider: (a, b) => a.provider.localeCompare(b.provider),
+  createdAt: (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+};
+
+const sortHeaderClass = "cursor-pointer select-none hover:text-foreground/70 transition-colors whitespace-nowrap";
+
 export default function Sessions() {
   const { data: sessions, isLoading: isLoadingSessions } = useSessions();
   const { data: protocols, isLoading: isLoadingProtocols } = useProtocols();
   const createSession = useCreateSession();
   const { toast } = useToast();
   const [, navigate] = useLocation();
+
+  const { sortedData, sortConfig, toggleSort } = useSortableTable(
+    sessions, "createdAt" as SessionSortKey, "desc", sessionComparators
+  );
 
   const [open, setOpen] = useState(false);
   const [formData, setFormData] = useState({
@@ -168,17 +185,25 @@ export default function Sessions() {
             <Table>
               <TableHeader className="bg-black/40">
                 <TableRow className="border-border/50 hover:bg-transparent">
-                  <TableHead className="w-[100px]">Session</TableHead>
+                  <TableHead className={`w-[100px] ${sortHeaderClass}`} onClick={() => toggleSort("id")} data-testid="sort-session-id">
+                    Session{sortIndicator("id", sortConfig)}
+                  </TableHead>
                   <TableHead>Protocol</TableHead>
-                  <TableHead>Status</TableHead>
+                  <TableHead className={sortHeaderClass} onClick={() => toggleSort("status")} data-testid="sort-session-status">
+                    Status{sortIndicator("status", sortConfig)}
+                  </TableHead>
                   <TableHead className="hidden md:table-cell">Progress</TableHead>
-                  <TableHead className="hidden md:table-cell">Provider</TableHead>
-                  <TableHead className="hidden lg:table-cell">Started</TableHead>
+                  <TableHead className={`hidden md:table-cell ${sortHeaderClass}`} onClick={() => toggleSort("provider")} data-testid="sort-session-provider">
+                    Provider{sortIndicator("provider", sortConfig)}
+                  </TableHead>
+                  <TableHead className={`hidden lg:table-cell ${sortHeaderClass}`} onClick={() => toggleSort("createdAt")} data-testid="sort-session-createdAt">
+                    Started{sortIndicator("createdAt", sortConfig)}
+                  </TableHead>
                   <TableHead className="text-right">Action</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {sessions.map((session) => {
+                {sortedData.map((session) => {
                   const protocol = protocols?.find(p => p.id === session.protocolId);
                   const phases = (protocol?.definition as any)?.phases || [];
                   const totalPhases = phases.length;
