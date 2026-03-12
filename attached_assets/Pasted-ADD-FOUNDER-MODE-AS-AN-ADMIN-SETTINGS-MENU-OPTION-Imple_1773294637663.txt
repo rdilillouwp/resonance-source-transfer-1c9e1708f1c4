@@ -1,0 +1,201 @@
+ADD FOUNDER MODE AS AN ADMIN SETTINGS / MENU OPTION
+
+Implement a single new admin-only presentation setting called FOUNDER MODE for the Urban Wolf Protocol: Resonance application.
+
+This is a presentation-layer feature only.
+
+Do not change protocol logic.
+Do not change phase execution.
+Do not change validators.
+Do not change retry behavior.
+Do not change emergence behavior.
+Do not change audit logging.
+Do not change proof generation.
+Do not remove any existing internal records.
+Do not create a separate protocol path.
+
+The protocol must execute exactly the same way as it already does.
+
+Only add a founder-facing way for me, inside admin, to choose how much execution detail I want to see.
+
+------------------------------------------------
+OBJECTIVE
+------------------------------------------------
+
+Add a founder-facing admin setting or menu option that lets me view results in a more diagnostic, founder-oriented way.
+
+This is for me only.
+
+Founder and admin are the same role in this application.
+
+Do not make this a public feature.
+Do not add it to the normal user-facing interface.
+Do not expose it outside the admin area.
+
+------------------------------------------------
+FOUNDER MODE BEHAVIOR
+------------------------------------------------
+
+When FOUNDER MODE is enabled in admin, the completed result view should show:
+
+- the requested result
+- execution status
+- route used
+- phase count completed
+- retries triggered
+- validators triggered
+- hardlock status if any
+- proof / integrity summary if available
+- anomalies, degraded conditions, or near-failures
+- concise watch-next / fix-next notes
+
+This should feel like:
+- founder console
+- executive diagnostic view
+- launch-readiness snapshot
+- operational review layer
+
+Important:
+Do not fabricate any diagnostics.
+Only show founder diagnostics derived from real execution data already available in the system.
+
+------------------------------------------------
+CORE RULE
+------------------------------------------------
+
+Use the same completed execution result that already exists.
+
+Do not fork the protocol.
+Do not duplicate execution work.
+Do not create a separate founder pipeline.
+Do not create a separate admin runtime.
+
+The architecture must remain:
+
+Input
+↓
+Protocol Execution
+↓
+Verification / Logging / Proof / Archive
+↓
+Admin Founder View Filter
+↓
+Founder-visible Render
+
+------------------------------------------------
+IMPLEMENTATION REQUIREMENTS
+------------------------------------------------
+
+Add one admin-only setting or menu option called:
+
+FOUNDER MODE
+
+This may be implemented as either:
+- an admin settings toggle
+or
+- an admin menu view option
+or
+- an admin result-display switch
+
+Choose the cleanest implementation that fits the existing admin UI.
+
+Requirements:
+- only visible inside admin
+- persisted appropriately if comparable admin settings already persist
+- safe by default
+- does not alter normal public result display
+- does not affect protocol execution in any way
+
+If Founder Mode is OFF:
+- keep current admin result view behavior unchanged
+
+If Founder Mode is ON:
+- show the founder-oriented diagnostic presentation layer on completed runs
+
+------------------------------------------------
+DISPLAY RULES
+------------------------------------------------
+
+Founder Mode should prioritize readability.
+
+Display order should be:
+
+1. FINAL RESULT
+2. EXECUTION STATUS
+3. ROUTE / PHASE SUMMARY
+4. RETRIES / VALIDATORS
+5. PROOF / INTEGRITY SUMMARY
+6. ANOMALIES OR NEAR-FAILURES
+7. WATCH NEXT / FIX NEXT
+
+Do not dump every raw log by default unless the current admin system already does that.
+Prefer a concise operational summary over noisy raw output.
+
+If raw logs already exist elsewhere in admin, leave them there.
+Founder Mode is a curated summary layer, not a raw trace dump.
+
+------------------------------------------------
+NON-NEGOTIABLE RULES
+------------------------------------------------
+
+1. Do not change protocol execution.
+2. Do not change output generation.
+3. Do not change verification behavior.
+4. Do not change archives or internal logs.
+5. Do not remove any current admin capabilities.
+6. Founder Mode must only affect presentation.
+7. Founder Mode must use real available execution data.
+8. If a requested founder field is unavailable, do not invent it. Omit it or label it unavailable.
+
+------------------------------------------------
+TEST CASES
+------------------------------------------------
+
+Test 1
+Founder Mode OFF in admin
+Expected:
+- current behavior remains unchanged
+
+Test 2
+Founder Mode ON in admin
+Expected:
+- completed runs show founder-oriented diagnostic summary
+- result appears first
+- route / phases / retries / validators / proof summary appear if available
+
+Test 3
+Same run with Founder Mode OFF vs ON
+Expected:
+- same underlying result
+- same execution
+- only presentation changes
+
+Test 4
+Regression
+Verify that this does not affect:
+- public user output
+- protocol execution
+- retries
+- validators
+- proof generation
+- audit logging
+- admin security
+- session restore behavior
+
+------------------------------------------------
+OUTPUT FORMAT FOR YOUR RESPONSE
+------------------------------------------------
+
+After implementing, respond with:
+
+1. FILES CHANGED
+2. FOUNDER MODE OPTION ADDED
+3. WHERE IT APPEARS IN ADMIN
+4. HOW FOUNDER MODE WORKS
+5. WHAT DATA IT USES
+6. WHAT IT DOES NOT CHANGE
+7. REGRESSION RISKS
+8. TESTS PERFORMED
+
+Implement only this founder-mode admin presentation feature.
+Do not redesign anything else.
