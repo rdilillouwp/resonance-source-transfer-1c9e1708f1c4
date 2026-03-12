@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, Layers, Hash, User, BarChart2 } from "lucide-react";
+import { WolfPageHeader } from "@/components/wolf-page-header";
+import { Loader2, Layers, Hash, User, BarChart2, Activity, Sparkles } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
 
 type SymbolFrequencyItem = {
@@ -41,19 +42,19 @@ const LENS_LABELS: Record<string, string> = {
   projection: "Emotional Projection",
 };
 
-const LENS_COLORS: Record<string, string> = {
-  irony: "text-yellow-400 bg-yellow-400/10 border-yellow-400/20",
-  nostalgia: "text-blue-400 bg-blue-400/10 border-blue-400/20",
-  identity: "text-violet-400 bg-violet-400/10 border-violet-400/20",
-  protest: "text-red-400 bg-red-400/10 border-red-400/20",
-  metaphor: "text-green-400 bg-green-400/10 border-green-400/20",
-  projection: "text-orange-400 bg-orange-400/10 border-orange-400/20",
+const LENS_COLORS: Record<string, { text: string; bg: string; border: string; gradient: string }> = {
+  irony: { text: "text-yellow-400", bg: "bg-yellow-400/10", border: "border-yellow-400/20", gradient: "from-yellow-500/15 to-transparent" },
+  nostalgia: { text: "text-blue-400", bg: "bg-blue-400/10", border: "border-blue-400/20", gradient: "from-blue-500/15 to-transparent" },
+  identity: { text: "text-violet-400", bg: "bg-violet-400/10", border: "border-violet-400/20", gradient: "from-violet-500/15 to-transparent" },
+  protest: { text: "text-red-400", bg: "bg-red-400/10", border: "border-red-400/20", gradient: "from-red-500/15 to-transparent" },
+  metaphor: { text: "text-green-400", bg: "bg-green-400/10", border: "border-green-400/20", gradient: "from-green-500/15 to-transparent" },
+  projection: { text: "text-orange-400", bg: "bg-orange-400/10", border: "border-orange-400/20", gradient: "from-orange-500/15 to-transparent" },
 };
 
 function FrequencyBar({ count, max }: { count: number; max: number }) {
   const pct = max > 0 ? Math.round((count / max) * 100) : 0;
   const color =
-    pct >= 60 ? "bg-green-500/70" : pct >= 30 ? "bg-primary/70" : "bg-white/20";
+    pct >= 60 ? "bg-green-500/70" : pct >= 30 ? "bg-amber-500/50" : "bg-white/20";
   return (
     <div className="flex items-center gap-2 flex-1">
       <div className="flex-1 h-1.5 rounded-full bg-white/5">
@@ -62,7 +63,7 @@ function FrequencyBar({ count, max }: { count: number; max: number }) {
           style={{ width: `${pct}%` }}
         />
       </div>
-      <span className="text-[10px] font-mono text-white/30 w-6 text-right">{count}</span>
+      <span className="text-[10px] font-mono text-white/30 w-6 text-right tabular-nums">{count}</span>
     </div>
   );
 }
@@ -89,73 +90,83 @@ export default function SymbolIntelligence() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-64 text-muted-foreground">
-        <Loader2 className="w-5 h-5 animate-spin mr-2" />
-        <span className="text-sm font-mono">Loading symbol data...</span>
+      <div className="flex flex-col items-center justify-center h-64 gap-3">
+        <Loader2 className="w-6 h-6 animate-spin text-amber-400/50" />
+        <span className="text-sm font-mono text-white/30">Loading symbol data...</span>
       </div>
     );
   }
 
   if (error || !data) {
     return (
-      <div className="flex items-center justify-center h-64 text-red-400/70 text-sm font-mono">
-        Failed to load symbol intelligence data.
+      <div className="flex flex-col items-center justify-center h-64 gap-3">
+        <Layers className="w-10 h-10 text-red-400/20" />
+        <span className="text-sm font-mono text-red-400/50">Failed to load symbol intelligence data.</span>
       </div>
     );
   }
 
   const maxCount = data.symbolFrequency.length > 0 ? Math.max(...data.symbolFrequency.map(s => s.count)) : 1;
+  const totalSymbols = data.symbolFrequency.reduce((s, item) => s + item.count, 0);
+  const uniqueSymbols = data.symbolFrequency.length;
 
   return (
-    <div className="space-y-8" data-testid="page-symbol-intelligence">
-      {/* Header */}
-      <div className="flex items-center gap-3">
-        <div className="w-9 h-9 rounded-lg bg-violet-500/10 border border-violet-500/30 flex items-center justify-center">
-          <Layers className="w-4 h-4 text-violet-400" />
-        </div>
-        <div>
-          <h1 className="text-lg font-bold tracking-wide">Symbol Intelligence</h1>
-          <p className="text-xs text-muted-foreground font-mono">
-            Asset Memory Graph · Lens Breakdown · Creator Profiles
-          </p>
-        </div>
+    <div className="flex flex-col gap-6" data-testid="page-symbol-intelligence">
+      <WolfPageHeader title="Symbol Intelligence" subtitle="Asset Memory Graph · Lens Breakdown · Creator Profiles" icon={Layers} />
+
+      {/* Summary Stats */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3" data-testid="section-symbol-summary">
+        {[
+          { label: "Total Sessions", value: data.totalSessions, icon: <Activity className="w-4 h-4 text-blue-400" />, gradient: "from-blue-500/10 to-transparent" },
+          { label: "Unique Symbols", value: uniqueSymbols, icon: <Hash className="w-4 h-4 text-violet-400" />, gradient: "from-violet-500/10 to-transparent" },
+          { label: "Total Extractions", value: totalSymbols, icon: <Sparkles className="w-4 h-4 text-amber-400" />, gradient: "from-amber-500/10 to-transparent" },
+          { label: "Active Creators", value: data.creatorInsights.length, icon: <User className="w-4 h-4 text-green-400" />, gradient: "from-green-500/10 to-transparent" },
+        ].map(stat => (
+          <div key={stat.label} className={`glass-panel rounded-xl p-3 bg-gradient-to-br ${stat.gradient} hover-elevate transition-all`} data-testid={`stat-${stat.label.toLowerCase().replace(/\s+/g, "-")}`}>
+            <div className="flex items-center justify-between text-muted-foreground mb-1">
+              {stat.icon}
+              <span className="text-[9px] font-mono uppercase tracking-wider">{stat.label}</span>
+            </div>
+            <div className="text-xl font-bold font-mono">{stat.value}</div>
+          </div>
+        ))}
       </div>
 
       {/* Lens Breakdown */}
       <div>
-        <h2 className="text-xs font-mono text-muted-foreground uppercase tracking-widest mb-3 flex items-center gap-2">
+        <h2 className="text-[10px] font-mono text-white/30 uppercase tracking-widest mb-3 flex items-center gap-2">
           <BarChart2 className="w-3.5 h-3.5" /> Lens Breakdown
         </h2>
         {data.lensBreakdown.length === 0 ? (
-          <div className="text-xs font-mono text-white/30 p-4 glass-panel rounded-xl text-center">
-            No lens data yet. Run a session to populate symbol extractions.
+          <div className="glass-panel rounded-xl flex flex-col items-center justify-center py-12 gap-3">
+            <BarChart2 className="w-10 h-10 text-white/8" />
+            <p className="text-sm text-muted-foreground font-mono">No lens data yet.</p>
+            <p className="text-xs text-white/20">Run a session to populate symbol extractions.</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {data.lensBreakdown.map((item) => {
-              const colorClass =
-                LENS_COLORS[item.lens] ?? "text-white/50 bg-white/5 border-white/10";
+              const colors = LENS_COLORS[item.lens] ?? { text: "text-white/50", bg: "bg-white/5", border: "border-white/10", gradient: "from-white/5 to-transparent" };
               const label = LENS_LABELS[item.lens] ?? item.lens;
               const sessionCount = Number(item.sessions);
               const extractionCount = Number(item.count);
               return (
-                <Card
+                <div
                   key={item.lens}
-                  className={`border rounded-xl ${colorClass}`}
+                  className={`glass-panel rounded-xl bg-gradient-to-br ${colors.gradient} p-4 hover-elevate transition-all border ${colors.border}`}
                   data-testid={`card-lens-${item.lens}`}
                 >
-                  <CardHeader className="pb-1 pt-3 px-4">
-                    <CardTitle className="text-xs font-mono font-semibold">{label}</CardTitle>
-                  </CardHeader>
-                  <CardContent className="px-4 pb-3">
-                    <div className="flex items-end gap-3">
-                      <span className="text-2xl font-bold">{extractionCount}</span>
-                      <span className="text-[10px] font-mono text-current/50 mb-1">
-                        extractions · {sessionCount} session{sessionCount !== 1 ? "s" : ""}
-                      </span>
-                    </div>
-                  </CardContent>
-                </Card>
+                  <div className="flex items-center justify-between mb-3">
+                    <span className={`text-xs font-mono font-bold ${colors.text}`}>{label}</span>
+                    <Badge variant="outline" className={`h-4 px-1.5 text-[9px] font-mono ${colors.text} ${colors.border}`}>
+                      {sessionCount} session{sessionCount !== 1 ? "s" : ""}
+                    </Badge>
+                  </div>
+                  <div className="flex items-end gap-2">
+                    <span className={`text-3xl font-black font-mono ${colors.text}`}>{extractionCount}</span>
+                    <span className="text-[10px] font-mono text-white/20 mb-1.5">extractions</span>
+                  </div>
+                </div>
               );
             })}
           </div>
@@ -164,39 +175,43 @@ export default function SymbolIntelligence() {
 
       {/* Symbol Frequency Table */}
       <div>
-        <h2 className="text-xs font-mono text-muted-foreground uppercase tracking-widest mb-3 flex items-center gap-2">
+        <h2 className="text-[10px] font-mono text-white/30 uppercase tracking-widest mb-3 flex items-center gap-2">
           <Hash className="w-3.5 h-3.5" /> Symbol Frequency — Top {Math.min(data.symbolFrequency.length, 100)}
         </h2>
         {data.symbolFrequency.length === 0 ? (
-          <div className="text-xs font-mono text-white/30 p-4 glass-panel rounded-xl text-center">
-            No symbol data yet. Complete sessions to see symbol frequency.
+          <div className="glass-panel rounded-xl flex flex-col items-center justify-center py-12 gap-3">
+            <Hash className="w-10 h-10 text-white/8" />
+            <p className="text-sm text-muted-foreground font-mono">No symbol data yet.</p>
+            <p className="text-xs text-white/20">Complete sessions to see symbol frequency.</p>
           </div>
         ) : (
-          <div className="glass-panel rounded-xl overflow-hidden overflow-x-auto">
-            <div className="min-w-[400px]">
-              <div className="grid grid-cols-[1fr_auto_160px] gap-x-4 px-4 py-2 border-b border-white/5">
-                <span className={sortHeaderClass} onClick={() => toggleSymbolSort("symbol")} data-testid="sort-symbol-symbol">
-                  Symbol{sortIndicator("symbol", symbolSort)}
-                </span>
-                <span className={`${sortHeaderClass} text-right`} onClick={() => toggleSymbolSort("sessions")} data-testid="sort-symbol-sessions">
-                  Sessions{sortIndicator("sessions", symbolSort)}
-                </span>
-                <span className={sortHeaderClass} onClick={() => toggleSymbolSort("count")} data-testid="sort-symbol-count">
-                  Frequency{sortIndicator("count", symbolSort)}
-                </span>
-              </div>
-              <div className="divide-y divide-white/5 max-h-[500px] overflow-y-auto">
-                {sortedSymbols.map((item, i) => (
-                  <div
-                    key={`${item.symbol}-${i}`}
-                    className="grid grid-cols-[1fr_auto_160px] gap-x-4 px-4 py-2.5 items-center hover:bg-white/[0.02] transition-colors"
-                    data-testid={`row-symbol-${i}`}
-                  >
-                    <span className="text-xs font-mono truncate text-white/70">{item.symbol}</span>
-                    <span className="text-[10px] font-mono text-white/30 text-right tabular-nums">{item.sessions}</span>
-                    <FrequencyBar count={item.count} max={maxCount} />
-                  </div>
-                ))}
+          <div className="glass-panel rounded-xl overflow-hidden">
+            <div className="overflow-x-auto">
+              <div className="min-w-[400px]">
+                <div className="grid grid-cols-[1fr_auto_160px] gap-x-4 px-4 py-2.5 border-b border-white/5 bg-black/20 sticky top-0 z-10">
+                  <button type="button" className={sortHeaderClass} onClick={() => toggleSymbolSort("symbol")} data-testid="sort-symbol-symbol" aria-label="Sort by symbol">
+                    Symbol{sortIndicator("symbol", symbolSort)}
+                  </button>
+                  <button type="button" className={`${sortHeaderClass} text-right`} onClick={() => toggleSymbolSort("sessions")} data-testid="sort-symbol-sessions" aria-label="Sort by sessions">
+                    Sessions{sortIndicator("sessions", symbolSort)}
+                  </button>
+                  <button type="button" className={sortHeaderClass} onClick={() => toggleSymbolSort("count")} data-testid="sort-symbol-count" aria-label="Sort by frequency">
+                    Frequency{sortIndicator("count", symbolSort)}
+                  </button>
+                </div>
+                <div className="divide-y divide-white/[0.03] max-h-[500px] overflow-y-auto">
+                  {sortedSymbols.map((item, i) => (
+                    <div
+                      key={`${item.symbol}-${i}`}
+                      className={`grid grid-cols-[1fr_auto_160px] gap-x-4 px-4 py-2.5 items-center hover:bg-white/[0.02] transition-colors ${i % 2 === 1 ? 'bg-white/[0.01]' : ''}`}
+                      data-testid={`row-symbol-${i}`}
+                    >
+                      <span className="text-xs font-mono truncate text-white/60">{item.symbol}</span>
+                      <span className="text-[10px] font-mono text-white/25 text-right tabular-nums">{item.sessions}</span>
+                      <FrequencyBar count={item.count} max={maxCount} />
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
@@ -205,54 +220,58 @@ export default function SymbolIntelligence() {
 
       {/* Creator Insights */}
       <div>
-        <h2 className="text-xs font-mono text-muted-foreground uppercase tracking-widest mb-3 flex items-center gap-2">
+        <h2 className="text-[10px] font-mono text-white/30 uppercase tracking-widest mb-3 flex items-center gap-2">
           <User className="w-3.5 h-3.5" /> Creator Profiles
         </h2>
         {data.creatorInsights.length === 0 ? (
-          <div className="text-xs font-mono text-white/30 p-4 glass-panel rounded-xl text-center">
-            No creator data yet. Invite code holders need to run sessions first.
+          <div className="glass-panel rounded-xl flex flex-col items-center justify-center py-12 gap-3">
+            <User className="w-10 h-10 text-white/8" />
+            <p className="text-sm text-muted-foreground font-mono">No creator data yet.</p>
+            <p className="text-xs text-white/20">Invite code holders need to run sessions first.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {data.creatorInsights.map((insight) => {
               const lensEntries = Object.entries(insight.lensProfile ?? {}).sort(
                 ([, a], [, b]) => b - a
               );
               const totalLensActivity = lensEntries.reduce((s, [, v]) => s + v, 0);
               return (
-                <Card
+                <div
                   key={insight.inviteCodeId}
-                  className="glass-panel border-white/5 rounded-xl"
+                  className="glass-panel rounded-xl overflow-hidden hover-elevate transition-all"
                   data-testid={`card-creator-${insight.inviteCodeId}`}
                 >
-                  <CardHeader className="pb-2 pt-4 px-4">
+                  <div className="px-4 pt-4 pb-2 border-b border-white/5">
                     <div className="flex items-start justify-between">
                       <div>
-                        <CardTitle className="text-sm font-mono">
+                        <h3 className="text-sm font-mono font-bold text-white/80">
                           {insight.label ?? insight.code}
-                        </CardTitle>
-                        <div className="text-[9px] font-mono text-white/30 mt-0.5">
-                          {insight.code} · {insight.sessionCount} session{insight.sessionCount !== 1 ? "s" : ""}
+                        </h3>
+                        <div className="text-[9px] font-mono text-white/20 mt-0.5 flex items-center gap-2">
+                          <span>{insight.code}</span>
+                          <span className="w-0.5 h-0.5 rounded-full bg-white/10" />
+                          <span>{insight.sessionCount} session{insight.sessionCount !== 1 ? "s" : ""}</span>
                         </div>
                       </div>
                       {insight.lastActive && (
-                        <div className="text-[9px] font-mono text-white/20 text-right">
+                        <span className="text-[9px] font-mono text-white/15">
                           {new Date(insight.lastActive).toLocaleDateString()}
-                        </div>
+                        </span>
                       )}
                     </div>
-                  </CardHeader>
-                  <CardContent className="px-4 pb-4 space-y-3">
+                  </div>
+                  <div className="px-4 py-3 space-y-3">
                     {insight.dominantSymbols.length > 0 && (
                       <div>
-                        <div className="text-[9px] font-mono text-white/25 uppercase mb-1.5">
+                        <div className="text-[9px] font-mono text-white/20 uppercase mb-1.5 tracking-wider">
                           Dominant Symbols
                         </div>
                         <div className="flex flex-wrap gap-1.5">
                           {insight.dominantSymbols.map((sym) => (
                             <span
                               key={sym}
-                              className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-violet-500/10 border border-violet-500/20 text-violet-300/70"
+                              className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-violet-500/10 border border-violet-500/15 text-violet-300/60"
                             >
                               {sym}
                             </span>
@@ -262,37 +281,39 @@ export default function SymbolIntelligence() {
                     )}
                     {lensEntries.length > 0 && (
                       <div>
-                        <div className="text-[9px] font-mono text-white/25 uppercase mb-1.5">
+                        <div className="text-[9px] font-mono text-white/20 uppercase mb-2 tracking-wider">
                           Lens Activity
                         </div>
-                        <div className="space-y-1">
+                        <div className="space-y-1.5">
                           {lensEntries.slice(0, 6).map(([lens, val]) => {
                             const pct = totalLensActivity > 0 ? Math.round((val / totalLensActivity) * 100) : 0;
-                            const colorClass = LENS_COLORS[lens] ?? "";
+                            const colors = LENS_COLORS[lens];
+                            const textColor = colors?.text ?? "text-white/40";
+                            const barColor = colors ? colors.text.replace("text-", "bg-").replace("-400", "-500") : "bg-white/20";
                             return (
                               <div
                                 key={lens}
-                                className="grid grid-cols-[90px_1fr_32px] gap-2 items-center"
+                                className="grid grid-cols-[90px_1fr_36px] gap-2 items-center"
                                 data-testid={`lens-bar-${insight.inviteCodeId}-${lens}`}
                               >
-                                <span className={`text-[9px] font-mono truncate ${colorClass.split(" ")[0]}`}>
+                                <span className={`text-[9px] font-mono truncate ${textColor}`}>
                                   {LENS_LABELS[lens] ?? lens}
                                 </span>
-                                <div className="h-1 rounded-full bg-white/5">
+                                <div className="h-2 rounded-full bg-white/5 overflow-hidden">
                                   <div
-                                    className={`h-full rounded-full ${colorClass.split(" ")[0].replace("text-", "bg-")}/50`}
+                                    className={`h-full rounded-full ${barColor}/40 transition-all`}
                                     style={{ width: `${pct}%` }}
                                   />
                                 </div>
-                                <span className="text-[9px] font-mono text-white/25 text-right">{pct}%</span>
+                                <span className="text-[10px] font-mono text-white/20 text-right font-bold">{pct}%</span>
                               </div>
                             );
                           })}
                         </div>
                       </div>
                     )}
-                  </CardContent>
-                </Card>
+                  </div>
+                </div>
               );
             })}
           </div>
