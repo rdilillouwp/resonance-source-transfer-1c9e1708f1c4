@@ -1,0 +1,601 @@
+import type { Express, Request, Response, NextFunction } from "express";
+import { createHmac, randomBytes } from "crypto";
+import { storage } from "./storage";
+import { pool } from "./db";
+import { insertApiAccessRequestSchema } from "@shared/schema";
+import { z } from "zod";
+
+const API_KEY_SECRET = process.env.API_KEY_HMAC_SECRET || (() => {
+  console.warn("[BILLING] WARNING: API_KEY_HMAC_SECRET not set. Using insecure default — set this env var in production!");
+  return "resonance-api-key-secret-default";
+})();
+const RATE_LIMIT_WINDOW_MS = 60_000;
+
+const rateLimitMap = new Map<number, { count: number; resetAt: number }>();
+
+function hashApiKey(plaintext: string): string {
+  return createHmac("sha256", API_KEY_SECRET).update(plaintext).digest("hex");
+}
+
+export function generateApiKey(): { plaintext: string; hash: string; prefix: string } {
+  const raw = randomBytes(32).toString("hex");
+  const plaintext = `rsk_${raw}`;
+  const hash = hashApiKey(plaintext);
+  const prefix = plaintext.slice(0, 12);
+  return { plaintext, hash, prefix };
+}
+
+function getClientIp(req: any): string {
+  const forwarded = req.headers["x-forwarded-for"] as string | undefined;
+  return forwarded?.split(",")[0]?.trim() || req.ip || "unknown";
+}
+
+async function apiKeyAuth(req: Request, res: Response, next: NextFunction) {
+  const authHeader = req.headers.authorization;
+  if (!authHeader?.startsWith("Bearer ")) {
+    return res.status(401).json({ error: "Missing or invalid Authorization header. Use Bearer <api_key>." });
+  }
+
+  const plainKey = authHeader.slice(7).trim();
+  if (!plainKey) {
+    return res.status(401).json({ error: "API key is empty." });
+  }
+
+  const keyHash = hashApiKey(plainKey);
+  const apiKey = await storage.getApiKeyByHash(keyHash);
+  if (!apiKey) {
+    return res.status(401).json({ error: "Invalid API key." });
+  }
+
+  const org = await storage.getOrganization(apiKey.orgId);
+  if (!org) {
+    return res.status(401).json({ error: "Organization not found." });
+  }
+
+  const entitlement = await storage.getActiveEntitlement(apiKey.orgId);
+  if (!entitlement) {
+    return res.status(403).json({ error: "No active entitlement for this organization." });
+  }
+
+  const now = Date.now();
+  const rl = rateLimitMap.get(apiKey.id);
+  if (rl && rl.resetAt > now) {
+    if (rl.count >= entitlement.rateLimitPerMinute) {
+      return res.status(429).json({ error: "Rate limit exceeded. Try again later." });
+    }
+    rl.count++;
+  } else {
+    rateLimitMap.set(apiKey.id, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+  }
+
+  storage.touchApiKey(apiKey.id).catch(() => {});
+
+  (req as any).apiKey = apiKey;
+  (req as any).org = org;
+  (req as any).entitlement = entitlement;
+  next();
+}
+
+export async function seedProtocolTiers(): Promise<void> {
+  const tiers = [
+    { slug: "lite", name: "Lite", phaseRange: "1-5", creditCost: 1 },
+    { slug: "standard", name: "Standard", phaseRange: "1-12", creditCost: 3 },
+    { slug: "full", name: "Full", phaseRange: "1-21", creditCost: 5 },
+    { slug: "verification", name: "Verification", phaseRange: "1-21+verify", creditCost: 8 },
+  ];
+  for (const tier of tiers) {
+    await storage.upsertProtocolTier(tier);
+  }
+  console.log("[BILLING] Protocol tiers seeded/updated.");
+}
+
+export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any) => Promise<boolean>): void {
+  app.post("/v1/parses", apiKeyAuth, async (req: Request, res: Response) => {
+    try {
+      const apiKey = (req as any).apiKey;
+      const org = (req as any).org;
+      const entitlement = (req as any).entitlement;
+
+      const idempotencyKey = req.headers["idempotency-key"] as string;
+      if (!idempotencyKey || typeof idempotencyKey !== "string") {
+        return res.status(400).json({ error: "Idempotency-Key header is required." });
+      }
+
+      const { input, tier: tierSlug } = req.body;
+      if (!input || typeof input !== "string" || !input.trim()) {
+        return res.status(400).json({ error: "input is required." });
+      }
+
+      const resolvedTierSlug = tierSlug || "standard";
+      const tier = await storage.getProtocolTierBySlug(resolvedTierSlug);
+      if (!tier) {
+        return res.status(400).json({ error: `Unknown tier: ${resolvedTierSlug}` });
+      }
+
+      if (entitlement.tierId !== tier.id) {
+        const entTier = await storage.getProtocolTier(entitlement.tierId);
+        if (entTier && entTier.creditCost < tier.creditCost) {
+          return res.status(403).json({ error: `Your plan does not include the "${tier.name}" tier. Your tier: "${entTier.name}".` });
+        }
+      }
+
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+
+        const existingRes = await client.query(
+          `SELECT id, status, created_at, result FROM parse_runs WHERE org_id = $1 AND idempotency_key = $2 LIMIT 1`,
+          [org.id, idempotencyKey]
+        );
+        if (existingRes.rows.length > 0) {
+          await client.query("ROLLBACK");
+          const existing = existingRes.rows[0];
+          return res.status(200).json({
+            id: existing.id,
+            status: existing.status,
+            createdAt: existing.created_at,
+            ...(existing.result ? { result: existing.result } : {}),
+          });
+        }
+
+        const balanceRes = await client.query(
+          `SELECT COALESCE(SUM(amount), 0) AS balance FROM credits_ledger WHERE org_id = $1`,
+          [org.id]
+        );
+        const balance = Number(balanceRes.rows[0].balance);
+        if (balance < tier.creditCost) {
+          await client.query("ROLLBACK");
+          return res.status(402).json({ error: "Insufficient credits.", balance, required: tier.creditCost });
+        }
+
+        const activeRes = await client.query(
+          `SELECT COUNT(*) AS cnt FROM parse_runs WHERE org_id = $1 AND status IN ('pending', 'running')`,
+          [org.id]
+        );
+        if (Number(activeRes.rows[0].cnt) >= entitlement.maxConcurrency) {
+          await client.query("ROLLBACK");
+          return res.status(429).json({ error: `Concurrency limit reached (${entitlement.maxConcurrency}). Wait for current runs to complete.` });
+        }
+
+        await client.query(
+          `INSERT INTO credits_ledger (org_id, amount, type, description) VALUES ($1, $2, $3, $4)`,
+          [org.id, -tier.creditCost, "reservation", `Reserved for parse run (idempotency: ${idempotencyKey})`]
+        );
+
+        const runRes = await client.query(
+          `INSERT INTO parse_runs (org_id, api_key_id, idempotency_key, status, tier_id, input, credits_cost)
+           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+          [org.id, apiKey.id, idempotencyKey, "pending", tier.id, input.trim(), tier.creditCost]
+        );
+        const parseRun = runRes.rows[0];
+
+        await client.query("COMMIT");
+
+        dispatchParseRun(parseRun.id, input.trim(), tier).catch(err => {
+          console.error(`[V1] Parse run ${parseRun.id} dispatch error:`, err);
+        });
+
+        return res.status(202).json({
+          id: parseRun.id,
+          status: "pending",
+          createdAt: parseRun.created_at,
+        });
+      } catch (txErr: any) {
+        await client.query("ROLLBACK").catch(() => {});
+        if (txErr.code === "23505" && txErr.constraint?.includes("idempotency")) {
+          const existing = await storage.getParseRunByIdempotencyKey(org.id, idempotencyKey);
+          if (existing) {
+            return res.status(200).json({
+              id: existing.id,
+              status: existing.status,
+              createdAt: existing.createdAt,
+              ...(existing.result ? { result: existing.result } : {}),
+            });
+          }
+        }
+        throw txErr;
+      } finally {
+        client.release();
+      }
+    } catch (err: any) {
+      console.error("[V1] POST /v1/parses error:", err);
+      return res.status(500).json({ error: "Internal server error." });
+    }
+  });
+
+  app.get("/v1/parses/:id", apiKeyAuth, async (req: Request, res: Response) => {
+    try {
+      const org = (req as any).org;
+      const runId = parseInt(req.params.id, 10);
+      if (isNaN(runId)) {
+        return res.status(400).json({ error: "Invalid parse run ID." });
+      }
+
+      const run = await storage.getParseRun(runId);
+      if (!run || run.orgId !== org.id) {
+        return res.status(404).json({ error: "Parse run not found." });
+      }
+
+      return res.json({
+        id: run.id,
+        status: run.status,
+        tierId: run.tierId,
+        creditsCost: run.creditsCost,
+        createdAt: run.createdAt,
+        completedAt: run.completedAt,
+        ...(run.result ? { result: run.result } : {}),
+        ...(run.errorMessage ? { error: run.errorMessage } : {}),
+      });
+    } catch (err: any) {
+      console.error("[V1] GET /v1/parses/:id error:", err);
+      return res.status(500).json({ error: "Internal server error." });
+    }
+  });
+
+  app.get("/v1/usage", apiKeyAuth, async (req: Request, res: Response) => {
+    try {
+      const org = (req as any).org;
+      const entitlement = (req as any).entitlement;
+      const balance = await storage.getCreditsBalance(org.id);
+      const tier = await storage.getProtocolTier(entitlement.tierId);
+
+      return res.json({
+        organization: org.name,
+        creditsRemaining: balance,
+        monthlyCredits: entitlement.monthlyCredits,
+        tier: tier?.name || "unknown",
+        maxConcurrency: entitlement.maxConcurrency,
+        rateLimitPerMinute: entitlement.rateLimitPerMinute,
+      });
+    } catch (err: any) {
+      console.error("[V1] GET /v1/usage error:", err);
+      return res.status(500).json({ error: "Internal server error." });
+    }
+  });
+
+  app.post("/api/public/api-access-request", async (req: Request, res: Response) => {
+    try {
+      const sessionToken = req.cookies?.resonance_session || req.headers["x-session-token"] as string | undefined;
+
+      const schema = z.object({
+        fullName: z.string().min(1).max(200),
+        email: z.string().email().max(300),
+        company: z.string().max(200).optional(),
+        useCase: z.string().min(10).max(2000),
+        expectedVolume: z.string().max(200).optional(),
+        usageType: z.enum(["commercial", "personal", "research"]),
+        referralSource: z.string().max(500).optional(),
+      });
+
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Validation failed.", details: parsed.error.flatten().fieldErrors });
+      }
+
+      let inviteCodeId: number | undefined;
+      if (sessionToken) {
+        const userSession = await storage.getUserSessionByToken(sessionToken);
+        if (userSession) {
+          inviteCodeId = userSession.inviteCodeId;
+        }
+      }
+
+      const ip = getClientIp(req);
+
+      const request = await storage.createApiAccessRequest({
+        ...parsed.data,
+        company: parsed.data.company || null,
+        expectedVolume: parsed.data.expectedVolume || null,
+        referralSource: parsed.data.referralSource || null,
+        inviteCodeId: inviteCodeId ?? null,
+        ip,
+      });
+
+      return res.status(201).json({ id: request.id, status: request.status });
+    } catch (err: any) {
+      console.error("[V1] POST /api/public/api-access-request error:", err);
+      return res.status(500).json({ error: "Internal server error." });
+    }
+  });
+
+  app.get("/api/admin/api-access-requests", async (req: Request, res: Response) => {
+    try {
+      if (!(await requireAdmin(req, res))) return;
+      const status = req.query.status as string | undefined;
+      const requests = await storage.getApiAccessRequests(status);
+      return res.json(requests);
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.get("/api/admin/api-access-requests/:id", async (req: Request, res: Response) => {
+    try {
+      if (!(await requireAdmin(req, res))) return;
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid ID." });
+      const request = await storage.getApiAccessRequest(id);
+      if (!request) return res.status(404).json({ error: "Not found." });
+
+      let userIntel: any = null;
+      if (request.ip) {
+        const sessionsByIp = await storage.getSessions();
+        const ipSessions = sessionsByIp.filter(s => s.clientIp === request.ip);
+        userIntel = {
+          ip: request.ip,
+          totalSessions: ipSessions.length,
+          completedSessions: ipSessions.filter(s => s.status === "completed").length,
+          hardlockedSessions: ipSessions.filter(s => s.status === "hardlocked").length,
+          failedSessions: ipSessions.filter(s => s.status === "failed").length,
+          firstSeen: ipSessions.length > 0 ? ipSessions[ipSessions.length - 1].createdAt : null,
+          lastSeen: ipSessions.length > 0 ? ipSessions[0].createdAt : null,
+        };
+
+        const ban = await storage.getIpBan(request.ip);
+        if (ban) {
+          userIntel.banned = true;
+          userIntel.banPermanent = ban.isPermanent;
+          userIntel.offenseCount = ban.offenseCount;
+        }
+      }
+
+      if (request.inviteCodeId) {
+        const codeSessions = await storage.getSessionsByInviteCode(request.inviteCodeId);
+        userIntel = {
+          ...userIntel,
+          inviteCodeSessions: codeSessions.length,
+          inviteCodeCompletedSessions: codeSessions.filter(s => s.status === "completed").length,
+        };
+      }
+
+      return res.json({ request, userIntel });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post("/api/admin/api-access-requests/:id/approve", async (req: Request, res: Response) => {
+    try {
+      if (!(await requireAdmin(req, res))) return;
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid ID." });
+
+      const { tierSlug, monthlyCredits, note } = req.body;
+      const resolvedTierSlug = tierSlug || "standard";
+      const resolvedCredits = monthlyCredits || 100;
+
+      const tier = await storage.getProtocolTierBySlug(resolvedTierSlug);
+      if (!tier) return res.status(400).json({ error: `Unknown tier: ${resolvedTierSlug}` });
+
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+
+        const lockRes = await client.query(
+          `SELECT * FROM api_access_requests WHERE id = $1 FOR UPDATE`,
+          [id]
+        );
+        if (lockRes.rows.length === 0) {
+          await client.query("ROLLBACK");
+          return res.status(404).json({ error: "Not found." });
+        }
+        const request = lockRes.rows[0];
+        if (request.status !== "pending") {
+          await client.query("ROLLBACK");
+          return res.status(400).json({ error: `Request already ${request.status}.` });
+        }
+
+        const orgRes = await client.query(
+          `INSERT INTO organizations (name, contact_email) VALUES ($1, $2) RETURNING *`,
+          [request.company || request.full_name, request.email]
+        );
+        const org = orgRes.rows[0];
+
+        const { plaintext, hash, prefix } = generateApiKey();
+        await client.query(
+          `INSERT INTO api_keys (org_id, key_hash, key_prefix, label, is_active) VALUES ($1, $2, $3, $4, $5)`,
+          [org.id, hash, prefix, `API key for ${org.name}`, true]
+        );
+
+        await client.query(
+          `INSERT INTO entitlements (org_id, tier_id, monthly_credits, max_concurrency, rate_limit_per_minute, is_active) VALUES ($1, $2, $3, $4, $5, $6)`,
+          [org.id, tier.id, resolvedCredits, 2, 10, true]
+        );
+
+        await client.query(
+          `INSERT INTO credits_ledger (org_id, amount, type, description) VALUES ($1, $2, $3, $4)`,
+          [org.id, resolvedCredits, "grant", "Initial credit grant on approval"]
+        );
+
+        await client.query(
+          `UPDATE api_access_requests SET status = $1, admin_note = $2, org_id = $3, reviewed_at = $4 WHERE id = $5`,
+          ["approved", note || null, org.id, new Date(), id]
+        );
+
+        await client.query("COMMIT");
+
+        return res.json({
+          orgId: org.id,
+          apiKey: plaintext,
+          tier: tier.name,
+          monthlyCredits: resolvedCredits,
+        });
+      } catch (txErr: any) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw txErr;
+      } finally {
+        client.release();
+      }
+    } catch (err: any) {
+      console.error("[V1] Approve error:", err);
+      return res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post("/api/admin/api-access-requests/:id/reject", async (req: Request, res: Response) => {
+    try {
+      if (!(await requireAdmin(req, res))) return;
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid ID." });
+
+      const request = await storage.getApiAccessRequest(id);
+      if (!request) return res.status(404).json({ error: "Not found." });
+      if (request.status !== "pending") {
+        return res.status(400).json({ error: `Request already ${request.status}.` });
+      }
+
+      const { note } = req.body;
+      await storage.updateApiAccessRequest(id, {
+        status: "rejected",
+        adminNote: note || null,
+        reviewedAt: new Date(),
+      });
+
+      return res.json({ status: "rejected" });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.get("/api/admin/protocol-tiers", async (_req: Request, res: Response) => {
+    try {
+      if (!(await requireAdmin(_req, res))) return;
+      const tiers = await storage.getProtocolTiers();
+      return res.json(tiers);
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message });
+    }
+  });
+}
+
+async function dispatchParseRun(parseRunId: number, input: string, tier: any): Promise<void> {
+  try {
+    await storage.updateParseRun(parseRunId, { status: "running" });
+
+    const run = await storage.getParseRun(parseRunId);
+    if (!run) throw new Error("Parse run not found after update");
+
+    const protocols = await storage.getProtocols();
+    if (!protocols.length) {
+      await finalizeParseRun(parseRunId, "failed", undefined, "No protocol available");
+      return;
+    }
+
+    const protocol = protocols[0];
+    const { readFileSync } = await import("fs");
+    const { join } = await import("path");
+    const phasesPath = join(process.cwd(), "protocol/generated/protocol.phases.json");
+    const metadataPath = join(process.cwd(), "protocol/generated/protocol.metadata.json");
+    const phasesData = JSON.parse(readFileSync(phasesPath, "utf-8"));
+    const metadata = JSON.parse(readFileSync(metadataPath, "utf-8"));
+
+    const phaseRangeStr = tier.phaseRange as string;
+    let phaseIds: string[];
+    if (phaseRangeStr.includes("+verify")) {
+      const base = phaseRangeStr.replace("+verify", "");
+      const [start, end] = base.split("-").map(Number);
+      phaseIds = Array.from({ length: end - start + 1 }, (_, i) => `phase_${start + i}`);
+    } else {
+      const [start, end] = phaseRangeStr.split("-").map(Number);
+      phaseIds = Array.from({ length: end - start + 1 }, (_, i) => `phase_${start + i}`);
+    }
+
+    const session = await storage.createSession({
+      protocolId: protocol.id,
+      provider: "openai",
+      phaseRoute: phaseIds,
+      routeProfile: `api_${tier.slug}`,
+      clientIp: "api",
+      inviteCodeId: null,
+    });
+
+    await storage.updateParseRun(parseRunId, { sessionId: session.id });
+
+    const protocolDef = {
+      id: protocol.id,
+      name: protocol.name,
+      version: protocol.version,
+      definition: { phases: phasesData.phases },
+    };
+
+    const { advanceSession } = await import("./lib/runtime/phase-controller");
+
+    for (let i = 0; i < phaseIds.length; i++) {
+      const currentSession = await storage.getSession(session.id);
+      if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed") {
+        break;
+      }
+
+      const startTs = Date.now();
+      const result = await advanceSession(session.id, protocolDef, input, "openai", undefined, "interpretive");
+
+      await storage.createParsePhaseEvent({
+        parseRunId,
+        phaseId: phaseIds[i],
+        status: result.success ? "passed" : result.hardlocked ? "hardlocked" : "failed",
+        durationMs: Date.now() - startTs,
+      });
+
+      if (result.hardlocked) {
+        await finalizeParseRun(parseRunId, "failed", undefined, `Hardlocked at ${phaseIds[i]}: ${result.hardlockReason}`);
+        return;
+      }
+
+      await new Promise<void>(resolve => setImmediate(resolve));
+    }
+
+    const finalSession = await storage.getSession(session.id);
+    if (finalSession && finalSession.status === "in_progress") {
+      await storage.updateSessionStatus(session.id, "completed", phaseIds.length);
+    }
+
+    const bundleRecord = await storage.getOutputBundleBySession(session.id);
+    const result = bundleRecord?.bundle || { sessionId: session.id, status: "completed" };
+
+    await finalizeParseRun(parseRunId, "succeeded", result);
+  } catch (err: any) {
+    console.error(`[V1] dispatchParseRun ${parseRunId} error:`, err);
+    await finalizeParseRun(parseRunId, "failed", undefined, err.message);
+  }
+}
+
+async function finalizeParseRun(
+  parseRunId: number,
+  status: "succeeded" | "failed" | "cancelled",
+  result?: any,
+  errorMessage?: string
+): Promise<void> {
+  const run = await storage.getParseRun(parseRunId);
+  if (!run) return;
+  if (run.status === "succeeded" || run.status === "failed" || run.status === "cancelled") {
+    return;
+  }
+
+  await storage.updateParseRun(parseRunId, {
+    status,
+    result: result || null,
+    errorMessage: errorMessage || null,
+    completedAt: new Date(),
+  });
+
+  if (status === "succeeded") {
+    const billingEvent = await storage.createBillingEvent({
+      parseRunId,
+      orgId: run.orgId,
+      creditsCharged: run.creditsCost,
+      tierId: run.tierId,
+    });
+
+    if (!billingEvent) {
+      console.log(`[BILLING] Billing event already exists for parse run ${parseRunId} — idempotent skip.`);
+    }
+  } else {
+    await storage.addCredits({
+      orgId: run.orgId,
+      amount: run.creditsCost,
+      type: "release",
+      description: `Released credits for ${status} parse run ${parseRunId}`,
+      parseRunId,
+    });
+  }
+}

@@ -2749,7 +2749,7 @@ const NAV_ITEMS = [
   { key: "reviews"   as Section, icon: Star,     label: "Reviews",   tip: "Community reviews and testimonials" },
 ];
 
-function PublicSidebar({ activeSection, onSelect, onCogClick }: { activeSection: Section; onSelect: (s: Section) => void; onCogClick: () => void }) {
+function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick }: { activeSection: Section; onSelect: (s: Section) => void; onCogClick: () => void; onApiAccessClick: () => void }) {
   const [, setLocation] = useLocation();
   return (
     <Sidebar style={{ background: "#060910", borderRight: "1px solid rgba(207,164,92,0.10)" }}>
@@ -2866,6 +2866,17 @@ function PublicSidebar({ activeSection, onSelect, onCogClick }: { activeSection:
             <span className="text-[8px] font-mono font-bold" style={{ color: "rgba(207,164,92,0.65)" }}>ACTIVE</span>
           </div>
           <div className="h-px" style={{ background: "rgba(207,164,92,0.06)", margin: "4px 0" }} />
+          <button
+            data-testid="button-request-api-access"
+            onClick={onApiAccessClick}
+            className="w-full flex items-center gap-1.5 text-[9px] font-mono tracking-widest uppercase transition-colors"
+            style={{ color: "rgba(207,164,92,0.55)" }}
+            onMouseEnter={e => (e.currentTarget.style.color = "rgba(207,164,92,0.85)")}
+            onMouseLeave={e => (e.currentTarget.style.color = "rgba(207,164,92,0.55)")}
+          >
+            <Terminal className="w-2.5 h-2.5" />
+            <span>Request API Access</span>
+          </button>
           <button
             data-testid="link-admin-access"
             onClick={() => setLocation("/admin")}
@@ -3576,6 +3587,135 @@ function TermsModal({ onAccept }: { onAccept: () => void }) {
   );
 }
 
+// ── API Access Request Dialog ─────────────────────────────────────────────────
+
+function ApiAccessRequestDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const [formData, setFormData] = useState({
+    fullName: "",
+    email: "",
+    company: "",
+    useCase: "",
+    expectedVolume: "",
+    usageType: "commercial" as "commercial" | "personal" | "research",
+    referralSource: "",
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const handleSubmit = async () => {
+    setFormError(null);
+    if (!formData.fullName.trim() || !formData.email.trim() || formData.useCase.trim().length < 10) {
+      setFormError("Please fill in all required fields. Use case must be at least 10 characters.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/public/api-access-request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(formData),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setFormError(data.error || "Failed to submit request.");
+        return;
+      }
+      setSubmitted(true);
+    } catch {
+      setFormError("Network error. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const inputStyle = {
+    background: "rgba(6,8,12,0.8)",
+    border: "1px solid rgba(207,164,92,0.25)",
+    color: "#e5e9f0",
+    fontSize: "12px",
+    fontFamily: "monospace",
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) { setSubmitted(false); setFormError(null); } }}>
+      <DialogContent className="max-w-lg" style={{ background: "#0c1018", border: "1px solid rgba(207,164,92,0.25)", color: "#e5e9f0" }}>
+        <DialogHeader>
+          <DialogTitle className="font-mono text-sm uppercase tracking-widest" style={{ color: "#cfa45c" }} data-testid="text-api-access-title">
+            {submitted ? "Request Submitted" : "Request API Access"}
+          </DialogTitle>
+          {!submitted && (
+            <DialogDescription className="text-xs font-mono" style={{ color: "rgba(229,233,240,0.5)" }}>
+              Get programmatic access to the RESONANCE parse engine via REST API.
+            </DialogDescription>
+          )}
+        </DialogHeader>
+
+        {submitted ? (
+          <div className="py-6 text-center space-y-3">
+            <CheckCircle2 className="w-10 h-10 mx-auto" style={{ color: "#cfa45c" }} />
+            <p className="text-sm font-mono" style={{ color: "rgba(229,233,240,0.7)" }} data-testid="text-api-access-success">
+              Your request has been submitted for review. You will be contacted at <span style={{ color: "#cfa45c" }}>{formData.email}</span> once approved.
+            </p>
+            <Button variant="outline" size="sm" onClick={() => onOpenChange(false)} className="font-mono text-xs" style={{ borderColor: "rgba(207,164,92,0.3)", color: "#cfa45c" }} data-testid="button-close-api-success">
+              Close
+            </Button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Full Name *</label>
+                <input value={formData.fullName} onChange={e => setFormData(d => ({ ...d, fullName: e.target.value }))} className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-api-full-name" />
+              </div>
+              <div>
+                <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Email *</label>
+                <input type="email" value={formData.email} onChange={e => setFormData(d => ({ ...d, email: e.target.value }))} className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-api-email" />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Company / Organization</label>
+                <input value={formData.company} onChange={e => setFormData(d => ({ ...d, company: e.target.value }))} className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-api-company" />
+              </div>
+              <div>
+                <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Expected Monthly Volume</label>
+                <input value={formData.expectedVolume} onChange={e => setFormData(d => ({ ...d, expectedVolume: e.target.value }))} placeholder="e.g., 100-500 parses" className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-api-volume" />
+              </div>
+            </div>
+            <div>
+              <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Usage Type *</label>
+              <div className="flex gap-3">
+                {(["commercial", "personal", "research"] as const).map(t => (
+                  <button key={t} onClick={() => setFormData(d => ({ ...d, usageType: t }))} className="flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-mono transition-colors" style={formData.usageType === t ? { background: "rgba(207,164,92,0.2)", border: "1px solid rgba(207,164,92,0.5)", color: "#cfa45c" } : { background: "rgba(6,8,12,0.6)", border: "1px solid rgba(207,164,92,0.15)", color: "rgba(229,233,240,0.5)" }} data-testid={`button-usage-type-${t}`}>
+                    {t.charAt(0).toUpperCase() + t.slice(1)}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Intended Use Case * (min 10 chars)</label>
+              <Textarea value={formData.useCase} onChange={e => setFormData(d => ({ ...d, useCase: e.target.value }))} rows={3} className="text-xs font-mono" style={{ ...inputStyle, resize: "none" }} data-testid="textarea-api-use-case" />
+            </div>
+            <div>
+              <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>How did you hear about RESONANCE?</label>
+              <input value={formData.referralSource} onChange={e => setFormData(d => ({ ...d, referralSource: e.target.value }))} className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-api-referral" />
+            </div>
+            {formError && <p className="text-xs font-mono text-red-400" data-testid="text-api-form-error">{formError}</p>}
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" size="sm" onClick={() => onOpenChange(false)} className="font-mono text-xs" style={{ borderColor: "rgba(207,164,92,0.2)", color: "rgba(229,233,240,0.5)" }} data-testid="button-cancel-api-request">Cancel</Button>
+              <Button size="sm" onClick={handleSubmit} disabled={submitting} className="font-mono text-xs" style={{ background: "rgba(207,164,92,0.2)", border: "1px solid rgba(207,164,92,0.4)", color: "#cfa45c" }} data-testid="button-submit-api-request">
+                {submitting ? "Submitting..." : "Submit Request"}
+              </Button>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ── Main Component ────────────────────────────────────────────────────────────
 
 export default function PublicHome() {
@@ -3625,6 +3765,7 @@ export default function PublicHome() {
   });
   const [returningPhases, setReturningPhases] = useState<{ phaseId: string | null; output: string | null }[] | null>(null);
   const [returningChecking, setReturningChecking] = useState(false);
+  const [apiAccessDialogOpen, setApiAccessDialogOpen] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState<boolean>(() => {
     try { return localStorage.getItem("resonance_terms_accepted") === "true"; } catch { return false; }
   });
@@ -4032,7 +4173,7 @@ export default function PublicHome() {
     <SidebarProvider style={{ "--sidebar-width": "13rem" } as CSSProperties}>
       <div className="flex h-screen w-full relative overflow-hidden">
         <AnimatedBackground />
-        <PublicSidebar activeSection={activeSection} onSelect={setActiveSection} onCogClick={handleCogClick} />
+        <PublicSidebar activeSection={activeSection} onSelect={setActiveSection} onCogClick={handleCogClick} onApiAccessClick={() => setApiAccessDialogOpen(true)} />
 
         <SidebarInset className="flex flex-col flex-1 min-h-0 overflow-hidden relative z-10">
           {/* Top bar */}
@@ -4339,6 +4480,8 @@ export default function PublicHome() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ApiAccessRequestDialog open={apiAccessDialogOpen} onOpenChange={setApiAccessDialogOpen} />
     </SidebarProvider>
   );
 }

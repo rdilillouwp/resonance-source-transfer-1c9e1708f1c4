@@ -1,6 +1,6 @@
 import { db } from "./db";
-import { protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, adminAuthAttempts, emergentFunctions, emergentStressRuns, type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset, type OutputBundleRecord, type InsertOutputBundle, type AdminAuthAttempt, type EmergentFunction, type InsertEmergentFunction, type EmergentStressRun, type InsertEmergentStressRun } from "@shared/schema";
-import { eq, desc, asc, and, gte, count, lt, sql, isNotNull, ne, isNull } from "drizzle-orm";
+import { protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, adminAuthAttempts, emergentFunctions, emergentStressRuns, organizations, apiKeys, protocolTiers, entitlements, creditsLedger, parseRuns, parsePhaseEvents, billingEvents, apiAccessRequests, type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset, type OutputBundleRecord, type InsertOutputBundle, type AdminAuthAttempt, type EmergentFunction, type InsertEmergentFunction, type EmergentStressRun, type InsertEmergentStressRun, type Organization, type InsertOrganization, type ApiKey, type InsertApiKey, type ProtocolTier, type InsertProtocolTier, type Entitlement, type InsertEntitlement, type CreditsLedgerEntry, type InsertCreditsLedger, type ParseRun, type InsertParseRun, type ParsePhaseEvent, type InsertParsePhaseEvent, type BillingEvent, type InsertBillingEvent, type ApiAccessRequest, type InsertApiAccessRequest } from "@shared/schema";
+import { eq, desc, asc, and, gte, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID } from "crypto";
 
 function generateCode(): string {
@@ -97,6 +97,41 @@ export interface IStorage {
   getRuntimeStats(): Promise<{ tier: string; min: number; median: number; avg: number; max: number; sampleCount: number }[]>;
 
   getSessionsByComparisonGroup(groupId: string): Promise<Session[]>;
+  createOrganization(data: InsertOrganization): Promise<Organization>;
+  getOrganization(id: number): Promise<Organization | undefined>;
+
+  createApiKey(data: InsertApiKey): Promise<ApiKey>;
+  getApiKeyByHash(hash: string): Promise<ApiKey | undefined>;
+  deactivateApiKey(id: number): Promise<void>;
+  touchApiKey(id: number): Promise<void>;
+
+  getProtocolTiers(): Promise<ProtocolTier[]>;
+  getProtocolTier(id: number): Promise<ProtocolTier | undefined>;
+  getProtocolTierBySlug(slug: string): Promise<ProtocolTier | undefined>;
+  upsertProtocolTier(data: InsertProtocolTier): Promise<ProtocolTier>;
+
+  createEntitlement(data: InsertEntitlement): Promise<Entitlement>;
+  getActiveEntitlement(orgId: number): Promise<Entitlement | undefined>;
+
+  addCredits(data: InsertCreditsLedger): Promise<CreditsLedgerEntry>;
+  getCreditsBalance(orgId: number): Promise<number>;
+  getLedgerEntries(orgId: number, limit?: number): Promise<CreditsLedgerEntry[]>;
+
+  createParseRun(data: InsertParseRun): Promise<ParseRun>;
+  getParseRun(id: number): Promise<ParseRun | undefined>;
+  getParseRunByIdempotencyKey(orgId: number, idempotencyKey: string): Promise<ParseRun | undefined>;
+  updateParseRun(id: number, updates: Partial<ParseRun>): Promise<ParseRun>;
+  countActiveParseRuns(orgId: number): Promise<number>;
+
+  createParsePhaseEvent(data: InsertParsePhaseEvent): Promise<ParsePhaseEvent>;
+
+  createBillingEvent(data: InsertBillingEvent): Promise<BillingEvent | null>;
+  getBillingEventByParseRun(parseRunId: number): Promise<BillingEvent | undefined>;
+
+  createApiAccessRequest(data: InsertApiAccessRequest): Promise<ApiAccessRequest>;
+  getApiAccessRequests(status?: string): Promise<ApiAccessRequest[]>;
+  getApiAccessRequest(id: number): Promise<ApiAccessRequest | undefined>;
+  updateApiAccessRequest(id: number, updates: Partial<ApiAccessRequest>): Promise<ApiAccessRequest>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -730,6 +765,165 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(sessions)
       .where(eq(sessions.comparisonGroupId, groupId))
       .orderBy(asc(sessions.provider));
+  }
+
+  async createOrganization(data: InsertOrganization): Promise<Organization> {
+    const [row] = await db.insert(organizations).values(data).returning();
+    return row;
+  }
+
+  async getOrganization(id: number): Promise<Organization | undefined> {
+    const [row] = await db.select().from(organizations).where(eq(organizations.id, id));
+    return row;
+  }
+
+  async createApiKey(data: InsertApiKey): Promise<ApiKey> {
+    const [row] = await db.insert(apiKeys).values(data).returning();
+    return row;
+  }
+
+  async getApiKeyByHash(hash: string): Promise<ApiKey | undefined> {
+    const [row] = await db.select().from(apiKeys).where(and(eq(apiKeys.keyHash, hash), eq(apiKeys.isActive, true)));
+    return row;
+  }
+
+  async deactivateApiKey(id: number): Promise<void> {
+    await db.update(apiKeys).set({ isActive: false }).where(eq(apiKeys.id, id));
+  }
+
+  async touchApiKey(id: number): Promise<void> {
+    await db.update(apiKeys).set({ lastUsedAt: new Date() }).where(eq(apiKeys.id, id));
+  }
+
+  async getProtocolTiers(): Promise<ProtocolTier[]> {
+    return await db.select().from(protocolTiers).orderBy(asc(protocolTiers.id));
+  }
+
+  async getProtocolTier(id: number): Promise<ProtocolTier | undefined> {
+    const [row] = await db.select().from(protocolTiers).where(eq(protocolTiers.id, id));
+    return row;
+  }
+
+  async getProtocolTierBySlug(slug: string): Promise<ProtocolTier | undefined> {
+    const [row] = await db.select().from(protocolTiers).where(eq(protocolTiers.slug, slug));
+    return row;
+  }
+
+  async upsertProtocolTier(data: InsertProtocolTier): Promise<ProtocolTier> {
+    const [row] = await db.insert(protocolTiers)
+      .values(data)
+      .onConflictDoUpdate({ target: protocolTiers.slug, set: { name: data.name, phaseRange: data.phaseRange, creditCost: data.creditCost } })
+      .returning();
+    return row;
+  }
+
+  async createEntitlement(data: InsertEntitlement): Promise<Entitlement> {
+    const [row] = await db.insert(entitlements).values(data).returning();
+    return row;
+  }
+
+  async getActiveEntitlement(orgId: number): Promise<Entitlement | undefined> {
+    const [row] = await db.select().from(entitlements)
+      .where(and(eq(entitlements.orgId, orgId), eq(entitlements.isActive, true)))
+      .orderBy(desc(entitlements.createdAt))
+      .limit(1);
+    return row;
+  }
+
+  async addCredits(data: InsertCreditsLedger): Promise<CreditsLedgerEntry> {
+    const [row] = await db.insert(creditsLedger).values(data).returning();
+    return row;
+  }
+
+  async getCreditsBalance(orgId: number): Promise<number> {
+    const [row] = await db.select({ total: sum(creditsLedger.amount) })
+      .from(creditsLedger)
+      .where(eq(creditsLedger.orgId, orgId));
+    return Number(row?.total ?? 0);
+  }
+
+  async getLedgerEntries(orgId: number, limit?: number): Promise<CreditsLedgerEntry[]> {
+    let query = db.select().from(creditsLedger)
+      .where(eq(creditsLedger.orgId, orgId))
+      .orderBy(desc(creditsLedger.createdAt))
+      .$dynamic();
+    if (limit) query = query.limit(limit);
+    return await query;
+  }
+
+  async createParseRun(data: InsertParseRun): Promise<ParseRun> {
+    const [row] = await db.insert(parseRuns).values(data).returning();
+    return row;
+  }
+
+  async getParseRun(id: number): Promise<ParseRun | undefined> {
+    const [row] = await db.select().from(parseRuns).where(eq(parseRuns.id, id));
+    return row;
+  }
+
+  async getParseRunByIdempotencyKey(orgId: number, idempotencyKey: string): Promise<ParseRun | undefined> {
+    const [row] = await db.select().from(parseRuns)
+      .where(and(eq(parseRuns.orgId, orgId), eq(parseRuns.idempotencyKey, idempotencyKey)));
+    return row;
+  }
+
+  async updateParseRun(id: number, updates: Partial<ParseRun>): Promise<ParseRun> {
+    const { id: _id, createdAt: _ca, ...safeUpdates } = updates as any;
+    const [row] = await db.update(parseRuns).set(safeUpdates).where(eq(parseRuns.id, id)).returning();
+    if (!row) throw new Error(`ParseRun ${id} not found`);
+    return row;
+  }
+
+  async countActiveParseRuns(orgId: number): Promise<number> {
+    const [row] = await db.select({ total: count() }).from(parseRuns)
+      .where(and(eq(parseRuns.orgId, orgId), sql`status IN ('pending', 'running')`));
+    return row?.total ?? 0;
+  }
+
+  async createParsePhaseEvent(data: InsertParsePhaseEvent): Promise<ParsePhaseEvent> {
+    const [row] = await db.insert(parsePhaseEvents).values(data).returning();
+    return row;
+  }
+
+  async createBillingEvent(data: InsertBillingEvent): Promise<BillingEvent | null> {
+    try {
+      const [row] = await db.insert(billingEvents).values(data).returning();
+      return row;
+    } catch (err: any) {
+      if (err.code === "23505") return null;
+      throw err;
+    }
+  }
+
+  async getBillingEventByParseRun(parseRunId: number): Promise<BillingEvent | undefined> {
+    const [row] = await db.select().from(billingEvents).where(eq(billingEvents.parseRunId, parseRunId));
+    return row;
+  }
+
+  async createApiAccessRequest(data: InsertApiAccessRequest): Promise<ApiAccessRequest> {
+    const [row] = await db.insert(apiAccessRequests).values(data).returning();
+    return row;
+  }
+
+  async getApiAccessRequests(status?: string): Promise<ApiAccessRequest[]> {
+    if (status) {
+      return await db.select().from(apiAccessRequests)
+        .where(eq(apiAccessRequests.status, status))
+        .orderBy(desc(apiAccessRequests.createdAt));
+    }
+    return await db.select().from(apiAccessRequests).orderBy(desc(apiAccessRequests.createdAt));
+  }
+
+  async getApiAccessRequest(id: number): Promise<ApiAccessRequest | undefined> {
+    const [row] = await db.select().from(apiAccessRequests).where(eq(apiAccessRequests.id, id));
+    return row;
+  }
+
+  async updateApiAccessRequest(id: number, updates: Partial<ApiAccessRequest>): Promise<ApiAccessRequest> {
+    const { id: _id, createdAt: _ca, ...safeUpdates } = updates as any;
+    const [row] = await db.update(apiAccessRequests).set(safeUpdates).where(eq(apiAccessRequests.id, id)).returning();
+    if (!row) throw new Error(`ApiAccessRequest ${id} not found`);
+    return row;
   }
 }
 

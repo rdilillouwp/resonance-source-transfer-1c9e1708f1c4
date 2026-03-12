@@ -20,6 +20,7 @@ import AdminUsage from "@/pages/admin/usage";
 import SymbolIntelligence from "@/pages/admin/symbol-intelligence";
 import OutputBundle from "@/pages/admin/output-bundle";
 import EmergenceControl from "@/pages/admin/emergence";
+import ApiRequests from "@/pages/admin/api-requests";
 
 function AdminPanel() {
   return (
@@ -37,6 +38,7 @@ function AdminPanel() {
           <Route path="/usage" component={AdminUsage} />
           <Route path="/symbol-intelligence" component={SymbolIntelligence} />
           <Route path="/emergence" component={EmergenceControl} />
+          <Route path="/api-requests" component={ApiRequests} />
           <Route path="/settings" component={AdminSettings} />
           <Route component={NotFound} />
         </Switch>

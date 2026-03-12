@@ -12,6 +12,7 @@ import { advanceSession, getStrictProtocolMode, setStrictProtocolMode } from "./
 import { runTestMode, testTimingStore } from "./lib/runtime/test-mode-executor";
 import { logSessionEvent, logTelemetryEvent } from "./lib/runtime/audit-logger";
 import { seedEfRegistry } from "./lib/runtime/seed-ef-registry";
+import { registerV1Routes, seedProtocolTiers } from "./v1-routes";
 import { runStressTest, stressRunStore, DEFAULT_LIMITS } from "./lib/runtime/efdl-stress-test";
 import { generateImageBuffer } from "./replit_integrations/image/client";
 import { callModel } from "./lib/runtime/providers";
@@ -3273,6 +3274,9 @@ Be specific about content differences, not process details. Do not mention inter
   })();
 
   seedEfRegistry().catch(err => console.error("[EFDL] Seed init failed:", err));
+  seedProtocolTiers().catch(err => console.error("[BILLING] Protocol tier seed failed:", err));
+
+  registerV1Routes(app, requireAdminToken);
 
   return httpServer;
 }

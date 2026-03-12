@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, timestamp, json, boolean, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, timestamp, json, boolean, numeric, uniqueIndex } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
@@ -222,6 +222,110 @@ export const userProfiles = pgTable("user_profiles", {
 export const insertIpIntelligenceSchema = createInsertSchema(ipIntelligence).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertUserProfileSchema = createInsertSchema(userProfiles).omit({ id: true, createdAt: true, updatedAt: true });
 
+// ── Billing & API Access Tables ──────────────────────────────────────────────
+
+export const organizations = pgTable("organizations", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  contactEmail: text("contact_email").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const apiKeys = pgTable("api_keys", {
+  id: serial("id").primaryKey(),
+  orgId: integer("org_id").references(() => organizations.id).notNull(),
+  keyHash: text("key_hash").notNull().unique(),
+  keyPrefix: text("key_prefix").notNull(),
+  label: text("label"),
+  isActive: boolean("is_active").notNull().default(true),
+  lastUsedAt: timestamp("last_used_at"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const protocolTiers = pgTable("protocol_tiers", {
+  id: serial("id").primaryKey(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  phaseRange: text("phase_range").notNull(),
+  creditCost: integer("credit_cost").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const entitlements = pgTable("entitlements", {
+  id: serial("id").primaryKey(),
+  orgId: integer("org_id").references(() => organizations.id).notNull(),
+  tierId: integer("tier_id").references(() => protocolTiers.id).notNull(),
+  monthlyCredits: integer("monthly_credits").notNull(),
+  maxConcurrency: integer("max_concurrency").notNull().default(2),
+  rateLimitPerMinute: integer("rate_limit_per_minute").notNull().default(10),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const creditsLedger = pgTable("credits_ledger", {
+  id: serial("id").primaryKey(),
+  orgId: integer("org_id").references(() => organizations.id).notNull(),
+  amount: integer("amount").notNull(),
+  type: text("type").notNull(),
+  description: text("description"),
+  parseRunId: integer("parse_run_id"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const parseRuns = pgTable("parse_runs", {
+  id: serial("id").primaryKey(),
+  orgId: integer("org_id").references(() => organizations.id).notNull(),
+  apiKeyId: integer("api_key_id").references(() => apiKeys.id).notNull(),
+  sessionId: integer("session_id").references(() => sessions.id),
+  idempotencyKey: text("idempotency_key").notNull(),
+  status: text("status").notNull().default("pending"),
+  tierId: integer("tier_id").references(() => protocolTiers.id).notNull(),
+  input: text("input").notNull(),
+  creditsCost: integer("credits_cost").notNull(),
+  result: json("result"),
+  errorMessage: text("error_message"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  completedAt: timestamp("completed_at"),
+}, (table) => ({
+  orgIdempotencyIdx: uniqueIndex("parse_runs_org_idempotency_idx").on(table.orgId, table.idempotencyKey),
+}));
+
+export const parsePhaseEvents = pgTable("parse_phase_events", {
+  id: serial("id").primaryKey(),
+  parseRunId: integer("parse_run_id").references(() => parseRuns.id).notNull(),
+  phaseId: text("phase_id").notNull(),
+  status: text("status").notNull(),
+  durationMs: integer("duration_ms"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const billingEvents = pgTable("billing_events", {
+  id: serial("id").primaryKey(),
+  parseRunId: integer("parse_run_id").references(() => parseRuns.id).notNull().unique(),
+  orgId: integer("org_id").references(() => organizations.id).notNull(),
+  creditsCharged: integer("credits_charged").notNull(),
+  tierId: integer("tier_id").references(() => protocolTiers.id).notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const apiAccessRequests = pgTable("api_access_requests", {
+  id: serial("id").primaryKey(),
+  fullName: text("full_name").notNull(),
+  email: text("email").notNull(),
+  company: text("company"),
+  useCase: text("use_case").notNull(),
+  expectedVolume: text("expected_volume"),
+  usageType: text("usage_type").notNull(),
+  referralSource: text("referral_source"),
+  inviteCodeId: integer("invite_code_id"),
+  ip: text("ip"),
+  status: text("status").notNull().default("pending"),
+  adminNote: text("admin_note"),
+  orgId: integer("org_id").references(() => organizations.id),
+  reviewedAt: timestamp("reviewed_at"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
 export const insertEmergentFunctionSchema = createInsertSchema(emergentFunctions).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertEmergentStressRunSchema = createInsertSchema(emergentStressRuns).omit({ id: true, createdAt: true });
 
@@ -234,6 +338,15 @@ export const insertInviteCodeSchema = createInsertSchema(inviteCodes).omit({ id:
 export const insertLogSessionSchema = createInsertSchema(logSessions).omit({ id: true, createdAt: true });
 export const insertSymbolExtractionSchema = createInsertSchema(symbolExtractions).omit({ id: true, createdAt: true });
 export const insertGeneratedAssetSchema = createInsertSchema(generatedAssets).omit({ id: true, createdAt: true });
+export const insertOrganizationSchema = createInsertSchema(organizations).omit({ id: true, createdAt: true });
+export const insertApiKeySchema = createInsertSchema(apiKeys).omit({ id: true, createdAt: true, lastUsedAt: true });
+export const insertProtocolTierSchema = createInsertSchema(protocolTiers).omit({ id: true, createdAt: true });
+export const insertEntitlementSchema = createInsertSchema(entitlements).omit({ id: true, createdAt: true });
+export const insertCreditsLedgerSchema = createInsertSchema(creditsLedger).omit({ id: true, createdAt: true });
+export const insertParseRunSchema = createInsertSchema(parseRuns).omit({ id: true, createdAt: true, completedAt: true });
+export const insertParsePhaseEventSchema = createInsertSchema(parsePhaseEvents).omit({ id: true, createdAt: true });
+export const insertBillingEventSchema = createInsertSchema(billingEvents).omit({ id: true, createdAt: true });
+export const insertApiAccessRequestSchema = createInsertSchema(apiAccessRequests).omit({ id: true, createdAt: true, reviewedAt: true, status: true, adminNote: true, orgId: true });
 
 export type Protocol = typeof protocols.$inferSelect;
 export type InsertProtocol = z.infer<typeof insertProtocolSchema>;
@@ -261,6 +374,24 @@ export type EmergentFunction = typeof emergentFunctions.$inferSelect;
 export type InsertEmergentFunction = z.infer<typeof insertEmergentFunctionSchema>;
 export type EmergentStressRun = typeof emergentStressRuns.$inferSelect;
 export type InsertEmergentStressRun = z.infer<typeof insertEmergentStressRunSchema>;
+export type Organization = typeof organizations.$inferSelect;
+export type InsertOrganization = z.infer<typeof insertOrganizationSchema>;
+export type ApiKey = typeof apiKeys.$inferSelect;
+export type InsertApiKey = z.infer<typeof insertApiKeySchema>;
+export type ProtocolTier = typeof protocolTiers.$inferSelect;
+export type InsertProtocolTier = z.infer<typeof insertProtocolTierSchema>;
+export type Entitlement = typeof entitlements.$inferSelect;
+export type InsertEntitlement = z.infer<typeof insertEntitlementSchema>;
+export type CreditsLedgerEntry = typeof creditsLedger.$inferSelect;
+export type InsertCreditsLedger = z.infer<typeof insertCreditsLedgerSchema>;
+export type ParseRun = typeof parseRuns.$inferSelect;
+export type InsertParseRun = z.infer<typeof insertParseRunSchema>;
+export type ParsePhaseEvent = typeof parsePhaseEvents.$inferSelect;
+export type InsertParsePhaseEvent = z.infer<typeof insertParsePhaseEventSchema>;
+export type BillingEvent = typeof billingEvents.$inferSelect;
+export type InsertBillingEvent = z.infer<typeof insertBillingEventSchema>;
+export type ApiAccessRequest = typeof apiAccessRequests.$inferSelect;
+export type InsertApiAccessRequest = z.infer<typeof insertApiAccessRequestSchema>;
 
 export type IpIntelligenceRecord = typeof ipIntelligence.$inferSelect;
 export type InsertIpIntelligence = z.infer<typeof insertIpIntelligenceSchema>;
