@@ -553,13 +553,13 @@
   border-right: none;
 }
 
-@keyframes eye-blink {
-  0%, 82%, 100% { opacity: 1; }
-  86%, 88% { opacity: 0.04; }
+@keyframes eye-ember-pulse {
+  0%, 100% { opacity: 0.55; }
+  50%      { opacity: 1; }
 }
 
 .eye-blink {
-  animation: eye-blink 2.8s ease-in-out infinite;
+  animation: eye-ember-pulse 4.5s ease-in-out infinite;
 }
 
 /* ── Amber pulse — for amber-tinted elements ────────────────────── */

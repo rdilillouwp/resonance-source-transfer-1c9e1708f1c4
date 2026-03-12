@@ -648,11 +648,14 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
       {/* Wolf sigil — new dramatic mask photo */}
       <div
-        className={`relative z-10 overflow-hidden ${sigilFilter}`}
+        className={`relative z-10 ${sigilFilter}`}
         style={{
           width: SIGIL_RADIUS * 2 * scale,
           height: SIGIL_RADIUS * 2 * scale,
           borderRadius: "50%",
+          overflow: "hidden",
+          WebkitMaskImage: "radial-gradient(circle, #fff 100%, transparent 100%)",
+          maskImage: "radial-gradient(circle, #fff 100%, transparent 100%)",
           border: sigilBorder,
           boxShadow: sigilGlow,
         }}
