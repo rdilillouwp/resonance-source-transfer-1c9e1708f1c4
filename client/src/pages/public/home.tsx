@@ -2497,7 +2497,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
   const computeEngineSize = () => {
     const w = typeof window !== "undefined" ? window.innerWidth : 1024;
     const h = typeof window !== "undefined" ? window.innerHeight : 800;
-    const heightBudget = h - 380;
+    const heightBudget = h - 340;
     let widthBased: number;
     if (w < 640) widthBased = Math.min(w - 40, 320);
     else if (w < 1024) widthBased = 380;
@@ -2572,33 +2572,8 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             <CircularProtocolEngine phaseTimeline={[]} runState="idle" completedCount={0} size={engineSize} />
           </div>
 
-          {/* EXECUTE PROTOCOL — prominent CTA between engine and plate */}
-          <TooltipProvider>
-            <div className="flex justify-center my-1.5">
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    onClick={onGoToExecution}
-                    data-testid="button-begin-execution"
-                    className="font-orbitron tracking-[0.2em] text-[11px] sm:text-[12px] px-7 sm:px-10 font-bold h-10 sm:h-11 transition-all duration-200 hover:scale-[1.03]"
-                    style={{
-                      background: "linear-gradient(135deg, #cfa45c 0%, #e5c070 50%, #cfa45c 100%)",
-                      color: "#0b0f14",
-                      boxShadow: "0 0 28px rgba(207,164,92,0.35), 0 0 56px rgba(207,164,92,0.12), inset 0 1px 0 rgba(255,255,255,0.20)",
-                      border: "1px solid rgba(245,210,122,0.50)",
-                    }}>
-                    <Zap className="w-4 h-4 mr-2" />EXECUTE PROTOCOL
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom" className="font-mono text-[10px] border-amber-500/20 bg-[#0b1018] text-amber-200/70">
-                  Submit content for AI analysis using the 21-phase engine
-                </TooltipContent>
-              </Tooltip>
-            </div>
-          </TooltipProvider>
-
           {/* R.E.S.O.N.A.N.C.E — engraved specification plate */}
-          <div className="metal-plate relative shrink-0 text-center mx-2 rounded px-3 py-3" style={{ marginTop: "2px" }}>
+          <div className="metal-plate relative shrink-0 text-center mx-2 rounded px-3 sm:px-4 py-3 sm:py-4" style={{ marginTop: "6px" }}>
 
             {/* Corner bolt rivets */}
             {([
@@ -2655,11 +2630,29 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               </span>
             </div>
             {/* Bottom rule */}
-            <div className="mx-4 sm:mx-8 mt-2.5" style={{ borderTop: "1px solid rgba(207,164,92,0.25)", marginBottom: "4px" }} />
-            {/* Bottom spec line */}
-            <span className="font-mono text-[7px]" style={{ color: "rgba(207,164,92,0.38)", letterSpacing: "0.15em" }}>
-              21-PHASE SYMBOLIC ENGINE · REV 1.1
-            </span>
+            <div className="mx-4 sm:mx-8 mt-2.5 mb-3" style={{ borderTop: "1px solid rgba(207,164,92,0.25)" }} />
+            {/* Execute button — integrated into plaque */}
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    onClick={onGoToExecution}
+                    data-testid="button-begin-execution"
+                    className="font-orbitron tracking-[0.2em] text-[11px] sm:text-[12px] px-7 sm:px-10 font-bold h-10 sm:h-11 transition-all duration-200 hover:scale-[1.03]"
+                    style={{
+                      background: "linear-gradient(135deg, #cfa45c 0%, #e5c070 50%, #cfa45c 100%)",
+                      color: "#0b0f14",
+                      boxShadow: "0 0 28px rgba(207,164,92,0.35), 0 0 56px rgba(207,164,92,0.12), inset 0 1px 0 rgba(255,255,255,0.20)",
+                      border: "1px solid rgba(245,210,122,0.50)",
+                    }}>
+                    <Zap className="w-4 h-4 mr-2" />EXECUTE PROTOCOL
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" className="font-mono text-[10px] border-amber-500/20 bg-[#0b1018] text-amber-200/70">
+                  Submit content for AI analysis using the 21-phase engine
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
           </div>
 
           {/* Analysis categories with runtime estimates */}
