@@ -1999,7 +1999,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             </div>
             {/* Plate title */}
             <div className="font-orbitron text-[13px] font-bold mb-0.5"
-              style={{ color: "rgba(207,164,92,0.97)", textShadow: "0 0 22px rgba(207,164,92,0.35), 0 0 8px rgba(207,164,92,0.16)", letterSpacing: "0.62em", marginLeft: "0.31em" }}>
+              style={{ color: "rgba(207,164,92,0.97)", textShadow: "0 0 22px rgba(207,164,92,0.35), 0 0 8px rgba(207,164,92,0.16)", letterSpacing: "25px", marginLeft: "12px" }}>
               R.E.S.O.N.A.N.C.E
             </div>
             {/* Ornate divider with diamond */}
