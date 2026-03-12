@@ -1998,8 +1998,8 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               URBAN WOLF PROTOCOL
             </div>
             {/* Plate title */}
-            <div className="font-orbitron text-[13px] font-bold mb-0.5"
-              style={{ color: "rgba(207,164,92,0.97)", textShadow: "0 0 22px rgba(207,164,92,0.35), 0 0 8px rgba(207,164,92,0.16)", letterSpacing: "25px", marginLeft: "12px" }}>
+            <div className="font-orbitron text-[13px] font-bold tracking-[0.36em] mb-0.5"
+              style={{ color: "rgba(207,164,92,0.97)", textShadow: "0 0 22px rgba(207,164,92,0.35), 0 0 8px rgba(207,164,92,0.16)" }}>
               R.E.S.O.N.A.N.C.E
             </div>
             {/* Ornate divider with diamond */}
@@ -2016,7 +2016,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               const words = ["Recursive","Emotional","Symbolism &","Output","Navigation","Architecture for","Neural","Cognition &","Expression"];
               return (
                 <>
-                  <div className="hidden sm:flex justify-center gap-2 sm:gap-4 md:gap-[30px]">
+                  <div className="hidden sm:flex justify-center gap-[15px] sm:gap-5 md:gap-[35px]">
                     {words.map((word, col) => (
                       <div key={col} className="flex flex-col items-center" style={{ width: "16px" }}>
                         <span className="font-orbitron font-bold leading-none text-[15px]"
@@ -2043,7 +2043,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
                       </div>
                     ))}
                   </div>
-                  <div className="flex sm:hidden justify-center gap-[10px] px-2">
+                  <div className="flex sm:hidden justify-center gap-[15px] px-2">
                     {words.map((word, col) => (
                       <div key={col} className="flex flex-col items-center" style={{ width: "16px" }}>
                         <span className="font-orbitron font-bold leading-none text-[13px]"
