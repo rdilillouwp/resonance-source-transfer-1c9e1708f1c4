@@ -1,5 +1,6 @@
 import type { Express } from "express";
 import type { Server } from "http";
+import cookieParser from "cookie-parser";
 import { storage } from "./storage";
 import { db } from "./db";
 import { sql } from "drizzle-orm";
@@ -7,7 +8,7 @@ import { api } from "@shared/routes";
 import { z } from "zod";
 import { readFileSync } from "fs";
 import { join } from "path";
-import { advanceSession } from "./lib/runtime/phase-controller";
+import { advanceSession, getStrictProtocolMode, setStrictProtocolMode } from "./lib/runtime/phase-controller";
 import { runTestMode, testTimingStore } from "./lib/runtime/test-mode-executor";
 import { logSessionEvent, logTelemetryEvent } from "./lib/runtime/audit-logger";
 import { seedEfRegistry } from "./lib/runtime/seed-ef-registry";
@@ -33,7 +34,7 @@ async function persistAdminTokens(): Promise<void> {
 
 // --- ADMIN TOKEN VALIDATION HELPER ---
 async function requireAdminToken(req: any, res: any): Promise<boolean> {
-  const token = req.headers["x-admin-token"] as string | undefined;
+  const token = getAdminTokenFromReq(req);
   if (!token) {
     res.status(401).json({ message: "Admin authentication required." });
     return false;
@@ -142,21 +143,78 @@ async function runSequentialLoop(
   }
   activeSequentialLoops.add(sessionId);
   console.log(`[SEQ] Starting sequential loop for session ${sessionId}`);
+
+  const session = await storage.getSession(sessionId);
+  const routePhases = session?.phaseRoute as string[] | null;
+  const phaseCount = routePhases ? routePhases.length : ALL_PHASE_IDS.length;
+
+  const corePhaseIds = new Set(["phase_1","phase_2","phase_3","phase_4","phase_5","phase_6","phase_7","phase_8","phase_9","phase_10","phase_11","phase_12","phase_13","phase_14","phase_15","phase_16"]);
+  const packagingPhaseIds = new Set(["phase_17","phase_18","phase_19","phase_20","phase_21"]);
+
   try {
-    for (let i = 0; i < ALL_PHASE_IDS.length; i++) {
+    let coreFailed = false;
+
+    for (let i = 0; i < phaseCount; i++) {
       const current = await storage.getSession(sessionId);
       if (!current || current.status === "hardlocked" || current.status === "completed" || current.status === "failed") {
         console.log(`[SEQ] Session ${sessionId} stopping at phase ${i} — status: ${current?.status}`);
         break;
       }
-      await advanceSession(sessionId, protocolDef, input, provider, resolvedApiKey, inputContentType);
+
+      const currentRoutePhases = routePhases ?? ALL_PHASE_IDS;
+      const currentPhaseId = currentRoutePhases[i];
+      const isPackaging = currentPhaseId ? packagingPhaseIds.has(currentPhaseId) : false;
+
+      if (isPackaging && coreFailed) {
+        console.log(`[SEQ] Session ${sessionId} skipping packaging phase ${currentPhaseId} — core pipeline incomplete`);
+        await storage.createAuditLog({
+          sessionId,
+          action: "phase_completion_signal",
+          details: {
+            phase: i + 1,
+            phaseId: currentPhaseId,
+            phaseName: currentPhaseId,
+            pipeline: "packaging",
+            status: "BLOCKED",
+            started: Date.now(),
+            finished: Date.now(),
+            inputSize: input.length,
+            outputSize: 0,
+            dependenciesVerified: false,
+            blockReason: "Core pipeline incomplete — packaging phase blocked",
+          },
+        });
+        await storage.updateSessionStatus(sessionId, "in_progress", i + 1);
+        continue;
+      }
+
+      const advResult = await advanceSession(sessionId, protocolDef, input, provider, resolvedApiKey, inputContentType);
+
+      if (advResult.dependencyViolation) {
+        console.log(`[SEQ] Session ${sessionId} dependency violation at phase ${i + 1}: ${advResult.message}`);
+        if (currentPhaseId && corePhaseIds.has(currentPhaseId)) {
+          coreFailed = true;
+        }
+        await storage.updateSessionStatus(sessionId, "in_progress", i + 1);
+        continue;
+      }
+
+      if (advResult.hardlocked) {
+        break;
+      }
+
+      if (!advResult.success && !advResult.sessionComplete) {
+        if (currentPhaseId && corePhaseIds.has(currentPhaseId)) {
+          coreFailed = true;
+        }
+      }
+
       await new Promise<void>(resolve => setImmediate(resolve));
     }
     const finalSession = await storage.getSession(sessionId);
     if (finalSession && finalSession.status === "in_progress") {
-      await storage.updateSessionStatus(sessionId, "completed", ALL_PHASE_IDS.length);
+      await storage.updateSessionStatus(sessionId, "completed", phaseCount);
     }
-    // Emit run_completed telemetry
     const allPhaseExecs = await storage.getPhaseExecutions(sessionId).catch(() => []);
     const totalRetries = allPhaseExecs.reduce((sum: number, p: any) => sum + (p.retries ?? 0), 0);
     const efRows = await storage.getEmergentFunctions().catch(() => []);
@@ -176,7 +234,7 @@ async function runSequentialLoop(
     console.log(`[SEQ] Session ${sessionId} loop completed`);
   } catch (err) {
     console.error(`[SEQ] Session ${sessionId} execution error:`, err);
-    await storage.updateSessionStatus(sessionId, "completed", ALL_PHASE_IDS.length).catch(() => {});
+    await storage.updateSessionStatus(sessionId, "completed", phaseCount).catch(() => {});
   } finally {
     activeSequentialLoops.delete(sessionId);
   }
@@ -192,7 +250,6 @@ async function runSequentialLoop(
     });
     storage.updateSessionStandardOutput(sessionId, callResult.output).catch(() => {});
   } catch {
-    // Non-fatal
   }
 }
 
@@ -272,10 +329,28 @@ async function seedDatabase() {
   }
 }
 
+const COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "strict" as const,
+  path: "/",
+  maxAge: 7 * 24 * 60 * 60 * 1000,
+};
+
+function getSessionToken(req: any): string | undefined {
+  return req.cookies?.resonance_session || req.headers["x-session-token"] as string | undefined;
+}
+
+function getAdminTokenFromReq(req: any): string | undefined {
+  return req.cookies?.resonance_admin || req.headers["x-admin-token"] as string | undefined;
+}
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+  app.use(cookieParser());
+
   // --- STARTUP: clean up orphaned in-progress sessions ---
   storage.cleanupStaleSessions().then(n => {
     if (n > 0) console.log(`[startup] Marked ${n} stale in-progress session(s) as failed.`);
@@ -542,6 +617,7 @@ export async function registerRoutes(
       const token = randomUUID();
       adminTokens.add(token);
       await persistAdminTokens();
+      res.cookie("resonance_admin", token, COOKIE_OPTIONS);
       res.json({ ok: true, token });
     } else {
       const resetAt = new Date(now + 15 * 60 * 1000);
@@ -551,13 +627,13 @@ export async function registerRoutes(
     }
   });
 
-  // --- ADMIN LOGOUT ---
   app.post("/api/admin/logout", async (req, res) => {
-    const token = req.headers["x-admin-token"] as string | undefined;
+    const token = getAdminTokenFromReq(req);
     if (token) {
       adminTokens.delete(token);
       await persistAdminTokens();
     }
+    res.clearCookie("resonance_admin", { path: "/" });
     res.json({ ok: true });
   });
 
@@ -1317,7 +1393,7 @@ export async function registerRoutes(
   app.post("/api/public/sessions/:id/stop", async (req, res) => {
     try {
       if (!(await requireSessionToken(req, res))) return;
-      const stopToken = req.headers["x-session-token"] as string;
+      const stopToken = getSessionToken(req) as string;
       const stopUserSession = await storage.getUserSessionByToken(stopToken);
       const sessionId = Number(req.params.id);
       const session = await storage.getSession(sessionId);
@@ -1616,8 +1692,8 @@ export async function registerRoutes(
   // --- GENERATE VISUAL from symbolic output ---
   app.post("/api/sessions/:id/generate-visual", async (req, res) => {
     try {
-      if (!(await requireSessionToken(req, res))) return;
-      const token = req.headers["x-session-token"] as string;
+      if (!(await requireAdminToken(req, res))) return;
+      const token = getSessionToken(req) as string;
       const userSession = await storage.getUserSessionByToken(token);
 
       const sessionId = Number(req.params.id);
@@ -1676,8 +1752,8 @@ export async function registerRoutes(
   // --- IP PROTECTION DOCUMENT ---
   app.get("/api/sessions/:id/ip-protection", async (req, res) => {
     try {
-      if (!(await requireSessionToken(req, res))) return;
-      const token = req.headers["x-session-token"] as string;
+      if (!(await requireAdminToken(req, res))) return;
+      const token = getSessionToken(req) as string;
       const userSession = await storage.getUserSessionByToken(token);
 
       const sessionId = Number(req.params.id);
@@ -1789,11 +1865,55 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/sessions/:id/ai-summary", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+
+      const sessionId = Number(req.params.id);
+      if (isNaN(sessionId)) return res.status(404).json({ message: "Session not found" });
+
+      const session = await storage.getSession(sessionId);
+      if (!session || !session.inviteCodeId || userSession?.inviteCodeId !== session.inviteCodeId) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      if (session.status !== "completed" && session.status !== "hardlocked") {
+        return res.status(400).json({ message: "Session not yet complete" });
+      }
+
+      const cached = sessionStore.get(sessionId);
+      const standardOutput = cached?.output || session.standardOutput || "";
+      const logs = await storage.getAuditLogs(sessionId);
+      const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
+      const lastPassedLog = passedLogs[0];
+      const protocolOutput = lastPassedLog?.output?.slice(0, 8000) || "";
+      const inputLog = logs.find(l => l.action === "session_input");
+      const userInput = inputLog?.prompt?.slice(0, 2000) || "";
+
+      const summaryResult = await callModel({
+        provider: "openai",
+        model: "gpt-4o-mini",
+        maxTokens: 1500,
+        messages: [
+          { role: "system", content: "You are a content analysis summarizer. Given the user's original input, a standard AI response, and a protocol-validated response, produce a clear plain-language summary. Format: 3-5 bullet points highlighting key differences and improvements, followed by a brief paragraph (2-3 sentences) explaining what the analysis found. Be specific about content changes, not process details. Do not mention internal systems, protocols, phases, or technical architecture." },
+          { role: "user", content: `ORIGINAL INPUT:\n${userInput}\n\nSTANDARD RESPONSE (excerpt):\n${standardOutput.slice(0, 4000)}\n\nPROTOCOL-VALIDATED RESPONSE (excerpt):\n${protocolOutput.slice(0, 4000)}\n\nProduce a plain-language summary comparing these outputs.` },
+        ],
+      });
+
+      const summary = typeof summaryResult.content === "string" ? summaryResult.content : "";
+      res.json({ summary, sessionId });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   // --- OUTPUT BUNDLE ---
   app.get("/api/sessions/:id/output-bundle", async (req, res) => {
     try {
-      if (!(await requireSessionToken(req, res))) return;
-      const token = req.headers["x-session-token"] as string;
+      if (!(await requireAdminToken(req, res))) return;
+      const token = getSessionToken(req) as string;
       const userSession = await storage.getUserSessionByToken(token);
 
       const sessionId = Number(req.params.id);
@@ -1891,8 +2011,8 @@ export async function registerRoutes(
 
   app.get("/api/sessions/:id/output-bundle/export", async (req, res) => {
     try {
-      if (!(await requireSessionToken(req, res))) return;
-      const token = req.headers["x-session-token"] as string;
+      if (!(await requireAdminToken(req, res))) return;
+      const token = getSessionToken(req) as string;
       const userSession = await storage.getUserSessionByToken(token);
 
       const sessionId = Number(req.params.id);
@@ -1981,7 +2101,7 @@ export async function registerRoutes(
 
   // --- SESSION TOKEN VALIDATION HELPER ---
   async function requireSessionToken(req: any, res: any): Promise<boolean> {
-    const token = req.headers["x-session-token"] as string | undefined;
+    const token = getSessionToken(req);
     if (!token) {
       res.status(401).json({ message: "Access token required. Please enter your invite code." });
       return false;
@@ -2019,12 +2139,12 @@ export async function registerRoutes(
       if (adminPassword && code.trim() === adminPassword) {
         await storage.clearAuthAttempt(redeemKey);
         const result = await storage.redeemAdminCode();
+        res.cookie("resonance_session", result.token, COOKIE_OPTIONS);
         return res.json({ token: result.token, isAdmin: true });
       }
 
       const result = await storage.redeemInviteCode(code.trim());
       if (!result) {
-        // Increment attempt counter on failure (collapses invalid vs exhausted oracle)
         const newCount = redeemAttempt && redeemAttempt.resetAt.getTime() > Date.now()
           ? redeemAttempt.count + 1
           : 1;
@@ -2033,6 +2153,7 @@ export async function registerRoutes(
       }
 
       await storage.clearAuthAttempt(redeemKey);
+      res.cookie("resonance_session", result.token, COOKIE_OPTIONS);
       res.json({ token: result.token });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
@@ -2068,7 +2189,7 @@ export async function registerRoutes(
   app.post("/api/public/check-results", async (req, res) => {
     try {
       if (!(await requireSessionToken(req, res))) return;
-      const checkToken = req.headers["x-session-token"] as string;
+      const checkToken = getSessionToken(req) as string;
       const checkUserSession = await storage.getUserSessionByToken(checkToken);
 
       // Rate-limit by IP to prevent invite-code enumeration (admin exempt)
@@ -2113,8 +2234,8 @@ export async function registerRoutes(
   // --- PUBLIC SESSION PHASES (read-only returning user view) ---
   app.get("/api/public/sessions/:id/phases", async (req, res) => {
     try {
-      if (!(await requireSessionToken(req, res))) return;
-      const phasesToken = req.headers["x-session-token"] as string;
+      if (!(await requireAdminToken(req, res))) return;
+      const phasesToken = getSessionToken(req) as string;
       const phasesUserSession = await storage.getUserSessionByToken(phasesToken);
       const sessionId = parseInt(req.params.id);
       if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session id" });
@@ -2134,11 +2255,55 @@ export async function registerRoutes(
     }
   });
 
-  // --- PUBLIC TOKEN INFO (lightweight admin status check) ---
+  app.get("/api/admin/sessions/:id/execution-trace", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const sessionId = parseInt(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session id" });
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+      const logs = await storage.getAuditLogs(sessionId);
+      const signals = logs
+        .filter(l => l.action === "phase_completion_signal" && l.details)
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+        .map(l => l.details);
+      res.json({
+        sessionId,
+        status: session.status,
+        routeProfile: session.routeProfile,
+        phaseRoute: session.phaseRoute,
+        signals,
+      });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/strict-protocol-mode", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      res.json({ enabled: getStrictProtocolMode() });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/strict-protocol-mode", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const { enabled } = req.body;
+      if (typeof enabled !== "boolean") return res.status(400).json({ message: "enabled must be a boolean" });
+      setStrictProtocolMode(enabled);
+      res.json({ enabled: getStrictProtocolMode() });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   app.get("/api/public/token-info", async (req, res) => {
     try {
       if (!(await requireSessionToken(req, res))) return;
-      const token = req.headers["x-session-token"] as string;
+      const token = getSessionToken(req) as string;
       const userSession = await storage.getUserSessionByToken(token);
       res.json({ isAdmin: !!userSession?.isAdmin });
     } catch (err: any) {
@@ -2154,7 +2319,7 @@ export async function registerRoutes(
       const { input, provider = "openai", userApiKey, inputContentType: userContentType, imageData } = req.body;
 
       // Resolve admin status early — admin tokens bypass all usage restrictions
-      const runToken = req.headers["x-session-token"] as string | undefined;
+      const runToken = getSessionToken(req) as string | undefined;
       const runUserSession = runToken ? await storage.getUserSessionByToken(runToken) : undefined;
       const isAdminSession = !!runUserSession?.isAdmin;
 
@@ -2337,7 +2502,7 @@ export async function registerRoutes(
   app.get("/api/public/status/:id", async (req, res) => {
     try {
       if (!(await requireSessionToken(req, res))) return;
-      const token = req.headers["x-session-token"] as string;
+      const token = getSessionToken(req) as string;
       const userSession = await storage.getUserSessionByToken(token);
 
       const sessionId = Number(req.params.id);
@@ -2457,14 +2622,16 @@ export async function registerRoutes(
       const standardError = cached?.error
         || (!session.standardOutput && status !== "running" ? "Standard output unavailable." : null);
 
-      // Get protocol output progressively — return the last completed phase's output
-      // regardless of whether all phases have run (not gated on completion)
+      const isAdmin = !!userSession?.isAdmin;
+
       let protocolOutput: string | null = null;
       const logs = await storage.getAuditLogs(sessionId);
-      const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
-      const lastPassedLog = passedLogs[0];
-      if (lastPassedLog?.output) {
-        protocolOutput = lastPassedLog.output.slice(0, 50000);
+      if (isAdmin || status === "completed" || status === "hardlocked") {
+        const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
+        const lastPassedLog = passedLogs[0];
+        if (lastPassedLog?.output) {
+          protocolOutput = lastPassedLog.output.slice(0, 50000);
+        }
       }
       const protocolComplete = status === "completed";
 
@@ -2502,6 +2669,25 @@ export async function registerRoutes(
           || "The enforcement protocol determined that this content cannot be processed to completion. The analysis has concluded without output release.";
       }
 
+      const userTimeline = timeline.map(s => {
+        const userNames: Record<string, string> = {
+          "Input Received": "Content Received",
+          "Protocol Processing": "Analyzing",
+          "AI Generation": "Processing",
+          "Validation": "Verifying",
+          "Integrity Check": "Quality Check",
+          "Output Approval": "Finalizing",
+        };
+        return { name: userNames[s.name] || s.name, state: s.state };
+      });
+
+      const executionTrace = isAdmin
+        ? logs
+            .filter(l => l.action === "phase_completion_signal" && l.details)
+            .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+            .map(l => l.details)
+        : null;
+
       res.json({
         status,
         completedCount,
@@ -2512,10 +2698,13 @@ export async function registerRoutes(
         protocolOutput,
         protocolComplete,
         hardlockReason,
-        phaseTimeline,
+        phaseTimeline: isAdmin ? phaseTimeline : null,
+        timeline: isAdmin ? timeline : userTimeline,
         integrityScore,
-        proof: (status === "completed" || status === "hardlocked") ? proof : null,
-        estimatedCostUsd: (status === "completed" || status === "hardlocked") ? estimatedCostUsd : null,
+        proof: isAdmin && (status === "completed" || status === "hardlocked") ? proof : null,
+        estimatedCostUsd: isAdmin && (status === "completed" || status === "hardlocked") ? estimatedCostUsd : null,
+        executionTrace,
+        isAdmin,
       });
     } catch (err: any) {
       res.status(500).json({ message: err.message });

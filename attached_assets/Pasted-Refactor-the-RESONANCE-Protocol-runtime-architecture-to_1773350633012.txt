@@ -1,0 +1,217 @@
+Refactor the RESONANCE Protocol runtime architecture to separate core protocol cognition from output packaging and post-processing.
+
+Current suspected flaw:
+Two different execution layers are colliding inside one phase stack:
+
+1. Core symbolic reasoning phases
+2. Export / packaging / reporting phases
+
+This is causing misleading phase behavior, including later phases appearing to pass even when middle reasoning phases have not actually executed.
+
+Your task is to redesign the runtime so the protocol is structurally honest, easier to debug, and defensible as a true execution system.
+
+------------------------------------------------
+ARCHITECTURAL REQUIREMENT
+------------------------------------------------
+
+Split the system into two distinct pipelines:
+
+A. CORE PROTOCOL PIPELINE
+This is the actual cognition / reasoning engine.
+
+B. OUTPUT / PACKAGING PIPELINE
+This is the formatting, archival, reporting, export, affiliate, and UI presentation layer.
+
+These must no longer be treated as one undifferentiated sequential stack.
+
+------------------------------------------------
+PIPELINE A — CORE PROTOCOL PIPELINE
+------------------------------------------------
+
+This pipeline contains the true protocol execution logic.
+
+Include these phases here:
+
+1. Literal Observation
+2. Symbolic Parsing
+3. Emotional Tone Mapping
+4. Legal Risk Tiering
+5. Emotional Validation
+6. Identity Tiering
+7. Output Construction
+8. Platform Risk Mitigation
+9. Tag Reporting / Traffic Simulation
+10. Breach Recording / Survival Audit
+11. Marketing Layer
+12. Identity Matchmaking / Audience Resonance
+13. Platform Variant Packaging
+14. Symbolic Use Case Embedding
+15. Psychographic Target Modeling
+16. Tone Variant Deployment
+
+Rules:
+- These phases are the real cognitive / symbolic pipeline.
+- They must execute in strict order.
+- Each phase must require prerequisite completion from the previous phase.
+- No later core phase may run unless all prior required core phases are PASS or SKIPPED_WITH_REASON.
+- If the core pipeline fails, the packaging pipeline must not falsely represent full execution.
+
+------------------------------------------------
+PIPELINE B — OUTPUT / PACKAGING PIPELINE
+------------------------------------------------
+
+This pipeline is not cognition. It is post-processing and delivery.
+
+Include these phases here:
+
+17. Bundle Composition
+18. Suppression Risk Projection
+19. Cold Listing Validator
+20. Affiliate Prompt Generator
+21. God Mode / Recursive Flag Index
+
+Also include:
+- FINAL OUTPUT PACKAGE
+- SESSION ARCHIVE
+- RUNTIME TERMINATION LOG
+- export generation
+- UI-ready summary blocks
+- founder debug reports
+
+Rules:
+- These phases must read from completed outputs of the core pipeline.
+- They must never be used as evidence that skipped core phases executed.
+- They are downstream products of the core pipeline, not substitutes for it.
+- If the core pipeline is incomplete, packaging phases must show:
+  DEPENDENCY_INCOMPLETE
+  and either block or run in partial mode with explicit warning.
+
+------------------------------------------------
+EXECUTION MODEL
+------------------------------------------------
+
+Implement runtime as:
+
+runCoreProtocol(input)
+→ returns structured phase state object
+
+Then:
+
+runPackagingPipeline(coreResult)
+→ only executes if allowed by dependency rules
+
+Do not let the UI infer completion from visible sections like archive, termination log, or final output wrappers.
+
+------------------------------------------------
+STATE MODEL
+------------------------------------------------
+
+Create two separate state objects:
+
+coreProtocolState = {
+  phases: [],
+  overall_status,
+  last_completed_phase,
+  failure_reason,
+  dependency_integrity
+}
+
+packagingState = {
+  phases: [],
+  overall_status,
+  dependency_on_core: true,
+  partial_mode: boolean,
+  warnings: []
+}
+
+The UI must display these separately.
+
+------------------------------------------------
+UI CHANGES
+------------------------------------------------
+
+Replace the single misleading timeline with:
+
+1. CORE PROTOCOL TIMELINE
+2. PACKAGING / EXPORT TIMELINE
+
+For each phase show:
+- PASS
+- SKIPPED
+- BLOCKED
+- FAILED
+- PARTIAL
+
+Core and packaging statuses must not be visually merged.
+
+Add a visible warning if packaging ran on incomplete core execution:
+
+PACKAGING GENERATED FROM PARTIAL CORE EXECUTION
+
+------------------------------------------------
+STRICT LOGIC ENFORCEMENT
+------------------------------------------------
+
+Add hard rules:
+
+- Archive generation cannot imply full protocol completion.
+- Termination logs cannot mark missing phases as passed.
+- Session archive cannot lock canonical state unless required core phases completed.
+- Cold validator cannot run as if full symbolic processing occurred unless the required core state exists.
+- God Mode / recursive logging cannot appear as full protocol completion when core execution is partial.
+
+------------------------------------------------
+DEBUG REQUIREMENTS
+------------------------------------------------
+
+Add a founder-facing diagnostics view showing:
+
+INPUT
+↓
+CORE PHASE EXECUTION
+↓
+CORE RESULT OBJECT
+↓
+PACKAGING ELIGIBILITY CHECK
+↓
+PACKAGING EXECUTION
+↓
+FINAL UI RENDER
+
+For every run, log:
+- which pipeline executed
+- which phase blocked
+- whether packaging was full or partial
+- whether any UI element was rendered from inferred vs actual execution state
+
+------------------------------------------------
+STRICT MODE
+------------------------------------------------
+
+Add:
+
+STRICT_PROTOCOL_ARCHITECTURE = true
+
+When enabled:
+- packaging pipeline cannot run unless core pipeline reaches the required completion threshold
+- no phase can be inferred from output formatting
+- no wrapper sections can mark execution success by themselves
+
+------------------------------------------------
+GOAL
+------------------------------------------------
+
+The protocol must function like a real layered engine:
+
+INPUT
+→ CORE COGNITIVE EXECUTION
+→ VERIFIED STATE
+→ PACKAGING / EXPORT
+
+not like a single mixed response template.
+
+After implementation, confirm:
+1. core and packaging layers are separated
+2. UI no longer merges cognition with export artifacts
+3. later packaging phases cannot masquerade as core completion
+4. protocol execution is structurally honest and debuggable

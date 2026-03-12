@@ -1,8 +1,19 @@
 import { storage } from "../../storage";
 import { executePhase } from "./executors/phase-executor";
-import type { ProtocolDefinition, PhaseExecutionContext, PhaseExecutionResult } from "./types";
+import type { ProtocolDefinition, PhaseExecutionContext, PhaseExecutionResult, PhaseCompletionSignal, PhaseCompletionStatus } from "./types";
+import { PACKAGING_PHASE_IDS } from "./types";
 import { logSessionEvent, logRuntimeSpine } from "./audit-logger";
 import { extractSpineFromOutput, formatSpineForContext } from "./spine-generator";
+
+let strictProtocolMode = true;
+
+export function getStrictProtocolMode(): boolean {
+  return strictProtocolMode;
+}
+
+export function setStrictProtocolMode(enabled: boolean): void {
+  strictProtocolMode = enabled;
+}
 
 export interface PhaseControllerResult {
   success: boolean;
@@ -12,6 +23,8 @@ export interface PhaseControllerResult {
   sessionComplete: boolean;
   nextPhaseIndex: number;
   message: string;
+  completionSignal?: PhaseCompletionSignal;
+  dependencyViolation?: boolean;
 }
 
 export async function advanceSession(
@@ -70,8 +83,49 @@ export async function advanceSession(
   }
 
   const currentPhase = phases[currentPhaseIndex];
+  const isPackagingPhase = PACKAGING_PHASE_IDS.includes(currentPhase.id);
+  const pipeline: "core" | "packaging" = isPackagingPhase ? "packaging" : "core";
+  const startTs = Date.now();
 
-  // Gather prior spine context from audit logs (using filtered phase list)
+  const priorLogs = await storage.getAuditLogs(sessionId);
+  const passedPhaseIds = new Set(
+    priorLogs
+      .filter(l => l.action === "phase_passed")
+      .map(l => (l.details as any)?.phaseId)
+      .filter(Boolean)
+  );
+
+  if (strictProtocolMode) {
+    for (let i = 0; i < currentPhaseIndex; i++) {
+      const priorPhase = phases[i];
+      if (!passedPhaseIds.has(priorPhase.id)) {
+        const signal: PhaseCompletionSignal = {
+          phase: currentPhaseIndex + 1,
+          phaseId: currentPhase.id,
+          phaseName: currentPhase.name,
+          pipeline,
+          status: "BLOCKED",
+          started: startTs,
+          finished: Date.now(),
+          inputSize: userInput.length,
+          outputSize: 0,
+          dependenciesVerified: false,
+          blockReason: `Prerequisite ${priorPhase.id} (${priorPhase.name}) has not passed`,
+        };
+        await logPhaseCompletionSignal(sessionId, signal);
+        return {
+          success: false,
+          hardlocked: false,
+          sessionComplete: false,
+          nextPhaseIndex: currentPhaseIndex,
+          message: `BLOCKED: Phase ${currentPhaseIndex + 1} cannot execute — prerequisite ${priorPhase.id} not satisfied.`,
+          completionSignal: signal,
+          dependencyViolation: true,
+        };
+      }
+    }
+  }
+
   const priorOutputs = await gatherPriorSpines(sessionId, phases, currentPhaseIndex);
 
   const ctx: PhaseExecutionContext = {
@@ -86,7 +140,6 @@ export async function advanceSession(
     imageData,
   };
 
-  // Execute the phase
   const result = await executePhase(ctx);
 
   // After a phase passes, generate and persist its runtime spine for use by downstream phases
@@ -103,7 +156,7 @@ export async function advanceSession(
     logRuntimeSpine(sessionId, currentPhase.id, spine as unknown as Record<string, unknown>).catch(() => {});
   }
 
-  // Update session state
+  const finishTs = Date.now();
   const isHardlocked = result.status === "hardlocked";
   const nextPhaseIndex = result.status === "passed" ? currentPhaseIndex + 1 : currentPhaseIndex;
   const isComplete = result.status === "passed" && nextPhaseIndex >= phases.length;
@@ -113,6 +166,26 @@ export async function advanceSession(
       : "in_progress";
 
   await storage.updateSessionStatus(sessionId, newStatus, nextPhaseIndex);
+
+  const completionStatus: PhaseCompletionStatus =
+    result.status === "passed" ? "PASS"
+    : result.status === "hardlocked" ? "FAILED"
+    : "FAILED";
+
+  const signal: PhaseCompletionSignal = {
+    phase: currentPhaseIndex + 1,
+    phaseId: currentPhase.id,
+    phaseName: currentPhase.name,
+    pipeline,
+    status: completionStatus,
+    started: startTs,
+    finished: finishTs,
+    inputSize: userInput.length,
+    outputSize: result.output?.length ?? 0,
+    dependenciesVerified: true,
+    failureReason: result.status !== "passed" ? (result.hardlockReason || "Phase execution failed") : undefined,
+  };
+  await logPhaseCompletionSignal(sessionId, signal);
 
   return {
     success: result.status === "passed",
@@ -126,7 +199,17 @@ export async function advanceSession(
       : result.status === "passed"
         ? `Phase ${currentPhaseIndex + 1} (${currentPhase.name}) passed validation.`
         : `Phase ${currentPhaseIndex + 1} failed validation.`,
+    completionSignal: signal,
+    dependencyViolation: false,
   };
+}
+
+async function logPhaseCompletionSignal(sessionId: number, signal: PhaseCompletionSignal): Promise<void> {
+  await storage.createAuditLog({
+    sessionId,
+    action: "phase_completion_signal",
+    details: signal as unknown as Record<string, unknown>,
+  });
 }
 
 async function gatherPriorSpines(

@@ -58,6 +58,22 @@ interface ExecutionProof {
   validationResult: "CERTIFIED" | "BLOCKED";
 }
 
+interface ExecutionTraceSignal {
+  phase: number;
+  phaseId: string;
+  phaseName: string;
+  pipeline: "core" | "packaging";
+  status: "PASS" | "SKIPPED" | "BLOCKED" | "FAILED" | "PARTIAL";
+  started: number;
+  finished: number;
+  inputSize: number;
+  outputSize: number;
+  dependenciesVerified: boolean;
+  skipReason?: string;
+  blockReason?: string;
+  failureReason?: string;
+}
+
 interface PublicStatus {
   status: "running" | "completed" | "hardlocked" | "cancelled";
   completedCount: number;
@@ -69,6 +85,7 @@ interface PublicStatus {
   integrityScore?: number;
   proof?: ExecutionProof | null;
   estimatedCostUsd?: number | null;
+  executionTrace?: ExecutionTraceSignal[] | null;
 }
 
 // ── Animated Background ───────────────────────────────────────────────────────
@@ -227,6 +244,74 @@ function PhaseExecutionTimeline({ phases }: { phases: PhaseTimelineEntry[] }) {
   );
 }
 
+function ExecutionTracePanel({ signals }: { signals: ExecutionTraceSignal[] }) {
+  const statusColors: Record<string, string> = {
+    PASS: "rgba(207,164,92,0.85)",
+    FAILED: "rgba(255,92,92,0.8)",
+    BLOCKED: "rgba(249,115,22,0.7)",
+    SKIPPED: "rgba(255,255,255,0.2)",
+    PARTIAL: "rgba(139,92,246,0.7)",
+  };
+
+  const coreSignals = signals.filter(s => s.pipeline === "core");
+  const packagingSignals = signals.filter(s => s.pipeline === "packaging");
+
+  const expectedCoreCount = 16;
+  const passedCoreCount = coreSignals.filter(s => s.status === "PASS").length;
+  const hasIncompleteCore = passedCoreCount < expectedCoreCount || coreSignals.some(s => s.status !== "PASS" && s.status !== "SKIPPED");
+
+  const renderSignalRow = (s: ExecutionTraceSignal, idx: number) => (
+    <div key={`${s.phaseId}-${s.started}-${idx}`} className="flex flex-col gap-0.5 py-1" style={{ borderBottom: "1px solid rgba(207,164,92,0.04)" }}>
+      <div className="flex items-center gap-2">
+        <div className="w-5 h-5 rounded flex items-center justify-center text-[7px] font-mono font-bold shrink-0"
+          style={{ background: statusColors[s.status] || "rgba(255,255,255,0.08)", color: s.status === "SKIPPED" ? "rgba(255,255,255,0.3)" : "#0a0e14" }}>
+          {s.phase}
+        </div>
+        <span className="text-[8px] font-mono font-bold shrink-0 w-12" style={{ color: statusColors[s.status] || "rgba(255,255,255,0.3)" }}>
+          {s.status}
+        </span>
+        <span className="text-[8px] font-mono text-white/30 flex-1 truncate">{s.phaseName}</span>
+        <span className="text-[7px] font-mono text-white/15 shrink-0">
+          {s.dependenciesVerified ? "deps:ok" : "deps:fail"}
+        </span>
+        <span className="text-[7px] font-mono text-white/15 shrink-0">
+          {s.finished - s.started}ms
+        </span>
+      </div>
+      {(s.blockReason || s.failureReason || s.skipReason) && (
+        <span className="text-[7px] font-mono pl-7 truncate" style={{ color: s.blockReason ? "rgba(249,115,22,0.5)" : s.failureReason ? "rgba(255,92,92,0.5)" : "rgba(255,255,255,0.15)" }}>
+          {s.blockReason || s.failureReason || s.skipReason}
+        </span>
+      )}
+    </div>
+  );
+
+  return (
+    <SystemBundleCard title="Phase Execution Trace" icon={Activity}>
+      {coreSignals.length > 0 && (
+        <div>
+          <div className="text-[7px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(207,164,92,0.35)" }}>Core Protocol (1-16)</div>
+          {coreSignals.map(renderSignalRow)}
+        </div>
+      )}
+      {packagingSignals.length > 0 && (
+        <div className="mt-2">
+          <div className="text-[7px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(207,164,92,0.35)" }}>Packaging / Export (17-21)</div>
+          {hasIncompleteCore && (
+            <div className="text-[8px] font-mono px-2 py-1 rounded mb-1" style={{ background: "rgba(249,115,22,0.08)", border: "1px solid rgba(249,115,22,0.15)", color: "rgba(249,115,22,0.6)" }}>
+              PACKAGING GENERATED FROM PARTIAL CORE EXECUTION
+            </div>
+          )}
+          {packagingSignals.map(renderSignalRow)}
+        </div>
+      )}
+      {signals.length === 0 && (
+        <div className="text-[9px] font-mono text-white/15">No execution signals recorded yet.</div>
+      )}
+    </SystemBundleCard>
+  );
+}
+
 function ExecutionProofPanel({ proof, integrityScore }: { proof: ExecutionProof; integrityScore?: number }) {
   return (
     <SystemBundleCard title="Execution Proof / Checksums" icon={Shield}>
@@ -268,18 +353,17 @@ function RightTelemetryPanel({ runState, status, provider, outputMode, isFinishe
         <span className="text-[9px] font-mono uppercase tracking-[0.25em]" style={{ color: "rgba(207,164,92,0.45)" }}>&gt; EXECUTION CONSOLE</span>
       </div>
 
-      {/* Status block — terminal style */}
       <div className="px-4 py-4 shrink-0" style={{ borderBottom: "1px solid rgba(207,164,92,0.06)" }}>
-        <div className="text-[8px] font-mono mb-2 uppercase tracking-[0.2em]" style={{ color: "rgba(207,164,92,0.3)" }}>SYSTEM STATUS</div>
+        <div className="text-[8px] font-mono mb-2 uppercase tracking-[0.2em]" style={{ color: "rgba(207,164,92,0.3)" }}>STATUS</div>
         <div className="rounded p-3 space-y-1" style={{ background: "#0b0f14", border: "1px solid rgba(207,164,92,0.08)" }}>
           {[
-            ["SYSTEM", systemStatus],
-            ["PROVIDER", PROVIDER_LIST.find(p => p.id === provider)?.label?.toUpperCase() ?? "OPENAI"],
+            ["STATUS", systemStatus],
+            ...(outputMode === "system" ? [["PROVIDER", PROVIDER_LIST.find(p => p.id === provider)?.label?.toUpperCase() ?? "OPENAI"]] : []),
           ].map(([key, val]) => (
             <div key={key} className="flex items-center gap-1 font-mono text-[9px]">
               <span style={{ color: "rgba(207,164,92,0.35)", width: 52, flexShrink: 0 }}>{key}</span>
               <span style={{ color: "rgba(207,164,92,0.18)" }}>:</span>
-              <span className={key === "SYSTEM" ? statusColor : "text-[#e5e9f0]/50"}>{val}</span>
+              <span className={key === "STATUS" ? statusColor : "text-[#e5e9f0]/50"}>{val}</span>
             </div>
           ))}
         </div>
@@ -1064,6 +1148,7 @@ function RawPhaseOutputs({ sessionId, accessToken }: { sessionId: number; access
     queryKey: ["/api/public/sessions", sessionId, "phases"],
     queryFn: async () => {
       const res = await fetch(`/api/public/sessions/${sessionId}/phases`, {
+        credentials: "include",
         headers: accessToken ? { "X-Session-Token": accessToken } : {},
       });
       if (!res.ok) throw new Error("Phases not available");
@@ -1121,6 +1206,7 @@ function SystemModeArtifacts({ sessionId, accessToken }: { sessionId: number; ac
     queryKey: ["/api/sessions", sessionId, "output-bundle"],
     queryFn: async () => {
       const res = await fetch(`/api/sessions/${sessionId}/output-bundle`, {
+        credentials: "include",
         headers: accessToken ? { "X-Session-Token": accessToken } : {},
       });
       if (!res.ok) throw new Error("Bundle not available");
@@ -1272,19 +1358,20 @@ function generateAlgorithmicBullets(baseline: string, protocol: string, baseline
 function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline: string; protocol: string; sessionId: number | null; isAdmin?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const [aiAnalysis, setAiAnalysis] = useState<string[] | null>(null);
+  const [aiSummary, setAiSummary] = useState<string | null>(null);
   const baselineWords = useMemo(() => computeWordSet(baseline), [baseline]);
   const protocolWords = useMemo(() => computeWordSet(protocol), [protocol]);
 
   const { baselineOnly, protocolOnly, overlapPct, baselineCount, protocolCount } = useMemo(() => {
     const shared = new Set(Array.from(baselineWords).filter(w => protocolWords.has(w)));
-    const baselineOnly = new Set(Array.from(baselineWords).filter(w => !protocolWords.has(w)));
-    const protocolOnly = new Set(Array.from(protocolWords).filter(w => !baselineWords.has(w)));
+    const bOnly = new Set(Array.from(baselineWords).filter(w => !protocolWords.has(w)));
+    const pOnly = new Set(Array.from(protocolWords).filter(w => !baselineWords.has(w)));
     const totalUnique = baselineWords.size + protocolWords.size - shared.size;
-    const overlapPct = totalUnique > 0 ? Math.round((shared.size / totalUnique) * 100) : 0;
+    const oPct = totalUnique > 0 ? Math.round((shared.size / totalUnique) * 100) : 0;
     return {
-      baselineOnly,
-      protocolOnly,
-      overlapPct,
+      baselineOnly: bOnly,
+      protocolOnly: pOnly,
+      overlapPct: oPct,
       baselineCount: baseline.split(/\s+/).filter(w => w.length > 0).length,
       protocolCount: protocol.split(/\s+/).filter(w => w.length > 0).length,
     };
@@ -1297,6 +1384,7 @@ function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline: strin
       const sessionToken = localStorage.getItem("resonance_access") ?? "";
       const res = await fetch(`/api/sessions/${sessionId}/comparative-analysis`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json", "X-Session-Token": sessionToken },
       });
       if (!res.ok) throw new Error("Analysis failed");
@@ -1304,6 +1392,26 @@ function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline: strin
     },
     onSuccess: (data) => setAiAnalysis(data.bullets),
   });
+
+  const aiSummaryMutation = useMutation({
+    mutationFn: async () => {
+      const sessionToken = localStorage.getItem("resonance_access") ?? "";
+      const res = await fetch(`/api/sessions/${sessionId}/ai-summary`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...(sessionToken ? { "X-Session-Token": sessionToken } : {}) },
+      });
+      if (!res.ok) throw new Error("Summary failed");
+      return res.json();
+    },
+    onSuccess: (data) => setAiSummary(data.summary),
+  });
+
+  useEffect(() => {
+    if (!isAdmin && sessionId && !aiSummary && !aiSummaryMutation.isPending) {
+      aiSummaryMutation.mutate();
+    }
+  }, [sessionId, isAdmin]);
 
   const PREVIEW_WORDS = 150;
   const truncate = (text: string) => {
@@ -1347,6 +1455,8 @@ function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline: strin
     URL.revokeObjectURL(url);
   };
 
+  const renderPlainText = (text: string) => <span className="text-white/45">{text}</span>;
+
   return (
     <div className="glass-panel rounded-xl overflow-hidden animate-fade-up" data-testid="panel-diff">
       <div className="px-4 py-3 border-b border-white/5">
@@ -1361,66 +1471,94 @@ function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline: strin
                 <Database className="w-2.5 h-2.5" />Export
               </button>
             )}
-            <div className="flex items-center gap-3 text-[9px] font-mono text-white/20">
-              <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-red-400/50 inline-block" />Baseline</span>
-              <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-blue-400/50 inline-block" />Protocol</span>
-            </div>
+            {isAdmin && (
+              <div className="flex items-center gap-3 text-[9px] font-mono text-white/20">
+                <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-red-400/50 inline-block" />Baseline</span>
+                <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-blue-400/50 inline-block" />Protocol</span>
+              </div>
+            )}
           </div>
         </div>
       </div>
 
-      <div className="px-4 py-3 border-b border-white/5">
-        <div className="space-y-1.5">
-          {bullets.map((bullet, i) => (
-            <div key={i} className="flex items-start gap-2">
-              <span className="mt-1 w-1.5 h-1.5 rounded-full shrink-0" style={{ background: "rgba(207,164,92,0.55)" }} />
-              <span className="text-[10px] font-mono text-white/50 leading-relaxed">{bullet}</span>
+      {!isAdmin && (
+        <div className="px-4 py-4 border-b border-white/5">
+          {aiSummaryMutation.isPending ? (
+            <div className="flex items-center gap-2 text-xs font-mono" style={{ color: "rgba(207,164,92,0.50)" }}>
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              Generating analysis summary…
             </div>
-          ))}
-          {aiAnalysis && aiAnalysis.map((bullet, i) => (
-            <div key={`ai-${i}`} className="flex items-start gap-2">
-              <span className="mt-1 w-1.5 h-1.5 rounded-full shrink-0" style={{ background: "rgba(139,92,246,0.55)" }} />
-              <span className="text-[10px] font-mono text-white/50 leading-relaxed">{bullet}</span>
+          ) : aiSummary ? (
+            <div className="space-y-2">
+              <div className="text-[8px] font-mono uppercase tracking-[0.2em]" style={{ color: "rgba(207,164,92,0.4)" }}>Analysis Summary</div>
+              <div className="text-[11px] font-mono text-white/55 leading-relaxed whitespace-pre-wrap">{aiSummary}</div>
             </div>
-          ))}
+          ) : aiSummaryMutation.isError ? (
+            <div className="text-[10px] font-mono text-white/30">Analysis summary unavailable.</div>
+          ) : null}
         </div>
-        {!aiAnalysis && sessionId && (
-          <button
-            onClick={() => aiMutation.mutate()}
-            disabled={aiMutation.isPending}
-            className="mt-2.5 flex items-center gap-1.5 text-[9px] font-mono px-2.5 py-1.5 rounded border transition-all disabled:opacity-40"
-            style={{ color: "rgba(139,92,246,0.60)", borderColor: "rgba(139,92,246,0.20)" }}
-            data-testid="button-ai-analysis"
-          >
-            {aiMutation.isPending ? <Loader2 className="w-2.5 h-2.5 animate-spin" /> : <Star className="w-2.5 h-2.5" />}
-            {aiMutation.isPending ? "Generating…" : "Generate AI Analysis"}
-          </button>
-        )}
-      </div>
+      )}
 
-      <div className="px-4 py-2.5 border-b border-white/5 flex flex-wrap items-center gap-4 text-[9px] font-mono text-white/25">
-        <span data-testid="stat-baseline-words">Baseline: <span className="text-white/40 font-semibold">{baselineCount}</span></span>
-        <span className="text-white/10">·</span>
-        <span data-testid="stat-protocol-words">Protocol: <span className="text-white/40 font-semibold">{protocolCount}</span></span>
-        <span className="text-white/10">·</span>
-        <span data-testid="stat-overlap">Overlap: <span className="text-white/40 font-semibold">{overlapPct}%</span></span>
-      </div>
+      {isAdmin && (
+        <div className="px-4 py-3 border-b border-white/5">
+          <div className="space-y-1.5">
+            {bullets.map((bullet, i) => (
+              <div key={i} className="flex items-start gap-2">
+                <span className="mt-1 w-1.5 h-1.5 rounded-full shrink-0" style={{ background: "rgba(207,164,92,0.55)" }} />
+                <span className="text-[10px] font-mono text-white/50 leading-relaxed">{bullet}</span>
+              </div>
+            ))}
+            {aiAnalysis && aiAnalysis.map((bullet, i) => (
+              <div key={`ai-${i}`} className="flex items-start gap-2">
+                <span className="mt-1 w-1.5 h-1.5 rounded-full shrink-0" style={{ background: "rgba(139,92,246,0.55)" }} />
+                <span className="text-[10px] font-mono text-white/50 leading-relaxed">{bullet}</span>
+              </div>
+            ))}
+          </div>
+          {!aiAnalysis && sessionId && (
+            <button
+              onClick={() => aiMutation.mutate()}
+              disabled={aiMutation.isPending}
+              className="mt-2.5 flex items-center gap-1.5 text-[9px] font-mono px-2.5 py-1.5 rounded border transition-all disabled:opacity-40"
+              style={{ color: "rgba(139,92,246,0.60)", borderColor: "rgba(139,92,246,0.20)" }}
+              data-testid="button-ai-analysis"
+            >
+              {aiMutation.isPending ? <Loader2 className="w-2.5 h-2.5 animate-spin" /> : <Star className="w-2.5 h-2.5" />}
+              {aiMutation.isPending ? "Generating…" : "Generate AI Analysis"}
+            </button>
+          )}
+        </div>
+      )}
+
+      {isAdmin && (
+        <div className="px-4 py-2.5 border-b border-white/5 flex flex-wrap items-center gap-4 text-[9px] font-mono text-white/25">
+          <span data-testid="stat-baseline-words">Baseline: <span className="text-white/40 font-semibold">{baselineCount}</span></span>
+          <span className="text-white/10">·</span>
+          <span data-testid="stat-protocol-words">Protocol: <span className="text-white/40 font-semibold">{protocolCount}</span></span>
+          <span className="text-white/10">·</span>
+          <span data-testid="stat-overlap">Overlap: <span className="text-white/40 font-semibold">{overlapPct}%</span></span>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-white/5">
         <div className="p-4">
           <div className="text-[9px] font-mono text-white/20 uppercase tracking-widest mb-2">Standard AI</div>
           <p className="text-[11px] font-mono leading-relaxed break-words whitespace-pre-wrap">
-            {expanded
-              ? renderHighlighted(baseline, baselineOnly, "bg-red-900/30 text-red-300/80")
-              : renderHighlighted(truncate(baseline), baselineOnly, "bg-red-900/30 text-red-300/80")}
+            {isAdmin
+              ? (expanded
+                  ? renderHighlighted(baseline, baselineOnly, "bg-red-900/30 text-red-300/80")
+                  : renderHighlighted(truncate(baseline), baselineOnly, "bg-red-900/30 text-red-300/80"))
+              : renderPlainText(expanded ? baseline : truncate(baseline))}
           </p>
         </div>
         <div className="p-4">
           <div className="text-[9px] font-mono text-white/20 uppercase tracking-widest mb-2">Resonance Protocol</div>
           <p className="text-[11px] font-mono leading-relaxed break-words whitespace-pre-wrap">
-            {expanded
-              ? renderHighlighted(protocol, protocolOnly, "bg-blue-900/30 text-blue-300/80")
-              : renderHighlighted(truncate(protocol), protocolOnly, "bg-blue-900/30 text-blue-300/80")}
+            {isAdmin
+              ? (expanded
+                  ? renderHighlighted(protocol, protocolOnly, "bg-blue-900/30 text-blue-300/80")
+                  : renderHighlighted(truncate(protocol), protocolOnly, "bg-blue-900/30 text-blue-300/80"))
+              : renderPlainText(expanded ? protocol : truncate(protocol))}
           </p>
         </div>
       </div>
@@ -1460,6 +1598,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
     mutationFn: async () => {
       const sessionToken = localStorage.getItem("resonance_access") ?? "";
       const res = await fetch(`/api/sessions/${sessionId}/ip-protection`, {
+        credentials: "include",
         headers: { "X-Session-Token": sessionToken },
       });
       if (!res.ok) throw new Error("Failed to fetch IP document");
@@ -1474,7 +1613,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
 
   const completedCount = status?.completedCount ?? 0;
   const routePhaseCount = status?.routePhaseCount ?? TOTAL_PHASES;
-  const hasProgressiveOutput = !!status?.protocolOutput && !status?.protocolComplete && runState !== "hardlocked";
+  const hasProgressiveOutput = isAdmin && !!status?.protocolOutput && !status?.protocolComplete && runState !== "hardlocked";
 
   const fmtTime = (secs: number) => {
     const m = Math.floor(secs / 60);
@@ -1688,8 +1827,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
         </div>
       )}
 
-      {/* T005: Generate Symbolic Visual — only when completed */}
-      {runState === "completed" && sessionId && (
+      {isAdmin && runState === "completed" && sessionId && (
         <div className="lg:col-span-2 space-y-3">
           <div className="flex gap-2">
             <button
@@ -1754,8 +1892,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
         </div>
       )}
 
-      {/* T006: IP Protection Document — only when completed */}
-      {runState === "completed" && sessionId && (
+      {isAdmin && runState === "completed" && sessionId && (
         <div className="lg:col-span-2">
           <button
             data-testid="button-ip-protection"
@@ -1787,8 +1924,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
         </div>
       )}
 
-      {/* IP Protection Modal */}
-      {showIpModal && ipDocument && (
+      {isAdmin && showIpModal && ipDocument && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
           data-testid="modal-ip-protection"
@@ -1893,7 +2029,6 @@ function TelemetryConsole({ runState, completedCount, totalPhases, elapsedSecond
   const protoState = isRunning ? "PROCESSING" : isComplete ? "COMPLETE" : isLocked ? "ERROR" : "STANDBY";
 
   const sealFilled = isIdle ? 0 : Math.round(8 * Math.min(1, completedCount / totalPhases));
-  const sealBar = "▓".repeat(sealFilled) + "░".repeat(8 - sealFilled);
 
   const fmtTime = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 
@@ -1903,24 +2038,45 @@ function TelemetryConsole({ runState, completedCount, totalPhases, elapsedSecond
     { label: "PHASE SYSTEM", value: isIdle ? "21 NODES" : `${completedCount} / ${totalPhases}`, color: "rgba(207,164,92,0.50)" },
     { label: "SECTION 0", value: "ENFORCED", color: "rgba(207,164,92,0.45)" },
     { label: "RUNTIME", value: elapsedSeconds !== undefined && elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "ACTIVE", color: "rgba(207,164,92,0.45)" },
-    { label: "SEAL", value: sealBar, color: isRunning ? "rgba(245,210,122,0.60)" : "rgba(207,164,92,0.30)" },
   ];
+
+  const sealSegments = Array.from({ length: 8 }, (_, i) => {
+    const filled = i < sealFilled;
+    return (
+      <div key={i} style={{
+        width: 6, height: 10, borderRadius: 1,
+        background: filled
+          ? (isRunning ? "rgba(249,115,22,0.85)" : isComplete ? "rgba(207,164,92,0.75)" : "rgba(207,164,92,0.60)")
+          : "rgba(207,164,92,0.10)",
+        boxShadow: filled ? `0 0 4px ${isRunning ? "rgba(249,115,22,0.40)" : "rgba(207,164,92,0.25)"}` : "none",
+        transition: "background 0.3s ease",
+      }} />
+    );
+  });
 
   return (
     <div className="shrink-0 flex" style={{ background: "#06080c", borderTop: "1px solid rgba(207,164,92,0.22)" }}>
-      {modules.map(({ label, value, color }, i) => (
+      {modules.map(({ label, value, color }) => (
         <div key={label} className="telem-module" style={{ minWidth: 0 }}>
           <div className="text-[7px] font-mono font-semibold uppercase tracking-[0.16em] mb-0.5 whitespace-nowrap" style={{ color: "rgba(207,164,92,0.50)" }}>
             {label}
           </div>
           <div
             className={`font-mono text-[9px] font-bold whitespace-nowrap ${isRunning ? "animate-telemetry" : ""}`}
-            style={{ color, fontFamily: "'JetBrains Mono', monospace", letterSpacing: label === "SEAL" ? "0.02em" : "0.08em" }}
+            style={{ color, fontFamily: "'JetBrains Mono', monospace", letterSpacing: "0.08em" }}
           >
             {value}
           </div>
         </div>
       ))}
+      <div className="telem-module" style={{ minWidth: 0 }} title="Protocol completion seal — fills as enforcement phases pass validation">
+        <div className="text-[7px] font-mono font-semibold uppercase tracking-[0.16em] mb-0.5 whitespace-nowrap" style={{ color: "rgba(207,164,92,0.50)" }}>
+          SEAL
+        </div>
+        <div className="flex items-center gap-[2px]">
+          {sealSegments}
+        </div>
+      </div>
     </div>
   );
 }
@@ -1944,13 +2100,26 @@ function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSe
   const stateColor = isRunning ? "rgba(245,210,122,0.85)" : isComplete ? "rgba(207,164,92,0.80)" : isLocked ? "rgba(255,92,92,0.80)" : "rgba(207,164,92,0.45)";
 
   const sealFilled = Math.round(8 * Math.min(1, completedCount / totalPhases));
-  const sealBar = "▓".repeat(sealFilled) + "░".repeat(8 - sealFilled);
 
   const fmtTime = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 
   const providerShort = provider === "openai" ? "GPT-5" : provider === "anthropic" ? "CLAUDE" : provider === "google" ? "GEMINI" : provider.toUpperCase().slice(0, 6);
 
   const sep = <span style={{ color: "rgba(207,164,92,0.14)", margin: "0 10px" }}>|</span>;
+
+  const sealSegmentsStrip = Array.from({ length: 8 }, (_, i) => {
+    const filled = i < sealFilled;
+    return (
+      <div key={i} style={{
+        width: 5, height: 8, borderRadius: 1,
+        background: filled
+          ? (isRunning ? "rgba(249,115,22,0.85)" : isComplete ? "rgba(207,164,92,0.75)" : "rgba(207,164,92,0.60)")
+          : "rgba(207,164,92,0.10)",
+        boxShadow: filled ? `0 0 3px ${isRunning ? "rgba(249,115,22,0.40)" : "rgba(207,164,92,0.25)"}` : "none",
+        transition: "background 0.3s ease",
+      }} />
+    );
+  });
 
   return (
     <div className="shrink-0 flex items-center px-5 py-2 flex-wrap gap-y-1" style={{ background: "#06080c", borderTop: "1px solid rgba(207,164,92,0.12)" }}>
@@ -1974,8 +2143,8 @@ function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSe
         <span className="text-[8.5px] font-mono ml-1.5" style={{ color: "rgba(207,164,92,0.55)" }}>{providerShort}</span>
         {sep}
         <span className="text-[7.5px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.22)" }}>SEAL</span>
-        <span className={`text-[8.5px] font-mono ml-1.5 tracking-tighter ${isRunning ? "animate-telemetry" : ""}`} style={{ color: "rgba(207,164,92,0.45)", fontFamily: "'JetBrains Mono', monospace" }}>
-          {sealBar}
+        <span className="flex items-center gap-[1.5px] ml-1.5" title="Protocol completion seal — fills as enforcement phases pass validation">
+          {sealSegmentsStrip}
         </span>
         {hasRetried && (
           <>{sep}<span className="text-[7.5px] font-mono" style={{ color: "rgba(251,191,36,0.65)" }}>RETRY ACTIVE</span></>
@@ -2434,6 +2603,7 @@ function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId: number
       const answers = { useCase, usefulness, finding: finding.trim(), comparison, recommend, extra: extra.trim() || null };
       await fetch("/api/public/feedback", {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
           ...(accessToken ? { "X-Session-Token": accessToken } : {}),
@@ -2879,6 +3049,7 @@ function InviteGate({ onUnlocked }: { onUnlocked: (token: string, code: string, 
     try {
       const res = await fetch("/api/public/invite/redeem", {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code: trimmed, termsAccepted: true }),
       });
@@ -3091,6 +3262,15 @@ export default function PublicHome() {
   const isAdminRef = useRef(isAdmin);
   useEffect(() => { isAdminRef.current = isAdmin; }, [isAdmin]);
   const outputMode: OutputMode = isAdmin ? "system" : "user";
+  const [strictMode, setStrictMode] = useState<boolean>(true);
+  const [strictModeLoading, setStrictModeLoading] = useState(false);
+  useEffect(() => {
+    if (!isAdmin) return;
+    fetch("/api/admin/strict-protocol-mode", { credentials: "include" })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d && typeof d.enabled === "boolean") setStrictMode(d.enabled); })
+      .catch(() => {});
+  }, [isAdmin]);
   const [viewOnly, setViewOnly] = useState<boolean>(() => {
     try {
       if (localStorage.getItem("resonance_is_admin") === "true") return false;
@@ -3132,6 +3312,7 @@ export default function PublicHome() {
     (async () => {
       try {
         const res = await fetch("/api/public/token-info", {
+          credentials: "include",
           headers: { "X-Session-Token": accessToken },
         });
         if (res.ok) {
@@ -3196,6 +3377,7 @@ export default function PublicHome() {
     const poll = async () => {
       try {
         const res = await fetch(`/api/public/status/${sid}`, {
+          credentials: "include",
           headers: token ? { "X-Session-Token": token } : {},
         });
         if (!res.ok) return;
@@ -3254,6 +3436,7 @@ export default function PublicHome() {
     try {
       const res = await fetch("/api/public/run", {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
           ...(accessToken ? { "X-Session-Token": accessToken } : {}),
@@ -3311,6 +3494,7 @@ export default function PublicHome() {
     try {
       await fetch(`/api/public/sessions/${sessionId}/stop`, {
         method: "POST",
+        credentials: "include",
         headers: accessToken ? { "X-Session-Token": accessToken } : {},
       });
     } catch { }
@@ -3349,6 +3533,7 @@ export default function PublicHome() {
     try {
       const res = await fetch("/api/public/check-results", {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code }),
       });
@@ -3356,6 +3541,7 @@ export default function PublicHome() {
         const data = await res.json();
         if (data.hasResults && data.sessionId) {
           const phaseRes = await fetch(`/api/public/sessions/${data.sessionId}/phases`, {
+            credentials: "include",
             headers: { "X-Session-Token": token },
           });
           if (phaseRes.ok) {
@@ -3537,12 +3723,50 @@ export default function PublicHome() {
                         <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} />
                       )}
 
+                      {/* ── System Mode: Strict Protocol Mode Toggle ── */}
+                      {outputMode === "system" && isAdmin && (
+                        <div className="flex items-center gap-3 px-4 py-2 rounded-lg" style={{ background: "rgba(207,164,92,0.04)", border: "1px solid rgba(207,164,92,0.12)" }}>
+                          <Shield className="w-3.5 h-3.5 shrink-0" style={{ color: strictMode ? "rgba(207,164,92,0.8)" : "rgba(255,255,255,0.2)" }} />
+                          <span className="text-[9px] font-mono tracking-widest uppercase text-white/40 flex-1">Strict Protocol Mode</span>
+                          <button
+                            data-testid="button-strict-protocol-toggle"
+                            disabled={strictModeLoading}
+                            onClick={() => {
+                              setStrictModeLoading(true);
+                              fetch("/api/admin/strict-protocol-mode", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                credentials: "include",
+                                body: JSON.stringify({ enabled: !strictMode }),
+                              })
+                                .then(r => r.json())
+                                .then(d => { if (typeof d.enabled === "boolean") setStrictMode(d.enabled); })
+                                .catch(() => {})
+                                .finally(() => setStrictModeLoading(false));
+                            }}
+                            className="relative w-8 h-4 rounded-full transition-colors"
+                            style={{ background: strictMode ? "rgba(207,164,92,0.6)" : "rgba(255,255,255,0.1)" }}
+                          >
+                            <div className="absolute top-0.5 w-3 h-3 rounded-full transition-all"
+                              style={{ left: strictMode ? "18px" : "2px", background: strictMode ? "#cfa45c" : "rgba(255,255,255,0.3)" }} />
+                          </button>
+                          <span className="text-[8px] font-mono" style={{ color: strictMode ? "rgba(207,164,92,0.7)" : "rgba(255,92,92,0.5)" }}>
+                            {strictMode ? "ENFORCED" : "RELAXED"}
+                          </span>
+                        </div>
+                      )}
+
                       {/* ── System Mode: Phase Timeline + Execution Proof ── */}
                       {isFinished && outputMode === "system" && status?.phaseTimeline && (
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                          <PhaseExecutionTimeline phases={status.phaseTimeline} />
-                          {status.proof && (
-                            <ExecutionProofPanel proof={status.proof} integrityScore={status.integrityScore} />
+                        <div className="space-y-3">
+                          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                            <PhaseExecutionTimeline phases={status.phaseTimeline} />
+                            {status.proof && (
+                              <ExecutionProofPanel proof={status.proof} integrityScore={status.integrityScore} />
+                            )}
+                          </div>
+                          {status.executionTrace && status.executionTrace.length > 0 && (
+                            <ExecutionTracePanel signals={status.executionTrace} />
                           )}
                         </div>
                       )}

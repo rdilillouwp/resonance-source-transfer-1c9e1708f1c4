@@ -73,3 +73,30 @@ export interface HardlockEvent {
     module: string;
   };
 }
+
+export type PhaseCompletionStatus = "PASS" | "SKIPPED" | "BLOCKED" | "FAILED" | "PARTIAL";
+
+export interface PhaseCompletionSignal {
+  phase: number;
+  phaseId: string;
+  phaseName: string;
+  pipeline: "core" | "packaging";
+  status: PhaseCompletionStatus;
+  started: number;
+  finished: number;
+  inputSize: number;
+  outputSize: number;
+  dependenciesVerified: boolean;
+  skipReason?: string;
+  blockReason?: string;
+  failureReason?: string;
+}
+
+export const CORE_PHASE_IDS = [
+  "phase_1","phase_2","phase_3","phase_4","phase_5","phase_6","phase_7","phase_8",
+  "phase_9","phase_10","phase_11","phase_12","phase_13","phase_14","phase_15","phase_16",
+];
+
+export const PACKAGING_PHASE_IDS = [
+  "phase_17","phase_18","phase_19","phase_20","phase_21",
+];

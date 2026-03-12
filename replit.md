@@ -73,6 +73,25 @@ The application is structured with distinct Public User Interface and Admin Cont
 - **Estimated Run Cost**: After protocol execution, the donate panel shows the approximate API cost of the analysis run (based on token usage and configured pricing rates).
 - **User Guidance Tooltips**: Contextual tooltips on sidebar nav items, Execute Protocol button, analysis mode cards, provider panel, and command input header. Uses shadcn Tooltip with gold-tinted dark styling.
 
+## Security Architecture
+- **httpOnly cookies**: Session tokens (`resonance_session`) and admin tokens (`resonance_admin`) are set as httpOnly, secure, sameSite:strict cookies by the server. The server also accepts `X-Session-Token` / `X-Admin-Token` headers as fallback for backward compatibility.
+- **Cookie parser**: `cookie-parser` middleware parses cookies on all requests.
+- **Token helpers**: `getSessionToken(req)` and `getAdminTokenFromReq(req)` read from cookie first, then header fallback.
+- **0 npm audit vulnerabilities**: minimatch, rollup, lodash, qs all patched via `npm audit fix`.
+
+## Protocol Execution Integrity
+- **Core/Packaging Pipeline Split**: Phases 1-16 are "core" (cognition), phases 17-21 are "packaging" (export/formatting). If any core phase fails, all packaging phases are BLOCKED.
+- **Strict Sequential Dependencies**: Before executing any phase, all prior phases in the route must have PASS status in audit logs. Violations return `dependencyViolation: true`.
+- **Phase Completion Signals**: Every phase emits a structured `phase_completion_signal` audit log with: phase number, phaseId, phaseName, pipeline (core/packaging), status (PASS/SKIPPED/BLOCKED/FAILED/PARTIAL), timestamps, input/output sizes, dependency verification result, and skip/block/failure reasons.
+- **Execution Trace**: Admin UI shows a dedicated "Phase Execution Trace" panel with separate core and packaging sections, dependency verification status, execution duration, and a warning if packaging ran on incomplete core data.
+- **Status endpoint**: Returns `executionTrace` array (admin only) with all completion signals.
+
+## Data Lockdown (Non-Admin View)
+- Non-admin users see: no phaseTimeline, no proof, no cost data, no progressive protocolOutput during execution, no provider info.
+- DiffPanel: Non-admin sees AI-generated summary (auto-loaded), plain text comparison without word-count bullets or red/blue highlighting.
+- Generate Visual, IP Protection, Export buttons are admin-only.
+- AI Summary auto-triggers for non-admin users via `POST /api/sessions/:id/ai-summary` (uses gpt-4o-mini).
+
 ## Critical Runtime Notes
 
 ### gpt-5.1 — Token Budget
