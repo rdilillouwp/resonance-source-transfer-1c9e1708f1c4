@@ -21,6 +21,7 @@ import {
   ImageIcon, Database, Hash, Scale, Layers, Package, Type, Heart, HelpCircle,
 } from "lucide-react";
 import { ANALYSIS_CATEGORIES, type AnalysisCategory, type SelectedAnalysisType } from "@/lib/analysis-types";
+import { useRuntimeStats } from "@/hooks/use-runtime-stats";
 import type { OutputBundle } from "@shared/canonical-types";
 
 // ── Constants & Types ─────────────────────────────────────────────────────────
@@ -647,6 +648,7 @@ function AnalysisTypeSelector({
 }) {
   const [open, setOpen] = useState(false);
   const [activeCategory, setActiveCategory] = useState<AnalysisCategory | null>(null);
+  const { categories: dynamicCategories } = useRuntimeStats();
 
   function selectType(cat: AnalysisCategory, typeId: string, typeName: string) {
     setAnalysisType({
@@ -739,7 +741,7 @@ function AnalysisTypeSelector({
             </>
           ) : (
             <div className="grid grid-cols-2 gap-1.5 p-2">
-              {ANALYSIS_CATEGORIES.map(cat => (
+              {dynamicCategories.map(cat => (
                 <button
                   key={cat.id}
                   data-testid={`analysis-category-${cat.id}`}
@@ -798,6 +800,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
   const [analysisType, setAnalysisType] = useState<SelectedAnalysisType | null>(null);
   const fileConfig = ACCEPTED_FILE_TYPES[selectedProvider];
+  const { tierTimes } = useRuntimeStats();
 
   const isImageFile = (file: File) => file.type.startsWith("image/");
 
@@ -989,7 +992,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
               <span>Do not refresh</span>
             </>
           ) : (
-            <span>Select an analysis type above · 15–150 min range · Do not refresh</span>
+            <span>Select an analysis type above · {tierTimes.analysis.min}–{tierTimes.full.max} min range · Do not refresh</span>
           )}
         </div>
       )}
@@ -2165,6 +2168,8 @@ function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSe
 }
 
 function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => void }) {
+  const { tierTimes } = useRuntimeStats();
+
   const computeEngineSize = () => {
     const w = typeof window !== "undefined" ? window.innerWidth : 1024;
     const h = typeof window !== "undefined" ? window.innerHeight : 800;
@@ -2343,9 +2348,9 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
                 {[
-                  { label: "Psychology / Personal", phases: 10, time: "15–90 min", color: "rgba(74,222,128,0.7)", tip: "Core interpretation, emotional defense, and delivery phases" },
-                  { label: "Creative / Symbolic", phases: 13, time: "20–120 min", color: "rgba(251,191,36,0.8)", tip: "Analysis plus marketing voice, suppression risk, and identity protection" },
-                  { label: "Full / Investigative", phases: 21, time: "45–200 min", color: "rgba(207,164,92,0.9)", tip: "Complete 21-phase protocol — all enforcement and analysis layers" },
+                  { label: "Psychology / Personal", phases: 10, time: `${tierTimes.analysis.min}–${tierTimes.analysis.max} min`, color: "rgba(74,222,128,0.7)", tip: "Core interpretation, emotional defense, and delivery phases" },
+                  { label: "Creative / Symbolic", phases: 13, time: `${tierTimes.creative.min}–${tierTimes.creative.max} min`, color: "rgba(251,191,36,0.8)", tip: "Analysis plus marketing voice, suppression risk, and identity protection" },
+                  { label: "Full / Investigative", phases: 21, time: `${tierTimes.full.min}–${tierTimes.full.max} min`, color: "rgba(207,164,92,0.9)", tip: "Complete 21-phase protocol — all enforcement and analysis layers" },
                 ].map((tier) => (
                   <Tooltip key={tier.label}>
                     <TooltipTrigger asChild>
@@ -3162,6 +3167,8 @@ function InviteGate({ onUnlocked }: { onUnlocked: (token: string, code: string, 
 // ── Terms Modal ───────────────────────────────────────────────────────────────
 
 function TermsModal({ onAccept }: { onAccept: () => void }) {
+  const { tierTimes } = useRuntimeStats();
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
@@ -3197,15 +3204,15 @@ function TermsModal({ onAccept }: { onAccept: () => void }) {
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[10px] font-mono">
                 <span className="text-white/35">Psychology / Personal (10 phases)</span>
-                <span className="font-bold" style={{ color: "rgba(207,164,92,0.6)" }}>15–90 min</span>
+                <span className="font-bold" style={{ color: "rgba(207,164,92,0.6)" }}>{tierTimes.analysis.min}–{tierTimes.analysis.max} min</span>
               </div>
               <div className="flex items-center justify-between text-[10px] font-mono">
                 <span className="text-white/35">Creative / Symbolic (13 phases)</span>
-                <span className="text-amber-400 font-bold">20–120 min</span>
+                <span className="text-amber-400 font-bold">{tierTimes.creative.min}–{tierTimes.creative.max} min</span>
               </div>
               <div className="flex items-center justify-between text-[10px] font-mono">
                 <span className="text-white/35">Full / Investigative (21 phases)</span>
-                <span className="font-bold" style={{ color: "#cfa45c" }}>45–200 min</span>
+                <span className="font-bold" style={{ color: "#cfa45c" }}>{tierTimes.full.min}–{tierTimes.full.max} min</span>
               </div>
             </div>
             <p className="text-[10px] font-mono text-white/25 leading-relaxed">

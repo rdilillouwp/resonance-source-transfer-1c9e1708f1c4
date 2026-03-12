@@ -93,6 +93,8 @@ export interface IStorage {
   getLatestStressRun(): Promise<EmergentStressRun | undefined>;
   updateStressRun(runId: string, updates: Partial<EmergentStressRun>): Promise<EmergentStressRun>;
   getNextStressRunId(): Promise<string>;
+
+  getRuntimeStats(): Promise<{ tier: string; min: number; median: number; avg: number; max: number; sampleCount: number }[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -670,6 +672,56 @@ export class DatabaseStorage implements IStorage {
     const [row] = await db.select({ cnt: count() }).from(emergentStressRuns);
     const next = (row?.cnt ?? 0) + 1;
     return `STRESS-${String(next).padStart(3, "0")}`;
+  }
+
+  async getRuntimeStats(): Promise<{ tier: string; min: number; median: number; avg: number; max: number; sampleCount: number }[]> {
+    const routeProfileMap: Record<string, string> = {
+      analysis: "analysis",
+      creative: "creative",
+      full: "full",
+    };
+
+    const results: { tier: string; min: number; median: number; max: number; sampleCount: number }[] = [];
+
+    for (const [profile, tier] of Object.entries(routeProfileMap)) {
+      const rows = await db
+        .select({
+          createdAt: sessions.createdAt,
+          updatedAt: sessions.updatedAt,
+        })
+        .from(sessions)
+        .where(
+          and(
+            eq(sessions.status, "completed"),
+            eq(sessions.routeProfile, profile),
+            isNotNull(sessions.updatedAt)
+          )
+        )
+        .orderBy(asc(sessions.createdAt));
+
+      if (rows.length === 0) continue;
+
+      const durationsMinutes = rows
+        .map((r) => {
+          const diff = new Date(r.updatedAt).getTime() - new Date(r.createdAt).getTime();
+          return Math.max(1, Math.round(diff / 60000));
+        })
+        .sort((a, b) => a - b);
+
+      const min = durationsMinutes[0];
+      const max = durationsMinutes[durationsMinutes.length - 1];
+      const mid = Math.floor(durationsMinutes.length / 2);
+      const median =
+        durationsMinutes.length % 2 === 0
+          ? Math.round((durationsMinutes[mid - 1] + durationsMinutes[mid]) / 2)
+          : durationsMinutes[mid];
+
+      const avg = Math.round(durationsMinutes.reduce((sum, d) => sum + d, 0) / durationsMinutes.length);
+
+      results.push({ tier, min, median, avg, max, sampleCount: durationsMinutes.length });
+    }
+
+    return results;
   }
 }
 

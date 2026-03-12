@@ -594,6 +594,24 @@ export async function registerRoutes(
   // --- IN-MEMORY STORE FOR STANDARD AI OUTPUTS ---
   // (ephemeral — display only, not persisted)
 
+  // --- RUNTIME STATS (public, cached) ---
+  let runtimeStatsCache: { data: any; fetchedAt: number } | null = null;
+  const RUNTIME_STATS_TTL_MS = 5 * 60 * 1000;
+
+  app.get("/api/runtime-stats", async (_req, res) => {
+    try {
+      const now = Date.now();
+      if (runtimeStatsCache && now - runtimeStatsCache.fetchedAt < RUNTIME_STATS_TTL_MS) {
+        return res.json(runtimeStatsCache.data);
+      }
+      const stats = await storage.getRuntimeStats();
+      runtimeStatsCache = { data: stats, fetchedAt: now };
+      res.json(stats);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   // --- ADMIN AUTHENTICATION ---
   app.post("/api/admin/auth", async (req, res) => {
     const clientIp = getClientIp(req);
