@@ -1,9 +1,12 @@
 import { WolfPageHeader } from "@/components/wolf-page-header";
 import { useQuery } from "@tanstack/react-query";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, Zap, DollarSign, Server, Wifi } from "lucide-react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { Loader2, Zap, DollarSign, Server, Wifi, Search, BarChart3, Database } from "lucide-react";
 import { format } from "date-fns";
 import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
+import { useState, useMemo } from "react";
 
 type SessionUsage = {
   sessionId: number;
@@ -47,12 +50,19 @@ function fmtCost(n: number) {
   return `$${n.toFixed(4)}`;
 }
 
-function statusColor(status: string) {
-  if (status === "completed") return "text-green-400";
-  if (status === "hardlocked") return "text-red-400";
-  if (status === "failed") return "text-red-400/60";
-  if (status === "in_progress") return "text-blue-400";
-  return "text-muted-foreground";
+function statusBadge(status: string) {
+  const map: Record<string, { bg: string; text: string; border: string }> = {
+    completed: { bg: "bg-green-950/40", text: "text-green-400", border: "border-green-500/25" },
+    hardlocked: { bg: "bg-red-950/40", text: "text-red-400", border: "border-red-500/25" },
+    failed: { bg: "bg-red-950/30", text: "text-red-400/70", border: "border-red-500/20" },
+    in_progress: { bg: "bg-blue-950/40", text: "text-blue-400", border: "border-blue-500/25" },
+  };
+  const s = map[status] ?? { bg: "bg-white/5", text: "text-white/50", border: "border-white/10" };
+  return (
+    <Badge variant="outline" className={`h-5 px-1.5 text-[10px] font-mono font-bold ${s.bg} ${s.text} ${s.border}`}>
+      {status.replace("_", " ").toUpperCase()}
+    </Badge>
+  );
 }
 
 type IpSortKey = "clientIp" | "sessionCount" | "totalTokens" | "estimatedCostUsd";
@@ -77,24 +87,49 @@ const sessionComparators: Record<SessionSortKey, (a: SessionUsage, b: SessionUsa
   estimatedCostUsd: (a, b) => a.estimatedCostUsd - b.estimatedCostUsd,
 };
 
-const sortHeaderClass = "text-[9px] font-mono text-muted-foreground/40 uppercase cursor-pointer select-none hover:text-muted-foreground/70 transition-colors whitespace-nowrap";
+const sortBtnClass = "text-[9px] font-mono text-white/25 uppercase cursor-pointer select-none hover:text-white/50 transition-colors whitespace-nowrap inline-flex items-center gap-1";
 
 export default function AdminUsage() {
+  const [ipFilter, setIpFilter] = useState("");
+  const [sessionFilter, setSessionFilter] = useState("");
+
   const { data, isLoading, error } = useQuery<UsageData>({
     queryKey: ["/api/admin/usage"],
     staleTime: 30_000,
   });
 
+  const filteredIps = useMemo(() => {
+    if (!data?.byIp) return [];
+    if (!ipFilter.trim()) return data.byIp;
+    const q = ipFilter.toLowerCase();
+    return data.byIp.filter(r => (r.clientIp ?? "unknown").toLowerCase().includes(q));
+  }, [data?.byIp, ipFilter]);
+
+  const filteredSessions = useMemo(() => {
+    if (!data?.sessions) return [];
+    if (!sessionFilter.trim()) return data.sessions;
+    const q = sessionFilter.toLowerCase();
+    return data.sessions.filter(r =>
+      String(r.sessionId).includes(q) ||
+      (r.clientIp ?? "").toLowerCase().includes(q) ||
+      r.status.toLowerCase().includes(q) ||
+      (r.routeProfile ?? "").toLowerCase().includes(q)
+    );
+  }, [data?.sessions, sessionFilter]);
+
   const { sortedData: sortedByIp, sortConfig: ipSort, toggleSort: toggleIpSort } = useSortableTable<IpUsage, IpSortKey>(
-    data?.byIp, "estimatedCostUsd", "desc", ipComparators
+    filteredIps, "estimatedCostUsd", "desc", ipComparators
   );
 
   const { sortedData: sortedSessions, sortConfig: sessionSort, toggleSort: toggleSessionSort } = useSortableTable<SessionUsage, SessionSortKey>(
-    data?.sessions, "estimatedCostUsd", "desc", sessionComparators
+    filteredSessions, "estimatedCostUsd", "desc", sessionComparators
   );
 
   const topSession = data?.sessions.length ? data.sessions.reduce((a, b) => a.estimatedCostUsd >= b.estimatedCostUsd ? a : b) : undefined;
   const topIp = data?.byIp.length ? data.byIp.reduce((a, b) => a.totalTokens >= b.totalTokens ? a : b) : undefined;
+
+  const promptPct = data?.summary ? Math.round((data.summary.totalPromptTokens / Math.max(data.summary.totalTokens, 1)) * 100) : 0;
+  const completionPct = 100 - promptPct;
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
@@ -102,172 +137,259 @@ export default function AdminUsage() {
 
       {isLoading ? (
         <div className="flex justify-center py-20">
-          <Loader2 className="w-8 h-8 animate-spin text-accent" />
+          <Loader2 className="w-8 h-8 animate-spin text-accent" data-testid="loader-usage" />
         </div>
       ) : error ? (
         <Card className="glass-panel border-red-900/30">
-          <CardContent className="p-6 text-center text-sm text-red-400">
+          <CardContent className="p-6 text-center text-sm text-red-400" data-testid="error-usage">
             Failed to load usage data. Ensure you are authenticated as admin.
           </CardContent>
         </Card>
       ) : data ? (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <Card className="glass-panel">
+            <Card className="glass-panel bg-gradient-to-br from-violet-500/10 to-transparent" data-testid="stat-total-tokens">
               <CardContent className="p-4 flex items-start gap-3">
-                <Zap className="w-5 h-5 text-accent/70 mt-0.5 shrink-0" />
+                <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-violet-500/10 border border-violet-500/20">
+                  <Zap className="w-4 h-4 text-violet-400" />
+                </div>
                 <div>
-                  <p className="text-[10px] font-mono text-muted-foreground/50 uppercase">Total Tokens</p>
-                  <p className="text-xl font-mono font-bold mt-1">{fmt(data.summary.totalTokens)}</p>
-                  <p className="text-[10px] font-mono text-muted-foreground/40 mt-1">
+                  <p className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Total Tokens</p>
+                  <p className="text-2xl font-mono font-bold mt-0.5 text-white/90">{fmt(data.summary.totalTokens)}</p>
+                  <p className="text-[10px] font-mono text-white/25 mt-1">
                     {fmt(data.summary.totalPromptTokens)} in · {fmt(data.summary.totalCompletionTokens)} out
                   </p>
                 </div>
               </CardContent>
             </Card>
 
-            <Card className="glass-panel">
+            <Card className="glass-panel bg-gradient-to-br from-green-500/10 to-transparent" data-testid="stat-total-cost">
               <CardContent className="p-4 flex items-start gap-3">
-                <DollarSign className="w-5 h-5 text-green-400/70 mt-0.5 shrink-0" />
+                <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-green-500/10 border border-green-500/20">
+                  <DollarSign className="w-4 h-4 text-green-400" />
+                </div>
                 <div>
-                  <p className="text-[10px] font-mono text-muted-foreground/50 uppercase">Est. Total Cost</p>
-                  <p className="text-xl font-mono font-bold mt-1 text-green-400">${data.summary.totalCostUsd.toFixed(2)}</p>
-                  <p className="text-[10px] font-mono text-muted-foreground/40 mt-1">
+                  <p className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Est. Total Cost</p>
+                  <p className="text-2xl font-mono font-bold mt-0.5 text-green-400">${data.summary.totalCostUsd.toFixed(2)}</p>
+                  <p className="text-[10px] font-mono text-white/25 mt-1">
                     {fmt(data.summary.totalSessions)} sessions
                   </p>
                 </div>
               </CardContent>
             </Card>
 
-            <Card className="glass-panel">
+            <Card className="glass-panel bg-gradient-to-br from-amber-500/10 to-transparent" data-testid="stat-top-session">
               <CardContent className="p-4 flex items-start gap-3">
-                <Server className="w-5 h-5 text-primary/70 mt-0.5 shrink-0" />
+                <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-amber-500/10 border border-amber-500/20">
+                  <Server className="w-4 h-4 text-amber-400" />
+                </div>
                 <div>
-                  <p className="text-[10px] font-mono text-muted-foreground/50 uppercase">Most Expensive Session</p>
+                  <p className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Top Session</p>
                   {topSession ? (
                     <>
-                      <p className="text-xl font-mono font-bold mt-1">
+                      <p className="text-2xl font-mono font-bold mt-0.5 text-white/90">
                         SES-{String(topSession.sessionId).padStart(4, "0")}
                       </p>
-                      <p className="text-[10px] font-mono text-primary/60 mt-1">{fmtCost(topSession.estimatedCostUsd)}</p>
+                      <p className="text-[10px] font-mono text-amber-400/60 mt-1">{fmtCost(topSession.estimatedCostUsd)}</p>
                     </>
                   ) : (
-                    <p className="text-sm text-muted-foreground mt-1">—</p>
+                    <p className="text-sm text-white/20 mt-1">—</p>
                   )}
                 </div>
               </CardContent>
             </Card>
 
-            <Card className="glass-panel">
+            <Card className="glass-panel bg-gradient-to-br from-blue-500/10 to-transparent" data-testid="stat-top-ip">
               <CardContent className="p-4 flex items-start gap-3">
-                <Wifi className="w-5 h-5 text-yellow-400/70 mt-0.5 shrink-0" />
+                <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-blue-500/10 border border-blue-500/20">
+                  <Wifi className="w-4 h-4 text-blue-400" />
+                </div>
                 <div>
-                  <p className="text-[10px] font-mono text-muted-foreground/50 uppercase">Highest-Use IP</p>
+                  <p className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Highest-Use IP</p>
                   {topIp ? (
                     <>
-                      <p className="text-sm font-mono font-bold mt-1 truncate">{topIp.clientIp ?? "unknown"}</p>
-                      <p className="text-[10px] font-mono text-muted-foreground/40 mt-1">{fmt(topIp.totalTokens)} tokens</p>
+                      <p className="text-sm font-mono font-bold mt-1 truncate text-white/80">{topIp.clientIp ?? "unknown"}</p>
+                      <p className="text-[10px] font-mono text-white/25 mt-1">{fmt(topIp.totalTokens)} tokens</p>
                     </>
                   ) : (
-                    <p className="text-sm text-muted-foreground mt-1">—</p>
+                    <p className="text-sm text-white/20 mt-1">—</p>
                   )}
                 </div>
               </CardContent>
             </Card>
           </div>
 
-          <Card className="glass-panel overflow-hidden">
-            <CardHeader className="px-4 py-3 border-b border-border/30 bg-black/20">
-              <CardTitle className="text-sm font-mono">Usage by IP</CardTitle>
-            </CardHeader>
+          <Card className="glass-panel" data-testid="panel-cost-breakdown">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2 mb-3">
+                <BarChart3 className="w-4 h-4 text-white/25" />
+                <span className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Token Cost Breakdown</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="flex-1">
+                  <div className="flex h-3 rounded-full overflow-hidden bg-black/30 border border-white/5">
+                    <div
+                      className="bg-gradient-to-r from-violet-500/60 to-violet-400/40 transition-all duration-500"
+                      style={{ width: `${promptPct}%` }}
+                    />
+                    <div
+                      className="bg-gradient-to-r from-emerald-500/60 to-emerald-400/40 transition-all duration-500"
+                      style={{ width: `${completionPct}%` }}
+                    />
+                  </div>
+                </div>
+                <div className="flex items-center gap-4 shrink-0">
+                  <div className="flex items-center gap-1.5">
+                    <div className="w-2 h-2 rounded-full bg-violet-400/60" />
+                    <span className="text-[10px] font-mono text-white/40">Prompt {promptPct}%</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <div className="w-2 h-2 rounded-full bg-emerald-400/60" />
+                    <span className="text-[10px] font-mono text-white/40">Completion {completionPct}%</span>
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="glass-panel overflow-hidden" data-testid="table-usage-by-ip">
+            <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Database className="w-4 h-4 text-white/20" />
+                <span className="text-sm font-mono text-white/60">Usage by IP</span>
+              </div>
+              <div className="relative">
+                <Search className="w-3 h-3 absolute left-2.5 top-1/2 -translate-y-1/2 text-white/20" />
+                <input
+                  data-testid="input-filter-ip"
+                  type="text"
+                  placeholder="Filter by IP..."
+                  value={ipFilter}
+                  onChange={e => setIpFilter(e.target.value)}
+                  aria-label="Filter by IP address"
+                  className="bg-white/[0.04] border border-white/8 rounded-md pl-7 pr-3 py-1.5 text-[11px] font-mono text-white/60 placeholder:text-white/15 focus:outline-none focus:border-white/20 transition-colors w-44"
+                />
+              </div>
+            </div>
             <div className="overflow-x-auto">
               <div className="min-w-[500px]">
-                <div className="grid grid-cols-4 px-4 py-2 bg-black/30 border-b border-border/20">
-                  <span className={sortHeaderClass} onClick={() => toggleIpSort("clientIp")} data-testid="sort-ip-clientIp">
+                <div className="grid grid-cols-4 px-4 py-2 bg-black/30 border-b border-white/5 sticky top-0 z-10">
+                  <button className={sortBtnClass} onClick={() => toggleIpSort("clientIp")} data-testid="sort-ip-clientIp" aria-label="Sort by Client IP">
                     Client IP{sortIndicator("clientIp", ipSort)}
-                  </span>
-                  <span className={`${sortHeaderClass} text-right`} onClick={() => toggleIpSort("sessionCount")} data-testid="sort-ip-sessionCount">
+                  </button>
+                  <button className={`${sortBtnClass} justify-end`} onClick={() => toggleIpSort("sessionCount")} data-testid="sort-ip-sessionCount" aria-label="Sort by Sessions">
                     Sessions{sortIndicator("sessionCount", ipSort)}
-                  </span>
-                  <span className={`${sortHeaderClass} text-right`} onClick={() => toggleIpSort("totalTokens")} data-testid="sort-ip-totalTokens">
+                  </button>
+                  <button className={`${sortBtnClass} justify-end`} onClick={() => toggleIpSort("totalTokens")} data-testid="sort-ip-totalTokens" aria-label="Sort by Total Tokens">
                     Total Tokens{sortIndicator("totalTokens", ipSort)}
-                  </span>
-                  <span className={`${sortHeaderClass} text-right`} onClick={() => toggleIpSort("estimatedCostUsd")} data-testid="sort-ip-estimatedCostUsd">
+                  </button>
+                  <button className={`${sortBtnClass} justify-end`} onClick={() => toggleIpSort("estimatedCostUsd")} data-testid="sort-ip-estimatedCostUsd" aria-label="Sort by Est. Cost">
                     Est. Cost{sortIndicator("estimatedCostUsd", ipSort)}
-                  </span>
+                  </button>
                 </div>
                 {sortedByIp.length === 0 ? (
-                  <div className="py-10 text-center text-sm text-muted-foreground">No data yet</div>
+                  <div className="flex flex-col items-center py-10 gap-2">
+                    <Wifi className="w-6 h-6 text-white/8" />
+                    <p className="text-sm text-white/20 font-mono">{ipFilter ? "No IPs match your filter." : "No IP usage data yet."}</p>
+                  </div>
                 ) : (
-                  sortedByIp.map((row, i) => (
-                    <div
-                      key={i}
-                      className="grid grid-cols-4 px-4 py-2.5 border-b border-border/10 hover:bg-black/10 text-sm font-mono"
-                      data-testid={`row-ip-usage-${i}`}
-                    >
-                      <span className="text-foreground/70">{row.clientIp ?? "unknown"}</span>
-                      <span className="text-muted-foreground text-right">{row.sessionCount}</span>
-                      <span className="text-muted-foreground text-right">{fmt(row.totalTokens)}</span>
-                      <span className="text-green-400/80 text-right">{fmtCost(row.estimatedCostUsd)}</span>
-                    </div>
-                  ))
+                  sortedByIp.map((row, i) => {
+                    const isTop = topIp && row.clientIp === topIp.clientIp;
+                    return (
+                      <div
+                        key={i}
+                        className={`grid grid-cols-4 px-4 py-2.5 border-b border-white/5 text-sm font-mono transition-colors ${
+                          isTop ? "bg-amber-500/[0.04] border-l-2 border-l-amber-500/40" : i % 2 === 0 ? "bg-transparent" : "bg-white/[0.015]"
+                        } hover:bg-white/[0.04]`}
+                        data-testid={`row-ip-usage-${i}`}
+                      >
+                        <span className="text-white/60 flex items-center gap-2">
+                          {row.clientIp ?? "unknown"}
+                          {isTop && <Badge variant="outline" className="h-4 px-1 text-[8px] font-mono text-amber-400 border-amber-500/25 bg-amber-500/10">TOP</Badge>}
+                        </span>
+                        <span className="text-white/40 text-right">{row.sessionCount}</span>
+                        <span className="text-white/40 text-right">{fmt(row.totalTokens)}</span>
+                        <span className="text-green-400/80 text-right">{fmtCost(row.estimatedCostUsd)}</span>
+                      </div>
+                    );
+                  })
                 )}
               </div>
             </div>
           </Card>
 
-          <Card className="glass-panel overflow-hidden">
-            <CardHeader className="px-4 py-3 border-b border-border/30 bg-black/20">
-              <CardTitle className="text-sm font-mono">Usage by Session</CardTitle>
-            </CardHeader>
+          <Card className="glass-panel overflow-hidden" data-testid="table-usage-by-session">
+            <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Server className="w-4 h-4 text-white/20" />
+                <span className="text-sm font-mono text-white/60">Usage by Session</span>
+              </div>
+              <div className="relative">
+                <Search className="w-3 h-3 absolute left-2.5 top-1/2 -translate-y-1/2 text-white/20" />
+                <input
+                  data-testid="input-filter-session"
+                  type="text"
+                  placeholder="Filter by ID, IP, status..."
+                  value={sessionFilter}
+                  onChange={e => setSessionFilter(e.target.value)}
+                  aria-label="Filter by session ID, IP, or status"
+                  className="bg-white/[0.04] border border-white/8 rounded-md pl-7 pr-3 py-1.5 text-[11px] font-mono text-white/60 placeholder:text-white/15 focus:outline-none focus:border-white/20 transition-colors w-52"
+                />
+              </div>
+            </div>
             <div className="overflow-x-auto">
               <div className="min-w-[800px]">
-                <div className="grid grid-cols-9 px-4 py-2 bg-black/30 border-b border-border/20">
-                  <span className={sortHeaderClass} onClick={() => toggleSessionSort("sessionId")} data-testid="sort-session-sessionId">
+                <div className="grid grid-cols-9 px-4 py-2 bg-black/30 border-b border-white/5 sticky top-0 z-10">
+                  <button className={sortBtnClass} onClick={() => toggleSessionSort("sessionId")} data-testid="sort-session-sessionId" aria-label="Sort by Session ID">
                     Session{sortIndicator("sessionId", sessionSort)}
-                  </span>
-                  <span className={sortHeaderClass} onClick={() => toggleSessionSort("createdAt")} data-testid="sort-session-createdAt">
+                  </button>
+                  <button className={sortBtnClass} onClick={() => toggleSessionSort("createdAt")} data-testid="sort-session-createdAt" aria-label="Sort by Date">
                     Date{sortIndicator("createdAt", sessionSort)}
-                  </span>
-                  <span className={sortHeaderClass} onClick={() => toggleSessionSort("clientIp")} data-testid="sort-session-clientIp">
+                  </button>
+                  <button className={sortBtnClass} onClick={() => toggleSessionSort("clientIp")} data-testid="sort-session-clientIp" aria-label="Sort by IP">
                     IP{sortIndicator("clientIp", sessionSort)}
-                  </span>
-                  <span className={sortHeaderClass} onClick={() => toggleSessionSort("routeProfile")} data-testid="sort-session-routeProfile">
+                  </button>
+                  <button className={sortBtnClass} onClick={() => toggleSessionSort("routeProfile")} data-testid="sort-session-routeProfile" aria-label="Sort by Profile">
                     Profile{sortIndicator("routeProfile", sessionSort)}
-                  </span>
-                  <span className={sortHeaderClass} onClick={() => toggleSessionSort("status")} data-testid="sort-session-status">
+                  </button>
+                  <button className={sortBtnClass} onClick={() => toggleSessionSort("status")} data-testid="sort-session-status" aria-label="Sort by Status">
                     Status{sortIndicator("status", sessionSort)}
-                  </span>
-                  <span className={`${sortHeaderClass} text-right`} onClick={() => toggleSessionSort("promptTokens")} data-testid="sort-session-promptTokens">
+                  </button>
+                  <button className={`${sortBtnClass} justify-end`} onClick={() => toggleSessionSort("promptTokens")} data-testid="sort-session-promptTokens" aria-label="Sort by Prompt Tokens">
                     Prompt{sortIndicator("promptTokens", sessionSort)}
-                  </span>
-                  <span className={`${sortHeaderClass} text-right`} onClick={() => toggleSessionSort("completionTokens")} data-testid="sort-session-completionTokens">
+                  </button>
+                  <button className={`${sortBtnClass} justify-end`} onClick={() => toggleSessionSort("completionTokens")} data-testid="sort-session-completionTokens" aria-label="Sort by Completion Tokens">
                     Completion{sortIndicator("completionTokens", sessionSort)}
-                  </span>
-                  <span className={`${sortHeaderClass} text-right`} onClick={() => toggleSessionSort("totalTokens")} data-testid="sort-session-totalTokens">
+                  </button>
+                  <button className={`${sortBtnClass} justify-end`} onClick={() => toggleSessionSort("totalTokens")} data-testid="sort-session-totalTokens" aria-label="Sort by Total Tokens">
                     Total{sortIndicator("totalTokens", sessionSort)}
-                  </span>
-                  <span className={`${sortHeaderClass} text-right`} onClick={() => toggleSessionSort("estimatedCostUsd")} data-testid="sort-session-estimatedCostUsd">
+                  </button>
+                  <button className={`${sortBtnClass} justify-end`} onClick={() => toggleSessionSort("estimatedCostUsd")} data-testid="sort-session-estimatedCostUsd" aria-label="Sort by Est. Cost">
                     Est. Cost{sortIndicator("estimatedCostUsd", sessionSort)}
-                  </span>
+                  </button>
                 </div>
                 {sortedSessions.length === 0 ? (
-                  <div className="py-10 text-center text-sm text-muted-foreground">No data yet</div>
+                  <div className="flex flex-col items-center py-10 gap-2">
+                    <Server className="w-6 h-6 text-white/8" />
+                    <p className="text-sm text-white/20 font-mono">{sessionFilter ? "No sessions match your filter." : "No session usage data yet."}</p>
+                  </div>
                 ) : (
-                  sortedSessions.map(row => (
+                  sortedSessions.map((row, i) => (
                     <div
                       key={row.sessionId}
-                      className="grid grid-cols-9 px-4 py-2.5 border-b border-border/10 hover:bg-black/10 text-xs font-mono"
+                      className={`grid grid-cols-9 px-4 py-2.5 border-b border-white/5 text-xs font-mono transition-colors ${
+                        i % 2 === 0 ? "bg-transparent" : "bg-white/[0.015]"
+                      } hover:bg-white/[0.04]`}
                       data-testid={`row-session-usage-${row.sessionId}`}
                     >
-                      <span className="font-bold text-foreground/70">SES-{String(row.sessionId).padStart(4, "0")}</span>
-                      <span className="text-muted-foreground/60">{format(new Date(row.createdAt), "MMM d HH:mm")}</span>
-                      <span className="text-muted-foreground/50 truncate">{row.clientIp ?? "—"}</span>
-                      <span className="text-muted-foreground/50 truncate">{row.routeProfile ?? "—"}</span>
-                      <span className={statusColor(row.status)}>{row.status.replace("_", " ")}</span>
-                      <span className="text-muted-foreground/60 text-right">{fmt(row.promptTokens)}</span>
-                      <span className="text-muted-foreground/60 text-right">{fmt(row.completionTokens)}</span>
-                      <span className="text-foreground/70 text-right">{fmt(row.totalTokens)}</span>
+                      <span className="font-bold text-white/70">SES-{String(row.sessionId).padStart(4, "0")}</span>
+                      <span className="text-white/35">{format(new Date(row.createdAt), "MMM d HH:mm")}</span>
+                      <span className="text-white/30 truncate">{row.clientIp ?? "—"}</span>
+                      <span className="text-white/30 truncate">{row.routeProfile ?? "—"}</span>
+                      <span>{statusBadge(row.status)}</span>
+                      <span className="text-white/35 text-right">{fmt(row.promptTokens)}</span>
+                      <span className="text-white/35 text-right">{fmt(row.completionTokens)}</span>
+                      <span className="text-white/60 text-right">{fmt(row.totalTokens)}</span>
                       <span className="text-green-400/80 text-right">{fmtCost(row.estimatedCostUsd)}</span>
                     </div>
                   ))
@@ -276,7 +398,7 @@ export default function AdminUsage() {
             </div>
           </Card>
 
-          <p className="text-[11px] font-mono text-muted-foreground/30 text-center pb-4">
+          <p className="text-[11px] font-mono text-white/15 text-center pb-4">
             Cost estimates based on configured pricing rates. Actual billed amounts may differ.
           </p>
         </>

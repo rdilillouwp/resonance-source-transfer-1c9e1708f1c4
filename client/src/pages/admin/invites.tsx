@@ -3,9 +3,12 @@ import { useState, CSSProperties } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, adminFetch } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
-import { Loader2, Copy, Check, Trash2, Plus, Key, Shield, X, Mail } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { Loader2, Copy, Check, Trash2, Plus, Key, Shield, X, Mail, TicketCheck, Users, Zap } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
+import { useMemo } from "react";
 
 interface InviteCode {
   id: number;
@@ -19,16 +22,20 @@ interface InviteCode {
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* clipboard not available */
+    }
   };
   return (
     <button
       data-testid={`button-copy-${text}`}
       onClick={handleCopy}
       className="ml-1.5 p-1 rounded text-white/25 hover:text-white/60 transition-colors"
-      title="Copy code"
+      aria-label={`Copy code ${text}`}
     >
       {copied ? <Check className="w-3.5 h-3.5 text-green-400" /> : <Copy className="w-3.5 h-3.5" />}
     </button>
@@ -75,9 +82,13 @@ Urban Wolf Protocol: Resonance — Confidential
 ${appUrl}`;
 
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(plainText);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(plainText);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* clipboard not available */
+    }
   };
 
   const gold = "rgba(207,164,92,";
@@ -94,107 +105,93 @@ ${appUrl}`;
   return (
     <div className="mt-5" data-testid="panel-invite-template">
       <div style={panel}>
-
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5"
+        <div className="flex items-center justify-between px-5 py-4"
           style={{ borderBottom: `1px solid ${gold}0.12)`, background: `linear-gradient(90deg, rgba(12,18,28,0.8) 0%, rgba(8,12,18,0.8) 100%)` }}>
           <div className="flex items-center gap-3">
-            <div className="w-7 h-7 rounded-md flex items-center justify-center shrink-0"
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
               style={{ background: `${gold}0.10)`, border: `1px solid ${gold}0.28)` }}>
-              <Shield className="w-3.5 h-3.5" style={{ color: "#cfa45c" }} />
+              <Shield className="w-4 h-4" style={{ color: "#cfa45c" }} />
             </div>
             <div>
-              <div className="font-orbitron text-[10px] tracking-[0.18em] font-bold" style={{ color: "#cfa45c" }}>
+              <div className="font-orbitron text-[11px] tracking-[0.18em] font-bold" style={{ color: "#cfa45c" }}>
                 URBAN WOLF PROTOCOL: RESONANCE
               </div>
-              <div className="text-[8px] font-mono tracking-[0.22em] uppercase mt-0.5" style={{ color: `${gold}0.35)` }}>
+              <div className="text-[9px] font-mono tracking-[0.22em] uppercase mt-0.5" style={{ color: `${gold}0.35)` }}>
                 Private Access Invitation
               </div>
             </div>
           </div>
-          <button onClick={onDismiss} className="p-1 rounded text-white/20 hover:text-white/50 transition-colors" data-testid="button-dismiss-template">
-            <X className="w-3.5 h-3.5" />
+          <button onClick={onDismiss} className="p-1.5 rounded text-white/20 hover:text-white/50 transition-colors" data-testid="button-dismiss-template" aria-label="Dismiss invite template">
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Amber divider */}
         <div style={{ height: "1px", background: `linear-gradient(90deg, transparent, ${gold}0.35), transparent)` }} />
 
-        {/* Body */}
-        <div className="px-5 py-4 space-y-4">
-
-          {/* Greeting + copy */}
+        <div className="px-5 py-5 space-y-5">
           <div>
-            <div className="text-[11px] font-mono mb-1" style={{ color: "rgba(229,233,240,0.65)" }}>{greeting}</div>
-            <div className="text-[10px] leading-relaxed" style={{ color: "rgba(229,233,240,0.38)" }}>
+            <div className="text-[12px] font-mono mb-1.5" style={{ color: "rgba(229,233,240,0.65)" }}>{greeting}</div>
+            <div className="text-[11px] leading-relaxed" style={{ color: "rgba(229,233,240,0.38)" }}>
               You have been granted private access to{" "}
               <span className="font-semibold" style={{ color: `${gold}0.70)` }}>Urban Wolf Protocol: Resonance</span>
               {" "}— an AI content enforcement system operating a 21-phase analysis protocol. Your session has been reserved.
             </div>
           </div>
 
-          {/* Code block */}
           <div>
-            <div className="text-[8px] font-mono uppercase tracking-[0.20em] mb-1.5" style={{ color: `${gold}0.40)` }}>
+            <div className="text-[9px] font-mono uppercase tracking-[0.20em] mb-2" style={{ color: `${gold}0.40)` }}>
               Your Access Code
             </div>
-            <div className="flex items-center justify-between px-4 py-3 rounded-lg"
+            <div className="flex items-center justify-between px-4 py-3.5 rounded-lg"
               style={{ background: "rgba(207,164,92,0.05)", border: `1px solid ${gold}0.28)`, boxShadow: `0 0 14px ${gold}0.06) inset` }}>
               <span className="font-mono text-lg font-bold tracking-[0.25em]" style={{ color: "#cfa45c" }} data-testid="text-template-code">{code}</span>
               <CopyButton text={code} />
             </div>
           </div>
 
-          {/* App URL */}
           <div className="flex items-center gap-2">
-            <div className="w-1 h-1 rounded-full shrink-0" style={{ background: `${gold}0.45)` }} />
-            <span className="text-[10px] font-mono" style={{ color: `${gold}0.55)` }}>{appUrl}</span>
+            <div className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: `${gold}0.45)` }} />
+            <span className="text-[11px] font-mono" style={{ color: `${gold}0.55)` }}>{appUrl}</span>
           </div>
 
-          {/* Steps */}
           <div>
-            <div className="text-[8px] font-mono uppercase tracking-[0.20em] mb-2" style={{ color: "rgba(229,233,240,0.25)" }}>
+            <div className="text-[9px] font-mono uppercase tracking-[0.20em] mb-2.5" style={{ color: "rgba(229,233,240,0.25)" }}>
               How to Access
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               {[
                 "Visit the link above and accept the terms",
                 "Enter your access code to unlock the runtime",
                 "Submit your content and initiate the protocol",
               ].map((step, i) => (
-                <div key={i} className="flex items-start gap-2.5">
-                  <span className="text-[8px] font-mono font-bold shrink-0 mt-0.5 w-3 text-right" style={{ color: `${gold}0.40)` }}>{i + 1}.</span>
-                  <span className="text-[10px] font-mono" style={{ color: "rgba(229,233,240,0.40)" }}>{step}</span>
+                <div key={i} className="flex items-start gap-3">
+                  <span className="text-[9px] font-mono font-bold shrink-0 mt-0.5 w-3 text-right" style={{ color: `${gold}0.40)` }}>{i + 1}.</span>
+                  <span className="text-[11px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.40)" }}>{step}</span>
                 </div>
               ))}
             </div>
-            <div className="mt-2 text-[9px] font-mono" style={{ color: "rgba(229,233,240,0.22)" }}>
+            <div className="mt-3 text-[10px] font-mono" style={{ color: "rgba(229,233,240,0.22)" }}>
               Your code is single-use. Once you run the protocol, your session is preserved in view-only mode.
             </div>
           </div>
-
         </div>
 
-        {/* Divider */}
         <div style={{ height: "1px", background: `linear-gradient(90deg, transparent, ${gold}0.15), transparent)` }} />
 
-        {/* Disclaimer + footer */}
-        <div className="px-5 py-3" style={{ background: "rgba(4,7,12,0.50)" }}>
-          <div className="text-[8px] font-mono leading-relaxed mb-2" style={{ color: "rgba(229,233,240,0.18)" }}>
+        <div className="px-5 py-4" style={{ background: "rgba(4,7,12,0.50)" }}>
+          <div className="text-[9px] font-mono leading-relaxed mb-3" style={{ color: "rgba(229,233,240,0.18)" }}>
             Disclaimer: This is a private beta access invitation. Results generated by Urban Wolf Protocol: Resonance are for informational and enforcement-analysis purposes only. This session and its outputs may be retained for audit and compliance review. Access is non-transferable.
           </div>
-          <div style={{ height: "1px", background: `${gold}0.08)`, marginBottom: "10px" }} />
+          <div style={{ height: "1px", background: `${gold}0.08)`, marginBottom: "12px" }} />
           <div className="flex items-center justify-between">
-            <span className="text-[8px] font-mono tracking-[0.15em]" style={{ color: `${gold}0.28)` }}>
+            <span className="text-[9px] font-mono tracking-[0.15em]" style={{ color: `${gold}0.28)` }}>
               Urban Wolf Protocol: Resonance — Confidential
             </span>
           </div>
         </div>
-
       </div>
 
-      {/* Action buttons */}
-      <div className="flex items-center gap-3 mt-3">
+      <div className="flex items-center gap-3 mt-4">
         <Button
           data-testid="button-copy-template"
           size="sm"
@@ -275,16 +272,48 @@ export default function AdminInvites() {
     }
   );
 
-  const inputClass = "bg-white/[0.04] border border-white/10 rounded-md px-3 py-2 text-sm font-mono text-white/70 placeholder:text-white/20 focus:outline-none focus:border-primary/35 transition-colors";
+  const activeCodes = useMemo(() => codes.filter(c => c.useCount < c.maxUses).length, [codes]);
+  const totalUses = useMemo(() => codes.reduce((sum, c) => sum + c.useCount, 0), [codes]);
+
+  const inputClass = "bg-white/[0.04] border border-white/10 rounded-md px-3 py-2.5 text-sm font-mono text-white/70 placeholder:text-white/20 focus:outline-none focus:border-amber-500/30 transition-colors";
+
+  const sortBtnClass = "text-[9px] font-mono text-white/25 uppercase cursor-pointer select-none hover:text-white/50 transition-colors whitespace-nowrap inline-flex items-center gap-1";
 
   return (
-    <div className="p-6 space-y-6 max-w-3xl">
+    <div className="space-y-6 animate-in fade-in duration-500 max-w-3xl">
       <WolfPageHeader title="Invite Codes" subtitle="Generate and manage access codes for the public runtime" icon={Key} />
 
-      <div className="border border-white/8 rounded-xl p-5 space-y-4 bg-white/[0.02]">
-        <div className="text-[10px] font-mono text-white/30 uppercase tracking-widest">Generate New Code</div>
+      <div className="grid grid-cols-3 gap-4" data-testid="panel-invite-summary">
+        <div className="glass-panel rounded-xl p-4 bg-gradient-to-br from-violet-500/10 to-transparent">
+          <div className="flex items-center gap-2 mb-1">
+            <TicketCheck className="w-4 h-4 text-violet-400/70" />
+            <span className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Total Codes</span>
+          </div>
+          <p className="text-2xl font-mono font-bold text-white/90" data-testid="stat-total-codes">{codes.length}</p>
+        </div>
+        <div className="glass-panel rounded-xl p-4 bg-gradient-to-br from-green-500/10 to-transparent">
+          <div className="flex items-center gap-2 mb-1">
+            <Zap className="w-4 h-4 text-green-400/70" />
+            <span className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Active</span>
+          </div>
+          <p className="text-2xl font-mono font-bold text-green-400" data-testid="stat-active-codes">{activeCodes}</p>
+        </div>
+        <div className="glass-panel rounded-xl p-4 bg-gradient-to-br from-amber-500/10 to-transparent">
+          <div className="flex items-center gap-2 mb-1">
+            <Users className="w-4 h-4 text-amber-400/70" />
+            <span className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Total Uses</span>
+          </div>
+          <p className="text-2xl font-mono font-bold text-amber-400" data-testid="stat-total-uses">{totalUses}</p>
+        </div>
+      </div>
+
+      <div className="glass-panel rounded-xl p-5 space-y-4" data-testid="panel-generate-code">
+        <div className="flex items-center gap-2 mb-1">
+          <Plus className="w-4 h-4 text-white/20" />
+          <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest">Generate New Code</span>
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="sm:col-span-2 space-y-1">
+          <div className="sm:col-span-2 space-y-1.5">
             <label className="text-[10px] font-mono text-white/30">Label <span className="text-white/15">(optional)</span></label>
             <input
               data-testid="input-invite-label"
@@ -295,7 +324,7 @@ export default function AdminInvites() {
               className={`w-full ${inputClass}`}
             />
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <label className="text-[10px] font-mono text-white/30">Max uses</label>
             <input
               data-testid="input-invite-max-uses"
@@ -308,7 +337,7 @@ export default function AdminInvites() {
             />
           </div>
         </div>
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <label className="text-[10px] font-mono text-white/30">Recipient <span className="text-white/15">(optional — name or email for the invite template)</span></label>
           <input
             data-testid="input-invite-recipient"
@@ -319,7 +348,7 @@ export default function AdminInvites() {
             className={`w-full ${inputClass}`}
           />
         </div>
-        <div className="text-[10px] font-mono text-white/20">
+        <div className="text-[10px] font-mono text-white/15">
           Recipient name personalizes the invite template shown after generation. Leave blank for a generic greeting.
         </div>
         <Button
@@ -343,86 +372,100 @@ export default function AdminInvites() {
         )}
       </div>
 
-      <div className="space-y-2">
-        <div className="text-[10px] font-mono text-white/30 uppercase tracking-widest mb-1">
-          {codes.length} code{codes.length !== 1 ? "s" : ""}
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-4 py-2 text-[9px] font-mono text-white/25 uppercase tracking-widest">
-          <span className="cursor-pointer select-none hover:text-white/50 transition-colors" onClick={() => toggleInviteSort("code")} data-testid="sort-invite-code">
-            Code{sortIndicator("code", inviteSort)}
-          </span>
-          <span className="cursor-pointer select-none hover:text-white/50 transition-colors" onClick={() => toggleInviteSort("label")} data-testid="sort-invite-label">
-            Label{sortIndicator("label", inviteSort)}
-          </span>
-          <span className="cursor-pointer select-none hover:text-white/50 transition-colors text-right" onClick={() => toggleInviteSort("useCount")} data-testid="sort-invite-useCount">
-            Uses{sortIndicator("useCount", inviteSort)}
-          </span>
-          <span className="cursor-pointer select-none hover:text-white/50 transition-colors text-right" onClick={() => toggleInviteSort("createdAt")} data-testid="sort-invite-createdAt">
-            Date{sortIndicator("createdAt", inviteSort)}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between px-1">
+          <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest">
+            {codes.length} code{codes.length !== 1 ? "s" : ""}
           </span>
         </div>
 
-        {isLoading && (
-          <div className="flex items-center gap-2 text-xs font-mono text-white/25 py-4">
-            <Loader2 className="w-4 h-4 animate-spin" />Loading...
+        <div className="glass-panel rounded-xl overflow-hidden">
+          <div className="grid grid-cols-[1fr_1fr_auto_auto] sm:grid-cols-4 gap-3 px-4 py-2.5 bg-black/30 border-b border-white/5">
+            <button className={sortBtnClass} onClick={() => toggleInviteSort("code")} data-testid="sort-invite-code" aria-label="Sort by Code">
+              Code{sortIndicator("code", inviteSort)}
+            </button>
+            <button className={sortBtnClass} onClick={() => toggleInviteSort("label")} data-testid="sort-invite-label" aria-label="Sort by Label">
+              Label{sortIndicator("label", inviteSort)}
+            </button>
+            <button className={`${sortBtnClass} justify-end`} onClick={() => toggleInviteSort("useCount")} data-testid="sort-invite-useCount" aria-label="Sort by Uses">
+              Uses{sortIndicator("useCount", inviteSort)}
+            </button>
+            <button className={`${sortBtnClass} justify-end`} onClick={() => toggleInviteSort("createdAt")} data-testid="sort-invite-createdAt" aria-label="Sort by Date">
+              Date{sortIndicator("createdAt", inviteSort)}
+            </button>
           </div>
-        )}
 
-        {!isLoading && codes.length === 0 && (
-          <div className="border border-white/5 rounded-xl p-6 text-center text-xs font-mono text-white/20">
-            No codes yet. Generate one above.
-          </div>
-        )}
+          {isLoading && (
+            <div className="flex items-center justify-center gap-2 text-xs font-mono text-white/25 py-10">
+              <Loader2 className="w-4 h-4 animate-spin" />Loading...
+            </div>
+          )}
 
-        <div className="space-y-2">
-          {sortedCodes.map(code => {
-            const exhausted = code.useCount >= code.maxUses;
-            return (
-              <div
-                key={code.id}
-                data-testid={`row-invite-${code.id}`}
-                className="border border-white/8 rounded-xl p-4 flex items-center gap-4 bg-white/[0.015] hover:bg-white/[0.025] transition-colors"
-              >
-                <div className="flex-1 min-w-0 grid grid-cols-2 sm:grid-cols-4 gap-3 items-center">
-                  <div className="flex items-center gap-0.5">
-                    <span className="text-sm font-mono font-bold tracking-[0.15em] text-white/75" data-testid={`text-code-${code.id}`}>
-                      {code.code}
-                    </span>
-                    <CopyButton text={code.code} />
-                  </div>
-                  <div className="text-xs font-mono text-white/35 truncate">
-                    {code.label || <span className="text-white/15 italic">No label</span>}
-                  </div>
-                  <div className="text-xs font-mono text-white/40">
-                    <span className={exhausted ? "text-amber-400/70" : "text-white/55"}>{code.useCount}</span>
-                    <span className="text-white/20"> / {code.maxUses}</span>
-                    <span className="text-white/20 ml-1">uses</span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded border ${
-                      exhausted
-                        ? "bg-amber-950/30 border-amber-500/25 text-amber-400/70"
-                        : "bg-green-950/30 border-green-500/25 text-green-400/70"
-                    }`}>
-                      {exhausted ? "EXHAUSTED" : "ACTIVE"}
-                    </span>
-                    <span className="text-[9px] font-mono text-white/20 hidden sm:block">
-                      {new Date(code.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
-                    </span>
-                  </div>
-                </div>
-                <button
-                  data-testid={`button-delete-code-${code.id}`}
-                  onClick={() => deleteMutation.mutate(code.id)}
-                  disabled={deleteMutation.isPending}
-                  className="p-1.5 rounded text-white/20 hover:text-destructive hover:bg-destructive/10 transition-colors shrink-0"
-                  title="Delete code"
+          {!isLoading && codes.length === 0 && (
+            <div className="flex flex-col items-center py-10 gap-2">
+              <Key className="w-6 h-6 text-white/8" />
+              <p className="text-sm text-white/20 font-mono">No codes yet. Generate one above.</p>
+            </div>
+          )}
+
+          <div>
+            {sortedCodes.map((code, i) => {
+              const exhausted = code.useCount >= code.maxUses;
+              const usagePct = Math.min((code.useCount / Math.max(code.maxUses, 1)) * 100, 100);
+              return (
+                <div
+                  key={code.id}
+                  data-testid={`row-invite-${code.id}`}
+                  className={`px-4 py-3.5 border-b border-white/5 flex items-center gap-4 transition-colors hover:bg-white/[0.03] ${
+                    i % 2 === 0 ? "bg-transparent" : "bg-white/[0.012]"
+                  }`}
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            );
-          })}
+                  <div className="flex-1 min-w-0 grid grid-cols-[1fr_1fr_auto_auto] sm:grid-cols-4 gap-3 items-center">
+                    <div className="flex items-center gap-1">
+                      <span className="text-sm font-mono font-bold tracking-[0.15em] text-white/75" data-testid={`text-code-${code.id}`}>
+                        {code.code}
+                      </span>
+                      <CopyButton text={code.code} />
+                    </div>
+                    <div className="text-xs font-mono text-white/35 truncate">
+                      {code.label || <span className="text-white/12 italic">No label</span>}
+                    </div>
+                    <div className="space-y-1 min-w-[100px]">
+                      <div className="flex items-center justify-between text-[10px] font-mono">
+                        <span className={exhausted ? "text-amber-400/70" : "text-white/50"}>{code.useCount}/{code.maxUses}</span>
+                        <Badge variant="outline" className={`h-4 px-1.5 text-[8px] font-mono font-bold ${
+                          exhausted
+                            ? "bg-amber-950/30 border-amber-500/25 text-amber-400/70"
+                            : "bg-green-950/30 border-green-500/25 text-green-400/70"
+                        }`}>
+                          {exhausted ? "EXHAUSTED" : "ACTIVE"}
+                        </Badge>
+                      </div>
+                      <Progress
+                        value={usagePct}
+                        className="h-1.5"
+                        data-testid={`progress-invite-${code.id}`}
+                      />
+                    </div>
+                    <div className="flex items-center justify-end gap-3">
+                      <span className="text-[10px] font-mono text-white/20 hidden sm:block">
+                        {new Date(code.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    data-testid={`button-delete-code-${code.id}`}
+                    onClick={() => deleteMutation.mutate(code.id)}
+                    disabled={deleteMutation.isPending}
+                    className="p-1.5 rounded text-white/15 hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"
+                    aria-label={`Delete invite code ${code.code}`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>
