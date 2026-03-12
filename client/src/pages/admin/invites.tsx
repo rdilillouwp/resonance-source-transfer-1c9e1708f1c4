@@ -126,7 +126,7 @@ ${appUrl}`;
           </button>
         </div>
 
-        <div style={{ height: "1px", background: `linear-gradient(90deg, transparent, ${gold}0.35), transparent)` }} />
+        <div style={{ height: "1px", background: "linear-gradient(90deg, transparent, rgba(207,164,92,0.35), transparent)" }} />
 
         <div className="px-5 py-5 space-y-5">
           <div>
@@ -176,7 +176,7 @@ ${appUrl}`;
           </div>
         </div>
 
-        <div style={{ height: "1px", background: `linear-gradient(90deg, transparent, ${gold}0.15), transparent)` }} />
+        <div style={{ height: "1px", background: "linear-gradient(90deg, transparent, rgba(207,164,92,0.15), transparent)" }} />
 
         <div className="px-5 py-4" style={{ background: "rgba(4,7,12,0.50)" }}>
           <div className="text-[9px] font-mono leading-relaxed mb-3" style={{ color: "rgba(229,233,240,0.18)" }}>
