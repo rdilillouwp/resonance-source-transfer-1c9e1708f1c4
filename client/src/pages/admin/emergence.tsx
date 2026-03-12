@@ -59,6 +59,87 @@ interface PipelineHealthCheck {
   detail: string;
 }
 
+interface StressTestConfig {
+  limits: {
+    maxRuntimeSeconds: number;
+    maxPhaseCycles: number;
+    maxRecursionDepth: number;
+    maxEfPerRun: number;
+  };
+  selectedBranches: string[];
+}
+
+interface BranchResult {
+  branchId: string;
+  status: string;
+  error?: string;
+  durationMs?: number;
+}
+
+interface DiagnosticReportRow {
+  efId: string;
+  detectionClass: string;
+  registryBucket: string;
+  ecs: number;
+  recurrenceCount: number;
+  riskClassification: string;
+  seedMatch?: string | null;
+  behaviorSummary: string;
+  candidateModuleName?: string | null;
+  modulesInvolved?: string[];
+  symbolicStability?: number;
+  reproducibility?: number;
+  crossInvocation?: number;
+  crossPhase?: number;
+  crossUser?: number;
+  systemImpact?: number;
+  total?: number;
+  triggerReason?: string;
+  suggestedNextStatus?: string;
+}
+
+interface SeedMatchReportRow {
+  seedId: string;
+  seedName: string;
+  modules: string[];
+  matchedEfId?: string | null;
+  moduleOverlap?: number;
+}
+
+interface HealthCheckRow {
+  id: string;
+  description: string;
+  status: string;
+  detail: string;
+}
+
+interface EmergenceMapRow {
+  branchId: string;
+  cells: string[];
+}
+
+interface StressDiagnosticReport {
+  masterLog?: DiagnosticReportRow[];
+  confidenceTable?: DiagnosticReportRow[];
+  graphSummary?: Record<string, string | number>;
+  candidateRegistry?: DiagnosticReportRow[];
+  containmentWarnings?: DiagnosticReportRow[];
+  approvalQueue?: DiagnosticReportRow[];
+  seedMatchReport?: SeedMatchReportRow[];
+  healthSummary?: {
+    pipelineStatus?: string;
+    checks?: HealthCheckRow[];
+  };
+  failureMap?: {
+    branchFailures?: BranchResult[];
+    terminationInfo?: { condition?: string };
+  };
+  emergenceMap?: {
+    efIds?: string[];
+    rows?: EmergenceMapRow[];
+  };
+}
+
 interface EmergenceDiagnostics {
   totalCompletedSessions: number;
   healthStatus: "healthy" | "partial" | "unverified" | "pending";
@@ -440,12 +521,13 @@ export default function EmergenceControl() {
 
   const isRunning = latestStressRun?.status === "running";
   const hasRun = latestStressRun?.runId && ["completed", "terminated", "stopped"].includes(latestStressRun.status ?? "");
-  const branchResults: any[] = (latestStressRun?.branchResults as any[]) ?? [];
-  const diagnosticReport: any = latestStressRun?.diagnosticReport ?? null;
+  const branchResults: BranchResult[] = (latestStressRun?.branchResults as BranchResult[] | undefined) ?? [];
+  const diagnosticReport: StressDiagnosticReport | null = (latestStressRun?.diagnosticReport as StressDiagnosticReport | undefined) ?? null;
 
   const stressElapsedMs = latestStressRun?.startedAt ? Date.now() - new Date(latestStressRun.startedAt).getTime() : 0;
   const stressElapsedSec = Math.floor(stressElapsedMs / 1000);
-  const stressMaxSec = (latestStressRun?.config as any)?.limits?.maxRuntimeSeconds ?? 90;
+  const stressConfig = latestStressRun?.config as StressTestConfig | undefined;
+  const stressMaxSec = stressConfig?.limits?.maxRuntimeSeconds ?? 90;
 
   function downloadReport() {
     const blob = new Blob([JSON.stringify(diagnosticReport, null, 2)], { type: "application/json" });
@@ -1218,7 +1300,7 @@ export default function EmergenceControl() {
                     </div>
                     <div>
                       <span className="text-white/20 block text-[9px] uppercase">EFs Found</span>
-                      <span className="text-amber-400 font-bold" data-testid="stat-stress-ef-count">{latestStressRun.efCount ?? 0} / {(latestStressRun.config as any)?.limits?.maxEfPerRun ?? 20}</span>
+                      <span className="text-amber-400 font-bold" data-testid="stat-stress-ef-count">{latestStressRun.efCount ?? 0} / {stressConfig?.limits?.maxEfPerRun ?? 20}</span>
                     </div>
                     <div className="flex-1">
                       <span className="text-white/20 block text-[9px] uppercase mb-1">Progress</span>
@@ -1227,7 +1309,7 @@ export default function EmergenceControl() {
                   </div>
                   <div className="flex flex-col gap-0.5 font-mono text-xs">
                     {BRANCH_DEFS.map((b, i) => {
-                      const result = branchResults.find((r: any) => r.branchId === b.id);
+                      const result = branchResults.find((r) => r.branchId === b.id);
                       const currentIdx = latestStressRun.currentBranchIndex ?? 0;
                       const isCompleted = !!result && result.status === "completed";
                       const isActive = !result && i === currentIdx;
@@ -1278,7 +1360,7 @@ export default function EmergenceControl() {
                       <AccordionContent>
                         <Table>
                           <TableHeader><TableRow className="border-white/5"><TableHead className="text-[10px] font-mono text-white/25">EF-ID</TableHead><TableHead className="text-[10px] font-mono text-white/25">Class</TableHead><TableHead className="text-[10px] font-mono text-white/25">Bucket</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">ECS</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">Rec.</TableHead><TableHead className="text-[10px] font-mono text-white/25">Risk</TableHead><TableHead className="text-[10px] font-mono text-white/25">Seed</TableHead><TableHead className="text-[10px] font-mono text-white/25">Behavior</TableHead></TableRow></TableHeader>
-                          <TableBody>{(diagnosticReport.masterLog ?? []).map((row: any) => <TableRow key={row.efId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400/80">{row.efId}</TableCell><TableCell><ClassBadge cls={row.detectionClass} /></TableCell><TableCell className="font-mono text-xs text-white/50">{row.registryBucket}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.ecs}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.recurrenceCount}</TableCell><TableCell><Badge variant="outline" className={`h-5 px-1.5 text-[10px] ${getRiskColor(row.riskClassification)}`}>{row.riskClassification}</Badge></TableCell><TableCell className="text-xs font-mono text-white/30">{row.seedMatch ?? "—"}</TableCell><TableCell className="text-xs truncate max-w-32 text-white/50">{row.behaviorSummary}</TableCell></TableRow>)}</TableBody>
+                          <TableBody>{(diagnosticReport.masterLog ?? []).map((row: DiagnosticReportRow) => <TableRow key={row.efId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400/80">{row.efId}</TableCell><TableCell><ClassBadge cls={row.detectionClass} /></TableCell><TableCell className="font-mono text-xs text-white/50">{row.registryBucket}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.ecs}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.recurrenceCount}</TableCell><TableCell><Badge variant="outline" className={`h-5 px-1.5 text-[10px] ${getRiskColor(row.riskClassification)}`}>{row.riskClassification}</Badge></TableCell><TableCell className="text-xs font-mono text-white/30">{row.seedMatch ?? "—"}</TableCell><TableCell className="text-xs truncate max-w-32 text-white/50">{row.behaviorSummary}</TableCell></TableRow>)}</TableBody>
                         </Table>
                         {!diagnosticReport.masterLog?.length && <div className="flex flex-col items-center py-6 gap-2"><FileText className="w-6 h-6 text-white/8" /><p className="text-sm text-muted-foreground">No EFs detected.</p></div>}
                       </AccordionContent>
@@ -1288,7 +1370,7 @@ export default function EmergenceControl() {
                       <AccordionContent>
                         <Table>
                           <TableHeader><TableRow className="border-white/5"><TableHead className="text-[10px] font-mono text-white/25">EF-ID</TableHead><TableHead className="text-[10px] font-mono text-white/25">ECS</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">SymStab</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">Repro</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">X-Invoke</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">X-Phase</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">X-User</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">SysImpact</TableHead></TableRow></TableHeader>
-                          <TableBody>{(diagnosticReport.confidenceTable ?? []).map((row: any) => <TableRow key={row.efId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400/80">{row.efId}</TableCell><TableCell><EcsBadge ecs={row.total ?? 0} /></TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.symbolicStability ?? 0}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.reproducibility ?? 0}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.crossInvocation ?? 0}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.crossPhase ?? 0}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.crossUser ?? 0}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.systemImpact ?? 0}</TableCell></TableRow>)}</TableBody>
+                          <TableBody>{(diagnosticReport.confidenceTable ?? []).map((row: DiagnosticReportRow) => <TableRow key={row.efId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400/80">{row.efId}</TableCell><TableCell><EcsBadge ecs={row.total ?? 0} /></TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.symbolicStability ?? 0}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.reproducibility ?? 0}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.crossInvocation ?? 0}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.crossPhase ?? 0}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.crossUser ?? 0}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.systemImpact ?? 0}</TableCell></TableRow>)}</TableBody>
                         </Table>
                       </AccordionContent>
                     </AccordionItem>
@@ -1310,7 +1392,7 @@ export default function EmergenceControl() {
                       <AccordionContent>
                         <Table>
                           <TableHeader><TableRow className="border-white/5"><TableHead className="text-[10px] font-mono text-white/25">EF-ID</TableHead><TableHead className="text-[10px] font-mono text-white/25">Module</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">ECS</TableHead><TableHead className="text-[10px] font-mono text-white/25">Modules</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">Rec.</TableHead></TableRow></TableHeader>
-                          <TableBody>{(diagnosticReport.candidateRegistry ?? []).map((row: any) => <TableRow key={row.efId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400/80">{row.efId}</TableCell><TableCell className="text-xs text-white/50">{row.candidateModuleName ?? "—"}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.ecs}</TableCell><TableCell className="text-xs font-mono text-white/30">{(row.modulesInvolved ?? []).join(", ")}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.recurrenceCount}</TableCell></TableRow>)}</TableBody>
+                          <TableBody>{(diagnosticReport.candidateRegistry ?? []).map((row: DiagnosticReportRow) => <TableRow key={row.efId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400/80">{row.efId}</TableCell><TableCell className="text-xs text-white/50">{row.candidateModuleName ?? "—"}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.ecs}</TableCell><TableCell className="text-xs font-mono text-white/30">{(row.modulesInvolved ?? []).join(", ")}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.recurrenceCount}</TableCell></TableRow>)}</TableBody>
                         </Table>
                         {!diagnosticReport.candidateRegistry?.length && <div className="flex flex-col items-center py-6 gap-2"><Archive className="w-6 h-6 text-white/8" /><p className="text-sm text-muted-foreground">No candidates this run.</p></div>}
                       </AccordionContent>
@@ -1320,7 +1402,7 @@ export default function EmergenceControl() {
                       <AccordionContent>
                         {!diagnosticReport.containmentWarnings?.length ? <div className="flex flex-col items-center py-6 gap-2"><Shield className="w-6 h-6 text-white/8" /><p className="text-sm text-muted-foreground">No containment warnings.</p></div> : (
                           <Table><TableHeader><TableRow className="border-white/5"><TableHead className="text-[10px] font-mono text-white/25">EF-ID</TableHead><TableHead className="text-[10px] font-mono text-white/25">Trigger</TableHead><TableHead className="text-[10px] font-mono text-white/25">Risk</TableHead></TableRow></TableHeader>
-                          <TableBody>{diagnosticReport.containmentWarnings.map((row: any) => <TableRow key={row.efId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400/80">{row.efId}</TableCell><TableCell className="text-xs text-white/50">{row.triggerReason}</TableCell><TableCell><Badge variant="outline" className={`h-5 px-1.5 text-[10px] ${getRiskColor(row.riskClassification)}`}>{row.riskClassification}</Badge></TableCell></TableRow>)}</TableBody></Table>
+                          <TableBody>{diagnosticReport.containmentWarnings.map((row: DiagnosticReportRow) => <TableRow key={row.efId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400/80">{row.efId}</TableCell><TableCell className="text-xs text-white/50">{row.triggerReason}</TableCell><TableCell><Badge variant="outline" className={`h-5 px-1.5 text-[10px] ${getRiskColor(row.riskClassification)}`}>{row.riskClassification}</Badge></TableCell></TableRow>)}</TableBody></Table>
                         )}
                       </AccordionContent>
                     </AccordionItem>
@@ -1329,17 +1411,17 @@ export default function EmergenceControl() {
                       <AccordionContent>
                         {!diagnosticReport.approvalQueue?.length ? <div className="flex flex-col items-center py-6 gap-2"><ThumbsUp className="w-6 h-6 text-white/8" /><p className="text-sm text-muted-foreground">No EFs meeting promotion criteria.</p></div> : (
                           <Table><TableHeader><TableRow className="border-white/5"><TableHead className="text-[10px] font-mono text-white/25">EF-ID</TableHead><TableHead className="text-[10px] font-mono text-white/25">Suggested</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">ECS</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">Rec.</TableHead></TableRow></TableHeader>
-                          <TableBody>{diagnosticReport.approvalQueue.map((row: any) => <TableRow key={row.efId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400/80">{row.efId}</TableCell><TableCell><StatusBadge status={row.suggestedNextStatus} /></TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.ecs}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.recurrenceCount}</TableCell></TableRow>)}</TableBody></Table>
+                          <TableBody>{diagnosticReport.approvalQueue.map((row: DiagnosticReportRow) => <TableRow key={row.efId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400/80">{row.efId}</TableCell><TableCell><StatusBadge status={row.suggestedNextStatus ?? "—"} /></TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.ecs}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.recurrenceCount}</TableCell></TableRow>)}</TableBody></Table>
                         )}
                       </AccordionContent>
                     </AccordionItem>
                     <AccordionItem value="s7" className="border border-white/5 rounded-lg px-4 bg-black/20">
                       <AccordionTrigger className="text-xs font-mono py-3 text-white/50 hover:text-white/70">7. Seed Match Report</AccordionTrigger>
                       <AccordionContent>
-                        <p className="text-xs text-white/25 font-mono mb-3">{(diagnosticReport.seedMatchReport ?? []).filter((r: any) => r.matchedEfId).length} / 7 seeds matched</p>
+                        <p className="text-xs text-white/25 font-mono mb-3">{(diagnosticReport.seedMatchReport ?? []).filter((r: SeedMatchReportRow) => r.matchedEfId).length} / 7 seeds matched</p>
                         <Table data-testid="table-seed-match-report">
                           <TableHeader><TableRow className="border-white/5"><TableHead className="text-[10px] font-mono text-white/25">Seed ID</TableHead><TableHead className="text-[10px] font-mono text-white/25">Name</TableHead><TableHead className="text-[10px] font-mono text-white/25">Modules</TableHead><TableHead className="text-[10px] font-mono text-white/25">Matched EF</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">Overlap</TableHead></TableRow></TableHeader>
-                          <TableBody>{(diagnosticReport.seedMatchReport ?? []).map((row: any) => <TableRow key={row.seedId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400">{row.seedId}</TableCell><TableCell className="text-xs text-white/50">{row.seedName}</TableCell><TableCell className="text-xs font-mono text-white/30">{(row.modules ?? []).join(", ")}</TableCell><TableCell className="font-mono text-xs text-white/50">{row.matchedEfId ?? "—"}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.moduleOverlap ?? 0}</TableCell></TableRow>)}</TableBody>
+                          <TableBody>{(diagnosticReport.seedMatchReport ?? []).map((row: SeedMatchReportRow) => <TableRow key={row.seedId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400">{row.seedId}</TableCell><TableCell className="text-xs text-white/50">{row.seedName}</TableCell><TableCell className="text-xs font-mono text-white/30">{(row.modules ?? []).join(", ")}</TableCell><TableCell className="font-mono text-xs text-white/50">{row.matchedEfId ?? "—"}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.moduleOverlap ?? 0}</TableCell></TableRow>)}</TableBody>
                         </Table>
                       </AccordionContent>
                     </AccordionItem>
@@ -1348,10 +1430,10 @@ export default function EmergenceControl() {
                       <AccordionContent>
                         <div className="mb-3" data-testid="panel-health-summary">
                           {diagnosticReport.healthSummary?.pipelineStatus && (
-                            <div className="mb-3">{getPipelineStatusBadge((diagnosticReport.healthSummary?.checks ?? []).map((c: any) => ({ ...c, status: c.status ?? "ok" })))}</div>
+                            <div className="mb-3">{getPipelineStatusBadge((diagnosticReport.healthSummary?.checks ?? []).map((c: HealthCheckRow) => ({ ...c, status: (c.status ?? "ok") as "ok" | "warning" | "critical" })))}</div>
                           )}
                           <div className="flex flex-col gap-1.5 font-mono text-xs">
-                            {(diagnosticReport.healthSummary?.checks ?? []).map((check: any) => (
+                            {(diagnosticReport.healthSummary?.checks ?? []).map((check: HealthCheckRow) => (
                               <div key={check.id} className="flex items-center gap-3 py-1.5 px-3 rounded bg-black/30 border border-white/5">
                                 <span className="w-8 font-bold text-white/30">{check.id}</span>
                                 <span className="flex-1 text-white/50">{check.description}</span>
@@ -1369,7 +1451,7 @@ export default function EmergenceControl() {
                         <div className="flex flex-col gap-3">
                           {diagnosticReport.failureMap?.branchFailures?.length ? (
                             <Table><TableHeader><TableRow className="border-white/5"><TableHead className="text-[10px] font-mono text-white/25">Branch</TableHead><TableHead className="text-[10px] font-mono text-white/25">Status</TableHead><TableHead className="text-[10px] font-mono text-white/25">Error</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">Duration</TableHead></TableRow></TableHeader>
-                            <TableBody>{diagnosticReport.failureMap.branchFailures.map((row: any) => <TableRow key={row.branchId} className="border-white/5"><TableCell className="font-mono text-xs text-white/50">{row.branchId}</TableCell><TableCell><Badge variant="destructive" className="h-5 text-[10px]">{row.status}</Badge></TableCell><TableCell className="text-xs text-red-400/60">{row.error ?? "—"}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.durationMs}ms</TableCell></TableRow>)}</TableBody></Table>
+                            <TableBody>{diagnosticReport.failureMap.branchFailures.map((row: BranchResult) => <TableRow key={row.branchId} className="border-white/5"><TableCell className="font-mono text-xs text-white/50">{row.branchId}</TableCell><TableCell><Badge variant="destructive" className="h-5 text-[10px]">{row.status}</Badge></TableCell><TableCell className="text-xs text-red-400/60">{row.error ?? "—"}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.durationMs}ms</TableCell></TableRow>)}</TableBody></Table>
                           ) : <div className="flex flex-col items-center py-6 gap-2"><CheckCircle2 className="w-6 h-6 text-white/8" /><p className="text-sm text-muted-foreground">No branch failures.</p></div>}
                           {diagnosticReport.failureMap?.terminationInfo && (
                             <div className="bg-black/30 rounded-lg p-3 border border-white/5 text-xs font-mono text-white/40"><span className="text-white/20">Termination: </span>{diagnosticReport.failureMap.terminationInfo.condition ?? "Run completed normally"}</div>
@@ -1389,7 +1471,7 @@ export default function EmergenceControl() {
                               </tr>
                             </thead>
                             <tbody>
-                              {(diagnosticReport.emergenceMap?.rows ?? []).map((row: any) => (
+                              {(diagnosticReport.emergenceMap?.rows ?? []).map((row: EmergenceMapRow) => (
                                 <tr key={row.branchId} className="border-t border-white/5">
                                   <td className="p-2 text-white/30">{row.branchId}</td>
                                   {(row.cells ?? []).map((cell: string, ci: number) => (
