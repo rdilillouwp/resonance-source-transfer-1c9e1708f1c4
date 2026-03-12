@@ -60,8 +60,12 @@ const PHASE_RING_INNER_R = 148;
 const INNER_CORE_R = 142;
 const INNER_IRIS_R = 100;
 
-const OUTER_TEETH_COUNT = 42;
-const TOOTH_TOP_WIDTH_FRAC = 0.55;
+const OUTER_TEETH_COUNT = 60;
+const TOOTH_TOP_WIDTH_FRAC = 0.45;
+
+const MID_GEAR_R = 234;
+const MID_GEAR_INNER_R = 226;
+const MID_TEETH_COUNT = 48;
 
 function getPhaseAngle(index: number): number {
   return (index / TOTAL) * 2 * Math.PI - Math.PI / 2;
@@ -71,12 +75,10 @@ function buildGearToothPath(cx: number, cy: number, innerR: number, outerR: numb
   const parts: string[] = [];
   const step = (2 * Math.PI) / toothCount;
   const halfTooth = step * 0.42;
-  const halfGap = step * 0.08;
   const topHalf = halfTooth * topWidthFrac;
 
   for (let i = 0; i < toothCount; i++) {
     const baseAngle = i * step - Math.PI / 2;
-
     const b1a = baseAngle - halfTooth;
     const t1a = baseAngle - topHalf;
     const t2a = baseAngle + topHalf;
@@ -294,7 +296,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
   const statusColor = runState === "completed"
     ? "#B8860B"
     : runState === "running"
-    ? "#FFBF00"
+    ? "#C4975A"
     : runState === "hardlocked"
     ? "#8B0000"
     : "rgba(139,115,85,0.30)";
@@ -342,10 +344,10 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
   }
 
   const outerCogPath = buildGearToothPath(CX, CY, OUTER_COG_INNER_R, OUTER_COG_R, OUTER_TEETH_COUNT, TOOTH_TOP_WIDTH_FRAC);
+  const midGearPath = buildGearToothPath(CX, CY, MID_GEAR_INNER_R, MID_GEAR_R, MID_TEETH_COUNT, 0.40);
+  const meshTeethPath = buildInnerGearTeeth(CX, CY, PHASE_RING_OUTER_R + 6, 6, 36);
 
-  const meshTeethPath = buildInnerGearTeeth(CX, CY, PHASE_RING_OUTER_R + 6, 8, OUTER_TEETH_COUNT);
-
-  const irisSegments = 12;
+  const irisSegments = 16;
   const boltCount = 8;
 
   return (
@@ -362,58 +364,101 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         style={{ position: "absolute", inset: 0 }}
       >
         <defs>
-          <filter id="amberSeamGlow" x="-100%" y="-100%" width="300%" height="300%">
-            <feGaussianBlur stdDeviation="4" result="blur" />
-            <feComposite in="SourceGraphic" in2="blur" operator="over" />
-          </filter>
-          <filter id="deepAmberGlow" x="-150%" y="-150%" width="400%" height="400%">
-            <feGaussianBlur stdDeviation="6" result="blur" />
-            <feComposite in="SourceGraphic" in2="blur" operator="over" />
-          </filter>
-          <filter id="subtleGlow" x="-50%" y="-50%" width="200%" height="200%">
+          <filter id="amberSeamGlow" x="-80%" y="-80%" width="260%" height="260%">
             <feGaussianBlur stdDeviation="2.5" result="blur" />
             <feComposite in="SourceGraphic" in2="blur" operator="over" />
           </filter>
-          <filter id="crimsonBleed" x="-100%" y="-100%" width="300%" height="300%">
-            <feGaussianBlur stdDeviation="5" result="blur" />
+          <filter id="deepAmberGlow" x="-100%" y="-100%" width="300%" height="300%">
+            <feGaussianBlur stdDeviation="3.5" result="blur" />
             <feComposite in="SourceGraphic" in2="blur" operator="over" />
           </filter>
-          <filter id="torqueFilter" x="-50%" y="-50%" width="200%" height="200%">
+          <filter id="subtleGlow" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="1.5" result="blur" />
+            <feComposite in="SourceGraphic" in2="blur" operator="over" />
+          </filter>
+          <filter id="crimsonBleed" x="-80%" y="-80%" width="260%" height="260%">
             <feGaussianBlur stdDeviation="3" result="blur" />
             <feComposite in="SourceGraphic" in2="blur" operator="over" />
           </filter>
-          <radialGradient id="ironSurface" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#2d2d2d" />
-            <stop offset="70%" stopColor="#1a1a1a" />
-            <stop offset="100%" stopColor="#111111" />
+          <filter id="torqueFilter" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="2" result="blur" />
+            <feComposite in="SourceGraphic" in2="blur" operator="over" />
+          </filter>
+          <radialGradient id="agedBrassSurface" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#6B5A3E" />
+            <stop offset="40%" stopColor="#554832" />
+            <stop offset="70%" stopColor="#3D3425" />
+            <stop offset="100%" stopColor="#2A231A" />
           </radialGradient>
-          <radialGradient id="gunmetalSurface" cx="50%" cy="40%" r="55%">
-            <stop offset="0%" stopColor="#4a4a4a" />
-            <stop offset="50%" stopColor="#3d3d3d" />
-            <stop offset="100%" stopColor="#2a2a2a" />
+          <radialGradient id="tarnishedBronze" cx="50%" cy="40%" r="55%">
+            <stop offset="0%" stopColor="#7B6B4F" />
+            <stop offset="30%" stopColor="#5E4F38" />
+            <stop offset="60%" stopColor="#443A28" />
+            <stop offset="100%" stopColor="#2E2518" />
           </radialGradient>
-          <radialGradient id="brassSurface" cx="50%" cy="45%" r="50%">
-            <stop offset="0%" stopColor="#8B7355" stopOpacity="0.9" />
-            <stop offset="60%" stopColor="#6B5B45" stopOpacity="0.7" />
-            <stop offset="100%" stopColor="#4a3d2e" stopOpacity="0.5" />
+          <radialGradient id="darkPatina" cx="50%" cy="45%" r="50%">
+            <stop offset="0%" stopColor="#4A3F2E" stopOpacity="0.9" />
+            <stop offset="60%" stopColor="#3A3122" stopOpacity="0.7" />
+            <stop offset="100%" stopColor="#251F15" stopOpacity="0.5" />
           </radialGradient>
           <radialGradient id="coreAmber" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor={runState === "running" ? "#FFBF00" : "#8B7355"} stopOpacity={runState === "running" ? 0.15 : 0.06} />
-            <stop offset="100%" stopColor="#1a1a1a" stopOpacity="0" />
+            <stop offset="0%" stopColor={runState === "running" ? "#C4975A" : "#6B5A3E"} stopOpacity={runState === "running" ? 0.10 : 0.04} />
+            <stop offset="100%" stopColor="#1a1510" stopOpacity="0" />
           </radialGradient>
           <linearGradient id="brassEdge" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#B8860B" stopOpacity="0.6" />
-            <stop offset="50%" stopColor="#8B7355" stopOpacity="0.4" />
-            <stop offset="100%" stopColor="#B8860B" stopOpacity="0.6" />
+            <stop offset="0%" stopColor="#A07840" stopOpacity="0.5" />
+            <stop offset="50%" stopColor="#7B6B4F" stopOpacity="0.3" />
+            <stop offset="100%" stopColor="#A07840" stopOpacity="0.5" />
           </linearGradient>
-          <linearGradient id="ironEdge" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#4a4a4a" stopOpacity="0.8" />
-            <stop offset="50%" stopColor="#3d3d3d" stopOpacity="0.5" />
-            <stop offset="100%" stopColor="#4a4a4a" stopOpacity="0.8" />
+          <linearGradient id="oxidizedEdge" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#4A5A3E" stopOpacity="0.3" />
+            <stop offset="50%" stopColor="#3D4A32" stopOpacity="0.15" />
+            <stop offset="100%" stopColor="#4A5A3E" stopOpacity="0.3" />
           </linearGradient>
+          <radialGradient id="innerCoreBrass" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#4A3F2E" />
+            <stop offset="50%" stopColor="#352C1F" />
+            <stop offset="100%" stopColor="#1E1914" />
+          </radialGradient>
         </defs>
 
         <circle cx={CX} cy={CY} r={160} fill="url(#coreAmber)" />
+
+        {Array.from({ length: 5 }, (_, i) => {
+          const r = 155 - i * 28;
+          return r > 0 ? (
+            <circle key={`engrave-ring-${i}`} cx={CX} cy={CY} r={r}
+              fill="none" stroke="#4A3F2E" strokeWidth="0.3" strokeOpacity={0.08 + i * 0.02}
+              strokeDasharray={i % 2 === 0 ? "1 3" : "2 4"} />
+          ) : null;
+        })}
+
+        <g
+          style={{
+            transformOrigin: `${CX}px ${CY}px`,
+            transform: `rotate(${(cogRotation * 0.6 + 15) % 360}deg)`,
+          }}
+        >
+          <path
+            d={midGearPath}
+            fill="url(#tarnishedBronze)"
+            stroke="#5E4F38"
+            strokeWidth="0.5"
+            strokeOpacity="0.5"
+          />
+          <circle cx={CX} cy={CY} r={MID_GEAR_INNER_R}
+            fill="none" stroke="#6B5A3E" strokeWidth="0.6" strokeOpacity="0.3" />
+          {Array.from({ length: MID_TEETH_COUNT }, (_, i) => {
+            const angle = (i / MID_TEETH_COUNT) * 2 * Math.PI - Math.PI / 2;
+            const midR = (MID_GEAR_INNER_R + MID_GEAR_R) / 2;
+            const x = CX + midR * Math.cos(angle);
+            const y = CY + midR * Math.sin(angle);
+            return i % 8 === 0 ? (
+              <circle key={`axle-mid-${i}`} cx={x} cy={y} r={1.2}
+                fill="#3D3425" stroke="#5E4F38" strokeWidth="0.4" />
+            ) : null;
+          })}
+        </g>
 
         <g
           className="cog-outer-rotation"
@@ -425,25 +470,55 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         >
           <path
             d={outerCogPath}
-            fill="url(#ironSurface)"
-            stroke="#4a4a4a"
-            strokeWidth="0.8"
-            strokeOpacity="0.6"
+            fill="url(#agedBrassSurface)"
+            stroke="#5E4F38"
+            strokeWidth="0.6"
+            strokeOpacity="0.5"
           />
           <circle cx={CX} cy={CY} r={OUTER_COG_INNER_R}
-            fill="none" stroke="#4a4a4a" strokeWidth="1.2" strokeOpacity="0.5" />
-          <circle cx={CX} cy={CY} r={OUTER_COG_INNER_R + 1}
-            fill="none" stroke="#B8860B" strokeWidth="0.3" strokeOpacity="0.25" />
+            fill="none" stroke="#5E4F38" strokeWidth="1.0" strokeOpacity="0.4" />
+          <circle cx={CX} cy={CY} r={OUTER_COG_INNER_R + 0.8}
+            fill="none" stroke="#A07840" strokeWidth="0.2" strokeOpacity="0.2" />
 
           {Array.from({ length: OUTER_TEETH_COUNT }, (_, i) => {
             const angle = (i / OUTER_TEETH_COUNT) * 2 * Math.PI - Math.PI / 2;
             const midR = (OUTER_COG_INNER_R + OUTER_COG_R) / 2;
             const x = CX + midR * Math.cos(angle);
             const y = CY + midR * Math.sin(angle);
-            return i % 7 === 0 ? (
-              <circle key={`rivet-outer-${i}`} cx={x} cy={y} r={1.5}
-                fill="#3d3d3d" stroke="#4a4a4a" strokeWidth="0.5" />
-            ) : null;
+            if (i % 10 === 0) {
+              return (
+                <g key={`rivet-outer-${i}`}>
+                  <circle cx={x} cy={y} r={1.8}
+                    fill="#3D3425" stroke="#5E4F38" strokeWidth="0.5" />
+                  <circle cx={x} cy={y} r={0.6}
+                    fill="#6B5A3E" />
+                </g>
+              );
+            }
+            if (i % 5 === 0) {
+              return (
+                <circle key={`dot-outer-${i}`} cx={x} cy={y} r={0.5}
+                  fill="#5E4F38" fillOpacity="0.4" />
+              );
+            }
+            return null;
+          })}
+
+          {Array.from({ length: 6 }, (_, i) => {
+            const angle = (i / 6) * 2 * Math.PI - Math.PI / 2;
+            const px = CX + (OUTER_COG_INNER_R - 3) * Math.cos(angle);
+            const py = CY + (OUTER_COG_INNER_R - 3) * Math.sin(angle);
+            return (
+              <g key={`pivot-${i}`}>
+                <circle cx={px} cy={py} r={2.5}
+                  fill="#3D3425" stroke="#6B5A3E" strokeWidth="0.6" strokeOpacity="0.5" />
+                <circle cx={px} cy={py} r={1}
+                  fill="#554832" />
+                <line
+                  x1={px - 0.8} y1={py} x2={px + 0.8} y2={py}
+                  stroke="#6B5A3E" strokeWidth="0.4" strokeOpacity="0.5" />
+              </g>
+            );
           })}
         </g>
 
@@ -455,22 +530,48 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         >
           <path
             d={meshTeethPath}
-            fill="#2d2d2d"
-            stroke="#3d3d3d"
-            strokeWidth="0.5"
-            strokeOpacity="0.4"
+            fill="#3D3425"
+            stroke="#4A3F2E"
+            strokeWidth="0.4"
+            strokeOpacity="0.35"
           />
         </g>
 
         <circle cx={CX} cy={CY} r={PHASE_RING_OUTER_R}
-          fill="url(#gunmetalSurface)" stroke="#8B7355" strokeWidth="1" strokeOpacity="0.35" />
+          fill="url(#tarnishedBronze)" stroke="#6B5A3E" strokeWidth="0.8" strokeOpacity="0.35" />
         <circle cx={CX} cy={CY} r={PHASE_RING_INNER_R}
-          fill="#1a1a1a" stroke="#8B7355" strokeWidth="0.8" strokeOpacity="0.3" />
+          fill="#1E1914" stroke="#6B5A3E" strokeWidth="0.6" strokeOpacity="0.3" />
 
         <circle cx={CX} cy={CY} r={PHASE_RING_OUTER_R - 1}
-          fill="none" stroke="#B8860B" strokeWidth="0.3" strokeOpacity="0.15" />
+          fill="none" stroke="#A07840" strokeWidth="0.25" strokeOpacity="0.12" />
         <circle cx={CX} cy={CY} r={PHASE_RING_INNER_R + 1}
-          fill="none" stroke="#B8860B" strokeWidth="0.3" strokeOpacity="0.15" />
+          fill="none" stroke="#A07840" strokeWidth="0.25" strokeOpacity="0.12" />
+
+        <circle cx={CX} cy={CY} r={PHASE_RING_OUTER_R - 4}
+          fill="none" stroke="#4A3F2E" strokeWidth="0.3" strokeOpacity="0.15" />
+        <circle cx={CX} cy={CY} r={PHASE_RING_INNER_R + 4}
+          fill="none" stroke="#4A3F2E" strokeWidth="0.3" strokeOpacity="0.15" />
+
+        <circle cx={CX} cy={CY} r={(PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2}
+          fill="none" stroke="#4A3F2E" strokeWidth="0.2" strokeOpacity="0.10"
+          strokeDasharray="1 2" />
+
+        {Array.from({ length: 84 }, (_, i) => {
+          const angle = (i / 84) * 2 * Math.PI - Math.PI / 2;
+          const isMajor = i % 4 === 0;
+          const r1 = PHASE_RING_OUTER_R - 4;
+          const r2 = PHASE_RING_OUTER_R - (isMajor ? 8 : 6);
+          const x1 = CX + r1 * Math.cos(angle);
+          const y1 = CY + r1 * Math.sin(angle);
+          const x2 = CX + r2 * Math.cos(angle);
+          const y2 = CY + r2 * Math.sin(angle);
+          return (
+            <line key={`minute-mark-${i}`}
+              x1={x1} y1={y1} x2={x2} y2={y2}
+              stroke="#6B5A3E" strokeWidth={isMajor ? 0.5 : 0.25}
+              strokeOpacity={isMajor ? 0.25 : 0.12} />
+          );
+        })}
 
         {Array.from({ length: TOTAL }, (_, i) => {
           const angle1 = getPhaseAngle(i);
@@ -504,28 +605,28 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           const indX = CX + indicatorR * Math.cos(midAngle);
           const indY = CY + indicatorR * Math.sin(midAngle);
 
-          let etchColor = "#8B7355";
-          let etchOpacity = 0.4;
-          let etchWidth = 0.8;
+          let etchColor = "#6B5A3E";
+          let etchOpacity = 0.35;
+          let etchWidth = 0.6;
 
-          if (isActive) { etchColor = "#FFBF00"; etchOpacity = 0.8; etchWidth = 1.2; }
-          if (isComplete) { etchColor = "#B8860B"; etchOpacity = 0.6; etchWidth = 1.0; }
-          if (isError) { etchColor = "#8B0000"; etchOpacity = 0.7; etchWidth = 1.0; }
+          if (isActive) { etchColor = "#C4975A"; etchOpacity = 0.65; etchWidth = 1.0; }
+          if (isComplete) { etchColor = "#A07840"; etchOpacity = 0.5; etchWidth = 0.8; }
+          if (isError) { etchColor = "#8B0000"; etchOpacity = 0.6; etchWidth = 0.8; }
 
           const nearActive = activePhaseNum !== null &&
             (Math.abs(num - activePhaseNum) <= 1 || (activePhaseNum === 1 && num === 21) || (activePhaseNum === 21 && num === 1));
 
           if (nearActive && !isActive) {
-            etchColor = "#FFBF00";
-            etchOpacity = 0.25;
+            etchColor = "#C4975A";
+            etchOpacity = 0.20;
           }
 
           let segmentFill = "transparent";
           let segmentOpacity = 0;
-          if (isActive) { segmentFill = "#FFBF00"; segmentOpacity = 0.12; }
-          if (isComplete) { segmentFill = "#B8860B"; segmentOpacity = 0.06; }
-          if (isError) { segmentFill = "#8B0000"; segmentOpacity = 0.1; }
-          if (isIgniting) { segmentFill = "#FFBF00"; segmentOpacity = 0.18; }
+          if (isActive) { segmentFill = "#C4975A"; segmentOpacity = 0.08; }
+          if (isComplete) { segmentFill = "#A07840"; segmentOpacity = 0.04; }
+          if (isError) { segmentFill = "#8B0000"; segmentOpacity = 0.07; }
+          if (isIgniting) { segmentFill = "#C4975A"; segmentOpacity = 0.12; }
 
           const segArc1 = angle1 + 0.005;
           const segArc2 = angle2 - 0.005;
@@ -540,6 +641,13 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           const si2y = CY + (PHASE_RING_INNER_R + 2) * Math.sin(segArc1);
 
           const segPath = `M ${so1x} ${so1y} A ${PHASE_RING_OUTER_R - 2} ${PHASE_RING_OUTER_R - 2} 0 0 1 ${so2x} ${so2y} L ${si1x} ${si1y} A ${PHASE_RING_INNER_R + 2} ${PHASE_RING_INNER_R + 2} 0 0 0 ${si2x} ${si2y} Z`;
+
+          const etchMidR1 = PHASE_RING_OUTER_R - 2;
+          const etchMidR2 = PHASE_RING_INNER_R + 2;
+          const etchMid1x = CX + etchMidR1 * Math.cos(angle1);
+          const etchMid1y = CY + etchMidR1 * Math.sin(angle1);
+          const etchMid2x = CX + etchMidR2 * Math.cos(angle1);
+          const etchMid2y = CY + etchMidR2 * Math.sin(angle1);
 
           return (
             <g key={`phase-seg-${num}`}>
@@ -559,15 +667,21 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
                 filter={isActive || nearActive ? "url(#subtleGlow)" : undefined}
               />
 
+              <line
+                x1={etchMid1x} y1={etchMid1y} x2={etchMid2x} y2={etchMid2y}
+                stroke="#4A3F2E" strokeOpacity={0.08} strokeWidth={0.3}
+                strokeDasharray="1 2"
+              />
+
               <text
                 x={labelX} y={labelY}
                 textAnchor="middle" dominantBaseline="middle"
                 fontSize={isActive ? "8.5" : "7.5"}
-                fontFamily="'Orbitron', monospace"
-                fontWeight={isActive ? "700" : "500"}
-                fill={isActive ? "#FFBF00" : isComplete ? "#B8860B" : isError ? "#8B0000" : isSkipped ? "#3d3d3d" : "#8B7355"}
-                fillOpacity={isActive ? 1.0 : isComplete ? 0.8 : isSkipped ? 0.3 : 0.55}
-                letterSpacing="0.5"
+                fontFamily="'Cinzel', 'Georgia', serif"
+                fontWeight={isActive ? "700" : "400"}
+                fill={isActive ? "#C4975A" : isComplete ? "#A07840" : isError ? "#8B0000" : isSkipped ? "#3D3425" : "#7B6B4F"}
+                fillOpacity={isActive ? 0.9 : isComplete ? 0.7 : isSkipped ? 0.25 : 0.5}
+                letterSpacing="0.8"
                 transform={`rotate(${textRotation}, ${labelX}, ${labelY})`}
                 filter={isActive ? "url(#amberSeamGlow)" : undefined}
               >
@@ -577,10 +691,10 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
               <text
                 x={sublabelX} y={sublabelY}
                 textAnchor="middle" dominantBaseline="middle"
-                fontSize="3.5"
+                fontSize="3.2"
                 fontFamily="'JetBrains Mono', monospace"
-                fill={isActive ? "#FFBF00" : isComplete ? "#B8860B" : isError ? "#8B0000" : "#6B5B45"}
-                fillOpacity={isActive ? 0.7 : isComplete ? 0.5 : 0.3}
+                fill={isActive ? "#C4975A" : isComplete ? "#A07840" : isError ? "#8B0000" : "#5E4F38"}
+                fillOpacity={isActive ? 0.6 : isComplete ? 0.4 : 0.25}
                 letterSpacing="0.2"
                 transform={`rotate(${textRotation}, ${sublabelX}, ${sublabelY})`}
               >
@@ -589,27 +703,27 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
               {isComplete && (
                 <circle cx={indX} cy={indY} r={3}
-                  fill="#B8860B" fillOpacity="0.6"
-                  stroke="#B8860B" strokeWidth="0.5" strokeOpacity="0.3" />
+                  fill="#A07840" fillOpacity="0.5"
+                  stroke="#A07840" strokeWidth="0.4" strokeOpacity="0.25" />
               )}
               {isActive && (
                 <>
                   <circle cx={indX} cy={indY} r={4}
-                    fill="#FFBF00" fillOpacity="0.8"
+                    fill="#C4975A" fillOpacity="0.6"
                     filter="url(#deepAmberGlow)"
                     className="cog-active-indicator" />
-                  <circle cx={indX} cy={indY} r={2}
-                    fill="#fff" fillOpacity="0.9" />
+                  <circle cx={indX} cy={indY} r={1.8}
+                    fill="#E8D5B0" fillOpacity="0.8" />
                 </>
               )}
               {isError && (
                 <circle cx={indX} cy={indY} r={3.5}
-                  fill="#8B0000" fillOpacity="0.7"
+                  fill="#8B0000" fillOpacity="0.6"
                   filter="url(#crimsonBleed)" />
               )}
               {isIgniting && (
                 <circle cx={indX} cy={indY} r={5}
-                  fill="#FFBF00" fillOpacity="0.6"
+                  fill="#C4975A" fillOpacity="0.5"
                   filter="url(#deepAmberGlow)"
                   className="cog-ignite-flash" />
               )}
@@ -624,12 +738,12 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
             const spread = ((i - 2) / 4) * 0.06;
             const a = midAngle + spread;
             const r1 = PHASE_RING_OUTER_R + 2;
-            const r2 = PHASE_RING_OUTER_R + 8 + i * 2;
+            const r2 = PHASE_RING_OUTER_R + 6 + i * 1.5;
             return (
               <line key={`radial-tick-${i}`}
                 x1={CX + r1 * Math.cos(a)} y1={CY + r1 * Math.sin(a)}
                 x2={CX + r2 * Math.cos(a)} y2={CY + r2 * Math.sin(a)}
-                stroke="#FFBF00" strokeOpacity={0.5 - i * 0.08} strokeWidth="0.8"
+                stroke="#C4975A" strokeOpacity={0.35 - i * 0.05} strokeWidth="0.6"
                 className="cog-radial-tick"
                 style={{ animationDelay: `${i * 40}ms` }}
               />
@@ -650,9 +764,9 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
             <path
               d={`M ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2}`}
               fill="none"
-              stroke={runState === "completed" ? "#B8860B" : "#FFBF00"}
-              strokeOpacity={runState === "completed" ? 0.5 : 0.35}
-              strokeWidth="2.5"
+              stroke={runState === "completed" ? "#A07840" : "#C4975A"}
+              strokeOpacity={runState === "completed" ? 0.4 : 0.25}
+              strokeWidth="2"
               strokeLinecap="round"
               filter="url(#subtleGlow)"
             />
@@ -660,9 +774,18 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         })()}
 
         <circle cx={CX} cy={CY} r={INNER_CORE_R}
-          fill="url(#ironSurface)" stroke="#8B7355" strokeWidth="1.2" strokeOpacity="0.4" />
+          fill="url(#innerCoreBrass)" stroke="#6B5A3E" strokeWidth="1.0" strokeOpacity="0.35" />
         <circle cx={CX} cy={CY} r={INNER_CORE_R - 2}
-          fill="none" stroke="#4a4a4a" strokeWidth="0.5" strokeOpacity="0.3" />
+          fill="none" stroke="#4A3F2E" strokeWidth="0.4" strokeOpacity="0.25" />
+
+        {Array.from({ length: 3 }, (_, i) => {
+          const r = INNER_CORE_R - 6 - i * 8;
+          return r > INNER_IRIS_R + 5 ? (
+            <circle key={`core-engrave-${i}`} cx={CX} cy={CY} r={r}
+              fill="none" stroke="#4A3F2E" strokeWidth="0.2" strokeOpacity={0.10 - i * 0.02}
+              strokeDasharray={i === 0 ? "none" : "1.5 2.5"} />
+          ) : null;
+        })}
 
         {Array.from({ length: irisSegments }, (_, i) => {
           const angle1 = (i / irisSegments) * 2 * Math.PI - Math.PI / 2;
@@ -683,16 +806,32 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
             <g key={`iris-${i}`}>
               <path
                 d={`M ${o1x} ${o1y} A ${outerR} ${outerR} 0 0 1 ${o2x} ${o2y} L ${i2x} ${i2y} A ${innerR} ${innerR} 0 0 0 ${i1x} ${i1y} Z`}
-                fill="#2d2d2d"
-                stroke="#4a4a4a"
-                strokeWidth="0.5"
-                strokeOpacity="0.5"
+                fill="#352C1F"
+                stroke="#4A3F2E"
+                strokeWidth="0.4"
+                strokeOpacity="0.4"
               />
               <line
                 x1={o1x} y1={o1y} x2={i1x} y2={i1y}
-                stroke="#3d3d3d" strokeWidth="0.8" strokeOpacity="0.4"
+                stroke="#4A3F2E" strokeWidth="0.6" strokeOpacity="0.3"
               />
             </g>
+          );
+        })}
+
+        {Array.from({ length: 32 }, (_, i) => {
+          const angle = (i / 32) * 2 * Math.PI - Math.PI / 2;
+          const r1 = INNER_IRIS_R + 3;
+          const r2 = INNER_IRIS_R + (i % 4 === 0 ? 14 : i % 2 === 0 ? 9 : 5);
+          const x1 = CX + r1 * Math.cos(angle);
+          const y1 = CY + r1 * Math.sin(angle);
+          const x2 = CX + r2 * Math.cos(angle);
+          const y2 = CY + r2 * Math.sin(angle);
+          return (
+            <line key={`escapement-${i}`}
+              x1={x1} y1={y1} x2={x2} y2={y2}
+              stroke="#5E4F38" strokeWidth={i % 4 === 0 ? 0.6 : 0.3} strokeOpacity={i % 4 === 0 ? 0.35 : 0.15}
+            />
           );
         })}
 
@@ -701,41 +840,28 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           const boltR = INNER_CORE_R - 8;
           const bx = CX + boltR * Math.cos(angle);
           const by = CY + boltR * Math.sin(angle);
+          const slotAngle = angle + Math.PI / 4;
           return (
             <g key={`bolt-${i}`}>
-              <circle cx={bx} cy={by} r={3} fill="#2d2d2d" stroke="#4a4a4a" strokeWidth="0.8" />
-              <circle cx={bx} cy={by} r={1.5} fill="#3d3d3d" />
+              <circle cx={bx} cy={by} r={3.2} fill="#352C1F" stroke="#5E4F38" strokeWidth="0.6" />
+              <circle cx={bx} cy={by} r={2.2} fill="#3D3425" />
+              <circle cx={bx} cy={by} r={1.6} fill="none" stroke="#4A3F2E" strokeWidth="0.3" strokeOpacity="0.4" />
               <line
-                x1={bx - 1} y1={by - 1} x2={bx + 1} y2={by + 1}
-                stroke="#4a4a4a" strokeWidth="0.6" strokeOpacity="0.6"
+                x1={bx - 1.2 * Math.cos(slotAngle)} y1={by - 1.2 * Math.sin(slotAngle)}
+                x2={bx + 1.2 * Math.cos(slotAngle)} y2={by + 1.2 * Math.sin(slotAngle)}
+                stroke="#5E4F38" strokeWidth="0.5" strokeOpacity="0.5"
               />
             </g>
           );
         })}
 
-        {Array.from({ length: 24 }, (_, i) => {
-          const angle = (i / 24) * 2 * Math.PI - Math.PI / 2;
-          const r1 = INNER_IRIS_R + 3;
-          const r2 = INNER_IRIS_R + (i % 4 === 0 ? 12 : 7);
-          const x1 = CX + r1 * Math.cos(angle);
-          const y1 = CY + r1 * Math.sin(angle);
-          const x2 = CX + r2 * Math.cos(angle);
-          const y2 = CY + r2 * Math.sin(angle);
-          return (
-            <line key={`ratchet-${i}`}
-              x1={x1} y1={y1} x2={x2} y2={y2}
-              stroke="#4a4a4a" strokeWidth={i % 4 === 0 ? 0.8 : 0.4} strokeOpacity={i % 4 === 0 ? 0.5 : 0.25}
-            />
-          );
-        })}
-
         <circle cx={CX} cy={CY} r={INNER_IRIS_R}
-          fill="none" stroke="#8B7355" strokeWidth="0.8" strokeOpacity="0.3" />
+          fill="none" stroke="#6B5A3E" strokeWidth="0.6" strokeOpacity="0.25" />
 
         {runState === "running" && (
           <circle cx={CX} cy={CY} r={INNER_IRIS_R + 1}
-            fill="none" stroke="#FFBF00" strokeWidth="0.5" strokeOpacity="0.2"
-            strokeDasharray="3 5"
+            fill="none" stroke="#C4975A" strokeWidth="0.4" strokeOpacity="0.15"
+            strokeDasharray="2 4"
             className={torquePulse ? "cog-torque-pulse" : ""}
           />
         )}
@@ -751,21 +877,21 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           return (
             <>
               <line x1={sx} y1={sy} x2={ex} y2={ey}
-                stroke="#FFBF00" strokeOpacity="0.15" strokeWidth="1.5" />
+                stroke="#C4975A" strokeOpacity="0.10" strokeWidth="1.2" />
               <line x1={sx} y1={sy} x2={ex} y2={ey}
-                stroke="#FFBF00" strokeOpacity="0.45" strokeWidth="0.6"
-                strokeDasharray="3 4" className="cog-active-link" />
+                stroke="#C4975A" strokeOpacity="0.30" strokeWidth="0.5"
+                strokeDasharray="2 3" className="cog-active-link" />
             </>
           );
         })()}
 
         {transferParticle && (
           <g>
-            <circle cx={particleX} cy={particleY} r={8}
-              fill="#FFBF00" fillOpacity={0.1} />
-            <circle cx={particleX} cy={particleY} r={4}
-              fill="#FFBF00" fillOpacity="0.85"
-              stroke="#fff" strokeOpacity="0.4" strokeWidth="0.6"
+            <circle cx={particleX} cy={particleY} r={6}
+              fill="#C4975A" fillOpacity={0.06} />
+            <circle cx={particleX} cy={particleY} r={3}
+              fill="#C4975A" fillOpacity="0.7"
+              stroke="#E8D5B0" strokeOpacity="0.3" strokeWidth="0.5"
               filter="url(#deepAmberGlow)" />
           </g>
         )}
@@ -785,10 +911,40 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
             <path key={`arc-${p.phaseNumber}`}
               d={`M ${x1} ${y1} A ${midR} ${midR} 0 0 1 ${x2} ${y2}`}
               fill="none"
-              stroke="#B8860B"
-              strokeOpacity="0.25"
-              strokeWidth="1"
+              stroke="#A07840"
+              strokeOpacity="0.18"
+              strokeWidth="0.8"
             />
+          );
+        })}
+
+        {Array.from({ length: TOTAL }, (_, i) => {
+          const angle1 = getPhaseAngle(i);
+          const angle2 = getPhaseAngle(i + 1);
+          const connR1 = PHASE_RING_INNER_R - 2;
+          const connR2 = INNER_CORE_R + 2;
+          const connAngle = (angle1 + angle2) / 2;
+          const cx1 = CX + connR1 * Math.cos(connAngle);
+          const cy1 = CY + connR1 * Math.sin(connAngle);
+          const cx2 = CX + connR2 * Math.cos(connAngle);
+          const cy2 = CY + connR2 * Math.sin(connAngle);
+          return i % 3 === 0 ? (
+            <line key={`connector-${i}`}
+              x1={cx1} y1={cy1} x2={cx2} y2={cy2}
+              stroke="#4A3F2E" strokeWidth="0.2" strokeOpacity="0.10"
+              strokeDasharray="0.5 2" />
+          ) : null;
+        })}
+
+        {Array.from({ length: 40 }, (_, i) => {
+          const angle = (i / 40) * 2 * Math.PI - Math.PI / 2;
+          const dotR = PHASE_RING_INNER_R + 3;
+          const dx = CX + dotR * Math.cos(angle);
+          const dy = CY + dotR * Math.sin(angle);
+          return (
+            <circle key={`dot-texture-${i}`}
+              cx={dx} cy={dy} r={0.3}
+              fill="#5E4F38" fillOpacity="0.12" />
           );
         })}
 
@@ -796,9 +952,9 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           textAnchor="middle"
           dominantBaseline="middle"
           fontSize="8"
-          fontFamily="'Orbitron', monospace"
+          fontFamily="'Cinzel', 'Georgia', serif"
           fill={statusColor}
-          fillOpacity="0.92"
+          fillOpacity="0.85"
           letterSpacing="3"
           data-testid="engine-status"
         >
@@ -810,9 +966,9 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
             textAnchor="middle"
             dominantBaseline="middle"
             fontSize="7"
-            fontFamily="'Orbitron', monospace"
-            fill="#FFBF00"
-            fillOpacity="0.60"
+            fontFamily="'Cinzel', 'Georgia', serif"
+            fill="#C4975A"
+            fillOpacity="0.50"
             letterSpacing="2"
           >
             {completedCount} / {TOTAL}
@@ -831,8 +987,8 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           return (
             <text key={label} x={x} y={y}
               textAnchor="middle" dominantBaseline="middle"
-              fontSize="7" fontFamily="'Orbitron', monospace"
-              fill="#8B7355" fillOpacity="0.35" letterSpacing="1.5">
+              fontSize="6.5" fontFamily="'Cinzel', 'Georgia', serif"
+              fill="#6B5A3E" fillOpacity="0.28" letterSpacing="1.5">
               {label}
             </text>
           );
