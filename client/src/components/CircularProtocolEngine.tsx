@@ -415,6 +415,8 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
             <stop offset="70%" stopColor="#111" />
             <stop offset="100%" stopColor="#0a0a0a" />
           </radialGradient>
+          <path id="sigilArcTop" d={`M ${CX - 86} ${CY} A 86 86 0 0 1 ${CX + 86} ${CY}`} fill="none" />
+          <path id="sigilArcBottom" d={`M ${CX - 86} ${CY} A 86 86 0 0 0 ${CX + 86} ${CY}`} fill="none" />
         </defs>
 
         {/* === ATMOSPHERE === */}
@@ -759,20 +761,25 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           );
         })}
 
-        {/* Status label */}
-        <text x={CX} y={CY + INNER_CORE_R + 18} textAnchor="middle" dominantBaseline="middle"
-          fontSize="8" fontFamily="'Orbitron', monospace"
-          fill={statusColor} fillOpacity="0.9" letterSpacing="3" data-testid="engine-status">
-          {statusLabel}
+        {/* Phase counter — curved along top of sigil */}
+        <text fontSize="7" fontFamily="'Orbitron', monospace"
+          fill={runState === "running" ? "#FFBF00" : runState === "completed" ? "#B8860B" : "#8B7355"}
+          fillOpacity={runState === "running" ? 0.7 : 0.45} letterSpacing="2.5"
+          filter={runState === "running" ? "url(#subtleGlow)" : undefined}>
+          <textPath href="#sigilArcTop" startOffset="50%" textAnchor="middle">
+            PHASE {completedCount} OF {TOTAL}
+          </textPath>
         </text>
 
-        {runState === "running" && (
-          <text x={CX} y={CY - INNER_CORE_R - 12} textAnchor="middle" dominantBaseline="middle"
-            fontSize="7" fontFamily="'Orbitron', monospace"
-            fill="#FFBF00" fillOpacity="0.55" letterSpacing="2">
-            {completedCount} / {TOTAL}
-          </text>
-        )}
+        {/* Status label — curved along bottom of sigil */}
+        <text fontSize="7.5" fontFamily="'Orbitron', monospace"
+          fill={statusColor} fillOpacity="0.85" letterSpacing="3"
+          filter={runState === "running" ? "url(#subtleGlow)" : undefined}
+          data-testid="engine-status">
+          <textPath href="#sigilArcBottom" startOffset="50%" textAnchor="middle">
+            {statusLabel}
+          </textPath>
+        </text>
 
         {/* Quadrant labels */}
         {([
