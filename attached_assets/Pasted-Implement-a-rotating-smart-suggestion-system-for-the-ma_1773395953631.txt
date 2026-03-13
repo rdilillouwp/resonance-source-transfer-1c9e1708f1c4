@@ -1,0 +1,381 @@
+Implement a rotating smart suggestion system for the main input box in the RES⚙NANCE interface.
+
+IMPORTANT CONSTRAINT
+
+Assume many users only get one use or behave as if they only have one chance to submit.
+
+This means the suggestion system must optimize for:
+• immediate clarity
+• low friction
+• high emotional and symbolic yield
+• strong first-use success
+• minimum confusion
+• no prompt that feels like homework
+
+The suggestions should help users quickly understand what kind of input will generate the strongest result on their first and possibly only use.
+
+This is not generic placeholder text.
+This system should actively guide users toward rich, usable, emotionally meaningful submissions with minimal effort.
+
+------------------------------------------------
+GOAL
+------------------------------------------------
+
+Increase first-use success rate by rotating short, emotionally intelligent suggestion prompts inside or around the main input area.
+
+These suggestions should:
+• help users know what to submit immediately
+• reduce blank-box paralysis
+• increase the quality of first submissions
+• favor inputs that produce strong protocol outputs quickly
+
+The system should feel:
+• premium
+• intuitive
+• human
+• emotionally intelligent
+• low-pressure
+
+It should not feel:
+• academic
+• demanding
+• complicated
+• over-designed
+• like a survey
+
+------------------------------------------------
+UX REQUIREMENTS
+------------------------------------------------
+
+1. Main behavior
+
+Create a rotating suggestion system for the primary text input area.
+
+Support:
+• rotating placeholder-style suggestions
+• optional clickable suggestion chips below the input
+• short helper text under the current suggestion
+• smooth cycling between prompts
+• pause on focus
+• no interference with typed text
+
+2. Interaction rules
+
+If the input is empty and unfocused:
+• rotate suggestions automatically every 5–7 seconds
+
+If the input is focused:
+• stop rotating immediately
+• keep the current suggestion visible and stable
+
+If the user starts typing:
+• hide or deactivate rotating placeholder behavior
+• never overwrite typed text
+• keep suggestion chips available if useful
+
+If the user clears the input:
+• resume rotation after a short delay
+
+If the user clicks a suggestion chip:
+• insert the matching suggestion into the input
+or
+• move focus to that suggestion state
+
+Do not overwrite user-entered text under any circumstance.
+
+------------------------------------------------
+CONTENT STRATEGY
+------------------------------------------------
+
+Because the user may only have one use, every suggestion must be:
+
+• easy to understand in under 2 seconds
+• easy to act on immediately
+• likely to produce rich protocol output
+• emotionally or symbolically useful
+• broad enough for many users
+• specific enough to reduce confusion
+
+Avoid suggestions that require:
+• too much setup
+• obscure interpretation
+• too many moving parts
+• expert knowledge
+• a long explanation before starting
+
+Favor prompts that can be answered with:
+• 1 list
+• 1 paragraph
+• 1 memory
+• 1 relationship
+• 1 piece of writing
+• 3 images
+• a before/after comparison
+
+------------------------------------------------
+SUGGESTION CATEGORIES
+------------------------------------------------
+
+Create rotating suggestions from these categories:
+
+1. Music
+2. Writing
+3. Identity
+4. Relationships
+5. Images
+6. Memory
+7. Fast Start
+
+Each suggestion should include:
+• main prompt
+• helper line
+• category
+• difficulty tag
+
+Difficulty tags:
+• easy
+• medium
+
+Do not default to deep/intense prompts for the main rotation.
+Deep prompts can exist later, but first-use prompts should be mostly easy or medium.
+
+------------------------------------------------
+FIRST-USE OPTIMIZED SUGGESTION SET
+------------------------------------------------
+
+Use these as the core rotating set.
+
+MUSIC
+
+1.
+main: Try analyzing your 5 most personal songs
+helper: Fast, easy, and surprisingly revealing.
+
+2.
+main: Paste the lyrics you can’t stop thinking about
+helper: The system can trace tone, symbols, and emotional meaning.
+
+3.
+main: Show me the songs that feel most like you right now
+helper: A strong first input with almost no setup.
+
+WRITING
+
+4.
+main: Paste one journal entry, poem, or note that matters to you
+helper: Even one piece of writing can reveal a lot.
+
+5.
+main: Drop in something you wrote during a hard time
+helper: Good for emotional pattern and symbolic analysis.
+
+6.
+main: Paste a text you never really got over
+helper: Great for first-use relationship and tone analysis.
+
+IDENTITY
+
+7.
+main: Compare who you were to who you are now
+helper: One of the best first-use prompts for identity patterning.
+
+8.
+main: Describe the version of yourself you’re trying to become
+helper: Good for symbolic, emotional, and future-self analysis.
+
+9.
+main: Tell me what feels most true about you lately
+helper: Simple input, strong result.
+
+RELATIONSHIPS
+
+10.
+main: Break down a relationship that changed you
+helper: A strong one-use prompt for emotional pattern analysis.
+
+11.
+main: Describe what keeps repeating in your relationships
+helper: Good for fast pattern recognition.
+
+12.
+main: Talk about one heartbreak that still affects you
+helper: Useful if you want a deeper emotional read.
+
+IMAGES
+
+13.
+main: Upload 3 images that feel like your life lately
+helper: Strong visual-symbolic input with very little effort.
+
+14.
+main: Show me 3 saved images that feel connected
+helper: Great for subconscious pattern detection.
+
+15.
+main: Upload images that match your current mood
+helper: A fast visual entry point.
+
+MEMORY
+
+16.
+main: Describe a memory that still shapes you
+helper: One memory can reveal a lot of structure.
+
+17.
+main: Talk about a turning point in your life
+helper: Good for story, identity, and emotional mapping.
+
+18.
+main: Describe something you still carry with you
+helper: A strong first-use prompt without needing perfect wording.
+
+FAST START
+
+19.
+main: Start with one song, one image, and one feeling
+helper: The easiest way to get a rich result fast.
+
+20.
+main: Describe what’s been weighing on you lately
+helper: Simple input, strong emotional yield.
+
+21.
+main: Drop in anything that feels like you right now
+helper: Start anywhere. The pattern can still emerge.
+
+22.
+main: Give me 3 things you’re drawn to lately
+helper: A low-effort way to generate a meaningful read.
+
+------------------------------------------------
+ROTATION RULES
+------------------------------------------------
+
+Because first impressions matter, rotate suggestions intelligently.
+
+Requirements:
+• favor easy and medium suggestions
+• avoid showing two complex prompts in a row
+• avoid showing two prompts from the same category back-to-back
+• randomize on load
+• do not repeat the same suggestion too often
+• prioritize prompts with strong first-use success
+
+Add support for performance tracking:
+• impression count
+• chip click count
+• prefill count
+• submission conversion
+• completion rate
+• result save/share follow-through if available
+
+Over time, rank suggestions by:
+• highest first-use submission rate
+• best output quality indicators
+• best user completion behavior
+
+------------------------------------------------
+UI COMPONENTS
+------------------------------------------------
+
+Build the following:
+
+1. Rotating suggestion text inside or attached to the input
+
+2. Helper line under the active suggestion
+This should be quiet, short, and useful.
+
+3. Suggestion chips below the input
+Use short chip labels like:
+• 5 Songs
+• Journal Entry
+• 3 Images
+• Heartbreak
+• Identity Shift
+• Turning Point
+• Fast Start
+
+4. Optional “More ideas” control
+A subtle action that cycles the current suggestion manually
+
+------------------------------------------------
+STYLE REQUIREMENTS
+------------------------------------------------
+
+Keep the visual tone aligned with RES⚙NANCE.
+
+Style should feel:
+• elegant
+• dark but inviting
+• premium
+• calm
+• emotionally intelligent
+
+Motion:
+• subtle fade transitions
+• no bouncing
+• no flashy carousel energy
+
+Typography:
+• main suggestion slightly emphasized
+• helper line smaller and muted
+• strong readability
+
+Spacing:
+• generous and uncluttered
+• chips should feel supportive, not noisy
+
+------------------------------------------------
+CONTENT RULES
+------------------------------------------------
+
+Do not write suggestions that feel too demanding, such as:
+• analyze the symbolic architecture of your grief
+• compare five life phases across emotional rupture states
+• upload a multimodal identity map
+
+Those may be useful later, but not for users who may only have one use.
+
+Prioritize suggestions that are:
+• instantly actionable
+• emotionally rich
+• symbol-friendly
+• likely to produce value on the first submission
+
+------------------------------------------------
+DATA / CONFIG STRUCTURE
+------------------------------------------------
+
+Do not hardcode all prompt text directly in the component.
+
+Store prompts in a structured config format such as:
+
+id
+main
+helper
+category
+difficulty
+active
+priority
+first_use_priority
+
+Add a flag:
+first_use_optimized = true
+
+This allows future optimization.
+
+------------------------------------------------
+SUCCESS CONDITION
+------------------------------------------------
+
+The feature is complete when:
+
+• the input area rotates strong first-use suggestions
+• the suggestions are easy to act on immediately
+• users are gently guided toward rich submissions
+• the UI pauses correctly on focus
+• typed text is never overwritten
+• suggestion chips provide fast entry paths
+• the system is designed to optimize first-use success over time
+
+Build this as a polished production feature designed for users who may only give the system one chance.
