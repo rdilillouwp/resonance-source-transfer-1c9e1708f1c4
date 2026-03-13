@@ -310,7 +310,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
     return e ? e.phaseNumber : null;
   }, [phaseTimeline]);
 
-  const pulse = Math.sin(heartbeat * Math.PI * 2 * 60);
+  const pulse = Math.sin(heartbeat * Math.PI * 2 * 1.8);
   const pulseI = Math.max(0, pulse);
 
   const statusLabel = runState === "idle" || runState === "error" ? "DORMANT"
@@ -331,18 +331,18 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
     ? { filter: "brightness(0.4) saturate(0.15) drop-shadow(0 0 14px rgba(139,0,0,0.6))" }
     : { filter: "brightness(0.60) saturate(0.75)" };
 
-  const eyePulseIntensity = runState === "running" ? pulseI * 0.5 : runState === "completed" ? pulseI * 0.2 : pulseI * 0.08;
+  const eyePulseIntensity = runState === "running" ? pulseI * 0.15 : runState === "completed" ? pulseI * 0.08 : pulseI * 0.04;
 
   const sigilGlow = runState === "running"
-    ? `0 0 ${36 + eyePulseIntensity * 30}px rgba(255,191,0,${0.35 + eyePulseIntensity * 0.25}), 0 0 ${18 + eyePulseIntensity * 15}px rgba(255,191,0,${0.2 + eyePulseIntensity * 0.15}), inset 0 0 20px rgba(0,0,0,0.5)`
+    ? `0 0 ${32 + eyePulseIntensity * 8}px rgba(255,191,0,${0.30 + eyePulseIntensity * 0.08}), 0 0 ${16 + eyePulseIntensity * 4}px rgba(255,191,0,${0.18 + eyePulseIntensity * 0.05}), inset 0 0 20px rgba(0,0,0,0.5)`
     : runState === "completed"
-    ? `0 0 ${22 + eyePulseIntensity * 10}px rgba(184,134,11,${0.35 + eyePulseIntensity * 0.1}), inset 0 0 16px rgba(0,0,0,0.5)`
+    ? `0 0 ${20 + eyePulseIntensity * 4}px rgba(184,134,11,${0.30 + eyePulseIntensity * 0.05}), inset 0 0 16px rgba(0,0,0,0.5)`
     : runState === "hardlocked"
     ? "0 0 24px rgba(139,0,0,0.50), inset 0 0 16px rgba(0,0,0,0.6)"
-    : `0 0 ${12 + eyePulseIntensity * 6}px rgba(139,115,85,${0.06 + eyePulseIntensity * 0.04}), inset 0 0 24px rgba(0,0,0,0.75)`;
+    : `0 0 ${10 + eyePulseIntensity * 3}px rgba(139,115,85,${0.05 + eyePulseIntensity * 0.02}), inset 0 0 24px rgba(0,0,0,0.75)`;
 
   const sigilBorder = runState === "running"
-    ? `1.5px solid rgba(255,191,0,${0.50 + eyePulseIntensity * 0.3})`
+    ? `1.5px solid rgba(255,191,0,${0.55 + eyePulseIntensity * 0.1})`
     : runState === "completed"
     ? "1.5px solid rgba(184,134,11,0.45)"
     : runState === "hardlocked"
@@ -532,7 +532,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
                 strokeOpacity={smokeOpacity * 0.5}
                 filter="url(#smokeBlur)" />
               {wisps.map((w, i) => {
-                const drift = Math.sin(heartbeat * Math.PI * 2 * 60 * w.speed + i * 1.7) * 0.5 + 0.5;
+                const drift = Math.sin(heartbeat * Math.PI * 2 * 1.8 * w.speed + i * 1.7) * 0.5 + 0.5;
                 const driftAngle = w.angle + drift * 8 - 4;
                 const a = (driftAngle - 90) * Math.PI / 180;
                 const r = OUTER_RING_R + w.dr + drift * 6;
@@ -741,19 +741,19 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
             <line x1={handBaseX} y1={handBaseY} x2={handTipX} y2={handTipY}
               stroke={runState === "running" ? "#FFBF00" : runState === "completed" ? "#B8860B" : "#8B7355"}
               strokeWidth="1.5"
-              strokeOpacity={runState === "running" ? 0.7 + eyePulseIntensity * 0.3 : runState === "completed" ? 0.5 : 0.2}
+              strokeOpacity={runState === "running" ? 0.75 : runState === "completed" ? 0.5 : 0.2}
               strokeLinecap="round" />
 
             <polygon
               points={`${arrowTipX},${arrowTipY} ${arrowLeftX},${arrowLeftY} ${arrowRightX},${arrowRightY}`}
               fill={runState === "running" ? "#FFBF00" : runState === "completed" ? "#B8860B" : "#8B7355"}
-              fillOpacity={runState === "running" ? 0.85 + eyePulseIntensity * 0.15 : runState === "completed" ? 0.5 : 0.2} />
+              fillOpacity={runState === "running" ? 0.9 : runState === "completed" ? 0.5 : 0.2} />
 
             <circle cx={CX} cy={CY} r={handBaseR - 4}
               fill="none"
               stroke={runState === "running" ? "#FFBF00" : "#8B7355"}
               strokeWidth="0.8"
-              strokeOpacity={runState === "running" ? 0.25 + eyePulseIntensity * 0.15 : 0.12} />
+              strokeOpacity={runState === "running" ? 0.3 : 0.12} />
           </g>
         )}
 
@@ -784,18 +784,18 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           fill="none" stroke="#8B7355" strokeWidth="0.6" strokeOpacity="0.2" />
 
         {/* === OUTWARD PULSE GRADIENT === */}
-        {(runState === "running" || runState === "completed") && pulseI > 0.05 && (() => {
+        {(runState === "running" || runState === "completed") && pulseI > 0.1 && (() => {
           const isRunning = runState === "running";
-          const intensity = isRunning ? pulseI : pulseI * 0.3;
-          const pulseRadius = SIGIL_RADIUS + intensity * (OUTER_RING_R - SIGIL_RADIUS);
+          const intensity = isRunning ? pulseI * 0.4 : pulseI * 0.15;
+          const pulseRadius = SIGIL_RADIUS + intensity * (OUTER_RING_R - SIGIL_RADIUS) * 0.6;
           return (
             <>
               <circle cx={CX} cy={CY} r={pulseRadius}
                 fill="url(#pulseOutwardGrad)"
-                opacity={intensity * (isRunning ? 0.25 : 0.1)} />
+                opacity={intensity * (isRunning ? 0.12 : 0.05)} />
               <circle cx={CX} cy={CY} r={pulseRadius}
-                fill="none" stroke="#FFBF00" strokeWidth={isRunning ? 1.5 : 0.5}
-                strokeOpacity={intensity * (isRunning ? 0.08 : 0.03)}
+                fill="none" stroke="#FFBF00" strokeWidth={isRunning ? 0.8 : 0.3}
+                strokeOpacity={intensity * (isRunning ? 0.04 : 0.015)}
                 filter="url(#pulseRipple)" />
             </>
           );
@@ -805,8 +805,8 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         <circle cx={CX} cy={CY} r={INNER_IRIS_R + 1}
           fill="none"
           stroke={runState === "running" ? "#FFBF00" : "#8B7355"}
-          strokeWidth={runState === "running" ? 0.4 + pulseI * 0.6 : 0.3}
-          strokeOpacity={runState === "running" ? 0.15 + pulseI * 0.2 : 0.08}
+          strokeWidth={runState === "running" ? 0.5 + pulseI * 0.15 : 0.3}
+          strokeOpacity={runState === "running" ? 0.18 + pulseI * 0.06 : 0.08}
           strokeDasharray={runState === "running" ? "3 5" : "2 8"}
           className={torquePulse ? "cog-torque-pulse" : ""} />
 
@@ -900,7 +900,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           borderRadius: "50%", overflow: "hidden",
           border: sigilBorder, boxShadow: sigilGlow,
           transform: torquePulse ? "scale(0.97)" : "scale(1)",
-          transition: "transform 0.15s cubic-bezier(0.4, 0, 0.2, 1)",
+          transition: "transform 0.15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 1.5s ease-in-out, border-color 1.5s ease-in-out",
         }}
         data-testid="engine-sigil">
         <img src={wolfSigilPath} alt="Resonance Engine Core"
@@ -911,7 +911,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         <div style={{
           position: "absolute", inset: 0, borderRadius: "50%",
           background: runState === "running"
-            ? `radial-gradient(circle at 50% 50%, rgba(255,191,0,${eyePulseIntensity * 0.08}) 0%, transparent 45%, rgba(6,10,15,0.45) 100%)`
+            ? `radial-gradient(circle at 50% 50%, rgba(255,191,0,0.04) 0%, transparent 45%, rgba(6,10,15,0.45) 100%)`
             : "radial-gradient(circle at 50% 50%, transparent 38%, rgba(6,10,15,0.65) 100%)",
           pointerEvents: "none",
         }} />

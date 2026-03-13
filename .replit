@@ -51,7 +51,7 @@ integrations = ["javascript_openai_ai_integrations:2.0.0"]
 [userenv]
 
 [userenv.shared]
-ADMIN_PASSWORD = "Russ311DiL!110"
+ADMIN_PASSWORD = "russ311dili110"
 
 [postMerge]
 path = "scripts/post-merge.sh"

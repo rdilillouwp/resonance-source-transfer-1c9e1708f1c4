@@ -468,11 +468,11 @@
 /* ── Sacred Cog Engine — Active Segment Glow (heated brass) ───── */
 
 @keyframes cog-segment-glow {
-  0%, 100% { fill-opacity: 0.05; }
-  50%       { fill-opacity: 0.12; }
+  0%, 100% { fill-opacity: 0.06; }
+  50%       { fill-opacity: 0.09; }
 }
 .cog-active-segment {
-  animation: cog-segment-glow 2.5s ease-in-out infinite;
+  animation: cog-segment-glow 4s ease-in-out infinite;
 }
 
 /* ── Sacred Cog — Active Indicator Pulse (heated metal) ────────── */
@@ -480,37 +480,37 @@
 @keyframes cog-indicator-pulse {
   0%, 100% {
     r: 3.5;
-    fill-opacity: 0.5;
+    fill-opacity: 0.55;
   }
   50% {
-    r: 4.5;
-    fill-opacity: 0.75;
+    r: 4;
+    fill-opacity: 0.65;
   }
 }
 .cog-active-indicator {
-  animation: cog-indicator-pulse 2s ease-in-out infinite;
+  animation: cog-indicator-pulse 3.5s ease-in-out infinite;
 }
 
 /* ── Sacred Cog — Ignite Flash (subtle spark) ──────────────────── */
 
 @keyframes cog-ignite {
-  0%   { r: 3; fill-opacity: 0.7; }
-  50%  { r: 6; fill-opacity: 0.35; }
-  100% { r: 8; fill-opacity: 0; }
+  0%   { r: 3; fill-opacity: 0.4; }
+  50%  { r: 5; fill-opacity: 0.2; }
+  100% { r: 7; fill-opacity: 0; }
 }
 .cog-ignite-flash {
-  animation: cog-ignite 0.4s ease-out forwards;
+  animation: cog-ignite 0.5s ease-out forwards;
 }
 
 /* ── Sacred Cog — Radial Tick Burst ───────────────────────────── */
 
 @keyframes cog-radial-burst {
-  0%   { stroke-opacity: 0.4; transform: scaleY(0.5); }
-  30%  { stroke-opacity: 0.55; transform: scaleY(1); }
-  100% { stroke-opacity: 0; transform: scaleY(1.3); }
+  0%   { stroke-opacity: 0.25; transform: scaleY(0.7); }
+  30%  { stroke-opacity: 0.35; transform: scaleY(1); }
+  100% { stroke-opacity: 0; transform: scaleY(1.15); }
 }
 .cog-radial-tick {
-  animation: cog-radial-burst 0.6s ease-out forwards;
+  animation: cog-radial-burst 0.8s ease-out forwards;
   transform-box: fill-box;
   transform-origin: center bottom;
 }
@@ -518,22 +518,22 @@
 /* ── Sacred Cog — Active Phase Link Pulse ─────────────────────── */
 
 @keyframes cog-link-pulse {
-  0%, 100% { stroke-opacity: 0.2; }
-  50%       { stroke-opacity: 0.4; }
+  0%, 100% { stroke-opacity: 0.15; }
+  50%       { stroke-opacity: 0.25; }
 }
 .cog-active-link {
-  animation: cog-link-pulse 2.2s ease-in-out infinite;
+  animation: cog-link-pulse 4s ease-in-out infinite;
 }
 
 /* ── Sacred Cog — Torque Pulse on Hub ─────────────────────────── */
 
 @keyframes cog-torque {
-  0%   { stroke-opacity: 0.3; stroke-width: 0.8; }
-  50%  { stroke-opacity: 0.10; stroke-width: 0.4; }
-  100% { stroke-opacity: 0.3; stroke-width: 0.8; }
+  0%   { stroke-opacity: 0.2; stroke-width: 0.6; }
+  50%  { stroke-opacity: 0.12; stroke-width: 0.4; }
+  100% { stroke-opacity: 0.2; stroke-width: 0.6; }
 }
 .cog-torque-pulse {
-  animation: cog-torque 0.8s ease-in-out;
+  animation: cog-torque 1s ease-in-out;
 }
 
 /* ── Engine Container Breathe (firelight flicker on brass) ──────── */
