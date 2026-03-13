@@ -4464,6 +4464,18 @@ export default function PublicHome() {
     return 400;
   }, []);
 
+  const enginePhaseTimeline = useMemo(() => {
+    const totalPhases = status?.routePhaseCount ?? TOTAL_PHASES;
+    return Array.from({ length: totalPhases }, (_, i) => {
+      const num = i + 1;
+      let state: "complete" | "processing" | "pending" | "hardlock" = "pending";
+      if (num <= completedCount) state = "complete";
+      else if (num === completedCount + 1 && runState === "running") state = "processing";
+      else if (runState === "hardlocked" && num === completedCount + 1) state = "hardlock";
+      return { phaseNumber: num, state, retries: 0 };
+    });
+  }, [completedCount, runState, status?.routePhaseCount]);
+
   return (
     <SidebarProvider style={{ "--sidebar-width": "13rem" } as CSSProperties}>
       <div className="flex h-screen h-screen-safe w-full relative overflow-hidden">
@@ -4581,7 +4593,7 @@ export default function PublicHome() {
                         <div className="flex flex-col items-center animate-fade-up" data-testid="panel-circular-engine"
                           style={{ background: "radial-gradient(ellipse at 50% 60%, rgba(207,164,92,0.04) 0%, transparent 65%)", marginBottom: 0 }}>
                           <CircularProtocolEngine
-                            phaseTimeline={[]}
+                            phaseTimeline={enginePhaseTimeline}
                             runState={runState}
                             completedCount={completedCount}
                             size={execEngineSize}
