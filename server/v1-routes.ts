@@ -210,7 +210,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
   app.get("/v1/parses/:id", apiKeyAuth, async (req: Request, res: Response) => {
     try {
       const org = (req as any).org;
-      const runId = parseInt(req.params.id, 10);
+      const runId = parseInt(String(req.params.id), 10);
       if (isNaN(runId)) {
         return res.status(400).json({ error: "Invalid parse run ID." });
       }
@@ -316,7 +316,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
   app.get("/api/admin/api-access-requests/:id", async (req: Request, res: Response) => {
     try {
       if (!(await requireAdmin(req, res))) return;
-      const id = parseInt(req.params.id, 10);
+      const id = parseInt(String(req.params.id), 10);
       if (isNaN(id)) return res.status(400).json({ error: "Invalid ID." });
       const request = await storage.getApiAccessRequest(id);
       if (!request) return res.status(404).json({ error: "Not found." });
@@ -361,7 +361,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
   app.post("/api/admin/api-access-requests/:id/approve", async (req: Request, res: Response) => {
     try {
       if (!(await requireAdmin(req, res))) return;
-      const id = parseInt(req.params.id, 10);
+      const id = parseInt(String(req.params.id), 10);
       if (isNaN(id)) return res.status(400).json({ error: "Invalid ID." });
 
       const { tierSlug, monthlyCredits, note } = req.body;
@@ -439,7 +439,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
   app.post("/api/admin/api-access-requests/:id/reject", async (req: Request, res: Response) => {
     try {
       if (!(await requireAdmin(req, res))) return;
-      const id = parseInt(req.params.id, 10);
+      const id = parseInt(String(req.params.id), 10);
       if (isNaN(id)) return res.status(400).json({ error: "Invalid ID." });
 
       const request = await storage.getApiAccessRequest(id);

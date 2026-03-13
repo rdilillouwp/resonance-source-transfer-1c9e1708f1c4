@@ -155,8 +155,8 @@ export function UserIntelligencePanel({ sessionId }: { sessionId: number }) {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <IpIntelSection ipIntel={ipIntel} clientIp={data.clientIp} />
-                  <BehavioralSection behavior={behavior} />
+                  <IpIntelSection ipIntel={ipIntel ?? null} clientIp={data.clientIp} />
+                  <BehavioralSection behavior={behavior ?? null} />
                 </div>
 
                 {data.riskScore != null && data.riskBreakdown && (

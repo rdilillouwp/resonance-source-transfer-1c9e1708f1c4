@@ -1982,7 +1982,7 @@ export async function registerRoutes(
         return `${stageNum} (${d.status}): ${d.failureReason || d.blockReason || "unknown"}`;
       });
 
-      function sanitizeForInspector(text: string): string {
+      const sanitizeForInspector = (text: string): string => {
         return text
           .replace(/\bresonance protocol\b/gi, "content analysis pipeline")
           .replace(/\burban wolf\b/gi, "content system")
@@ -2401,7 +2401,7 @@ Respond with valid JSON only. Be concise and specific.`,
         ],
       });
 
-      const summary = typeof summaryResult.content === "string" ? summaryResult.content : "";
+      const summary = typeof summaryResult.output === "string" ? summaryResult.output : "";
       res.json({ summary, sessionId });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
@@ -2496,10 +2496,10 @@ Respond with valid JSON only. Be concise and specific.`,
 
       let bullets: string[];
       try {
-        const parsed = JSON.parse(analysisResult.text.replace(/```json\n?|```/g, "").trim());
+        const parsed = JSON.parse(analysisResult.output.replace(/```json\n?|```/g, "").trim());
         bullets = Array.isArray(parsed) ? parsed.map(String).slice(0, 7) : ["Analysis could not be parsed"];
       } catch {
-        bullets = analysisResult.text.split("\n").filter(l => l.trim().length > 10).slice(0, 7).map(l => l.replace(/^[-•*\d.]\s*/, "").trim());
+        bullets = analysisResult.output.split("\n").filter((l: string) => l.trim().length > 10).slice(0, 7).map((l: string) => l.replace(/^[-•*\d.]\s*/, "").trim());
       }
 
       res.json({ bullets });
@@ -2692,11 +2692,11 @@ Respond with valid JSON only. Be concise and specific.`,
       const checkUserSession = await storage.getUserSessionByToken(checkToken);
 
       // Rate-limit by IP to prevent invite-code enumeration (admin exempt)
+      const checkIp = getClientIp(req);
+      const checkKey = `check:${checkIp}`;
+      const checkWindow = 15 * 60 * 1000;
+      const checkMaxAttempts = 20;
       if (!checkUserSession?.isAdmin) {
-        const checkIp = getClientIp(req);
-        const checkKey = `check:${checkIp}`;
-        const checkWindow = 15 * 60 * 1000;
-        const checkMaxAttempts = 20;
         const checkAttempt = await storage.getAuthAttempt(checkKey);
         if (checkAttempt && checkAttempt.count >= checkMaxAttempts && checkAttempt.resetAt > new Date()) {
           return res.status(429).json({ message: "Too many requests. Please wait before trying again." });
@@ -2710,8 +2710,11 @@ Respond with valid JSON only. Be concise and specific.`,
       const invite = await storage.getInviteCodeByCode(code.trim());
       // Ownership: token's inviteCodeId must match this invite code (collapse oracle)
       if (!invite || checkUserSession?.inviteCodeId !== invite.id) {
-        const newCount = checkAttempt ? checkAttempt.count + 1 : 1;
-        await storage.upsertAuthAttempt(checkKey, newCount, new Date(Date.now() + checkWindow));
+        if (!checkUserSession?.isAdmin) {
+          const currentAttempt = await storage.getAuthAttempt(checkKey);
+          const newCount = currentAttempt ? currentAttempt.count + 1 : 1;
+          await storage.upsertAuthAttempt(checkKey, newCount, new Date(Date.now() + checkWindow));
+        }
         return res.status(404).json({ message: "Invite code not found" });
       }
 

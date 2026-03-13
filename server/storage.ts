@@ -894,7 +894,7 @@ export class DatabaseStorage implements IStorage {
       full: "full",
     };
 
-    const results: { tier: string; min: number; median: number; max: number; sampleCount: number }[] = [];
+    const results: { tier: string; min: number; median: number; avg: number; max: number; sampleCount: number }[] = [];
 
     for (const [profile, tier] of Object.entries(routeProfileMap)) {
       const rows = await db
@@ -1260,16 +1260,14 @@ export class DatabaseStorage implements IStorage {
   }
 
   async listBillingEvents(orgId?: number, limit?: number): Promise<BillingEvent[]> {
-    let query = db.select().from(billingEvents).orderBy(desc(billingEvents.createdAt));
-    if (orgId !== undefined) {
-      query = db.select().from(billingEvents)
-        .where(eq(billingEvents.orgId, orgId))
-        .orderBy(desc(billingEvents.createdAt));
-    }
+    const conditions = orgId !== undefined ? eq(billingEvents.orgId, orgId) : undefined;
+    const baseQuery = db.select().from(billingEvents)
+      .where(conditions)
+      .orderBy(desc(billingEvents.createdAt));
     if (limit) {
-      return await query.limit(limit);
+      return await baseQuery.limit(limit);
     }
-    return await query;
+    return await baseQuery;
   }
 
   async listCreditsLedger(orgId: number, limit = 100): Promise<CreditsLedgerEntry[]> {

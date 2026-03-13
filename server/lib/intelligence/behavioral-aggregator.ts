@@ -99,10 +99,10 @@ export async function aggregateBehavior(opts: {
     .map(([date, count]) => ({ date, count }))
     .sort((a, b) => a.date.localeCompare(b.date));
 
-  const relatedIps = [...new Set(sessionRows.map((s) => s.clientIp).filter((ip): ip is string => !!ip))];
+  const relatedIps = Array.from(new Set(sessionRows.map((s) => s.clientIp).filter((ip): ip is string => !!ip)));
 
   let relatedInviteCodes: string[] = [];
-  const inviteCodeIds = [...new Set(sessionRows.map((s) => s.inviteCodeId).filter((id): id is number => !!id))];
+  const inviteCodeIds = Array.from(new Set(sessionRows.map((s) => s.inviteCodeId).filter((id): id is number => !!id)));
   if (inviteCodeIds.length > 0) {
     const codes = await db.select().from(inviteCodes)
       .where(sql`${inviteCodes.id} IN (${sql.join(inviteCodeIds.map(id => sql`${id}`), sql`, `)})`);

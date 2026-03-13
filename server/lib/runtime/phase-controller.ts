@@ -3,7 +3,7 @@ import { executePhase } from "./executors/phase-executor";
 import type { ProtocolDefinition, PhaseExecutionContext, PhaseExecutionResult, PhaseCompletionSignal, PhaseCompletionStatus } from "./types";
 import { PACKAGING_PHASE_IDS } from "./types";
 import { logSessionEvent, logRuntimeSpine } from "./audit-logger";
-import { extractSpineFromOutput, formatSpineForContext } from "./spine-generator";
+import { extractSpineFromOutput, formatSpineForContext, type RuntimeSpine } from "./spine-generator";
 import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
 
 
@@ -248,7 +248,7 @@ async function gatherPriorSpines(
     if (spineLog?.details) {
       const spineDetails = spineLog.details as Record<string, unknown>;
       const spine = spineDetails.spine;
-      priorContext[phase.id] = formatSpineForContext(spine, i);
+      priorContext[phase.id] = formatSpineForContext(spine as RuntimeSpine, i);
       continue;
     }
 

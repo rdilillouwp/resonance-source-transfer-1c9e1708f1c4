@@ -85,7 +85,7 @@ export default function Sessions() {
 
   const uniqueIps = useMemo(() => {
     if (!filteredSessions) return "";
-    return [...new Set(filteredSessions.map(s => s.clientIp).filter((ip): ip is string => !!ip))].join(",");
+    return Array.from(new Set(filteredSessions.map(s => s.clientIp).filter((ip): ip is string => !!ip))).join(",");
   }, [filteredSessions]);
 
   const { data: ipIntelMap } = useQuery<IpIntelBatch>({

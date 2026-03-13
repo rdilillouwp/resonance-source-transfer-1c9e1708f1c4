@@ -308,7 +308,8 @@ export default function Dashboard() {
                 {activeSessions.slice(0, 5).map((session) => {
                   const protocol = protocols?.find(p => p.id === session.protocolId);
                   const phaseProgress = session.currentPhaseIndex ?? 0;
-                  const totalPhases = protocol?.phases?.length ?? 21;
+                  const def = protocol?.definition as Record<string, unknown> | undefined;
+                  const totalPhases = (Array.isArray(def?.phases) ? def.phases.length : 21);
                   const progressPct = Math.round((phaseProgress / totalPhases) * 100);
                   return (
                     <Link key={session.id} href={`/sessions/${session.id}`}>
