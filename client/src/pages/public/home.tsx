@@ -895,6 +895,12 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
         placeholder="Enter content or subject matter for protocol enforcement..."
         value={input}
         onChange={e => setInput(e.target.value)}
+        onFocus={e => {
+          e.target.style.transform = 'translateZ(0)';
+          setTimeout(() => {
+            e.target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }, 300);
+        }}
         disabled={isRunning}
         className="resize-none h-28 border-0 bg-transparent font-mono text-sm focus-visible:ring-0 rounded-none text-white/80 placeholder:text-white/20"
       />
@@ -4451,7 +4457,7 @@ export default function PublicHome() {
 
   return (
     <SidebarProvider style={{ "--sidebar-width": "13rem" } as CSSProperties}>
-      <div className="flex h-screen w-full relative overflow-hidden">
+      <div className="flex h-screen h-screen-safe w-full relative overflow-hidden">
         <AnimatedBackground />
         <PublicSidebar activeSection={activeSection} onSelect={setActiveSection} onCogClick={handleCogClick} onApiAccessClick={() => setApiAccessDialogOpen(true)} />
 
