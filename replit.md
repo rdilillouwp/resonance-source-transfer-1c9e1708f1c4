@@ -28,7 +28,9 @@ The application is structured into distinct Public User Interface and Admin Cont
 - **Technology Stack**: React, TypeScript, Vite, Wouter, TanStack Query, Shadcn/ui, and Tailwind CSS.
 - **UI/UX**: Dark mode aesthetic with an invite-only access model. Features a three-zone layout with analysis type selector, image upload, comparison panels, telemetry panel with integrity gauge, proof modal, and reproducibility panel.
 - **Visuals**: "Wolf Identity Palette" (`#060a0f` background, burnished gold accents, amber ember active states), wolf mask emblem, Orbitron font, custom CSS for a premium command-platform feel.
-- **Abuse Prevention**: Mandatory terms of use, IP-based rate limiting, client/server-side input validation.
+- **Content Protection**: Global content protection shield that blocks right-click, copy/cut/paste, text selection, keyboard shortcuts (dev tools, print, save, view source), drag-and-drop, and printing. Includes tab visibility blur, dev tools detection with content obscuring, and a transparent watermark overlay with session fingerprint. Implemented via `ContentProtectionProvider` in `main.tsx` and CSS protections in `index.css`.
+- **Abuse Prevention**: Mandatory terms of use, IP-based rate limiting (3-strike ban), and client/server-side input validation. Admin tokens bypass these.
+- **Review System**: Mandatory structured feedback after each run (skipped for admin).
 - **Multi-Model Comparison**: Supports up to 3 AI models (OpenAI, Anthropic, Gemini) in parallel, with side-by-side results and cross-model AI summaries.
 - **CircularProtocolEngine**: A 3-ring concentric UI component with mechanical aesthetics and a wolf sigil for phase visualization.
 
