@@ -360,131 +360,6 @@ function ExecutionProofPanel({ proof, integrityScore }: { proof: ExecutionProof;
   );
 }
 
-function RightTelemetryPanel({ runState, status, provider, outputMode, isFinished }: { runState: RunState; status: PublicStatus | null; provider: ProviderName; outputMode: OutputMode; isFinished: boolean }) {
-  const completedCount = status?.completedCount ?? 0;
-  const phaseLogRef    = useRef<HTMLDivElement>(null);
-
-  let systemStatus = "STANDBY";
-  let statusColor  = "text-[#e5e9f0]/25";
-
-  if (runState === "running")    { systemStatus = "EXECUTING"; statusColor = "text-[#f5d27a] animate-gold-pulse"; }
-  if (runState === "completed")  { systemStatus = "CERTIFIED"; statusColor = "text-[#cfa45c]"; }
-  if (runState === "hardlocked") { systemStatus = "HARDLOCKED"; statusColor = "text-destructive"; }
-
-  useEffect(() => {
-    if (phaseLogRef.current) {
-      phaseLogRef.current.scrollTop = phaseLogRef.current.scrollHeight;
-    }
-  }, [completedCount]);
-
-  return (
-    <aside className="hidden xl:flex flex-col w-64 shrink-0 overflow-y-auto" style={{ background: "#080b10", borderLeft: "1px solid rgba(207,164,92,0.10)" }}>
-      {/* Console header */}
-      <div className="px-4 py-3 flex items-center gap-2 shrink-0" style={{ borderBottom: "1px solid rgba(207,164,92,0.08)" }}>
-        <Terminal className="w-3 h-3" style={{ color: "rgba(207,164,92,0.5)" }} />
-        <span className="text-[9px] font-mono uppercase tracking-[0.25em]" style={{ color: "rgba(207,164,92,0.45)" }}>&gt; EXECUTION CONSOLE</span>
-      </div>
-
-      <div className="px-4 py-4 shrink-0" style={{ borderBottom: "1px solid rgba(207,164,92,0.06)" }}>
-        <div className="text-[8px] font-mono mb-2 uppercase tracking-[0.2em]" style={{ color: "rgba(207,164,92,0.3)" }}>STATUS</div>
-        <div className="rounded p-3 space-y-1" style={{ background: "#0b0f14", border: "1px solid rgba(207,164,92,0.08)" }}>
-          {[
-            ["STATUS", systemStatus],
-            ...(outputMode === "system" ? [["PROVIDER", PROVIDER_LIST.find(p => p.id === provider)?.label?.toUpperCase() ?? "OPENAI"]] : []),
-          ].map(([key, val]) => (
-            <div key={key} className="flex items-center gap-1 font-mono text-[9px]">
-              <span style={{ color: "rgba(207,164,92,0.35)", width: 52, flexShrink: 0 }}>{key}</span>
-              <span style={{ color: "rgba(207,164,92,0.18)" }}>:</span>
-              <span className={key === "STATUS" ? statusColor : "text-[#e5e9f0]/50"}>{val}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Phase log feed — hidden in user mode after finish */}
-      {(outputMode === "system" || !isFinished) && (
-        <div className="flex flex-col px-4 py-3 flex-1 min-h-0" style={{ borderBottom: "1px solid rgba(207,164,92,0.06)" }}>
-          <div className="text-[8px] font-mono mb-2 uppercase tracking-[0.2em] shrink-0" style={{ color: "rgba(207,164,92,0.3)" }}>ANALYSIS LOG</div>
-          <div
-            ref={phaseLogRef}
-            className="overflow-y-auto flex-1 space-y-1 pr-1"
-            style={{ maxHeight: 220, scrollbarWidth: "none" }}
-          >
-            {runState === "idle" || runState === "error" ? (
-              <div className="font-mono text-[9px] py-2" style={{ color: "rgba(229,233,240,0.18)" }}>
-                <span style={{ color: "rgba(207,164,92,0.25)" }}>_</span> Awaiting execution...
-              </div>
-            ) : completedCount === 0 ? (
-              <div className="font-mono text-[9px] py-2" style={{ color: "rgba(229,233,240,0.18)" }}>
-                Initializing protocol...
-              </div>
-            ) : (
-              Array.from({ length: completedCount }, (_, i) => (
-                <div key={i} className="space-y-0">
-                  <div className="font-mono text-[9px] leading-relaxed" style={{ color: "rgba(207,164,92,0.7)" }}>
-                    ▶ Analysis step complete.
-                  </div>
-                </div>
-              ))
-            )}
-            {runState === "running" && (
-              <span className="font-mono text-[9px] animate-trace-blink" style={{ color: "rgba(207,164,92,0.6)" }}>_</span>
-            )}
-            {runState === "completed" && (
-              <div className="font-mono text-[9px] pt-1" style={{ color: "rgba(207,164,92,0.9)" }}>
-                ✓ PROTOCOL EXECUTION COMPLETE
-              </div>
-            )}
-            {runState === "hardlocked" && (
-              <div className="font-mono text-[9px] pt-1" style={{ color: "rgba(255,92,92,0.8)" }}>
-                ✗ HARDLOCK — OUTPUT WITHHELD
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Compliance section — hidden in user mode after finish */}
-      {(outputMode === "system" || !isFinished) && (
-        <div className="px-4 py-4 shrink-0">
-          <div className="text-[8px] font-mono mb-3 uppercase tracking-[0.2em]" style={{ color: "rgba(207,164,92,0.3)" }}>COMPLIANCE</div>
-          {[
-            { label: "Structure",     active: runState === "completed" },
-            { label: "Validation",    active: runState === "completed" },
-            { label: "Certification", active: runState === "completed" },
-          ].map(({ label, active }) => (
-            <div key={label} className="flex items-center justify-between py-1.5" style={{ borderBottom: "1px solid rgba(207,164,92,0.04)" }}>
-              <span className="text-[9px] font-mono" style={{ color: "rgba(229,233,240,0.30)" }}>{label}</span>
-              <div className="flex items-center gap-1.5">
-                <div className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${
-                  active ? "shadow-[0_0_6px_rgba(207,164,92,0.6)]" : ""
-                }`} style={{
-                  background: active ? "#cfa45c" : runState === "hardlocked" ? "rgba(255,92,92,0.5)" : "rgba(255,255,255,0.08)"
-                }} />
-                <span className="text-[9px] font-mono" style={{
-                  color: active ? "rgba(207,164,92,0.7)" : runState === "hardlocked" ? "rgba(255,92,92,0.5)" : "rgba(255,255,255,0.18)"
-                }}>
-                  {active ? "PASS" : runState === "hardlocked" ? "FAIL" : "—"}
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* User mode finish message */}
-      {outputMode === "user" && isFinished && (
-        <div className="px-4 py-4 shrink-0">
-          <div className="text-[8px] font-mono uppercase tracking-[0.2em] mb-2" style={{ color: "rgba(207,164,92,0.3)" }}>STATUS</div>
-          <div className="font-mono text-[9px]" style={{ color: "rgba(207,164,92,0.5)" }}>
-            {runState === "completed" ? "✓ Analysis complete" : "✗ Analysis terminated"}
-          </div>
-        </div>
-      )}
-    </aside>
-  );
-}
-
 // ── Command Input ─────────────────────────────────────────────────────────────
 
 function ProviderPanel({
@@ -2762,55 +2637,11 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
     return () => window.removeEventListener("resize", handler);
   }, []);
 
-  const resonanceLetters = [
-    ["R", "Recursive"],
-    ["E", "Emotional"],
-    ["S", "Symbolism"],
-    ["O", "Output"],
-    ["N", "Navigation"],
-    ["A", "Architecture"],
-    ["N", "Neural"],
-    ["C", "Cognition"],
-    ["E", "Expression"],
-  ] as const;
-
   return (
     <div className="h-full flex flex-col animate-fade-up" style={{ background: "#0b0f14" }}>
 
-      {/* ── 3-Column Engine Chamber ── */}
+      {/* ── Engine Chamber ── */}
       <div className="flex flex-1 min-h-0 overflow-hidden">
-
-        {/* Left panel — RESONANCE acronym */}
-        <div className="hidden lg:flex flex-col px-4 pt-4 pb-3 shrink-0 w-40"
-          style={{
-            borderRight: "1px solid rgba(207,164,92,0.22)",
-            background: "linear-gradient(90deg, #070c12 0%, #0b1018 100%)",
-            boxShadow: "inset -4px 0 16px rgba(0,0,0,0.4), inset 2px 0 8px rgba(0,0,0,0.25)"
-          }}>
-          <div className="font-mono text-[8px] font-semibold tracking-[0.22em] uppercase mb-2 pb-1.5"
-            style={{ color: "rgba(207,164,92,0.55)", borderBottom: "1px solid rgba(207,164,92,0.12)" }}>
-            SYSTEM · ID
-          </div>
-          <div className="flex-1 flex flex-col justify-center">
-            <div className="space-y-px">
-              {resonanceLetters.map(([letter, word], i) => (
-                <div key={`${letter}-${i}`} className="flex items-baseline gap-1.5 py-px">
-                  <span className="font-orbitron text-[13px] font-bold w-4 shrink-0 leading-none"
-                    style={{ color: "rgba(207,164,92,0.90)", textShadow: "0 0 8px rgba(207,164,92,0.35)" }}>
-                    {letter}
-                  </span>
-                  <span className="font-mono text-[8.5px] font-semibold tracking-wide" style={{ color: "rgba(229,233,240,0.65)" }}>
-                    {word}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="pt-2 mt-2" style={{ borderTop: "1px solid rgba(207,164,92,0.12)" }}>
-            <div className="font-mono text-[8px] font-semibold tracking-[0.18em] uppercase" style={{ color: "rgba(207,164,92,0.50)" }}>SYMBOLIC ENGINE</div>
-            <div className="font-mono text-[7px] mt-0.5" style={{ color: "rgba(207,164,92,0.35)" }}>21-PHASE PROTOCOL</div>
-          </div>
-        </div>
 
         {/* Center — engine dominant */}
         <div className="flex-1 min-w-0 flex flex-col pt-2 overflow-y-auto"
@@ -2939,40 +2770,6 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
           </TooltipProvider>
         </div>
 
-        {/* Right panel — phase node grid */}
-        <div className="hidden lg:flex flex-col px-4 pt-4 pb-3 shrink-0 w-40"
-          style={{
-            borderLeft: "1px solid rgba(207,164,92,0.22)",
-            background: "linear-gradient(270deg, #070c12 0%, #0b1018 100%)",
-            boxShadow: "inset 4px 0 16px rgba(0,0,0,0.4), inset -2px 0 8px rgba(0,0,0,0.25)"
-          }}>
-          <div className="font-mono text-[8px] font-semibold tracking-[0.22em] uppercase mb-2 pb-1.5"
-            style={{ color: "rgba(207,164,92,0.55)", borderBottom: "1px solid rgba(207,164,92,0.12)" }}>
-            PHASE · NODES
-          </div>
-          <div className="flex-1 flex flex-col justify-center">
-            <div className="grid grid-cols-3 gap-x-2 gap-y-2">
-              {Array.from({ length: 21 }, (_, i) => (
-                <div key={i} className="flex flex-col items-center gap-0.5">
-                  <div className="w-2 h-2 rounded-full"
-                    style={{ background: "rgba(207,164,92,0.40)", boxShadow: "0 0 4px rgba(207,164,92,0.20)" }} />
-                  <span className="font-mono text-[7px] font-semibold leading-none" style={{ color: "rgba(207,164,92,0.60)" }}>
-                    {String(i + 1).padStart(2, "0")}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="pt-2 mt-2" style={{ borderTop: "1px solid rgba(207,164,92,0.12)" }}>
-            <div className="font-mono text-[8px] font-semibold tracking-[0.18em] uppercase" style={{ color: "rgba(207,164,92,0.55)" }}>21 NODES ARMED</div>
-            <div className="flex items-center gap-1 mt-1">
-              <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "rgba(207,164,92,0.70)" }} />
-              <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "rgba(207,164,92,0.45)", animationDelay: "0.3s" }} />
-              <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "rgba(207,164,92,0.25)", animationDelay: "0.6s" }} />
-              <span className="font-mono text-[7px] font-semibold ml-0.5" style={{ color: "rgba(207,164,92,0.50)" }}>STANDBY</span>
-            </div>
-          </div>
-        </div>
       </div>
 
       {/* ── Bottom Telemetry Console ── */}
@@ -4685,8 +4482,6 @@ export default function PublicHome() {
               {activeSection === "reviews" && <ReviewsSection estimatedCostUsd={status?.estimatedCostUsd} estimatedWaterMl={status?.estimatedWaterMl} />}
 
             </main>
-
-            <RightTelemetryPanel runState={runState} status={status} provider={provider} outputMode={outputMode} isFinished={isFinished} />
           </div>
         </SidebarInset>
       </div>
