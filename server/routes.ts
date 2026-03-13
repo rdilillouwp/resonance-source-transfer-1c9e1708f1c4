@@ -1232,6 +1232,9 @@ export async function registerRoutes(
       const bucket = (req.query.bucket as string) === "week" ? "week" : "day";
       const fromDate = fromParam ? new Date(fromParam) : new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
       const toDate = toParam ? new Date(toParam) : new Date();
+      if (isNaN(fromDate.getTime()) || isNaN(toDate.getTime())) {
+        return res.status(400).json({ error: "Invalid date format for 'from' or 'to' parameter" });
+      }
 
       const sessionsResult = await db.execute(sql`
         SELECT
