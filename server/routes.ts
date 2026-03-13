@@ -3096,7 +3096,12 @@ Respond with valid JSON only. Be concise and specific.`,
 
       if (!(await requireSessionToken(req, res))) return;
 
-      const { input, provider = "openai", userApiKey, inputContentType: userContentType, imageData } = req.body;
+      const { input, provider = "openai", userApiKey, inputContentType: userContentType, imageData, analysisType: rawAnalysisType } = req.body;
+
+      const analysisType = rawAnalysisType && typeof rawAnalysisType === "object"
+        && typeof rawAnalysisType.categoryId === "string" && typeof rawAnalysisType.typeId === "string"
+        ? { categoryId: rawAnalysisType.categoryId, typeId: rawAnalysisType.typeId }
+        : undefined;
 
       // Resolve admin status early — admin tokens bypass all usage restrictions
       const runToken = getSessionToken(req) as string | undefined;
@@ -3204,6 +3209,7 @@ Respond with valid JSON only. Be concise and specific.`,
         clientIp,
         inviteCodeId: runUserSession?.inviteCodeId ?? null,
         userSessionId: runUserSession?.id ?? null,
+        analysisType: analysisType ?? null,
       });
 
       if (resumedFromSessionId !== null && resumeFromPhase > 0) {
@@ -3309,7 +3315,7 @@ Respond with valid JSON only. Be concise and specific.`,
             if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed") {
               break;
             }
-            await advanceSession(session.id, protocolDef, input, provider, userApiKey, inputContentType, imageData);
+            await advanceSession(session.id, protocolDef, input, provider, userApiKey, inputContentType, imageData, analysisType);
           }
         } catch (err) {
           console.error("[PUBLIC RUN] Background execution error:", err);
@@ -3343,7 +3349,12 @@ Respond with valid JSON only. Be concise and specific.`,
       }
       if (!(await requireSessionToken(req, res))) return;
 
-      const { input, providers: requestedProviders, byokKeys: clientByokKeys = {}, inputContentType: userContentType, imageData } = req.body;
+      const { input, providers: requestedProviders, byokKeys: clientByokKeys = {}, inputContentType: userContentType, imageData, analysisType: rawCompAnalysisType } = req.body;
+
+      const analysisType = rawCompAnalysisType && typeof rawCompAnalysisType === "object"
+        && typeof rawCompAnalysisType.categoryId === "string" && typeof rawCompAnalysisType.typeId === "string"
+        ? { categoryId: rawCompAnalysisType.categoryId, typeId: rawCompAnalysisType.typeId }
+        : undefined;
 
       const runToken = getSessionToken(req) as string | undefined;
       const runUserSession = runToken ? await storage.getUserSessionByToken(runToken) : undefined;
@@ -3427,6 +3438,7 @@ Respond with valid JSON only. Be concise and specific.`,
           clientIp,
           inviteCodeId: runUserSession?.inviteCodeId ?? null,
           comparisonGroupId,
+          analysisType: analysisType ?? null,
         });
         sessionIds.push(session.id);
 
@@ -3478,7 +3490,7 @@ Respond with valid JSON only. Be concise and specific.`,
                 lastPhaseIndex = i;
                 const currentSession = await storage.getSession(currentSid);
                 if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed") break;
-                await advanceSession(currentSid, protocolDef, input, providerName, userApiKey, inputContentType, imageData);
+                await advanceSession(currentSid, protocolDef, input, providerName, userApiKey, inputContentType, imageData, analysisType);
               }
             } catch (err) {
               console.error(`[COMPARISON RUN] Background execution error for session ${currentSid}:`, err);

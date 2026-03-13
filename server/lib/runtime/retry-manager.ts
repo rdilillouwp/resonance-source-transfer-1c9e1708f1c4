@@ -112,7 +112,7 @@ export async function executeWithRetry(
   const moduleType = phase.moduleType ?? "cognition";
   const retryStrategy = phase.retryStrategy ?? "rehydrate_then_repair";
 
-  let currentMessages = buildPhasePrompt(phase, ctx.userInput, ctx.priorOutputs, ctx.imageData);
+  let currentMessages = buildPhasePrompt(phase, ctx.userInput, ctx.priorOutputs, ctx.imageData, ctx.analysisType);
   let lastOutput = "";
   let lastValidation = null;
   let retries = 0;
@@ -149,7 +149,7 @@ export async function executeWithRetry(
         if (priorPhaseIds.length > 0) {
           const rehydrated = await rehydrateFullCanonicalOutputs(ctx.sessionId, priorPhaseIds);
           if (Object.keys(rehydrated).length > 0) {
-            currentMessages = buildPhasePrompt(phase, ctx.userInput, rehydrated, ctx.imageData);
+            currentMessages = buildPhasePrompt(phase, ctx.userInput, rehydrated, ctx.imageData, ctx.analysisType);
           }
         }
       }
@@ -294,7 +294,7 @@ export async function executeWithRetry(
     lastOutput = output;
 
     // Validate output (context-aware: interpretive vs factual)
-    const validation = validatePhaseOutput(output, phase, ctx.inputContentType ?? "factual");
+    const validation = validatePhaseOutput(output, phase, ctx.inputContentType ?? "factual", ctx.analysisType);
     lastValidation = validation;
 
     // Check hardlock conditions

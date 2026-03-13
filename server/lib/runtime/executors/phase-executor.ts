@@ -1,18 +1,20 @@
-import type { PhaseDefinition, PhaseExecutionContext, PhaseExecutionResult } from "../types";
+import type { PhaseDefinition, PhaseExecutionContext, PhaseExecutionResult, AnalysisTypeSelection } from "../types";
 import type { ModelMessage, ContentBlock } from "../providers";
 import { executeWithRetry } from "../retry-manager";
 import { triggerHardlock } from "../hardlock-manager";
 import { logPhaseExecution, logSessionEvent } from "../audit-logger";
 import { storage } from "../../../storage";
+import { getSpecializedSystemPrompt } from "../specialized-prompts";
 
 export function buildPhasePrompt(
   phase: PhaseDefinition,
   userInput: string,
   priorOutputs: Record<string, string>,
-  imageData?: string
+  imageData?: string,
+  analysisType?: AnalysisTypeSelection
 ): ModelMessage[] {
-  const systemPrompt = buildSystemPrompt(phase);
-  const userText = buildUserPrompt(phase, userInput, priorOutputs);
+  const systemPrompt = buildSystemPrompt(phase, analysisType);
+  const userText = buildUserPrompt(phase, userInput, priorOutputs, analysisType);
 
   const userContent: string | ContentBlock[] = imageData
     ? [
@@ -29,10 +31,13 @@ export function buildPhasePrompt(
 
 function buildSystemPrompt(
   phase: PhaseDefinition,
+  analysisType?: AnalysisTypeSelection,
 ): string {
-  // NOTE: This prompt must contain ZERO protocol-identifying information.
-  // No protocol names, no internal system branding, no phase IDs, no enforcement
-  // terminology, no validation rule names. The AI receives only generic task instructions.
+  const specializedPrompt = getSpecializedSystemPrompt(analysisType);
+  if (specializedPrompt) {
+    return specializedPrompt;
+  }
+
   const lines = [
     "You are a structured content analysis engine.",
     "",
@@ -123,9 +128,21 @@ function isComplexMultiSourceInput(input: string): boolean {
 function buildUserPrompt(
   phase: PhaseDefinition,
   userInput: string,
-  priorOutputs: Record<string, string>
+  priorOutputs: Record<string, string>,
+  analysisType?: AnalysisTypeSelection
 ): string {
   const cleanInput = sanitizeUserInput(userInput);
+
+  const hasSpecializedPrompt = !!getSpecializedSystemPrompt(analysisType);
+
+  if (hasSpecializedPrompt) {
+    const lines = [
+      "CONTENT FOR ANALYSIS:",
+      cleanInput,
+      "",
+    ];
+    return lines.join("\n");
+  }
 
   // Phase 2 pre-segmentation scope hint: when input is multi-source/multi-cultural,
   // tell the AI upfront to cover ALL content sources in every symbolic lens —

@@ -1,4 +1,5 @@
-import type { PhaseDefinition } from "../types";
+import type { PhaseDefinition, AnalysisTypeSelection } from "../types";
+import { getSpecializedSystemPrompt } from "../specialized-prompts";
 import * as crypto from "crypto";
 
 export type InputContentType = "interpretive" | "factual";
@@ -328,31 +329,33 @@ function sanitizeCorrection(message: string): string {
 export function validatePhaseOutput(
   output: string,
   phase: PhaseDefinition,
-  inputContentType: InputContentType = "factual"
+  inputContentType: InputContentType = "factual",
+  analysisType?: AnalysisTypeSelection
 ): ValidationResult {
   const rules: ValidationRuleResult[] = [];
 
-  // Always run heading validator (context-aware for interpretive content)
-  rules.push(validateHeadings(output, phase, inputContentType));
+  const hasSpecializedPrompt = !!getSpecializedSystemPrompt(analysisType);
 
-  // Always run forbidden pattern validator (context-aware)
-  rules.push(validateForbiddenPatterns(output, phase, inputContentType));
+  if (hasSpecializedPrompt) {
+    rules.push(validateForbiddenPatterns(output, phase, inputContentType));
+    rules.push(validateCompleteness(output, phase, 100));
+  } else {
+    rules.push(validateHeadings(output, phase, inputContentType));
+    rules.push(validateForbiddenPatterns(output, phase, inputContentType));
+    rules.push(validateCompleteness(output, phase, 100));
 
-  // Always run completeness validator
-  rules.push(validateCompleteness(output, phase, 100));
+    const noSymbolic = validateNoSymbolic(output, phase, inputContentType);
+    if (noSymbolic) rules.push(noSymbolic);
 
-  // Phase-specific validators (context-aware)
-  const noSymbolic = validateNoSymbolic(output, phase, inputContentType);
-  if (noSymbolic) rules.push(noSymbolic);
+    const symbolicComplete = validateSymbolicCompleteness(output, phase);
+    if (symbolicComplete) rules.push(symbolicComplete);
 
-  const symbolicComplete = validateSymbolicCompleteness(output, phase);
-  if (symbolicComplete) rules.push(symbolicComplete);
+    const legalTier = validateLegalTier(output, phase);
+    if (legalTier) rules.push(legalTier);
 
-  const legalTier = validateLegalTier(output, phase);
-  if (legalTier) rules.push(legalTier);
-
-  const copyComplete = validateCopyCompleteness(output, phase);
-  if (copyComplete) rules.push(copyComplete);
+    const copyComplete = validateCopyCompleteness(output, phase);
+    if (copyComplete) rules.push(copyComplete);
+  }
 
   const failedRules = rules.filter(r => !r.passed);
   const hardlocked = failedRules.some(r => r.severity === "hardlock");

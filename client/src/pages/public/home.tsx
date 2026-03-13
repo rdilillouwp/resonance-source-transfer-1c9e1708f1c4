@@ -759,7 +759,7 @@ function AnalysisTypeSelector({
 
 // ── CommandInput ──────────────────────────────────────────────────────────────
 
-function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData, viewOnly, isAdmin }: {
+function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData, viewOnly, isAdmin, analysisType, setAnalysisType }: {
   input: string; setInput: (v: string) => void;
   onRun: () => void; runState: RunState;
   selectedProvider: ProviderName;
@@ -769,12 +769,13 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
   setImageData: (v: string | null) => void;
   viewOnly?: boolean;
   isAdmin?: boolean;
+  analysisType: SelectedAnalysisType | null;
+  setAnalysisType: (v: SelectedAnalysisType | null) => void;
 }) {
   const isRunning = runState === "running";
   const selectedOption = CONTENT_TYPE_OPTIONS.find(o => o.value === contentType)!;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
-  const [analysisType, setAnalysisType] = useState<SelectedAnalysisType | null>(null);
   const fileConfig = ACCEPTED_FILE_TYPES[selectedProvider];
   const { tierTimes } = useRuntimeStats();
 
@@ -3886,6 +3887,7 @@ export default function PublicHome() {
   const [provider, setProvider]   = useState<ProviderName>("openai");
   const [contentType, setContentType] = useState<"auto" | "interpretive" | "factual">("auto");
   const [imageData, setImageData] = useState<string | null>(null);
+  const [analysisType, setAnalysisType] = useState<SelectedAnalysisType | null>(null);
   const [byokKeys, setByokKeys]   = useState<Record<string, string>>({});
   const [lastRunContext, setLastRunContext] = useState<{ input: string; provider: ProviderName; userApiKey?: string; inputContentType?: string } | null>(null);
   const [multiSelectMode, setMultiSelectMode] = useState(false);
@@ -4070,6 +4072,7 @@ export default function PublicHome() {
           byokKeys: clientKeys,
           ...(effectiveContentType ? { inputContentType: effectiveContentType } : {}),
           ...(imageData ? { imageData } : {}),
+          ...(analysisType ? { analysisType: { categoryId: analysisType.categoryId, typeId: analysisType.typeId } } : {}),
         }),
       });
 
@@ -4213,6 +4216,7 @@ export default function PublicHome() {
           ...(userApiKey ? { userApiKey } : {}),
           ...(effectiveContentType ? { inputContentType: effectiveContentType } : {}),
           ...(imageData ? { imageData } : {}),
+          ...(analysisType ? { analysisType: { categoryId: analysisType.categoryId, typeId: analysisType.typeId } } : {}),
         }),
       });
       if (res.status === 401) {
@@ -4421,7 +4425,7 @@ export default function PublicHome() {
                         onToggleProvider={handleToggleProvider}
                         onSetMultiSelectMode={setMultiSelectMode}
                       />
-                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} isAdmin={isAdmin} />
+                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} />
                     </>
                   )}
 

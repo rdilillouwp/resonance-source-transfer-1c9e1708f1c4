@@ -1,6 +1,6 @@
 import { storage } from "../../storage";
 import { executePhase } from "./executors/phase-executor";
-import type { ProtocolDefinition, PhaseExecutionContext, PhaseExecutionResult, PhaseCompletionSignal, PhaseCompletionStatus } from "./types";
+import type { ProtocolDefinition, PhaseExecutionContext, PhaseExecutionResult, PhaseCompletionSignal, PhaseCompletionStatus, AnalysisTypeSelection } from "./types";
 import { PACKAGING_PHASE_IDS } from "./types";
 import { logSessionEvent, logRuntimeSpine } from "./audit-logger";
 import { extractSpineFromOutput, formatSpineForContext, type RuntimeSpine } from "./spine-generator";
@@ -38,11 +38,12 @@ export async function advanceSession(
   provider: string,
   userApiKey?: string,
   inputContentType?: "interpretive" | "factual",
-  imageData?: string
+  imageData?: string,
+  analysisType?: AnalysisTypeSelection
 ): Promise<PhaseControllerResult> {
   incrementActiveSessions();
   try {
-    return await advanceSessionInner(sessionId, protocol, userInput, provider, userApiKey, inputContentType, imageData);
+    return await advanceSessionInner(sessionId, protocol, userInput, provider, userApiKey, inputContentType, imageData, analysisType);
   } finally {
     decrementActiveSessions();
   }
@@ -55,7 +56,8 @@ async function advanceSessionInner(
   provider: string,
   userApiKey?: string,
   inputContentType?: "interpretive" | "factual",
-  imageData?: string
+  imageData?: string,
+  analysisType?: AnalysisTypeSelection
 ): Promise<PhaseControllerResult> {
   const session = await storage.getSession(sessionId);
   if (!session) {
@@ -192,6 +194,7 @@ async function advanceSessionInner(
     userApiKey,
     inputContentType,
     imageData,
+    analysisType,
   };
 
   const result = await executePhase(ctx);

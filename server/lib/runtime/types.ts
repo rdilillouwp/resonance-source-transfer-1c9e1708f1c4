@@ -33,6 +33,11 @@ export interface ProtocolDefinition {
   };
 }
 
+export interface AnalysisTypeSelection {
+  categoryId: string;
+  typeId: string;
+}
+
 export interface PhaseExecutionContext {
   sessionId: number;
   phaseDefinition: PhaseDefinition;
@@ -44,6 +49,7 @@ export interface PhaseExecutionContext {
   inputContentType?: "interpretive" | "factual";
   imageData?: string;
   isAdminRun?: boolean;
+  analysisType?: AnalysisTypeSelection;
 }
 
 export interface PhaseExecutionResult {

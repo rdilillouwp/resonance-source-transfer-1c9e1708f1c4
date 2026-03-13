@@ -26,6 +26,7 @@ export const sessions = pgTable("sessions", {
   standardOutput: text("standard_output"),
   runtimeLayers: json("runtime_layers"),
   comparisonGroupId: text("comparison_group_id"),
+  analysisType: json("analysis_type"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
