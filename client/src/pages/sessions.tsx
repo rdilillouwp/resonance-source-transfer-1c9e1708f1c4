@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Loader2, Play, Terminal, Shield, Lock, Check, Activity, Globe, ShieldAlert, Server, Users } from "lucide-react";
+import { Loader2, Play, Terminal, Shield, Lock, Check, Activity, Globe, ShieldAlert, Server, Users, AlertTriangle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { format, formatDistanceToNow } from "date-fns";
 import { StatusBadge } from "@/components/status-badge";
@@ -95,6 +95,17 @@ export default function Sessions() {
       : Promise.resolve({}),
     enabled: !!uniqueIps,
     staleTime: 60000,
+  });
+
+  const hasFailedSessions = useMemo(() => {
+    return filteredSessions?.some(s => s.status === "failed" || s.status === "hardlocked") ?? false;
+  }, [filteredSessions]);
+
+  const { data: failureReasons } = useQuery<Record<string, string>>({
+    queryKey: ["/api/admin/sessions/failure-reasons"],
+    queryFn: () => adminFetch("/api/admin/sessions/failure-reasons").then(r => r.json()),
+    enabled: hasFailedSessions,
+    staleTime: 30000,
   });
 
   const [open, setOpen] = useState(false);
@@ -256,6 +267,7 @@ export default function Sessions() {
                   <TableHead className={sortHeaderClass} onClick={() => toggleSort("status")} data-testid="sort-session-status">
                     Status{sortIndicator("status", sortConfig)}
                   </TableHead>
+                  <TableHead className="hidden md:table-cell">Reason</TableHead>
                   <TableHead className="hidden lg:table-cell">Origin</TableHead>
                   <TableHead className="hidden md:table-cell">Progress</TableHead>
                   <TableHead className={`hidden md:table-cell ${sortHeaderClass}`} onClick={() => toggleSort("provider")} data-testid="sort-session-provider">
@@ -293,6 +305,25 @@ export default function Sessions() {
                       </TableCell>
                       <TableCell>
                         <StatusBadge status={session.status} />
+                      </TableCell>
+                      <TableCell className="hidden md:table-cell" data-testid={`cell-failure-reason-${session.id}`}>
+                        {(session.status === "failed" || session.status === "hardlocked") && failureReasons?.[session.id] ? (
+                          <TooltipProvider>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <div className="flex items-center gap-1 max-w-[200px]">
+                                  <AlertTriangle className="w-3 h-3 shrink-0 text-destructive" />
+                                  <span className="text-xs text-muted-foreground truncate">{failureReasons[session.id]}</span>
+                                </div>
+                              </TooltipTrigger>
+                              <TooltipContent side="top" className="max-w-[400px] text-xs">
+                                {failureReasons[session.id]}
+                              </TooltipContent>
+                            </Tooltip>
+                          </TooltipProvider>
+                        ) : (
+                          <span className="text-muted-foreground/30">—</span>
+                        )}
                       </TableCell>
                       <TableCell className="hidden lg:table-cell text-xs text-muted-foreground font-mono" data-testid={`cell-origin-${session.id}`}>
                         {session.clientIp ? (() => {

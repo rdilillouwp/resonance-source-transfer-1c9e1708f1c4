@@ -454,6 +454,20 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/admin/sessions/failure-reasons", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const allSessions = await storage.getSessions();
+      const failedSessionIds = allSessions
+        .filter(s => s.status === "failed" || s.status === "hardlocked")
+        .map(s => s.id);
+      const reasons = await storage.getSessionFailureReasons(failedSessionIds);
+      res.json(reasons);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   app.get(api.sessions.get.path, async (req, res) => {
     try {
       const session = await storage.getSession(Number(req.params.id));

@@ -32,6 +32,7 @@ export interface IStorage {
 
   getAuditLogs(sessionId?: number, limit?: number): Promise<AuditLog[]>;
   createAuditLog(log: Pick<AuditLog, "sessionId" | "action"> & Partial<Omit<AuditLog, "id" | "createdAt">>): Promise<AuditLog>;
+  getSessionFailureReasons(sessionIds: number[]): Promise<Record<number, string>>;
 
   submitFeedback(data: InsertFeedback): Promise<Feedback>;
   listFeedback(): Promise<Feedback[]>;
@@ -259,6 +260,70 @@ export class DatabaseStorage implements IStorage {
   async createAuditLog(log: Pick<AuditLog, "sessionId" | "action"> & Partial<Omit<AuditLog, "id" | "createdAt">>): Promise<AuditLog> {
     const [created] = await db.insert(auditLogs).values(log as any).returning();
     return created;
+  }
+
+  async getSessionFailureReasons(sessionIds: number[]): Promise<Record<number, string>> {
+    if (sessionIds.length === 0) return {};
+
+    const romanNumerals = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV","XVI","XVII","XVIII","XIX","XX","XXI"];
+    const phaseLabel = (phaseId: string | undefined): string => {
+      if (!phaseId) return "Unknown phase";
+      const match = phaseId.match(/(\d+)/);
+      if (!match) return phaseId;
+      const num = parseInt(match[1], 10);
+      return `Phase ${romanNumerals[num - 1] || String(num)}`;
+    };
+
+    const logs = await db.select().from(auditLogs)
+      .where(and(
+        sql`${auditLogs.sessionId} IN (${sql.join(sessionIds.map(id => sql`${id}`), sql`, `)})`,
+        sql`(${auditLogs.action} IN ('hardlock_triggered', 'phase_failed') OR (${auditLogs.action} = 'telemetry_event' AND ${auditLogs.details}::jsonb->>'event' = 'retry_exhausted'))`
+      ))
+      .orderBy(desc(auditLogs.createdAt));
+
+    const reasons: Record<number, string> = {};
+    for (const log of logs) {
+      const sid = log.sessionId;
+      if (sid === null || reasons[sid]) continue;
+      const details = log.details as Record<string, unknown> | null;
+      if (!details) continue;
+
+      if (log.action === "hardlock_triggered") {
+        const breach = typeof details.breachType === "string" ? details.breachType : "unknown";
+        const reason = typeof details.reason === "string" ? details.reason
+          : typeof details.hardlockReason === "string" ? details.hardlockReason
+          : "unknown violation";
+        reasons[sid] = `${breach} — ${reason}`;
+      } else if (log.action === "phase_failed") {
+        const label = phaseLabel(typeof details.phaseId === "string" ? details.phaseId : undefined);
+        if (typeof details.hardlockReason === "string") {
+          reasons[sid] = `${label}: ${details.hardlockReason}`;
+        } else {
+          const validatorResults = details.validatorResults;
+          let failedNames = "";
+          if (Array.isArray(validatorResults)) {
+            failedNames = validatorResults
+              .filter((v): v is Record<string, unknown> => v != null && typeof v === "object" && !("passed" in v && v.passed))
+              .map(v => (typeof v.name === "string" ? v.name : typeof v.validator === "string" ? v.validator : ""))
+              .filter(Boolean)
+              .join(", ");
+          }
+          reasons[sid] = `${label}: ${failedNames || "validation failed"}`;
+        }
+      } else if (log.action === "telemetry_event" && details.event === "retry_exhausted") {
+        const moduleId = typeof details.module_id === "string" ? details.module_id : undefined;
+        const label = phaseLabel(moduleId);
+        reasons[sid] = `${label}: retry limit exhausted`;
+      }
+    }
+
+    for (const sid of sessionIds) {
+      if (!reasons[sid]) {
+        reasons[sid] = "Stale session cleanup";
+      }
+    }
+
+    return reasons;
   }
 
   async submitFeedback(data: InsertFeedback): Promise<Feedback> {
