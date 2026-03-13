@@ -92,6 +92,10 @@ export async function seedProtocolTiers(): Promise<void> {
 export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any) => Promise<boolean>): void {
   app.post("/v1/parses", apiKeyAuth, async (req: Request, res: Response) => {
     try {
+      const { isDrainingMode } = await import("./lib/runtime/session-tracker");
+      if (isDrainingMode()) {
+        return res.status(503).json({ error: "Server is restarting. Please retry shortly." });
+      }
       const apiKey = (req as any).apiKey;
       const org = (req as any).org;
       const entitlement = (req as any).entitlement;

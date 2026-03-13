@@ -18,6 +18,7 @@ import { generateImageBuffer } from "./replit_integrations/image/client";
 import { callModel } from "./lib/runtime/providers";
 import { createHash, randomUUID } from "crypto";
 import { isMetaInput, META_RESPONSE } from "./lib/runtime/meta-detector";
+import { isDrainingMode } from "./lib/runtime/session-tracker";
 import { lookupIpIntelligence, getIpIntelligence } from "./lib/intelligence/ip-lookup";
 import { aggregateBehavior } from "./lib/intelligence/behavioral-aggregator";
 import { generateRiskAnalysis, saveUserProfile, getUserProfile } from "./lib/intelligence/risk-scorer";
@@ -356,10 +357,60 @@ export async function registerRoutes(
 ): Promise<Server> {
   app.use(cookieParser());
 
-  // --- STARTUP: clean up orphaned in-progress sessions ---
-  storage.cleanupStaleSessions().then(n => {
-    if (n > 0) console.log(`[startup] Marked ${n} stale in-progress session(s) as failed.`);
-  }).catch(() => {});
+  // --- STARTUP: ensure sessions.user_session_id column exists ---
+  await db.execute(sql`
+    ALTER TABLE sessions ADD COLUMN IF NOT EXISTS user_session_id integer
+  `).catch(() => {});
+
+  // --- STARTUP: detect restart-interrupted sessions & restore tokens ---
+  (async () => {
+    try {
+      const { userSessions } = await import("@shared/schema");
+      const interrupted = await storage.detectAndMarkInterruptedSessions();
+      if (interrupted.length > 0) {
+        console.log(`[startup] Detected ${interrupted.length} restart-interrupted session(s).`);
+        for (const s of interrupted) {
+          let restoredToken = false;
+
+          if (s.userSessionId) {
+            const [tokenRow] = await db.select().from(userSessions).where(
+              sql`id = ${s.userSessionId} AND has_run = true AND is_admin = false`
+            );
+            if (tokenRow) {
+              await storage.unmarkSessionTokenUsed(tokenRow.sessionToken);
+              console.log(`[startup] Restored token ${tokenRow.id} for session ${s.id} (by userSessionId)`);
+              restoredToken = true;
+            }
+          }
+
+          if (!restoredToken && s.inviteCodeId) {
+            const fallbackRows = await db.select().from(userSessions).where(
+              sql`invite_code_id = ${s.inviteCodeId} AND has_run = true AND is_admin = false`
+            );
+            const mostRecent = fallbackRows
+              .sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0))
+              [0];
+            if (mostRecent) {
+              await storage.unmarkSessionTokenUsed(mostRecent.sessionToken);
+              console.log(`[startup] Restored token ${mostRecent.id} for session ${s.id} (by inviteCodeId fallback)`);
+              restoredToken = true;
+            }
+          }
+          await storage.createAuditLog({
+            sessionId: s.id,
+            action: "session_interrupted_by_restart",
+            details: { sessionId: s.id, lastPhaseIndex: s.currentPhaseIndex },
+          });
+        }
+      }
+    } catch (err) {
+      console.error("[startup] Interrupted session detection error:", err);
+    }
+  })().then(() => {
+    storage.cleanupStaleSessions().then(n => {
+      if (n > 0) console.log(`[startup] Marked ${n} stale in-progress session(s) as failed.`);
+    }).catch(() => {});
+  });
 
   // --- STARTUP: resume any orphaned sequential_test sessions ---
   (async () => {
@@ -512,6 +563,9 @@ export async function registerRoutes(
   // --- SESSION EXECUTION ---
   app.post(api.sessions.execute.path, async (req, res) => {
     try {
+      if (isDrainingMode()) {
+        return res.status(503).json({ message: "Server is restarting. Please try again in a moment." });
+      }
       const sessionId = Number(req.params.id);
       const session = await storage.getSession(sessionId);
       if (!session) {
@@ -1412,6 +1466,9 @@ export async function registerRoutes(
   // --- ADMIN TEST RUN (concurrent execution of all modules for ETA calibration) ---
   app.post("/api/admin/test-run", async (req, res) => {
     try {
+      if (isDrainingMode()) {
+        return res.status(503).json({ message: "Server is restarting. Please try again in a moment." });
+      }
       if (!(await requireAdminToken(req, res))) return;
       const { input, provider = "openai", userApiKey } = req.body;
       const resolvedApiKey = userApiKey ?? (provider === "anthropic" ? process.env.Anthropic_API : undefined);
@@ -1692,6 +1749,9 @@ export async function registerRoutes(
   // --- SEQUENTIAL RUN (admin) ---
   app.post("/api/admin/sequential-run", async (req, res) => {
     try {
+      if (isDrainingMode()) {
+        return res.status(503).json({ message: "Server is restarting. Please try again in a moment." });
+      }
       if (!(await requireAdminToken(req, res))) return;
 
       const { input, provider = "openai", userApiKey, inputContentType = "interpretive" } = req.body;
@@ -2863,6 +2923,10 @@ Respond with valid JSON only. Be concise and specific.`,
   // --- PUBLIC RUN (no internals exposed) ---
   app.post("/api/public/run", async (req, res) => {
     try {
+      if (isDrainingMode()) {
+        return res.status(503).json({ message: "Server is restarting. Please try again in a moment." });
+      }
+
       if (!(await requireSessionToken(req, res))) return;
 
       const { input, provider = "openai", userApiKey, inputContentType: userContentType, imageData } = req.body;
@@ -2944,6 +3008,27 @@ Respond with valid JSON only. Be concise and specific.`,
         }
       }
 
+      let resumeFromPhase = 0;
+      let resumedFromSessionId: number | null = null;
+
+      if (runUserSession && !isAdminSession) {
+        let interruptedSession = await storage.findRecentInterruptedSession(runUserSession.id);
+        if (!interruptedSession && runUserSession.inviteCodeId) {
+          interruptedSession = await storage.findRecentInterruptedSessionByInviteCode(runUserSession.inviteCodeId);
+        }
+        if (interruptedSession) {
+          const hasProgress = interruptedSession.currentPhaseIndex > 0;
+          if (hasProgress) {
+            const interruptedRoute = interruptedSession.phaseRoute as string[] | null;
+            const routesMatch = JSON.stringify(interruptedRoute) === JSON.stringify(phaseRoute);
+            if (routesMatch && interruptedSession.currentPhaseIndex < phaseRoute.length) {
+              resumeFromPhase = interruptedSession.currentPhaseIndex;
+              resumedFromSessionId = interruptedSession.id;
+            }
+          }
+        }
+      }
+
       const session = await storage.createSession({
         protocolId: protocol.id,
         provider,
@@ -2951,7 +3036,35 @@ Respond with valid JSON only. Be concise and specific.`,
         routeProfile,
         clientIp,
         inviteCodeId: runUserSession?.inviteCodeId ?? null,
+        userSessionId: runUserSession?.id ?? null,
       });
+
+      if (resumedFromSessionId !== null && resumeFromPhase > 0) {
+        await storage.updateSessionStatus(session.id, "in_progress", resumeFromPhase);
+
+        const priorAuditLogs = await storage.getAuditLogs(resumedFromSessionId);
+        const spineLogs = priorAuditLogs.filter(l => l.action === "runtime_spine");
+        const passedLogs = priorAuditLogs.filter(l => l.action === "phase_passed");
+        for (const log of [...spineLogs, ...passedLogs]) {
+          await storage.createAuditLog({
+            sessionId: session.id,
+            action: log.action,
+            prompt: log.prompt,
+            output: log.output,
+            details: log.details as Record<string, unknown>,
+          });
+        }
+
+        await storage.createAuditLog({
+          sessionId: session.id,
+          action: "session_resumed",
+          details: {
+            resumedFromSessionId,
+            resumeFromPhase,
+            priorPhasesCarried: spineLogs.length + passedLogs.length,
+          },
+        });
+      }
 
       lookupIpIntelligence(clientIp).catch(() => {});
 
@@ -2967,7 +3080,7 @@ Respond with valid JSON only. Be concise and specific.`,
         sessionId: session.id,
         action: "session_input",
         prompt: input,
-        details: { inputLength: input.length, contentType: inputContentType, routeProfile, provider },
+        details: { inputLength: input.length, contentType: inputContentType, routeProfile, provider, ...(resumedFromSessionId ? { resumed: true, resumedFromSessionId, resumeFromPhase } : {}) },
       });
 
       // Mark standard output as loading, store input for proof hashing
@@ -3016,11 +3129,14 @@ Respond with valid JSON only. Be concise and specific.`,
         }
       })();
 
+      const effectiveStartPhase = resumeFromPhase;
+      const effectivePhaseCount = phaseRoute.length - effectiveStartPhase;
+
       // Background: protocol execution — runs only the phases in the route
       (async () => {
-        let lastPhaseIndex = 0;
+        let lastPhaseIndex = effectiveStartPhase;
         try {
-          for (let i = 0; i < phaseRoute.length; i++) {
+          for (let i = effectiveStartPhase; i < phaseRoute.length; i++) {
             lastPhaseIndex = i;
             const currentSession = await storage.getSession(session.id);
             if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed") {
@@ -3030,9 +3146,7 @@ Respond with valid JSON only. Be concise and specific.`,
           }
         } catch (err) {
           console.error("[PUBLIC RUN] Background execution error:", err);
-          // T003: Immediately mark failed — don't wait for stale-session cleanup
           storage.updateSessionStatus(session.id, "failed", lastPhaseIndex).catch(() => {});
-          // Restore run quota if no phase executions were committed (zero output generated)
           if (!isAdminSession) {
             const execsOnFailure = await storage.getPhaseExecutions(session.id).catch(() => [] as any[]);
             if (execsOnFailure.length === 0) {
@@ -3043,7 +3157,12 @@ Respond with valid JSON only. Be concise and specific.`,
         }
       })();
 
-      res.json({ sessionId: session.id, inputContentType, routePhaseCount: phaseRoute.length });
+      res.json({
+        sessionId: session.id,
+        inputContentType,
+        routePhaseCount: phaseRoute.length,
+        ...(resumedFromSessionId ? { resumed: true, resumedFromSessionId, resumeFromPhase, effectivePhaseCount } : {}),
+      });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
@@ -3052,6 +3171,9 @@ Respond with valid JSON only. Be concise and specific.`,
   // --- PUBLIC MULTI-MODEL COMPARISON RUN ---
   app.post("/api/public/run-comparison", async (req, res) => {
     try {
+      if (isDrainingMode()) {
+        return res.status(503).json({ message: "Server is restarting. Please try again in a moment." });
+      }
       if (!(await requireSessionToken(req, res))) return;
 
       const { input, providers: requestedProviders, byokKeys: clientByokKeys = {}, inputContentType: userContentType, imageData } = req.body;

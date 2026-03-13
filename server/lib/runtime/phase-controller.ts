@@ -4,6 +4,7 @@ import type { ProtocolDefinition, PhaseExecutionContext, PhaseExecutionResult, P
 import { PACKAGING_PHASE_IDS } from "./types";
 import { logSessionEvent, logRuntimeSpine } from "./audit-logger";
 import { extractSpineFromOutput, formatSpineForContext } from "./spine-generator";
+import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
 
 let strictProtocolMode = true;
 
@@ -28,6 +29,23 @@ export interface PhaseControllerResult {
 }
 
 export async function advanceSession(
+  sessionId: number,
+  protocol: ProtocolDefinition,
+  userInput: string,
+  provider: string,
+  userApiKey?: string,
+  inputContentType?: "interpretive" | "factual",
+  imageData?: string
+): Promise<PhaseControllerResult> {
+  incrementActiveSessions();
+  try {
+    return await advanceSessionInner(sessionId, protocol, userInput, provider, userApiKey, inputContentType, imageData);
+  } finally {
+    decrementActiveSessions();
+  }
+}
+
+async function advanceSessionInner(
   sessionId: number,
   protocol: ProtocolDefinition,
   userInput: string,

@@ -96,9 +96,19 @@ app.use((req, res, next) => {
     log(`serving on port ${port}`);
   });
 
-  const shutdown = () => {
+  const shutdown = async () => {
+    const { waitForActiveSessions, getActiveSessionCount, setDrainingMode } = await import("./lib/runtime/session-tracker");
+    setDrainingMode();
+    console.log(`[SHUTDOWN] Draining mode activated. No new sessions will be accepted.`);
+
+    const activeCount = getActiveSessionCount();
+    if (activeCount > 0) {
+      console.log(`[SHUTDOWN] ${activeCount} active session(s) detected. Waiting up to 120s...`);
+      await waitForActiveSessions(120000);
+    }
+
     httpServer.close(() => process.exit(0));
-    setTimeout(() => process.exit(0), 3000).unref();
+    setTimeout(() => process.exit(0), 5000).unref();
   };
   process.on("SIGTERM", shutdown);
   process.on("SIGINT", shutdown);

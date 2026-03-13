@@ -10,6 +10,9 @@ export function StatusBadge({ status }: { status: string }) {
     case "in_progress":
       variant = "secondary";
       break;
+    case "interrupted":
+      variant = "outline";
+      break;
     case "hardlocked":
     case "failed":
     case "error":

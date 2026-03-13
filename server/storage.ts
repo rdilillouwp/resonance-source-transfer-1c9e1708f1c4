@@ -53,6 +53,9 @@ export interface IStorage {
   deleteLogSession(id: number): Promise<void>;
 
   cleanupStaleSessions(): Promise<number>;
+  detectAndMarkInterruptedSessions(): Promise<Session[]>;
+  findRecentInterruptedSession(userSessionId: number): Promise<Session | undefined>;
+  findRecentInterruptedSessionByInviteCode(inviteCodeId: number): Promise<Session | undefined>;
 
   createInviteCode(label?: string, maxUses?: number, customCode?: string): Promise<InviteCode>;
   listInviteCodes(): Promise<InviteCode[]>;
@@ -466,6 +469,73 @@ export class DatabaseStorage implements IStorage {
       )`);
 
     return staleSessions.length;
+  }
+
+  async detectAndMarkInterruptedSessions(): Promise<Session[]> {
+    const inProgressSessions = await db.select().from(sessions)
+      .where(and(
+        eq(sessions.status, "in_progress"),
+        sql`route_profile NOT IN ('sequential_test', 'test_mode')`
+      ));
+
+    const interrupted: Session[] = [];
+    for (const s of inProgressSessions) {
+      let hasProgress = s.currentPhaseIndex > 0;
+
+      if (!hasProgress) {
+        const execs = await db.select().from(phaseExecutions)
+          .where(and(
+            eq(phaseExecutions.sessionId, s.id),
+            eq(phaseExecutions.status, "passed")
+          ));
+        hasProgress = execs.length > 0;
+      }
+
+      if (!hasProgress) {
+        const resumeLog = await db.select({ id: auditLogs.id }).from(auditLogs)
+          .where(and(
+            eq(auditLogs.sessionId, s.id),
+            eq(auditLogs.action, "session_resumed")
+          ))
+          .limit(1);
+        hasProgress = resumeLog.length > 0;
+      }
+
+      if (hasProgress) {
+        const [updated] = await db.update(sessions)
+          .set({ status: "interrupted", updatedAt: new Date() })
+          .where(eq(sessions.id, s.id))
+          .returning();
+        interrupted.push(updated);
+      }
+    }
+    return interrupted;
+  }
+
+  async findRecentInterruptedSession(userSessionId: number): Promise<Session | undefined> {
+    const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const [row] = await db.select().from(sessions)
+      .where(and(
+        eq(sessions.status, "interrupted"),
+        eq(sessions.userSessionId, userSessionId),
+        gte(sessions.createdAt, cutoff),
+      ))
+      .orderBy(desc(sessions.createdAt))
+      .limit(1);
+    return row;
+  }
+
+  async findRecentInterruptedSessionByInviteCode(inviteCodeId: number): Promise<Session | undefined> {
+    const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const [row] = await db.select().from(sessions)
+      .where(and(
+        eq(sessions.status, "interrupted"),
+        eq(sessions.inviteCodeId, inviteCodeId),
+        gte(sessions.createdAt, cutoff),
+      ))
+      .orderBy(desc(sessions.createdAt))
+      .limit(1);
+    return row;
   }
 
   async redeemAdminCode(): Promise<{ token: string }> {
