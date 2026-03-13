@@ -1806,15 +1806,22 @@ Respond with valid JSON only. Be concise and specific.`,
         };
       }
 
+      const validRiskLevels = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
+      const safeRisk = validRiskLevels.includes(parsed.riskLevel) ? parsed.riskLevel : "MEDIUM";
+      const safeFindings = Array.isArray(parsed.keyFindings) ? parsed.keyFindings.filter((f: any) => typeof f === "string") : [];
+      const safeEmergent = Array.isArray(parsed.emergentFlags) ? parsed.emergentFlags.filter((f: any) => typeof f === "string") : [];
+      const safeRecs = Array.isArray(parsed.recommendations) ? parsed.recommendations.filter((f: any) => typeof f === "string") : [];
+      const safeAssessment = typeof parsed.overallAssessment === "string" ? parsed.overallAssessment : "";
+
       const saved = await storage.saveExecutiveSummary({
         sessionId,
-        riskLevel: parsed.riskLevel || "MEDIUM",
-        keyFindings: parsed.keyFindings || [],
-        emergentFlags: parsed.emergentFlags || [],
-        recommendations: parsed.recommendations || [],
+        riskLevel: safeRisk,
+        keyFindings: safeFindings.length > 0 ? safeFindings : [`Session ${session.status} with ${passedLogs.length} phases completed.`],
+        emergentFlags: safeEmergent,
+        recommendations: safeRecs,
         executionTimeMs,
         modelUsed: "gpt-4o-mini",
-        summaryText: parsed.overallAssessment || "",
+        summaryText: safeAssessment || `Session ${session.status} analysis complete.`,
       });
 
       res.json(saved);
