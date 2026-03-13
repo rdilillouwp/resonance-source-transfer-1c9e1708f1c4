@@ -484,7 +484,7 @@
         "forecast_completeness_validator"
       ],
       "nextPhaseIds": [
-        "phase_10"
+        "phase_9b"
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
@@ -493,6 +493,17 @@
         "maxAttempts": 3,
         "strategy": "repair_only"
       }
+    },
+    {
+      "id": "phase_9b",
+      "name": "Evidence Credibility and Memory Safety",
+      "description": "System-computed phase that evaluates the credibility, evidentiary strength, reasoning weight, and memory eligibility of all evidence before it can influence contradiction detection, model elimination, model revision, resonance scoring, cross-run learning, or emergent pattern registration. Acts as a gatekeeper preventing weak, unverified, or adversarial evidence from corrupting reasoning and memory systems.",
+      "moduleOwner": "system",
+      "requiredHeadings": [],
+      "nextPhaseIds": [
+        "phase_10"
+      ],
+      "systemPhase": true
     },
     {
       "id": "phase_10",

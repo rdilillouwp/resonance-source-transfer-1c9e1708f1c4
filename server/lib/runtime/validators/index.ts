@@ -375,6 +375,142 @@ export function validatePhaseOutput(
   };
 }
 
+export interface Phase9BValidationResult {
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+}
+
+export function validatePhase9BOutput(result: {
+  evidenceCount?: number;
+  claimCount?: number;
+  conflictCount?: number;
+  broadTermCount?: number;
+  broadTermsUnoperationalized?: number;
+  overallMemoryStatus?: string;
+  eliminationEligible?: boolean;
+  eliminationCondition?: string;
+  eliminationReasoning?: string;
+  quarantinedItemIds?: string[];
+  summaryTable?: Array<{
+    evidenceItemId: string;
+    sourceType: string;
+    claimType: string;
+    credibility: number;
+    strength: number;
+    reasoningWeight: number;
+    canInfluencePredictions: boolean;
+    canEliminateModels: boolean;
+    canEnterMemory: boolean;
+    decisionClass: number;
+  }>;
+}): Phase9BValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  if (typeof result.evidenceCount !== "number" || result.evidenceCount < 0) {
+    errors.push("evidenceCount must be a non-negative number");
+  }
+  if (typeof result.claimCount !== "number" || result.claimCount < 0) {
+    errors.push("claimCount must be a non-negative number");
+  }
+  if (typeof result.conflictCount !== "number" || result.conflictCount < 0) {
+    errors.push("conflictCount must be a non-negative number");
+  }
+  if (typeof result.broadTermCount !== "number" || result.broadTermCount < 0) {
+    errors.push("broadTermCount must be a non-negative number");
+  }
+  if (!result.overallMemoryStatus || !["eligible", "provisional", "ineligible"].includes(result.overallMemoryStatus)) {
+    errors.push("overallMemoryStatus must be one of: eligible, provisional, ineligible");
+  }
+  if (typeof result.eliminationEligible !== "boolean") {
+    errors.push("eliminationEligible must be a boolean");
+  }
+  const VALID_ELIMINATION_CONDITIONS = ["none", "A", "B", "C", "prompt_only", "no_contradiction", "insufficient"];
+  if (!result.eliminationCondition || !VALID_ELIMINATION_CONDITIONS.includes(result.eliminationCondition)) {
+    errors.push(`eliminationCondition must be one of: ${VALID_ELIMINATION_CONDITIONS.join(", ")} (got: ${result.eliminationCondition})`);
+  }
+  if (result.eliminationEligible === true && result.eliminationCondition && !["A", "B", "C"].includes(result.eliminationCondition)) {
+    errors.push(`eliminationEligible is true but eliminationCondition is "${result.eliminationCondition}" — eligible elimination requires condition A, B, or C`);
+  }
+  if (result.eliminationEligible === false && result.eliminationCondition && ["A", "B", "C"].includes(result.eliminationCondition)) {
+    errors.push(`eliminationEligible is false but eliminationCondition is "${result.eliminationCondition}" — condition A/B/C should set elimination to eligible`);
+  }
+
+  if (result.evidenceCount === 0 && result.claimCount === 0) {
+    warnings.push("No evidence or claims were processed — phase may have had no input to evaluate");
+  }
+
+  if (typeof result.evidenceCount === "number" && result.evidenceCount > 0) {
+    if (typeof result.claimCount !== "number" || result.claimCount === 0) {
+      errors.push("Evidence was found but no claims were decomposed — claim extraction incomplete");
+    }
+  }
+
+  if (typeof result.broadTermsUnoperationalized === "number" && result.broadTermsUnoperationalized > 0) {
+    errors.push(`${result.broadTermsUnoperationalized} broad term(s) detected but not operationalized — all broad terms must have definitions and measurable indicators`);
+  }
+
+  if (result.summaryTable && Array.isArray(result.summaryTable)) {
+    for (const row of result.summaryTable) {
+      if (!row.evidenceItemId || !row.sourceType) {
+        errors.push("Summary table row missing required identification fields (evidenceItemId, sourceType)");
+      }
+      if (typeof row.credibility !== "number" || row.credibility < 0 || row.credibility > 1) {
+        errors.push(`Evidence item ${row.evidenceItemId} has invalid credibility: ${row.credibility} (must be 0-1)`);
+      }
+      if (typeof row.strength !== "number" || row.strength < 0 || row.strength > 1) {
+        errors.push(`Evidence item ${row.evidenceItemId} has invalid strength: ${row.strength} (must be 0-1)`);
+      }
+      if (typeof row.reasoningWeight !== "number" || row.reasoningWeight < 0 || row.reasoningWeight > 1) {
+        errors.push(`Evidence item ${row.evidenceItemId} has invalid reasoningWeight: ${row.reasoningWeight} (must be 0-1)`);
+      }
+      if (!row.claimType) {
+        errors.push(`Evidence item ${row.evidenceItemId} missing claim type classification`);
+      }
+      if (typeof row.canInfluencePredictions !== "boolean" || typeof row.canEliminateModels !== "boolean" || typeof row.canEnterMemory !== "boolean") {
+        errors.push(`Evidence item ${row.evidenceItemId} missing decision class permissions (canInfluencePredictions, canEliminateModels, canEnterMemory)`);
+      }
+      if (typeof row.decisionClass !== "number" || row.decisionClass < 1 || row.decisionClass > 5) {
+        errors.push(`Evidence item ${row.evidenceItemId} has invalid decisionClass: ${row.decisionClass} (must be 1-5)`);
+      }
+
+      if (row.canEliminateModels && row.decisionClass >= 4) {
+        errors.push(`Evidence item ${row.evidenceItemId} has elimination privilege but decisionClass ${row.decisionClass} >= 4 — class 4/5 items must not eliminate models`);
+      }
+      if (row.canEnterMemory && row.decisionClass >= 4) {
+        errors.push(`Evidence item ${row.evidenceItemId} is memory-eligible but decisionClass ${row.decisionClass} >= 4 — class 4/5 items must not enter memory`);
+      }
+      if (row.canInfluencePredictions && row.decisionClass === 5) {
+        errors.push(`Evidence item ${row.evidenceItemId} can influence predictions but decisionClass 5 — quarantined items must not influence predictions`);
+      }
+    }
+
+    if (result.summaryTable.length !== result.evidenceCount) {
+      errors.push(`Summary table has ${result.summaryTable.length} rows but evidenceCount is ${result.evidenceCount}`);
+    }
+
+    if (result.quarantinedItemIds && result.quarantinedItemIds.length > 0) {
+      for (const qId of result.quarantinedItemIds) {
+        const row = result.summaryTable.find(r => r.evidenceItemId === qId);
+        if (row) {
+          if (row.canInfluencePredictions || row.canEliminateModels || row.canEnterMemory) {
+            errors.push(`Quarantined item ${qId} still has active permissions — quarantined evidence must have all permissions revoked`);
+          }
+        }
+      }
+    }
+  } else if (typeof result.evidenceCount === "number" && result.evidenceCount > 0) {
+    errors.push("Summary table required when evidence items exist");
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    warnings,
+  };
+}
+
 export function hashPrompt(prompt: string): string {
   return crypto.createHash("sha256").update(prompt).digest("hex").slice(0, 16);
 }

@@ -14,7 +14,13 @@ import {
   behavioralResonanceScores, type BehavioralResonanceScore, type InsertBehavioralResonanceScore,
   behavioralPatternArchive, type BehavioralPatternArchiveEntry, type InsertBehavioralPatternArchive,
   resonancePatterns, patternEvolutionLog,
-  type ResonancePattern, type InsertResonancePattern, type PatternEvolutionLog, type InsertPatternEvolutionLog
+  type ResonancePattern, type InsertResonancePattern, type PatternEvolutionLog, type InsertPatternEvolutionLog,
+  evidenceItems, evidenceClaims, credibilityDimensionScores, evidenceConflicts, broadTermDefinitions, evidenceDecisionOutcomes,
+  type EvidenceItem, type InsertEvidenceItem, type EvidenceClaim, type InsertEvidenceClaim,
+  type CredibilityDimensionScore, type InsertCredibilityDimensionScore,
+  type EvidenceConflict, type InsertEvidenceConflict,
+  type BroadTermDefinition, type InsertBroadTermDefinition,
+  type EvidenceDecisionOutcome, type InsertEvidenceDecisionOutcome,
 } from "@shared/schema";
 import { eq, desc, asc, and, gte, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -229,6 +235,31 @@ export interface IStorage {
   createPatternEvolutionLog(data: InsertPatternEvolutionLog): Promise<PatternEvolutionLog>;
   getPatternEvolutionLogs(patternId: number, limit?: number): Promise<PatternEvolutionLog[]>;
   getAllPatternEvolutionLogs(limit?: number): Promise<PatternEvolutionLog[]>;
+
+  createEvidenceItem(data: InsertEvidenceItem): Promise<EvidenceItem>;
+  getEvidenceItemsBySession(sessionId: number): Promise<EvidenceItem[]>;
+  updateEvidenceItemMemoryStatus(id: number, memoryStatus: string): Promise<void>;
+  updateEvidenceItemEliminationPrivilege(id: number, eliminationPrivilege: boolean): Promise<void>;
+  clearEvidenceBySession(sessionId: number): Promise<void>;
+  createEvidenceClaim(data: InsertEvidenceClaim): Promise<EvidenceClaim>;
+  getEvidenceClaimsBySession(sessionId: number): Promise<EvidenceClaim[]>;
+  createCredibilityDimensionScore(data: InsertCredibilityDimensionScore): Promise<CredibilityDimensionScore>;
+  getCredibilityScoresBySession(sessionId: number): Promise<CredibilityDimensionScore[]>;
+  createEvidenceConflict(data: InsertEvidenceConflict): Promise<EvidenceConflict>;
+  getEvidenceConflictsBySession(sessionId: number): Promise<EvidenceConflict[]>;
+  createBroadTermDefinition(data: InsertBroadTermDefinition): Promise<BroadTermDefinition>;
+  getBroadTermDefinitionsBySession(sessionId: number): Promise<BroadTermDefinition[]>;
+  createEvidenceDecisionOutcome(data: InsertEvidenceDecisionOutcome): Promise<EvidenceDecisionOutcome>;
+  updateEvidenceDecisionOutcomePermissions(id: number, canEnterMemory: boolean, canEliminateModels: boolean): Promise<void>;
+  getEvidenceDecisionOutcomesBySession(sessionId: number): Promise<EvidenceDecisionOutcome[]>;
+  getEvidenceCredibilityReport(sessionId: number): Promise<{
+    items: EvidenceItem[];
+    claims: EvidenceClaim[];
+    scores: CredibilityDimensionScore[];
+    conflicts: EvidenceConflict[];
+    broadTerms: BroadTermDefinition[];
+    decisions: EvidenceDecisionOutcome[];
+  }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1598,6 +1629,112 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(patternEvolutionLog)
       .orderBy(desc(patternEvolutionLog.createdAt))
       .limit(limit);
+  }
+
+  async createEvidenceItem(data: InsertEvidenceItem): Promise<EvidenceItem> {
+    const [created] = await db.insert(evidenceItems).values(data).returning();
+    return created;
+  }
+
+  async getEvidenceItemsBySession(sessionId: number): Promise<EvidenceItem[]> {
+    return await db.select().from(evidenceItems)
+      .where(eq(evidenceItems.sessionId, sessionId))
+      .orderBy(desc(evidenceItems.createdAt));
+  }
+
+  async updateEvidenceItemMemoryStatus(id: number, memoryStatus: string): Promise<void> {
+    await db.update(evidenceItems).set({ memoryStatus }).where(eq(evidenceItems.id, id));
+  }
+
+  async updateEvidenceItemEliminationPrivilege(id: number, eliminationPrivilege: boolean): Promise<void> {
+    await db.update(evidenceItems).set({ eliminationPrivilege }).where(eq(evidenceItems.id, id));
+  }
+
+  async clearEvidenceBySession(sessionId: number): Promise<void> {
+    await db.delete(evidenceDecisionOutcomes).where(eq(evidenceDecisionOutcomes.sessionId, sessionId));
+    await db.delete(evidenceConflicts).where(eq(evidenceConflicts.sessionId, sessionId));
+    await db.delete(broadTermDefinitions).where(eq(broadTermDefinitions.sessionId, sessionId));
+    await db.delete(credibilityDimensionScores).where(eq(credibilityDimensionScores.sessionId, sessionId));
+    await db.delete(evidenceClaims).where(eq(evidenceClaims.sessionId, sessionId));
+    await db.delete(evidenceItems).where(eq(evidenceItems.sessionId, sessionId));
+  }
+
+  async createEvidenceClaim(data: InsertEvidenceClaim): Promise<EvidenceClaim> {
+    const [created] = await db.insert(evidenceClaims).values(data).returning();
+    return created;
+  }
+
+  async getEvidenceClaimsBySession(sessionId: number): Promise<EvidenceClaim[]> {
+    return await db.select().from(evidenceClaims)
+      .where(eq(evidenceClaims.sessionId, sessionId))
+      .orderBy(desc(evidenceClaims.createdAt));
+  }
+
+  async createCredibilityDimensionScore(data: InsertCredibilityDimensionScore): Promise<CredibilityDimensionScore> {
+    const [created] = await db.insert(credibilityDimensionScores).values(data).returning();
+    return created;
+  }
+
+  async getCredibilityScoresBySession(sessionId: number): Promise<CredibilityDimensionScore[]> {
+    return await db.select().from(credibilityDimensionScores)
+      .where(eq(credibilityDimensionScores.sessionId, sessionId))
+      .orderBy(desc(credibilityDimensionScores.createdAt));
+  }
+
+  async createEvidenceConflict(data: InsertEvidenceConflict): Promise<EvidenceConflict> {
+    const [created] = await db.insert(evidenceConflicts).values(data).returning();
+    return created;
+  }
+
+  async getEvidenceConflictsBySession(sessionId: number): Promise<EvidenceConflict[]> {
+    return await db.select().from(evidenceConflicts)
+      .where(eq(evidenceConflicts.sessionId, sessionId))
+      .orderBy(desc(evidenceConflicts.createdAt));
+  }
+
+  async createBroadTermDefinition(data: InsertBroadTermDefinition): Promise<BroadTermDefinition> {
+    const [created] = await db.insert(broadTermDefinitions).values(data).returning();
+    return created;
+  }
+
+  async getBroadTermDefinitionsBySession(sessionId: number): Promise<BroadTermDefinition[]> {
+    return await db.select().from(broadTermDefinitions)
+      .where(eq(broadTermDefinitions.sessionId, sessionId))
+      .orderBy(desc(broadTermDefinitions.createdAt));
+  }
+
+  async createEvidenceDecisionOutcome(data: InsertEvidenceDecisionOutcome): Promise<EvidenceDecisionOutcome> {
+    const [created] = await db.insert(evidenceDecisionOutcomes).values(data).returning();
+    return created;
+  }
+
+  async updateEvidenceDecisionOutcomePermissions(id: number, canEnterMemory: boolean, canEliminateModels: boolean): Promise<void> {
+    await db.update(evidenceDecisionOutcomes).set({ canEnterMemory, canEliminateModels }).where(eq(evidenceDecisionOutcomes.id, id));
+  }
+
+  async getEvidenceDecisionOutcomesBySession(sessionId: number): Promise<EvidenceDecisionOutcome[]> {
+    return await db.select().from(evidenceDecisionOutcomes)
+      .where(eq(evidenceDecisionOutcomes.sessionId, sessionId))
+      .orderBy(desc(evidenceDecisionOutcomes.createdAt));
+  }
+
+  async getEvidenceCredibilityReport(sessionId: number): Promise<{
+    items: EvidenceItem[];
+    claims: EvidenceClaim[];
+    scores: CredibilityDimensionScore[];
+    conflicts: EvidenceConflict[];
+    broadTerms: BroadTermDefinition[];
+    decisions: EvidenceDecisionOutcome[];
+  }> {
+    const [items, claims, scores, conflicts, broadTerms, decisions] = await Promise.all([
+      this.getEvidenceItemsBySession(sessionId),
+      this.getEvidenceClaimsBySession(sessionId),
+      this.getCredibilityScoresBySession(sessionId),
+      this.getEvidenceConflictsBySession(sessionId),
+      this.getBroadTermDefinitionsBySession(sessionId),
+      this.getEvidenceDecisionOutcomesBySession(sessionId),
+    ]);
+    return { items, claims, scores, conflicts, broadTerms, decisions };
   }
 }
 

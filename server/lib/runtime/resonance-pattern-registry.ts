@@ -216,10 +216,51 @@ export async function extractRunRecord(sessionId: number): Promise<RunRecord | n
   }
 }
 
+async function checkEvidenceMemoryGate(sessionId: number): Promise<{
+  status: "eligible" | "ineligible";
+  eligibleCount: number;
+  totalCount: number;
+  eligibleSourceClasses: string[];
+}> {
+  try {
+    const items = await storage.getEvidenceItemsBySession(sessionId);
+    if (items.length === 0) return { status: "ineligible", eligibleCount: 0, totalCount: 0, eligibleSourceClasses: [] };
+
+    const eligibleItems = items.filter(i => i.memoryStatus === "eligible");
+    if (eligibleItems.length === 0) return { status: "ineligible", eligibleCount: 0, totalCount: items.length, eligibleSourceClasses: [] };
+
+    let classifySourceTypeFn: ((s: string) => { sourceClass: string }) | null = null;
+    const eligibleSourceClasses = [...new Set(await Promise.all(eligibleItems.map(async (i) => {
+      if (i.sourceClass) return i.sourceClass;
+      if (!classifySourceTypeFn) {
+        const mod = await import("./executors/phase-9b-executor");
+        classifySourceTypeFn = mod.classifySourceType;
+      }
+      return classifySourceTypeFn!(i.sourceName || i.sourceType).sourceClass;
+    })))];
+    const hasIndependentStreams = eligibleSourceClasses.length >= 2;
+    if (!hasIndependentStreams) return { status: "ineligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses };
+
+    const conflicts = await storage.getEvidenceConflictsBySession(sessionId);
+    const hasUnresolvedConflicts = conflicts.some(c => c.conflictStatus === "unresolved_conflict" || c.conflictStatus === "strong_conflict");
+    if (hasUnresolvedConflicts) return { status: "ineligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses };
+
+    const hasProvenance = eligibleItems.every(i => !!i.sourceName && !!i.sourceType && !!i.evidenceType && !!i.collectionContext && !!i.timestampOrDateRange);
+    if (!hasProvenance) return { status: "ineligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses };
+
+    return { status: "eligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses };
+  } catch (err) {
+    console.error("[RPR] Evidence memory gate error:", err);
+    return { status: "ineligible", eligibleCount: 0, totalCount: 0, eligibleSourceClasses: [] };
+  }
+}
+
 export async function postRunPatternExtraction(sessionId: number): Promise<void> {
   try {
     const record = await extractRunRecord(sessionId);
     if (!record) return;
+
+    const memoryGate = await checkEvidenceMemoryGate(sessionId);
 
     const allPatterns = await storage.getResonancePatterns();
 
@@ -239,6 +280,23 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
     }
 
     if (bestMatch) {
+      if (memoryGate.status === "ineligible") {
+        await storage.createAuditLog({
+          sessionId,
+          action: "resonance_pattern_memory_blocked",
+          details: {
+            patternId: bestMatch.id,
+            reason: "Evidence credibility gate: memory ineligible — requires eligible evidence from 2+ independent source types",
+            eligibleCount: memoryGate.eligibleCount,
+            totalCount: memoryGate.totalCount,
+            eligibleSourceClasses: memoryGate.eligibleSourceClasses,
+          },
+        });
+        return;
+      }
+
+      const patternMemoryStatus = "eligible";
+
       const previousValues = {
         occurrenceCount: bestMatch.occurrenceCount,
         averageResonanceScore: bestMatch.averageResonanceScore,
@@ -261,6 +319,20 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
         newStatus = "emergent";
       }
 
+      const writeTimeConflicts = await storage.getEvidenceConflictsBySession(sessionId);
+      const writeTimeUnresolved = writeTimeConflicts.some(c => c.conflictStatus === "unresolved_conflict" || c.conflictStatus === "strong_conflict");
+      if (writeTimeUnresolved) {
+        await storage.createAuditLog({
+          sessionId,
+          action: "resonance_pattern_memory_blocked",
+          details: {
+            patternId: bestMatch.id,
+            reason: "Write-time contradiction survival check failed: unresolved conflicts detected at persistence time",
+          },
+        });
+        return;
+      }
+
       await storage.updateResonancePattern(bestMatch.id, {
         occurrenceCount: newOccurrence,
         averageResonanceScore: String(Math.round(newAvg * 10000) / 10000),
@@ -272,6 +344,7 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
         behaviorSignature: deriveBehaviorSignature(record.behavioralSignals),
         lastSeen: new Date(),
         status: newStatus,
+        memoryStatus: patternMemoryStatus,
       });
 
       const newValues = {
@@ -282,13 +355,31 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
         status: newStatus,
       };
 
+      let evidenceProvenance: { memoryStatus: string; evidenceCount: number; eligibleCount: number; sourceTypes: string[]; hasUnresolvedConflicts: boolean; decisionClasses: number[] } | null = null;
+      try {
+        const evidenceItems = await storage.getEvidenceItemsBySession(sessionId);
+        const eligibleItems = evidenceItems.filter(i => i.memoryStatus === "eligible");
+        const conflicts = await storage.getEvidenceConflictsBySession(sessionId);
+        const hasUnresolvedConflicts = conflicts.some(c => c.conflictStatus === "unresolved_conflict" || c.conflictStatus === "strong_conflict");
+        evidenceProvenance = {
+          memoryStatus: patternMemoryStatus,
+          evidenceCount: evidenceItems.length,
+          eligibleCount: eligibleItems.length,
+          sourceTypes: [...new Set(eligibleItems.map(i => i.sourceType))],
+          hasUnresolvedConflicts,
+          decisionClasses: eligibleItems.map(i => i.decisionClass || 0),
+        };
+      } catch (err) {
+        console.error("[RPR] Evidence provenance collection error:", err);
+      }
+
       await storage.createPatternEvolutionLog({
         patternId: bestMatch.id,
         sessionId,
         eventType: newStatus === "emergent" && bestMatch.status !== "emergent" ? "emergent_threshold_reached" : "pattern_reinforced",
         previousValues,
         newValues,
-        details: { similarity: bestSimilarity, resonanceRating: record.resonanceRating },
+        details: { similarity: bestSimilarity, resonanceRating: record.resonanceRating, evidenceProvenance },
       });
 
       if (newStatus === "emergent" && bestMatch.status !== "emergent") {
@@ -316,6 +407,33 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
         },
       });
     } else {
+      if (memoryGate.status === "ineligible") {
+        await storage.createAuditLog({
+          sessionId,
+          action: "resonance_pattern_creation_blocked",
+          details: {
+            reason: "Evidence credibility gate: memory ineligible for new pattern creation — requires eligible evidence from 2+ independent source types",
+            eligibleCount: memoryGate.eligibleCount,
+            totalCount: memoryGate.totalCount,
+            eligibleSourceClasses: memoryGate.eligibleSourceClasses,
+          },
+        });
+        return;
+      }
+
+      const writeTimeConflicts = await storage.getEvidenceConflictsBySession(sessionId);
+      const writeTimeUnresolved = writeTimeConflicts.some(c => c.conflictStatus === "unresolved_conflict" || c.conflictStatus === "strong_conflict");
+      if (writeTimeUnresolved) {
+        await storage.createAuditLog({
+          sessionId,
+          action: "resonance_pattern_creation_blocked",
+          details: {
+            reason: "Write-time contradiction survival check failed: unresolved conflicts detected at persistence time",
+          },
+        });
+        return;
+      }
+
       const newPattern = await storage.createResonancePattern({
         symbolCluster: record.symbolStack.slice(0, 100),
         toneCluster: record.toneCodes,
@@ -325,6 +443,7 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
         confidence: "0.1",
         occurrenceCount: 1,
         status: "active",
+        memoryStatus: "eligible",
         sessionIds: [sessionId],
         firstSeen: new Date(),
         lastSeen: new Date(),
@@ -344,6 +463,17 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
         details: { engagementScore: record.engagementScore, conversionScore: record.conversionScore },
       });
 
+      let newPatternProvenance: { memoryStatus: string; evidenceCount: number; eligibleSourceClasses: string[] } | null = null;
+      try {
+        newPatternProvenance = {
+          memoryStatus: "eligible",
+          evidenceCount: memoryGate.totalCount,
+          eligibleSourceClasses: memoryGate.eligibleSourceClasses,
+        };
+      } catch (err) {
+        console.error("[RPR] New pattern provenance collection error:", err);
+      }
+
       await storage.createAuditLog({
         sessionId,
         action: "resonance_pattern_created",
@@ -351,6 +481,7 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
           patternId: newPattern.id,
           symbolCount: record.symbolStack.length,
           resonanceRating: record.resonanceRating,
+          evidenceProvenance: newPatternProvenance,
         },
       });
     }
@@ -381,7 +512,8 @@ export async function preRunPatternMatching(sessionId: number): Promise<Augmenta
 
     const allPatterns = await storage.getResonancePatterns({ status: "active" });
     const emergentPatterns = await storage.getEmergentResonanceStructures();
-    const searchPatterns = [...allPatterns, ...emergentPatterns.filter(e => !allPatterns.find(a => a.id === e.id))];
+    const searchPatterns = [...allPatterns, ...emergentPatterns.filter(e => !allPatterns.find(a => a.id === e.id))]
+      .filter(p => p.memoryStatus === "eligible");
 
     const matches: PatternMatch[] = [];
 

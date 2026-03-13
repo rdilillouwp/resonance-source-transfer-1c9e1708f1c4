@@ -148,7 +148,53 @@ async function advanceSessionInner(
     }
   }
 
-  const priorOutputs = await gatherPriorSpines(sessionId, phases, currentPhaseIndex);
+  let evidenceCredibilityContext: string | null = null;
+  let quarantinedEvidenceItemIds: Set<string> = new Set();
+  if (currentPhaseIndex > 0) {
+    try {
+      const evidenceItems = await storage.getEvidenceItemsBySession(sessionId);
+      if (evidenceItems.length > 0) {
+        const eligible = evidenceItems.filter(i => i.memoryStatus === "eligible");
+        const elimEligible = evidenceItems.filter(i => i.eliminationPrivilege);
+        const quarantined = evidenceItems.filter(i => {
+          const notes = (i.explanatoryNotes || "").toLowerCase();
+          const isClass45 = i.decisionClass === 4 || i.decisionClass === 5;
+          const hasInjection = notes.includes("injection");
+          return isClass45 || hasInjection;
+        });
+        for (const item of quarantined) {
+          quarantinedEvidenceItemIds.add(item.evidenceItemId);
+        }
+        const lines: string[] = [
+          "EVIDENCE CREDIBILITY GATE (Phase IX-B — Structural Enforcement):",
+          "",
+          `Evaluated: ${evidenceItems.length} evidence items. Approved: ${eligible.length}. Quarantined/excluded: ${quarantined.length}.`,
+          `Elimination-eligible: ${elimEligible.length}.`,
+        ];
+        if (eligible.length > 0) {
+          lines.push("", "APPROVED EVIDENCE:");
+          for (const item of eligible.slice(0, 15)) {
+            lines.push(`  [${item.evidenceItemId}] ${item.sourceType} | credibility=${item.baseCredibilityScore} | strength=${item.evidentiaryStrength} | weight=${item.reasoningWeight} | class=${item.decisionClass} | elimination=${item.eliminationPrivilege ? "YES" : "NO"}`);
+          }
+        } else {
+          lines.push("", "NO APPROVED EVIDENCE.");
+        }
+        if (elimEligible.length > 0) {
+          lines.push("", "ELIMINATION-ELIGIBLE EVIDENCE:");
+          for (const item of elimEligible.slice(0, 5)) {
+            lines.push(`  [${item.evidenceItemId}] target=${item.targetModel || "N/A"} | credibility=${item.baseCredibilityScore} | weight=${item.reasoningWeight}`);
+          }
+        } else {
+          lines.push("", "NO ELIMINATION-ELIGIBLE EVIDENCE.");
+        }
+        evidenceCredibilityContext = lines.join("\n");
+      }
+    } catch (err) {
+      console.error("[IX-B] Evidence credibility context error:", err);
+    }
+  }
+
+  const priorOutputs = await gatherPriorSpines(sessionId, phases, currentPhaseIndex, quarantinedEvidenceItemIds);
 
   let resonanceAugmentation: string | null = null;
   if (currentPhase.id === "phase_15") {
@@ -221,9 +267,13 @@ async function advanceSessionInner(
   processedInput = adapterResult.processedInput;
   adapterTranslated = adapterResult.wasTranslated;
 
-  const augmentedPriorOutputs = resonanceAugmentation
-    ? `${priorOutputs}\n\n---\n${resonanceAugmentation}\n---`
-    : priorOutputs;
+  const augmentedPriorOutputs = { ...priorOutputs };
+  if (resonanceAugmentation) {
+    augmentedPriorOutputs["__resonance_augmentation"] = resonanceAugmentation;
+  }
+  if (evidenceCredibilityContext) {
+    augmentedPriorOutputs["__evidence_credibility_gate"] = evidenceCredibilityContext;
+  }
 
   const ctx: PhaseExecutionContext = {
     sessionId,
@@ -237,6 +287,105 @@ async function advanceSessionInner(
     imageData,
     analysisType,
   };
+
+  if (currentPhase.id === "phase_9b") {
+    const phaseExec = await storage.createPhaseExecution({
+      sessionId,
+      phaseId: "phase_9b",
+      status: "running",
+      retries: 0,
+      externalConstraintRetries: 0,
+    });
+    const { executePhase9B } = await import("./executors/phase-9b-executor");
+    try {
+      const phase9bResult = await executePhase9B({ sessionId });
+      const { validatePhase9BOutput } = await import("./validators/index");
+      const validation = validatePhase9BOutput(phase9bResult);
+      if (validation.warnings.length > 0) {
+        await logSessionEvent(sessionId, "phase_9b_validation_warnings", { warnings: validation.warnings });
+      }
+      if (!validation.valid) {
+        await logSessionEvent(sessionId, "phase_9b_validation_failed", { errors: validation.errors, warnings: validation.warnings });
+        await storage.updatePhaseExecution(phaseExec.id, "failed", 0);
+        const failSignal: PhaseCompletionSignal = {
+          phase: currentPhaseIndex + 1,
+          phaseId: "phase_9b",
+          phaseName: currentPhase.name,
+          pipeline: "core",
+          status: "FAILED",
+          started: startTs,
+          finished: Date.now(),
+          inputSize: 0,
+          outputSize: 0,
+          dependenciesVerified: true,
+          failureReason: `Phase IX-B validation failed: ${validation.errors.join("; ")}`,
+        };
+        await logPhaseCompletionSignal(sessionId, failSignal);
+        return {
+          success: false,
+          hardlocked: false,
+          sessionComplete: false,
+          nextPhaseIndex: currentPhaseIndex,
+          message: `Phase IX-B validation failed: ${validation.errors.join("; ")}`,
+          completionSignal: failSignal,
+        };
+      }
+      const output = `Phase IX-B Evidence Credibility and Memory Safety\n\nEvidence Items Processed: ${phase9bResult.evidenceCount}\nClaims Decomposed: ${phase9bResult.claimCount}\nConflicts Detected: ${phase9bResult.conflictCount}\nBroad Terms Operationalized: ${phase9bResult.broadTermCount}\nOverall Memory Status: ${phase9bResult.overallMemoryStatus}\nElimination Eligible: ${phase9bResult.eliminationEligible}`;
+      await storage.updatePhaseExecution(phaseExec.id, "passed", 0);
+      await storage.updateSessionStatus(sessionId, session.status, currentPhaseIndex + 1);
+      await logSessionEvent(sessionId, "phase_passed", {
+        phaseId: "phase_9b",
+        phaseName: currentPhase.name,
+        pipeline: "core",
+      });
+      const signal: PhaseCompletionSignal = {
+        phase: currentPhaseIndex + 1,
+        phaseId: "phase_9b",
+        phaseName: currentPhase.name,
+        pipeline: "core",
+        status: "PASS",
+        started: startTs,
+        finished: Date.now(),
+        inputSize: 0,
+        outputSize: output.length,
+        dependenciesVerified: true,
+      };
+      await logPhaseCompletionSignal(sessionId, signal);
+      return {
+        success: true,
+        hardlocked: false,
+        sessionComplete: false,
+        nextPhaseIndex: currentPhaseIndex + 1,
+        message: `Phase IX-B completed. Evidence: ${phase9bResult.evidenceCount}, Claims: ${phase9bResult.claimCount}, Memory: ${phase9bResult.overallMemoryStatus}`,
+        completionSignal: signal,
+      };
+    } catch (err: any) {
+      await storage.updatePhaseExecution(phaseExec.id, "failed", 0);
+      await logSessionEvent(sessionId, "phase_9b_controller_error", { error: err?.message || String(err) });
+      const failSignal: PhaseCompletionSignal = {
+        phase: currentPhaseIndex + 1,
+        phaseId: "phase_9b",
+        phaseName: currentPhase.name,
+        pipeline: "core",
+        status: "FAILED",
+        started: startTs,
+        finished: Date.now(),
+        inputSize: 0,
+        outputSize: 0,
+        dependenciesVerified: true,
+        failureReason: err?.message || String(err),
+      };
+      await logPhaseCompletionSignal(sessionId, failSignal);
+      return {
+        success: false,
+        hardlocked: false,
+        sessionComplete: false,
+        nextPhaseIndex: currentPhaseIndex,
+        message: `Phase IX-B failed: ${err?.message || String(err)}`,
+        completionSignal: failSignal,
+      };
+    }
+  }
 
   if (currentPhase.id === "phase_15b") {
     const phaseExec = await storage.createPhaseExecution({
@@ -445,7 +594,8 @@ async function logPhaseCompletionSignal(sessionId: number, signal: PhaseCompleti
 async function gatherPriorSpines(
   sessionId: number,
   phases: any[],
-  currentPhaseIndex: number
+  currentPhaseIndex: number,
+  quarantinedEvidenceItemIds: Set<string> = new Set()
 ): Promise<Record<string, string>> {
   const priorContext: Record<string, string> = {};
 
@@ -453,17 +603,106 @@ async function gatherPriorSpines(
 
   const logs = await storage.getAuditLogs(sessionId);
 
+  const PHASE_NAME_MAP: Record<string, string> = {
+    "Phase I": "phase_1", "Phase II": "phase_2", "Phase III": "phase_3",
+    "Phase IV": "phase_4", "Phase V": "phase_5", "Phase VI": "phase_6",
+    "Phase VII": "phase_7", "Phase VIII": "phase_8", "Phase IX": "phase_9",
+    "Phase X": "phase_10", "Phase XI": "phase_11", "Phase XII": "phase_12",
+    "Phase XIII": "phase_13", "Phase XIV": "phase_14", "Phase XV": "phase_15",
+  };
+
+  const resolvePhaseIdFromItem = (item: { collectionContext: string | null; sourceName: string | null }, nameMap: Record<string, string>): string | null => {
+    const ctx = item.collectionContext || "";
+    const ctxMatch = ctx.match(/from\s+(phase_\w+)/i);
+    if (ctxMatch) return ctxMatch[1];
+    const sn = item.sourceName || "";
+    for (const [prefix, pid] of Object.entries(nameMap)) {
+      if (sn.startsWith(prefix)) return pid;
+    }
+    return null;
+  };
+
+  const phaseToQuarantinedTexts = new Map<string, string[]>();
+  let quarantinedPhaseIds: Set<string> = new Set();
+  if (quarantinedEvidenceItemIds.size > 0) {
+    try {
+      const evidenceItems = await storage.getEvidenceItemsBySession(sessionId);
+      const phaseToItems = new Map<string, { total: number; quarantined: number }>();
+      for (const item of evidenceItems) {
+        const phaseId = resolvePhaseIdFromItem(item, PHASE_NAME_MAP);
+        if (phaseId) {
+          const entry = phaseToItems.get(phaseId) || { total: 0, quarantined: 0 };
+          entry.total++;
+          const isQuarantined = quarantinedEvidenceItemIds.has(item.evidenceItemId);
+          if (isQuarantined) entry.quarantined++;
+          phaseToItems.set(phaseId, entry);
+          if (isQuarantined && item.rawText) {
+            const existing = phaseToQuarantinedTexts.get(phaseId) || [];
+            existing.push(item.rawText);
+            phaseToQuarantinedTexts.set(phaseId, existing);
+          }
+        }
+      }
+      for (const [phaseId, counts] of phaseToItems) {
+        if (counts.quarantined > 0 && counts.quarantined === counts.total) {
+          quarantinedPhaseIds.add(phaseId);
+        }
+      }
+    } catch (err) {
+      console.error("[IX-B] Quarantine phase mapping error:", err);
+    }
+  }
+
+  const detailsHasPhaseId = (d: unknown, id: string): boolean => {
+    if (d && typeof d === "object" && "phaseId" in (d as Record<string, unknown>)) {
+      return (d as Record<string, unknown>).phaseId === id;
+    }
+    return false;
+  };
+
+  let approvedEvidenceByPhase: Map<string, string[]> | null = null;
+  if (quarantinedEvidenceItemIds.size > 0) {
+    try {
+      const allItems = await storage.getEvidenceItemsBySession(sessionId);
+      approvedEvidenceByPhase = new Map();
+      for (const item of allItems) {
+        if (quarantinedEvidenceItemIds.has(item.evidenceItemId)) continue;
+        if (item.decisionClass !== null && item.decisionClass !== undefined && item.decisionClass > 3) continue;
+        const phaseId = resolvePhaseIdFromItem(item, PHASE_NAME_MAP);
+        if (phaseId && item.rawText) {
+          const existing = approvedEvidenceByPhase.get(phaseId) || [];
+          existing.push(item.rawText);
+          approvedEvidenceByPhase.set(phaseId, existing);
+        }
+      }
+    } catch (err) {
+      console.error("[IX-B] Approved evidence extraction error:", err);
+    }
+  }
+
   for (let i = 0; i < currentPhaseIndex; i++) {
     const phase = phases[i];
 
-    const detailsHasPhaseId = (d: unknown, id: string): boolean => {
-      if (d && typeof d === "object" && "phaseId" in (d as Record<string, unknown>)) {
-        return (d as Record<string, unknown>).phaseId === id;
-      }
-      return false;
-    };
+    if (quarantinedPhaseIds.has(phase.id)) {
+      priorContext[phase.id] = `[REDACTED BY PHASE IX-B: Phase ${phase.id} — all evidence from this phase was classified as Decision Class 4/5 or injection-detected. Content structurally excluded.]`;
+      continue;
+    }
 
-    // Try to find a saved runtime spine for this phase
+    const hasQuarantinedItems = phaseToQuarantinedTexts.has(phase.id) && (phaseToQuarantinedTexts.get(phase.id)?.length ?? 0) > 0;
+
+    if (hasQuarantinedItems && approvedEvidenceByPhase) {
+      const approved = approvedEvidenceByPhase.get(phase.id) || [];
+      if (approved.length === 0) {
+        priorContext[phase.id] = `[REDACTED BY PHASE IX-B: Phase ${phase.id} — no approved evidence remaining after IX-B filtering.]`;
+      } else {
+        const quarantinedCount = phaseToQuarantinedTexts.get(phase.id)?.length ?? 0;
+        const header = `[IX-B FILTERED CONTEXT: Phase ${phase.id} — ${approved.length} approved evidence item(s), ${quarantinedCount} quarantined item(s) structurally excluded]`;
+        const approvedContent = approved.map((text, idx) => `[Approved Evidence ${idx + 1}]: ${text}`).join("\n\n");
+        priorContext[phase.id] = `${header}\n\n${approvedContent}`;
+      }
+      continue;
+    }
+
     const spineLog = logs.find(
       l => l.action === "runtime_spine" && detailsHasPhaseId(l.details, phase.id)
     );
@@ -475,7 +714,6 @@ async function gatherPriorSpines(
       continue;
     }
 
-    // Fallback: no spine saved yet — generate one on-the-fly from canonical output
     const canonicalLog = logs.find(
       l => l.action === "phase_passed" && detailsHasPhaseId(l.details, phase.id)
     );

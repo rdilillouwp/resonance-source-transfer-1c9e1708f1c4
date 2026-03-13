@@ -559,6 +559,7 @@ export const crossRunPatterns = pgTable("cross_run_patterns", {
   matchedRunIds: integer("matched_run_ids").array().notNull().default(sql`'{}'::integer[]`),
   patternSignature: text("pattern_signature").notNull().unique(),
   notes: text("notes"),
+  memoryStatus: text("memory_status").notNull().default("eligible"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
@@ -639,6 +640,7 @@ export const resonancePatterns = pgTable("resonance_patterns", {
   confidence: numeric("confidence", { precision: 5, scale: 4 }).notNull().default("0"),
   occurrenceCount: integer("occurrence_count").notNull().default(1),
   status: text("status").notNull().default("active"),
+  memoryStatus: text("memory_status").notNull().default("eligible"),
   sessionIds: integer("session_ids").array().notNull().default(sql`'{}'::integer[]`),
   firstSeen: timestamp("first_seen").default(sql`CURRENT_TIMESTAMP`).notNull(),
   lastSeen: timestamp("last_seen").default(sql`CURRENT_TIMESTAMP`).notNull(),
@@ -678,5 +680,130 @@ export type ResonancePattern = typeof resonancePatterns.$inferSelect;
 export type InsertResonancePattern = z.infer<typeof insertResonancePatternSchema>;
 export type PatternEvolutionLog = typeof patternEvolutionLog.$inferSelect;
 export type InsertPatternEvolutionLog = z.infer<typeof insertPatternEvolutionLogSchema>;
+
+// ── Phase IX-B: Evidence Credibility & Memory Safety ──────────────────────────
+
+export const evidenceItems = pgTable("evidence_items", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id).notNull(),
+  evidenceItemId: text("evidence_item_id").notNull(),
+  rawText: text("raw_text").notNull(),
+  sourceName: text("source_name"),
+  sourceType: text("source_type").notNull(),
+  sourceClass: text("source_class"),
+  evidenceType: text("evidence_type").notNull(),
+  collectionContext: text("collection_context"),
+  timestampOrDateRange: text("timestamp_or_date_range"),
+  targetModel: text("target_model"),
+  sourceDefaultPrior: numeric("source_default_prior", { precision: 4, scale: 2 }).notNull().default("0.50"),
+  baseCredibilityScore: numeric("base_credibility_score", { precision: 5, scale: 4 }),
+  evidentiaryStrength: numeric("evidentiary_strength", { precision: 5, scale: 4 }),
+  reasoningWeight: numeric("reasoning_weight", { precision: 5, scale: 4 }),
+  decisionClass: integer("decision_class"),
+  eliminationPrivilege: boolean("elimination_privilege").notNull().default(false),
+  memoryStatus: text("memory_status").notNull().default("ineligible"),
+  explanatoryNotes: text("explanatory_notes"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const evidenceClaims = pgTable("evidence_claims", {
+  id: serial("id").primaryKey(),
+  evidenceItemId: integer("evidence_item_id").references(() => evidenceItems.id).notNull(),
+  sessionId: integer("session_id").references(() => sessions.id).notNull(),
+  claimId: text("claim_id").notNull(),
+  claimText: text("claim_text").notNull(),
+  claimCategory: text("claim_category").notNull(),
+  claimTarget: text("claim_target"),
+  claimScope: text("claim_scope"),
+  temporalScope: text("temporal_scope"),
+  populationScope: text("population_scope"),
+  measurementType: text("measurement_type"),
+  normalizedText: text("normalized_text"),
+  originalSourceReference: text("original_source_reference"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const credibilityDimensionScores = pgTable("credibility_dimension_scores", {
+  id: serial("id").primaryKey(),
+  claimId: integer("claim_id").references(() => evidenceClaims.id).notNull(),
+  sessionId: integer("session_id").references(() => sessions.id).notNull(),
+  traceability: numeric("traceability", { precision: 5, scale: 4 }).notNull().default("0"),
+  verification: numeric("verification", { precision: 5, scale: 4 }).notNull().default("0"),
+  methodologicalQuality: numeric("methodological_quality", { precision: 5, scale: 4 }).notNull().default("0"),
+  sampleAdequacy: numeric("sample_adequacy", { precision: 5, scale: 4 }).notNull().default("0"),
+  domainRelevance: numeric("domain_relevance", { precision: 5, scale: 4 }).notNull().default("0"),
+  temporalRelevance: numeric("temporal_relevance", { precision: 5, scale: 4 }).notNull().default("0"),
+  independence: numeric("independence", { precision: 5, scale: 4 }).notNull().default("0"),
+  internalConsistency: numeric("internal_consistency", { precision: 5, scale: 4 }).notNull().default("0"),
+  crossEvidenceConsistency: numeric("cross_evidence_consistency", { precision: 5, scale: 4 }).notNull().default("0"),
+  falsifiability: numeric("falsifiability", { precision: 5, scale: 4 }).notNull().default("0"),
+  constructPrecision: numeric("construct_precision", { precision: 5, scale: 4 }).notNull().default("0"),
+  manipulationRisk: numeric("manipulation_risk", { precision: 5, scale: 4 }).notNull().default("0"),
+  baseCredibilityScore: numeric("base_credibility_score", { precision: 5, scale: 4 }).notNull().default("0"),
+  evidentiaryStrength: numeric("evidentiary_strength", { precision: 5, scale: 4 }).notNull().default("0"),
+  reasoningWeight: numeric("reasoning_weight", { precision: 5, scale: 4 }).notNull().default("0"),
+  researchSpecific: json("research_specific"),
+  telemetrySpecific: json("telemetry_specific"),
+  surveySpecific: json("survey_specific"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const evidenceConflicts = pgTable("evidence_conflicts", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id).notNull(),
+  claimIdA: integer("claim_id_a").references(() => evidenceClaims.id).notNull(),
+  claimIdB: integer("claim_id_b").references(() => evidenceClaims.id).notNull(),
+  scopeMismatch: boolean("scope_mismatch").notNull().default(false),
+  measurementMismatch: boolean("measurement_mismatch").notNull().default(false),
+  reliabilityAsymmetry: boolean("reliability_asymmetry").notNull().default(false),
+  independenceCheck: boolean("independence_check").notNull().default(false),
+  temporalSequenceCheck: boolean("temporal_sequence_check").notNull().default(false),
+  conflictStatus: text("conflict_status").notNull().default("no_real_conflict"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const broadTermDefinitions = pgTable("broad_term_definitions", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id).notNull(),
+  termName: text("term_name").notNull(),
+  localOperationalDefinition: text("local_operational_definition").notNull(),
+  measurableIndicators: text("measurable_indicators").array().notNull().default(sql`'{}'::text[]`),
+  ambiguityNotes: text("ambiguity_notes"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const evidenceDecisionOutcomes = pgTable("evidence_decision_outcomes", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id).notNull(),
+  evidenceItemId: integer("evidence_item_id").references(() => evidenceItems.id).notNull(),
+  decisionClass: integer("decision_class").notNull(),
+  decisionLabel: text("decision_label").notNull(),
+  canInfluencePredictions: boolean("can_influence_predictions").notNull().default(false),
+  canEliminateModels: boolean("can_eliminate_models").notNull().default(false),
+  canEnterMemory: boolean("can_enter_memory").notNull().default(false),
+  reasoning: text("reasoning"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertEvidenceItemSchema = createInsertSchema(evidenceItems).omit({ id: true, createdAt: true });
+export const insertEvidenceClaimSchema = createInsertSchema(evidenceClaims).omit({ id: true, createdAt: true });
+export const insertCredibilityDimensionScoreSchema = createInsertSchema(credibilityDimensionScores).omit({ id: true, createdAt: true });
+export const insertEvidenceConflictSchema = createInsertSchema(evidenceConflicts).omit({ id: true, createdAt: true });
+export const insertBroadTermDefinitionSchema = createInsertSchema(broadTermDefinitions).omit({ id: true, createdAt: true });
+export const insertEvidenceDecisionOutcomeSchema = createInsertSchema(evidenceDecisionOutcomes).omit({ id: true, createdAt: true });
+
+export type EvidenceItem = typeof evidenceItems.$inferSelect;
+export type InsertEvidenceItem = z.infer<typeof insertEvidenceItemSchema>;
+export type EvidenceClaim = typeof evidenceClaims.$inferSelect;
+export type InsertEvidenceClaim = z.infer<typeof insertEvidenceClaimSchema>;
+export type CredibilityDimensionScore = typeof credibilityDimensionScores.$inferSelect;
+export type InsertCredibilityDimensionScore = z.infer<typeof insertCredibilityDimensionScoreSchema>;
+export type EvidenceConflict = typeof evidenceConflicts.$inferSelect;
+export type InsertEvidenceConflict = z.infer<typeof insertEvidenceConflictSchema>;
+export type BroadTermDefinition = typeof broadTermDefinitions.$inferSelect;
+export type InsertBroadTermDefinition = z.infer<typeof insertBroadTermDefinitionSchema>;
+export type EvidenceDecisionOutcome = typeof evidenceDecisionOutcomes.$inferSelect;
+export type InsertEvidenceDecisionOutcome = z.infer<typeof insertEvidenceDecisionOutcomeSchema>;
 
 export type CreateSessionRequest = InsertSession;

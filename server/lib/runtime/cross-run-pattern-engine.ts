@@ -355,10 +355,64 @@ function detectDrift(runs: RunFeatures[]): DriftWarning[] {
   return warnings;
 }
 
+async function checkCrossRunMemoryGate(sessionId: number): Promise<{
+  status: "eligible" | "ineligible";
+  eligibleCount: number;
+  totalCount: number;
+  eligibleSourceClasses: string[];
+}> {
+  try {
+    const items = await storage.getEvidenceItemsBySession(sessionId);
+    if (items.length === 0) return { status: "ineligible", eligibleCount: 0, totalCount: 0, eligibleSourceClasses: [] };
+
+    const eligibleItems = items.filter(i => i.memoryStatus === "eligible");
+    if (eligibleItems.length === 0) return { status: "ineligible", eligibleCount: 0, totalCount: items.length, eligibleSourceClasses: [] };
+
+    let classifySourceTypeFn: ((s: string) => { sourceClass: string }) | null = null;
+    const eligibleSourceClasses = [...new Set(await Promise.all(eligibleItems.map(async (i) => {
+      if (i.sourceClass) return i.sourceClass;
+      if (!classifySourceTypeFn) {
+        const mod = await import("./executors/phase-9b-executor");
+        classifySourceTypeFn = mod.classifySourceType;
+      }
+      return classifySourceTypeFn!(i.sourceName || i.sourceType).sourceClass;
+    })))];
+    const hasIndependentStreams = eligibleSourceClasses.length >= 2;
+    if (!hasIndependentStreams) return { status: "ineligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses };
+
+    const conflicts = await storage.getEvidenceConflictsBySession(sessionId);
+    const hasUnresolvedConflicts = conflicts.some(c => c.conflictStatus === "unresolved_conflict" || c.conflictStatus === "strong_conflict");
+    if (hasUnresolvedConflicts) return { status: "ineligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses };
+
+    const hasProvenance = eligibleItems.every(i => !!i.sourceName && !!i.sourceType && !!i.evidenceType && !!i.collectionContext && !!i.timestampOrDateRange);
+    if (!hasProvenance) return { status: "ineligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses };
+
+    return { status: "eligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses };
+  } catch (err) {
+    console.error("[CRP] Cross-run memory gate error:", err);
+    return { status: "ineligible", eligibleCount: 0, totalCount: 0, eligibleSourceClasses: [] };
+  }
+}
+
 export async function runCrossRunPatternDetection(currentSessionId: number): Promise<void> {
   try {
     const currentSession = await storage.getSession(currentSessionId);
     if (!currentSession || currentSession.status !== "completed") return;
+
+    const memoryGate = await checkCrossRunMemoryGate(currentSessionId);
+    if (memoryGate.status === "ineligible") {
+      await storage.createAuditLog({
+        sessionId: currentSessionId,
+        action: "cross_run_pattern_memory_blocked",
+        details: {
+          reason: "Evidence credibility gate: memory ineligible for cross-run pattern detection — requires eligible evidence from 2+ independent source types",
+          eligibleCount: memoryGate.eligibleCount,
+          totalCount: memoryGate.totalCount,
+          eligibleSourceClasses: memoryGate.eligibleSourceClasses,
+        },
+      });
+      return;
+    }
 
     const currentBundle = await storage.getOutputBundleBySession(currentSessionId);
     if (!currentBundle) return;
@@ -446,6 +500,20 @@ export async function runCrossRunPatternDetection(currentSessionId: number): Pro
         avg: avg(clssRanges),
       };
 
+      const writeTimeConflicts = await storage.getEvidenceConflictsBySession(currentSessionId);
+      const writeTimeUnresolved = writeTimeConflicts.some(c => c.conflictStatus === "unresolved_conflict" || c.conflictStatus === "strong_conflict");
+      if (writeTimeUnresolved) {
+        await storage.createAuditLog({
+          sessionId: currentSessionId,
+          action: "cross_run_pattern_memory_blocked",
+          details: {
+            reason: "Write-time contradiction survival check failed: unresolved conflicts detected at persistence time",
+            signature,
+          },
+        });
+        continue;
+      }
+
       if (existing) {
         const mergedRunIds = Array.from(new Set((existing.matchedRunIds || []).concat(allRunIds)));
         const newOccurrenceCount = mergedRunIds.length;
@@ -499,6 +567,7 @@ export async function runCrossRunPatternDetection(currentSessionId: number): Pro
           matchedRunIds: allRunIds,
           patternSignature: signature,
           notes: null,
+          memoryStatus: "eligible",
         };
         await storage.createCrossRunPattern(patternData);
       }

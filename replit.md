@@ -99,6 +99,17 @@ The application is structured into distinct Public User Interface and Admin Cont
 - Tables: `resonance_patterns`, `pattern_evolution_log`
 - Files: `server/lib/runtime/resonance-pattern-registry.ts`, `client/src/pages/admin/resonance-patterns.tsx`
 
+**Phase IX-B — Evidence Credibility & Memory Safety Framework:**
+- System-computed phase that evaluates credibility, evidentiary strength, reasoning weight, and memory eligibility of all evidence before it influences downstream systems.
+- Source classification (A-J with priors), evidence type classification, claim decomposition, 12 credibility dimension scorers, broad term operationalization (23 terms).
+- Base Credibility Score formula, Evidentiary Strength, Reasoning Weight calculations.
+- 5 decision classes with thresholds, model elimination rules (3 conditions), memory safety rules.
+- Conflict resolution 5-check pipeline, domain-specific scoring (research/telemetry/survey), prompt-injection safety.
+- Memory gating: blocks ineligible evidence from corrupting resonance-pattern-registry and cross-run-pattern-engine.
+- Evidence Credibility panel in session runner UI (Evidence tab).
+- Tables: `evidence_items`, `evidence_claims`, `credibility_dimension_scores`, `evidence_conflicts`, `broad_term_definitions`, `evidence_decision_outcomes`
+- Files: `server/lib/runtime/executors/phase-9b-executor.ts`, `client/src/components/evidence-credibility-panel.tsx`
+
 **Analytics Dashboard:**
 - Admin page with time-series analytics for completed vs. hardlocked runs, model performance stats, integrity score distribution, and top users/IPs. Uses `recharts` for visualization.
 

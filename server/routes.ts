@@ -4862,6 +4862,149 @@ Be specific about content differences, not process details. Do not mention inter
     }
   });
 
+  app.get("/api/admin/sessions/:id/evidence-credibility", requireAdminToken, async (req, res) => {
+    try {
+      const sessionId = parseInt(req.params.id);
+      const report = await storage.getEvidenceCredibilityReport(sessionId);
+
+      const decisionsMap = new Map(report.decisions.map(d => [d.evidenceItemId, d]));
+
+      const transformedItems = report.items.map(item => {
+        const decision = decisionsMap.get(item.id);
+        return {
+          id: item.id,
+          sessionId: item.sessionId,
+          sourceType: item.sourceType,
+          evidenceType: item.evidenceType,
+          rawContent: item.rawText,
+          baseCredibilityScore: item.baseCredibilityScore || "0",
+          evidentiaryStrength: item.evidentiaryStrength || "0",
+          reasoningWeight: item.reasoningWeight || "0",
+          decisionClass: decision ? decision.decisionClass : 0,
+          decisionLabel: decision ? decision.decisionLabel : "unknown",
+          memoryStatus: item.memoryStatus,
+          eliminationEligible: item.eliminationPrivilege,
+          promptInjectionDetected: (item.explanatoryNotes || "").toLowerCase().includes("injection"),
+          sourceClassPrior: item.sourceDefaultPrior,
+        };
+      });
+
+      const transformedClaims = report.claims.map(c => {
+        const parentItem = report.items.find(i => i.id === c.evidenceItemId);
+        const broadTerms = parentItem?.explanatoryNotes?.match(/Broad terms operationalized:\s*(.+?)(?:\s*\||$)/i);
+        return {
+          id: c.id,
+          evidenceItemId: c.evidenceItemId,
+          claimText: c.claimText,
+          claimType: c.claimCategory,
+          claimScope: c.claimScope || null,
+          temporalScope: c.temporalScope || null,
+          measurementType: c.measurementType || null,
+          normalizedText: c.normalizedText || c.claimText,
+          confidence: parentItem?.baseCredibilityScore || "0.50",
+          broadTermsDetected: broadTerms ? broadTerms[1].split(",").map((t: string) => t.trim()) : [],
+        };
+      });
+
+      const dimensionWeights: Record<string, number> = {
+        traceability: 0.10, verification: 0.10, methodologicalQuality: 0.12,
+        sampleAdequacy: 0.08, domainRelevance: 0.10, temporalRelevance: 0.06,
+        independence: 0.08, internalConsistency: 0.08, crossEvidenceConsistency: 0.10,
+        falsifiability: 0.06, constructPrecision: 0.07, manipulationRisk: 0.05,
+      };
+      const dimensionNames = Object.keys(dimensionWeights);
+      const claimToItemMap = new Map(report.claims.map(c => [c.id, c.evidenceItemId]));
+      let dimIdCounter = 1;
+      const transformedDimensions = report.scores.flatMap(s => {
+        const evidenceItemId = claimToItemMap.get(s.claimId) || 0;
+        const scoreRecord: Record<string, string | null> = {
+          traceability: s.traceability,
+          verification: s.verification,
+          methodologicalQuality: s.methodologicalQuality,
+          sampleAdequacy: s.sampleAdequacy,
+          domainRelevance: s.domainRelevance,
+          temporalRelevance: s.temporalRelevance,
+          independence: s.independence,
+          internalConsistency: s.internalConsistency,
+          crossEvidenceConsistency: s.crossEvidenceConsistency,
+          falsifiability: s.falsifiability,
+          constructPrecision: s.constructPrecision,
+          manipulationRisk: s.manipulationRisk,
+        };
+        return dimensionNames.map(dim => ({
+          id: dimIdCounter++,
+          evidenceItemId,
+          dimensionName: dim.replace(/([A-Z])/g, " $1").trim(),
+          score: String(scoreRecord[dim] || "0"),
+          weight: String(dimensionWeights[dim]),
+          rationale: "",
+        }));
+      });
+
+      const claimToItemMap = new Map(report.claims.map(cl => [cl.id, cl.evidenceItemId]));
+      const transformedConflicts = report.conflicts.map(c => ({
+        id: c.id,
+        sessionId: c.sessionId,
+        claimIdA: c.claimIdA,
+        claimIdB: c.claimIdB,
+        itemAId: claimToItemMap.get(c.claimIdA) || c.claimIdA,
+        itemBId: claimToItemMap.get(c.claimIdB) || c.claimIdB,
+        conflictType: [
+          c.scopeMismatch && "scope",
+          c.measurementMismatch && "measurement",
+          c.reliabilityAsymmetry && "reliability",
+          c.independenceCheck && "independence",
+          c.temporalSequenceCheck && "temporal",
+        ].filter(Boolean).join(", ") || "general",
+        resolution: c.conflictStatus,
+        resolvedBy: "system",
+      }));
+
+      const avgCred = transformedItems.length > 0 ? transformedItems.reduce((s, i) => s + parseFloat(i.baseCredibilityScore), 0) / transformedItems.length : 0;
+      const avgStr = transformedItems.length > 0 ? transformedItems.reduce((s, i) => s + parseFloat(i.evidentiaryStrength), 0) / transformedItems.length : 0;
+      const avgWt = transformedItems.length > 0 ? transformedItems.reduce((s, i) => s + parseFloat(i.reasoningWeight), 0) / transformedItems.length : 0;
+
+      const dcDist: Record<string, number> = {};
+      for (const item of transformedItems) {
+        const key = `class_${item.decisionClass}`;
+        dcDist[key] = (dcDist[key] || 0) + 1;
+      }
+
+      res.json({
+        sessionId,
+        summary: {
+          totalItems: transformedItems.length,
+          totalClaims: transformedClaims.length,
+          totalConflicts: transformedConflicts.length,
+          avgCredibility: avgCred,
+          avgStrength: avgStr,
+          avgWeight: avgWt,
+          memoryEligibleCount: transformedItems.filter(i => i.memoryStatus === "eligible").length,
+          memoryIneligibleCount: transformedItems.filter(i => i.memoryStatus === "ineligible").length,
+          eliminationEligibleCount: transformedItems.filter(i => i.eliminationEligible).length,
+          decisionClassDistribution: dcDist,
+        },
+        items: transformedItems,
+        claims: transformedClaims,
+        dimensions: transformedDimensions,
+        conflicts: transformedConflicts,
+      });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/sessions/:id/run-phase-9b", requireAdminToken, async (req, res) => {
+    try {
+      const sessionId = parseInt(req.params.id);
+      const { executePhase9B } = await import("./lib/runtime/executors/phase-9b-executor");
+      const result = await executePhase9B({ sessionId });
+      res.json(result);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   app.get("/api/admin/behavioral-resonance/summary", requireAdminToken, async (req, res) => {
     try {
       const summary = await storage.getBehavioralResonanceSummary();

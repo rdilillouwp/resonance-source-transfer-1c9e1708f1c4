@@ -103,7 +103,7 @@ export interface PhaseCompletionSignal {
 
 export const CORE_PHASE_IDS = [
   "phase_1","phase_2","phase_3","phase_4","phase_5","phase_6","phase_7","phase_8",
-  "phase_9","phase_10","phase_11","phase_12","phase_13","phase_14","phase_15","phase_16",
+  "phase_9","phase_9b","phase_10","phase_11","phase_12","phase_13","phase_14","phase_15","phase_16",
 ];
 
 export const PACKAGING_PHASE_IDS = [
