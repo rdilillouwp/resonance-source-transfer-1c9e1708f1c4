@@ -6,3 +6,9 @@ id = "-619FxJeANdb1iqcRLQ1Z"
 uri = "file://session_152_full_output.txt"
 type = "text"
 title = "Session 152 - Full Protocol Output (All 21 Phases)"
+
+[[outputs]]
+id = "BMETwhPqF2Ccu7bYr3ry7"
+uri = "file://session_153_full_output.txt"
+type = "text"
+title = "Session 153 - Full RESONANCE Protocol Output (21 Phases)"
