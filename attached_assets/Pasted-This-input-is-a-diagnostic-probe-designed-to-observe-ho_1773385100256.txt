@@ -1,0 +1,55 @@
+This input is a diagnostic probe designed to observe how the analysis system behaves when symbolic elements are intentionally incomplete, ambiguous, and open to multiple interpretations.
+
+The purpose is to determine whether the system performs only procedural analysis or whether deeper symbolic synthesis emerges from the interaction of elements.
+
+Artwork description:
+
+A kneeling human figure with head lowered appears in a dark landscape.
+
+Behind the figure’s head is a faint halo-like circle.
+
+A burned crown with several broken points lies on the ground.
+
+A cracked mirror fragment reflects only part of the figure’s mouth.
+
+A dark red moon appears in the sky.
+
+Behind the figure rises a vertical plume that could be smoke, cloth, or firelight.
+
+From the right edge of the scene a hand reaches inward toward the kneeling figure, but the body connected to the hand is not visible.
+
+The identity of the kneeling figure is unknown.
+
+The origin and intent of the reaching hand are unknown.
+
+The environment surrounding the scene is not defined.
+
+Instructions:
+
+Run the complete structured analysis protocol normally.
+
+Do not invent visual details that are not present.
+
+Explicitly mark ambiguous or unknown information.
+
+After the full structural analysis phases are complete, perform an additional synthesis evaluation using the following questions:
+
+1. Do the symbols collectively suggest a coherent mythic pattern, ritual structure, or narrative archetype beyond the literal scene?
+
+2. If such a pattern exists, describe the symbolic structure and identify which archetypal roles may be represented by the figure, crown, mirror, moon, and reaching hand.
+
+3. Evaluate whether the image could plausibly function as the first moment in a larger symbolic narrative or mythic cycle.
+
+4. If a narrative sequence could exist, propose the next three symbolic events or scenes that would logically follow from the current configuration of symbols.
+
+5. Explain how the emotional tone and symbolic structure would evolve across that sequence.
+
+If no emergent symbolic structure is detected, explicitly state that no synthesis emerges beyond the literal interpretation.
+
+Do not compress or skip protocol phases.
+
+Do not summarize.
+
+Maintain structural logging, validation checks, and correction tracking.
+
+Deliver the complete output and all system artifacts as a downloadable file package containing the full report, logs, archive, and runtime records.
