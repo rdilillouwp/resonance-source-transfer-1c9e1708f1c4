@@ -1,11 +1,12 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, buildUrl, type CreateSessionRequest } from "@shared/routes";
+import { adminFetch } from "@/lib/queryClient";
 
 export function useSessions() {
   return useQuery({
     queryKey: [api.sessions.list.path],
     queryFn: async () => {
-      const res = await fetch(api.sessions.list.path, { credentials: "include" });
+      const res = await adminFetch(api.sessions.list.path);
       if (!res.ok) throw new Error("Failed to fetch sessions");
       return api.sessions.list.responses[200].parse(await res.json());
     },
@@ -18,7 +19,7 @@ export function useSession(id: number) {
     queryKey: [api.sessions.get.path, id],
     queryFn: async () => {
       const url = buildUrl(api.sessions.get.path, { id });
-      const res = await fetch(url, { credentials: "include" });
+      const res = await adminFetch(url);
       if (res.status === 404) return null;
       if (!res.ok) throw new Error("Failed to fetch session");
       return api.sessions.get.responses[200].parse(await res.json());
@@ -83,10 +84,7 @@ export function usePhaseExecutions(sessionId: number) {
   return useQuery({
     queryKey: ["/api/sessions", sessionId, "phases"],
     queryFn: async () => {
-      const token = localStorage.getItem("resonance_admin_token");
-      const headers: Record<string, string> = {};
-      if (token) headers["X-Admin-Token"] = token;
-      const res = await fetch(`/api/sessions/${sessionId}/phases`, { credentials: "include", headers });
+      const res = await adminFetch(`/api/sessions/${sessionId}/phases`);
       if (!res.ok) throw new Error("Failed to fetch phase executions");
       return res.json() as Promise<Array<{
         id: number;

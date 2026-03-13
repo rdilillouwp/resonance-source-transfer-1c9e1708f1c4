@@ -1,4 +1,5 @@
-import { Switch, Route } from "wouter";
+import { Switch, Route, useLocation } from "wouter";
+import { useState, useEffect } from "react";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -58,14 +59,52 @@ function AdminPanel() {
   );
 }
 
+function AdminFloatingNav() {
+  const [location, setLocation] = useLocation();
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  useEffect(() => {
+    const check = () => setIsAdmin(!!localStorage.getItem("resonance_admin_token"));
+    check();
+    const interval = setInterval(check, 1000);
+    window.addEventListener("storage", check);
+    return () => { clearInterval(interval); window.removeEventListener("storage", check); };
+  }, []);
+
+  const isPublicPage = !location.startsWith("/admin");
+  if (!isAdmin || !isPublicPage) return null;
+
+  return (
+    <button
+      data-testid="button-admin-nav"
+      onClick={() => setLocation("/admin")}
+      className="fixed top-3 right-3 z-50 flex items-center gap-1.5 px-3 py-1.5 rounded-md font-mono text-[10px] tracking-wider uppercase transition-all hover:scale-105"
+      style={{
+        background: "rgba(207,164,92,0.12)",
+        border: "1px solid rgba(207,164,92,0.25)",
+        color: "rgba(207,164,92,0.75)",
+        boxShadow: "0 0 12px rgba(207,164,92,0.08)",
+        backdropFilter: "blur(8px)",
+      }}>
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+      </svg>
+      ADMIN
+    </button>
+  );
+}
+
 function AppRouter() {
   return (
-    <Switch>
-      <Route path="/" component={PublicHome} />
-      <Route path="/session/:id/view" component={SessionView} />
-      <Route path="/admin" nest component={AdminPanel} />
-      <Route component={NotFound} />
-    </Switch>
+    <>
+      <AdminFloatingNav />
+      <Switch>
+        <Route path="/" component={PublicHome} />
+        <Route path="/session/:id/view" component={SessionView} />
+        <Route path="/admin" nest component={AdminPanel} />
+        <Route component={NotFound} />
+      </Switch>
+    </>
   );
 }
 

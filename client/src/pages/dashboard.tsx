@@ -139,8 +139,8 @@ export default function Dashboard() {
         </div>
         <div className="flex items-center gap-1.5">
           <div className="w-1.5 h-1.5 rounded-full" style={{
-            background: activeSessions.length > 0 ? "#f97316" : "#22c55e",
-            boxShadow: activeSessions.length > 0 ? "0 0 6px rgba(249,115,22,0.6)" : "0 0 6px rgba(34,197,94,0.5)",
+            background: "#22c55e",
+            boxShadow: "0 0 6px rgba(34,197,94,0.5)",
           }} />
           <span className="font-mono text-[10px]" style={{ color: "rgba(255,255,255,0.50)" }}>
             {activeSessions.length > 0 ? `${activeSessions.length} ACTIVE` : "IDLE"}
@@ -308,7 +308,7 @@ export default function Dashboard() {
                 {activeSessions.slice(0, 5).map((session) => {
                   const protocol = protocols?.find(p => p.id === session.protocolId);
                   const phaseProgress = session.currentPhaseIndex ?? 0;
-                  const totalPhases = 21;
+                  const totalPhases = protocol?.phases?.length ?? 21;
                   const progressPct = Math.round((phaseProgress / totalPhases) * 100);
                   return (
                     <Link key={session.id} href={`/sessions/${session.id}`}>

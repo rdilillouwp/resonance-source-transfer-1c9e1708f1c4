@@ -28,10 +28,9 @@ export async function apiRequest(
   data?: unknown | undefined,
 ): Promise<Response> {
   const token = getAdminToken();
-  const isAdmin = url.includes("/api/admin/");
   const headers: Record<string, string> = {
     ...(data ? { "Content-Type": "application/json" } : {}),
-    ...(isAdmin && token ? { "X-Admin-Token": token } : {}),
+    ...(token ? { "X-Admin-Token": token } : {}),
   };
   const res = await fetch(url, {
     method,
@@ -52,8 +51,7 @@ export const getQueryFn: <T>(options: {
   async ({ queryKey }) => {
     const url = queryKey.join("/") as string;
     const token = getAdminToken();
-    const isAdmin = url.includes("/api/admin/");
-    const headers: Record<string, string> = isAdmin && token
+    const headers: Record<string, string> = token
       ? { "X-Admin-Token": token }
       : {};
 
