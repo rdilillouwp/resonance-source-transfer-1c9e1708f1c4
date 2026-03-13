@@ -2626,7 +2626,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
   const computeEngineSize = () => {
     const w = typeof window !== "undefined" ? window.innerWidth : 1024;
     const h = typeof window !== "undefined" ? window.innerHeight : 800;
-    const heightBudget = h - 340;
+    const heightBudget = h - 300;
     let widthBased: number;
     if (w < 640) widthBased = Math.min(w - 40, 320);
     else if (w < 1024) widthBased = 380;
@@ -2645,78 +2645,69 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
   return (
     <div className="h-full flex flex-col animate-fade-up" style={{ background: "#0b0f14" }}>
 
+      {/* ── R.E.S.O.N.A.N.C.E Header Plaque ── */}
+      <div className="metal-plate relative shrink-0 text-center mx-2 mt-1 rounded px-3 sm:px-4 py-1.5 sm:py-2">
+        {([
+          { top: "5px", left: "5px" },
+          { top: "5px", right: "5px" },
+          { bottom: "5px", left: "5px" },
+          { bottom: "5px", right: "5px" },
+        ] as {top?:string;bottom?:string;left?:string;right?:string}[]).map((pos, i) => (
+          <div key={i} className="absolute w-2 h-2 rounded-full flex items-center justify-center"
+            style={{
+              ...pos,
+              background: "radial-gradient(circle at 32% 32%, rgba(245,210,122,0.65), rgba(207,164,92,0.28))",
+              border: "1px solid rgba(207,164,92,0.45)",
+              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.12), inset 0 -1px 0 rgba(0,0,0,0.50), 0 0 6px rgba(207,164,92,0.35), 0 1px 4px rgba(0,0,0,0.60)"
+            }}>
+            <div className="w-0.5 h-0.5 rounded-full" style={{ background: "rgba(245,210,122,0.75)" }} />
+          </div>
+        ))}
+        <div className="font-mono text-[6px] tracking-[0.32em] uppercase mb-0.5"
+          style={{ color: "rgba(207,164,92,0.38)" }}>
+          URBAN WOLF PROTOCOL
+        </div>
+        <div className="ornate-divider mx-6 mt-0.5 mb-1" />
+        <div className="flex items-center justify-center gap-[6px] sm:gap-[10px] md:gap-[14px]">
+          {["R","E","S","O","N","A","N","C","E"].map((letter, i) => (
+            <div key={i} className="flex items-center gap-[6px] sm:gap-[10px] md:gap-[14px]">
+              <span className="font-orbitron font-bold text-[16px] sm:text-[18px] md:text-[20px] leading-none"
+                style={{ color: "rgba(207,164,92,0.97)", textShadow: "0 0 22px rgba(207,164,92,0.35), 0 0 8px rgba(207,164,92,0.16)" }}>
+                {letter}
+              </span>
+              {i < 8 && (
+                <span className="text-[4px] sm:text-[5px] leading-none" style={{ color: "rgba(207,164,92,0.35)" }}>●</span>
+              )}
+            </div>
+          ))}
+        </div>
+        <div className="mx-4 sm:mx-8 mt-1 mb-1" style={{ borderTop: "1px solid rgba(207,164,92,0.25)" }} />
+        <div className="text-center px-2 sm:px-4 leading-snug">
+          <span className="font-mono text-[7px] sm:text-[8px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.50)" }}>
+            Recursive Emotional Symbolism
+          </span>
+          <span className="inline-block mx-[5px] sm:mx-[8px] text-[4px] sm:text-[5px] align-middle" style={{ color: "rgba(207,164,92,0.45)" }}>◆</span>
+          <span className="font-mono text-[7px] sm:text-[8px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.50)" }}>
+            Output Navigation Architecture
+          </span>
+          <span className="inline-block mx-[5px] sm:mx-[8px] text-[4px] sm:text-[5px] align-middle" style={{ color: "rgba(207,164,92,0.45)" }}>◆</span>
+          <span className="font-mono text-[7px] sm:text-[8px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.50)" }}>
+            Neural Cognition Expression
+          </span>
+        </div>
+      </div>
+
       {/* ── Engine Chamber ── */}
       <div className="flex flex-1 min-h-0 overflow-hidden">
-
-        {/* Center — engine dominant */}
-        <div className="flex-1 min-w-0 flex flex-col pt-2 overflow-y-auto"
+        <div className="flex-1 min-w-0 flex flex-col items-center justify-center overflow-y-auto"
           style={{ background: "radial-gradient(ellipse 55% 50% at 50% 45%, rgba(249,115,22,0.07) 0%, rgba(207,164,92,0.05) 22%, rgba(207,164,92,0.02) 45%, transparent 65%)" }}>
 
-          {/* Engine — anchored to top, horizontally centered */}
           <div className="flex justify-center">
             <CircularProtocolEngine phaseTimeline={[]} runState="idle" completedCount={0} size={engineSize} />
           </div>
 
-          {/* R.E.S.O.N.A.N.C.E — engraved specification plate */}
-          <div className="metal-plate relative shrink-0 text-center mx-2 rounded px-3 sm:px-4 py-2 sm:py-2.5" style={{ marginTop: "4px" }}>
-
-            {/* Corner bolt rivets */}
-            {([
-              { top: "6px", left: "6px" },
-              { top: "6px", right: "6px" },
-              { bottom: "6px", left: "6px" },
-              { bottom: "6px", right: "6px" },
-            ] as {top?:string;bottom?:string;left?:string;right?:string}[]).map((pos, i) => (
-              <div key={i} className="absolute w-2 h-2 rounded-full flex items-center justify-center"
-                style={{
-                  ...pos,
-                  background: "radial-gradient(circle at 32% 32%, rgba(245,210,122,0.65), rgba(207,164,92,0.28))",
-                  border: "1px solid rgba(207,164,92,0.45)",
-                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.12), inset 0 -1px 0 rgba(0,0,0,0.50), 0 0 6px rgba(207,164,92,0.35), 0 1px 4px rgba(0,0,0,0.60)"
-                }}>
-                <div className="w-0.5 h-0.5 rounded-full" style={{ background: "rgba(245,210,122,0.75)" }} />
-              </div>
-            ))}
-            {/* Eyebrow — brand */}
-            <div className="font-mono text-[7px] tracking-[0.32em] uppercase mb-0.5"
-              style={{ color: "rgba(207,164,92,0.38)" }}>
-              URBAN WOLF PROTOCOL
-            </div>
-            {/* Ornate divider with diamond */}
-            <div className="ornate-divider mx-6 mt-0.5 mb-1.5" />
-            {/* Letter row — spaced gold capitals with dot separators */}
-            <div className="flex items-center justify-center gap-[8px] sm:gap-[12px] md:gap-[16px]">
-              {["R","E","S","O","N","A","N","C","E"].map((letter, i) => (
-                <div key={i} className="flex items-center gap-[8px] sm:gap-[12px] md:gap-[16px]">
-                  <span className="font-orbitron font-bold text-[18px] sm:text-[20px] md:text-[22px] leading-none"
-                    style={{ color: "rgba(207,164,92,0.97)", textShadow: "0 0 22px rgba(207,164,92,0.35), 0 0 8px rgba(207,164,92,0.16)" }}>
-                    {letter}
-                  </span>
-                  {i < 8 && (
-                    <span className="text-[4px] sm:text-[5px] md:text-[6px] leading-none" style={{ color: "rgba(207,164,92,0.35)" }}>●</span>
-                  )}
-                </div>
-              ))}
-            </div>
-            {/* Engraved rule */}
-            <div className="mx-4 sm:mx-8 mt-1.5 mb-1.5" style={{ borderTop: "1px solid rgba(207,164,92,0.25)" }} />
-            {/* Flowing inscription — words grouped in threes */}
-            <div className="text-center px-2 sm:px-4 leading-snug">
-              <span className="font-mono text-[7.5px] sm:text-[8.5px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.50)" }}>
-                Recursive Emotional Symbolism
-              </span>
-              <span className="inline-block mx-[6px] sm:mx-[10px] text-[5px] sm:text-[6px] align-middle" style={{ color: "rgba(207,164,92,0.45)" }}>◆</span>
-              <span className="font-mono text-[7.5px] sm:text-[8.5px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.50)" }}>
-                Output Navigation Architecture
-              </span>
-              <span className="inline-block mx-[6px] sm:mx-[10px] text-[5px] sm:text-[6px] align-middle" style={{ color: "rgba(207,164,92,0.45)" }}>◆</span>
-              <span className="font-mono text-[7.5px] sm:text-[8.5px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.50)" }}>
-                Neural Cognition Expression
-              </span>
-            </div>
-            {/* Bottom rule */}
-            <div className="mx-4 sm:mx-8 mt-1.5 mb-2" style={{ borderTop: "1px solid rgba(207,164,92,0.25)" }} />
-            {/* Execute button — integrated into plaque */}
+          {/* Execute button — below engine */}
+          <div className="flex justify-center mt-3">
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -2742,7 +2733,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
 
           {/* Analysis categories — compact inline */}
           <TooltipProvider>
-            <div className="mx-2 mt-1 rounded flex items-center justify-center gap-3 px-3 py-1.5" data-testid="analysis-categories-overview"
+            <div className="mx-2 mt-2 rounded flex items-center justify-center gap-3 px-3 py-1.5" data-testid="analysis-categories-overview"
               style={{ border: "1px solid rgba(207,164,92,0.10)", background: "rgba(207,164,92,0.03)" }}>
               <span className="font-mono text-[6.5px] tracking-[0.18em] uppercase shrink-0 hidden sm:inline"
                 style={{ color: "rgba(207,164,92,0.35)" }}>MODES</span>
