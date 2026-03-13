@@ -3583,12 +3583,6 @@ Be specific about content differences, not process details. Do not mention inter
       const org = await storage.getBillingOrg(orgId);
       if (!org) return res.status(404).json({ message: "Organization not found" });
       const entry = await storage.addCredits(orgId, parsedAmount.toFixed(4), reason.trim());
-      await storage.createBillingEvent({
-        orgId,
-        eventType: parsedAmount >= 0 ? "credit_added" : "credit_deducted",
-        amount: parsedAmount.toFixed(4),
-        description: reason.trim(),
-      });
       res.json(entry);
     } catch (err: any) {
       res.status(500).json({ message: err.message });
@@ -3622,16 +3616,17 @@ Be specific about content differences, not process details. Do not mention inter
   app.post("/api/admin/billing/tiers", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;
-      const { tierName, phaseRange, creditCost, dollarPrice, description } = req.body;
-      if (!tierName?.trim() || !phaseRange?.trim()) {
-        return res.status(400).json({ message: "tierName and phaseRange are required" });
+      const { slug, name, tierName, phaseRange, creditCost } = req.body;
+      const resolvedSlug = slug?.trim() || tierName?.trim();
+      const resolvedName = name?.trim() || tierName?.trim();
+      if (!resolvedSlug || !phaseRange?.trim()) {
+        return res.status(400).json({ message: "slug and phaseRange are required" });
       }
       const tier = await storage.upsertProtocolTier({
-        tierName: tierName.trim(),
+        slug: resolvedSlug,
+        name: resolvedName || resolvedSlug,
         phaseRange: phaseRange.trim(),
-        creditCost: String(creditCost ?? "1"),
-        dollarPrice: String(dollarPrice ?? "0.10"),
-        description: description || undefined,
+        creditCost: parseInt(String(creditCost ?? "1"), 10) || 1,
       });
       res.json(tier);
     } catch (err: any) {

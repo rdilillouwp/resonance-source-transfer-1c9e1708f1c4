@@ -162,7 +162,7 @@ export interface IStorage {
   revokeBillingApiKey(id: number): Promise<BillingApiKey>;
 
   listProtocolTiers(): Promise<ProtocolTier[]>;
-  upsertProtocolTier(data: { tierName: string; phaseRange: string; creditCost: string; dollarPrice: string; description?: string }): Promise<ProtocolTier>;
+  upsertProtocolTier(data: { slug: string; name: string; phaseRange: string; creditCost: number }): Promise<ProtocolTier>;
 
   listBillingEvents(orgId?: number, limit?: number): Promise<BillingEvent[]>;
   createBillingEvent(data: InsertBillingEvent): Promise<BillingEvent>;
@@ -854,17 +854,12 @@ export class DatabaseStorage implements IStorage {
     return row;
   }
 
-  async upsertProtocolTier(data: { tierName: string; phaseRange: string; creditCost: string; dollarPrice: string; description?: string }): Promise<ProtocolTier> {
-    const existing = await db.select().from(protocolTiers).where(eq(protocolTiers.tierName, data.tierName));
-    if (existing.length > 0) {
-      const [updated] = await db.update(protocolTiers)
-        .set({ ...data, updatedAt: new Date() })
-        .where(eq(protocolTiers.tierName, data.tierName))
-        .returning();
-      return updated;
-    }
-    const [created] = await db.insert(protocolTiers).values(data).returning();
-    return created;
+  async upsertProtocolTier(data: { slug: string; name: string; phaseRange: string; creditCost: number }): Promise<ProtocolTier> {
+    const [row] = await db.insert(protocolTiers)
+      .values(data)
+      .onConflictDoUpdate({ target: protocolTiers.slug, set: { name: data.name, phaseRange: data.phaseRange, creditCost: data.creditCost } })
+      .returning();
+    return row;
   }
 
   async createEntitlement(data: InsertEntitlement): Promise<Entitlement> {
@@ -886,17 +881,11 @@ export class DatabaseStorage implements IStorage {
   }
 
   async addCredits(orgId: number, amount: string, reason: string): Promise<CreditsLedgerEntry> {
-    const org = await this.getBillingOrg(orgId);
-    if (!org) throw new Error("Organization not found");
-    const newBalance = (parseFloat(org.creditBalance) + parseFloat(amount)).toFixed(4);
-    await db.update(billingOrganizations)
-      .set({ creditBalance: newBalance, updatedAt: new Date() })
-      .where(eq(billingOrganizations.id, orgId));
     const [entry] = await db.insert(creditsLedger).values({
       orgId,
-      changeAmount: amount,
-      balanceAfter: newBalance,
-      reason,
+      amount: parseInt(amount, 10) || 0,
+      type: "credit",
+      description: reason,
     }).returning();
     return entry;
   }

@@ -20,15 +20,15 @@ type Org = {
 
 type BillingEvent = {
   id: number;
+  parseRunId: number;
   orgId: number;
-  eventType: string;
-  amount: string;
-  description: string | null;
+  creditsCharged: number;
+  tierId: number;
   createdAt: string;
 };
 
 type OrgSortKey = "name" | "creditBalance" | "planName" | "status";
-type EventSortKey = "eventType" | "amount" | "createdAt";
+type EventSortKey = "creditsCharged" | "createdAt";
 
 const orgComparators: Record<OrgSortKey, (a: Org, b: Org) => number> = {
   name: (a, b) => a.name.localeCompare(b.name),
@@ -38,8 +38,7 @@ const orgComparators: Record<OrgSortKey, (a: Org, b: Org) => number> = {
 };
 
 const eventComparators: Record<EventSortKey, (a: BillingEvent, b: BillingEvent) => number> = {
-  eventType: (a, b) => a.eventType.localeCompare(b.eventType),
-  amount: (a, b) => parseFloat(a.amount) - parseFloat(b.amount),
+  creditsCharged: (a, b) => a.creditsCharged - b.creditsCharged,
   createdAt: (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
 };
 
@@ -205,13 +204,13 @@ export default function BillingUsage() {
                       <div key={e.id} className="flex items-center justify-between px-4 py-2.5 text-xs font-mono hover:bg-white/[0.03]" data-testid={`row-ledger-${e.id}`}>
                         <div className="flex items-center gap-3">
                           <span className="text-white/20">{format(new Date(e.createdAt), "MMM d HH:mm")}</span>
-                          <span className="text-white/50">{e.reason}</span>
+                          <span className="text-white/50">{e.description || e.type}</span>
                         </div>
                         <div className="flex items-center gap-3">
-                          <span className={parseFloat(e.changeAmount) >= 0 ? "text-green-400/70" : "text-red-400/70"}>
-                            {parseFloat(e.changeAmount) >= 0 ? "+" : ""}{parseFloat(e.changeAmount).toFixed(2)}
+                          <span className={Number(e.amount) >= 0 ? "text-green-400/70" : "text-red-400/70"}>
+                            {Number(e.amount) >= 0 ? "+" : ""}{Number(e.amount).toFixed(0)}
                           </span>
-                          <span className="text-white/20">→ {parseFloat(e.balanceAfter).toFixed(2)}</span>
+                          <span className="text-white/20">{e.type}</span>
                         </div>
                       </div>
                     ))}
@@ -230,12 +229,11 @@ export default function BillingUsage() {
             </div>
             <div className="overflow-x-auto">
               <div className="min-w-[500px]">
-                <div className="grid grid-cols-5 px-4 py-2 bg-black/30 border-b border-white/5">
+                <div className="grid grid-cols-4 px-4 py-2 bg-black/30 border-b border-white/5">
                   <button className={sortBtnClass} onClick={() => toggleEventSort("createdAt")} data-testid="sort-event-date">Date{sortIndicator("createdAt", eventSort)}</button>
                   <span className={`${sortBtnClass} cursor-default`}>Org</span>
-                  <button className={sortBtnClass} onClick={() => toggleEventSort("eventType")} data-testid="sort-event-type">Type{sortIndicator("eventType", eventSort)}</button>
-                  <span className={`${sortBtnClass} cursor-default`}>Description</span>
-                  <button className={`${sortBtnClass} justify-end`} onClick={() => toggleEventSort("amount")} data-testid="sort-event-amount">Amount{sortIndicator("amount", eventSort)}</button>
+                  <span className={`${sortBtnClass} cursor-default`}>Parse Run</span>
+                  <button className={`${sortBtnClass} justify-end`} onClick={() => toggleEventSort("creditsCharged")} data-testid="sort-event-credits">Credits{sortIndicator("creditsCharged", eventSort)}</button>
                 </div>
                 {sortedEvents.length === 0 ? (
                   <div className="flex flex-col items-center py-10 gap-2">
@@ -245,18 +243,13 @@ export default function BillingUsage() {
                 ) : sortedEvents.map((ev, i) => (
                   <div
                     key={ev.id}
-                    className={`grid grid-cols-5 px-4 py-2.5 border-b border-white/5 text-xs font-mono transition-colors ${i % 2 === 0 ? "bg-transparent" : "bg-white/[0.015]"} hover:bg-white/[0.04]`}
+                    className={`grid grid-cols-4 px-4 py-2.5 border-b border-white/5 text-xs font-mono transition-colors ${i % 2 === 0 ? "bg-transparent" : "bg-white/[0.015]"} hover:bg-white/[0.04]`}
                     data-testid={`row-event-${ev.id}`}
                   >
                     <span className="text-white/30">{format(new Date(ev.createdAt), "MMM d HH:mm")}</span>
                     <span className="text-white/40">{orgNameMap.get(ev.orgId) || `#${ev.orgId}`}</span>
-                    <span>
-                      <Badge variant="outline" className="h-4 px-1 text-[7px] text-white/40 border-white/10">{ev.eventType}</Badge>
-                    </span>
-                    <span className="text-white/30 truncate">{ev.description || "—"}</span>
-                    <span className={`text-right ${parseFloat(ev.amount) >= 0 ? "text-green-400/70" : "text-red-400/70"}`}>
-                      {parseFloat(ev.amount) >= 0 ? "+" : ""}{parseFloat(ev.amount).toFixed(2)}
-                    </span>
+                    <span className="text-white/30">Run #{ev.parseRunId}</span>
+                    <span className="text-right text-amber-400/70">{ev.creditsCharged}</span>
                   </div>
                 ))}
               </div>

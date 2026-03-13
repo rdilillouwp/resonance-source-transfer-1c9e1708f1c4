@@ -122,9 +122,9 @@ function OrgDetailPanel({ orgId, onClose }: { orgId: number; onClose: () => void
             <div className="space-y-1 max-h-40 overflow-y-auto">
               {ledger.slice(0, 10).map((e: any) => (
                 <div key={e.id} className="flex items-center justify-between bg-black/20 rounded px-3 py-1.5 border border-white/5 text-xs font-mono" data-testid={`row-org-ledger-${e.id}`}>
-                  <span className="text-white/40">{e.reason}</span>
-                  <span className={parseFloat(e.changeAmount) >= 0 ? "text-green-400/70" : "text-red-400/70"}>
-                    {parseFloat(e.changeAmount) >= 0 ? "+" : ""}{parseFloat(e.changeAmount).toFixed(2)}
+                  <span className="text-white/40">{e.description || e.type}</span>
+                  <span className={Number(e.amount) >= 0 ? "text-green-400/70" : "text-red-400/70"}>
+                    {Number(e.amount) >= 0 ? "+" : ""}{Number(e.amount).toFixed(0)}
                   </span>
                 </div>
               ))}
@@ -139,8 +139,8 @@ function OrgDetailPanel({ orgId, onClose }: { orgId: number; onClose: () => void
               {events.slice(0, 10).map((e: any) => (
                 <div key={e.id} className="flex items-center justify-between bg-black/20 rounded px-3 py-1.5 border border-white/5 text-xs font-mono" data-testid={`row-org-event-${e.id}`}>
                   <div className="flex items-center gap-2">
-                    <Badge variant="outline" className="h-4 px-1 text-[7px] text-white/30 border-white/10">{e.eventType}</Badge>
-                    <span className="text-white/35">{e.description || "—"}</span>
+                    <Badge variant="outline" className="h-4 px-1 text-[7px] text-white/30 border-white/10">charge</Badge>
+                    <span className="text-white/35">{e.creditsCharged} credits</span>
                   </div>
                   <span className="text-white/20">{format(new Date(e.createdAt), "MMM d HH:mm")}</span>
                 </div>

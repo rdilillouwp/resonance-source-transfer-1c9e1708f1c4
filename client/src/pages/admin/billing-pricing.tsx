@@ -21,17 +21,14 @@ type TierCost = {
 
 type ProtocolTier = {
   id: number;
-  tierName: string;
+  slug: string;
+  name: string;
   phaseRange: string;
-  creditCost: string;
-  dollarPrice: string;
-  description: string | null;
-  isActive: boolean;
+  creditCost: number;
 };
 
 type TierOverride = {
   creditCost: string;
-  dollarPrice: string;
 };
 
 const DEFAULT_TIERS: { tierName: string; phaseRange: string; description: string }[] = [
@@ -68,7 +65,7 @@ export default function BillingPricing() {
   });
 
   const saveTierMutation = useMutation({
-    mutationFn: async (data: { tierName: string; phaseRange: string; creditCost: string; dollarPrice: string; description?: string }) => {
+    mutationFn: async (data: { slug: string; name: string; phaseRange: string; creditCost: string }) => {
       const res = await adminFetch("/api/admin/billing/tiers", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -92,7 +89,7 @@ export default function BillingPricing() {
 
   const savedTierMap = useMemo(() => {
     const map = new Map<string, ProtocolTier>();
-    savedTiers.forEach(t => map.set(t.tierName, t));
+    savedTiers.forEach(t => map.set(t.slug, t));
     return map;
   }, [savedTiers]);
 
@@ -105,10 +102,8 @@ export default function BillingPricing() {
   function getOverride(tierName: string): TierOverride {
     if (overrides[tierName]) return overrides[tierName];
     const saved = savedTierMap.get(tierName);
-    if (saved) return { creditCost: saved.creditCost, dollarPrice: saved.dollarPrice };
-    const cost = tierCostMap.get(tierName);
-    const suggested = cost ? getSuggestedPrice(cost.avgCostPerParse) : 0.10;
-    return { creditCost: "1", dollarPrice: suggested.toFixed(4) };
+    if (saved) return { creditCost: String(saved.creditCost) };
+    return { creditCost: "1" };
   }
 
   function updateOverride(tierName: string, field: keyof TierOverride, value: string) {
@@ -121,11 +116,10 @@ export default function BillingPricing() {
   function handleSaveTier(dt: typeof DEFAULT_TIERS[0]) {
     const ov = getOverride(dt.tierName);
     saveTierMutation.mutate({
-      tierName: dt.tierName,
+      slug: dt.tierName,
+      name: dt.tierName,
       phaseRange: dt.phaseRange,
       creditCost: ov.creditCost,
-      dollarPrice: ov.dollarPrice,
-      description: dt.description,
     });
   }
 
@@ -257,23 +251,11 @@ export default function BillingPricing() {
                           <input
                             data-testid={`input-tier-credits-${dt.tierName}`}
                             type="number"
-                            step="0.01"
+                            step="1"
                             min="0"
                             value={ov.creditCost}
                             onChange={e => updateOverride(dt.tierName, "creditCost", e.target.value)}
                             className={`${inputCls} w-24`}
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <label className="text-[9px] font-mono text-white/25 uppercase">Dollar Price</label>
-                          <input
-                            data-testid={`input-tier-price-${dt.tierName}`}
-                            type="number"
-                            step="0.0001"
-                            min="0"
-                            value={ov.dollarPrice}
-                            onChange={e => updateOverride(dt.tierName, "dollarPrice", e.target.value)}
-                            className={`${inputCls} w-28`}
                           />
                         </div>
                         <Button
