@@ -126,12 +126,19 @@ function PhaseGrid({
           const tooltip = inRoute
             ? `${i + 1}: ${PHASE_NAMES[phaseId]}${exec ? ` — ${displayStatus}${exec.retries > 0 ? ` (${exec.retries}r)` : ""}` : " — pending"}`
             : `${i + 1}: ${PHASE_NAMES[phaseId]} — not used in this route`;
+          const isPassedWithRetries = inRoute && displayStatus === "passed" && !!exec && exec.retries > 0;
           return (
             <div
               key={i}
               title={tooltip}
-              className={`h-6 rounded-sm border transition-colors cursor-default relative ${phaseGridColor(exec?.status, sessionDone, inRoute)}`}
+              className={`h-6 rounded-sm border transition-colors cursor-default relative ${isPassedWithRetries ? "border-green-500/50" : phaseGridColor(displayStatus, sessionDone, inRoute)}`}
+              style={isPassedWithRetries ? { background: "linear-gradient(135deg, hsl(142 71% 45% / 0.7) 50%, hsl(48 96% 53% / 0.7) 50%)" } : undefined}
             >
+              {isPassedWithRetries && (
+                <span className="absolute inset-0 flex items-center justify-center text-[8px] font-mono font-bold text-white drop-shadow-sm">
+                  {exec.retries}
+                </span>
+              )}
               {!inRoute && (
                 <div className="absolute inset-0 flex items-center justify-center">
                   <div className="w-full h-px bg-white/15 rotate-0" />
@@ -143,6 +150,7 @@ function PhaseGrid({
       </div>
       <div className="flex items-center gap-4 text-[9px] font-mono text-muted-foreground/50">
         <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-sm bg-green-500/70 inline-block" />passed</span>
+        <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-sm inline-block" style={{ background: "linear-gradient(135deg, hsl(142 71% 45% / 0.7) 50%, hsl(48 96% 53% / 0.7) 50%)" }} />passed w/ retries</span>
         <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-sm bg-red-500/70 inline-block" />failed / hardlocked</span>
         <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-sm bg-yellow-500/70 inline-block" />retrying (live)</span>
         <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-sm bg-white/5 border border-white/10 inline-block" />pending</span>
