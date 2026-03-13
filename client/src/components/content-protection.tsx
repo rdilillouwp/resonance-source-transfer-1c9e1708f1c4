@@ -1,31 +1,23 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-const ADMIN_TOKEN_KEY = "resonance_admin_token";
-
 function useIsAdmin(): boolean {
-  const [isAdmin, setIsAdmin] = useState(() => !!localStorage.getItem(ADMIN_TOKEN_KEY));
-  const isAdminRef = useRef(isAdmin);
-  isAdminRef.current = isAdmin;
+  const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
-    const check = () => {
-      const current = !!localStorage.getItem(ADMIN_TOKEN_KEY);
-      if (current !== isAdminRef.current) {
-        setIsAdmin(current);
-      }
-    };
-
-    const handleStorage = (e: StorageEvent) => {
-      if (e.key === ADMIN_TOKEN_KEY || e.key === null) check();
-    };
-
-    window.addEventListener("storage", handleStorage);
-    const interval = setInterval(check, 300);
-
-    return () => {
-      window.removeEventListener("storage", handleStorage);
-      clearInterval(interval);
-    };
+    let cancelled = false;
+    async function check() {
+      try {
+        const res = await fetch("/api/admin/check", { credentials: "include" });
+        if (cancelled) return;
+        if (res.ok) {
+          const data = await res.json();
+          setIsAdmin(!!data.authenticated);
+        }
+      } catch { }
+    }
+    check();
+    const interval = setInterval(check, 5000);
+    return () => { cancelled = true; clearInterval(interval); };
   }, []);
 
   return isAdmin;

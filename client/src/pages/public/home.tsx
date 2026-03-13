@@ -3567,11 +3567,6 @@ function InviteGate({ onUnlocked }: { onUnlocked: (token: string, code: string, 
         const data = await res.json();
         try {
           localStorage.setItem("resonance_access", data.token);
-          if (data.isAdmin) {
-            localStorage.setItem("resonance_is_admin", "true");
-          } else {
-            localStorage.removeItem("resonance_is_admin");
-          }
         } catch { }
         onUnlocked(data.token, trimmed, !!data.isAdmin);
       }
@@ -4023,15 +4018,12 @@ export default function PublicHome() {
   const [crossModelSummaryLoading, setCrossModelSummaryLoading] = useState(false);
   const comparisonPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [reviewSubmitted, setReviewSubmitted] = useState(false);
-  const [isAdmin, setIsAdmin] = useState<boolean>(() => {
-    try { return localStorage.getItem("resonance_is_admin") === "true"; } catch { return false; }
-  });
+  const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const isAdminRef = useRef(isAdmin);
   useEffect(() => { isAdminRef.current = isAdmin; }, [isAdmin]);
   const outputMode: OutputMode = isAdmin ? "system" : "user";
   const [viewOnly, setViewOnly] = useState<boolean>(() => {
     try {
-      if (localStorage.getItem("resonance_is_admin") === "true") return false;
       const token = localStorage.getItem("resonance_access");
       return token ? !!localStorage.getItem(`resonance_ran_${token}`) : false;
     } catch { return false; }
@@ -4080,11 +4072,9 @@ export default function PublicHome() {
             isAdminRef.current = true;
             setIsAdmin(true);
             setViewOnly(false);
-            try { localStorage.setItem("resonance_is_admin", "true"); } catch { }
           } else {
             isAdminRef.current = false;
             setIsAdmin(false);
-            try { localStorage.removeItem("resonance_is_admin"); } catch { }
           }
         }
       } catch { }
@@ -4202,7 +4192,7 @@ export default function PublicHome() {
       });
 
       if (res.status === 401) {
-        try { localStorage.removeItem("resonance_access"); localStorage.removeItem("resonance_is_admin"); } catch { }
+        try { localStorage.removeItem("resonance_access"); } catch { }
         setAccessToken(null); isAdminRef.current = false; setIsAdmin(false);
         throw new Error("Access token invalid. Please re-enter your invite code.");
       }
@@ -4345,7 +4335,7 @@ export default function PublicHome() {
         }),
       });
       if (res.status === 401) {
-        try { localStorage.removeItem("resonance_access"); localStorage.removeItem("resonance_is_admin"); } catch { }
+        try { localStorage.removeItem("resonance_access"); } catch { }
         setAccessToken(null);
         isAdminRef.current = false;
         setIsAdmin(false);

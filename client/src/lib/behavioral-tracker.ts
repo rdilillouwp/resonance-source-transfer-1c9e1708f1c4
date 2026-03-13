@@ -36,18 +36,26 @@ let lastMouseMoveTime = 0;
 let cursorHesitationTimer: ReturnType<typeof setTimeout> | null = null;
 let lastPinchDistance: number | null = null;
 
-function getAdminToken(): string | null {
+let cachedAdminStatus: boolean | null = null;
+
+function isAdminAuthenticated(): boolean {
+  return cachedAdminStatus === true;
+}
+
+async function refreshAdminStatus() {
   try {
-    const raw = localStorage.getItem("resonance_admin_auth");
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      return parsed.token || null;
+    const res = await fetch("/api/admin/check", { credentials: "include" });
+    if (res.ok) {
+      const data = await res.json();
+      cachedAdminStatus = !!data.authenticated;
     }
-    return localStorage.getItem("resonance_admin_token") || null;
   } catch {
-    return null;
+    cachedAdminStatus = false;
   }
 }
+
+refreshAdminStatus();
+setInterval(refreshAdminStatus, 10000);
 
 function addSignal(signal: BehavioralSignal) {
   signalBuffer.push(signal);
@@ -62,17 +70,16 @@ async function flushSignals() {
   const batch = [...signalBuffer];
   signalBuffer = [];
 
-  const token = getAdminToken();
-  const url = token
+  const isAdmin = isAdminAuthenticated();
+  const url = isAdmin
     ? `/api/admin/sessions/${currentSessionId}/behavioral-events`
     : `/api/public/sessions/${currentSessionId}/behavioral-events`;
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (token) headers["x-admin-token"] = token;
 
   try {
     await fetch(url, {
       method: "POST",
-      headers,
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
       body: JSON.stringify({ events: batch }),
     });
   } catch {

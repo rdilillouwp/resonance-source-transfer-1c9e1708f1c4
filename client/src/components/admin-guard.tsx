@@ -4,21 +4,30 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-const ADMIN_AUTH_KEY = "resonance_admin_auth";
-const ADMIN_TOKEN_KEY = "resonance_admin_token";
-
-async function verifyAdminPassword(password: string): Promise<{ ok: boolean; token?: string }> {
+async function verifyAdminPassword(password: string): Promise<{ ok: boolean }> {
   try {
     const res = await fetch("/api/admin/auth", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ password }),
+      credentials: "include",
     });
     if (!res.ok) return { ok: false };
     const data = await res.json();
-    return { ok: !!data.ok, token: data.token };
+    return { ok: !!data.ok };
   } catch {
     return { ok: false };
+  }
+}
+
+async function checkAdminCookie(): Promise<boolean> {
+  try {
+    const res = await fetch("/api/admin/check", { credentials: "include" });
+    if (!res.ok) return false;
+    const data = await res.json();
+    return !!data.authenticated;
+  } catch {
+    return false;
   }
 }
 
@@ -42,23 +51,14 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
         window.history.replaceState({}, "", cleanUrl);
 
         const result = await verifyAdminPassword(keyParam);
-        if (result.ok && result.token) {
-          localStorage.setItem(ADMIN_TOKEN_KEY, result.token);
-          localStorage.setItem(ADMIN_AUTH_KEY, "true");
+        if (result.ok) {
           setAuthenticated(true);
           return;
         }
       }
 
-      const savedAuth = localStorage.getItem(ADMIN_AUTH_KEY);
-      const savedToken = localStorage.getItem(ADMIN_TOKEN_KEY);
-      if (savedAuth === "true" && savedToken) {
-        setAuthenticated(true);
-      } else {
-        localStorage.removeItem(ADMIN_AUTH_KEY);
-        localStorage.removeItem(ADMIN_TOKEN_KEY);
-        setAuthenticated(false);
-      }
+      const isAuth = await checkAdminCookie();
+      setAuthenticated(isAuth);
     }
     init();
   }, []);
@@ -70,9 +70,7 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
 
     const result = await verifyAdminPassword(password);
 
-    if (result.ok && result.token) {
-      localStorage.setItem(ADMIN_TOKEN_KEY, result.token);
-      localStorage.setItem(ADMIN_AUTH_KEY, "true");
+    if (result.ok) {
       setAuthenticated(true);
     } else {
       setError(true);

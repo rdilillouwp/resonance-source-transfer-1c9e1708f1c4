@@ -71,8 +71,9 @@ const navGroups = [
 const allNavItems = navGroups.flatMap(g => g.items);
 
 function handleAdminLogout() {
-  localStorage.removeItem("resonance_admin_auth");
-  window.location.href = "/";
+  fetch("/api/admin/logout", { method: "POST", credentials: "include" }).finally(() => {
+    window.location.href = "/";
+  });
 }
 
 function getBreadcrumb(location: string): { label: string; path: string }[] {

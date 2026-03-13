@@ -361,7 +361,7 @@ function getSessionToken(req: any): string | undefined {
 }
 
 function getAdminTokenFromReq(req: any): string | undefined {
-  return req.cookies?.resonance_admin || req.headers["x-admin-token"] as string | undefined;
+  return req.cookies?.resonance_admin;
 }
 
 export async function registerRoutes(
@@ -728,12 +728,21 @@ export async function registerRoutes(
       adminTokens.add(token);
       await persistAdminTokens();
       res.cookie("resonance_admin", token, COOKIE_OPTIONS);
-      res.json({ ok: true, token });
+      res.json({ ok: true });
     } else {
       const resetAt = new Date(now + 15 * 60 * 1000);
       const newCount = attempt && attempt.resetAt.getTime() > now ? attempt.count + 1 : 1;
       await storage.upsertAuthAttempt(clientIp, newCount, resetAt);
       res.status(401).json({ message: "Invalid password" });
+    }
+  });
+
+  app.get("/api/admin/check", async (req, res) => {
+    const token = getAdminTokenFromReq(req);
+    if (token && adminTokens.has(token)) {
+      res.json({ authenticated: true });
+    } else {
+      res.json({ authenticated: false });
     }
   });
 
@@ -3250,9 +3259,11 @@ Respond with valid JSON only. Be concise and specific.`,
       const { classifySessionLayers } = await import("./lib/runtime/runtime-layer-classifier");
 
       const userSession = await (async () => {
-        const token = req.headers["x-admin-token"] as string;
-        if (!token) return null;
-        return storage.getUserSessionByToken(token);
+        const adminToken = getAdminTokenFromReq(req);
+        if (!adminToken || !adminTokens.has(adminToken)) return null;
+        const sessionToken = getSessionToken(req);
+        if (!sessionToken) return null;
+        return storage.getUserSessionByToken(sessionToken);
       })();
 
       const isFounder = userSession?.isAdmin;

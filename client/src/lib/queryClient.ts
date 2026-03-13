@@ -1,11 +1,5 @@
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
 
-const ADMIN_TOKEN_KEY = "resonance_admin_token";
-
-function getAdminToken(): string | null {
-  try { return localStorage.getItem(ADMIN_TOKEN_KEY); } catch { return null; }
-}
-
 async function throwIfResNotOk(res: Response) {
   if (!res.ok) {
     const text = (await res.text()) || res.statusText;
@@ -14,12 +8,7 @@ async function throwIfResNotOk(res: Response) {
 }
 
 export function adminFetch(url: string, options: RequestInit = {}): Promise<Response> {
-  const token = getAdminToken();
-  const headers: Record<string, string> = {
-    ...(options.headers as Record<string, string> || {}),
-    ...(token ? { "X-Admin-Token": token } : {}),
-  };
-  return fetch(url, { ...options, credentials: "include", headers });
+  return fetch(url, { ...options, credentials: "include" });
 }
 
 export async function apiRequest(
@@ -27,10 +16,8 @@ export async function apiRequest(
   url: string,
   data?: unknown | undefined,
 ): Promise<Response> {
-  const token = getAdminToken();
   const headers: Record<string, string> = {
     ...(data ? { "Content-Type": "application/json" } : {}),
-    ...(token ? { "X-Admin-Token": token } : {}),
   };
   const res = await fetch(url, {
     method,
@@ -50,12 +37,8 @@ export const getQueryFn: <T>(options: {
   ({ on401: unauthorizedBehavior }) =>
   async ({ queryKey }) => {
     const url = queryKey.join("/") as string;
-    const token = getAdminToken();
-    const headers: Record<string, string> = token
-      ? { "X-Admin-Token": token }
-      : {};
 
-    const res = await fetch(url, { credentials: "include", headers });
+    const res = await fetch(url, { credentials: "include" });
 
     if (unauthorizedBehavior === "returnNull" && res.status === 401) {
       return null;

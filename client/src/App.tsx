@@ -76,11 +76,20 @@ function AdminFloatingNav() {
   const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
-    const check = () => setIsAdmin(!!localStorage.getItem("resonance_admin_token"));
+    let cancelled = false;
+    async function check() {
+      try {
+        const res = await fetch("/api/admin/check", { credentials: "include" });
+        if (cancelled) return;
+        if (res.ok) {
+          const data = await res.json();
+          setIsAdmin(!!data.authenticated);
+        }
+      } catch { }
+    }
     check();
-    const interval = setInterval(check, 1000);
-    window.addEventListener("storage", check);
-    return () => { clearInterval(interval); window.removeEventListener("storage", check); };
+    const interval = setInterval(check, 5000);
+    return () => { cancelled = true; clearInterval(interval); };
   }, []);
 
   const isPublicPage = !location.startsWith("/admin");

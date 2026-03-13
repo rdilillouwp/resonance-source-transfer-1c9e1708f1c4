@@ -5,9 +5,15 @@ import { pool } from "./db";
 import { insertApiAccessRequestSchema } from "@shared/schema";
 import { z } from "zod";
 
-const API_KEY_SECRET = process.env.API_KEY_HMAC_SECRET || (() => {
-  console.warn("[BILLING] WARNING: API_KEY_HMAC_SECRET not set. Using insecure default — set this env var in production!");
-  return "resonance-api-key-secret-default";
+const API_KEY_SECRET = (() => {
+  const secret = process.env.API_KEY_HMAC_SECRET;
+  if (!secret) {
+    const { randomBytes } = require("crypto");
+    const generated = randomBytes(32).toString("hex");
+    console.warn("[BILLING] WARNING: API_KEY_HMAC_SECRET not set. Generated ephemeral secret for this session. Set this env var for persistence across restarts.");
+    return generated;
+  }
+  return secret;
 })();
 const RATE_LIMIT_WINDOW_MS = 60_000;
 
