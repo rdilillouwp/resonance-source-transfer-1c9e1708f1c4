@@ -66,15 +66,17 @@ function computeIntegrityScore(
   status: "running" | "completed" | "hardlocked",
   totalRetries: number,
   completedCount: number,
-  totalPhases: number = 21
+  totalPhases: number = 21,
+  externalConstraintRetries: number = 0
 ): number {
   if (status === "hardlocked") return 0;
   if (status === "running") return Math.floor((completedCount / totalPhases) * 70);
-  if (totalRetries === 0) return 100;
-  if (totalRetries === 1) return 94;
-  if (totalRetries === 2) return 88;
-  if (totalRetries <= 4) return 80;
-  return Math.max(70, 100 - totalRetries * 4);
+  const penalizedRetries = Math.max(0, totalRetries - externalConstraintRetries);
+  if (penalizedRetries === 0) return 100;
+  if (penalizedRetries === 1) return 94;
+  if (penalizedRetries === 2) return 88;
+  if (penalizedRetries <= 4) return 80;
+  return Math.max(70, 100 - penalizedRetries * 4);
 }
 
 // Build execution proof object from session data (no protocol internals exposed)
@@ -84,9 +86,10 @@ function buildProof(
   status: "running" | "completed" | "hardlocked",
   totalRetries: number,
   completedPhases: number[],
-  input: string
+  input: string,
+  externalConstraintRetries: number = 0
 ) {
-  const integrityScore = computeIntegrityScore(status, totalRetries, completedPhases.length);
+  const integrityScore = computeIntegrityScore(status, totalRetries, completedPhases.length, 21, externalConstraintRetries);
   const inputHash = createHash("sha256").update(input || "").digest("hex").slice(0, 16);
   const execData = `${sessionId}:${completedPhases.join(",")}:${totalRetries}:${status}`;
   const executionHash = createHash("sha256").update(execData).digest("hex").slice(0, 16);
@@ -95,6 +98,8 @@ function buildProof(
     protocolVersion: "1.1",
     provider: providerName,
     retriesApplied: totalRetries,
+    externalConstraintRetries,
+    contentRetries: Math.max(0, totalRetries - externalConstraintRetries),
     hardlocks: status === "hardlocked" ? 1 : 0,
     integrityScore,
     inputHash,
@@ -3694,6 +3699,7 @@ Be specific about content differences, not process details. Do not mention inter
       const passedPhases = phaseExecutions.filter(pe => pe.status === "passed");
       const retriedPhases = phaseExecutions.filter(pe => pe.retries > 0);
       const totalRetries = phaseExecutions.reduce((sum, pe) => sum + pe.retries, 0);
+      const totalExternalConstraintRetries = phaseExecutions.reduce((sum, pe) => sum + (pe.externalConstraintRetries ?? 0), 0);
 
       const completedPhases = passedPhases
         .map(pe => {
@@ -3724,17 +3730,17 @@ Be specific about content differences, not process details. Do not mention inter
         const phaseNumber = idx + 1;
 
         if (!inRoute) {
-          return { phaseNumber, state: "skipped" as const, retries: 0 };
+          return { phaseNumber, state: "skipped" as const, retries: 0, externalConstraintRetries: 0 };
         }
 
         if (!exec) {
-          // Determine if this phase is currently being processed
           const routeIdx = sessionPhaseRoute.indexOf(phaseId);
           const isNext = routeIdx === currentPhase;
           return {
             phaseNumber,
             state: (status === "running" && isNext) ? "processing" as const : "pending" as const,
             retries: 0,
+            externalConstraintRetries: 0,
           };
         }
 
@@ -3744,7 +3750,7 @@ Be specific about content differences, not process details. Do not mention inter
           : exec.retries > 0 ? "retry" as const
           : "processing" as const;
 
-        return { phaseNumber, state: phaseState, retries: exec.retries };
+        return { phaseNumber, state: phaseState, retries: exec.retries, externalConstraintRetries: exec.externalConstraintRetries ?? 0 };
       });
 
       // Derive behavioral timeline stages (high-level view)
@@ -3829,8 +3835,8 @@ Be specific about content differences, not process details. Do not mention inter
         || "";
 
       // Compute integrity score and execution proof
-      const integrityScore = computeIntegrityScore(status, totalRetries, completedCount, totalPhases);
-      const proof = buildProof(sessionId, session.provider, status, totalRetries, completedPhases, storedInput);
+      const integrityScore = computeIntegrityScore(status, totalRetries, completedCount, totalPhases, totalExternalConstraintRetries);
+      const proof = buildProof(sessionId, session.provider, status, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries);
 
       // Build sanitized hardlock reason if hardlocked
       let hardlockReason: string | null = null;
@@ -3880,6 +3886,8 @@ Be specific about content differences, not process details. Do not mention inter
         completedCount,
         routePhaseCount: totalPhases,
         totalRetries,
+        externalConstraintRetries: totalExternalConstraintRetries,
+        contentRetries: Math.max(0, totalRetries - totalExternalConstraintRetries),
         standardOutput,
         standardLoading,
         standardError,
@@ -3917,6 +3925,7 @@ Be specific about content differences, not process details. Do not mention inter
       const phaseExecutions = await storage.getPhaseExecutions(sessionId);
       const passedPhases = phaseExecutions.filter(pe => pe.status === "passed");
       const totalRetries = phaseExecutions.reduce((sum, pe) => sum + pe.retries, 0);
+      const totalExternalConstraintRetries = phaseExecutions.reduce((sum, pe) => sum + (pe.externalConstraintRetries ?? 0), 0);
       const completedPhases = passedPhases
         .map(pe => { const m = pe.phaseId.match(/\d+/); return m ? parseInt(m[0]) : 0; })
         .filter(n => n > 0).sort((a, b) => a - b);
@@ -3930,8 +3939,9 @@ Be specific about content differences, not process details. Do not mention inter
 
       const storedInput = logs.find(l => l.action === "session_input")?.prompt || "";
       const sessionStatus = session.status as "completed" | "hardlocked";
-      const integrityScore = computeIntegrityScore(sessionStatus, totalRetries, completedPhases.length, (session.phaseRoute as string[] || ALL_PHASE_IDS).length);
-      const proof = buildProof(sessionId, session.provider, sessionStatus, totalRetries, completedPhases, storedInput);
+      const routePhaseCount = (session.phaseRoute as string[] || ALL_PHASE_IDS).length;
+      const integrityScore = computeIntegrityScore(sessionStatus, totalRetries, completedPhases.length, routePhaseCount, totalExternalConstraintRetries);
+      const proof = buildProof(sessionId, session.provider, sessionStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries);
 
       const sessionPhaseRoute = (session.phaseRoute as string[] | null) || ALL_PHASE_IDS;
       const phaseExecMap = new Map(phaseExecutions.map(pe => [pe.phaseId, pe]));
@@ -3939,13 +3949,13 @@ Be specific about content differences, not process details. Do not mention inter
         const inRoute = sessionPhaseRoute.includes(phaseId);
         const exec = phaseExecMap.get(phaseId);
         const phaseNumber = idx + 1;
-        if (!inRoute) return { phaseNumber, state: "skipped" as const, retries: 0 };
-        if (!exec) return { phaseNumber, state: "pending" as const, retries: 0 };
+        if (!inRoute) return { phaseNumber, state: "skipped" as const, retries: 0, externalConstraintRetries: 0 };
+        if (!exec) return { phaseNumber, state: "pending" as const, retries: 0, externalConstraintRetries: 0 };
         const phaseState = exec.status === "passed" && exec.retries > 0 ? "retry" as const
           : exec.status === "passed" ? "complete" as const
           : exec.status === "hardlocked" ? "hardlock" as const
           : exec.retries > 0 ? "retry" as const : "pending" as const;
-        return { phaseNumber, state: phaseState, retries: exec.retries };
+        return { phaseNumber, state: phaseState, retries: exec.retries, externalConstraintRetries: exec.externalConstraintRetries ?? 0 };
       });
 
       res.json({
@@ -3960,6 +3970,8 @@ Be specific about content differences, not process details. Do not mention inter
         proof,
         phaseTimeline,
         totalRetries,
+        externalConstraintRetries: totalExternalConstraintRetries,
+        contentRetries: Math.max(0, totalRetries - totalExternalConstraintRetries),
         completedCount: completedPhases.length,
         routePhaseCount: sessionPhaseRoute.length,
         hardlockReason: session.status === "hardlocked"

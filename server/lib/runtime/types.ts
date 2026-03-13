@@ -55,6 +55,7 @@ export interface PhaseExecutionResult {
   promptHash: string;
   validatorResults: import("./validators").ValidationResult;
   retries: number;
+  externalConstraintRetries: number;
   hardlockReason?: string;
   model: string;
   provider: string;

@@ -7,6 +7,7 @@ import { hashPrompt } from "./validators";
 import { buildPhasePrompt, sanitizePriorOutput } from "./executors/phase-executor";
 import { storage } from "../../storage";
 import { ProtocolLeakageError } from "./prompt-inspector";
+import { classifyCorrectionsAsExternalConstraint } from "./external-constraint-classifier";
 
 async function rehydrateFullCanonicalOutputs(
   sessionId: number,
@@ -115,6 +116,7 @@ export async function executeWithRetry(
   let lastOutput = "";
   let lastValidation = null;
   let retries = 0;
+  let externalConstraintRetries = 0;
   let promptTokens = 0;
   let completionTokens = 0;
   let model = "";
@@ -131,8 +133,12 @@ export async function executeWithRetry(
 
   for (let attempt = 0; attempt <= phase.retryLimit; attempt++) {
     if (attempt > 0) {
+      const ecResult = classifyCorrectionsAsExternalConstraint(lastValidation!.corrections);
+      if (ecResult.isExternalConstraint) {
+        externalConstraintRetries++;
+      }
       const corrective = generateCorrectiveInstructions(lastValidation!, phase);
-      await logRetry(ctx.sessionId, phaseExecutionId, phase.id, attempt, lastValidation!.corrections);
+      await logRetry(ctx.sessionId, phaseExecutionId, phase.id, attempt, lastValidation!.corrections, ecResult.isExternalConstraint ? "external_constraint" : "content_failure");
 
       const isFinalAttempt = attempt >= phase.retryLimit;
       const isFirstRetry = attempt === 1;
@@ -268,6 +274,7 @@ export async function executeWithRetry(
               corrections: [reason],
             },
             retries,
+            externalConstraintRetries,
             hardlockReason: reason,
             model: "",
             provider: ctx.provider,
@@ -323,6 +330,7 @@ export async function executeWithRetry(
           promptHash,
           validatorResults: validation,
           retries,
+          externalConstraintRetries,
           hardlockReason: hardlockCheck.reason,
           model,
           provider: ctx.provider,
@@ -357,6 +365,7 @@ export async function executeWithRetry(
           promptHash,
           validatorResults: validation,
           retries,
+          externalConstraintRetries,
           model,
           provider: ctx.provider,
           promptTokens,
@@ -382,6 +391,10 @@ export async function executeWithRetry(
         prompt_tokens: promptTokens,
         completion_tokens: completionTokens,
       }).catch(() => {});
+      const ecFinal = classifyCorrectionsAsExternalConstraint(validation.corrections);
+      if (ecFinal.isExternalConstraint) {
+        externalConstraintRetries++;
+      }
       return {
         result: {
           phaseId: phase.id,
@@ -392,6 +405,7 @@ export async function executeWithRetry(
           promptHash,
           validatorResults: validation,
           retries,
+          externalConstraintRetries,
           hardlockReason: reason,
           model,
           provider: ctx.provider,
@@ -415,6 +429,7 @@ export async function executeWithRetry(
       promptHash: hashPrompt(prompt),
       validatorResults: lastValidation!,
       retries,
+      externalConstraintRetries,
       model,
       provider: ctx.provider,
       promptTokens,

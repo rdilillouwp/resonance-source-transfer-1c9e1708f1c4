@@ -155,7 +155,8 @@ export async function logRetry(
   phaseExecutionId: number,
   phaseId: string,
   attemptNumber: number,
-  corrections: string[]
+  corrections: string[],
+  retryType: "content_failure" | "external_constraint" = "content_failure"
 ): Promise<void> {
   await storage.createAuditLog({
     sessionId,
@@ -165,6 +166,7 @@ export async function logRetry(
       phaseId,
       attemptNumber,
       corrections,
+      retryType,
       failureLocation: {
         file: "server/lib/runtime/retry-manager.ts",
         function: "executeWithRetry",

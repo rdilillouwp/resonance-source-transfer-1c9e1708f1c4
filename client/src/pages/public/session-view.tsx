@@ -12,6 +12,7 @@ interface PhaseTimelineEntry {
   phaseNumber: number;
   state: "complete" | "retry" | "hardlock" | "skipped" | "pending" | "processing";
   retries: number;
+  externalConstraintRetries?: number;
 }
 
 interface SessionProof {
@@ -34,6 +35,8 @@ interface PublicSessionViewData {
   proof: SessionProof | null;
   phaseTimeline: PhaseTimelineEntry[];
   totalRetries: number;
+  externalConstraintRetries?: number;
+  contentRetries?: number;
   completedCount: number;
   routePhaseCount: number;
   hardlockReason: string | null;
@@ -130,7 +133,9 @@ function PhaseBreakdownAccordion({ phaseTimeline }: { phaseTimeline: { phaseNumb
                 {cfg.label}
               </span>
               {p.retries > 0 && (
-                <span className="text-[9px] font-mono text-orange-400/70 shrink-0">x{p.retries}</span>
+                <span className="text-[9px] font-mono shrink-0" style={{ color: (p.externalConstraintRetries ?? 0) >= p.retries ? "rgba(96,165,250,0.7)" : "rgba(251,146,60,0.7)" }}>
+                  x{p.retries}{(p.externalConstraintRetries ?? 0) > 0 ? "†" : ""}
+                </span>
               )}
               {isExpanded
                 ? <ChevronDown className="w-3.5 h-3.5 shrink-0" style={{ color: cfg.color }} />
@@ -142,8 +147,12 @@ function PhaseBreakdownAccordion({ phaseTimeline }: { phaseTimeline: { phaseNumb
                   {info.desc}
                 </p>
                 {p.retries > 0 && (
-                  <p className="text-[10px] font-mono mt-1 text-orange-400/50">
-                    Required {p.retries} retr{p.retries === 1 ? "y" : "ies"} to pass validation
+                  <p className="text-[10px] font-mono mt-1" style={{ color: (p.externalConstraintRetries ?? 0) >= p.retries ? "rgba(96,165,250,0.5)" : "rgba(251,146,60,0.5)" }}>
+                    {(p.externalConstraintRetries ?? 0) >= p.retries
+                      ? `${p.retries} retr${p.retries === 1 ? "y" : "ies"} (external constraint — not penalized)`
+                      : (p.externalConstraintRetries ?? 0) > 0
+                        ? `${p.retries} retr${p.retries === 1 ? "y" : "ies"} (${p.externalConstraintRetries} external constraint)`
+                        : `Required ${p.retries} retr${p.retries === 1 ? "y" : "ies"} to pass validation`}
                   </p>
                 )}
               </div>
@@ -201,7 +210,7 @@ function generateCertificationDoc(data: PublicSessionViewData): string {
     "",
     `Integrity Score:   ${data.integrityScore}%`,
     `Phases Completed:  ${data.completedCount} / ${data.routePhaseCount}`,
-    `Total Retries:     ${data.totalRetries}`,
+    `Total Retries:     ${data.totalRetries}${(data.externalConstraintRetries ?? 0) > 0 ? ` (${data.externalConstraintRetries} external constraint, not penalized)` : ""}`,
     `Validation Result: ${data.proof?.validationResult || "N/A"}`,
     "",
     "─── CRYPTOGRAPHIC PROOF ──────────────────────────────────────",
@@ -417,7 +426,7 @@ export default function SessionView() {
                   PHASE BREAKDOWN
                 </span>
                 <span className="text-[9px] font-mono px-2 py-0.5 rounded" style={{ color: "rgba(207,164,92,0.4)", background: "rgba(207,164,92,0.06)" }}>
-                  {passedCount} passed · {skippedCount} skipped · {data.totalRetries} retries
+                  {passedCount} passed · {skippedCount} skipped · {data.totalRetries} retries{(data.externalConstraintRetries ?? 0) > 0 ? ` (${data.externalConstraintRetries} exempt)` : ""}
                 </span>
               </div>
               {phaseBreakdownOpen

@@ -215,7 +215,7 @@ export async function executePhase(
     : result.status === "hardlocked" ? "hardlocked"
       : "failed";
 
-  await storage.updatePhaseExecution(phaseExec.id, finalStatus, result.retries);
+  await storage.updatePhaseExecution(phaseExec.id, finalStatus, result.retries, result.externalConstraintRetries);
 
   // Log the execution
   await logPhaseExecution(ctx.sessionId, phaseExec.id, result);

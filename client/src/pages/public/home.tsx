@@ -45,6 +45,7 @@ interface PhaseTimelineEntry {
   phaseNumber: number;
   state: "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped";
   retries: number;
+  externalConstraintRetries?: number;
 }
 
 interface ExecutionProof {
@@ -52,6 +53,8 @@ interface ExecutionProof {
   protocolVersion: string;
   provider: string;
   totalRetries: number;
+  externalConstraintRetries?: number;
+  contentRetries?: number;
   hardlocks: number;
   integrityScore: number;
   inputHash: string;
@@ -94,6 +97,8 @@ interface PublicStatus {
   completedCount: number;
   routePhaseCount: number;
   totalRetries?: number;
+  externalConstraintRetries?: number;
+  contentRetries?: number;
   standardOutput: string | null; standardLoading: boolean; standardError: string | null;
   protocolOutput: string | null; protocolComplete: boolean;
   hardlockReason: string | null;
@@ -1879,6 +1884,7 @@ function PhaseBreakdownSection({ phaseTimeline }: { phaseTimeline: PhaseTimeline
   const passedCount = phaseTimeline.filter(p => p.state === "complete").length;
   const skippedCount = phaseTimeline.filter(p => p.state === "skipped").length;
   const totalRetries = phaseTimeline.reduce((sum, p) => sum + p.retries, 0);
+  const totalExternalConstraintRetries = phaseTimeline.reduce((sum, p) => sum + (p.externalConstraintRetries ?? 0), 0);
 
   const stateConfig: Record<string, { color: string; bg: string; label: string }> = {
     complete: { color: "rgba(207,164,92,0.85)", bg: "rgba(207,164,92,0.06)", label: "PASS" },
@@ -1902,7 +1908,7 @@ function PhaseBreakdownSection({ phaseTimeline }: { phaseTimeline: PhaseTimeline
             PHASE BREAKDOWN
           </span>
           <span className="text-[9px] font-mono px-2 py-0.5 rounded" style={{ color: "rgba(207,164,92,0.4)", background: "rgba(207,164,92,0.06)" }}>
-            {passedCount} passed · {skippedCount} skipped{totalRetries > 0 ? ` · ${totalRetries} retries` : ""}
+            {passedCount} passed · {skippedCount} skipped{totalRetries > 0 ? ` · ${totalRetries} retries${totalExternalConstraintRetries > 0 ? ` (${totalExternalConstraintRetries} exempt)` : ""}` : ""}
           </span>
         </div>
         {isOpen
@@ -1939,7 +1945,9 @@ function PhaseBreakdownSection({ phaseTimeline }: { phaseTimeline: PhaseTimeline
                     {cfg.label}
                   </span>
                   {p.retries > 0 && (
-                    <span className="text-[9px] font-mono text-orange-400/70 shrink-0">x{p.retries}</span>
+                    <span className="text-[9px] font-mono shrink-0" style={{ color: (p.externalConstraintRetries ?? 0) >= p.retries ? "rgba(96,165,250,0.7)" : "rgba(251,146,60,0.7)" }}>
+                      x{p.retries}{(p.externalConstraintRetries ?? 0) > 0 ? "†" : ""}
+                    </span>
                   )}
                   {isExpanded
                     ? <ChevronDown className="w-3.5 h-3.5 shrink-0" style={{ color: cfg.color }} />
@@ -1951,8 +1959,12 @@ function PhaseBreakdownSection({ phaseTimeline }: { phaseTimeline: PhaseTimeline
                       {info.desc}
                     </p>
                     {p.retries > 0 && (
-                      <p className="text-[10px] font-mono mt-1 text-orange-400/50">
-                        Required {p.retries} retr{p.retries === 1 ? "y" : "ies"} to pass validation
+                      <p className="text-[10px] font-mono mt-1" style={{ color: (p.externalConstraintRetries ?? 0) >= p.retries ? "rgba(96,165,250,0.5)" : "rgba(251,146,60,0.5)" }}>
+                        {(p.externalConstraintRetries ?? 0) >= p.retries
+                          ? `${p.retries} retr${p.retries === 1 ? "y" : "ies"} (external constraint — not penalized)`
+                          : (p.externalConstraintRetries ?? 0) > 0
+                            ? `${p.retries} retr${p.retries === 1 ? "y" : "ies"} (${p.externalConstraintRetries} external constraint)`
+                            : `Required ${p.retries} retr${p.retries === 1 ? "y" : "ies"} to pass validation`}
                       </p>
                     )}
                   </div>
@@ -2344,7 +2356,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
                 "",
                 `Integrity Score:   ${status?.integrityScore ?? "N/A"}%`,
                 `Phases Completed:  ${status?.completedCount ?? "?"}/${status?.routePhaseCount ?? "?"}`,
-                `Total Retries:     ${status?.totalRetries ?? 0}`,
+                `Total Retries:     ${status?.totalRetries ?? 0}${(status?.externalConstraintRetries ?? 0) > 0 ? ` (${status?.externalConstraintRetries} external constraint, not penalized)` : ""}`,
                 "",
                 "─── PHASE SUMMARY ────────────────────────────────────────────",
                 "",

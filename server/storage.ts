@@ -28,7 +28,7 @@ export interface IStorage {
   updateSessionStatus(id: number, status: string, phaseIndex: number): Promise<Session>;
 
   createPhaseExecution(execution: Omit<PhaseExecution, "id" | "createdAt" | "updatedAt">): Promise<PhaseExecution>;
-  updatePhaseExecution(id: number, status: string, retries: number): Promise<PhaseExecution>;
+  updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number): Promise<PhaseExecution>;
   getPhaseExecutions(sessionId: number): Promise<PhaseExecution[]>;
 
   getAuditLogs(sessionId?: number, limit?: number): Promise<AuditLog[]>;
@@ -246,9 +246,13 @@ export class DatabaseStorage implements IStorage {
     return created;
   }
 
-  async updatePhaseExecution(id: number, status: string, retries: number): Promise<PhaseExecution> {
+  async updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number): Promise<PhaseExecution> {
+    const setData: Record<string, unknown> = { status, retries, updatedAt: new Date() };
+    if (externalConstraintRetries !== undefined) {
+      setData.externalConstraintRetries = externalConstraintRetries;
+    }
     const [updated] = await db.update(phaseExecutions)
-      .set({ status, retries, updatedAt: new Date() })
+      .set(setData)
       .where(eq(phaseExecutions.id, id))
       .returning();
     return updated;

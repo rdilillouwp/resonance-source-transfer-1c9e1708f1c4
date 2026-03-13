@@ -36,6 +36,7 @@ export const phaseExecutions = pgTable("phase_executions", {
   phaseId: text("phase_id").notNull(),
   status: text("status").notNull(),
   retries: integer("retries").notNull().default(0),
+  externalConstraintRetries: integer("external_constraint_retries").notNull().default(0),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
