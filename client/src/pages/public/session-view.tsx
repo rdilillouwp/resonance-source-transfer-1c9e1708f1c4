@@ -1,6 +1,7 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useParams } from "wouter";
 import { useQuery } from "@tanstack/react-query";
+import { startBehavioralTracking, stopBehavioralTracking, trackSaveBookmark, trackShare } from "@/lib/behavioral-tracker";
 import {
   Shield, CheckCircle2, Lock, Copy, Download, ChevronDown, ChevronRight,
   AlertCircle, Hash, Clock, Loader2, ExternalLink,
@@ -365,6 +366,13 @@ export default function SessionView() {
   const [phaseBreakdownOpen, setPhaseBreakdownOpen] = useState(false);
   const [requestAccessOpen, setRequestAccessOpen] = useState(false);
 
+  useEffect(() => {
+    if (sessionId > 0) {
+      startBehavioralTracking(sessionId);
+      return () => stopBehavioralTracking();
+    }
+  }, [sessionId]);
+
   const { data, isLoading, error } = useQuery<PublicSessionViewData>({
     queryKey: ["/api/public/session", sessionId, "view"],
     queryFn: async () => {
@@ -380,11 +388,13 @@ export default function SessionView() {
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(window.location.href);
+    trackShare(sessionId, "clipboard");
     toast({ title: "Link copied", description: "Shareable link copied to clipboard" });
   };
 
   const handleDownloadCert = () => {
     if (!data) return;
+    trackSaveBookmark(sessionId);
     const doc = generateCertificationDoc(data);
     const blob = new Blob([doc], { type: "text/plain" });
     const url = URL.createObjectURL(blob);

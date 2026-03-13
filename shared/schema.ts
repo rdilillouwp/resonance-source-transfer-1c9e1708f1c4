@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, timestamp, json, boolean, numeric, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, timestamp, json, boolean, numeric, uniqueIndex, real } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
@@ -27,6 +27,14 @@ export const sessions = pgTable("sessions", {
   runtimeLayers: json("runtime_layers"),
   comparisonGroupId: text("comparison_group_id"),
   analysisType: json("analysis_type"),
+  symbolStack: json("symbol_stack"),
+  toneCode: json("tone_code"),
+  archetypePrediction: json("archetype_prediction"),
+  behavioralSignals: json("behavioral_signals"),
+  researchCitations: json("research_citations"),
+  engagementScore: real("engagement_score"),
+  conversionScore: real("conversion_score"),
+  resonanceRating: real("resonance_rating"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
@@ -560,5 +568,79 @@ export const selectCrossRunPatternSchema = createInsertSchema(crossRunPatterns);
 export type CrossRunPattern = typeof crossRunPatterns.$inferSelect;
 export type SelectCrossRunPattern = typeof crossRunPatterns.$inferSelect;
 export type InsertCrossRunPattern = z.infer<typeof insertCrossRunPatternSchema>;
+
+// ── Behavioral Feedback Integration Layer ────────────────────────────────────
+
+export const behavioralEvents = pgTable("behavioral_events", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id).notNull(),
+  signalType: text("signal_type").notNull(),
+  signalValue: numeric("signal_value", { precision: 10, scale: 4 }),
+  elementId: text("element_id"),
+  metadata: json("metadata"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const researchCitations = pgTable("research_citations", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id).notNull(),
+  paperTitle: text("paper_title").notNull(),
+  authors: text("authors").array().notNull().default(sql`'{}'::text[]`),
+  year: integer("year"),
+  doi: text("doi"),
+  sourceApi: text("source_api").notNull(),
+  abstractExcerpt: text("abstract_excerpt"),
+  relevanceScore: integer("relevance_score").notNull().default(0),
+  queryTerms: text("query_terms").array().notNull().default(sql`'{}'::text[]`),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const behavioralResonanceScores = pgTable("behavioral_resonance_scores", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id).notNull().unique(),
+  symbolicStrength: integer("symbolic_strength").notNull().default(0),
+  emotionalAlignment: integer("emotional_alignment").notNull().default(0),
+  identityResonance: integer("identity_resonance").notNull().default(0),
+  behavioralConfirmation: integer("behavioral_confirmation").notNull().default(0),
+  combinedScore: integer("combined_score").notNull().default(0),
+  researchBackedDimensions: json("research_backed_dimensions"),
+  citationIds: integer("citation_ids").array().notNull().default(sql`'{}'::integer[]`),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const behavioralPatternArchive = pgTable("behavioral_pattern_archive", {
+  id: serial("id").primaryKey(),
+  patternId: text("pattern_id").notNull().unique(),
+  symbolStack: text("symbol_stack").array().notNull().default(sql`'{}'::text[]`),
+  toneCode: text("tone_code"),
+  archetypePrediction: text("archetype_prediction"),
+  behavioralSignals: json("behavioral_signals"),
+  researchCitationIds: integer("research_citation_ids").array().notNull().default(sql`'{}'::integer[]`),
+  engagementScore: integer("engagement_score").notNull().default(0),
+  conversionScore: integer("conversion_score").notNull().default(0),
+  resonanceRating: integer("resonance_rating").notNull().default(0),
+  occurrenceCount: integer("occurrence_count").notNull().default(1),
+  confidence: integer("confidence").notNull().default(0),
+  isEmergent: boolean("is_emergent").notNull().default(false),
+  matchedSessionIds: integer("matched_session_ids").array().notNull().default(sql`'{}'::integer[]`),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertBehavioralEventSchema = createInsertSchema(behavioralEvents).omit({ id: true, createdAt: true });
+export const insertResearchCitationSchema = createInsertSchema(researchCitations).omit({ id: true, createdAt: true });
+export const insertBehavioralResonanceScoreSchema = createInsertSchema(behavioralResonanceScores).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertBehavioralPatternArchiveSchema = createInsertSchema(behavioralPatternArchive).omit({ id: true, createdAt: true, updatedAt: true });
+
+export type BehavioralEvent = typeof behavioralEvents.$inferSelect;
+export type InsertBehavioralEvent = z.infer<typeof insertBehavioralEventSchema>;
+export type ResearchCitation = typeof researchCitations.$inferSelect;
+export type InsertResearchCitation = z.infer<typeof insertResearchCitationSchema>;
+export type BehavioralResonanceScore = typeof behavioralResonanceScores.$inferSelect;
+export type InsertBehavioralResonanceScore = z.infer<typeof insertBehavioralResonanceScoreSchema>;
+export type BehavioralPatternArchiveEntry = typeof behavioralPatternArchive.$inferSelect;
+export type InsertBehavioralPatternArchive = z.infer<typeof insertBehavioralPatternArchiveSchema>;
 
 export type CreateSessionRequest = InsertSession;

@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useParams, Link } from "wouter";
 import { useSession, useExecuteSession, usePhaseExecutions } from "@/hooks/use-sessions";
 import { useProtocol } from "@/hooks/use-protocols";
 import { useLogs } from "@/hooks/use-logs";
 import { useQuery } from "@tanstack/react-query";
 import { adminFetch } from "@/lib/queryClient";
+import { startBehavioralTracking, stopBehavioralTracking } from "@/lib/behavioral-tracker";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -150,6 +151,13 @@ function TelemetryEventBadge({ event }: { event: string }) {
 export default function SessionRunner() {
   const { id } = useParams<{ id: string }>();
   const sessionId = parseInt(id || "0");
+
+  useEffect(() => {
+    if (sessionId > 0) {
+      startBehavioralTracking(sessionId);
+      return () => stopBehavioralTracking();
+    }
+  }, [sessionId]);
 
   const { data: session, isLoading: isSessionLoading } = useSession(sessionId);
   const { data: protocol, isLoading: isProtocolLoading } = useProtocol(session?.protocolId || 0);

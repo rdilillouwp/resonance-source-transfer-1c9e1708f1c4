@@ -761,7 +761,7 @@
         "heading_validator"
       ],
       "nextPhaseIds": [
-        "phase_16"
+        "phase_15b"
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
@@ -770,6 +770,17 @@
         "maxAttempts": 3,
         "strategy": "repair_only"
       }
+    },
+    {
+      "id": "phase_15b",
+      "name": "Behavioral Resonance Synthesis",
+      "description": "System-computed phase that synthesizes behavioral observation data, academic research citations, and symbolic structure into evidence-backed resonance scores. Uses AI model to produce a resonance assessment combining heuristic scoring with research validation.",
+      "moduleOwner": "system",
+      "requiredHeadings": [],
+      "nextPhaseIds": [
+        "phase_16"
+      ],
+      "systemPhase": true
     },
     {
       "id": "phase_16",

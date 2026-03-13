@@ -2933,6 +2933,101 @@ Respond with valid JSON only. Be concise and specific.`,
     }
   });
 
+  const behavioralRateLimits = new Map<string, { count: number; resetAt: number }>();
+  const pendingPhase15bRecompute = new Map<number, ReturnType<typeof setTimeout>>();
+  app.post("/api/public/sessions/:id/behavioral-events", async (req, res) => {
+    try {
+      const clientIp = getClientIp(req);
+      const now = Date.now();
+      const rateKey = `bev:${clientIp}`;
+      const rateEntry = behavioralRateLimits.get(rateKey);
+      if (rateEntry && rateEntry.resetAt > now) {
+        if (rateEntry.count >= 30) {
+          return res.status(429).json({ message: "Rate limit exceeded" });
+        }
+        rateEntry.count++;
+      } else {
+        behavioralRateLimits.set(rateKey, { count: 1, resetAt: now + 60_000 });
+      }
+
+      if (!(await requireSessionToken(req, res))) return;
+      const sessionToken = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(sessionToken);
+
+      const sessionId = parseInt(req.params.id);
+      if (isNaN(sessionId) || sessionId <= 0) {
+        return res.status(400).json({ message: "Invalid session ID" });
+      }
+      const session = await storage.getSession(sessionId);
+      if (!session) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+      if (!userSession || !session.inviteCodeId || userSession.inviteCodeId !== session.inviteCodeId) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+      if (session.status !== "completed" && session.status !== "running" && session.status !== "hardlocked") {
+        return res.status(403).json({ message: "Session not accessible" });
+      }
+      const { events } = req.body;
+      if (!Array.isArray(events) || events.length === 0) {
+        return res.status(400).json({ message: "events array required" });
+      }
+      const allowedSignals = new Set([
+        "view_duration", "hover_time", "scroll_pause", "click_through",
+        "save_bookmark", "share", "repeat_view", "abandonment",
+        "rapid_scroll", "element_focus", "cursor_hesitation", "zoom_behavior"
+      ]);
+      const insertData = events.slice(0, 50).filter((e: any) => allowedSignals.has(e.signalType)).map((e: any) => ({
+        sessionId,
+        signalType: String(e.signalType),
+        signalValue: e.signalValue != null ? String(e.signalValue).slice(0, 500) : undefined,
+        elementId: e.elementId ? String(e.elementId).slice(0, 200) : undefined,
+        metadata: e.metadata || undefined,
+      }));
+      if (insertData.length === 0) {
+        return res.json({ count: 0 });
+      }
+      const created = await storage.createBehavioralEvents(insertData);
+
+      if (session.status === "completed" && !pendingPhase15bRecompute.has(sessionId)) {
+        const timer = setTimeout(async () => {
+          pendingPhase15bRecompute.delete(sessionId);
+          try {
+            const allEvents = await storage.getBehavioralEventsBySession(sessionId);
+            if (allEvents.length < 5) return;
+            const { executePhase15B } = await import("./lib/runtime/executors/phase-15b-executor");
+            const symbolExtractions = await storage.getSymbolExtractionsBySession(sessionId);
+            const symbols = symbolExtractions.flatMap(se => se.symbols).slice(0, 20);
+            const auditLogs = await storage.getAuditLogs(sessionId);
+            const phase3Log = auditLogs.find(l => l.action === "phase_passed" && (l.details as any)?.phaseId === "phase_3");
+            const toneCodes: string[] = [];
+            if (phase3Log?.output) {
+              for (const kw of ["ironic", "defiant", "nostalgic", "reverent", "satirical", "sincere", "melancholic", "triumphant", "rebellious", "contemplative", "provocative", "tender"]) {
+                if (phase3Log.output.toLowerCase().includes(kw)) toneCodes.push(kw);
+              }
+            }
+            const phase6Log = auditLogs.find(l => l.action === "phase_passed" && (l.details as any)?.phaseId === "phase_6");
+            const archetypes: string[] = [];
+            if (phase6Log?.output) {
+              for (const kw of ["Witness", "Vessel", "Architect", "Warrior", "Sage", "Rebel", "Shadow", "Creator", "Explorer", "Hero"]) {
+                if (phase6Log.output.includes(kw)) archetypes.push(kw);
+              }
+            }
+            await executePhase15B({ sessionId, symbolStack: symbols, toneCodes, archetypes });
+            await storage.createAuditLog({ sessionId, action: "phase_15b_recomputed", details: { eventCount: allEvents.length, trigger: "behavioral_data_threshold" } });
+          } catch (err: any) {
+            try { await storage.createAuditLog({ sessionId, action: "phase_15b_recompute_failed", details: { error: err?.message || String(err) } }); } catch {}
+          }
+        }, 30_000);
+        pendingPhase15bRecompute.set(sessionId, timer);
+      }
+
+      res.json({ count: created.length });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   // --- PUBLIC CHECK RESULTS (returning user) ---
   app.post("/api/public/check-results", async (req, res) => {
     try {
@@ -4684,6 +4779,180 @@ Be specific about content differences, not process details. Do not mention inter
       await runCrossRunPatternDetection(sessionId);
       const patterns = await storage.getCrossRunPatternsBySession(sessionId);
       res.json({ message: "Pattern scan complete", patternsFound: patterns.length });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // ── Behavioral Feedback Integration Layer Routes ─────────────────────────
+
+  app.post("/api/admin/sessions/:id/behavioral-events", requireAdminToken, async (req, res) => {
+    try {
+      const sessionId = parseInt(req.params.id);
+      const { events } = req.body;
+      if (!Array.isArray(events) || events.length === 0) {
+        return res.status(400).json({ message: "events array required" });
+      }
+      const insertData = events.slice(0, 100).map((e: any) => ({
+        sessionId,
+        signalType: String(e.signalType || ""),
+        signalValue: e.signalValue != null ? String(e.signalValue) : undefined,
+        elementId: e.elementId || undefined,
+        metadata: e.metadata || undefined,
+      }));
+      const created = await storage.createBehavioralEvents(insertData);
+      res.json({ count: created.length });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/sessions/:id/behavioral-events", requireAdminToken, async (req, res) => {
+    try {
+      const sessionId = parseInt(req.params.id);
+      const events = await storage.getBehavioralEventsBySession(sessionId);
+      res.json(events);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/sessions/:id/behavioral-resonance", requireAdminToken, async (req, res) => {
+    try {
+      const sessionId = parseInt(req.params.id);
+      const score = await storage.getBehavioralResonanceScore(sessionId);
+      const citations = await storage.getResearchCitationsBySession(sessionId);
+      const events = await storage.getBehavioralEventsBySession(sessionId);
+      res.json({ score: score || null, citations, eventCount: events.length });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/sessions/:id/run-phase-15b", requireAdminToken, async (req, res) => {
+    try {
+      const sessionId = parseInt(req.params.id);
+      const symbolExtractions = await storage.getSymbolExtractionsBySession(sessionId);
+      const symbols = symbolExtractions.flatMap(se => se.symbols).slice(0, 20);
+      const auditLogs = await storage.getAuditLogs(sessionId);
+      const phase3Log = auditLogs.find(l => l.action === "phase_passed" && (l.details as any)?.phaseId === "phase_3");
+      const toneCodes: string[] = [];
+      const archetypes: string[] = [];
+      if (phase3Log?.output) {
+        const toneKeywords = ["ironic", "defiant", "nostalgic", "reverent", "satirical", "sincere", "melancholic", "triumphant", "rebellious", "contemplative", "provocative", "tender"];
+        for (const kw of toneKeywords) {
+          if (phase3Log.output.toLowerCase().includes(kw)) toneCodes.push(kw);
+        }
+      }
+      const phase6Log = auditLogs.find(l => l.action === "phase_passed" && (l.details as any)?.phaseId === "phase_6");
+      if (phase6Log?.output) {
+        const archetypeKeywords = ["Witness", "Vessel", "Architect", "Warrior", "Sage", "Rebel", "Shadow", "Creator", "Explorer", "Hero"];
+        for (const kw of archetypeKeywords) {
+          if (phase6Log.output.includes(kw)) archetypes.push(kw);
+        }
+      }
+      const { executePhase15B } = await import("./lib/runtime/executors/phase-15b-executor");
+      const result = await executePhase15B({ sessionId, symbolStack: symbols, toneCodes, archetypes });
+      res.json(result);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/behavioral-resonance/summary", requireAdminToken, async (req, res) => {
+    try {
+      const summary = await storage.getBehavioralResonanceSummary();
+      res.json(summary);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/behavioral-resonance/scores", requireAdminToken, async (req, res) => {
+    try {
+      const scores = await storage.getAllBehavioralResonanceScores();
+      res.json(scores);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/behavioral-resonance/patterns", requireAdminToken, async (req, res) => {
+    try {
+      const emergentOnly = req.query.emergent === "true";
+      const patterns = await storage.getBehavioralPatterns({ emergentOnly });
+      res.json(patterns);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/behavioral-resonance/citations", requireAdminToken, async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 50;
+      const citations = await storage.getRecentResearchCitations(limit);
+      res.json(citations);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/behavioral-resonance/correlations", requireAdminToken, async (req, res) => {
+    try {
+      const { getSymbolBehaviorCorrelations } = await import("./lib/intelligence/symbol-behavior-correlator");
+      const correlations = await getSymbolBehaviorCorrelations();
+      res.json(correlations);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/behavioral-resonance/feedback-loop-status", requireAdminToken, async (req, res) => {
+    try {
+      const sessions = await storage.getSessions();
+      const completedSessions = sessions.filter(s => s.status === "completed" || s.status === "hardlocked").slice(0, 50);
+      const statuses = await Promise.all(completedSessions.map(async (session) => {
+        const auditLogs = await storage.getAuditLogs(session.id);
+        const phase15Completed = auditLogs.some(l => l.action === "phase_passed" && (l.details as any)?.phaseId === "phase_15");
+        const phase15bExecuted = auditLogs.some(l => l.action === "phase_15b_completed");
+        const phase15bRecomputed = auditLogs.some(l => l.action === "phase_15b_recomputed");
+        const behavioralEvents = await storage.getBehavioralEventsBySession(session.id);
+        const citations = await storage.getResearchCitationsBySession(session.id);
+        const resonanceScore = await storage.getBehavioralResonanceScore(session.id);
+        const resonanceScored = !!resonanceScore;
+        let loopStage: string;
+        if (!phase15Completed) {
+          loopStage = "awaiting_phase15";
+        } else if (phase15bRecomputed) {
+          loopStage = "recomputing";
+        } else if (resonanceScored) {
+          loopStage = "complete";
+        } else if (phase15bExecuted && citations.length > 0) {
+          loopStage = "scoring";
+        } else if (behavioralEvents.length === 0) {
+          loopStage = "awaiting_behavior";
+        } else if (citations.length === 0) {
+          loopStage = "awaiting_research";
+        } else {
+          loopStage = "scoring";
+        }
+        const lastLog = auditLogs
+          .filter(l => l.action.startsWith("phase_15b"))
+          .sort((a, b) => new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime())[0];
+        return {
+          sessionId: session.id,
+          phase15Completed,
+          phase15bExecuted,
+          phase15bRecomputed,
+          behavioralEventCount: behavioralEvents.length,
+          researchCitationCount: citations.length,
+          resonanceScored,
+          loopStage,
+          lastUpdated: lastLog?.createdAt || null,
+        };
+      }));
+      const relevantStatuses = statuses.filter(s => s.phase15Completed || s.behavioralEventCount > 0);
+      res.json(relevantStatuses);
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }

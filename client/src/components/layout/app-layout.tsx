@@ -1,7 +1,7 @@
 import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import { Link, useLocation } from "wouter";
 import { useState } from "react";
-import { Activity, List, Terminal, LogOut, Zap, Key, Settings, DollarSign, Layers, Cpu, Shield, ChevronRight, MoreHorizontal, X, FileText, Building2, KeyRound, BarChart3, Tags, TrendingUp, ArrowLeft, GitMerge } from "lucide-react";
+import { Activity, List, Terminal, LogOut, Zap, Key, Settings, DollarSign, Layers, Cpu, Shield, ChevronRight, MoreHorizontal, X, FileText, Building2, KeyRound, BarChart3, Tags, TrendingUp, ArrowLeft, GitMerge, Radar } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -34,6 +34,7 @@ const navGroups = [
       { title: "Emergence Control", url: "/emergence", icon: Cpu },
       { title: "Symbol Intelligence", url: "/symbol-intelligence", icon: Layers },
       { title: "Cross-Run Registry", url: "/cross-run-registry", icon: GitMerge },
+      { title: "Behavioral Resonance", url: "/behavioral-resonance", icon: Radar },
       { title: "Protocols", url: "/protocols", icon: List },
     ],
   },

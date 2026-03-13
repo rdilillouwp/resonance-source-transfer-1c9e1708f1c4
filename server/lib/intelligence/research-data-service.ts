@@ -1,0 +1,329 @@
+import { storage } from "../../storage";
+import type { ResearchCitation, InsertResearchCitation } from "@shared/schema";
+
+interface ResearchPaper {
+  title: string;
+  authors: string[];
+  year: number | null;
+  doi: string | null;
+  source: string;
+  abstract: string | null;
+  relevanceScore: number;
+}
+
+const apiCache = new Map<string, { data: ResearchPaper[]; timestamp: number }>();
+const CACHE_TTL_MS = 30 * 60 * 1000;
+const rateLimitState: Record<string, { windowStart: number; count: number }> = {};
+
+function checkRateLimit(api: string, maxPerMinute: number): boolean {
+  const now = Date.now();
+  const state = rateLimitState[api];
+  if (!state || now - state.windowStart > 60000) {
+    rateLimitState[api] = { windowStart: now, count: 1 };
+    return true;
+  }
+  if (state.count >= maxPerMinute) return false;
+  state.count++;
+  return true;
+}
+
+function getCacheKey(api: string, query: string): string {
+  return `${api}:${query.toLowerCase().trim()}`;
+}
+
+function scoreRelevance(title: string, abstract: string | null, queryTerms: string[]): number {
+  const text = `${title} ${abstract || ""}`.toLowerCase();
+  let score = 0;
+  const behavioralKeywords = ["behavior", "behaviour", "emotional", "psychological", "cognitive", "engagement", "attention", "response", "perception", "motivation", "decision"];
+  for (const term of queryTerms) {
+    if (text.includes(term.toLowerCase())) score += 15;
+  }
+  for (const kw of behavioralKeywords) {
+    if (text.includes(kw)) score += 5;
+  }
+  if (abstract && abstract.length > 100) score += 10;
+  return Math.min(100, score);
+}
+
+async function fetchWithTimeout(url: string, timeoutMs: number = 8000): Promise<Response> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function querySemanticScholar(terms: string[]): Promise<ResearchPaper[]> {
+  if (!checkRateLimit("semantic_scholar", 10)) return [];
+  const query = terms.slice(0, 3).join(" ");
+  const cacheKey = getCacheKey("semantic_scholar", query);
+  const cached = apiCache.get(cacheKey);
+  if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) return cached.data;
+
+  try {
+    const url = `https://api.semanticscholar.org/graph/v1/paper/search?query=${encodeURIComponent(query + " behavioral psychology")}&limit=5&fields=title,authors,year,externalIds,abstract`;
+    const res = await fetchWithTimeout(url);
+    if (!res.ok) return [];
+    const json = await res.json() as any;
+    const papers: ResearchPaper[] = (json.data || []).map((p: any) => ({
+      title: p.title || "",
+      authors: (p.authors || []).map((a: any) => a.name || "").slice(0, 5),
+      year: p.year || null,
+      doi: p.externalIds?.DOI || null,
+      source: "Semantic Scholar",
+      abstract: p.abstract ? p.abstract.slice(0, 500) : null,
+      relevanceScore: scoreRelevance(p.title || "", p.abstract, terms),
+    }));
+    apiCache.set(cacheKey, { data: papers, timestamp: Date.now() });
+    return papers;
+  } catch {
+    return [];
+  }
+}
+
+async function queryOpenAlex(terms: string[]): Promise<ResearchPaper[]> {
+  if (!checkRateLimit("openalex", 10)) return [];
+  const query = terms.slice(0, 3).join(" ");
+  const cacheKey = getCacheKey("openalex", query);
+  const cached = apiCache.get(cacheKey);
+  if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) return cached.data;
+
+  try {
+    const url = `https://api.openalex.org/works?search=${encodeURIComponent(query + " emotion behavior")}&per_page=5&select=title,authorships,publication_year,doi,abstract_inverted_index`;
+    const res = await fetchWithTimeout(url);
+    if (!res.ok) return [];
+    const json = await res.json() as any;
+    const papers: ResearchPaper[] = (json.results || []).map((w: any) => {
+      let abstract: string | null = null;
+      if (w.abstract_inverted_index) {
+        const entries: [string, number[]][] = Object.entries(w.abstract_inverted_index);
+        const words: [number, string][] = [];
+        for (const [word, positions] of entries) {
+          for (const pos of (positions as number[])) {
+            words.push([pos, word]);
+          }
+        }
+        words.sort((a, b) => a[0] - b[0]);
+        abstract = words.map(w => w[1]).join(" ").slice(0, 500);
+      }
+      return {
+        title: w.title || "",
+        authors: (w.authorships || []).map((a: any) => a.author?.display_name || "").filter(Boolean).slice(0, 5),
+        year: w.publication_year || null,
+        doi: w.doi ? w.doi.replace("https://doi.org/", "") : null,
+        source: "OpenAlex",
+        abstract,
+        relevanceScore: scoreRelevance(w.title || "", abstract, terms),
+      };
+    });
+    apiCache.set(cacheKey, { data: papers, timestamp: Date.now() });
+    return papers;
+  } catch {
+    return [];
+  }
+}
+
+async function queryPubMed(terms: string[]): Promise<ResearchPaper[]> {
+  if (!checkRateLimit("pubmed", 3)) return [];
+  const query = terms.slice(0, 3).join("+");
+  const cacheKey = getCacheKey("pubmed", query);
+  const cached = apiCache.get(cacheKey);
+  if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) return cached.data;
+
+  try {
+    const searchUrl = `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=${encodeURIComponent(query + " behavioral psychology")}&retmax=5&retmode=json`;
+    const searchRes = await fetchWithTimeout(searchUrl);
+    if (!searchRes.ok) return [];
+    const searchJson = await searchRes.json() as any;
+    const ids = searchJson.esearchresult?.idlist || [];
+    if (ids.length === 0) return [];
+
+    const summaryUrl = `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&id=${ids.join(",")}&retmode=json`;
+    const summaryRes = await fetchWithTimeout(summaryUrl);
+    if (!summaryRes.ok) return [];
+    const summaryJson = await summaryRes.json() as any;
+
+    const papers: ResearchPaper[] = ids.map((id: string) => {
+      const doc = summaryJson.result?.[id];
+      if (!doc) return null;
+      return {
+        title: doc.title || "",
+        authors: (doc.authors || []).map((a: any) => a.name || "").slice(0, 5),
+        year: doc.pubdate ? parseInt(doc.pubdate.split(" ")[0]) || null : null,
+        doi: (doc.elocationid || "").replace("doi: ", "") || null,
+        source: "PubMed",
+        abstract: null,
+        relevanceScore: scoreRelevance(doc.title || "", null, terms),
+      };
+    }).filter(Boolean) as ResearchPaper[];
+
+    apiCache.set(cacheKey, { data: papers, timestamp: Date.now() });
+    return papers;
+  } catch {
+    return [];
+  }
+}
+
+async function queryCrossRef(terms: string[]): Promise<ResearchPaper[]> {
+  if (!checkRateLimit("crossref", 10)) return [];
+  const query = terms.slice(0, 3).join(" ");
+  const cacheKey = getCacheKey("crossref", query);
+  const cached = apiCache.get(cacheKey);
+  if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) return cached.data;
+
+  try {
+    const url = `https://api.crossref.org/works?query=${encodeURIComponent(query + " behavioral")}&rows=5&select=title,author,published-print,DOI,abstract`;
+    const res = await fetchWithTimeout(url);
+    if (!res.ok) return [];
+    const json = await res.json() as any;
+    const papers: ResearchPaper[] = (json.message?.items || []).map((item: any) => ({
+      title: Array.isArray(item.title) ? item.title[0] || "" : item.title || "",
+      authors: (item.author || []).map((a: any) => `${a.given || ""} ${a.family || ""}`.trim()).slice(0, 5),
+      year: item["published-print"]?.["date-parts"]?.[0]?.[0] || null,
+      doi: item.DOI || null,
+      source: "CrossRef",
+      abstract: item.abstract ? item.abstract.replace(/<[^>]*>/g, "").slice(0, 500) : null,
+      relevanceScore: scoreRelevance(Array.isArray(item.title) ? item.title[0] || "" : "", item.abstract, terms),
+    }));
+    apiCache.set(cacheKey, { data: papers, timestamp: Date.now() });
+    return papers;
+  } catch {
+    return [];
+  }
+}
+
+async function queryPLOS(terms: string[]): Promise<ResearchPaper[]> {
+  if (!checkRateLimit("plos", 5)) return [];
+  const query = terms.slice(0, 3).join(" ");
+  const cacheKey = getCacheKey("plos", query);
+  const cached = apiCache.get(cacheKey);
+  if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) return cached.data;
+
+  try {
+    const url = `https://api.plos.org/search?q=${encodeURIComponent(query + " behavior")}&rows=5&wt=json&fl=title_display,author_display,publication_date,id,abstract`;
+    const res = await fetchWithTimeout(url);
+    if (!res.ok) return [];
+    const json = await res.json() as any;
+    const docs = json.response?.docs || [];
+    const papers: ResearchPaper[] = docs.map((doc: any) => ({
+      title: doc.title_display || "",
+      authors: (doc.author_display || []).slice(0, 5),
+      year: doc.publication_date ? new Date(doc.publication_date).getFullYear() : null,
+      doi: doc.id || null,
+      source: "PLOS",
+      abstract: Array.isArray(doc.abstract) ? (doc.abstract[0] || "").slice(0, 500) : (doc.abstract || "").slice(0, 500),
+      relevanceScore: scoreRelevance(doc.title_display || "", doc.abstract, terms),
+    }));
+    apiCache.set(cacheKey, { data: papers, timestamp: Date.now() });
+    return papers;
+  } catch {
+    return [];
+  }
+}
+
+export async function queryAcademicResearch(
+  symbolicTerms: string[],
+  sessionId: number
+): Promise<ResearchCitation[]> {
+  if (symbolicTerms.length === 0) return [];
+
+  const uniqueTerms = Array.from(new Set(symbolicTerms.map(t => t.toLowerCase()))).slice(0, 10);
+
+  const [semanticResults, openAlexResults, pubmedResults, crossrefResults, plosResults] = await Promise.allSettled([
+    querySemanticScholar(uniqueTerms),
+    queryOpenAlex(uniqueTerms),
+    queryPubMed(uniqueTerms),
+    queryCrossRef(uniqueTerms),
+    queryPLOS(uniqueTerms),
+  ]);
+
+  const allPapers: ResearchPaper[] = [];
+  for (const result of [semanticResults, openAlexResults, pubmedResults, crossrefResults, plosResults]) {
+    if (result.status === "fulfilled") {
+      allPapers.push(...result.value);
+    }
+  }
+
+  const seen = new Set<string>();
+  const deduped = allPapers.filter(p => {
+    const key = p.title.toLowerCase().trim();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  deduped.sort((a, b) => b.relevanceScore - a.relevanceScore);
+  const topPapers = deduped.slice(0, 15);
+
+  const citations: ResearchCitation[] = [];
+  for (const paper of topPapers) {
+    try {
+      const citation = await storage.createResearchCitation({
+        sessionId,
+        paperTitle: paper.title,
+        authors: paper.authors,
+        year: paper.year,
+        doi: paper.doi,
+        sourceApi: paper.source,
+        abstractExcerpt: paper.abstract,
+        relevanceScore: paper.relevanceScore,
+        queryTerms: uniqueTerms,
+      });
+      citations.push(citation);
+    } catch {
+      // skip duplicates or errors
+    }
+  }
+
+  return citations;
+}
+
+export function extractSymbolicTermsFromSession(
+  symbolStack: string[],
+  toneCodes: string[],
+  archetypes: string[]
+): string[] {
+  const terms: string[] = [];
+
+  const emotionPairings = ["emotion", "cognition", "attention", "memory", "arousal", "motivation"];
+  const psychPairings = ["psychology", "behavioral response", "cognitive processing", "emotional valence"];
+
+  for (let i = 0; i < Math.min(5, symbolStack.length); i++) {
+    const lower = symbolStack[i].toLowerCase();
+    const pairingIndex = simpleHash(lower) % emotionPairings.length;
+    const pairing = emotionPairings[pairingIndex];
+    terms.push(`${lower} ${pairing}`);
+    terms.push(`${lower} cognitive response`);
+  }
+
+  for (const tone of toneCodes.slice(0, 3)) {
+    const lower = tone.toLowerCase();
+    terms.push(`${lower} attention behavior`);
+    terms.push(`${lower} emotional processing`);
+  }
+
+  for (const archetype of archetypes.slice(0, 3)) {
+    const lower = archetype.toLowerCase();
+    terms.push(`${lower} psychology identity`);
+    terms.push(`${lower} archetype cognition`);
+  }
+
+  if (symbolStack.length > 0 && toneCodes.length > 0) {
+    terms.push(`${symbolStack[0].toLowerCase()} ${toneCodes[0].toLowerCase()} perception`);
+  }
+  if (symbolStack.length > 1) {
+    terms.push(`${symbolStack[0].toLowerCase()} ${symbolStack[1].toLowerCase()} emotional association`);
+  }
+
+  return Array.from(new Set(terms)).slice(0, 15);
+}
+
+function simpleHash(str: string): number {
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = ((hash << 5) - hash + str.charCodeAt(i)) | 0;
+  }
+  return Math.abs(hash);
+}

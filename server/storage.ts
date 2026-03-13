@@ -8,7 +8,11 @@ import {
   type BillingOrganization, type InsertBillingOrg, type BillingApiKey, type ProtocolTier, type BillingEvent, type InsertBillingEvent, type CreditsLedgerEntry,
   executiveSummaries, type ExecutiveSummary, type InsertExecutiveSummary,
   crossRunPatterns, type CrossRunPattern, type InsertCrossRunPattern,
-  accessRequests, type AccessRequest, type InsertAccessRequest
+  accessRequests, type AccessRequest, type InsertAccessRequest,
+  behavioralEvents, type BehavioralEvent, type InsertBehavioralEvent,
+  researchCitations, type ResearchCitation, type InsertResearchCitation,
+  behavioralResonanceScores, type BehavioralResonanceScore, type InsertBehavioralResonanceScore,
+  behavioralPatternArchive, type BehavioralPatternArchiveEntry, type InsertBehavioralPatternArchive
 } from "@shared/schema";
 import { eq, desc, asc, and, gte, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -193,6 +197,25 @@ export interface IStorage {
   updateCrossRunPattern(id: number, updates: Partial<CrossRunPattern>): Promise<CrossRunPattern>;
   getCrossRunPatternsBySession(sessionId: number): Promise<CrossRunPattern[]>;
   getCrossRunPatternSummary(): Promise<{ candidates: number; recurring: number; canonGrade: number; driftWarnings: number }>;
+
+  createBehavioralEvent(data: InsertBehavioralEvent): Promise<BehavioralEvent>;
+  createBehavioralEvents(data: InsertBehavioralEvent[]): Promise<BehavioralEvent[]>;
+  getBehavioralEventsBySession(sessionId: number): Promise<BehavioralEvent[]>;
+
+  createResearchCitation(data: InsertResearchCitation): Promise<ResearchCitation>;
+  getResearchCitationsBySession(sessionId: number): Promise<ResearchCitation[]>;
+  getRecentResearchCitations(limit?: number): Promise<ResearchCitation[]>;
+
+  createBehavioralResonanceScore(data: InsertBehavioralResonanceScore): Promise<BehavioralResonanceScore>;
+  getBehavioralResonanceScore(sessionId: number): Promise<BehavioralResonanceScore | undefined>;
+  updateBehavioralResonanceScore(sessionId: number, updates: Partial<BehavioralResonanceScore>): Promise<BehavioralResonanceScore>;
+  getAllBehavioralResonanceScores(): Promise<BehavioralResonanceScore[]>;
+
+  createBehavioralPattern(data: InsertBehavioralPatternArchive): Promise<BehavioralPatternArchiveEntry>;
+  getBehavioralPatternByPatternId(patternId: string): Promise<BehavioralPatternArchiveEntry | undefined>;
+  updateBehavioralPattern(patternId: string, updates: Partial<BehavioralPatternArchiveEntry>): Promise<BehavioralPatternArchiveEntry>;
+  getBehavioralPatterns(filters?: { emergentOnly?: boolean }): Promise<BehavioralPatternArchiveEntry[]>;
+  getBehavioralResonanceSummary(): Promise<{ totalSessions: number; avgCombinedScore: number; emergentPatterns: number; totalCitations: number }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1398,6 +1421,108 @@ export class DatabaseStorage implements IStorage {
       if (p.driftWarnings && Array.isArray(p.driftWarnings) && p.driftWarnings.length > 0) driftWarnings++;
     }
     return { candidates, recurring, canonGrade, driftWarnings };
+  }
+
+  async createBehavioralEvent(data: InsertBehavioralEvent): Promise<BehavioralEvent> {
+    const [row] = await db.insert(behavioralEvents).values(data).returning();
+    return row;
+  }
+
+  async createBehavioralEvents(data: InsertBehavioralEvent[]): Promise<BehavioralEvent[]> {
+    if (data.length === 0) return [];
+    return await db.insert(behavioralEvents).values(data).returning();
+  }
+
+  async getBehavioralEventsBySession(sessionId: number): Promise<BehavioralEvent[]> {
+    return await db.select().from(behavioralEvents)
+      .where(eq(behavioralEvents.sessionId, sessionId))
+      .orderBy(desc(behavioralEvents.createdAt));
+  }
+
+  async createResearchCitation(data: InsertResearchCitation): Promise<ResearchCitation> {
+    const [row] = await db.insert(researchCitations).values(data).returning();
+    return row;
+  }
+
+  async getResearchCitationsBySession(sessionId: number): Promise<ResearchCitation[]> {
+    return await db.select().from(researchCitations)
+      .where(eq(researchCitations.sessionId, sessionId))
+      .orderBy(desc(researchCitations.relevanceScore));
+  }
+
+  async getRecentResearchCitations(limit: number = 50): Promise<ResearchCitation[]> {
+    return await db.select().from(researchCitations)
+      .orderBy(desc(researchCitations.createdAt))
+      .limit(limit);
+  }
+
+  async createBehavioralResonanceScore(data: InsertBehavioralResonanceScore): Promise<BehavioralResonanceScore> {
+    const [row] = await db.insert(behavioralResonanceScores).values(data).returning();
+    return row;
+  }
+
+  async getBehavioralResonanceScore(sessionId: number): Promise<BehavioralResonanceScore | undefined> {
+    const [row] = await db.select().from(behavioralResonanceScores)
+      .where(eq(behavioralResonanceScores.sessionId, sessionId));
+    return row;
+  }
+
+  async updateBehavioralResonanceScore(sessionId: number, updates: Partial<BehavioralResonanceScore>): Promise<BehavioralResonanceScore> {
+    const [updated] = await db.update(behavioralResonanceScores)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(behavioralResonanceScores.sessionId, sessionId))
+      .returning();
+    return updated;
+  }
+
+  async getAllBehavioralResonanceScores(): Promise<BehavioralResonanceScore[]> {
+    return await db.select().from(behavioralResonanceScores)
+      .orderBy(desc(behavioralResonanceScores.combinedScore));
+  }
+
+  async createBehavioralPattern(data: InsertBehavioralPatternArchive): Promise<BehavioralPatternArchiveEntry> {
+    const [row] = await db.insert(behavioralPatternArchive).values(data).returning();
+    return row;
+  }
+
+  async getBehavioralPatternByPatternId(patternId: string): Promise<BehavioralPatternArchiveEntry | undefined> {
+    const [row] = await db.select().from(behavioralPatternArchive)
+      .where(eq(behavioralPatternArchive.patternId, patternId));
+    return row;
+  }
+
+  async updateBehavioralPattern(patternId: string, updates: Partial<BehavioralPatternArchiveEntry>): Promise<BehavioralPatternArchiveEntry> {
+    const [updated] = await db.update(behavioralPatternArchive)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(behavioralPatternArchive.patternId, patternId))
+      .returning();
+    return updated;
+  }
+
+  async getBehavioralPatterns(filters?: { emergentOnly?: boolean }): Promise<BehavioralPatternArchiveEntry[]> {
+    if (filters?.emergentOnly) {
+      return await db.select().from(behavioralPatternArchive)
+        .where(eq(behavioralPatternArchive.isEmergent, true))
+        .orderBy(desc(behavioralPatternArchive.confidence));
+    }
+    return await db.select().from(behavioralPatternArchive)
+      .orderBy(desc(behavioralPatternArchive.confidence));
+  }
+
+  async getBehavioralResonanceSummary(): Promise<{ totalSessions: number; avgCombinedScore: number; emergentPatterns: number; totalCitations: number }> {
+    const scores = await db.select().from(behavioralResonanceScores);
+    const patterns = await db.select().from(behavioralPatternArchive).where(eq(behavioralPatternArchive.isEmergent, true));
+    const [citCount] = await db.select({ cnt: count() }).from(researchCitations);
+    const totalSessions = scores.length;
+    const avgCombinedScore = totalSessions > 0
+      ? Math.round(scores.reduce((s, r) => s + r.combinedScore, 0) / totalSessions)
+      : 0;
+    return {
+      totalSessions,
+      avgCombinedScore,
+      emergentPatterns: patterns.length,
+      totalCitations: citCount?.cnt ?? 0,
+    };
   }
 }
 

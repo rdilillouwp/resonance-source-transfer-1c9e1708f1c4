@@ -52,6 +52,16 @@ The application is structured into distinct Public User Interface and Admin Cont
 - Billing Engine: Credits reserved on parse creation, finalized on completion, with idempotency.
 - Admin API Billing Dashboard for managing organizations, API keys, usage, and pricing.
 
+**Behavioral Feedback Integration Layer (Phase XV-B):**
+- **Behavioral Tracking**: Frontend captures hover time, scroll pauses, click-throughs, saves, shares, cursor hesitation, zoom behavior, repeat views, and abandonment. Batches events every 10s to backend.
+- **Academic Research APIs**: Queries Semantic Scholar, OpenAlex, PubMed, CrossRef, and PLOS with rate limiting and 30-min caching. Searches use combination terms (symbol + emotion, archetype + psychology) rather than raw symbol words.
+- **Phase XV-B Executor**: Fires after Phase 15 passes. Computes four scored dimensions: Symbolic Strength (25%), Emotional Alignment (25%), Identity Resonance (20%), Behavioral Confirmation (30%). Uses confidence-weighted blending where research leads at low data volume (70-85% weight) and behavior leads at high volume (70-85% weight). Research always retains ≥15% influence.
+- **Signal-to-Psychology Mapper**: Maps raw signals to psychological states (e.g., hover → curiosity_tension, cursor hesitation → decision_conflict, zoom → detail_seeking).
+- **Symbol-Behavior Correlator**: Cross-run pattern detection (symbol → save rate, tone → share rate). Patterns become "emergent" at ≥3 occurrences + ≥60% confidence + research support.
+- **Admin Dashboard**: Behavioral Resonance page under Intelligence nav with Behavioral Heatmap, Resonance Graph, Research Support Panel, and Emergence Tracker.
+- Files: `server/lib/runtime/executors/phase-15b-executor.ts`, `server/lib/intelligence/research-data-service.ts`, `server/lib/intelligence/signal-psychology-mapper.ts`, `server/lib/intelligence/symbol-behavior-correlator.ts`, `client/src/lib/behavioral-tracker.ts`, `client/src/pages/admin/behavioral-resonance.tsx`
+- DB Tables: `behavioral_events`, `research_citations`, `behavioral_resonance_scores`, `behavioral_pattern_archive`
+
 **User Intelligence & Risk Profiling:**
 - **IP Intelligence**: Automatic IP geolocation.
 - **Behavioral Aggregation**: Aggregates session history, completion/hardlock rates, and token usage.

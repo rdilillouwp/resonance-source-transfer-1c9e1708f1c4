@@ -406,4 +406,46 @@ export async function runEmergenceDetection(sessionId: number): Promise<void> {
       details: { efId, detectionClass, recurrenceCount: 1, ecs: confidence.total, seedMatch: bestMatch }
     });
   }
+
+  try {
+    const emergentPatterns = await storage.getBehavioralPatterns({ emergentOnly: true });
+    for (const pattern of emergentPatterns) {
+      if (!pattern.matchedSessionIds.includes(sessionId)) continue;
+      const behavioralSig = `BEHAVIORAL-${pattern.patternId}`;
+      const existingEF = await storage.getEmergentFunctionByHash(behavioralSig);
+      if (existingEF) {
+        await storage.updateEmergentFunction(existingEF.efId, {
+          recurrenceCount: existingEF.recurrenceCount + 1,
+          lastSeenSessionId: sessionId,
+          seenInSessionIds: [...new Set([...existingEF.seenInSessionIds, sessionId])],
+        });
+      } else {
+        const efId = await storage.getNextEfId();
+        await storage.createEmergentFunction({
+          efId,
+          detectionClass: "E5",
+          registryBucket: "J5",
+          approvalStatus: "Observed",
+          recurrenceCount: pattern.occurrenceCount,
+          observedPhases: ["phase_15b"],
+          modulesInvolved: ["BehavioralResonance", "SymbolBehaviorCorrelator"],
+          triggerConditions: ["BEHAVIORAL_RESONANCE_EMERGENT"],
+          behaviorSummary: `Behavioral resonance pattern: ${pattern.symbolStack.slice(0, 3).join("+")} → engagement=${pattern.engagementScore} (${pattern.occurrenceCount}x, ${pattern.confidence}% conf)`,
+          signatureHash: behavioralSig,
+          graphNodeId: efId,
+          isSeed: false,
+          firstSeenSessionId: pattern.matchedSessionIds[0] || sessionId,
+          lastSeenSessionId: sessionId,
+          seenInSessionIds: pattern.matchedSessionIds,
+        });
+        await storage.createAuditLog({
+          sessionId: null,
+          action: "behavioral_emergence_detected",
+          details: { efId, patternId: pattern.patternId, symbols: pattern.symbolStack, confidence: pattern.confidence, occurrences: pattern.occurrenceCount },
+        });
+      }
+    }
+  } catch (err: any) {
+    console.warn("[emergence] Behavioral pattern injection failed:", err?.message || String(err));
+  }
 }

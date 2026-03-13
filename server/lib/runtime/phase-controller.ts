@@ -197,6 +197,91 @@ async function advanceSessionInner(
     analysisType,
   };
 
+  if (currentPhase.id === "phase_15b") {
+    const phaseExec = await storage.createPhaseExecution({
+      sessionId,
+      phaseId: "phase_15b",
+      status: "running",
+      retries: 0,
+      externalConstraintRetries: 0,
+    });
+    const { executePhase15B } = await import("./executors/phase-15b-executor");
+    const symbolExtractions = await storage.getSymbolExtractionsBySession(sessionId);
+    const symbols = symbolExtractions.flatMap(se => se.symbols).slice(0, 20);
+    const auditLogs = await storage.getAuditLogs(sessionId);
+    const phase3Log = auditLogs.find(l => l.action === "phase_passed" && (l.details as any)?.phaseId === "phase_3");
+    const toneCodes: string[] = [];
+    if (phase3Log?.output) {
+      for (const kw of ["ironic", "defiant", "nostalgic", "reverent", "satirical", "sincere", "melancholic", "triumphant", "rebellious", "contemplative", "provocative", "tender"]) {
+        if (phase3Log.output.toLowerCase().includes(kw)) toneCodes.push(kw);
+      }
+    }
+    const phase6Log = auditLogs.find(l => l.action === "phase_passed" && (l.details as any)?.phaseId === "phase_6");
+    const archetypes: string[] = [];
+    if (phase6Log?.output) {
+      for (const kw of ["Witness", "Vessel", "Architect", "Warrior", "Sage", "Rebel", "Shadow", "Creator", "Explorer", "Hero"]) {
+        if (phase6Log.output.includes(kw)) archetypes.push(kw);
+      }
+    }
+    try {
+      const phase15bResult = await executePhase15B({ sessionId, symbolStack: symbols, toneCodes, archetypes });
+      const output = `Phase XV-B Behavioral Resonance Synthesis\n\nCombined Score: ${phase15bResult.combinedScore}/10\nSymbolic Strength: ${phase15bResult.symbolicStrength}/10\nEmotional Alignment: ${phase15bResult.emotionalAlignment}/10\nIdentity Resonance: ${phase15bResult.identityResonance}/10\nBehavioral Confirmation: ${phase15bResult.behavioralConfirmation}/10\n\nResearch Citations: ${phase15bResult.researchCitations.length} papers referenced\nDimensions backed by research: ${Object.entries(phase15bResult.researchBackedDimensions).filter(([,v]) => v.length > 0).length}/4`;
+      await storage.updatePhaseExecution(phaseExec.id, "passed", 0);
+      await storage.updateSessionStatus(sessionId, session.status, currentPhaseIndex + 1);
+      await logSessionEvent(sessionId, "phase_passed", {
+        phaseId: "phase_15b",
+        phaseName: currentPhase.name,
+        pipeline: "core",
+      });
+      const signal: PhaseCompletionSignal = {
+        phase: currentPhaseIndex + 1,
+        phaseId: "phase_15b",
+        phaseName: currentPhase.name,
+        pipeline: "core",
+        status: "PASS",
+        started: startTs,
+        finished: Date.now(),
+        inputSize: 0,
+        outputSize: output.length,
+        dependenciesVerified: true,
+      };
+      await logPhaseCompletionSignal(sessionId, signal);
+      return {
+        success: true,
+        hardlocked: false,
+        sessionComplete: false,
+        nextPhaseIndex: currentPhaseIndex + 1,
+        message: `Phase XV-B completed. Combined resonance: ${phase15bResult.combinedScore}/10`,
+        completionSignal: signal,
+      };
+    } catch (err: any) {
+      await storage.updatePhaseExecution(phaseExec.id, "failed", 0);
+      await logSessionEvent(sessionId, "phase_15b_controller_error", { error: err?.message || String(err) });
+      const failSignal: PhaseCompletionSignal = {
+        phase: currentPhaseIndex + 1,
+        phaseId: "phase_15b",
+        phaseName: currentPhase.name,
+        pipeline: "core",
+        status: "FAILED",
+        started: startTs,
+        finished: Date.now(),
+        inputSize: 0,
+        outputSize: 0,
+        dependenciesVerified: true,
+        failureReason: err?.message || String(err),
+      };
+      await logPhaseCompletionSignal(sessionId, failSignal);
+      return {
+        success: false,
+        hardlocked: false,
+        sessionComplete: false,
+        nextPhaseIndex: currentPhaseIndex,
+        message: `Phase XV-B failed: ${err?.message || String(err)}`,
+        completionSignal: failSignal,
+      };
+    }
+  }
+
   const result = await executePhase(ctx);
 
   // After a phase passes, generate and persist its runtime spine for use by downstream phases
