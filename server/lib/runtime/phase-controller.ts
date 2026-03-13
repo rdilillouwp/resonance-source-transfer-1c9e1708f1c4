@@ -5,6 +5,7 @@ import { PACKAGING_PHASE_IDS } from "./types";
 import { logSessionEvent, logRuntimeSpine } from "./audit-logger";
 import { extractSpineFromOutput, formatSpineForContext, type RuntimeSpine } from "./spine-generator";
 import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
+import { runObservationAdapter } from "./observation-schema-adapter";
 
 
 export interface PhaseControllerResult {
@@ -17,6 +18,7 @@ export interface PhaseControllerResult {
   message: string;
   completionSignal?: PhaseCompletionSignal;
   dependencyViolation?: boolean;
+  adapterNote?: string;
 }
 
 export async function advanceSession(
@@ -135,12 +137,47 @@ async function advanceSessionInner(
 
   const priorOutputs = await gatherPriorSpines(sessionId, phases, currentPhaseIndex);
 
+  let processedInput = userInput;
+  let adapterTranslated = false;
+  const adapterResult = await runObservationAdapter(sessionId, currentPhase.id, userInput);
+
+  if (adapterResult.rejected) {
+    const rejSignal: PhaseCompletionSignal = {
+      phase: currentPhaseIndex + 1,
+      phaseId: currentPhase.id,
+      phaseName: currentPhase.name,
+      pipeline,
+      status: "FAILED",
+      started: startTs,
+      finished: Date.now(),
+      inputSize: userInput.length,
+      outputSize: 0,
+      dependenciesVerified: true,
+      failureReason: adapterResult.rejectionReason || "Attempt to rewrite Phase I required headings rejected.",
+      adapterNote: adapterResult.rejectionReason,
+    };
+    await logPhaseCompletionSignal(sessionId, rejSignal);
+    return {
+      success: false,
+      hardlocked: false,
+      sessionComplete: false,
+      nextPhaseIndex: currentPhaseIndex,
+      message: adapterResult.rejectionReason || "Adapter rejected input: attempt to rewrite Phase I required headings.",
+      completionSignal: rejSignal,
+      dependencyViolation: false,
+      adapterNote: adapterResult.rejectionReason,
+    };
+  }
+
+  processedInput = adapterResult.processedInput;
+  adapterTranslated = adapterResult.wasTranslated;
+
   const ctx: PhaseExecutionContext = {
     sessionId,
     phaseDefinition: currentPhase,
     phaseIndex: currentPhaseIndex,
     provider,
-    userInput,
+    userInput: processedInput,
     priorOutputs,
     userApiKey,
     inputContentType,
@@ -187,10 +224,11 @@ async function advanceSessionInner(
     status: completionStatus,
     started: startTs,
     finished: finishTs,
-    inputSize: userInput.length,
+    inputSize: processedInput.length,
     outputSize: result.output?.length ?? 0,
     dependenciesVerified: true,
     failureReason: result.status !== "passed" ? (result.hardlockReason || "Phase execution failed") : undefined,
+    adapterNote: adapterTranslated ? "External observation schema detected and translated to Phase I structure." : undefined,
   };
   await logPhaseCompletionSignal(sessionId, signal);
 
@@ -208,6 +246,7 @@ async function advanceSessionInner(
         : `Phase ${currentPhaseIndex + 1} failed validation.`,
     completionSignal: signal,
     dependencyViolation: false,
+    adapterNote: adapterTranslated ? "External observation schema detected and translated to Phase I structure." : undefined,
   };
 }
 

@@ -91,6 +91,7 @@ export interface PhaseCompletionSignal {
   skipReason?: string;
   blockReason?: string;
   failureReason?: string;
+  adapterNote?: string;
 }
 
 export const CORE_PHASE_IDS = [
