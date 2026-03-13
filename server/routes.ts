@@ -3257,7 +3257,8 @@ Be specific about content differences, not process details. Do not mention inter
           };
         }
 
-        const phaseState = exec.status === "passed" ? "complete" as const
+        const phaseState = exec.status === "passed" && exec.retries > 0 ? "retry" as const
+          : exec.status === "passed" ? "complete" as const
           : exec.status === "hardlocked" ? "hardlock" as const
           : exec.retries > 0 ? "retry" as const
           : "processing" as const;
@@ -3445,7 +3446,8 @@ Be specific about content differences, not process details. Do not mention inter
         const phaseNumber = idx + 1;
         if (!inRoute) return { phaseNumber, state: "skipped" as const, retries: 0 };
         if (!exec) return { phaseNumber, state: "pending" as const, retries: 0 };
-        const phaseState = exec.status === "passed" ? "complete" as const
+        const phaseState = exec.status === "passed" && exec.retries > 0 ? "retry" as const
+          : exec.status === "passed" ? "complete" as const
           : exec.status === "hardlocked" ? "hardlock" as const
           : exec.retries > 0 ? "retry" as const : "complete" as const;
         return { phaseNumber, state: phaseState, retries: exec.retries };

@@ -2335,6 +2335,14 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
             onClick={() => {
               const timestamp = new Date().toISOString();
               const proof = status?.proof;
+              const phaseLines: string[] = [];
+              if (status?.phaseTimeline && Array.isArray(status.phaseTimeline)) {
+                (status.phaseTimeline as PhaseTimelineEntry[]).forEach((p: PhaseTimelineEntry) => {
+                  const info = PHASE_INFO[p.phaseNumber];
+                  const stateLabel = p.retries > 0 && p.state === "complete" ? "RETRIED→PASS" : p.state.toUpperCase();
+                  phaseLines.push(`  Phase ${String(p.phaseNumber).padStart(2," ")}  ${(info?.name || "Unknown").padEnd(28)} ${stateLabel}${p.retries > 0 ? ` (${p.retries} retries)` : ""}`);
+                });
+              }
               const lines = [
                 "╔══════════════════════════════════════════════════════════════╗",
                 "║           RESONANCE PROTOCOL — CERTIFICATION DOCUMENT       ║",
@@ -2343,6 +2351,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
                 `Run ID:            ${proof?.runId || `RUN-${String(sessionId).padStart(5,"0")}`}`,
                 `Session ID:        ${sessionId}`,
                 `Protocol Version:  ${proof?.protocolVersion || "1.1"}`,
+                `Provider/Model:    ${status?.provider || "openai"} / gpt-4o-mini`,
                 `Timestamp:         ${timestamp}`,
                 `Status:            ${runState === "completed" ? "CERTIFIED" : "HARDLOCKED"}`,
                 "",
@@ -2350,6 +2359,11 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
                 "",
                 `Integrity Score:   ${status?.integrityScore ?? "N/A"}%`,
                 `Phases Completed:  ${status?.completedCount ?? "?"}/${status?.routePhaseCount ?? "?"}`,
+                `Total Retries:     ${status?.totalRetries ?? 0}`,
+                "",
+                "─── PHASE SUMMARY ────────────────────────────────────────────",
+                "",
+                ...(phaseLines.length > 0 ? phaseLines : ["  [Phase data unavailable]"]),
                 "",
                 "─── CRYPTOGRAPHIC PROOF ──────────────────────────────────────",
                 "",

@@ -185,7 +185,7 @@ function generateCertificationDoc(data: any): string {
   if (data.phaseTimeline) {
     data.phaseTimeline.forEach((p: any) => {
       const info = PHASE_DESCRIPTIONS[p.phaseNumber];
-      const status = p.state === "complete" ? "PASS" : p.state === "skipped" ? "SKIP" : p.state === "hardlock" ? "BLOCK" : p.state.toUpperCase();
+      const status = p.state === "retry" ? "RETRY" : p.state === "complete" ? "PASS" : p.state === "skipped" ? "SKIP" : p.state === "hardlock" ? "BLOCK" : p.state.toUpperCase();
       const retryInfo = p.retries > 0 ? ` (${p.retries} retries)` : "";
       lines.push(`  Phase ${String(p.phaseNumber).padStart(2, "0")}: [${status.padEnd(5)}] ${info?.name || `Phase ${p.phaseNumber}`}${retryInfo}`);
     });
