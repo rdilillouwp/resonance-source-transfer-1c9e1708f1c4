@@ -81,10 +81,12 @@ function WatermarkOverlay({ sessionId }: { sessionId: string }) {
   );
 }
 
-function VisibilityShield({ children }: { children: ReactNode }) {
+function VisibilityShield({ children, isAdmin }: { children: ReactNode; isAdmin: boolean }) {
   const [isHidden, setIsHidden] = useState(false);
 
   useEffect(() => {
+    if (isAdmin) return;
+
     const handleVisibilityChange = () => {
       setIsHidden(document.hidden);
     };
@@ -106,13 +108,13 @@ function VisibilityShield({ children }: { children: ReactNode }) {
       window.removeEventListener("blur", handleBlur);
       window.removeEventListener("focus", handleFocus);
     };
-  }, []);
+  }, [isAdmin]);
 
   return (
     <div
       data-testid="visibility-shield"
       style={{
-        filter: isHidden ? "blur(30px)" : "none",
+        filter: !isAdmin && isHidden ? "blur(30px)" : "none",
         transition: "filter 0.15s ease",
       }}
     >
@@ -121,10 +123,15 @@ function VisibilityShield({ children }: { children: ReactNode }) {
   );
 }
 
-function useDevToolsDetection() {
+function useDevToolsDetection(isAdmin: boolean) {
   const [devToolsOpen, setDevToolsOpen] = useState(false);
 
   useEffect(() => {
+    if (isAdmin) {
+      setDevToolsOpen(false);
+      return;
+    }
+
     let threshold = 160;
 
     const checkDevTools = () => {
@@ -154,20 +161,21 @@ function useDevToolsDetection() {
       clearInterval(interval);
       window.removeEventListener("resize", checkDevTools);
     };
-  }, []);
+  }, [isAdmin]);
 
   return devToolsOpen;
 }
 
 export function ContentProtectionProvider({ children }: { children: ReactNode }) {
   const [sessionId] = useState(() => generateSessionFingerprint());
-  const devToolsOpen = useDevToolsDetection();
   const isAdmin = useIsAdmin();
+  const devToolsOpen = useDevToolsDetection(isAdmin);
   const isAdminRef = useRef(isAdmin);
   isAdminRef.current = isAdmin;
 
   useEffect(() => {
     const handleContextMenu = (e: MouseEvent) => {
+      if (isAdminRef.current) return;
       e.preventDefault();
       return false;
     };
@@ -190,16 +198,19 @@ export function ContentProtectionProvider({ children }: { children: ReactNode })
     };
 
     const handleDragStart = (e: DragEvent) => {
+      if (isAdminRef.current) return;
       e.preventDefault();
       return false;
     };
 
     const handleDrop = (e: DragEvent) => {
+      if (isAdminRef.current) return;
       e.preventDefault();
       return false;
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isAdminRef.current) return;
       const isMac = navigator.platform.toUpperCase().indexOf("MAC") >= 0;
       const ctrlOrCmd = isMac ? e.metaKey : e.ctrlKey;
 
@@ -280,6 +291,7 @@ export function ContentProtectionProvider({ children }: { children: ReactNode })
     };
 
     const handleSelectStart = (e: Event) => {
+      if (isAdminRef.current) return;
       e.preventDefault();
       return false;
     };
@@ -305,19 +317,21 @@ export function ContentProtectionProvider({ children }: { children: ReactNode })
     };
   }, []);
 
+  const showDevToolsWarning = devToolsOpen && !isAdmin;
+
   return (
     <div
       data-testid="content-protection-wrapper"
       style={{
-        filter: devToolsOpen ? "blur(30px)" : "none",
+        filter: showDevToolsWarning ? "blur(30px)" : "none",
         transition: "filter 0.15s ease",
       }}
     >
-      <VisibilityShield>
+      <VisibilityShield isAdmin={isAdmin}>
         {children}
       </VisibilityShield>
-      <WatermarkOverlay sessionId={sessionId} />
-      {devToolsOpen && (
+      {!isAdmin && <WatermarkOverlay sessionId={sessionId} />}
+      {showDevToolsWarning && (
         <div
           data-testid="devtools-warning"
           style={{
