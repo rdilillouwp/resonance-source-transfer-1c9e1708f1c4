@@ -21,6 +21,10 @@ import SymbolIntelligence from "@/pages/admin/symbol-intelligence";
 import OutputBundle from "@/pages/admin/output-bundle";
 import EmergenceControl from "@/pages/admin/emergence";
 import ApiRequests from "@/pages/admin/api-requests";
+import BillingOrgs from "@/pages/admin/billing-orgs";
+import BillingKeys from "@/pages/admin/billing-keys";
+import BillingUsage from "@/pages/admin/billing-usage";
+import BillingPricing from "@/pages/admin/billing-pricing";
 
 function AdminPanel() {
   return (
@@ -39,6 +43,10 @@ function AdminPanel() {
           <Route path="/symbol-intelligence" component={SymbolIntelligence} />
           <Route path="/emergence" component={EmergenceControl} />
           <Route path="/api-requests" component={ApiRequests} />
+          <Route path="/billing/orgs" component={BillingOrgs} />
+          <Route path="/billing/keys" component={BillingKeys} />
+          <Route path="/billing/usage" component={BillingUsage} />
+          <Route path="/billing/pricing" component={BillingPricing} />
           <Route path="/settings" component={AdminSettings} />
           <Route component={NotFound} />
         </Switch>

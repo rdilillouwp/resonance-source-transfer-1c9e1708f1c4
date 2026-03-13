@@ -75,6 +75,12 @@ The application features distinct Public User Interface and Admin Control Panel 
 - **Parse API**: `POST /v1/parses` (async parse), `GET /v1/parses/:id` (status/results), `GET /v1/usage`.
 - **Billing Engine**: Credits reserved on parse creation, finalized on completion, released on failure/cancellation.
 - **Idempotency**: Prevents double-billing for repeated requests with the same idempotency key.
+- **API Billing Dashboard**: Admin section with 4 sub-pages under `/admin/billing/`:
+  - **Organizations** (`/billing/orgs`): CRUD for billing orgs with plan, credit balance, contact info.
+  - **API Keys** (`/billing/keys`): Create keys (plaintext shown once with copy), list with last4/scopes/status, revoke.
+  - **Usage & Billing** (`/billing/usage`): Per-org credit balances, billing events timeline, credits ledger.
+  - **Pricing** (`/billing/pricing`): Real cost breakdown per protocol tier from audit logs, configurable markup slider, override credit cost/dollar price per tier.
+  - Database tables: `billing_organizations`, `billing_api_keys`, `protocol_tiers`, `billing_events`, `credits_ledger`.
 
 ### Admin Features
 - Includes named log sessions, API usage tracking, configurable API pricing, enhanced runtime testing tools, orphan session recovery, symbol intelligence, and detailed audit logging. Features a comprehensive dashboard with system health, stat cards, active sessions, and an audit log feed. Custom invite code generation, symbolic visuals, IP protection documents, enhanced DiffPanel, and BYOK guidance.

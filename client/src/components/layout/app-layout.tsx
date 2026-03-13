@@ -1,7 +1,7 @@
 import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import { Link, useLocation } from "wouter";
 import { useState } from "react";
-import { Activity, List, Terminal, LogOut, Zap, Key, Settings, DollarSign, Globe, Layers, Cpu, Shield, ChevronRight, MoreHorizontal, X, FileText } from "lucide-react";
+import { Activity, List, Terminal, LogOut, Zap, Key, Settings, DollarSign, Globe, Layers, Cpu, Shield, ChevronRight, MoreHorizontal, X, FileText, Building2, KeyRound, BarChart3, Tags } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -33,6 +33,15 @@ const navGroups = [
       { title: "Emergence Control", url: "/emergence", icon: Cpu },
       { title: "Symbol Intelligence", url: "/symbol-intelligence", icon: Layers },
       { title: "Protocols", url: "/protocols", icon: List },
+    ],
+  },
+  {
+    label: "API BILLING",
+    items: [
+      { title: "Organizations", url: "/billing/orgs", icon: Building2 },
+      { title: "API Keys", url: "/billing/keys", icon: KeyRound },
+      { title: "Usage & Billing", url: "/billing/usage", icon: BarChart3 },
+      { title: "Pricing", url: "/billing/pricing", icon: Tags },
     ],
   },
   {

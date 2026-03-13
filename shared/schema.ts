@@ -219,6 +219,68 @@ export const userProfiles = pgTable("user_profiles", {
   uniqueIndex("user_profiles_identity_idx").on(table.identifierType, table.identifierValue),
 ]);
 
+export const billingOrganizations = pgTable("billing_organizations", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  planName: text("plan_name").notNull().default("free"),
+  creditBalance: numeric("credit_balance", { precision: 12, scale: 4 }).notNull().default("0"),
+  contactEmail: text("contact_email"),
+  notes: text("notes"),
+  status: text("status").notNull().default("active"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const billingApiKeys = pgTable("billing_api_keys", {
+  id: serial("id").primaryKey(),
+  orgId: integer("org_id").references(() => billingOrganizations.id).notNull(),
+  keyHash: text("key_hash").notNull(),
+  keyPrefix: text("key_prefix").notNull(),
+  label: text("label"),
+  scopes: text("scopes").array().notNull().default(sql`'{parse}'::text[]`),
+  status: text("status").notNull().default("active"),
+  lastUsedAt: timestamp("last_used_at"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const protocolTiers = pgTable("protocol_tiers", {
+  id: serial("id").primaryKey(),
+  tierName: text("tier_name").notNull().unique(),
+  phaseRange: text("phase_range").notNull(),
+  creditCost: numeric("credit_cost", { precision: 10, scale: 4 }).notNull().default("1"),
+  dollarPrice: numeric("dollar_price", { precision: 10, scale: 4 }).notNull().default("0.10"),
+  description: text("description"),
+  isActive: boolean("is_active").notNull().default(true),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const billingEvents = pgTable("billing_events", {
+  id: serial("id").primaryKey(),
+  orgId: integer("org_id").references(() => billingOrganizations.id).notNull(),
+  eventType: text("event_type").notNull(),
+  amount: numeric("amount", { precision: 12, scale: 4 }).notNull(),
+  description: text("description"),
+  metadata: json("metadata"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const creditsLedger = pgTable("credits_ledger", {
+  id: serial("id").primaryKey(),
+  orgId: integer("org_id").references(() => billingOrganizations.id).notNull(),
+  changeAmount: numeric("change_amount", { precision: 12, scale: 4 }).notNull(),
+  balanceAfter: numeric("balance_after", { precision: 12, scale: 4 }).notNull(),
+  reason: text("reason").notNull(),
+  referenceId: text("reference_id"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertBillingOrgSchema = createInsertSchema(billingOrganizations).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertBillingApiKeySchema = createInsertSchema(billingApiKeys).omit({ id: true, createdAt: true });
+export const insertProtocolTierSchema = createInsertSchema(protocolTiers).omit({ id: true, updatedAt: true });
+export const insertBillingEventSchema = createInsertSchema(billingEvents).omit({ id: true, createdAt: true });
+export const insertCreditsLedgerSchema = createInsertSchema(creditsLedger).omit({ id: true, createdAt: true });
+
 export const insertIpIntelligenceSchema = createInsertSchema(ipIntelligence).omit({ id: true, createdAt: true, updatedAt: true });
 export const insertUserProfileSchema = createInsertSchema(userProfiles).omit({ id: true, createdAt: true, updatedAt: true });
 
@@ -242,7 +304,7 @@ export const apiKeys = pgTable("api_keys", {
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
-export const protocolTiers = pgTable("protocol_tiers", {
+export const apiProtocolTiers = pgTable("api_protocol_tiers", {
   id: serial("id").primaryKey(),
   slug: text("slug").notNull().unique(),
   name: text("name").notNull(),
@@ -254,7 +316,7 @@ export const protocolTiers = pgTable("protocol_tiers", {
 export const entitlements = pgTable("entitlements", {
   id: serial("id").primaryKey(),
   orgId: integer("org_id").references(() => organizations.id).notNull(),
-  tierId: integer("tier_id").references(() => protocolTiers.id).notNull(),
+  tierId: integer("tier_id").references(() => apiProtocolTiers.id).notNull(),
   monthlyCredits: integer("monthly_credits").notNull(),
   maxConcurrency: integer("max_concurrency").notNull().default(2),
   rateLimitPerMinute: integer("rate_limit_per_minute").notNull().default(10),
@@ -262,7 +324,7 @@ export const entitlements = pgTable("entitlements", {
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
-export const creditsLedger = pgTable("credits_ledger", {
+export const apiCreditsLedger = pgTable("api_credits_ledger", {
   id: serial("id").primaryKey(),
   orgId: integer("org_id").references(() => organizations.id).notNull(),
   amount: integer("amount").notNull(),
@@ -279,7 +341,7 @@ export const parseRuns = pgTable("parse_runs", {
   sessionId: integer("session_id").references(() => sessions.id),
   idempotencyKey: text("idempotency_key").notNull(),
   status: text("status").notNull().default("pending"),
-  tierId: integer("tier_id").references(() => protocolTiers.id).notNull(),
+  tierId: integer("tier_id").references(() => apiProtocolTiers.id).notNull(),
   input: text("input").notNull(),
   creditsCost: integer("credits_cost").notNull(),
   result: json("result"),
@@ -299,12 +361,12 @@ export const parsePhaseEvents = pgTable("parse_phase_events", {
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
-export const billingEvents = pgTable("billing_events", {
+export const apiBillingEvents = pgTable("api_billing_events", {
   id: serial("id").primaryKey(),
   parseRunId: integer("parse_run_id").references(() => parseRuns.id).notNull().unique(),
   orgId: integer("org_id").references(() => organizations.id).notNull(),
   creditsCharged: integer("credits_charged").notNull(),
-  tierId: integer("tier_id").references(() => protocolTiers.id).notNull(),
+  tierId: integer("tier_id").references(() => apiProtocolTiers.id).notNull(),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
@@ -340,12 +402,12 @@ export const insertSymbolExtractionSchema = createInsertSchema(symbolExtractions
 export const insertGeneratedAssetSchema = createInsertSchema(generatedAssets).omit({ id: true, createdAt: true });
 export const insertOrganizationSchema = createInsertSchema(organizations).omit({ id: true, createdAt: true });
 export const insertApiKeySchema = createInsertSchema(apiKeys).omit({ id: true, createdAt: true, lastUsedAt: true });
-export const insertProtocolTierSchema = createInsertSchema(protocolTiers).omit({ id: true, createdAt: true });
+export const insertApiProtocolTierSchema = createInsertSchema(apiProtocolTiers).omit({ id: true, createdAt: true });
 export const insertEntitlementSchema = createInsertSchema(entitlements).omit({ id: true, createdAt: true });
-export const insertCreditsLedgerSchema = createInsertSchema(creditsLedger).omit({ id: true, createdAt: true });
+export const insertApiCreditsLedgerSchema = createInsertSchema(apiCreditsLedger).omit({ id: true, createdAt: true });
 export const insertParseRunSchema = createInsertSchema(parseRuns).omit({ id: true, createdAt: true, completedAt: true });
 export const insertParsePhaseEventSchema = createInsertSchema(parsePhaseEvents).omit({ id: true, createdAt: true });
-export const insertBillingEventSchema = createInsertSchema(billingEvents).omit({ id: true, createdAt: true });
+export const insertApiBillingEventSchema = createInsertSchema(apiBillingEvents).omit({ id: true, createdAt: true });
 export const insertApiAccessRequestSchema = createInsertSchema(apiAccessRequests).omit({ id: true, createdAt: true, reviewedAt: true, status: true, adminNote: true, orgId: true });
 
 export type Protocol = typeof protocols.$inferSelect;
@@ -378,18 +440,18 @@ export type Organization = typeof organizations.$inferSelect;
 export type InsertOrganization = z.infer<typeof insertOrganizationSchema>;
 export type ApiKey = typeof apiKeys.$inferSelect;
 export type InsertApiKey = z.infer<typeof insertApiKeySchema>;
-export type ProtocolTier = typeof protocolTiers.$inferSelect;
-export type InsertProtocolTier = z.infer<typeof insertProtocolTierSchema>;
+export type ApiProtocolTier = typeof apiProtocolTiers.$inferSelect;
+export type InsertApiProtocolTier = z.infer<typeof insertApiProtocolTierSchema>;
 export type Entitlement = typeof entitlements.$inferSelect;
 export type InsertEntitlement = z.infer<typeof insertEntitlementSchema>;
-export type CreditsLedgerEntry = typeof creditsLedger.$inferSelect;
-export type InsertCreditsLedger = z.infer<typeof insertCreditsLedgerSchema>;
+export type ApiCreditsLedgerEntry = typeof apiCreditsLedger.$inferSelect;
+export type InsertApiCreditsLedger = z.infer<typeof insertApiCreditsLedgerSchema>;
 export type ParseRun = typeof parseRuns.$inferSelect;
 export type InsertParseRun = z.infer<typeof insertParseRunSchema>;
 export type ParsePhaseEvent = typeof parsePhaseEvents.$inferSelect;
 export type InsertParsePhaseEvent = z.infer<typeof insertParsePhaseEventSchema>;
-export type BillingEvent = typeof billingEvents.$inferSelect;
-export type InsertBillingEvent = z.infer<typeof insertBillingEventSchema>;
+export type ApiBillingEvent = typeof apiBillingEvents.$inferSelect;
+export type InsertApiBillingEvent = z.infer<typeof insertApiBillingEventSchema>;
 export type ApiAccessRequest = typeof apiAccessRequests.$inferSelect;
 export type InsertApiAccessRequest = z.infer<typeof insertApiAccessRequestSchema>;
 
@@ -423,5 +485,16 @@ export type PaypalCustomer = typeof paypalCustomers.$inferSelect;
 export type InsertPaypalCustomer = z.infer<typeof insertPaypalCustomerSchema>;
 export type PaypalWebhookEvent = typeof paypalWebhookEvents.$inferSelect;
 export type InsertPaypalWebhookEvent = z.infer<typeof insertPaypalWebhookEventSchema>;
+
+export type BillingOrganization = typeof billingOrganizations.$inferSelect;
+export type InsertBillingOrg = z.infer<typeof insertBillingOrgSchema>;
+export type BillingApiKey = typeof billingApiKeys.$inferSelect;
+export type InsertBillingApiKey = z.infer<typeof insertBillingApiKeySchema>;
+export type ProtocolTier = typeof protocolTiers.$inferSelect;
+export type InsertProtocolTier = z.infer<typeof insertProtocolTierSchema>;
+export type BillingEvent = typeof billingEvents.$inferSelect;
+export type InsertBillingEvent = z.infer<typeof insertBillingEventSchema>;
+export type CreditsLedgerEntry = typeof creditsLedger.$inferSelect;
+export type InsertCreditsLedger = z.infer<typeof insertCreditsLedgerSchema>;
 
 export type CreateSessionRequest = InsertSession;

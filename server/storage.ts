@@ -1,7 +1,14 @@
 import { db } from "./db";
-import { protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, adminAuthAttempts, emergentFunctions, emergentStressRuns, organizations, apiKeys, protocolTiers, entitlements, creditsLedger, parseRuns, parsePhaseEvents, billingEvents, apiAccessRequests, paypalCustomers, paypalWebhookEvents, type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset, type OutputBundleRecord, type InsertOutputBundle, type AdminAuthAttempt, type EmergentFunction, type InsertEmergentFunction, type EmergentStressRun, type InsertEmergentStressRun, type Organization, type InsertOrganization, type ApiKey, type InsertApiKey, type ProtocolTier, type InsertProtocolTier, type Entitlement, type InsertEntitlement, type CreditsLedgerEntry, type InsertCreditsLedger, type ParseRun, type InsertParseRun, type ParsePhaseEvent, type InsertParsePhaseEvent, type BillingEvent, type InsertBillingEvent, type ApiAccessRequest, type InsertApiAccessRequest, type PaypalCustomer, type InsertPaypalCustomer, type PaypalWebhookEvent, type InsertPaypalWebhookEvent } from "@shared/schema";
+import { 
+  protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, adminAuthAttempts, emergentFunctions, emergentStressRuns, 
+  organizations, apiKeys, apiProtocolTiers, entitlements, apiCreditsLedger, parseRuns, parsePhaseEvents, apiBillingEvents, apiAccessRequests, paypalCustomers, paypalWebhookEvents,
+  billingOrganizations, billingApiKeys, protocolTiers, billingEvents, creditsLedger,
+  type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset, type OutputBundleRecord, type InsertOutputBundle, type AdminAuthAttempt, type EmergentFunction, type InsertEmergentFunction, type EmergentStressRun, type InsertEmergentStressRun, 
+  type Organization, type InsertOrganization, type ApiKey, type InsertApiKey, type ApiProtocolTier, type InsertApiProtocolTier, type Entitlement, type InsertEntitlement, type ApiCreditsLedgerEntry, type InsertApiCreditsLedger, type ParseRun, type InsertParseRun, type ParsePhaseEvent, type InsertParsePhaseEvent, type ApiBillingEvent, type InsertApiBillingEvent, type ApiAccessRequest, type InsertApiAccessRequest, type PaypalCustomer, type InsertPaypalCustomer, type PaypalWebhookEvent, type InsertPaypalWebhookEvent,
+  type BillingOrganization, type InsertBillingOrg, type BillingApiKey, type ProtocolTier, type BillingEvent, type InsertBillingEvent, type CreditsLedgerEntry
+} from "@shared/schema";
 import { eq, desc, asc, and, gte, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
-import { randomBytes, randomUUID } from "crypto";
+import { randomBytes, randomUUID, createHash } from "crypto";
 
 function generateCode(): string {
   return randomBytes(6).toString("hex").toUpperCase();
@@ -105,17 +112,17 @@ export interface IStorage {
   deactivateApiKey(id: number): Promise<void>;
   touchApiKey(id: number): Promise<void>;
 
-  getProtocolTiers(): Promise<ProtocolTier[]>;
-  getProtocolTier(id: number): Promise<ProtocolTier | undefined>;
-  getProtocolTierBySlug(slug: string): Promise<ProtocolTier | undefined>;
-  upsertProtocolTier(data: InsertProtocolTier): Promise<ProtocolTier>;
+  getApiProtocolTiers(): Promise<ApiProtocolTier[]>;
+  getApiProtocolTier(id: number): Promise<ApiProtocolTier | undefined>;
+  getProtocolTierBySlug(slug: string): Promise<ApiProtocolTier | undefined>;
+  upsertApiProtocolTier(data: InsertApiProtocolTier): Promise<ApiProtocolTier>;
 
   createEntitlement(data: InsertEntitlement): Promise<Entitlement>;
   getActiveEntitlement(orgId: number): Promise<Entitlement | undefined>;
 
-  addCredits(data: InsertCreditsLedger): Promise<CreditsLedgerEntry>;
-  getCreditsBalance(orgId: number): Promise<number>;
-  getLedgerEntries(orgId: number, limit?: number): Promise<CreditsLedgerEntry[]>;
+  addApiCredits(data: InsertApiCreditsLedger): Promise<ApiCreditsLedgerEntry>;
+  getApiCreditsBalance(orgId: number): Promise<number>;
+  getApiLedgerEntries(orgId: number, limit?: number): Promise<ApiCreditsLedgerEntry[]>;
 
   createParseRun(data: InsertParseRun): Promise<ParseRun>;
   getParseRun(id: number): Promise<ParseRun | undefined>;
@@ -125,8 +132,8 @@ export interface IStorage {
 
   createParsePhaseEvent(data: InsertParsePhaseEvent): Promise<ParsePhaseEvent>;
 
-  createBillingEvent(data: InsertBillingEvent): Promise<BillingEvent | null>;
-  getBillingEventByParseRun(parseRunId: number): Promise<BillingEvent | undefined>;
+  createApiBillingEvent(data: InsertApiBillingEvent): Promise<ApiBillingEvent | null>;
+  getApiBillingEventByParseRun(parseRunId: number): Promise<ApiBillingEvent | undefined>;
 
   createApiAccessRequest(data: InsertApiAccessRequest): Promise<ApiAccessRequest>;
   getApiAccessRequests(status?: string): Promise<ApiAccessRequest[]>;
@@ -144,6 +151,24 @@ export interface IStorage {
   createPaypalWebhookEvent(data: InsertPaypalWebhookEvent): Promise<PaypalWebhookEvent>;
   upsertPaypalWebhookEvent(data: InsertPaypalWebhookEvent): Promise<{ row: PaypalWebhookEvent; isNew: boolean }>;
   markPaypalWebhookEventProcessed(eventId: string): Promise<void>;
+
+  listBillingOrgs(): Promise<BillingOrganization[]>;
+  getBillingOrg(id: number): Promise<BillingOrganization | undefined>;
+  createBillingOrg(data: InsertBillingOrg): Promise<BillingOrganization>;
+  updateBillingOrg(id: number, data: Partial<InsertBillingOrg>): Promise<BillingOrganization>;
+
+  listBillingApiKeys(orgId?: number): Promise<BillingApiKey[]>;
+  createBillingApiKey(orgId: number, label?: string, scopes?: string[]): Promise<{ key: BillingApiKey; plaintext: string }>;
+  revokeBillingApiKey(id: number): Promise<BillingApiKey>;
+
+  listProtocolTiers(): Promise<ProtocolTier[]>;
+  upsertProtocolTier(data: { tierName: string; phaseRange: string; creditCost: string; dollarPrice: string; description?: string }): Promise<ProtocolTier>;
+
+  listBillingEvents(orgId?: number, limit?: number): Promise<BillingEvent[]>;
+  createBillingEvent(data: InsertBillingEvent): Promise<BillingEvent>;
+
+  listCreditsLedger(orgId: number, limit?: number): Promise<CreditsLedgerEntry[]>;
+  addCredits(orgId: number, amount: string, reason: string): Promise<CreditsLedgerEntry>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -807,26 +832,39 @@ export class DatabaseStorage implements IStorage {
     await db.update(apiKeys).set({ lastUsedAt: new Date() }).where(eq(apiKeys.id, id));
   }
 
-  async getProtocolTiers(): Promise<ProtocolTier[]> {
-    return await db.select().from(protocolTiers).orderBy(asc(protocolTiers.id));
+  async getApiProtocolTiers(): Promise<ApiProtocolTier[]> {
+    return await db.select().from(apiProtocolTiers).orderBy(asc(apiProtocolTiers.id));
   }
 
-  async getProtocolTier(id: number): Promise<ProtocolTier | undefined> {
-    const [row] = await db.select().from(protocolTiers).where(eq(protocolTiers.id, id));
+  async getApiProtocolTier(id: number): Promise<ApiProtocolTier | undefined> {
+    const [row] = await db.select().from(apiProtocolTiers).where(eq(apiProtocolTiers.id, id));
     return row;
   }
 
-  async getProtocolTierBySlug(slug: string): Promise<ProtocolTier | undefined> {
-    const [row] = await db.select().from(protocolTiers).where(eq(protocolTiers.slug, slug));
+  async getProtocolTierBySlug(slug: string): Promise<ApiProtocolTier | undefined> {
+    const [row] = await db.select().from(apiProtocolTiers).where(eq(apiProtocolTiers.slug, slug));
     return row;
   }
 
-  async upsertProtocolTier(data: InsertProtocolTier): Promise<ProtocolTier> {
-    const [row] = await db.insert(protocolTiers)
+  async upsertApiProtocolTier(data: InsertApiProtocolTier): Promise<ApiProtocolTier> {
+    const [row] = await db.insert(apiProtocolTiers)
       .values(data)
-      .onConflictDoUpdate({ target: protocolTiers.slug, set: { name: data.name, phaseRange: data.phaseRange, creditCost: data.creditCost } })
+      .onConflictDoUpdate({ target: apiProtocolTiers.slug, set: { name: data.name, phaseRange: data.phaseRange, creditCost: data.creditCost } })
       .returning();
     return row;
+  }
+
+  async upsertProtocolTier(data: { tierName: string; phaseRange: string; creditCost: string; dollarPrice: string; description?: string }): Promise<ProtocolTier> {
+    const existing = await db.select().from(protocolTiers).where(eq(protocolTiers.tierName, data.tierName));
+    if (existing.length > 0) {
+      const [updated] = await db.update(protocolTiers)
+        .set({ ...data, updatedAt: new Date() })
+        .where(eq(protocolTiers.tierName, data.tierName))
+        .returning();
+      return updated;
+    }
+    const [created] = await db.insert(protocolTiers).values(data).returning();
+    return created;
   }
 
   async createEntitlement(data: InsertEntitlement): Promise<Entitlement> {
@@ -842,22 +880,38 @@ export class DatabaseStorage implements IStorage {
     return row;
   }
 
-  async addCredits(data: InsertCreditsLedger): Promise<CreditsLedgerEntry> {
-    const [row] = await db.insert(creditsLedger).values(data).returning();
+  async addApiCredits(data: InsertApiCreditsLedger): Promise<ApiCreditsLedgerEntry> {
+    const [row] = await db.insert(apiCreditsLedger).values(data).returning();
     return row;
   }
 
-  async getCreditsBalance(orgId: number): Promise<number> {
-    const [row] = await db.select({ total: sum(creditsLedger.amount) })
-      .from(creditsLedger)
-      .where(eq(creditsLedger.orgId, orgId));
+  async addCredits(orgId: number, amount: string, reason: string): Promise<CreditsLedgerEntry> {
+    const org = await this.getBillingOrg(orgId);
+    if (!org) throw new Error("Organization not found");
+    const newBalance = (parseFloat(org.creditBalance) + parseFloat(amount)).toFixed(4);
+    await db.update(billingOrganizations)
+      .set({ creditBalance: newBalance, updatedAt: new Date() })
+      .where(eq(billingOrganizations.id, orgId));
+    const [entry] = await db.insert(creditsLedger).values({
+      orgId,
+      changeAmount: amount,
+      balanceAfter: newBalance,
+      reason,
+    }).returning();
+    return entry;
+  }
+
+  async getApiCreditsBalance(orgId: number): Promise<number> {
+    const [row] = await db.select({ total: sum(apiCreditsLedger.amount) })
+      .from(apiCreditsLedger)
+      .where(eq(apiCreditsLedger.orgId, orgId));
     return Number(row?.total ?? 0);
   }
 
-  async getLedgerEntries(orgId: number, limit?: number): Promise<CreditsLedgerEntry[]> {
-    let query = db.select().from(creditsLedger)
-      .where(eq(creditsLedger.orgId, orgId))
-      .orderBy(desc(creditsLedger.createdAt))
+  async getApiLedgerEntries(orgId: number, limit?: number): Promise<ApiCreditsLedgerEntry[]> {
+    let query = db.select().from(apiCreditsLedger)
+      .where(eq(apiCreditsLedger.orgId, orgId))
+      .orderBy(desc(apiCreditsLedger.createdAt))
       .$dynamic();
     if (limit) query = query.limit(limit);
     return await query;
@@ -897,18 +951,21 @@ export class DatabaseStorage implements IStorage {
     return row;
   }
 
-  async createBillingEvent(data: InsertBillingEvent): Promise<BillingEvent | null> {
+  async createApiBillingEvent(data: InsertApiBillingEvent): Promise<ApiBillingEvent | null> {
     try {
-      const [row] = await db.insert(billingEvents).values(data).returning();
+      const [row] = await db.insert(apiBillingEvents).values(data).returning();
       return row;
     } catch (err: any) {
-      if (err.code === "23505") return null;
+      if (err.code === "23505") {
+        const [existing] = await db.select().from(apiBillingEvents).where(eq(apiBillingEvents.parseRunId, (data as any).parseRunId));
+        return existing || null;
+      }
       throw err;
     }
   }
 
-  async getBillingEventByParseRun(parseRunId: number): Promise<BillingEvent | undefined> {
-    const [row] = await db.select().from(billingEvents).where(eq(billingEvents.parseRunId, parseRunId));
+  async getApiBillingEventByParseRun(parseRunId: number): Promise<ApiBillingEvent | undefined> {
+    const [row] = await db.select().from(apiBillingEvents).where(eq(apiBillingEvents.parseRunId, parseRunId));
     return row;
   }
 
@@ -1010,6 +1067,88 @@ export class DatabaseStorage implements IStorage {
     await db.update(paypalWebhookEvents)
       .set({ processed: true })
       .where(eq(paypalWebhookEvents.eventId, eventId));
+  }
+  async listBillingOrgs(): Promise<BillingOrganization[]> {
+    return await db.select().from(billingOrganizations).orderBy(desc(billingOrganizations.createdAt));
+  }
+
+  async getBillingOrg(id: number): Promise<BillingOrganization | undefined> {
+    const [org] = await db.select().from(billingOrganizations).where(eq(billingOrganizations.id, id));
+    return org;
+  }
+
+  async createBillingOrg(data: InsertBillingOrg): Promise<BillingOrganization> {
+    const [created] = await db.insert(billingOrganizations).values(data).returning();
+    return created;
+  }
+
+  async updateBillingOrg(id: number, data: Partial<InsertBillingOrg>): Promise<BillingOrganization> {
+    const [updated] = await db.update(billingOrganizations)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(billingOrganizations.id, id))
+      .returning();
+    return updated;
+  }
+
+  async listBillingApiKeys(orgId?: number): Promise<BillingApiKey[]> {
+    if (orgId !== undefined) {
+      return await db.select().from(billingApiKeys)
+        .where(eq(billingApiKeys.orgId, orgId))
+        .orderBy(desc(billingApiKeys.createdAt));
+    }
+    return await db.select().from(billingApiKeys).orderBy(desc(billingApiKeys.createdAt));
+  }
+
+  async createBillingApiKey(orgId: number, label?: string, scopes?: string[]): Promise<{ key: BillingApiKey; plaintext: string }> {
+    const plaintext = `uwp_${randomBytes(24).toString("hex")}`;
+    const keyHash = createHash("sha256").update(plaintext).digest("hex");
+    const keyPrefix = plaintext.slice(0, 8);
+    const [key] = await db.insert(billingApiKeys).values({
+      orgId,
+      keyHash,
+      keyPrefix,
+      label: label || null,
+      scopes: scopes || ["parse"],
+      status: "active",
+    }).returning();
+    return { key, plaintext };
+  }
+
+  async revokeBillingApiKey(id: number): Promise<BillingApiKey> {
+    const [updated] = await db.update(billingApiKeys)
+      .set({ status: "revoked" })
+      .where(eq(billingApiKeys.id, id))
+      .returning();
+    return updated;
+  }
+
+  async listProtocolTiers(): Promise<ProtocolTier[]> {
+    return await db.select().from(protocolTiers).orderBy(asc(protocolTiers.id));
+  }
+
+  async createBillingEvent(data: InsertBillingEvent): Promise<BillingEvent> {
+    const [created] = await db.insert(billingEvents).values(data).returning();
+    return created;
+  }
+
+  async listBillingEvents(orgId?: number, limit?: number): Promise<BillingEvent[]> {
+    let query = db.select().from(billingEvents).orderBy(desc(billingEvents.createdAt));
+    if (orgId !== undefined) {
+      query = db.select().from(billingEvents)
+        .where(eq(billingEvents.orgId, orgId))
+        .orderBy(desc(billingEvents.createdAt));
+    }
+    if (limit) {
+      return await query.limit(limit);
+    }
+    return await query;
+  }
+
+  async listCreditsLedger(orgId: number, limit = 100): Promise<CreditsLedgerEntry[]> {
+    return await db.select().from(creditsLedger)
+      .where(eq(creditsLedger.orgId, orgId))
+      .orderBy(desc(creditsLedger.createdAt))
+      .limit(limit);
   }
 }
 

@@ -113,7 +113,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
       }
 
       if (entitlement.tierId !== tier.id) {
-        const entTier = await storage.getProtocolTier(entitlement.tierId);
+        const entTier = await storage.getApiProtocolTier(entitlement.tierId);
         if (entTier && entTier.creditCost < tier.creditCost) {
           return res.status(403).json({ error: `Your plan does not include the "${tier.name}" tier. Your tier: "${entTier.name}".` });
         }
@@ -236,8 +236,8 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
     try {
       const org = (req as any).org;
       const entitlement = (req as any).entitlement;
-      const balance = await storage.getCreditsBalance(org.id);
-      const tier = await storage.getProtocolTier(entitlement.tierId);
+      const balance = await storage.getApiCreditsBalance(org.id);
+      const tier = await storage.getApiProtocolTier(entitlement.tierId);
 
       return res.json({
         organization: org.name,
@@ -460,7 +460,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
   app.get("/api/admin/protocol-tiers", async (_req: Request, res: Response) => {
     try {
       if (!(await requireAdmin(_req, res))) return;
-      const tiers = await storage.getProtocolTiers();
+      const tiers = await storage.getApiProtocolTiers();
       return res.json(tiers);
     } catch (err: any) {
       return res.status(500).json({ error: err.message });
@@ -579,7 +579,7 @@ async function finalizeParseRun(
   });
 
   if (status === "succeeded") {
-    const billingEvent = await storage.createBillingEvent({
+    const billingEvent = await storage.createApiBillingEvent({
       parseRunId,
       orgId: run.orgId,
       creditsCharged: run.creditsCost,
@@ -590,7 +590,7 @@ async function finalizeParseRun(
       console.log(`[BILLING] Billing event already exists for parse run ${parseRunId} — idempotent skip.`);
     }
   } else {
-    await storage.addCredits({
+    await storage.addApiCredits({
       orgId: run.orgId,
       amount: run.creditsCost,
       type: "release",

@@ -3376,6 +3376,17 @@ Be specific about content differences, not process details. Do not mention inter
     }
   });
 
+  // --- API BILLING: Organizations ---
+  app.get("/api/admin/billing/orgs", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const orgs = await storage.listBillingOrgs();
+      res.json(orgs);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   app.post("/api/admin/paypal/customers", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     try {
@@ -3429,12 +3440,259 @@ Be specific about content differences, not process details. Do not mention inter
     }
   });
 
+  app.get("/api/admin/billing/orgs/:id", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const id = parseInt(req.params.id);
+      if (!Number.isFinite(id)) return res.status(400).json({ message: "Invalid organization ID" });
+      const org = await storage.getBillingOrg(id);
+      if (!org) return res.status(404).json({ message: "Organization not found" });
+      const rawKeys = await storage.listBillingApiKeys(org.id);
+      const keys = rawKeys.map((k: any) => { const { keyHash, ...safe } = k; return safe; });
+      const events = await storage.listBillingEvents(org.id, 50);
+      const ledger = await storage.listCreditsLedger(org.id, 50);
+      res.json({ org, keys, events, ledger });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   app.get("/api/admin/paypal/status", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     res.json({
       configured: isPaypalConfigured(),
       webhookIdConfigured: !!process.env.PAYPAL_WEBHOOK_ID,
     });
+  });
+
+  app.post("/api/admin/billing/orgs", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const { name, slug, planName, contactEmail, notes } = req.body;
+      if (!name?.trim() || !slug?.trim()) {
+        return res.status(400).json({ message: "Name and slug are required" });
+      }
+      const org = await storage.createBillingOrg({
+        name: name.trim(),
+        slug: slug.trim().toLowerCase().replace(/[^a-z0-9-]/g, "-"),
+        planName: planName || "free",
+        contactEmail: contactEmail || null,
+        notes: notes || null,
+      });
+      res.json(org);
+    } catch (err: any) {
+      if (err.message?.includes("unique") || err.message?.includes("duplicate")) {
+        return res.status(409).json({ message: "An organization with this slug already exists" });
+      }
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.patch("/api/admin/billing/orgs/:id", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const id = parseInt(req.params.id);
+      if (!Number.isFinite(id) || id < 1) {
+        return res.status(400).json({ message: "Invalid org ID" });
+      }
+      const existing = await storage.getBillingOrg(id);
+      if (!existing) return res.status(404).json({ message: "Organization not found" });
+      const allowedFields = ["name", "planName", "contactEmail", "notes", "status"] as const;
+      const updates: Record<string, any> = {};
+      for (const field of allowedFields) {
+        if (req.body[field] !== undefined) updates[field] = req.body[field];
+      }
+      if (Object.keys(updates).length === 0) {
+        return res.status(400).json({ message: "No valid fields to update" });
+      }
+      const org = await storage.updateBillingOrg(id, updates);
+      res.json(org);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- API BILLING: API Keys ---
+  function stripKeyHash(key: any) {
+    const { keyHash, ...safe } = key;
+    return safe;
+  }
+
+  app.get("/api/admin/billing/keys", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const orgIdRaw = req.query.orgId as string | undefined;
+      const orgId = orgIdRaw ? parseInt(orgIdRaw) : undefined;
+      if (orgIdRaw && (!Number.isFinite(orgId!) || orgId! < 1)) {
+        return res.status(400).json({ message: "Invalid orgId" });
+      }
+      const keys = await storage.listBillingApiKeys(orgId);
+      res.json(keys.map(stripKeyHash));
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/billing/keys", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const { orgId, label, scopes } = req.body;
+      if (!orgId || typeof orgId !== "number" || !Number.isFinite(orgId)) {
+        return res.status(400).json({ message: "orgId is required and must be a number" });
+      }
+      const org = await storage.getBillingOrg(orgId);
+      if (!org) return res.status(404).json({ message: "Organization not found" });
+      const result = await storage.createBillingApiKey(orgId, label, scopes);
+      res.json({ key: stripKeyHash(result.key), plaintext: result.plaintext });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/billing/keys/:id/revoke", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const id = parseInt(req.params.id);
+      if (!Number.isFinite(id) || id < 1) {
+        return res.status(400).json({ message: "Invalid key ID" });
+      }
+      const key = await storage.revokeBillingApiKey(id);
+      if (!key) return res.status(404).json({ message: "Key not found" });
+      res.json(stripKeyHash(key));
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- API BILLING: Credits ---
+  app.post("/api/admin/billing/orgs/:id/credits", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const orgId = parseInt(req.params.id);
+      if (!Number.isFinite(orgId) || orgId < 1) {
+        return res.status(400).json({ message: "Invalid org ID" });
+      }
+      const { amount, reason } = req.body;
+      const parsedAmount = parseFloat(String(amount));
+      if (!Number.isFinite(parsedAmount) || parsedAmount === 0) {
+        return res.status(400).json({ message: "Amount must be a non-zero number" });
+      }
+      if (!reason?.trim()) {
+        return res.status(400).json({ message: "Reason is required" });
+      }
+      const org = await storage.getBillingOrg(orgId);
+      if (!org) return res.status(404).json({ message: "Organization not found" });
+      const entry = await storage.addCredits(orgId, parsedAmount.toFixed(4), reason.trim());
+      await storage.createBillingEvent({
+        orgId,
+        eventType: parsedAmount >= 0 ? "credit_added" : "credit_deducted",
+        amount: parsedAmount.toFixed(4),
+        description: reason.trim(),
+      });
+      res.json(entry);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- API BILLING: Billing Events ---
+  app.get("/api/admin/billing/events", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const orgId = req.query.orgId ? parseInt(req.query.orgId as string) : undefined;
+      if (orgId !== undefined && !Number.isFinite(orgId)) return res.status(400).json({ message: "Invalid orgId" });
+      const events = await storage.listBillingEvents(orgId, 200);
+      res.json(events);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- API BILLING: Protocol Tiers / Pricing ---
+  app.get("/api/admin/billing/tiers", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const tiers = await storage.listProtocolTiers();
+      res.json(tiers);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/billing/tiers", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const { tierName, phaseRange, creditCost, dollarPrice, description } = req.body;
+      if (!tierName?.trim() || !phaseRange?.trim()) {
+        return res.status(400).json({ message: "tierName and phaseRange are required" });
+      }
+      const tier = await storage.upsertProtocolTier({
+        tierName: tierName.trim(),
+        phaseRange: phaseRange.trim(),
+        creditCost: String(creditCost ?? "1"),
+        dollarPrice: String(dollarPrice ?? "0.10"),
+        description: description || undefined,
+      });
+      res.json(tier);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/billing/tier-costs", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const inputRate = parseFloat(await storage.getSetting("price_input_per_1m") || "2.50");
+      const outputRate = parseFloat(await storage.getSetting("price_output_per_1m") || "10.00");
+
+      const rows = await db.execute(sql`
+        SELECT
+          CASE
+            WHEN al.details->>'phaseId' IS NOT NULL AND al.details->>'phaseId' LIKE 'phase_%' THEN
+              CASE
+                WHEN REPLACE(al.details->>'phaseId', 'phase_', '')::int BETWEEN 1 AND 5 THEN 'intake'
+                WHEN REPLACE(al.details->>'phaseId', 'phase_', '')::int BETWEEN 6 AND 10 THEN 'analysis'
+                WHEN REPLACE(al.details->>'phaseId', 'phase_', '')::int BETWEEN 11 AND 16 THEN 'synthesis'
+                WHEN REPLACE(al.details->>'phaseId', 'phase_', '')::int BETWEEN 17 AND 21 THEN 'output'
+                ELSE 'other'
+              END
+            ELSE 'other'
+          END AS tier,
+          COUNT(DISTINCT al.session_id) AS session_count,
+          COALESCE(SUM((al.details->>'promptTokens')::int), 0) AS total_prompt_tokens,
+          COALESCE(SUM((al.details->>'completionTokens')::int), 0) AS total_completion_tokens,
+          COUNT(*) AS phase_count
+        FROM audit_logs al
+        WHERE al.action IN ('phase_passed', 'phase_failed')
+          AND al.details->>'promptTokens' IS NOT NULL
+        GROUP BY tier
+        ORDER BY tier
+      `);
+
+      const tierCosts = (rows.rows as any[]).map(r => {
+        const totalPrompt = Number(r.total_prompt_tokens);
+        const totalCompletion = Number(r.total_completion_tokens);
+        const sessionCount = Number(r.session_count);
+        const phaseCount = Number(r.phase_count);
+        const avgPromptPerParse = sessionCount > 0 ? totalPrompt / sessionCount : 0;
+        const avgCompletionPerParse = sessionCount > 0 ? totalCompletion / sessionCount : 0;
+        const avgCostPerParse = (avgPromptPerParse / 1_000_000) * inputRate + (avgCompletionPerParse / 1_000_000) * outputRate;
+        return {
+          tier: r.tier,
+          sessionCount,
+          phaseCount,
+          totalPromptTokens: totalPrompt,
+          totalCompletionTokens: totalCompletion,
+          avgPromptPerParse: Math.round(avgPromptPerParse),
+          avgCompletionPerParse: Math.round(avgCompletionPerParse),
+          avgCostPerParse: Math.round(avgCostPerParse * 10000) / 10000,
+        };
+      });
+
+      res.json({ tierCosts, inputRate, outputRate });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
   });
 
   seedDatabase().catch(console.error);
