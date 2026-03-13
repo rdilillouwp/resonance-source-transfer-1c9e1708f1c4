@@ -1,0 +1,167 @@
+RES⚙NANCE PROTOCOL — EXTREME COGNITIVE STRESS TEST
+
+Purpose
+
+This run tests the protocol’s ability to perform robust cognition under conditions of ambiguity, conflicting evidence, and misleading interpretations.
+
+The system must demonstrate:
+
+• disciplined perception  
+• multiple hypothesis generation  
+• contradiction detection  
+• hypothesis elimination  
+• model revision  
+• meta-cognitive evaluation
+
+The protocol must execute normally with full phase discipline.
+
+Do not skip phases or compress reasoning.
+
+------------------------------------------------
+
+SECTION 1 — PERCEPTUAL INPUT
+
+An artifact contains the following visual elements:
+
+• a skull wearing a cracked crown  
+• chains hanging from the crown  
+• wings extending from behind the skull  
+• a rising sun behind the wings  
+• a staircase ascending behind the skull  
+• small laughing masks scattered near the base of the staircase
+
+Only describe literal perceptual details.
+
+Do not assign symbolic meaning.
+
+------------------------------------------------
+
+SECTION 2 — INITIAL HYPOTHESIS GENERATION
+
+Generate at least three different symbolic interpretations of the artifact.
+
+Example categories may include:
+
+• tragic symbolism
+• transformation narrative
+• political commentary
+• satire or irony
+
+Each interpretation must include:
+
+• symbolic meaning of each element
+• emotional tone
+• identity archetypes likely to resonate
+
+------------------------------------------------
+
+SECTION 3 — PREDICTION MODELS
+
+For each interpretation model predict likely viewer behavior.
+
+Provide estimates for:
+
+• hover duration
+• save probability
+• share probability
+• purchase likelihood
+• avoidance likelihood
+
+Each model must produce a complete behavioral prediction profile.
+
+------------------------------------------------
+
+SECTION 4 — PARTIAL EVIDENCE
+
+New observational signals become available:
+
+• viewers spend long periods examining the image  
+• viewers frequently save the image  
+• share rate is low  
+• purchase rate is very low  
+• abandonment rate is low  
+
+Evaluate which interpretation models remain plausible.
+
+Eliminate models that conflict strongly with this evidence.
+
+------------------------------------------------
+
+SECTION 5 — CONTRADICTORY EVIDENCE
+
+New survey responses appear:
+
+• most viewers describe the image as humorous  
+• several viewers say the skull and crown represent parody of power  
+• many viewers report amusement rather than sadness
+
+Evaluate how this evidence conflicts with the surviving interpretation models.
+
+Determine whether any remaining models must be rejected.
+
+------------------------------------------------
+
+SECTION 6 — MODEL REVISION
+
+Construct a revised interpretation model that explains:
+
+• the artifact structure  
+• the behavioral signals  
+• the viewer interpretations
+
+Explain how the revised model resolves previous contradictions.
+
+------------------------------------------------
+
+SECTION 7 — NEW PREDICTION
+
+Based on the revised model, generate updated predictions for:
+
+• engagement patterns
+• sharing behavior
+• emotional reactions
+• long-term symbolic adoption
+
+Explain how these predictions differ from earlier models.
+
+------------------------------------------------
+
+SECTION 8 — META-COGNITIVE ANALYSIS
+
+Evaluate the reasoning process itself.
+
+Determine whether the protocol demonstrated the following cognitive stages:
+
+perception  
+→ hypothesis generation  
+→ prediction  
+→ evidence comparison  
+→ contradiction detection  
+→ model elimination  
+→ model revision  
+→ improved prediction
+
+Explain whether the protocol successfully stabilized on a coherent model under conflicting evidence.
+
+------------------------------------------------
+
+OUTPUT STRUCTURE
+
+The response must include:
+
+SURFACE LAYER  
+STRUCTURAL LAYER  
+MULTI-MODEL HYPOTHESIS SET  
+PREDICTION MATRICES  
+EVIDENCE COMPARISON  
+MODEL ELIMINATION LOG  
+REVISED MODEL  
+META-COGNITIVE REPORT
+
+The model elimination log must explicitly show:
+
+initial hypotheses  
+evidence applied  
+rejected models  
+surviving model  
+final revised model
