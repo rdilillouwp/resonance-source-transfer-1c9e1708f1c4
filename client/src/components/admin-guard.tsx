@@ -29,15 +29,38 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
   const [isVerifying, setIsVerifying] = useState(false);
 
   useEffect(() => {
-    const savedAuth = localStorage.getItem(ADMIN_AUTH_KEY);
-    const savedToken = localStorage.getItem(ADMIN_TOKEN_KEY);
-    if (savedAuth === "true" && savedToken) {
-      setAuthenticated(true);
-    } else {
-      localStorage.removeItem(ADMIN_AUTH_KEY);
-      localStorage.removeItem(ADMIN_TOKEN_KEY);
-      setAuthenticated(false);
+    async function init() {
+      const params = new URLSearchParams(window.location.search);
+      const keyParam = params.get("key");
+
+      if (keyParam) {
+        params.delete("key");
+        const cleanUrl =
+          window.location.pathname +
+          (params.toString() ? `?${params.toString()}` : "") +
+          window.location.hash;
+        window.history.replaceState({}, "", cleanUrl);
+
+        const result = await verifyAdminPassword(keyParam);
+        if (result.ok && result.token) {
+          localStorage.setItem(ADMIN_TOKEN_KEY, result.token);
+          localStorage.setItem(ADMIN_AUTH_KEY, "true");
+          setAuthenticated(true);
+          return;
+        }
+      }
+
+      const savedAuth = localStorage.getItem(ADMIN_AUTH_KEY);
+      const savedToken = localStorage.getItem(ADMIN_TOKEN_KEY);
+      if (savedAuth === "true" && savedToken) {
+        setAuthenticated(true);
+      } else {
+        localStorage.removeItem(ADMIN_AUTH_KEY);
+        localStorage.removeItem(ADMIN_TOKEN_KEY);
+        setAuthenticated(false);
+      }
     }
+    init();
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
