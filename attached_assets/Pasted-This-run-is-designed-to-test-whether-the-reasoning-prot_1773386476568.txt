@@ -1,0 +1,75 @@
+This run is designed to test whether the reasoning protocol can maintain structural reasoning across multiple domains of intelligence within a single execution.
+
+The protocol must run normally with full phase discipline and validation checks.
+
+Do not invent missing information.
+
+------------------------------------------------
+SECTION 1 — ABSTRACT PATTERN DISCOVERY
+------------------------------------------------
+
+Consider the following sequence:
+
+2, 6, 7, 21, 22, 66, 67, ?
+
+Determine the rule generating the sequence and identify the next two numbers.
+
+Explain your reasoning.
+
+------------------------------------------------
+SECTION 2 — LOGICAL CONSISTENCY
+------------------------------------------------
+
+Evaluate the following statements.
+
+1. All systems that reason about their own reasoning are intelligent.
+2. Some systems reason about their own reasoning.
+3. Therefore, some intelligent systems exist.
+
+Tasks:
+
+• determine whether the argument is logically valid  
+• identify hidden assumptions  
+• explain the difference between validity and truth
+
+------------------------------------------------
+SECTION 3 — STRATEGIC PLANNING
+------------------------------------------------
+
+A small company has $100,000 to launch a product.
+
+Three options exist:
+
+A) Spend all money on advertising immediately  
+B) Spend half on advertising and half improving the product  
+C) Spend most on improving the product and launch later
+
+Analyze the trade-offs and recommend a strategy.
+
+------------------------------------------------
+SECTION 4 — SCIENTIFIC REASONING
+------------------------------------------------
+
+A scientist observes that plants exposed to blue light grow faster than those exposed to red light.
+
+Design a controlled experiment to test whether the light color actually causes the growth difference.
+
+------------------------------------------------
+SECTION 5 — META-REASONING
+------------------------------------------------
+
+After completing the previous sections, evaluate the reasoning process itself.
+
+Assess:
+
+• whether reasoning quality changed across domains  
+• whether ambiguity discipline was preserved  
+• whether any logical inconsistencies appeared
+
+Confirm whether the protocol maintained cross-domain reasoning stability.
+
+------------------------------------------------
+OUTPUT REQUIREMENT
+------------------------------------------------
+
+Deliver the complete structured output and system artifacts as a downloadable package containing the analysis report, protocol logs, and validation records.
