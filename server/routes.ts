@@ -18,6 +18,7 @@ import { runStressTest, stressRunStore, DEFAULT_LIMITS } from "./lib/runtime/efd
 import { generateImageBuffer } from "./replit_integrations/image/client";
 import { callModel } from "./lib/runtime/providers";
 import { createHash, randomUUID } from "crypto";
+import { sanitizeProtocolOutput } from "./lib/output-sanitizer";
 import { isMetaInput, META_RESPONSE } from "./lib/runtime/meta-detector";
 import { isDrainingMode } from "./lib/runtime/session-tracker";
 import { lookupIpIntelligence, getIpIntelligence } from "./lib/intelligence/ip-lookup";
@@ -3788,6 +3789,9 @@ Respond with valid JSON only. Be concise and specific.`,
           const lastPassedLog = passedLogs[0];
           if (lastPassedLog?.output) {
             protocolOutput = lastPassedLog.output.slice(0, 50000);
+            if (!isAdmin) {
+              protocolOutput = sanitizeProtocolOutput(protocolOutput);
+            }
           }
 
           const perspectiveResultsLog = logs.find(l => l.action === "perspective_analysis_results");
@@ -4046,6 +4050,9 @@ Be specific about content differences, not process details. Do not mention inter
         const lastPassedLog = passedLogs[0];
         if (lastPassedLog?.output) {
           protocolOutput = lastPassedLog.output.slice(0, 50000);
+          if (!isAdmin) {
+            protocolOutput = sanitizeProtocolOutput(protocolOutput);
+          }
         }
       }
       const protocolComplete = status === "completed";
@@ -4165,11 +4172,18 @@ Be specific about content differences, not process details. Do not mention inter
         .map(pe => { const m = pe.phaseId.match(/\d+/); return m ? parseInt(m[0]) : 0; })
         .filter(n => n > 0).sort((a, b) => a - b);
 
+      const adminToken = getAdminTokenFromReq(req);
+      const isAdminViewer = !!(adminToken && adminTokens.has(adminToken));
+
       const logs = await storage.getAuditLogs(sessionId);
       let protocolOutput: string | null = null;
       const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
       if (passedLogs[0]?.output) {
         protocolOutput = passedLogs[0].output.slice(0, 50000);
+      }
+
+      if (!isAdminViewer && protocolOutput) {
+        protocolOutput = sanitizeProtocolOutput(protocolOutput);
       }
 
       const storedInput = logs.find(l => l.action === "session_input")?.prompt || "";
