@@ -1,28 +1,21 @@
 import { WolfPageHeader } from "@/components/wolf-page-header";
 import { useState, useMemo, useEffect } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
-import { queryClient, apiRequest, adminFetch } from "@/lib/queryClient";
+import { useQuery } from "@tanstack/react-query";
+import { adminFetch } from "@/lib/queryClient";
 import { useLogs } from "@/hooks/use-logs";
 import { useSessions, usePhaseExecutions } from "@/hooks/use-sessions";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Loader2, Search, Shield, ChevronDown, ChevronRight, Lock,
   Check, RefreshCw, X, Activity, ArrowLeft, AlertTriangle,
-  Cpu, Zap, Terminal, Plus, Trash2, CalendarDays
+  Cpu, Zap, Terminal
 } from "lucide-react";
 import { format } from "date-fns";
 import { Link, useSearch } from "wouter";
 import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
-
-type LogSession = {
-  id: number;
-  title: string;
-  startDate: string;
-  createdAt: string;
-};
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -60,21 +53,6 @@ function classifySession(s: { routeProfile?: string | null; clientIp?: string | 
     s.clientIp?.startsWith("192.168.")
   ) return "internal";
   return "user";
-}
-
-function isRealUser(s: { routeProfile?: string | null; clientIp?: string | null }) {
-  return classifySession(s) === "user";
-}
-
-function getLogSessionLabel(createdAt: string, logSessions: LogSession[]): string | null {
-  if (!logSessions.length) return null;
-  const sessionTime = new Date(createdAt).getTime();
-  // Walk from newest to oldest — return first session whose startDate ≤ createdAt
-  const sorted = [...logSessions].sort((a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime());
-  for (const ls of sorted) {
-    if (sessionTime >= new Date(ls.startDate).getTime()) return ls.title;
-  }
-  return null;
 }
 
 // ─── Phase grid ──────────────────────────────────────────────────────────────
@@ -405,16 +383,13 @@ function statusColor(status: string) {
 function SessionRow({
   session,
   logCounts,
-  logSessions,
   onSelect,
 }: {
   session: SessionRowData;
   logCounts: { retries: number; hardlocks: number; passed: number };
-  logSessions: LogSession[];
   onSelect: () => void;
 }) {
   const cls = classifySession(session);
-  const logSessionLabel = getLogSessionLabel(session.createdAt, logSessions);
   return (
     <button
       data-testid={`session-row-${session.id}`}
@@ -440,13 +415,6 @@ function SessionRow({
       }`}>
         {cls === "user" ? "LIVE" : cls === "admin_test" ? "ADMIN TEST" : "INTERNAL"}
       </span>
-      {logSessionLabel ? (
-        <span className="text-[9px] font-mono px-1.5 py-0.5 rounded shrink-0 bg-cyan-950/30 text-cyan-400/70 max-w-[100px] truncate">
-          {logSessionLabel}
-        </span>
-      ) : (
-        <span className="w-[100px] shrink-0" />
-      )}
       <div className="flex-1" />
       <div className="flex items-center gap-3 text-[10px] font-mono shrink-0">
         {logCounts.hardlocks > 0 && (
@@ -574,10 +542,6 @@ export default function AuditLogs() {
   const [selectedSessionId, setSelectedSessionId] = useState<number | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("");
-  const [showNewForm, setShowNewForm] = useState(false);
-  const [newTitle, setNewTitle] = useState("");
-  const [newDate, setNewDate] = useState("");
-
   useEffect(() => {
     const params = new URLSearchParams(searchStr);
     const s = params.get("status") ?? "";
@@ -596,50 +560,6 @@ export default function AuditLogs() {
     },
     enabled: selectedSessionId !== null,
   });
-
-  const { data: logSessions = [], isLoading: isLoadingLogSessions } = useQuery<LogSession[]>({
-    queryKey: ["/api/admin/log-sessions"],
-  });
-
-  const createLogSession = useMutation({
-    mutationFn: () => apiRequest("POST", "/api/admin/log-sessions", {
-      title: newTitle.trim(),
-      startDate: newDate,
-    }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/log-sessions"] });
-      setShowNewForm(false);
-      setNewTitle("");
-      setNewDate("");
-    },
-  });
-
-  const deleteLogSession = useMutation({
-    mutationFn: (id: number) => apiRequest("DELETE", `/api/admin/log-sessions/${id}`, {}),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/admin/log-sessions"] }),
-  });
-
-  // ── Log sessions window stats ──
-  const logSessionStats = useMemo(() => {
-    if (!sessions || !logSessions.length) return new Map<number, { completed: number; failed: number; hardlocked: number; total: number }>();
-    const sorted = [...logSessions].sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime());
-    const map = new Map<number, { completed: number; failed: number; hardlocked: number; total: number }>();
-    sorted.forEach((ls, i) => {
-      const start = new Date(ls.startDate).getTime();
-      const end = sorted[i + 1] ? new Date(sorted[i + 1].startDate).getTime() : Infinity;
-      const inWindow = sessions.filter(s => {
-        const t = new Date(s.createdAt).getTime();
-        return t >= start && t < end && isRealUser(s);
-      });
-      map.set(ls.id, {
-        total: inWindow.length,
-        completed: inWindow.filter(s => s.status === "completed").length,
-        failed: inWindow.filter(s => s.status === "failed").length,
-        hardlocked: inWindow.filter(s => s.status === "hardlocked").length,
-      });
-    });
-    return map;
-  }, [sessions, logSessions]);
 
   const sessionLogCounts = useMemo(() => {
     const map = new Map<number, { retries: number; hardlocks: number; passed: number }>();
@@ -688,121 +608,6 @@ export default function AuditLogs() {
     <div className="space-y-5 animate-in fade-in duration-500">
       {/* ── Header ── */}
       <WolfPageHeader title="Audit Logs" subtitle="Immutable execution record · Select a session to inspect phase-by-phase" icon={Shield} />
-
-      {/* ── Log Sessions panel ── */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <CalendarDays className="w-4 h-4 text-primary/60" />
-            <span className="text-sm font-semibold">Log Sessions</span>
-            {isLoadingLogSessions && <Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground" />}
-          </div>
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-7 px-2.5 text-[11px] gap-1.5"
-            onClick={() => setShowNewForm(v => !v)}
-            data-testid="button-new-log-session"
-          >
-            <Plus className="w-3 h-3" />
-            New Session
-          </Button>
-        </div>
-
-        {showNewForm && (
-          <Card className="glass-panel border-primary/20">
-            <CardContent className="p-4">
-              <div className="flex items-end gap-3">
-                <div className="flex-1 space-y-1.5">
-                  <label className="text-[10px] font-mono text-muted-foreground uppercase">Title</label>
-                  <Input
-                    data-testid="input-log-session-title"
-                    value={newTitle}
-                    onChange={e => setNewTitle(e.target.value)}
-                    placeholder="e.g. Session 1, Beta Wave A"
-                    className="h-8 text-sm bg-black/30"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-mono text-muted-foreground uppercase">Start Date</label>
-                  <input
-                    data-testid="input-log-session-date"
-                    type="date"
-                    value={newDate}
-                    onChange={e => setNewDate(e.target.value)}
-                    className="h-8 px-3 rounded-md border border-border bg-black/30 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                  />
-                </div>
-                <Button
-                  size="sm"
-                  className="h-8"
-                  disabled={!newTitle.trim() || !newDate || createLogSession.isPending}
-                  onClick={() => createLogSession.mutate()}
-                  data-testid="button-save-log-session"
-                >
-                  {createLogSession.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Save"}
-                </Button>
-                <Button size="sm" variant="ghost" className="h-8 text-muted-foreground" onClick={() => setShowNewForm(false)}>
-                  Cancel
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {logSessions.length === 0 && !isLoadingLogSessions ? (
-          <div className="text-center py-6 text-[11px] font-mono text-muted-foreground/40">
-            No sessions defined — create one to start tracking data by period
-          </div>
-        ) : (
-          <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))" }}>
-            {(() => {
-              const sorted = [...logSessions].sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime());
-              return sorted.map((ls, i) => {
-                const start = new Date(ls.startDate);
-                const nextStart = sorted[i + 1] ? new Date(sorted[i + 1].startDate) : null;
-                const windowLabel = nextStart
-                  ? `${format(start, "MMM d")} → ${format(nextStart, "MMM d")}`
-                  : `${format(start, "MMM d")} → Present`;
-                const s = logSessionStats.get(ls.id) ?? { total: 0, completed: 0, failed: 0, hardlocked: 0 };
-                return (
-                  <Card key={ls.id} className="glass-panel border-cyan-900/20 bg-cyan-950/5">
-                    <CardContent className="p-4">
-                      <div className="flex items-start justify-between mb-3">
-                        <div>
-                          <p className="text-sm font-semibold text-cyan-300/80">{ls.title}</p>
-                          <p className="text-[10px] font-mono text-muted-foreground/50 mt-0.5">{windowLabel}</p>
-                        </div>
-                        <button
-                          onClick={() => deleteLogSession.mutate(ls.id)}
-                          className="text-muted-foreground/30 hover:text-red-400/70 transition-colors"
-                          data-testid={`button-delete-log-session-${ls.id}`}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                      <div className="grid grid-cols-4 gap-2 text-center">
-                        {[
-                          { label: "Sessions", value: s.total, color: "text-foreground/70" },
-                          { label: "Passed", value: s.completed, color: "text-green-400" },
-                          { label: "Failed", value: s.failed, color: "text-red-400/60" },
-                          { label: "Locked", value: s.hardlocked, color: "text-red-400" },
-                        ].map(({ label, value, color }) => (
-                          <div key={label}>
-                            <div className={`text-lg font-mono font-bold ${color}`}>{value}</div>
-                            <div className="text-[9px] font-mono text-muted-foreground/30 uppercase">{label}</div>
-                          </div>
-                        ))}
-                      </div>
-                      <p className="text-[9px] font-mono text-muted-foreground/25 mt-2">Admin & test sessions excluded</p>
-                    </CardContent>
-                  </Card>
-                );
-              });
-            })()}
-          </div>
-        )}
-      </div>
 
       {/* ── Main panel ── */}
       <Card className="glass-panel border-t-4 border-t-accent overflow-hidden">
@@ -881,14 +686,6 @@ export default function AuditLogs() {
                 {classifySession(selectedSession) === "user" ? "LIVE" :
                  classifySession(selectedSession) === "admin_test" ? "ADMIN TEST" : "INTERNAL"}
               </span>
-              {(() => {
-                const label = getLogSessionLabel(String(selectedSession.createdAt), logSessions);
-                return label ? (
-                  <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-cyan-950/30 text-cyan-400/70">
-                    {label}
-                  </span>
-                ) : null;
-              })()}
               <Link href={`/sessions/${selectedSessionId}`} className="text-[10px] font-mono text-primary/60 hover:text-primary">
                 Open runner →
               </Link>
@@ -911,7 +708,6 @@ export default function AuditLogs() {
               <span className="text-[9px] font-mono text-muted-foreground/30 uppercase w-24 shrink-0">Profile</span>
               <span className="text-[9px] font-mono text-muted-foreground/30 uppercase w-28 shrink-0">Client IP</span>
               <span className="text-[9px] font-mono text-muted-foreground/30 uppercase w-20 shrink-0">Type</span>
-              <span className="text-[9px] font-mono text-muted-foreground/30 uppercase w-[100px] shrink-0">Log Session</span>
               <div className="flex-1" />
               <span className="text-[9px] font-mono text-muted-foreground/30 uppercase">Activity</span>
               <span className="text-[9px] font-mono text-muted-foreground/30 uppercase w-28 text-right shrink-0 cursor-pointer select-none hover:text-muted-foreground/60 transition-colors" onClick={() => toggleAuditSort("createdAt")} data-testid="sort-audit-createdAt">
@@ -933,7 +729,6 @@ export default function AuditLogs() {
                     key={s.id}
                     session={s as unknown as SessionRowData}
                     logCounts={sessionLogCounts.get(s.id) ?? { retries: 0, hardlocks: 0, passed: 0 }}
-                    logSessions={logSessions}
                     onSelect={() => setSelectedSessionId(s.id)}
                   />
                 ))}
