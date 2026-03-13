@@ -8,10 +8,7 @@ import { z } from "zod";
 const API_KEY_SECRET = (() => {
   const secret = process.env.API_KEY_HMAC_SECRET;
   if (!secret) {
-    const { randomBytes } = require("crypto");
-    const generated = randomBytes(32).toString("hex");
-    console.warn("[BILLING] WARNING: API_KEY_HMAC_SECRET not set. Generated ephemeral secret for this session. Set this env var for persistence across restarts.");
-    return generated;
+    throw new Error("[FATAL] API_KEY_HMAC_SECRET environment variable is required but not set. Set this secret before starting the server.");
   }
   return secret;
 })();
