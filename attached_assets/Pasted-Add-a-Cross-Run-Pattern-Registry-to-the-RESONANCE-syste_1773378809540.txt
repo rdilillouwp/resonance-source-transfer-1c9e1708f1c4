@@ -1,0 +1,136 @@
+Add a Cross-Run Pattern Registry to the RESONANCE system.
+
+Do not change the core protocol phases.
+Do not alter Phase I–XXI execution logic.
+Add a persistent founder/admin-only pattern memory layer that operates after completed runs.
+
+Purpose:
+Detect recurring symbolic, emotional, structural, and mythic patterns across multiple completed protocol runs so the system can identify canon-forming motifs, repeated archetypes, and stable resonance behaviors over time.
+
+This is not user memory.
+This is protocol pattern memory.
+
+Core functions:
+
+1. Cross-run comparison
+After each completed run, compare the current run against prior completed runs for:
+- repeated symbol stacks
+- repeated Identity Tiers
+- repeated Emotional Geometry shapes
+- repeated Legal Risk patterns
+- repeated Ritual Function classifications
+- repeated Threat Forecast profiles
+- repeated CLSS ranges
+- repeated tag ecosystems
+- repeated audience resonance structures
+
+2. Registry categories
+Create persistent registry buckets for:
+- recurring_symbols
+- recurring_symbol_clusters
+- recurring_identity_tiers
+- recurring_emotional_geometries
+- recurring_use_cases
+- recurring_myth_forms
+- recurring_platform_risk_patterns
+- recurring_deployment_recommendations
+
+3. Detection thresholds
+Do not declare a cross-run pattern from a single run.
+Use thresholds:
+- 2 matching runs = candidate pattern
+- 3 matching runs = recurring pattern
+- 5+ matching runs = canon-grade motif
+
+4. Canonization labels
+Assign one of these statuses:
+- candidate_pattern
+- recurring_pattern
+- canon_grade_motif
+- unstable_pattern
+- deprecated_pattern
+
+5. Required pattern objects
+For every detected pattern, store:
+- pattern_id
+- pattern_type
+- first_seen_run_id
+- latest_seen_run_id
+- occurrence_count
+- confidence_score
+- linked_phases
+- linked_symbols
+- linked_identity_tiers
+- linked_emotional_geometry
+- linked_use_case
+- linked_platform_risks
+- notes
+
+6. Founder/admin-only outputs
+Add a founder-only section after completed runs called:
+CROSS-RUN PATTERN NOTES
+
+This section should contain:
+- matched prior patterns
+- newly emerging patterns
+- recurring motif warnings
+- canonization recommendations
+- drift warnings if the same symbol stack produces inconsistent outputs
+
+7. Drift detection
+If the same or highly similar symbol stack produces meaningfully different results across runs, flag:
+- pattern_drift_warning
+Include:
+- conflicting outputs
+- likely cause
+- recommendation for normalization or manual review
+
+8. Canon candidates
+If a recurring pattern reaches canon-grade threshold, suggest a formal name.
+Examples:
+- Ash Crown Cycle
+- Fallen Halo Sequence
+- Blood Moon Witness Stack
+- Cracked Mirror Sovereign Form
+
+Do not auto-lock these into canon without founder approval.
+
+9. Separation rules
+This new layer must be labeled:
+- layer_type: emergent_note or audit_log
+Never mix cross-run pattern output into raw phase_output.
+Never let cross-run pattern memory silently alter a locked phase result.
+
+10. Data source limits
+Only use completed runs that passed structural integrity checks.
+Do not use failed or incomplete runs as canon evidence.
+Do not use user chat messages unless they became completed protocol outputs.
+
+11. Comparison dimensions
+At minimum compare:
+- symbol presence overlap
+- symbol cluster overlap
+- tone code similarity
+- identity tier similarity
+- compositional similarity
+- use-case similarity
+- legal/platform similarity
+- recursive myth potential
+
+12. Founder dashboard summary
+Add a founder summary strip:
+CROSS-RUN REGISTRY SUMMARY
+- candidate_patterns: X
+- recurring_patterns: X
+- canon_grade_motifs: X
+- drift_warnings: X
+
+13. Acceptance tests
+- If the same burned crown + halo + kneeling figure + cracked mirror stack appears in 3 completed runs, flag it as recurring_pattern.
+- If it appears in 5+ completed runs with stable identity and tone outputs, promote to canon_grade_motif recommendation.
+- If one run classifies it as fallen sovereign and another as pure grief witness with no explanation, issue pattern_drift_warning.
+- If a pattern appears only once, do not classify it as recurring.
+- Cross-run notes must appear only in founder/admin views.
+
+Goal:
+Turn the protocol’s current single-run self-audit behavior into a real cross-run symbolic intelligence registry without contaminating phase logic or changing the meaning of any one completed run.
