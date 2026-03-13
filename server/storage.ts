@@ -1156,6 +1156,7 @@ export class DatabaseStorage implements IStorage {
         riskLevel: data.riskLevel,
         keyFindings: data.keyFindings,
         emergentFlags: data.emergentFlags,
+        recommendations: data.recommendations,
         executionTimeMs: data.executionTimeMs,
         modelUsed: data.modelUsed,
         summaryText: data.summaryText,
