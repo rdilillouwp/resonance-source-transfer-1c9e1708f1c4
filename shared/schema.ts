@@ -505,4 +505,40 @@ export const messages = pgTable("messages", {
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
+export const crossRunPatterns = pgTable("cross_run_patterns", {
+  id: serial("id").primaryKey(),
+  patternId: text("pattern_id").notNull(),
+  patternType: text("pattern_type").notNull(),
+  canonizationStatus: text("canonization_status").notNull().default("candidate_pattern"),
+  firstSeenRunId: integer("first_seen_run_id").references(() => sessions.id),
+  latestSeenRunId: integer("latest_seen_run_id").references(() => sessions.id),
+  occurrenceCount: integer("occurrence_count").notNull().default(1),
+  confidenceScore: integer("confidence_score").notNull().default(0),
+  linkedPhases: text("linked_phases").array().notNull().default(sql`'{}'::text[]`),
+  linkedSymbols: text("linked_symbols").array().notNull().default(sql`'{}'::text[]`),
+  linkedIdentityTiers: integer("linked_identity_tiers").array().notNull().default(sql`'{}'::integer[]`),
+  linkedEmotionalGeometry: json("linked_emotional_geometry"),
+  linkedToneCodes: text("linked_tone_codes").array().notNull().default(sql`'{}'::text[]`),
+  linkedCompositionalHash: text("linked_compositional_hash"),
+  linkedAudienceResonance: json("linked_audience_resonance"),
+  linkedMythRecursion: json("linked_myth_recursion"),
+  linkedClssRange: json("linked_clss_range"),
+  linkedUseCase: text("linked_use_case"),
+  linkedPlatformRisks: text("linked_platform_risks").array().notNull().default(sql`'{}'::text[]`),
+  driftWarnings: json("drift_warnings"),
+  suggestedCanonName: text("suggested_canon_name"),
+  layerType: text("layer_type").notNull().default("emergent_note"),
+  matchedRunIds: integer("matched_run_ids").array().notNull().default(sql`'{}'::integer[]`),
+  patternSignature: text("pattern_signature").notNull().unique(),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertCrossRunPatternSchema = createInsertSchema(crossRunPatterns).omit({ id: true, createdAt: true, updatedAt: true });
+export const selectCrossRunPatternSchema = createInsertSchema(crossRunPatterns);
+export type CrossRunPattern = typeof crossRunPatterns.$inferSelect;
+export type SelectCrossRunPattern = typeof crossRunPatterns.$inferSelect;
+export type InsertCrossRunPattern = z.infer<typeof insertCrossRunPatternSchema>;
+
 export type CreateSessionRequest = InsertSession;

@@ -6,7 +6,8 @@ import {
   type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset, type OutputBundleRecord, type InsertOutputBundle, type AdminAuthAttempt, type EmergentFunction, type InsertEmergentFunction, type EmergentStressRun, type InsertEmergentStressRun, 
   type Organization, type InsertOrganization, type ApiKey, type InsertApiKey, type ApiProtocolTier, type InsertApiProtocolTier, type Entitlement, type InsertEntitlement, type ApiCreditsLedgerEntry, type InsertApiCreditsLedger, type ParseRun, type InsertParseRun, type ParsePhaseEvent, type InsertParsePhaseEvent, type ApiBillingEvent, type InsertApiBillingEvent, type ApiAccessRequest, type InsertApiAccessRequest, type PaypalCustomer, type InsertPaypalCustomer, type PaypalWebhookEvent, type InsertPaypalWebhookEvent,
   type BillingOrganization, type InsertBillingOrg, type BillingApiKey, type ProtocolTier, type BillingEvent, type InsertBillingEvent, type CreditsLedgerEntry,
-  executiveSummaries, type ExecutiveSummary, type InsertExecutiveSummary
+  executiveSummaries, type ExecutiveSummary, type InsertExecutiveSummary,
+  crossRunPatterns, type CrossRunPattern, type InsertCrossRunPattern
 } from "@shared/schema";
 import { eq, desc, asc, and, gte, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -178,6 +179,14 @@ export interface IStorage {
 
   listCreditsLedger(orgId: number, limit?: number): Promise<CreditsLedgerEntry[]>;
   addCredits(orgId: number, amount: string, reason: string): Promise<CreditsLedgerEntry>;
+
+  createCrossRunPattern(data: InsertCrossRunPattern): Promise<CrossRunPattern>;
+  getCrossRunPatterns(filters?: { status?: string; type?: string; runId?: number }): Promise<CrossRunPattern[]>;
+  getCrossRunPattern(id: number): Promise<CrossRunPattern | undefined>;
+  getCrossRunPatternBySignature(signature: string): Promise<CrossRunPattern | undefined>;
+  updateCrossRunPattern(id: number, updates: Partial<CrossRunPattern>): Promise<CrossRunPattern>;
+  getCrossRunPatternsBySession(sessionId: number): Promise<CrossRunPattern[]>;
+  getCrossRunPatternSummary(): Promise<{ candidates: number; recurring: number; canonGrade: number; driftWarnings: number }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1303,6 +1312,56 @@ export class DatabaseStorage implements IStorage {
       },
     }).returning();
     return row;
+  }
+
+  async createCrossRunPattern(data: InsertCrossRunPattern): Promise<CrossRunPattern> {
+    const [created] = await db.insert(crossRunPatterns).values(data).returning();
+    return created;
+  }
+
+  async getCrossRunPatterns(filters?: { status?: string; type?: string; runId?: number }): Promise<CrossRunPattern[]> {
+    const conditions = [];
+    if (filters?.status) conditions.push(eq(crossRunPatterns.canonizationStatus, filters.status));
+    if (filters?.type) conditions.push(eq(crossRunPatterns.patternType, filters.type));
+    if (filters?.runId) conditions.push(sql`${filters.runId} = ANY(${crossRunPatterns.matchedRunIds})`);
+    const where = conditions.length > 0 ? and(...conditions) : undefined;
+    return await db.select().from(crossRunPatterns).where(where).orderBy(desc(crossRunPatterns.updatedAt));
+  }
+
+  async getCrossRunPattern(id: number): Promise<CrossRunPattern | undefined> {
+    const [row] = await db.select().from(crossRunPatterns).where(eq(crossRunPatterns.id, id));
+    return row;
+  }
+
+  async getCrossRunPatternBySignature(signature: string): Promise<CrossRunPattern | undefined> {
+    const [row] = await db.select().from(crossRunPatterns).where(eq(crossRunPatterns.patternSignature, signature));
+    return row;
+  }
+
+  async updateCrossRunPattern(id: number, updates: Partial<CrossRunPattern>): Promise<CrossRunPattern> {
+    const [updated] = await db.update(crossRunPatterns)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(crossRunPatterns.id, id))
+      .returning();
+    return updated;
+  }
+
+  async getCrossRunPatternsBySession(sessionId: number): Promise<CrossRunPattern[]> {
+    return await db.select().from(crossRunPatterns)
+      .where(sql`${sessionId} = ANY(${crossRunPatterns.matchedRunIds})`)
+      .orderBy(desc(crossRunPatterns.confidenceScore));
+  }
+
+  async getCrossRunPatternSummary(): Promise<{ candidates: number; recurring: number; canonGrade: number; driftWarnings: number }> {
+    const all = await db.select().from(crossRunPatterns);
+    let candidates = 0, recurring = 0, canonGrade = 0, driftWarnings = 0;
+    for (const p of all) {
+      if (p.canonizationStatus === "candidate_pattern") candidates++;
+      else if (p.canonizationStatus === "recurring_pattern") recurring++;
+      else if (p.canonizationStatus === "canon_grade_motif") canonGrade++;
+      if (p.driftWarnings && Array.isArray(p.driftWarnings) && p.driftWarnings.length > 0) driftWarnings++;
+    }
+    return { candidates, recurring, canonGrade, driftWarnings };
   }
 }
 

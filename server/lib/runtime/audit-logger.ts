@@ -2,6 +2,7 @@ import { storage } from "../../storage";
 import type { PhaseExecutionResult } from "./types";
 import { extractSymbolsFromPhase2Output } from "./symbol-extractor";
 import { assembleOutputBundle } from "./output-bundle-assembler";
+import { runCrossRunPatternDetection } from "./cross-run-pattern-engine";
 import { runEmergenceDetection } from "./emergence-detector";
 
 export type TelemetryEventType =
@@ -97,6 +98,26 @@ export async function logPhaseExecution(
         await storage.createAuditLog({ sessionId: null, action: "emergence_detection_failed", details: { sessionId, error: err?.message ?? String(err) } });
       } catch { }
     });
+
+    const attemptCrossRunScan = async (attempt: number = 0) => {
+      const maxAttempts = 8;
+      const delayMs = Math.min(5000 * Math.pow(1.5, attempt), 30000);
+      try {
+        const sess = await storage.getSession(sessionId);
+        if (sess && sess.status === "completed") {
+          await runCrossRunPatternDetection(sessionId);
+        } else if (attempt < maxAttempts) {
+          setTimeout(() => attemptCrossRunScan(attempt + 1), delayMs);
+        } else {
+          await storage.createAuditLog({ sessionId, action: "cross_run_pattern_detection_skipped", details: { reason: "Session not completed after max retries", attempts: maxAttempts } });
+        }
+      } catch (err: any) {
+        try {
+          await storage.createAuditLog({ sessionId, action: "cross_run_pattern_detection_failed", details: { error: err?.message ?? String(err), attempt } });
+        } catch { }
+      }
+    };
+    setTimeout(() => attemptCrossRunScan(0), 3000);
   }
 }
 

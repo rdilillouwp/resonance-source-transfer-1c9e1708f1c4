@@ -13,6 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Loader2, Terminal, PlayCircle, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw, ChevronDown, ChevronRight, Lock, Activity, FileText, AlertTriangle, Radio, Sparkles, Eye, Award, Clock, Cpu, AlertOctagon, Layers, RotateCw, Rocket, Lightbulb, ScrollText } from "lucide-react";
 import { UserIntelligencePanel } from "@/components/user-intelligence-panel";
+import { CrossRunPatternNotes } from "@/components/cross-run-pattern-notes";
 import { useToast } from "@/hooks/use-toast";
 import { StatusBadge } from "@/components/status-badge";
 import { format, formatDistanceToNow } from "date-fns";
@@ -489,6 +490,10 @@ export default function SessionRunner() {
             </CollapsibleContent>
           </Card>
         </Collapsible>
+      )}
+
+      {(isComplete || isLocked) && (
+        <CrossRunPatternNotes sessionId={sessionId} sessionStatus={session.status} />
       )}
 
       {/* Main content */}

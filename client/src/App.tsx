@@ -28,6 +28,7 @@ import BillingKeys from "@/pages/admin/billing-keys";
 import BillingUsage from "@/pages/admin/billing-usage";
 import BillingPricing from "@/pages/admin/billing-pricing";
 import AdminAnalytics from "@/pages/admin/analytics";
+import CrossRunRegistry from "@/pages/admin/cross-run-registry";
 
 function AdminPanel() {
   return (
@@ -46,6 +47,7 @@ function AdminPanel() {
           <Route path="/analytics" component={AdminAnalytics} />
           <Route path="/symbol-intelligence" component={SymbolIntelligence} />
           <Route path="/emergence" component={EmergenceControl} />
+          <Route path="/cross-run-registry" component={CrossRunRegistry} />
           <Route path="/api-requests" component={ApiRequests} />
           <Route path="/billing/orgs" component={BillingOrgs} />
           <Route path="/billing/keys" component={BillingKeys} />

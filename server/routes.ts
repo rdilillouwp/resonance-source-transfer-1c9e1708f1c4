@@ -2,6 +2,7 @@ import type { Express } from "express";
 import type { Server } from "http";
 import cookieParser from "cookie-parser";
 import { storage } from "./storage";
+import type { CrossRunPattern } from "@shared/schema";
 import { db } from "./db";
 import { sql } from "drizzle-orm";
 import { api } from "@shared/routes";
@@ -4426,6 +4427,125 @@ Be specific about content differences, not process details. Do not mention inter
       });
 
       res.json({ tierCosts, inputRate, outputRate });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- CROSS-RUN PATTERN REGISTRY ---
+  app.get("/api/admin/cross-run-patterns", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const filters: { status?: string; type?: string; runId?: number } = {};
+      if (req.query.status) filters.status = String(req.query.status);
+      if (req.query.type) filters.type = String(req.query.type);
+      if (req.query.runId) filters.runId = Number(req.query.runId);
+      const patterns = await storage.getCrossRunPatterns(filters);
+      res.json(patterns);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/cross-run-patterns/summary", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const summary = await storage.getCrossRunPatternSummary();
+      res.json(summary);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/cross-run-patterns/:id", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const pattern = await storage.getCrossRunPattern(Number(req.params.id));
+      if (!pattern) return res.status(404).json({ message: "Pattern not found" });
+      res.json(pattern);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.patch("/api/admin/cross-run-patterns/:id", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const id = Number(req.params.id);
+      const existing = await storage.getCrossRunPattern(id);
+      if (!existing) return res.status(404).json({ message: "Pattern not found" });
+
+      const validStatuses = ["candidate_pattern", "recurring_pattern", "canon_grade_motif", "unstable_pattern", "deprecated_pattern"];
+      const updates: Partial<Pick<CrossRunPattern, "canonizationStatus" | "suggestedCanonName" | "notes">> = {};
+
+      if (req.body.canonizationStatus !== undefined) {
+        if (!validStatuses.includes(req.body.canonizationStatus)) {
+          return res.status(400).json({ message: `Invalid status. Must be one of: ${validStatuses.join(", ")}` });
+        }
+        updates.canonizationStatus = req.body.canonizationStatus as string;
+      }
+      if (req.body.suggestedCanonName !== undefined) {
+        if (typeof req.body.suggestedCanonName !== "string" || req.body.suggestedCanonName.length > 200) {
+          return res.status(400).json({ message: "suggestedCanonName must be a string under 200 characters" });
+        }
+        updates.suggestedCanonName = (req.body.suggestedCanonName as string) || null;
+      }
+      if (req.body.notes !== undefined) {
+        if (typeof req.body.notes !== "string" || req.body.notes.length > 2000) {
+          return res.status(400).json({ message: "notes must be a string under 2000 characters" });
+        }
+        updates.notes = (req.body.notes as string) || null;
+      }
+
+      if (Object.keys(updates).length === 0) return res.status(400).json({ message: "No valid fields to update" });
+
+      const updated = await storage.updateCrossRunPattern(id, updates);
+      res.json(updated);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/sessions/:id/cross-run-notes", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const sessionId = Number(req.params.id);
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+      if (session.status !== "completed") return res.status(400).json({ message: "Cross-run notes are only available for completed sessions" });
+
+      const patterns = await storage.getCrossRunPatternsBySession(sessionId);
+      const matched = patterns.filter(p => p.patternType === "symbol_cluster");
+      const driftPatterns = patterns.filter(p => p.patternType === "drift_detection");
+      const canonRecommendations = matched.filter(p => p.canonizationStatus === "canon_grade_motif");
+      const emerging = matched.filter(p => p.canonizationStatus === "candidate_pattern");
+      const recurring = matched.filter(p => p.canonizationStatus === "recurring_pattern");
+
+      res.json({
+        sessionId,
+        matchedPatterns: matched,
+        emergingPatterns: emerging,
+        recurringMotifs: recurring,
+        canonizationRecommendations: canonRecommendations,
+        driftWarnings: driftPatterns,
+      });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/sessions/:id/run-pattern-scan", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const sessionId = Number(req.params.id);
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+      if (session.status !== "completed") return res.status(400).json({ message: "Only completed sessions can be scanned" });
+
+      const { runCrossRunPatternDetection } = await import("./lib/runtime/cross-run-pattern-engine");
+      await runCrossRunPatternDetection(sessionId);
+      const patterns = await storage.getCrossRunPatternsBySession(sessionId);
+      res.json({ message: "Pattern scan complete", patternsFound: patterns.length });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }

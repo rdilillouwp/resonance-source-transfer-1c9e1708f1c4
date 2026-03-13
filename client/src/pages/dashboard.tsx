@@ -5,7 +5,7 @@ import { useLogs } from "@/hooks/use-logs";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { adminFetch } from "@/lib/queryClient";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Activity, ShieldAlert, CheckCircle2, List, Loader2, Ban, Trash2, ChevronDown, ChevronUp, HeartPulse, Terminal, Clock } from "lucide-react";
+import { Activity, ShieldAlert, CheckCircle2, List, Loader2, Ban, Trash2, ChevronDown, ChevronUp, HeartPulse, Terminal, Clock, GitMerge } from "lucide-react";
 import { StatusBadge } from "@/components/status-badge";
 import { formatDistanceToNow } from "date-fns";
 import { Link } from "wouter";
@@ -75,6 +75,11 @@ export default function Dashboard() {
   const { data: bans, isLoading: isLoadingBans } = useQuery<IpBan[]>({
     queryKey: ["/api/admin/bans"],
     refetchInterval: 30000,
+  });
+  const { data: patternSummary } = useQuery<{ candidates: number; recurring: number; canonGrade: number; driftWarnings: number }>({
+    queryKey: ["/api/admin/cross-run-patterns/summary"],
+    queryFn: () => adminFetch("/api/admin/cross-run-patterns/summary").then(r => r.json()),
+    staleTime: 60000,
   });
   const unbanMutation = useMutation({
     mutationFn: async (ip: string) => {
@@ -158,6 +163,38 @@ export default function Dashboard() {
           {totalSessions} TOTAL SESSIONS
         </span>
       </div>
+
+      {patternSummary && (
+        <Link href="/cross-run-registry">
+          <div className="rounded-xl p-3 flex flex-wrap items-center gap-x-6 gap-y-2 cursor-pointer hover:border-violet-500/30 transition-all"
+            data-testid="panel-cross-run-summary"
+            style={{
+              background: "linear-gradient(90deg, rgba(139,92,246,0.04) 0%, rgba(6,10,15,0.8) 50%, rgba(139,92,246,0.04) 100%)",
+              border: "1px solid rgba(139,92,246,0.12)",
+            }}>
+            <div className="flex items-center gap-2">
+              <GitMerge className="w-4 h-4" style={{ color: "rgba(139,92,246,0.65)" }} />
+              <span className="font-mono text-[10px] tracking-[0.14em] uppercase" style={{ color: "rgba(139,92,246,0.55)" }}>
+                CROSS-RUN REGISTRY
+              </span>
+            </div>
+            <span className="font-mono text-[10px]" style={{ color: "rgba(96,165,250,0.55)" }}>
+              {patternSummary.candidates} CANDIDATE{patternSummary.candidates !== 1 ? "S" : ""}
+            </span>
+            <span className="font-mono text-[10px]" style={{ color: "rgba(251,191,36,0.55)" }}>
+              {patternSummary.recurring} RECURRING
+            </span>
+            <span className="font-mono text-[10px]" style={{ color: "rgba(52,211,153,0.55)" }}>
+              {patternSummary.canonGrade} CANON
+            </span>
+            {patternSummary.driftWarnings > 0 && (
+              <span className="font-mono text-[10px]" style={{ color: "rgba(251,146,60,0.55)" }}>
+                {patternSummary.driftWarnings} DRIFT
+              </span>
+            )}
+          </div>
+        </Link>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4" data-testid="grid-stat-cards">
         <Link href="/protocols">
