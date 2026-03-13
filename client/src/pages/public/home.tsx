@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback, type CSSProperties } from "react";
+import { useSmartSuggestions } from "@/hooks/use-smart-suggestions";
 import CircularProtocolEngine from "@/components/CircularProtocolEngine";
 import { useLocation } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -777,6 +778,8 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
   const fileConfig = ACCEPTED_FILE_TYPES[selectedProvider];
+  const suggestions = useSmartSuggestions();
+  const showSuggestionOverlay = !input.trim() && !isRunning;
   const { tierTimes } = useRuntimeStats();
 
   const isImageFile = (file: File) => file.type.startsWith("image/");
@@ -890,20 +893,45 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
           </span>
         )}
       </div>
-      <Textarea
-        data-testid="input-subject"
-        placeholder="Enter content or subject matter for protocol enforcement..."
-        value={input}
-        onChange={e => setInput(e.target.value)}
-        onFocus={e => {
-          e.target.style.transform = 'translateZ(0)';
-          setTimeout(() => {
-            e.target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-          }, 300);
-        }}
-        disabled={isRunning}
-        className="resize-none h-28 border-0 bg-transparent font-mono text-sm focus-visible:ring-0 rounded-none text-white/80 placeholder:text-white/20"
-      />
+      <div className="relative">
+        {showSuggestionOverlay && (
+          <div className="absolute inset-0 pointer-events-none px-3 py-2 flex flex-col gap-1" data-testid="suggestion-overlay">
+            <span
+              className="text-sm font-mono transition-opacity duration-500 ease-in-out"
+              style={{ opacity: suggestions.visible ? 0.45 : 0, color: "rgba(207,164,92,0.6)" }}
+              data-testid="text-suggestion-main"
+            >
+              {suggestions.current.main}
+            </span>
+            <span
+              className="text-[10px] font-mono transition-opacity duration-500 ease-in-out"
+              style={{ opacity: suggestions.visible ? 0.3 : 0, color: "rgba(207,164,92,0.4)" }}
+              data-testid="text-suggestion-helper"
+            >
+              {suggestions.current.helper}
+            </span>
+          </div>
+        )}
+        <Textarea
+          data-testid="input-subject"
+          placeholder=""
+          value={input}
+          onChange={e => {
+            setInput(e.target.value);
+            suggestions.onInputChange(e.target.value);
+          }}
+          onFocus={e => {
+            suggestions.onFocus();
+            e.target.style.transform = 'translateZ(0)';
+            setTimeout(() => {
+              e.target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }, 300);
+          }}
+          onBlur={() => suggestions.onBlur(input)}
+          disabled={isRunning}
+          className="resize-none h-28 border-0 bg-transparent font-mono text-sm focus-visible:ring-0 rounded-none text-white/80 placeholder:text-white/20 relative z-10"
+        />
+      </div>
       {/* Content type selector */}
       <div className="px-3 sm:px-5 py-2.5 border-t border-white/5 flex items-center gap-2 sm:gap-3 flex-wrap">
         <span className="text-[9px] font-mono text-white/30 uppercase tracking-widest shrink-0">Content Type</span>
