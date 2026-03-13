@@ -472,4 +472,20 @@ export type InsertBillingEvent = z.infer<typeof insertBillingEventSchema>;
 export type CreditsLedgerEntry = typeof creditsLedger.$inferSelect;
 export type InsertCreditsLedger = z.infer<typeof insertCreditsLedgerSchema>;
 
+export const executiveSummaries = pgTable("executive_summaries", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id).notNull().unique(),
+  riskLevel: text("risk_level").notNull(),
+  keyFindings: json("key_findings").notNull(),
+  emergentFlags: json("emergent_flags"),
+  executionTimeMs: integer("execution_time_ms"),
+  modelUsed: text("model_used"),
+  summaryText: text("summary_text").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertExecutiveSummarySchema = createInsertSchema(executiveSummaries).omit({ id: true, createdAt: true });
+export type ExecutiveSummary = typeof executiveSummaries.$inferSelect;
+export type InsertExecutiveSummary = z.infer<typeof insertExecutiveSummarySchema>;
+
 export type CreateSessionRequest = InsertSession;

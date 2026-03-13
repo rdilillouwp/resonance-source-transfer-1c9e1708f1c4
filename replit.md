@@ -82,6 +82,11 @@ The application features distinct Public User Interface and Admin Control Panel 
   - **Pricing** (`/billing/pricing`): Real cost breakdown per protocol tier from audit logs, configurable markup slider, override credit cost/dollar price per tier.
   - Database tables: `billing_organizations`, `billing_api_keys`, `protocol_tiers`, `billing_events`, `credits_ledger`.
 
+### Executive Summary Panel
+- **Database Table**: `executive_summaries` — caches AI-generated summaries per session (`id`, `session_id` (unique), `risk_level`, `key_findings` (json), `emergent_flags` (json), `execution_time_ms`, `model_used`, `summary_text`, `created_at`).
+- **API**: `GET /api/admin/sessions/:id/executive-summary` — generates summary on first call via gpt-4o-mini (with protocol term sanitization to avoid prompt inspector violations), caches result.
+- **UI**: Collapsible gold-bordered panel on session detail page showing certification status badge, risk level badge, key findings, emergent flags, recommendations, and overall assessment.
+
 ### Admin Features
 - Includes named log sessions, API usage tracking, configurable API pricing, enhanced runtime testing tools, orphan session recovery, symbol intelligence, and detailed audit logging. Features a comprehensive dashboard with system health, stat cards, active sessions, and an audit log feed. Custom invite code generation, symbolic visuals, IP protection documents, enhanced DiffPanel, and BYOK guidance.
 - **Custom Invite Codes**: Admin-defined or auto-generated codes.

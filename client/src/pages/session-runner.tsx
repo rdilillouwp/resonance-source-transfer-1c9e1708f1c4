@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Loader2, Terminal, PlayCircle, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw, ChevronDown, ChevronRight, Lock, Activity, FileText, AlertTriangle, Radio, Sparkles, Eye } from "lucide-react";
+import { Loader2, Terminal, PlayCircle, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw, ChevronDown, ChevronRight, Lock, Activity, FileText, AlertTriangle, Radio, Sparkles, Eye, Award, Clock, Cpu, AlertOctagon } from "lucide-react";
 import { UserIntelligencePanel } from "@/components/user-intelligence-panel";
 import { useToast } from "@/hooks/use-toast";
 import { StatusBadge } from "@/components/status-badge";
@@ -168,6 +168,28 @@ export default function SessionRunner() {
     refetchInterval: session?.status === "completed" ? false : 45000,
   });
 
+  const { data: execSummary, isLoading: isExecSummaryLoading } = useQuery<{
+    id: number;
+    sessionId: number;
+    riskLevel: string;
+    keyFindings: string[];
+    emergentFlags: string[];
+    executionTimeMs: number | null;
+    modelUsed: string | null;
+    summaryText: string;
+    recommendations?: string[];
+  }>({
+    queryKey: ["/api/admin/sessions", sessionId, "executive-summary"],
+    queryFn: async () => {
+      const res = await adminFetch(`/api/admin/sessions/${sessionId}/executive-summary`);
+      if (!res.ok) throw new Error("Failed to load executive summary");
+      return res.json();
+    },
+    enabled: !!sessionId && (session?.status === "completed" || session?.status === "hardlocked"),
+    retry: 1,
+    staleTime: Infinity,
+  });
+
   const executeSession = useExecuteSession();
   const { toast } = useToast();
   const [input, setInput] = useState("");
@@ -177,6 +199,7 @@ export default function SessionRunner() {
     session?.status === "completed" || session?.status === "hardlocked" ? "output" : "execute"
   );
   const [expandedEfs, setExpandedEfs] = useState<Set<string>>(new Set());
+  const [summaryCollapsed, setSummaryCollapsed] = useState(false);
 
   if (isSessionLoading || isProtocolLoading) {
     return (
@@ -281,6 +304,150 @@ export default function SessionRunner() {
           />
         </div>
       </div>
+
+      {/* Executive Summary Panel */}
+      {(isComplete || isLocked) && (
+        <Collapsible open={!summaryCollapsed} onOpenChange={() => setSummaryCollapsed(prev => !prev)}>
+          <Card
+            className={`overflow-hidden border ${isLocked ? "border-red-500/40" : "border-amber-500/40"}`}
+            style={{ background: "linear-gradient(135deg, rgba(10,10,10,0.95) 0%, rgba(20,16,8,0.95) 100%)" }}
+            data-testid="card-executive-summary"
+          >
+            <CollapsibleTrigger className="w-full">
+              <div className="flex items-center justify-between px-5 py-3 border-b border-amber-500/20">
+                <div className="flex items-center gap-3">
+                  <Award className={`w-4 h-4 ${isLocked ? "text-red-400" : "text-amber-400"}`} />
+                  <span className="text-xs font-mono font-bold uppercase tracking-widest text-amber-400/90">Executive Summary</span>
+                  {execSummary && (
+                    <Badge
+                      variant="outline"
+                      className={`h-5 px-2 text-[9px] font-mono font-bold border ${
+                        isLocked
+                          ? "text-red-400 border-red-500/30 bg-red-500/10"
+                          : "text-amber-400 border-amber-500/30 bg-amber-500/10"
+                      }`}
+                      data-testid="badge-certification-status"
+                    >
+                      {isLocked ? "HARDLOCKED" : "CERTIFIED"}
+                    </Badge>
+                  )}
+                  {execSummary?.riskLevel && (
+                    <Badge
+                      variant="outline"
+                      className={`h-5 px-2 text-[9px] font-mono font-bold border ${
+                        execSummary.riskLevel === "LOW" ? "text-green-400 border-green-500/30 bg-green-500/10" :
+                        execSummary.riskLevel === "MEDIUM" ? "text-yellow-400 border-yellow-500/30 bg-yellow-500/10" :
+                        execSummary.riskLevel === "HIGH" ? "text-orange-400 border-orange-500/30 bg-orange-500/10" :
+                        "text-red-400 border-red-500/30 bg-red-500/10"
+                      }`}
+                      data-testid="badge-risk-level"
+                    >
+                      RISK: {execSummary.riskLevel}
+                    </Badge>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  {execSummary?.executionTimeMs && (
+                    <span className="text-[10px] font-mono text-white/30 flex items-center gap-1">
+                      <Clock className="w-3 h-3" />
+                      {(execSummary.executionTimeMs / 1000).toFixed(1)}s
+                    </span>
+                  )}
+                  {summaryCollapsed ? <ChevronRight className="w-4 h-4 text-white/30" /> : <ChevronDown className="w-4 h-4 text-white/30" />}
+                </div>
+              </div>
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <CardContent className="p-5">
+                {isExecSummaryLoading ? (
+                  <div className="flex items-center justify-center py-8 gap-3" data-testid="summary-loading">
+                    <Loader2 className="w-5 h-5 animate-spin text-amber-400/60" />
+                    <span className="text-sm font-mono text-white/40">Generating executive summary...</span>
+                  </div>
+                ) : !execSummary ? (
+                  <div className="flex flex-col items-center py-6 gap-2" data-testid="summary-fallback">
+                    <AlertTriangle className="w-5 h-5 text-white/20" />
+                    <p className="text-sm text-white/30 font-mono">Summary unavailable. Review phase outputs below.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {execSummary.summaryText && (
+                      <p className="text-sm text-white/70 leading-relaxed" data-testid="text-summary-assessment">{execSummary.summaryText}</p>
+                    )}
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <div className="flex items-center gap-2 mb-2">
+                          <FileText className="w-3 h-3 text-amber-400/60" />
+                          <span className="text-[10px] font-mono text-amber-400/60 uppercase tracking-wider">Key Findings</span>
+                        </div>
+                        <ul className="space-y-1.5">
+                          {(execSummary.keyFindings || []).map((finding: string, i: number) => (
+                            <li key={i} className="flex items-start gap-2 text-xs text-white/60" data-testid={`text-finding-${i}`}>
+                              <span className="text-amber-400/50 mt-0.5 shrink-0">&#x25B8;</span>
+                              {finding}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      <div className="space-y-4">
+                        {(execSummary.emergentFlags || []).length > 0 && (
+                          <div>
+                            <div className="flex items-center gap-2 mb-2">
+                              <AlertOctagon className="w-3 h-3 text-orange-400/60" />
+                              <span className="text-[10px] font-mono text-orange-400/60 uppercase tracking-wider">Emergent Flags</span>
+                            </div>
+                            <ul className="space-y-1.5">
+                              {(execSummary.emergentFlags || []).map((flag: string, i: number) => (
+                                <li key={i} className="flex items-start gap-2 text-xs text-orange-300/60" data-testid={`text-ef-flag-${i}`}>
+                                  <Sparkles className="w-3 h-3 mt-0.5 shrink-0 text-orange-400/40" />
+                                  {flag}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+
+                        {(execSummary.recommendations || []).length > 0 && (
+                          <div>
+                            <div className="flex items-center gap-2 mb-2">
+                              <Cpu className="w-3 h-3 text-blue-400/60" />
+                              <span className="text-[10px] font-mono text-blue-400/60 uppercase tracking-wider">Recommendations</span>
+                            </div>
+                            <ul className="space-y-1.5">
+                              {(execSummary.recommendations || []).map((rec: string, i: number) => (
+                                <li key={i} className="flex items-start gap-2 text-xs text-blue-300/50" data-testid={`text-recommendation-${i}`}>
+                                  <span className="text-blue-400/40 mt-0.5 shrink-0">&#x25B8;</span>
+                                  {rec}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-4 pt-2 border-t border-white/5">
+                      <span className="text-[9px] font-mono text-white/20 flex items-center gap-1">
+                        <Cpu className="w-2.5 h-2.5" /> {execSummary.modelUsed || "openai"}
+                      </span>
+                      {execSummary.executionTimeMs && (
+                        <span className="text-[9px] font-mono text-white/20 flex items-center gap-1">
+                          <Clock className="w-2.5 h-2.5" /> {(execSummary.executionTimeMs / 1000).toFixed(1)}s total
+                        </span>
+                      )}
+                      <span className="text-[9px] font-mono text-white/20">
+                        Session {sessionId} · {format(new Date(session.createdAt), "MMM d, yyyy HH:mm")}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </CollapsibleContent>
+          </Card>
+        </Collapsible>
+      )}
 
       {/* Main content */}
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-4">

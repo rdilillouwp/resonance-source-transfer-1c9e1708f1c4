@@ -5,7 +5,8 @@ import {
   billingOrganizations, billingApiKeys, protocolTiers, billingEvents, creditsLedger,
   type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset, type OutputBundleRecord, type InsertOutputBundle, type AdminAuthAttempt, type EmergentFunction, type InsertEmergentFunction, type EmergentStressRun, type InsertEmergentStressRun, 
   type Organization, type InsertOrganization, type ApiKey, type InsertApiKey, type ApiProtocolTier, type InsertApiProtocolTier, type Entitlement, type InsertEntitlement, type ApiCreditsLedgerEntry, type InsertApiCreditsLedger, type ParseRun, type InsertParseRun, type ParsePhaseEvent, type InsertParsePhaseEvent, type ApiBillingEvent, type InsertApiBillingEvent, type ApiAccessRequest, type InsertApiAccessRequest, type PaypalCustomer, type InsertPaypalCustomer, type PaypalWebhookEvent, type InsertPaypalWebhookEvent,
-  type BillingOrganization, type InsertBillingOrg, type BillingApiKey, type ProtocolTier, type BillingEvent, type InsertBillingEvent, type CreditsLedgerEntry
+  type BillingOrganization, type InsertBillingOrg, type BillingApiKey, type ProtocolTier, type BillingEvent, type InsertBillingEvent, type CreditsLedgerEntry,
+  executiveSummaries, type ExecutiveSummary, type InsertExecutiveSummary
 } from "@shared/schema";
 import { eq, desc, asc, and, gte, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -151,6 +152,9 @@ export interface IStorage {
   createPaypalWebhookEvent(data: InsertPaypalWebhookEvent): Promise<PaypalWebhookEvent>;
   upsertPaypalWebhookEvent(data: InsertPaypalWebhookEvent): Promise<{ row: PaypalWebhookEvent; isNew: boolean }>;
   markPaypalWebhookEventProcessed(eventId: string): Promise<void>;
+
+  getExecutiveSummary(sessionId: number): Promise<ExecutiveSummary | undefined>;
+  saveExecutiveSummary(data: InsertExecutiveSummary): Promise<ExecutiveSummary>;
 
   listBillingOrgs(): Promise<BillingOrganization[]>;
   getBillingOrg(id: number): Promise<BillingOrganization | undefined>;
@@ -1138,6 +1142,26 @@ export class DatabaseStorage implements IStorage {
       .where(eq(creditsLedger.orgId, orgId))
       .orderBy(desc(creditsLedger.createdAt))
       .limit(limit);
+  }
+
+  async getExecutiveSummary(sessionId: number): Promise<ExecutiveSummary | undefined> {
+    const [row] = await db.select().from(executiveSummaries).where(eq(executiveSummaries.sessionId, sessionId)).limit(1);
+    return row;
+  }
+
+  async saveExecutiveSummary(data: InsertExecutiveSummary): Promise<ExecutiveSummary> {
+    const [row] = await db.insert(executiveSummaries).values(data).onConflictDoUpdate({
+      target: executiveSummaries.sessionId,
+      set: {
+        riskLevel: data.riskLevel,
+        keyFindings: data.keyFindings,
+        emergentFlags: data.emergentFlags,
+        executionTimeMs: data.executionTimeMs,
+        modelUsed: data.modelUsed,
+        summaryText: data.summaryText,
+      },
+    }).returning();
+    return row;
   }
 }
 

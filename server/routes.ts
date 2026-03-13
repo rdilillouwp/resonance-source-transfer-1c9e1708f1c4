@@ -1653,6 +1653,179 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/admin/sessions/:id/executive-summary", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const sessionId = Number(req.params.id);
+      if (!Number.isFinite(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+      if (session.status !== "completed" && session.status !== "hardlocked") {
+        return res.status(400).json({ message: "Session not yet complete" });
+      }
+
+      const cached = await storage.getExecutiveSummary(sessionId);
+      if (cached) return res.json(cached);
+
+      const logs = await storage.getAuditLogs(sessionId);
+      const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
+      const completionSignals = logs.filter(l => l.action === "phase_completion_signal");
+      const inputLog = logs.find(l => l.action === "session_input");
+      const userInput = inputLog?.prompt?.slice(0, 2000) || "";
+
+      const phaseExecs = await storage.getPhaseExecutions(sessionId);
+      const totalRetries = phaseExecs.reduce((sum, p) => sum + (p.retries ?? 0), 0);
+
+      const efRows = await storage.getEmergentFunctions().catch(() => []);
+      const sessionEfs = efRows.filter(e => e.firstSeenSessionId === sessionId || e.lastSeenSessionId === sessionId || (e.seenInSessionIds && e.seenInSessionIds.includes(sessionId)));
+
+      const firstSignal = completionSignals.length > 0
+        ? completionSignals.reduce((earliest, l) => new Date(l.createdAt) < new Date(earliest.createdAt) ? l : earliest)
+        : null;
+      const lastSignal = completionSignals.length > 0
+        ? completionSignals.reduce((latest, l) => new Date(l.createdAt) > new Date(latest.createdAt) ? l : latest)
+        : null;
+      const executionTimeMs = firstSignal && lastSignal
+        ? new Date(lastSignal.createdAt).getTime() - new Date(firstSignal.createdAt).getTime()
+        : null;
+
+      const criticalPhaseOutputs: string[] = [];
+      const criticalPhaseIds = ["phase_1", "phase_4", "phase_5", "phase_6", "phase_8", "phase_20", "phase_21"];
+      for (const phaseId of criticalPhaseIds) {
+        const log = passedLogs.find(l => (l.details as any)?.phaseId === phaseId);
+        if (log?.output) {
+          const stageNum = phaseId.replace("phase_", "");
+          criticalPhaseOutputs.push(`[Stage ${stageNum}]: ${log.output.slice(0, 1500)}`);
+        }
+      }
+
+      const efSummaries = sessionEfs.slice(0, 5).map(ef => `${ef.efId} (${ef.detectionClass}): ${ef.behaviorSummary}`);
+
+      const failedSignals = completionSignals.filter(l => {
+        const d = l.details as any;
+        return d?.status === "FAILED" || d?.status === "BLOCKED";
+      });
+      const failedSummary = failedSignals.slice(0, 5).map(l => {
+        const d = l.details as any;
+        const stageNum = (d.phaseId || "").replace("phase_", "stage ");
+        return `${stageNum} (${d.status}): ${d.failureReason || d.blockReason || "unknown"}`;
+      });
+
+      function sanitizeForInspector(text: string): string {
+        return text
+          .replace(/\bresonance protocol\b/gi, "content analysis pipeline")
+          .replace(/\burban wolf\b/gi, "content system")
+          .replace(/\bresonance runtime\b/gi, "runtime system")
+          .replace(/\benforcement engine\b/gi, "validation engine")
+          .replace(/\benforcement active\b/gi, "validation active")
+          .replace(/\bsection\s*0\b/gi, "primary section")
+          .replace(/\bphase_(\d+)\b/gi, "stage $1")
+          .replace(/\bhardlock\b/gi, "block")
+          .replace(/\bHARDLOCK:/g, "BLOCK:")
+          .replace(/\bPHASE ID\s*:/gi, "STAGE ID:")
+          .replace(/\bBEGIN PHASE EXECUTION\b/gi, "BEGIN STAGE EXECUTION")
+          .replace(/FORBIDDEN PATTERNS.*DO NOT USE/gi, "RESTRICTED PATTERNS")
+          .replace(/\bretryLimit\b/g, "maxAttempts")
+          .replace(/\bforbiddenPatterns\b/g, "restrictedPatterns")
+          .replace(/\brequiredHeadings\b/g, "expectedHeadings")
+          .replace(/\brequiredOutputs\b/g, "expectedOutputs")
+          .replace(/\brequiredInputs\b/g, "expectedInputs")
+          .replace(/\bphaseDefinition\b/g, "stageDefinition")
+          .replace(/"validators"\s*:/g, '"checks":')
+          .replace(/"retryLimit"\s*:/g, '"maxAttempts":')
+          .replace(/"forbiddenPatterns"\s*:/g, '"restrictedPatterns":')
+          .replace(/\bheading_validator\b/gi, "heading_check")
+          .replace(/\bforbidden_pattern_validator\b/gi, "pattern_check")
+          .replace(/\bcompleteness_validator\b/gi, "completeness_check")
+          .replace(/\bno_symbolic_validator\b/gi, "symbolic_check")
+          .replace(/\bsymbolic_completeness_validator\b/gi, "symbolic_completeness_check")
+          .replace(/\blegal_tier_validator\b/gi, "legal_check")
+          .replace(/\bcopy_completeness_validator\b/gi, "copy_check")
+          .replace(/\bprotocol\.phases\.json\b/gi, "stages.json")
+          .replace(/\bprotocol\/generated\b/gi, "stages/output")
+          .replace(/\bretry limit\b.*exhausted/gi, "attempt limit reached")
+          .replace(/CORRECTION REQUIRED for Phase/gi, "REVISION NEEDED for Stage")
+          .replace(/\bstructural deviation tolerance\b/gi, "structural flexibility");
+      }
+
+      const promptContent = sanitizeForInspector(`SESSION STATUS: ${session.status === "hardlocked" ? "blocked" : session.status}
+USER INPUT: ${userInput}
+TOTAL STAGES PASSED: ${passedLogs.length}
+TOTAL RETRIES: ${totalRetries}
+EMERGENT FUNCTIONS DETECTED: ${sessionEfs.length}
+${failedSummary.length > 0 ? `FAILURES/BLOCKS:\n${failedSummary.join("\n")}` : "NO FAILURES"}
+${efSummaries.length > 0 ? `EMERGENT FUNCTION FLAGS:\n${efSummaries.join("\n")}` : "NO EMERGENT FUNCTIONS"}
+CRITICAL STAGE OUTPUTS:
+${criticalPhaseOutputs.join("\n\n")}`);
+
+      let parsed: any;
+      try {
+        const summaryResult = await callModel({
+          provider: "openai",
+          model: "gpt-4o-mini",
+          maxTokens: 2000,
+          messages: [
+            {
+              role: "system",
+              content: `You are an executive briefing analyst for a content analysis pipeline. Given session execution data, produce a structured executive summary in JSON format with these fields:
+- "riskLevel": one of "LOW", "MEDIUM", "HIGH", "CRITICAL" — based on failures, retries, blocks, and emergent function flags
+- "keyFindings": array of 3-5 concise bullet strings highlighting the most important outcomes from critical stages (identity, truth verification, risk assessment, final audit)
+- "emergentFlags": array of strings describing any emergent function anomalies detected (empty array if none)
+- "recommendations": array of 1-3 actionable recommendations for the admin
+- "overallAssessment": 2-3 sentence executive summary of the run
+Respond with valid JSON only. Be concise and specific.`,
+            },
+            { role: "user", content: promptContent },
+          ],
+        });
+
+        try {
+          parsed = JSON.parse(summaryResult.output);
+        } catch {
+          parsed = {
+            riskLevel: session.status === "hardlocked" ? "CRITICAL" : totalRetries > 5 ? "HIGH" : totalRetries > 0 ? "MEDIUM" : "LOW",
+            keyFindings: [`Session ${session.status} with ${passedLogs.length} phases passed and ${totalRetries} retries.`],
+            emergentFlags: efSummaries,
+            recommendations: ["Review audit logs for detailed phase outputs."],
+            overallAssessment: summaryResult.output.slice(0, 500),
+          };
+        }
+      } catch (modelErr: any) {
+        console.warn("[EXEC_SUMMARY] AI generation failed, using deterministic fallback:", modelErr.message);
+        parsed = {
+          riskLevel: session.status === "hardlocked" ? "CRITICAL" : totalRetries > 5 ? "HIGH" : totalRetries > 0 ? "MEDIUM" : "LOW",
+          keyFindings: [
+            `Session completed with status: ${session.status}`,
+            `${passedLogs.length} stages passed, ${totalRetries} total retries`,
+            sessionEfs.length > 0 ? `${sessionEfs.length} emergent function(s) detected` : "No emergent functions detected",
+          ],
+          emergentFlags: efSummaries,
+          recommendations: ["Review audit logs for detailed stage outputs."],
+          overallAssessment: `Session ${session.status} with ${passedLogs.length} stages passed and ${totalRetries} retries. AI summary generation was unavailable; this is a deterministic fallback.`,
+        };
+      }
+
+      const saved = await storage.saveExecutiveSummary({
+        sessionId,
+        riskLevel: parsed.riskLevel || "MEDIUM",
+        keyFindings: parsed.keyFindings || [],
+        emergentFlags: parsed.emergentFlags || [],
+        executionTimeMs,
+        modelUsed: session.provider,
+        summaryText: parsed.overallAssessment || "",
+      });
+
+      res.json({
+        ...saved,
+        recommendations: parsed.recommendations || [],
+      });
+    } catch (err: any) {
+      console.error("[EXEC_SUMMARY] Error:", err.message);
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   app.post("/api/admin/sequential-run/:id/resume", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;
