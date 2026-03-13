@@ -3010,13 +3010,12 @@ function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick }
       }}>
         <button
           onClick={onCogClick}
-          className="w-full flex items-center justify-between gap-2 transition-opacity hover:opacity-80"
+          className="w-full flex flex-col gap-1.5 transition-opacity hover:opacity-80"
           style={{ padding: "10px 14px" }}
           data-testid="button-cog-home"
           title="Return to home"
         >
-          <div className="flex items-center gap-2 min-w-0">
-            {/* Spinning gear — precision machine indicator */}
+          <div className="flex items-center gap-2 w-full">
             <svg width="14" height="14" viewBox="0 0 22 22" fill="none" className="shrink-0">
               <g className="ring-cw-idle">
                 <circle cx="11" cy="11" r="6" fill="rgba(7,10,16,0.90)" stroke="#cfa45c" strokeOpacity="0.32" strokeWidth="0.8" />
@@ -3033,14 +3032,13 @@ function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick }
                 <circle cx="11" cy="11" r="2.5" fill="rgba(7,10,16,0.95)" stroke="#cfa45c" strokeOpacity="0.45" strokeWidth="0.7" />
               </g>
             </svg>
-            {/* Machine label plate */}
-            <div className="min-w-0" style={{ borderTop: "1px solid rgba(207,164,92,0.26)", borderBottom: "1px solid rgba(207,164,92,0.26)", padding: "3px 8px" }}>
-              <span className="font-orbitron text-[10px] font-bold tracking-[0.22em] uppercase whitespace-nowrap" style={{ color: "rgba(207,164,92,0.85)" }}>
-                RESONANCE SYMBOLIC ENGINE
+            <div style={{ borderTop: "1px solid rgba(207,164,92,0.26)", borderBottom: "1px solid rgba(207,164,92,0.26)", padding: "3px 8px" }}>
+              <span data-testid="text-sidebar-branding" className="font-orbitron text-[10px] font-bold tracking-[0.12em] uppercase" style={{ color: "rgba(207,164,92,0.85)" }}>
+                RESONANCE
               </span>
             </div>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div data-testid="status-sidebar-online" className="flex items-center gap-1.5 pl-[22px]">
             <div className="w-2 h-2 rounded-full animate-pulse" style={{ background: "#e8a832", boxShadow: "0 0 6px rgba(232,168,50,0.9)" }} />
             <span className="font-mono text-[9px] font-bold uppercase tracking-widest" style={{ color: "rgba(232,168,50,0.85)" }}>ONLINE</span>
           </div>
