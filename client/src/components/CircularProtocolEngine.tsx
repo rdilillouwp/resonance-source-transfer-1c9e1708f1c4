@@ -47,6 +47,10 @@ function getPhaseAngle(index: number): number {
   return (index / TOTAL) * 2 * Math.PI - Math.PI / 2;
 }
 
+function getPhaseMidAngle(phaseNum: number): number {
+  return getPhaseAngle(phaseNum - 1) + (Math.PI / TOTAL);
+}
+
 function easeInOut(t: number): number {
   return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
 }
@@ -85,17 +89,48 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
   const torqueTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeTickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const [heartbeat, setHeartbeat] = useState(0);
+  const [handAngle, setHandAngle] = useState(-Math.PI / 2);
+  const targetHandAngle = useRef(-Math.PI / 2);
+
   useEffect(() => {
     let startTime: number | null = null;
     const speed = runState === "running" ? 0.012 : runState === "completed" ? 0.005 : 0.006;
     const animate = (now: number) => {
       if (!startTime) startTime = now;
-      setCogRotation((now - startTime) * speed);
+      const elapsed = now - startTime;
+      setCogRotation(elapsed * speed);
+      setHeartbeat(h => (h + (now - (startTime || now)) * 0.00001) % 1);
+
+      setHandAngle(prev => {
+        const target = targetHandAngle.current;
+        const diff = target - prev;
+        if (Math.abs(diff) < 0.002) return target;
+        return prev + diff * 0.06;
+      });
+
       cogRafRef.current = requestAnimationFrame(animate);
     };
     cogRafRef.current = requestAnimationFrame(animate);
     return () => { if (cogRafRef.current) cancelAnimationFrame(cogRafRef.current); };
   }, [runState]);
+
+  useEffect(() => {
+    if (runState === "completed") {
+      targetHandAngle.current = -Math.PI / 2 + 2 * Math.PI;
+      return;
+    }
+
+    const active = phaseTimeline.find(p => p.state === "processing" || p.state === "retry");
+    if (active) {
+      targetHandAngle.current = getPhaseMidAngle(active.phaseNumber);
+      if (targetHandAngle.current < handAngle - Math.PI) {
+        targetHandAngle.current += 2 * Math.PI;
+      }
+    } else if (runState === "idle") {
+      targetHandAngle.current = -Math.PI / 2;
+    }
+  }, [phaseTimeline, runState]);
 
   useEffect(() => {
     const active = phaseTimeline.find(p => p.state === "processing" || p.state === "retry");
@@ -167,6 +202,9 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
     return e ? e.phaseNumber : null;
   }, [phaseTimeline]);
 
+  const pulse = Math.sin(heartbeat * Math.PI * 2 * 60);
+  const pulseI = Math.max(0, pulse);
+
   const statusLabel = runState === "idle" || runState === "error" ? "DORMANT"
     : runState === "running" ? "EXECUTING"
     : runState === "completed" ? "CERTIFIED" : "HARDLOCKED";
@@ -185,16 +223,18 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
     ? { filter: "brightness(0.4) saturate(0.15) drop-shadow(0 0 14px rgba(139,0,0,0.6))" }
     : { filter: "brightness(0.60) saturate(0.75)" };
 
+  const eyePulseIntensity = runState === "running" ? pulseI * 0.5 : runState === "completed" ? pulseI * 0.2 : pulseI * 0.08;
+
   const sigilGlow = runState === "running"
-    ? `0 0 36px rgba(255,191,0,0.35), 0 0 18px rgba(255,191,0,0.2), inset 0 0 20px rgba(0,0,0,0.5)`
+    ? `0 0 ${36 + eyePulseIntensity * 30}px rgba(255,191,0,${0.35 + eyePulseIntensity * 0.25}), 0 0 ${18 + eyePulseIntensity * 15}px rgba(255,191,0,${0.2 + eyePulseIntensity * 0.15}), inset 0 0 20px rgba(0,0,0,0.5)`
     : runState === "completed"
-    ? "0 0 22px rgba(184,134,11,0.35), inset 0 0 16px rgba(0,0,0,0.5)"
+    ? `0 0 ${22 + eyePulseIntensity * 10}px rgba(184,134,11,${0.35 + eyePulseIntensity * 0.1}), inset 0 0 16px rgba(0,0,0,0.5)`
     : runState === "hardlocked"
     ? "0 0 24px rgba(139,0,0,0.50), inset 0 0 16px rgba(0,0,0,0.6)"
-    : "0 0 12px rgba(139,115,85,0.06), inset 0 0 24px rgba(0,0,0,0.75)";
+    : `0 0 ${12 + eyePulseIntensity * 6}px rgba(139,115,85,${0.06 + eyePulseIntensity * 0.04}), inset 0 0 24px rgba(0,0,0,0.75)`;
 
   const sigilBorder = runState === "running"
-    ? "1.5px solid rgba(255,191,0,0.50)"
+    ? `1.5px solid rgba(255,191,0,${0.50 + eyePulseIntensity * 0.3})`
     : runState === "completed"
     ? "1.5px solid rgba(184,134,11,0.45)"
     : runState === "hardlocked"
@@ -211,6 +251,25 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
     particleX = CX + midR * Math.cos(a);
     particleY = CY + midR * Math.sin(a);
   }
+
+  const handTipR = PHASE_RING_OUTER_R - 8;
+  const handBaseR = SIGIL_RADIUS + 12;
+  const handTipX = CX + handTipR * Math.cos(handAngle);
+  const handTipY = CY + handTipR * Math.sin(handAngle);
+  const handBaseX = CX + handBaseR * Math.cos(handAngle);
+  const handBaseY = CY + handBaseR * Math.sin(handAngle);
+
+  const arrowSize = 6;
+  const arrowPerp = handAngle + Math.PI / 2;
+  const arrowBack = handAngle + Math.PI;
+  const arrowTipX = handTipX;
+  const arrowTipY = handTipY;
+  const arrowLeftX = handTipX + arrowSize * 0.5 * Math.cos(arrowPerp) + arrowSize * Math.cos(arrowBack);
+  const arrowLeftY = handTipY + arrowSize * 0.5 * Math.sin(arrowPerp) + arrowSize * Math.sin(arrowBack);
+  const arrowRightX = handTipX - arrowSize * 0.5 * Math.cos(arrowPerp) + arrowSize * Math.cos(arrowBack);
+  const arrowRightY = handTipY - arrowSize * 0.5 * Math.sin(arrowPerp) + arrowSize * Math.sin(arrowBack);
+
+  const showHand = runState === "running" || runState === "completed" || activePhaseNum !== null;
 
   return (
     <div
@@ -241,6 +300,14 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
             <feGaussianBlur stdDeviation="8" result="b" />
             <feComposite in="SourceGraphic" in2="b" operator="over" />
           </filter>
+          <filter id="handGlow" x="-200%" y="-200%" width="500%" height="500%">
+            <feGaussianBlur stdDeviation="3" result="b" />
+            <feComposite in="SourceGraphic" in2="b" operator="over" />
+          </filter>
+          <filter id="pulseRipple" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="4" result="b" />
+            <feComposite in="SourceGraphic" in2="b" operator="over" />
+          </filter>
 
           <radialGradient id="atmosphereGlow" cx="42%" cy="38%" r="55%">
             <stop offset="0%" stopColor={runState === "running" ? "#FFBF00" : "#8B7355"} stopOpacity={runState === "running" ? 0.08 : 0.03} />
@@ -254,20 +321,18 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           </radialGradient>
         </defs>
 
-        {/* === ATMOSPHERE — soft radial glow emerging from darkness === */}
+        {/* === ATMOSPHERE === */}
         <circle cx={CX} cy={CY} r={238} fill="url(#atmosphereGlow)" />
         <ellipse cx={CX - 50} cy={CY - 60} rx={130} ry={110}
           fill={runState === "running" ? "#FFBF00" : "#8B7355"}
           fillOpacity={runState === "running" ? 0.012 : 0.005}
           filter="url(#atmosphereBloom)" />
 
-        {/* === OUTER RING — thin elegant line with fine tick marks === */}
+        {/* === OUTER RING === */}
         <circle cx={CX} cy={CY} r={OUTER_RING_R} fill="none"
           stroke="#8B7355" strokeWidth="0.6" strokeOpacity="0.25" />
         <circle cx={CX} cy={CY} r={OUTER_RING_R - 4} fill="none"
           stroke="#6B5B45" strokeWidth="0.3" strokeOpacity="0.12" />
-
-        {/* (tick marks moved into rotating group below) */}
 
         {/* Outer tick ring — slow ambient rotation */}
         <g style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${(cogRotation * 0.3) % 360}deg)` }}>
@@ -286,7 +351,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           })}
         </g>
 
-        {/* Slow-rotating HUD arc fragments */}
+        {/* HUD arc fragments */}
         <g style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${(cogRotation * 0.5) % 360}deg)` }}>
           {[0, 90, 180, 270].map((deg, i) => {
             const startA = (deg - 90) * Math.PI / 180;
@@ -300,7 +365,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           })}
         </g>
 
-        {/* Counter-rotating thin arcs */}
+        {/* Counter-rotating arcs */}
         <g style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${(-cogRotation * 0.35) % 360}deg)` }}>
           {[45, 135, 225, 315].map((deg, i) => {
             const startA = (deg - 90) * Math.PI / 180;
@@ -321,13 +386,10 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         <circle cx={CX} cy={CY} r={PHASE_RING_INNER_R} fill="none"
           stroke="#8B7355" strokeWidth="0.6" strokeOpacity="0.25" />
 
-        {/* Subtle inner fill of phase ring — very dark, not gunmetal */}
-        <circle cx={CX} cy={CY} r={PHASE_RING_OUTER_R - 0.5} fill="#0e0e0e"
-          stroke="none" />
-        <circle cx={CX} cy={CY} r={PHASE_RING_INNER_R + 0.5} fill="#0a0a0a"
-          stroke="none" />
+        <circle cx={CX} cy={CY} r={PHASE_RING_OUTER_R - 0.5} fill="#0e0e0e" stroke="none" />
+        <circle cx={CX} cy={CY} r={PHASE_RING_INNER_R + 0.5} fill="#0a0a0a" stroke="none" />
 
-        {/* Fine tick marks around phase ring */}
+        {/* Fine tick marks */}
         {Array.from({ length: 63 }, (_, i) => {
           const a = (i / 63) * 2 * Math.PI - Math.PI / 2;
           const major = i % 3 === 0;
@@ -355,15 +417,26 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           const isSkipped = state === "skipped";
           const isIgniting = ignitingIdx === i;
 
+          const handNearThisPhase = (() => {
+            let normHand = ((handAngle + Math.PI / 2) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+            let normMid = ((midA + Math.PI / 2) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+            let diff = Math.abs(normHand - normMid);
+            if (diff > Math.PI) diff = 2 * Math.PI - diff;
+            return diff < (Math.PI / TOTAL) * 1.2;
+          })();
+
           const gap = 0.005;
           const sa1 = a1 + gap, sa2 = a2 - gap;
           const oR = PHASE_RING_OUTER_R - 1, iR = PHASE_RING_INNER_R + 1;
 
           let segColor = "transparent", segOp = 0;
-          if (isActive) { segColor = "#FFBF00"; segOp = 0.1; }
-          if (isComplete) { segColor = "#B8860B"; segOp = 0.04; }
+          if (isActive) { segColor = "#FFBF00"; segOp = 0.12; }
+          if (isComplete) { segColor = "#B8860B"; segOp = 0.06; }
           if (isError) { segColor = "#8B0000"; segOp = 0.08; }
-          if (isIgniting) { segColor = "#FFBF00"; segOp = 0.15; }
+          if (isIgniting) { segColor = "#FFBF00"; segOp = 0.18; }
+          if (handNearThisPhase && runState === "running" && !isActive && !isComplete && !isError) {
+            segColor = "#FFBF00"; segOp = 0.04;
+          }
 
           const segPath = `M ${CX + oR * Math.cos(sa1)} ${CY + oR * Math.sin(sa1)} A ${oR} ${oR} 0 0 1 ${CX + oR * Math.cos(sa2)} ${CY + oR * Math.sin(sa2)} L ${CX + iR * Math.cos(sa2)} ${CY + iR * Math.sin(sa2)} A ${iR} ${iR} 0 0 0 ${CX + iR * Math.cos(sa1)} ${CY + iR * Math.sin(sa1)} Z`;
 
@@ -452,7 +525,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
         {/* Active radial ticks */}
         {activePhaseNum !== null && activeRadialTicks && (() => {
-          const midAngle = getPhaseAngle(activePhaseNum - 1) + (Math.PI / TOTAL);
+          const midAngle = getPhaseMidAngle(activePhaseNum);
           return Array.from({ length: 5 }, (_, i) => {
             const spread = ((i - 2) / 4) * 0.06;
             const a = midAngle + spread;
@@ -485,17 +558,37 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           );
         })()}
 
-        {/* === INNER CORE — dark chamber === */}
+        {/* === CLOCK HAND / ARROW === */}
+        {showHand && (
+          <g filter="url(#handGlow)">
+            <line x1={handBaseX} y1={handBaseY} x2={handTipX} y2={handTipY}
+              stroke={runState === "running" ? "#FFBF00" : runState === "completed" ? "#B8860B" : "#8B7355"}
+              strokeWidth="1.5"
+              strokeOpacity={runState === "running" ? 0.7 + eyePulseIntensity * 0.3 : 0.4}
+              strokeLinecap="round" />
+
+            <polygon
+              points={`${arrowTipX},${arrowTipY} ${arrowLeftX},${arrowLeftY} ${arrowRightX},${arrowRightY}`}
+              fill={runState === "running" ? "#FFBF00" : runState === "completed" ? "#B8860B" : "#8B7355"}
+              fillOpacity={runState === "running" ? 0.85 + eyePulseIntensity * 0.15 : 0.5} />
+
+            <circle cx={CX} cy={CY} r={handBaseR - 4}
+              fill="none"
+              stroke={runState === "running" ? "#FFBF00" : "#8B7355"}
+              strokeWidth="0.8"
+              strokeOpacity={runState === "running" ? 0.25 + eyePulseIntensity * 0.15 : 0.12} />
+          </g>
+        )}
+
+        {/* === INNER CORE === */}
         <circle cx={CX} cy={CY} r={INNER_CORE_R} fill="url(#coreGrad)"
           stroke="#8B7355" strokeWidth="0.8" strokeOpacity="0.25" />
 
-        {/* Subtle concentric rings inside core */}
         {[86, 100, 114, 128].map(r => (
           <circle key={`cr${r}`} cx={CX} cy={CY} r={r}
             fill="none" stroke="#3d3d3d" strokeWidth="0.3" strokeOpacity="0.15" />
         ))}
 
-        {/* Radial grooves — subtle machining lines */}
         {Array.from({ length: 24 }, (_, i) => {
           const a = (i / 24) * 2 * Math.PI - Math.PI / 2;
           const r1 = INNER_IRIS_R + 3;
@@ -513,17 +606,30 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         <circle cx={CX} cy={CY} r={INNER_IRIS_R}
           fill="none" stroke="#8B7355" strokeWidth="0.6" strokeOpacity="0.2" />
 
-        {/* Dashed energy ring when running */}
-        {runState === "running" && (
-          <circle cx={CX} cy={CY} r={INNER_IRIS_R + 1}
-            fill="none" stroke="#FFBF00" strokeWidth="0.4" strokeOpacity="0.15"
-            strokeDasharray="3 5"
-            className={torquePulse ? "cog-torque-pulse" : ""} />
+        {/* === EYE PULSE RIPPLES === */}
+        {runState === "running" && pulseI > 0.1 && (
+          <>
+            <circle cx={CX} cy={CY} r={SIGIL_RADIUS + 5 + pulseI * 20}
+              fill="none" stroke="#FFBF00" strokeWidth="0.6"
+              strokeOpacity={pulseI * 0.15} filter="url(#pulseRipple)" />
+            <circle cx={CX} cy={CY} r={SIGIL_RADIUS + 5 + pulseI * 45}
+              fill="none" stroke="#FFBF00" strokeWidth="0.35"
+              strokeOpacity={pulseI * 0.06} />
+          </>
         )}
 
-        {/* Active phase connector line */}
+        {/* Energy ring */}
+        <circle cx={CX} cy={CY} r={INNER_IRIS_R + 1}
+          fill="none"
+          stroke={runState === "running" ? "#FFBF00" : "#8B7355"}
+          strokeWidth={runState === "running" ? 0.4 + pulseI * 0.6 : 0.3}
+          strokeOpacity={runState === "running" ? 0.15 + pulseI * 0.2 : 0.08}
+          strokeDasharray={runState === "running" ? "3 5" : "2 8"}
+          className={torquePulse ? "cog-torque-pulse" : ""} />
+
+        {/* Active phase connector */}
         {activePhaseNum !== null && (() => {
-          const midA = getPhaseAngle(activePhaseNum - 1) + (Math.PI / TOTAL);
+          const midA = getPhaseMidAngle(activePhaseNum);
           return (
             <line
               x1={CX + PHASE_RING_INNER_R * Math.cos(midA)} y1={CY + PHASE_RING_INNER_R * Math.sin(midA)}
@@ -548,8 +654,8 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           const next = p.phaseNumber + 1;
           if (!phaseTimeline.find(e => e.phaseNumber === next)) return null;
           const midR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2;
-          const a1 = getPhaseAngle(p.phaseNumber - 1) + (Math.PI / TOTAL);
-          const a2 = getPhaseAngle(next - 1) + (Math.PI / TOTAL);
+          const a1 = getPhaseMidAngle(p.phaseNumber);
+          const a2 = getPhaseMidAngle(next);
           return (
             <path key={`ca${p.phaseNumber}`}
               d={`M ${CX + midR * Math.cos(a1)} ${CY + midR * Math.sin(a1)} A ${midR} ${midR} 0 0 1 ${CX + midR * Math.cos(a2)} ${CY + midR * Math.sin(a2)}`}
@@ -611,7 +717,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         <div style={{
           position: "absolute", inset: 0, borderRadius: "50%",
           background: runState === "running"
-            ? "radial-gradient(circle at 50% 50%, transparent 45%, rgba(6,10,15,0.45) 100%)"
+            ? `radial-gradient(circle at 50% 50%, rgba(255,191,0,${eyePulseIntensity * 0.08}) 0%, transparent 45%, rgba(6,10,15,0.45) 100%)`
             : "radial-gradient(circle at 50% 50%, transparent 38%, rgba(6,10,15,0.65) 100%)",
           pointerEvents: "none",
         }} />
