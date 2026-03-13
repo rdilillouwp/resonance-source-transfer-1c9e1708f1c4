@@ -87,6 +87,14 @@ The application features distinct Public User Interface and Admin Control Panel 
 - **API**: `GET /api/admin/sessions/:id/executive-summary` — generates summary on first call via gpt-4o-mini (with protocol term sanitization to avoid prompt inspector violations), caches result.
 - **UI**: Collapsible gold-bordered panel on session detail page showing certification status badge, risk level badge, key findings, emergent flags, recommendations, and overall assessment.
 
+### Public Results Enhancement
+- **Shareable Session View**: Public route `/session/:id/view` with API `GET /api/public/session/:id/view` — displays completed/hardlocked session results (protocol output, baseline output, proof hashes, phase breakdown) without requiring authentication.
+- **Certification Download**: Client-side .txt file generation with formatted certification document including run ID, protocol version, execution hash, integrity score, phase summary, and validated output.
+- **Phase Breakdown Accordion**: Collapsible 21-phase accordion showing pass/skip/retry/block status with phase names and descriptions. Available on both the main public home page and the shareable view page.
+- **Certification Seal**: Visual certification badge with gold/red treatment matching command-center aesthetic, displayed after run completion.
+- **Copy Share Link**: One-click copy of shareable session URL with visual feedback.
+- **Files**: `client/src/pages/public/session-view.tsx`, `client/src/pages/public/home.tsx`
+
 ### Admin Features
 - Includes named log sessions, API usage tracking, configurable API pricing, enhanced runtime testing tools, orphan session recovery, symbol intelligence, and detailed audit logging. Features a comprehensive dashboard with system health, stat cards, active sessions, and an audit log feed. Custom invite code generation, symbolic visuals, IP protection documents, enhanced DiffPanel, and BYOK guidance.
 - **Custom Invite Codes**: Admin-defined or auto-generated codes.

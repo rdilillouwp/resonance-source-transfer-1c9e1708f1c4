@@ -1904,6 +1904,151 @@ function MultiModelComparisonView({
   );
 }
 
+function CopyShareLinkButton({ sessionId }: { sessionId: number }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      data-testid="button-copy-share-link"
+      onClick={() => {
+        navigator.clipboard.writeText(`${window.location.origin}/session/${sessionId}/view`);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      }}
+      className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-mono transition-all duration-200 hover:opacity-80"
+      style={{ background: "rgba(207,164,92,0.06)", border: "1px solid rgba(207,164,92,0.15)", color: copied ? "#4ade80" : "rgba(207,164,92,0.65)" }}
+    >
+      {copied ? <CheckCircle2 className="w-3.5 h-3.5" /> : <ArrowLeftRight className="w-3.5 h-3.5" />}
+      {copied ? "Link Copied!" : "Copy Share Link"}
+    </button>
+  );
+}
+
+const PHASE_INFO: Record<number, { name: string; desc: string }> = {
+  1: { name: "Literal Observation", desc: "Pure visual/textual analysis with zero symbolic interpretation" },
+  2: { name: "Symbolic Parsing", desc: "Systematic symbolic interpretation of literal elements" },
+  3: { name: "Emotional Tone Mapping", desc: "Maps emotional tone from symbolic layer" },
+  4: { name: "Legal Risk Tiering", desc: "Classifies content by legal risk tier" },
+  5: { name: "Emotional Validation", desc: "Recursive validation pass for emotional accuracy" },
+  6: { name: "Identity Alignment", desc: "Detects and classifies identity signals" },
+  7: { name: "Output Construction", desc: "Constructs textual outputs using prior phase data" },
+  8: { name: "Platform Risk Mitigation", desc: "Platform-specific safety and tag analysis" },
+  9: { name: "Discovery Forecasting", desc: "Traffic simulation and suppression risk scoring" },
+  10: { name: "Affiliate Prompt Generation", desc: "Generates promotional prompt variants" },
+  11: { name: "Bundle Construction", desc: "Assembles final output bundle structure" },
+  12: { name: "Marketing Voice", desc: "Finalizes marketing voice for audience segments" },
+  13: { name: "Placeholder Handling", desc: "Protocol-compliant symbolic substitutions" },
+  14: { name: "SEO Optimization", desc: "SEO-optimized metadata and structural copy" },
+  15: { name: "Suppression Risk", desc: "Projects suppression risk across platforms" },
+  16: { name: "Use-Case Variants", desc: "Generates symbolic use-case variants" },
+  17: { name: "Emotional Defense", desc: "Applies emotional defense protocols" },
+  18: { name: "Distribution Mapping", desc: "Maps output across platforms" },
+  19: { name: "Integrity Pre-Compilation", desc: "Pre-compiles outputs for integrity report" },
+  20: { name: "Final Integrity Audit", desc: "Complete audit of all phases" },
+  21: { name: "Final Output Delivery", desc: "Assembles and delivers all protocol outputs" },
+};
+
+function PhaseBreakdownSection({ phaseTimeline }: { phaseTimeline: PhaseTimelineEntry[] }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [expandedPhases, setExpandedPhases] = useState<Set<number>>(new Set());
+
+  const togglePhase = (num: number) => {
+    setExpandedPhases(prev => {
+      const next = new Set(prev);
+      if (next.has(num)) next.delete(num); else next.add(num);
+      return next;
+    });
+  };
+
+  const passedCount = phaseTimeline.filter(p => p.state === "complete").length;
+  const skippedCount = phaseTimeline.filter(p => p.state === "skipped").length;
+  const totalRetries = phaseTimeline.reduce((sum, p) => sum + p.retries, 0);
+
+  const stateConfig: Record<string, { color: string; bg: string; label: string }> = {
+    complete: { color: "rgba(207,164,92,0.85)", bg: "rgba(207,164,92,0.06)", label: "PASS" },
+    hardlock: { color: "rgba(255,92,92,0.8)", bg: "rgba(255,92,92,0.06)", label: "BLOCKED" },
+    retry: { color: "rgba(249,115,22,0.8)", bg: "rgba(249,115,22,0.06)", label: "RETRIED" },
+    skipped: { color: "rgba(255,255,255,0.2)", bg: "rgba(255,255,255,0.02)", label: "SKIPPED" },
+    pending: { color: "rgba(255,255,255,0.15)", bg: "rgba(255,255,255,0.02)", label: "—" },
+    processing: { color: "rgba(207,164,92,0.5)", bg: "rgba(207,164,92,0.04)", label: "EXEC" },
+  };
+
+  return (
+    <div className="lg:col-span-2 rounded-xl overflow-hidden" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(207,164,92,0.08)" }}>
+      <button
+        onClick={() => setIsOpen(!isOpen)}
+        className="w-full px-4 py-3 flex items-center justify-between hover:opacity-80 transition-opacity"
+        data-testid="button-toggle-phase-breakdown"
+      >
+        <div className="flex items-center gap-2">
+          <Layers className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.5)" }} />
+          <span className="font-orbitron text-[10px] tracking-widest" style={{ color: "rgba(207,164,92,0.6)" }}>
+            PHASE BREAKDOWN
+          </span>
+          <span className="text-[9px] font-mono px-2 py-0.5 rounded" style={{ color: "rgba(207,164,92,0.4)", background: "rgba(207,164,92,0.06)" }}>
+            {passedCount} passed · {skippedCount} skipped{totalRetries > 0 ? ` · ${totalRetries} retries` : ""}
+          </span>
+        </div>
+        {isOpen
+          ? <ChevronDown className="w-4 h-4" style={{ color: "rgba(207,164,92,0.4)" }} />
+          : <ChevronRight className="w-4 h-4" style={{ color: "rgba(207,164,92,0.4)" }} />}
+      </button>
+      {isOpen && (
+        <div className="px-4 pb-4 space-y-1" data-testid="phase-breakdown-accordion">
+          {phaseTimeline.map(p => {
+            const info = PHASE_INFO[p.phaseNumber];
+            const cfg = stateConfig[p.state] || stateConfig.pending;
+            const isExpanded = expandedPhases.has(p.phaseNumber);
+
+            return (
+              <div key={p.phaseNumber} className="rounded-lg overflow-hidden transition-all"
+                style={{ background: cfg.bg, border: `1px solid ${cfg.color}20` }}
+                data-testid={`phase-row-${p.phaseNumber}`}>
+                <button
+                  onClick={() => togglePhase(p.phaseNumber)}
+                  className="w-full flex items-center gap-3 px-3 py-2 text-left hover:opacity-80 transition-opacity"
+                  data-testid={`button-phase-toggle-${p.phaseNumber}`}
+                >
+                  <div className="w-6 h-6 rounded flex items-center justify-center text-[10px] font-mono font-bold shrink-0"
+                    style={{ background: cfg.color, color: p.state === "skipped" || p.state === "pending" ? "rgba(255,255,255,0.4)" : "#0a0e14" }}>
+                    {p.phaseNumber}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <span className="text-xs font-mono font-semibold" style={{ color: cfg.color }}>
+                      {info?.name || `Phase ${p.phaseNumber}`}
+                    </span>
+                  </div>
+                  <span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded shrink-0"
+                    style={{ color: cfg.color, background: `${cfg.color}15` }}>
+                    {cfg.label}
+                  </span>
+                  {p.retries > 0 && (
+                    <span className="text-[9px] font-mono text-orange-400/70 shrink-0">x{p.retries}</span>
+                  )}
+                  {isExpanded
+                    ? <ChevronDown className="w-3.5 h-3.5 shrink-0" style={{ color: cfg.color }} />
+                    : <ChevronRight className="w-3.5 h-3.5 shrink-0" style={{ color: cfg.color }} />}
+                </button>
+                {isExpanded && info && (
+                  <div className="px-3 pb-2 pl-12">
+                    <p className="text-[11px] font-mono" style={{ color: "rgba(255,255,255,0.35)" }}>
+                      {info.desc}
+                    </p>
+                    {p.retries > 0 && (
+                      <p className="text-[10px] font-mono mt-1 text-orange-400/50">
+                        Required {p.retries} retr{p.retries === 1 ? "y" : "ies"} to pass validation
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin }: {
   status: PublicStatus | null; runState: RunState; elapsedSeconds: number; sessionId: number | null; isAdmin?: boolean;
 }) {
@@ -2148,11 +2293,98 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
         </div>
       </div>
 
+      {/* Certification Seal */}
+      {(runState === "completed" || runState === "hardlocked") && (
+        <div className="lg:col-span-2 flex flex-col items-center gap-3 py-4" data-testid="certification-seal">
+          <div className={`w-20 h-20 rounded-full border-2 flex items-center justify-center ${
+            runState === "completed" ? "border-[#cfa45c]/40" : "border-destructive/40"
+          }`} style={{
+            background: runState === "completed" ? "rgba(207,164,92,0.06)" : "rgba(239,68,68,0.06)",
+            boxShadow: runState === "completed" ? "0 0 40px rgba(207,164,92,0.15), inset 0 0 20px rgba(207,164,92,0.05)" : "0 0 40px rgba(239,68,68,0.1)"
+          }}>
+            {runState === "completed"
+              ? <Shield className="w-8 h-8" style={{ color: "#cfa45c" }} />
+              : <Lock className="w-8 h-8 text-destructive/70" />}
+          </div>
+          <div className="text-center">
+            <div className="font-orbitron text-xs tracking-[0.3em] font-bold"
+              style={{ color: runState === "completed" ? "#cfa45c" : "hsl(var(--destructive))" }}>
+              {runState === "completed" ? "CERTIFIED OUTPUT" : "HARDLOCKED"}
+            </div>
+            {status?.integrityScore != null && (
+              <div className="text-[9px] font-mono mt-1" style={{ color: "rgba(255,255,255,0.25)" }}>
+                Integrity: {typeof status.integrityScore === 'number' && status.integrityScore <= 1 ? `${(status.integrityScore * 100).toFixed(0)}%` : `${status.integrityScore}%`}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Differential Analysis */}
       {runState === "completed" && status?.standardOutput && status?.protocolOutput && (
         <div className="lg:col-span-2">
           <DiffPanel baseline={status.standardOutput} protocol={status.protocolOutput} sessionId={sessionId} isAdmin={isAdmin} />
         </div>
+      )}
+
+      {/* Public actions: Download Certification & Share Link */}
+      {(runState === "completed" || runState === "hardlocked") && sessionId && (
+        <div className="lg:col-span-2 flex gap-2" data-testid="results-actions">
+          <button
+            data-testid="button-download-cert"
+            onClick={() => {
+              const timestamp = new Date().toISOString();
+              const proof = status?.proof;
+              const lines = [
+                "╔══════════════════════════════════════════════════════════════╗",
+                "║           RESONANCE PROTOCOL — CERTIFICATION DOCUMENT       ║",
+                "╚══════════════════════════════════════════════════════════════╝",
+                "",
+                `Run ID:            ${proof?.runId || `RUN-${String(sessionId).padStart(5,"0")}`}`,
+                `Session ID:        ${sessionId}`,
+                `Protocol Version:  ${proof?.protocolVersion || "1.1"}`,
+                `Timestamp:         ${timestamp}`,
+                `Status:            ${runState === "completed" ? "CERTIFIED" : "HARDLOCKED"}`,
+                "",
+                "─── EXECUTION METRICS ────────────────────────────────────────",
+                "",
+                `Integrity Score:   ${status?.integrityScore ?? "N/A"}%`,
+                `Phases Completed:  ${status?.completedCount ?? "?"}/${status?.routePhaseCount ?? "?"}`,
+                "",
+                "─── CRYPTOGRAPHIC PROOF ──────────────────────────────────────",
+                "",
+                `Input Hash:        ${proof?.inputHash || "N/A"}`,
+                `Execution Hash:    ${proof?.executionHash || "N/A"}`,
+                `Validation:        ${proof?.validationResult || "N/A"}`,
+                "",
+                "─── VALIDATED OUTPUT ──────────────────────────────────────────",
+                "",
+                status?.protocolOutput || "[OUTPUT WITHHELD]",
+                "",
+                "──────────────────────────────────────────────────────────────",
+                "Generated by RESONANCE Protocol Runtime Engine v1.1",
+                "──────────────────────────────────────────────────────────────",
+              ];
+              const blob = new Blob([lines.join("\n")], { type: "text/plain" });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = `resonance-cert-${proof?.runId || sessionId}.txt`;
+              a.click();
+              URL.revokeObjectURL(url);
+            }}
+            className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-mono transition-all duration-200 hover:opacity-80"
+            style={{ background: "rgba(207,164,92,0.06)", border: "1px solid rgba(207,164,92,0.15)", color: "rgba(207,164,92,0.65)" }}
+          >
+            <FileText className="w-3.5 h-3.5" /> Download Certificate
+          </button>
+          <CopyShareLinkButton sessionId={sessionId} />
+        </div>
+      )}
+
+      {/* Phase Breakdown Accordion */}
+      {(runState === "completed" || runState === "hardlocked") && status?.phaseTimeline && (
+        <PhaseBreakdownSection phaseTimeline={status.phaseTimeline} />
       )}
 
       {isAdmin && runState === "completed" && sessionId && (

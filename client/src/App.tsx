@@ -8,6 +8,7 @@ import NotFound from "@/pages/not-found";
 import { AppLayout } from "@/components/layout/app-layout";
 import { AdminGuard } from "@/components/admin-guard";
 import PublicHome from "@/pages/public/home";
+import SessionView from "@/pages/public/session-view";
 import Dashboard from "@/pages/dashboard";
 import Protocols from "@/pages/protocols";
 import Sessions from "@/pages/sessions";
@@ -59,6 +60,7 @@ function AppRouter() {
   return (
     <Switch>
       <Route path="/" component={PublicHome} />
+      <Route path="/session/:id/view" component={SessionView} />
       <Route path="/admin" nest component={AdminPanel} />
       <Route component={NotFound} />
     </Switch>

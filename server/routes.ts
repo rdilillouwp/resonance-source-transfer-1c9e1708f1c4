@@ -3393,14 +3393,81 @@ Be specific about content differences, not process details. Do not mention inter
         protocolOutput,
         protocolComplete,
         hardlockReason,
-        phaseTimeline: isAdmin ? phaseTimeline : null,
+        phaseTimeline: (isAdmin || status === "completed" || status === "hardlocked") ? phaseTimeline : null,
         timeline: isAdmin ? timeline : userTimeline,
         integrityScore,
-        proof: isAdmin && (status === "completed" || status === "hardlocked") ? proof : null,
+        proof: (status === "completed" || status === "hardlocked") ? proof : null,
         estimatedCostUsd: (status === "completed" || status === "hardlocked") ? estimatedCostUsd : null,
         estimatedWaterMl: (status === "completed" || status === "hardlocked") ? estimatedWaterMl : null,
         executionTrace,
         isAdmin,
+      });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- PUBLIC SHAREABLE SESSION VIEW (no auth required) ---
+  app.get("/api/public/session/:id/view", async (req, res) => {
+    try {
+      const sessionId = Number(req.params.id);
+      const session = await storage.getSession(sessionId);
+      if (!session) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+      if (session.status !== "completed" && session.status !== "hardlocked") {
+        return res.status(403).json({ message: "Session is still in progress" });
+      }
+
+      const phaseExecutions = await storage.getPhaseExecutions(sessionId);
+      const passedPhases = phaseExecutions.filter(pe => pe.status === "passed");
+      const totalRetries = phaseExecutions.reduce((sum, pe) => sum + pe.retries, 0);
+      const completedPhases = passedPhases
+        .map(pe => { const m = pe.phaseId.match(/\d+/); return m ? parseInt(m[0]) : 0; })
+        .filter(n => n > 0).sort((a, b) => a - b);
+
+      const logs = await storage.getAuditLogs(sessionId);
+      let protocolOutput: string | null = null;
+      const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
+      if (passedLogs[0]?.output) {
+        protocolOutput = passedLogs[0].output.slice(0, 50000);
+      }
+
+      const storedInput = logs.find(l => l.action === "session_input")?.prompt || "";
+      const integrityScore = computeIntegrityScore(session.status as any, totalRetries, completedPhases.length, (session.phaseRoute as string[] || ALL_PHASE_IDS).length);
+      const proof = buildProof(sessionId, session.provider, session.status as any, totalRetries, completedPhases, storedInput);
+
+      const sessionPhaseRoute = (session.phaseRoute as string[] | null) || ALL_PHASE_IDS;
+      const phaseExecMap = new Map(phaseExecutions.map(pe => [pe.phaseId, pe]));
+      const phaseTimeline = ALL_PHASE_IDS.map((phaseId, idx) => {
+        const inRoute = sessionPhaseRoute.includes(phaseId);
+        const exec = phaseExecMap.get(phaseId);
+        const phaseNumber = idx + 1;
+        if (!inRoute) return { phaseNumber, state: "skipped" as const, retries: 0 };
+        if (!exec) return { phaseNumber, state: "pending" as const, retries: 0 };
+        const phaseState = exec.status === "passed" ? "complete" as const
+          : exec.status === "hardlocked" ? "hardlock" as const
+          : exec.retries > 0 ? "retry" as const : "complete" as const;
+        return { phaseNumber, state: phaseState, retries: exec.retries };
+      });
+
+      res.json({
+        sessionId,
+        status: session.status,
+        provider: session.provider,
+        createdAt: session.createdAt,
+        routeProfile: session.routeProfile || "full",
+        standardOutput: session.standardOutput || null,
+        protocolOutput,
+        integrityScore,
+        proof,
+        phaseTimeline,
+        totalRetries,
+        completedCount: completedPhases.length,
+        routePhaseCount: sessionPhaseRoute.length,
+        hardlockReason: session.status === "hardlocked"
+          ? "The enforcement protocol determined that this content cannot be processed to completion."
+          : null,
       });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
