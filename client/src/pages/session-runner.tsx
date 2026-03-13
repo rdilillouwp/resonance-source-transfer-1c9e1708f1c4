@@ -200,6 +200,7 @@ export default function SessionRunner() {
   );
   const [expandedEfs, setExpandedEfs] = useState<Set<string>>(new Set());
   const [summaryCollapsed, setSummaryCollapsed] = useState(false);
+  const [selectedPhaseIndex, setSelectedPhaseIndex] = useState<number | null>(null);
 
   if (isSessionLoading || isProtocolLoading) {
     return (
@@ -225,7 +226,7 @@ export default function SessionRunner() {
   const currentPhase = phases[currentPhaseIndex];
   const isComplete = session.status === "completed";
   const isLocked = session.status === "hardlocked";
-  const progressPct = totalPhases > 0 ? Math.round((currentPhaseIndex / totalPhases) * 100) : 0;
+  const progressPct = isComplete ? 100 : totalPhases > 0 ? Math.round((currentPhaseIndex / totalPhases) * 100) : 0;
 
   const handleExecute = () => {
     executeSession.mutate({ id: sessionId, input }, {
@@ -371,9 +372,22 @@ export default function SessionRunner() {
                   </div>
                 ) : (
                   <div className="space-y-4">
-                    {execSummary.summaryText && (
-                      <p className="text-sm text-white/70 leading-relaxed" data-testid="text-summary-assessment">{execSummary.summaryText}</p>
-                    )}
+                    {execSummary.summaryText && (() => {
+                      let displayText = execSummary.summaryText;
+                      try {
+                        const parsed = JSON.parse(execSummary.summaryText);
+                        if (typeof parsed === "object" && parsed !== null) {
+                          displayText = parsed.overallAssessment || parsed.summary || parsed.assessment || Object.values(parsed).find((v: any) => typeof v === "string" && v.length > 40) as string || execSummary.summaryText;
+                        }
+                      } catch {}
+                      if (displayText.startsWith("{") || displayText.startsWith("[")) {
+                        const { riskLevel, keyFindings } = execSummary;
+                        displayText = `Session assessed at ${riskLevel} risk level. ${(keyFindings || []).slice(0, 2).join(". ")}.`;
+                      }
+                      return (
+                        <p className="text-sm text-white/70 leading-relaxed" data-testid="text-summary-assessment">{displayText}</p>
+                      );
+                    })()}
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div>
@@ -450,9 +464,9 @@ export default function SessionRunner() {
       )}
 
       {/* Main content */}
-      <div className="grid grid-cols-1 xl:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(200px,1fr)_4fr] gap-4">
         {/* Phase List - Left Panel */}
-        <div className="xl:col-span-1">
+        <div className="min-w-0">
           <Card className="glass-panel" data-testid="card-phase-list">
             <CardHeader className="py-3 px-4 border-b border-border/50">
               <CardTitle className="text-xs font-mono text-muted-foreground uppercase tracking-wider">Phase Sequence</CardTitle>
@@ -462,24 +476,31 @@ export default function SessionRunner() {
                 const phaseExec = phaseExecutions?.find(pe => pe.phaseId === `phase_${idx + 1}`);
                 const isCurrent = idx === currentPhaseIndex && !isComplete && !isLocked;
                 const isPast = idx < currentPhaseIndex;
+                const isSelected = selectedPhaseIndex === idx;
 
                 return (
-                  <div
+                  <button
                     key={idx}
                     data-testid={`row-phase-${idx + 1}`}
-                    className={`flex items-center gap-2 px-3 py-2 border-b border-border/20 text-xs transition-colors
-                      ${isCurrent ? "bg-primary/10 border-l-2 border-l-primary" : ""}
-                      ${phaseExec ? PhaseStatusColor(phaseExec.status) + " border-l-2" : ""}
-                      ${!isCurrent && !phaseExec ? "text-muted-foreground/50" : ""}
+                    onClick={() => {
+                      setSelectedPhaseIndex(idx);
+                      setActiveTab("output");
+                    }}
+                    className={`w-full flex items-center gap-2 px-3 py-2 border-b border-border/20 text-xs transition-colors text-left cursor-pointer hover:bg-white/[0.04]
+                      ${isSelected ? "bg-primary/15 ring-1 ring-primary/30" : ""}
+                      ${isCurrent && !isSelected ? "bg-primary/10 border-l-2 border-l-primary" : ""}
+                      ${phaseExec && !isSelected ? PhaseStatusColor(phaseExec.status) + " border-l-2" : ""}
+                      ${isSelected ? "border-l-2 border-l-primary" : ""}
+                      ${!isCurrent && !phaseExec && !isSelected ? "text-muted-foreground/50" : ""}
                     `}
                   >
                     <span className="font-mono w-7 shrink-0 text-muted-foreground/60">{ROMAN_NUMERALS[idx]}</span>
-                    <span className={`flex-1 truncate ${isCurrent ? "text-primary font-medium" : isPast ? "text-foreground/70" : ""}`}>
+                    <span className={`flex-1 break-words ${isSelected ? "text-primary font-medium" : isCurrent ? "text-primary font-medium" : isPast ? "text-foreground/70" : ""}`}>
                       {phaseName}
                     </span>
                     {phaseExec && <PhaseStatusIcon status={phaseExec.status} />}
                     {isCurrent && !phaseExec && <ChevronRight className="w-3 h-3 text-primary shrink-0" />}
-                  </div>
+                  </button>
                 );
               })}
             </CardContent>
@@ -487,7 +508,7 @@ export default function SessionRunner() {
         </div>
 
         {/* Main Panel */}
-        <div className="xl:col-span-4 flex flex-col gap-4">
+        <div className="min-w-0 flex flex-col gap-4">
           <Tabs value={activeTab} onValueChange={setActiveTab}>
             <TabsList className="bg-black/40 border border-border/50 h-9">
               <TabsTrigger value="execute" className="text-xs" data-testid="tab-execute">Execute</TabsTrigger>
@@ -497,11 +518,16 @@ export default function SessionRunner() {
               <TabsTrigger value="emergence" className="text-xs flex items-center gap-1.5" data-testid="tab-emergence">
                 <Sparkles className="w-3 h-3" />
                 Emergence
-                {(sequentialRunData?.emergentFunctions?.length ?? 0) > 0 && (
-                  <span className="px-1 py-0.5 bg-orange-500/20 text-orange-400 border border-orange-500/30 rounded text-[9px] font-mono font-bold ml-0.5">
-                    {sequentialRunData!.emergentFunctions.length}
-                  </span>
-                )}
+                {(() => {
+                  const efCount = sequentialRunData?.emergentFunctions?.length ?? 0;
+                  const flagCount = efCount > 0 ? efCount : (execSummary?.emergentFlags?.length ?? 0);
+                  if (flagCount === 0) return null;
+                  return (
+                    <span className="px-1 py-0.5 bg-orange-500/20 text-orange-400 border border-orange-500/30 rounded text-[9px] font-mono font-bold ml-0.5">
+                      {flagCount}
+                    </span>
+                  );
+                })()}
               </TabsTrigger>
               <TabsTrigger value="intelligence" className="text-xs flex items-center gap-1.5" data-testid="tab-intelligence">
                 <Eye className="w-3 h-3" />
@@ -652,70 +678,116 @@ export default function SessionRunner() {
 
             {/* Output Tab */}
             <TabsContent value="output">
-              <Card className="glass-panel" data-testid="card-last-output">
-                <CardHeader className="py-3 px-4 border-b border-border/50">
-                  <CardTitle className="text-xs font-mono text-muted-foreground uppercase tracking-wider flex items-center gap-2">
-                    <FileText className="w-3 h-3" />
-                    {isComplete ? "Session Output — All Phases" : "Last Phase Output"}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="p-0">
-                  {isComplete && logs && logs.length > 0 ? (
-                    (() => {
-                      const phaseLogs = [...logs]
-                        .filter(l => l.action === "phase_passed")
-                        .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
-                      if (!phaseLogs.length) {
+              <div className="space-y-4">
+                {isComplete && selectedPhaseIndex === null && logs && (() => {
+                  const finalLog = [...(logs || [])]
+                    .filter(l => l.action === "phase_passed")
+                    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+                    .find(l => {
+                      const d = l.details as any;
+                      const num = d?.phaseId ? parseInt(d.phaseId.replace("phase_", "")) : 0;
+                      return num === 21;
+                    });
+                  if (!finalLog || !finalLog.output?.trim()) return null;
+                  return (
+                    <Card className="glass-panel border-green-500/40 overflow-hidden" data-testid="card-final-output">
+                      <CardHeader className="py-3 px-4 border-b border-green-500/20 bg-green-950/20">
+                        <CardTitle className="text-xs font-mono uppercase tracking-wider flex items-center gap-2 text-green-400">
+                          <Award className="w-3.5 h-3.5" />
+                          Final Delivered Output — Phase XXI
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent className="p-0">
+                        <pre className="p-4 text-xs font-mono text-foreground/80 whitespace-pre-wrap break-words max-h-[400px] overflow-auto">
+                          {finalLog.output}
+                        </pre>
+                      </CardContent>
+                    </Card>
+                  );
+                })()}
+
+                {selectedPhaseIndex !== null && (
+                  <div className="flex items-center gap-2 mb-1">
+                    <Badge variant="outline" className="text-xs font-mono">
+                      Viewing Phase {ROMAN_NUMERALS[selectedPhaseIndex]} — {PHASE_NAMES[selectedPhaseIndex]}
+                    </Badge>
+                    <Button variant="ghost" size="sm" className="h-6 px-2 text-xs text-muted-foreground" onClick={() => setSelectedPhaseIndex(null)} data-testid="button-clear-phase-filter">
+                      <X className="w-3 h-3 mr-1" /> Show All
+                    </Button>
+                  </div>
+                )}
+
+                <Card className="glass-panel" data-testid="card-last-output">
+                  <CardHeader className="py-3 px-4 border-b border-border/50">
+                    <CardTitle className="text-xs font-mono text-muted-foreground uppercase tracking-wider flex items-center gap-2">
+                      <FileText className="w-3 h-3" />
+                      {selectedPhaseIndex !== null ? `Phase ${ROMAN_NUMERALS[selectedPhaseIndex]} Output` : isComplete ? "Session Output — All Phases" : "Last Phase Output"}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="p-0">
+                    {isComplete && logs && logs.length > 0 ? (
+                      (() => {
+                        const phaseLogs = [...logs]
+                          .filter(l => l.action === "phase_passed")
+                          .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+                          .filter(l => {
+                            if (selectedPhaseIndex === null) return true;
+                            const d = l.details as any;
+                            const num = d?.phaseId ? parseInt(d.phaseId.replace("phase_", "")) : 0;
+                            return num === selectedPhaseIndex + 1;
+                          });
+                        if (!phaseLogs.length) {
+                          return (
+                            <div className="p-8 text-center text-muted-foreground text-sm">
+                              {selectedPhaseIndex !== null ? `No output recorded for Phase ${ROMAN_NUMERALS[selectedPhaseIndex]}.` : "No phase outputs recorded for this session."}
+                            </div>
+                          );
+                        }
                         return (
-                          <div className="p-8 text-center text-muted-foreground text-sm">
-                            No phase outputs recorded for this session.
+                          <div className="divide-y divide-border/20 max-h-[800px] overflow-auto" data-testid="completed-phase-outputs">
+                            {phaseLogs.map((log, i) => {
+                              const details = log.details as any;
+                              const phaseNum = details?.phaseId ? parseInt(details.phaseId.replace("phase_", "")) : i + 1;
+                              const phaseName = PHASE_NAMES[phaseNum - 1] || `Phase ${phaseNum}`;
+                              const hasOutput = log.output && log.output.trim().length > 0;
+                              return (
+                                <div key={log.id} className={`border-l-2 ${hasOutput ? "border-l-green-500/30" : "border-l-white/10"}`}>
+                                  <div className="flex items-center gap-2 px-4 py-2 bg-green-950/10 border-b border-border/20 sticky top-0">
+                                    <Check className="w-3 h-3 text-green-500 shrink-0" />
+                                    <span className="text-xs font-mono font-bold text-green-400/80">
+                                      PHASE {ROMAN_NUMERALS[phaseNum - 1]} — {phaseName}
+                                    </span>
+                                    <span className="text-[10px] font-mono text-muted-foreground/40 ml-auto">
+                                      {format(new Date(log.createdAt), "HH:mm:ss")}
+                                    </span>
+                                  </div>
+                                  {hasOutput ? (
+                                    <pre className="p-4 text-xs font-mono text-foreground/80 whitespace-pre-wrap break-words">
+                                      {log.output}
+                                    </pre>
+                                  ) : (
+                                    <p className="p-4 text-xs font-mono text-muted-foreground/30 italic">
+                                      (No output stored for this phase)
+                                    </p>
+                                  )}
+                                </div>
+                              );
+                            })}
                           </div>
                         );
-                      }
-                      return (
-                        <div className="divide-y divide-border/20 max-h-[800px] overflow-auto" data-testid="completed-phase-outputs">
-                          {phaseLogs.map((log, i) => {
-                            const details = log.details as any;
-                            const phaseNum = details?.phaseId ? parseInt(details.phaseId.replace("phase_", "")) : i + 1;
-                            const phaseName = PHASE_NAMES[phaseNum - 1] || `Phase ${phaseNum}`;
-                            const hasOutput = log.output && log.output.trim().length > 0;
-                            return (
-                              <div key={log.id} className={`border-l-2 ${hasOutput ? "border-l-green-500/30" : "border-l-white/10"}`}>
-                                <div className="flex items-center gap-2 px-4 py-2 bg-green-950/10 border-b border-border/20 sticky top-0">
-                                  <Check className="w-3 h-3 text-green-500 shrink-0" />
-                                  <span className="text-xs font-mono font-bold text-green-400/80">
-                                    PHASE {ROMAN_NUMERALS[phaseNum - 1]} — {phaseName}
-                                  </span>
-                                  <span className="text-[10px] font-mono text-muted-foreground/40 ml-auto">
-                                    {format(new Date(log.createdAt), "HH:mm:ss")}
-                                  </span>
-                                </div>
-                                {hasOutput ? (
-                                  <pre className="p-4 text-xs font-mono text-foreground/80 whitespace-pre-wrap break-words">
-                                    {log.output}
-                                  </pre>
-                                ) : (
-                                  <p className="p-4 text-xs font-mono text-muted-foreground/30 italic">
-                                    (No output stored for this phase)
-                                  </p>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      );
-                    })()
-                  ) : lastResult?.phaseResult?.output ? (
-                    <pre className="p-4 text-xs font-mono text-foreground/80 whitespace-pre-wrap break-words max-h-[600px] overflow-auto">
-                      {lastResult.phaseResult.output}
-                    </pre>
-                  ) : (
-                    <div className="p-8 text-center text-muted-foreground text-sm">
-                      No output yet. Execute a phase to see results.
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
+                      })()
+                    ) : lastResult?.phaseResult?.output ? (
+                      <pre className="p-4 text-xs font-mono text-foreground/80 whitespace-pre-wrap break-words max-h-[600px] overflow-auto">
+                        {lastResult.phaseResult.output}
+                      </pre>
+                    ) : (
+                      <div className="p-8 text-center text-muted-foreground text-sm">
+                        No output yet. Execute a phase to see results.
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              </div>
             </TabsContent>
 
             {/* Telemetry Tab */}
@@ -904,13 +976,28 @@ export default function SessionRunner() {
                       <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
                     </div>
                   ) : (sequentialRunData.emergentFunctions?.length ?? 0) === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-12 text-center gap-3" data-testid="emergence-empty-state">
-                      <div className="w-10 h-10 rounded-full bg-zinc-800/60 flex items-center justify-center">
-                        <Sparkles className="w-5 h-5 text-muted-foreground/40" />
+                    (execSummary?.emergentFlags?.length ?? 0) > 0 ? (
+                      <div className="space-y-3" data-testid="emergence-from-summary">
+                        <div className="flex items-center gap-2 px-1 pb-2 border-b border-border/20">
+                          <AlertOctagon className="w-3.5 h-3.5 text-orange-400/60" />
+                          <span className="text-[10px] font-mono text-orange-400/60 uppercase tracking-wider">Emergent flags from Executive Summary</span>
+                        </div>
+                        {execSummary!.emergentFlags.map((flag, i) => (
+                          <div key={i} className="flex items-start gap-3 p-3 rounded-lg border border-orange-500/20 bg-orange-950/10" data-testid={`emergence-summary-flag-${i}`}>
+                            <Sparkles className="w-3.5 h-3.5 mt-0.5 shrink-0 text-orange-400/60" />
+                            <p className="text-xs text-orange-300/70 leading-relaxed">{flag}</p>
+                          </div>
+                        ))}
                       </div>
-                      <p className="text-sm text-muted-foreground">No emergence events detected in this session.</p>
-                      <p className="text-xs text-muted-foreground/50 max-w-sm">Emergence events are registered via the admin emergence stress test after a session completes.</p>
-                    </div>
+                    ) : (
+                      <div className="flex flex-col items-center justify-center py-12 text-center gap-3" data-testid="emergence-empty-state">
+                        <div className="w-10 h-10 rounded-full bg-zinc-800/60 flex items-center justify-center">
+                          <Sparkles className="w-5 h-5 text-muted-foreground/40" />
+                        </div>
+                        <p className="text-sm text-muted-foreground">No emergence events detected in this session.</p>
+                        <p className="text-xs text-muted-foreground/50 max-w-sm">Emergence events are registered via the admin emergence stress test after a session completes.</p>
+                      </div>
+                    )
                   ) : (
                     <div className="space-y-3">
                       {sequentialRunData.emergentFunctions.map((ef) => {
