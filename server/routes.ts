@@ -4958,6 +4958,74 @@ Be specific about content differences, not process details. Do not mention inter
     }
   });
 
+  // --- RESONANCE PATTERN REGISTRY ---
+  app.get("/api/admin/resonance-patterns", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const filters: { status?: string; minConfidence?: number; minOccurrences?: number } = {};
+      if (req.query.status) filters.status = String(req.query.status);
+      if (req.query.minConfidence) filters.minConfidence = Number(req.query.minConfidence);
+      if (req.query.minOccurrences) filters.minOccurrences = Number(req.query.minOccurrences);
+      const patterns = await storage.getResonancePatterns(filters);
+      res.json(patterns);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/resonance-patterns/summary", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const { getResonancePatternSummary } = await import("./lib/runtime/resonance-pattern-registry");
+      const summary = await getResonancePatternSummary();
+      res.json(summary);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/resonance-patterns/emergent", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const emergent = await storage.getEmergentResonanceStructures();
+      res.json(emergent);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/resonance-patterns/:id", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const pattern = await storage.getResonancePattern(Number(req.params.id));
+      if (!pattern) return res.status(404).json({ message: "Pattern not found" });
+      res.json(pattern);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/resonance-patterns/:id/evolution", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const logs = await storage.getPatternEvolutionLogs(Number(req.params.id));
+      res.json(logs);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/pattern-evolution-logs", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const limit = req.query.limit ? Number(req.query.limit) : 100;
+      const logs = await storage.getAllPatternEvolutionLogs(limit);
+      res.json(logs);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   seedDatabase().catch(console.error);
 
   // T010-A: Load persisted admin tokens from DB on startup

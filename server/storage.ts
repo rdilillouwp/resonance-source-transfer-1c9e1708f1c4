@@ -12,7 +12,9 @@ import {
   behavioralEvents, type BehavioralEvent, type InsertBehavioralEvent,
   researchCitations, type ResearchCitation, type InsertResearchCitation,
   behavioralResonanceScores, type BehavioralResonanceScore, type InsertBehavioralResonanceScore,
-  behavioralPatternArchive, type BehavioralPatternArchiveEntry, type InsertBehavioralPatternArchive
+  behavioralPatternArchive, type BehavioralPatternArchiveEntry, type InsertBehavioralPatternArchive,
+  resonancePatterns, patternEvolutionLog,
+  type ResonancePattern, type InsertResonancePattern, type PatternEvolutionLog, type InsertPatternEvolutionLog
 } from "@shared/schema";
 import { eq, desc, asc, and, gte, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -216,6 +218,17 @@ export interface IStorage {
   updateBehavioralPattern(patternId: string, updates: Partial<BehavioralPatternArchiveEntry>): Promise<BehavioralPatternArchiveEntry>;
   getBehavioralPatterns(filters?: { emergentOnly?: boolean }): Promise<BehavioralPatternArchiveEntry[]>;
   getBehavioralResonanceSummary(): Promise<{ totalSessions: number; avgCombinedScore: number; emergentPatterns: number; totalCitations: number }>;
+
+  createResonancePattern(data: InsertResonancePattern): Promise<ResonancePattern>;
+  getResonancePatterns(filters?: { status?: string; minConfidence?: number; minOccurrences?: number }): Promise<ResonancePattern[]>;
+  getResonancePattern(id: number): Promise<ResonancePattern | undefined>;
+  updateResonancePattern(id: number, updates: Partial<ResonancePattern>): Promise<ResonancePattern>;
+  getEmergentResonanceStructures(): Promise<ResonancePattern[]>;
+  getTopResonancePatterns(limit?: number): Promise<ResonancePattern[]>;
+
+  createPatternEvolutionLog(data: InsertPatternEvolutionLog): Promise<PatternEvolutionLog>;
+  getPatternEvolutionLogs(patternId: number, limit?: number): Promise<PatternEvolutionLog[]>;
+  getAllPatternEvolutionLogs(limit?: number): Promise<PatternEvolutionLog[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1523,6 +1536,68 @@ export class DatabaseStorage implements IStorage {
       emergentPatterns: patterns.length,
       totalCitations: citCount?.cnt ?? 0,
     };
+  }
+
+  async createResonancePattern(data: InsertResonancePattern): Promise<ResonancePattern> {
+    const [created] = await db.insert(resonancePatterns).values(data).returning();
+    return created;
+  }
+
+  async getResonancePatterns(filters?: { status?: string; minConfidence?: number; minOccurrences?: number }): Promise<ResonancePattern[]> {
+    const conditions = [];
+    if (filters?.status) conditions.push(eq(resonancePatterns.status, filters.status));
+    if (filters?.minConfidence !== undefined) conditions.push(gte(resonancePatterns.confidence, String(filters.minConfidence)));
+    if (filters?.minOccurrences !== undefined) conditions.push(gte(resonancePatterns.occurrenceCount, filters.minOccurrences));
+    const where = conditions.length > 0 ? and(...conditions) : undefined;
+    return await db.select().from(resonancePatterns).where(where).orderBy(desc(resonancePatterns.confidence));
+  }
+
+  async getResonancePattern(id: number): Promise<ResonancePattern | undefined> {
+    const [row] = await db.select().from(resonancePatterns).where(eq(resonancePatterns.id, id));
+    return row;
+  }
+
+  async updateResonancePattern(id: number, updates: Partial<ResonancePattern>): Promise<ResonancePattern> {
+    const [updated] = await db.update(resonancePatterns)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(resonancePatterns.id, id))
+      .returning();
+    return updated;
+  }
+
+  async getEmergentResonanceStructures(): Promise<ResonancePattern[]> {
+    return await db.select().from(resonancePatterns)
+      .where(and(
+        eq(resonancePatterns.status, "emergent"),
+        gte(resonancePatterns.occurrenceCount, 10),
+        gte(resonancePatterns.confidence, "0.8")
+      ))
+      .orderBy(desc(resonancePatterns.confidence));
+  }
+
+  async getTopResonancePatterns(limit = 20): Promise<ResonancePattern[]> {
+    return await db.select().from(resonancePatterns)
+      .where(ne(resonancePatterns.status, "inactive"))
+      .orderBy(desc(resonancePatterns.confidence))
+      .limit(limit);
+  }
+
+  async createPatternEvolutionLog(data: InsertPatternEvolutionLog): Promise<PatternEvolutionLog> {
+    const [created] = await db.insert(patternEvolutionLog).values(data).returning();
+    return created;
+  }
+
+  async getPatternEvolutionLogs(patternId: number, limit = 50): Promise<PatternEvolutionLog[]> {
+    return await db.select().from(patternEvolutionLog)
+      .where(eq(patternEvolutionLog.patternId, patternId))
+      .orderBy(desc(patternEvolutionLog.createdAt))
+      .limit(limit);
+  }
+
+  async getAllPatternEvolutionLogs(limit = 100): Promise<PatternEvolutionLog[]> {
+    return await db.select().from(patternEvolutionLog)
+      .orderBy(desc(patternEvolutionLog.createdAt))
+      .limit(limit);
   }
 }
 

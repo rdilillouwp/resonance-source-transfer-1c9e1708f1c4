@@ -9,6 +9,7 @@ import { runObservationAdapter } from "./observation-schema-adapter";
 import { runMultiPerspectiveAnalysis } from "./perspective-engine";
 import type { ProviderName } from "./providers";
 import { classifySessionLayers } from "./runtime-layer-classifier";
+import { preRunPatternMatching } from "./resonance-pattern-registry";
 
 export type PerspectiveStatus = "not_started" | "running" | "completed" | "error";
 const perspectiveStatusMap = new Map<number, PerspectiveStatus>();
@@ -149,6 +150,42 @@ async function advanceSessionInner(
 
   const priorOutputs = await gatherPriorSpines(sessionId, phases, currentPhaseIndex);
 
+  let resonanceAugmentation: string | null = null;
+  if (currentPhase.id === "phase_15") {
+    try {
+      const augmentation = await preRunPatternMatching(sessionId);
+      if (augmentation && augmentation.matchedPatterns.length > 0) {
+        const augLines: string[] = [
+          "HISTORICAL PATTERN INTELLIGENCE (from Resonance Pattern Registry):",
+          `Matched ${augmentation.matchedPatterns.length} historical pattern(s) from ${augmentation.totalPatternsChecked} total.`,
+          "",
+        ];
+        for (const match of augmentation.matchedPatterns) {
+          augLines.push(
+            `- Pattern #${match.patternId} (confidence: ${(match.confidence * 100).toFixed(1)}%, ${match.occurrenceCount} prior runs, similarity: ${(match.similarity * 100).toFixed(0)}%):`
+          );
+          for (const adj of match.predictionAdjustments) {
+            augLines.push(`  → ${adj.direction} predicted ${adj.metric}: ${adj.reason}`);
+          }
+        }
+        augLines.push("");
+        augLines.push("Note: These predictions augment but do not override symbolic reasoning.");
+        resonanceAugmentation = augLines.join("\n");
+
+        await logSessionEvent(sessionId, "resonance_pattern_augmentation", {
+          phaseId: "phase_15",
+          matchedPatterns: augmentation.matchedPatterns.length,
+          predictionSummary: augmentation.predictionSummary,
+          totalPatternsChecked: augmentation.totalPatternsChecked,
+          matchTimestamp: augmentation.matchTimestamp,
+          augmentationBlock: augmentation,
+        });
+      }
+    } catch (err) {
+      console.error("[RPR] Pre-run pattern matching error:", err);
+    }
+  }
+
   let processedInput = userInput;
   let adapterTranslated = false;
   const adapterResult = await runObservationAdapter(sessionId, currentPhase.id, userInput);
@@ -184,13 +221,17 @@ async function advanceSessionInner(
   processedInput = adapterResult.processedInput;
   adapterTranslated = adapterResult.wasTranslated;
 
+  const augmentedPriorOutputs = resonanceAugmentation
+    ? `${priorOutputs}\n\n---\n${resonanceAugmentation}\n---`
+    : priorOutputs;
+
   const ctx: PhaseExecutionContext = {
     sessionId,
     phaseDefinition: currentPhase,
     phaseIndex: currentPhaseIndex,
     provider,
     userInput: processedInput,
-    priorOutputs,
+    priorOutputs: augmentedPriorOutputs,
     userApiKey,
     inputContentType,
     imageData,

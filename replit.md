@@ -88,6 +88,17 @@ The application is structured into distinct Public User Interface and Admin Cont
 - **Failsafe Enforcement**: Timeout protection (30s per perspective, 180s total), bounded execution, no recursive spawning.
 - Files: `server/lib/runtime/scope-governor.ts`, `server/lib/runtime/perspective-engine.ts`
 
+**Resonance Pattern Registry (RPR):**
+- Cross-run predictive learning layer that extracts behavioral and symbolic patterns from completed protocol runs.
+- Post-run extraction: After Phase XXI completion, extracts symbol stack, tone codes, archetype predictions, behavioral signals, engagement/conversion/resonance scores; creates or updates pattern objects using Jaccard similarity.
+- Pre-run matching: Before Phase XV, queries the registry for similar symbol clusters and injects historical behavioral predictions into the session context.
+- Pattern reinforcement loop: Updates occurrence counts, recomputes rolling average resonance scores, adjusts confidence on each matching run.
+- Emergent resonance detection: Patterns with ≥10 occurrences and ≥80% confidence are flagged as "Emergent Resonance Structures."
+- Full audit trail via `pattern_evolution_log` table tracking every pattern mutation.
+- Admin dashboard at `/admin/resonance-patterns` showing top patterns, engagement/conversion clusters, emergent structures, and evolution history.
+- Tables: `resonance_patterns`, `pattern_evolution_log`
+- Files: `server/lib/runtime/resonance-pattern-registry.ts`, `client/src/pages/admin/resonance-patterns.tsx`
+
 **Analytics Dashboard:**
 - Admin page with time-series analytics for completed vs. hardlocked runs, model performance stats, integrity score distribution, and top users/IPs. Uses `recharts` for visualization.
 

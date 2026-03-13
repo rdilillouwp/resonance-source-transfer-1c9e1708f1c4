@@ -629,6 +629,23 @@ export const behavioralPatternArchive = pgTable("behavioral_pattern_archive", {
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
+export const resonancePatterns = pgTable("resonance_patterns", {
+  id: serial("id").primaryKey(),
+  symbolCluster: text("symbol_cluster").array().notNull().default(sql`'{}'::text[]`),
+  toneCluster: text("tone_cluster").array().notNull().default(sql`'{}'::text[]`),
+  archetypeCluster: text("archetype_cluster").array().notNull().default(sql`'{}'::text[]`),
+  behaviorSignature: json("behavior_signature"),
+  averageResonanceScore: numeric("average_resonance_score", { precision: 8, scale: 4 }).notNull().default("0"),
+  confidence: numeric("confidence", { precision: 5, scale: 4 }).notNull().default("0"),
+  occurrenceCount: integer("occurrence_count").notNull().default(1),
+  status: text("status").notNull().default("active"),
+  sessionIds: integer("session_ids").array().notNull().default(sql`'{}'::integer[]`),
+  firstSeen: timestamp("first_seen").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  lastSeen: timestamp("last_seen").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
 export const insertBehavioralEventSchema = createInsertSchema(behavioralEvents).omit({ id: true, createdAt: true });
 export const insertResearchCitationSchema = createInsertSchema(researchCitations).omit({ id: true, createdAt: true });
 export const insertBehavioralResonanceScoreSchema = createInsertSchema(behavioralResonanceScores).omit({ id: true, createdAt: true, updatedAt: true });
@@ -642,5 +659,24 @@ export type BehavioralResonanceScore = typeof behavioralResonanceScores.$inferSe
 export type InsertBehavioralResonanceScore = z.infer<typeof insertBehavioralResonanceScoreSchema>;
 export type BehavioralPatternArchiveEntry = typeof behavioralPatternArchive.$inferSelect;
 export type InsertBehavioralPatternArchive = z.infer<typeof insertBehavioralPatternArchiveSchema>;
+
+export const patternEvolutionLog = pgTable("pattern_evolution_log", {
+  id: serial("id").primaryKey(),
+  patternId: integer("pattern_id").references(() => resonancePatterns.id).notNull(),
+  sessionId: integer("session_id").references(() => sessions.id),
+  eventType: text("event_type").notNull(),
+  previousValues: json("previous_values"),
+  newValues: json("new_values"),
+  details: json("details"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertResonancePatternSchema = createInsertSchema(resonancePatterns).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertPatternEvolutionLogSchema = createInsertSchema(patternEvolutionLog).omit({ id: true, createdAt: true });
+
+export type ResonancePattern = typeof resonancePatterns.$inferSelect;
+export type InsertResonancePattern = z.infer<typeof insertResonancePatternSchema>;
+export type PatternEvolutionLog = typeof patternEvolutionLog.$inferSelect;
+export type InsertPatternEvolutionLog = z.infer<typeof insertPatternEvolutionLogSchema>;
 
 export type CreateSessionRequest = InsertSession;

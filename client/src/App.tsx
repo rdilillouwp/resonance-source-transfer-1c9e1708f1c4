@@ -31,6 +31,7 @@ import BillingPricing from "@/pages/admin/billing-pricing";
 import AdminAnalytics from "@/pages/admin/analytics";
 import CrossRunRegistry from "@/pages/admin/cross-run-registry";
 import BehavioralResonance from "@/pages/admin/behavioral-resonance";
+import ResonancePatterns from "@/pages/admin/resonance-patterns";
 
 function AdminPanel() {
   return (
@@ -51,6 +52,7 @@ function AdminPanel() {
           <Route path="/emergence" component={EmergenceControl} />
           <Route path="/cross-run-registry" component={CrossRunRegistry} />
           <Route path="/behavioral-resonance" component={BehavioralResonance} />
+          <Route path="/resonance-patterns" component={ResonancePatterns} />
           <Route path="/api-requests" component={ApiRequests} />
           <Route path="/access-requests" component={AccessRequests} />
           <Route path="/billing/orgs" component={BillingOrgs} />

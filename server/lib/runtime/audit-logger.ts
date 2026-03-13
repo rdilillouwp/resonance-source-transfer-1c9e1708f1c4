@@ -4,6 +4,7 @@ import { extractSymbolsFromPhase2Output } from "./symbol-extractor";
 import { assembleOutputBundle } from "./output-bundle-assembler";
 import { runCrossRunPatternDetection } from "./cross-run-pattern-engine";
 import { runEmergenceDetection } from "./emergence-detector";
+import { postRunPatternExtraction } from "./resonance-pattern-registry";
 
 export type TelemetryEventType =
   | "module_started"
@@ -106,6 +107,11 @@ export async function logPhaseExecution(
         const sess = await storage.getSession(sessionId);
         if (sess && sess.status === "completed") {
           await runCrossRunPatternDetection(sessionId);
+          postRunPatternExtraction(sessionId).catch(async (err: any) => {
+            try {
+              await storage.createAuditLog({ sessionId, action: "resonance_pattern_extraction_failed", details: { error: err?.message ?? String(err) } });
+            } catch { }
+          });
         } else if (attempt < maxAttempts) {
           setTimeout(() => attemptCrossRunScan(attempt + 1), delayMs);
         } else {
