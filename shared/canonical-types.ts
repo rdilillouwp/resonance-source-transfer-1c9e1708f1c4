@@ -95,3 +95,36 @@ export interface OutputBundle {
   auditLog: CanonicalAuditLog;
   isolationCheck: IsolationCheck;
 }
+
+export type RuntimeLayerType =
+  | "phase_output"
+  | "audit_log"
+  | "repass_directive"
+  | "deployment_guidance"
+  | "emergent_note";
+
+export type VisibilityLevel =
+  | "user_safe"
+  | "admin_only"
+  | "founder_only"
+  | "internal_runtime";
+
+export interface RuntimeLayerBlock {
+  id: string;
+  layer_type: RuntimeLayerType;
+  layer_title: string;
+  source_phase: string | null;
+  source_scope: string;
+  generation_reason: string;
+  visibility_level: VisibilityLevel;
+  content: string;
+  locked: boolean;
+  timestamp: string;
+}
+
+export interface RuntimeLayerSummary {
+  sessionId: number;
+  generatedAt: string;
+  counts: Record<RuntimeLayerType, number>;
+  blocks: RuntimeLayerBlock[];
+}

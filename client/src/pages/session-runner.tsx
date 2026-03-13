@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Loader2, Terminal, PlayCircle, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw, ChevronDown, ChevronRight, Lock, Activity, FileText, AlertTriangle, Radio, Sparkles, Eye, Award, Clock, Cpu, AlertOctagon } from "lucide-react";
+import { Loader2, Terminal, PlayCircle, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw, ChevronDown, ChevronRight, Lock, Activity, FileText, AlertTriangle, Radio, Sparkles, Eye, Award, Clock, Cpu, AlertOctagon, Layers, RotateCw, Rocket, Lightbulb, ScrollText } from "lucide-react";
 import { UserIntelligencePanel } from "@/components/user-intelligence-panel";
 import { useToast } from "@/hooks/use-toast";
 import { StatusBadge } from "@/components/status-badge";
@@ -190,6 +190,33 @@ export default function SessionRunner() {
     staleTime: Infinity,
   });
 
+  type RuntimeLayerBlock = {
+    id: string;
+    layer_type: "phase_output" | "audit_log" | "repass_directive" | "deployment_guidance" | "emergent_note";
+    layer_title: string;
+    source_phase: string | null;
+    source_scope: string;
+    generation_reason: string;
+    visibility_level: string;
+    content: string;
+    locked: boolean;
+    timestamp: string;
+  };
+
+  type RuntimeLayerSummary = {
+    sessionId: number;
+    generatedAt: string;
+    counts: Record<string, number>;
+    blocks: RuntimeLayerBlock[];
+  };
+
+  const { data: runtimeLayers, isLoading: isLayersLoading } = useQuery<RuntimeLayerSummary>({
+    queryKey: ["/api/admin/sessions", sessionId, "runtime-layers"],
+    queryFn: () => adminFetch(`/api/admin/sessions/${sessionId}/runtime-layers`).then(r => r.json()),
+    enabled: !!sessionId,
+    refetchInterval: session?.status === "completed" ? false : 45000,
+  });
+
   const executeSession = useExecuteSession();
   const { toast } = useToast();
   const [input, setInput] = useState("");
@@ -201,6 +228,7 @@ export default function SessionRunner() {
   const [expandedEfs, setExpandedEfs] = useState<Set<string>>(new Set());
   const [summaryCollapsed, setSummaryCollapsed] = useState(false);
   const [selectedPhaseIndex, setSelectedPhaseIndex] = useState<number | null>(null);
+  const [expandedLayerSections, setExpandedLayerSections] = useState<Set<string>>(new Set(["phase_output"]));
 
   if (isSessionLoading || isProtocolLoading) {
     return (
@@ -528,6 +556,10 @@ export default function SessionRunner() {
                     </span>
                   );
                 })()}
+              </TabsTrigger>
+              <TabsTrigger value="layers" className="text-xs flex items-center gap-1.5" data-testid="tab-layers">
+                <Layers className="w-3 h-3" />
+                Layers
               </TabsTrigger>
               <TabsTrigger value="intelligence" className="text-xs flex items-center gap-1.5" data-testid="tab-intelligence">
                 <Eye className="w-3 h-3" />
@@ -1094,6 +1126,120 @@ export default function SessionRunner() {
                   )}
                 </CardContent>
               </Card>
+            </TabsContent>
+
+            <TabsContent value="layers">
+              <div className="space-y-4">
+                {isLayersLoading ? (
+                  <div className="flex justify-center p-8"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
+                ) : !runtimeLayers?.blocks?.length ? (
+                  <Card className="glass-panel">
+                    <CardContent className="flex flex-col items-center justify-center p-8 text-muted-foreground text-sm gap-2">
+                      <Layers className="w-5 h-5 opacity-30" />
+                      <span>No runtime layer blocks classified yet. Execute phases to generate layer data.</span>
+                    </CardContent>
+                  </Card>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap items-center gap-2 p-3 rounded-lg border border-border/50 bg-black/40" data-testid="layer-summary-strip">
+                      <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-muted-foreground mr-2">Run Layer Summary</span>
+                      {([
+                        { key: "phase_output", label: "Phase Output", icon: <FileText className="w-3 h-3" />, color: "text-green-400 bg-green-500/10 border-green-500/20" },
+                        { key: "audit_log", label: "Audit Log", icon: <ScrollText className="w-3 h-3" />, color: "text-blue-400 bg-blue-500/10 border-blue-500/20" },
+                        { key: "repass_directive", label: "Repass", icon: <RotateCw className="w-3 h-3" />, color: "text-yellow-400 bg-yellow-500/10 border-yellow-500/20" },
+                        { key: "deployment_guidance", label: "Deploy", icon: <Rocket className="w-3 h-3" />, color: "text-purple-400 bg-purple-500/10 border-purple-500/20" },
+                        { key: "emergent_note", label: "Emergent", icon: <Lightbulb className="w-3 h-3" />, color: "text-orange-400 bg-orange-500/10 border-orange-500/20" },
+                      ] as const).map(layer => {
+                        const count = runtimeLayers.counts[layer.key] ?? 0;
+                        return (
+                          <Badge
+                            key={layer.key}
+                            variant="outline"
+                            className={`h-6 px-2 text-[10px] font-mono font-bold border flex items-center gap-1.5 ${layer.color}`}
+                            data-testid={`badge-layer-count-${layer.key}`}
+                          >
+                            {layer.icon}
+                            {layer.label}: {count}
+                          </Badge>
+                        );
+                      })}
+                    </div>
+
+                    {([
+                      { key: "phase_output" as const, label: "Phase Output", icon: <FileText className="w-4 h-4 text-green-400" />, borderColor: "border-green-500/30", headerBg: "bg-green-950/20" },
+                      { key: "audit_log" as const, label: "Audit Log", icon: <ScrollText className="w-4 h-4 text-blue-400" />, borderColor: "border-blue-500/30", headerBg: "bg-blue-950/20" },
+                      { key: "repass_directive" as const, label: "Repass Directives", icon: <RotateCw className="w-4 h-4 text-yellow-400" />, borderColor: "border-yellow-500/30", headerBg: "bg-yellow-950/20" },
+                      { key: "deployment_guidance" as const, label: "Deployment Guidance", icon: <Rocket className="w-4 h-4 text-purple-400" />, borderColor: "border-purple-500/30", headerBg: "bg-purple-950/20" },
+                      { key: "emergent_note" as const, label: "Emergent Notes", icon: <Lightbulb className="w-4 h-4 text-orange-400" />, borderColor: "border-orange-500/30", headerBg: "bg-orange-950/20" },
+                    ]).map(section => {
+                      const sectionBlocks = runtimeLayers.blocks.filter(b => b.layer_type === section.key);
+                      const isOpen = expandedLayerSections.has(section.key);
+                      if (sectionBlocks.length === 0) return null;
+                      return (
+                        <Collapsible
+                          key={section.key}
+                          open={isOpen}
+                          onOpenChange={() => {
+                            setExpandedLayerSections(prev => {
+                              const next = new Set(prev);
+                              next.has(section.key) ? next.delete(section.key) : next.add(section.key);
+                              return next;
+                            });
+                          }}
+                        >
+                          <Card className={`glass-panel overflow-hidden ${section.borderColor}`} data-testid={`card-layer-${section.key}`}>
+                            <CollapsibleTrigger className="w-full">
+                              <div className={`flex items-center justify-between px-4 py-2.5 border-b border-border/30 ${section.headerBg}`}>
+                                <div className="flex items-center gap-2">
+                                  {section.icon}
+                                  <span className="text-xs font-mono font-bold uppercase tracking-wider">{section.label}</span>
+                                  <Badge variant="outline" className="h-5 px-1.5 text-[9px] font-mono font-bold">
+                                    {sectionBlocks.length}
+                                  </Badge>
+                                </div>
+                                {isOpen ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
+                              </div>
+                            </CollapsibleTrigger>
+                            <CollapsibleContent>
+                              <div className="divide-y divide-border/20 max-h-[500px] overflow-auto">
+                                {sectionBlocks.map((block) => (
+                                  <div key={block.id} className="p-3 hover:bg-black/20 transition-colors" data-testid={`layer-block-${block.id}`}>
+                                    <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+                                      <span className="text-xs font-mono font-bold text-foreground/80">{block.layer_title}</span>
+                                      {block.locked && (
+                                        <Badge variant="outline" className="h-4 px-1 text-[8px] font-mono text-green-400 border-green-500/30 bg-green-500/10">
+                                          <Lock className="w-2 h-2 mr-0.5" />LOCKED
+                                        </Badge>
+                                      )}
+                                      <Badge variant="outline" className="h-4 px-1 text-[8px] font-mono text-muted-foreground">
+                                        {block.visibility_level}
+                                      </Badge>
+                                      {block.source_phase && (
+                                        <Badge variant="outline" className="h-4 px-1 text-[8px] font-mono text-muted-foreground/60">
+                                          {block.source_phase}
+                                        </Badge>
+                                      )}
+                                      <span className="text-[9px] font-mono text-muted-foreground/40 ml-auto">
+                                        {block.timestamp ? format(new Date(block.timestamp), "HH:mm:ss") : "—"}
+                                      </span>
+                                    </div>
+                                    <div className="text-[10px] font-mono text-muted-foreground/50 mb-1.5">
+                                      {block.generation_reason} · {block.source_scope}
+                                    </div>
+                                    <pre className="text-xs font-mono text-foreground/70 whitespace-pre-wrap break-words max-h-[200px] overflow-auto bg-black/30 rounded p-2 border border-border/20">
+                                      {block.content}
+                                    </pre>
+                                  </div>
+                                ))}
+                              </div>
+                            </CollapsibleContent>
+                          </Card>
+                        </Collapsible>
+                      );
+                    })}
+                  </>
+                )}
+              </div>
             </TabsContent>
 
             <TabsContent value="intelligence">

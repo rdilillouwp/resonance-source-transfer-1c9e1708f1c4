@@ -3019,6 +3019,32 @@ Respond with valid JSON only. Be concise and specific.`,
     }
   });
 
+  app.get("/api/admin/sessions/:id/runtime-layers", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const sessionId = parseInt(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session id" });
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+
+      const { classifySessionLayers } = await import("./lib/runtime/runtime-layer-classifier");
+
+      const userSession = await (async () => {
+        const token = req.headers["x-admin-token"] as string;
+        if (!token) return null;
+        return storage.getUserSessionByToken(token);
+      })();
+
+      const isFounder = userSession?.isAdmin;
+      const visibilityFilter = isFounder ? "founder_only" as const : "admin_only" as const;
+
+      const layerSummary = await classifySessionLayers(sessionId, visibilityFilter);
+      res.json(layerSummary);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   app.get("/api/admin/sessions/:id/execution-trace", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;

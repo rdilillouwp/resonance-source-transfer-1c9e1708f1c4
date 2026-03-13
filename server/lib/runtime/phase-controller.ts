@@ -8,6 +8,7 @@ import { incrementActiveSessions, decrementActiveSessions } from "./session-trac
 import { runObservationAdapter } from "./observation-schema-adapter";
 import { runMultiPerspectiveAnalysis } from "./perspective-engine";
 import type { ProviderName } from "./providers";
+import { classifySessionLayers } from "./runtime-layer-classifier";
 
 export type PerspectiveStatus = "not_started" | "running" | "completed" | "error";
 const perspectiveStatusMap = new Map<number, PerspectiveStatus>();
@@ -279,6 +280,12 @@ async function advanceSessionInner(
         perspectiveStatusMap.set(sessionId, "error");
       });
   }
+
+  classifySessionLayers(sessionId).then(async (layerSummary) => {
+    try {
+      await storage.updateSessionRuntimeLayers(sessionId, layerSummary);
+    } catch {}
+  }).catch(() => {});
 
   return {
     success: result.status === "passed",
