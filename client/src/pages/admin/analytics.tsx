@@ -1,0 +1,354 @@
+import { WolfPageHeader } from "@/components/wolf-page-header";
+import { useQuery } from "@tanstack/react-query";
+import { adminFetch } from "@/lib/queryClient";
+import { Card, CardContent } from "@/components/ui/card";
+import { Loader2, TrendingUp, Shield, AlertTriangle, Users, Calendar, BarChart3 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { useState, useMemo } from "react";
+import {
+  AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
+  ResponsiveContainer, Legend, Cell,
+} from "recharts";
+
+interface TimeSeriesEntry {
+  date: string;
+  total: number;
+  completed: number;
+  hardlocked: number;
+  failed: number;
+}
+
+interface ModelPerformanceEntry {
+  provider: string;
+  total: number;
+  completed: number;
+  hardlocked: number;
+  successRate: number;
+  avgRetries: number;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+}
+
+interface RiskBucket {
+  range: string;
+  label: string;
+  count: number;
+}
+
+interface TopUser {
+  ip: string;
+  sessionCount: number;
+  hardlocks: number;
+  totalRetries: number;
+  riskFlag: boolean;
+}
+
+interface AnalyticsData {
+  summary: {
+    totalSessions: number;
+    totalCompleted: number;
+    totalHardlocked: number;
+    uniqueIpCount: number;
+    successRate: number;
+    dateRange: { from: string; to: string };
+  };
+  timeSeries: TimeSeriesEntry[];
+  modelPerformance: ModelPerformanceEntry[];
+  riskDistribution: RiskBucket[];
+  topUsers: TopUser[];
+}
+
+type DatePreset = "7d" | "30d" | "90d" | "all";
+
+const GOLD = "rgba(207,164,92,";
+const CHART_COLORS = {
+  completed: "#cfa45c",
+  hardlocked: "#ef4444",
+  failed: "#6b7280",
+  total: "#8b7355",
+};
+
+const RISK_BUCKET_COLORS = [
+  "#ef4444", "#f97316", "#f59e0b", "#eab308",
+  "#84cc16", "#22c55e", "#14b8a6", "#06b6d4",
+  "#3b82f6", "#cfa45c",
+];
+
+function CustomTooltip({ active, payload, label }: { active?: boolean; payload?: Array<{ name: string; value: number; color: string }>; label?: string }) {
+  if (!active || !payload?.length) return null;
+  return (
+    <div className="rounded-lg px-3 py-2 text-xs font-mono shadow-xl" style={{ background: "#1a1a2e", border: `1px solid ${GOLD}0.2)` }}>
+      <div className="text-white/50 mb-1">{label}</div>
+      {payload.map((p, i) => (
+        <div key={i} className="flex items-center gap-2">
+          <div className="w-2 h-2 rounded-full" style={{ background: p.color }} />
+          <span style={{ color: p.color }}>{p.name}: {p.value}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default function AdminAnalytics() {
+  const [preset, setPreset] = useState<DatePreset>("90d");
+
+  const dateRange = useMemo(() => {
+    const to = new Date();
+    const from = new Date();
+    if (preset === "7d") from.setDate(from.getDate() - 7);
+    else if (preset === "30d") from.setDate(from.getDate() - 30);
+    else if (preset === "90d") from.setDate(from.getDate() - 90);
+    else from.setFullYear(from.getFullYear() - 5);
+    return { from: from.toISOString(), to: to.toISOString() };
+  }, [preset]);
+
+  const { data, isLoading, error } = useQuery<AnalyticsData>({
+    queryKey: ["/api/admin/analytics", dateRange.from, dateRange.to],
+    queryFn: async () => {
+      const res = await adminFetch(`/api/admin/analytics?from=${encodeURIComponent(dateRange.from)}&to=${encodeURIComponent(dateRange.to)}`);
+      if (!res.ok) throw new Error("Failed to load analytics");
+      return res.json();
+    },
+    staleTime: 60_000,
+  });
+
+  const presetButtons: { key: DatePreset; label: string }[] = [
+    { key: "7d", label: "7D" },
+    { key: "30d", label: "30D" },
+    { key: "90d", label: "90D" },
+    { key: "all", label: "ALL" },
+  ];
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-500">
+      <div className="flex items-center justify-between">
+        <WolfPageHeader title="Analytics" subtitle="Session trends, model performance, and risk analysis" icon={BarChart3} />
+        <div className="flex items-center gap-1 p-1 rounded-lg" style={{ background: "rgba(255,255,255,0.03)", border: `1px solid ${GOLD}0.1)` }}>
+          {presetButtons.map(({ key, label }) => (
+            <button
+              key={key}
+              onClick={() => setPreset(key)}
+              data-testid={`button-preset-${key}`}
+              className="px-3 py-1.5 rounded-md text-[10px] font-mono font-bold tracking-wider transition-all duration-200"
+              style={{
+                background: preset === key ? `${GOLD}0.15)` : "transparent",
+                color: preset === key ? "#cfa45c" : "rgba(255,255,255,0.3)",
+                border: preset === key ? `1px solid ${GOLD}0.25)` : "1px solid transparent",
+              }}
+            >
+              <Calendar className="w-3 h-3 inline mr-1" />
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {isLoading ? (
+        <div className="flex justify-center py-20">
+          <Loader2 className="w-8 h-8 animate-spin" style={{ color: "#cfa45c" }} data-testid="loader-analytics" />
+        </div>
+      ) : error ? (
+        <Card className="glass-panel border-red-900/30">
+          <CardContent className="p-6 text-center text-sm text-red-400" data-testid="error-analytics">
+            Failed to load analytics. Ensure you are authenticated as admin.
+          </CardContent>
+        </Card>
+      ) : data ? (
+        <>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <StatCard icon={TrendingUp} label="Total Sessions" value={data.summary.totalSessions} color="violet" />
+            <StatCard icon={Shield} label="Completed" value={data.summary.totalCompleted} sub={`${data.summary.successRate}% success`} color="green" />
+            <StatCard icon={AlertTriangle} label="Hardlocked" value={data.summary.totalHardlocked} color="red" />
+            <StatCard icon={Users} label="Unique IPs" value={data.summary.uniqueIpCount} color="blue" />
+          </div>
+
+          <Card className="glass-panel overflow-hidden" data-testid="chart-time-series">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2 mb-4">
+                <TrendingUp className="w-4 h-4" style={{ color: `${GOLD}0.5)` }} />
+                <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: `${GOLD}0.5)` }}>
+                  Session Volume Over Time
+                </span>
+              </div>
+              {data.timeSeries.length === 0 ? (
+                <div className="flex items-center justify-center py-12 text-white/20 text-sm font-mono">No data for this period</div>
+              ) : (
+                <ResponsiveContainer width="100%" height={280}>
+                  <AreaChart data={data.timeSeries} margin={{ top: 5, right: 10, left: -15, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="gradCompleted" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor={CHART_COLORS.completed} stopOpacity={0.3} />
+                        <stop offset="95%" stopColor={CHART_COLORS.completed} stopOpacity={0} />
+                      </linearGradient>
+                      <linearGradient id="gradHardlocked" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor={CHART_COLORS.hardlocked} stopOpacity={0.3} />
+                        <stop offset="95%" stopColor={CHART_COLORS.hardlocked} stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" />
+                    <XAxis dataKey="date" tick={{ fill: "rgba(255,255,255,0.25)", fontSize: 10, fontFamily: "monospace" }} tickFormatter={(v: string) => v.slice(5)} />
+                    <YAxis tick={{ fill: "rgba(255,255,255,0.25)", fontSize: 10, fontFamily: "monospace" }} allowDecimals={false} />
+                    <Tooltip content={<CustomTooltip />} />
+                    <Legend wrapperStyle={{ fontSize: 10, fontFamily: "monospace", color: "rgba(255,255,255,0.3)" }} />
+                    <Area type="monotone" dataKey="completed" name="Completed" stroke={CHART_COLORS.completed} fill="url(#gradCompleted)" strokeWidth={2} />
+                    <Area type="monotone" dataKey="hardlocked" name="Hardlocked" stroke={CHART_COLORS.hardlocked} fill="url(#gradHardlocked)" strokeWidth={2} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              )}
+            </CardContent>
+          </Card>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <Card className="glass-panel overflow-hidden" data-testid="chart-model-performance">
+              <CardContent className="p-4">
+                <div className="flex items-center gap-2 mb-4">
+                  <BarChart3 className="w-4 h-4" style={{ color: `${GOLD}0.5)` }} />
+                  <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: `${GOLD}0.5)` }}>
+                    Model Performance
+                  </span>
+                </div>
+                {data.modelPerformance.length === 0 ? (
+                  <div className="flex items-center justify-center py-12 text-white/20 text-sm font-mono">No model data</div>
+                ) : (
+                  <>
+                    <ResponsiveContainer width="100%" height={220}>
+                      <BarChart data={data.modelPerformance} margin={{ top: 5, right: 10, left: -15, bottom: 0 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" />
+                        <XAxis dataKey="provider" tick={{ fill: "rgba(255,255,255,0.3)", fontSize: 10, fontFamily: "monospace" }} />
+                        <YAxis tick={{ fill: "rgba(255,255,255,0.25)", fontSize: 10, fontFamily: "monospace" }} allowDecimals={false} />
+                        <Tooltip content={<CustomTooltip />} />
+                        <Legend wrapperStyle={{ fontSize: 10, fontFamily: "monospace", color: "rgba(255,255,255,0.3)" }} />
+                        <Bar dataKey="completed" name="Completed" fill={CHART_COLORS.completed} radius={[4, 4, 0, 0]} />
+                        <Bar dataKey="hardlocked" name="Hardlocked" fill={CHART_COLORS.hardlocked} radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                    <div className="mt-3 space-y-2">
+                      {data.modelPerformance.map(m => (
+                        <div key={m.provider} className="flex items-center justify-between px-2 py-1.5 rounded-lg"
+                          style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.04)" }}
+                          data-testid={`model-stat-${m.provider}`}>
+                          <span className="text-xs font-mono font-bold text-white/60">{m.provider}</span>
+                          <div className="flex items-center gap-4 text-[10px] font-mono text-white/40">
+                            <span>Success: <strong className="text-green-400/80">{m.successRate}%</strong></span>
+                            <span>Avg Retries: <strong className="text-amber-400/80">{m.avgRetries}</strong></span>
+                            <span>Tokens: <strong className="text-white/50">{m.totalTokens.toLocaleString()}</strong></span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="glass-panel overflow-hidden" data-testid="chart-risk-distribution">
+              <CardContent className="p-4">
+                <div className="flex items-center gap-2 mb-4">
+                  <Shield className="w-4 h-4" style={{ color: `${GOLD}0.5)` }} />
+                  <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: `${GOLD}0.5)` }}>
+                    Integrity Score Distribution
+                  </span>
+                </div>
+                {data.riskDistribution.every(b => b.count === 0) ? (
+                  <div className="flex items-center justify-center py-12 text-white/20 text-sm font-mono">No data</div>
+                ) : (
+                  <ResponsiveContainer width="100%" height={220}>
+                    <BarChart data={data.riskDistribution} margin={{ top: 5, right: 10, left: -15, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" />
+                      <XAxis dataKey="label" tick={{ fill: "rgba(255,255,255,0.25)", fontSize: 9, fontFamily: "monospace" }} />
+                      <YAxis tick={{ fill: "rgba(255,255,255,0.25)", fontSize: 10, fontFamily: "monospace" }} allowDecimals={false} />
+                      <Tooltip content={<CustomTooltip />} />
+                      <Bar dataKey="count" name="Sessions" radius={[4, 4, 0, 0]}>
+                        {data.riskDistribution.map((_, i) => (
+                          <Cell key={i} fill={RISK_BUCKET_COLORS[i]} fillOpacity={0.7} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card className="glass-panel overflow-hidden" data-testid="table-top-users">
+            <CardContent className="p-0">
+              <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center gap-2">
+                <Users className="w-4 h-4 text-white/20" />
+                <span className="text-sm font-mono text-white/60">Top Users / IPs</span>
+                <span className="text-[10px] font-mono text-white/20 ml-auto">{data.topUsers.length} entries</span>
+              </div>
+              <div className="overflow-x-auto">
+                <div className="min-w-[600px]">
+                  <div className="grid grid-cols-5 px-4 py-2 bg-black/30 border-b border-white/5">
+                    <span className="text-[9px] font-mono text-white/25 uppercase">IP Address</span>
+                    <span className="text-[9px] font-mono text-white/25 uppercase text-right">Sessions</span>
+                    <span className="text-[9px] font-mono text-white/25 uppercase text-right">Hardlocks</span>
+                    <span className="text-[9px] font-mono text-white/25 uppercase text-right">Total Retries</span>
+                    <span className="text-[9px] font-mono text-white/25 uppercase text-right">Risk</span>
+                  </div>
+                  {data.topUsers.length === 0 ? (
+                    <div className="flex items-center justify-center py-10 text-white/20 text-sm font-mono">No user data</div>
+                  ) : (
+                    data.topUsers.map((user, i) => (
+                      <div
+                        key={user.ip}
+                        className={`grid grid-cols-5 px-4 py-2.5 border-b border-white/5 text-xs font-mono transition-colors ${
+                          i % 2 === 0 ? "bg-transparent" : "bg-white/[0.015]"
+                        } hover:bg-white/[0.04]`}
+                        data-testid={`row-top-user-${i}`}
+                      >
+                        <span className="text-white/60 truncate">{user.ip}</span>
+                        <span className="text-white/40 text-right">{user.sessionCount}</span>
+                        <span className={`text-right ${user.hardlocks > 0 ? "text-red-400/80" : "text-white/30"}`}>{user.hardlocks}</span>
+                        <span className={`text-right ${user.totalRetries > 5 ? "text-amber-400/80" : "text-white/30"}`}>{user.totalRetries}</span>
+                        <span className="text-right">
+                          {user.riskFlag ? (
+                            <Badge variant="outline" className="h-4 px-1.5 text-[8px] font-mono text-red-400 border-red-500/25 bg-red-500/10">
+                              HIGH
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline" className="h-4 px-1.5 text-[8px] font-mono text-green-400/60 border-green-500/15 bg-green-500/5">
+                              LOW
+                            </Badge>
+                          )}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function StatCard({ icon: Icon, label, value, sub, color }: {
+  icon: typeof TrendingUp; label: string; value: number; sub?: string;
+  color: "violet" | "green" | "red" | "blue";
+}) {
+  const colorMap = {
+    violet: { from: "from-violet-500/10", iconBg: "bg-violet-500/10", iconBorder: "border-violet-500/20", iconColor: "text-violet-400", valueColor: "text-white/90" },
+    green: { from: "from-green-500/10", iconBg: "bg-green-500/10", iconBorder: "border-green-500/20", iconColor: "text-green-400", valueColor: "text-green-400" },
+    red: { from: "from-red-500/10", iconBg: "bg-red-500/10", iconBorder: "border-red-500/20", iconColor: "text-red-400", valueColor: "text-red-400" },
+    blue: { from: "from-blue-500/10", iconBg: "bg-blue-500/10", iconBorder: "border-blue-500/20", iconColor: "text-blue-400", valueColor: "text-white/90" },
+  };
+  const c = colorMap[color];
+  return (
+    <Card className={`glass-panel bg-gradient-to-br ${c.from} to-transparent`} data-testid={`stat-${label.toLowerCase().replace(/\s+/g, "-")}`}>
+      <CardContent className="p-4 flex items-start gap-3">
+        <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${c.iconBg} border ${c.iconBorder}`}>
+          <Icon className={`w-4 h-4 ${c.iconColor}`} />
+        </div>
+        <div>
+          <p className="text-[10px] font-mono text-white/30 uppercase tracking-wider">{label}</p>
+          <p className={`text-2xl font-mono font-bold mt-0.5 ${c.valueColor}`}>{value.toLocaleString()}</p>
+          {sub && <p className="text-[10px] font-mono text-white/25 mt-1">{sub}</p>}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

@@ -1,7 +1,7 @@
 import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import { Link, useLocation } from "wouter";
 import { useState } from "react";
-import { Activity, List, Terminal, LogOut, Zap, Key, Settings, DollarSign, Globe, Layers, Cpu, Shield, ChevronRight, MoreHorizontal, X, FileText, Building2, KeyRound, BarChart3, Tags } from "lucide-react";
+import { Activity, List, Terminal, LogOut, Zap, Key, Settings, DollarSign, Globe, Layers, Cpu, Shield, ChevronRight, MoreHorizontal, X, FileText, Building2, KeyRound, BarChart3, Tags, TrendingUp } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -23,6 +23,7 @@ const navGroups = [
     label: "CORE",
     items: [
       { title: "Dashboard", url: "/", icon: Activity, exact: true },
+      { title: "Analytics", url: "/analytics", icon: TrendingUp },
       { title: "Sessions", url: "/sessions", icon: Terminal },
       { title: "Audit Logs", url: "/audit-logs", icon: Shield },
     ],

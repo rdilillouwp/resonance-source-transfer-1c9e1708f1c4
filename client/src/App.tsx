@@ -26,6 +26,7 @@ import BillingOrgs from "@/pages/admin/billing-orgs";
 import BillingKeys from "@/pages/admin/billing-keys";
 import BillingUsage from "@/pages/admin/billing-usage";
 import BillingPricing from "@/pages/admin/billing-pricing";
+import AdminAnalytics from "@/pages/admin/analytics";
 
 function AdminPanel() {
   return (
@@ -41,6 +42,7 @@ function AdminPanel() {
           <Route path="/test-run" component={TestRun} />
           <Route path="/invites" component={AdminInvites} />
           <Route path="/usage" component={AdminUsage} />
+          <Route path="/analytics" component={AdminAnalytics} />
           <Route path="/symbol-intelligence" component={SymbolIntelligence} />
           <Route path="/emergence" component={EmergenceControl} />
           <Route path="/api-requests" component={ApiRequests} />

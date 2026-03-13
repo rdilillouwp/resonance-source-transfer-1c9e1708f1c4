@@ -1222,6 +1222,157 @@ export async function registerRoutes(
     }
   });
 
+  // --- ADMIN ANALYTICS ---
+  app.get("/api/admin/analytics", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+
+      const fromParam = req.query.from as string | undefined;
+      const toParam = req.query.to as string | undefined;
+      const fromDate = fromParam ? new Date(fromParam) : new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+      const toDate = toParam ? new Date(toParam) : new Date();
+
+      const sessionsResult = await db.execute(sql`
+        SELECT
+          s.id, s.status, s.provider, s.client_ip, s.route_profile,
+          s.created_at,
+          COALESCE((
+            SELECT SUM(pe.retries) FROM phase_executions pe WHERE pe.session_id = s.id
+          ), 0)::int AS total_retries,
+          COALESCE((
+            SELECT COUNT(*) FROM phase_executions pe WHERE pe.session_id = s.id AND pe.status = 'passed'
+          ), 0)::int AS completed_phases,
+          COALESCE((
+            SELECT SUM((al.details->>'promptTokens')::int)
+            FROM audit_logs al WHERE al.session_id = s.id
+              AND al.action IN ('phase_passed','phase_failed')
+              AND al.details->>'promptTokens' IS NOT NULL
+          ), 0)::int AS prompt_tokens,
+          COALESCE((
+            SELECT SUM((al.details->>'completionTokens')::int)
+            FROM audit_logs al WHERE al.session_id = s.id
+              AND al.action IN ('phase_passed','phase_failed')
+              AND al.details->>'completionTokens' IS NOT NULL
+          ), 0)::int AS completion_tokens
+        FROM sessions s
+        WHERE s.created_at >= ${fromDate} AND s.created_at <= ${toDate}
+        ORDER BY s.created_at ASC
+      `);
+
+      const rows = sessionsResult.rows as Array<{
+        id: number; status: string; provider: string; client_ip: string | null;
+        route_profile: string | null; created_at: Date;
+        total_retries: number; completed_phases: number;
+        prompt_tokens: number; completion_tokens: number;
+      }>;
+
+      const dayMap = new Map<string, { total: number; completed: number; hardlocked: number; failed: number }>();
+      const providerMap = new Map<string, {
+        total: number; completed: number; hardlocked: number;
+        totalRetries: number; promptTokens: number; completionTokens: number;
+      }>();
+      const riskBuckets = new Array(10).fill(0);
+      const ipMap = new Map<string, { count: number; hardlocks: number; retries: number }>();
+
+      for (const r of rows) {
+        const day = new Date(r.created_at).toISOString().slice(0, 10);
+        const dayEntry = dayMap.get(day) || { total: 0, completed: 0, hardlocked: 0, failed: 0 };
+        dayEntry.total++;
+        if (r.status === "completed") dayEntry.completed++;
+        else if (r.status === "hardlocked") dayEntry.hardlocked++;
+        else if (r.status === "failed") dayEntry.failed++;
+        dayMap.set(day, dayEntry);
+
+        const provider = r.provider || "openai";
+        const pEntry = providerMap.get(provider) || { total: 0, completed: 0, hardlocked: 0, totalRetries: 0, promptTokens: 0, completionTokens: 0 };
+        pEntry.total++;
+        if (r.status === "completed") pEntry.completed++;
+        if (r.status === "hardlocked") pEntry.hardlocked++;
+        pEntry.totalRetries += Number(r.total_retries);
+        pEntry.promptTokens += Number(r.prompt_tokens);
+        pEntry.completionTokens += Number(r.completion_tokens);
+        providerMap.set(provider, pEntry);
+
+        const totalPhases = 21;
+        const retries = Number(r.total_retries);
+        const completedPhases = Number(r.completed_phases);
+        let score: number;
+        if (r.status === "hardlocked") score = 0;
+        else if (r.status !== "completed") score = Math.floor((completedPhases / totalPhases) * 70);
+        else if (retries === 0) score = 100;
+        else if (retries === 1) score = 94;
+        else if (retries === 2) score = 88;
+        else if (retries <= 4) score = 80;
+        else score = Math.max(70, 100 - retries * 4);
+        const bucket = Math.min(Math.floor(score / 10), 9);
+        riskBuckets[bucket]++;
+
+        const ip = r.client_ip || "unknown";
+        const ipEntry = ipMap.get(ip) || { count: 0, hardlocks: 0, retries: 0 };
+        ipEntry.count++;
+        if (r.status === "hardlocked") ipEntry.hardlocks++;
+        ipEntry.retries += Number(r.total_retries);
+        ipMap.set(ip, ipEntry);
+      }
+
+      const timeSeries = Array.from(dayMap.entries())
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([date, data]) => ({ date, ...data }));
+
+      const modelPerformance = Array.from(providerMap.entries()).map(([provider, data]) => ({
+        provider,
+        total: data.total,
+        completed: data.completed,
+        hardlocked: data.hardlocked,
+        successRate: data.total > 0 ? Math.round((data.completed / data.total) * 100) : 0,
+        avgRetries: data.total > 0 ? Math.round((data.totalRetries / data.total) * 100) / 100 : 0,
+        promptTokens: data.promptTokens,
+        completionTokens: data.completionTokens,
+        totalTokens: data.promptTokens + data.completionTokens,
+      }));
+
+      const riskDistribution = riskBuckets.map((count, i) => ({
+        range: `${i * 10}-${i * 10 + 9}`,
+        label: i === 0 ? "0-9" : i === 9 ? "90-100" : `${i * 10}-${i * 10 + 9}`,
+        count,
+      }));
+
+      const topUsers = Array.from(ipMap.entries())
+        .map(([ip, data]) => ({
+          ip,
+          sessionCount: data.count,
+          hardlocks: data.hardlocks,
+          totalRetries: data.retries,
+          riskFlag: data.hardlocks >= 3 || data.retries >= 10,
+        }))
+        .sort((a, b) => b.sessionCount - a.sessionCount)
+        .slice(0, 20);
+
+      const totalSessions = rows.length;
+      const totalCompleted = rows.filter(r => r.status === "completed").length;
+      const totalHardlocked = rows.filter(r => r.status === "hardlocked").length;
+      const uniqueIpCount = ipMap.size;
+
+      res.json({
+        summary: {
+          totalSessions,
+          totalCompleted,
+          totalHardlocked,
+          uniqueIpCount,
+          successRate: totalSessions > 0 ? Math.round((totalCompleted / totalSessions) * 100) : 0,
+          dateRange: { from: fromDate.toISOString(), to: toDate.toISOString() },
+        },
+        timeSeries,
+        modelPerformance,
+        riskDistribution,
+        topUsers,
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Analytics query failed";
+      res.status(500).json({ message });
+    }
+  });
+
   // --- ADMIN TEST RUN (concurrent execution of all modules for ETA calibration) ---
   app.post("/api/admin/test-run", async (req, res) => {
     try {
