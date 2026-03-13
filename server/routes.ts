@@ -4941,7 +4941,6 @@ Be specific about content differences, not process details. Do not mention inter
         }));
       });
 
-      const claimToItemMap = new Map(report.claims.map(cl => [cl.id, cl.evidenceItemId]));
       const transformedConflicts = report.conflicts.map(c => ({
         id: c.id,
         sessionId: c.sessionId,
