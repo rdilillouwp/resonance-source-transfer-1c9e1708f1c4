@@ -8,6 +8,37 @@ import {
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 
+interface PhaseTimelineEntry {
+  phaseNumber: number;
+  state: "complete" | "retry" | "hardlock" | "skipped" | "pending" | "processing";
+  retries: number;
+}
+
+interface SessionProof {
+  runId: string;
+  protocolVersion: string;
+  inputHash: string;
+  executionHash: string;
+  validationResult: string;
+}
+
+interface PublicSessionViewData {
+  sessionId: number;
+  status: "completed" | "hardlocked";
+  provider: string;
+  createdAt: string;
+  routeProfile: string;
+  standardOutput: string | null;
+  protocolOutput: string | null;
+  integrityScore: number;
+  proof: SessionProof | null;
+  phaseTimeline: PhaseTimelineEntry[];
+  totalRetries: number;
+  completedCount: number;
+  routePhaseCount: number;
+  hardlockReason: string | null;
+}
+
 const PHASE_DESCRIPTIONS: Record<number, { name: string; desc: string }> = {
   1: { name: "Literal Observation", desc: "Pure visual/textual analysis with zero symbolic interpretation" },
   2: { name: "Symbolic Parsing", desc: "Systematic symbolic interpretation of literal elements" },
@@ -151,7 +182,7 @@ function CertificationSeal({ status, integrityScore }: { status: string; integri
   );
 }
 
-function generateCertificationDoc(data: any): string {
+function generateCertificationDoc(data: PublicSessionViewData): string {
   const timestamp = new Date(data.createdAt).toISOString();
   const lines = [
     "╔══════════════════════════════════════════════════════════════╗",
@@ -183,7 +214,7 @@ function generateCertificationDoc(data: any): string {
   ];
 
   if (data.phaseTimeline) {
-    data.phaseTimeline.forEach((p: any) => {
+    data.phaseTimeline.forEach((p: PhaseTimelineEntry) => {
       const info = PHASE_DESCRIPTIONS[p.phaseNumber];
       const status = p.state === "retry" ? "RETRY" : p.state === "complete" ? "PASS" : p.state === "skipped" ? "SKIP" : p.state === "hardlock" ? "BLOCK" : p.state.toUpperCase();
       const retryInfo = p.retries > 0 ? ` (${p.retries} retries)` : "";
@@ -218,7 +249,7 @@ export default function SessionView() {
   const { toast } = useToast();
   const [phaseBreakdownOpen, setPhaseBreakdownOpen] = useState(false);
 
-  const { data, isLoading, error } = useQuery<any>({
+  const { data, isLoading, error } = useQuery<PublicSessionViewData>({
     queryKey: ["/api/public/session", sessionId, "view"],
     queryFn: async () => {
       const res = await fetch(`/api/public/session/${sessionId}/view`);
@@ -276,8 +307,8 @@ export default function SessionView() {
     );
   }
 
-  const passedCount = data.phaseTimeline?.filter((p: any) => p.state === "complete").length || 0;
-  const skippedCount = data.phaseTimeline?.filter((p: any) => p.state === "skipped").length || 0;
+  const passedCount = data.phaseTimeline?.filter((p: PhaseTimelineEntry) => p.state === "complete" || p.state === "retry").length || 0;
+  const skippedCount = data.phaseTimeline?.filter((p: PhaseTimelineEntry) => p.state === "skipped").length || 0;
 
   return (
     <div className="min-h-screen" style={{ background: "#060a0f" }}>

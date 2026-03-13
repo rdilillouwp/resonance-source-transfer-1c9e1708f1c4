@@ -2333,8 +2333,8 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
           <button
             data-testid="button-download-cert"
             onClick={() => {
-              const timestamp = new Date().toISOString();
               const proof = status?.proof;
+              const timestamp = new Date().toISOString();
               const phaseLines: string[] = [];
               if (status?.phaseTimeline && Array.isArray(status.phaseTimeline)) {
                 (status.phaseTimeline as PhaseTimelineEntry[]).forEach((p: PhaseTimelineEntry) => {
@@ -2351,8 +2351,8 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
                 `Run ID:            ${proof?.runId || `RUN-${String(sessionId).padStart(5,"0")}`}`,
                 `Session ID:        ${sessionId}`,
                 `Protocol Version:  ${proof?.protocolVersion || "1.1"}`,
-                `Provider/Model:    ${status?.provider || "openai"} / gpt-4o-mini`,
-                `Timestamp:         ${timestamp}`,
+                `Provider/Model:    openai / gpt-4o-mini`,
+                `Cert Generated:    ${timestamp}`,
                 `Status:            ${runState === "completed" ? "CERTIFIED" : "HARDLOCKED"}`,
                 "",
                 "─── EXECUTION METRICS ────────────────────────────────────────",
