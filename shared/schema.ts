@@ -478,6 +478,7 @@ export const executiveSummaries = pgTable("executive_summaries", {
   riskLevel: text("risk_level").notNull(),
   keyFindings: json("key_findings").notNull(),
   emergentFlags: json("emergent_flags"),
+  recommendations: json("recommendations"),
   executionTimeMs: integer("execution_time_ms"),
   modelUsed: text("model_used"),
   summaryText: text("summary_text").notNull(),

@@ -1811,15 +1811,13 @@ Respond with valid JSON only. Be concise and specific.`,
         riskLevel: parsed.riskLevel || "MEDIUM",
         keyFindings: parsed.keyFindings || [],
         emergentFlags: parsed.emergentFlags || [],
+        recommendations: parsed.recommendations || [],
         executionTimeMs,
-        modelUsed: session.provider,
+        modelUsed: "gpt-4o-mini",
         summaryText: parsed.overallAssessment || "",
       });
 
-      res.json({
-        ...saved,
-        recommendations: parsed.recommendations || [],
-      });
+      res.json(saved);
     } catch (err: any) {
       console.error("[EXEC_SUMMARY] Error:", err.message);
       res.status(500).json({ message: err.message });
