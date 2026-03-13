@@ -356,27 +356,30 @@ export default function Dashboard() {
               {logs?.slice(0, 7).map((log) => {
                 const severity = getSeverity(log.action);
                 const colors = SEVERITY_COLORS[severity];
+                const logHref = log.sessionId ? `/sessions/${log.sessionId}` : "/audit-logs";
                 return (
-                  <div key={log.id}
-                    className="flex items-start gap-3 p-2.5 rounded-lg transition-colors"
-                    data-testid={`card-audit-log-${log.id}`}
-                    style={{ background: colors.bg, border: `1px solid ${colors.border}` }}>
-                    <div className="mt-1.5 w-2 h-2 rounded-full shrink-0" style={{ background: colors.dot }} />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-medium capitalize truncate" style={{ color: "rgba(255,255,255,0.65)" }}>
-                          {log.action.replace(/_/g, " ")}
-                        </span>
-                        <span className="text-[9px] text-white/25 font-mono shrink-0">
-                          {formatDistanceToNow(new Date(log.createdAt), { addSuffix: true })}
-                        </span>
-                      </div>
-                      <div className="text-[10px] text-white/30 font-mono truncate mt-0.5">
-                        {log.sessionId ? `SES-${log.sessionId.toString().padStart(4, "0")}` : "SYSTEM"}
-                        {log.phaseExecutionId ? ` · EXEC-${log.phaseExecutionId}` : ""}
+                  <Link key={log.id} href={logHref} className="block no-underline">
+                    <div
+                      className="flex items-start gap-3 p-2.5 rounded-lg transition-all cursor-pointer hover:brightness-125 hover:scale-[1.01]"
+                      data-testid={`card-audit-log-${log.id}`}
+                      style={{ background: colors.bg, border: `1px solid ${colors.border}` }}>
+                      <div className="mt-1.5 w-2 h-2 rounded-full shrink-0" style={{ background: colors.dot }} />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-medium capitalize truncate" style={{ color: "rgba(255,255,255,0.65)" }}>
+                            {log.action.replace(/_/g, " ")}
+                          </span>
+                          <span className="text-[9px] text-white/25 font-mono shrink-0">
+                            {formatDistanceToNow(new Date(log.createdAt), { addSuffix: true })}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-white/30 font-mono truncate mt-0.5">
+                          {log.sessionId ? `SES-${log.sessionId.toString().padStart(4, "0")}` : "SYSTEM"}
+                          {log.phaseExecutionId ? ` · EXEC-${log.phaseExecutionId}` : ""}
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  </Link>
                 );
               })}
               {(!logs || logs.length === 0) && (
