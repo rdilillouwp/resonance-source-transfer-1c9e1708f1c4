@@ -195,6 +195,7 @@ export async function executeWithRetry(
         messages: currentMessages,
         maxTokens: 25000,
         userApiKey: ctx.userApiKey,
+        skipInspection: ctx.isAdminRun,
       });
       output = callResult.output;
       promptTokens += callResult.promptTokens;
@@ -229,6 +230,7 @@ export async function executeWithRetry(
           messages: continuationMessages,
           maxTokens: CONTINUATION_TOKENS,
           userApiKey: ctx.userApiKey,
+          skipInspection: ctx.isAdminRun,
         });
         output += cont.output;
         promptTokens += cont.promptTokens;

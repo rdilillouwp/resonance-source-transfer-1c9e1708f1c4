@@ -28,6 +28,7 @@ export async function runTestMode(
     userApiKey,
     inputContentType,
     imageData,
+    isAdminRun: true,
   }));
 
   const results = await Promise.allSettled(phaseContexts.map(ctx => executePhase(ctx)));

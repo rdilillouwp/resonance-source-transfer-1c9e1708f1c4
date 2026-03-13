@@ -11,12 +11,15 @@ export interface ProviderCallOptions {
   model?: string;
   maxTokens?: number;
   userApiKey?: string;
+  skipInspection?: boolean;
 }
 
 export async function callModel(options: ProviderCallOptions): Promise<ModelCallResult> {
-  const { provider, messages, model, maxTokens, userApiKey } = options;
+  const { provider, messages, model, maxTokens, userApiKey, skipInspection } = options;
 
-  inspectOutgoingPrompt(messages);
+  if (!skipInspection) {
+    inspectOutgoingPrompt(messages);
+  }
 
   switch (provider) {
     case "openai":
