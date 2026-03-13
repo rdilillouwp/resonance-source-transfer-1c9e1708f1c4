@@ -1,7 +1,7 @@
 import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import { Link, useLocation } from "wouter";
 import { useState } from "react";
-import { Activity, List, Terminal, LogOut, Zap, Key, Settings, DollarSign, Globe, Layers, Cpu, Shield, ChevronRight, MoreHorizontal, X, FileText, Building2, KeyRound, BarChart3, Tags, TrendingUp } from "lucide-react";
+import { Activity, List, Terminal, LogOut, Zap, Key, Settings, DollarSign, Layers, Cpu, Shield, ChevronRight, MoreHorizontal, X, FileText, Building2, KeyRound, BarChart3, Tags, TrendingUp, ArrowLeft } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -193,14 +193,14 @@ export function AppSidebar() {
           <div className="flex items-center gap-1">
             <Button
               variant="ghost"
-              size="icon"
-              className="h-7 w-7"
-              style={{ color: "rgba(207,164,92,0.38)" }}
-              onClick={() => window.open("/", "_blank")}
-              title="View user site"
-              data-testid="button-view-user-site"
+              className="h-7 px-2 gap-1.5 text-[10px] font-mono tracking-wide uppercase"
+              style={{ color: "rgba(207,164,92,0.45)" }}
+              onClick={() => { window.location.href = "/"; }}
+              title="Back to Protocol"
+              data-testid="button-back-to-protocol"
             >
-              <Globe className="w-3.5 h-3.5" />
+              <ArrowLeft className="w-3 h-3" />
+              Protocol
             </Button>
             <Button
               variant="ghost"
@@ -254,6 +254,20 @@ function MobileBottomNav() {
                 <X className="w-4 h-4" />
               </button>
             </div>
+            <a
+              href="/"
+              onClick={() => setMoreOpen(false)}
+              className="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors"
+              data-testid="mobile-more-back-to-protocol"
+              style={{
+                color: "rgba(207,164,92,0.75)",
+                background: "rgba(207,164,92,0.06)",
+                borderBottom: "1px solid rgba(207,164,92,0.10)",
+                marginBottom: "4px",
+              }}>
+              <ArrowLeft className="w-4 h-4" style={{ color: "rgba(207,164,92,0.55)" }} />
+              <span className="text-sm font-medium">Back to Protocol</span>
+            </a>
             {moreNavItems.map(item => {
               const isActive = item.exact ? location === item.url : location.startsWith(item.url);
               return (
