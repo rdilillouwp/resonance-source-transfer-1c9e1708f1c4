@@ -1,0 +1,181 @@
+Implement a Perspective Scope Governor and Multi-Perspective Analysis Engine.
+
+This system must allow broad multi-perspective analysis while preventing infinite expansion or system hardlocks.
+
+The system must prioritize accuracy rather than forcing a fixed number of perspectives.
+
+------------------------------------------------
+CORE DESIGN PRINCIPLE
+------------------------------------------------
+
+Perspective count must be determined by accuracy needs, not by a rigid fixed number.
+
+However, execution must always remain bounded.
+
+The system should generate only as many perspectives as needed to produce an accurate and well-covered analysis.
+
+------------------------------------------------
+STANDARD EXECUTION RULE
+------------------------------------------------
+
+Default execution cap:
+MAX_STANDARD_PERSPECTIVES = 10
+
+Behavior:
+
+1. Generate perspectives dynamically based on analysis needs.
+
+2. Continue adding perspectives while they provide new meaningful insight.
+
+3. Stop when either:
+   - the coverage threshold for accurate analysis is reached, OR
+   - the standard cap of 10 perspectives is reached.
+
+4. Do NOT force exactly 10 perspectives if fewer are sufficient.
+
+Examples:
+
+Valid executions:
+- 5 perspectives used if coverage is sufficient
+- 7 perspectives used if coverage is sufficient
+- 10 perspectives used if more viewpoints are beneficial
+
+------------------------------------------------
+COVERAGE DETECTION
+------------------------------------------------
+
+Implement a coverage check to determine whether enough viewpoints exist.
+
+Coverage should be based on:
+
+- semantic diversity
+- unique interpretive lenses
+- reduction of uncertainty
+- avoidance of redundant viewpoints
+
+If additional viewpoints provide little new information, stop early.
+
+------------------------------------------------
+STANDARD CAP BEHAVIOR
+------------------------------------------------
+
+If the system reaches 10 perspectives and still detects meaningful additional viewpoints:
+
+Do NOT generate them automatically.
+
+Instead:
+
+Return a signal that additional perspectives exist.
+
+Example output signals:
+
+- "Standard perspective cap reached."
+- "Additional perspectives available."
+- "Additional perspective space remains expandable."
+
+Optionally include the estimated number of additional distinct viewpoints detected.
+
+------------------------------------------------
+PERSPECTIVE TYPES
+------------------------------------------------
+
+The engine should dynamically select useful viewpoints depending on the input.
+
+Possible perspective types include:
+
+- casual viewer
+- new user
+- artist / designer
+- marketer
+- cultural critic
+- psychologist
+- platform moderator
+- skeptic
+- reverse engineer
+- adversarial thinker
+
+The engine should not always use the same list.
+
+It should select perspectives based on the content being analyzed.
+
+------------------------------------------------
+INFINITE EXPANSION PREVENTION
+------------------------------------------------
+
+Never allow phrases such as:
+
+- every perspective
+- all perspectives
+- every angle
+- fully analyze
+- complete breakdown
+
+to create unbounded perspective generation.
+
+All universal language must pass through the scope governor.
+
+The scope governor must normalize the request into a bounded execution plan.
+
+------------------------------------------------
+OUTPUT REPORTING
+------------------------------------------------
+
+Each run should internally track:
+
+- perspectives_used
+- coverage_threshold_met
+- standard_cap_reached
+- additional_perspectives_detected
+
+Possible reporting examples:
+
+"7 perspectives used. Coverage sufficient."
+
+"10 perspectives used. Standard cap reached. Additional perspectives available."
+
+"10 perspectives used. Standard cap reached. Perspective space remains expandable."
+
+------------------------------------------------
+FOUNDER DIAGNOSTICS
+------------------------------------------------
+
+Expose diagnostics showing:
+
+- number of perspectives generated
+- reason generation stopped
+- whether coverage threshold was reached
+- whether the standard cap was reached
+- whether additional perspectives were detected
+
+Diagnostic flags:
+
+SCOPE_GOVERNOR_ACTIVE
+COVERAGE_THRESHOLD_MET
+STANDARD_CAP_REACHED
+ADDITIONAL_PERSPECTIVES_AVAILABLE
+DIMINISHING_RETURNS_DETECTED
+
+------------------------------------------------
+FAILSAFE REQUIREMENTS
+------------------------------------------------
+
+The system must never:
+
+- recursively spawn infinite perspectives
+- wait for infinite branches
+- freeze UI due to perspective expansion
+- exceed the defined cap
+
+All perspective generation must remain bounded and deterministic.
+
+------------------------------------------------
+GOAL
+------------------------------------------------
+
+Create a system that:
+
+- produces as many viewpoints as needed for accurate analysis
+- avoids unnecessary filler perspectives
+- prevents infinite expansion
+- reports when additional viewpoints exist
+- supports future expansion beyond the standard tier.
