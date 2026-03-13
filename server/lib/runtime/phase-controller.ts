@@ -345,7 +345,25 @@ async function advanceSessionInner(
           completionSignal: failSignal,
         };
       }
-      const output = `Phase IX-B Evidence Credibility and Memory Safety\n\nEvidence Items Processed: ${phase9bResult.evidenceCount}\nClaims Decomposed: ${phase9bResult.claimCount}\nConflicts Detected: ${phase9bResult.conflictCount}\nBroad Terms Operationalized: ${phase9bResult.broadTermCount}\nOverall Memory Status: ${phase9bResult.overallMemoryStatus}\nElimination Eligible: ${phase9bResult.eliminationEligible}`;
+      let ecreReport: { totalConflictPairs: number; resolvedCount: number; unresolvedCount: number; quarantinedClaims: number; memoryBlockedClaims: number } | null = null;
+      try {
+        const { runConflictDetection } = await import("./ecre/conflict-engine");
+        ecreReport = await runConflictDetection(sessionId);
+        await logSessionEvent(sessionId, "ecre_phase_complete", {
+          totalConflictPairs: ecreReport.totalConflictPairs,
+          resolvedCount: ecreReport.resolvedCount,
+          unresolvedCount: ecreReport.unresolvedCount,
+          quarantinedClaims: ecreReport.quarantinedClaims,
+          memoryBlockedClaims: ecreReport.memoryBlockedClaims,
+        });
+      } catch (ecreErr: any) {
+        await logSessionEvent(sessionId, "ecre_error", { error: ecreErr?.message || String(ecreErr) });
+      }
+
+      const ecreInfo = ecreReport
+        ? `\nECRE Conflict Pairs: ${ecreReport.totalConflictPairs}, Resolved: ${ecreReport.resolvedCount}, Unresolved: ${ecreReport.unresolvedCount}, Quarantined: ${ecreReport.quarantinedClaims}, Memory-Blocked: ${ecreReport.memoryBlockedClaims}`
+        : "";
+      const output = `Phase IX-B Evidence Credibility and Memory Safety\n\nEvidence Items Processed: ${phase9bResult.evidenceCount}\nClaims Decomposed: ${phase9bResult.claimCount}\nConflicts Detected: ${phase9bResult.conflictCount}\nBroad Terms Operationalized: ${phase9bResult.broadTermCount}\nOverall Memory Status: ${phase9bResult.overallMemoryStatus}\nElimination Eligible: ${phase9bResult.eliminationEligible}${ecreInfo}`;
       await storage.updatePhaseExecution(phaseExec.id, "passed", 0);
       await storage.updateSessionStatus(sessionId, session.status, currentPhaseIndex + 1);
       await logSessionEvent(sessionId, "phase_passed", {
@@ -371,7 +389,7 @@ async function advanceSessionInner(
         hardlocked: false,
         sessionComplete: false,
         nextPhaseIndex: currentPhaseIndex + 1,
-        message: `Phase IX-B completed. Evidence: ${phase9bResult.evidenceCount}, Claims: ${phase9bResult.claimCount}, Memory: ${phase9bResult.overallMemoryStatus}`,
+        message: `Phase IX-B completed. Evidence: ${phase9bResult.evidenceCount}, Claims: ${phase9bResult.claimCount}, Memory: ${phase9bResult.overallMemoryStatus}${ecreReport ? `. ECRE: ${ecreReport.totalConflictPairs} conflicts, ${ecreReport.quarantinedClaims} quarantined` : ""}`,
         completionSignal: signal,
       };
     } catch (err: any) {

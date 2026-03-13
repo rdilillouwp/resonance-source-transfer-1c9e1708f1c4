@@ -5381,6 +5381,77 @@ Be specific about content differences, not process details. Do not mention inter
     }
   });
 
+  // ── ECRE: Evidence Conflict Resolution Engine ──────────────────────────────
+
+  app.post("/api/admin/conflict/detect", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const sessionId = Number(req.body.sessionId);
+      const claimIdA = Number(req.body.claimIdA);
+      const claimIdB = Number(req.body.claimIdB);
+      if (isNaN(sessionId) || isNaN(claimIdA) || isNaN(claimIdB)) {
+        return res.status(400).json({ message: "sessionId, claimIdA, and claimIdB must be valid numbers" });
+      }
+      const { detectConflictPair } = await import("./lib/runtime/ecre/conflict-engine");
+      const result = await detectConflictPair(sessionId, claimIdA, claimIdB);
+      res.json(result);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/conflict/resolve", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const sessionId = Number(req.body.sessionId);
+      const claimIdA = Number(req.body.claimIdA);
+      const claimIdB = Number(req.body.claimIdB);
+      if (isNaN(sessionId) || isNaN(claimIdA) || isNaN(claimIdB)) {
+        return res.status(400).json({ message: "sessionId, claimIdA, and claimIdB must be valid numbers" });
+      }
+      const { resolveConflictPair } = await import("./lib/runtime/ecre/conflict-engine");
+      const result = await resolveConflictPair(sessionId, claimIdA, claimIdB);
+      res.json(result);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/conflict/batch-resolve", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const sessionId = Number(req.body.sessionId);
+      if (isNaN(sessionId)) {
+        return res.status(400).json({ message: "sessionId must be a valid number" });
+      }
+      await storage.clearEcreDataBySession(sessionId);
+      const { runConflictDetection } = await import("./lib/runtime/ecre/conflict-engine");
+      const report = await runConflictDetection(sessionId);
+      res.json(report);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/sessions/:id/conflict-report", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const sessionId = parseInt(req.params.id);
+      if (isNaN(sessionId)) {
+        return res.status(400).json({ message: "Invalid session ID" });
+      }
+      const [conflicts, weightAdj, quarantined, patternSafety] = await Promise.all([
+        storage.getConflictMatrix(sessionId),
+        storage.getClaimWeightAdjustmentsBySession(sessionId),
+        storage.getEvidenceQuarantineBySession(sessionId),
+        storage.getPatternSafetyChecksBySession(sessionId),
+      ]);
+      res.json({ conflicts, weightAdjustments: weightAdj, quarantined, patternSafety });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   seedDatabase().catch(console.error);
 
   // T010-A: Load persisted admin tokens from DB on startup

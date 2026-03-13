@@ -759,8 +759,47 @@ export const evidenceConflicts = pgTable("evidence_conflicts", {
   independenceCheck: boolean("independence_check").notNull().default(false),
   temporalSequenceCheck: boolean("temporal_sequence_check").notNull().default(false),
   conflictStatus: text("conflict_status").notNull().default("no_real_conflict"),
+  conflictType: text("conflict_type").notNull().default("no_conflict"),
+  constructAlignment: numeric("construct_alignment", { precision: 5, scale: 4 }).notNull().default("0"),
+  populationAlignment: numeric("population_alignment", { precision: 5, scale: 4 }).notNull().default("0"),
+  temporalAlignment: numeric("temporal_alignment", { precision: 5, scale: 4 }).notNull().default("0"),
+  artifactAlignment: numeric("artifact_alignment", { precision: 5, scale: 4 }).notNull().default("0"),
+  measurementAlignment: numeric("measurement_alignment", { precision: 5, scale: 4 }).notNull().default("0"),
+  conflictSeverity: numeric("conflict_severity", { precision: 5, scale: 4 }).notNull().default("0"),
+  credibilityAsymmetry: numeric("credibility_asymmetry", { precision: 5, scale: 4 }).notNull().default("0"),
+  sourceIndependence: numeric("source_independence", { precision: 5, scale: 4 }).notNull().default("0"),
+  resolutionRule: text("resolution_rule"),
+  winningClaimId: integer("winning_claim_id"),
+  losingClaimId: integer("losing_claim_id"),
+  mergedInterpretation: text("merged_interpretation"),
+  memoryEffect: text("memory_effect").notNull().default("none"),
   notes: text("notes"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const claimWeightAdjustments = pgTable("claim_weight_adjustments", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id).notNull(),
+  claimId: integer("claim_id").references(() => evidenceClaims.id).notNull(),
+  preConflictWeight: numeric("pre_conflict_weight", { precision: 5, scale: 4 }).notNull(),
+  postConflictWeight: numeric("post_conflict_weight", { precision: 5, scale: 4 }).notNull(),
+  adjustmentReason: text("adjustment_reason").notNull(),
+  sourceConflictId: integer("source_conflict_id").references(() => evidenceConflicts.id),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const evidenceQuarantine = pgTable("evidence_quarantine", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id).notNull(),
+  claimId: integer("claim_id").references(() => evidenceClaims.id).notNull(),
+  evidenceItemId: integer("evidence_item_id").references(() => evidenceItems.id).notNull(),
+  quarantineReason: text("quarantine_reason").notNull(),
+  quarantineStatus: text("quarantine_status").notNull().default("active"),
+  reviewNotes: text("review_notes"),
+  canInfluenceElimination: boolean("can_influence_elimination").notNull().default(false),
+  canEnterMemory: boolean("can_enter_memory").notNull().default(false),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
 export const broadTermDefinitions = pgTable("broad_term_definitions", {
@@ -792,6 +831,8 @@ export const insertCredibilityDimensionScoreSchema = createInsertSchema(credibil
 export const insertEvidenceConflictSchema = createInsertSchema(evidenceConflicts).omit({ id: true, createdAt: true });
 export const insertBroadTermDefinitionSchema = createInsertSchema(broadTermDefinitions).omit({ id: true, createdAt: true });
 export const insertEvidenceDecisionOutcomeSchema = createInsertSchema(evidenceDecisionOutcomes).omit({ id: true, createdAt: true });
+export const insertClaimWeightAdjustmentSchema = createInsertSchema(claimWeightAdjustments).omit({ id: true, createdAt: true });
+export const insertEvidenceQuarantineSchema = createInsertSchema(evidenceQuarantine).omit({ id: true, createdAt: true, updatedAt: true });
 
 export type EvidenceItem = typeof evidenceItems.$inferSelect;
 export type InsertEvidenceItem = z.infer<typeof insertEvidenceItemSchema>;
@@ -805,6 +846,24 @@ export type BroadTermDefinition = typeof broadTermDefinitions.$inferSelect;
 export type InsertBroadTermDefinition = z.infer<typeof insertBroadTermDefinitionSchema>;
 export type EvidenceDecisionOutcome = typeof evidenceDecisionOutcomes.$inferSelect;
 export type InsertEvidenceDecisionOutcome = z.infer<typeof insertEvidenceDecisionOutcomeSchema>;
+export type ClaimWeightAdjustment = typeof claimWeightAdjustments.$inferSelect;
+export type InsertClaimWeightAdjustment = z.infer<typeof insertClaimWeightAdjustmentSchema>;
+export type EvidenceQuarantineEntry = typeof evidenceQuarantine.$inferSelect;
+export type InsertEvidenceQuarantine = z.infer<typeof insertEvidenceQuarantineSchema>;
+
+export type ConflictType =
+  | "no_conflict"
+  | "duplicate_evidence"
+  | "scope_mismatch"
+  | "temporal_mismatch"
+  | "construct_mismatch"
+  | "partial_conflict"
+  | "strong_conflict"
+  | "unresolved_conflict";
+
+export type QuarantineStatus = "active" | "released" | "permanent";
+
+export type MemoryEffect = "none" | "quarantine" | "downgrade" | "block";
 
 // ── Evidence Credibility & Provenance Engine (ECPE) ──────────────────────────
 

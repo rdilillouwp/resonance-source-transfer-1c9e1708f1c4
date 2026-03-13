@@ -16,6 +16,7 @@ import {
   resonancePatterns, patternEvolutionLog,
   type ResonancePattern, type InsertResonancePattern, type PatternEvolutionLog, type InsertPatternEvolutionLog,
   evidenceItems, evidenceClaims, credibilityDimensionScores, evidenceConflicts, broadTermDefinitions, evidenceDecisionOutcomes,
+  claimWeightAdjustments, evidenceQuarantine,
   type EvidenceItem, type InsertEvidenceItem, type EvidenceClaim, type InsertEvidenceClaim,
   type CredibilityDimensionScore, type InsertCredibilityDimensionScore,
   type EvidenceConflict, type InsertEvidenceConflict,
@@ -24,7 +25,9 @@ import {
   evidenceObjects, claimObjects, credibilityScores, reasoningWeights, ecpePatternMemory,
   type EvidenceObject, type InsertEvidenceObject, type ClaimObject, type InsertClaimObject,
   type CredibilityScore, type InsertCredibilityScore, type ReasoningWeight, type InsertReasoningWeight,
-  type EcpePatternMemory, type InsertEcpePatternMemory
+  type EcpePatternMemory, type InsertEcpePatternMemory,
+  type ClaimWeightAdjustment, type InsertClaimWeightAdjustment,
+  type EvidenceQuarantineEntry, type InsertEvidenceQuarantine,
 } from "@shared/schema";
 import { eq, desc, asc, and, gte, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -245,6 +248,7 @@ export interface IStorage {
   updateEvidenceItemMemoryStatus(id: number, memoryStatus: string): Promise<void>;
   updateEvidenceItemEliminationPrivilege(id: number, eliminationPrivilege: boolean): Promise<void>;
   clearEvidenceBySession(sessionId: number): Promise<void>;
+  clearEcreDataBySession(sessionId: number): Promise<void>;
   createEvidenceClaim(data: InsertEvidenceClaim): Promise<EvidenceClaim>;
   getEvidenceClaimsBySession(sessionId: number): Promise<EvidenceClaim[]>;
   createCredibilityDimensionScore(data: InsertCredibilityDimensionScore): Promise<CredibilityDimensionScore>;
@@ -291,6 +295,19 @@ export interface IStorage {
   overrideCredibilityScore(claimId: number, overrideData: { score: number; reason: string; adminUser: string }): Promise<CredibilityScore>;
   flagAdversarialEvidence(id: number): Promise<EvidenceObject>;
   removeCorruptedPattern(memoryId: number, reason: string): Promise<void>;
+
+  updateEvidenceConflict(id: number, updates: Partial<EvidenceConflict>): Promise<EvidenceConflict>;
+
+  createClaimWeightAdjustment(data: InsertClaimWeightAdjustment): Promise<ClaimWeightAdjustment>;
+  getClaimWeightAdjustmentsBySession(sessionId: number): Promise<ClaimWeightAdjustment[]>;
+  updateClaimWeightAdjustment(id: number, updates: Partial<ClaimWeightAdjustment>): Promise<ClaimWeightAdjustment>;
+
+  createEvidenceQuarantine(data: InsertEvidenceQuarantine): Promise<EvidenceQuarantineEntry>;
+  getEvidenceQuarantineBySession(sessionId: number): Promise<EvidenceQuarantineEntry[]>;
+  updateEvidenceQuarantine(id: number, updates: Partial<EvidenceQuarantineEntry>): Promise<EvidenceQuarantineEntry>;
+
+  getConflictMatrix(sessionId: number): Promise<EvidenceConflict[]>;
+  getPatternSafetyChecksBySession(sessionId: number): Promise<{ patternId: number; blocked: boolean; reason: string }[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1682,12 +1699,20 @@ export class DatabaseStorage implements IStorage {
   }
 
   async clearEvidenceBySession(sessionId: number): Promise<void> {
+    await db.delete(evidenceQuarantine).where(eq(evidenceQuarantine.sessionId, sessionId));
+    await db.delete(claimWeightAdjustments).where(eq(claimWeightAdjustments.sessionId, sessionId));
     await db.delete(evidenceDecisionOutcomes).where(eq(evidenceDecisionOutcomes.sessionId, sessionId));
     await db.delete(evidenceConflicts).where(eq(evidenceConflicts.sessionId, sessionId));
     await db.delete(broadTermDefinitions).where(eq(broadTermDefinitions.sessionId, sessionId));
     await db.delete(credibilityDimensionScores).where(eq(credibilityDimensionScores.sessionId, sessionId));
     await db.delete(evidenceClaims).where(eq(evidenceClaims.sessionId, sessionId));
     await db.delete(evidenceItems).where(eq(evidenceItems.sessionId, sessionId));
+  }
+
+  async clearEcreDataBySession(sessionId: number): Promise<void> {
+    await db.delete(evidenceQuarantine).where(eq(evidenceQuarantine.sessionId, sessionId));
+    await db.delete(claimWeightAdjustments).where(eq(claimWeightAdjustments.sessionId, sessionId));
+    await db.delete(evidenceConflicts).where(eq(evidenceConflicts.sessionId, sessionId));
   }
 
   async createEvidenceClaim(data: InsertEvidenceClaim): Promise<EvidenceClaim> {
@@ -1986,6 +2011,73 @@ export class DatabaseStorage implements IStorage {
         details: { memoryId, reason, claimId: pattern[0].claimId },
       });
     }
+  }
+
+  async updateEvidenceConflict(id: number, updates: Partial<EvidenceConflict>): Promise<EvidenceConflict> {
+    const { id: _id, ...rest } = updates as any;
+    const [updated] = await db.update(evidenceConflicts).set(rest).where(eq(evidenceConflicts.id, id)).returning();
+    return updated;
+  }
+
+  async createClaimWeightAdjustment(data: InsertClaimWeightAdjustment): Promise<ClaimWeightAdjustment> {
+    const [created] = await db.insert(claimWeightAdjustments).values(data).returning();
+    return created;
+  }
+
+  async getClaimWeightAdjustmentsBySession(sessionId: number): Promise<ClaimWeightAdjustment[]> {
+    return await db.select().from(claimWeightAdjustments)
+      .where(eq(claimWeightAdjustments.sessionId, sessionId))
+      .orderBy(desc(claimWeightAdjustments.createdAt));
+  }
+
+  async updateClaimWeightAdjustment(id: number, updates: Partial<ClaimWeightAdjustment>): Promise<ClaimWeightAdjustment> {
+    const { id: _id, ...rest } = updates as any;
+    const [updated] = await db.update(claimWeightAdjustments).set(rest).where(eq(claimWeightAdjustments.id, id)).returning();
+    return updated;
+  }
+
+  async createEvidenceQuarantine(data: InsertEvidenceQuarantine): Promise<EvidenceQuarantineEntry> {
+    const [created] = await db.insert(evidenceQuarantine).values(data).returning();
+    return created;
+  }
+
+  async getEvidenceQuarantineBySession(sessionId: number): Promise<EvidenceQuarantineEntry[]> {
+    return await db.select().from(evidenceQuarantine)
+      .where(eq(evidenceQuarantine.sessionId, sessionId))
+      .orderBy(desc(evidenceQuarantine.createdAt));
+  }
+
+  async updateEvidenceQuarantine(id: number, updates: Partial<EvidenceQuarantineEntry>): Promise<EvidenceQuarantineEntry> {
+    const { id: _id, ...rest } = updates as any;
+    const [updated] = await db.update(evidenceQuarantine).set(rest).where(eq(evidenceQuarantine.id, id)).returning();
+    return updated;
+  }
+
+  async getConflictMatrix(sessionId: number): Promise<EvidenceConflict[]> {
+    return await db.select().from(evidenceConflicts)
+      .where(eq(evidenceConflicts.sessionId, sessionId))
+      .orderBy(asc(evidenceConflicts.claimIdA), asc(evidenceConflicts.claimIdB));
+  }
+
+  async getPatternSafetyChecksBySession(sessionId: number): Promise<{ patternId: number; blocked: boolean; reason: string }[]> {
+    const conflicts = await this.getEvidenceConflictsBySession(sessionId);
+    const quarantined = await this.getEvidenceQuarantineBySession(sessionId);
+    const hasUnresolved = conflicts.some(c => c.conflictType === "unresolved_conflict" || c.conflictType === "strong_conflict");
+    const hasQuarantined = quarantined.some(q => q.quarantineStatus === "active");
+
+    if (!hasUnresolved && !hasQuarantined) return [];
+
+    const patterns = await this.getResonancePatterns();
+    const results: { patternId: number; blocked: boolean; reason: string }[] = [];
+    for (const p of patterns) {
+      if (p.sessionIds.includes(sessionId)) {
+        const reason = hasUnresolved
+          ? "Support evidence has unresolved conflicts"
+          : "Support evidence is quarantined";
+        results.push({ patternId: p.id, blocked: true, reason });
+      }
+    }
+    return results;
   }
 }
 
