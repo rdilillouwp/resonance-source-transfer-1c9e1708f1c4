@@ -1229,6 +1229,7 @@ export async function registerRoutes(
 
       const fromParam = req.query.from as string | undefined;
       const toParam = req.query.to as string | undefined;
+      const bucket = (req.query.bucket as string) === "week" ? "week" : "day";
       const fromDate = fromParam ? new Date(fromParam) : new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
       const toDate = toParam ? new Date(toParam) : new Date();
 
@@ -1236,25 +1237,27 @@ export async function registerRoutes(
         SELECT
           s.id, s.status, s.provider, s.client_ip, s.route_profile,
           s.created_at,
-          COALESCE((
-            SELECT SUM(pe.retries) FROM phase_executions pe WHERE pe.session_id = s.id
-          ), 0)::int AS total_retries,
-          COALESCE((
-            SELECT COUNT(*) FROM phase_executions pe WHERE pe.session_id = s.id AND pe.status = 'passed'
-          ), 0)::int AS completed_phases,
-          COALESCE((
-            SELECT SUM((al.details->>'promptTokens')::int)
-            FROM audit_logs al WHERE al.session_id = s.id
-              AND al.action IN ('phase_passed','phase_failed')
-              AND al.details->>'promptTokens' IS NOT NULL
-          ), 0)::int AS prompt_tokens,
-          COALESCE((
-            SELECT SUM((al.details->>'completionTokens')::int)
-            FROM audit_logs al WHERE al.session_id = s.id
-              AND al.action IN ('phase_passed','phase_failed')
-              AND al.details->>'completionTokens' IS NOT NULL
-          ), 0)::int AS completion_tokens
+          COALESCE(pe_agg.total_retries, 0)::int AS total_retries,
+          COALESCE(pe_agg.completed_phases, 0)::int AS completed_phases,
+          COALESCE(al_agg.prompt_tokens, 0)::int AS prompt_tokens,
+          COALESCE(al_agg.completion_tokens, 0)::int AS completion_tokens,
+          EXTRACT(EPOCH FROM (s.updated_at - s.created_at))::int AS duration_seconds
         FROM sessions s
+        LEFT JOIN (
+          SELECT session_id,
+            SUM(retries)::int AS total_retries,
+            COUNT(*) FILTER (WHERE status = 'passed')::int AS completed_phases
+          FROM phase_executions GROUP BY session_id
+        ) pe_agg ON pe_agg.session_id = s.id
+        LEFT JOIN (
+          SELECT session_id,
+            SUM((details->>'promptTokens')::int)::int AS prompt_tokens,
+            SUM((details->>'completionTokens')::int)::int AS completion_tokens
+          FROM audit_logs
+          WHERE action IN ('phase_passed','phase_failed')
+            AND details->>'promptTokens' IS NOT NULL
+          GROUP BY session_id
+        ) al_agg ON al_agg.session_id = s.id
         WHERE s.created_at >= ${fromDate} AND s.created_at <= ${toDate}
         ORDER BY s.created_at ASC
       `);
@@ -1264,33 +1267,48 @@ export async function registerRoutes(
         route_profile: string | null; created_at: Date;
         total_retries: number; completed_phases: number;
         prompt_tokens: number; completion_tokens: number;
+        duration_seconds: number | null;
       }>;
 
-      const dayMap = new Map<string, { total: number; completed: number; hardlocked: number; failed: number }>();
+      const bucketMap = new Map<string, { total: number; completed: number; hardlocked: number; failed: number }>();
       const providerMap = new Map<string, {
         total: number; completed: number; hardlocked: number;
         totalRetries: number; promptTokens: number; completionTokens: number;
+        totalDurationSeconds: number; durationCount: number;
       }>();
       const riskBuckets = new Array(10).fill(0);
       const ipMap = new Map<string, { count: number; hardlocks: number; retries: number }>();
 
       for (const r of rows) {
-        const day = new Date(r.created_at).toISOString().slice(0, 10);
-        const dayEntry = dayMap.get(day) || { total: 0, completed: 0, hardlocked: 0, failed: 0 };
-        dayEntry.total++;
-        if (r.status === "completed") dayEntry.completed++;
-        else if (r.status === "hardlocked") dayEntry.hardlocked++;
-        else if (r.status === "failed") dayEntry.failed++;
-        dayMap.set(day, dayEntry);
+        let bucketKey: string;
+        const d = new Date(r.created_at);
+        if (bucket === "week") {
+          const jan1 = new Date(d.getFullYear(), 0, 1);
+          const weekNum = Math.ceil(((d.getTime() - jan1.getTime()) / 86400000 + jan1.getDay() + 1) / 7);
+          bucketKey = `${d.getFullYear()}-W${String(weekNum).padStart(2, "0")}`;
+        } else {
+          bucketKey = d.toISOString().slice(0, 10);
+        }
+        const bucketEntry = bucketMap.get(bucketKey) || { total: 0, completed: 0, hardlocked: 0, failed: 0 };
+        bucketEntry.total++;
+        if (r.status === "completed") bucketEntry.completed++;
+        else if (r.status === "hardlocked") bucketEntry.hardlocked++;
+        else if (r.status === "failed") bucketEntry.failed++;
+        bucketMap.set(bucketKey, bucketEntry);
 
         const provider = r.provider || "openai";
-        const pEntry = providerMap.get(provider) || { total: 0, completed: 0, hardlocked: 0, totalRetries: 0, promptTokens: 0, completionTokens: 0 };
+        const pEntry = providerMap.get(provider) || { total: 0, completed: 0, hardlocked: 0, totalRetries: 0, promptTokens: 0, completionTokens: 0, totalDurationSeconds: 0, durationCount: 0 };
         pEntry.total++;
         if (r.status === "completed") pEntry.completed++;
         if (r.status === "hardlocked") pEntry.hardlocked++;
         pEntry.totalRetries += Number(r.total_retries);
         pEntry.promptTokens += Number(r.prompt_tokens);
         pEntry.completionTokens += Number(r.completion_tokens);
+        const dur = Number(r.duration_seconds);
+        if (dur > 0 && (r.status === "completed" || r.status === "hardlocked")) {
+          pEntry.totalDurationSeconds += dur;
+          pEntry.durationCount++;
+        }
         providerMap.set(provider, pEntry);
 
         const totalPhases = 21;
@@ -1304,8 +1322,8 @@ export async function registerRoutes(
         else if (retries === 2) score = 88;
         else if (retries <= 4) score = 80;
         else score = Math.max(70, 100 - retries * 4);
-        const bucket = Math.min(Math.floor(score / 10), 9);
-        riskBuckets[bucket]++;
+        const scoreBucket = Math.min(Math.floor(score / 10), 9);
+        riskBuckets[scoreBucket]++;
 
         const ip = r.client_ip || "unknown";
         const ipEntry = ipMap.get(ip) || { count: 0, hardlocks: 0, retries: 0 };
@@ -1315,7 +1333,7 @@ export async function registerRoutes(
         ipMap.set(ip, ipEntry);
       }
 
-      const timeSeries = Array.from(dayMap.entries())
+      const timeSeries = Array.from(bucketMap.entries())
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([date, data]) => ({ date, ...data }));
 
@@ -1326,6 +1344,7 @@ export async function registerRoutes(
         hardlocked: data.hardlocked,
         successRate: data.total > 0 ? Math.round((data.completed / data.total) * 100) : 0,
         avgRetries: data.total > 0 ? Math.round((data.totalRetries / data.total) * 100) / 100 : 0,
+        avgExecutionTimeSec: data.durationCount > 0 ? Math.round(data.totalDurationSeconds / data.durationCount) : 0,
         promptTokens: data.promptTokens,
         completionTokens: data.completionTokens,
         totalTokens: data.promptTokens + data.completionTokens,

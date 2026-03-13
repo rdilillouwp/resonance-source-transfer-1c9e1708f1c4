@@ -25,6 +25,7 @@ interface ModelPerformanceEntry {
   hardlocked: number;
   successRate: number;
   avgRetries: number;
+  avgExecutionTimeSec: number;
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
@@ -90,10 +91,18 @@ function CustomTooltip({ active, payload, label }: { active?: boolean; payload?:
   );
 }
 
+type BucketMode = "day" | "week";
+
 export default function AdminAnalytics() {
   const [preset, setPreset] = useState<DatePreset>("90d");
+  const [bucketMode, setBucketMode] = useState<BucketMode>("day");
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
 
   const dateRange = useMemo(() => {
+    if (customFrom && customTo) {
+      return { from: new Date(customFrom).toISOString(), to: new Date(customTo + "T23:59:59").toISOString() };
+    }
     const to = new Date();
     const from = new Date();
     if (preset === "7d") from.setDate(from.getDate() - 7);
@@ -101,12 +110,12 @@ export default function AdminAnalytics() {
     else if (preset === "90d") from.setDate(from.getDate() - 90);
     else from.setFullYear(from.getFullYear() - 5);
     return { from: from.toISOString(), to: to.toISOString() };
-  }, [preset]);
+  }, [preset, customFrom, customTo]);
 
   const { data, isLoading, error } = useQuery<AnalyticsData>({
-    queryKey: ["/api/admin/analytics", dateRange.from, dateRange.to],
+    queryKey: ["/api/admin/analytics", dateRange.from, dateRange.to, bucketMode],
     queryFn: async () => {
-      const res = await adminFetch(`/api/admin/analytics?from=${encodeURIComponent(dateRange.from)}&to=${encodeURIComponent(dateRange.to)}`);
+      const res = await adminFetch(`/api/admin/analytics?from=${encodeURIComponent(dateRange.from)}&to=${encodeURIComponent(dateRange.to)}&bucket=${bucketMode}`);
       if (!res.ok) throw new Error("Failed to load analytics");
       return res.json();
     },
@@ -124,23 +133,61 @@ export default function AdminAnalytics() {
     <div className="space-y-6 animate-in fade-in duration-500">
       <div className="flex items-center justify-between">
         <WolfPageHeader title="Analytics" subtitle="Session trends, model performance, and risk analysis" icon={BarChart3} />
-        <div className="flex items-center gap-1 p-1 rounded-lg" style={{ background: "rgba(255,255,255,0.03)", border: `1px solid ${GOLD}0.1)` }}>
-          {presetButtons.map(({ key, label }) => (
-            <button
-              key={key}
-              onClick={() => setPreset(key)}
-              data-testid={`button-preset-${key}`}
-              className="px-3 py-1.5 rounded-md text-[10px] font-mono font-bold tracking-wider transition-all duration-200"
-              style={{
-                background: preset === key ? `${GOLD}0.15)` : "transparent",
-                color: preset === key ? "#cfa45c" : "rgba(255,255,255,0.3)",
-                border: preset === key ? `1px solid ${GOLD}0.25)` : "1px solid transparent",
-              }}
-            >
-              <Calendar className="w-3 h-3 inline mr-1" />
-              {label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 p-1 rounded-lg" style={{ background: "rgba(255,255,255,0.03)", border: `1px solid ${GOLD}0.1)` }}>
+            {presetButtons.map(({ key, label }) => (
+              <button
+                key={key}
+                onClick={() => { setPreset(key); setCustomFrom(""); setCustomTo(""); }}
+                data-testid={`button-preset-${key}`}
+                className="px-3 py-1.5 rounded-md text-[10px] font-mono font-bold tracking-wider transition-all duration-200"
+                style={{
+                  background: preset === key && !customFrom ? `${GOLD}0.15)` : "transparent",
+                  color: preset === key && !customFrom ? "#cfa45c" : "rgba(255,255,255,0.3)",
+                  border: preset === key && !customFrom ? `1px solid ${GOLD}0.25)` : "1px solid transparent",
+                }}
+              >
+                <Calendar className="w-3 h-3 inline mr-1" />
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-1 p-1 rounded-lg" style={{ background: "rgba(255,255,255,0.03)", border: `1px solid ${GOLD}0.1)` }}>
+            {(["day", "week"] as BucketMode[]).map((m) => (
+              <button
+                key={m}
+                onClick={() => setBucketMode(m)}
+                data-testid={`button-bucket-${m}`}
+                className="px-3 py-1.5 rounded-md text-[10px] font-mono font-bold tracking-wider transition-all duration-200"
+                style={{
+                  background: bucketMode === m ? `${GOLD}0.15)` : "transparent",
+                  color: bucketMode === m ? "#cfa45c" : "rgba(255,255,255,0.3)",
+                  border: bucketMode === m ? `1px solid ${GOLD}0.25)` : "1px solid transparent",
+                }}
+              >
+                {m === "day" ? "Daily" : "Weekly"}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-1 ml-auto">
+            <input
+              type="date"
+              value={customFrom}
+              onChange={(e) => setCustomFrom(e.target.value)}
+              data-testid="input-date-from"
+              className="px-2 py-1 rounded text-[10px] font-mono bg-transparent border"
+              style={{ color: "#cfa45c", borderColor: `${GOLD}0.15)` }}
+            />
+            <span className="text-white/30 text-[10px]">to</span>
+            <input
+              type="date"
+              value={customTo}
+              onChange={(e) => setCustomTo(e.target.value)}
+              data-testid="input-date-to"
+              className="px-2 py-1 rounded text-[10px] font-mono bg-transparent border"
+              style={{ color: "#cfa45c", borderColor: `${GOLD}0.15)` }}
+            />
+          </div>
         </div>
       </div>
 
@@ -232,6 +279,7 @@ export default function AdminAnalytics() {
                           <div className="flex items-center gap-4 text-[10px] font-mono text-white/40">
                             <span>Success: <strong className="text-green-400/80">{m.successRate}%</strong></span>
                             <span>Avg Retries: <strong className="text-amber-400/80">{m.avgRetries}</strong></span>
+                            <span>Avg Time: <strong className="text-blue-400/80">{m.avgExecutionTimeSec > 0 ? `${m.avgExecutionTimeSec}s` : "—"}</strong></span>
                             <span>Tokens: <strong className="text-white/50">{m.totalTokens.toLocaleString()}</strong></span>
                           </div>
                         </div>
