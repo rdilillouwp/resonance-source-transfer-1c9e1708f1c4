@@ -1,4 +1,35 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+
+const ADMIN_TOKEN_KEY = "resonance_admin_token";
+
+function useIsAdmin(): boolean {
+  const [isAdmin, setIsAdmin] = useState(() => !!localStorage.getItem(ADMIN_TOKEN_KEY));
+  const isAdminRef = useRef(isAdmin);
+  isAdminRef.current = isAdmin;
+
+  useEffect(() => {
+    const check = () => {
+      const current = !!localStorage.getItem(ADMIN_TOKEN_KEY);
+      if (current !== isAdminRef.current) {
+        setIsAdmin(current);
+      }
+    };
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === ADMIN_TOKEN_KEY || e.key === null) check();
+    };
+
+    window.addEventListener("storage", handleStorage);
+    const interval = setInterval(check, 300);
+
+    return () => {
+      window.removeEventListener("storage", handleStorage);
+      clearInterval(interval);
+    };
+  }, []);
+
+  return isAdmin;
+}
 
 function generateSessionFingerprint(): string {
   const timestamp = Date.now();
@@ -131,6 +162,9 @@ function useDevToolsDetection() {
 export function ContentProtectionProvider({ children }: { children: ReactNode }) {
   const [sessionId] = useState(() => generateSessionFingerprint());
   const devToolsOpen = useDevToolsDetection();
+  const isAdmin = useIsAdmin();
+  const isAdminRef = useRef(isAdmin);
+  isAdminRef.current = isAdmin;
 
   useEffect(() => {
     const handleContextMenu = (e: MouseEvent) => {
@@ -139,18 +173,20 @@ export function ContentProtectionProvider({ children }: { children: ReactNode })
     };
 
     const handleCopy = (e: ClipboardEvent) => {
+      if (isAdminRef.current) return;
       e.preventDefault();
       return false;
     };
 
     const handleCut = (e: ClipboardEvent) => {
+      if (isAdminRef.current) return;
       e.preventDefault();
       return false;
     };
 
     const handlePaste = (e: ClipboardEvent) => {
-      e.preventDefault();
-      return false;
+      if (isAdminRef.current) return;
+      return;
     };
 
     const handleDragStart = (e: DragEvent) => {
