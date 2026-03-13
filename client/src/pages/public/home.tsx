@@ -77,6 +77,7 @@ interface ExecutionTraceSignal {
 
 interface PublicStatus {
   status: "running" | "completed" | "hardlocked" | "cancelled";
+  provider?: string;
   completedCount: number;
   routePhaseCount: number;
   standardOutput: string | null; standardLoading: boolean; standardError: string | null;
@@ -2351,7 +2352,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
                 `Run ID:            ${proof?.runId || `RUN-${String(sessionId).padStart(5,"0")}`}`,
                 `Session ID:        ${sessionId}`,
                 `Protocol Version:  ${proof?.protocolVersion || "1.1"}`,
-                `Provider/Model:    openai / gpt-4o-mini`,
+                `Provider/Model:    ${status?.provider || "openai"} / gpt-4o-mini`,
                 `Cert Generated:    ${timestamp}`,
                 `Status:            ${runState === "completed" ? "CERTIFIED" : "HARDLOCKED"}`,
                 "",

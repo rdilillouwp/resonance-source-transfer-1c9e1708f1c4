@@ -3386,6 +3386,7 @@ Be specific about content differences, not process details. Do not mention inter
 
       res.json({
         status,
+        provider: session.provider,
         completedCount,
         routePhaseCount: totalPhases,
         standardOutput,
@@ -3435,8 +3436,9 @@ Be specific about content differences, not process details. Do not mention inter
       }
 
       const storedInput = logs.find(l => l.action === "session_input")?.prompt || "";
-      const integrityScore = computeIntegrityScore(session.status as any, totalRetries, completedPhases.length, (session.phaseRoute as string[] || ALL_PHASE_IDS).length);
-      const proof = buildProof(sessionId, session.provider, session.status as any, totalRetries, completedPhases, storedInput);
+      const sessionStatus = session.status as "completed" | "hardlocked";
+      const integrityScore = computeIntegrityScore(sessionStatus, totalRetries, completedPhases.length, (session.phaseRoute as string[] || ALL_PHASE_IDS).length);
+      const proof = buildProof(sessionId, session.provider, sessionStatus, totalRetries, completedPhases, storedInput);
 
       const sessionPhaseRoute = (session.phaseRoute as string[] | null) || ALL_PHASE_IDS;
       const phaseExecMap = new Map(phaseExecutions.map(pe => [pe.phaseId, pe]));
@@ -3449,7 +3451,7 @@ Be specific about content differences, not process details. Do not mention inter
         const phaseState = exec.status === "passed" && exec.retries > 0 ? "retry" as const
           : exec.status === "passed" ? "complete" as const
           : exec.status === "hardlocked" ? "hardlock" as const
-          : exec.retries > 0 ? "retry" as const : "complete" as const;
+          : exec.retries > 0 ? "retry" as const : "pending" as const;
         return { phaseNumber, state: phaseState, retries: exec.retries };
       });
 
