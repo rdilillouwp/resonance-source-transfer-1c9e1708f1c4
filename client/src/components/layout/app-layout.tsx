@@ -88,7 +88,12 @@ export function AppSidebar() {
       <SidebarHeader className="p-0 border-b" style={{ borderColor: "rgba(207,164,92,0.12)" }}>
         <div className="flex items-center gap-3 px-4 py-3"
           style={{ background: "linear-gradient(180deg, #0c1018 0%, #07090e 100%)" }}>
-          <div className="relative shrink-0"
+          <a
+            href="/"
+            className="relative shrink-0 cursor-pointer transition-opacity hover:opacity-80"
+            data-testid="link-wolf-icon-home"
+            title="Back to home"
+            aria-label="Back to home"
             style={{
               width: 40,
               height: 40,
@@ -96,6 +101,7 @@ export function AppSidebar() {
               overflow: "hidden",
               border: "1.5px solid rgba(207,164,92,0.38)",
               boxShadow: "0 0 16px rgba(207,164,92,0.14), inset 0 0 10px rgba(0,0,0,0.65)",
+              display: "block",
             }}>
             <img
               src={wolfMaskPath}
@@ -113,7 +119,7 @@ export function AppSidebar() {
               background: "radial-gradient(circle at 50% 50%, transparent 42%, rgba(6,10,15,0.60) 100%)",
               pointerEvents: "none",
             }} />
-          </div>
+          </a>
           <div className="flex flex-col min-w-0">
             <span className="font-orbitron text-[11px] font-bold tracking-[0.16em] leading-tight"
               style={{ color: "rgba(207,164,92,0.96)", textShadow: "0 0 14px rgba(207,164,92,0.28)" }}>
