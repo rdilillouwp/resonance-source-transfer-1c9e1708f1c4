@@ -47,7 +47,6 @@ export function sanitizeProtocolOutput(raw: string | null): string | null {
   const lines = raw.split("\n");
   const result: string[] = [];
   let skipping = false;
-  let skipDepth = 0;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -55,9 +54,6 @@ export function sanitizeProtocolOutput(raw: string | null): string | null {
 
     if (isInternalSectionHeader(trimmed)) {
       skipping = true;
-      skipDepth = 0;
-      const indent = line.search(/\S/);
-      if (indent >= 0) skipDepth = indent;
       continue;
     }
 
