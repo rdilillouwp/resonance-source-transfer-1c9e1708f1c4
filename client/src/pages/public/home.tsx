@@ -2532,7 +2532,7 @@ function TelemetryConsole({ runState, completedCount, totalPhases, elapsedSecond
   );
 }
 
-function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSeconds, provider, executionHash, hasRetried, stopping, onStop }: {
+function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSeconds, provider, executionHash, hasRetried, stopping, onStop, sessionId }: {
   runState: RunState;
   completedCount: number;
   totalPhases: number;
@@ -2542,6 +2542,7 @@ function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSe
   hasRetried?: boolean;
   stopping?: boolean;
   onStop?: () => void;
+  sessionId?: number | null;
 }) {
   const isRunning = runState === "running";
   const isComplete = runState === "completed";
@@ -2597,6 +2598,10 @@ function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSe
         <span className="flex items-center gap-[1.5px] ml-1.5" title="Protocol completion seal — fills as enforcement phases pass validation">
           {sealSegmentsStrip}
         </span>
+        {sessionId != null && (
+          <>{sep}<span className="text-[7.5px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.22)" }}>SID</span>
+          <span className="text-[8.5px] font-mono ml-1.5" data-testid="text-session-id" style={{ color: "rgba(207,164,92,0.55)" }}>{sessionId}</span></>
+        )}
         {hasRetried && (
           <>{sep}<span className="text-[7.5px] font-mono" style={{ color: "rgba(251,191,36,0.65)" }}>RETRY ACTIVE</span></>
         )}
@@ -4347,6 +4352,7 @@ export default function PublicHome() {
                             provider={provider}
                             stopping={stopping}
                             onStop={() => setShowStopConfirm(true)}
+                            sessionId={sessionId}
                           />
                           {runState === "running" && (
                             <div className="h-0.5 overflow-hidden" style={{ background: "rgba(207,164,92,0.06)" }}>
