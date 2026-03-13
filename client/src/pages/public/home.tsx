@@ -3666,9 +3666,14 @@ function ApiAccessRequestDialog({ open, onOpenChange }: { open: boolean; onOpenC
             {submitted ? "Request Submitted" : "Request API Access"}
           </DialogTitle>
           {!submitted && (
-            <DialogDescription className="text-xs font-mono" style={{ color: "rgba(229,233,240,0.5)" }}>
-              Get programmatic access to the RESONANCE parse engine via REST API.
-            </DialogDescription>
+            <>
+              <DialogDescription className="text-xs font-mono" style={{ color: "rgba(229,233,240,0.5)" }}>
+                Get programmatic access to the RESONANCE analysis engine via REST API.
+              </DialogDescription>
+              <p className="text-[10px] font-mono mt-1.5" style={{ color: "rgba(229,233,240,0.4)" }} data-testid="text-api-pricing-note">
+                Access is credit-based. Approved accounts receive a monthly allocation based on their assigned tier.
+              </p>
+            </>
           )}
         </DialogHeader>
 
@@ -3701,7 +3706,7 @@ function ApiAccessRequestDialog({ open, onOpenChange }: { open: boolean; onOpenC
               </div>
               <div>
                 <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Expected Monthly Volume</label>
-                <input value={formData.expectedVolume} onChange={e => setFormData(d => ({ ...d, expectedVolume: e.target.value }))} placeholder="e.g., 100-500 parses" className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-api-volume" />
+                <input value={formData.expectedVolume} onChange={e => setFormData(d => ({ ...d, expectedVolume: e.target.value }))} placeholder="e.g., 100-500 analyses" className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-api-volume" />
               </div>
             </div>
             <div>
