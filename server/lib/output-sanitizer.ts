@@ -15,6 +15,7 @@ const INTERNAL_SECTION_PATTERNS = [
   /^[-\s]*DISTRIBUTION PRIORITIES\b/i,
   /^[-\s]*ADAPTATION NOTES\b/i,
   /^[-\s]*IDENTITY PROTECTION\b/i,
+  /^[-\s]*IDENTITY TIER\b/i,
   /^[-\s]*REPRESENTATION SAFETY\b/i,
   /^[-\s]*INTERNAL MODERATION\b/i,
   /^[-\s]*MODERATION SIGNAL/i,
@@ -28,6 +29,7 @@ const INTERNAL_SECTION_PATTERNS = [
   /^[-\s]*TRAFFIC.*SIMULATION/i,
   /^[-\s]*MARKETING.*SIMULATION/i,
   /^[-\s]*AFFILIATE.*MAP/i,
+  /^[-\s]*AFFILIATE PROMPTS\b/i,
   /^[-\s]*DISTRIBUTION.*MAP/i,
   /^[-\s]*USE.?CASE.*VARIANT/i,
   /^[-\s]*PLATFORM.*SURVIVABILITY/i,
@@ -42,8 +44,18 @@ const INTERNAL_SECTION_PATTERNS = [
   /^[-\s]*PROCESS DOCUMENTATION/i,
   /^[-\s]*CONSTRAINT CHECK/i,
   /^[-\s]*VALIDATION MODULE/i,
+  /^[-\s]*VALIDATION SUMMARY\b/i,
+  /^[-\s]*RECURSIVE VALIDATION\b/i,
   /^[-\s]*ANALYSIS BLOCK/i,
   /^[-\s]*PRIOR ANALYSIS/i,
+  /^[-\s]*FOREGROUND\b/i,
+  /^[-\s]*IRONY\b/i,
+  /^[-\s]*EMOTIONAL DEFENSES\b/i,
+  /^[-\s]*EDGE CASE VARIANTS\b/i,
+  /^[-\s]*CONFLICT LIST\b/i,
+  /^[-\s]*STRUCTURAL CORRUPTION\b/i,
+  /^[-\s]*PHASE.MIXING\b/i,
+  /^[-\s]*SIGNALS:/i,
 ];
 
 const FINAL_OUTPUT_MARKERS = [
@@ -60,6 +72,15 @@ const RUNTIME_TERMINATION_MARKERS = [
   /^[-\s#*]*RUNTIME\s+TERMINATION\s+LOG\b/i,
   /^\*\*runtime_termination_log\*\*$/i,
 ];
+
+function hasFinalOutputPackage(raw: string): boolean {
+  const lines = raw.split("\n");
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (FINAL_OUTPUT_MARKERS.some(p => p.test(trimmed))) return true;
+  }
+  return false;
+}
 
 function isInternalSectionHeader(line: string): boolean {
   const trimmed = line.replace(/^[#*\-\s]+/, "").trim();
@@ -157,6 +178,10 @@ function stripInternalSections(text: string): string {
 export function sanitizeProtocolOutput(raw: string | null): string | null {
   if (!raw) return null;
 
+  if (!hasFinalOutputPackage(raw)) {
+    return null;
+  }
+
   const extracted = extractFinalOutputContent(raw);
   if (extracted && extracted.length >= 20) {
     let cleaned = stripInternalSections(extracted);
@@ -166,69 +191,5 @@ export function sanitizeProtocolOutput(raw: string | null): string | null {
     }
   }
 
-  const lines = raw.split("\n");
-  const result: string[] = [];
-  let skipping = false;
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const trimmed = line.trim();
-
-    if (isSectionBreak(trimmed) || isInternalSectionHeader(trimmed)) {
-      skipping = true;
-      continue;
-    }
-
-    if (/^\*\*(session_archive|runtime_termination_log|final_output_package)\*\*$/i.test(trimmed)) {
-      if (/final_output_package/i.test(trimmed)) {
-        continue;
-      }
-      skipping = true;
-      continue;
-    }
-
-    if (FINAL_OUTPUT_MARKERS.some(p => p.test(trimmed))) {
-      continue;
-    }
-
-    if (skipping) {
-      if (trimmed === "---" || trimmed === "") {
-        if (trimmed === "---") {
-          skipping = false;
-        }
-        continue;
-      }
-
-      const nextIsSection = i + 1 < lines.length &&
-        isInternalSectionHeader(lines[i + 1].trim());
-      if (nextIsSection) continue;
-
-      const isNewTopSection =
-        /^[-\s]*[A-Z][A-Z_ ]{3,}[A-Z]\b/.test(trimmed) ||
-        /^#{1,3}\s+[A-Z]/.test(trimmed) ||
-        /^\*\*[a-z_]+\*\*$/.test(trimmed);
-
-      if (isNewTopSection && !isInternalSectionHeader(trimmed) && !isSectionBreak(trimmed)) {
-        skipping = false;
-      } else {
-        continue;
-      }
-    }
-
-    if (trimmed === "---") {
-      continue;
-    }
-
-    result.push(line);
-  }
-
-  let cleaned = result.join("\n").trim();
-
-  cleaned = cleaned.replace(/\n{3,}/g, "\n\n");
-
-  if (!cleaned || cleaned.length < 20) {
-    return "[Analysis complete. Protocol-validated output withheld for security.]";
-  }
-
-  return cleaned;
+  return null;
 }
