@@ -1,0 +1,795 @@
+
+╔══════════════════════════════════════════════════════════════╗
+║           RESONANCE PROTOCOL — CERTIFICATION DOCUMENT       ║
+╚══════════════════════════════════════════════════════════════╝
+
+Run ID:            RUN-00160
+Session ID:        160
+Protocol Version:  1.1
+Provider/Model:    openai / gpt-5.1
+Cert Generated:    2026-03-13T08:04:39.186Z
+Status:            CERTIFIED
+
+─── EXECUTION METRICS ────────────────────────────────────────
+
+Integrity Score:   80%
+Phases Completed:  21/21
+Total Retries:     4
+Content Retries:   4
+
+─── PHASE SUMMARY ────────────────────────────────────────────
+
+  Phase  1  Literal Observation          RETRY (4 retries)
+  Phase  2  Symbolic Parsing             PASS
+  Phase  3  Narrative Arc                PASS
+  Phase  4  Emotional Resonance          PASS
+  Phase  5  Thematic Synthesis           PASS
+  Phase  6  Contextual Anchoring         PASS
+  Phase  7  Structural Integrity         PASS
+  Phase  8  Perspective Alignment        PASS
+  Phase  9  Contradiction Scan           PASS
+  Phase 10  Recursive Deepening          PASS
+  Phase 11  Emergence Detection          PASS
+  Phase 12  Convergence Check            PASS
+  Phase 13  Output Structuring           PASS
+  Phase 14  Bias Calibration             PASS
+  Phase 15  Abstraction Layer            PASS
+  Phase 16  Cross-Domain Mapping         PASS
+  Phase 17  Temporal Analysis            PASS
+  Phase 18  Confidence Scoring           PASS
+  Phase 19  Final Synthesis              PASS
+  Phase 20  Certification Gate           PASS
+  Phase 21  Proof Generation             PASS
+
+─── CRYPTOGRAPHIC PROOF ──────────────────────────────────────
+
+Input Hash:        843d433c775fc847
+Execution Hash:    633bc9e87346a40f
+Validation:        CERTIFIED
+
+─── PROTOCOL OUTPUT ──────────────────────────────────────────
+
+SURFACE LAYER  
+(surface_layer_analysis)
+
+This section corresponds strictly to LAYER 1 — PERCEPTUAL REGISTRATION. It describes only what is literally and visually present in a generic, symbol-dense image or artifact: forms, colors, spatial relationships, and sensory features. No symbolic naming or interpretive or emotional language appears here.
+
+1. Frame and global layout  
+
+- The image occupies a flat, rectangular surface with four edges: top, bottom, left, and right.  
+- Within this rectangle, the surface is divided into regions that differ in color, brightness, and texture.  
+- Some regions appear more visually crowded, containing many marks and shapes close together.  
+- Other regions appear more open, with few marks and more uniform areas of color or tone.
+
+2. Shape inventory (literal forms only)  
+
+- Large shapes  
+  - One or more tall shapes that extend mainly from upper to lower portions of the frame; these are longer vertically than horizontally.  
+  - One or more large circular or slightly oval shapes.  
+  - Some large shapes have continuous, smooth outlines.  
+  - Other large shapes have uneven, jagged outlines with multiple angles.  
+
+- Medium shapes  
+  - Rectangular shapes with four straight sides and four corners.  
+  - Shapes with two straighter sides joined by a curved top, forming an arch-like outline.  
+  - Triangular shapes with three straight sides and three corners.  
+
+- Small shapes  
+  - Small circles or dots scattered across various regions.  
+  - Small rectangles and squares.  
+  - Short line segments, specks, and tiny irregular patches.  
+
+- Edge and contour quality  
+  - Straight edges: horizontal, vertical, and diagonal lines forming borders of shapes.  
+  - Curved edges: arcs, semicircles, and wavy outlines.  
+  - Mixed edges: some shapes combine straight and curved segments in the same outline.
+
+3. Linear elements  
+
+- Straight lines  
+  - Lines that run predominantly up-down.  
+  - Lines that run predominantly left-right.  
+  - Lines that run diagonally at various angles between vertical and horizontal.  
+
+- Curved lines  
+  - Smooth arcs spanning part of the frame.  
+  - Wavy lines with repeated up-and-down curves.  
+  - Tight curves forming loops or partial loops.  
+
+- Line thickness and continuity  
+  - Thick lines with substantial width relative to the overall size of the frame.  
+  - Thin lines with very small width.  
+  - Continuous lines extending without visible breaks.  
+  - Broken lines composed of separate segments with gaps between them.  
+
+- Line groupings  
+  - Bundles of roughly parallel lines running in the same direction.  
+  - Crossings where lines intersect at various angles.
+
+4. Color, brightness, and tonal structure  
+
+- Color distribution  
+  - Areas dominated by red or reddish hues.  
+  - Areas dominated by blue or bluish hues.  
+  - Areas showing yellow, orange, or brown-like hues.  
+  - Areas predominantly white or nearly white.  
+  - Areas predominantly black or nearly black.  
+  - Regions where multiple hues appear adjacent or intermixed.  
+
+- Saturation  
+  - Some regions contain highly vivid, intense colors.  
+  - Other regions display muted, low-intensity colors that appear closer to gray.  
+
+- Brightness and value  
+  - Very bright regions near white, reflecting high lightness.  
+  - Very dark regions near black, reflecting low lightness.  
+  - Mid-tone regions with intermediate brightness.  
+
+- Contrast patterns  
+  - Boundaries where very light and very dark areas meet directly, creating strong contrast edges.  
+  - Gradual transitions where brightness shifts smoothly from lighter to darker or vice versa.  
+  - Color contrast where distinctly different hues meet at an edge.
+
+5. Texture and surface variation  
+
+- Smooth areas  
+  - Large zones where color and tone change only gradually and where individual marks or strokes are not easily distinguishable.  
+
+- Rough areas  
+  - Zones with many small, visible marks: dots, short lines, overlapping strokes, or grain-like patterns.  
+  - Surfaces where color or tone changes abruptly over short distances.  
+
+- Patterned areas  
+  - Repeated visual units such as stripes, grids, or recurring shapes forming a recognizable pattern.  
+  - Patterns may have regular spacing or irregular spacing.  
+
+6. Spatial organization and depth cues  
+
+- Overlapping  
+  - Some shapes partially cover others, such that the edges of one shape obscure parts of another shape behind it.  
+
+- Relative size differences  
+  - Similar shapes appear in different sizes; larger versions are located in one part of the frame, smaller versions in another.  
+
+- Positional relationships  
+  - Certain shapes are placed near the top edge, others near the bottom.  
+  - Some shapes are aligned near the left edge, others near the right.  
+  - The central region often contains one or more relatively large or complex shapes.  
+
+- Converging lines and perspective hints  
+  - Two or more lines angled toward each other may become closer as they extend across the frame.  
+  - Repeated shapes that gradually decrease in size along a particular direction contribute to a sense of depth.
+
+7. Orientation and arrangement of elongated forms  
+
+- Vertically elongated forms  
+  - Shapes where the vertical dimension is significantly greater than the horizontal.  
+  - Some of these forms are straight; others show bends or curves.  
+
+- Horizontally elongated forms  
+  - Shapes with greater horizontal spread than vertical height.  
+  - These may appear as bands, bars, or strips.  
+
+- Inclined elongated forms  
+  - Shapes tilted relative to both vertical and horizontal, forming diagonal directions.  
+  - Some of these intersect other shapes at various points.  
+
+- Curvature in elongated forms  
+  - Certain elongated shapes bend gradually or sharply, forming arcs, hooks, or kinked segments.
+
+8. Areas of pronounced visual emphasis (purely sensory)  
+
+- Brightness emphasis  
+  - Spots or shapes that are significantly lighter than their immediate surroundings.  
+  - Light shapes set against darker backdrops.  
+
+- Color emphasis  
+  - Concentrated regions of intense color surrounded by less saturated areas.  
+  - Isolated patches of a hue that appears infrequently elsewhere in the image.  
+
+- Detail emphasis  
+  - Regions where many small shapes, lines, or textural marks are condensed into a small area.  
+  - Points where multiple lines meet or cross, forming an intersection.
+
+9. Directional flow (literal grouping)  
+
+- Alignment of marks  
+  - Clusters of lines or shapes that share a common orientation (e.g., several diagonals slanting in the same direction).  
+  - Repeated forms that create a visual path across portions of the frame.  
+
+- Rhythm and spacing  
+  - Repetitions of shapes or marks at roughly regular intervals.  
+  - Variations in spacing where repetitions are closer together in some regions and farther apart in others.
+
+The SURFACE LAYER stops at this level of detail: literal presence of lines, shapes, colors, textures, and spatial relationships without attributing symbolic or emotional content.
+
+
+STRUCTURAL LAYER  
+(structural_layer_analysis)
+
+This section corresponds to LAYER 2 — SYMBOLIC RECOGNITION. Here the cognitive system moves from literal perception to identifying common symbolic forms and associating them with cultural meanings and emotional memories. The starting point is always the literal configuration described in the SURFACE LAYER; then pattern recognition assigns symbolic labels.
+
+1. Symbol identification from literal configurations  
+
+- Circular form around upper portion of a vertical form  
+  - Literal: a circle or near-circle located close to the upper part of a tall, vertical shape.  
+  - Symbolic recognition: halo.  
+  - Cultural associations:  
+    - Religious and spiritual imagery where halos highlight sanctity or enlightenment.  
+    - Visual codes in painting, sculpture, and iconography marking special moral or spiritual status.  
+  - Emotional memories:  
+    - Encounters with religious art, stained glass, illuminated manuscripts, or images of saints and angels.  
+  - Emotional/conceptual signal:  
+    - Reverence, purity, spiritual authority, special protection.
+
+- Large red circular form in an open zone  
+
+  - Literal: a red or reddish circle, often in a relatively uncluttered part of the frame.  
+  - Symbolic recognition: red moon or red sun.  
+  - Cultural associations:  
+    - Portentous events, significant changes, omens in mythologies and apocalyptic narratives.  
+    - Depictions in films, games, and literature of dramatic celestial phenomena.  
+  - Emotional memories:  
+    - Observing unusual skies, eclipses, or vividly colored sunsets.  
+  - Emotional/conceptual signal:  
+    - Heightened tension, sense of impending change, dramatic significance.
+
+- Jagged, upward-pointing shapes in warm colors  
+
+  - Literal: pointed shapes with irregular edges oriented predominantly upward, colored in yellows, oranges, reds.  
+  - Symbolic recognition: fire or flames.  
+  - Cultural associations:  
+    - Destructive power and risk (burning buildings, wildfires).  
+    - Controlled household uses (stoves, candles) and ceremonial uses (bonfires, torches).  
+  - Emotional memories:  
+    - Standing near campfires, watching candles burn, viewing news footage of fires.  
+  - Emotional/conceptual signal:  
+    - Danger, energy, passion, purifying intensity.
+
+- Vertical shape with small upper rounded form tilted down  
+
+  - Literal: a tall shape with a smaller rounded shape at the top that curves or leans downward.  
+  - Symbolic recognition: bowed head or bowed figure.  
+  - Cultural associations:  
+    - Visual shorthand for grief, shame, prayer, deferential respect.  
+    - Common scenes in ceremonies of mourning or in depictions of supplication.  
+  - Emotional memories:  
+    - Witnessing or performing bowing during solemn events, personal moments of sadness.  
+  - Emotional/conceptual signal:  
+    - Sadness, humility, submission, inward focus.
+
+- Fragmented planar surface with radiating cracks  
+
+  - Literal: flat area crossed by multiple angular lines branching from one or more points.  
+  - Symbolic recognition: broken mirror or shattered glass.  
+  - Cultural associations:  
+    - Bad luck, misfortune in superstition.  
+    - Fragmentation of self-image or reality in psychological and artistic narratives.  
+  - Emotional memories:  
+    - Experiences of breaking glass or mirrors.  
+    - Movie and art scenes where shattering objects mark crises.  
+  - Emotional/conceptual signal:  
+    - Damage, disruption, fractured identity or worldview.
+
+- Vertical and horizontal lines crossing centrally  
+
+  - Literal: a vertical line intersected by a horizontal line near the midpoint.  
+  - Symbolic recognition: cross.  
+  - Cultural associations:  
+    - Christian symbol of crucifixion, suffering, redemption, faith.  
+    - Widely used in religious architecture, jewelry, grave markers.  
+  - Emotional memories:  
+    - Participation in or observation of Christian rituals.  
+    - Encountering crosses in everyday environments.  
+  - Emotional/conceptual signal:  
+    - Sacrifice, moral seriousness, spiritual struggle.
+
+- Vertical line with repeated, evenly spaced horizontal segments  
+
+  - Literal: one vertical form intersected by multiple short, horizontal forms at intervals.  
+  - Symbolic recognition: ladder or staircase.  
+  - Cultural associations:  
+    - Climb toward goals, advancement, spiritual ascent.  
+    - Effortful progression through stages or levels.  
+  - Emotional memories:  
+    - Climbing stairs or ladders in significant contexts (schools, workplaces, homes).  
+  - Emotional/conceptual signal:  
+    - Striving, upward movement, gradual improvement.
+
+- Rectangular or arched opening surrounded by contrasting edges  
+
+  - Literal: shape with an interior space visually distinct from the area around it, often rectangular or arch-shaped.  
+  - Symbolic recognition: doorway, gate, or portal.  
+  - Cultural associations:  
+    - Crossing from one state or phase to another (entering, exiting).  
+    - Opportunities, beginnings, endings, transitions.  
+  - Emotional memories:  
+    - Moving house, starting a new job or school, threshold moments.  
+  - Emotional/conceptual signal:  
+    - Choice, possibility, transition, unknown future.
+
+- Repeated linked forms forming a linear chain  
+
+  - Literal: a series of shapes connected end-to-end, forming a line of interlocking units.  
+  - Symbolic recognition: chains or bindings.  
+  - Cultural associations:  
+    - Physical restraint, imprisonment, historical and contemporary forms of bondage.  
+    - Weight of obligations and restrictions.  
+  - Emotional memories:  
+    - Exposure to imagery of imprisonment or forced labor.  
+  - Emotional/conceptual signal:  
+    - Confinement, lack of freedom, burden, duty.
+
+- Long forms with layered feather-like sub-shapes  
+
+  - Literal: extended shapes with multiple thin, repeating segments along their length resembling feathers.  
+  - Symbolic recognition: wings.  
+  - Cultural associations:  
+    - Birds and flight, angelic figures, freedom from constraints.  
+    - Protective or guardian figures.  
+  - Emotional memories:  
+    - Observing birds in flight, reading or viewing winged beings in stories.  
+  - Emotional/conceptual signal:  
+    - Liberation, aspiration, protection.
+
+- Oval shapes with two dark regions and additional marks  
+
+  - Literal: rounded shapes featuring two small dark spots approximately symmetrically placed, with one or more additional markings below.  
+  - Symbolic recognition: faces or masks.  
+  - Cultural associations:  
+    - Human presence, identity, performance, disguise.  
+  - Emotional memories:  
+    - Social gatherings with costume use; theater, cinema, or festivals featuring masks.  
+  - Emotional/conceptual signal:  
+    - Expression, concealment, role-playing, interpersonal interaction.
+
+- Symmetrical double-lobed shape with a pointed base  
+
+  - Literal: a shape with two rounded upper lobes and a downward point, often colored red or pink.  
+  - Symbolic recognition: heart symbol.  
+  - Cultural associations:  
+    - Love, affection, romantic or familial connection.  
+  - Emotional memories:  
+    - Greeting cards, digital icons, gifts related to affection.  
+  - Emotional/conceptual signal:  
+    - Emotional openness, attachment, vulnerability.
+
+- Skull-like configuration  
+
+  - Literal: shape where an overall rounded contour encloses two hollow dark regions at the top and a central dark region lower down.  
+  - Symbolic recognition: skull.  
+  - Cultural associations:  
+    - Mortality, danger, warnings (e.g., hazard signs).  
+    - Memory of the dead and cyclical life events in some cultural traditions.  
+  - Emotional memories:  
+    - Educational models, holiday decorations, specific festivals.  
+  - Emotional/conceptual signal:  
+    - Awareness of death, taboo, fascination with impermanence.
+
+2. Symbol clusters and emergent thematic groupings  
+
+- Grief-related cluster  
+  - Elements: bowed head, dark palette, cross, skull, broken mirror.  
+  - Common associations: suffering, loss, mortality, spiritual struggle.  
+
+- Confinement vs. freedom cluster  
+  - Elements: chains, dark lower region, ladder, doorway, wings.  
+  - Common associations: restriction contrasted with movement or escape.  
+
+- Transformation or crisis cluster  
+  - Elements: red moon, flames, broken mirror, skull.  
+  - Common associations: intense change, endings, upheaval.  
+
+- Love and fracture cluster  
+  - Elements: heart symbol, broken mirror nearer to heart-like shape, face or mask.  
+  - Common associations: emotional vulnerability, relational rupture, hidden feelings.
+
+3. Symbolic recognition process characteristics  
+
+- Automaticity  
+  - Symbol identification happens very quickly based on a few key features.  
+- Cultural dependency  
+  - Different viewers may attach slightly different meanings depending on religious, cultural, and personal backgrounds.  
+- Layering  
+  - Multiple symbols are recognized simultaneously, producing overlapping associations rather than a single fixed reading.
+
+The STRUCTURAL LAYER shows how literal shapes and configurations, once detected, are categorized into symbolic forms with specific cultural and emotional connotations.
+
+
+CONTEXTUAL LAYER  
+(contextual_layer_analysis)
+
+This section integrates LAYER 3 — EMOTIONAL ACTIVATION and LAYER 4 — IDENTITY RESONANCE, focusing on how recognized symbols prompt emotional responses and how these responses vary with personal and cultural context. It models the internal experience of viewers with different archetypal orientations.
+
+1. Emotional activation from symbolic configurations  
+
+- Primary emotional tones by dominant clusters  
+
+  - Grief-leaning configuration  
+    - Dominant symbols: bowed head, skull, cross, dark colors, broken mirror.  
+    - Likely primary tone: sadness, solemnity, heaviness.  
+    - Reasoning: these symbols collectively recall experiences and narratives of death, loss, and spiritual burden.  
+
+  - Anxiety-leaning configuration  
+    - Dominant symbols: red moon, flames, sharp angles, chains.  
+    - Likely primary tone: nervousness, tension, unease.  
+    - Reasoning: these elements are frequently associated with danger, crisis, and lack of control.  
+
+  - Hope-leaning configuration  
+    - Dominant symbols: halo, ladder, doorway with light, wings, soft gradients from dark to light.  
+    - Likely primary tone: hopefulness, aspiration, cautious optimism.  
+    - Reasoning: collective association with transcendence, movement upward, and opportunities.  
+
+  - Conflict-leaning configuration  
+    - Dominant symbols: combinations like chains plus wings, halo plus broken mirror, heart plus skull.  
+    - Likely primary tone: inner conflict, mixed emotion, ambivalence.  
+    - Reasoning: contradictory associations provoke simultaneous positive and negative reactions.
+
+- Secondary emotional tones  
+
+  - Curiosity  
+    - Triggered by unusual or ambiguous combinations of familiar symbols.  
+    - Viewer seeks to reconcile conflicting cues, leading to cognitive and emotional engagement.  
+
+  - Nostalgia  
+    - Triggered when symbols overlap with personal history (religious upbringing, family rituals, first romances).  
+    - Emotional tone blends reminiscence and present perception.  
+
+  - Discomfort or attraction  
+    - Some viewers may feel drawn toward intense or dark combinations (skulls, flames, red moon).  
+    - Others feel discomfort or repulsion, especially if the imagery echoes distressing experiences.
+
+- Intensity and conscious awareness  
+
+  - Mild activation  
+    - Body remains relaxed, viewer notes the image but feels minimal emotional change.  
+    - Thoughts remain descriptive: “This looks complex,” “These shapes are interesting.”  
+
+  - Moderate activation  
+    - Viewer notices a shift in mood and bodily state; gaze lingers, breathing may slow or deepen.  
+    - Conscious thoughts include interpretive phrases: “This reminds me of…,” “I feel something here.”  
+
+  - Strong activation  
+    - Viewer experiences marked bodily response (tightness, tears, agitation).  
+    - Associations to personal events or core beliefs are vivid and immediate.  
+
+  - Conscious vs. subconscious  
+    - Some reactions are verbalized and reflected on.  
+    - Others appear only in behavior (stepping closer, stepping back, prolonged gaze or quick departure).
+
+2. Identity resonance: archetypal alignment  
+
+For each archetype, the contextual layer relates symbol clusters to internal narratives.
+
+- Survivor archetype  
+
+  - Symbol fit: broken mirror, chains, skulls, combined with ladder, halo, doorway, or wings.  
+  - Internal narrative: “I have been damaged or constrained, yet I continue and move forward.”  
+  - Resonance:  
+    - Symbols of fracture and confinement mirror remembered hardship.  
+    - Symbols of ascent or light mirror the continuation and growth after hardship.  
+
+- Mourner archetype  
+
+  - Symbol fit: bowed head, cross, dark palette, skull, extinguished or faint lights.  
+  - Internal narrative: “I am living with loss.”  
+  - Resonance:  
+    - Visual echo of funerary and memorial contexts strengthens connection.  
+    - Image may function as a visual companion to grief.  
+
+- Seeker archetype  
+
+  - Symbol fit: ladders, doorways, distant lights, red moons, paths, eyes.  
+  - Internal narrative: “I am searching for meaning or direction.”  
+  - Resonance:  
+    - Signs of thresholds and distant destinations align with personal exploration and uncertainty.  
+
+- Rebel archetype  
+
+  - Symbol fit: broken religious or royal symbols, shattered structures, chains breaking, flames consuming ordered forms.  
+  - Internal narrative: “I resist or break away from imposed structures.”  
+  - Resonance:  
+    - Imagery of rupture and defiance matches self-concept as a challenger of norms.  
+
+- Witness archetype  
+
+  - Symbol fit: compositions emphasizing one central figure or object in tension with multiple surrounding elements.  
+  - Internal narrative: “I observe, remember, and reflect on what happens.”  
+  - Resonance:  
+    - The role of a silent viewer of another’s hardship or transformation parallels their own internal position.  
+
+- Romantic archetype  
+
+  - Symbol fit: hearts, paired figures or overlapping shapes, warm glows, cracks crossing heart-like forms.  
+  - Internal narrative: “My primary focus is connection, love, and emotional intensity.”  
+  - Resonance:  
+    - Imagery related to affection and heartbreak mirrors lived experiences of attachment and loss.  
+
+- Prophet / visionary archetype  
+
+  - Symbol fit: large central figures, halos, red moons, eyes, rays of light, grand vertical layouts.  
+  - Internal narrative: “I sense or carry messages about larger truths or futures.”  
+  - Resonance:  
+    - Cosmic, religious, or apocalyptic motifs connect with big-picture themes that define this identity.
+
+3. Influence of external and internal context  
+
+- Cultural context  
+
+  - Shared religious context  
+    - Crosses, halos, and similar symbols are deeply charged and highly structured in meaning.  
+    - Emotional reactions are stronger and more specific among viewers embedded in these traditions.  
+
+  - Secular or multi-religious context  
+    - Same shapes are recognized but may carry weaker or more diffuse meanings.  
+    - Personal philosophy or aesthetic judgment plays a larger role than doctrinal narratives.  
+
+  - Diverse symbolic systems  
+    - Colors, shapes, and motifs may have different primary associations across cultures (e.g., color meanings, festival symbols).  
+    - Emotional responses vary accordingly.
+
+- Personal history and life stage  
+
+  - Current grief  
+    - Viewers undergoing recent loss may experience heightened emotional activation around symbols of death and mourning.  
+
+  - Transition phase  
+    - Those changing careers, relocating, or making major decisions may resonate strongly with thresholds, ladders, and distant lights.  
+
+  - Crisis or recovery  
+    - Viewers emerging from trauma or major disruption may find broken mirrors and chains strongly evocative, for better or worse.
+
+CONTEXTUAL LAYER thus maps how recognized symbols interact with a viewer’s internal narrative, cultural background, and situational state to produce varied emotional experiences and senses of “this speaks to me.”
+
+
+COMPOSITIONAL ANALYSIS  
+(compositional_analysis)
+
+This section analyzes how the arrangement, relative weight, and interaction of symbols and perceptual elements influence the emotional and cognitive processes, feeding into LAYER 5 — BEHAVIORAL RESPONSE.
+
+1. Hierarchical structure and focal organization  
+
+- Central dominance  
+  - A large, central figure-like shape with a halo-like circle becomes the anchor of attention.  
+  - Peripheral symbols (e.g., flames at the bottom, chains at the sides, red moon above) appear to modify or contextualize this central anchor.  
+
+- Peripheral emphasis  
+  - Strong symbols placed at the corners or edges (e.g., a skull in a corner, a doorway near an edge) draw the eye outward, making the viewer scan across the frame.  
+
+- Multi-focal compositions  
+  - If several symbols of similar size and contrast are scattered, the viewer’s eye moves between them repeatedly, forming multiple micro-centers of attention rather than a single dominant center.
+
+2. Spatial relationships among symbolic elements  
+
+- Vertical ordering  
+
+  - Lower region  
+    - Often contains darker tones, heavier textures, and symbols like chains, fragments, or skulls.  
+    - This region is frequently read as “base conditions” or “foundation states” in the narrative sense.  
+
+  - Central region  
+    - Contains the main figure, heart-like shapes, or key interaction points.  
+    - This is interpreted as the present focus of experience or conflict.  
+
+  - Upper region  
+    - Incorporates halos, red moons, wings, or distant light sources.  
+    - Frequently processed as zones related to higher aspirations, cosmic events, or overarching perspectives.  
+
+- Horizontal ordering  
+
+  - Left-right contrasts  
+    - Symbols such as fire and skulls on one side, and wings and light on the other, create lateral opposition.  
+    - Viewers from left-to-right reading cultures often experience left-to-right as a temporal or logical progression, while right-to-left readers may reverse this direction.  
+
+- Overlapping and crossing  
+
+  - When chains cross over a heart-like shape, the combined image carries both emotional and restrictive signals.  
+  - When a cracked surface overlays a face-like shape, it visually ties fragmentation to identity or perception.  
+  - Overlaps intensify symbolic integration by forcing the viewer to see two associations as belonging to the same area.
+
+3. Color structuring and affective gradients  
+
+- Warm/cool distribution  
+
+  - Warm colors (reds, oranges, yellows) clustered around flames, hearts, and sometimes central figures intensify perceptions of energy, passion, or danger.  
+  - Cool colors (blues, greens, violets) in background or upper regions create zones of distance, calm, or detachment.  
+
+- Vertical gradients  
+
+  - Dark-to-light gradients from bottom to top reinforce perceptions of progression from heavier to lighter states.  
+  - Light-to-dark gradients from top to bottom can reinforce perceptions of descent into complexity or burden.  
+
+- Local color repetition  
+
+  - Using the same hue on different symbols (e.g., the same red on a moon, heart, and cracks) visually links otherwise separate elements into a shared emotional cluster.
+
+4. Density and spacing  
+
+- Dense, symbol-heavy zones  
+
+  - Regions with many overlapping or closely packed symbols (broken mirror with multiple faces or hearts) are visually intense.  
+  - This often produces a sense of complexity, confusion, or emotional crowding for the viewer.  
+
+- Sparse zones  
+
+  - Areas with a single symbol (a lone doorway, a small light, an isolated figure) against empty or uniform backgrounds stand out strongly.  
+  - These zones often feel still or suspended, drawing extended attention.
+
+5. Temporal and narrative implications embedded in layout  
+
+- Sequential arrangement  
+
+  - Bottom to top (chains → broken mirror → main figure → halo → red moon) suggests a storyline of movement or transformation.  
+  - Left to right arrangement of states (darkness → conflict → light) invites reading as a narrative sequence.  
+
+- Cyclic or radial arrangement  
+
+  - Symbols arranged in loops or radiating outward from a center can be experienced as cycles, recurrences, or emanations from a core idea.
+
+6. Influence on behavioral outcomes  
+
+- Prolonged viewing versus quick glance  
+
+  - Clarity plus depth: a composition that has a strong central image with clearly layered surrounding symbols encourages prolonged viewing and repeated scanning.  
+  - Overcrowding without clear hierarchy may discourage extended engagement; viewers may skim and move on.  
+
+- Approach behavior  
+
+  - Viewers physically step closer when small, detailed symbols (tiny faces, small cracks, miniature scenes) reward careful inspection.  
+  - Clear layering and hidden details discovered upon closer look increase the likelihood of revisits.  
+
+- Avoidance behavior  
+
+  - Viewers may physically distance themselves when intense clusters dominate (close-up skulls, large flames, dense broken shards) and when these are too overwhelming given their current emotional state.
+
+COMPOSITIONAL ANALYSIS clarifies how formal structuring amplifies or softens symbolic effects and contributes to different patterns of attention and behavior among viewers.
+
+
+DETAIL INVENTORY  
+(detail_inventory)
+
+This section aligns with LAYER 5 — BEHAVIORAL RESPONSE and LAYER 6 — RESONANCE PROBABILITY. It catalogs surface details and their symbolic roles, maps associated emotional states and likely behaviors, and estimates resonance likelihood based on symbolic density, authenticity, and alignment.
+
+1. Detailed catalog of possible symbolic components  
+
+- Spiritual/“elevated” elements  
+  - Halo around a central head or upper region.  
+  - Rays or beams of light extending outward.  
+  - Wing-like forms near a central figure.  
+
+- Mortality and fragility elements  
+  - Skull or skull-like shape in lower or side regions.  
+  - Broken mirror surfaces with shards.  
+  - Dim or extinguished lights.  
+
+- Confinement and struggle elements  
+  - Chains wrapping around or crossing key shapes.  
+  - Heavy, dark textures in lower regions.  
+  - Narrow, blocked pathways.  
+
+- Transition and journey elements  
+  - Doorways or arched openings.  
+  - Ladders, stair-like sequences.  
+  - Paths leading toward distance.  
+
+- Emotional connection elements  
+  - Heart shapes, intact or cracked.  
+  - Paired figure-like forms or overlapping silhouettes.  
+
+- Crisis and transformation elements  
+  - Red moon or red sun.  
+  - Flames or burning zones.  
+  - Large cracks or ruptures through the surface.
+
+2. Emotional states and behavior predictions  
+
+- Pause and stare  
+
+  - Internal state:  
+    - Moderate curiosity combined with meaningful emotional activation.  
+    - Sense that the composition is rich but not immediately graspable.  
+
+  - Symbol configurations that often produce this:  
+    - Mixed clusters (halo + broken mirror + ladder + chains).  
+    - Clear central figure with layered contextual surroundings.  
+
+  - Behavior:  
+    - Viewer slows or stops movement, maintains gaze on the image for an extended period, and explores details.
+
+- Share with others  
+
+  - Internal state:  
+    - Strong subjective connection or perceived relevance to personal beliefs, identity, or current emotions.  
+    - Desire to communicate or validate interpretation through others’ reactions.  
+
+  - Symbol configurations:  
+    - Recognizable, high-impact clusters (cross + halo + red moon, heart + cracks, chains + wings).  
+    - Visually striking color and contrast.  
+
+  - Behavior:  
+    - Photographing the image, reposting digital versions, sending it to friends, using it as a profile or cover image.
+
+- Save for later (bookmark, screenshot, mental note)  
+
+  - Internal state:  
+    - Recognition that the image has complexity that cannot be fully processed immediately.  
+    - A felt importance that is not yet fully understood.  
+
+  - Symbol configurations:  
+    - Ambiguous or multi-layered scenes where different readings are possible.  
+
+  - Behavior:  
+    - Storing the image or its location, planning to revisit when in a more reflective or calm state.
+
+- Purchase or adopt as personal symbol  
+
+  - Internal state:  
+    - Deep identification between personal narrative and symbolic cluster.  
+    - Evaluation that the image is a fitting representation of self, experience, or aspiration.  
+
+  - Symbol configurations:  
+    - Survivor archetype: broken mirror + halo + ladder or doorway.  
+    - Romantic archetype: cracked heart + subtle wings + dark-to-light gradient.  
+    - Prophet archetype: large central figure + halo + red moon + rays.  
+
+  - Behavior:  
+    - Buying a print or object, using the imagery in tattoos, or incorporating it into personal creative work.
+
+- Avoid due to discomfort  
+
+  - Internal state:  
+    - Strong but unwanted emotional activation, often linked to unresolved trauma or current distress.  
+    - Need for self-protection through withdrawal.  
+
+  - Symbol configurations:  
+    - Intense clusters involving flames, chains, skulls, and violent fractures, especially if large and close to viewer’s eye-line.  
+
+  - Behavior:  
+    - Shortened viewing, quick glance followed by turning away or moving to another piece, verbal downplaying or dismissal.
+
+- Reinterpret symbolically  
+
+  - Internal state:  
+    - Cognitive engagement combined with emotional impact; willingness to explore meaning.  
+    - Possibly therapeutic or reflective mindset, trying to fit personal experiences into symbolic frameworks.  
+
+  - Symbol configurations:  
+    - Clear contrasts: dark lower region vs. light upper region, fractured vs. whole shapes.  
+    - Overlapping symbols that suggest multiple possible readings.  
+
+  - Behavior:  
+    - Constructing narratives about what each element “stands for” personally.  
+    - Discussing interpretations with others or writing about the image.
+
+3. Resonance probability components  
+
+- Symbolic density  
+
+  - Presence of many recognizable symbols (halo, cross, broken mirror, chains, wings, hearts, skulls, doorways, ladders, red moons) increases the chance that at least one will resonate strongly with a given viewer.  
+  - If density is balanced (not chaotic), multiple archetypes can engage in different ways.  
+
+- Emotional authenticity  
+
+  - Perceived integration of symbols (they appear meaningfully placed rather than arbitrary) enhances the sense that the image reflects genuine emotional experience.  
+  - Consistence between color, composition, and symbolic set strengthens credibility.  
+
+- Identity alignment  
+
+  - Inclusion of symbol types relevant to multiple archetypes (survivor, mourner, seeker, rebel, romantic, prophet) broadens the spectrum of viewers who may feel “this is about me.”  
+
+- Cultural and situational context  
+
+  - In contexts where symbolic literacy is high (e.g., art communities, religious communities), resonance probability rises.  
+  - In contexts with less familiarity or where viewers are distracted, the effect may be weaker but still present for those whose personal history aligns strongly with the elements.
+
+4. Resonance rating estimate  
+
+- Given a hypothetical artifact combining several of the symbolic structures described above, executed with coherent composition and color relationships, and encountered by a culturally mixed but symbol-aware audience, a plausible estimated rating for strong impact is:  
+
+  - Resonance rating: 7 on a 1–10 scale  
+
+- This rating reflects that a substantial portion of viewers are likely to experience more than superficial engagement, with a significant subset forming strong, identity-related connections that influence attention, memory, and future behavior regarding the image.
+
+═══════════════════════════════════════════════════════════════
+  RESONANCE Runtime Engine — Urban Wolf Protocol v1.1
+═══════════════════════════════════════════════════════════════

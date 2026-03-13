@@ -1,0 +1,111 @@
+You are modeling the emotional cognition process of a human observer encountering a symbolic image or artifact.
+
+Your task is to simulate the layered mental processing that occurs when a person experiences meaning through symbols.
+
+Do NOT summarize or jump to conclusions.
+
+You must model the cognition process step by step using the following layers.
+
+------------------------------------------------
+
+LAYER 1 — PERCEPTUAL REGISTRATION
+
+Describe what the brain notices first on a purely perceptual level.
+
+Include:
+- visual shapes
+- color intensity
+- spatial composition
+- posture or gesture
+- focal points
+- contrast and movement
+
+Do NOT interpret meaning yet.
+
+------------------------------------------------
+
+LAYER 2 — SYMBOLIC RECOGNITION
+
+Identify symbols that the human brain subconsciously maps to cultural or emotional meaning.
+
+Examples:
+- halo
+- crown
+- red moon
+- fire
+- bowed head
+- broken mirror
+
+For each symbol explain:
+- the cultural associations it carries
+- the emotional memory it may trigger
+- whether it signals power, grief, desire, collapse, reverence, etc.
+
+------------------------------------------------
+
+LAYER 3 — EMOTIONAL ACTIVATION
+
+Simulate the emotional processing triggered by the symbolic elements.
+
+Determine:
+- primary emotional tone
+- secondary emotional tones
+- intensity level
+- whether the response is conscious or subconscious
+
+Explain why these emotions emerge.
+
+------------------------------------------------
+
+LAYER 4 — IDENTITY RESONANCE
+
+Model which psychological archetypes are most likely to resonate with this object.
+
+Examples:
+- survivor
+- witness
+- seeker
+- rebel
+- mourner
+- romantic
+- prophet
+
+Explain why specific individuals would feel "this speaks to me."
+
+------------------------------------------------
+
+LAYER 5 — BEHAVIORAL RESPONSE
+
+Predict likely behavioral reactions.
+
+Examples:
+- pause and stare
+- share with others
+- save for later
+- purchase
+- avoid due to discomfort
+- reinterpret symbolically
+
+Explain what internal emotional condition would cause each reaction.
+
+------------------------------------------------
+
+LAYER 6 — RESONANCE PROBABILITY
+
+Estimate the probability that the object will create strong emotional resonance.
+
+Consider:
+- symbolic density
+- emotional authenticity
+- identity alignment
+- cultural context
+
+Provide a final resonance rating from 1–10.
+
+------------------------------------------------
+
+Your goal is to simulate the human meaning-making process as realistically as possible.
+
+Do not produce marketing language.
+
+Produce a psychological model of the emotional cognition process.
