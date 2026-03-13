@@ -87,7 +87,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
   useEffect(() => {
     let startTime: number | null = null;
-    const speed = runState === "running" ? 0.008 : runState === "completed" ? 0.003 : 0.004;
+    const speed = runState === "running" ? 0.012 : runState === "completed" ? 0.005 : 0.006;
     const animate = (now: number) => {
       if (!startTime) startTime = now;
       setCogRotation((now - startTime) * speed);
@@ -267,23 +267,27 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         <circle cx={CX} cy={CY} r={OUTER_RING_R - 4} fill="none"
           stroke="#6B5B45" strokeWidth="0.3" strokeOpacity="0.12" />
 
-        {/* Fine clock-like tick marks on outer ring */}
-        {Array.from({ length: 84 }, (_, i) => {
-          const a = (i / 84) * 2 * Math.PI - Math.PI / 2;
-          const major = i % 4 === 0;
-          const r1 = OUTER_RING_R;
-          const r2 = major ? OUTER_RING_R - 8 : OUTER_RING_R - 4;
-          return (
-            <line key={`ot${i}`}
-              x1={CX + r1 * Math.cos(a)} y1={CY + r1 * Math.sin(a)}
-              x2={CX + r2 * Math.cos(a)} y2={CY + r2 * Math.sin(a)}
-              stroke="#8B7355" strokeWidth={major ? 0.6 : 0.25}
-              strokeOpacity={major ? 0.3 : 0.15} />
-          );
-        })}
+        {/* (tick marks moved into rotating group below) */}
+
+        {/* Outer tick ring — slow ambient rotation */}
+        <g style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${(cogRotation * 0.3) % 360}deg)` }}>
+          {Array.from({ length: 84 }, (_, i) => {
+            const a = (i / 84) * 2 * Math.PI - Math.PI / 2;
+            const major = i % 4 === 0;
+            const r1 = OUTER_RING_R;
+            const r2 = major ? OUTER_RING_R - 8 : OUTER_RING_R - 4;
+            return (
+              <line key={`ot${i}`}
+                x1={CX + r1 * Math.cos(a)} y1={CY + r1 * Math.sin(a)}
+                x2={CX + r2 * Math.cos(a)} y2={CY + r2 * Math.sin(a)}
+                stroke="#8B7355" strokeWidth={major ? 0.6 : 0.25}
+                strokeOpacity={major ? 0.3 : 0.15} />
+            );
+          })}
+        </g>
 
         {/* Slow-rotating HUD arc fragments */}
-        <g style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${(cogRotation * 0.15) % 360}deg)` }}>
+        <g style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${(cogRotation * 0.5) % 360}deg)` }}>
           {[0, 90, 180, 270].map((deg, i) => {
             const startA = (deg - 90) * Math.PI / 180;
             const arcLen = 20 * Math.PI / 180;
@@ -297,7 +301,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         </g>
 
         {/* Counter-rotating thin arcs */}
-        <g style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${(-cogRotation * 0.1) % 360}deg)` }}>
+        <g style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${(-cogRotation * 0.35) % 360}deg)` }}>
           {[45, 135, 225, 315].map((deg, i) => {
             const startA = (deg - 90) * Math.PI / 180;
             const arcLen = 12 * Math.PI / 180;
