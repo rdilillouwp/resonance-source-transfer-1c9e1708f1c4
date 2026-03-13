@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, adminAuthAttempts, emergentFunctions, emergentStressRuns, organizations, apiKeys, protocolTiers, entitlements, creditsLedger, parseRuns, parsePhaseEvents, billingEvents, apiAccessRequests, stripeCustomers, stripeWebhookEvents, type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset, type OutputBundleRecord, type InsertOutputBundle, type AdminAuthAttempt, type EmergentFunction, type InsertEmergentFunction, type EmergentStressRun, type InsertEmergentStressRun, type Organization, type InsertOrganization, type ApiKey, type InsertApiKey, type ProtocolTier, type InsertProtocolTier, type Entitlement, type InsertEntitlement, type CreditsLedgerEntry, type InsertCreditsLedger, type ParseRun, type InsertParseRun, type ParsePhaseEvent, type InsertParsePhaseEvent, type BillingEvent, type InsertBillingEvent, type ApiAccessRequest, type InsertApiAccessRequest, type StripeCustomer, type InsertStripeCustomer, type StripeWebhookEvent, type InsertStripeWebhookEvent } from "@shared/schema";
+import { protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, adminAuthAttempts, emergentFunctions, emergentStressRuns, organizations, apiKeys, protocolTiers, entitlements, creditsLedger, parseRuns, parsePhaseEvents, billingEvents, apiAccessRequests, paypalCustomers, paypalWebhookEvents, type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset, type OutputBundleRecord, type InsertOutputBundle, type AdminAuthAttempt, type EmergentFunction, type InsertEmergentFunction, type EmergentStressRun, type InsertEmergentStressRun, type Organization, type InsertOrganization, type ApiKey, type InsertApiKey, type ProtocolTier, type InsertProtocolTier, type Entitlement, type InsertEntitlement, type CreditsLedgerEntry, type InsertCreditsLedger, type ParseRun, type InsertParseRun, type ParsePhaseEvent, type InsertParsePhaseEvent, type BillingEvent, type InsertBillingEvent, type ApiAccessRequest, type InsertApiAccessRequest, type PaypalCustomer, type InsertPaypalCustomer, type PaypalWebhookEvent, type InsertPaypalWebhookEvent } from "@shared/schema";
 import { eq, desc, asc, and, gte, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID } from "crypto";
 
@@ -133,17 +133,17 @@ export interface IStorage {
   getApiAccessRequest(id: number): Promise<ApiAccessRequest | undefined>;
   updateApiAccessRequest(id: number, updates: Partial<ApiAccessRequest>): Promise<ApiAccessRequest>;
 
-  getStripeCustomerByInviteCode(inviteCodeId: number): Promise<StripeCustomer | undefined>;
-  getStripeCustomerByStripeId(stripeCustomerId: string): Promise<StripeCustomer | undefined>;
-  createStripeCustomer(data: InsertStripeCustomer): Promise<StripeCustomer>;
-  updateStripeCustomer(id: number, updates: Partial<StripeCustomer>): Promise<StripeCustomer>;
-  deleteStripeCustomer(id: number): Promise<void>;
-  listStripeCustomers(): Promise<StripeCustomer[]>;
+  getPaypalCustomerByInviteCode(inviteCodeId: number): Promise<PaypalCustomer | undefined>;
+  getPaypalCustomerByPayerId(paypalPayerId: string): Promise<PaypalCustomer | undefined>;
+  createPaypalCustomer(data: InsertPaypalCustomer): Promise<PaypalCustomer>;
+  updatePaypalCustomer(id: number, updates: Partial<PaypalCustomer>): Promise<PaypalCustomer>;
+  deletePaypalCustomer(id: number): Promise<void>;
+  listPaypalCustomers(): Promise<PaypalCustomer[]>;
 
-  getStripeWebhookEvent(eventId: string): Promise<StripeWebhookEvent | undefined>;
-  createStripeWebhookEvent(data: InsertStripeWebhookEvent): Promise<StripeWebhookEvent>;
-  upsertStripeWebhookEvent(data: InsertStripeWebhookEvent): Promise<{ row: StripeWebhookEvent; isNew: boolean }>;
-  markStripeWebhookEventProcessed(eventId: string): Promise<void>;
+  getPaypalWebhookEvent(eventId: string): Promise<PaypalWebhookEvent | undefined>;
+  createPaypalWebhookEvent(data: InsertPaypalWebhookEvent): Promise<PaypalWebhookEvent>;
+  upsertPaypalWebhookEvent(data: InsertPaypalWebhookEvent): Promise<{ row: PaypalWebhookEvent; isNew: boolean }>;
+  markPaypalWebhookEventProcessed(eventId: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -938,78 +938,78 @@ export class DatabaseStorage implements IStorage {
     return row;
   }
 
-  async getStripeCustomerByInviteCode(inviteCodeId: number): Promise<StripeCustomer | undefined> {
-    const [row] = await db.select().from(stripeCustomers)
-      .where(eq(stripeCustomers.inviteCodeId, inviteCodeId));
+  async getPaypalCustomerByInviteCode(inviteCodeId: number): Promise<PaypalCustomer | undefined> {
+    const [row] = await db.select().from(paypalCustomers)
+      .where(eq(paypalCustomers.inviteCodeId, inviteCodeId));
     return row;
   }
 
-  async getStripeCustomerByStripeId(stripeCustomerId: string): Promise<StripeCustomer | undefined> {
-    const [row] = await db.select().from(stripeCustomers)
-      .where(eq(stripeCustomers.stripeCustomerId, stripeCustomerId));
+  async getPaypalCustomerByPayerId(paypalPayerId: string): Promise<PaypalCustomer | undefined> {
+    const [row] = await db.select().from(paypalCustomers)
+      .where(eq(paypalCustomers.paypalPayerId, paypalPayerId));
     return row;
   }
 
-  async createStripeCustomer(data: InsertStripeCustomer): Promise<StripeCustomer> {
-    const [row] = await db.insert(stripeCustomers).values(data).returning();
+  async createPaypalCustomer(data: InsertPaypalCustomer): Promise<PaypalCustomer> {
+    const [row] = await db.insert(paypalCustomers).values(data).returning();
     return row;
   }
 
-  async updateStripeCustomer(id: number, updates: Partial<StripeCustomer>): Promise<StripeCustomer> {
+  async updatePaypalCustomer(id: number, updates: Partial<PaypalCustomer>): Promise<PaypalCustomer> {
     const { id: _id, createdAt, ...safeUpdates } = updates as any;
-    const [row] = await db.update(stripeCustomers)
+    const [row] = await db.update(paypalCustomers)
       .set({ ...safeUpdates, updatedAt: new Date() })
-      .where(eq(stripeCustomers.id, id))
+      .where(eq(paypalCustomers.id, id))
       .returning();
-    if (!row) throw new Error(`StripeCustomer ${id} not found`);
+    if (!row) throw new Error(`PaypalCustomer ${id} not found`);
     return row;
   }
 
-  async deleteStripeCustomer(id: number): Promise<void> {
-    await db.delete(stripeCustomers).where(eq(stripeCustomers.id, id));
+  async deletePaypalCustomer(id: number): Promise<void> {
+    await db.delete(paypalCustomers).where(eq(paypalCustomers.id, id));
   }
 
-  async listStripeCustomers(): Promise<StripeCustomer[]> {
-    return await db.select().from(stripeCustomers).orderBy(desc(stripeCustomers.createdAt));
+  async listPaypalCustomers(): Promise<PaypalCustomer[]> {
+    return await db.select().from(paypalCustomers).orderBy(desc(paypalCustomers.createdAt));
   }
 
-  async getStripeWebhookEvent(eventId: string): Promise<StripeWebhookEvent | undefined> {
-    const [row] = await db.select().from(stripeWebhookEvents)
-      .where(eq(stripeWebhookEvents.eventId, eventId));
+  async getPaypalWebhookEvent(eventId: string): Promise<PaypalWebhookEvent | undefined> {
+    const [row] = await db.select().from(paypalWebhookEvents)
+      .where(eq(paypalWebhookEvents.eventId, eventId));
     return row;
   }
 
-  async createStripeWebhookEvent(data: InsertStripeWebhookEvent): Promise<StripeWebhookEvent> {
-    const [row] = await db.insert(stripeWebhookEvents).values(data).returning();
+  async createPaypalWebhookEvent(data: InsertPaypalWebhookEvent): Promise<PaypalWebhookEvent> {
+    const [row] = await db.insert(paypalWebhookEvents).values(data).returning();
     return row;
   }
 
-  async upsertStripeWebhookEvent(data: InsertStripeWebhookEvent): Promise<{ row: StripeWebhookEvent; isNew: boolean }> {
-    const existing = await this.getStripeWebhookEvent(data.eventId);
+  async upsertPaypalWebhookEvent(data: InsertPaypalWebhookEvent): Promise<{ row: PaypalWebhookEvent; isNew: boolean }> {
+    const existing = await this.getPaypalWebhookEvent(data.eventId);
     if (existing) {
       return { row: existing, isNew: false };
     }
     try {
-      const [row] = await db.insert(stripeWebhookEvents)
+      const [row] = await db.insert(paypalWebhookEvents)
         .values(data)
-        .onConflictDoNothing({ target: stripeWebhookEvents.eventId })
+        .onConflictDoNothing({ target: paypalWebhookEvents.eventId })
         .returning();
       if (!row) {
-        const found = await this.getStripeWebhookEvent(data.eventId);
+        const found = await this.getPaypalWebhookEvent(data.eventId);
         return { row: found!, isNew: false };
       }
       return { row, isNew: true };
     } catch {
-      const found = await this.getStripeWebhookEvent(data.eventId);
+      const found = await this.getPaypalWebhookEvent(data.eventId);
       if (found) return { row: found, isNew: false };
       throw new Error(`Failed to upsert webhook event ${data.eventId}`);
     }
   }
 
-  async markStripeWebhookEventProcessed(eventId: string): Promise<void> {
-    await db.update(stripeWebhookEvents)
+  async markPaypalWebhookEventProcessed(eventId: string): Promise<void> {
+    await db.update(paypalWebhookEvents)
       .set({ processed: true })
-      .where(eq(stripeWebhookEvents.eventId, eventId));
+      .where(eq(paypalWebhookEvents.eventId, eventId));
   }
 }
 

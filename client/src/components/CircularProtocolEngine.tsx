@@ -38,10 +38,106 @@ const CY = 240;
 const SIGIL_RADIUS = 72;
 
 const OUTER_RING_R = 220;
-const PHASE_RING_OUTER_R = 200;
-const PHASE_RING_INNER_R = 148;
-const INNER_CORE_R = 142;
+const OUTER_GEAR_OUTER_R = 232;
+const OUTER_GEAR_INNER_R = 210;
+const OUTER_TEETH = 36;
+
+const PHASE_RING_OUTER_R = 202;
+const PHASE_RING_INNER_R = 150;
+const INNER_CORE_R = 144;
 const INNER_IRIS_R = 100;
+
+interface GearSpec {
+  cx: number;
+  cy: number;
+  innerR: number;
+  outerR: number;
+  teeth: number;
+  speed: number;
+  material: "brass" | "steel" | "tungsten";
+  hubR: number;
+  holeCount: number;
+}
+
+function polarToXY(angle: number, r: number): [number, number] {
+  return [CX + r * Math.cos(angle), CY + r * Math.sin(angle)];
+}
+
+const ANCHOR_GEAR: GearSpec = {
+  cx: CX, cy: CY, innerR: 62, outerR: 85, teeth: 24,
+  speed: 0.8, material: "brass", hubR: 10, holeCount: 8,
+};
+
+const MEDIUM_GEARS: GearSpec[] = (() => {
+  const R = 100;
+  const specs: GearSpec[] = [];
+  const angles = [0, 60, 120, 180, 240, 300];
+  const sizes: [number, number, number, "brass" | "steel" | "tungsten"][] = [
+    [20, 30, 12, "steel"], [22, 32, 14, "brass"], [18, 27, 10, "tungsten"],
+    [21, 31, 12, "steel"], [19, 28, 10, "brass"], [23, 33, 14, "tungsten"],
+  ];
+  angles.forEach((deg, i) => {
+    const rad = (deg - 90) * Math.PI / 180;
+    const [bR, tR, tc, mat] = sizes[i];
+    specs.push({
+      cx: CX + R * Math.cos(rad), cy: CY + R * Math.sin(rad),
+      innerR: bR, outerR: tR, teeth: tc, speed: -1.2 - i * 0.15,
+      material: mat, hubR: 6, holeCount: i % 2 === 0 ? 5 : 4,
+    });
+  });
+  return specs;
+})();
+
+const MICRO_GEARS: GearSpec[] = (() => {
+  const R = 122;
+  const specs: GearSpec[] = [];
+  const angles = [30, 90, 150, 210, 270, 330];
+  angles.forEach((deg, i) => {
+    const rad = (deg - 90) * Math.PI / 180;
+    const mat: ("brass" | "steel" | "tungsten")[] = ["tungsten", "steel", "brass", "tungsten", "brass", "steel"];
+    specs.push({
+      cx: CX + R * Math.cos(rad), cy: CY + R * Math.sin(rad),
+      innerR: 9 + (i % 3) * 2, outerR: 14 + (i % 3) * 3, teeth: 8 + (i % 3) * 2,
+      speed: 2.5 + i * 0.3, material: mat[i], hubR: 3.5, holeCount: 0,
+    });
+  });
+  return specs;
+})();
+
+const SAT_ANGLES = [40, 160, 280];
+const SAT_DIST = 250;
+const SAT_SPECS: [number, number, number, "brass" | "steel"][] = [
+  [32, 46, 16, "brass"], [28, 40, 14, "steel"], [30, 43, 14, "brass"],
+];
+
+const DEEP_SPECS: GearSpec[] = [
+  { cx: 180, cy: 180, innerR: 40, outerR: 54, teeth: 18, speed: 0.25, material: "tungsten", hubR: 8, holeCount: 6 },
+  { cx: 305, cy: 285, innerR: 36, outerR: 48, teeth: 16, speed: -0.3, material: "tungsten", hubR: 7, holeCount: 5 },
+  { cx: 240, cy: 315, innerR: 28, outerR: 38, teeth: 12, speed: 0.35, material: "tungsten", hubR: 6, holeCount: 4 },
+  { cx: 170, cy: 300, innerR: 22, outerR: 30, teeth: 10, speed: -0.4, material: "tungsten", hubR: 5, holeCount: 3 },
+];
+
+function buildGearPath(cx: number, cy: number, innerR: number, outerR: number, toothCount: number): string {
+  const parts: string[] = [];
+  const step = (2 * Math.PI) / toothCount;
+  const toothW = step * 0.38;
+  const tipW = toothW * 0.55;
+  for (let i = 0; i < toothCount; i++) {
+    const base = i * step - Math.PI / 2;
+    const b1 = base - toothW, t1 = base - tipW, t2 = base + tipW, b2 = base + toothW;
+    const pts = [
+      [cx + innerR * Math.cos(b1), cy + innerR * Math.sin(b1)],
+      [cx + outerR * Math.cos(t1), cy + outerR * Math.sin(t1)],
+      [cx + outerR * Math.cos(t2), cy + outerR * Math.sin(t2)],
+      [cx + innerR * Math.cos(b2), cy + innerR * Math.sin(b2)],
+    ];
+    if (i === 0) parts.push(`M ${pts[0][0]} ${pts[0][1]}`);
+    else parts.push(`L ${pts[0][0]} ${pts[0][1]}`);
+    parts.push(`L ${pts[1][0]} ${pts[1][1]}`, `L ${pts[2][0]} ${pts[2][1]}`, `L ${pts[3][0]} ${pts[3][1]}`);
+  }
+  parts.push("Z");
+  return parts.join(" ");
+}
 
 function getPhaseAngle(index: number): number {
   return (index / TOTAL) * 2 * Math.PI - Math.PI / 2;

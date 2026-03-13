@@ -114,14 +114,13 @@ The application features distinct Public User Interface and Admin Control Panel 
 - **WolfPageHeader**: Reusable component with amber gradient, gold icon, Orbitron title, and wolf mask watermark.
 - **AI Provider Priority**: `replitClient` is primary; user's `process.env.OpenAI` as fallback for 429/401 errors.
 
-**Stripe Billing Integration:**
-- **Tables**: `stripe_customers` (links invite codes to Stripe customer IDs), `stripe_webhook_events` (deduplication for processed webhook events).
-- **Service**: `server/lib/stripe-service.ts` — Stripe SDK wrapper with meter event emission, webhook signature verification, customer management, and meter existence verification.
-- **Webhook**: `POST /v1/webhooks/stripe` — Verifies Stripe-Signature, deduplicates by event.id, handles subscription updates/deletions, invoice.paid, invoice.payment_failed.
-- **Admin Routes**: `GET /api/admin/stripe/customers`, `POST /api/admin/stripe/customers`, `DELETE /api/admin/stripe/customers/:id`, `GET /api/admin/stripe/status`.
-- **Meter Names**: `resonance_parse_lite`, `resonance_parse_standard`, `resonance_parse_full`, `resonance_parse_verify` (sum aggregation per tier).
-- **Graceful Degradation**: System works without STRIPE_SECRET_KEY configured — logs a message and uses internal credits only.
-- **Environment Secrets**: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (both optional).
+**PayPal Billing Integration:**
+- **Tables**: `paypal_customers` (links invite codes to PayPal payer/subscription IDs), `paypal_webhook_events` (deduplication for processed webhook events).
+- **Service**: `server/lib/paypal-service.ts` — PayPal REST API wrapper with webhook signature verification, subscription management, and configuration verification.
+- **Webhook**: `POST /v1/webhooks/paypal` — Verifies PayPal webhook signatures via API, deduplicates by event ID, handles BILLING.SUBSCRIPTION.ACTIVATED/CANCELLED/SUSPENDED, PAYMENT.SALE.COMPLETED, PAYMENT.SALE.DENIED.
+- **Admin Routes**: `GET /api/admin/paypal/customers`, `POST /api/admin/paypal/customers`, `DELETE /api/admin/paypal/customers/:id`, `GET /api/admin/paypal/status`.
+- **Graceful Degradation**: System works without PayPal credentials configured — logs a message and uses internal credits only.
+- **Environment Secrets**: `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET`, `PAYPAL_WEBHOOK_ID` (all optional).
 
 ## External Dependencies
 - **Database**: PostgreSQL
@@ -129,4 +128,4 @@ The application features distinct Public User Interface and Admin Control Panel 
     - OpenAI GPT (primary via Replit AI Integrations; user direct key as fallback)
     - Anthropic Claude (BYOK)
     - Google Gemini (BYOK)
-- **Stripe**: Usage-based billing via Stripe Meters and webhooks (optional, gracefully degraded when unconfigured)
+- **PayPal**: Subscription-based billing via PayPal Subscriptions API and webhooks (optional, gracefully degraded when unconfigured)

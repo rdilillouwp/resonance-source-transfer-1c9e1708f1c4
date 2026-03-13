@@ -21,7 +21,7 @@ import { isMetaInput, META_RESPONSE } from "./lib/runtime/meta-detector";
 import { lookupIpIntelligence, getIpIntelligence } from "./lib/intelligence/ip-lookup";
 import { aggregateBehavior } from "./lib/intelligence/behavioral-aggregator";
 import { generateRiskAnalysis, saveUserProfile, getUserProfile } from "./lib/intelligence/risk-scorer";
-import { verifyWebhookSignature, emitMeterEvent, verifyMetersExist, isStripeConfigured } from "./lib/stripe-service";
+import { verifyWebhookSignature, isPaypalConfigured, verifyPaypalConfiguration } from "./lib/paypal-service";
 
 // In-memory session store: standard AI output + input for proof hashing (fast access)
 // Standard output is ALSO persisted to sessions.standardOutput so it survives server restarts.
@@ -3258,127 +3258,147 @@ Be specific about content differences, not process details. Do not mention inter
     }
   });
 
-  app.post("/v1/webhooks/stripe", async (req, res) => {
+  app.post("/v1/webhooks/paypal", async (req, res) => {
     try {
-      const signature = req.headers["stripe-signature"] as string;
-      if (!signature) {
-        return res.status(400).json({ message: "Missing stripe-signature header" });
-      }
-
       const rawBody = (req as any).rawBody;
       if (!rawBody) {
         return res.status(400).json({ message: "Missing raw body" });
       }
 
-      const event = await verifyWebhookSignature(rawBody, signature);
-      if (!event) {
+      const headers: Record<string, string> = {};
+      for (const key of ["paypal-auth-algo", "paypal-cert-url", "paypal-transmission-id", "paypal-transmission-sig", "paypal-transmission-time"]) {
+        const val = req.headers[key];
+        if (typeof val === "string") headers[key] = val;
+      }
+
+      const bodyStr = typeof rawBody === "string" ? rawBody : rawBody.toString("utf8");
+      const verified = await verifyWebhookSignature(headers, bodyStr);
+      if (!verified) {
         return res.status(400).json({ message: "Invalid webhook signature" });
       }
 
-      const { row: webhookRecord, isNew } = await storage.upsertStripeWebhookEvent({
-        eventId: event.id,
-        eventType: event.type,
+      const event = JSON.parse(bodyStr);
+      const eventId = event.id as string;
+      const eventType = event.event_type as string;
+
+      const { row: webhookRecord, isNew } = await storage.upsertPaypalWebhookEvent({
+        eventId,
+        eventType,
         processed: false,
-        payload: event.data.object as any,
       });
 
       if (!isNew && webhookRecord.processed) {
-        console.log(`[stripe-webhook] Event ${event.id} already processed — skipping`);
+        console.log(`[paypal-webhook] Event ${eventId} already processed — skipping`);
         return res.json({ received: true, deduplicated: true });
       }
 
       if (!isNew) {
-        console.log(`[stripe-webhook] Retrying unprocessed event ${event.id}`);
+        console.log(`[paypal-webhook] Retrying unprocessed event ${eventId}`);
       }
 
-      switch (event.type) {
-        case "customer.subscription.updated": {
-          const subscription = event.data.object as any;
-          const stripeCustomer = await storage.getStripeCustomerByStripeId(subscription.customer);
-          if (stripeCustomer) {
-            await storage.updateStripeCustomer(stripeCustomer.id, {
-              stripeSubscriptionId: subscription.id,
-              subscriptionStatus: subscription.status,
-            });
-            console.log(`[stripe-webhook] Subscription updated for customer ${subscription.customer}: ${subscription.status}`);
+      const resource = event.resource || {};
+
+      switch (eventType) {
+        case "BILLING.SUBSCRIPTION.ACTIVATED": {
+          const payerId = resource.subscriber?.payer_id;
+          if (payerId) {
+            const customer = await storage.getPaypalCustomerByPayerId(payerId);
+            if (customer) {
+              await storage.updatePaypalCustomer(customer.id, {
+                paypalSubscriptionId: resource.id,
+                status: "active",
+              });
+              console.log(`[paypal-webhook] Subscription activated for payer ${payerId}`);
+            }
           }
           break;
         }
 
-        case "customer.subscription.deleted": {
-          const subscription = event.data.object as any;
-          const stripeCustomer = await storage.getStripeCustomerByStripeId(subscription.customer);
-          if (stripeCustomer) {
-            await storage.updateStripeCustomer(stripeCustomer.id, {
-              subscriptionStatus: "canceled",
-            });
-            console.log(`[stripe-webhook] Subscription deleted for customer ${subscription.customer}`);
+        case "BILLING.SUBSCRIPTION.CANCELLED": {
+          const subId = resource.id;
+          const customers = await storage.listPaypalCustomers();
+          const customer = customers.find(c => c.paypalSubscriptionId === subId);
+          if (customer) {
+            await storage.updatePaypalCustomer(customer.id, { status: "cancelled" });
+            console.log(`[paypal-webhook] Subscription cancelled: ${subId}`);
           }
           break;
         }
 
-        case "invoice.paid": {
-          const invoice = event.data.object as any;
-          console.log(`[stripe-webhook] Invoice paid for customer ${invoice.customer}: $${(invoice.amount_paid / 100).toFixed(2)}`);
+        case "BILLING.SUBSCRIPTION.SUSPENDED": {
+          const subId = resource.id;
+          const customers = await storage.listPaypalCustomers();
+          const customer = customers.find(c => c.paypalSubscriptionId === subId);
+          if (customer) {
+            await storage.updatePaypalCustomer(customer.id, { status: "suspended" });
+            console.log(`[paypal-webhook] Subscription suspended: ${subId}`);
+          }
           break;
         }
 
-        case "invoice.payment_failed": {
-          const invoice = event.data.object as any;
-          const stripeCustomer = await storage.getStripeCustomerByStripeId(invoice.customer);
-          if (stripeCustomer) {
-            await storage.updateStripeCustomer(stripeCustomer.id, {
-              subscriptionStatus: "past_due",
-            });
-            console.log(`[stripe-webhook] Payment failed for customer ${invoice.customer} — marked past_due`);
+        case "PAYMENT.SALE.COMPLETED": {
+          console.log(`[paypal-webhook] Payment completed: $${resource.amount?.total || "unknown"} ${resource.amount?.currency || ""}`);
+          break;
+        }
+
+        case "PAYMENT.SALE.DENIED": {
+          const billingAgreementId = resource.billing_agreement_id;
+          if (billingAgreementId) {
+            const customers = await storage.listPaypalCustomers();
+            const customer = customers.find(c => c.paypalSubscriptionId === billingAgreementId);
+            if (customer) {
+              await storage.updatePaypalCustomer(customer.id, { status: "payment_failed" });
+              console.log(`[paypal-webhook] Payment denied for subscription ${billingAgreementId}`);
+            }
           }
           break;
         }
 
         default:
-          console.log(`[stripe-webhook] Unhandled event type: ${event.type}`);
+          console.log(`[paypal-webhook] Unhandled event type: ${eventType}`);
       }
 
-      await storage.markStripeWebhookEventProcessed(event.id);
+      await storage.markPaypalWebhookEventProcessed(eventId);
       res.json({ received: true });
     } catch (err: any) {
-      console.error("[stripe-webhook] Error processing webhook:", err.message);
+      console.error("[paypal-webhook] Error processing webhook:", err.message);
       res.status(500).json({ message: "Webhook processing failed" });
     }
   });
 
-  app.get("/api/admin/stripe/customers", async (req, res) => {
+  app.get("/api/admin/paypal/customers", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     try {
-      const customers = await storage.listStripeCustomers();
+      const customers = await storage.listPaypalCustomers();
       res.json(customers);
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
   });
 
-  app.post("/api/admin/stripe/customers", async (req, res) => {
+  app.post("/api/admin/paypal/customers", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     try {
-      const { inviteCodeId, stripeCustomerId } = req.body;
-      if (!inviteCodeId || !stripeCustomerId) {
-        return res.status(400).json({ message: "inviteCodeId and stripeCustomerId are required" });
+      const { inviteCodeId, paypalPayerId, paypalSubscriptionId } = req.body;
+      if (!inviteCodeId || !paypalPayerId) {
+        return res.status(400).json({ message: "inviteCodeId and paypalPayerId are required" });
       }
 
-      const existing = await storage.getStripeCustomerByInviteCode(inviteCodeId);
+      const existing = await storage.getPaypalCustomerByInviteCode(inviteCodeId);
       if (existing) {
-        return res.status(409).json({ message: "This invite code is already linked to a Stripe customer" });
+        return res.status(409).json({ message: "This invite code is already linked to a PayPal customer" });
       }
 
-      const customer = await storage.createStripeCustomer({
+      const customer = await storage.createPaypalCustomer({
         inviteCodeId,
-        stripeCustomerId,
+        paypalPayerId,
+        paypalSubscriptionId: paypalSubscriptionId || null,
       });
 
       await storage.createAuditLog({
         sessionId: null,
-        action: "stripe_customer_linked",
-        details: { inviteCodeId, stripeCustomerId, timestamp: new Date().toISOString() },
+        action: "paypal_customer_linked",
+        details: { inviteCodeId, paypalPayerId, paypalSubscriptionId, timestamp: new Date().toISOString() },
       });
 
       res.json(customer);
@@ -3387,7 +3407,7 @@ Be specific about content differences, not process details. Do not mention inter
     }
   });
 
-  app.delete("/api/admin/stripe/customers/:id", async (req, res) => {
+  app.delete("/api/admin/paypal/customers/:id", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     try {
       const id = parseInt(req.params.id);
@@ -3395,12 +3415,12 @@ Be specific about content differences, not process details. Do not mention inter
         return res.status(400).json({ message: "Invalid ID" });
       }
 
-      await storage.deleteStripeCustomer(id);
+      await storage.deletePaypalCustomer(id);
 
       await storage.createAuditLog({
         sessionId: null,
-        action: "stripe_customer_unlinked",
-        details: { stripeCustomerRecordId: id, timestamp: new Date().toISOString() },
+        action: "paypal_customer_unlinked",
+        details: { paypalCustomerRecordId: id, timestamp: new Date().toISOString() },
       });
 
       res.json({ success: true });
@@ -3409,11 +3429,11 @@ Be specific about content differences, not process details. Do not mention inter
     }
   });
 
-  app.get("/api/admin/stripe/status", async (req, res) => {
+  app.get("/api/admin/paypal/status", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     res.json({
-      configured: isStripeConfigured(),
-      webhookSecretConfigured: !!process.env.STRIPE_WEBHOOK_SECRET,
+      configured: isPaypalConfigured(),
+      webhookIdConfigured: !!process.env.PAYPAL_WEBHOOK_ID,
     });
   });
 
@@ -3438,7 +3458,7 @@ Be specific about content differences, not process details. Do not mention inter
 
   registerV1Routes(app, requireAdminToken);
 
-  verifyMetersExist().catch(err => console.error("[stripe] Meter verification failed:", err));
+  verifyPaypalConfiguration().catch(err => console.error("[paypal] Configuration verification failed:", err));
 
   return httpServer;
 }
