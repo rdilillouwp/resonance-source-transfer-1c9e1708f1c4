@@ -186,8 +186,9 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
   const activeTickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [heartbeat, setHeartbeat] = useState(0);
-  const [handAngle, setHandAngle] = useState(-Math.PI / 2);
-  const targetHandAngle = useRef(-Math.PI / 2);
+  const [wheelRotation, setWheelRotation] = useState(0);
+  const targetWheelRotation = useRef(0);
+  const lastPhaseChangeTime = useRef(0);
 
   useEffect(() => {
     let startTime: number | null = null;
@@ -198,11 +199,13 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
       setCogRotation(elapsed * speed);
       setHeartbeat(h => (h + (now - (startTime || now)) * 0.00001) % 1);
 
-      setHandAngle(prev => {
-        const target = targetHandAngle.current;
+      setWheelRotation(prev => {
+        const target = targetWheelRotation.current;
         const diff = target - prev;
         if (Math.abs(diff) < 0.002) return target;
-        return prev + diff * 0.06;
+        const timeSinceChange = performance.now() - lastPhaseChangeTime.current;
+        const easeFactor = timeSinceChange < 200 ? 0.2 : 0.06;
+        return prev + diff * easeFactor;
       });
 
       cogRafRef.current = requestAnimationFrame(animate);
@@ -213,18 +216,27 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
   useEffect(() => {
     if (runState === "completed") {
-      targetHandAngle.current = -Math.PI / 2 + 2 * Math.PI;
+      const lastCompleted = phaseTimeline.filter(p => p.state === "complete").map(p => p.phaseNumber);
+      const maxPhase = lastCompleted.length > 0 ? Math.max(...lastCompleted) : TOTAL;
+      let target = -Math.PI / 2 - getPhaseMidAngle(maxPhase);
+      while (target > targetWheelRotation.current + Math.PI) target -= 2 * Math.PI;
+      while (target < targetWheelRotation.current - Math.PI) target += 2 * Math.PI;
+      if (target > targetWheelRotation.current + 0.01) target -= 2 * Math.PI;
+      targetWheelRotation.current = target;
+      lastPhaseChangeTime.current = performance.now();
       return;
     }
 
     const active = phaseTimeline.find(p => p.state === "processing" || p.state === "retry");
     if (active) {
-      targetHandAngle.current = getPhaseMidAngle(active.phaseNumber);
-      if (targetHandAngle.current < handAngle - Math.PI) {
-        targetHandAngle.current += 2 * Math.PI;
-      }
+      let target = -Math.PI / 2 - getPhaseMidAngle(active.phaseNumber);
+      while (target > targetWheelRotation.current + Math.PI) target -= 2 * Math.PI;
+      while (target < targetWheelRotation.current - Math.PI) target += 2 * Math.PI;
+      if (target > targetWheelRotation.current + 0.01) target -= 2 * Math.PI;
+      targetWheelRotation.current = target;
+      lastPhaseChangeTime.current = performance.now();
     } else if (runState === "idle") {
-      targetHandAngle.current = -Math.PI / 2;
+      targetWheelRotation.current = 0;
     }
   }, [phaseTimeline, runState]);
 
@@ -348,16 +360,17 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
     particleY = CY + midR * Math.sin(a);
   }
 
+  const fixedArrowAngle = -Math.PI / 2;
   const handTipR = PHASE_RING_OUTER_R - 8;
   const handBaseR = SIGIL_RADIUS + 12;
-  const handTipX = CX + handTipR * Math.cos(handAngle);
-  const handTipY = CY + handTipR * Math.sin(handAngle);
-  const handBaseX = CX + handBaseR * Math.cos(handAngle);
-  const handBaseY = CY + handBaseR * Math.sin(handAngle);
+  const handTipX = CX + handTipR * Math.cos(fixedArrowAngle);
+  const handTipY = CY + handTipR * Math.sin(fixedArrowAngle);
+  const handBaseX = CX + handBaseR * Math.cos(fixedArrowAngle);
+  const handBaseY = CY + handBaseR * Math.sin(fixedArrowAngle);
 
   const arrowSize = 6;
-  const arrowPerp = handAngle + Math.PI / 2;
-  const arrowBack = handAngle + Math.PI;
+  const arrowPerp = fixedArrowAngle + Math.PI / 2;
+  const arrowBack = fixedArrowAngle + Math.PI;
   const arrowTipX = handTipX;
   const arrowTipY = handTipY;
   const arrowLeftX = handTipX + arrowSize * 0.5 * Math.cos(arrowPerp) + arrowSize * Math.cos(arrowBack);
@@ -365,7 +378,8 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
   const arrowRightX = handTipX - arrowSize * 0.5 * Math.cos(arrowPerp) + arrowSize * Math.cos(arrowBack);
   const arrowRightY = handTipY - arrowSize * 0.5 * Math.sin(arrowPerp) + arrowSize * Math.sin(arrowBack);
 
-  const showHand = runState === "running" || runState === "completed" || activePhaseNum !== null;
+  const showHand = true;
+  const wheelRotationDeg = wheelRotation * 180 / Math.PI;
 
   return (
     <div
@@ -547,6 +561,9 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         <circle cx={CX} cy={CY} r={PHASE_RING_OUTER_R - 0.5} fill="#0e0e0e" stroke="none" />
         <circle cx={CX} cy={CY} r={PHASE_RING_INNER_R + 0.5} fill="#0a0a0a" stroke="none" />
 
+        {/* === ROTATING PHASE WHEEL GROUP === */}
+        <g style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${wheelRotationDeg}deg)` }}>
+
         {/* Fine tick marks */}
         {Array.from({ length: 63 }, (_, i) => {
           const a = (i / 63) * 2 * Math.PI - Math.PI / 2;
@@ -576,9 +593,8 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           const isIgniting = ignitingIdx === i;
 
           const handNearThisPhase = (() => {
-            let normHand = ((handAngle + Math.PI / 2) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
-            let normMid = ((midA + Math.PI / 2) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
-            let diff = Math.abs(normHand - normMid);
+            let rotatedMid = ((midA + wheelRotation + Math.PI / 2) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+            let diff = rotatedMid;
             if (diff > Math.PI) diff = 2 * Math.PI - diff;
             return diff < (Math.PI / TOTAL) * 1.2;
           })();
@@ -700,6 +716,9 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           });
         })()}
 
+        </g>
+        {/* === END ROTATING PHASE WHEEL GROUP === */}
+
         {/* Progress arc */}
         {completedCount > 0 && (() => {
           const r = PHASE_RING_OUTER_R + 3;
@@ -716,19 +735,19 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           );
         })()}
 
-        {/* === CLOCK HAND / ARROW === */}
+        {/* === FIXED ARROW INDICATOR (12 o'clock) === */}
         {showHand && (
           <g filter="url(#handGlow)">
             <line x1={handBaseX} y1={handBaseY} x2={handTipX} y2={handTipY}
               stroke={runState === "running" ? "#FFBF00" : runState === "completed" ? "#B8860B" : "#8B7355"}
               strokeWidth="1.5"
-              strokeOpacity={runState === "running" ? 0.7 + eyePulseIntensity * 0.3 : 0.4}
+              strokeOpacity={runState === "running" ? 0.7 + eyePulseIntensity * 0.3 : runState === "completed" ? 0.5 : 0.2}
               strokeLinecap="round" />
 
             <polygon
               points={`${arrowTipX},${arrowTipY} ${arrowLeftX},${arrowLeftY} ${arrowRightX},${arrowRightY}`}
               fill={runState === "running" ? "#FFBF00" : runState === "completed" ? "#B8860B" : "#8B7355"}
-              fillOpacity={runState === "running" ? 0.85 + eyePulseIntensity * 0.15 : 0.5} />
+              fillOpacity={runState === "running" ? 0.85 + eyePulseIntensity * 0.15 : runState === "completed" ? 0.5 : 0.2} />
 
             <circle cx={CX} cy={CY} r={handBaseR - 4}
               fill="none"
@@ -791,6 +810,9 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           strokeDasharray={runState === "running" ? "3 5" : "2 8"}
           className={torquePulse ? "cog-torque-pulse" : ""} />
 
+        {/* === ROTATING GROUP 2 — elements that overlay the core but rotate with the wheel === */}
+        <g style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${wheelRotationDeg}deg)` }}>
+
         {/* Active phase connector */}
         {activePhaseNum !== null && (() => {
           const midA = getPhaseMidAngle(activePhaseNum);
@@ -826,6 +848,9 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
               fill="none" stroke="#B8860B" strokeOpacity="0.2" strokeWidth="0.8" />
           );
         })}
+
+        </g>
+        {/* === END ROTATING GROUP 2 === */}
 
         {/* Phase counter — curved along top of sigil */}
         <text fontSize="7" fontFamily="'Orbitron', monospace"
