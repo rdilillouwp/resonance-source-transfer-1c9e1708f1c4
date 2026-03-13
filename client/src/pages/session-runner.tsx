@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useParams, Link } from "wouter";
 import { useSession, useExecuteSession, usePhaseExecutions } from "@/hooks/use-sessions";
 import { useProtocol } from "@/hooks/use-protocols";
@@ -18,6 +18,8 @@ import { CrossRunPatternNotes } from "@/components/cross-run-pattern-notes";
 import { useToast } from "@/hooks/use-toast";
 import { StatusBadge } from "@/components/status-badge";
 import { format, formatDistanceToNow } from "date-fns";
+import { useSmartSuggestions } from "@/hooks/use-smart-suggestions";
+import { SuggestionOverlay, SuggestionHelper, SuggestionChips, MoreIdeasButton } from "@/components/smart-suggestions";
 
 const ROMAN_NUMERALS = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV","XVI","XVII","XVIII","XIX","XX","XXI"];
 
@@ -229,6 +231,24 @@ export default function SessionRunner() {
   const executeSession = useExecuteSession();
   const { toast } = useToast();
   const [input, setInput] = useState("");
+  const smartSuggestions = useSmartSuggestions();
+  const showSuggestions = !input.trim();
+  const handleInputChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setInput(e.target.value);
+    smartSuggestions.onInputChange(e.target.value);
+  }, [smartSuggestions]);
+  const handleInputFocus = useCallback(() => {
+    smartSuggestions.onFocus();
+  }, [smartSuggestions]);
+  const handleInputBlur = useCallback(() => {
+    smartSuggestions.onBlur(input);
+  }, [smartSuggestions, input]);
+  const handleChipClick = useCallback((suggestion: { id: string; main: string }) => {
+    setInput(suggestion.main);
+    smartSuggestions.trackChipClick(suggestion.id);
+    smartSuggestions.trackPrefill();
+    smartSuggestions.onInputChange(suggestion.main);
+  }, [smartSuggestions]);
   const [lastResult, setLastResult] = useState<any>(null);
   const [expandedLogs, setExpandedLogs] = useState<Set<number>>(new Set());
   const [activeTab, setActiveTab] = useState<string>(
@@ -278,6 +298,7 @@ export default function SessionRunner() {
           toast({ title: "Phase failed", description: result?.message, variant: "destructive" });
         }
         setInput("");
+        smartSuggestions.onInputChange("");
       },
       onError: (err) => {
         toast({ title: "Execution error", description: err.message, variant: "destructive" });
@@ -658,12 +679,37 @@ export default function SessionRunner() {
                     <CardContent className="p-4 space-y-4">
                       <div className="space-y-2">
                         <label className="text-xs font-mono text-muted-foreground uppercase">Subject Input for Phase {ROMAN_NUMERALS[currentPhaseIndex]}</label>
-                        <Textarea
-                          data-testid="input-subject-matter"
-                          placeholder="Enter subject matter for analysis (image description, product details, content description)..."
-                          value={input}
-                          onChange={e => setInput(e.target.value)}
-                          className="resize-none h-28 bg-black/50 font-mono text-sm focus-visible:ring-primary"
+                        <div className="relative">
+                          <SuggestionOverlay
+                            current={smartSuggestions.current}
+                            visible={smartSuggestions.visible}
+                            show={showSuggestions}
+                          />
+                          <Textarea
+                            data-testid="input-subject-matter"
+                            value={input}
+                            onChange={handleInputChange}
+                            onFocus={handleInputFocus}
+                            onBlur={handleInputBlur}
+                            className="resize-none h-28 bg-black/50 font-mono text-sm focus-visible:ring-primary relative z-10"
+                            style={{ background: input.trim() ? undefined : "transparent" }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <SuggestionHelper
+                            current={smartSuggestions.current}
+                            visible={smartSuggestions.visible}
+                            show={showSuggestions}
+                          />
+                          <MoreIdeasButton
+                            onClick={smartSuggestions.cycleNext}
+                            show={showSuggestions}
+                          />
+                        </div>
+                        <SuggestionChips
+                          chips={smartSuggestions.getChipSuggestions()}
+                          onChipClick={handleChipClick}
+                          show={showSuggestions}
                         />
                         <p className="text-[10px] text-muted-foreground font-mono">
                           Section 0 enforced. Output will be validated against {currentPhase?.requiredHeadings?.length || 0} required headings and {currentPhase?.forbiddenPatterns?.length || 0} forbidden patterns.
