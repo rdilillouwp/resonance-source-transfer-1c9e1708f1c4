@@ -3764,15 +3764,6 @@ export default function PublicHome() {
   const isAdminRef = useRef(isAdmin);
   useEffect(() => { isAdminRef.current = isAdmin; }, [isAdmin]);
   const outputMode: OutputMode = isAdmin ? "system" : "user";
-  const [strictMode, setStrictMode] = useState<boolean>(true);
-  const [strictModeLoading, setStrictModeLoading] = useState(false);
-  useEffect(() => {
-    if (!isAdmin) return;
-    fetch("/api/admin/strict-protocol-mode", { credentials: "include" })
-      .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d && typeof d.enabled === "boolean") setStrictMode(d.enabled); })
-      .catch(() => {});
-  }, [isAdmin]);
   const [viewOnly, setViewOnly] = useState<boolean>(() => {
     try {
       if (localStorage.getItem("resonance_is_admin") === "true") return false;
@@ -4367,38 +4358,6 @@ export default function PublicHome() {
                         <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} />
                       )}
 
-                      {/* ── System Mode: Strict Protocol Mode Toggle ── */}
-                      {outputMode === "system" && isAdmin && (
-                        <div className="flex items-center gap-3 px-4 py-2 rounded-lg" style={{ background: "rgba(207,164,92,0.04)", border: "1px solid rgba(207,164,92,0.12)" }}>
-                          <Shield className="w-3.5 h-3.5 shrink-0" style={{ color: strictMode ? "rgba(207,164,92,0.8)" : "rgba(255,255,255,0.2)" }} />
-                          <span className="text-[9px] font-mono tracking-widest uppercase text-white/40 flex-1">Strict Protocol Mode</span>
-                          <button
-                            data-testid="button-strict-protocol-toggle"
-                            disabled={strictModeLoading}
-                            onClick={() => {
-                              setStrictModeLoading(true);
-                              fetch("/api/admin/strict-protocol-mode", {
-                                method: "POST",
-                                headers: { "Content-Type": "application/json" },
-                                credentials: "include",
-                                body: JSON.stringify({ enabled: !strictMode }),
-                              })
-                                .then(r => r.json())
-                                .then(d => { if (typeof d.enabled === "boolean") setStrictMode(d.enabled); })
-                                .catch(() => {})
-                                .finally(() => setStrictModeLoading(false));
-                            }}
-                            className="relative w-8 h-4 rounded-full transition-colors"
-                            style={{ background: strictMode ? "rgba(207,164,92,0.6)" : "rgba(255,255,255,0.1)" }}
-                          >
-                            <div className="absolute top-0.5 w-3 h-3 rounded-full transition-all"
-                              style={{ left: strictMode ? "18px" : "2px", background: strictMode ? "#cfa45c" : "rgba(255,255,255,0.3)" }} />
-                          </button>
-                          <span className="text-[8px] font-mono" style={{ color: strictMode ? "rgba(207,164,92,0.7)" : "rgba(255,92,92,0.5)" }}>
-                            {strictMode ? "ENFORCED" : "RELAXED"}
-                          </span>
-                        </div>
-                      )}
 
                       {/* ── System Mode: Phase Timeline + Execution Proof ── */}
                       {isFinished && outputMode === "system" && status?.phaseTimeline && (

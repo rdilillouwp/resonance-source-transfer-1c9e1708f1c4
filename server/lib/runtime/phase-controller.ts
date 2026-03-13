@@ -6,15 +6,6 @@ import { logSessionEvent, logRuntimeSpine } from "./audit-logger";
 import { extractSpineFromOutput, formatSpineForContext } from "./spine-generator";
 import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
 
-let strictProtocolMode = true;
-
-export function getStrictProtocolMode(): boolean {
-  return strictProtocolMode;
-}
-
-export function setStrictProtocolMode(enabled: boolean): void {
-  strictProtocolMode = enabled;
-}
 
 export interface PhaseControllerResult {
   success: boolean;
@@ -113,34 +104,32 @@ async function advanceSessionInner(
       .filter(Boolean)
   );
 
-  if (strictProtocolMode) {
-    for (let i = 0; i < currentPhaseIndex; i++) {
-      const priorPhase = phases[i];
-      if (!passedPhaseIds.has(priorPhase.id)) {
-        const signal: PhaseCompletionSignal = {
-          phase: currentPhaseIndex + 1,
-          phaseId: currentPhase.id,
-          phaseName: currentPhase.name,
-          pipeline,
-          status: "BLOCKED",
-          started: startTs,
-          finished: Date.now(),
-          inputSize: userInput.length,
-          outputSize: 0,
-          dependenciesVerified: false,
-          blockReason: `Prerequisite ${priorPhase.id} (${priorPhase.name}) has not passed`,
-        };
-        await logPhaseCompletionSignal(sessionId, signal);
-        return {
-          success: false,
-          hardlocked: false,
-          sessionComplete: false,
-          nextPhaseIndex: currentPhaseIndex,
-          message: `BLOCKED: Phase ${currentPhaseIndex + 1} cannot execute — prerequisite ${priorPhase.id} not satisfied.`,
-          completionSignal: signal,
-          dependencyViolation: true,
-        };
-      }
+  for (let i = 0; i < currentPhaseIndex; i++) {
+    const priorPhase = phases[i];
+    if (!passedPhaseIds.has(priorPhase.id)) {
+      const signal: PhaseCompletionSignal = {
+        phase: currentPhaseIndex + 1,
+        phaseId: currentPhase.id,
+        phaseName: currentPhase.name,
+        pipeline,
+        status: "BLOCKED",
+        started: startTs,
+        finished: Date.now(),
+        inputSize: userInput.length,
+        outputSize: 0,
+        dependenciesVerified: false,
+        blockReason: `Prerequisite ${priorPhase.id} (${priorPhase.name}) has not passed`,
+      };
+      await logPhaseCompletionSignal(sessionId, signal);
+      return {
+        success: false,
+        hardlocked: false,
+        sessionComplete: false,
+        nextPhaseIndex: currentPhaseIndex,
+        message: `BLOCKED: Phase ${currentPhaseIndex + 1} cannot execute — prerequisite ${priorPhase.id} not satisfied.`,
+        completionSignal: signal,
+        dependencyViolation: true,
+      };
     }
   }
 

@@ -8,7 +8,7 @@ import { api } from "@shared/routes";
 import { z } from "zod";
 import { readFileSync } from "fs";
 import { join } from "path";
-import { advanceSession, getStrictProtocolMode, setStrictProtocolMode } from "./lib/runtime/phase-controller";
+import { advanceSession } from "./lib/runtime/phase-controller";
 import { runTestMode, testTimingStore } from "./lib/runtime/test-mode-executor";
 import { logSessionEvent, logTelemetryEvent } from "./lib/runtime/audit-logger";
 import { seedEfRegistry } from "./lib/runtime/seed-ef-registry";
@@ -2911,26 +2911,6 @@ Respond with valid JSON only. Be concise and specific.`,
     }
   });
 
-  app.get("/api/admin/strict-protocol-mode", async (req, res) => {
-    try {
-      if (!(await requireAdminToken(req, res))) return;
-      res.json({ enabled: getStrictProtocolMode() });
-    } catch (err: any) {
-      res.status(500).json({ message: err.message });
-    }
-  });
-
-  app.post("/api/admin/strict-protocol-mode", async (req, res) => {
-    try {
-      if (!(await requireAdminToken(req, res))) return;
-      const { enabled } = req.body;
-      if (typeof enabled !== "boolean") return res.status(400).json({ message: "enabled must be a boolean" });
-      setStrictProtocolMode(enabled);
-      res.json({ enabled: getStrictProtocolMode() });
-    } catch (err: any) {
-      res.status(500).json({ message: err.message });
-    }
-  });
 
   app.get("/api/public/token-info", async (req, res) => {
     try {
