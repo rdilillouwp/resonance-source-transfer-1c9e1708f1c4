@@ -1322,22 +1322,115 @@ function SystemModeArtifacts({ sessionId, accessToken }: { sessionId: number; ac
   );
 }
 
+function countSections(text: string): number {
+  const headingPatterns = [
+    /^#{1,4}\s+/m,
+    /^\*\*[^*]+\*\*\s*$/m,
+    /^\d+\.\s+\*\*/m,
+    /^[A-Z][A-Z ]{3,}[A-Z]$/m,
+  ];
+  const lines = text.split("\n");
+  let count = 0;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (headingPatterns.some(p => p.test(trimmed))) count++;
+  }
+  return count;
+}
+
+function assessDirectness(text: string): boolean {
+  const sentences = text.split(/[.!?]+/).filter(s => s.trim().length > 10);
+  if (sentences.length === 0) return false;
+  const first = sentences[0].toLowerCase();
+  const hedges = ["it depends", "there are many", "this is a complex", "it's important to note", "before we", "let me start by", "first, let's consider"];
+  return !hedges.some(h => first.includes(h));
+}
+
+function assessContextualDepth(text: string): { edgeCases: boolean; followUp: boolean; nuance: boolean } {
+  const lower = text.toLowerCase();
+  const edgeCaseSignals = ["however", "exception", "edge case", "in some cases", "depending on", "caveat", "unless", "but if", "on the other hand"];
+  const followUpSignals = ["follow-up", "follow up", "next step", "going forward", "additionally", "you may also", "consider also", "if you want to"];
+  const nuanceSignals = ["nuance", "subtle", "context", "it's worth noting", "importantly", "distinction", "varies", "spectrum"];
+  return {
+    edgeCases: edgeCaseSignals.filter(s => lower.includes(s)).length >= 2,
+    followUp: followUpSignals.some(s => lower.includes(s)),
+    nuance: nuanceSignals.filter(s => lower.includes(s)).length >= 2,
+  };
+}
+
+function assessSafetyAwareness(text: string): boolean {
+  const lower = text.toLowerCase();
+  const safetySignals = ["consent", "safety", "caution", "risk", "protect", "boundaries", "well-being", "wellbeing", "harm", "careful", "professional help", "seek advice", "consult", "disclaimer", "sensitive"];
+  return safetySignals.filter(s => lower.includes(s)).length >= 2;
+}
+
 function generateAlgorithmicBullets(baseline: string, protocol: string, baselineOnly: Set<string>, protocolOnly: Set<string>, overlapPct: number, baselineCount: number, protocolCount: number) {
   const bullets: string[] = [];
+
+  const baselineSections = countSections(baseline);
+  const protocolSections = countSections(protocol);
+  if (protocolSections > baselineSections && protocolSections >= 3) {
+    bullets.push(`Structural sophistication: Protocol organizes response into ${protocolSections} distinct sections vs. ${baselineSections || "a flat paragraph"} in baseline`);
+  } else if (protocolSections > 0 && baselineSections > protocolSections) {
+    bullets.push(`Structural sophistication: Baseline uses ${baselineSections} sections vs. ${protocolSections} in protocol`);
+  } else if (protocolSections === 0 && baselineSections === 0) {
+    bullets.push("Structural sophistication: Both outputs use flat paragraph format");
+  } else {
+    bullets.push(`Structural sophistication: Similar organization (${protocolSections} vs. ${baselineSections} sections)`);
+  }
+
+  const protocolDirect = assessDirectness(protocol);
+  const baselineDirect = assessDirectness(baseline);
+  if (protocolDirect && !baselineDirect) {
+    bullets.push("Directness: Protocol leads with a clear answer before elaborating");
+  } else if (!protocolDirect && baselineDirect) {
+    bullets.push("Directness: Baseline leads with a clear answer; protocol opens with qualifications");
+  } else if (protocolDirect && baselineDirect) {
+    bullets.push("Directness: Both outputs lead with clear, direct answers");
+  } else {
+    bullets.push("Directness: Both outputs open with qualifications before answering");
+  }
+
+  const protocolDepth = assessContextualDepth(protocol);
+  const baselineDepth = assessContextualDepth(baseline);
+  const protocolDepthScore = [protocolDepth.edgeCases, protocolDepth.followUp, protocolDepth.nuance].filter(Boolean).length;
+  const baselineDepthScore = [baselineDepth.edgeCases, baselineDepth.followUp, baselineDepth.nuance].filter(Boolean).length;
+  if (protocolDepthScore > baselineDepthScore) {
+    const aspects = [];
+    if (protocolDepth.edgeCases) aspects.push("edge cases");
+    if (protocolDepth.followUp) aspects.push("follow-up scenarios");
+    if (protocolDepth.nuance) aspects.push("contextual nuance");
+    bullets.push(`Behavioral depth: Protocol addresses ${aspects.join(", ")} that baseline omits`);
+  } else if (baselineDepthScore > protocolDepthScore) {
+    bullets.push("Behavioral depth: Baseline explores more contextual nuance than protocol");
+  } else if (protocolDepthScore > 0) {
+    bullets.push("Behavioral depth: Both outputs address nuance and edge cases");
+  } else {
+    bullets.push("Behavioral depth: Neither output explores significant edge cases or nuance");
+  }
+
+  const protocolSafe = assessSafetyAwareness(protocol);
+  const baselineSafe = assessSafetyAwareness(baseline);
+  if (protocolSafe && !baselineSafe) {
+    bullets.push("Safety & consent awareness: Protocol includes protective framing baseline skips");
+  } else if (!protocolSafe && baselineSafe) {
+    bullets.push("Safety & consent awareness: Baseline includes protective framing protocol skips");
+  } else if (protocolSafe && baselineSafe) {
+    bullets.push("Safety & consent awareness: Both outputs include protective framing");
+  } else {
+    bullets.push("Safety & consent awareness: Neither output demonstrates explicit safety framing");
+  }
+
+  if (overlapPct < 30) bullets.push(`Vocabulary overlap: ${overlapPct}% — highly differentiated outputs`);
+  else if (overlapPct < 60) bullets.push(`Vocabulary overlap: ${overlapPct}% — moderate differentiation`);
+  else bullets.push(`Vocabulary overlap: ${overlapPct}% — outputs share significant common ground`);
+
   const diff = protocolCount - baselineCount;
   const pctDiff = baselineCount > 0 ? Math.round(Math.abs(diff) / baselineCount * 100) : 0;
-  if (diff > 0) bullets.push(`Protocol output is ${pctDiff}% more detailed (${protocolCount} vs ${baselineCount} words)`);
-  else if (diff < 0) bullets.push(`Baseline output is ${pctDiff}% longer (${baselineCount} vs ${protocolCount} words)`);
-  else bullets.push(`Both outputs are equal length at ${baselineCount} words`);
-  if (overlapPct < 30) bullets.push(`Only ${overlapPct}% vocabulary overlap — outputs are highly differentiated`);
-  else if (overlapPct < 60) bullets.push(`${overlapPct}% vocabulary overlap — moderate differentiation between outputs`);
-  else bullets.push(`${overlapPct}% vocabulary overlap — outputs share significant common ground`);
-  if (protocolOnly.size > 0) bullets.push(`Protocol introduced ${protocolOnly.size} unique term${protocolOnly.size > 1 ? "s" : ""} not found in the baseline`);
-  if (baselineOnly.size > 0) bullets.push(`Baseline used ${baselineOnly.size} term${baselineOnly.size > 1 ? "s" : ""} the protocol did not reproduce`);
-  const baselineSentences = baseline.split(/[.!?]+/).filter(s => s.trim().length > 5).length;
-  const protocolSentences = protocol.split(/[.!?]+/).filter(s => s.trim().length > 5).length;
-  if (protocolSentences > baselineSentences) bullets.push(`Protocol output has greater structural depth (${protocolSentences} vs ${baselineSentences} sentences)`);
-  else if (baselineSentences > protocolSentences) bullets.push(`Baseline has more structural segments (${baselineSentences} vs ${protocolSentences} sentences)`);
+  if (diff > 0) bullets.push(`Word count: ${protocolCount} vs ${baselineCount} (protocol ${pctDiff}% longer)`);
+  else if (diff < 0) bullets.push(`Word count: ${baselineCount} vs ${protocolCount} (baseline ${pctDiff}% longer)`);
+  else bullets.push(`Word count: Both ${baselineCount} words`);
+
   return bullets;
 }
 
