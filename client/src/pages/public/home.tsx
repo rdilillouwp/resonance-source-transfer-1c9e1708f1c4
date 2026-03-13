@@ -2658,7 +2658,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
           </div>
 
           {/* R.E.S.O.N.A.N.C.E — engraved specification plate */}
-          <div className="metal-plate relative shrink-0 text-center mx-2 rounded px-3 sm:px-4 py-3 sm:py-4" style={{ marginTop: "6px" }}>
+          <div className="metal-plate relative shrink-0 text-center mx-2 rounded px-3 sm:px-4 py-2 sm:py-2.5" style={{ marginTop: "4px" }}>
 
             {/* Corner bolt rivets */}
             {([
@@ -2683,7 +2683,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               URBAN WOLF PROTOCOL
             </div>
             {/* Ornate divider with diamond */}
-            <div className="ornate-divider mx-6 mt-1 mb-3" />
+            <div className="ornate-divider mx-6 mt-0.5 mb-1.5" />
             {/* Letter row — spaced gold capitals with dot separators */}
             <div className="flex items-center justify-center gap-[8px] sm:gap-[12px] md:gap-[16px]">
               {["R","E","S","O","N","A","N","C","E"].map((letter, i) => (
@@ -2699,9 +2699,9 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               ))}
             </div>
             {/* Engraved rule */}
-            <div className="mx-4 sm:mx-8 mt-3 mb-2.5" style={{ borderTop: "1px solid rgba(207,164,92,0.25)" }} />
+            <div className="mx-4 sm:mx-8 mt-1.5 mb-1.5" style={{ borderTop: "1px solid rgba(207,164,92,0.25)" }} />
             {/* Flowing inscription — words grouped in threes */}
-            <div className="text-center px-2 sm:px-4 leading-relaxed">
+            <div className="text-center px-2 sm:px-4 leading-snug">
               <span className="font-mono text-[7.5px] sm:text-[8.5px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.50)" }}>
                 Recursive Emotional Symbolism
               </span>
@@ -2715,7 +2715,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               </span>
             </div>
             {/* Bottom rule */}
-            <div className="mx-4 sm:mx-8 mt-2.5 mb-3" style={{ borderTop: "1px solid rgba(207,164,92,0.25)" }} />
+            <div className="mx-4 sm:mx-8 mt-1.5 mb-2" style={{ borderTop: "1px solid rgba(207,164,92,0.25)" }} />
             {/* Execute button — integrated into plaque */}
             <TooltipProvider>
               <Tooltip>
@@ -2740,37 +2740,31 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             </TooltipProvider>
           </div>
 
-          {/* Analysis categories with runtime estimates */}
+          {/* Analysis categories — compact inline */}
           <TooltipProvider>
-            <div className="mx-2 mt-1 rounded px-3 py-2" data-testid="analysis-categories-overview"
+            <div className="mx-2 mt-1 rounded flex items-center justify-center gap-3 px-3 py-1.5" data-testid="analysis-categories-overview"
               style={{ border: "1px solid rgba(207,164,92,0.10)", background: "rgba(207,164,92,0.03)" }}>
-              <div className="font-mono text-[7px] tracking-[0.22em] uppercase mb-2 text-center"
-                style={{ color: "rgba(207,164,92,0.45)" }}>
-                ANALYSIS MODES · EXPECTED RUNTIME
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
-                {[
-                  { label: "Psychology / Personal", phases: 10, time: `${tierTimes.analysis.min}–${tierTimes.analysis.max} min`, color: "rgba(74,222,128,0.7)", tip: "Core interpretation, emotional defense, and delivery phases" },
-                  { label: "Creative / Symbolic", phases: 13, time: `${tierTimes.creative.min}–${tierTimes.creative.max} min`, color: "rgba(251,191,36,0.8)", tip: "Analysis plus marketing voice, suppression risk, and identity protection" },
-                  { label: "Full / Investigative", phases: 21, time: `${tierTimes.full.min}–${tierTimes.full.max} min`, color: "rgba(207,164,92,0.9)", tip: "Complete 21-phase protocol — all enforcement and analysis layers" },
-                ].map((tier) => (
-                  <Tooltip key={tier.label}>
-                    <TooltipTrigger asChild>
-                      <div className="flex items-center justify-between sm:flex-col sm:items-center sm:gap-0.5 px-2 py-1 rounded cursor-default"
-                        style={{ background: "rgba(207,164,92,0.04)", border: "1px solid rgba(207,164,92,0.06)" }}>
-                        <div className="flex items-center gap-1.5 sm:flex-col sm:gap-0.5">
-                          <span className="font-mono text-[9px] text-white/40">{tier.label}</span>
-                          <span className="font-mono text-[8px] text-white/25 hidden sm:inline">({tier.phases} phases)</span>
-                        </div>
-                        <span className="font-mono text-[10px] font-bold" style={{ color: tier.color }}>{tier.time}</span>
-                      </div>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom" className="font-mono text-[10px] max-w-[220px] border-amber-500/20 bg-[#0b1018] text-amber-200/70">
-                      {tier.tip}
-                    </TooltipContent>
-                  </Tooltip>
-                ))}
-              </div>
+              <span className="font-mono text-[6.5px] tracking-[0.18em] uppercase shrink-0 hidden sm:inline"
+                style={{ color: "rgba(207,164,92,0.35)" }}>MODES</span>
+              {[
+                { label: "Psychology", phases: 10, time: `${tierTimes.analysis.min}–${tierTimes.analysis.max}m`, color: "rgba(74,222,128,0.7)", tip: "Core interpretation, emotional defense, and delivery phases" },
+                { label: "Creative", phases: 13, time: `${tierTimes.creative.min}–${tierTimes.creative.max}m`, color: "rgba(251,191,36,0.8)", tip: "Analysis plus marketing voice, suppression risk, and identity protection" },
+                { label: "Full", phases: 21, time: `${tierTimes.full.min}–${tierTimes.full.max}m`, color: "rgba(207,164,92,0.9)", tip: "Complete 21-phase protocol — all enforcement and analysis layers" },
+              ].map((tier, i) => (
+                <Tooltip key={tier.label}>
+                  <TooltipTrigger asChild>
+                    <span className="inline-flex items-center gap-1 cursor-default font-mono text-[9px]">
+                      {i > 0 && <span className="text-[5px] mr-1" style={{ color: "rgba(207,164,92,0.25)" }}>●</span>}
+                      <span className="text-white/35">{tier.label}</span>
+                      <span className="text-white/20 text-[8px]">({tier.phases})</span>
+                      <span className="font-bold text-[9px]" style={{ color: tier.color }}>{tier.time}</span>
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom" className="font-mono text-[10px] max-w-[220px] border-amber-500/20 bg-[#0b1018] text-amber-200/70">
+                    {tier.tip}
+                  </TooltipContent>
+                </Tooltip>
+              ))}
             </div>
           </TooltipProvider>
         </div>
