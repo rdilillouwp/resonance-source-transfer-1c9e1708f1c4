@@ -80,6 +80,7 @@ interface PublicStatus {
   provider?: string;
   completedCount: number;
   routePhaseCount: number;
+  totalRetries?: number;
   standardOutput: string | null; standardLoading: boolean; standardError: string | null;
   protocolOutput: string | null; protocolComplete: boolean;
   hardlockReason: string | null;

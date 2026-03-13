@@ -3389,6 +3389,7 @@ Be specific about content differences, not process details. Do not mention inter
         provider: session.provider,
         completedCount,
         routePhaseCount: totalPhases,
+        totalRetries,
         standardOutput,
         standardLoading,
         standardError,
