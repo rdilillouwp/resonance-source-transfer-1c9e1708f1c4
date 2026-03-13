@@ -10,6 +10,7 @@ import { runMultiPerspectiveAnalysis } from "./perspective-engine";
 import type { ProviderName } from "./providers";
 import { classifySessionLayers } from "./runtime-layer-classifier";
 import { preRunPatternMatching } from "./resonance-pattern-registry";
+import { runEcpeInterception, type EcpeInterceptionResult } from "./ecpe/pipeline-hook";
 
 export type PerspectiveStatus = "not_started" | "running" | "completed" | "error";
 const perspectiveStatusMap = new Map<number, PerspectiveStatus>();
@@ -30,6 +31,7 @@ export interface PhaseControllerResult {
   completionSignal?: PhaseCompletionSignal;
   dependencyViolation?: boolean;
   adapterNote?: string;
+  ecpeSummary?: Record<string, unknown> | null;
 }
 
 export async function advanceSession(
@@ -96,6 +98,18 @@ async function advanceSessionInner(
   const currentPhaseIndex = session.currentPhaseIndex;
 
   if (currentPhaseIndex >= phases.length) {
+    let ecpeSummary: Record<string, unknown> | null = null;
+    try {
+      const { generateCredibilityReportForSession } = await import("./ecpe/credibility-engine");
+      const ecpeReports = await generateCredibilityReportForSession(sessionId);
+      if (ecpeReports.length > 0) {
+        ecpeSummary = buildEcpeSummary(ecpeReports);
+        await logSessionEvent(sessionId, "ecpe_session_summary", ecpeSummary);
+        await logRuntimeSpine(sessionId, "ecpe_final_report", ecpeSummary);
+      }
+    } catch (err) {
+      console.error("[ECPE] Session summary generation error:", err);
+    }
     await storage.updateSessionStatus(sessionId, "completed", currentPhaseIndex);
     return {
       success: true,
@@ -103,6 +117,7 @@ async function advanceSessionInner(
       sessionComplete: true,
       nextPhaseIndex: currentPhaseIndex,
       message: "All phases completed. Session complete.",
+      ecpeSummary,
     };
   }
 
@@ -474,7 +489,38 @@ async function advanceSessionInner(
 
   const result = await executePhase(ctx);
 
-  // After a phase passes, generate and persist its runtime spine for use by downstream phases
+  const ECPE_INTAKE_PHASES = ["phase_1", "phase_2", "phase_3", "phase_4", "phase_5", "phase_6", "phase_7", "phase_8"];
+  if (result.status === "passed" && result.output && result.output.length > 50 && ECPE_INTAKE_PHASES.includes(currentPhase.id)) {
+    try {
+      if (currentPhase.id === "phase_8") {
+        const ecpeResult = await runEcpeInterception(sessionId, result.output, currentPhase.id);
+        if (ecpeResult.report) {
+          const gatedSummary = ecpeResult.gatedClaims
+            .filter(c => c.gatePass)
+            .map(c => `[claim#${c.claimId} w=${c.reasoningWeight.toFixed(2)} elim=${c.eliminationEligible}]`)
+            .join(", ");
+          const rejectedCount = ecpeResult.gatedClaims.filter(c => !c.gatePass).length;
+          result.output += `\n\n## ECPE Credibility Gate\n- Evidence #${ecpeResult.evidenceId}: ${ecpeResult.gatedClaims.length} claims scored\n- Passed gate: ${gatedSummary || "none"}\n- Rejected (weight < 0.30): ${rejectedCount}\n- Quarantined: ${ecpeResult.quarantined}`;
+
+          await logRuntimeSpine(sessionId, "ecpe_gate_phase_8", {
+            phaseId: currentPhase.id,
+            evidenceId: ecpeResult.evidenceId,
+            quarantined: ecpeResult.quarantined,
+            gatedClaims: ecpeResult.gatedClaims,
+            totalClaims: ecpeResult.gatedClaims.length,
+            passedCount: ecpeResult.gatedClaims.filter(c => c.gatePass).length,
+            rejectedCount,
+          } as unknown as Record<string, unknown>);
+        }
+      } else {
+        const { intakeEvidenceOnly } = await import("./ecpe/pipeline-hook");
+        await intakeEvidenceOnly(sessionId, result.output, currentPhase.id);
+      }
+    } catch (err) {
+      console.error(`[ECPE] Pipeline error after ${currentPhase.id}:`, err);
+    }
+  }
+
   if (result.status === "passed" && result.output) {
     const priorPhaseIds = phases.slice(0, currentPhaseIndex).map((p: any) => p.id);
     const validatorFailures = result.validatorResults?.corrections ?? [];
@@ -565,6 +611,21 @@ async function advanceSessionInner(
     } catch {}
   }).catch(() => {});
 
+  let ecpeSummary: Record<string, unknown> | null = null;
+  if (isComplete) {
+    try {
+      const { generateCredibilityReportForSession } = await import("./ecpe/credibility-engine");
+      const ecpeReports = await generateCredibilityReportForSession(sessionId);
+      if (ecpeReports.length > 0) {
+        ecpeSummary = buildEcpeSummary(ecpeReports);
+        await logSessionEvent(sessionId, "ecpe_session_summary", ecpeSummary);
+        await logRuntimeSpine(sessionId, "ecpe_final_report", ecpeSummary);
+      }
+    } catch (err) {
+      console.error("[ECPE] Session summary generation error:", err);
+    }
+  }
+
   return {
     success: result.status === "passed",
     result,
@@ -580,6 +641,25 @@ async function advanceSessionInner(
     completionSignal: signal,
     dependencyViolation: false,
     adapterNote: adapterTranslated ? "External observation schema detected and translated to Phase I structure." : undefined,
+    ecpeSummary,
+  };
+}
+
+function buildEcpeSummary(ecpeReports: Array<{ evidenceId: number; sourceType: string; claims: Array<{ baseCredibilityScore: number; reasoningWeight: number; eliminationEligible: boolean; memoryEligible: boolean }>; isQuarantined: boolean; isFlaggedAdversarial: boolean }>): Record<string, unknown> {
+  return {
+    total_evidence: ecpeReports.length,
+    total_claims: ecpeReports.reduce((s, r) => s + r.claims.length, 0),
+    elimination_eligible_count: ecpeReports.reduce((s, r) => s + r.claims.filter(c => c.eliminationEligible).length, 0),
+    memory_eligible_count: ecpeReports.reduce((s, r) => s + r.claims.filter(c => c.memoryEligible).length, 0),
+    quarantined_count: ecpeReports.filter(r => r.isQuarantined).length,
+    adversarial_count: ecpeReports.filter(r => r.isFlaggedAdversarial).length,
+    reports: ecpeReports.map(r => ({
+      evidence_id: r.evidenceId,
+      source_type: r.sourceType,
+      claim_count: r.claims.length,
+      avg_credibility: r.claims.length > 0 ? r.claims.reduce((s, c) => s + c.baseCredibilityScore, 0) / r.claims.length : 0,
+      avg_weight: r.claims.length > 0 ? r.claims.reduce((s, c) => s + c.reasoningWeight, 0) / r.claims.length : 0,
+    })),
   };
 }
 
@@ -721,6 +801,29 @@ async function gatherPriorSpines(
     if (canonicalLog?.output) {
       const spine = extractSpineFromOutput(phase.id, phase.name, canonicalLog.output, [], []);
       priorContext[phase.id] = formatSpineForContext(spine, i);
+    }
+  }
+
+  const ecpeGateLog = logs.find(
+    l => l.action === "runtime_spine"
+      && l.details
+      && typeof l.details === "object"
+      && (l.details as Record<string, unknown>).phaseId === "ecpe_gate_phase_8"
+  );
+  if (ecpeGateLog?.details) {
+    const gateData = (ecpeGateLog.details as Record<string, unknown>).spine as Record<string, unknown>;
+    if (gateData) {
+      const gatedClaims = (gateData.gatedClaims ?? []) as Array<{ claimId: number; reasoningWeight: number; gatePass: boolean; eliminationEligible: boolean }>;
+      const passed = gatedClaims.filter(c => c.gatePass);
+      const rejected = gatedClaims.filter(c => !c.gatePass);
+      priorContext["ecpe_credibility_gate"] = [
+        "## ECPE Credibility Gate (Phase VIII → Phase 9+ boundary)",
+        `Evidence #${gateData.evidenceId}: ${gatedClaims.length} claims evaluated`,
+        `Quarantined: ${gateData.quarantined}`,
+        `Passed claims (weight >= 0.30): ${passed.map(c => `claim#${c.claimId}(w=${c.reasoningWeight},elim=${c.eliminationEligible})`).join(", ") || "none"}`,
+        `Rejected claims (weight < 0.30): ${rejected.map(c => `claim#${c.claimId}(w=${c.reasoningWeight})`).join(", ") || "none"}`,
+        "NOTE: Downstream phases should only rely on gate-passed claims for reasoning decisions.",
+      ].join("\n");
     }
   }
 

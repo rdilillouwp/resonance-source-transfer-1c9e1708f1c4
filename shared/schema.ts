@@ -806,4 +806,136 @@ export type InsertBroadTermDefinition = z.infer<typeof insertBroadTermDefinition
 export type EvidenceDecisionOutcome = typeof evidenceDecisionOutcomes.$inferSelect;
 export type InsertEvidenceDecisionOutcome = z.infer<typeof insertEvidenceDecisionOutcomeSchema>;
 
+// ── Evidence Credibility & Provenance Engine (ECPE) ──────────────────────────
+
+export const evidenceObjects = pgTable("evidence_objects", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id),
+  runId: text("run_id").notNull(),
+  sourceType: text("source_type").notNull(),
+  evidenceType: text("evidence_type").notNull(),
+  rawContent: text("raw_content").notNull(),
+  normalizedContent: text("normalized_content"),
+  sourceMetadata: json("source_metadata"),
+  transformationHistory: json("transformation_history"),
+  isQuarantined: boolean("is_quarantined").notNull().default(false),
+  quarantineReason: text("quarantine_reason"),
+  isFlaggedAdversarial: boolean("is_flagged_adversarial").notNull().default(false),
+  adminOverride: json("admin_override"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const claimObjects = pgTable("claim_objects", {
+  id: serial("id").primaryKey(),
+  evidenceId: integer("evidence_id").references(() => evidenceObjects.id).notNull(),
+  claimText: text("claim_text").notNull(),
+  claimType: text("claim_type").notNull(),
+  sourceAttribution: text("source_attribution"),
+  provenanceChain: json("provenance_chain"),
+  isMemoryEligible: boolean("is_memory_eligible").notNull().default(false),
+  memoryIneligibleReason: text("memory_ineligible_reason"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const credibilityScores = pgTable("credibility_scores", {
+  id: serial("id").primaryKey(),
+  claimId: integer("claim_id").references(() => claimObjects.id).notNull(),
+  traceability: real("traceability").notNull().default(0),
+  verification: real("verification").notNull().default(0),
+  methodologicalQuality: real("methodological_quality").notNull().default(0),
+  sampleAdequacy: real("sample_adequacy").notNull().default(0),
+  domainRelevance: real("domain_relevance").notNull().default(0),
+  temporalRelevance: real("temporal_relevance").notNull().default(0),
+  independence: real("independence").notNull().default(0),
+  internalConsistency: real("internal_consistency").notNull().default(0),
+  crossEvidenceConsistency: real("cross_evidence_consistency").notNull().default(0),
+  falsifiability: real("falsifiability").notNull().default(0),
+  constructPrecision: real("construct_precision").notNull().default(0),
+  manipulationRisk: real("manipulation_risk").notNull().default(0),
+  baseCredibilityScore: real("base_credibility_score").notNull().default(0),
+  scoringHistory: json("scoring_history"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const reasoningWeights = pgTable("reasoning_weights", {
+  id: serial("id").primaryKey(),
+  claimId: integer("claim_id").references(() => claimObjects.id).notNull(),
+  directness: real("directness").notNull().default(0),
+  effectMagnitude: real("effect_magnitude").notNull().default(0),
+  specificity: real("specificity").notNull().default(0),
+  claimTypeWeight: real("claim_type_weight").notNull().default(0),
+  replicationSupport: real("replication_support").notNull().default(0),
+  strengthScore: real("strength_score").notNull().default(0),
+  reasoningWeight: real("reasoning_weight").notNull().default(0),
+  eliminationEligible: boolean("elimination_eligible").notNull().default(false),
+  eliminationCondition: text("elimination_condition"),
+  memoryEligible: boolean("memory_eligible").notNull().default(false),
+  memoryIneligibleReason: text("memory_ineligible_reason"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const ecpePatternMemory = pgTable("ecpe_pattern_memory", {
+  id: serial("id").primaryKey(),
+  claimId: integer("claim_id").references(() => claimObjects.id).notNull(),
+  patternSignature: text("pattern_signature").notNull(),
+  credibilityScore: real("credibility_score").notNull(),
+  strengthScore: real("strength_score").notNull(),
+  reasoningWeight: real("reasoning_weight").notNull(),
+  independentSourceCount: integer("independent_source_count").notNull().default(0),
+  hasUnresolvedContradictions: boolean("has_unresolved_contradictions").notNull().default(false),
+  memoryStatus: text("memory_status").notNull().default("PENDING"),
+  storedBy: text("stored_by"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertEvidenceObjectSchema = createInsertSchema(evidenceObjects).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertClaimObjectSchema = createInsertSchema(claimObjects).omit({ id: true, createdAt: true });
+export const insertCredibilityScoreSchema = createInsertSchema(credibilityScores).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertReasoningWeightSchema = createInsertSchema(reasoningWeights).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertEcpePatternMemorySchema = createInsertSchema(ecpePatternMemory).omit({ id: true, createdAt: true, updatedAt: true });
+
+export type EvidenceObject = typeof evidenceObjects.$inferSelect;
+export type InsertEvidenceObject = z.infer<typeof insertEvidenceObjectSchema>;
+export type ClaimObject = typeof claimObjects.$inferSelect;
+export type InsertClaimObject = z.infer<typeof insertClaimObjectSchema>;
+export type CredibilityScore = typeof credibilityScores.$inferSelect;
+export type InsertCredibilityScore = z.infer<typeof insertCredibilityScoreSchema>;
+export type ReasoningWeight = typeof reasoningWeights.$inferSelect;
+export type InsertReasoningWeight = z.infer<typeof insertReasoningWeightSchema>;
+export type EcpePatternMemory = typeof ecpePatternMemory.$inferSelect;
+export type InsertEcpePatternMemory = z.infer<typeof insertEcpePatternMemorySchema>;
+
+export const ECPE_SOURCE_TYPES = [
+  "DirectTelemetry",
+  "PeerReviewedResearch",
+  "ExpertAssessment",
+  "InstitutionalReport",
+  "CrowdsourcedData",
+  "AnecdotalReport",
+  "PromptProvidedClaim",
+  "SystemGenerated",
+  "CrossRunPattern",
+  "AdminInput",
+] as const;
+
+export const ECPE_EVIDENCE_TYPES = [
+  "Empirical",
+  "Statistical",
+  "Observational",
+  "Experimental",
+  "SurveyBased",
+  "ExpertOpinion",
+  "Testimonial",
+  "DocumentaryAnalysis",
+  "ComputationalResult",
+  "MetaAnalysis",
+] as const;
+
+export type EcpeSourceType = typeof ECPE_SOURCE_TYPES[number];
+export type EcpeEvidenceType = typeof ECPE_EVIDENCE_TYPES[number];
+
 export type CreateSessionRequest = InsertSession;

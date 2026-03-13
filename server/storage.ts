@@ -21,6 +21,10 @@ import {
   type EvidenceConflict, type InsertEvidenceConflict,
   type BroadTermDefinition, type InsertBroadTermDefinition,
   type EvidenceDecisionOutcome, type InsertEvidenceDecisionOutcome,
+  evidenceObjects, claimObjects, credibilityScores, reasoningWeights, ecpePatternMemory,
+  type EvidenceObject, type InsertEvidenceObject, type ClaimObject, type InsertClaimObject,
+  type CredibilityScore, type InsertCredibilityScore, type ReasoningWeight, type InsertReasoningWeight,
+  type EcpePatternMemory, type InsertEcpePatternMemory
 } from "@shared/schema";
 import { eq, desc, asc, and, gte, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -260,6 +264,33 @@ export interface IStorage {
     broadTerms: BroadTermDefinition[];
     decisions: EvidenceDecisionOutcome[];
   }>;
+
+  createEvidenceObject(data: InsertEvidenceObject): Promise<EvidenceObject>;
+  getEvidenceObject(id: number): Promise<EvidenceObject | undefined>;
+  getEvidenceObjectsBySession(sessionId: number): Promise<EvidenceObject[]>;
+  getEvidenceObjectsByRunId(runId: string): Promise<EvidenceObject[]>;
+  listEvidenceObjects(limit?: number): Promise<EvidenceObject[]>;
+  updateEvidenceObject(id: number, updates: Partial<EvidenceObject>): Promise<EvidenceObject>;
+
+  createClaimObject(data: InsertClaimObject): Promise<ClaimObject>;
+  getClaimObject(id: number): Promise<ClaimObject | undefined>;
+  getClaimsByEvidence(evidenceId: number): Promise<ClaimObject[]>;
+  updateClaimObject(id: number, updates: Partial<ClaimObject>): Promise<ClaimObject>;
+
+  upsertCredibilityScore(data: InsertCredibilityScore & { claimId: number }): Promise<CredibilityScore>;
+  getCredibilityScore(claimId: number): Promise<CredibilityScore | undefined>;
+
+  upsertReasoningWeight(data: InsertReasoningWeight & { claimId: number }): Promise<ReasoningWeight>;
+  getReasoningWeight(claimId: number): Promise<ReasoningWeight | undefined>;
+
+  createEcpePatternMemory(data: InsertEcpePatternMemory): Promise<EcpePatternMemory>;
+  getEcpePatternMemory(claimId: number): Promise<EcpePatternMemory | undefined>;
+  listEcpePatternMemory(limit?: number): Promise<EcpePatternMemory[]>;
+
+  quarantineEvidence(id: number, reason: string): Promise<EvidenceObject>;
+  overrideCredibilityScore(claimId: number, overrideData: { score: number; reason: string; adminUser: string }): Promise<CredibilityScore>;
+  flagAdversarialEvidence(id: number): Promise<EvidenceObject>;
+  removeCorruptedPattern(memoryId: number, reason: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1735,6 +1766,226 @@ export class DatabaseStorage implements IStorage {
       this.getEvidenceDecisionOutcomesBySession(sessionId),
     ]);
     return { items, claims, scores, conflicts, broadTerms, decisions };
+  }
+
+  async createEvidenceObject(data: InsertEvidenceObject): Promise<EvidenceObject> {
+    const [created] = await db.insert(evidenceObjects).values(data).returning();
+    return created;
+  }
+
+  async getEvidenceObject(id: number): Promise<EvidenceObject | undefined> {
+    const [row] = await db.select().from(evidenceObjects).where(eq(evidenceObjects.id, id));
+    return row;
+  }
+
+  async getEvidenceObjectsBySession(sessionId: number): Promise<EvidenceObject[]> {
+    return await db.select().from(evidenceObjects)
+      .where(eq(evidenceObjects.sessionId, sessionId))
+      .orderBy(desc(evidenceObjects.createdAt));
+  }
+
+  async getEvidenceObjectsByRunId(runId: string): Promise<EvidenceObject[]> {
+    return await db.select().from(evidenceObjects)
+      .where(eq(evidenceObjects.runId, runId))
+      .orderBy(desc(evidenceObjects.createdAt));
+  }
+
+  async listEvidenceObjects(limit = 100): Promise<EvidenceObject[]> {
+    return await db.select().from(evidenceObjects)
+      .orderBy(desc(evidenceObjects.createdAt))
+      .limit(limit);
+  }
+
+  async updateEvidenceObject(id: number, updates: Partial<EvidenceObject>): Promise<EvidenceObject> {
+    const [updated] = await db.update(evidenceObjects)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(evidenceObjects.id, id))
+      .returning();
+    return updated;
+  }
+
+  async createClaimObject(data: InsertClaimObject): Promise<ClaimObject> {
+    const [created] = await db.insert(claimObjects).values(data).returning();
+    return created;
+  }
+
+  async getClaimObject(id: number): Promise<ClaimObject | undefined> {
+    const [row] = await db.select().from(claimObjects).where(eq(claimObjects.id, id));
+    return row;
+  }
+
+  async getClaimsByEvidence(evidenceId: number): Promise<ClaimObject[]> {
+    return await db.select().from(claimObjects)
+      .where(eq(claimObjects.evidenceId, evidenceId))
+      .orderBy(desc(claimObjects.createdAt));
+  }
+
+  async updateClaimObject(id: number, updates: Partial<ClaimObject>): Promise<ClaimObject> {
+    const [updated] = await db.update(claimObjects)
+      .set(updates)
+      .where(eq(claimObjects.id, id))
+      .returning();
+    return updated;
+  }
+
+  async upsertCredibilityScore(data: InsertCredibilityScore & { claimId: number }): Promise<CredibilityScore> {
+    const existing = await this.getCredibilityScore(data.claimId);
+    if (existing) {
+      const existingHistory = Array.isArray(existing.scoringHistory) ? existing.scoringHistory : [];
+      const newHistory = Array.isArray(data.scoringHistory) ? data.scoringHistory : [data.scoringHistory];
+      const mergedHistory = [...existingHistory, ...newHistory];
+      const [updated] = await db.update(credibilityScores)
+        .set({ ...data, scoringHistory: mergedHistory, updatedAt: new Date() })
+        .where(eq(credibilityScores.claimId, data.claimId))
+        .returning();
+      return updated;
+    }
+    const [created] = await db.insert(credibilityScores).values(data).returning();
+    return created;
+  }
+
+  async getCredibilityScore(claimId: number): Promise<CredibilityScore | undefined> {
+    const [row] = await db.select().from(credibilityScores).where(eq(credibilityScores.claimId, claimId));
+    return row;
+  }
+
+  async upsertReasoningWeight(data: InsertReasoningWeight & { claimId: number }): Promise<ReasoningWeight> {
+    const existing = await this.getReasoningWeight(data.claimId);
+    if (existing) {
+      const [updated] = await db.update(reasoningWeights)
+        .set({ ...data, updatedAt: new Date() })
+        .where(eq(reasoningWeights.claimId, data.claimId))
+        .returning();
+      return updated;
+    }
+    const [created] = await db.insert(reasoningWeights).values(data).returning();
+    return created;
+  }
+
+  async getReasoningWeight(claimId: number): Promise<ReasoningWeight | undefined> {
+    const [row] = await db.select().from(reasoningWeights).where(eq(reasoningWeights.claimId, claimId));
+    return row;
+  }
+
+  async createEcpePatternMemory(data: InsertEcpePatternMemory): Promise<EcpePatternMemory> {
+    const [created] = await db.insert(ecpePatternMemory).values(data).returning();
+    return created;
+  }
+
+  async getEcpePatternMemory(claimId: number): Promise<EcpePatternMemory | undefined> {
+    const [row] = await db.select().from(ecpePatternMemory).where(eq(ecpePatternMemory.claimId, claimId));
+    return row;
+  }
+
+  async listEcpePatternMemory(limit = 100): Promise<EcpePatternMemory[]> {
+    return await db.select().from(ecpePatternMemory)
+      .orderBy(desc(ecpePatternMemory.createdAt))
+      .limit(limit);
+  }
+
+  async quarantineEvidence(id: number, reason: string): Promise<EvidenceObject> {
+    const [updated] = await db.update(evidenceObjects)
+      .set({ isQuarantined: true, quarantineReason: reason, updatedAt: new Date() })
+      .where(eq(evidenceObjects.id, id))
+      .returning();
+    if (!updated) {
+      throw new Error(`Evidence object ${id} not found`);
+    }
+    await this.createAuditLog({
+      sessionId: updated.sessionId,
+      action: "ecpe_evidence_quarantined",
+      details: { evidenceId: id, reason },
+    });
+    return updated;
+  }
+
+  async overrideCredibilityScore(claimId: number, overrideData: { score: number; reason: string; adminUser: string }): Promise<CredibilityScore> {
+    const existing = await this.getCredibilityScore(claimId);
+    if (!existing) {
+      throw new Error(`Credibility score for claim ${claimId} not found`);
+    }
+    const previousScore = existing.baseCredibilityScore;
+    const existingHistory = Array.isArray(existing.scoringHistory) ? existing.scoringHistory : [];
+    const overrideEntry = { type: "admin_override", previousScore, newScore: overrideData.score, reason: overrideData.reason, adminUser: overrideData.adminUser, timestamp: new Date().toISOString() };
+    const mergedHistory = [...existingHistory, overrideEntry];
+    const [updated] = await db.update(credibilityScores)
+      .set({
+        baseCredibilityScore: overrideData.score,
+        scoringHistory: mergedHistory,
+        updatedAt: new Date(),
+      })
+      .where(eq(credibilityScores.claimId, claimId))
+      .returning();
+
+    const existingWeight = await this.getReasoningWeight(claimId);
+    if (existingWeight) {
+      const newReasoningWeight = overrideData.score * existingWeight.strengthScore;
+      const eliminationEligible = overrideData.score >= 0.70 && newReasoningWeight >= 0.50;
+      const memoryEligible = overrideData.score >= 0.70 && newReasoningWeight >= 0.50;
+      const memoryIneligibleReason = !memoryEligible
+        ? (overrideData.score < 0.70 ? `Override credibility ${overrideData.score.toFixed(3)} below 0.70` : `Reasoning weight ${newReasoningWeight.toFixed(3)} below 0.50`)
+        : null;
+      await db.update(reasoningWeights)
+        .set({
+          reasoningWeight: newReasoningWeight,
+          eliminationEligible,
+          eliminationCondition: eliminationEligible ? "Condition A (admin override)" : null,
+          memoryEligible,
+          memoryIneligibleReason,
+          updatedAt: new Date(),
+        })
+        .where(eq(reasoningWeights.claimId, claimId));
+      await db.update(claimObjects)
+        .set({
+          isMemoryEligible: memoryEligible,
+          memoryIneligibleReason,
+        })
+        .where(eq(claimObjects.id, claimId));
+    }
+
+    await this.createAuditLog({
+      sessionId: null,
+      action: "ecpe_credibility_override",
+      details: {
+        claim_id: claimId,
+        previous_score: previousScore,
+        new_score: overrideData.score,
+        reason: overrideData.reason,
+        admin_user: overrideData.adminUser,
+        recomputed_weight: existingWeight ? overrideData.score * existingWeight.strengthScore : null,
+      },
+    });
+    return updated;
+  }
+
+  async flagAdversarialEvidence(id: number): Promise<EvidenceObject> {
+    const [updated] = await db.update(evidenceObjects)
+      .set({ isFlaggedAdversarial: true, updatedAt: new Date() })
+      .where(eq(evidenceObjects.id, id))
+      .returning();
+    if (!updated) {
+      throw new Error(`Evidence object ${id} not found`);
+    }
+    await this.createAuditLog({
+      sessionId: updated.sessionId,
+      action: "ecpe_evidence_flagged_adversarial",
+      details: { evidenceId: id },
+    });
+    return updated;
+  }
+
+  async removeCorruptedPattern(memoryId: number, reason: string): Promise<void> {
+    const pattern = await db.select().from(ecpePatternMemory).where(eq(ecpePatternMemory.id, memoryId));
+    if (pattern.length > 0) {
+      await db.update(ecpePatternMemory)
+        .set({ memoryStatus: "REMOVED", updatedAt: new Date() })
+        .where(eq(ecpePatternMemory.id, memoryId));
+      await this.createAuditLog({
+        sessionId: null,
+        action: "ecpe_pattern_removed",
+        details: { memoryId, reason, claimId: pattern[0].claimId },
+      });
+    }
   }
 }
 

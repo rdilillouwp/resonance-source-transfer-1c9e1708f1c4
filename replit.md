@@ -110,6 +110,22 @@ The application is structured into distinct Public User Interface and Admin Cont
 - Tables: `evidence_items`, `evidence_claims`, `credibility_dimension_scores`, `evidence_conflicts`, `broad_term_definitions`, `evidence_decision_outcomes`
 - Files: `server/lib/runtime/executors/phase-9b-executor.ts`, `client/src/components/evidence-credibility-panel.tsx`
 
+**Evidence Credibility & Provenance Engine (ECPE):**
+- Runtime interception layer between structural reasoning (Phases I–VIII) and contradiction detection (Phase 9+).
+- Transforms incoming evidence into structured evidence objects, scores credibility across 12 dimensions, computes reasoning weight, and gates whether evidence can influence model elimination, prediction revision, or persistent cross-run memory.
+- 12 credibility dimensions: traceability, verification, methodological quality, sample adequacy, domain relevance, temporal relevance, independence, internal consistency, cross-evidence consistency, falsifiability, construct precision, manipulation risk.
+- 5 strength factors: directness, effect magnitude, specificity, claim type weight, replication support.
+- reasoning_weight = base_credibility_score × strength_score.
+- Model elimination requires credibility ≥ 0.85 AND weight ≥ 0.70 (Condition A) or two independent claims with credibility ≥ 0.70 AND weight ≥ 0.50 (Condition B).
+- Memory storage requires credibility ≥ 0.70, weight ≥ 0.50, two independent sources, no contradictions.
+- PromptProvidedClaim capped at credibility 0.35 and memory-INELIGIBLE (prompt-injection defense).
+- DirectTelemetry with verified integrity overrides survey interpretation conflicts.
+- Admin dashboard at `/evidence-credibility` under EVIDENCE nav group.
+- Admin actions: quarantine, override credibility scores, flag adversarial, remove corrupted patterns.
+- API endpoints: POST /evidence/intake, POST /evidence/score, POST /evidence/evaluate, POST /memory/pattern/store.
+- Tables: `evidence_objects`, `claim_objects`, `credibility_scores`, `reasoning_weights`, `ecpe_pattern_memory`.
+- Files: `server/lib/runtime/ecpe/credibility-engine.ts`, `server/lib/runtime/ecpe/pipeline-hook.ts`, `client/src/pages/admin/evidence-credibility.tsx`
+
 **Analytics Dashboard:**
 - Admin page with time-series analytics for completed vs. hardlocked runs, model performance stats, integrity score distribution, and top users/IPs. Uses `recharts` for visualization.
 

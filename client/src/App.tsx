@@ -32,6 +32,7 @@ import AdminAnalytics from "@/pages/admin/analytics";
 import CrossRunRegistry from "@/pages/admin/cross-run-registry";
 import BehavioralResonance from "@/pages/admin/behavioral-resonance";
 import ResonancePatterns from "@/pages/admin/resonance-patterns";
+import EvidenceCredibility from "@/pages/admin/evidence-credibility";
 
 function AdminPanel() {
   return (
@@ -53,6 +54,7 @@ function AdminPanel() {
           <Route path="/cross-run-registry" component={CrossRunRegistry} />
           <Route path="/behavioral-resonance" component={BehavioralResonance} />
           <Route path="/resonance-patterns" component={ResonancePatterns} />
+          <Route path="/evidence-credibility" component={EvidenceCredibility} />
           <Route path="/api-requests" component={ApiRequests} />
           <Route path="/access-requests" component={AccessRequests} />
           <Route path="/billing/orgs" component={BillingOrgs} />

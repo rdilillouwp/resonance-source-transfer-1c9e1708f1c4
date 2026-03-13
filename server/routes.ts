@@ -5172,6 +5172,215 @@ Be specific about content differences, not process details. Do not mention inter
     }
   });
 
+  // ── ECPE (Evidence Credibility & Provenance Engine) Endpoints ──────────────
+
+  app.post("/api/evidence/intake", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const { intakeEvidence } = await import("./lib/runtime/ecpe/credibility-engine");
+      const { sessionId, runId, sourceType, evidenceType, rawContent, sourceMetadata, claims } = req.body;
+      if (!runId || !sourceType || !evidenceType || !rawContent) {
+        return res.status(400).json({ message: "Missing required fields: runId, sourceType, evidenceType, rawContent" });
+      }
+      const evidence = await intakeEvidence({
+        sessionId: sessionId ? Number(sessionId) : undefined,
+        runId,
+        sourceType,
+        evidenceType,
+        rawContent,
+        sourceMetadata,
+        claims,
+      });
+      res.status(201).json(evidence);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/evidence/score", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const { scoreEvidence } = await import("./lib/runtime/ecpe/credibility-engine");
+      const { evidenceId } = req.body;
+      if (!evidenceId) {
+        return res.status(400).json({ message: "Missing required field: evidenceId" });
+      }
+      const report = await scoreEvidence(Number(evidenceId));
+      if (!report) {
+        return res.status(404).json({ message: "Evidence not found or has no claims" });
+      }
+      res.json(report);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/evidence/evaluate", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const { evaluateEvidence } = await import("./lib/runtime/ecpe/credibility-engine");
+      const { evidenceId } = req.body;
+      if (!evidenceId) {
+        return res.status(400).json({ message: "Missing required field: evidenceId" });
+      }
+      const result = await evaluateEvidence(Number(evidenceId));
+      res.json(result);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/memory/pattern/store", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const { storePatternToMemory } = await import("./lib/runtime/ecpe/credibility-engine");
+      const { claimId, patternSignature, storedBy } = req.body;
+      if (!claimId || !patternSignature) {
+        return res.status(400).json({ message: "Missing required fields: claimId, patternSignature" });
+      }
+      const result = await storePatternToMemory(Number(claimId), patternSignature, storedBy);
+      if (!result.stored) {
+        return res.status(422).json(result);
+      }
+      res.status(201).json(result);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/evidence", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const limit = req.query.limit ? Number(req.query.limit) : 100;
+      const evidence = await storage.listEvidenceObjects(limit);
+      res.json(evidence);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/evidence/:id", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const evidence = await storage.getEvidenceObject(Number(req.params.id));
+      if (!evidence) return res.status(404).json({ message: "Evidence not found" });
+      const claims = await storage.getClaimsByEvidence(evidence.id);
+      const claimsWithScores = await Promise.all(claims.map(async (claim) => {
+        const credScore = await storage.getCredibilityScore(claim.id);
+        const rWeight = await storage.getReasoningWeight(claim.id);
+        return { ...claim, credibilityScore: credScore, reasoningWeight: rWeight };
+      }));
+      res.json({ evidence, claims: claimsWithScores });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/evidence/:id/quarantine", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const { reason } = req.body;
+      if (!reason) return res.status(400).json({ message: "Missing required field: reason" });
+      const evidence = await storage.quarantineEvidence(Number(req.params.id), reason);
+      res.json(evidence);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/evidence/:id/flag-adversarial", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const evidence = await storage.flagAdversarialEvidence(Number(req.params.id));
+      res.json(evidence);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/evidence/claims/:claimId/override", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const { score, reason, adminUser } = req.body;
+      if (score === undefined || !reason) {
+        return res.status(400).json({ message: "Missing required fields: score, reason" });
+      }
+      const result = await storage.overrideCredibilityScore(
+        Number(req.params.claimId),
+        { score: Number(score), reason, adminUser: adminUser || "admin" }
+      );
+      res.json(result);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/ecpe-memory/:id/remove", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const { reason } = req.body;
+      if (!reason) return res.status(400).json({ message: "Missing required field: reason" });
+      await storage.removeCorruptedPattern(Number(req.params.id), reason);
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/ecpe-memory", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const limit = req.query.limit ? Number(req.query.limit) : 100;
+      const memory = await storage.listEcpePatternMemory(limit);
+      res.json(memory);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/ecpe-contradictions", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const limit = req.query.limit ? Number(req.query.limit) : 200;
+      const allEvidence = await storage.listEvidenceObjects(limit);
+      const nodes: Array<{ id: number; sourceType: string; credibility: number; claimCount: number }> = [];
+      const edges: Array<{ from: number; to: number; type: "supports" | "contradicts"; scoreDelta: number }> = [];
+
+      const evidenceScores = new Map<number, number>();
+
+      for (const ev of allEvidence) {
+        const claims = await storage.getClaimsByEvidence(ev.id);
+        let avgCred = 0;
+        for (const c of claims) {
+          const cs = await storage.getCredibilityScore(c.id);
+          if (cs) avgCred += cs.baseCredibilityScore;
+        }
+        avgCred = claims.length > 0 ? avgCred / claims.length : 0;
+        evidenceScores.set(ev.id, avgCred);
+        nodes.push({ id: ev.id, sourceType: ev.sourceType, credibility: avgCred, claimCount: claims.length });
+      }
+
+      for (let i = 0; i < allEvidence.length; i++) {
+        for (let j = i + 1; j < allEvidence.length; j++) {
+          if (allEvidence[i].sessionId && allEvidence[i].sessionId === allEvidence[j].sessionId) {
+            const scoreA = evidenceScores.get(allEvidence[i].id) ?? 0;
+            const scoreB = evidenceScores.get(allEvidence[j].id) ?? 0;
+            const delta = Math.abs(scoreA - scoreB);
+            if (delta > 0.50) {
+              edges.push({ from: allEvidence[i].id, to: allEvidence[j].id, type: "contradicts", scoreDelta: delta });
+            } else if (delta < 0.15 && scoreA > 0 && scoreB > 0) {
+              edges.push({ from: allEvidence[i].id, to: allEvidence[j].id, type: "supports", scoreDelta: delta });
+            }
+          }
+        }
+      }
+
+      res.json({ nodes, edges });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   seedDatabase().catch(console.error);
 
   // T010-A: Load persisted admin tokens from DB on startup
