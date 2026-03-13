@@ -384,11 +384,11 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
   return (
     <div
       className={`relative flex items-center justify-center select-none ${containerClass}`}
-      style={{ width: size, height: size }}
+      style={{ width: size, height: size, overflow: "hidden" }}
       data-testid="protocol-engine"
     >
       <svg width={size} height={size} viewBox="0 0 480 480" xmlns="http://www.w3.org/2000/svg"
-        style={{ position: "absolute", inset: 0, overflow: "visible" }}>
+        style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
         <defs>
           <filter id="amberGlow" x="-100%" y="-100%" width="300%" height="300%">
             <feGaussianBlur stdDeviation="4" result="b" />

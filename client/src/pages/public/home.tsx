@@ -4455,6 +4455,15 @@ export default function PublicHome() {
   const isFinished  = runState === "completed" || runState === "hardlocked";
   const completedCount = status?.completedCount ?? 0;
 
+  const execEngineSize = useMemo(() => {
+    const w = typeof window !== "undefined" ? window.innerWidth : 1024;
+    const h = typeof window !== "undefined" ? window.innerHeight : 800;
+    if (w < 480 || h < 500) return 200;
+    if (w < 640) return Math.min(w - 48, 280);
+    if (w < 1024) return 340;
+    return 400;
+  }, []);
+
   return (
     <SidebarProvider style={{ "--sidebar-width": "13rem" } as CSSProperties}>
       <div className="flex h-screen h-screen-safe w-full relative overflow-hidden">
@@ -4493,7 +4502,7 @@ export default function PublicHome() {
 
           {/* Content + right panel */}
           <div className="flex flex-1 min-h-0 overflow-hidden">
-            <main className={`flex-1 min-h-0 ${activeSection === "runtime" ? "overflow-hidden" : "overflow-y-auto p-3 sm:p-5 space-y-3 sm:space-y-5"}`}>
+            <main className={`flex-1 min-h-0 ${activeSection === "runtime" ? "overflow-hidden" : "overflow-y-auto"} p-3 sm:p-5 space-y-3 sm:space-y-5`}>
 
               {/* EXECUTION */}
               {activeSection === "execution" && (
@@ -4575,6 +4584,7 @@ export default function PublicHome() {
                             phaseTimeline={[]}
                             runState={runState}
                             completedCount={completedCount}
+                            size={execEngineSize}
                           />
                         </div>
                       )}
