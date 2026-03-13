@@ -3348,7 +3348,7 @@ function TraceStream({ runState, completedCount, phaseTimeline, tickerMessages, 
           <div className="w-1.5 h-1.5 rounded-full animate-pulse ml-1" style={{ background: "#cfa45c", boxShadow: "0 0 4px rgba(207,164,92,0.6)" }} />
         )}
       </div>
-      <div ref={traceRef} className="overflow-y-auto px-4 py-2 space-y-0.5 font-mono" style={{ height: 110, scrollbarWidth: "none" }}>
+      <div ref={traceRef} className="overflow-y-auto px-4 py-2 space-y-0.5 font-mono" style={{ minHeight: 36, maxHeight: 72, scrollbarWidth: "none" }}>
         {events.length === 0 ? (
           <div className="text-[9px] py-2" style={{ color: "rgba(229,233,240,0.18)" }}>Awaiting protocol activation...</div>
         ) : events.map(ev => (
@@ -4366,7 +4366,7 @@ export default function PublicHome() {
                           summaryLoading={crossModelSummaryLoading}
                         />
                       ) : outputMode === "system" || runState === "running" ? (
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <div className="flex flex-col gap-4">
                           <TraceStream
                             runState={runState}
                             completedCount={completedCount}
