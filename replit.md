@@ -69,6 +69,15 @@ The application is structured into distinct Public User Interface and Admin Cont
 - Phase Breakdown Accordion: Shows pass/skip/retry/block status for phases.
 - Certification Seal: Visual badge after run completion.
 
+**Multi-Perspective Analysis Engine:**
+- **Scope Governor**: Intercepts universal/unbounded language ("every perspective", "all angles") in analysis requests and normalizes them into bounded execution plans with a MAX_STANDARD_PERSPECTIVES = 10 cap.
+- **Perspective Selection Engine**: Dynamically selects relevant perspectives from an 18-perspective pool based on input content using AI-driven selection. Pool includes casual viewer, marketer, psychologist, skeptic, reverse engineer, adversarial thinker, and more.
+- **Coverage Detection & Early Stop**: Evaluates semantic novelty and coverage after each perspective. Stops generation early when diminishing returns are detected or coverage threshold is met.
+- **Diagnostic Flags**: Tracks SCOPE_GOVERNOR_ACTIVE, COVERAGE_THRESHOLD_MET, STANDARD_CAP_REACHED, ADDITIONAL_PERSPECTIVES_AVAILABLE, DIMINISHING_RETURNS_DETECTED per run.
+- **Admin Diagnostics UI**: "Perspectives" tab in the Emergence admin panel surfaces all diagnostic flags, execution metadata, and perspective pool information.
+- **Failsafe Enforcement**: Timeout protection (30s per perspective, 180s total), bounded execution, no recursive spawning.
+- Files: `server/lib/runtime/scope-governor.ts`, `server/lib/runtime/perspective-engine.ts`
+
 **Analytics Dashboard:**
 - Admin page with time-series analytics for completed vs. hardlocked runs, model performance stats, integrity score distribution, and top users/IPs. Uses `recharts` for visualization.
 

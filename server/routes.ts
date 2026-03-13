@@ -8,7 +8,7 @@ import { api } from "@shared/routes";
 import { z } from "zod";
 import { readFileSync } from "fs";
 import { join } from "path";
-import { advanceSession } from "./lib/runtime/phase-controller";
+import { advanceSession, getPerspectiveAnalysisStatus } from "./lib/runtime/phase-controller";
 import { runTestMode, testTimingStore } from "./lib/runtime/test-mode-executor";
 import { logSessionEvent, logTelemetryEvent } from "./lib/runtime/audit-logger";
 import { seedEfRegistry } from "./lib/runtime/seed-ef-registry";
@@ -22,6 +22,8 @@ import { isDrainingMode } from "./lib/runtime/session-tracker";
 import { lookupIpIntelligence, getIpIntelligence } from "./lib/intelligence/ip-lookup";
 import { aggregateBehavior } from "./lib/intelligence/behavioral-aggregator";
 import { generateRiskAnalysis, saveUserProfile, getUserProfile } from "./lib/intelligence/risk-scorer";
+import { runMultiPerspectiveAnalysis, getPerspectivePool, type PerspectiveAnalysisResult } from "./lib/runtime/perspective-engine";
+import type { ProviderName } from "./lib/runtime/providers";
 import { verifyWebhookSignature, isPaypalConfigured, verifyPaypalConfiguration } from "./lib/paypal-service";
 
 // In-memory session store: standard AI output + input for proof hashing (fast access)
@@ -637,6 +639,7 @@ export async function registerRoutes(
                 },
               }
             : null,
+          perspectiveAnalysisTriggered: controllerResult.sessionComplete,
         },
       });
     } catch (err: any) {
@@ -871,7 +874,10 @@ export async function registerRoutes(
       const outputBundle = bundleRecord?.bundle ?? null;
       const symbolExtractions = symbolExtractionRows.length > 0 ? symbolExtractionRows : null;
 
-      res.json({ userInput, finalOutput, standardOutput, outputBundle, symbolExtractions });
+      const perspectiveResultsLog = logs.find(l => l.action === "perspective_analysis_results");
+      const perspectiveAnalysis = perspectiveResultsLog?.details ?? null;
+
+      res.json({ userInput, finalOutput, standardOutput, outputBundle, symbolExtractions, perspectiveAnalysis });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
@@ -1232,6 +1238,129 @@ export async function registerRoutes(
       res.json({ message: "stop signal sent" });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- PERSPECTIVE ANALYSIS ---
+  const perspectiveRunStore = new Map<number, { running: boolean; result?: PerspectiveAnalysisResult; error?: string; createdAt: number }>();
+
+  setInterval(() => {
+    const now = Date.now();
+    const TTL_MS = 30 * 60 * 1000;
+    const entries = Array.from(perspectiveRunStore.entries());
+    for (let i = 0; i < entries.length; i++) {
+      const [key, entry] = entries[i];
+      if (!entry.running && now - entry.createdAt > TTL_MS) {
+        perspectiveRunStore.delete(key);
+      }
+    }
+  }, 5 * 60 * 1000);
+
+  app.post("/api/sessions/:id/perspective-analysis", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+
+      const sessionId = parseInt(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+
+      if (perspectiveRunStore.get(sessionId)?.running) {
+        return res.status(409).json({ message: "Perspective analysis already running for this session" });
+      }
+
+      const { input, provider } = req.body;
+      if (!input || typeof input !== "string") {
+        return res.status(400).json({ message: "Input text is required" });
+      }
+
+      perspectiveRunStore.set(sessionId, { running: true, createdAt: Date.now() });
+
+      const validProviders: ProviderName[] = ["openai", "anthropic", "gemini"];
+      const resolvedProvider: ProviderName = validProviders.includes(provider as ProviderName)
+        ? (provider as ProviderName)
+        : (validProviders.includes(session.provider as ProviderName) ? (session.provider as ProviderName) : "openai");
+
+      runMultiPerspectiveAnalysis(sessionId, input, resolvedProvider)
+        .then(result => {
+          perspectiveRunStore.set(sessionId, { running: false, result, createdAt: Date.now() });
+        })
+        .catch((err: unknown) => {
+          const errMsg = err instanceof Error ? err.message : String(err);
+          perspectiveRunStore.set(sessionId, { running: false, error: errMsg, createdAt: Date.now() });
+        });
+
+      res.json({ message: "Perspective analysis started", sessionId });
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      res.status(500).json({ message: errMsg });
+    }
+  });
+
+  app.get("/api/sessions/:id/perspective-analysis", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+
+      const sessionId = parseInt(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+
+      const runState = perspectiveRunStore.get(sessionId);
+
+      if (!runState) {
+        const logs = await storage.getAuditLogs(sessionId);
+        const perspectiveLog = logs.find(l => l.action === "perspective_analysis_complete");
+        if (perspectiveLog) {
+          return res.json({
+            status: "completed",
+            diagnostics: perspectiveLog.details,
+            fromAuditLog: true,
+          });
+        }
+        return res.json({ status: "not_started" });
+      }
+
+      if (runState.running) {
+        return res.json({ status: "running" });
+      }
+
+      if (runState.error) {
+        return res.json({ status: "error", error: runState.error });
+      }
+
+      return res.json({ status: "completed", result: runState.result });
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      res.status(500).json({ message: errMsg });
+    }
+  });
+
+  app.get("/api/admin/perspective-diagnostics", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+
+      const allLogs = await db.execute(sql`
+        SELECT al.session_id, al.details, al.created_at
+        FROM audit_logs al
+        WHERE al.action = 'perspective_analysis_complete'
+        ORDER BY al.created_at DESC
+        LIMIT 50
+      `);
+
+      const perspectivePool = getPerspectivePool();
+
+      res.json({
+        analyses: allLogs.rows.map((row: Record<string, unknown>) => ({
+          sessionId: row.session_id,
+          diagnostics: row.details,
+          createdAt: row.created_at,
+        })),
+        perspectivePool: perspectivePool.map(p => ({ id: p.id, name: p.name, description: p.description })),
+        totalAnalyses: allLogs.rows.length,
+      });
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      res.status(500).json({ message: errMsg });
     }
   });
 
@@ -3379,19 +3508,27 @@ Respond with valid JSON only. Be concise and specific.`,
         const standardError = cached?.error || (!session.standardOutput && status !== "running" ? "Standard output unavailable." : null);
 
         let protocolOutput: string | null = null;
+        let perspectiveAnalysis: Record<string, unknown> | null = null;
         const isAdmin = !!userSession?.isAdmin;
-        if (isAdmin || status === "completed" || status === "hardlocked") {
-          const logs = await storage.getAuditLogs(session.id);
+        const logs = (isAdmin || status === "completed" || status === "hardlocked")
+          ? await storage.getAuditLogs(session.id)
+          : [];
+
+        if (logs.length > 0) {
           const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
           const lastPassedLog = passedLogs[0];
           if (lastPassedLog?.output) {
             protocolOutput = lastPassedLog.output.slice(0, 50000);
           }
+
+          const perspectiveResultsLog = logs.find(l => l.action === "perspective_analysis_results");
+          if (perspectiveResultsLog?.details) {
+            perspectiveAnalysis = perspectiveResultsLog.details as Record<string, unknown>;
+          }
         }
 
         let hardlockReason: string | null = null;
         if (status === "hardlocked") {
-          const logs = await storage.getAuditLogs(session.id);
           const hardlockLog = logs.find(l => l.action === "hardlock_triggered");
           hardlockReason = "The enforcement protocol determined that this content cannot be processed to completion.";
         }
@@ -3408,6 +3545,8 @@ Respond with valid JSON only. Be concise and specific.`,
           protocolOutput,
           protocolComplete: status === "completed",
           hardlockReason,
+          perspectiveAnalysis,
+          perspectiveAnalysisStatus: getPerspectiveAnalysisStatus(session.id),
         };
       }));
 
@@ -3699,6 +3838,15 @@ Be specific about content differences, not process details. Do not mention inter
             .map(l => l.details)
         : null;
 
+      let perspectiveAnalysis: Record<string, unknown> | null = null;
+      const perspectiveAnalysisStatus = getPerspectiveAnalysisStatus(sessionId);
+      if (status === "completed") {
+        const perspectiveResultsLog = logs.find(l => l.action === "perspective_analysis_results");
+        if (perspectiveResultsLog?.details) {
+          perspectiveAnalysis = perspectiveResultsLog.details as Record<string, unknown>;
+        }
+      }
+
       res.json({
         status,
         provider: session.provider,
@@ -3719,6 +3867,8 @@ Be specific about content differences, not process details. Do not mention inter
         estimatedWaterMl: (status === "completed" || status === "hardlocked") ? estimatedWaterMl : null,
         executionTrace,
         isAdmin,
+        perspectiveAnalysis,
+        perspectiveAnalysisStatus,
       });
     } catch (err: any) {
       res.status(500).json({ message: err.message });

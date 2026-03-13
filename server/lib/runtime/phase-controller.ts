@@ -6,6 +6,15 @@ import { logSessionEvent, logRuntimeSpine } from "./audit-logger";
 import { extractSpineFromOutput, formatSpineForContext, type RuntimeSpine } from "./spine-generator";
 import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
 import { runObservationAdapter } from "./observation-schema-adapter";
+import { runMultiPerspectiveAnalysis } from "./perspective-engine";
+import type { ProviderName } from "./providers";
+
+export type PerspectiveStatus = "not_started" | "running" | "completed" | "error";
+const perspectiveStatusMap = new Map<number, PerspectiveStatus>();
+
+export function getPerspectiveAnalysisStatus(sessionId: number): PerspectiveStatus {
+  return perspectiveStatusMap.get(sessionId) ?? "not_started";
+}
 
 
 export interface PhaseControllerResult {
@@ -231,6 +240,45 @@ async function advanceSessionInner(
     adapterNote: adapterTranslated ? "External observation schema detected and translated to Phase I structure." : undefined,
   };
   await logPhaseCompletionSignal(sessionId, signal);
+
+  if (isComplete && userInput) {
+    const validProviders: ProviderName[] = ["openai", "anthropic", "gemini"];
+    const resolvedProvider: ProviderName = validProviders.includes(provider as ProviderName)
+      ? (provider as ProviderName)
+      : "openai";
+    perspectiveStatusMap.set(sessionId, "running");
+    runMultiPerspectiveAnalysis(sessionId, userInput, resolvedProvider, userApiKey)
+      .then(async (paResult) => {
+        await logSessionEvent(sessionId, "perspective_analysis_metadata", {
+          perspectivesUsed: paResult.diagnostics.perspectivesUsed,
+          stopReason: paResult.diagnostics.stopReason,
+          flags: paResult.diagnostics.flags,
+          executionTimeMs: paResult.diagnostics.executionTimeMs,
+          perspectiveNames: paResult.perspectives.map(p => p.perspectiveName),
+        });
+        await logSessionEvent(sessionId, "perspective_analysis_results", {
+          perspectives: paResult.perspectives.map(p => ({
+            perspectiveId: p.perspectiveId,
+            perspectiveName: p.perspectiveName,
+            analysis: p.analysis,
+            noveltyScore: p.noveltyScore,
+          })),
+          scopeGovernor: paResult.scopeGovernor,
+          diagnostics: {
+            perspectivesUsed: paResult.diagnostics.perspectivesUsed,
+            stopReason: paResult.diagnostics.stopReason,
+            flags: paResult.diagnostics.flags,
+            capReachedMessage: paResult.diagnostics.capReachedMessage,
+          },
+        });
+        perspectiveStatusMap.set(sessionId, "completed");
+      })
+      .catch(async (err: unknown) => {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        await logSessionEvent(sessionId, "perspective_analysis_error", { error: errMsg }).catch(() => {});
+        perspectiveStatusMap.set(sessionId, "error");
+      });
+  }
 
   return {
     success: result.status === "passed",

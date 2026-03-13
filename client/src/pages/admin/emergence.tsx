@@ -7,7 +7,7 @@ import {
   Shield, Terminal, TrendingUp, User, Zap, Info, Check, X,
   AlertTriangle, RefreshCcw, ExternalLink, ChevronUp, Link as LinkIcon,
   Cpu, GitMerge, Box, Archive, BarChart2, Map, ThumbsUp, ThumbsDown,
-  Play, Square, Download, Database, MoreHorizontal
+  Play, Square, Download, Database, MoreHorizontal, Eye, Scan
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -256,6 +256,7 @@ function formatDuration(ms: number) {
 const PRIMARY_TABS = [
   { value: "master-log", label: "Master Log", icon: FileText },
   { value: "graph-map", label: "Graph Map", icon: Network },
+  { value: "perspectives", label: "Perspectives", icon: Eye },
   { value: "stress-test", label: "Stress Test", icon: Zap, accent: true },
 ];
 
@@ -268,6 +269,212 @@ const SECONDARY_TABS = [
   { value: "containment-queue", label: "Containment" },
   { value: "seed-monitor", label: "Seed Monitor" },
 ];
+
+interface PerspectiveAnalysisEntry {
+  sessionId: number;
+  diagnostics: {
+    perspectivesUsed: number;
+    perspectivesSelected: string[];
+    perspectiveNames?: string[];
+    coverageThresholdMet: boolean;
+    standardCapReached: boolean;
+    additionalPerspectivesDetected: boolean;
+    diminishingReturnsDetected: boolean;
+    scopeGovernorActive: boolean;
+    stopReason: string;
+    executionTimeMs: number;
+    flags: {
+      SCOPE_GOVERNOR_ACTIVE: boolean;
+      COVERAGE_THRESHOLD_MET: boolean;
+      STANDARD_CAP_REACHED: boolean;
+      ADDITIONAL_PERSPECTIVES_AVAILABLE: boolean;
+      DIMINISHING_RETURNS_DETECTED: boolean;
+    };
+    capReachedMessage?: string;
+  };
+  createdAt: string;
+}
+
+interface PerspectivePoolEntry {
+  id: string;
+  name: string;
+  description: string;
+}
+
+function PerspectiveDiagnosticsTab() {
+  const { data, isLoading } = useQuery<{
+    analyses: PerspectiveAnalysisEntry[];
+    perspectivePool: PerspectivePoolEntry[];
+    totalAnalyses: number;
+  }>({
+    queryKey: ["/api/admin/perspective-diagnostics"],
+  });
+
+  const [expandedSession, setExpandedSession] = useState<number | null>(null);
+
+  if (isLoading) {
+    return (
+      <div className="glass-panel rounded-xl p-8 text-center">
+        <RefreshCcw className="w-5 h-5 animate-spin mx-auto text-white/30 mb-2" />
+        <p className="text-xs text-white/30 font-mono">Loading perspective diagnostics...</p>
+      </div>
+    );
+  }
+
+  const analyses = data?.analyses ?? [];
+  const pool = data?.perspectivePool ?? [];
+
+  return (
+    <div className="space-y-4">
+      <div className="glass-panel rounded-xl overflow-hidden">
+        <div className="px-4 py-3 border-b border-white/5">
+          <span className="text-xs font-mono font-bold text-white/60">Perspective Scope Governor & Multi-Perspective Analysis</span>
+          <p className="text-[10px] text-white/25 font-mono mt-0.5">Diagnostic flags, coverage metrics, and execution metadata for perspective analysis runs</p>
+        </div>
+
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-4">
+          <div className="bg-black/30 rounded-lg border border-white/5 p-3 text-center">
+            <div className="text-lg font-mono font-bold text-white/80" data-testid="text-total-analyses">{analyses.length}</div>
+            <div className="text-[9px] font-mono text-white/30 uppercase">Total Analyses</div>
+          </div>
+          <div className="bg-black/30 rounded-lg border border-white/5 p-3 text-center">
+            <div className="text-lg font-mono font-bold text-amber-400/80" data-testid="text-governor-activations">
+              {analyses.filter(a => a.diagnostics?.flags?.SCOPE_GOVERNOR_ACTIVE).length}
+            </div>
+            <div className="text-[9px] font-mono text-white/30 uppercase">Governor Activations</div>
+          </div>
+          <div className="bg-black/30 rounded-lg border border-white/5 p-3 text-center">
+            <div className="text-lg font-mono font-bold text-green-400/80" data-testid="text-coverage-met">
+              {analyses.filter(a => a.diagnostics?.flags?.COVERAGE_THRESHOLD_MET).length}
+            </div>
+            <div className="text-[9px] font-mono text-white/30 uppercase">Coverage Met</div>
+          </div>
+          <div className="bg-black/30 rounded-lg border border-white/5 p-3 text-center">
+            <div className="text-lg font-mono font-bold text-red-400/80" data-testid="text-cap-reached">
+              {analyses.filter(a => a.diagnostics?.flags?.STANDARD_CAP_REACHED).length}
+            </div>
+            <div className="text-[9px] font-mono text-white/30 uppercase">Cap Reached</div>
+          </div>
+        </div>
+      </div>
+
+      <div className="glass-panel rounded-xl overflow-hidden">
+        <div className="px-4 py-3 border-b border-white/5 flex items-center justify-between">
+          <span className="text-xs font-mono font-bold text-white/60">Perspective Pool ({pool.length} available)</span>
+        </div>
+        <div className="p-4">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
+            {pool.map(p => (
+              <div key={p.id} className="bg-black/20 rounded border border-white/5 p-2" data-testid={`perspective-pool-${p.id}`}>
+                <div className="text-[10px] font-mono font-bold text-white/60">{p.name}</div>
+                <div className="text-[9px] text-white/25 mt-0.5 leading-snug">{p.description}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="glass-panel rounded-xl overflow-hidden">
+        <div className="px-4 py-3 border-b border-white/5">
+          <span className="text-xs font-mono font-bold text-white/60">Analysis History</span>
+        </div>
+        <div className="divide-y divide-white/5">
+          {analyses.length === 0 ? (
+            <div className="p-8 text-center">
+              <Scan className="w-6 h-6 mx-auto text-white/15 mb-2" />
+              <p className="text-xs text-white/25 font-mono">No perspective analyses have been run yet.</p>
+            </div>
+          ) : (
+            analyses.map((entry, idx) => {
+              const d = entry.diagnostics;
+              const flags = d?.flags;
+              const isExpanded = expandedSession === entry.sessionId;
+
+              return (
+                <div key={`${entry.sessionId}-${idx}`} className="hover:bg-white/[0.02] transition-colors">
+                  <button
+                    className="w-full px-4 py-3 flex items-center gap-3 text-left"
+                    onClick={() => setExpandedSession(isExpanded ? null : entry.sessionId)}
+                    data-testid={`button-perspective-session-${entry.sessionId}`}
+                  >
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-mono font-bold text-white/70">Session #{entry.sessionId}</span>
+                        <Badge className="h-4 px-1.5 text-[8px] bg-blue-500/20 text-blue-400 border-blue-500/30">
+                          {d?.perspectivesUsed ?? 0} perspectives
+                        </Badge>
+                        <Badge className={`h-4 px-1.5 text-[8px] ${d?.stopReason === "coverage_sufficient" ? "bg-green-500/20 text-green-400 border-green-500/30" : d?.stopReason === "diminishing_returns" ? "bg-amber-500/20 text-amber-400 border-amber-500/30" : d?.stopReason === "standard_cap_reached" ? "bg-red-500/20 text-red-400 border-red-500/30" : "bg-zinc-500/20 text-zinc-400 border-zinc-500/30"}`}>
+                          {d?.stopReason?.replace(/_/g, " ") ?? "unknown"}
+                        </Badge>
+                        {flags?.SCOPE_GOVERNOR_ACTIVE && (
+                          <Badge className="h-4 px-1.5 text-[8px] bg-amber-500/20 text-amber-400 border-amber-500/30">
+                            GOVERNOR
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="text-[9px] text-white/25 font-mono mt-1">
+                        {entry.createdAt ? new Date(entry.createdAt).toLocaleString() : "—"} · {d?.executionTimeMs ? `${(d.executionTimeMs / 1000).toFixed(1)}s` : "—"}
+                      </div>
+                    </div>
+                    {isExpanded ? <ChevronUp className="w-3.5 h-3.5 text-white/30" /> : <ChevronDown className="w-3.5 h-3.5 text-white/30" />}
+                  </button>
+
+                  {isExpanded && d && (
+                    <div className="px-4 pb-4 space-y-3">
+                      <div className="bg-black/30 rounded-lg border border-white/5 p-3">
+                        <div className="text-[10px] font-mono font-bold text-white/40 uppercase mb-2">Diagnostic Flags</div>
+                        <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
+                          {flags && Object.entries(flags).map(([key, value]) => (
+                            <div key={key} className={`rounded px-2 py-1.5 text-center ${value ? "bg-green-500/10 border border-green-500/20" : "bg-zinc-800/50 border border-white/5"}`} data-testid={`flag-${key}`}>
+                              <div className={`text-[9px] font-mono font-bold ${value ? "text-green-400" : "text-white/20"}`}>
+                                {value ? <Check className="w-3 h-3 inline mr-0.5" /> : <X className="w-3 h-3 inline mr-0.5" />}
+                                {key.replace(/_/g, " ")}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {d.perspectiveNames && d.perspectiveNames.length > 0 && (
+                        <div className="bg-black/30 rounded-lg border border-white/5 p-3">
+                          <div className="text-[10px] font-mono font-bold text-white/40 uppercase mb-2">Perspectives Used</div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {d.perspectiveNames.map((name: string, i: number) => (
+                              <Badge key={i} className="text-[9px] bg-indigo-500/15 text-indigo-300 border-indigo-500/20" data-testid={`badge-perspective-${i}`}>
+                                {name}
+                              </Badge>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {d.capReachedMessage && (
+                        <div className="bg-amber-500/10 rounded-lg border border-amber-500/20 p-3 flex items-start gap-2">
+                          <AlertTriangle className="w-3.5 h-3.5 text-amber-400 mt-0.5 flex-shrink-0" />
+                          <span className="text-[10px] text-amber-300 font-mono" data-testid="text-cap-message">{d.capReachedMessage}</span>
+                        </div>
+                      )}
+
+                      <div className="bg-black/30 rounded-lg border border-white/5 p-3">
+                        <div className="text-[10px] font-mono font-bold text-white/40 uppercase mb-2">Execution Metadata</div>
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-[10px] font-mono">
+                          <div><span className="text-white/30">Perspectives Used:</span> <span className="text-white/70" data-testid="text-meta-used">{d.perspectivesUsed}</span></div>
+                          <div><span className="text-white/30">Stop Reason:</span> <span className="text-white/70" data-testid="text-meta-stop">{d.stopReason?.replace(/_/g, " ")}</span></div>
+                          <div><span className="text-white/30">Execution Time:</span> <span className="text-white/70" data-testid="text-meta-time">{d.executionTimeMs ? `${(d.executionTimeMs / 1000).toFixed(1)}s` : "—"}</span></div>
+                          <div><span className="text-white/30">Governor Active:</span> <span className="text-white/70" data-testid="text-meta-governor">{d.scopeGovernorActive ? "Yes" : "No"}</span></div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function EmergenceControl() {
   const { toast } = useToast();
@@ -1059,6 +1266,11 @@ export default function EmergenceControl() {
               <GraphTab />
             </div>
           </div>
+        </TabsContent>
+
+        {/* TAB: PERSPECTIVE DIAGNOSTICS */}
+        <TabsContent value="perspectives" className="mt-4">
+          <PerspectiveDiagnosticsTab />
         </TabsContent>
 
         {/* TAB: APPROVAL QUEUE */}

@@ -18,7 +18,7 @@ import {
   Shield, FileText, X, Activity, Play, ScrollText, Terminal, ChevronRight, ChevronDown,
   Key, Settings2, CheckCheck, Trash2, KeyRound, ArrowLeftRight, Clock,
   Upload, XCircle, ChevronLeft, Star, ChevronUp, Square, StopCircle,
-  ImageIcon, Database, Hash, Scale, Layers, Package, Type, Heart, HelpCircle,
+  ImageIcon, Database, Hash, Scale, Layers, Package, Type, Heart, HelpCircle, Eye,
 } from "lucide-react";
 import { ANALYSIS_CATEGORIES, type AnalysisCategory, type SelectedAnalysisType } from "@/lib/analysis-types";
 import { useRuntimeStats } from "@/hooks/use-runtime-stats";
@@ -75,6 +75,19 @@ interface ExecutionTraceSignal {
   failureReason?: string;
 }
 
+interface PerspectiveEntry {
+  perspectiveId: string;
+  perspectiveName: string;
+  analysis: string;
+  noveltyScore: number;
+}
+
+interface PerspectiveAnalysisData {
+  perspectives: PerspectiveEntry[];
+  scopeGovernor?: { scopeGovernorActive: boolean; unboundedPhraseDetected: string | null };
+  diagnostics?: { perspectivesUsed: number; stopReason: string; flags: Record<string, boolean>; capReachedMessage?: string };
+}
+
 interface PublicStatus {
   status: "running" | "completed" | "hardlocked" | "cancelled";
   provider?: string;
@@ -90,6 +103,8 @@ interface PublicStatus {
   estimatedCostUsd?: number | null;
   estimatedWaterMl?: number | null;
   executionTrace?: ExecutionTraceSignal[] | null;
+  perspectiveAnalysis?: PerspectiveAnalysisData | null;
+  perspectiveAnalysisStatus?: "not_started" | "running" | "completed" | "error";
 }
 
 interface ComparisonSessionResult {
@@ -104,6 +119,8 @@ interface ComparisonSessionResult {
   protocolOutput: string | null;
   protocolComplete: boolean;
   hardlockReason: string | null;
+  perspectiveAnalysis?: PerspectiveAnalysisData | null;
+  perspectiveAnalysisStatus?: "not_started" | "running" | "completed" | "error";
 }
 
 interface ComparisonGroupStatus {
@@ -1688,6 +1705,29 @@ function MultiModelComparisonView({
                   )}
                 </div>
               </div>
+
+              {isCompleted && session.perspectiveAnalysis && session.perspectiveAnalysis.perspectives?.length > 0 && (
+                <div className="rounded-xl overflow-hidden border border-[#cfa45c]/10 mt-2" style={{ background: "rgba(207,164,92,0.02)" }} data-testid={`perspective-summary-${session.sessionId}`}>
+                  <div className="px-3 py-1.5 border-b border-[#cfa45c]/5 flex items-center gap-2" style={{ background: "rgba(207,164,92,0.03)" }}>
+                    <Eye className="w-2.5 h-2.5" style={{ color: "rgba(207,164,92,0.5)" }} />
+                    <span className="text-[8px] font-mono uppercase tracking-wider" style={{ color: "rgba(207,164,92,0.5)" }}>
+                      {session.perspectiveAnalysis.perspectives.length} Perspectives
+                    </span>
+                  </div>
+                  <div className="px-3 py-2 space-y-1.5 max-h-[200px] overflow-y-auto">
+                    {session.perspectiveAnalysis.perspectives.map((p: PerspectiveEntry) => (
+                      <div key={p.perspectiveId} className="flex items-start gap-2">
+                        <span className="text-[8px] font-mono font-semibold shrink-0 mt-0.5" style={{ color: "rgba(207,164,92,0.55)" }}>
+                          {p.perspectiveName}
+                        </span>
+                        <span className="text-[8px] font-mono text-white/35 line-clamp-2">
+                          {p.analysis.slice(0, 150)}...
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           );
         })}
@@ -2188,6 +2228,87 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
       {runState === "completed" && status?.standardOutput && status?.protocolOutput && (
         <div className="lg:col-span-2">
           <DiffPanel baseline={status.standardOutput} protocol={status.protocolOutput} sessionId={sessionId} isAdmin={isAdmin} />
+        </div>
+      )}
+
+      {/* Multi-Perspective Analysis — loading state */}
+      {runState === "completed" && status?.perspectiveAnalysisStatus === "running" && !status?.perspectiveAnalysis && (
+        <div className="lg:col-span-2" data-testid="panel-perspective-loading">
+          <div className="rounded-xl overflow-hidden border border-[#cfa45c]/10 px-4 py-3 flex items-center gap-3" style={{ background: "rgba(207,164,92,0.02)" }}>
+            <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: "rgba(207,164,92,0.4)" }} />
+            <span className="text-[10px] font-mono" style={{ color: "rgba(207,164,92,0.5)" }}>
+              Multi-perspective analysis in progress...
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Multi-Perspective Analysis — results */}
+      {runState === "completed" && status?.perspectiveAnalysis && status.perspectiveAnalysis.perspectives?.length > 0 && (
+        <div className="lg:col-span-2" data-testid="panel-perspective-analysis">
+          <div className="rounded-xl overflow-hidden border border-[#cfa45c]/15" style={{ background: "rgba(207,164,92,0.02)" }}>
+            <div className="px-4 py-2.5 border-b border-[#cfa45c]/10 flex items-center justify-between" style={{ background: "rgba(207,164,92,0.04)" }}>
+              <div className="flex items-center gap-2">
+                <Eye className="w-3.5 h-3.5" style={{ color: "#cfa45c" }} />
+                <span className="text-[10px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.7)" }}>
+                  Multi-Perspective Analysis
+                </span>
+                <span className="text-[8px] font-mono px-1.5 py-0.5 rounded" style={{ background: "rgba(207,164,92,0.08)", color: "rgba(207,164,92,0.5)" }}>
+                  {status.perspectiveAnalysis.perspectives.length} perspectives
+                </span>
+              </div>
+              {status.perspectiveAnalysis.diagnostics && (
+                <div className="flex items-center gap-2">
+                  {status.perspectiveAnalysis.diagnostics.capReachedMessage && (
+                    <span className="text-[7px] font-mono px-1.5 py-0.5 rounded" style={{ background: "rgba(207,164,92,0.06)", border: "1px solid rgba(207,164,92,0.15)", color: "rgba(207,164,92,0.4)" }}>
+                      CAP REACHED
+                    </span>
+                  )}
+                  <span className="text-[7px] font-mono" style={{ color: "rgba(207,164,92,0.3)" }}>
+                    {status.perspectiveAnalysis.diagnostics.stopReason?.replace(/_/g, " ")}
+                  </span>
+                </div>
+              )}
+            </div>
+            <div className="divide-y divide-[#cfa45c]/5">
+              {status.perspectiveAnalysis.perspectives.map((p: PerspectiveEntry, idx: number) => (
+                <div key={p.perspectiveId} className="px-4 py-3" data-testid={`perspective-entry-${p.perspectiveId}`}>
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[8px] font-mono font-bold px-1.5 py-0.5 rounded" style={{ background: "rgba(207,164,92,0.08)", border: "1px solid rgba(207,164,92,0.15)", color: "rgba(207,164,92,0.6)" }}>
+                        {idx + 1}
+                      </span>
+                      <span className="text-[10px] font-mono font-semibold" style={{ color: "rgba(207,164,92,0.75)" }}>
+                        {p.perspectiveName}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[7px] font-mono" style={{ color: "rgba(255,255,255,0.2)" }}>novelty</span>
+                      <div className="w-12 h-1 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.05)" }}>
+                        <div className="h-full rounded-full" style={{ width: `${Math.round(p.noveltyScore * 100)}%`, background: p.noveltyScore > 0.5 ? "rgba(207,164,92,0.6)" : "rgba(207,164,92,0.25)" }} />
+                      </div>
+                      <span className="text-[7px] font-mono" style={{ color: p.noveltyScore > 0.5 ? "rgba(207,164,92,0.5)" : "rgba(255,255,255,0.2)" }}>
+                        {Math.round(p.noveltyScore * 100)}%
+                      </span>
+                    </div>
+                  </div>
+                  <pre className="text-[10px] font-mono text-white/55 whitespace-pre-wrap break-words leading-relaxed">
+                    {p.analysis}
+                  </pre>
+                </div>
+              ))}
+            </div>
+            {status.perspectiveAnalysis.scopeGovernor?.scopeGovernorActive && (
+              <div className="px-4 py-2 border-t border-[#cfa45c]/5 flex items-center gap-2">
+                <span className="text-[7px] font-mono px-1.5 py-0.5 rounded" style={{ background: "rgba(207,164,92,0.06)", border: "1px solid rgba(207,164,92,0.12)", color: "rgba(207,164,92,0.4)" }}>
+                  SCOPE GOVERNOR ACTIVE
+                </span>
+                <span className="text-[7px] font-mono" style={{ color: "rgba(255,255,255,0.15)" }}>
+                  Unbounded language was detected and bounded to relevant perspectives
+                </span>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -3894,7 +4015,10 @@ export default function PublicHome() {
 
         if (data.allComplete) {
           setRunState("completed");
-          stopComparisonPolling();
+          const anyPerspectiveRunning = data.sessions.some(s => s.perspectiveAnalysisStatus === "running");
+          if (!anyPerspectiveRunning) {
+            stopComparisonPolling();
+          }
         }
       } catch { }
     };
@@ -4031,7 +4155,12 @@ export default function PublicHome() {
           prevCompletedRef.current = newCount;
         }
 
-        if (data.status === "completed")       { setRunState("completed");   stopPolling(); }
+        if (data.status === "completed") {
+          setRunState("completed");
+          if (!data.perspectiveAnalysisStatus || data.perspectiveAnalysisStatus !== "running") {
+            stopPolling();
+          }
+        }
         else if (data.status === "hardlocked") { setRunState("hardlocked");  stopPolling(); }
         else if (data.status === "cancelled") {
           stopPolling();
