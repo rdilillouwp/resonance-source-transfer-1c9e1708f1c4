@@ -11,7 +11,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import {
   Loader2, Search, Shield, ChevronDown, ChevronRight, Lock,
   Check, RefreshCw, X, Activity, ArrowLeft, AlertTriangle,
-  Cpu, Zap, Terminal
+  Cpu, Zap, Terminal, FileText, Layers, Package, Hash, Scale,
+  Type, Eye, Bot
 } from "lucide-react";
 import { format } from "date-fns";
 import { Link, useSearch } from "wouter";
@@ -177,13 +178,14 @@ type PhaseGroup = {
   phaseNum: number;
   phaseName: string;
   retries: { attempt: number; corrections: string[] }[];
-  outcome: "passed" | "hardlocked" | "accepted" | "pending";
+  outcome: "passed" | "hardlocked" | "accepted" | "pending" | "failed";
   hardlockReason?: string;
   validatorRules?: { ruleId: string; ruleName: string; passed: boolean; message?: string; evidence?: string }[];
   promptTokens?: number;
   completionTokens?: number;
   retryCount: number;
   rawLogs: AuditLog[];
+  modelCalls: { modelName?: string; prompt?: string; response?: string; action: string; timestamp: string; attempt?: number }[];
 };
 
 function buildPhaseGroups(logs: AuditLog[]): PhaseGroup[] {
@@ -204,6 +206,7 @@ function buildPhaseGroups(logs: AuditLog[]): PhaseGroup[] {
         outcome: "pending",
         retryCount: 0,
         rawLogs: [],
+        modelCalls: [],
       });
     }
     const group = phaseMap.get(phaseId)!;
@@ -215,6 +218,19 @@ function buildPhaseGroups(logs: AuditLog[]): PhaseGroup[] {
         corrections: Array.isArray(d.corrections) ? d.corrections : [],
       });
       group.retryCount = group.retries.length;
+    }
+
+    if (log.action === "phase_passed" || log.action === "hardlock_triggered" || log.action === "phase_failed") {
+      if (log.prompt || log.output) {
+        group.modelCalls.push({
+          modelName: d?.model,
+          prompt: log.prompt ?? undefined,
+          response: log.output ?? undefined,
+          action: log.action,
+          timestamp: log.createdAt,
+          attempt: d?.retries ?? group.retries.length,
+        });
+      }
     }
 
     if (log.action === "phase_passed") {
@@ -233,9 +249,46 @@ function buildPhaseGroups(logs: AuditLog[]): PhaseGroup[] {
       group.promptTokens = d?.promptTokens;
       group.completionTokens = d?.completionTokens;
     }
+
+    if (log.action === "phase_failed") {
+      group.outcome = "failed";
+      group.validatorRules = d?.validatorResults?.rules;
+      group.promptTokens = d?.promptTokens;
+      group.completionTokens = d?.completionTokens;
+    }
   }
 
-  return Array.from(phaseMap.values()).sort((a, b) => a.phaseNum - b.phaseNum);
+  const groups = Array.from(phaseMap.values()).sort((a, b) => a.phaseNum - b.phaseNum);
+  for (const g of groups) {
+    g.modelCalls.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+  }
+  return groups;
+}
+
+// ─── Expandable Text Block ───────────────────────────────────────────────────
+
+function ExpandableTextBlock({ label, text, color = "muted", testId }: { label: string; text: string; color?: "muted" | "green" | "blue" | "purple"; testId?: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const colorMap = {
+    muted: { bg: "bg-black/20", border: "border-white/5", text: "text-foreground/60", label: "text-muted-foreground/50" },
+    green: { bg: "bg-green-950/10", border: "border-green-900/15", text: "text-green-300/70", label: "text-green-400/60" },
+    blue: { bg: "bg-blue-950/10", border: "border-blue-900/15", text: "text-blue-300/70", label: "text-blue-400/60" },
+    purple: { bg: "bg-purple-950/10", border: "border-purple-900/15", text: "text-purple-300/70", label: "text-purple-400/60" },
+  }[color];
+  return (
+    <Collapsible open={expanded} onOpenChange={setExpanded}>
+      <CollapsibleTrigger className="flex items-center gap-2 w-full text-left group" data-testid={testId}>
+        {expanded ? <ChevronDown className="w-2.5 h-2.5 text-muted-foreground/40" /> : <ChevronRight className="w-2.5 h-2.5 text-muted-foreground/40" />}
+        <span className={`text-[10px] font-mono uppercase tracking-widest ${colorMap.label}`}>{label}</span>
+        <span className="text-[9px] font-mono text-muted-foreground/25">{text.length.toLocaleString()} chars</span>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <pre className={`mt-1.5 text-xs font-mono whitespace-pre-wrap rounded p-3 border max-h-64 overflow-auto leading-relaxed ${colorMap.bg} ${colorMap.border} ${colorMap.text}`} data-testid={testId ? `${testId}-content` : undefined}>
+          {text}
+        </pre>
+      </CollapsibleContent>
+    </Collapsible>
+  );
 }
 
 // ─── Phase Accordion Item ────────────────────────────────────────────────────
@@ -248,6 +301,7 @@ function PhaseItem({ group }: { group: PhaseGroup }) {
     passed: open ? "bg-green-950/30 border-green-800/30" : "border-green-900/20",
     accepted: open ? "bg-yellow-950/20 border-yellow-800/30" : "border-yellow-900/20",
     hardlocked: open ? "bg-red-950/30 border-red-800/40" : "border-red-900/30",
+    failed: open ? "bg-red-950/20 border-red-800/30" : "border-red-900/20",
     pending: "border-white/5",
   }[group.outcome];
 
@@ -255,6 +309,7 @@ function PhaseItem({ group }: { group: PhaseGroup }) {
     passed: <Check className="w-3.5 h-3.5 text-green-500 shrink-0" />,
     accepted: <AlertTriangle className="w-3.5 h-3.5 text-yellow-500 shrink-0" />,
     hardlocked: <Lock className="w-3.5 h-3.5 text-red-400 shrink-0" />,
+    failed: <X className="w-3.5 h-3.5 text-red-400/70 shrink-0" />,
     pending: <div className="w-3.5 h-3.5 rounded-full border border-white/20 shrink-0" />,
   }[group.outcome];
 
@@ -262,6 +317,7 @@ function PhaseItem({ group }: { group: PhaseGroup }) {
     passed: <span className="text-[9px] font-mono text-green-400/80 uppercase tracking-widest">passed</span>,
     accepted: <span className="text-[9px] font-mono text-yellow-400/80 uppercase tracking-widest">accepted*</span>,
     hardlocked: <span className="text-[9px] font-mono text-red-400 uppercase tracking-widest">hardlocked</span>,
+    failed: <span className="text-[9px] font-mono text-red-400/60 uppercase tracking-widest">failed</span>,
     pending: <span className="text-[9px] font-mono text-muted-foreground/40 uppercase tracking-widest">pending</span>,
   }[group.outcome];
 
@@ -271,8 +327,9 @@ function PhaseItem({ group }: { group: PhaseGroup }) {
     <Collapsible open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger
         data-testid={`phase-item-${group.phaseId}`}
-        className={`w-full text-left px-4 py-2.5 border-b transition-colors hover:bg-black/20 ${outcomeColor} ${isProblematic ? "border-l-2" : ""} ${
+        className={`w-full text-left px-4 py-2.5 border-b transition-colors hover:bg-black/20 ${outcomeColor} ${isProblematic || group.outcome === "failed" ? "border-l-2" : ""} ${
           group.outcome === "hardlocked" ? "border-l-red-600/60" :
+          group.outcome === "failed" ? "border-l-red-600/40" :
           group.outcome === "accepted" ? "border-l-yellow-600/60" :
           group.retryCount > 0 ? "border-l-blue-600/30" : ""
         }`}
@@ -301,6 +358,37 @@ function PhaseItem({ group }: { group: PhaseGroup }) {
       </CollapsibleTrigger>
       <CollapsibleContent>
         <div className="bg-black/30 border-b border-border/20 px-8 py-3 space-y-3">
+          {group.modelCalls.length > 0 ? (
+            <div className="space-y-2">
+              <p className="text-[10px] font-mono text-muted-foreground/40 uppercase tracking-widest">
+                Model Calls ({group.modelCalls.length})
+              </p>
+              {group.modelCalls.map((call, idx) => {
+                const actionLabel = call.action === "phase_passed" ? "passed" : call.action === "hardlock_triggered" ? "hardlocked" : call.action === "phase_failed" ? "failed" : call.action;
+                const actionColor = call.action === "phase_passed" ? "text-green-400/60" : "text-red-400/60";
+                return (
+                  <div key={idx} className="bg-black/20 border border-white/5 rounded p-2.5 space-y-2" data-testid={`model-call-${group.phaseId}-${idx}`}>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Bot className="w-3 h-3 text-purple-400/60" />
+                      <span className="text-[10px] font-mono text-purple-400/60">{call.modelName || "unknown model"}</span>
+                      <span className={`text-[9px] font-mono uppercase ${actionColor}`}>{actionLabel}</span>
+                      {group.modelCalls.length > 1 && (
+                        <span className="text-[9px] font-mono text-muted-foreground/25">call {idx + 1}/{group.modelCalls.length}</span>
+                      )}
+                    </div>
+                    {call.prompt && (
+                      <ExpandableTextBlock label="Prompt Sent" text={call.prompt} color="blue" testId={`toggle-prompt-${group.phaseId}-${idx}`} />
+                    )}
+                    {call.response && (
+                      <ExpandableTextBlock label="Model Response" text={call.response} color="green" testId={`toggle-response-${group.phaseId}-${idx}`} />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : group.outcome !== "pending" ? (
+            <p className="text-[10px] font-mono text-muted-foreground/30 italic">No prompt/response data recorded for this phase.</p>
+          ) : null}
           {group.hardlockReason && (
             <div className="p-2.5 bg-red-950/20 border border-red-800/30 rounded">
               <p className="text-[10px] font-mono text-red-400/70 uppercase mb-1">Hardlock Reason</p>
@@ -535,6 +623,186 @@ function RawTrace({ logs }: { logs: AuditLog[] }) {
   );
 }
 
+// ─── Inline Output Bundle (for audit log detail view) ────────────────────────
+
+function BundleField({ label, value }: { label: string; value: string | number | boolean | null | undefined }) {
+  const display = value === null || value === undefined || value === "" ? "—" : String(value);
+  return (
+    <div className="flex flex-col gap-0.5">
+      <span className="text-[9px] font-mono text-muted-foreground/30 uppercase tracking-widest">{label}</span>
+      <p className={`text-[11px] font-mono leading-relaxed ${display === "—" ? "text-muted-foreground/15 italic" : "text-foreground/50"}`}>{display}</p>
+    </div>
+  );
+}
+
+function BundleTagList({ label, items }: { label: string; items?: string[] }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-[9px] font-mono text-muted-foreground/30 uppercase tracking-widest">{label}</span>
+      {!items?.length ? (
+        <span className="text-[11px] font-mono text-muted-foreground/15 italic">—</span>
+      ) : (
+        <div className="flex flex-wrap gap-1">
+          {items.map((item, i) => (
+            <span key={i} className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-purple-950/15 border border-purple-800/15 text-purple-300/60">
+              {item}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BundleSection({ title, icon: Icon, children, testId }: { title: string; icon: React.ElementType; children: React.ReactNode; testId?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <CollapsibleTrigger className="flex items-center gap-2 w-full text-left py-1.5 hover:bg-black/10 rounded px-2 transition-colors" data-testid={testId}>
+        {open ? <ChevronDown className="w-2.5 h-2.5 text-muted-foreground/30" /> : <ChevronRight className="w-2.5 h-2.5 text-muted-foreground/30" />}
+        <Icon className="w-3 h-3 text-purple-400/40" />
+        <span className="text-[10px] font-mono text-muted-foreground/50 uppercase tracking-widest">{title}</span>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className="pl-7 pr-2 pb-2 space-y-1.5">
+          {children}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+function OutputBundleInline({ bundle }: { bundle: Record<string, any> }) {
+  const litObs = bundle.literalObservation;
+  const symInt = bundle.symbolicInterpretation;
+  const copy = bundle.copyVariants;
+  const tags = bundle.tagBlocks;
+
+  return (
+    <div className="space-y-1 bg-black/10 rounded border border-purple-900/15 p-2" data-testid="inline-output-bundle">
+      <BundleSection title="Literal Observation" icon={FileText} testId="toggle-bundle-literal">
+        <BundleField label="Surface Layer" value={litObs?.surfaceLayer} />
+        <BundleField label="Structural Layer" value={litObs?.structuralLayer} />
+        <BundleField label="Contextual Layer" value={litObs?.contextualLayer} />
+        <BundleField label="Compositional Analysis" value={litObs?.compositionalAnalysis} />
+        <BundleField label="Detail Inventory" value={litObs?.detailInventory} />
+      </BundleSection>
+
+      <BundleSection title="Symbolic Interpretation" icon={Layers} testId="toggle-bundle-symbolic">
+        <BundleField label="Irony & Contradiction" value={symInt?.ironyAndContradiction} />
+        <BundleField label="Nostalgia & Memory" value={symInt?.nostalgiaAndMemory} />
+        <BundleField label="Identity Subtext" value={symInt?.identitySubtext} />
+        <BundleField label="Protest & Defiance" value={symInt?.protestAndDefiance} />
+        <BundleField label="Metaphorical Content" value={symInt?.metaphoricalContent} />
+        <BundleField label="Emotional Projection" value={symInt?.emotionalProjection} />
+        <BundleField label="Symbolic Thesis" value={symInt?.symbolicThesis} />
+      </BundleSection>
+
+      <BundleSection title="Copy Variants" icon={Type} testId="toggle-bundle-copy">
+        <BundleField label="Variant A" value={copy?.variantA} />
+        <BundleField label="Variant B" value={copy?.variantB} />
+        <BundleField label="Variant C" value={copy?.variantC} />
+      </BundleSection>
+
+      <BundleSection title="Title Suggestions" icon={Type} testId="toggle-bundle-titles">
+        <BundleTagList label="Titles" items={bundle.titleSuggestions?.titles} />
+      </BundleSection>
+
+      <BundleSection title="Tag Blocks" icon={Hash} testId="toggle-bundle-tags">
+        <BundleTagList label="UWP Tags" items={tags?.uwpTags} />
+        <BundleTagList label="Stealth Tags" items={tags?.stealthTags} />
+        <BundleTagList label="Wix Tags" items={tags?.wixTags} />
+        <BundleTagList label="Instagram Hashtags" items={tags?.instagramHashtags} />
+      </BundleSection>
+
+      <BundleSection title="Identity Status" icon={Shield} testId="toggle-bundle-identity">
+        <BundleField label="Tier" value={bundle.identityStatus?.tier} />
+        <BundleField label="Confidence" value={bundle.identityStatus?.confidence} />
+        <BundleField label="Rationale" value={bundle.identityStatus?.rationale} />
+      </BundleSection>
+
+      <BundleSection title="Legal Tier" icon={Scale} testId="toggle-bundle-legal">
+        <BundleField label="Tier" value={bundle.legalTier?.tier} />
+        <BundleField label="Rationale" value={bundle.legalTier?.rationale} />
+        <BundleTagList label="Warnings" items={bundle.legalTier?.warnings} />
+        <BundleTagList label="Routing Flags" items={bundle.legalTier?.routingFlags} />
+      </BundleSection>
+
+      <BundleSection title="Isolation Check" icon={Lock} testId="toggle-bundle-isolation">
+        <BundleField label="Contamination Detected" value={bundle.isolationCheck?.contaminationDetected != null ? String(bundle.isolationCheck.contaminationDetected) : undefined} />
+        <BundleField label="Memory Reference Used" value={bundle.isolationCheck?.memoryReferenceUsed != null ? String(bundle.isolationCheck.memoryReferenceUsed) : undefined} />
+        <BundleField label="Execution Integrity" value={bundle.isolationCheck?.executionIntegrity != null ? String(bundle.isolationCheck.executionIntegrity) : undefined} />
+      </BundleSection>
+    </div>
+  );
+}
+
+// ─── Symbol Lens Card (grouped by lens) ──────────────────────────────────────
+
+function SymbolLensCard({ lens, symbols, rawSections }: { lens: string; symbols: string[]; rawSections: string[] }) {
+  const [rawOpen, setRawOpen] = useState(false);
+  return (
+    <div className="bg-black/20 border border-amber-900/15 rounded p-3" data-testid={`card-symbol-lens-${lens}`}>
+      <div className="flex items-center gap-2 mb-2">
+        <Layers className="w-3 h-3 text-amber-400/50" />
+        <span className="text-[10px] font-mono text-amber-400/60 uppercase tracking-widest">{lens}</span>
+        <span className="text-[9px] font-mono text-muted-foreground/25">{symbols.length} symbol{symbols.length !== 1 ? "s" : ""}</span>
+      </div>
+      <div className="flex flex-wrap gap-1.5 mb-2">
+        {symbols.map((sym, i) => (
+          <span key={i} className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-950/20 border border-amber-800/20 text-amber-300/70" data-testid={`badge-symbol-${lens}-${i}`}>
+            {sym}
+          </span>
+        ))}
+      </div>
+      {rawSections.length > 0 && (
+        <Collapsible open={rawOpen} onOpenChange={setRawOpen}>
+          <CollapsibleTrigger className="flex items-center gap-1.5 text-[9px] font-mono text-muted-foreground/30 hover:text-muted-foreground/50 transition-colors" data-testid={`toggle-raw-section-${lens}`}>
+            {rawOpen ? <ChevronDown className="w-2.5 h-2.5" /> : <ChevronRight className="w-2.5 h-2.5" />}
+            raw section{rawSections.length > 1 ? "s" : ""}
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            {rawSections.map((raw, i) => (
+              <pre key={i} className="mt-1 text-[11px] font-mono text-foreground/40 whitespace-pre-wrap bg-black/20 rounded p-2 border border-white/5 max-h-32 overflow-auto">
+                {raw}
+              </pre>
+            ))}
+          </CollapsibleContent>
+        </Collapsible>
+      )}
+    </div>
+  );
+}
+
+// ─── Session Output Section (collapsible with state-aware chevron) ────────────
+
+function SessionOutputSection({ testId, icon: Icon, iconColor, label, badge, children }: {
+  testId: string;
+  icon: React.ElementType;
+  iconColor: string;
+  label: string;
+  badge: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <CollapsibleTrigger className="w-full flex items-center gap-3 px-4 py-3 bg-black/15 border-b border-border/20 hover:bg-black/25 transition-colors" data-testid={testId}>
+        <Icon className={`w-3.5 h-3.5 ${iconColor}`} />
+        <span className="text-[10px] font-mono text-muted-foreground/50 uppercase tracking-widest">{label}</span>
+        {badge}
+        <div className="flex-1" />
+        {open ? <ChevronDown className="w-3.5 h-3.5 text-muted-foreground/30" /> : <ChevronRight className="w-3.5 h-3.5 text-muted-foreground/30" />}
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className="px-4 py-3 bg-black/10 border-b border-border/20">
+          {children}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 const STATUS_FILTERS = [
@@ -559,11 +827,17 @@ export default function AuditLogs() {
   const { data: sessions, isLoading: isLoadingSessions } = useSessions();
   const { data: sessionLogs, isLoading: isLoadingLogs } = useLogs(selectedSessionId ?? undefined);
 
-  const { data: sessionContent } = useQuery<{ userInput: string | null; finalOutput: string | null }>({
+  const { data: sessionContent } = useQuery<{
+    userInput: string | null;
+    finalOutput: string | null;
+    standardOutput: string | null;
+    outputBundle: Record<string, any> | null;
+    symbolExtractions: { id: number; sessionId: number; lens: string; symbols: string[]; rawSection?: string | null }[] | null;
+  }>({
     queryKey: ["/api/admin/sessions", selectedSessionId, "content"],
     queryFn: async () => {
       const res = await adminFetch(`/api/admin/sessions/${selectedSessionId}/content`);
-      if (!res.ok) return { userInput: null, finalOutput: null };
+      if (!res.ok) return { userInput: null, finalOutput: null, standardOutput: null, outputBundle: null, symbolExtractions: null };
       return res.json();
     },
     enabled: selectedSessionId !== null,
@@ -770,10 +1044,10 @@ export default function AuditLogs() {
                     <p className="text-xs text-muted-foreground/30 italic">Not recorded for this session</p>
                   )}
                 </div>
-                {/* Protocol Output */}
+                {/* Protocol Output (raw final phase) */}
                 <div className="p-4 space-y-2 bg-black/10">
                   <div className="flex items-center gap-2 mb-2">
-                    <span className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground/40">Protocol Output</span>
+                    <span className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground/40">Protocol Output (Last Phase)</span>
                     {sessionContent?.finalOutput && (
                       <span className="text-[9px] font-mono text-muted-foreground/25">
                         {sessionContent.finalOutput.length.toLocaleString()} chars
@@ -790,6 +1064,81 @@ export default function AuditLogs() {
                 </div>
               </div>
             )}
+
+            {/* Standard Output */}
+            <SessionOutputSection
+              testId="toggle-standard-output"
+              icon={Terminal}
+              iconColor="text-cyan-400/50"
+              label="Standard Output"
+              badge={sessionContent?.standardOutput
+                ? <span className="text-[9px] font-mono text-muted-foreground/25">{sessionContent.standardOutput.length.toLocaleString()} chars</span>
+                : <span className="text-[9px] font-mono text-muted-foreground/20">not available</span>
+              }
+            >
+              {sessionContent?.standardOutput ? (
+                <pre className="text-xs font-mono text-cyan-300/60 whitespace-pre-wrap bg-black/20 rounded p-3 border border-cyan-900/15 max-h-64 overflow-auto leading-relaxed" data-testid="text-standard-output">
+                  {sessionContent.standardOutput}
+                </pre>
+              ) : (
+                <p className="text-xs text-muted-foreground/30 italic">No standard output recorded for this session.</p>
+              )}
+            </SessionOutputSection>
+
+            {/* Output Bundle */}
+            <SessionOutputSection
+              testId="toggle-output-bundle"
+              icon={Package}
+              iconColor="text-purple-400/50"
+              label="Output Bundle"
+              badge={sessionContent?.outputBundle
+                ? <span className="text-[9px] font-mono text-green-400/40">available</span>
+                : <span className="text-[9px] font-mono text-muted-foreground/20">not available</span>
+              }
+            >
+              {sessionContent?.outputBundle ? (
+                <OutputBundleInline bundle={sessionContent.outputBundle} />
+              ) : (
+                <p className="text-xs text-muted-foreground/30 italic">No output bundle recorded for this session.</p>
+              )}
+            </SessionOutputSection>
+
+            {/* Symbol Extractions */}
+            <SessionOutputSection
+              testId="toggle-symbol-extractions"
+              icon={Eye}
+              iconColor="text-amber-400/50"
+              label="Symbol Extractions"
+              badge={sessionContent?.symbolExtractions
+                ? <span className="text-[9px] font-mono text-amber-400/40">{sessionContent.symbolExtractions.length} lens{sessionContent.symbolExtractions.length !== 1 ? "es" : ""}</span>
+                : <span className="text-[9px] font-mono text-muted-foreground/20">not available</span>
+              }
+            >
+              {sessionContent?.symbolExtractions && sessionContent.symbolExtractions.length > 0 ? (
+                <div className="space-y-3">
+                  {(() => {
+                    const grouped = new Map<string, { symbols: string[]; rawSections: string[] }>();
+                    for (const ext of sessionContent.symbolExtractions) {
+                      const existing = grouped.get(ext.lens);
+                      if (existing) {
+                        existing.symbols.push(...ext.symbols);
+                        if (ext.rawSection) existing.rawSections.push(ext.rawSection);
+                      } else {
+                        grouped.set(ext.lens, {
+                          symbols: [...ext.symbols],
+                          rawSections: ext.rawSection ? [ext.rawSection] : [],
+                        });
+                      }
+                    }
+                    return Array.from(grouped.entries()).map(([lens, data]) => (
+                      <SymbolLensCard key={lens} lens={lens} symbols={data.symbols} rawSections={data.rawSections} />
+                    ));
+                  })()}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground/30 italic">No symbol extractions recorded for this session.</p>
+              )}
+            </SessionOutputSection>
 
             {/* Phase grid */}
             <div className="px-4 py-4 border-b border-border/20 bg-black/10">

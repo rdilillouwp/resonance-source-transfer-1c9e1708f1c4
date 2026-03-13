@@ -834,21 +834,44 @@ export async function registerRoutes(
     }
   });
 
-  // --- ADMIN SESSION CONTENT (input + final output) ---
+  // --- ADMIN SESSION CONTENT (input + final output + bundle + extractions) ---
   app.get("/api/admin/sessions/:id/content", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;
       const sessionId = Number(req.params.id);
-      const logs = await storage.getAuditLogs(sessionId);
+      const [logs, session, bundleRecord, symbolExtractionRows] = await Promise.all([
+        storage.getAuditLogs(sessionId),
+        storage.getSession(sessionId),
+        storage.getOutputBundleBySession(sessionId),
+        storage.getSymbolExtractionsBySession(sessionId),
+      ]);
 
       const inputLog = logs.find(l => l.action === "session_input");
       const userInput = inputLog?.prompt ?? null;
 
-      // Logs are DESC order — passedLogs[0] is the most recently completed phase (phase_21 or last in route)
       const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
-      const finalOutput = passedLogs.length > 0 ? passedLogs[0].output : null;
+      let finalOutput: string | null = null;
+      if (passedLogs.length > 0) {
+        const phaseRoute = session?.phaseRoute as string[] | null;
+        if (phaseRoute && phaseRoute.length > 0) {
+          const routeIndexMap = new Map(phaseRoute.map((pid, idx) => [pid, idx]));
+          const sortedByRoute = passedLogs
+            .filter(l => routeIndexMap.has((l.details as any)?.phaseId))
+            .sort((a, b) => (routeIndexMap.get((a.details as any)?.phaseId) ?? 0) - (routeIndexMap.get((b.details as any)?.phaseId) ?? 0));
+          finalOutput = sortedByRoute.length > 0 ? sortedByRoute[sortedByRoute.length - 1].output : passedLogs[0].output;
+        } else {
+          const sortedByTime = [...passedLogs].sort((a, b) =>
+            new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+          );
+          finalOutput = sortedByTime[sortedByTime.length - 1].output;
+        }
+      }
 
-      res.json({ userInput, finalOutput });
+      const standardOutput = session?.standardOutput ?? null;
+      const outputBundle = bundleRecord?.bundle ?? null;
+      const symbolExtractions = symbolExtractionRows.length > 0 ? symbolExtractionRows : null;
+
+      res.json({ userInput, finalOutput, standardOutput, outputBundle, symbolExtractions });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
