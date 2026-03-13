@@ -404,7 +404,19 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
             <feGaussianBlur stdDeviation="4" result="b" />
             <feComposite in="SourceGraphic" in2="b" operator="over" />
           </filter>
+          <filter id="smokeBlur" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="12" />
+          </filter>
+          <filter id="smokeWispBlur" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="6" />
+          </filter>
 
+          <radialGradient id="pulseOutwardGrad" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#FFBF00" stopOpacity="1" />
+            <stop offset="30%" stopColor="#F97316" stopOpacity="0.5" />
+            <stop offset="70%" stopColor="#B8860B" stopOpacity="0.15" />
+            <stop offset="100%" stopColor="#8B7355" stopOpacity="0" />
+          </radialGradient>
           <radialGradient id="atmosphereGlow" cx="42%" cy="38%" r="55%">
             <stop offset="0%" stopColor={runState === "running" ? "#FFBF00" : "#8B7355"} stopOpacity={runState === "running" ? 0.08 : 0.03} />
             <stop offset="50%" stopColor="#8B7355" stopOpacity="0.015" />
@@ -477,6 +489,54 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
             );
           })}
         </g>
+
+        {/* === OUTER GLOWING SMOKE EFFECT === */}
+        {(runState === "running" || runState === "completed") && (() => {
+          const isRunning = runState === "running";
+          const smokeOpacity = isRunning ? 0.07 : 0.025;
+          const smokeR = OUTER_RING_R + 18;
+          const wisps = [
+            { angle: 0, dr: 22, size: 28, speed: 0.04 },
+            { angle: 55, dr: 18, size: 22, speed: 0.03 },
+            { angle: 110, dr: 25, size: 30, speed: 0.035 },
+            { angle: 170, dr: 20, size: 25, speed: 0.045 },
+            { angle: 230, dr: 24, size: 27, speed: 0.025 },
+            { angle: 290, dr: 19, size: 24, speed: 0.038 },
+            { angle: 35, dr: 16, size: 20, speed: 0.042 },
+            { angle: 145, dr: 21, size: 26, speed: 0.032 },
+            { angle: 200, dr: 17, size: 23, speed: 0.022 },
+            { angle: 320, dr: 23, size: 29, speed: 0.04 },
+          ];
+          return (
+            <g>
+              <circle cx={CX} cy={CY} r={smokeR}
+                fill="none" stroke="#FFBF00" strokeWidth="8"
+                strokeOpacity={smokeOpacity}
+                filter="url(#smokeBlur)" />
+              <circle cx={CX} cy={CY} r={smokeR + 6}
+                fill="none" stroke="#B8860B" strokeWidth="12"
+                strokeOpacity={smokeOpacity * 0.5}
+                filter="url(#smokeBlur)" />
+              {wisps.map((w, i) => {
+                const drift = Math.sin(heartbeat * Math.PI * 2 * 60 * w.speed + i * 1.7) * 0.5 + 0.5;
+                const driftAngle = w.angle + drift * 8 - 4;
+                const a = (driftAngle - 90) * Math.PI / 180;
+                const r = OUTER_RING_R + w.dr + drift * 6;
+                const wx = CX + r * Math.cos(a);
+                const wy = CY + r * Math.sin(a);
+                const wOpacity = smokeOpacity * (0.6 + drift * 0.4);
+                return (
+                  <ellipse key={`smoke${i}`}
+                    cx={wx} cy={wy}
+                    rx={w.size * (0.8 + drift * 0.4)} ry={w.size * (0.5 + drift * 0.3)}
+                    fill="#FFBF00" fillOpacity={wOpacity}
+                    transform={`rotate(${driftAngle + drift * 15} ${wx} ${wy})`}
+                    filter="url(#smokeWispBlur)" />
+                );
+              })}
+            </g>
+          );
+        })()}
 
         {/* === PHASE CHRONOMETER RING === */}
         <circle cx={CX} cy={CY} r={PHASE_RING_OUTER_R} fill="none"
@@ -704,17 +764,23 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         <circle cx={CX} cy={CY} r={INNER_IRIS_R}
           fill="none" stroke="#8B7355" strokeWidth="0.6" strokeOpacity="0.2" />
 
-        {/* === EYE PULSE RIPPLES === */}
-        {runState === "running" && pulseI > 0.1 && (
-          <>
-            <circle cx={CX} cy={CY} r={SIGIL_RADIUS + 5 + pulseI * 20}
-              fill="none" stroke="#FFBF00" strokeWidth="0.6"
-              strokeOpacity={pulseI * 0.15} filter="url(#pulseRipple)" />
-            <circle cx={CX} cy={CY} r={SIGIL_RADIUS + 5 + pulseI * 45}
-              fill="none" stroke="#FFBF00" strokeWidth="0.35"
-              strokeOpacity={pulseI * 0.06} />
-          </>
-        )}
+        {/* === OUTWARD PULSE GRADIENT === */}
+        {(runState === "running" || runState === "completed") && pulseI > 0.05 && (() => {
+          const isRunning = runState === "running";
+          const intensity = isRunning ? pulseI : pulseI * 0.3;
+          const pulseRadius = SIGIL_RADIUS + intensity * (OUTER_RING_R - SIGIL_RADIUS);
+          return (
+            <>
+              <circle cx={CX} cy={CY} r={pulseRadius}
+                fill="url(#pulseOutwardGrad)"
+                opacity={intensity * (isRunning ? 0.25 : 0.1)} />
+              <circle cx={CX} cy={CY} r={pulseRadius}
+                fill="none" stroke="#FFBF00" strokeWidth={isRunning ? 1.5 : 0.5}
+                strokeOpacity={intensity * (isRunning ? 0.08 : 0.03)}
+                filter="url(#pulseRipple)" />
+            </>
+          );
+        })()}
 
         {/* Energy ring */}
         <circle cx={CX} cy={CY} r={INNER_IRIS_R + 1}
