@@ -51,6 +51,7 @@ const navGroups = [
     items: [
       { title: "Invites", url: "/invites", icon: Key },
       { title: "API Requests", url: "/api-requests", icon: FileText },
+      { title: "Access Requests", url: "/access-requests", icon: Shield },
       { title: "Usage", url: "/usage", icon: DollarSign },
       { title: "Runtime Test", url: "/test-run", icon: Zap },
       { title: "Settings", url: "/settings", icon: Settings },

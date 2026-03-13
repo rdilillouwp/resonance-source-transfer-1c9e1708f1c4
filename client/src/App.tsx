@@ -23,6 +23,7 @@ import SymbolIntelligence from "@/pages/admin/symbol-intelligence";
 import OutputBundle from "@/pages/admin/output-bundle";
 import EmergenceControl from "@/pages/admin/emergence";
 import ApiRequests from "@/pages/admin/api-requests";
+import AccessRequests from "@/pages/admin/access-requests";
 import BillingOrgs from "@/pages/admin/billing-orgs";
 import BillingKeys from "@/pages/admin/billing-keys";
 import BillingUsage from "@/pages/admin/billing-usage";
@@ -49,6 +50,7 @@ function AdminPanel() {
           <Route path="/emergence" component={EmergenceControl} />
           <Route path="/cross-run-registry" component={CrossRunRegistry} />
           <Route path="/api-requests" component={ApiRequests} />
+          <Route path="/access-requests" component={AccessRequests} />
           <Route path="/billing/orgs" component={BillingOrgs} />
           <Route path="/billing/keys" component={BillingKeys} />
           <Route path="/billing/usage" component={BillingUsage} />

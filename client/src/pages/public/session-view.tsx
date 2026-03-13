@@ -6,6 +6,8 @@ import {
   AlertCircle, Hash, Clock, Loader2, ExternalLink,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 
 interface PhaseTimelineEntry {
@@ -252,11 +254,116 @@ function generateCertificationDoc(data: PublicSessionViewData): string {
   return lines.join("\n");
 }
 
+function SessionRequestAccessDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const [formData, setFormData] = useState({
+    fullName: "",
+    email: "",
+    company: "",
+    reason: "",
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const handleSubmit = async () => {
+    setFormError(null);
+    if (!formData.fullName.trim() || !formData.email.trim() || formData.reason.trim().length < 10) {
+      setFormError("Please fill in all required fields. Reason must be at least 10 characters.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/public/access-request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(formData),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setFormError(data.error || "Failed to submit request.");
+        return;
+      }
+      setSubmitted(true);
+    } catch {
+      setFormError("Network error. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const inputStyle = {
+    background: "rgba(6,8,12,0.8)",
+    border: "1px solid rgba(207,164,92,0.25)",
+    color: "#e5e9f0",
+    fontSize: "12px",
+    fontFamily: "monospace",
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) { setSubmitted(false); setFormError(null); } }}>
+      <DialogContent className="max-w-lg" style={{ background: "#0c1018", border: "1px solid rgba(207,164,92,0.25)", color: "#e5e9f0" }}>
+        <DialogHeader>
+          <DialogTitle className="font-mono text-sm uppercase tracking-widest" style={{ color: "#cfa45c" }} data-testid="text-request-access-title">
+            {submitted ? "Request Submitted" : "Request Access"}
+          </DialogTitle>
+          {!submitted && (
+            <DialogDescription className="text-xs font-mono" style={{ color: "rgba(229,233,240,0.5)" }}>
+              Request an invite code to access the RESONANCE protocol runtime.
+            </DialogDescription>
+          )}
+        </DialogHeader>
+
+        {submitted ? (
+          <div className="py-6 text-center space-y-3">
+            <CheckCircle2 className="w-10 h-10 mx-auto" style={{ color: "#cfa45c" }} />
+            <p className="text-sm font-mono" style={{ color: "rgba(229,233,240,0.7)" }} data-testid="text-request-access-success">
+              Your request has been submitted for review. You will receive an invite code once approved.
+            </p>
+            <Button variant="outline" size="sm" onClick={() => onOpenChange(false)} className="font-mono text-xs" style={{ borderColor: "rgba(207,164,92,0.3)", color: "#cfa45c" }} data-testid="button-close-request-success">
+              Close
+            </Button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Full Name *</label>
+                <input value={formData.fullName} onChange={e => setFormData(d => ({ ...d, fullName: e.target.value }))} className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-request-full-name" />
+              </div>
+              <div>
+                <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Email *</label>
+                <input type="email" value={formData.email} onChange={e => setFormData(d => ({ ...d, email: e.target.value }))} className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-request-email" />
+              </div>
+            </div>
+            <div>
+              <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Company / Organization (optional)</label>
+              <input value={formData.company} onChange={e => setFormData(d => ({ ...d, company: e.target.value }))} className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-request-company" />
+            </div>
+            <div>
+              <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Why do you want access? * (min 10 chars)</label>
+              <Textarea value={formData.reason} onChange={e => setFormData(d => ({ ...d, reason: e.target.value }))} rows={3} className="text-xs font-mono" style={{ ...inputStyle, resize: "none" }} data-testid="textarea-request-reason" />
+            </div>
+            {formError && <p className="text-xs font-mono text-red-400" data-testid="text-request-form-error">{formError}</p>}
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" size="sm" onClick={() => onOpenChange(false)} className="font-mono text-xs" style={{ borderColor: "rgba(207,164,92,0.2)", color: "rgba(229,233,240,0.5)" }} data-testid="button-cancel-request-access">Cancel</Button>
+              <Button size="sm" onClick={handleSubmit} disabled={submitting} className="font-mono text-xs" style={{ background: "rgba(207,164,92,0.2)", border: "1px solid rgba(207,164,92,0.4)", color: "#cfa45c" }} data-testid="button-submit-request-access">
+                {submitting ? "Submitting..." : "Submit Request"}
+              </Button>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function SessionView() {
   const params = useParams<{ id: string }>();
   const sessionId = Number(params.id);
   const { toast } = useToast();
   const [phaseBreakdownOpen, setPhaseBreakdownOpen] = useState(false);
+  const [requestAccessOpen, setRequestAccessOpen] = useState(false);
 
   const { data, isLoading, error } = useQuery<PublicSessionViewData>({
     queryKey: ["/api/public/session", sessionId, "view"],
@@ -466,14 +573,25 @@ export default function SessionView() {
           </div>
         )}
 
-        <div className="text-center pt-6 pb-4" style={{ borderTop: "1px solid rgba(207,164,92,0.06)" }}>
+        <div className="text-center pt-6 pb-4 space-y-3" style={{ borderTop: "1px solid rgba(207,164,92,0.06)" }}>
           <a href="/" className="inline-flex items-center gap-2 text-xs font-mono px-4 py-2 rounded-lg transition-colors"
             style={{ color: "rgba(207,164,92,0.5)", border: "1px solid rgba(207,164,92,0.15)" }}
             data-testid="link-return-home">
             <ExternalLink className="w-3 h-3" /> Try RESONANCE Protocol
           </a>
+          <div>
+            <button
+              data-testid="button-request-access-session"
+              onClick={() => setRequestAccessOpen(true)}
+              className="text-[10px] font-mono transition-colors hover:underline"
+              style={{ color: "rgba(207,164,92,0.45)" }}
+            >
+              Don't have a code? Request Access
+            </button>
+          </div>
         </div>
       </div>
+      <SessionRequestAccessDialog open={requestAccessOpen} onOpenChange={setRequestAccessOpen} />
     </div>
   );
 }

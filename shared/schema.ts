@@ -434,6 +434,24 @@ export type InsertApiBillingEvent = z.infer<typeof insertApiBillingEventSchema>;
 export type ApiAccessRequest = typeof apiAccessRequests.$inferSelect;
 export type InsertApiAccessRequest = z.infer<typeof insertApiAccessRequestSchema>;
 
+export const accessRequests = pgTable("access_requests", {
+  id: serial("id").primaryKey(),
+  fullName: text("full_name").notNull(),
+  email: text("email").notNull(),
+  company: text("company"),
+  reason: text("reason").notNull(),
+  status: text("status").notNull().default("pending"),
+  adminNote: text("admin_note"),
+  inviteCodeId: integer("invite_code_id").references(() => inviteCodes.id),
+  ip: text("ip"),
+  reviewedAt: timestamp("reviewed_at"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertAccessRequestSchema = createInsertSchema(accessRequests).omit({ id: true, createdAt: true, reviewedAt: true, status: true, adminNote: true, inviteCodeId: true });
+export type AccessRequest = typeof accessRequests.$inferSelect;
+export type InsertAccessRequest = z.infer<typeof insertAccessRequestSchema>;
+
 export type IpIntelligenceRecord = typeof ipIntelligence.$inferSelect;
 export type InsertIpIntelligence = z.infer<typeof insertIpIntelligenceSchema>;
 export type UserProfile = typeof userProfiles.$inferSelect;

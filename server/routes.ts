@@ -843,6 +843,90 @@ export async function registerRoutes(
     }
   });
 
+  // --- ADMIN ACCESS REQUESTS (public invite requests, separate from API access) ---
+  app.get("/api/admin/access-requests", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const status = req.query.status as string | undefined;
+      const requests = await storage.getAccessRequests(status || undefined);
+      res.json(requests);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/access-requests/:id", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const request = await storage.getAccessRequest(Number(req.params.id));
+      if (!request) return res.status(404).json({ message: "Request not found" });
+      res.json(request);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/access-requests/:id/approve", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const id = Number(req.params.id);
+      const request = await storage.getAccessRequest(id);
+      if (!request) return res.status(404).json({ message: "Request not found" });
+      if (request.status !== "pending") return res.status(400).json({ message: "Request is not pending" });
+
+      const { note } = req.body || {};
+      const inviteCode = await storage.createInviteCode(
+        `Access request #${id} — ${request.fullName}`,
+        1
+      );
+
+      const updated = await storage.updateAccessRequest(id, {
+        status: "approved",
+        adminNote: note || null,
+        inviteCodeId: inviteCode.id,
+        reviewedAt: new Date(),
+      });
+
+      await storage.createAuditLog({
+        sessionId: null,
+        action: "access_request_approved",
+        details: { requestId: id, inviteCodeId: inviteCode.id, inviteCode: inviteCode.code },
+      });
+
+      res.json({ request: updated, inviteCode: inviteCode.code });
+    } catch (err: any) {
+      console.error("POST /api/admin/access-requests/:id/approve error:", err);
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/access-requests/:id/reject", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const id = Number(req.params.id);
+      const request = await storage.getAccessRequest(id);
+      if (!request) return res.status(404).json({ message: "Request not found" });
+      if (request.status !== "pending") return res.status(400).json({ message: "Request is not pending" });
+
+      const { note } = req.body || {};
+      const updated = await storage.updateAccessRequest(id, {
+        status: "rejected",
+        adminNote: note || null,
+        reviewedAt: new Date(),
+      });
+
+      await storage.createAuditLog({
+        sessionId: null,
+        action: "access_request_rejected",
+        details: { requestId: id },
+      });
+
+      res.json({ request: updated });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   // --- ADMIN SESSION CONTENT (input + final output + bundle + extractions) ---
   app.get("/api/admin/sessions/:id/content", async (req, res) => {
     try {
@@ -2791,6 +2875,36 @@ Respond with valid JSON only. Be concise and specific.`,
       res.json({ token: result.token });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- PUBLIC ACCESS REQUEST ---
+  app.post("/api/public/access-request", async (req, res) => {
+    try {
+      const schema = z.object({
+        fullName: z.string().min(1).max(200),
+        email: z.string().email().max(300),
+        company: z.string().max(200).optional(),
+        reason: z.string().min(10).max(2000),
+      });
+
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Validation failed.", details: parsed.error.flatten().fieldErrors });
+      }
+
+      const ip = getClientIp(req);
+
+      const request = await storage.createAccessRequest({
+        ...parsed.data,
+        company: parsed.data.company || null,
+        ip,
+      });
+
+      return res.status(201).json({ id: request.id, status: request.status });
+    } catch (err: any) {
+      console.error("POST /api/public/access-request error:", err);
+      return res.status(500).json({ error: "Internal server error." });
     }
   });
 

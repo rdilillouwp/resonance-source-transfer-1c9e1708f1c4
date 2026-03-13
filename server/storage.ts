@@ -7,7 +7,8 @@ import {
   type Organization, type InsertOrganization, type ApiKey, type InsertApiKey, type ApiProtocolTier, type InsertApiProtocolTier, type Entitlement, type InsertEntitlement, type ApiCreditsLedgerEntry, type InsertApiCreditsLedger, type ParseRun, type InsertParseRun, type ParsePhaseEvent, type InsertParsePhaseEvent, type ApiBillingEvent, type InsertApiBillingEvent, type ApiAccessRequest, type InsertApiAccessRequest, type PaypalCustomer, type InsertPaypalCustomer, type PaypalWebhookEvent, type InsertPaypalWebhookEvent,
   type BillingOrganization, type InsertBillingOrg, type BillingApiKey, type ProtocolTier, type BillingEvent, type InsertBillingEvent, type CreditsLedgerEntry,
   executiveSummaries, type ExecutiveSummary, type InsertExecutiveSummary,
-  crossRunPatterns, type CrossRunPattern, type InsertCrossRunPattern
+  crossRunPatterns, type CrossRunPattern, type InsertCrossRunPattern,
+  accessRequests, type AccessRequest, type InsertAccessRequest
 } from "@shared/schema";
 import { eq, desc, asc, and, gte, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -146,6 +147,11 @@ export interface IStorage {
   getApiAccessRequests(status?: string): Promise<ApiAccessRequest[]>;
   getApiAccessRequest(id: number): Promise<ApiAccessRequest | undefined>;
   updateApiAccessRequest(id: number, updates: Partial<ApiAccessRequest>): Promise<ApiAccessRequest>;
+
+  createAccessRequest(data: InsertAccessRequest): Promise<AccessRequest>;
+  getAccessRequests(status?: string): Promise<AccessRequest[]>;
+  getAccessRequest(id: number): Promise<AccessRequest | undefined>;
+  updateAccessRequest(id: number, updates: Partial<AccessRequest>): Promise<AccessRequest>;
 
   getPaypalCustomerByInviteCode(inviteCodeId: number): Promise<PaypalCustomer | undefined>;
   getPaypalCustomerByPayerId(paypalPayerId: string): Promise<PaypalCustomer | undefined>;
@@ -1140,6 +1146,32 @@ export class DatabaseStorage implements IStorage {
     const { id: _id, createdAt: _ca, ...safeUpdates } = updates as any;
     const [row] = await db.update(apiAccessRequests).set(safeUpdates).where(eq(apiAccessRequests.id, id)).returning();
     if (!row) throw new Error(`ApiAccessRequest ${id} not found`);
+    return row;
+  }
+
+  async createAccessRequest(data: InsertAccessRequest): Promise<AccessRequest> {
+    const [row] = await db.insert(accessRequests).values(data).returning();
+    return row;
+  }
+
+  async getAccessRequests(status?: string): Promise<AccessRequest[]> {
+    if (status) {
+      return await db.select().from(accessRequests)
+        .where(eq(accessRequests.status, status))
+        .orderBy(desc(accessRequests.createdAt));
+    }
+    return await db.select().from(accessRequests).orderBy(desc(accessRequests.createdAt));
+  }
+
+  async getAccessRequest(id: number): Promise<AccessRequest | undefined> {
+    const [row] = await db.select().from(accessRequests).where(eq(accessRequests.id, id));
+    return row;
+  }
+
+  async updateAccessRequest(id: number, updates: Partial<AccessRequest>): Promise<AccessRequest> {
+    const { id: _id, createdAt: _ca, ...safeUpdates } = updates as any;
+    const [row] = await db.update(accessRequests).set(safeUpdates).where(eq(accessRequests.id, id)).returning();
+    if (!row) throw new Error(`AccessRequest ${id} not found`);
     return row;
   }
 
