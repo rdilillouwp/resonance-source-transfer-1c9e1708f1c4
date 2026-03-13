@@ -45,7 +45,7 @@ function scoreRelevance(title: string, abstract: string | null, queryTerms: stri
   return Math.min(100, score);
 }
 
-async function fetchWithTimeout(url: string, timeoutMs: number = 8000): Promise<Response> {
+async function fetchWithTimeout(url: string, timeoutMs: number = 4000): Promise<Response> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {

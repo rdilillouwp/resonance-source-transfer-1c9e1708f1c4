@@ -1,0 +1,652 @@
+SYSTEM MODULE NAME
+Evidence Conflict Resolution Engine (ECRE)
+
+MODULE PURPOSE
+
+Resolve contradictions between evidence streams before they influence:
+
+• model elimination
+• prediction revision
+• resonance scoring
+• cross-run learning
+• emergent pattern registration
+
+This module must compare evidence claims structurally, determine whether they are truly in conflict, assign conflict severity, and compute conflict-adjusted reasoning influence.
+
+This module executes after:
+
+Phase IX-B — Evidence Credibility & Provenance Engine
+
+and before:
+
+contradiction detection
+model elimination
+model revision
+memory write
+
+------------------------------------------------
+SYSTEM ARCHITECTURE POSITION
+------------------------------------------------
+
+Protocol order:
+
+Phase 1–8
+Observation / Symbolic Reasoning
+
+Phase IX-B
+Evidence Credibility & Provenance Engine
+
+Phase IX-C
+Evidence Conflict Resolution Engine
+
+Phase 9+
+Contradiction Detection
+Hypothesis Elimination
+Model Revision
+Resonance Scoring
+Memory Write
+
+------------------------------------------------
+CORE PRINCIPLE
+------------------------------------------------
+
+Not all disagreement is contradiction.
+
+The engine must first determine whether two evidence claims are:
+
+• compatible
+• partially conflicting
+• strongly conflicting
+• incomparable
+• duplicates
+• temporally separated
+• scope mismatched
+
+No evidence may be treated as contradictory until this classification is complete.
+
+------------------------------------------------
+SECTION 1 — CONFLICT OBJECT MODEL
+------------------------------------------------
+
+Create a normalized ConflictObject.
+
+ConflictObject fields:
+
+conflict_id
+run_id
+session_id
+claim_a_id
+claim_b_id
+source_a_type
+source_b_type
+target_model
+target_construct
+conflict_type
+conflict_severity
+scope_alignment_score
+temporal_alignment_score
+construct_alignment_score
+source_independence_score
+credibility_asymmetry_score
+resolution_status
+winning_claim_id
+losing_claim_id
+merged_interpretation
+memory_effect
+created_at
+
+------------------------------------------------
+SECTION 2 — CLAIM ALIGNMENT ANALYSIS
+------------------------------------------------
+
+Before evaluating conflict, compute whether the claims are actually comparable.
+
+For each claim pair compute:
+
+1. Construct Alignment
+Do both claims refer to the same thing?
+
+Examples:
+• humor vs satire = related but not identical
+• engagement vs approval = not identical
+• save rate vs purchase rate = different constructs
+
+Output:
+construct_alignment_score 0–1
+
+2. Population Alignment
+Do both claims refer to the same audience?
+
+Examples:
+• all viewers
+• engaged viewers only
+• survey respondents
+• one user subgroup
+
+Output:
+population_alignment_score 0–1
+
+3. Temporal Alignment
+Do both claims refer to the same time window?
+
+Examples:
+• immediate reaction
+• delayed purchase
+• same-day survey
+• cross-week retention
+
+Output:
+temporal_alignment_score 0–1
+
+4. Artifact Alignment
+Are both claims about the same artifact, the same version, and the same context of display?
+
+Output:
+artifact_alignment_score 0–1
+
+5. Measurement Alignment
+Are the claims using the same operational definition?
+
+Examples:
+• “engagement” measured by hover time
+• “engagement” measured by comments
+These are not automatically equivalent.
+
+Output:
+measurement_alignment_score 0–1
+
+------------------------------------------------
+SECTION 3 — CONFLICT TYPE CLASSIFICATION
+------------------------------------------------
+
+After alignment analysis, classify the relationship.
+
+Allowed conflict types:
+
+1. No Conflict
+Claims can both be true.
+
+2. Duplicate Evidence
+Claims are functionally the same evidence or derived from the same source.
+
+3. Scope Mismatch
+Claims differ because they refer to different populations, contexts, or subsets.
+
+4. Temporal Mismatch
+Claims differ because they refer to different time windows.
+
+5. Construct Mismatch
+Claims appear conflicting only because the constructs differ.
+
+6. Partial Conflict
+Claims overlap enough to challenge each other, but both may retain some value.
+
+7. Strong Conflict
+Claims cannot both be accepted under the same model and scope.
+
+8. Unresolved Conflict
+Insufficient information to determine conflict status.
+
+------------------------------------------------
+SECTION 4 — SOURCE PRIORITY FRAMEWORK
+------------------------------------------------
+
+When genuinely conflicting evidence exists, compare source classes.
+
+Default evidence priority order:
+
+1. DirectTelemetry
+2. AggregatedTelemetry
+3. StructuredSurvey
+4. PeerReviewedResearch
+5. ExpertAnnotation
+6. PreprintResearch
+7. SecondaryReport
+8. SingleUserAnecdote
+9. PromptProvidedClaim
+10. UnknownSource
+
+Important rule:
+
+Priority is not absolute.
+Higher-priority evidence may still lose if:
+
+• instrumentation integrity is low
+• domain relevance is lower
+• temporal alignment is weaker
+• credibility score is significantly lower
+
+------------------------------------------------
+SECTION 5 — CONFLICT SEVERITY CALCULATION
+------------------------------------------------
+
+For all partially or strongly conflicting claim pairs compute:
+
+conflict_severity_score from 0–1
+
+Suggested formula:
+
+conflict_severity_score =
+(
+0.20 * construct_alignment_score +
+0.15 * population_alignment_score +
+0.15 * temporal_alignment_score +
+0.10 * artifact_alignment_score +
+0.10 * measurement_alignment_score +
+0.15 * average_claim_credibility +
+0.15 * source_independence_score
+)
+
+Interpretation:
+
+0.00–0.24
+Weak or superficial conflict
+
+0.25–0.49
+Moderate conflict
+
+0.50–0.74
+High conflict
+
+0.75–1.00
+Severe conflict
+
+------------------------------------------------
+SECTION 6 — CREDIBILITY ASYMMETRY ANALYSIS
+------------------------------------------------
+
+Compute:
+
+credibility_asymmetry_score =
+abs(claim_a_credibility - claim_b_credibility)
+
+Interpretation:
+
+0.00–0.10
+roughly equal credibility
+
+0.11–0.25
+moderate asymmetry
+
+0.26+
+strong asymmetry
+
+This prevents false parity between strong and weak evidence.
+
+------------------------------------------------
+SECTION 7 — CONFLICT RESOLUTION RULES
+------------------------------------------------
+
+Rule A — No Conflict
+If claims are compatible, both remain active.
+
+Rule B — Duplicate Evidence
+Do not count both separately for memory or elimination thresholds.
+
+Rule C — Scope/Temporal/Construct Mismatch
+Do not treat as contradiction.
+Retain both claims with explicit context notes.
+
+Rule D — Strong Conflict with Clear Credibility Winner
+If:
+• conflict_type = Strong Conflict
+• credibility_asymmetry_score >= 0.20
+Then:
+• higher-credibility claim dominates
+• lower-credibility claim is downgraded
+• lower-credibility claim may not eliminate models
+• lower-credibility claim may not enter memory
+
+Rule E — Strong Conflict with Similar Credibility
+If both claims are credible and conflict strongly:
+• do not eliminate either immediately
+• reduce model confidence
+• mark conflict unresolved until additional evidence appears
+
+Rule F — Prompt Claim Conflict
+PromptProvidedClaim may never defeat DirectTelemetry, AggregatedTelemetry, or verified survey/research alone.
+
+Rule G — Research vs Telemetry
+If research generalization conflicts with current artifact telemetry:
+• telemetry governs current-run prediction
+• research remains contextual support
+• both are stored with explicit domain note
+• research may not override direct current behavior
+
+Rule H — Survey vs Telemetry
+If survey interpretation conflicts with telemetry:
+• telemetry governs behavior claims
+• survey governs self-reported interpretation claims
+• if both are credible, merge rather than collapse:
+  example:
+  users report amusement
+  but do not publicly share
+  -> quiet/private humor model
+
+------------------------------------------------
+SECTION 8 — CONFLICT-ADJUSTED REASONING WEIGHT
+------------------------------------------------
+
+Compute a post-conflict adjusted weight for each claim.
+
+adjusted_reasoning_weight =
+base_reasoning_weight * conflict_adjustment_factor
+
+Where conflict_adjustment_factor depends on conflict status:
+
+No Conflict:
+1.00
+
+Duplicate:
+0.50 if duplicate counting would inflate evidence
+
+Scope/Temporal/Construct Mismatch:
+0.90 with context note
+
+Partial Conflict:
+0.65–0.85 depending on severity
+
+Strong Conflict, lower-credibility side:
+0.10–0.40
+
+Strong Conflict, higher-credibility side:
+0.75–1.00
+
+Unresolved Conflict:
+0.40–0.60 until new evidence arrives
+
+------------------------------------------------
+SECTION 9 — MODEL ELIMINATION SAFETY
+------------------------------------------------
+
+A model may only be eliminated using evidence that has passed conflict resolution.
+
+Requirements:
+
+• evidence must retain elimination privilege after conflict adjustment
+• duplicated evidence may not be counted twice
+• conflicting low-credibility evidence may not contribute
+• unresolved conflicts reduce confidence but do not eliminate models
+
+If conflict remains unresolved:
+mark model_status = contested
+not eliminated
+
+------------------------------------------------
+SECTION 10 — MEMORY WRITE SAFETY
+------------------------------------------------
+
+Evidence involved in unresolved or severe conflict may not train memory unless:
+
+• conflict has a resolved winner
+• winning side retains adjusted_reasoning_weight >= 0.50
+• losing side is downgraded or quarantined
+• provenance is intact
+• duplicate inflation has been removed
+
+Memory status options:
+
+eligible
+provisional
+conflicted
+ineligible
+quarantined
+
+Rules:
+
+No conflicted evidence may become stable learned pattern law.
+Conflicted patterns may be temporarily stored only in provisional review state.
+
+------------------------------------------------
+SECTION 11 — RESEARCH / TELEMETRY MERGE RULES
+------------------------------------------------
+
+When research findings and current-run telemetry both exist:
+
+1. Separate claim layers
+Research provides generalized context.
+Telemetry provides current-case observation.
+
+2. Compare construct fit
+Do not merge unless the constructs align.
+
+3. Use merged interpretation only if:
+• research relevance >= 0.70
+• telemetry credibility >= 0.80
+• no severe construct mismatch
+
+Example merge:
+
+Research:
+emotionally ambiguous imagery increases dwell time
+
+Telemetry:
+current artifact shows high dwell time
+
+Merged conclusion:
+telemetry is consistent with prior literature, increasing confidence
+but literature does not prove motive in this specific run
+
+------------------------------------------------
+SECTION 12 — SURVEY / TELEMETRY MERGE RULES
+------------------------------------------------
+
+Surveys and telemetry often describe different layers.
+
+Telemetry:
+what users did
+
+Survey:
+what users said they felt or meant
+
+These are complementary, not automatically contradictory.
+
+Example:
+high saves + low shares + survey says “humorous”
+can resolve into:
+privately resonant or selectively shareable humor
+
+The engine must prefer layered integration where possible.
+
+------------------------------------------------
+SECTION 13 — CONFLICT DETECTION API
+------------------------------------------------
+
+Create the following services.
+
+POST /conflict/detect
+
+Input:
+claim_a_id
+claim_b_id
+
+Output:
+ConflictObject with classification
+
+POST /conflict/resolve
+
+Input:
+conflict_id
+
+Output:
+resolution_status
+winning_claim_id
+adjusted_weights
+memory_effect
+
+POST /conflict/batch-resolve
+
+Input:
+all active claims for run
+
+Output:
+conflict matrix
+resolved claims
+downgraded claims
+quarantined claims
+
+------------------------------------------------
+SECTION 14 — DATABASE TABLES
+------------------------------------------------
+
+TABLE: evidence_conflicts
+
+columns:
+
+conflict_id
+run_id
+session_id
+claim_a_id
+claim_b_id
+conflict_type
+conflict_severity
+scope_alignment_score
+temporal_alignment_score
+construct_alignment_score
+source_independence_score
+credibility_asymmetry_score
+resolution_status
+winning_claim_id
+losing_claim_id
+merged_interpretation
+memory_effect
+created_at
+
+TABLE: claim_weight_adjustments
+
+columns:
+
+adjustment_id
+claim_id
+run_id
+pre_conflict_weight
+post_conflict_weight
+adjustment_reason
+source_conflict_id
+created_at
+
+TABLE: evidence_quarantine
+
+columns:
+
+quarantine_id
+claim_id
+run_id
+reason
+quarantine_status
+review_notes
+created_at
+
+------------------------------------------------
+SECTION 15 — ADMIN DASHBOARD REQUIREMENTS
+------------------------------------------------
+
+Add the following admin views.
+
+1. Conflict Matrix
+Shows all claim-vs-claim conflicts in a run.
+
+2. Conflict Resolution Panel
+Shows:
+• conflict type
+• severity
+• credibility asymmetry
+• winning claim
+• losing claim
+• merged interpretation if any
+
+3. Evidence Quarantine Panel
+Shows claims blocked from memory or elimination.
+
+4. Pattern Safety Panel
+Shows which patterns were blocked because their support evidence was conflicted.
+
+------------------------------------------------
+SECTION 16 — QUARANTINE RULES
+------------------------------------------------
+
+Automatically quarantine claims when:
+
+• source is unknown and contradiction is severe
+• prompt-provided claim attempts to eliminate a model
+• duplicated evidence appears to inflate support
+• manipulation risk >= 0.70
+• source provenance is broken
+• claim enters unresolved severe conflict with memory-write request
+
+Quarantined claims:
+• may be logged
+• may be displayed for review
+• may not influence elimination
+• may not enter memory
+
+------------------------------------------------
+SECTION 17 — OUTPUT REPORT FORMAT
+------------------------------------------------
+
+For every run produce:
+
+Evidence Conflict Report
+
+including:
+
+claim_a
+claim_b
+conflict_type
+conflict_severity
+alignment_scores
+credibility_scores
+adjusted_reasoning_weights
+resolution_status
+memory_effect
+review_notes
+
+Also produce a summary:
+
+Total claims
+Total conflict pairs
+No-conflict pairs
+Partial conflicts
+Strong conflicts
+Resolved conflicts
+Unresolved conflicts
+Quarantined claims
+Memory-blocked claims
+
+------------------------------------------------
+SECTION 18 — CORE DECISION LOGIC
+------------------------------------------------
+
+The engine must always prefer:
+
+layered reconciliation
+over false binary contradiction
+
+credible telemetry
+over weak narrative claims
+
+resolved uncertainty
+over premature certainty
+
+auditable downgrade
+over silent deletion
+
+provisional storage
+over contaminated memory
+
+------------------------------------------------
+SECTION 19 — FINAL SYSTEM PRINCIPLE
+------------------------------------------------
+
+When evidence disagrees, the protocol must not ask:
+“Which evidence do I like more?”
+
+It must ask:
+“Are these claims truly comparable?”
+“Are they independent?”
+“Which claim is stronger?”
+“Can both be partly true?”
+“What influence is justified?”
+“What is safe to learn?”
+
+END MODULE

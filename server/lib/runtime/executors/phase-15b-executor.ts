@@ -43,13 +43,14 @@ export async function executePhase15B(input: Phase15BInput): Promise<Phase15BRes
 
   const searchTerms = extractSymbolicTermsFromSession(symbolStack, toneCodes, archetypes);
   let citations: ResearchCitation[] = [];
-  try {
-    citations = await queryAcademicResearch(searchTerms, sessionId);
-  } catch (err: any) {
-    await logSessionEvent(sessionId, "phase_15b_research_error", { error: err?.message || String(err) });
-  }
-
-  const behavioralEvents = await storage.getBehavioralEventsBySession(sessionId);
+  const [researchResult, behavioralEvents] = await Promise.all([
+    queryAcademicResearch(searchTerms, sessionId).catch((err: any) => {
+      logSessionEvent(sessionId, "phase_15b_research_error", { error: err?.message || String(err) });
+      return [] as ResearchCitation[];
+    }),
+    storage.getBehavioralEventsBySession(sessionId),
+  ]);
+  citations = researchResult;
   const behavioralProfile = mapSignalsToPsychology(behavioralEvents, citations);
 
   const behaviorConfidence = computeBehaviorConfidence(behavioralEvents.length, behavioralProfile);

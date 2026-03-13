@@ -66,7 +66,7 @@ function computeIntegrityScore(
   status: "running" | "completed" | "hardlocked",
   totalRetries: number,
   completedCount: number,
-  totalPhases: number = 21,
+  totalPhases: number = ALL_PHASE_IDS.length,
   externalConstraintRetries: number = 0
 ): number {
   if (status === "hardlocked") return 0;
@@ -89,7 +89,7 @@ function buildProof(
   input: string,
   externalConstraintRetries: number = 0
 ) {
-  const integrityScore = computeIntegrityScore(status, totalRetries, completedPhases.length, 21, externalConstraintRetries);
+  const integrityScore = computeIntegrityScore(status, totalRetries, completedPhases.length, ALL_PHASE_IDS.length, externalConstraintRetries);
   const inputHash = createHash("sha256").update(input || "").digest("hex").slice(0, 16);
   const execData = `${sessionId}:${completedPhases.join(",")}:${totalRetries}:${status}`;
   const executionHash = createHash("sha256").update(execData).digest("hex").slice(0, 16);
@@ -134,12 +134,17 @@ function detectInputContentType(input: string): "interpretive" | "factual" {
   return interpretiveMarkers.some(m => text.includes(m)) ? "interpretive" : "factual";
 }
 
-// All 21 phase IDs in order
 const ALL_PHASE_IDS = [
   "phase_1","phase_2","phase_3","phase_4","phase_5","phase_6","phase_7",
   "phase_8","phase_9","phase_10","phase_11","phase_12","phase_13","phase_14",
-  "phase_15","phase_16","phase_17","phase_18","phase_19","phase_20","phase_21",
+  "phase_15","phase_15b","phase_16","phase_17","phase_18","phase_19","phase_20","phase_21",
 ];
+
+const PHASE_DISPLAY_NUMBERS: Record<string, string> = {};
+ALL_PHASE_IDS.forEach((id) => {
+  const suffix = id.replace("phase_", "");
+  PHASE_DISPLAY_NUMBERS[id] = suffix;
+});
 
 const activeSequentialLoops = new Set<number>();
 
@@ -1624,7 +1629,7 @@ export async function registerRoutes(
         }
         providerMap.set(provider, pEntry);
 
-        const totalPhases = 21;
+        const totalPhases = ALL_PHASE_IDS.length;
         const retries = Number(r.total_retries);
         const completedPhases = Number(r.completed_phases);
         let score: number;
@@ -3942,13 +3947,11 @@ Be specific about content differences, not process details. Do not mention inter
       if (session.status === "completed") status = "completed";
       else if (session.status === "hardlocked") status = "hardlocked";
 
-      // Build per-phase timeline: all 21 phases, each tagged as in-route or skipped
-      // Uses phase numbers only (no names exposed to public)
       const phaseExecMap = new Map(phaseExecutions.map(pe => [pe.phaseId, pe]));
-      const phaseTimeline = ALL_PHASE_IDS.map((phaseId, idx) => {
+      const phaseTimeline = ALL_PHASE_IDS.map((phaseId) => {
         const inRoute = sessionPhaseRoute.includes(phaseId);
         const exec = phaseExecMap.get(phaseId);
-        const phaseNumber = idx + 1;
+        const phaseNumber = PHASE_DISPLAY_NUMBERS[phaseId] || phaseId.replace("phase_", "");
 
         if (!inRoute) {
           return { phaseNumber, state: "skipped" as const, retries: 0, externalConstraintRetries: 0 };
@@ -4166,10 +4169,10 @@ Be specific about content differences, not process details. Do not mention inter
 
       const sessionPhaseRoute = (session.phaseRoute as string[] | null) || ALL_PHASE_IDS;
       const phaseExecMap = new Map(phaseExecutions.map(pe => [pe.phaseId, pe]));
-      const phaseTimeline = ALL_PHASE_IDS.map((phaseId, idx) => {
+      const phaseTimeline = ALL_PHASE_IDS.map((phaseId) => {
         const inRoute = sessionPhaseRoute.includes(phaseId);
         const exec = phaseExecMap.get(phaseId);
-        const phaseNumber = idx + 1;
+        const phaseNumber = PHASE_DISPLAY_NUMBERS[phaseId] || phaseId.replace("phase_", "");
         if (!inRoute) return { phaseNumber, state: "skipped" as const, retries: 0, externalConstraintRetries: 0 };
         if (!exec) return { phaseNumber, state: "pending" as const, retries: 0, externalConstraintRetries: 0 };
         const phaseState = exec.status === "passed" && exec.retries > 0 ? "retry" as const

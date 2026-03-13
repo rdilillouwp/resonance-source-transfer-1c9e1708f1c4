@@ -1,0 +1,441 @@
+SYSTEM MODULE NAME
+Evidence Credibility and Provenance Engine (ECPE)
+
+MODULE PURPOSE
+
+Prevent false, low-quality, adversarial, or unverifiable information from influencing:
+
+• reasoning
+• model elimination
+• prediction revision
+• resonance scoring
+• pattern learning
+• cross-run memory
+
+This module transforms incoming evidence into structured evidence objects,
+evaluates credibility using a multi-factor scoring engine,
+assigns reasoning weight,
+and determines whether evidence may influence reasoning or persistent memory.
+
+This module executes before contradiction detection and model elimination.
+
+------------------------------------------------
+
+SYSTEM ARCHITECTURE POSITION
+
+Protocol pipeline integration:
+
+Phase 1–8
+Observation / Structural Reasoning
+
+Phase IX-B
+Evidence Credibility & Provenance Engine
+
+Phase 9
+Contradiction Detection
+
+Phase 10+
+Hypothesis Elimination and Revision
+
+------------------------------------------------
+
+EVIDENCE OBJECT STRUCTURE
+
+All evidence must be normalized into a standard object.
+
+EvidenceObject
+
+fields:
+
+evidence_id
+run_id
+session_id
+timestamp
+source_type
+evidence_type
+raw_input
+claim_list
+source_reference
+collection_context
+target_model
+artifact_reference
+population_scope
+temporal_scope
+
+Each EvidenceObject must contain at least one ClaimObject.
+
+------------------------------------------------
+
+CLAIM OBJECT STRUCTURE
+
+ClaimObject
+
+fields:
+
+claim_id
+evidence_id
+claim_text
+claim_category
+claim_target
+claim_scope
+temporal_scope
+population_scope
+measurement_type
+operationalized_terms
+confidence_initial
+
+------------------------------------------------
+
+SOURCE TYPE ENUMERATION
+
+DirectTelemetry
+AggregatedTelemetry
+StructuredSurvey
+PeerReviewedResearch
+PreprintResearch
+SecondaryReport
+ExpertAnnotation
+PromptProvidedClaim
+SingleUserAnecdote
+UnknownSource
+
+------------------------------------------------
+
+EVIDENCE TYPE ENUMERATION
+
+DirectMeasurement
+AggregatedMeasurement
+SelfReport
+ObservationalReport
+InterpretiveStatement
+CorrelationalFinding
+CausalFinding
+ExpertJudgment
+SyntheticScenario
+LiteratureClaim
+
+------------------------------------------------
+
+CREDIBILITY SCORING DIMENSIONS
+
+Each claim receives scores from 0–1.
+
+traceability_score
+verification_score
+methodological_quality_score
+sample_adequacy_score
+domain_relevance_score
+temporal_relevance_score
+independence_score
+internal_consistency_score
+cross_evidence_consistency_score
+falsifiability_score
+construct_precision_score
+manipulation_risk_score
+
+------------------------------------------------
+
+CREDIBILITY SCORE FUNCTION
+
+base_credibility_score =
+
+0.10 * traceability_score +
+0.10 * verification_score +
+0.12 * methodological_quality_score +
+0.08 * sample_adequacy_score +
+0.10 * domain_relevance_score +
+0.06 * temporal_relevance_score +
+0.08 * independence_score +
+0.08 * internal_consistency_score +
+0.10 * cross_evidence_consistency_score +
+0.06 * falsifiability_score +
+0.07 * construct_precision_score +
+0.05 * (1 - manipulation_risk_score)
+
+------------------------------------------------
+
+EVIDENTIARY STRENGTH SCORE
+
+Calculated separately.
+
+strength_factors:
+
+directness_to_model
+effect_magnitude
+specificity_of_claim
+claim_type_weight
+replication_support
+
+strength_score range: 0–1
+
+------------------------------------------------
+
+REASONING WEIGHT CALCULATION
+
+reasoning_weight =
+base_credibility_score * strength_score
+
+------------------------------------------------
+
+MODEL ELIMINATION RULES
+
+A model may be eliminated only if:
+
+Condition A
+
+credibility >= 0.85
+AND
+reasoning_weight >= 0.70
+
+OR
+
+Condition B
+
+two independent evidence objects
+
+credibility >= 0.70
+reasoning_weight >= 0.50
+
+------------------------------------------------
+
+MEMORY STORAGE RULES
+
+Evidence-derived patterns may be written to persistent memory only if:
+
+credibility >= 0.70
+AND
+reasoning_weight >= 0.50
+AND
+minimum_two_independent_sources
+AND
+no unresolved contradictions
+
+Otherwise mark:
+
+memory_status = INELIGIBLE
+
+------------------------------------------------
+
+DATABASE TABLES
+
+TABLE: evidence_objects
+
+columns:
+
+evidence_id
+run_id
+session_id
+timestamp
+source_type
+evidence_type
+raw_input
+source_reference
+collection_context
+artifact_reference
+
+------------------------------------------------
+
+TABLE: claim_objects
+
+columns:
+
+claim_id
+evidence_id
+claim_text
+claim_category
+claim_target
+population_scope
+temporal_scope
+measurement_type
+
+------------------------------------------------
+
+TABLE: credibility_scores
+
+columns:
+
+claim_id
+traceability_score
+verification_score
+methodological_quality_score
+sample_adequacy_score
+domain_relevance_score
+temporal_relevance_score
+independence_score
+internal_consistency_score
+cross_evidence_consistency_score
+falsifiability_score
+construct_precision_score
+manipulation_risk_score
+base_credibility_score
+
+------------------------------------------------
+
+TABLE: reasoning_weights
+
+columns:
+
+claim_id
+strength_score
+reasoning_weight
+model_elimination_allowed
+prediction_influence_allowed
+memory_status
+
+------------------------------------------------
+
+PATTERN MEMORY TABLE
+
+pattern_id
+symbol_stack
+tone_code
+archetype_prediction
+supporting_claim_ids
+supporting_evidence_ids
+confidence_score
+memory_status
+
+------------------------------------------------
+
+API ENDPOINTS
+
+POST /evidence/intake
+
+Input:
+raw evidence
+
+Output:
+EvidenceObject created
+
+------------------------------------------------
+
+POST /evidence/score
+
+Runs credibility scoring engine
+
+Output:
+credibility report
+
+------------------------------------------------
+
+POST /evidence/evaluate
+
+Computes reasoning weight and elimination eligibility
+
+------------------------------------------------
+
+POST /memory/pattern/store
+
+Checks memory safety rules before writing pattern
+
+------------------------------------------------
+
+ADMIN DASHBOARD REQUIREMENTS
+
+Admin view must display:
+
+Evidence intake log
+Claim decomposition
+Credibility dimension scores
+Evidence source classification
+Model elimination eligibility
+Memory eligibility flags
+Contradiction graph
+Evidence provenance chain
+
+------------------------------------------------
+
+EVIDENCE PROVENANCE
+
+Each claim must include a provenance trail:
+
+source
+timestamp
+transformation history
+scoring history
+protocol run reference
+
+This allows full audit reconstruction.
+
+------------------------------------------------
+
+PROMPT-INJECTION DEFENSE
+
+Evidence tagged as:
+
+PromptProvidedClaim
+
+must automatically receive:
+
+max_credibility_cap = 0.35
+memory_status = INELIGIBLE
+
+------------------------------------------------
+
+TELEMETRY PRIORITY
+
+Direct telemetry is treated as highest trust evidence when:
+
+instrumentation_integrity = true
+
+Telemetry overrides survey interpretation conflicts.
+
+------------------------------------------------
+
+SYSTEM LOGGING
+
+Every credibility decision must produce a log record.
+
+Log fields:
+
+run_id
+evidence_id
+claim_id
+credibility_score
+strength_score
+reasoning_weight
+elimination_flag
+memory_status
+
+------------------------------------------------
+
+ADMIN SAFETY CONTROLS
+
+Admin may:
+
+quarantine evidence
+override credibility score
+flag adversarial evidence
+remove corrupted patterns
+
+All overrides must be logged.
+
+------------------------------------------------
+
+FINAL OUTPUT FORMAT
+
+For every protocol run produce:
+
+Evidence Credibility Report
+
+including:
+
+claim
+source type
+credibility score
+strength score
+reasoning weight
+model elimination eligibility
+memory eligibility
+
+------------------------------------------------
+
+CORE SYSTEM PRINCIPLE
+
+The protocol must prefer disciplined uncertainty over false certainty.
+
+Evidence may influence reasoning only in proportion to verified strength.
+
+Evidence may influence learning only when supported by independent and credible sources.
+
+END MODULE

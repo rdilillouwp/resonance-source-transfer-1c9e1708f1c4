@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 
 interface PhaseTimelineEntry {
-  phaseNumber: number;
+  phaseNumber: number | string;
   state: "complete" | "retry" | "hardlock" | "skipped" | "pending" | "processing";
   retries: number;
   externalConstraintRetries?: number;
@@ -45,28 +45,29 @@ interface PublicSessionViewData {
   hardlockReason: string | null;
 }
 
-const PHASE_DESCRIPTIONS: Record<number, { name: string; desc: string }> = {
-  1: { name: "Literal Observation", desc: "Pure visual/textual analysis with zero symbolic interpretation" },
-  2: { name: "Symbolic Parsing", desc: "Systematic symbolic interpretation of literal elements" },
-  3: { name: "Emotional Tone Mapping", desc: "Maps emotional tone from symbolic layer" },
-  4: { name: "Legal Risk Tiering", desc: "Classifies content by legal risk tier" },
-  5: { name: "Emotional Validation", desc: "Recursive validation pass for emotional accuracy" },
-  6: { name: "Identity Alignment", desc: "Detects and classifies identity signals" },
-  7: { name: "Output Construction", desc: "Constructs textual outputs using prior phase data" },
-  8: { name: "Platform Risk Mitigation", desc: "Platform-specific safety and tag analysis" },
-  9: { name: "Discovery Forecasting", desc: "Traffic simulation and suppression risk scoring" },
-  10: { name: "Affiliate Prompt Generation", desc: "Generates promotional prompt variants" },
-  11: { name: "Bundle Construction", desc: "Assembles final output bundle structure" },
-  12: { name: "Marketing Voice", desc: "Finalizes marketing voice for audience segments" },
-  13: { name: "Placeholder Handling", desc: "Protocol-compliant symbolic substitutions" },
-  14: { name: "SEO Optimization", desc: "SEO-optimized metadata and structural copy" },
-  15: { name: "Suppression Risk", desc: "Projects suppression risk across platforms" },
-  16: { name: "Use-Case Variants", desc: "Generates symbolic use-case variants" },
-  17: { name: "Emotional Defense", desc: "Applies emotional defense protocols" },
-  18: { name: "Distribution Mapping", desc: "Maps output across platforms" },
-  19: { name: "Integrity Pre-Compilation", desc: "Pre-compiles outputs for integrity report" },
-  20: { name: "Final Integrity Audit", desc: "Complete audit of all phases" },
-  21: { name: "Final Output Delivery", desc: "Assembles and delivers all protocol outputs" },
+const PHASE_DESCRIPTIONS: Record<string, { name: string; desc: string }> = {
+  "1": { name: "Literal Observation", desc: "Pure visual/textual analysis with zero symbolic interpretation" },
+  "2": { name: "Symbolic Parsing", desc: "Systematic symbolic interpretation of literal elements" },
+  "3": { name: "Emotional Tone Mapping", desc: "Maps emotional tone from symbolic layer" },
+  "4": { name: "Legal Risk Tiering", desc: "Classifies content by legal risk tier" },
+  "5": { name: "Emotional Validation", desc: "Recursive validation pass for emotional accuracy" },
+  "6": { name: "Identity Alignment", desc: "Detects and classifies identity signals" },
+  "7": { name: "Output Construction", desc: "Constructs textual outputs using prior phase data" },
+  "8": { name: "Platform Risk Mitigation", desc: "Platform-specific safety and tag analysis" },
+  "9": { name: "Discovery Forecasting", desc: "Traffic simulation and suppression risk scoring" },
+  "10": { name: "Affiliate Prompt Generation", desc: "Generates promotional prompt variants" },
+  "11": { name: "Bundle Construction", desc: "Assembles final output bundle structure" },
+  "12": { name: "Marketing Voice", desc: "Finalizes marketing voice for audience segments" },
+  "13": { name: "Placeholder Handling", desc: "Protocol-compliant symbolic substitutions" },
+  "14": { name: "SEO Optimization", desc: "SEO-optimized metadata and structural copy" },
+  "15": { name: "Suppression Risk", desc: "Projects suppression risk across platforms" },
+  "15b": { name: "Behavioral Resonance", desc: "Behavioral feedback synthesis with research validation" },
+  "16": { name: "Use-Case Variants", desc: "Generates symbolic use-case variants" },
+  "17": { name: "Emotional Defense", desc: "Applies emotional defense protocols" },
+  "18": { name: "Distribution Mapping", desc: "Maps output across platforms" },
+  "19": { name: "Integrity Pre-Compilation", desc: "Pre-compiles outputs for integrity report" },
+  "20": { name: "Final Integrity Audit", desc: "Complete audit of all phases" },
+  "21": { name: "Final Output Delivery", desc: "Assembles and delivers all protocol outputs" },
 };
 
 function StatusBadge({ status }: { status: string }) {
@@ -87,10 +88,10 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
-function PhaseBreakdownAccordion({ phaseTimeline }: { phaseTimeline: { phaseNumber: number; state: string; retries: number }[] }) {
-  const [expandedPhases, setExpandedPhases] = useState<Set<number>>(new Set());
+function PhaseBreakdownAccordion({ phaseTimeline }: { phaseTimeline: { phaseNumber: number | string; state: string; retries: number }[] }) {
+  const [expandedPhases, setExpandedPhases] = useState<Set<number | string>>(new Set());
 
-  const togglePhase = (num: number) => {
+  const togglePhase = (num: number | string) => {
     setExpandedPhases(prev => {
       const next = new Set(prev);
       if (next.has(num)) next.delete(num); else next.add(num);
