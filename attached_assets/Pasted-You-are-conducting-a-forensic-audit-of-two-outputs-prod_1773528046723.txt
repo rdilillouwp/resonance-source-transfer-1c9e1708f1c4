@@ -1,0 +1,167 @@
+You are conducting a forensic audit of two outputs produced by the same analytical protocol.
+
+Both artifacts claim to be generated using the same protocol pipeline but appear structurally different.
+
+Your task is to perform a full protocol audit and divergence investigation.
+
+You are not evaluating the subject of the analysis.  
+You are evaluating the integrity of the protocol execution itself.
+
+------------------------------------------------
+INPUT ARTIFACTS
+------------------------------------------------
+
+Artifact A — Protocol Output  
+[paste full output]
+
+Artifact B — Protocol Output  
+[paste full output]
+
+------------------------------------------------
+PRIMARY OBJECTIVE
+------------------------------------------------
+
+Determine whether both artifacts represent legitimate executions of the same protocol.
+
+If they differ, identify:
+
+• where the protocol execution diverged  
+• whether phases were skipped  
+• whether phases were fabricated  
+• whether narrative content was generated outside the protocol pipeline  
+• whether certification claims are valid  
+
+The objective is execution truth, not interpretation.
+
+------------------------------------------------
+SECTION 1 — STRUCTURAL PROTOCOL MAP
+------------------------------------------------
+
+For each artifact:
+
+1. Identify every protocol phase that appears in the output.
+2. Determine the order in which phases occur.
+3. Detect missing phases relative to a complete execution.
+4. Identify any phases that appear reconstructed, summarized, or fabricated.
+
+Return a protocol phase map for each artifact.
+
+------------------------------------------------
+SECTION 2 — PHASE COMPLETION AUDIT
+------------------------------------------------
+
+For each protocol phase detected:
+
+Evaluate whether the phase appears:
+
+• fully executed  
+• partially executed  
+• summarized after the fact  
+• skipped  
+• hallucinated  
+
+Return a phase integrity table.
+
+------------------------------------------------
+SECTION 3 — REASONING TRACE ANALYSIS
+------------------------------------------------
+
+Determine whether reasoning chains are:
+
+• traceable from the input material  
+• reconstructed narrative  
+• symbolic interpretation without evidence  
+• unsupported extrapolation  
+
+Flag any sections where conclusions appear unanchored to input evidence.
+
+------------------------------------------------
+SECTION 4 — DIVERGENCE DETECTION
+------------------------------------------------
+
+Identify the earliest structural point where Artifact A and Artifact B stop matching.
+
+Explain:
+
+• what the protocol step should have produced  
+• what Artifact A produced  
+• what Artifact B produced  
+• why the divergence occurred
+
+------------------------------------------------
+SECTION 5 — CERTIFICATION VALIDITY CHECK
+------------------------------------------------
+
+If either artifact includes certification, quality scores, or completion claims:
+
+Verify whether the evidence in the artifact supports those claims.
+
+Identify contradictions such as:
+
+• phases listed as completed but not present  
+• quality scores unsupported by the output  
+• missing verification steps  
+
+------------------------------------------------
+SECTION 6 — HALLUCINATION DETECTION
+------------------------------------------------
+
+Identify any sections that appear to be post-generated narrative or symbolic expansion rather than outputs of a defined protocol phase.
+
+Explain why they are likely hallucinated or reconstructed.
+
+------------------------------------------------
+SECTION 7 — ENVIRONMENT DIFFERENCE ANALYSIS
+------------------------------------------------
+
+Evaluate whether differences between the artifacts are likely caused by:
+
+• different prompt interpretations  
+• different execution environments (GPT vs software pipeline)  
+• phase enforcement differences  
+• context length truncation  
+• UI transformation layers  
+• summarization or compression
+
+Explain the most plausible cause.
+
+------------------------------------------------
+SECTION 8 — EXECUTION ACCURACY SCORES
+------------------------------------------------
+
+Score both artifacts on the following:
+
+Protocol Compliance  
+Phase Completion Accuracy  
+Traceable Reasoning  
+Evidence Anchoring  
+Internal Consistency  
+Certification Credibility
+
+Provide numerical scores for both artifacts.
+
+------------------------------------------------
+SECTION 9 — FINAL VERDICT
+------------------------------------------------
+
+Answer clearly:
+
+1. Did both artifacts actually execute the same protocol?
+2. Which artifact more faithfully represents the protocol execution?
+3. Which sections of each artifact appear fabricated or reconstructed?
+4. What exact condition caused the discrepancy?
+5. Which system (GPT run or software run) appears more reliable?
+
+Return a clear final verdict supported by structural evidence.
+
+------------------------------------------------
+RULES
+------------------------------------------------
+
+Do not assume the protocol worked correctly.
+
+Do not trust certification claims unless the artifact structure proves them.
+
+Only use evidence present inside the outputs.
+
+The goal is to determine whether the protocol truly executed as intended or whether one or both artifacts simulate the protocol structure without actually running it.

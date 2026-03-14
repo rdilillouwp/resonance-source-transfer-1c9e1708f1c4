@@ -1,0 +1,508 @@
+╔══════════════════════════════════════════════════════════════╗
+║           RESONANCE PROTOCOL — CERTIFICATION DOCUMENT       ║
+╚══════════════════════════════════════════════════════════════╝
+
+Run ID:            RUN-00005
+Session ID:        5
+Version:           1.1
+Provider/Model:    openai / gpt-4o-mini
+Cert Generated:    2026-03-14T22:32:44.927Z
+Status:            CERTIFIED
+
+─── EXECUTION METRICS ────────────────────────────────────────
+
+Quality Score:     100%
+Steps Completed:   10/10
+Quality Checks:    0
+
+─── STEP SUMMARY ─────────────────────────────────────────────
+
+  Step  1  Content Reading              COMPLETE
+  Step  2  Structure Analysis           COMPLETE
+  Step  3  Voice Detection              COMPLETE
+  Step  4  Tone Calibration             COMPLETE
+  Step  5  Deep Scan                    COMPLETE
+  Step  6  Pattern Matching             COMPLETE
+  Step  7  Perspective Analysis         SKIPPED
+  Step  8  Fact Verification            SKIPPED
+  Step  9  Consistency Check            SKIPPED
+  Step 10  Context Linking              SKIPPED
+  Step 11  Deep Analysis                SKIPPED
+  Step 12  Flow Tracing                 SKIPPED
+  Step 13  Source Evaluation            SKIPPED
+  Step 14  Risk Assessment              SKIPPED
+  Step 15  Benchmark Review             SKIPPED
+  Step 15b  Resonance Synthesis          SKIPPED
+  Step 16  Validation                   SKIPPED
+  Step 17  Final Review                 COMPLETE
+  Step 18  Quality Gate                 SKIPPED
+  Step 19  Verification                 COMPLETE
+  Step 20  Assembly                     COMPLETE
+  Step 21  Delivery                     COMPLETE
+
+─── VERIFICATION ─────────────────────────────────────────────
+
+Input Hash:        8da351bf493c6145
+Execution Hash:    e4014e27f167af79
+Validation:        CERTIFIED
+
+─── VALIDATED OUTPUT ──────────────────────────────────────────
+
+- final_output_package
+
+    1. Psychological Profile Overview
+
+    This composite psychological profile is an interpretive sketch of a hypothetical subject whose tastes are represented by the songs:
+
+    - “Red Ruby Da Sleeze” – Nicki Minaj  
+    - “The Only Exception” – Paramore  
+    - “Working Bitch” – Ashnikko  
+    - “Practice” – Drake  
+    - “Diamonds” – Rihanna  
+
+    The profile is probabilistic and non-clinical. It describes tendencies and resonances rather than fixed traits. Many types of people could enjoy these songs; this map is about one coherent way they may fit together in a single psyche.
+
+    At a high level, the subject appears:
+
+    - Fiercely independent, ambitious, and defensive of their dignity.  
+    - Emotionally complex, combining bravado and toughness with hidden romanticism and idealism.  
+    - Drawn to narratives of exceptional love and connection, but wary of being hurt or controlled.  
+    - Comfortable expressing sexuality and confidence, framed as agency and self-possession rather than neediness.  
+    - Motivated by respect, autonomy, mastery, and the desire to “shine” in a way that sets them apart from the ordinary.
+
+    2. Core Self-Concept
+
+    a. Self-worth anchored in power, competence, and uniqueness
+
+    The subject’s self-image is heavily influenced by themes of dominance, grind, and radiance:
+
+    - “Red Ruby Da Sleeze” (Nicki Minaj):  
+      - Persona is superior, witty, untouchable.  
+      - Uses sharp language and swagger to establish hierarchy: “I’m above the rest.”  
+      - Suggests the subject resonates with feeling like they must project power to be safe or respected.  
+
+    - “Working Bitch” (Ashnikko):  
+      - Persona is unapologetically hustling, uninterested in others’ judgments.  
+      - Work ethic becomes an identity: “I grind; that’s who I am.”  
+      - Implies the subject ties self-worth to productivity and visible effort.
+
+    - “Diamonds” (Rihanna):  
+      - Self-image as luminous, precious, and resilient.  
+      - “Shine bright like a diamond” frames the self as inherently valuable and radiant.  
+      - Suggests the subject wants to be seen as rare and unbreakable, even under pressure.
+
+    Together, these songs point to a self-concept that is not modest or self-effacing. The subject likely:
+
+    - Sees themselves as exceptional or wants to.  
+    - Is uncomfortable with feeling average or replaceable.  
+    - Uses skill, success, and aesthetic “shine” to differentiate themselves.
+
+    b. Independence and self-sufficiency as core identity pillars
+
+    Across the selections, there is a clear emphasis on not needing anyone:
+
+    - Financial / professional independence:  
+      - “Working Bitch” celebrates making money, staying busy, and not relying on others.  
+      - Nicki Minaj’s persona similarly signals financial and social power: already at the top, not begging for acceptance.
+
+    - Emotional independence:  
+      - “The Only Exception” describes a default belief that love is unreliable or painful, which often leads to emotional self-reliance.  
+      - “Practice” presents casual, familiar intimacy that can be engaged with or walked away from, suggesting control over emotional involvement.
+
+    The subject likely:
+
+    - Values self-sufficiency and may be proud of “doing it alone.”  
+    - Feels uneasy about depending on others, especially in ways that could be used against them.  
+    - Interprets independence as both protection and identity: “If I’m independent, no one can own me.”
+
+    c. Internalized narrative of being both tough and sensitive
+
+    The combination of these songs suggests a dual-layer self-story:
+
+    - Outer shell:
+      - Tough, confrontational, and witty (Nicki/Ashnikko).  
+      - Unbothered, sexually confident, and in control (Drake’s “Practice” energy, Rihanna’s poise).
+
+    - Inner core:
+      - Capable of deep faith in love when someone truly earns it (“The Only Exception”).  
+      - Yearning for a mutual radiance and soul-level connection (“Diamonds”).
+
+    The subject holds an internal image of themselves as:
+
+    - Not just “hard” but actually deep and sensitive underneath.  
+    - Someone who can love fiercely and loyally, but only if the connection feels truly exceptional and safe.  
+    - Someone who has earned the right to set high standards because they have endured disappointment or hurt.
+
+    3. Emotional Style and Defense Patterns
+
+    a. Primary defenses: bravado, humor, and dominance
+
+    “Red Ruby Da Sleeze” and “Working Bitch” showcase personas that use:
+
+    - Sarcasm and cutting humor to deflect criticism or vulnerability.  
+    - Bragging and flexing as ways to pre-empt disrespect.  
+    - Aggressive boundary-setting to keep potential threats at bay.
+
+    The subject likely:
+
+    - Turns up the volume on confidence when they feel judged or threatened.  
+    - Uses teasing, dark humor, or mocking to stay one step ahead of others’ insults.  
+    - Prefers being perceived as “too much” rather than “weak” or “needy.”
+
+    Emotionally, this can:
+
+    - Protect them from being blindsided by rejection or betrayal.  
+    - Make it harder for others to see when they are genuinely hurt or scared.
+
+    b. Guardedness and selective vulnerability in love
+
+    “The Only Exception” is crucial to understanding the subject’s romantic defenses:
+
+    - The song describes believing love is unsafe, unreliable, or destined to end badly.  
+    - Romantic hope appears only as a rare, special case: the “only exception.”
+
+    This suggests that the subject:
+
+    - May have internalized a belief that emotional closeness = risk.  
+    - Needs strong evidence to trust someone romantically.  
+    - Feels safer staying skeptical, even when part of them wants to believe in love.
+
+    “Diamonds” adds nuance:
+
+    - The connection portrayed is not clingy; it’s two strong individuals shining together.  
+    - This aligns with a desire for a love that doesn’t compromise autonomy or self-respect.
+
+    Combined, this implies:
+
+    - The subject seeks a relationship that preserves their independence.  
+    - They may only fully open up when they feel seen as both powerful and tender, without being controlled.
+
+    c. Controlled vulnerability and curated softness
+
+    Vulnerability appears in this profile, but it is tightly regulated:
+
+    - “The Only Exception” and “Diamonds” express tenderness, but in polished, aesthetic forms—through music, imagery, and poetic language.  
+    - The harsher tracks surround this softness like armor.
+
+    The subject may:
+
+    - Prefer expressing their softer feelings in indirect ways (music, art, carefully chosen words) rather than raw, messy displays.  
+    - Show emotional depth selectively, often in moments where there is already some trust or where they maintain a sense of control.  
+    - Find it difficult when others demand constant emotional openness or reassurance.
+
+    d. Emotional oscillation: cynicism vs. idealism
+
+    The subject’s emotional world likely swings between:
+
+    - Cynicism:
+      - “Love doesn’t last.”  
+      - “People just want something from me.”  
+      - “I have to stay tough and focused on my own hustle.”
+
+    - Idealism:
+      - “There might be one person who’s worth risking it for” (“The Only Exception”).  
+      - “We could be like diamonds—resilient, beautiful, and mutually elevating” (“Diamonds”).
+
+    This oscillation suggests:
+
+    - An internal tug-of-war between self-protection and longing.  
+    - Periods of romantic hope followed by pullbacks into independence and grind mentality.  
+    - A tendency to test people emotionally: can they handle both the hard edges and the soft center?
+
+    4. Relationship Patterns
+
+    a. Attachment tendencies
+
+    Based on these songs, the subject shows traits consistent with:
+
+    - Avoidant-leaning or guarded attachment tendencies:
+      - Comfort in independence and self-focus.  
+      - Skepticism about intimacy unless it passes very high standards.  
+      - Use of “coolness” or emotional distance to prevent feeling too exposed.
+
+    - Selective deep bonding:
+      - The idea of an “only exception” suggests that when they do bond, it can be intense and significant.  
+      - “Diamonds” implies they may seek a partnership that enhances both people’s shine and ambition.
+
+    This pattern may look like:
+
+    - Highly charismatic, engaging, and magnetic, but with a clear distance.  
+    - Giving more depth to a very small circle of people.  
+    - Struggling with partners who want daily, consistent emotional reassurance.
+
+    b. Expectations of partners
+
+    The songs imply that the subject’s standards for partners include:
+
+    - Strength and competence:
+      - They respect people who can hold their own, not those who rely on them entirely.  
+      - They are unlikely to admire passivity or lack of ambition.
+
+    - Respect for boundaries and autonomy:
+      - They want someone who doesn’t try to control or police them.  
+      - Emotional demands that feel like pressure or control will probably backfire.
+
+    - Emotional honesty and resilience:
+      - They may test whether someone can handle their moods, defenses, and independence without collapsing or retaliating.  
+      - They likely appreciate partners who can stay grounded and real, not easily intimidated but not combative for its own sake.
+
+    - Ability to see both sides of them:
+      - Partners who only relate to the “baddie” persona may miss the tender core.  
+      - Partners who see only the romantic softness may underestimate their need for autonomy and respect.
+
+    c. Typical relational dynamics
+
+    In practice, relationships with this subject might contain:
+
+    - Early stages:
+      - Strong attraction, fun banter, and a sense of mystery.  
+      - The subject may lead with their confident, witty side.  
+      - They might keep emotional history vague or deflect with humor.
+
+    - Middle stages:
+      - Gradual glimpses of vulnerability or deeper feelings.  
+      - Occasional contradictions: moments of intense closeness followed by withdrawal or increased focus on work.  
+      - Testing behaviors, conscious or unconscious, to see if the partner is truly trustworthy.
+
+    - Stress points:
+      - Conflicts around autonomy (subject needs space vs. partner needs closeness).  
+      - Fear of being ordinary: the subject may lose interest if the relationship feels too flat or predictable.  
+      - Fear of being trapped: they may react strongly to any sign that their independence is being limited.
+
+    d. Sexual and physical intimacy
+
+    “Practice” and the confident sexual expressions around Nicki Minaj/Ashnikko personas suggest:
+
+    - Comfort with sexual expression and experimentation, at least on the surface.  
+    - Use of physical intimacy as a domain where they can feel skilled, in control, and desired.  
+    - A tendency to separate sex and vulnerability when it feels safer.
+
+    At the same time, deeper songs like “The Only Exception” imply that:
+
+    - They may secretly crave sex that is emotionally meaningful, but are cautious about admitting that.  
+    - They are likely drawn to familiarity in intimacy—the “practice” idea of knowing each other’s moves—because it feels less risky and more predictable.
+
+    This configuration suggests that:
+
+    - They can inhabit a casual or nonchalant sexual persona when needed.  
+    - Emotional significance may be reserved for a very few partners who have proven themselves over time.
+
+    5. Work, Ambition, and Life Orientation
+
+    a. Relationship to work and achievement
+
+    “Working Bitch” and elements of Nicki Minaj’s persona highlight a strong identification with:
+
+    - Hustle culture and high effort.  
+    - Pride in outworking others.  
+    - Refusal to apologize for ambition.
+
+    The subject likely:
+
+    - Feels more secure and grounded when they are busy and productive.  
+    - Translates emotional pain or anxiety into work—“I’ll show you by succeeding.”  
+    - Has difficulty truly resting, because rest can feel like vulnerability or wasted time.
+
+    Rihanna’s “Diamonds” adds:
+
+    - A vision of success not only as grind, but as graceful, almost effortless shine.  
+    - The idea that they want both the hustle and the aesthetic of calm, unshakable radiance.
+
+    b. Attitude toward mastery and practice
+
+    Drake’s “Practice” suggests:
+
+    - Comfort with repetition as a route to skill.  
+    - Familiarity and routine can be valued: “We’ve done this before; we know how this goes.”  
+    - Mastery, whether in relationships, sex, or craft, comes from repeated engagement rather than instant perfection.
+
+    This implies that the subject:
+
+    - Believes in improving through experience.  
+    - May appreciate people and situations that feel like a “rhythm” rather than chaos.  
+    - Might prefer to refine a small set of skills/habits deeply instead of constantly bouncing to new things.
+
+    c. Life themes: grind and glow
+
+    Combined, these songs encode a life narrative of:
+
+    - Grind:
+      - Work hard, claim your place, don’t rely on anyone to hand you anything.  
+      - Use setbacks as fuel to double down on effort.
+
+    - Glow:
+      - Beyond effort, there is a desire to shine—visibly, aesthetically, energetically.  
+      - Their ideal life involves being recognized, admired, or at least self-recognized as “rare” (diamond imagery).
+
+    The subject may:
+
+    - Oscillate between intense hustle phases and craving moments of glamor, celebration, or spiritual elevation.  
+    - Feel uneasy when their life looks “too average” or monotonous; they want markers of uniqueness.
+
+    d. Relationship between work and emotion
+
+    Emotional states and work are likely intertwined:
+
+    - When hurt or disappointed, they may lean into work and self-improvement as a coping mechanism.  
+    - Achievement can be used to prove wrong those who doubted them.  
+    - Success can serve as both shield and reward: “I made it, so your opinions don’t matter.”
+
+    This can create:
+
+    - Strong resilience and forward momentum.  
+    - Risk of burnout or emotional neglect if work is used to avoid processing pain.
+
+    6. Values, Ideals, and Fears
+
+    a. Core values
+
+    The songs collectively suggest the subject values:
+
+    - Autonomy:
+      - Freedom to make their own choices in love, work, and lifestyle.  
+      - Low tolerance for controlling behaviors.
+
+    - Respect:
+      - Being taken seriously, not underestimated or belittled.  
+      - Partners and peers who recognize their competence and boundaries.
+
+    - Excellence and effort:
+      - Admiration for hustle, skill, and mastery.  
+      - Dislike for laziness or entitlement.
+
+    - Authenticity with edge:
+      - They enjoy rawness, bluntness, and not sugarcoating everything.  
+      - Still, they want substance beneath the attitude.
+
+    - Exceptional connection:
+      - Love that feels rare, meaningful, and mutually elevating (“The Only Exception,” “Diamonds”).  
+      - Relationships where both people shine instead of one dimming for the other.
+
+    b. Ideal self and ideal relationships
+
+    Ideal self-image:
+
+    - Someone who:
+      - Is confident, successful, and financially independent.  
+      - Has a distinctive style or aura—“diamond” energy.  
+      - Is emotionally strong yet able to love deeply when it’s truly right.
+
+    Ideal relationship:
+
+    - A partner who:
+      - Respects their independence and grind.  
+      - Matches or appreciates their ambition and complexity.  
+      - Provides emotional safety without smothering them.  
+      - Sees and cherishes both their hard edges and their softness.
+
+    - A dynamic that:
+      - Feels like a mutual upgrade, not a limitation.  
+      - Allows both people to grow, shine, and remain distinct individuals.
+
+    c. Underlying fears
+
+    Beneath the bravado, these songs hint at several fears:
+
+    - Fear of being controlled:
+      - Losing autonomy in a relationship or job is particularly threatening.  
+      - They may react strongly to perceived attempts to box them in.
+
+    - Fear of being diminished or underestimated:
+      - Being seen as weak, average, or “just like everyone else” is uncomfortable.  
+      - They may overcompensate with confidence and performance.
+
+    - Fear of emotional betrayal:
+      - “The Only Exception” implies prior disappointment or modeling of failed love.  
+      - Trust does not come easily; betrayal can confirm their worst assumptions about love.
+
+    - Fear of dependence:
+      - Needing someone too much can feel dangerous, as if giving away power.  
+      - This can make it hard for them to lean on others even when it would be healthy.
+
+    d. Tension between independence and longing
+
+    A key dynamic is:
+
+    - They want to be fully independent and fully loved.  
+    - They want a bond that does not erase their individuality or power.  
+    - They want reassurance that they can open their heart without losing themselves.
+
+    This tension can lead to:
+
+    - Mixed signals in relationships: leaning in, then pulling back.  
+    - Self-scrutiny: “Am I too independent for love? Or are my standards justified?”  
+    - Selective vulnerability: choosing a few situations where they let the guard down, while maintaining strong boundaries elsewhere.
+
+    7. Strengths and Growth Edges
+
+    a. Psychological strengths
+
+    - Resilience:
+      - Ability to convert pain into motivation and improvement.  
+      - Capacity to keep functioning and striving despite disappointment.
+
+    - Ambition and drive:
+      - Strong internal push to work, learn, and level up.  
+      - Not waiting passively for life to change; actively shaping circumstances.
+
+    - Emotional range:
+      - Comfort navigating high-energy aggression, sensuality, tenderness, and idealism.  
+      - Not confined to a single emotional note or persona.
+
+    - Boundary-setting:
+      - Willingness to say no, defend themselves, and walk away from disrespect.  
+      - Less likely to stay in obviously exploitative situations.
+
+    - Capacity for deep love:
+      - When they do choose someone, they are capable of intense loyalty and romantic faith.  
+      - Ability to envision relationships that uplift both partners.
+
+    b. Potential vulnerabilities and challenges
+
+    - Over-reliance on defenses:
+      - Bravado and humor may keep people from seeing their real feelings.  
+      - Partners may perceive them as less affected than they actually are, leading to mismatched empathy.
+
+    - Difficulty with sustained vulnerability:
+      - Letting someone see their full emotional reality may be uncomfortable.  
+      - They might retreat into work, sarcasm, or detachment when closeness feels overwhelming.
+
+    - High standards that may reduce opportunities:
+      - Expecting an “only exception” level of connection can be protective but may also filter out good-enough, healthy love.  
+      - They may dismiss potential partners who don’t immediately fit the ideal narrative.
+
+    - Risk of burnout:
+      - Constant grind and self-improvement can be exhausting.  
+      - If rest feels like weakness, they may push themselves too hard.
+
+    - Ambiguity for others:
+      - Partners and friends may struggle to reconcile the tough, independent persona with their hidden romanticism.  
+      - This can lead to misunderstandings about what they truly want or need.
+
+    c. Paths for growth (if the subject chose them)
+
+    Without prescriptive judgment, the profile suggests a few areas where this subject might find growth valuable:
+
+    - Learning to tolerate safe dependence:
+      - Experimenting with asking for help or comfort from trusted people.  
+      - Reframing dependence as mutual support rather than loss of power.
+
+    - Differentiating old stories from current reality:
+      - Noticing when past disappointments shape their expectations of all future relationships.  
+      - Allowing for the possibility that some connections might be better than what they’ve seen before.
+
+    - Allowing “ordinary” but healthy love:
+      - Exploring relationships that are consistent and kind, even if they don’t feel cinematic all the time.  
+      - Recognizing that stability does not necessarily mean boredom or mediocrity.
+
+    - Integrating grind and rest:
+      - Treating rest as part of long-term success rather than a threat.  
+      - Creating rhythms where work and emotional life both have space.
+
+    - Expressing needs more directly:
+      - Putting words to desires for respect, space, and affection instead of relying solely on attitude or withdrawal.  
+      - Giving others a chance to respond to their real needs instead of just managing their defenses.
+
+──────────────────────────────────────────────────────────────
+Generated by RESONANCE Protocol Runtime Engine v1.1
+──────────────────────────────────────────────────────────────
