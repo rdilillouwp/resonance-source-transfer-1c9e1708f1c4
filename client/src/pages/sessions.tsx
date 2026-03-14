@@ -3,17 +3,18 @@ import { useState, useMemo } from "react";
 import { Link, useLocation } from "wouter";
 import { useSessions, useCreateSession } from "@/hooks/use-sessions";
 import { useProtocols } from "@/hooks/use-protocols";
-import { useQuery } from "@tanstack/react-query";
-import { adminFetch } from "@/lib/queryClient";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { adminFetch, apiRequest, queryClient } from "@/lib/queryClient";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Loader2, Play, Terminal, Shield, Lock, Check, Activity, Globe, ShieldAlert, Server, Users, AlertTriangle } from "lucide-react";
+import { Loader2, Play, Terminal, Shield, Lock, Check, Activity, Globe, ShieldAlert, Server, Users, AlertTriangle, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { format, formatDistanceToNow } from "date-fns";
 import { StatusBadge } from "@/components/status-badge";
@@ -110,6 +111,27 @@ export default function Sessions() {
     queryFn: () => adminFetch("/api/admin/sessions/failure-reasons").then(r => r.json()),
     enabled: hasFailedSessions,
     staleTime: 30000,
+  });
+
+  const [purgeTarget, setPurgeTarget] = useState<Session | null>(null);
+  const [purgeBanIp, setPurgeBanIp] = useState(false);
+
+  const purgeSession = useMutation({
+    mutationFn: async ({ sessionId, banIp }: { sessionId: number; banIp: boolean }) => {
+      const res = await apiRequest("DELETE", `/api/admin/sessions/${sessionId}`, { banIp });
+      return res.json();
+    },
+    onSuccess: (data) => {
+      toast({ title: "Session purged", description: `SES-${String(data.sessionId).padStart(4, "0")} has been permanently deleted.${data.ipBanned ? " IP has been banned." : ""}` });
+      setPurgeTarget(null);
+      setPurgeBanIp(false);
+      queryClient.invalidateQueries({ queryKey: ["/api/sessions"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/sessions/failure-reasons"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/ip-bans"] });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Purge failed", description: err.message, variant: "destructive" });
+    },
   });
 
   const [open, setOpen] = useState(false);
@@ -417,6 +439,15 @@ export default function Sessions() {
                               </Button>
                             </Link>
                           )}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-destructive/60 hover:text-destructive hover:bg-destructive/10 h-7 w-7 p-0"
+                            onClick={() => { setPurgeTarget(session); setPurgeBanIp(false); }}
+                            data-testid={`button-purge-session-${session.id}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </Button>
                           <Link href={`/sessions/${session.id}`}>
                             <Button
                               size="sm"
@@ -458,6 +489,47 @@ export default function Sessions() {
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={!!purgeTarget} onOpenChange={(open) => { if (!open) { setPurgeTarget(null); setPurgeBanIp(false); } }}>
+        <DialogContent className="sm:max-w-[440px] border-destructive/30 bg-card">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <Trash2 className="w-4 h-4" />
+              Purge Session
+            </DialogTitle>
+            <DialogDescription>
+              This will permanently delete <span className="font-mono font-bold text-foreground">SES-{purgeTarget ? String(purgeTarget.id).padStart(4, "0") : ""}</span> and all associated data including audit logs, phase executions, evidence data, generated assets, and output bundles. This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          {purgeTarget?.clientIp && (
+            <div className="flex items-center gap-3 p-3 bg-amber-950/20 border border-amber-500/20 rounded-lg">
+              <Checkbox
+                id="ban-ip"
+                checked={purgeBanIp}
+                onCheckedChange={(checked) => setPurgeBanIp(checked === true)}
+                data-testid="checkbox-ban-ip"
+              />
+              <Label htmlFor="ban-ip" className="text-sm cursor-pointer">
+                Also ban IP address <span className="font-mono text-xs text-muted-foreground">{purgeTarget.clientIp}</span>
+              </Label>
+            </div>
+          )}
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="ghost" onClick={() => { setPurgeTarget(null); setPurgeBanIp(false); }} disabled={purgeSession.isPending} data-testid="button-cancel-purge">
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={purgeSession.isPending}
+              onClick={() => purgeTarget && purgeSession.mutate({ sessionId: purgeTarget.id, banIp: purgeBanIp })}
+              data-testid="button-confirm-purge"
+            >
+              {purgeSession.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Trash2 className="w-4 h-4 mr-2" />}
+              Purge Session
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -310,6 +310,8 @@ export interface IStorage {
 
   getConflictMatrix(sessionId: number): Promise<EvidenceConflict[]>;
   getPatternSafetyChecksBySession(sessionId: number): Promise<{ patternId: number; blocked: boolean; reason: string }[]>;
+
+  purgeSession(sessionId: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2091,6 +2093,107 @@ export class DatabaseStorage implements IStorage {
       }
     }
     return results;
+  }
+
+  async purgeSession(sessionId: number): Promise<void> {
+    await db.transaction(async (tx) => {
+      const sid = sessionId;
+
+      await tx.execute(sql`
+        DELETE FROM ecpe_pattern_memory WHERE claim_id IN (
+          SELECT co.id FROM claim_objects co
+          JOIN evidence_objects eo ON co.evidence_id = eo.id
+          WHERE eo.session_id = ${sid}
+        )
+      `);
+      await tx.execute(sql`
+        DELETE FROM reasoning_weights WHERE claim_id IN (
+          SELECT co.id FROM claim_objects co
+          JOIN evidence_objects eo ON co.evidence_id = eo.id
+          WHERE eo.session_id = ${sid}
+        )
+      `);
+      await tx.execute(sql`
+        DELETE FROM credibility_scores WHERE claim_id IN (
+          SELECT co.id FROM claim_objects co
+          JOIN evidence_objects eo ON co.evidence_id = eo.id
+          WHERE eo.session_id = ${sid}
+        )
+      `);
+      await tx.execute(sql`
+        DELETE FROM claim_objects WHERE evidence_id IN (
+          SELECT id FROM evidence_objects WHERE session_id = ${sid}
+        )
+      `);
+      await tx.execute(sql`DELETE FROM evidence_objects WHERE session_id = ${sid}`);
+
+      await tx.execute(sql`
+        DELETE FROM parse_phase_events WHERE parse_run_id IN (
+          SELECT id FROM parse_runs WHERE session_id = ${sid}
+        )
+      `);
+      await tx.execute(sql`
+        DELETE FROM billing_events WHERE parse_run_id IN (
+          SELECT id FROM parse_runs WHERE session_id = ${sid}
+        )
+      `);
+      await tx.execute(sql`DELETE FROM parse_runs WHERE session_id = ${sid}`);
+
+      await tx.execute(sql`DELETE FROM audit_logs WHERE session_id = ${sid}`);
+      await tx.execute(sql`DELETE FROM phase_executions WHERE session_id = ${sid}`);
+      await tx.execute(sql`DELETE FROM feedback WHERE session_id = ${sid}`);
+      await tx.execute(sql`DELETE FROM symbol_extractions WHERE session_id = ${sid}`);
+      await tx.execute(sql`DELETE FROM generated_assets WHERE session_id = ${sid}`);
+      await tx.execute(sql`DELETE FROM output_bundles WHERE session_id = ${sid}`);
+      await tx.execute(sql`DELETE FROM executive_summaries WHERE session_id = ${sid}`);
+      await tx.execute(sql`DELETE FROM behavioral_events WHERE session_id = ${sid}`);
+      await tx.execute(sql`DELETE FROM research_citations WHERE session_id = ${sid}`);
+      await tx.execute(sql`DELETE FROM behavioral_resonance_scores WHERE session_id = ${sid}`);
+      await tx.execute(sql`DELETE FROM pattern_evolution_log WHERE session_id = ${sid}`);
+
+      await tx.execute(sql`DELETE FROM claim_weight_adjustments WHERE session_id = ${sid}`);
+      await tx.execute(sql`DELETE FROM evidence_quarantine WHERE session_id = ${sid}`);
+      await tx.execute(sql`DELETE FROM evidence_decision_outcomes WHERE session_id = ${sid}`);
+      await tx.execute(sql`DELETE FROM credibility_dimension_scores WHERE session_id = ${sid}`);
+      await tx.execute(sql`DELETE FROM evidence_conflicts WHERE session_id = ${sid}`);
+      await tx.execute(sql`DELETE FROM evidence_claims WHERE session_id = ${sid}`);
+      await tx.execute(sql`DELETE FROM evidence_items WHERE session_id = ${sid}`);
+      await tx.execute(sql`DELETE FROM broad_term_definitions WHERE session_id = ${sid}`);
+
+      await tx.execute(sql`
+        UPDATE cross_run_patterns SET first_seen_run_id = NULL WHERE first_seen_run_id = ${sid}
+      `);
+      await tx.execute(sql`
+        UPDATE cross_run_patterns SET latest_seen_run_id = NULL WHERE latest_seen_run_id = ${sid}
+      `);
+      await tx.execute(sql`
+        UPDATE cross_run_patterns SET matched_run_ids = array_remove(matched_run_ids, ${sid}) WHERE ${sid} = ANY(matched_run_ids)
+      `);
+
+      await tx.execute(sql`
+        UPDATE emergent_functions SET first_seen_session_id = NULL WHERE first_seen_session_id = ${sid}
+      `);
+      await tx.execute(sql`
+        UPDATE emergent_functions SET last_seen_session_id = NULL WHERE last_seen_session_id = ${sid}
+      `);
+      await tx.execute(sql`
+        UPDATE emergent_functions SET seen_in_session_ids = array_remove(seen_in_session_ids, ${sid}) WHERE ${sid} = ANY(seen_in_session_ids)
+      `);
+
+      await tx.execute(sql`
+        UPDATE emergent_stress_runs SET branch_session_ids = array_remove(branch_session_ids, ${sid}) WHERE ${sid} = ANY(branch_session_ids)
+      `);
+
+      await tx.execute(sql`
+        UPDATE behavioral_pattern_archive SET matched_session_ids = array_remove(matched_session_ids, ${sid}) WHERE ${sid} = ANY(matched_session_ids)
+      `);
+
+      await tx.execute(sql`
+        UPDATE resonance_patterns SET session_ids = array_remove(session_ids, ${sid}) WHERE ${sid} = ANY(session_ids)
+      `);
+
+      await tx.execute(sql`DELETE FROM sessions WHERE id = ${sid}`);
+    });
   }
 }
 

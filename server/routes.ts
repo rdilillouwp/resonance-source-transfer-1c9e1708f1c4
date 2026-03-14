@@ -535,6 +535,33 @@ export async function registerRoutes(
     }
   });
 
+  app.delete("/api/admin/sessions/:id", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const sessionId = Number(req.params.id);
+      const session = await storage.getSession(sessionId);
+      if (!session) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+      const banIp = req.body?.banIp === true;
+      await storage.purgeSession(sessionId);
+      let ipBanned = false;
+      if (banIp && session.clientIp) {
+        try {
+          await storage.recordIpOffense(session.clientIp);
+          ipBanned = true;
+        } catch (banErr: any) {
+          console.error(`[PURGE] Session ${sessionId} purged but IP ban failed:`, banErr);
+          return res.json({ purged: true, sessionId, ipBanned: false, banError: banErr.message });
+        }
+      }
+      res.json({ purged: true, sessionId, ipBanned });
+    } catch (err: any) {
+      console.error(`[PURGE] Failed to purge session ${req.params.id}:`, err);
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   app.get(api.sessions.get.path, async (req, res) => {
     try {
       const session = await storage.getSession(Number(req.params.id));
