@@ -5590,6 +5590,164 @@ Be specific about content differences, not process details. Do not mention inter
   seedEfRegistry().catch(err => console.error("[EFDL] Seed init failed:", err));
   seedProtocolTiers().catch(err => console.error("[BILLING] Protocol tier seed failed:", err));
 
+  // --- EXPLAIN IT: Session Explainer ---
+  app.post("/api/admin/explain/session/:id", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const sessionId = Number(req.params.id);
+      if (!sessionId || isNaN(sessionId) || sessionId < 1) {
+        return res.status(400).json({ message: "Invalid session ID." });
+      }
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+
+      const phaseExecs = await storage.getPhaseExecutions(sessionId).catch(() => []);
+      const auditLogs = await storage.getAuditLogs(sessionId, 100).catch(() => []);
+      const emergentFns = await storage.getEmergentFunctions().catch(() => []);
+      const sessionEfs = emergentFns.filter((e: any) => e.firstSeenSessionId === sessionId || e.lastSeenSessionId === sessionId);
+
+      const dataForAI = {
+        sessionId: session.id,
+        status: session.status,
+        provider: session.provider,
+        currentPhaseIndex: session.currentPhaseIndex,
+        routeProfile: session.routeProfile,
+        symbolStack: session.symbolStack,
+        toneCode: session.toneCode,
+        behavioralSignals: session.behavioralSignals,
+        archetypePrediction: session.archetypePrediction,
+        engagementScore: session.engagementScore,
+        conversionScore: session.conversionScore,
+        resonanceRating: session.resonanceRating,
+        createdAt: session.createdAt,
+        phaseExecutions: phaseExecs.map((p: any) => ({
+          phaseId: p.phaseId,
+          status: p.status,
+          retries: p.retries,
+          output: typeof p.output === "string" ? p.output.slice(0, 300) : p.output,
+        })),
+        auditLogSummary: auditLogs.slice(0, 30).map((l: any) => ({
+          action: l.action,
+          details: typeof l.details === "string" ? l.details.slice(0, 200) : JSON.stringify(l.details).slice(0, 200),
+        })),
+        emergentFunctions: sessionEfs.map((e: any) => ({
+          efId: e.efId,
+          detectionClass: e.detectionClass,
+          registryBucket: e.registryBucket,
+          behaviorSummary: e.behaviorSummary,
+          emergenceConfidenceScore: e.emergenceConfidenceScore,
+        })),
+      };
+
+      const prompt = `You are explaining a session from a creative AI analysis platform to someone with zero technical background. They built this app but don't know what all the internal jargon means.
+
+Here is the raw session data (JSON):
+${JSON.stringify(dataForAI, null, 2)}
+
+Write a plain-English explanation covering:
+1. What happened in this session — did it finish? Did anything go wrong?
+2. What the protocol actually did step by step (translate phase names into normal language)
+3. What the scores and signals mean in everyday terms (engagement score, resonance rating, behavioral signals, symbol stack, tone code, archetype prediction — explain each one that exists)
+4. If there were any emergent functions detected, explain what those actually are in simple words
+5. Whether this session looks healthy or has any issues worth knowing about
+
+Write like you're a friend explaining it over coffee. Keep it casual, clear, and helpful. No bullet points or headers — just flowing, readable paragraphs. If a data point is missing or null, skip it. Don't mention JSON or data structures.`;
+
+      const result = await callModel({
+        provider: "openai",
+        model: "gpt-4o",
+        messages: [
+          { role: "system", content: "You explain technical AI system data in plain, friendly English. No jargon. No markdown formatting." },
+          { role: "user", content: prompt },
+        ],
+        maxTokens: 1500,
+      });
+
+      res.json({ explanation: result.output });
+    } catch (err: any) {
+      console.error("[explain] Session explanation error:", err);
+      res.status(500).json({ message: "Failed to generate session explanation. Please try again." });
+    }
+  });
+
+  // --- EXPLAIN IT: System Overview ---
+  app.post("/api/admin/explain/system", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const allSessions = await storage.getSessions();
+      const recentSessions = [...allSessions]
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+        .slice(0, 20);
+
+      const statusCounts: Record<string, number> = {};
+      for (const s of allSessions) {
+        statusCounts[s.status] = (statusCounts[s.status] || 0) + 1;
+      }
+
+      const emergentFns = await storage.getEmergentFunctions().catch(() => []);
+      const crossRunPatterns = await storage.getCrossRunPatterns().catch(() => []);
+      const recentLogs = await storage.getAuditLogs(undefined, 50).catch(() => []);
+
+      const dataForAI = {
+        totalSessions: allSessions.length,
+        statusBreakdown: statusCounts,
+        recentSessions: recentSessions.map((s: any) => ({
+          id: s.id,
+          status: s.status,
+          provider: s.provider,
+          routeProfile: s.routeProfile,
+          createdAt: s.createdAt,
+          engagementScore: s.engagementScore,
+          resonanceRating: s.resonanceRating,
+        })),
+        emergentFunctions: emergentFns.slice(0, 15).map((e: any) => ({
+          efId: e.efId,
+          detectionClass: e.detectionClass,
+          registryBucket: e.registryBucket,
+          approvalStatus: e.approvalStatus,
+          behaviorSummary: e.behaviorSummary,
+          emergenceConfidenceScore: e.emergenceConfidenceScore,
+        })),
+        crossRunPatterns: crossRunPatterns.slice(0, 10).map((p: any) => ({
+          patternType: p.patternType,
+          status: p.status,
+          description: p.description,
+          sessionCount: p.sessionCount,
+        })),
+        recentAuditActions: recentLogs.slice(0, 20).map((l: any) => l.action),
+      };
+
+      const prompt = `You are explaining the overall state of a creative AI analysis platform to its non-technical founder. They built this system but don't fully understand the internal terminology.
+
+Here is the current system data (JSON):
+${JSON.stringify(dataForAI, null, 2)}
+
+Write a plain-English "big picture" summary covering:
+1. How many sessions have run and what the overall success rate looks like
+2. What patterns or themes keep showing up across sessions (translate cross-run patterns and emergent functions into plain language)
+3. Whether the system looks healthy — are sessions completing normally? Are there failures or hardlocks to worry about?
+4. What the Intelligence Hub findings actually mean — emergence detection, behavioral patterns, cross-run registry entries — all in normal words
+5. Any trends worth paying attention to
+
+Write like you're a trusted advisor giving a friendly status update. Keep it conversational, clear, and actionable. No bullet points or headers — flowing paragraphs. If something looks fine, say so briefly. If something needs attention, explain why in simple terms.`;
+
+      const result = await callModel({
+        provider: "openai",
+        model: "gpt-4o",
+        messages: [
+          { role: "system", content: "You explain technical AI system data in plain, friendly English. No jargon. No markdown formatting." },
+          { role: "user", content: prompt },
+        ],
+        maxTokens: 1500,
+      });
+
+      res.json({ explanation: result.output });
+    } catch (err: any) {
+      console.error("[explain] System overview error:", err);
+      res.status(500).json({ message: "Failed to generate system overview. Please try again." });
+    }
+  });
+
   registerV1Routes(app, requireAdminToken);
 
   verifyPaypalConfiguration().catch(err => console.error("[paypal] Configuration verification failed:", err));

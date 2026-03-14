@@ -24,6 +24,7 @@ import IntelligenceHub from "@/pages/admin/intelligence-hub";
 import BillingHub from "@/pages/admin/billing-hub";
 import RequestsHub from "@/pages/admin/requests-hub";
 import Protocols from "@/pages/protocols";
+import ExplainIt from "@/pages/admin/explain-it";
 
 function AdminPanel() {
   return (
@@ -38,6 +39,7 @@ function AdminPanel() {
           <Route path="/protocols" component={Protocols} />
           <Route path="/analytics" component={AdminAnalytics} />
           <Route path="/intelligence" component={IntelligenceHub} />
+          <Route path="/explain" component={ExplainIt} />
           <Route path="/billing" component={BillingHub} />
           <Route path="/requests" component={RequestsHub} />
           <Route path="/invites" component={AdminInvites} />
