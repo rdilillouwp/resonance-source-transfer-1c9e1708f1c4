@@ -5,7 +5,7 @@ import { storage } from "./storage";
 import type { CrossRunPattern } from "@shared/schema";
 import { sessions } from "@shared/schema";
 import { db } from "./db";
-import { sql, eq, and, desc } from "drizzle-orm";
+import { sql, eq, and, or, desc } from "drizzle-orm";
 import { api } from "@shared/routes";
 import { z } from "zod";
 import { readFileSync } from "fs";
@@ -3053,11 +3053,10 @@ Respond with valid JSON only. Be concise and specific.`,
       const userSession = await storage.getUserSessionByToken(token);
       const clientIp = getClientIp(req);
 
-      const conditions = [eq(sessions.status, "completed")];
+      const identityConditions = [eq(sessions.clientIp, clientIp)];
       if (userSession?.inviteCodeId) {
-        conditions.push(eq(sessions.inviteCodeId, userSession.inviteCodeId));
+        identityConditions.push(eq(sessions.inviteCodeId, userSession.inviteCodeId));
       }
-      conditions.push(eq(sessions.clientIp, clientIp));
 
       const allSessions = await db.select({
         id: sessions.id,
@@ -3065,7 +3064,10 @@ Respond with valid JSON only. Be concise and specific.`,
         createdAt: sessions.createdAt,
         clientIp: sessions.clientIp,
       }).from(sessions).where(
-        and(...conditions)
+        and(
+          eq(sessions.status, "completed"),
+          or(...identityConditions),
+        )
       ).orderBy(desc(sessions.createdAt)).limit(10);
 
       if (allSessions.length === 0) {
