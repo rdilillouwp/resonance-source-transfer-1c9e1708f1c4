@@ -4320,16 +4320,24 @@ export default function PublicHome() {
   }, []);
 
   const enginePhaseTimeline = useMemo(() => {
-    const totalPhases = status?.routePhaseCount ?? TOTAL_PHASES;
-    return Array.from({ length: totalPhases }, (_, i) => {
+    const visualCompleted = status?.phaseTimeline
+      ? (status.phaseTimeline as any[]).filter((p: any) => String(p.phaseNumber) !== "15b" && (p.state === "complete" || p.state === "retry")).length
+      : completedCount;
+    const visualProcessing = status?.phaseTimeline
+      ? (() => {
+          const active = (status.phaseTimeline as any[]).find((p: any) => p.state === "processing" || (p.state === "retry" && String(p.phaseNumber) !== "15b"));
+          return active ? Number(active.phaseNumber) : null;
+        })()
+      : (runState === "running" ? completedCount + 1 : null);
+    return Array.from({ length: TOTAL_PHASES }, (_, i) => {
       const num = i + 1;
       let state: "complete" | "processing" | "pending" | "hardlock" = "pending";
-      if (num <= completedCount) state = "complete";
-      else if (num === completedCount + 1 && runState === "running") state = "processing";
-      else if (runState === "hardlocked" && num === completedCount + 1) state = "hardlock";
+      if (num <= visualCompleted) state = "complete";
+      else if (visualProcessing === num) state = "processing";
+      else if (runState === "hardlocked" && num === visualCompleted + 1) state = "hardlock";
       return { phaseNumber: num, state, retries: 0 };
     });
-  }, [completedCount, runState, status?.routePhaseCount]);
+  }, [completedCount, runState, status?.phaseTimeline]);
 
   return (
     <SidebarProvider style={{ "--sidebar-width": "13rem" } as CSSProperties}>

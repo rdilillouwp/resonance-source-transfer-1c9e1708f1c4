@@ -8,6 +8,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { format } from "date-fns";
 import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
 import { useState, useMemo } from "react";
+import { Link } from "wouter";
 
 type SessionUsage = {
   sessionId: number;
@@ -195,45 +196,65 @@ export default function AdminUsage() {
               </CardContent>
             </Card>
 
-            <Card className="glass-panel bg-gradient-to-br from-amber-500/10 to-transparent" data-testid="stat-top-session">
-              <CardContent className="p-4 flex items-start gap-3">
-                <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-amber-500/10 border border-amber-500/20">
-                  <Server className="w-4 h-4 text-amber-400" />
-                </div>
-                <div>
-                  <p className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Top Session</p>
-                  {topSession ? (
-                    <>
+            {topSession ? (
+              <Link href={`/sessions/${topSession.sessionId}`}>
+                <Card className="glass-panel bg-gradient-to-br from-amber-500/10 to-transparent cursor-pointer hover:border-amber-500/30 transition-all" data-testid="stat-top-session">
+                  <CardContent className="p-4 flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-amber-500/10 border border-amber-500/20">
+                      <Server className="w-4 h-4 text-amber-400" />
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Top Session</p>
                       <p className="text-2xl font-mono font-bold mt-0.5 text-white/90">
                         SES-{String(topSession.sessionId).padStart(4, "0")}
                       </p>
                       <p className="text-[10px] font-mono text-amber-400/60 mt-1">{fmtCost(topSession.estimatedCostUsd)}</p>
-                    </>
-                  ) : (
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+            ) : (
+              <Card className="glass-panel bg-gradient-to-br from-amber-500/10 to-transparent" data-testid="stat-top-session">
+                <CardContent className="p-4 flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-amber-500/10 border border-amber-500/20">
+                    <Server className="w-4 h-4 text-amber-400" />
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Top Session</p>
                     <p className="text-sm text-white/20 mt-1">—</p>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
 
-            <Card className="glass-panel bg-gradient-to-br from-blue-500/10 to-transparent" data-testid="stat-top-ip">
-              <CardContent className="p-4 flex items-start gap-3">
-                <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-blue-500/10 border border-blue-500/20">
-                  <Wifi className="w-4 h-4 text-blue-400" />
-                </div>
-                <div>
-                  <p className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Highest-Use IP</p>
-                  {topIp ? (
-                    <>
-                      <p className="text-sm font-mono font-bold mt-1 truncate text-white/80">{topIp.clientIp ?? "unknown"}</p>
+            {topIp?.clientIp ? (
+              <Link href={`/audit-logs?ip=${encodeURIComponent(topIp.clientIp)}`}>
+                <Card className="glass-panel bg-gradient-to-br from-blue-500/10 to-transparent cursor-pointer hover:border-blue-500/30 transition-all" data-testid="stat-top-ip">
+                  <CardContent className="p-4 flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-blue-500/10 border border-blue-500/20">
+                      <Wifi className="w-4 h-4 text-blue-400" />
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Highest-Use IP</p>
+                      <p className="text-sm font-mono font-bold mt-1 truncate text-white/80">{topIp.clientIp}</p>
                       <p className="text-[10px] font-mono text-white/25 mt-1">{fmt(topIp.totalTokens)} tokens</p>
-                    </>
-                  ) : (
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+            ) : (
+              <Card className="glass-panel bg-gradient-to-br from-blue-500/10 to-transparent" data-testid="stat-top-ip">
+                <CardContent className="p-4 flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-blue-500/10 border border-blue-500/20">
+                    <Wifi className="w-4 h-4 text-blue-400" />
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Highest-Use IP</p>
                     <p className="text-sm text-white/20 mt-1">—</p>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
 
             <Card className="glass-panel bg-gradient-to-br from-cyan-500/10 to-transparent" data-testid="stat-total-water">
               <CardContent className="p-4 flex items-start gap-3">
@@ -438,9 +459,13 @@ export default function AdminUsage() {
                       } hover:bg-white/[0.04]`}
                       data-testid={`row-session-usage-${row.sessionId}`}
                     >
-                      <span className="font-bold text-white/70">SES-{String(row.sessionId).padStart(4, "0")}</span>
+                      <Link href={`/sessions/${row.sessionId}`} className="font-bold text-white/70 hover:text-amber-400/90 transition-colors" data-testid={`link-session-${row.sessionId}`}>SES-{String(row.sessionId).padStart(4, "0")}</Link>
                       <span className="text-white/35">{format(new Date(row.createdAt), "MMM d HH:mm")}</span>
-                      <span className="text-white/30 truncate">{row.clientIp ?? "—"}</span>
+                      {row.clientIp ? (
+                        <Link href={`/audit-logs?ip=${encodeURIComponent(row.clientIp)}`} className="text-white/30 truncate hover:text-blue-400/70 transition-colors" data-testid={`link-ip-${row.sessionId}`}>{row.clientIp}</Link>
+                      ) : (
+                        <span className="text-white/30 truncate">—</span>
+                      )}
                       <span className="text-white/30 truncate">{row.routeProfile ?? "—"}</span>
                       <span>{statusBadge(row.status)}</span>
                       <span className="text-white/35 text-right">{fmt(row.promptTokens)}</span>

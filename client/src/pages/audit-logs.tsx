@@ -16,7 +16,7 @@ import {
   Type, Eye, Bot
 } from "lucide-react";
 import { format } from "date-fns";
-import { Link, useSearch } from "wouter";
+import { Link, useSearch, useLocation } from "wouter";
 import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
 
 // ─── Constants ───────────────────────────────────────────────────────────────
@@ -481,10 +481,12 @@ function SessionRow({
   session,
   logCounts,
   onSelect,
+  onFilterIp,
 }: {
   session: SessionRowData;
   logCounts: { retries: number; hardlocks: number; passed: number };
   onSelect: () => void;
+  onFilterIp?: (ip: string) => void;
 }) {
   const cls = classifySession(session);
   return (
@@ -502,9 +504,17 @@ function SessionRow({
       <span className="text-[10px] font-mono text-muted-foreground/40 w-24 shrink-0">
         {session.routeProfile ?? "—"}
       </span>
-      <span className="text-[10px] font-mono text-muted-foreground/40 w-28 shrink-0">
-        {session.clientIp ?? "—"}
-      </span>
+      {session.clientIp ? (
+        <span
+          className="text-[10px] font-mono text-muted-foreground/40 w-28 shrink-0 hover:text-blue-400/70 cursor-pointer transition-colors"
+          data-testid={`link-filter-ip-${session.id}`}
+          onClick={(e) => { e.stopPropagation(); onFilterIp?.(session.clientIp!); }}
+        >
+          {session.clientIp}
+        </span>
+      ) : (
+        <span className="text-[10px] font-mono text-muted-foreground/40 w-28 shrink-0">—</span>
+      )}
       <span className={`text-[9px] font-mono px-1.5 py-0.5 rounded shrink-0 ${
         cls === "user" ? "bg-blue-950/30 text-blue-400/70" :
         cls === "admin_test" ? "bg-orange-950/30 text-orange-400/70" :
@@ -816,6 +826,7 @@ const STATUS_FILTERS = [
 
 export default function AuditLogs() {
   const searchStr = useSearch();
+  const [, navigate] = useLocation();
   const [selectedSessionId, setSelectedSessionId] = useState<number | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("");
@@ -823,6 +834,7 @@ export default function AuditLogs() {
     const params = new URLSearchParams(searchStr);
     const s = params.get("status") ?? "";
     setStatusFilter(s);
+    setSearch(params.get("ip") ?? "");
   }, [searchStr]);
 
   const { data: sessions, isLoading: isLoadingSessions } = useSessions();
@@ -1013,6 +1025,7 @@ export default function AuditLogs() {
                     session={s as unknown as SessionRowData}
                     logCounts={sessionLogCounts.get(s.id) ?? { retries: 0, hardlocks: 0, passed: 0 }}
                     onSelect={() => setSelectedSessionId(s.id)}
+                    onFilterIp={(ip) => navigate(`/audit-logs?ip=${encodeURIComponent(ip)}`)}
                   />
                 ))}
               </div>

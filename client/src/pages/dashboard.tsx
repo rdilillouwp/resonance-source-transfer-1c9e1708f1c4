@@ -387,7 +387,7 @@ export default function Dashboard() {
                       style={{ background: "rgba(0,0,0,0.20)" }}>
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="font-mono text-sm text-white/70">{ban.ip}</span>
+                          <Link href={`/audit-logs?ip=${encodeURIComponent(ban.ip)}`} className="font-mono text-sm text-white/70 hover:text-red-400/80 transition-colors" data-testid={`link-ban-ip-${ban.ip}`}>{ban.ip}</Link>
                           {ban.isPermanent && (
                             <span className="text-[9px] font-mono font-bold bg-red-950/40 border border-destructive/30 text-destructive px-1.5 py-0.5 rounded">PERMANENT</span>
                           )}

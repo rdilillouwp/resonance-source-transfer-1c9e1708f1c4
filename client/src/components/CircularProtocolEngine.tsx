@@ -189,12 +189,19 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
   const torqueTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeTickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const burstDebounceRef = useRef(0);
 
   const [heartbeat, setHeartbeat] = useState(0);
   const [wheelRotation, setWheelRotation] = useState(0);
   const targetWheelRotation = useRef(0);
   const lastPhaseChangeTime = useRef(0);
   const prevRunStateRef = useRef<RunState>(runState);
+  const gear1Ref = useRef<SVGGElement>(null);
+  const gear2Ref = useRef<SVGGElement>(null);
+  const gear3Ref = useRef<SVGGElement>(null);
+  const wheelGroup1Ref = useRef<SVGGElement>(null);
+  const wheelGroup2Ref = useRef<SVGGElement>(null);
+  const frameCountRef = useRef(0);
 
   useEffect(() => {
     if (runState === "hardlocked" && prevRunStateRef.current !== "hardlocked") {
@@ -207,6 +214,9 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
   const cogSpeedRef = useRef(0.006);
   const cogAngleRef = useRef(0);
+
+  const wheelRotationRef = useRef(0);
+  const heartbeatRef = useRef(0);
 
   useEffect(() => {
     const targetSpeed = runState === "running" ? 0.014
@@ -223,18 +233,31 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
       cogSpeedRef.current += (targetSpeed - cogSpeedRef.current) * Math.min(1, dt * easeFactor);
       const effectiveSpeed = retryStutter ? cogSpeedRef.current * 0.15 : cogSpeedRef.current;
       cogAngleRef.current += dt * effectiveSpeed;
-      setCogRotation(cogAngleRef.current);
 
-      setHeartbeat(h => (h + dt * 0.00001) % 1);
+      if (gear1Ref.current) gear1Ref.current.style.transform = `rotate(${(cogAngleRef.current * 0.3) % 360}deg)`;
+      if (gear2Ref.current) gear2Ref.current.style.transform = `rotate(${(cogAngleRef.current * 0.5) % 360}deg)`;
+      if (gear3Ref.current) gear3Ref.current.style.transform = `rotate(${(-cogAngleRef.current * 0.35) % 360}deg)`;
 
-      setWheelRotation(prev => {
-        const target = targetWheelRotation.current;
-        const diff = target - prev;
-        if (Math.abs(diff) < 0.002) return target;
-        const timeSinceChange = performance.now() - lastPhaseChangeTime.current;
-        const easeF = timeSinceChange < 200 ? 0.2 : 0.06;
-        return prev + diff * easeF;
-      });
+      heartbeatRef.current = (heartbeatRef.current + dt * 0.00001) % 1;
+
+      const target = targetWheelRotation.current;
+      const diff = target - wheelRotationRef.current;
+      if (Math.abs(diff) >= 0.002) {
+        const easeF = 0.08;
+        wheelRotationRef.current += diff * easeF;
+      } else {
+        wheelRotationRef.current = target;
+      }
+      const wDeg = wheelRotationRef.current * 180 / Math.PI;
+      if (wheelGroup1Ref.current) wheelGroup1Ref.current.style.transform = `rotate(${wDeg}deg)`;
+      if (wheelGroup2Ref.current) wheelGroup2Ref.current.style.transform = `rotate(${wDeg}deg)`;
+
+      frameCountRef.current++;
+      if (frameCountRef.current % 3 === 0) {
+        setCogRotation(cogAngleRef.current);
+        setHeartbeat(heartbeatRef.current);
+        setWheelRotation(wheelRotationRef.current);
+      }
 
       cogRafRef.current = requestAnimationFrame(animate);
     };
@@ -268,17 +291,24 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
     }
   }, [phaseTimeline, runState]);
 
+  const triggerBurst = useCallback(() => {
+    const now = performance.now();
+    if (now - burstDebounceRef.current < 400) return;
+    burstDebounceRef.current = now;
+    setTorquePulse(true);
+    setActiveRadialTicks(true);
+    if (torqueTimerRef.current) clearTimeout(torqueTimerRef.current);
+    torqueTimerRef.current = setTimeout(() => setTorquePulse(false), 600);
+    if (activeTickTimerRef.current) clearTimeout(activeTickTimerRef.current);
+    activeTickTimerRef.current = setTimeout(() => setActiveRadialTicks(false), 800);
+  }, []);
+
   useEffect(() => {
     const active = phaseTimeline.find(p => p.state === "processing" || p.state === "retry");
     const num = active ? active.phaseNumber : null;
     const isRetry = active?.state === "retry";
     if (num !== null && num !== prevActiveRef.current) {
-      setTorquePulse(true);
-      setActiveRadialTicks(true);
-      if (torqueTimerRef.current) clearTimeout(torqueTimerRef.current);
-      torqueTimerRef.current = setTimeout(() => setTorquePulse(false), 600);
-      if (activeTickTimerRef.current) clearTimeout(activeTickTimerRef.current);
-      activeTickTimerRef.current = setTimeout(() => setActiveRadialTicks(false), 800);
+      triggerBurst();
     }
     if (isRetry && !retryStutter) {
       setRetryStutter(true);
@@ -296,12 +326,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
     completed.forEach(n => { if (!prevCompletedRef.current.has(n)) newly.push(n); });
     prevCompletedRef.current = completed;
     if (newly.length > 0) {
-      setTorquePulse(true);
-      setActiveRadialTicks(true);
-      if (torqueTimerRef.current) clearTimeout(torqueTimerRef.current);
-      torqueTimerRef.current = setTimeout(() => setTorquePulse(false), 600);
-      if (activeTickTimerRef.current) clearTimeout(activeTickTimerRef.current);
-      activeTickTimerRef.current = setTimeout(() => setActiveRadialTicks(false), 800);
+      triggerBurst();
       if (!transferParticle) {
         setTransferParticle({ fromIdx: newly[0] - 1, toIdx: newly[0] % TOTAL, startTime: performance.now() });
         setParticleProgress(0);
@@ -508,7 +533,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           stroke="#6B5B45" strokeWidth="0.3" strokeOpacity="0.12" />
 
         {/* Outer tick ring — slow ambient rotation */}
-        <g style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${(cogRotation * 0.3) % 360}deg)` }}>
+        <g ref={gear1Ref} style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${(cogRotation * 0.3) % 360}deg)`, willChange: "transform" }}>
         <g className={hardlockSeize ? "cog-seized" : retryStutter ? "cog-retry-stutter" : ""}
           style={{ transformOrigin: `${CX}px ${CY}px` }}>
           {Array.from({ length: 84 }, (_, i) => {
@@ -528,7 +553,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         </g>
 
         {/* HUD arc fragments */}
-        <g style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${(cogRotation * 0.5) % 360}deg)` }}>
+        <g ref={gear2Ref} style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${(cogRotation * 0.5) % 360}deg)`, willChange: "transform" }}>
         <g className={hardlockSeize ? "cog-seized" : ""}
           style={{ transformOrigin: `${CX}px ${CY}px` }}>
           {[0, 90, 180, 270].map((deg, i) => {
@@ -545,7 +570,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         </g>
 
         {/* Counter-rotating arcs */}
-        <g style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${(-cogRotation * 0.35) % 360}deg)` }}>
+        <g ref={gear3Ref} style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${(-cogRotation * 0.35) % 360}deg)`, willChange: "transform" }}>
         <g className={hardlockSeize ? "cog-seized" : ""}
           style={{ transformOrigin: `${CX}px ${CY}px` }}>
           {[45, 135, 225, 315].map((deg, i) => {
@@ -620,7 +645,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         <circle cx={CX} cy={CY} r={PHASE_RING_INNER_R + 0.5} fill="#0a0a0a" stroke="none" />
 
         {/* === ROTATING PHASE WHEEL GROUP === */}
-        <g style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${wheelRotationDeg}deg)` }}>
+        <g ref={wheelGroup1Ref} style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${wheelRotationDeg}deg)`, willChange: "transform" }}>
 
         {/* Fine tick marks */}
         {Array.from({ length: 63 }, (_, i) => {
@@ -919,7 +944,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           className={torquePulse ? "cog-torque-pulse" : ""} />
 
         {/* === ROTATING GROUP 2 — elements that overlay the core but rotate with the wheel === */}
-        <g style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${wheelRotationDeg}deg)` }}>
+        <g ref={wheelGroup2Ref} style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${wheelRotationDeg}deg)`, willChange: "transform" }}>
 
         {/* Active phase connector */}
         {activePhaseNum !== null && (() => {
