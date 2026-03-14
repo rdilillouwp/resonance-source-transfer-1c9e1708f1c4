@@ -23,6 +23,7 @@ import AdminAnalytics from "@/pages/admin/analytics";
 import IntelligenceHub from "@/pages/admin/intelligence-hub";
 import BillingHub from "@/pages/admin/billing-hub";
 import RequestsHub from "@/pages/admin/requests-hub";
+import Protocols from "@/pages/protocols";
 
 function AdminPanel() {
   return (
@@ -34,6 +35,7 @@ function AdminPanel() {
           <Route path="/sessions/:id/bundle" component={OutputBundle} />
           <Route path="/sessions/:id" component={SessionRunner} />
           <Route path="/audit-logs" component={AuditLogs} />
+          <Route path="/protocols" component={Protocols} />
           <Route path="/analytics" component={AdminAnalytics} />
           <Route path="/intelligence" component={IntelligenceHub} />
           <Route path="/billing" component={BillingHub} />

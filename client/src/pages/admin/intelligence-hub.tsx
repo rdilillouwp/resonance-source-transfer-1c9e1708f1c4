@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { WolfPageHeader, EmbeddedProvider } from "@/components/wolf-page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Brain, Cpu, Layers, GitMerge, Radar, Activity, Scale, FileSearch, List } from "lucide-react";
+import { Brain, Cpu, Layers, GitMerge, Radar, Activity, Scale, FileSearch } from "lucide-react";
 
 import EmergenceControl from "@/pages/admin/emergence";
 import SymbolIntelligence from "@/pages/admin/symbol-intelligence";
@@ -10,7 +10,6 @@ import BehavioralResonance from "@/pages/admin/behavioral-resonance";
 import ResonancePatterns from "@/pages/admin/resonance-patterns";
 import EvidenceCredibility from "@/pages/admin/evidence-credibility";
 import EvidenceConflicts from "@/pages/admin/evidence-conflicts";
-import Protocols from "@/pages/protocols";
 
 const TABS = [
   { value: "emergence", label: "Emergence", icon: Cpu },
@@ -18,9 +17,8 @@ const TABS = [
   { value: "cross-run", label: "Cross-Run", icon: GitMerge },
   { value: "behavioral", label: "Behavioral", icon: Radar },
   { value: "patterns", label: "Patterns", icon: Activity },
-  { value: "credibility", label: "Credibility", icon: FileSearch },
+  { value: "evidence", label: "Evidence", icon: FileSearch },
   { value: "conflicts", label: "Conflicts", icon: Scale },
-  { value: "protocols", label: "Protocols", icon: List },
 ] as const;
 
 type TabValue = (typeof TABS)[number]["value"];
@@ -31,9 +29,8 @@ const TAB_HASH_MAP: Record<string, TabValue> = {
   "cross-run": "cross-run",
   behavioral: "behavioral",
   patterns: "patterns",
-  credibility: "credibility",
+  evidence: "evidence",
   conflicts: "conflicts",
-  protocols: "protocols",
 };
 
 function getInitialTab(): TabValue {
@@ -60,7 +57,7 @@ export default function IntelligenceHub() {
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500" data-testid="page-intelligence-hub">
+    <div className="space-y-8 animate-in fade-in duration-500" data-testid="page-intelligence-hub">
       <WolfPageHeader
         title="Intelligence"
         subtitle="Emergence detection, symbol analysis, behavioral patterns, and evidence review"
@@ -111,14 +108,11 @@ export default function IntelligenceHub() {
           <TabsContent value="patterns" className="mt-4">
             <ResonancePatterns />
           </TabsContent>
-          <TabsContent value="credibility" className="mt-4">
+          <TabsContent value="evidence" className="mt-4">
             <EvidenceCredibility />
           </TabsContent>
           <TabsContent value="conflicts" className="mt-4">
             <EvidenceConflicts />
-          </TabsContent>
-          <TabsContent value="protocols" className="mt-4">
-            <Protocols />
           </TabsContent>
         </EmbeddedProvider>
       </Tabs>

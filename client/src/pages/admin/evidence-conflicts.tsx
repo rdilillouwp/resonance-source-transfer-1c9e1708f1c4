@@ -175,7 +175,7 @@ export default function EvidenceConflicts() {
   const resolved = conflicts.filter(c => c.resolutionRule && c.resolutionRule !== "H_unresolved_mark_contested").length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <WolfPageHeader title="Evidence Conflicts" subtitle="ECRE — Conflict Resolution Engine" icon={Scale} />
 
       <div className="flex items-center gap-3">

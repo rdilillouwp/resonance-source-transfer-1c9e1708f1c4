@@ -82,6 +82,10 @@ export default function Sessions() {
   const { sortedData, sortConfig, toggleSort } = useSortableTable(
     filteredSessions, "createdAt" as SessionSortKey, "desc", sessionComparators
   );
+  const [showAllRows, setShowAllRows] = useState(false);
+  const ROW_LIMIT = 10;
+  const displayData = showAllRows ? sortedData : sortedData.slice(0, ROW_LIMIT);
+  const hasMoreRows = sortedData.length > ROW_LIMIT;
 
   const uniqueIps = useMemo(() => {
     if (!filteredSessions) return "";
@@ -141,7 +145,7 @@ export default function Sessions() {
   const completedSessions = filteredSessions?.filter(s => s.status === "completed") || [];
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
+    <div className="space-y-8 animate-in fade-in duration-500">
       {isFiltered && (
         <div className="flex items-center gap-3 px-4 py-2.5 bg-indigo-950/30 border border-indigo-500/30 rounded-lg" data-testid="filter-banner">
           <Users className="w-4 h-4 text-indigo-400" />
@@ -257,6 +261,7 @@ export default function Sessions() {
               <p className="text-muted-foreground mt-1">Initialize a new session to begin protocol enforcement.</p>
             </div>
           ) : (
+            <>
             <Table>
               <TableHeader className="bg-black/40">
                 <TableRow className="border-border/50 hover:bg-transparent">
@@ -280,7 +285,7 @@ export default function Sessions() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {sortedData.map((session) => {
+                {displayData.map((session) => {
                   const protocol = protocols?.find(p => p.id === session.protocolId);
                   const phases = (protocol?.definition as any)?.phases || [];
                   const totalPhases = phases.length;
@@ -435,6 +440,21 @@ export default function Sessions() {
                 })}
               </TableBody>
             </Table>
+            {hasMoreRows && !showAllRows && (
+              <div className="flex justify-center py-3 border-t border-border/30">
+                <Button variant="ghost" size="sm" className="text-xs font-mono text-muted-foreground hover:text-foreground" onClick={() => setShowAllRows(true)} data-testid="button-show-all-sessions">
+                  Show all {sortedData.length} sessions
+                </Button>
+              </div>
+            )}
+            {showAllRows && hasMoreRows && (
+              <div className="flex justify-center py-3 border-t border-border/30">
+                <Button variant="ghost" size="sm" className="text-xs font-mono text-muted-foreground hover:text-foreground" onClick={() => setShowAllRows(false)} data-testid="button-collapse-sessions">
+                  Show fewer
+                </Button>
+              </div>
+            )}
+            </>
           )}
         </CardContent>
       </Card>

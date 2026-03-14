@@ -247,7 +247,7 @@ export default function CrossRunRegistry() {
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-300">
+    <div className="space-y-8 animate-in fade-in duration-300">
       <WolfPageHeader
         title="Cross-Run Pattern Registry"
         subtitle="Persistent symbolic intelligence across protocol sessions"

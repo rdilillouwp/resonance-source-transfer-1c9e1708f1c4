@@ -285,6 +285,8 @@ export default function AdminInvites() {
     onError: () => toast({ title: "Error", description: "Failed to delete code", variant: "destructive" }),
   });
 
+  const [showAllCodes, setShowAllCodes] = useState(false);
+  const CODE_ROW_LIMIT = 10;
   const { sortedData: sortedCodes, sortConfig: inviteSort, toggleSort: toggleInviteSort } = useSortableTable<InviteCode, "code" | "label" | "useCount" | "createdAt">(
     codes, "createdAt", "desc", {
       code: (a, b) => a.code.localeCompare(b.code),
@@ -302,7 +304,7 @@ export default function AdminInvites() {
   const sortBtnClass = "text-[9px] font-mono text-white/25 uppercase cursor-pointer select-none hover:text-white/50 transition-colors whitespace-nowrap inline-flex items-center gap-1";
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500 max-w-3xl">
+    <div className="space-y-8 animate-in fade-in duration-500 max-w-3xl">
       <WolfPageHeader title="Invite Codes" subtitle="Generate and manage access codes for the public runtime" icon={Key} />
 
       <div className="grid grid-cols-3 gap-4" data-testid="panel-invite-summary">
@@ -442,7 +444,7 @@ export default function AdminInvites() {
           )}
 
           <div>
-            {sortedCodes.map((code, i) => {
+            {(showAllCodes ? sortedCodes : sortedCodes.slice(0, CODE_ROW_LIMIT)).map((code, i) => {
               const exhausted = code.useCount >= code.maxUses;
               const usagePct = Math.min((code.useCount / Math.max(code.maxUses, 1)) * 100, 100);
               return (
@@ -498,6 +500,20 @@ export default function AdminInvites() {
                 </div>
               );
             })}
+            {sortedCodes.length > CODE_ROW_LIMIT && !showAllCodes && (
+              <div className="flex justify-center py-3 border-t border-white/5">
+                <button className="text-xs font-mono text-white/30 hover:text-white/60 transition-colors" onClick={() => setShowAllCodes(true)} data-testid="button-show-all-codes">
+                  Show all {sortedCodes.length} codes
+                </button>
+              </div>
+            )}
+            {showAllCodes && sortedCodes.length > CODE_ROW_LIMIT && (
+              <div className="flex justify-center py-3 border-t border-white/5">
+                <button className="text-xs font-mono text-white/30 hover:text-white/60 transition-colors" onClick={() => setShowAllCodes(false)} data-testid="button-collapse-codes">
+                  Show fewer
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>

@@ -92,7 +92,7 @@ export default function BillingUsage() {
   const isLoading = orgsLoading || eventsLoading;
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
+    <div className="space-y-8 animate-in fade-in duration-500">
       <WolfPageHeader title="Usage & Billing" subtitle="Per-org credit balances, billing events, and ledger history" icon={BarChart3} />
 
       {isLoading ? (

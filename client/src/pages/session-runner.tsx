@@ -253,8 +253,9 @@ export default function SessionRunner() {
   const [lastResult, setLastResult] = useState<any>(null);
   const [expandedLogs, setExpandedLogs] = useState<Set<number>>(new Set());
   const [activeTab, setActiveTab] = useState<string>(
-    session?.status === "completed" || session?.status === "hardlocked" ? "output" : "execute"
+    session?.status === "completed" || session?.status === "hardlocked" ? "summary" : "io"
   );
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [expandedEfs, setExpandedEfs] = useState<Set<string>>(new Set());
   const [summaryCollapsed, setSummaryCollapsed] = useState(false);
   const [selectedPhaseIndex, setSelectedPhaseIndex] = useState<number | null>(null);
@@ -553,7 +554,7 @@ export default function SessionRunner() {
                     data-testid={`row-phase-${idx + 1}`}
                     onClick={() => {
                       setSelectedPhaseIndex(idx);
-                      setActiveTab("output");
+                      setActiveTab("io");
                     }}
                     className={`w-full flex items-center gap-2 px-3 py-2 border-b border-border/20 text-xs transition-colors text-left cursor-pointer hover:bg-white/[0.04]
                       ${isSelected ? "bg-primary/15 ring-1 ring-primary/30" : ""}
@@ -580,27 +581,13 @@ export default function SessionRunner() {
         <div className="min-w-0 flex flex-col gap-4">
           <Tabs value={activeTab} onValueChange={setActiveTab}>
             <TabsList className="bg-black/40 border border-border/50 h-9">
-              <TabsTrigger value="execute" className="text-xs" data-testid="tab-execute">Execute</TabsTrigger>
-              <TabsTrigger value="output" className="text-xs" data-testid="tab-output">Output</TabsTrigger>
-              <TabsTrigger value="logs" className="text-xs" data-testid="tab-logs">Audit Logs</TabsTrigger>
-              <TabsTrigger value="diagnostics" className="text-xs flex items-center gap-1.5" data-testid="tab-diagnostics">
-                <Cpu className="w-3 h-3" />
-                Diagnostics
-                {(() => {
-                  const efCount = sequentialRunData?.emergentFunctions?.length ?? 0;
-                  const flagCount = efCount > 0 ? efCount : (execSummary?.emergentFlags?.length ?? 0);
-                  if (flagCount === 0) return null;
-                  return (
-                    <span className="px-1 py-0.5 bg-orange-500/20 text-orange-400 border border-orange-500/30 rounded text-[9px] font-mono font-bold ml-0.5">
-                      {flagCount}
-                    </span>
-                  );
-                })()}
-              </TabsTrigger>
+              <TabsTrigger value="io" className="text-xs" data-testid="tab-io">Input / Output</TabsTrigger>
+              <TabsTrigger value="logs" className="text-xs" data-testid="tab-logs">Audit Log</TabsTrigger>
+              <TabsTrigger value="summary" className="text-xs" data-testid="tab-summary">Summary</TabsTrigger>
             </TabsList>
 
-            {/* Execute Tab */}
-            <TabsContent value="execute">
+            {/* Input / Output Tab */}
+            <TabsContent value="io">
               <div className="space-y-4">
                 {/* Current Phase Info */}
                 {currentPhase && !isComplete && !isLocked && (
@@ -762,12 +749,6 @@ export default function SessionRunner() {
                     </CardContent>
                   </Card>
                 )}
-              </div>
-            </TabsContent>
-
-            {/* Output Tab */}
-            <TabsContent value="output">
-              <div className="space-y-4">
                 {session.priorSessionId && session.priorContext && (
                   <Card className="bg-amber-950/20 border-amber-500/20">
                     <CardHeader className="pb-2">
@@ -977,9 +958,142 @@ export default function SessionRunner() {
               </Card>
             </TabsContent>
 
-            {/* Diagnostics Tab */}
-            <TabsContent value="diagnostics">
-              <div className="space-y-4" data-testid="diagnostics-container">
+            {/* Summary Tab */}
+            <TabsContent value="summary">
+              <Card className="glass-panel" data-testid="card-summary">
+                <CardHeader className="py-3 px-4 border-b border-amber-500/20 bg-amber-950/10">
+                  <CardTitle className="text-xs font-mono text-amber-400/80 uppercase tracking-wider flex items-center gap-2">
+                    <Award className="w-3.5 h-3.5 text-amber-400" />
+                    Executive Summary
+                  </CardTitle>
+                  <CardDescription className="text-xs mt-1">
+                    High-level session assessment, risk analysis, and key findings
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="p-5">
+                  {isExecSummaryLoading ? (
+                    <div className="flex items-center justify-center py-8 gap-3" data-testid="summary-tab-loading">
+                      <Loader2 className="w-5 h-5 animate-spin text-amber-400/60" />
+                      <span className="text-sm font-mono text-white/40">Generating executive summary...</span>
+                    </div>
+                  ) : !execSummary ? (
+                    <div className="flex flex-col items-center py-8 gap-2" data-testid="summary-tab-empty">
+                      <Award className="w-6 h-6 text-white/15" />
+                      <p className="text-sm text-white/30 font-mono">Summary will be available after session completes.</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-5">
+                      <div className="flex items-center gap-3 flex-wrap">
+                        <Badge variant="outline" className={`h-6 px-2.5 text-[10px] font-mono font-bold border ${
+                          isLocked ? "text-red-400 border-red-500/30 bg-red-500/10" : "text-amber-400 border-amber-500/30 bg-amber-500/10"
+                        }`}>{isLocked ? "HARDLOCKED" : "CERTIFIED"}</Badge>
+                        {execSummary.riskLevel && (
+                          <Badge variant="outline" className={`h-6 px-2.5 text-[10px] font-mono font-bold border ${
+                            execSummary.riskLevel === "LOW" ? "text-green-400 border-green-500/30 bg-green-500/10" :
+                            execSummary.riskLevel === "MEDIUM" ? "text-yellow-400 border-yellow-500/30 bg-yellow-500/10" :
+                            execSummary.riskLevel === "HIGH" ? "text-orange-400 border-orange-500/30 bg-orange-500/10" :
+                            "text-red-400 border-red-500/30 bg-red-500/10"
+                          }`}>RISK: {execSummary.riskLevel}</Badge>
+                        )}
+                        {execSummary.executionTimeMs && (
+                          <span className="text-[10px] font-mono text-white/30 flex items-center gap-1">
+                            <Clock className="w-3 h-3" />{(execSummary.executionTimeMs / 1000).toFixed(1)}s
+                          </span>
+                        )}
+                        {execSummary.modelUsed && (
+                          <span className="text-[10px] font-mono text-white/20">{execSummary.modelUsed}</span>
+                        )}
+                      </div>
+                      {execSummary.summaryText && (() => {
+                        let displayText = execSummary.summaryText;
+                        try {
+                          const parsed = JSON.parse(execSummary.summaryText);
+                          if (typeof parsed === "object" && parsed !== null) {
+                            displayText = parsed.overallAssessment || parsed.summary || parsed.assessment || Object.values(parsed).find((v: any) => typeof v === "string" && v.length > 40) as string || execSummary.summaryText;
+                          }
+                        } catch {}
+                        if (displayText.startsWith("{") || displayText.startsWith("[")) {
+                          displayText = `Session assessed at ${execSummary.riskLevel} risk level. ${(execSummary.keyFindings || []).slice(0, 2).join(". ")}.`;
+                        }
+                        return <p className="text-sm text-white/70 leading-relaxed" data-testid="text-summary-tab-assessment">{displayText}</p>;
+                      })()}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <div>
+                          <div className="flex items-center gap-2 mb-2">
+                            <FileText className="w-3 h-3 text-amber-400/60" />
+                            <span className="text-[10px] font-mono text-amber-400/60 uppercase tracking-wider">Key Findings</span>
+                          </div>
+                          <ul className="space-y-1.5">
+                            {(execSummary.keyFindings || []).map((finding: string, i: number) => (
+                              <li key={i} className="flex items-start gap-2 text-xs text-white/60" data-testid={`text-summary-finding-${i}`}>
+                                <span className="text-amber-400/50 mt-0.5 shrink-0">&#x25B8;</span>{finding}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                        <div className="space-y-4">
+                          {(execSummary.emergentFlags || []).length > 0 && (
+                            <div>
+                              <div className="flex items-center gap-2 mb-2">
+                                <AlertOctagon className="w-3 h-3 text-orange-400/60" />
+                                <span className="text-[10px] font-mono text-orange-400/60 uppercase tracking-wider">Emergent Flags</span>
+                              </div>
+                              <ul className="space-y-1.5">
+                                {execSummary.emergentFlags.map((flag: string, i: number) => (
+                                  <li key={i} className="flex items-start gap-2 text-xs text-orange-300/60">
+                                    <Sparkles className="w-3 h-3 mt-0.5 shrink-0 text-orange-400/40" />{flag}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          {(execSummary.recommendations || []).length > 0 && (
+                            <div>
+                              <div className="flex items-center gap-2 mb-2">
+                                <Cpu className="w-3 h-3 text-blue-400/60" />
+                                <span className="text-[10px] font-mono text-blue-400/60 uppercase tracking-wider">Recommendations</span>
+                              </div>
+                              <ul className="space-y-1.5">
+                                {execSummary.recommendations!.map((rec: string, i: number) => (
+                                  <li key={i} className="flex items-start gap-2 text-xs text-blue-300/50">
+                                    <span className="text-blue-400/40 mt-0.5 shrink-0">&#x25B8;</span>{rec}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </TabsContent>
+          </Tabs>
+
+          <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
+            <Card className="glass-panel overflow-hidden mt-2" data-testid="card-advanced-diagnostics">
+              <CollapsibleTrigger className="w-full">
+                <div className="flex items-center justify-between px-4 py-3" style={{ borderBottom: "1px solid rgba(207,164,92,0.10)" }}>
+                  <div className="flex items-center gap-2">
+                    <Cpu className="w-4 h-4" style={{ color: "rgba(207,164,92,0.55)" }} />
+                    <span className="text-xs font-mono font-bold uppercase tracking-wider" style={{ color: "rgba(207,164,92,0.65)" }}>Advanced Diagnostics</span>
+                    {(() => {
+                      const efCount = sequentialRunData?.emergentFunctions?.length ?? 0;
+                      const flagCount = efCount > 0 ? efCount : (execSummary?.emergentFlags?.length ?? 0);
+                      if (flagCount === 0) return null;
+                      return (
+                        <Badge variant="outline" className="h-5 px-1.5 text-[9px] font-mono font-bold text-orange-400 border-orange-500/30 bg-orange-500/10">
+                          {flagCount} emergence
+                        </Badge>
+                      );
+                    })()}
+                  </div>
+                  {advancedOpen ? <ChevronDown className="w-4 h-4 text-white/30" /> : <ChevronRight className="w-4 h-4 text-white/30" />}
+                </div>
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <div className="p-4 space-y-4" data-testid="diagnostics-container">
                 <Collapsible>
                   <Card className="glass-panel overflow-hidden" data-testid="card-telemetry-section">
                     <CollapsibleTrigger className="w-full">
@@ -1350,9 +1464,10 @@ export default function SessionRunner() {
                     </CollapsibleContent>
                   </Card>
                 </Collapsible>
-              </div>
-            </TabsContent>
-          </Tabs>
+                </div>
+              </CollapsibleContent>
+            </Card>
+          </Collapsible>
         </div>
       </div>
     </div>

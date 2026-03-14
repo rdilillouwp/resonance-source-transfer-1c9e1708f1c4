@@ -98,6 +98,8 @@ export default function AdminAnalytics() {
   const [bucketMode, setBucketMode] = useState<BucketMode>("day");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
+  const [showAllUsers, setShowAllUsers] = useState(false);
+  const TOP_USER_LIMIT = 5;
 
   const dateRange = useMemo(() => {
     if (customFrom && customTo) {
@@ -130,7 +132,7 @@ export default function AdminAnalytics() {
   ];
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
+    <div className="space-y-8 animate-in fade-in duration-500">
       <div className="flex items-center justify-between">
         <WolfPageHeader title="Analytics" subtitle="Session trends, model performance, and risk analysis" icon={BarChart3} />
         <div className="flex flex-wrap items-center gap-2">
@@ -338,7 +340,7 @@ export default function AdminAnalytics() {
                   {data.topUsers.length === 0 ? (
                     <div className="flex items-center justify-center py-10 text-white/20 text-sm font-mono">No user data</div>
                   ) : (
-                    data.topUsers.map((user, i) => (
+                    (showAllUsers ? data.topUsers : data.topUsers.slice(0, TOP_USER_LIMIT)).map((user, i) => (
                       <div
                         key={user.ip}
                         className={`grid grid-cols-5 px-4 py-2.5 border-b border-white/5 text-xs font-mono transition-colors ${
@@ -363,6 +365,20 @@ export default function AdminAnalytics() {
                         </span>
                       </div>
                     ))
+                  )}
+                  {data.topUsers.length > TOP_USER_LIMIT && !showAllUsers && (
+                    <div className="flex justify-center py-3 border-t border-white/5">
+                      <button className="text-xs font-mono text-white/30 hover:text-white/60 transition-colors" onClick={() => setShowAllUsers(true)} data-testid="button-show-all-users">
+                        Show all {data.topUsers.length} users
+                      </button>
+                    </div>
+                  )}
+                  {showAllUsers && data.topUsers.length > TOP_USER_LIMIT && (
+                    <div className="flex justify-center py-3 border-t border-white/5">
+                      <button className="text-xs font-mono text-white/30 hover:text-white/60 transition-colors" onClick={() => setShowAllUsers(false)} data-testid="button-collapse-users">
+                        Show fewer
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>

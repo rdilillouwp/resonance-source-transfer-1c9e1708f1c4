@@ -139,7 +139,7 @@ export default function Dashboard() {
   const hasBans = bans && bans.length > 0;
 
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <WolfPageHeader title="System Overview" subtitle="Monitor protocol enforcement and active execution sessions" icon={Activity} />
 
       {(() => {

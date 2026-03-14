@@ -679,7 +679,7 @@ export default function EvidenceCredibility() {
   const memoryCount = memoryPatterns?.filter((m) => m.memoryStatus === "STORED").length ?? 0;
 
   return (
-    <div className="space-y-6" data-testid="evidence-credibility-page">
+    <div className="space-y-8" data-testid="evidence-credibility-page">
       <WolfPageHeader
         title="Evidence Credibility & Provenance"
         subtitle="ECPE — Evidence intake, credibility scoring, reasoning weight analysis, and memory eligibility"

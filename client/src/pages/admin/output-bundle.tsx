@@ -102,7 +102,7 @@ export default function OutputBundlePage() {
   const tagsEmpty = !tags || (!tags.uwpTags?.length && !tags.stealthTags?.length && !tags.wixTags?.length && !tags.instagramHashtags?.length);
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-300">
+    <div className="space-y-8 animate-in fade-in duration-300">
       <div className="flex items-center gap-3 mb-2">
         <Link href={`/sessions/${sessionId}`}>
           <button className="flex items-center gap-1.5 text-xs font-mono text-white/40 hover:text-white/70 transition-colors" data-testid="link-back-session">

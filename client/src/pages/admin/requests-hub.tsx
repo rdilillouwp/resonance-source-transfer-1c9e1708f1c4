@@ -27,7 +27,7 @@ export default function RequestsHub() {
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500" data-testid="page-requests-hub">
+    <div className="space-y-8 animate-in fade-in duration-500" data-testid="page-requests-hub">
       <WolfPageHeader
         title="Requests"
         subtitle="Manage incoming API key requests and access requests"

@@ -38,7 +38,7 @@ export default function BillingHub() {
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500" data-testid="page-billing-hub">
+    <div className="space-y-8 animate-in fade-in duration-500" data-testid="page-billing-hub">
       <WolfPageHeader
         title="Billing"
         subtitle="Organizations, API keys, usage tracking, and pricing configuration"

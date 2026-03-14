@@ -198,7 +198,7 @@ export default function BillingOrgs() {
   );
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
+    <div className="space-y-8 animate-in fade-in duration-500">
       <WolfPageHeader title="Organizations" subtitle="Manage API billing organizations" icon={Building2} />
 
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">

@@ -185,7 +185,7 @@ export default function Protocols() {
   }
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
+    <div className="space-y-8 animate-in fade-in duration-500">
       <WolfPageHeader title="Protocols" subtitle="Enforcement schemas and phase logic flows" icon={Shield} />
 
       {!protocols?.length ? (

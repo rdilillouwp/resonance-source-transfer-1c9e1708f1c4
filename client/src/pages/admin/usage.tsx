@@ -143,7 +143,7 @@ export default function AdminUsage() {
   const completionPct = 100 - promptPct;
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
+    <div className="space-y-8 animate-in fade-in duration-500">
       <WolfPageHeader title="API Usage" subtitle="Token consumption and estimated cost by session and IP" icon={DollarSign} />
 
       {isLoading ? (

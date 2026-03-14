@@ -229,7 +229,7 @@ export default function ResonancePatterns() {
   });
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-300">
+    <div className="space-y-8 animate-in fade-in duration-300">
       <WolfPageHeader
         title="Resonance Pattern Registry"
         subtitle="Cross-run predictive learning — behavioral and symbolic pattern intelligence"

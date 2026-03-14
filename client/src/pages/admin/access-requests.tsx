@@ -108,10 +108,18 @@ export default function AccessRequests() {
     }
   };
 
+  const [showAllCards, setShowAllCards] = useState(false);
+  const CARD_LIMIT = 10;
+  const displayRequests = showAllCards ? requests : requests.slice(0, CARD_LIMIT);
+  const hasMoreCards = requests.length > CARD_LIMIT;
+
   return (
-    <div className="space-y-6 p-6" data-testid="page-access-requests">
+    <div className="space-y-8 p-6" data-testid="page-access-requests">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold" data-testid="text-page-title">Access Requests</h1>
+        <div>
+          <h1 className="text-2xl font-bold" data-testid="text-page-title">Access Requests</h1>
+          <p className="text-sm text-muted-foreground mt-1">Review and approve user requests for runtime access</p>
+        </div>
         <Select value={filter} onValueChange={setFilter}>
           <SelectTrigger className="w-[160px]" data-testid="select-filter-status">
             <SelectValue />
@@ -130,7 +138,7 @@ export default function AccessRequests() {
         <p className="text-muted-foreground" data-testid="text-no-requests">No {filter} requests.</p>
       ) : (
         <div className="grid gap-4">
-          {requests.map((req) => (
+          {displayRequests.map((req) => (
             <Card key={req.id} className="cursor-pointer hover:border-primary/50 transition-colors" onClick={() => setSelectedId(req.id)} data-testid={`card-access-request-${req.id}`}>
               <CardContent className="p-4">
                 <div className="flex items-start justify-between">
@@ -153,6 +161,16 @@ export default function AccessRequests() {
               </CardContent>
             </Card>
           ))}
+          {hasMoreCards && !showAllCards && (
+            <button className="text-xs font-mono text-muted-foreground hover:text-foreground transition-colors py-2" onClick={() => setShowAllCards(true)} data-testid="button-show-all-access-requests">
+              Show all {requests.length} requests
+            </button>
+          )}
+          {showAllCards && hasMoreCards && (
+            <button className="text-xs font-mono text-muted-foreground hover:text-foreground transition-colors py-2" onClick={() => setShowAllCards(false)} data-testid="button-collapse-access-requests">
+              Show fewer
+            </button>
+          )}
         </div>
       )}
 

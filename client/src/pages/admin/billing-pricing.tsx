@@ -128,7 +128,7 @@ export default function BillingPricing() {
   }
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500">
+    <div className="space-y-8 animate-in fade-in duration-500">
       <WolfPageHeader title="Pricing" subtitle="Cost analysis per protocol tier with configurable markup" icon={DollarSign} />
 
       {isLoading ? (

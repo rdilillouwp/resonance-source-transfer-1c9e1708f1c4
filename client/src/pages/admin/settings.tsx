@@ -74,7 +74,7 @@ export default function AdminSettings() {
   const inputCls = "bg-white/[0.04] border border-white/10 rounded-md px-3 py-2.5 text-sm font-mono text-white/70 placeholder:text-white/20 focus:outline-none focus:border-amber-500/30 transition-colors w-full";
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500 max-w-2xl">
+    <div className="space-y-8 animate-in fade-in duration-500 max-w-2xl">
       <WolfPageHeader title="Settings" subtitle="Manage admin account and system configuration" icon={KeyRound} />
 
       <div className="glass-panel rounded-xl overflow-hidden" data-testid="panel-change-password">

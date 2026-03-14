@@ -166,7 +166,7 @@ export default function BehavioralResonance() {
   const sourceBreakdown = buildSourceBreakdown(citations || []);
 
   return (
-    <div className="space-y-6 pb-8">
+    <div className="space-y-8 pb-8">
       <WolfPageHeader
         title="Behavioral Resonance"
         subtitle="Phase XV-B measurement layer — behavioral observation + academic research synthesis"
