@@ -3053,9 +3053,15 @@ Respond with valid JSON only. Be concise and specific.`,
       const userSession = await storage.getUserSessionByToken(token);
       const clientIp = getClientIp(req);
 
-      const identityConditions = [eq(sessions.clientIp, clientIp)];
+      const identityConditions: ReturnType<typeof eq>[] = [];
+      if (clientIp && clientIp !== "unknown") {
+        identityConditions.push(eq(sessions.clientIp, clientIp));
+      }
       if (userSession?.inviteCodeId) {
         identityConditions.push(eq(sessions.inviteCodeId, userSession.inviteCodeId));
+      }
+      if (identityConditions.length === 0) {
+        return res.json({ sessions: [] });
       }
 
       const allSessions = await db.select({
@@ -3483,7 +3489,7 @@ Respond with valid JSON only. Be concise and specific.`,
       if (rawPriorSessionId && typeof rawPriorSessionId === "number") {
         const priorSession = await storage.getSession(rawPriorSessionId);
         const inviteMatch = runUserSession?.inviteCodeId && priorSession?.inviteCodeId === runUserSession.inviteCodeId;
-        const ipMatch = priorSession?.clientIp === clientIp;
+        const ipMatch = clientIp && clientIp !== "unknown" && priorSession?.clientIp === clientIp;
         if (priorSession && priorSession.status === "completed" && (inviteMatch || ipMatch)) {
           priorSessionId = priorSession.id;
           try {
