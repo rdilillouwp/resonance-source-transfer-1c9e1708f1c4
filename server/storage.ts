@@ -80,7 +80,7 @@ export interface IStorage {
 
   createInviteCode(label?: string, maxUses?: number, customCode?: string): Promise<InviteCode>;
   listInviteCodes(): Promise<InviteCode[]>;
-  redeemInviteCode(code: string): Promise<{ token: string } | null>;
+  redeemInviteCode(code: string): Promise<{ token: string; remainingUses: number } | null>;
   redeemAdminCode(): Promise<{ token: string }>;
   validateSessionToken(token: string): Promise<boolean>;
   invalidateSessionToken(token: string): Promise<void>;
@@ -687,7 +687,7 @@ export class DatabaseStorage implements IStorage {
     return { token };
   }
 
-  async redeemInviteCode(code: string): Promise<{ token: string } | null> {
+  async redeemInviteCode(code: string): Promise<{ token: string; remainingUses: number } | null> {
     return await db.transaction(async (tx) => {
       const [updated] = await tx.update(inviteCodes)
         .set({ useCount: sql`${inviteCodes.useCount} + 1` })
@@ -698,7 +698,7 @@ export class DatabaseStorage implements IStorage {
       const token = randomUUID();
       await tx.insert(userSessions).values({ inviteCodeId: updated.id, sessionToken: token, termsAcceptedAt: new Date() });
 
-      return { token };
+      return { token, remainingUses: updated.maxUses - updated.useCount };
     });
   }
 

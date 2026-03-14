@@ -3335,10 +3335,11 @@ function HardlockPanel({ hardlockReason }: { hardlockReason: string | null }) {
 
 // ── Invite Gate ────────────────────────────────────────────────────────────────
 
-function InviteGate({ onUnlocked }: { onUnlocked: (token: string, code: string, isAdmin?: boolean) => void }) {
+function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, code: string, isAdmin?: boolean, remainingUses?: number) => void; initialError?: string | null }) {
   const [code, setCode]       = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError]     = useState<string | null>(null);
+  const [error, setError]     = useState<string | null>(initialError ?? null);
+  useEffect(() => { if (initialError) setError(initialError); }, [initialError]);
   const [requestAccessOpen, setRequestAccessOpen] = useState(false);
 
   const handleRedeem = async () => {
@@ -3361,7 +3362,7 @@ function InviteGate({ onUnlocked }: { onUnlocked: (token: string, code: string, 
         try {
           localStorage.setItem("resonance_access", data.token);
         } catch { }
-        onUnlocked(data.token, trimmed, !!data.isAdmin);
+        onUnlocked(data.token, trimmed, !!data.isAdmin, data.remainingUses);
       }
     } catch {
       setError("Connection error. Please try again.");
@@ -3829,6 +3830,12 @@ export default function PublicHome() {
   const [priorSessions, setPriorSessions] = useState<{ id: number; topic: string; date: string }[]>([]);
   const [selectedPriorSession, setSelectedPriorSession] = useState<number | null>(null);
   const [showPriorList, setShowPriorList] = useState(false);
+  const [originalCode, setOriginalCode] = useState<string | null>(() => {
+    try { return localStorage.getItem("resonance_original_code"); } catch { return null; }
+  });
+  const [remainingUses, setRemainingUses] = useState<number | null>(null);
+  const [newRunLoading, setNewRunLoading] = useState(false);
+  const [codeExhaustedMsg, setCodeExhaustedMsg] = useState<string | null>(null);
   const [apiAccessDialogOpen, setApiAccessDialogOpen] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState<boolean>(() => {
     try { return localStorage.getItem("resonance_terms_accepted") === "true"; } catch { return false; }
@@ -4171,6 +4178,79 @@ export default function PublicHome() {
     if (isAdmin) setViewOnly(false);
   };
 
+  const handleNewRun = async () => {
+    if (!originalCode) {
+      handleReset();
+      setAccessToken(null);
+      try { localStorage.removeItem("resonance_access"); } catch { }
+      return;
+    }
+    setNewRunLoading(true);
+    try {
+      const redeemHeaders: Record<string, string> = { "Content-Type": "application/json" };
+      if (accessToken) redeemHeaders["X-Session-Token"] = accessToken;
+      const res = await fetch("/api/public/invite/redeem", {
+        method: "POST",
+        credentials: "include",
+        headers: redeemHeaders,
+        body: JSON.stringify({ code: originalCode, termsAccepted: true, reRedeem: true }),
+      });
+      if (res.status === 410) {
+        setRemainingUses(0);
+        setOriginalCode(null);
+        try { localStorage.removeItem("resonance_original_code"); } catch { }
+        try { localStorage.removeItem("resonance_access"); } catch { }
+        stopPolling(); stopComparisonPolling();
+        setRunState("idle"); setStatus(null); setSessionId(null);
+        setInput(""); setReviewSubmitted(false);
+        outputSeenRef.current = false;
+        setComparisonGroupId(null); setComparisonGroupStatus(null);
+        setCrossModelSummary(null); setCrossModelSummaryLoading(false);
+        setViewOnly(false); setReturningPhases(null);
+        setCodeExhaustedMsg("Your access code has no remaining uses. Please enter a different code to continue.");
+        setAccessToken(null);
+        return;
+      }
+      if (!res.ok) {
+        handleReset();
+        setAccessToken(null);
+        try { localStorage.removeItem("resonance_access"); } catch { }
+        return;
+      }
+      const data = await res.json();
+      const newToken = data.token;
+      try { localStorage.setItem("resonance_access", newToken); } catch { }
+      if (data.remainingUses !== undefined) setRemainingUses(data.remainingUses);
+      stopPolling(); stopComparisonPolling();
+      setRunState("idle"); setStatus(null); setSessionId(null);
+      setError(null); setInput("");
+      setReviewSubmitted(false);
+      outputSeenRef.current = false;
+      setComparisonGroupId(null); setComparisonGroupStatus(null);
+      setCrossModelSummary(null); setCrossModelSummaryLoading(false);
+      setViewOnly(false);
+      setReturningPhases(null);
+      setAccessToken(newToken);
+      try {
+        localStorage.removeItem(`resonance_ran_${accessToken}`);
+      } catch { }
+      const historyRes = await fetch("/api/public/session-history", {
+        credentials: "include",
+        headers: { "X-Session-Token": newToken },
+      });
+      if (historyRes.ok) {
+        const historyData = await historyRes.json();
+        setPriorSessions(historyData.sessions ?? []);
+        setSelectedPriorSession(null);
+        setShowPriorList(false);
+      }
+    } catch {
+      setError("Connection error. Please try again.");
+    } finally {
+      setNewRunLoading(false);
+    }
+  };
+
   const handleStop = async () => {
     if (!sessionId || stopping) return;
     setStopping(true);
@@ -4206,8 +4286,13 @@ export default function PublicHome() {
     setTermsAccepted(true);
   };
 
-  const handleUnlocked = async (token: string, code: string, adminFlag?: boolean) => {
+  const handleUnlocked = async (token: string, code: string, adminFlag?: boolean, usesRemaining?: number) => {
     setAccessToken(token);
+    if (!adminFlag) {
+      setOriginalCode(code);
+      try { localStorage.setItem("resonance_original_code", code); } catch { }
+      if (usesRemaining !== undefined) setRemainingUses(usesRemaining);
+    }
     if (adminFlag) {
       isAdminRef.current = true;
       setIsAdmin(true);
@@ -4261,7 +4346,10 @@ export default function PublicHome() {
       await fetch("/api/public/logout", { method: "POST", credentials: "include" });
     } catch { }
     try { localStorage.removeItem("resonance_access"); } catch { }
+    try { localStorage.removeItem("resonance_original_code"); } catch { }
     setAccessToken(null);
+    setOriginalCode(null);
+    setRemainingUses(null);
     isAdminRef.current = false;
     setIsAdmin(false);
     setViewOnly(false);
@@ -4490,6 +4578,27 @@ export default function PublicHome() {
                         </div>
                       )}
                       <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} />
+                      {viewOnly && !isAdmin && runState === "idle" && (
+                        <div data-testid="view-only-new-run" className="glass-panel rounded-xl p-4 space-y-3" style={{ borderColor: "rgba(207,164,92,0.15)" }}>
+                          <div className="flex items-center gap-2">
+                            <RefreshCw className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.6)" }} />
+                            <span className="text-xs font-mono" style={{ color: "rgba(255,255,255,0.5)" }}>
+                              Your previous run is complete. {originalCode && remainingUses !== null && remainingUses > 0
+                                ? `You have ${remainingUses} run${remainingUses === 1 ? "" : "s"} remaining.`
+                                : ""}
+                            </span>
+                          </div>
+                          <Button
+                            onClick={handleNewRun}
+                            variant="outline"
+                            data-testid="button-new-run-viewonly"
+                            disabled={newRunLoading}
+                            className="w-full border-white/10 text-white/30 hover:text-white/60 font-mono text-xs"
+                          >
+                            {newRunLoading ? "Preparing new run…" : "Start New Run"}
+                          </Button>
+                        </div>
+                      )}
                     </>
                   )}
 
@@ -4626,9 +4735,14 @@ export default function PublicHome() {
                       )}
 
                       {isFinished && (reviewSubmitted || isAdmin) && (
-                        <Button onClick={handleReset} variant="outline" data-testid="button-run-again"
-                          className="w-full border-white/10 text-white/30 hover:text-white/60 font-mono text-xs">
-                          Run Another Comparison
+                        <Button
+                          onClick={isAdmin ? handleReset : handleNewRun}
+                          variant="outline"
+                          data-testid="button-run-again"
+                          disabled={newRunLoading}
+                          className="w-full border-white/10 text-white/30 hover:text-white/60 font-mono text-xs"
+                        >
+                          {newRunLoading ? "Preparing new run…" : "Start New Run"}
                         </Button>
                       )}
                     </>
@@ -4651,7 +4765,7 @@ export default function PublicHome() {
 
 
       {!termsAccepted && <TermsModal onAccept={handleAcceptTerms} />}
-      {termsAccepted && !accessToken && <InviteGate onUnlocked={handleUnlocked} />}
+      {termsAccepted && !accessToken && <InviteGate onUnlocked={(token, code, admin, uses) => { setCodeExhaustedMsg(null); handleUnlocked(token, code, admin, uses); }} initialError={codeExhaustedMsg} />}
 
       <Dialog open={showStopConfirm} onOpenChange={setShowStopConfirm}>
         <DialogContent className="bg-black/95 border-white/10 text-white max-w-sm">

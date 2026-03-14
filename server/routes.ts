@@ -2852,7 +2852,7 @@ Respond with valid JSON only. Be concise and specific.`,
   // --- PUBLIC INVITE REDEMPTION ---
   app.post("/api/public/invite/redeem", async (req, res) => {
     try {
-      const { code, termsAccepted } = req.body;
+      const { code, termsAccepted, reRedeem } = req.body;
       if (!code || typeof code !== "string") {
         return res.status(400).json({ message: "Invite code is required." });
       }
@@ -2878,8 +2878,23 @@ Respond with valid JSON only. Be concise and specific.`,
         return res.json({ token: result.token, isAdmin: true });
       }
 
-      const result = await storage.redeemInviteCode(code.trim());
-      if (!result) {
+      if (reRedeem) {
+        const existingToken = getSessionToken(req);
+        if (!existingToken) {
+          return res.status(401).json({ message: "Session token required for re-redemption." });
+        }
+        const existingSession = await storage.getUserSessionByToken(existingToken);
+        if (!existingSession) {
+          return res.status(401).json({ message: "Invalid session. Please log in again." });
+        }
+        const invite = await storage.getInviteCodeByCode(code.trim());
+        if (!invite || existingSession.inviteCodeId !== invite.id) {
+          return res.status(403).json({ message: "Code does not match your session." });
+        }
+      }
+
+      const invite = await storage.getInviteCodeByCode(code.trim());
+      if (!invite) {
         const newCount = redeemAttempt && redeemAttempt.resetAt.getTime() > Date.now()
           ? redeemAttempt.count + 1
           : 1;
@@ -2887,9 +2902,14 @@ Respond with valid JSON only. Be concise and specific.`,
         return res.status(404).json({ message: "Invalid invite code. Please check and try again." });
       }
 
+      const result = await storage.redeemInviteCode(code.trim());
+      if (!result) {
+        return res.status(410).json({ message: "This code has already been used the maximum number of times.", remainingUses: 0 });
+      }
+
       await storage.clearAuthAttempt(redeemKey);
       res.cookie("resonance_session", result.token, COOKIE_OPTIONS);
-      res.json({ token: result.token });
+      res.json({ token: result.token, remainingUses: result.remainingUses });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
