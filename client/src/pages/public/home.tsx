@@ -3914,6 +3914,7 @@ export default function PublicHome() {
           }
           setUserLabel(data.inviteLabel || null);
           setUserCode(data.inviteCode || null);
+          if (data.remainingUses !== undefined && data.remainingUses !== null) setRemainingUses(data.remainingUses);
         }
       } catch { }
     })();
@@ -4492,6 +4493,13 @@ export default function PublicHome() {
                 style={{ border: "1px solid rgba(207,164,92,0.15)", color: "rgba(207,164,92,0.40)" }}>
                 <Shield className="w-3 h-3" />
                 <span data-testid="header-user-label">{userLabel || userCode || ""}</span>
+                {remainingUses !== null && remainingUses > 0 && !isAdmin && (
+                  <span data-testid="header-remaining-uses"
+                    className="font-mono text-[8px] tracking-wider px-1.5 py-0.5 rounded"
+                    style={{ background: "rgba(207,164,92,0.10)", color: "rgba(207,164,92,0.60)", border: "1px solid rgba(207,164,92,0.12)" }}>
+                    {remainingUses} RUN{remainingUses !== 1 ? "S" : ""} LEFT
+                  </span>
+                )}
               </div>
               <div className="flex items-center gap-1.5">
                 <div className="w-1.5 h-1.5 rounded-full animate-pulse"

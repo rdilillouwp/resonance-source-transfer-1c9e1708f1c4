@@ -3408,14 +3408,16 @@ Respond with valid JSON only. Be concise and specific.`,
       const userSession = await storage.getUserSessionByToken(token);
       let inviteLabel: string | null = null;
       let inviteCode: string | null = null;
+      let remainingUses: number | null = null;
       if (userSession) {
         const invite = await storage.getInviteCodeById(userSession.inviteCodeId);
         if (invite) {
           inviteLabel = invite.label ?? null;
           inviteCode = invite.code;
+          remainingUses = invite.maxUses - invite.useCount;
         }
       }
-      res.json({ isAdmin: !!userSession?.isAdmin, inviteLabel, inviteCode });
+      res.json({ isAdmin: !!userSession?.isAdmin, inviteLabel, inviteCode, remainingUses });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
