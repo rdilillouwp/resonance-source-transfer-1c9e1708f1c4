@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo, useCallback, type CSSProperties } from "react";
 import { useSmartSuggestions } from "@/hooks/use-smart-suggestions";
 import CircularProtocolEngine from "@/components/CircularProtocolEngine";
+import InsightFeed from "@/components/InsightFeed";
 import { useLocation } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -4784,6 +4785,14 @@ export default function PublicHome() {
                             completedCount={completedCount}
                             size={execEngineSize}
                           />
+                          {runState === "running" && (
+                            <InsightFeed
+                              phaseTimeline={status?.phaseTimeline ?? enginePhaseTimeline}
+                              completedCount={completedCount}
+                              runState={runState}
+                              totalPhases={status?.routePhaseCount ?? TOTAL_PHASES}
+                            />
+                          )}
                         </div>
                       )}
 
