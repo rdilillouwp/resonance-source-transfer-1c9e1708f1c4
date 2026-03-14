@@ -142,72 +142,6 @@ export default function Dashboard() {
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <WolfPageHeader title="System Overview" subtitle="Monitor protocol enforcement and active execution sessions" icon={Activity} />
 
-      <div className="rounded-xl p-3 flex flex-wrap items-center gap-x-6 gap-y-2"
-        data-testid="panel-system-health"
-        style={{
-          background: "linear-gradient(90deg, rgba(207,164,92,0.04) 0%, rgba(6,10,15,0.8) 50%, rgba(207,164,92,0.04) 100%)",
-          border: "1px solid rgba(207,164,92,0.12)",
-        }}>
-        <div className="flex items-center gap-2">
-          <HeartPulse className="w-4 h-4" style={{ color: "rgba(207,164,92,0.65)" }} />
-          <span className="font-mono text-[10px] tracking-[0.14em] uppercase" style={{ color: "rgba(207,164,92,0.55)" }}>
-            SYSTEM HEALTH
-          </span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <div className="w-1.5 h-1.5 rounded-full" style={{
-            background: "#22c55e",
-            boxShadow: "0 0 6px rgba(34,197,94,0.5)",
-          }} />
-          <span className="font-mono text-[10px]" style={{ color: "rgba(255,255,255,0.50)" }}>
-            {activeSessions.length > 0 ? `${activeSessions.length} ACTIVE` : "IDLE"}
-          </span>
-        </div>
-        <span className="font-mono text-[10px]" style={{ color: "rgba(255,255,255,0.35)" }}>
-          {successRate}% SUCCESS RATE
-        </span>
-        {lastHardlock && (
-          <span className="font-mono text-[10px]" style={{ color: "rgba(239,68,68,0.55)" }}>
-            LAST HARDLOCK: {formatDistanceToNow(new Date(lastHardlock.updatedAt || lastHardlock.createdAt), { addSuffix: true })}
-          </span>
-        )}
-        <span className="font-mono text-[10px]" style={{ color: "rgba(255,255,255,0.25)" }}>
-          {totalSessions} TOTAL SESSIONS
-        </span>
-      </div>
-
-      {patternSummary && (
-        <Link href="/intelligence#cross-run">
-          <div className="rounded-xl p-3 flex flex-wrap items-center gap-x-6 gap-y-2 cursor-pointer hover:border-violet-500/30 transition-all"
-            data-testid="panel-cross-run-summary"
-            style={{
-              background: "linear-gradient(90deg, rgba(139,92,246,0.04) 0%, rgba(6,10,15,0.8) 50%, rgba(139,92,246,0.04) 100%)",
-              border: "1px solid rgba(139,92,246,0.12)",
-            }}>
-            <div className="flex items-center gap-2">
-              <GitMerge className="w-4 h-4" style={{ color: "rgba(139,92,246,0.65)" }} />
-              <span className="font-mono text-[10px] tracking-[0.14em] uppercase" style={{ color: "rgba(139,92,246,0.55)" }}>
-                CROSS-RUN REGISTRY
-              </span>
-            </div>
-            <span className="font-mono text-[10px]" style={{ color: "rgba(96,165,250,0.55)" }}>
-              {patternSummary.candidates} CANDIDATE{patternSummary.candidates !== 1 ? "S" : ""}
-            </span>
-            <span className="font-mono text-[10px]" style={{ color: "rgba(251,191,36,0.55)" }}>
-              {patternSummary.recurring} RECURRING
-            </span>
-            <span className="font-mono text-[10px]" style={{ color: "rgba(52,211,153,0.55)" }}>
-              {patternSummary.canonGrade} CANON
-            </span>
-            {patternSummary.driftWarnings > 0 && (
-              <span className="font-mono text-[10px]" style={{ color: "rgba(251,146,60,0.55)" }}>
-                {patternSummary.driftWarnings} DRIFT
-              </span>
-            )}
-          </div>
-        </Link>
-      )}
-
       {(() => {
         const apiCount = pendingApiRequests?.length ?? 0;
         const accessCount = pendingAccessRequests?.length ?? 0;
@@ -290,6 +224,72 @@ export default function Dashboard() {
           </div>
         );
       })()}
+
+      <div className="rounded-xl p-3 flex flex-wrap items-center gap-x-6 gap-y-2"
+        data-testid="panel-system-health"
+        style={{
+          background: "linear-gradient(90deg, rgba(207,164,92,0.04) 0%, rgba(6,10,15,0.8) 50%, rgba(207,164,92,0.04) 100%)",
+          border: "1px solid rgba(207,164,92,0.12)",
+        }}>
+        <div className="flex items-center gap-2">
+          <HeartPulse className="w-4 h-4" style={{ color: "rgba(207,164,92,0.65)" }} />
+          <span className="font-mono text-[10px] tracking-[0.14em] uppercase" style={{ color: "rgba(207,164,92,0.55)" }}>
+            SYSTEM HEALTH
+          </span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <div className="w-1.5 h-1.5 rounded-full" style={{
+            background: "#22c55e",
+            boxShadow: "0 0 6px rgba(34,197,94,0.5)",
+          }} />
+          <span className="font-mono text-[10px]" style={{ color: "rgba(255,255,255,0.50)" }}>
+            {activeSessions.length > 0 ? `${activeSessions.length} ACTIVE` : "IDLE"}
+          </span>
+        </div>
+        <span className="font-mono text-[10px]" style={{ color: "rgba(255,255,255,0.35)" }}>
+          {successRate}% SUCCESS RATE
+        </span>
+        {lastHardlock && (
+          <span className="font-mono text-[10px]" style={{ color: "rgba(239,68,68,0.55)" }}>
+            LAST HARDLOCK: {formatDistanceToNow(new Date(lastHardlock.updatedAt || lastHardlock.createdAt), { addSuffix: true })}
+          </span>
+        )}
+        <span className="font-mono text-[10px]" style={{ color: "rgba(255,255,255,0.25)" }}>
+          {totalSessions} TOTAL SESSIONS
+        </span>
+      </div>
+
+      {patternSummary && (
+        <Link href="/intelligence#cross-run">
+          <div className="rounded-xl p-3 flex flex-wrap items-center gap-x-6 gap-y-2 cursor-pointer hover:border-violet-500/30 transition-all"
+            data-testid="panel-cross-run-summary"
+            style={{
+              background: "linear-gradient(90deg, rgba(139,92,246,0.04) 0%, rgba(6,10,15,0.8) 50%, rgba(139,92,246,0.04) 100%)",
+              border: "1px solid rgba(139,92,246,0.12)",
+            }}>
+            <div className="flex items-center gap-2">
+              <GitMerge className="w-4 h-4" style={{ color: "rgba(139,92,246,0.65)" }} />
+              <span className="font-mono text-[10px] tracking-[0.14em] uppercase" style={{ color: "rgba(139,92,246,0.55)" }}>
+                CROSS-RUN REGISTRY
+              </span>
+            </div>
+            <span className="font-mono text-[10px]" style={{ color: "rgba(96,165,250,0.55)" }}>
+              {patternSummary.candidates} CANDIDATE{patternSummary.candidates !== 1 ? "S" : ""}
+            </span>
+            <span className="font-mono text-[10px]" style={{ color: "rgba(251,191,36,0.55)" }}>
+              {patternSummary.recurring} RECURRING
+            </span>
+            <span className="font-mono text-[10px]" style={{ color: "rgba(52,211,153,0.55)" }}>
+              {patternSummary.canonGrade} CANON
+            </span>
+            {patternSummary.driftWarnings > 0 && (
+              <span className="font-mono text-[10px]" style={{ color: "rgba(251,146,60,0.55)" }}>
+                {patternSummary.driftWarnings} DRIFT
+              </span>
+            )}
+          </div>
+        </Link>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4" data-testid="grid-stat-cards">
         <Link href="/intelligence#protocols">

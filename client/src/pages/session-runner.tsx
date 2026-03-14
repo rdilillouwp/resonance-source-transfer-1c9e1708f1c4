@@ -583,7 +583,6 @@ export default function SessionRunner() {
               <TabsTrigger value="execute" className="text-xs" data-testid="tab-execute">Execute</TabsTrigger>
               <TabsTrigger value="output" className="text-xs" data-testid="tab-output">Output</TabsTrigger>
               <TabsTrigger value="logs" className="text-xs" data-testid="tab-logs">Audit Logs</TabsTrigger>
-              <TabsTrigger value="telemetry" className="text-xs" data-testid="tab-telemetry">Telemetry</TabsTrigger>
               <TabsTrigger value="diagnostics" className="text-xs flex items-center gap-1.5" data-testid="tab-diagnostics">
                 <Cpu className="w-3 h-3" />
                 Diagnostics
@@ -895,91 +894,6 @@ export default function SessionRunner() {
               </div>
             </TabsContent>
 
-            {/* Telemetry Tab */}
-            <TabsContent value="telemetry">
-              <Card className="glass-panel" data-testid="card-telemetry-timeline">
-                <CardHeader className="py-3 px-4 border-b border-border/50 flex flex-row items-center justify-between">
-                  <CardTitle className="text-xs font-mono text-muted-foreground uppercase tracking-wider flex items-center gap-2">
-                    <Radio className="w-3 h-3 text-blue-400" />
-                    Telemetry Timeline
-                  </CardTitle>
-                  <span className="text-xs font-mono text-muted-foreground" data-testid="text-telemetry-event-count">
-                    {telemetryData?.events?.length ?? 0} events
-                  </span>
-                </CardHeader>
-                <CardContent className="p-0 max-h-[600px] overflow-auto">
-                  {isTelemetryLoading ? (
-                    <div className="flex justify-center p-8"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
-                  ) : !telemetryData?.events?.length ? (
-                    <div className="flex flex-col items-center justify-center p-8 text-muted-foreground text-sm gap-2">
-                      <Radio className="w-5 h-5 opacity-30" />
-                      <span>No telemetry events yet. Events are emitted for sessions run after this feature was deployed.</span>
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-border/20">
-                      {telemetryData.events.map((ev, i) => (
-                        <div
-                          key={i}
-                          className="flex items-center gap-3 px-4 py-2.5 hover:bg-black/10 transition-colors"
-                          data-testid={`telemetry-event-${i}`}
-                        >
-                          <div className="relative flex flex-col items-center shrink-0">
-                            <div className={`w-1.5 h-1.5 rounded-full ${
-                              ev.event === "module_completed" ? "bg-green-500" :
-                              ev.event === "retry_scheduled" ? "bg-yellow-500" :
-                              ev.event === "retry_exhausted" ? "bg-red-500" :
-                              ev.event === "run_completed" ? "bg-blue-500" :
-                              "bg-zinc-500"
-                            }`} />
-                          </div>
-                          <TelemetryEventBadge event={ev.event} />
-                          <span className="text-xs font-mono font-bold text-foreground/80 w-10 shrink-0" data-testid={`telemetry-module-${i}`}>{ev.module_id}</span>
-                          <span className="text-[10px] font-mono text-muted-foreground/50 w-16 shrink-0">{ev.module_type}</span>
-                          {ev.event !== "module_started" && ev.event !== "run_completed" && (
-                            <span className="text-[10px] font-mono text-muted-foreground/60">
-                              attempt&nbsp;<span className="text-foreground/60">{ev.attempt}</span>
-                            </span>
-                          )}
-                          {ev.event === "module_completed" && ev.prompt_tokens !== undefined && (
-                            <span className="text-[10px] font-mono text-muted-foreground/50 ml-1">
-                              ↑<span className="text-blue-400/70">{(ev.prompt_tokens ?? 0).toLocaleString()}</span>&nbsp;↓<span className="text-green-400/70">{(ev.completion_tokens ?? 0).toLocaleString()}</span>&nbsp;tok
-                            </span>
-                          )}
-                          {ev.event === "run_completed" && (() => {
-                            const liveEfCount = sequentialRunData?.emergentFunctions?.length ?? ev.ef_count ?? 0;
-                            return (
-                              <span className="text-[10px] font-mono text-muted-foreground/60 flex items-center gap-1">
-                                <span className="text-foreground/60">{ev.phase_count}</span>&nbsp;phases&nbsp;·&nbsp;<span className="text-yellow-400/70">{ev.retries}</span>&nbsp;retries&nbsp;·&nbsp;
-                                {liveEfCount > 0 ? (
-                                  <button
-                                    onClick={() => setActiveTab("diagnostics")}
-                                    className="px-1 py-0.5 bg-orange-500/20 text-orange-400 border border-orange-500/30 rounded text-[9px] font-mono font-bold hover:bg-orange-500/30 transition-colors"
-                                    data-testid="button-jump-emergence"
-                                  >
-                                    {liveEfCount}&nbsp;EFs
-                                  </button>
-                                ) : (
-                                  <span className="text-purple-400/70">0&nbsp;EFs</span>
-                                )}
-                              </span>
-                            );
-                          })()}
-                          {ev.validation_errors && ev.validation_errors.length > 0 && (
-                            <span className="text-[10px] font-mono text-red-400/60 truncate max-w-[200px]" title={ev.validation_errors.join("; ")}>
-                              {ev.validation_errors[0].slice(0, 60)}{ev.validation_errors[0].length > 60 ? "…" : ""}
-                            </span>
-                          )}
-                          <span className="text-[10px] font-mono text-muted-foreground/40 ml-auto shrink-0">
-                            {ev.timestamp_ms ? format(new Date(ev.timestamp_ms), "HH:mm:ss.SSS") : "—"}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            </TabsContent>
-
             {/* Logs Tab */}
             <TabsContent value="logs">
               <Card className="glass-panel" data-testid="card-execution-logs">
@@ -1066,6 +980,83 @@ export default function SessionRunner() {
             {/* Diagnostics Tab */}
             <TabsContent value="diagnostics">
               <div className="space-y-4" data-testid="diagnostics-container">
+                <Collapsible>
+                  <Card className="glass-panel overflow-hidden" data-testid="card-telemetry-section">
+                    <CollapsibleTrigger className="w-full">
+                      <div className="flex items-center justify-between px-4 py-3 border-b border-border/30 bg-blue-950/10">
+                        <div className="flex items-center gap-2">
+                          <Radio className="w-4 h-4 text-blue-400" />
+                          <span className="text-xs font-mono font-bold uppercase tracking-wider">Telemetry Timeline</span>
+                          {(telemetryData?.events?.length ?? 0) > 0 && (
+                            <Badge variant="outline" className="h-5 px-1.5 text-[9px] font-mono font-bold" data-testid="text-telemetry-event-count">
+                              {telemetryData!.events.length}
+                            </Badge>
+                          )}
+                        </div>
+                        <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                      </div>
+                    </CollapsibleTrigger>
+                    <CollapsibleContent>
+                      <CardContent className="p-0 max-h-[600px] overflow-auto">
+                        {isTelemetryLoading ? (
+                          <div className="flex justify-center p-8"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
+                        ) : !telemetryData?.events?.length ? (
+                          <div className="flex flex-col items-center justify-center py-8 text-center gap-2">
+                            <Radio className="w-5 h-5 text-muted-foreground/30" />
+                            <p className="text-xs text-muted-foreground">No telemetry events yet.</p>
+                          </div>
+                        ) : (
+                          <div className="divide-y divide-border/20">
+                            {telemetryData.events.map((ev, i) => (
+                              <div key={i} className="flex items-center gap-3 px-4 py-2.5 hover:bg-black/10 transition-colors" data-testid={`telemetry-event-${i}`}>
+                                <div className="relative flex flex-col items-center shrink-0">
+                                  <div className={`w-1.5 h-1.5 rounded-full ${
+                                    ev.event === "module_completed" ? "bg-green-500" :
+                                    ev.event === "retry_scheduled" ? "bg-yellow-500" :
+                                    ev.event === "retry_exhausted" ? "bg-red-500" :
+                                    ev.event === "run_completed" ? "bg-blue-500" :
+                                    "bg-zinc-500"
+                                  }`} />
+                                </div>
+                                <TelemetryEventBadge event={ev.event} />
+                                <span className="text-xs font-mono font-bold text-foreground/80 w-10 shrink-0" data-testid={`telemetry-module-${i}`}>{ev.module_id}</span>
+                                <span className="text-[10px] font-mono text-muted-foreground/50 w-16 shrink-0">{ev.module_type}</span>
+                                {ev.event !== "module_started" && ev.event !== "run_completed" && (
+                                  <span className="text-[10px] font-mono text-muted-foreground/60">
+                                    attempt&nbsp;<span className="text-foreground/60">{ev.attempt}</span>
+                                  </span>
+                                )}
+                                {ev.event === "module_completed" && ev.prompt_tokens !== undefined && (
+                                  <span className="text-[10px] font-mono text-muted-foreground/50 ml-1">
+                                    ↑<span className="text-blue-400/70">{(ev.prompt_tokens ?? 0).toLocaleString()}</span>&nbsp;↓<span className="text-green-400/70">{(ev.completion_tokens ?? 0).toLocaleString()}</span>&nbsp;tok
+                                  </span>
+                                )}
+                                {ev.event === "run_completed" && (() => {
+                                  const liveEfCount = sequentialRunData?.emergentFunctions?.length ?? ev.ef_count ?? 0;
+                                  return (
+                                    <span className="text-[10px] font-mono text-muted-foreground/60 flex items-center gap-1">
+                                      <span className="text-foreground/60">{ev.phase_count}</span>&nbsp;phases&nbsp;·&nbsp;<span className="text-yellow-400/70">{ev.retries}</span>&nbsp;retries&nbsp;·&nbsp;
+                                      <span className="text-purple-400/70">{liveEfCount}&nbsp;EFs</span>
+                                    </span>
+                                  );
+                                })()}
+                                {ev.validation_errors && ev.validation_errors.length > 0 && (
+                                  <span className="text-[10px] font-mono text-red-400/60 truncate max-w-[200px]" title={ev.validation_errors.join("; ")}>
+                                    {ev.validation_errors[0].slice(0, 60)}{ev.validation_errors[0].length > 60 ? "…" : ""}
+                                  </span>
+                                )}
+                                <span className="text-[10px] font-mono text-muted-foreground/40 ml-auto shrink-0">
+                                  {ev.timestamp_ms ? format(new Date(ev.timestamp_ms), "HH:mm:ss.SSS") : "—"}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </CardContent>
+                    </CollapsibleContent>
+                  </Card>
+                </Collapsible>
+
                 <Collapsible defaultOpen>
                   <Card className="glass-panel overflow-hidden" data-testid="card-emergence">
                     <CollapsibleTrigger className="w-full">
