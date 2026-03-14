@@ -23,14 +23,69 @@ function useIsAdmin(): boolean {
   return isAdmin;
 }
 
-function generateSessionFingerprint(): string {
-  const timestamp = Date.now();
-  const random = Math.random().toString(36).substring(2, 8).toUpperCase();
-  return `${random}-${timestamp}`;
+function useUserIdentity(enabled: boolean): { inviteLabel: string | null; inviteCode: string | null } {
+  const [identity, setIdentity] = useState<{ inviteLabel: string | null; inviteCode: string | null }>({
+    inviteLabel: null,
+    inviteCode: null,
+  });
+
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    let retryTimeout: ReturnType<typeof setTimeout>;
+    let attempts = 0;
+    const maxAttempts = 10;
+
+    async function fetchIdentity() {
+      try {
+        const token = localStorage.getItem("resonance_access");
+        if (!token) {
+          if (!cancelled && attempts < maxAttempts) {
+            attempts++;
+            retryTimeout = setTimeout(fetchIdentity, 2000);
+          }
+          return;
+        }
+        const res = await fetch("/api/public/token-info", {
+          credentials: "include",
+          headers: { "X-Session-Token": token },
+        });
+        if (cancelled) return;
+        if (res.ok) {
+          const data = await res.json();
+          setIdentity({
+            inviteLabel: data.inviteLabel || null,
+            inviteCode: data.inviteCode || null,
+          });
+        } else if (attempts < maxAttempts) {
+          attempts++;
+          retryTimeout = setTimeout(fetchIdentity, 2000);
+        }
+      } catch {
+        if (!cancelled && attempts < maxAttempts) {
+          attempts++;
+          retryTimeout = setTimeout(fetchIdentity, 2000);
+        }
+      }
+    }
+    fetchIdentity();
+    return () => { cancelled = true; clearTimeout(retryTimeout); };
+  }, [enabled]);
+
+  return identity;
 }
 
-function WatermarkOverlay({ sessionId }: { sessionId: string }) {
-  const text = `${sessionId} • ${new Date().toISOString().slice(0, 16)}`;
+function formatWatermarkDate(): string {
+  const now = new Date();
+  return now.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
+function WatermarkOverlay({ inviteLabel, inviteCode }: { inviteLabel: string | null; inviteCode: string | null }) {
+  const parts: string[] = [];
+  if (inviteLabel) parts.push(inviteLabel);
+  if (inviteCode) parts.push(inviteCode);
+  parts.push(formatWatermarkDate());
+  const text = parts.join(" • ");
 
   return (
     <div
@@ -159,8 +214,8 @@ function useDevToolsDetection(isAdmin: boolean) {
 }
 
 export function ContentProtectionProvider({ children }: { children: ReactNode }) {
-  const [sessionId] = useState(() => generateSessionFingerprint());
   const isAdmin = useIsAdmin();
+  const { inviteLabel, inviteCode } = useUserIdentity(!isAdmin);
   const devToolsOpen = useDevToolsDetection(isAdmin);
   const isAdminRef = useRef(isAdmin);
   isAdminRef.current = isAdmin;
@@ -322,7 +377,7 @@ export function ContentProtectionProvider({ children }: { children: ReactNode })
       <VisibilityShield isAdmin={isAdmin}>
         {children}
       </VisibilityShield>
-      {!isAdmin && <WatermarkOverlay sessionId={sessionId} />}
+      {!isAdmin && <WatermarkOverlay inviteLabel={inviteLabel} inviteCode={inviteCode} />}
       {showDevToolsWarning && (
         <div
           data-testid="devtools-warning"
