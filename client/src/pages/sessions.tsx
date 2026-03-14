@@ -293,9 +293,9 @@ export default function Sessions() {
                         <div className="flex items-center gap-1.5">
                           <span className="text-muted-foreground">SES-</span>
                           <span>{String(session.id).padStart(4,"0")}</span>
-                          {(session as any).priorSessionId && (
+                          {session.priorSessionId && (
                             <span className="text-[9px] px-1 py-0 rounded border border-amber-500/30 text-amber-400/70 bg-amber-950/20" data-testid={`prior-badge-${session.id}`}>
-                              F/U #{(session as any).priorSessionId}
+                              F/U #{session.priorSessionId}
                             </span>
                           )}
                         </div>
