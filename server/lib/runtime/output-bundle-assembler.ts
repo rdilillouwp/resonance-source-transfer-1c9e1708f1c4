@@ -1,5 +1,6 @@
 import { storage } from "../../storage";
-import type { OutputBundle, LiteralObservation, SymbolicInterpretation, CopyVariants, TitleSuggestions, TagBlocks, IdentityStatus, LegalTier, CanonicalValidationResult, CanonicalAuditLog, IsolationCheck, Asset } from "@shared/canonical-types";
+import type { OutputBundle, LiteralObservation, SymbolicInterpretation, CopyVariants, TitleSuggestions, TagBlocks, IdentityStatus, LegalTier, PsychologicalProfile, PsychPhaseSection, CanonicalValidationResult, CanonicalAuditLog, IsolationCheck, Asset } from "@shared/canonical-types";
+import type { AuditLog } from "@shared/schema";
 
 function extractSection(text: string, heading: string): string {
   const regex = new RegExp(`${heading}[:\\s]*\\n([\\s\\S]*?)(?=\\n[A-Z][A-Z ]+[:\\n]|$)`, "i");
@@ -89,6 +90,62 @@ function parseLegalTier(output: string): LegalTier {
   };
 }
 
+function getPhaseIdFromDetails(details: unknown): string | undefined {
+  if (details && typeof details === "object" && "phaseId" in details) {
+    return (details as Record<string, unknown>).phaseId as string;
+  }
+  return undefined;
+}
+
+function parsePsychSection(rawOutput: string): PsychPhaseSection {
+  if (!rawOutput || rawOutput.trim().length === 0) {
+    return { raw: "", summary: "", keyFindings: [] };
+  }
+
+  const lines = rawOutput.split("\n").map(l => l.trim()).filter(l => l.length > 0);
+  const summary = lines.slice(0, 3).join(" ").slice(0, 500);
+
+  const keyFindings: string[] = [];
+  const findingPatterns = [
+    /^[-*•]\s+(.+)/,
+    /^\d+[.)]\s+(.+)/,
+    /^(?:KEY FINDING|FINDING|SIGNAL|OBSERVATION)[:\s]+(.+)/i,
+  ];
+  for (const line of lines) {
+    for (const pat of findingPatterns) {
+      const m = line.match(pat);
+      if (m && m[1].length > 10) {
+        keyFindings.push(m[1].slice(0, 300));
+        break;
+      }
+    }
+    if (keyFindings.length >= 10) break;
+  }
+
+  return { raw: rawOutput, summary, keyFindings };
+}
+
+function assemblePsychologicalProfile(
+  passedLogs: AuditLog[],
+): PsychologicalProfile {
+  const getOutput = (phaseId: string): string => {
+    const log = passedLogs.find(l => getPhaseIdFromDetails(l.details) === phaseId);
+    return log?.output ?? "";
+  };
+  return {
+    literalObservation: parsePsychSection(getOutput("psych_1")),
+    symbolicParsing: parsePsychSection(getOutput("psych_2")),
+    emotionalToneMapping: parsePsychSection(getOutput("psych_3")),
+    traumaSignalReconstruction: parsePsychSection(getOutput("psych_4")),
+    identityTiering: parsePsychSection(getOutput("psych_5")),
+    psychographicResonanceMap: parsePsychSection(getOutput("psych_6")),
+    therapeuticReadiness: parsePsychSection(getOutput("psych_7")),
+    traumaSequenceUnpacking: parsePsychSection(getOutput("psych_8")),
+    relationshipCompatibilityMap: parsePsychSection(getOutput("psych_9")),
+    healingGateway: parsePsychSection(getOutput("psych_10")),
+  };
+}
+
 export async function assembleOutputBundle(sessionId: number): Promise<void> {
   const existing = await storage.getOutputBundleBySession(sessionId);
   if (existing) return;
@@ -107,13 +164,14 @@ export async function assembleOutputBundle(sessionId: number): Promise<void> {
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
 
   const getPhaseOutput = (phaseId: string): string => {
-    const log = passedLogs.find(l => l.details && (l.details as any).phaseId === phaseId);
+    const log = passedLogs.find(l => getPhaseIdFromDetails(l.details) === phaseId);
     return log?.output ?? "";
   };
 
-  const phaseRoute: string[] = (session as any).phaseRoute ?? [];
+  const phaseRoute: string[] = (session.phaseRoute as string[] | null) ?? [];
   const routeSet = new Set(phaseRoute);
   const inRoute = (id: string) => routeSet.size === 0 || routeSet.has(id);
+  const isPsychRoute = phaseRoute.some(id => id.startsWith("psych_"));
 
   const phase1 = getPhaseOutput("phase_1");
   const phase2 = getPhaseOutput("phase_2");
@@ -140,7 +198,10 @@ export async function assembleOutputBundle(sessionId: number): Promise<void> {
 
   const validationResult: CanonicalValidationResult = {
     passed: session.status === "completed",
-    errors: allLogs.filter(l => l.action === "phase_failed").map(l => (l.details as any)?.reason ?? "phase failed"),
+    errors: allLogs.filter(l => l.action === "phase_failed").map(l => {
+      const details = l.details as Record<string, unknown> | null;
+      return (details?.reason as string) ?? "phase failed";
+    }),
     correctionsApplied: corrections,
     repassTriggered: corrections > 0,
   };
@@ -162,17 +223,30 @@ export async function assembleOutputBundle(sessionId: number): Promise<void> {
     executionIntegrity: session.status === "completed",
   };
 
+  let psychologicalProfile: PsychologicalProfile | undefined;
+  if (isPsychRoute) {
+    psychologicalProfile = assemblePsychologicalProfile(passedLogs);
+  }
+
+  const routeProfile = session.routeProfile ?? "full";
+  const analysisProfile = isPsychRoute ? "psych" as const
+    : routeProfile === "creative" ? "creative" as const
+    : routeProfile === "analysis" ? "analysis" as const
+    : "commercial" as const;
+
   const bundle: OutputBundle = {
     sessionId,
     generatedAt: new Date().toISOString(),
     asset,
-    literalObservation: parseLiteralObservation(phase1),
-    symbolicInterpretation: parseSymbolicInterpretation(phase2),
-    copyVariants: parseCopyVariants(phase7),
-    titleSuggestions: parseTitleSuggestions(phase7),
-    tagBlocks: parseTagBlocks(phase8),
-    identityStatus: parseIdentityStatus(phase6),
-    legalTier: parseLegalTier(phase4),
+    analysisProfile,
+    literalObservation: isPsychRoute ? { surfaceLayer: "", structuralLayer: "", contextualLayer: "", compositionalAnalysis: "", detailInventory: "" } : parseLiteralObservation(phase1),
+    symbolicInterpretation: isPsychRoute ? { ironyAndContradiction: "", nostalgiaAndMemory: "", identitySubtext: "", protestAndDefiance: "", metaphoricalContent: "", emotionalProjection: "", symbolicThesis: "", uncertaintyFlags: [] } : parseSymbolicInterpretation(phase2),
+    copyVariants: isPsychRoute ? { variantA: "", variantB: "", variantC: "" } : parseCopyVariants(phase7),
+    titleSuggestions: isPsychRoute ? { titles: [] } : parseTitleSuggestions(phase7),
+    tagBlocks: isPsychRoute ? { uwpTags: [], stealthTags: [], wixTags: [], instagramHashtags: [] } : parseTagBlocks(phase8),
+    identityStatus: isPsychRoute ? { tier: 0, confidence: "", rationale: "", overrideStatus: null } : parseIdentityStatus(phase6),
+    legalTier: isPsychRoute ? { tier: 0, rationale: "", warnings: [], routingFlags: [] } : parseLegalTier(phase4),
+    psychologicalProfile,
     validationResult,
     auditLog,
     isolationCheck,
@@ -180,7 +254,7 @@ export async function assembleOutputBundle(sessionId: number): Promise<void> {
 
   await storage.createOutputBundle({
     sessionId,
-    bundle: bundle as any,
+    bundle: bundle as unknown as Record<string, unknown>,
     protocolVersion: protocol?.version ?? null,
   });
 }

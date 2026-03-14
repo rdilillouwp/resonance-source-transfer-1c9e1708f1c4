@@ -36,12 +36,15 @@ The application is structured into distinct Public User Interface and Admin Cont
 **Backend:**
 - **Technology Stack**: Express.js, TypeScript, PostgreSQL (Drizzle ORM).
 - **Core Engine**: Manages protocol execution, including validators, retry logic, hardlock management, audit logging, and AI provider dispatchers.
-- **Protocol System**: 21-phase protocol with validators, input sanitization, context-aware validation, and global Section 0 enforcement.
-- **Integrity Score System**: Calculates a score based on retries and hardlocks.
+- **Protocol System**: 21 commercial phases + 10 dedicated psychological phases with validators, input sanitization, context-aware validation, and global Section 0 enforcement.
+- **Route Profiles**: Four route profiles — "full" (21 commercial phases), "creative" (13 phases), "analysis" (10 phases), and "psych" (10 dedicated psych phases: psych_1 through psych_10). Route detection uses analysisType for psych and keyword matching for others.
+- **Music-Psych Pipeline**: Dedicated 10-phase psychological analysis pipeline for music/playlist input. Phases: Literal Observation Lock, Symbolic Parsing, Emotional Tone Mapping, Trauma Signal Reconstruction, Identity Tiering, Psychographic Resonance Map, Therapeutic Readiness Assessment, Trauma Sequence Unpacking, Relationship Compatibility Map, Ritual Repair & Healing Gateway. Each phase has its own specialized prompt with Section 0 constraints, and prior phase outputs are injected as context.
+- **Integrity Score System**: Calculates score based on route completion ratio (completed phases / route phase count) with retry penalties. Scores proportionally reflect actual execution completeness. CERTIFIED status requires all route phases to complete.
 - **Progressive Output**: Real-time updates of the last completed phase's output.
 - **Emergent Function Detection Layer (EFDL)**: Detects, logs, scores, and manages novel AI behaviors.
-- **Execution Integrity**: Phases are split into "core" (1-16) and "packaging" (17-21). Packaging phases are blocked if any core phase fails. Strict sequential dependencies ensure prior phases pass.
-- **Output Bundle System**: Stores structured JSON bundles of completed sessions.
+- **Execution Integrity**: Commercial phases split into "core" (1-16) and "packaging" (17-21). Psych phases are all treated as core. Packaging phases blocked if core fails. Strict sequential dependencies.
+- **Output Bundle System**: Stores structured JSON bundles of completed sessions. Detects analysis type and assembles PsychologicalProfile for psych routes with 10 dedicated sections.
+- **Forensic Audit Tool**: Admin-only endpoint (`POST /api/admin/forensic-audit`) that compares two runs. Returns phase-by-phase execution maps, divergence detection, certification validity checks, environment difference analysis, and structured verdict. UI at `/forensic-audit`.
 
 **Billing & API Access System:**
 - Manages organizations, API keys, protocol tiers, entitlements, and credits.

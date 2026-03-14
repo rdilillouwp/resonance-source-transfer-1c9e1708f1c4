@@ -25,6 +25,7 @@ import BillingHub from "@/pages/admin/billing-hub";
 import RequestsHub from "@/pages/admin/requests-hub";
 import Protocols from "@/pages/protocols";
 import ExplainIt from "@/pages/admin/explain-it";
+import ForensicAudit from "@/pages/admin/forensic-audit";
 
 function AdminPanel() {
   return (
@@ -42,6 +43,7 @@ function AdminPanel() {
           <Route path="/explain" component={ExplainIt} />
           <Route path="/billing" component={BillingHub} />
           <Route path="/requests" component={RequestsHub} />
+          <Route path="/forensic-audit" component={ForensicAudit} />
           <Route path="/invites" component={AdminInvites} />
           <Route path="/usage" component={AdminUsage} />
           <Route path="/test-run" component={TestRun} />

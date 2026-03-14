@@ -2,7 +2,7 @@ import type { Express } from "express";
 import type { Server } from "http";
 import cookieParser from "cookie-parser";
 import { storage } from "./storage";
-import type { CrossRunPattern } from "@shared/schema";
+import type { CrossRunPattern, PhaseExecution, AuditLog } from "@shared/schema";
 import { sessions } from "@shared/schema";
 import { db } from "./db";
 import { sql, eq, and, or, desc } from "drizzle-orm";
@@ -69,17 +69,21 @@ function computeIntegrityScore(
   status: "running" | "completed" | "hardlocked",
   totalRetries: number,
   completedCount: number,
-  totalPhases: number = ALL_PHASE_IDS.length,
+  routePhaseCount: number,
   externalConstraintRetries: number = 0
 ): number {
+  const totalPhases = routePhaseCount > 0 ? routePhaseCount : ALL_PHASE_IDS.length;
   if (status === "hardlocked") return 0;
   if (status === "running") return Math.floor((completedCount / totalPhases) * 70);
+  const completionRatio = totalPhases > 0 ? completedCount / totalPhases : 0;
+  const baseScore = Math.round(completionRatio * 100);
   const penalizedRetries = Math.max(0, totalRetries - externalConstraintRetries);
-  if (penalizedRetries === 0) return 100;
-  if (penalizedRetries === 1) return 94;
-  if (penalizedRetries === 2) return 88;
-  if (penalizedRetries <= 4) return 80;
-  return Math.max(70, 100 - penalizedRetries * 4);
+  let retryPenalty = 0;
+  if (penalizedRetries === 1) retryPenalty = 6;
+  else if (penalizedRetries === 2) retryPenalty = 12;
+  else if (penalizedRetries <= 4) retryPenalty = 20;
+  else if (penalizedRetries > 4) retryPenalty = Math.min(30, penalizedRetries * 4);
+  return Math.max(0, baseScore - retryPenalty);
 }
 
 // Build execution proof object from session data (no protocol internals exposed)
@@ -90,12 +94,14 @@ function buildProof(
   totalRetries: number,
   completedPhases: number[],
   input: string,
-  externalConstraintRetries: number = 0
+  externalConstraintRetries: number = 0,
+  routePhaseCount: number = ALL_PHASE_IDS.length
 ) {
-  const integrityScore = computeIntegrityScore(status, totalRetries, completedPhases.length, ALL_PHASE_IDS.length, externalConstraintRetries);
+  const integrityScore = computeIntegrityScore(status, totalRetries, completedPhases.length, routePhaseCount, externalConstraintRetries);
   const inputHash = createHash("sha256").update(input || "").digest("hex").slice(0, 16);
   const execData = `${sessionId}:${completedPhases.join(",")}:${totalRetries}:${status}`;
   const executionHash = createHash("sha256").update(execData).digest("hex").slice(0, 16);
+  const allRouteCompleted = status === "completed" && completedPhases.length >= routePhaseCount;
   return {
     runId: `RUN-${sessionId.toString().padStart(5, "0")}`,
     protocolVersion: "1.1",
@@ -107,7 +113,9 @@ function buildProof(
     integrityScore,
     inputHash,
     executionHash,
-    validationResult: status === "completed" ? ("CERTIFIED" as const) : ("BLOCKED" as const),
+    phasesCompleted: completedPhases.length,
+    phasesInRoute: routePhaseCount,
+    validationResult: allRouteCompleted ? ("CERTIFIED" as const) : ("BLOCKED" as const),
   };
 }
 
@@ -287,11 +295,21 @@ const CREATIVE_ROUTE = [
   "phase_12","phase_15","phase_17","phase_19","phase_20","phase_21",
 ];
 
-// Determine which phase profile to run based on input content
-function detectPhaseRoute(input: string, inputContentType: "interpretive" | "factual"): {
-  profile: "full" | "creative" | "analysis";
+// Psychological profile: 10 dedicated psych-specific phases for deep layered analysis
+const PSYCH_ROUTE = [
+  "psych_1","psych_2","psych_3","psych_4","psych_5",
+  "psych_6","psych_7","psych_8","psych_9","psych_10",
+];
+
+// Determine which phase profile to run based on input content and analysis type
+function detectPhaseRoute(input: string, inputContentType: "interpretive" | "factual", analysisType?: { categoryId: string; typeId: string } | null): {
+  profile: "full" | "creative" | "analysis" | "psych";
   phaseIds: string[];
 } {
+  if (analysisType?.categoryId === "psychology" && analysisType?.typeId === "music-psych") {
+    return { profile: "psych", phaseIds: PSYCH_ROUTE };
+  }
+
   const text = input.toLowerCase();
 
   // Commercial keywords → always run all 21 phases
@@ -3527,12 +3545,8 @@ Respond with valid JSON only. Be concise and specific.`,
       }
       const protocol = protocols[0];
 
-      // Determine which phases to run based on content type and input keywords
-      const { profile: routeProfile, phaseIds: phaseRoute } = detectPhaseRoute(input, inputContentType);
+      const { profile: routeProfile, phaseIds: phaseRoute } = detectPhaseRoute(input, inputContentType, analysisType);
 
-      // View-only enforcement (atomic): for non-admin tokens, do a conditional UPDATE
-      // WHERE has_run = false. If zero rows updated, the token was already used — reject.
-      // This eliminates the TOCTOU race between the read and the mark.
       if (runToken && !isAdminSession) {
         const claimed = await storage.tryMarkSessionTokenUsed(runToken);
         if (!claimed) {
@@ -3797,7 +3811,7 @@ Respond with valid JSON only. Be concise and specific.`,
         return res.status(503).json({ message: "No protocol available" });
       }
       const protocol = protocols[0];
-      const { profile: routeProfile, phaseIds: phaseRoute } = detectPhaseRoute(input, inputContentType);
+      const { profile: routeProfile, phaseIds: phaseRoute } = detectPhaseRoute(input, inputContentType, analysisType);
 
       if (runToken && !isAdminSession) {
         const claimed = await storage.tryMarkSessionTokenUsed(runToken);
@@ -4133,10 +4147,13 @@ Be specific about content differences, not process details. Do not mention inter
       else if (session.status === "hardlocked") status = "hardlocked";
 
       const phaseExecMap = new Map(phaseExecutions.map(pe => [pe.phaseId, pe]));
-      const phaseTimeline = ALL_PHASE_IDS.map((phaseId) => {
+      const isPsychRoute = sessionPhaseRoute.some(id => id.startsWith("psych_"));
+      const isSubRoute = sessionRouteProfile !== "full" || isPsychRoute;
+      const timelinePhaseIds = isSubRoute ? sessionPhaseRoute : ALL_PHASE_IDS;
+      const phaseTimeline = timelinePhaseIds.map((phaseId) => {
         const inRoute = sessionPhaseRoute.includes(phaseId);
         const exec = phaseExecMap.get(phaseId);
-        const phaseNumber = PHASE_DISPLAY_NUMBERS[phaseId] || phaseId.replace("phase_", "");
+        const phaseNumber = PHASE_DISPLAY_NUMBERS[phaseId] || phaseId.replace("phase_", "").replace("psych_", "P");
 
         if (!inRoute) {
           return { phaseNumber, state: "skipped" as const, retries: 0, externalConstraintRetries: 0 };
@@ -4250,7 +4267,7 @@ Be specific about content differences, not process details. Do not mention inter
       // Compute integrity score and execution proof
       const proofStatus: "running" | "completed" | "hardlocked" = status === "knowledge_gap" ? "completed" : status;
       const integrityScore = computeIntegrityScore(proofStatus, totalRetries, completedCount, totalPhases, totalExternalConstraintRetries);
-      const proof = buildProof(sessionId, session.provider, proofStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries);
+      const proof = buildProof(sessionId, session.provider, proofStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, totalPhases);
 
       // Build sanitized hardlock reason if hardlocked
       let hardlockReason: string | null = null;
@@ -4365,14 +4382,18 @@ Be specific about content differences, not process details. Do not mention inter
       const sessionStatus = session.status as "completed" | "hardlocked";
       const routePhaseCount = (session.phaseRoute as string[] || ALL_PHASE_IDS).length;
       const integrityScore = computeIntegrityScore(sessionStatus, totalRetries, completedPhases.length, routePhaseCount, totalExternalConstraintRetries);
-      const proof = buildProof(sessionId, session.provider, sessionStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries);
+      const proof = buildProof(sessionId, session.provider, sessionStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, routePhaseCount);
 
       const sessionPhaseRoute = (session.phaseRoute as string[] | null) || ALL_PHASE_IDS;
+      const sessionRouteProfile = (session.routeProfile as string) || "full";
       const phaseExecMap = new Map(phaseExecutions.map(pe => [pe.phaseId, pe]));
-      const phaseTimeline = ALL_PHASE_IDS.map((phaseId) => {
+      const isPsychRoute = sessionPhaseRoute.some(id => id.startsWith("psych_"));
+      const isSubRoute = sessionRouteProfile !== "full" || isPsychRoute;
+      const timelinePhaseIds = isSubRoute ? sessionPhaseRoute : ALL_PHASE_IDS;
+      const phaseTimeline = timelinePhaseIds.map((phaseId) => {
         const inRoute = sessionPhaseRoute.includes(phaseId);
         const exec = phaseExecMap.get(phaseId);
-        const phaseNumber = PHASE_DISPLAY_NUMBERS[phaseId] || phaseId.replace("phase_", "");
+        const phaseNumber = PHASE_DISPLAY_NUMBERS[phaseId] || phaseId.replace("phase_", "").replace("psych_", "P");
         if (!inRoute) return { phaseNumber, state: "skipped" as const, retries: 0, externalConstraintRetries: 0 };
         if (!exec) return { phaseNumber, state: "pending" as const, retries: 0, externalConstraintRetries: 0 };
         const phaseState = exec.status === "passed" && exec.retries > 0 ? "retry" as const
@@ -5826,6 +5847,308 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
     } catch (err: any) {
       console.error("[explain] System overview error:", err);
       res.status(500).json({ message: "Failed to generate system overview. Please try again." });
+    }
+  });
+
+  app.post("/api/admin/forensic-audit", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const { runIdA, runIdB } = req.body;
+      const sessionIdA = Number(runIdA);
+      const sessionIdB = Number(runIdB);
+      if (!sessionIdA || !sessionIdB) {
+        return res.status(400).json({ message: "Two valid run IDs are required." });
+      }
+      if (sessionIdA === sessionIdB) {
+        return res.status(400).json({ message: "Cannot compare a run to itself." });
+      }
+
+      const [sessionA, sessionB] = await Promise.all([
+        storage.getSession(sessionIdA),
+        storage.getSession(sessionIdB),
+      ]);
+      if (!sessionA) return res.status(404).json({ message: `Run ${sessionIdA} not found.` });
+      if (!sessionB) return res.status(404).json({ message: `Run ${sessionIdB} not found.` });
+
+      const [logsA, logsB, execsA, execsB] = await Promise.all([
+        storage.getAuditLogs(sessionIdA),
+        storage.getAuditLogs(sessionIdB),
+        storage.getPhaseExecutions(sessionIdA),
+        storage.getPhaseExecutions(sessionIdB),
+      ]);
+
+      const routeA: string[] = (sessionA.phaseRoute as string[] | null) || ALL_PHASE_IDS;
+      const routeB: string[] = (sessionB.phaseRoute as string[] | null) || ALL_PHASE_IDS;
+
+      const extractPhaseOutputs = (logs: AuditLog[]) => {
+        const outputMap = new Map<string, string>();
+        for (const l of logs) {
+          if (l.action === "phase_passed" && l.output) {
+            const details = l.details as Record<string, unknown> | null;
+            const phaseId = details?.phaseId as string | undefined;
+            if (phaseId) outputMap.set(phaseId, String(l.output));
+          }
+        }
+        return outputMap;
+      };
+
+      const analyzeReasoningTrace = (output: string): { anchored: boolean; indicators: string[] } => {
+        const indicators: string[] = [];
+        const anchorPatterns = [
+          /\b(?:the (?:lyrics?|text|song|track|playlist|input|passage|content) (?:states?|says?|mentions?|contains?|reads?|includes?|describes?))\b/i,
+          /\b(?:as (?:stated|mentioned|noted|indicated|shown|expressed) (?:in|by|above|within))\b/i,
+          /\b(?:based on (?:the|this) (?:input|content|text|lyrics?))\b/i,
+          /\b(?:directly (?:from|in|within) the (?:text|input|content|lyrics?))\b/i,
+          /\b(?:quoting|referencing|citing) (?:the|from)\b/i,
+          /[""][^""]{5,}[""].*(?:suggests?|indicates?|reveals?|shows?)/i,
+        ];
+        const fabricationPatterns = [
+          /\b(?:it (?:is (?:likely|possible|probable|clear)|seems|appears)(?: that)?)\b/i,
+          /\b(?:one (?:could|might|can) (?:argue|infer|assume|speculate))\b/i,
+          /\b(?:this (?:could|might|may) (?:suggest|indicate|imply|mean))\b/i,
+          /\b(?:(?:generally|typically|often|usually),? (?:people|individuals|listeners?))\b/i,
+          /\b(?:in (?:my|our) (?:assessment|analysis|view|interpretation))\b/i,
+          /\b(?:we (?:can|could) (?:assume|infer|speculate))\b/i,
+        ];
+        let anchorCount = 0;
+        let fabricationCount = 0;
+        for (const pat of anchorPatterns) {
+          if (pat.test(output)) { anchorCount++; indicators.push(`anchored: "${pat.source.substring(0, 40)}..."`); }
+        }
+        for (const pat of fabricationPatterns) {
+          if (pat.test(output)) { fabricationCount++; indicators.push(`speculative: "${pat.source.substring(0, 40)}..."`); }
+        }
+        return { anchored: anchorCount >= fabricationCount, indicators: indicators.slice(0, 6) };
+      };
+
+      const detectUnsupportedClaims = (output: string, inputText: string | null): { claimCount: number; unsupportedSignals: string[] } => {
+        const signals: string[] = [];
+        const claimPatterns = [
+          { pattern: /\b(?:this (?:person|individual|subject|listener) (?:is|has|was|will|would))\b/gi, label: "direct_personality_assertion" },
+          { pattern: /\b(?:(?:diagnosed|suffering|afflicted) (?:with|from))\b/gi, label: "clinical_diagnosis_claim" },
+          { pattern: /\b(?:(?:always|never|definitely|certainly|undoubtedly) (?:has|is|will|does))\b/gi, label: "absolute_claim" },
+          { pattern: /\b(?:research (?:shows?|proves?|confirms?|demonstrates?))\b/gi, label: "uncited_research_claim" },
+          { pattern: /\b(?:studies (?:have|show|prove|confirm|suggest))\b/gi, label: "uncited_study_reference" },
+        ];
+        let totalClaims = 0;
+        for (const { pattern, label } of claimPatterns) {
+          const matches = output.match(pattern);
+          if (matches && matches.length > 0) {
+            totalClaims += matches.length;
+            signals.push(`${label} (x${matches.length})`);
+          }
+        }
+        if (inputText) {
+          const inputWords = new Set(inputText.toLowerCase().split(/\s+/).filter(w => w.length > 4));
+          const outputSentences = output.split(/[.!?]+/).filter(s => s.trim().length > 20);
+          let ungrounded = 0;
+          for (const sentence of outputSentences.slice(0, 50)) {
+            const words = sentence.toLowerCase().split(/\s+/).filter(w => w.length > 4);
+            const overlap = words.filter(w => inputWords.has(w)).length;
+            if (words.length > 5 && overlap === 0) ungrounded++;
+          }
+          if (ungrounded > 5) signals.push(`ungrounded_sentences: ${ungrounded}`);
+        }
+        return { claimCount: totalClaims, unsupportedSignals: signals.slice(0, 8) };
+      };
+
+      const getDetailsPhaseId = (details: unknown): string | undefined => {
+        if (details && typeof details === "object" && "phaseId" in details) {
+          return (details as Record<string, unknown>).phaseId as string;
+        }
+        return undefined;
+      };
+
+      const buildPhaseMap = (route: string[], execs: PhaseExecution[], logs: AuditLog[]) => {
+        const execMap = new Map(execs.map(e => [e.phaseId, e]));
+        const passedSet = new Set(
+          logs.filter(l => l.action === "phase_passed").map(l => getDetailsPhaseId(l.details)).filter(Boolean)
+        );
+        return route.map(phaseId => {
+          const exec = execMap.get(phaseId);
+          let status: string;
+          if (!exec) status = "not_executed";
+          else if (exec.status === "passed") status = "passed";
+          else if (exec.status === "failed") status = "failed";
+          else if (exec.status === "hardlocked") status = "hardlocked";
+          else status = exec.status;
+          return {
+            phaseId,
+            status,
+            retries: exec?.retries ?? 0,
+            hasOutput: passedSet.has(phaseId),
+          };
+        });
+      };
+
+      const phaseMapA = buildPhaseMap(routeA, execsA, logsA);
+      const phaseMapB = buildPhaseMap(routeB, execsB, logsB);
+
+      const completedA = phaseMapA.filter(p => p.status === "passed").length;
+      const completedB = phaseMapB.filter(p => p.status === "passed").length;
+
+      let earliestDivergence: { phaseId: string; type: string; detail: string } | null = null;
+      const allPhaseIds = Array.from(new Set([...routeA, ...routeB]));
+      for (const phaseId of allPhaseIds) {
+        const inA = routeA.includes(phaseId);
+        const inB = routeB.includes(phaseId);
+        const entryA = phaseMapA.find(p => p.phaseId === phaseId);
+        const entryB = phaseMapB.find(p => p.phaseId === phaseId);
+
+        if (inA !== inB) {
+          earliestDivergence = {
+            phaseId,
+            type: "route_difference",
+            detail: `Phase ${phaseId} is in ${inA ? "Run A" : "Run B"}'s route but not ${inA ? "Run B" : "Run A"}'s.`,
+          };
+          break;
+        }
+
+        if (entryA && entryB && entryA.status !== entryB.status) {
+          earliestDivergence = {
+            phaseId,
+            type: "status_difference",
+            detail: `Phase ${phaseId}: Run A = ${entryA.status}, Run B = ${entryB.status}`,
+          };
+          break;
+        }
+      }
+
+      const retriesA = execsA.reduce((sum, e) => sum + (e.retries ?? 0), 0);
+      const retriesB = execsB.reduce((sum, e) => sum + (e.retries ?? 0), 0);
+      const extRetA = execsA.reduce((sum, e) => sum + (e.externalConstraintRetries ?? 0), 0);
+      const extRetB = execsB.reduce((sum, e) => sum + (e.externalConstraintRetries ?? 0), 0);
+
+      const normalizeStatus = (s: string): "running" | "completed" | "hardlocked" => {
+        if (s === "completed" || s === "knowledge_gap") return "completed";
+        if (s === "hardlocked") return "hardlocked";
+        return "running";
+      };
+      const scoreA = computeIntegrityScore(
+        normalizeStatus(sessionA.status), retriesA, completedA, routeA.length, extRetA
+      );
+      const scoreB = computeIntegrityScore(
+        normalizeStatus(sessionB.status), retriesB, completedB, routeB.length, extRetB
+      );
+
+      const certValidA = sessionA.status === "completed" && completedA >= routeA.length;
+      const certValidB = sessionB.status === "completed" && completedB >= routeB.length;
+
+      const outputsA = extractPhaseOutputs(logsA);
+      const outputsB = extractPhaseOutputs(logsB);
+      const findInputText = (logs: AuditLog[]): string | null => {
+        const entry = logs.find(l => l.action === "session_input" || l.action === "user_input");
+        if (entry?.prompt) return String(entry.prompt);
+        if (entry?.output) return String(entry.output);
+        return null;
+      };
+      const inputTextA = findInputText(logsA);
+      const inputTextB = findInputText(logsB);
+
+      const buildReasoningAudit = (outputs: Map<string, string>, route: string[]) => {
+        const perPhase: { phaseId: string; anchored: boolean; indicators: string[] }[] = [];
+        let totalAnchored = 0;
+        let totalSpeculative = 0;
+        for (const phaseId of route) {
+          const text = outputs.get(phaseId);
+          if (!text) continue;
+          const analysis = analyzeReasoningTrace(text);
+          perPhase.push({ phaseId, anchored: analysis.anchored, indicators: analysis.indicators });
+          if (analysis.anchored) totalAnchored++;
+          else totalSpeculative++;
+        }
+        return {
+          totalPhasesAnalyzed: perPhase.length,
+          anchoredCount: totalAnchored,
+          speculativeCount: totalSpeculative,
+          anchoredRatio: perPhase.length > 0 ? Math.round((totalAnchored / perPhase.length) * 100) : 0,
+          perPhase,
+        };
+      };
+
+      const buildClaimsAudit = (outputs: Map<string, string>, route: string[], inputText: string | null) => {
+        const perPhase: { phaseId: string; claimCount: number; signals: string[] }[] = [];
+        let totalClaims = 0;
+        for (const phaseId of route) {
+          const text = outputs.get(phaseId);
+          if (!text) continue;
+          const analysis = detectUnsupportedClaims(text, inputText);
+          perPhase.push({ phaseId, claimCount: analysis.claimCount, signals: analysis.unsupportedSignals });
+          totalClaims += analysis.claimCount;
+        }
+        return { totalUnsupportedClaims: totalClaims, perPhase };
+      };
+
+      const reasoningAuditA = buildReasoningAudit(outputsA, routeA);
+      const reasoningAuditB = buildReasoningAudit(outputsB, routeB);
+      const claimsAuditA = buildClaimsAudit(outputsA, routeA, inputTextA);
+      const claimsAuditB = buildClaimsAudit(outputsB, routeB, inputTextB);
+
+      const environmentDifferences: string[] = [];
+      if (sessionA.provider !== sessionB.provider) {
+        environmentDifferences.push(`Different providers: ${sessionA.provider} vs ${sessionB.provider}`);
+      }
+      if (JSON.stringify(routeA) !== JSON.stringify(routeB)) {
+        environmentDifferences.push(`Different phase routes: ${routeA.length} phases vs ${routeB.length} phases`);
+      }
+      if ((sessionA.routeProfile || "full") !== (sessionB.routeProfile || "full")) {
+        environmentDifferences.push(`Different route profiles: ${sessionA.routeProfile || "full"} vs ${sessionB.routeProfile || "full"}`);
+      }
+
+      res.json({
+        runA: {
+          sessionId: sessionIdA,
+          status: sessionA.status,
+          provider: sessionA.provider,
+          routeProfile: sessionA.routeProfile || "full",
+          routePhaseCount: routeA.length,
+          completedPhases: completedA,
+          totalRetries: retriesA,
+          integrityScore: scoreA,
+          certificationValid: certValidA,
+          phaseMap: phaseMapA,
+          reasoningTrace: reasoningAuditA,
+          unsupportedClaims: claimsAuditA,
+          createdAt: sessionA.createdAt,
+        },
+        runB: {
+          sessionId: sessionIdB,
+          status: sessionB.status,
+          provider: sessionB.provider,
+          routeProfile: sessionB.routeProfile || "full",
+          routePhaseCount: routeB.length,
+          completedPhases: completedB,
+          totalRetries: retriesB,
+          integrityScore: scoreB,
+          certificationValid: certValidB,
+          phaseMap: phaseMapB,
+          reasoningTrace: reasoningAuditB,
+          unsupportedClaims: claimsAuditB,
+          createdAt: sessionB.createdAt,
+        },
+        divergence: earliestDivergence,
+        environmentDifferences,
+        verdict: {
+          sameRoute: JSON.stringify(routeA) === JSON.stringify(routeB),
+          sameProvider: sessionA.provider === sessionB.provider,
+          bothCompleted: sessionA.status === "completed" && sessionB.status === "completed",
+          bothCertified: certValidA && certValidB,
+          scoreGap: Math.abs(scoreA - scoreB),
+          reasoningIntegrity: {
+            runA_anchoredRatio: reasoningAuditA.anchoredRatio,
+            runB_anchoredRatio: reasoningAuditB.anchoredRatio,
+            anchoredRatioGap: Math.abs(reasoningAuditA.anchoredRatio - reasoningAuditB.anchoredRatio),
+          },
+          claimsIntegrity: {
+            runA_totalClaims: claimsAuditA.totalUnsupportedClaims,
+            runB_totalClaims: claimsAuditB.totalUnsupportedClaims,
+            claimsGap: Math.abs(claimsAuditA.totalUnsupportedClaims - claimsAuditB.totalUnsupportedClaims),
+          },
+        },
+      });
+    } catch (err: any) {
+      console.error("[forensic-audit] Error:", err);
+      res.status(500).json({ message: err.message });
     }
   });
 

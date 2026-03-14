@@ -13,6 +13,7 @@ const DEFAULT_TIMES: Record<RouteTier, { min: number; max: number }> = {
   analysis: { min: 15, max: 90 },
   creative: { min: 20, max: 120 },
   full: { min: 45, max: 200 },
+  psych: { min: 20, max: 120 },
 };
 
 export function useRuntimeStats() {

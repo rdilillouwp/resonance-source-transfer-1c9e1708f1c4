@@ -1,7 +1,7 @@
 import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import { Link, useLocation } from "wouter";
 import { useState } from "react";
-import { Activity, Terminal, LogOut, Key, Settings, Shield, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, Brain, CreditCard, Inbox, BookOpen, UserCheck, FileText, MessageCircle } from "lucide-react";
+import { Activity, Terminal, LogOut, Key, Settings, Shield, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, Brain, CreditCard, Inbox, BookOpen, UserCheck, FileText, MessageCircle, Search } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -34,6 +34,7 @@ const navGroups = [
     label: "INTELLIGENCE",
     items: [
       { title: "Intelligence", url: "/intelligence", icon: Brain },
+      { title: "Forensic Audit", url: "/forensic-audit", icon: Search },
     ],
   },
   {

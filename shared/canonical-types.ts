@@ -80,10 +80,30 @@ export interface IsolationCheck {
   executionIntegrity: boolean;
 }
 
+export interface PsychPhaseSection {
+  raw: string;
+  summary: string;
+  keyFindings: string[];
+}
+
+export interface PsychologicalProfile {
+  literalObservation: PsychPhaseSection;
+  symbolicParsing: PsychPhaseSection;
+  emotionalToneMapping: PsychPhaseSection;
+  traumaSignalReconstruction: PsychPhaseSection;
+  identityTiering: PsychPhaseSection;
+  psychographicResonanceMap: PsychPhaseSection;
+  therapeuticReadiness: PsychPhaseSection;
+  traumaSequenceUnpacking: PsychPhaseSection;
+  relationshipCompatibilityMap: PsychPhaseSection;
+  healingGateway: PsychPhaseSection;
+}
+
 export interface OutputBundle {
   sessionId: number;
   generatedAt: string;
   asset: Asset;
+  analysisProfile?: "commercial" | "creative" | "analysis" | "psych";
   literalObservation: LiteralObservation;
   symbolicInterpretation: SymbolicInterpretation;
   copyVariants: CopyVariants;
@@ -91,6 +111,7 @@ export interface OutputBundle {
   tagBlocks: TagBlocks;
   identityStatus: IdentityStatus;
   legalTier: LegalTier;
+  psychologicalProfile?: PsychologicalProfile;
   validationResult: CanonicalValidationResult;
   auditLog: CanonicalAuditLog;
   isolationCheck: IsolationCheck;

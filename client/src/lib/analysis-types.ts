@@ -1,4 +1,4 @@
-export type RouteTier = "analysis" | "creative" | "full";
+export type RouteTier = "analysis" | "creative" | "full" | "psych";
 
 export interface SelectedAnalysisType {
   categoryId: string;
@@ -15,6 +15,8 @@ export interface AnalysisType {
   id: string;
   name: string;
   description: string;
+  routeTierOverride?: RouteTier;
+  phaseCountOverride?: number;
 }
 
 export interface AnalysisCategory {
@@ -49,7 +51,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
       { id: "personality-profile", name: "Personality Profile from Text", description: "Build a structured personality profile from written content or communication style" },
       { id: "emotional-state", name: "Emotional State Analysis", description: "Detect and map the emotional states present or underlying in any input" },
       { id: "dream-interpretation", name: "Dream Interpretation", description: "Extract symbolic meaning, emotional themes, and psychological signals from dream descriptions" },
-      { id: "music-psych", name: "Psych Profile from Music", description: "Build a psychological and emotional portrait from music or playlist choices" },
+      { id: "music-psych", name: "Psych Profile from Music", description: "Build a deep, layered psychological and emotional portrait from music or playlist choices — 10 dedicated analytical phases", routeTierOverride: "psych", phaseCountOverride: 10 },
     ],
   },
   {

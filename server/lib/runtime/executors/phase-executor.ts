@@ -33,7 +33,7 @@ function buildSystemPrompt(
   phase: PhaseDefinition,
   analysisType?: AnalysisTypeSelection,
 ): string {
-  const specializedPrompt = getSpecializedSystemPrompt(analysisType);
+  const specializedPrompt = getSpecializedSystemPrompt(analysisType, phase.id);
   if (specializedPrompt) {
     return specializedPrompt;
   }
@@ -133,7 +133,7 @@ function buildUserPrompt(
 ): string {
   const cleanInput = sanitizeUserInput(userInput);
 
-  const hasSpecializedPrompt = !!getSpecializedSystemPrompt(analysisType);
+  const hasSpecializedPrompt = !!getSpecializedSystemPrompt(analysisType, phase.id);
 
   if (hasSpecializedPrompt) {
     const lines = [
@@ -141,6 +141,18 @@ function buildUserPrompt(
       cleanInput,
       "",
     ];
+    const priorKeys = Object.keys(priorOutputs).filter(k => !k.startsWith("__"));
+    if (priorKeys.length > 0) {
+      lines.push("PRIOR PHASE OUTPUTS (use as context — do not repeat, build upon):");
+      for (const key of priorKeys) {
+        const sanitized = sanitizePriorOutput(priorOutputs[key]);
+        if (sanitized.trim()) {
+          lines.push(`--- ${key} ---`);
+          lines.push(sanitized);
+          lines.push("");
+        }
+      }
+    }
     return lines.join("\n");
   }
 
