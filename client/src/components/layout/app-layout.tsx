@@ -258,10 +258,11 @@ function MobileBottomNav() {
       {moreOpen && (
         <div className="md:hidden fixed inset-0 z-[60]" onClick={() => setMoreOpen(false)}>
           <div className="absolute inset-0 bg-black/60" />
-          <div className="absolute bottom-14 left-0 right-0 rounded-t-xl p-3 space-y-1"
+          <div className="absolute bottom-14 left-0 right-0 rounded-t-xl p-3 space-y-1 overflow-y-auto"
             style={{
               background: "linear-gradient(180deg, #0e1420 0%, #080c12 100%)",
               borderTop: "1px solid rgba(207,164,92,0.18)",
+              maxHeight: "calc(100dvh - 4rem)",
             }}
             onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between px-3 pb-2">
