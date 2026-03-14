@@ -2756,14 +2756,14 @@ function TelemetryConsole({ runState, completedCount, totalPhases, elapsedSecond
   });
 
   return (
-    <div className="shrink-0 flex" style={{ background: "#06080c", borderTop: "1px solid rgba(207,164,92,0.22)" }}>
+    <div className="shrink-0 flex flex-wrap" style={{ background: "#06080c", borderTop: "1px solid rgba(207,164,92,0.22)" }}>
       {modules.map(({ label, value, color }) => (
         <div key={label} className="telem-module" style={{ minWidth: 0 }}>
-          <div className="text-[7px] font-mono font-semibold uppercase tracking-[0.16em] mb-0.5 whitespace-nowrap" style={{ color: "rgba(207,164,92,0.50)" }}>
+          <div className="text-[5px] sm:text-[7px] font-mono font-semibold uppercase tracking-[0.08em] sm:tracking-[0.16em] mb-0.5 whitespace-nowrap" style={{ color: "rgba(207,164,92,0.50)" }}>
             {label}
           </div>
           <div
-            className={`font-mono text-[9px] font-bold whitespace-nowrap ${isRunning ? "animate-telemetry" : ""}`}
+            className={`font-mono text-[7px] sm:text-[9px] font-bold whitespace-nowrap ${isRunning ? "animate-telemetry" : ""}`}
             style={{ color, fontFamily: "'JetBrains Mono', monospace", letterSpacing: "0.08em" }}
           >
             {value}
@@ -2771,7 +2771,7 @@ function TelemetryConsole({ runState, completedCount, totalPhases, elapsedSecond
         </div>
       ))}
       <div className="telem-module" style={{ minWidth: 0 }} title="Protocol completion seal — fills as enforcement phases pass validation">
-        <div className="text-[7px] font-mono font-semibold uppercase tracking-[0.16em] mb-0.5 whitespace-nowrap" style={{ color: "rgba(207,164,92,0.50)" }}>
+        <div className="text-[5px] sm:text-[7px] font-mono font-semibold uppercase tracking-[0.08em] sm:tracking-[0.16em] mb-0.5 whitespace-nowrap" style={{ color: "rgba(207,164,92,0.50)" }}>
           SEAL
         </div>
         <div className="flex items-center gap-[2px]">
@@ -2932,16 +2932,16 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
           ))}
         </div>
         <div className="mx-4 sm:mx-8 mt-1 mb-1" style={{ borderTop: "1px solid rgba(207,164,92,0.25)" }} />
-        <div className="text-center px-2 sm:px-4 leading-snug">
-          <span className="font-mono text-[7px] sm:text-[8px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.50)" }}>
+        <div className="text-center px-2 sm:px-4 leading-snug flex flex-wrap justify-center items-center gap-y-0.5">
+          <span className="whitespace-nowrap font-mono text-[7px] sm:text-[8px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.50)" }}>
             Recursive Emotional Symbolism
           </span>
           <span className="inline-block mx-[5px] sm:mx-[8px] text-[4px] sm:text-[5px] align-middle" style={{ color: "rgba(207,164,92,0.45)" }}>◆</span>
-          <span className="font-mono text-[7px] sm:text-[8px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.50)" }}>
+          <span className="whitespace-nowrap font-mono text-[7px] sm:text-[8px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.50)" }}>
             Output Navigation Architecture
           </span>
           <span className="inline-block mx-[5px] sm:mx-[8px] text-[4px] sm:text-[5px] align-middle" style={{ color: "rgba(207,164,92,0.45)" }}>◆</span>
-          <span className="font-mono text-[7px] sm:text-[8px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.50)" }}>
+          <span className="whitespace-nowrap font-mono text-[7px] sm:text-[8px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.50)" }}>
             Neural Cognition Expression
           </span>
         </div>

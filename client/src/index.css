@@ -687,6 +687,17 @@
   border-right: none;
 }
 
+@media (max-width: 639px) {
+  .telem-module {
+    padding: 3px 4px;
+    flex: 0 0 calc(100% / 3);
+    box-sizing: border-box;
+  }
+  .telem-module:nth-child(3n) {
+    border-right: none;
+  }
+}
+
 
 /* ── Amber pulse — for amber-tinted elements ────────────────────── */
 
