@@ -46,28 +46,28 @@ interface PublicSessionViewData {
 }
 
 const PHASE_DESCRIPTIONS: Record<string, { name: string; desc: string }> = {
-  "1": { name: "Literal Observation", desc: "Pure visual/textual analysis with zero symbolic interpretation" },
-  "2": { name: "Symbolic Parsing", desc: "Systematic symbolic interpretation of literal elements" },
-  "3": { name: "Emotional Tone Mapping", desc: "Maps emotional tone from symbolic layer" },
-  "4": { name: "Legal Risk Tiering", desc: "Classifies content by legal risk tier" },
-  "5": { name: "Emotional Validation", desc: "Recursive validation pass for emotional accuracy" },
-  "6": { name: "Identity Alignment", desc: "Detects and classifies identity signals" },
-  "7": { name: "Output Construction", desc: "Constructs textual outputs using prior phase data" },
-  "8": { name: "Platform Risk Mitigation", desc: "Platform-specific safety and tag analysis" },
-  "9": { name: "Discovery Forecasting", desc: "Traffic simulation and suppression risk scoring" },
-  "10": { name: "Affiliate Prompt Generation", desc: "Generates promotional prompt variants" },
-  "11": { name: "Bundle Construction", desc: "Assembles final output bundle structure" },
-  "12": { name: "Marketing Voice", desc: "Finalizes marketing voice for audience segments" },
-  "13": { name: "Placeholder Handling", desc: "Protocol-compliant symbolic substitutions" },
-  "14": { name: "SEO Optimization", desc: "SEO-optimized metadata and structural copy" },
-  "15": { name: "Suppression Risk", desc: "Projects suppression risk across platforms" },
-  "15b": { name: "Behavioral Resonance", desc: "Behavioral feedback synthesis with research validation" },
-  "16": { name: "Use-Case Variants", desc: "Generates symbolic use-case variants" },
-  "17": { name: "Emotional Defense", desc: "Applies emotional defense protocols" },
-  "18": { name: "Distribution Mapping", desc: "Maps output across platforms" },
-  "19": { name: "Integrity Pre-Compilation", desc: "Pre-compiles outputs for integrity report" },
-  "20": { name: "Final Integrity Audit", desc: "Complete audit of all phases" },
-  "21": { name: "Final Output Delivery", desc: "Assembles and delivers all protocol outputs" },
+  "1": { name: "Content Reading", desc: "Initial content analysis and comprehension" },
+  "2": { name: "Structure Analysis", desc: "Examines content organization and structure" },
+  "3": { name: "Voice Detection", desc: "Identifies voice and tonal characteristics" },
+  "4": { name: "Tone Calibration", desc: "Calibrates emotional register and tone" },
+  "5": { name: "Deep Scan", desc: "Multi-layered content scanning" },
+  "6": { name: "Pattern Matching", desc: "Detects recurring patterns and structures" },
+  "7": { name: "Perspective Analysis", desc: "Analyzes viewpoint and framing" },
+  "8": { name: "Fact Verification", desc: "Cross-checks claims for accuracy" },
+  "9": { name: "Consistency Check", desc: "Reviews content for internal consistency" },
+  "10": { name: "Context Linking", desc: "Connects contextual references and background" },
+  "11": { name: "Deep Analysis", desc: "In-depth analytical processing" },
+  "12": { name: "Flow Tracing", desc: "Traces progression and narrative flow" },
+  "13": { name: "Source Evaluation", desc: "Evaluates source characteristics and intent" },
+  "14": { name: "Risk Assessment", desc: "Reviews content for potential risks" },
+  "15": { name: "Benchmark Review", desc: "Measures against quality standards" },
+  "15b": { name: "Resonance Synthesis", desc: "Behavioral and resonance signal analysis" },
+  "16": { name: "Validation", desc: "Validates analytical completeness" },
+  "17": { name: "Final Review", desc: "Comprehensive final review pass" },
+  "18": { name: "Quality Gate", desc: "Quality assurance verification" },
+  "19": { name: "Verification", desc: "Generates verification artifacts" },
+  "20": { name: "Assembly", desc: "Assembles final output" },
+  "21": { name: "Delivery", desc: "Final quality check and delivery" },
 };
 
 function StatusBadge({ status }: { status: string }) {
@@ -83,7 +83,7 @@ function StatusBadge({ status }: { status: string }) {
   return (
     <span className="inline-flex items-center gap-1.5 text-xs font-mono font-bold px-3 py-1 rounded-full bg-red-950/40 border border-destructive/30 text-destructive"
       data-testid="badge-session-status">
-      <Lock className="w-3.5 h-3.5" /> HARDLOCKED
+      <Lock className="w-3.5 h-3.5" /> REVIEW REQUIRED
     </span>
   );
 }
@@ -101,8 +101,8 @@ function PhaseBreakdownAccordion({ phaseTimeline }: { phaseTimeline: { phaseNumb
 
   const stateConfig: Record<string, { color: string; bg: string; label: string }> = {
     complete: { color: "rgba(207,164,92,0.85)", bg: "rgba(207,164,92,0.08)", label: "PASS" },
-    hardlock: { color: "rgba(255,92,92,0.8)", bg: "rgba(255,92,92,0.08)", label: "BLOCKED" },
-    retry: { color: "rgba(249,115,22,0.8)", bg: "rgba(249,115,22,0.08)", label: "RETRIED" },
+    hardlock: { color: "rgba(255,92,92,0.8)", bg: "rgba(255,92,92,0.08)", label: "PAUSED" },
+    retry: { color: "rgba(249,115,22,0.8)", bg: "rgba(249,115,22,0.08)", label: "CHECKED" },
     skipped: { color: "rgba(255,255,255,0.2)", bg: "rgba(255,255,255,0.02)", label: "SKIPPED" },
     pending: { color: "rgba(255,255,255,0.15)", bg: "rgba(255,255,255,0.02)", label: "PENDING" },
   };
@@ -129,7 +129,7 @@ function PhaseBreakdownAccordion({ phaseTimeline }: { phaseTimeline: { phaseNumb
               </div>
               <div className="flex-1 min-w-0">
                 <span className="text-xs font-mono font-semibold" style={{ color: cfg.color }}>
-                  {info?.name || `Phase ${p.phaseNumber}`}
+                  {info?.name || `Step ${p.phaseNumber}`}
                 </span>
               </div>
               <span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded shrink-0"
@@ -153,10 +153,10 @@ function PhaseBreakdownAccordion({ phaseTimeline }: { phaseTimeline: { phaseNumb
                 {p.retries > 0 && (
                   <p className="text-[10px] font-mono mt-1" style={{ color: (p.externalConstraintRetries ?? 0) >= p.retries ? "rgba(96,165,250,0.5)" : "rgba(251,146,60,0.5)" }}>
                     {(p.externalConstraintRetries ?? 0) >= p.retries
-                      ? `${p.retries} retr${p.retries === 1 ? "y" : "ies"} (external constraint — not penalized)`
+                      ? `${p.retries} quality check${p.retries === 1 ? "" : "s"} (external constraint — not penalized)`
                       : (p.externalConstraintRetries ?? 0) > 0
-                        ? `${p.retries} retr${p.retries === 1 ? "y" : "ies"} (${p.externalConstraintRetries} external constraint)`
-                        : `Required ${p.retries} retr${p.retries === 1 ? "y" : "ies"} to pass validation`}
+                        ? `${p.retries} quality check${p.retries === 1 ? "" : "s"} (${p.externalConstraintRetries} external constraint)`
+                        : `Required ${p.retries} quality check${p.retries === 1 ? "" : "s"} to pass`}
                   </p>
                 )}
               </div>
@@ -185,10 +185,10 @@ function CertificationSeal({ status, integrityScore }: { status: string; integri
       <div className="text-center">
         <div className="font-orbitron text-sm tracking-[0.3em] font-bold"
           style={{ color: isCertified ? "#cfa45c" : "hsl(var(--destructive))" }}>
-          {isCertified ? "CERTIFIED" : "HARDLOCKED"}
+          {isCertified ? "CERTIFIED" : "REVIEW REQUIRED"}
         </div>
         <div className="text-[10px] font-mono mt-1" style={{ color: "rgba(255,255,255,0.3)" }}>
-          Integrity Score: {integrityScore}%
+          Quality Score: {integrityScore}%
         </div>
       </div>
     </div>
@@ -204,34 +204,34 @@ function generateCertificationDoc(data: PublicSessionViewData): string {
     "",
     `Run ID:            ${data.proof?.runId || "N/A"}`,
     `Session ID:        ${data.sessionId}`,
-    `Protocol Version:  ${data.proof?.protocolVersion || "1.1"}`,
+    `Version:           ${data.proof?.protocolVersion || "1.1"}`,
     `Timestamp:         ${timestamp}`,
     `Model Provider:    ${data.provider}`,
     `Route Profile:     ${data.routeProfile}`,
-    `Status:            ${data.status === "completed" ? "CERTIFIED" : "HARDLOCKED"}`,
+    `Status:            ${data.status === "completed" ? "CERTIFIED" : "REVIEW REQUIRED"}`,
     "",
     "─── EXECUTION METRICS ────────────────────────────────────────",
     "",
-    `Integrity Score:   ${data.integrityScore}%`,
-    `Phases Completed:  ${data.completedCount} / ${data.routePhaseCount}`,
-    `Total Retries:     ${data.totalRetries}${(data.externalConstraintRetries ?? 0) > 0 ? ` (${data.externalConstraintRetries} external constraint, not penalized)` : ""}`,
+    `Quality Score:     ${data.integrityScore}%`,
+    `Steps Completed:   ${data.completedCount} / ${data.routePhaseCount}`,
+    `Quality Checks:    ${data.totalRetries}${(data.externalConstraintRetries ?? 0) > 0 ? ` (${data.externalConstraintRetries} external constraint, not penalized)` : ""}`,
     `Validation Result: ${data.proof?.validationResult || "N/A"}`,
     "",
-    "─── CRYPTOGRAPHIC PROOF ──────────────────────────────────────",
+    "─── VERIFICATION ─────────────────────────────────────────────",
     "",
     `Input Hash:        ${data.proof?.inputHash || "N/A"}`,
     `Execution Hash:    ${data.proof?.executionHash || "N/A"}`,
     "",
-    "─── PHASE SUMMARY ────────────────────────────────────────────",
+    "─── STEP SUMMARY ─────────────────────────────────────────────",
     "",
   ];
 
   if (data.phaseTimeline) {
     data.phaseTimeline.forEach((p: PhaseTimelineEntry) => {
       const info = PHASE_DESCRIPTIONS[p.phaseNumber];
-      const status = p.state === "retry" ? "RETRY" : p.state === "complete" ? "PASS" : p.state === "skipped" ? "SKIP" : p.state === "hardlock" ? "BLOCK" : p.state.toUpperCase();
-      const retryInfo = p.retries > 0 ? ` (${p.retries} retries)` : "";
-      lines.push(`  Phase ${String(p.phaseNumber).padStart(2, "0")}: [${status.padEnd(5)}] ${info?.name || `Phase ${p.phaseNumber}`}${retryInfo}`);
+      const status = p.state === "retry" ? "CHECK" : p.state === "complete" ? "PASS" : p.state === "skipped" ? "SKIP" : p.state === "hardlock" ? "PAUSE" : p.state.toUpperCase();
+      const retryInfo = p.retries > 0 ? ` (${p.retries} checks)` : "";
+      lines.push(`  Step ${String(p.phaseNumber).padStart(2, "0")}: [${status.padEnd(5)}] ${info?.name || `Step ${p.phaseNumber}`}${retryInfo}`);
     });
   }
 
@@ -242,15 +242,15 @@ function generateCertificationDoc(data: PublicSessionViewData): string {
   if (data.protocolOutput) {
     lines.push(data.protocolOutput);
   } else if (data.hardlockReason) {
-    lines.push("[OUTPUT WITHHELD — CONTENT BLOCKED]");
+    lines.push("[OUTPUT WITHHELD — REVIEW REQUIRED]");
     lines.push(data.hardlockReason);
   }
 
   lines.push("");
   lines.push("──────────────────────────────────────────────────────────────");
-  lines.push("This document was generated by the RESONANCE Protocol Runtime");
-  lines.push(`Engine v${data.proof?.protocolVersion || "1.1"}. The execution hash above can be`);
-  lines.push("used to verify the authenticity and integrity of this output.");
+  lines.push("This document was generated by RESONANCE Protocol Runtime");
+  lines.push(`Engine v${data.proof?.protocolVersion || "1.1"}. The verification hash above can be`);
+  lines.push("used to verify the authenticity and quality of this output.");
   lines.push("──────────────────────────────────────────────────────────────");
 
   return lines.join("\n");
@@ -461,8 +461,8 @@ export default function SessionView() {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
           {[
             { label: "RUN ID", value: data.proof?.runId, icon: Hash },
-            { label: "INTEGRITY", value: `${data.integrityScore}%`, icon: Shield },
-            { label: "PHASES", value: `${data.completedCount}/${data.routePhaseCount}`, icon: CheckCircle2 },
+            { label: "QUALITY", value: `${data.integrityScore}%`, icon: Shield },
+            { label: "STEPS", value: `${data.completedCount}/${data.routePhaseCount}`, icon: CheckCircle2 },
             { label: "TIMESTAMP", value: new Date(data.createdAt).toLocaleDateString(), icon: Clock },
           ].map(({ label, value, icon: Icon }) => (
             <div key={label} className="rounded-lg p-3 text-center" style={{ background: "rgba(207,164,92,0.04)", border: "1px solid rgba(207,164,92,0.10)" }}>
@@ -541,10 +541,10 @@ export default function SessionView() {
             >
               <div className="flex items-center gap-2">
                 <span className="font-orbitron text-[10px] tracking-widest" style={{ color: "rgba(207,164,92,0.6)" }}>
-                  PHASE BREAKDOWN
+                  STEP BREAKDOWN
                 </span>
                 <span className="text-[9px] font-mono px-2 py-0.5 rounded" style={{ color: "rgba(207,164,92,0.4)", background: "rgba(207,164,92,0.06)" }}>
-                  {passedCount} passed · {skippedCount} skipped · {data.totalRetries} retries{(data.externalConstraintRetries ?? 0) > 0 ? ` (${data.externalConstraintRetries} exempt)` : ""}
+                  {passedCount} passed · {skippedCount} skipped · {data.totalRetries} checks{(data.externalConstraintRetries ?? 0) > 0 ? ` (${data.externalConstraintRetries} exempt)` : ""}
                 </span>
               </div>
               {phaseBreakdownOpen
@@ -570,7 +570,7 @@ export default function SessionView() {
               {[
                 ["Input Hash", data.proof.inputHash],
                 ["Execution Hash", data.proof.executionHash],
-                ["Protocol Version", data.proof.protocolVersion],
+                ["Version", data.proof.protocolVersion],
                 ["Validation", data.proof.validationResult],
               ].map(([label, value]) => (
                 <div key={label as string} className="space-y-0.5">

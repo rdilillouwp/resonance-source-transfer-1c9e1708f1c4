@@ -280,7 +280,7 @@ function PhaseExecutionTimeline({ phases }: { phases: PhaseTimelineEntry[] }) {
   };
 
   return (
-    <SystemBundleCard title="Phase Execution Timeline" icon={Activity}>
+    <SystemBundleCard title="Step Execution Timeline" icon={Activity}>
       <div className="grid grid-cols-7 gap-1">
         {phases.map(p => (
           <div key={p.phaseNumber} className="flex flex-col items-center gap-0.5">
@@ -327,9 +327,9 @@ function ExecutionTracePanel({ signals }: { signals: ExecutionTraceSignal[] }) {
         <span className="text-[8px] font-mono font-bold shrink-0 w-12" style={{ color: statusColors[s.status] || "rgba(255,255,255,0.3)" }}>
           {s.status}
         </span>
-        <span className="text-[8px] font-mono text-white/30 flex-1 truncate">{s.phaseName}</span>
+        <span className="text-[8px] font-mono text-white/30 flex-1 truncate">Step {s.phase}</span>
         <span className="text-[7px] font-mono text-white/15 shrink-0">
-          {s.dependenciesVerified ? "deps:ok" : "deps:fail"}
+          {s.dependenciesVerified ? "ok" : "check"}
         </span>
         <span className="text-[7px] font-mono text-white/15 shrink-0">
           {s.finished - s.started}ms
@@ -344,19 +344,19 @@ function ExecutionTracePanel({ signals }: { signals: ExecutionTraceSignal[] }) {
   );
 
   return (
-    <SystemBundleCard title="Phase Execution Trace" icon={Activity}>
+    <SystemBundleCard title="Step Execution Trace" icon={Activity}>
       {coreSignals.length > 0 && (
         <div>
-          <div className="text-[7px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(207,164,92,0.35)" }}>Core Protocol (1-16)</div>
+          <div className="text-[7px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(207,164,92,0.35)" }}>Core Analysis (1-16)</div>
           {coreSignals.map(renderSignalRow)}
         </div>
       )}
       {packagingSignals.length > 0 && (
         <div className="mt-2">
-          <div className="text-[7px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(207,164,92,0.35)" }}>Packaging / Export (17-21)</div>
+          <div className="text-[7px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(207,164,92,0.35)" }}>Quality Assurance (17-21)</div>
           {hasIncompleteCore && (
             <div className="text-[8px] font-mono px-2 py-1 rounded mb-1" style={{ background: "rgba(249,115,22,0.08)", border: "1px solid rgba(249,115,22,0.15)", color: "rgba(249,115,22,0.6)" }}>
-              PACKAGING GENERATED FROM PARTIAL CORE EXECUTION
+              QUALITY CHECKS GENERATED FROM PARTIAL CORE EXECUTION
             </div>
           )}
           {packagingSignals.map(renderSignalRow)}
@@ -371,15 +371,15 @@ function ExecutionTracePanel({ signals }: { signals: ExecutionTraceSignal[] }) {
 
 function ExecutionProofPanel({ proof, integrityScore }: { proof: ExecutionProof; integrityScore?: number }) {
   return (
-    <SystemBundleCard title="Execution Proof / Checksums" icon={Shield}>
+    <SystemBundleCard title="Verification / Checksums" icon={Shield}>
       <SystemBundleField label="Run ID" value={proof.runId} />
-      <SystemBundleField label="Protocol Version" value={proof.protocolVersion} />
+      <SystemBundleField label="Version" value={proof.protocolVersion} />
       <SystemBundleField label="Provider" value={proof.provider} />
       <SystemBundleField label="Input Hash" value={proof.inputHash} />
       <SystemBundleField label="Execution Hash" value={proof.executionHash} />
-      <SystemBundleField label="Integrity Score" value={integrityScore != null ? `${(integrityScore * 100).toFixed(1)}%` : undefined} />
-      <SystemBundleField label="Total Retries" value={String(proof.totalRetries)} />
-      <SystemBundleField label="Hardlocks" value={String(proof.hardlocks)} />
+      <SystemBundleField label="Quality Score" value={integrityScore != null ? `${(integrityScore * 100).toFixed(1)}%` : undefined} />
+      <SystemBundleField label="Quality Checks" value={String(proof.totalRetries)} />
+      <SystemBundleField label="Paused Steps" value={String(proof.hardlocks)} />
       <SystemBundleField label="Validation Result" value={proof.validationResult} />
     </SystemBundleCard>
   );
@@ -1062,7 +1062,7 @@ function PhaseDot({ phaseNumber, state, retries }: PhaseTimelineEntry) {
             <span className="text-[9px] font-mono text-white/30 uppercase tracking-widest">Stage {phaseNumber}</span>
             {retries > 0 && (
               <span className="text-[8px] font-mono text-yellow-400/70 border border-yellow-500/20 px-1.5 py-0.5 rounded">
-                {retries} correction{retries > 1 ? "s" : ""}
+                {retries} check{retries > 1 ? "s" : ""}
               </span>
             )}
           </div>
@@ -1176,7 +1176,7 @@ function RawPhaseOutputs({ sessionId, accessToken }: { sessionId: number; access
       <div className="flex items-center gap-2 px-1">
         <ScrollText className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.50)" }} />
         <span className="text-[10px] font-mono uppercase tracking-[0.2em] font-semibold" style={{ color: "rgba(207,164,92,0.55)" }}>
-          RAW PHASE OUTPUTS
+          RAW STEP OUTPUTS
         </span>
       </div>
       <div className="space-y-3">
@@ -1184,7 +1184,7 @@ function RawPhaseOutputs({ sessionId, accessToken }: { sessionId: number; access
           <div key={i} className="glass-panel rounded-xl border border-white/5 overflow-hidden">
             <div className="px-4 py-2 border-b border-white/5 bg-white/[0.02] flex items-center justify-between">
               <span className="text-[10px] font-mono text-white/40 tracking-widest uppercase">
-                {phase.phaseId ? phase.phaseId.replace("_", " ").toUpperCase() : `Phase ${i + 1}`}
+                {`Step ${i + 1}`}
               </span>
               {phase.createdAt && (
                 <span className="text-[8px] font-mono" style={{ color: "rgba(207,164,92,0.25)" }}>
@@ -1271,7 +1271,7 @@ function SystemModeArtifacts({ sessionId, accessToken }: { sessionId: number; ac
           <SystemBundleField label="Asset ID" value={bundle.auditLog?.assetId} />
           <SystemBundleField label="Passes Completed" value={bundle.auditLog?.passesCompleted} />
           <SystemBundleField label="Corrections" value={bundle.auditLog?.corrections} />
-          <SystemBundleField label="Hardlocks" value={bundle.auditLog?.hardlocks} />
+          <SystemBundleField label="Paused Steps" value={bundle.auditLog?.hardlocks} />
           <SystemBundleField label="User Overrides" value={bundle.auditLog?.userOverrides} />
           <SystemBundleField label="Logic Tests" value={bundle.auditLog?.logicTests} />
           <SystemBundleField label="Final Status" value={bundle.auditLog?.finalStatus} />
@@ -1279,13 +1279,13 @@ function SystemModeArtifacts({ sessionId, accessToken }: { sessionId: number; ac
 
         <SystemBundleCard title="Asset Identity" icon={Package}>
           <SystemBundleField label="Asset ID" value={bundle.asset?.assetId} />
-          <SystemBundleField label="Protocol Version" value={bundle.asset?.protocolVersion} />
+          <SystemBundleField label="Version" value={bundle.asset?.protocolVersion} />
           <SystemBundleField label="Source Type" value={bundle.asset?.sourceType} />
           <SystemBundleField label="Created" value={bundle.asset?.createdAt} />
           <SystemBundleField label="Source Reference" value={bundle.asset?.sourceReference} />
         </SystemBundleCard>
 
-        <SystemBundleCard title="Literal Observation" icon={FileText}>
+        <SystemBundleCard title="Content Reading" icon={FileText}>
           <SystemBundleField label="Surface Layer" value={litObs?.surfaceLayer} />
           <SystemBundleField label="Structural Layer" value={litObs?.structuralLayer} />
           <SystemBundleField label="Contextual Layer" value={litObs?.contextualLayer} />
@@ -1293,7 +1293,7 @@ function SystemModeArtifacts({ sessionId, accessToken }: { sessionId: number; ac
           <SystemBundleField label="Detail Inventory" value={litObs?.detailInventory} />
         </SystemBundleCard>
 
-        <SystemBundleCard title="Symbolic Interpretation" icon={Layers}>
+        <SystemBundleCard title="Deep Interpretation" icon={Layers}>
           <SystemBundleField label="Irony & Contradiction" value={symInt?.ironyAndContradiction} />
           <SystemBundleField label="Nostalgia & Memory" value={symInt?.nostalgiaAndMemory} />
           <SystemBundleField label="Identity Subtext" value={symInt?.identitySubtext} />
@@ -1407,7 +1407,7 @@ function MultiModelComparisonView({
                     )}
                     {isHardlocked && (
                       <span className="text-[8px] font-mono font-bold px-1.5 py-0.5 rounded bg-red-950/40 border border-red-500/30 text-red-400">
-                        HARDLOCKED
+                        REVIEW REQUIRED
                       </span>
                     )}
                     {isCompleted && (
@@ -1486,7 +1486,7 @@ function MultiModelComparisonView({
                     <div className="flex flex-col items-center justify-center flex-1 gap-2">
                       <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(207,164,92,0.5)" }} />
                       <span className="text-[9px] font-mono" style={{ color: "rgba(207,164,92,0.4)" }}>
-                        Phase {session.completedCount}/{session.routePhaseCount}
+                        Step {session.completedCount}/{session.routePhaseCount}
                       </span>
                     </div>
                   ) : (
@@ -1630,28 +1630,28 @@ function CopyShareLinkButton({ sessionId }: { sessionId: number }) {
 }
 
 const PHASE_INFO: Record<string, { name: string; desc: string }> = {
-  "1": { name: "Literal Observation", desc: "Pure visual/textual analysis with zero symbolic interpretation" },
-  "2": { name: "Symbolic Parsing", desc: "Systematic symbolic interpretation of literal elements" },
-  "3": { name: "Emotional Tone Mapping", desc: "Maps emotional tone from symbolic layer" },
-  "4": { name: "Legal Risk Tiering", desc: "Classifies content by legal risk tier" },
-  "5": { name: "Emotional Validation", desc: "Recursive validation pass for emotional accuracy" },
-  "6": { name: "Identity Alignment", desc: "Detects and classifies identity signals" },
-  "7": { name: "Output Construction", desc: "Constructs textual outputs using prior phase data" },
-  "8": { name: "Platform Risk Mitigation", desc: "Platform-specific safety and tag analysis" },
-  "9": { name: "Discovery Forecasting", desc: "Traffic simulation and suppression risk scoring" },
-  "10": { name: "Affiliate Prompt Generation", desc: "Generates promotional prompt variants" },
-  "11": { name: "Bundle Construction", desc: "Assembles final output bundle structure" },
-  "12": { name: "Marketing Voice", desc: "Finalizes marketing voice for audience segments" },
-  "13": { name: "Placeholder Handling", desc: "Protocol-compliant symbolic substitutions" },
-  "14": { name: "SEO Optimization", desc: "SEO-optimized metadata and structural copy" },
-  "15": { name: "Suppression Risk", desc: "Projects suppression risk across platforms" },
-  "15b": { name: "Behavioral Resonance", desc: "Behavioral feedback synthesis with research validation" },
-  "16": { name: "Use-Case Variants", desc: "Generates symbolic use-case variants" },
-  "17": { name: "Emotional Defense", desc: "Applies emotional defense protocols" },
-  "18": { name: "Distribution Mapping", desc: "Maps output across platforms" },
-  "19": { name: "Integrity Pre-Compilation", desc: "Pre-compiles outputs for integrity report" },
-  "20": { name: "Final Integrity Audit", desc: "Complete audit of all phases" },
-  "21": { name: "Final Output Delivery", desc: "Assembles and delivers all protocol outputs" },
+  "1": { name: "Content Reading", desc: "Initial content analysis and comprehension" },
+  "2": { name: "Structure Analysis", desc: "Examines content organization and structure" },
+  "3": { name: "Voice Detection", desc: "Identifies voice and tonal characteristics" },
+  "4": { name: "Tone Calibration", desc: "Calibrates emotional register and tone" },
+  "5": { name: "Deep Scan", desc: "Multi-layered content scanning" },
+  "6": { name: "Pattern Matching", desc: "Detects recurring patterns and structures" },
+  "7": { name: "Perspective Analysis", desc: "Analyzes viewpoint and framing" },
+  "8": { name: "Fact Verification", desc: "Cross-checks claims for accuracy" },
+  "9": { name: "Consistency Check", desc: "Reviews content for internal consistency" },
+  "10": { name: "Context Linking", desc: "Connects contextual references and background" },
+  "11": { name: "Deep Analysis", desc: "In-depth analytical processing" },
+  "12": { name: "Flow Tracing", desc: "Traces progression and narrative flow" },
+  "13": { name: "Source Evaluation", desc: "Evaluates source characteristics and intent" },
+  "14": { name: "Risk Assessment", desc: "Reviews content for potential risks" },
+  "15": { name: "Benchmark Review", desc: "Measures against quality standards" },
+  "15b": { name: "Resonance Synthesis", desc: "Behavioral and resonance signal analysis" },
+  "16": { name: "Validation", desc: "Validates analytical completeness" },
+  "17": { name: "Final Review", desc: "Comprehensive final review pass" },
+  "18": { name: "Quality Gate", desc: "Quality assurance verification" },
+  "19": { name: "Verification", desc: "Generates verification artifacts" },
+  "20": { name: "Assembly", desc: "Assembles final output" },
+  "21": { name: "Delivery", desc: "Final quality check and delivery" },
 };
 
 function PhaseBreakdownSection({ phaseTimeline }: { phaseTimeline: PhaseTimelineEntry[] }) {
@@ -1673,8 +1673,8 @@ function PhaseBreakdownSection({ phaseTimeline }: { phaseTimeline: PhaseTimeline
 
   const stateConfig: Record<string, { color: string; bg: string; label: string }> = {
     complete: { color: "rgba(207,164,92,0.85)", bg: "rgba(207,164,92,0.06)", label: "PASS" },
-    hardlock: { color: "rgba(255,92,92,0.8)", bg: "rgba(255,92,92,0.06)", label: "BLOCKED" },
-    retry: { color: "rgba(249,115,22,0.8)", bg: "rgba(249,115,22,0.06)", label: "RETRIED" },
+    hardlock: { color: "rgba(255,92,92,0.8)", bg: "rgba(255,92,92,0.06)", label: "PAUSED" },
+    retry: { color: "rgba(249,115,22,0.8)", bg: "rgba(249,115,22,0.06)", label: "CHECKED" },
     skipped: { color: "rgba(255,255,255,0.2)", bg: "rgba(255,255,255,0.02)", label: "SKIPPED" },
     pending: { color: "rgba(255,255,255,0.15)", bg: "rgba(255,255,255,0.02)", label: "—" },
     processing: { color: "rgba(207,164,92,0.5)", bg: "rgba(207,164,92,0.04)", label: "EXEC" },
@@ -1690,10 +1690,10 @@ function PhaseBreakdownSection({ phaseTimeline }: { phaseTimeline: PhaseTimeline
         <div className="flex items-center gap-2">
           <Layers className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.5)" }} />
           <span className="font-orbitron text-[10px] tracking-widest" style={{ color: "rgba(207,164,92,0.6)" }}>
-            PHASE BREAKDOWN
+            STEP BREAKDOWN
           </span>
           <span className="text-[9px] font-mono px-2 py-0.5 rounded" style={{ color: "rgba(207,164,92,0.4)", background: "rgba(207,164,92,0.06)" }}>
-            {passedCount} passed · {skippedCount} skipped{totalRetries > 0 ? ` · ${totalRetries} retries${totalExternalConstraintRetries > 0 ? ` (${totalExternalConstraintRetries} exempt)` : ""}` : ""}
+            {passedCount} passed · {skippedCount} skipped{totalRetries > 0 ? ` · ${totalRetries} checks${totalExternalConstraintRetries > 0 ? ` (${totalExternalConstraintRetries} exempt)` : ""}` : ""}
           </span>
         </div>
         {isOpen
@@ -1722,7 +1722,7 @@ function PhaseBreakdownSection({ phaseTimeline }: { phaseTimeline: PhaseTimeline
                   </div>
                   <div className="flex-1 min-w-0">
                     <span className="text-xs font-mono font-semibold" style={{ color: cfg.color }}>
-                      {info?.name || `Phase ${p.phaseNumber}`}
+                      {info?.name || `Step ${p.phaseNumber}`}
                     </span>
                   </div>
                   <span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded shrink-0"
@@ -1746,10 +1746,10 @@ function PhaseBreakdownSection({ phaseTimeline }: { phaseTimeline: PhaseTimeline
                     {p.retries > 0 && (
                       <p className="text-[10px] font-mono mt-1" style={{ color: (p.externalConstraintRetries ?? 0) >= p.retries ? "rgba(96,165,250,0.5)" : "rgba(251,146,60,0.5)" }}>
                         {(p.externalConstraintRetries ?? 0) >= p.retries
-                          ? `${p.retries} retr${p.retries === 1 ? "y" : "ies"} (external constraint — not penalized)`
+                          ? `${p.retries} quality check${p.retries === 1 ? "" : "s"} (external constraint — not penalized)`
                           : (p.externalConstraintRetries ?? 0) > 0
-                            ? `${p.retries} retr${p.retries === 1 ? "y" : "ies"} (${p.externalConstraintRetries} external constraint)`
-                            : `Required ${p.retries} retr${p.retries === 1 ? "y" : "ies"} to pass validation`}
+                            ? `${p.retries} quality check${p.retries === 1 ? "" : "s"} (${p.externalConstraintRetries} external constraint)`
+                            : `Required ${p.retries} quality check${p.retries === 1 ? "" : "s"} to pass`}
                       </p>
                     )}
                   </div>
@@ -2010,7 +2010,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
           <div>
             <div className="font-orbitron text-[10px] tracking-[0.25em] font-bold"
               style={{ color: runState === "completed" ? "rgba(207,164,92,0.85)" : "rgba(239,68,68,0.70)" }}>
-              {runState === "completed" ? "CERTIFIED" : "HARDLOCKED"}
+              {runState === "completed" ? "CERTIFIED" : "REVIEW REQUIRED"}
             </div>
             {status?.integrityScore != null && (
               <div className="text-[8px] font-mono mt-0.5" style={{ color: "rgba(255,255,255,0.22)" }}>
@@ -2121,8 +2121,8 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
               if (status?.phaseTimeline && Array.isArray(status.phaseTimeline)) {
                 (status.phaseTimeline as PhaseTimelineEntry[]).forEach((p: PhaseTimelineEntry) => {
                   const info = PHASE_INFO[p.phaseNumber];
-                  const stateLabel = p.retries > 0 && p.state === "complete" ? "RETRIED→PASS" : p.state.toUpperCase();
-                  phaseLines.push(`  Phase ${String(p.phaseNumber).padStart(2," ")}  ${(info?.name || "Unknown").padEnd(28)} ${stateLabel}${p.retries > 0 ? ` (${p.retries} retries)` : ""}`);
+                  const stateLabel = p.retries > 0 && p.state === "complete" ? "CHECKED→PASS" : p.state === "hardlock" ? "PAUSED" : p.state.toUpperCase();
+                  phaseLines.push(`  Step ${String(p.phaseNumber).padStart(2," ")}  ${(info?.name || "Unknown").padEnd(28)} ${stateLabel}${p.retries > 0 ? ` (${p.retries} checks)` : ""}`);
                 });
               }
               const lines = [
@@ -2132,22 +2132,22 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
                 "",
                 `Run ID:            ${proof?.runId || `RUN-${String(sessionId).padStart(5,"0")}`}`,
                 `Session ID:        ${sessionId}`,
-                `Protocol Version:  ${proof?.protocolVersion || "1.1"}`,
+                `Version:           ${proof?.protocolVersion || "1.1"}`,
                 `Provider/Model:    ${status?.provider || "openai"} / gpt-4o-mini`,
                 `Cert Generated:    ${timestamp}`,
-                `Status:            ${runState === "completed" ? "CERTIFIED" : "HARDLOCKED"}`,
+                `Status:            ${runState === "completed" ? "CERTIFIED" : "REVIEW REQUIRED"}`,
                 "",
                 "─── EXECUTION METRICS ────────────────────────────────────────",
                 "",
-                `Integrity Score:   ${status?.integrityScore ?? "N/A"}%`,
-                `Phases Completed:  ${status?.completedCount ?? "?"}/${status?.routePhaseCount ?? "?"}`,
-                `Total Retries:     ${status?.totalRetries ?? 0}${(status?.externalConstraintRetries ?? 0) > 0 ? ` (${status?.externalConstraintRetries} external constraint, not penalized)` : ""}`,
+                `Quality Score:     ${status?.integrityScore ?? "N/A"}%`,
+                `Steps Completed:   ${status?.completedCount ?? "?"}/${status?.routePhaseCount ?? "?"}`,
+                `Quality Checks:    ${status?.totalRetries ?? 0}${(status?.externalConstraintRetries ?? 0) > 0 ? ` (${status?.externalConstraintRetries} external constraint, not penalized)` : ""}`,
                 "",
-                "─── PHASE SUMMARY ────────────────────────────────────────────",
+                "─── STEP SUMMARY ─────────────────────────────────────────────",
                 "",
-                ...(phaseLines.length > 0 ? phaseLines : ["  [Phase data unavailable]"]),
+                ...(phaseLines.length > 0 ? phaseLines : ["  [Step data unavailable]"]),
                 "",
-                "─── CRYPTOGRAPHIC PROOF ──────────────────────────────────────",
+                "─── VERIFICATION ─────────────────────────────────────────────",
                 "",
                 `Input Hash:        ${proof?.inputHash || "N/A"}`,
                 `Execution Hash:    ${proof?.executionHash || "N/A"}`,
@@ -2346,7 +2346,7 @@ const USE_CASES = [
     color: "text-amber-400",
     border: "border-amber-500/10",
     bg: "bg-amber-500/[0.04]",
-    desc: "See exactly what changed between the AI's first instinct and its enforced output. Understand which phases triggered, how many retries were needed, and why.",
+    desc: "See exactly what changed between the AI's initial output and its refined result. Understand which steps were involved and how quality checks shaped the final output.",
   },
 ];
 
@@ -2359,7 +2359,7 @@ const HOW_IT_WORKS = [
   {
     step: "02",
     title: "21-Phase Protocol Runs",
-    desc: "Urban Wolf Protocol: Resonance routes your input through up to 21 sequential enforcement phases — surface layer, structural layer, symbolic analysis, identity framing, ideological audit, and more. Each phase validates, retries if needed, and can trigger a hardlock if the content fails critical thresholds.",
+    desc: "RESONANCE Protocol routes your input through up to 21 sequential analysis steps — each step validates, applies quality checks if needed, and can pause the process if the content requires review.",
   },
   {
     step: "03",
@@ -2380,7 +2380,7 @@ function TelemetryConsole({ runState, completedCount, totalPhases, elapsedSecond
   const isLocked = runState === "hardlocked";
   const isIdle = runState === "idle" || runState === "error";
 
-  const stateLabel = isRunning ? "EXECUTING" : isComplete ? "CERTIFIED" : isLocked ? "HARDLOCKED" : "STANDBY";
+  const stateLabel = isRunning ? "EXECUTING" : isComplete ? "CERTIFIED" : isLocked ? "PAUSED" : "STANDBY";
   const stateColor = isRunning ? "rgba(245,210,122,0.85)" : isComplete ? "rgba(207,164,92,0.85)" : isLocked ? "rgba(255,92,92,0.80)" : "rgba(207,164,92,0.45)";
   const protoState = isRunning ? "PROCESSING" : isComplete ? "COMPLETE" : isLocked ? "ERROR" : "STANDBY";
 
@@ -2390,8 +2390,8 @@ function TelemetryConsole({ runState, completedCount, totalPhases, elapsedSecond
 
   const modules = [
     { label: "ENGINE STATUS", value: stateLabel, color: stateColor },
-    { label: "PROTOCOL STATE", value: protoState, color: isRunning ? "rgba(245,210,122,0.70)" : "rgba(207,164,92,0.40)" },
-    { label: "PHASE SYSTEM", value: isIdle ? "21 NODES" : `${completedCount} / ${totalPhases}`, color: "rgba(207,164,92,0.50)" },
+    { label: "ANALYSIS STATE", value: protoState, color: isRunning ? "rgba(245,210,122,0.70)" : "rgba(207,164,92,0.40)" },
+    { label: "STEP PROGRESS", value: isIdle ? "21 NODES" : `${completedCount} / ${totalPhases}`, color: "rgba(207,164,92,0.50)" },
     { label: "SECTION 0", value: "ENFORCED", color: "rgba(207,164,92,0.45)" },
     { label: "RUNTIME", value: elapsedSeconds !== undefined && elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "ACTIVE", color: "rgba(207,164,92,0.45)" },
   ];
@@ -2453,7 +2453,7 @@ function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSe
   const isComplete = runState === "completed";
   const isLocked = runState === "hardlocked";
 
-  const stateLabel = isRunning ? "EXECUTING" : isComplete ? "CERTIFIED" : isLocked ? "HARDLOCKED" : "STANDBY";
+  const stateLabel = isRunning ? "EXECUTING" : isComplete ? "CERTIFIED" : isLocked ? "PAUSED" : "STANDBY";
   const stateColor = isRunning ? "rgba(245,210,122,0.85)" : isComplete ? "rgba(207,164,92,0.80)" : isLocked ? "rgba(255,92,92,0.80)" : "rgba(207,164,92,0.45)";
 
   const sealFilled = Math.round(8 * Math.min(1, completedCount / totalPhases));
@@ -3236,7 +3236,7 @@ function TraceStream({ runState, completedCount, phaseTimeline, tickerMessages, 
     if (runState === "completed") {
       setEvents(prev => [...prev, { id: ++eventIdRef.current, time: nowStr(), type: "system", message: "PROTOCOL EXECUTION COMPLETE — OUTPUT CERTIFIED" }]);
     } else if (runState === "hardlocked") {
-      setEvents(prev => [...prev, { id: ++eventIdRef.current, time: nowStr(), type: "error", message: `HARDLOCK TRIGGERED — ${hardlockReason ?? "Output withheld by enforcement protocol"}` }]);
+      setEvents(prev => [...prev, { id: ++eventIdRef.current, time: nowStr(), type: "error", message: `REVIEW REQUIRED — ${hardlockReason ?? "Output withheld by quality enforcement"}` }]);
     }
   }, [runState]);
 
@@ -4398,7 +4398,7 @@ export default function PublicHome() {
                                 <div key={i} className="glass-panel rounded-xl border border-white/5 overflow-hidden">
                                   <div className="px-4 py-2 border-b border-white/5 bg-white/[0.02]">
                                     <span className="text-[10px] font-mono text-white/40 tracking-widest uppercase">
-                                      {phase.phaseId ? phase.phaseId.replace("_", " ").toUpperCase() : `Phase ${i + 1}`}
+                                      {`Step ${i + 1}`}
                                     </span>
                                   </div>
                                   <pre className="p-4 text-[11px] font-mono text-white/55 whitespace-pre-wrap leading-relaxed max-h-[400px] overflow-y-auto">

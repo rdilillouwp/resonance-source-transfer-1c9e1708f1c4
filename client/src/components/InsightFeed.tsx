@@ -37,56 +37,57 @@ interface InsightFeedProps {
 type PhaseKey = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12" | "13" | "14" | "15" | "15b" | "16" | "17" | "18" | "19" | "20" | "21";
 
 const PHASE_DESCRIPTIONS: Record<PhaseKey, string> = {
-  "1": "Reading every word at face value, cataloging literal claims and surface-level assertions...",
-  "2": "Interrogating the structural skeleton — how arguments connect, where logic bends...",
-  "3": "Mapping identity markers — who is speaking, what persona emerges from the language...",
-  "4": "Aligning voice patterns — detecting tonal shifts, register changes, and rhetorical posture...",
-  "5": "Scanning for symbolic layers — metaphors, archetypes, and encoded meaning beneath the surface...",
-  "6": "Recognizing recurring patterns — repetition, echo structures, and rhythmic signatures...",
-  "7": "Auditing ideological frameworks — belief systems, worldview anchors, and persuasion vectors...",
-  "8": "Verifying truth claims against internal consistency and logical coherence...",
-  "9": "Checking content integrity — detecting contradictions, gaps, and structural fractures...",
-  "10": "Mapping contextual dependencies — what this content assumes the reader already knows...",
-  "11": "Probing beneath the obvious — excavating subtext, implication, and buried meaning...",
-  "12": "Tracing the narrative arc — tension, resolution, and the emotional trajectory of the piece...",
-  "13": "Profiling the agent behind the content — intent, motivation, and strategic purpose...",
-  "14": "Assessing risk vectors — what could be misread, weaponized, or taken out of context...",
-  "15": "Cross-referencing against canonical standards and established analytical baselines...",
-  "15b": "Synthesizing behavioral resonance — weaving observation data, research citations, and symbolic structures into evidence-backed resonance scores...",
-  "16": "Validating structural completeness — ensuring no analytical dimension was skipped...",
-  "17": "Conducting final review — synthesizing all phase outputs into a coherent assessment...",
-  "18": "Preparing certification artifacts — proof-of-work hashes and integrity checksums...",
-  "19": "Cryptographically signing the execution chain for tamper-evident verification...",
-  "20": "Sealing the output package — applying final formatting and delivery wrapping...",
-  "21": "Opening the release gate — final validation before results are presented...",
+  "1": "Reading content carefully, building an initial understanding...",
+  "2": "Examining how the content is organized and structured...",
+  "3": "Identifying the voice and perspective in the content...",
+  "4": "Calibrating tone and emotional register...",
+  "5": "Conducting a deeper scan for layered meaning...",
+  "6": "Detecting patterns and recurring elements...",
+  "7": "Analyzing the perspective and framing of the content...",
+  "8": "Cross-checking claims for consistency and accuracy...",
+  "9": "Reviewing content for internal consistency...",
+  "10": "Connecting context and background references...",
+  "11": "Performing deep analysis beneath the surface level...",
+  "12": "Tracing the flow and progression of ideas...",
+  "13": "Evaluating the source and intent of the content...",
+  "14": "Assessing potential risks and sensitivities...",
+  "15": "Benchmarking against quality standards...",
+  "15b": "Synthesizing behavioral and resonance signals...",
+  "16": "Running final validation checks...",
+  "17": "Conducting comprehensive final review...",
+  "18": "Preparing quality assurance artifacts...",
+  "19": "Generating verification signatures...",
+  "20": "Assembling the final output package...",
+  "21": "Final quality gate — confirming results before delivery...",
 };
 
 const DID_YOU_KNOW: string[] = [
-  "Each phase operates independently with its own retry budget — a failure in one phase doesn't cascade to others.",
-  "The protocol was designed to catch things standard AI misses: buried contradictions, unconscious bias markers, and structural weak points.",
-  "Every execution generates a unique cryptographic hash — no two runs produce identical proof chains, even for the same input.",
-  "Phase 5 (Symbolic Scan) often finds 3-8 symbolic layers that surface-level AI analysis completely overlooks.",
-  "The integrity score penalizes content-related retries but not external constraint retries — it measures analytical difficulty, not infrastructure noise.",
-  "Standard AI gives you one perspective. This protocol forces the model through 21 distinct analytical lenses before it can speak.",
-  "The hardlock system exists to protect you — it stops execution when the content would produce unreliable analysis rather than giving you bad results.",
-  "Phase 11 (Depth Probe) consistently finds meaning that contradicts the surface reading in about 40% of analyzed content.",
-  "The protocol's phase ordering matters — later phases build on earlier findings, creating compound analytical depth.",
-  "Retry patterns reveal content complexity: dense philosophical text typically triggers 2-4 retries, while straightforward content often passes clean.",
-  "The execution proof is deterministic — given the same input and conditions, the hash chain can be independently verified.",
-  "Phase 7 (Ideological Audit) doesn't judge ideologies — it maps them, showing you the belief architecture the content assumes.",
-  "The packaging phases (17-21) add roughly 15 seconds but ensure the output meets certification standards before you see it.",
-  "Each phase sees the full input but only the outputs of its declared dependencies — this prevents analytical contamination.",
-  "The protocol can detect when AI-generated content is pretending to have opinions it doesn't actually hold.",
-  "Content integrity checks catch contradictions the original author may not have intended — the protocol sees structural truth.",
-  "The gold-amber visual palette wasn't arbitrary — it's designed to reduce eye strain during long analysis sessions.",
-  "Phase 13 (Agent Profile) treats the content creator as an analytical subject, mapping their strategic communication patterns.",
-  "The protocol processes creative writing and factual content through different phase routes optimized for each type.",
-  "Every retry is logged with full context — you can trace exactly where the model struggled and why.",
-  "The baseline comparison shows you what standard AI would say, so you can see exactly what the protocol adds.",
-  "Phase 6 (Pattern Recognition) has detected recursive self-reference patterns in about 1 in 5 analyzed texts.",
-  "The release gate (Phase 21) can reject a completed analysis if the final output doesn't meet coherence thresholds.",
-  "Unlike standard AI that optimizes for helpfulness, this protocol optimizes for analytical completeness — even when the truth is uncomfortable.",
-  "The protocol version is embedded in every execution proof, ensuring results can be traced to the exact analytical methodology used.",
+  "Each step runs independently — a difficult section in one area doesn't slow down others.",
+  "This analysis catches things standard AI misses: buried contradictions, unconscious bias markers, and structural weak points.",
+  "Every analysis generates a unique verification signature — no two runs produce identical results, even for the same input.",
+  "Multi-layered analysis often uncovers 3-8 layers of meaning that surface-level AI completely overlooks.",
+  "Standard AI gives you one perspective. RESONANCE applies 21 distinct analytical lenses before presenting results.",
+  "If the content would produce unreliable analysis, the system pauses execution rather than giving you bad results.",
+  "Deeper analysis consistently finds meaning that contradicts the surface reading in about 40% of analyzed content.",
+  "The analysis builds on itself — later steps compound the depth of earlier findings for richer results.",
+  "Dense, complex content naturally requires more processing time. Simple content typically moves through quickly.",
+  "The verification signature is deterministic — given the same input and conditions, results can be independently verified.",
+  "Perspective analysis doesn't judge viewpoints — it maps them, showing you the full belief architecture of the content.",
+  "Quality assurance steps at the end ensure every result meets certification standards before you see it.",
+  "The system can detect when AI-generated content is pretending to have opinions it doesn't actually hold.",
+  "Consistency checks catch contradictions the original author may not have intended — the analysis sees structural truth.",
+  "The gold-amber visual palette was designed to reduce eye strain during long analysis sessions.",
+  "Creative writing and factual content are analyzed through different routes optimized for each type.",
+  "The baseline comparison shows you what standard AI would say, so you can see exactly what RESONANCE adds.",
+  "A final quality gate can reject a completed analysis if the output doesn't meet coherence thresholds.",
+  "Unlike standard AI that optimizes for helpfulness, RESONANCE optimizes for analytical completeness — even when the truth is uncomfortable.",
+  "Every result includes a verification signature, ensuring it can be traced back to the exact analysis that produced it.",
+  "Content with strong emotional language often reveals the most interesting structural patterns during analysis.",
+  "The system handles everything from academic papers to social media posts — each gets a tailored analytical approach.",
+  "Analysis results are cryptographically sealed, making them tamper-evident and independently verifiable.",
+  "Longer content doesn't always mean harder analysis — sometimes a single tweet reveals more complexity than a full essay.",
+  "The comparison view lets you see exactly how much deeper the analysis goes compared to a standard AI response.",
+  "Every analysis is fully isolated — your content is never used to influence other users' results.",
 ];
 
 function extractMicroStats(
@@ -105,36 +106,36 @@ function extractMicroStats(
   const hardlocked = phaseTimeline.filter(p => p.state === "hardlock").length;
 
   if (completed > 0) {
-    stats.push(`${completed} of ${totalPhases} analytical phases completed`);
+    stats.push(`${completed} of ${totalPhases} analysis steps completed`);
   }
   if (totalRetries > 0) {
-    stats.push(`${totalRetries} retry ${totalRetries === 1 ? "attempt" : "attempts"} — deeper analysis required`);
+    stats.push(`${totalRetries} quality ${totalRetries === 1 ? "check" : "checks"} applied — deeper analysis required`);
   }
   if (completed >= 5) {
     stats.push(`${completed} unique analytical lenses applied so far`);
   }
   if (retrying > 0) {
-    stats.push("Phase encountering resistance — the model is working harder on this one");
+    stats.push("Step encountering resistance — the model is working harder on this one");
   }
   if (completed >= 10) {
-    stats.push("Core analytical pipeline more than halfway complete");
+    stats.push("Analysis more than halfway complete");
   }
   if (completed >= 16) {
-    stats.push("All core phases passed — entering packaging and certification");
+    stats.push("Core analysis complete — entering final quality checks");
   }
   if (skipped > 0) {
-    stats.push(`${skipped} phase${skipped > 1 ? "s" : ""} skipped — route optimization in effect`);
+    stats.push(`${skipped} step${skipped > 1 ? "s" : ""} skipped — route optimization in effect`);
   }
   if (hardlocked > 0) {
-    stats.push(`${hardlocked} phase${hardlocked > 1 ? "s" : ""} blocked — content boundary detected`);
+    stats.push(`${hardlocked} step${hardlocked > 1 ? "s" : ""} paused — content boundary detected`);
   }
   const phasesWithRetries = phaseTimeline.filter(p => (p.retries ?? 0) > 0).length;
   if (phasesWithRetries >= 3) {
-    stats.push(`${phasesWithRetries} phases required multiple passes — high analytical density`);
+    stats.push(`${phasesWithRetries} steps required multiple passes — high analytical density`);
   }
   const progressPct = totalPhases > 0 ? Math.round((completed / totalPhases) * 100) : 0;
   if (progressPct > 0 && progressPct < 100) {
-    stats.push(`${progressPct}% of the analytical pipeline complete`);
+    stats.push(`${progressPct}% of the analysis complete`);
   }
 
   if (executionTrace && executionTrace.length > 0) {
@@ -143,42 +144,42 @@ function extractMicroStats(
     const totalInputBytes = passedSignals.reduce((sum, s) => sum + s.inputSize, 0);
     if (totalOutputBytes > 0) {
       const outputKb = (totalOutputBytes / 1024).toFixed(1);
-      stats.push(`${outputKb} KB of analytical output generated across ${passedSignals.length} phases`);
+      stats.push(`${outputKb} KB of analytical output generated across ${passedSignals.length} steps`);
     }
     if (totalInputBytes > 0) {
       const inputKb = (totalInputBytes / 1024).toFixed(1);
-      stats.push(`${inputKb} KB of content processed through the analytical pipeline`);
+      stats.push(`${inputKb} KB of content processed through the analysis engine`);
     }
     const timings = passedSignals.map(s => s.finished - s.started).filter(t => t > 0);
     if (timings.length >= 2) {
       const avgMs = Math.round(timings.reduce((a, b) => a + b, 0) / timings.length);
-      stats.push(`Average phase execution time: ${avgMs > 1000 ? `${(avgMs / 1000).toFixed(1)}s` : `${avgMs}ms`}`);
+      stats.push(`Average step execution time: ${avgMs > 1000 ? `${(avgMs / 1000).toFixed(1)}s` : `${avgMs}ms`}`);
     }
     const longestPhase = passedSignals.reduce<ExecutionTraceSignal | null>(
       (best, s) => (!best || (s.finished - s.started) > (best.finished - best.started)) ? s : best, null
     );
     if (longestPhase && (longestPhase.finished - longestPhase.started) > 2000) {
       const durSec = ((longestPhase.finished - longestPhase.started) / 1000).toFixed(1);
-      stats.push(`Deepest analysis: Phase ${longestPhase.phase} (${longestPhase.phaseName}) took ${durSec}s`);
+      stats.push(`Deepest analysis: Step ${longestPhase.phase} took ${durSec}s`);
     }
     const coreSignals = passedSignals.filter(s => s.pipeline === "core");
     const packagingSignals = passedSignals.filter(s => s.pipeline === "packaging");
     if (coreSignals.length > 0 && packagingSignals.length > 0) {
-      stats.push(`${coreSignals.length} core phases and ${packagingSignals.length} packaging phases verified`);
+      stats.push(`${coreSignals.length} core steps and ${packagingSignals.length} quality steps verified`);
     }
     const depsVerified = executionTrace.filter(s => s.dependenciesVerified).length;
     if (depsVerified > 0) {
-      stats.push(`${depsVerified} phase dependency chains verified intact`);
+      stats.push(`${depsVerified} dependency chains verified intact`);
     }
   }
 
   if (integrityScore != null && integrityScore > 0) {
     const pct = integrityScore <= 1 ? Math.round(integrityScore * 100) : Math.round(integrityScore);
-    stats.push(`Current integrity score: ${pct}%`);
+    stats.push(`Current quality score: ${pct}%`);
   }
 
   if (globalRetries != null && globalRetries > 0) {
-    stats.push(`${globalRetries} total retries across all phases — content complexity is ${globalRetries > 4 ? "high" : "moderate"}`);
+    stats.push(`${globalRetries} quality checks across all steps — content complexity is ${globalRetries > 4 ? "high" : "moderate"}`);
   }
 
   return stats;

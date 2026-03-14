@@ -18,11 +18,11 @@ interface CircularProtocolEngineProps {
 }
 
 const PHASE_LABELS: Record<number, string> = {
-  1: "LITERAL OBS", 2: "STRUCT INTERR", 3: "IDENTITY FRME", 4: "VOICE ALIGN",
-  5: "SYMBOLIC SCAN", 6: "PATTERN RECOG", 7: "IDEOL AUDIT", 8: "TRUTH VERIFY",
-  9: "CONTENT INTEG", 10: "CONTEXT MAP", 11: "DEPTH PROBE", 12: "NARRATIVE ARC",
-  13: "AGENT PROFILE", 14: "RISK ASSESS", 15: "CANON CHECK", 16: "STRUCT VALID",
-  17: "FINAL REVIEW", 18: "CERT PREP", 19: "HASH SIGN", 20: "OUTPUT SEAL", 21: "RELEASE GATE",
+  1: "CONTENT READ", 2: "STRUCTURE", 3: "VOICE DETECT", 4: "TONE CALIBR",
+  5: "DEEP SCAN", 6: "PATTERN MATCH", 7: "PERSPECTIVE", 8: "FACT CHECK",
+  9: "CONSISTENCY", 10: "CONTEXT LINK", 11: "DEEP ANALYSIS", 12: "FLOW TRACE",
+  13: "SOURCE EVAL", 14: "RISK REVIEW", 15: "BENCHMARK", 16: "VALIDATION",
+  17: "FINAL REVIEW", 18: "QUALITY GATE", 19: "VERIFICATION", 20: "ASSEMBLY", 21: "DELIVERY",
 };
 
 const ROMAN: Record<number, string> = {
@@ -356,7 +356,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
   const statusLabel = runState === "idle" || runState === "error" ? "DORMANT"
     : runState === "running" ? "EXECUTING"
-    : runState === "completed" ? "CERTIFIED" : "HARDLOCKED";
+    : runState === "completed" ? "CERTIFIED" : "REVIEW REQUIRED";
 
   const statusColor = runState === "completed" ? "#B8860B"
     : runState === "running" ? "#FFBF00"
@@ -968,7 +968,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           fillOpacity={runState === "running" ? 0.7 : 0.45} letterSpacing="2.5"
           filter={runState === "running" ? "url(#subtleGlow)" : undefined}>
           <textPath href="#sigilArcTop" startOffset="50%" textAnchor="middle">
-            PHASE {completedCount} OF {TOTAL}
+            STEP {completedCount} OF {TOTAL}
           </textPath>
         </text>
 
