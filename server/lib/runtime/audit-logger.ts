@@ -58,7 +58,7 @@ export async function logPhaseExecution(
   await storage.createAuditLog({
     sessionId,
     phaseExecutionId,
-    action: result.status === "passed" ? "phase_passed" : result.status === "hardlocked" ? "hardlock_triggered" : "phase_failed",
+    action: result.status === "passed" ? "phase_passed" : result.status === "hardlocked" ? "hardlock_triggered" : result.status === "knowledge_gap" ? "knowledge_gap_detected" : "phase_failed",
     prompt: result.prompt,
     output: result.output,
     details: {

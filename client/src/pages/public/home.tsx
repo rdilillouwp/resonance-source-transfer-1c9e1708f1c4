@@ -16,7 +16,7 @@ import {
   SidebarMenuItem, SidebarProvider, SidebarTrigger,
 } from "@/components/ui/sidebar";
 import {
-  Loader2, CheckCircle2, Lock, AlertCircle, Cog, Zap, RefreshCw,
+  Loader2, CheckCircle2, Lock, AlertCircle, AlertTriangle, Cog, Zap, RefreshCw,
   Shield, FileText, X, Activity, Play, ScrollText, Terminal, ChevronRight, ChevronDown,
   Key, Settings2, CheckCheck, Trash2, KeyRound, ArrowLeftRight, Clock,
   Upload, XCircle, ChevronLeft, Star, ChevronUp, Square, StopCircle,
@@ -31,7 +31,7 @@ import type { OutputBundle } from "@shared/canonical-types";
 
 const TOTAL_PHASES = 21;
 
-type RunState = "idle" | "running" | "completed" | "hardlocked" | "error";
+type RunState = "idle" | "running" | "completed" | "hardlocked" | "knowledge_gap" | "error";
 type StageState = "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped";
 type Section = "runtime" | "execution" | "reviews";
 type ProviderName = "openai" | "anthropic" | "gemini";
@@ -95,7 +95,7 @@ interface PerspectiveAnalysisData {
 }
 
 interface PublicStatus {
-  status: "running" | "completed" | "hardlocked" | "cancelled";
+  status: "running" | "completed" | "hardlocked" | "cancelled" | "knowledge_gap";
   provider?: string;
   completedCount: number;
   routePhaseCount: number;
@@ -105,6 +105,7 @@ interface PublicStatus {
   standardOutput: string | null; standardLoading: boolean; standardError: string | null;
   protocolOutput: string | null; protocolComplete: boolean;
   hardlockReason: string | null;
+  knowledgeGapDetected?: boolean;
   phaseTimeline?: PhaseTimelineEntry[];
   integrityScore?: number;
   proof?: ExecutionProof | null;
@@ -118,7 +119,7 @@ interface PublicStatus {
 interface ComparisonSessionResult {
   sessionId: number;
   provider: string;
-  status: "running" | "completed" | "hardlocked" | "failed";
+  status: "running" | "completed" | "hardlocked" | "failed" | "knowledge_gap";
   completedCount: number;
   routePhaseCount: number;
   standardOutput: string | null;
@@ -127,6 +128,7 @@ interface ComparisonSessionResult {
   protocolOutput: string | null;
   protocolComplete: boolean;
   hardlockReason: string | null;
+  knowledgeGapDetected?: boolean;
   perspectiveAnalysis?: PerspectiveAnalysisData | null;
   perspectiveAnalysisStatus?: "not_started" | "running" | "completed" | "error";
 }
@@ -1382,6 +1384,7 @@ function MultiModelComparisonView({
           const isFailed = session.status === "failed";
           const isHardlocked = session.status === "hardlocked";
           const isCompleted = session.status === "completed";
+          const isKnowledgeGap = session.status === "knowledge_gap";
           const progress = session.routePhaseCount > 0 ? session.completedCount / session.routePhaseCount : 0;
 
           return (
@@ -1389,13 +1392,14 @@ function MultiModelComparisonView({
               <div className={`rounded-xl overflow-hidden flex flex-col border transition-all duration-500 ${
                 isFailed ? "border-red-500/20 bg-red-950/5" :
                 isHardlocked ? "border-red-500/15 bg-red-950/5" :
+                isKnowledgeGap ? "border-amber-500/20" :
                 isCompleted ? "border-[#cfa45c]/20" :
                 isRunning ? "border-[#cfa45c]/15" : "border-white/8"
-              }`} style={isCompleted ? { background: "rgba(26, 18, 0, 0.12)" } : {}}>
+              }`} style={isCompleted ? { background: "rgba(26, 18, 0, 0.12)" } : isKnowledgeGap ? { background: "rgba(30, 20, 0, 0.12)" } : {}}>
                 <div className="px-3 py-2 border-b border-white/5 flex items-center justify-between" style={{ background: "rgba(255,255,255,0.02)" }}>
                   <div className="flex items-center gap-2">
                     <div className={`w-1.5 h-1.5 rounded-full ${isRunning ? "animate-pulse" : ""}`}
-                      style={{ background: isFailed ? "#ef4444" : isHardlocked ? "#ef4444" : isCompleted ? "#cfa45c" : isRunning ? "#cfa45c" : "rgba(255,255,255,0.2)" }} />
+                      style={{ background: isFailed ? "#ef4444" : isHardlocked ? "#ef4444" : isKnowledgeGap ? "#f59e0b" : isCompleted ? "#cfa45c" : isRunning ? "#cfa45c" : "rgba(255,255,255,0.2)" }} />
                     <span className="text-[10px] font-mono font-bold text-white/50">{getProviderLabel(session.provider)}</span>
                     <span className="text-[8px] font-mono text-white/20">BASELINE</span>
                   </div>
@@ -1408,6 +1412,12 @@ function MultiModelComparisonView({
                     {isHardlocked && (
                       <span className="text-[8px] font-mono font-bold px-1.5 py-0.5 rounded bg-red-950/40 border border-red-500/30 text-red-400">
                         REVIEW REQUIRED
+                      </span>
+                    )}
+                    {isKnowledgeGap && (
+                      <span className="text-[8px] font-mono font-bold px-1.5 py-0.5 rounded" style={{ background: "rgba(245,158,11,0.10)", border: "1px solid rgba(245,158,11,0.30)", color: "rgba(245,158,11,0.75)" }}
+                        data-testid={`badge-knowledge-gap-${session.provider}`}>
+                        KNOWLEDGE GAP
                       </span>
                     )}
                     {isCompleted && (
@@ -1816,7 +1826,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
   const revealedStandardOutput = useMemo(() => {
     const full = status?.standardOutput ?? null;
     if (!full) return null;
-    if (runState === "completed" || runState === "hardlocked") return full;
+    if (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") return full;
     if (runState === "running") {
       const words = full.split(/(\s+)/);
       const progress = routePhaseCount > 0 ? completedCount / routePhaseCount : 0;
@@ -1896,25 +1906,32 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
       {/* RESONANCE panel */}
       <div className="rounded-lg overflow-hidden flex flex-col transition-all duration-500"
         style={{
-          background: runState === "hardlocked" ? "rgba(30,8,8,0.5)" : "rgba(10,12,18,0.65)",
-          border: `1px solid ${runState === "hardlocked" ? "rgba(239,68,68,0.18)" : runState === "completed" ? "rgba(207,164,92,0.22)" : "rgba(207,164,92,0.10)"}`,
-          boxShadow: runState === "completed" ? "0 0 24px rgba(207,164,92,0.06)" : runState === "hardlocked" ? "0 0 24px rgba(239,68,68,0.04)" : "none",
+          background: runState === "hardlocked" ? "rgba(30,8,8,0.5)" : runState === "knowledge_gap" ? "rgba(30,20,0,0.5)" : "rgba(10,12,18,0.65)",
+          border: `1px solid ${runState === "hardlocked" ? "rgba(239,68,68,0.18)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.22)" : runState === "completed" ? "rgba(207,164,92,0.22)" : "rgba(207,164,92,0.10)"}`,
+          boxShadow: runState === "completed" ? "0 0 24px rgba(207,164,92,0.06)" : runState === "hardlocked" ? "0 0 24px rgba(239,68,68,0.04)" : runState === "knowledge_gap" ? "0 0 24px rgba(245,158,11,0.04)" : "none",
         }}
         data-testid="panel-resonance">
         <div className="px-3 py-2 border-b flex items-center justify-between shrink-0"
           style={{
-            borderColor: runState === "hardlocked" ? "rgba(239,68,68,0.12)" : "rgba(207,164,92,0.08)",
-            background: runState === "hardlocked" ? "rgba(30,8,8,0.3)" : "rgba(207,164,92,0.03)",
+            borderColor: runState === "hardlocked" ? "rgba(239,68,68,0.12)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.12)" : "rgba(207,164,92,0.08)",
+            background: runState === "hardlocked" ? "rgba(30,8,8,0.3)" : runState === "knowledge_gap" ? "rgba(30,20,0,0.3)" : "rgba(207,164,92,0.03)",
           }}>
           <div className="flex items-center gap-2">
-            <Shield className="w-3 h-3" style={{ color: runState === "hardlocked" ? "rgba(239,68,68,0.65)" : "rgba(207,164,92,0.75)" }} />
-            <span className="font-orbitron text-[9px] tracking-[0.15em]" style={{ color: runState === "hardlocked" ? "rgba(239,68,68,0.7)" : "rgba(207,164,92,0.75)" }}>PROTOCOL</span>
+            <Shield className="w-3 h-3" style={{ color: runState === "hardlocked" ? "rgba(239,68,68,0.65)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.65)" : "rgba(207,164,92,0.75)" }} />
+            <span className="font-orbitron text-[9px] tracking-[0.15em]" style={{ color: runState === "hardlocked" ? "rgba(239,68,68,0.7)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.7)" : "rgba(207,164,92,0.75)" }}>PROTOCOL</span>
           </div>
           <div className="flex items-center gap-1.5">
             {runState === "hardlocked" && (
               <span className="inline-flex items-center gap-1 text-[8px] font-mono font-bold px-1.5 py-0.5 rounded"
                 style={{ background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.25)", color: "rgba(239,68,68,0.75)" }}>
                 <Lock className="w-2 h-2" />LOCKED
+              </span>
+            )}
+            {runState === "knowledge_gap" && (
+              <span className="inline-flex items-center gap-1 text-[8px] font-mono font-bold px-1.5 py-0.5 rounded"
+                style={{ background: "rgba(245,158,11,0.10)", border: "1px solid rgba(245,158,11,0.30)", color: "rgba(245,158,11,0.85)" }}
+                data-testid="badge-knowledge-gap">
+                <AlertTriangle className="w-2 h-2" />KNOWLEDGE GAP
               </span>
             )}
             {status?.protocolComplete && (
@@ -1939,7 +1956,21 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
           </div>
         </div>
         <div className="flex-1 p-3 min-h-[120px] flex flex-col">
-          {runState === "hardlocked" && !status?.protocolOutput ? (
+          {runState === "knowledge_gap" ? (
+            <div className="flex flex-col items-center justify-center flex-1 gap-3 text-center px-4">
+              <AlertTriangle className="w-6 h-6" style={{ color: "rgba(245,158,11,0.6)" }} />
+              <span className="text-[11px] font-mono font-bold" style={{ color: "rgba(245,158,11,0.7)" }}>Knowledge Gap Detected</span>
+              <span className="text-[10px] font-mono max-w-[300px] leading-relaxed" style={{ color: "rgba(245,158,11,0.45)" }}>
+                The AI model does not have sufficient training data on this subject. This is not a content violation — the model simply lacks information about this topic.
+              </span>
+              {status?.standardOutput && (
+                <div className="mt-2 w-full text-left rounded-lg p-3" style={{ background: "rgba(245,158,11,0.04)", border: "1px solid rgba(245,158,11,0.12)" }}>
+                  <span className="text-[8px] font-mono font-bold block mb-1.5" style={{ color: "rgba(245,158,11,0.5)" }}>MODEL RESPONSE</span>
+                  <pre className="text-[10px] font-mono whitespace-pre-wrap break-words leading-relaxed" style={{ color: "rgba(255,255,255,0.55)" }}>{status.standardOutput}</pre>
+                </div>
+              )}
+            </div>
+          ) : runState === "hardlocked" && !status?.protocolOutput ? (
             <div className="flex flex-col items-center justify-center flex-1 gap-2 text-center">
               <Lock className="w-6 h-6" style={{ color: "rgba(239,68,68,0.5)" }} />
               <span className="text-[11px] font-mono font-bold" style={{ color: "rgba(239,68,68,0.6)" }}>Content Rejected</span>
@@ -1995,12 +2026,12 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
       </div>
 
       {/* Certification Seal */}
-      {(runState === "completed" || runState === "hardlocked") && (
+      {(runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && (
         <div className="lg:col-span-2 flex items-center justify-center gap-3 py-3" data-testid="certification-seal">
           <div className={`w-14 h-14 rounded-full border flex items-center justify-center shrink-0`}
             style={{
-              borderColor: runState === "completed" ? "rgba(207,164,92,0.30)" : "rgba(239,68,68,0.30)",
-              background: runState === "completed" ? "rgba(207,164,92,0.05)" : "rgba(239,68,68,0.05)",
+              borderColor: runState === "knowledge_gap" ? "rgba(245,158,11,0.30)" : runState === "completed" ? "rgba(207,164,92,0.30)" : "rgba(239,68,68,0.30)",
+              background: runState === "knowledge_gap" ? "rgba(245,158,11,0.05)" : runState === "completed" ? "rgba(207,164,92,0.05)" : "rgba(239,68,68,0.05)",
               boxShadow: runState === "completed" ? "0 0 30px rgba(207,164,92,0.10)" : "0 0 30px rgba(239,68,68,0.08)",
             }}>
             {runState === "completed"
@@ -2110,7 +2141,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
       )}
 
       {/* Public actions: Download Certification & Share Link */}
-      {(runState === "completed" || runState === "hardlocked") && sessionId && (
+      {(runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && sessionId && (
         <div className="lg:col-span-2 flex gap-2" data-testid="results-actions">
           <button
             data-testid="button-download-cert"
@@ -2179,7 +2210,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
       )}
 
       {/* Phase Breakdown Accordion */}
-      {(runState === "completed" || runState === "hardlocked") && status?.phaseTimeline && (
+      {(runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && status?.phaseTimeline && (
         <PhaseBreakdownSection phaseTimeline={status.phaseTimeline} />
       )}
 
@@ -4094,6 +4125,7 @@ export default function PublicHome() {
             stopPolling();
           }
         }
+        else if (data.status === "knowledge_gap") { setRunState("knowledge_gap"); stopPolling(); }
         else if (data.status === "hardlocked") { setRunState("hardlocked");  stopPolling(); }
         else if (data.status === "cancelled") {
           stopPolling();
@@ -4380,8 +4412,8 @@ export default function PublicHome() {
     };
   }, []);
 
-  const isRunActive = runState === "running" || runState === "completed" || runState === "hardlocked";
-  const isFinished  = runState === "completed" || runState === "hardlocked";
+  const isRunActive = runState === "running" || runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap";
+  const isFinished  = runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap";
   const completedCount = status?.completedCount ?? 0;
 
   const [execEngineSize, setExecEngineSize] = useState(() => {
@@ -4409,11 +4441,11 @@ export default function PublicHome() {
 
   const enginePhaseTimeline = useMemo(() => {
     const visualCompleted = status?.phaseTimeline
-      ? (status.phaseTimeline as any[]).filter((p: any) => String(p.phaseNumber) !== "15b" && (p.state === "complete" || p.state === "retry")).length
+      ? status.phaseTimeline.filter((p: PhaseTimelineEntry) => String(p.phaseNumber) !== "15b" && (p.state === "complete" || p.state === "retry")).length
       : completedCount;
     const visualProcessing = status?.phaseTimeline
       ? (() => {
-          const active = (status.phaseTimeline as any[]).find((p: any) => p.state === "processing" || (p.state === "retry" && String(p.phaseNumber) !== "15b"));
+          const active = status.phaseTimeline.find((p: PhaseTimelineEntry) => p.state === "processing" || (p.state === "retry" && String(p.phaseNumber) !== "15b"));
           return active ? Number(active.phaseNumber) : null;
         })()
       : (runState === "running" ? completedCount + 1 : null);

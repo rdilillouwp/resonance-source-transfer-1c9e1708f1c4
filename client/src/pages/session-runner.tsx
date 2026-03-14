@@ -53,6 +53,7 @@ function PhaseStatusIcon({ status }: { status: string }) {
   switch (status) {
     case "passed": return <Check className="w-3 h-3 text-green-500" />;
     case "hardlocked": return <Lock className="w-3 h-3 text-red-500" />;
+    case "knowledge_gap": return <AlertTriangle className="w-3 h-3 text-amber-400" />;
     case "executing":
     case "retrying": return <RefreshCw className="w-3 h-3 text-yellow-500 animate-spin" />;
     case "failed": return <X className="w-3 h-3 text-red-400" />;
@@ -64,6 +65,7 @@ function PhaseStatusColor(status: string): string {
   switch (status) {
     case "passed": return "border-l-green-500/70 bg-green-950/10";
     case "hardlocked": return "border-l-red-500/70 bg-red-950/10";
+    case "knowledge_gap": return "border-l-amber-500/70 bg-amber-950/10";
     case "executing":
     case "retrying": return "border-l-yellow-500/70 bg-yellow-950/10";
     case "failed": return "border-l-red-400/70 bg-red-950/10";
@@ -198,7 +200,7 @@ export default function SessionRunner() {
       if (!res.ok) throw new Error("Failed to load executive summary");
       return res.json();
     },
-    enabled: !!sessionId && (session?.status === "completed" || session?.status === "hardlocked"),
+    enabled: !!sessionId && (session?.status === "completed" || session?.status === "hardlocked" || session?.status === "knowledge_gap"),
     retry: 1,
     staleTime: Infinity,
   });
@@ -241,7 +243,7 @@ export default function SessionRunner() {
       if (!res.ok) return { userInput: null, finalOutput: null, standardOutput: null };
       return res.json();
     },
-    enabled: !!sessionId && (session?.status === "completed" || session?.status === "hardlocked"),
+    enabled: !!sessionId && (session?.status === "completed" || session?.status === "hardlocked" || session?.status === "knowledge_gap"),
     staleTime: Infinity,
   });
 
@@ -301,6 +303,7 @@ export default function SessionRunner() {
   const currentPhase = phases[currentPhaseIndex];
   const isComplete = session.status === "completed";
   const isLocked = session.status === "hardlocked";
+  const isKnowledgeGap = session.status === "knowledge_gap";
   const progressPct = isComplete ? 100 : totalPhases > 0 ? Math.round((currentPhaseIndex / totalPhases) * 100) : 0;
 
   const handleExecute = () => {
@@ -382,14 +385,14 @@ export default function SessionRunner() {
         </div>
         <div className="h-1.5 bg-black/40 rounded-full border border-border/30 overflow-hidden">
           <div
-            className={`h-full rounded-full transition-all duration-500 ${isLocked ? "bg-destructive" : isComplete ? "bg-green-500" : "bg-primary"}`}
+            className={`h-full rounded-full transition-all duration-500 ${isKnowledgeGap ? "bg-amber-500" : isLocked ? "bg-destructive" : isComplete ? "bg-green-500" : "bg-primary"}`}
             style={{ width: `${progressPct}%` }}
           />
         </div>
       </div>
 
       {/* Executive Summary Panel */}
-      {(isComplete || isLocked) && (
+      {(isComplete || isLocked || isKnowledgeGap) && (
         <Collapsible open={!summaryCollapsed} onOpenChange={() => setSummaryCollapsed(prev => !prev)}>
           <Card
             className={`overflow-hidden border ${isLocked ? "border-red-500/40" : "border-amber-500/40"}`}
@@ -545,7 +548,7 @@ export default function SessionRunner() {
         </Collapsible>
       )}
 
-      {(isComplete || isLocked) && (
+      {(isComplete || isLocked || isKnowledgeGap) && (
         <CrossRunPatternNotes sessionId={sessionId} sessionStatus={session.status} />
       )}
 
@@ -606,7 +609,7 @@ export default function SessionRunner() {
             <TabsContent value="io">
               <div className="space-y-4">
                 {/* Current Phase Info */}
-                {currentPhase && !isComplete && !isLocked && (
+                {currentPhase && !isComplete && !isLocked && !isKnowledgeGap && (
                   <Card className="glass-panel border-l-4 border-l-primary" data-testid="card-current-phase">
                     <CardHeader className="pb-2 pt-4 px-4">
                       <div className="flex items-center gap-3">
@@ -649,6 +652,44 @@ export default function SessionRunner() {
                       <Check className="w-12 h-12 text-green-500 mx-auto mb-3" />
                       <p className="text-green-500 font-bold text-lg">Session Completed</p>
                       <p className="text-sm text-muted-foreground mt-1">All 21 phases completed successfully. Final output delivered.</p>
+                    </CardContent>
+                  </Card>
+                ) : isKnowledgeGap ? (
+                  <Card className="glass-panel border-amber-500/40" data-testid="card-knowledge-gap">
+                    <CardContent className="p-6">
+                      <div className="flex items-center gap-3 mb-3">
+                        <AlertTriangle className="w-8 h-8 text-amber-400" />
+                        <div>
+                          <p className="text-amber-400 font-bold text-lg" data-testid="text-knowledge-gap-title">Subject Not Found in Model Knowledge</p>
+                          <p className="text-xs text-muted-foreground font-mono mt-0.5">STATUS: KNOWLEDGE_GAP_DETECTED</p>
+                        </div>
+                      </div>
+                      <div className="p-4 bg-amber-500/5 border border-amber-500/20 rounded space-y-3">
+                        <p className="text-sm text-amber-200/80" data-testid="text-knowledge-gap-description">
+                          The AI model doesn't have sufficient training data on this subject to complete a full analysis. This is not a content violation — the subject simply isn't in the model's knowledge base.
+                        </p>
+                        <div className="space-y-2">
+                          <p className="text-xs font-mono text-amber-400/70 font-bold uppercase tracking-wider">Suggestions</p>
+                          <ul className="space-y-1.5 text-xs text-amber-200/60" data-testid="list-knowledge-gap-suggestions">
+                            <li className="flex items-start gap-2">
+                              <Lightbulb className="w-3 h-3 mt-0.5 shrink-0 text-amber-400/50" />
+                              <span>Check the spelling or try alternative name variations</span>
+                            </li>
+                            <li className="flex items-start gap-2">
+                              <Lightbulb className="w-3 h-3 mt-0.5 shrink-0 text-amber-400/50" />
+                              <span>Provide more context — add a genre, time period, or related details</span>
+                            </li>
+                            <li className="flex items-start gap-2">
+                              <Lightbulb className="w-3 h-3 mt-0.5 shrink-0 text-amber-400/50" />
+                              <span>Try a more well-known or established subject</span>
+                            </li>
+                            <li className="flex items-start gap-2">
+                              <Lightbulb className="w-3 h-3 mt-0.5 shrink-0 text-amber-400/50" />
+                              <span>If this is an emerging or underground subject, the model may not have data on it yet</span>
+                            </li>
+                          </ul>
+                        </div>
+                      </div>
                     </CardContent>
                   </Card>
                 ) : isLocked ? (
@@ -822,11 +863,38 @@ export default function SessionRunner() {
                   <CardHeader className="py-3 px-4 border-b border-border/50">
                     <CardTitle className="text-xs font-mono text-muted-foreground uppercase tracking-wider flex items-center gap-2">
                       <FileText className="w-3 h-3" />
-                      {selectedPhaseIndex !== null ? `Phase ${ROMAN_NUMERALS[selectedPhaseIndex]} Output` : isComplete ? "Session Output — All Phases" : "Last Phase Output"}
+                      {selectedPhaseIndex !== null ? `Phase ${ROMAN_NUMERALS[selectedPhaseIndex]} Output` : isKnowledgeGap ? "Model Response" : isComplete ? "Session Output — All Phases" : "Last Phase Output"}
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="p-0">
-                    {isComplete && logs && logs.length > 0 ? (
+                    {isKnowledgeGap && logs && logs.length > 0 ? (
+                      (() => {
+                        const knowledgeGapLog = [...logs].find(l => l.action === "knowledge_gap_detected");
+                        if (!knowledgeGapLog?.output) {
+                          return (
+                            <div className="p-8 text-center text-muted-foreground text-sm">
+                              No model response recorded.
+                            </div>
+                          );
+                        }
+                        return (
+                          <div data-testid="knowledge-gap-model-response">
+                            <div className="flex items-center gap-2 px-4 py-2 bg-amber-950/10 border-b border-border/20">
+                              <AlertTriangle className="w-3 h-3 text-amber-400 shrink-0" />
+                              <span className="text-xs font-mono font-bold text-amber-400/80">
+                                MODEL RESPONSE — Knowledge Gap Detected
+                              </span>
+                              <span className="text-[10px] font-mono text-muted-foreground/40 ml-auto">
+                                {format(new Date(knowledgeGapLog.createdAt), "HH:mm:ss")}
+                              </span>
+                            </div>
+                            <pre className="p-4 text-xs font-mono text-foreground/80 whitespace-pre-wrap break-words max-h-[600px] overflow-auto">
+                              {knowledgeGapLog.output}
+                            </pre>
+                          </div>
+                        );
+                      })()
+                    ) : isComplete && logs && logs.length > 0 ? (
                       (() => {
                         const phaseLogs = [...logs]
                           .filter(l => l.action === "phase_passed")
@@ -889,6 +957,21 @@ export default function SessionRunner() {
                   </CardContent>
                 </Card>
 
+                {isKnowledgeGap && sessionContent?.standardOutput && (
+                  <Card className="glass-panel border-amber-500/30 overflow-hidden" data-testid="card-baseline-response">
+                    <CardHeader className="py-3 px-4 border-b border-amber-500/20 bg-amber-950/10">
+                      <CardTitle className="text-xs font-mono uppercase tracking-wider flex items-center gap-2 text-amber-400/80">
+                        <Eye className="w-3.5 h-3.5" />
+                        Baseline AI Response
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-0">
+                      <pre className="p-4 text-xs font-mono text-foreground/80 whitespace-pre-wrap break-words max-h-[400px] overflow-auto" data-testid="text-baseline-response">
+                        {sessionContent.standardOutput}
+                      </pre>
+                    </CardContent>
+                  </Card>
+                )}
                 {isComplete && sessionContent?.standardOutput && sessionContent?.finalOutput && (
                   <DiffPanel
                     baseline={sessionContent.standardOutput}

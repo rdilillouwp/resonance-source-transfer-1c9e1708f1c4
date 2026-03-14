@@ -55,7 +55,7 @@ export interface PhaseExecutionContext {
 export interface PhaseExecutionResult {
   phaseId: string;
   phaseName: string;
-  status: "passed" | "failed" | "hardlocked";
+  status: "passed" | "failed" | "hardlocked" | "knowledge_gap";
   output: string;
   prompt: string;
   promptHash: string;

@@ -8,6 +8,7 @@ import { buildPhasePrompt, sanitizePriorOutput } from "./executors/phase-executo
 import { storage } from "../../storage";
 import { ProtocolLeakageError } from "./prompt-inspector";
 import { classifyCorrectionsAsExternalConstraint } from "./external-constraint-classifier";
+import { detectKnowledgeGap } from "./knowledge-gap-detector";
 
 async function rehydrateFullCanonicalOutputs(
   sessionId: number,
@@ -292,6 +293,58 @@ export async function executeWithRetry(
     // Strip known Section 0 phrase patterns before validation (deterministic safety net)
     output = stripForbiddenPhrases(output, phase.id);
     lastOutput = output;
+
+    // Knowledge gap detection: on the first attempt of Phase I, check if the model
+    // indicates it has no training data on the subject. If so, short-circuit and
+    // return a graceful knowledge_gap result instead of entering the retry/hardlock cycle.
+    if (attempt === 0 && phase.id === "phase_1") {
+      const knowledgeGapResult = detectKnowledgeGap(output);
+      if (knowledgeGapResult.isKnowledgeGap) {
+        const prompt = currentMessages.map(m => {
+          const c = typeof m.content === "string" ? m.content : m.content.map(b => b.type === "text" ? b.text : "[IMAGE]").join("\n");
+          return `[${m.role.toUpperCase()}]: ${c}`;
+        }).join("\n\n");
+
+        logTelemetryEvent(ctx.sessionId, {
+          event: "module_completed",
+          timestamp_ms: Date.now(),
+          run_id: String(ctx.sessionId),
+          module_id: moduleId,
+          module_type: moduleType,
+          attempt: 0,
+          status: "knowledge_gap",
+          retries: 0,
+          prompt_tokens: promptTokens,
+          completion_tokens: completionTokens,
+        }).catch(() => {});
+
+        return {
+          result: {
+            phaseId: phase.id,
+            phaseName: phase.name,
+            status: "knowledge_gap",
+            output,
+            prompt,
+            promptHash: hashPrompt(prompt),
+            validatorResults: {
+              phaseId: phase.id,
+              passed: false,
+              hardlocked: false,
+              rules: [],
+              summary: `Knowledge gap detected (confidence: ${knowledgeGapResult.confidence}). The model does not have training data on this subject.`,
+              corrections: [],
+            },
+            retries: 0,
+            externalConstraintRetries: 0,
+            model,
+            provider: ctx.provider,
+            promptTokens,
+            completionTokens,
+          },
+          hardlocked: false,
+        };
+      }
+    }
 
     // Validate output (context-aware: interpretive vs factual)
     const validation = validatePhaseOutput(output, phase, ctx.inputContentType ?? "factual", ctx.analysisType);

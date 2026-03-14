@@ -2,6 +2,8 @@ import { Badge } from "@/components/ui/badge";
 
 export function StatusBadge({ status }: { status: string }) {
   let variant: "default" | "secondary" | "destructive" | "outline" = "outline";
+  let displayText = status.replace("_", " ");
+  let extraClass = "";
   
   switch (status.toLowerCase()) {
     case "completed":
@@ -13,6 +15,11 @@ export function StatusBadge({ status }: { status: string }) {
     case "interrupted":
       variant = "outline";
       break;
+    case "knowledge_gap":
+      variant = "outline";
+      displayText = "Knowledge Gap";
+      extraClass = "text-amber-400 border-amber-500/40 bg-amber-500/10";
+      break;
     case "hardlocked":
     case "failed":
     case "error":
@@ -21,8 +28,8 @@ export function StatusBadge({ status }: { status: string }) {
   }
 
   return (
-    <Badge variant={variant} className="capitalize font-mono text-xs shadow-sm">
-      {status.replace("_", " ")}
+    <Badge variant={variant} className={`capitalize font-mono text-xs shadow-sm ${extraClass}`} data-testid="badge-session-status">
+      {displayText}
     </Badge>
   );
 }

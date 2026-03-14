@@ -78,6 +78,16 @@ async function advanceSessionInner(
     };
   }
 
+  if (session.status === "knowledge_gap") {
+    return {
+      success: false,
+      hardlocked: false,
+      sessionComplete: true,
+      nextPhaseIndex: session.currentPhaseIndex,
+      message: "Session ended due to knowledge gap. The model does not have sufficient data on this subject.",
+    };
+  }
+
   if (session.status === "completed") {
     return {
       success: false,
@@ -554,17 +564,20 @@ async function advanceSessionInner(
 
   const finishTs = Date.now();
   const isHardlocked = result.status === "hardlocked";
+  const isKnowledgeGap = result.status === "knowledge_gap";
   const nextPhaseIndex = result.status === "passed" ? currentPhaseIndex + 1 : currentPhaseIndex;
   const isComplete = result.status === "passed" && nextPhaseIndex >= phases.length;
 
-  const newStatus = isHardlocked ? "hardlocked"
-    : isComplete ? "completed"
-      : "in_progress";
+  const newStatus = isKnowledgeGap ? "knowledge_gap"
+    : isHardlocked ? "hardlocked"
+      : isComplete ? "completed"
+        : "in_progress";
 
   await storage.updateSessionStatus(sessionId, newStatus, nextPhaseIndex);
 
   const completionStatus: PhaseCompletionStatus =
     result.status === "passed" ? "PASS"
+    : result.status === "knowledge_gap" ? "PASS"
     : result.status === "hardlocked" ? "FAILED"
     : "FAILED";
 
@@ -649,13 +662,15 @@ async function advanceSessionInner(
     result,
     hardlocked: isHardlocked,
     hardlockReason: result.hardlockReason,
-    sessionComplete: isComplete,
+    sessionComplete: isComplete || isKnowledgeGap,
     nextPhaseIndex,
-    message: isHardlocked
-      ? `HARDLOCK: ${result.hardlockReason}`
-      : result.status === "passed"
-        ? `Phase ${currentPhaseIndex + 1} (${currentPhase.name}) passed validation.`
-        : `Phase ${currentPhaseIndex + 1} failed validation.`,
+    message: isKnowledgeGap
+      ? `KNOWLEDGE_GAP: The model does not have sufficient training data on this subject. Session ended gracefully.`
+      : isHardlocked
+        ? `HARDLOCK: ${result.hardlockReason}`
+        : result.status === "passed"
+          ? `Phase ${currentPhaseIndex + 1} (${currentPhase.name}) passed validation.`
+          : `Phase ${currentPhaseIndex + 1} failed validation.`,
     completionSignal: signal,
     dependencyViolation: false,
     adapterNote: adapterTranslated ? "External observation schema detected and translated to Phase I structure." : undefined,

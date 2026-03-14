@@ -178,7 +178,7 @@ async function runSequentialLoop(
 
     for (let i = 0; i < phaseCount; i++) {
       const current = await storage.getSession(sessionId);
-      if (!current || current.status === "hardlocked" || current.status === "completed" || current.status === "failed") {
+      if (!current || current.status === "hardlocked" || current.status === "completed" || current.status === "failed" || current.status === "knowledge_gap") {
         console.log(`[SEQ] Session ${sessionId} stopping at phase ${i} — status: ${current?.status}`);
         break;
       }
@@ -604,6 +604,13 @@ export async function registerRoutes(
         return res.status(400).json({
           message: "Session is already completed.",
           completed: true,
+        });
+      }
+
+      if (session.status === "knowledge_gap") {
+        return res.status(400).json({
+          message: "Session ended with a knowledge gap detection. No further execution permitted.",
+          knowledgeGap: true,
         });
       }
 
@@ -2080,9 +2087,10 @@ export async function registerRoutes(
         return map;
       }, new Map<string, typeof phaseExecutions[0]>());
 
-      let runStatus: "running" | "completed" | "hardlocked" = "running";
+      let runStatus: "running" | "completed" | "hardlocked" | "knowledge_gap" = "running";
       if (session.status === "completed" || session.status === "failed") runStatus = "completed";
       else if (session.status === "hardlocked") runStatus = "hardlocked";
+      else if (session.status === "knowledge_gap") runStatus = "knowledge_gap";
 
       const phases = allPhases.map((phase: any) => {
         const moduleId = `M${String(phase.order).padStart(2, "0")}`;
@@ -2167,7 +2175,7 @@ export async function registerRoutes(
 
       const session = await storage.getSession(sessionId);
       if (!session) return res.status(404).json({ message: "Session not found" });
-      if (session.status !== "completed" && session.status !== "hardlocked") {
+      if (session.status !== "completed" && session.status !== "hardlocked" && session.status !== "knowledge_gap") {
         return res.status(400).json({ message: "Session not yet complete" });
       }
 
@@ -2346,7 +2354,7 @@ Respond with valid JSON only. Be concise and specific.`,
       if (!session || session.routeProfile !== "sequential_test") {
         return res.status(404).json({ message: "Sequential run not found" });
       }
-      if (session.status === "hardlocked" || session.status === "completed") {
+      if (session.status === "hardlocked" || session.status === "completed" || session.status === "knowledge_gap") {
         return res.status(400).json({ message: `Session is already ${session.status}` });
       }
       if (activeSequentialLoops.has(sessionId)) {
@@ -2614,7 +2622,7 @@ Respond with valid JSON only. Be concise and specific.`,
         return res.status(404).json({ message: "Session not found" });
       }
 
-      if (session.status !== "completed" && session.status !== "hardlocked") {
+      if (session.status !== "completed" && session.status !== "hardlocked" && session.status !== "knowledge_gap") {
         return res.status(400).json({ message: "Session not yet complete" });
       }
 
@@ -3651,7 +3659,7 @@ Respond with valid JSON only. Be concise and specific.`,
           for (let i = effectiveStartPhase; i < phaseRoute.length; i++) {
             lastPhaseIndex = i;
             const currentSession = await storage.getSession(session.id);
-            if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed") {
+            if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed" || currentSession.status === "knowledge_gap") {
               break;
             }
             await advanceSession(session.id, protocolDef, enrichedInput, provider, userApiKey, inputContentType, imageData, analysisType);
@@ -3829,7 +3837,7 @@ Respond with valid JSON only. Be concise and specific.`,
               for (let i = 0; i < phaseRoute.length; i++) {
                 lastPhaseIndex = i;
                 const currentSession = await storage.getSession(currentSid);
-                if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed") break;
+                if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed" || currentSession.status === "knowledge_gap") break;
                 await advanceSession(currentSid, protocolDef, input, providerName, userApiKey, inputContentType, imageData, analysisType);
               }
             } catch (err) {
@@ -3881,15 +3889,16 @@ Respond with valid JSON only. Be concise and specific.`,
         const sessionPhaseRoute = (session.phaseRoute as string[] | null) || ALL_PHASE_IDS;
         const totalPhases = sessionPhaseRoute.length;
 
-        let status: "running" | "completed" | "hardlocked" | "failed" = "running";
+        let status: "running" | "completed" | "hardlocked" | "failed" | "knowledge_gap" = "running";
         if (session.status === "completed") status = "completed";
+        else if (session.status === "knowledge_gap") status = "knowledge_gap";
         else if (session.status === "hardlocked") status = "hardlocked";
         else if (session.status === "failed") status = "failed";
 
         const cached = sessionStore.get(session.id);
         const standardOutput = cached?.output || session.standardOutput || null;
-        const standardLoading = cached ? cached.loading : session.standardOutput ? false : status === "running";
-        const standardError = cached?.error || (!session.standardOutput && status !== "running" ? "Standard output unavailable." : null);
+        const standardLoading = cached ? cached.loading : session.standardOutput ? false : (status === "running");
+        const standardError = cached?.error || (!session.standardOutput && status !== "running" && status !== "knowledge_gap" ? "Standard output unavailable." : null);
 
         let protocolOutput: string | null = null;
         let perspectiveAnalysis: Record<string, unknown> | null = null;
@@ -4072,8 +4081,9 @@ Be specific about content differences, not process details. Do not mention inter
       const sessionRouteProfile = (session.routeProfile as string) || "full";
       const totalPhases = sessionPhaseRoute.length;
 
-      let status: "running" | "completed" | "hardlocked" = "running";
+      let status: "running" | "completed" | "hardlocked" | "knowledge_gap" = "running";
       if (session.status === "completed") status = "completed";
+      else if (session.status === "knowledge_gap") status = "knowledge_gap";
       else if (session.status === "hardlocked") status = "hardlocked";
 
       const phaseExecMap = new Map(phaseExecutions.map(pe => [pe.phaseId, pe]));
@@ -4100,6 +4110,7 @@ Be specific about content differences, not process details. Do not mention inter
         const phaseState = exec.status === "passed" && exec.retries > 0 ? "retry" as const
           : exec.status === "passed" ? "complete" as const
           : exec.status === "hardlocked" ? "hardlock" as const
+          : exec.status === "knowledge_gap" ? "complete" as const
           : exec.retries > 0 ? "retry" as const
           : "processing" as const;
 
@@ -4159,7 +4170,7 @@ Be specific about content differences, not process details. Do not mention inter
 
       let protocolOutput: string | null = null;
       const logs = await storage.getAuditLogs(sessionId);
-      if (isAdmin || status === "completed" || status === "hardlocked") {
+      if (isAdmin || status === "completed" || status === "hardlocked" || status === "knowledge_gap") {
         const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
         const lastPassedLog = passedLogs[0];
         if (lastPassedLog?.output) {
@@ -4191,11 +4202,13 @@ Be specific about content differences, not process details. Do not mention inter
         || "";
 
       // Compute integrity score and execution proof
-      const integrityScore = computeIntegrityScore(status, totalRetries, completedCount, totalPhases, totalExternalConstraintRetries);
-      const proof = buildProof(sessionId, session.provider, status, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries);
+      const proofStatus: "running" | "completed" | "hardlocked" = status === "knowledge_gap" ? "completed" : status;
+      const integrityScore = computeIntegrityScore(proofStatus, totalRetries, completedCount, totalPhases, totalExternalConstraintRetries);
+      const proof = buildProof(sessionId, session.provider, proofStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries);
 
       // Build sanitized hardlock reason if hardlocked
       let hardlockReason: string | null = null;
+      let knowledgeGapDetected = status === "knowledge_gap";
       if (status === "hardlocked") {
         const hardlockLog = logs.find(l => l.action === "hardlock_triggered");
         const breachType = (hardlockLog?.details as any)?.breachType as string | undefined;
@@ -4250,12 +4263,13 @@ Be specific about content differences, not process details. Do not mention inter
         protocolOutput,
         protocolComplete,
         hardlockReason,
-        phaseTimeline: (isAdmin || status === "completed" || status === "hardlocked") ? phaseTimeline : null,
+        knowledgeGapDetected,
+        phaseTimeline: (isAdmin || status === "completed" || status === "hardlocked" || status === "knowledge_gap") ? phaseTimeline : null,
         timeline: isAdmin ? timeline : userTimeline,
         integrityScore,
-        proof: (status === "completed" || status === "hardlocked") ? proof : null,
-        estimatedCostUsd: (status === "completed" || status === "hardlocked") ? estimatedCostUsd : null,
-        estimatedWaterMl: (status === "completed" || status === "hardlocked") ? estimatedWaterMl : null,
+        proof: (status === "completed" || status === "hardlocked" || status === "knowledge_gap") ? proof : null,
+        estimatedCostUsd: (status === "completed" || status === "hardlocked" || status === "knowledge_gap") ? estimatedCostUsd : null,
+        estimatedWaterMl: (status === "completed" || status === "hardlocked" || status === "knowledge_gap") ? estimatedWaterMl : null,
         executionTrace,
         isAdmin,
         perspectiveAnalysis,
@@ -4274,7 +4288,7 @@ Be specific about content differences, not process details. Do not mention inter
       if (!session) {
         return res.status(404).json({ message: "Session not found" });
       }
-      if (session.status !== "completed" && session.status !== "hardlocked") {
+      if (session.status !== "completed" && session.status !== "hardlocked" && session.status !== "knowledge_gap") {
         return res.status(403).json({ message: "Session is still in progress" });
       }
 

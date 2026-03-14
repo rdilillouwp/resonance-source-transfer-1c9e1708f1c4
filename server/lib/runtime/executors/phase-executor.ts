@@ -230,7 +230,8 @@ export async function executePhase(
   // Update phase execution status
   const finalStatus = result.status === "passed" ? "passed"
     : result.status === "hardlocked" ? "hardlocked"
-      : "failed";
+      : result.status === "knowledge_gap" ? "knowledge_gap"
+        : "failed";
 
   await storage.updatePhaseExecution(phaseExec.id, finalStatus, result.retries, result.externalConstraintRetries);
 
