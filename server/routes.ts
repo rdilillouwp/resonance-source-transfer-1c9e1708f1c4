@@ -3681,9 +3681,13 @@ Respond with valid JSON only. Be concise and specific.`,
             maxTokens: 1024,
           });
           sessionStore.set(session.id, { output: callResult.output, loading: false, input });
-          storage.updateSessionStandardOutput(session.id, callResult.output).catch(() => {});
+          storage.updateSessionStandardOutput(session.id, callResult.output).catch((e) => {
+            console.error(`[standard-output] Failed to persist standard output for session ${session.id}:`, e);
+          });
         } catch (err: any) {
+          console.error(`[standard-output] Standard AI call failed for session ${session.id}:`, err?.message || err);
           sessionStore.set(session.id, { output: "", loading: false, error: "Standard AI response unavailable.", input });
+          storage.updateSessionStandardError(session.id, "Standard AI response unavailable.").catch(() => {});
         }
       })();
 
@@ -3862,9 +3866,13 @@ Respond with valid JSON only. Be concise and specific.`,
               userApiKey,
             });
             sessionStore.set(sid, { output: callResult.output, loading: false, input });
-            storage.updateSessionStandardOutput(sid, callResult.output).catch(() => {});
+            storage.updateSessionStandardOutput(sid, callResult.output).catch((e) => {
+              console.error(`[standard-output] Failed to persist standard output for session ${sid}:`, e);
+            });
           } catch (err: any) {
+            console.error(`[standard-output] Standard AI call failed for session ${sid}:`, err?.message || err);
             sessionStore.set(sid, { output: "", loading: false, error: "Standard AI response unavailable.", input });
+            storage.updateSessionStandardError(sid, "Standard AI response unavailable.").catch(() => {});
           }
         })();
 
@@ -3936,7 +3944,7 @@ Respond with valid JSON only. Be concise and specific.`,
         const cached = sessionStore.get(session.id);
         const standardOutput = cached?.output || session.standardOutput || null;
         const standardLoading = cached ? cached.loading : session.standardOutput ? false : (status === "running");
-        const standardError = cached?.error || (!session.standardOutput && status !== "running" && status !== "knowledge_gap" ? "Standard output unavailable." : null);
+        const standardError = cached?.error || session.standardError || (!session.standardOutput && status !== "running" && status !== "knowledge_gap" ? "Standard output unavailable." : null);
 
         let protocolOutput: string | null = null;
         let perspectiveAnalysis: Record<string, unknown> | null = null;
@@ -4195,13 +4203,13 @@ Be specific about content differences, not process details. Do not mention inter
       // Get standard AI output — check in-memory first, then fall back to DB (survives restarts)
       const cached = sessionStore.get(sessionId);
       const standardOutput = cached?.output || session.standardOutput || null;
-      // Terminal sessions never remain loading — if no output exists it has failed permanently
       const standardLoading = cached
         ? cached.loading
         : session.standardOutput
           ? false
           : status === "running";
       const standardError = cached?.error
+        || session.standardError
         || (!session.standardOutput && status !== "running" ? "Standard output unavailable." : null);
 
       const isAdmin = !!userSession?.isAdmin;

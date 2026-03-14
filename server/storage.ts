@@ -95,6 +95,7 @@ export interface IStorage {
   getAllCreatorInsights(): Promise<{ inviteCodeId: number; code: string; label: string | null; sessionCount: number; dominantSymbols: string[]; lensProfile: Record<string, number>; lastActive: string | null }[]>;
 
   updateSessionStandardOutput(sessionId: number, output: string): Promise<void>;
+  updateSessionStandardError(sessionId: number, error: string): Promise<void>;
   updateSessionRuntimeLayers(sessionId: number, layers: any): Promise<void>;
 
   getAuthAttempt(ip: string): Promise<AdminAuthAttempt | undefined>;
@@ -848,6 +849,12 @@ export class DatabaseStorage implements IStorage {
   async updateSessionStandardOutput(sessionId: number, output: string): Promise<void> {
     await db.update(sessions)
       .set({ standardOutput: output })
+      .where(eq(sessions.id, sessionId));
+  }
+
+  async updateSessionStandardError(sessionId: number, error: string): Promise<void> {
+    await db.update(sessions)
+      .set({ standardError: error })
       .where(eq(sessions.id, sessionId));
   }
 

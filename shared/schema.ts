@@ -24,6 +24,7 @@ export const sessions = pgTable("sessions", {
   inviteCodeId: integer("invite_code_id"),
   userSessionId: integer("user_session_id"),
   standardOutput: text("standard_output"),
+  standardError: text("standard_error"),
   runtimeLayers: json("runtime_layers"),
   comparisonGroupId: text("comparison_group_id"),
   priorSessionId: integer("prior_session_id"),

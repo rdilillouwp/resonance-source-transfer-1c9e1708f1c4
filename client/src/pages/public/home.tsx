@@ -1944,8 +1944,10 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
     return fullStandardWords.join("");
   }, [fullStandardWords, runState, displayedRevealCount]);
 
+  const isTerminal = runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap";
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 animate-fade-up">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 animate-fade-up" style={{ alignItems: "stretch" }}>
       {/* Baseline Model panel */}
       <div className="rounded-lg overflow-hidden flex flex-col transition-all duration-500"
         style={{
@@ -1970,7 +1972,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
             <span className="text-[8px] font-mono px-1.5 py-0.5 rounded" style={{ color: "rgba(255,255,255,0.18)", border: "1px solid rgba(255,255,255,0.06)" }}>RAW</span>
           )}
         </div>
-        <div className="flex-1 p-3 min-h-[120px] flex flex-col">
+        <div className="flex-1 p-3 min-h-[120px] flex flex-col overflow-auto" style={{ maxHeight: "600px" }}>
           {status?.standardError && !status?.standardOutput ? (
             <div className="flex items-center gap-2 text-xs text-white/30 m-auto font-mono">
               <span className="opacity-60">{status.standardError}</span>
@@ -1996,6 +1998,10 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
                 <div className="h-full rounded-full transition-all duration-700"
                   style={{ width: `${Math.max(5, smoothProgress * 100)}%`, background: "rgba(207,164,92,0.35)" }} />
               </div>
+            </div>
+          ) : isTerminal ? (
+            <div className="flex items-center justify-center flex-1 text-[10px] font-mono text-white/35">
+              Standard AI output was not available for this session.
             </div>
           ) : (
             <div className="flex items-center justify-center flex-1 text-[10px] font-mono text-white/12">Awaiting input...</div>
@@ -2063,7 +2069,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
             )}
           </div>
         </div>
-        <div className="flex-1 p-3 min-h-[120px] flex flex-col">
+        <div className="flex-1 p-3 min-h-[120px] flex flex-col overflow-auto" style={{ maxHeight: "600px" }}>
           {runState === "knowledge_gap" ? (
             <div className="flex flex-col items-center justify-center flex-1 gap-3 text-center px-4">
               <AlertTriangle className="w-6 h-6" style={{ color: "rgba(245,158,11,0.6)" }} />
