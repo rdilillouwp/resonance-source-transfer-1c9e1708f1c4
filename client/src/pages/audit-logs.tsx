@@ -1,3 +1,4 @@
+import { DiffPanel } from "@/components/diff-panel";
 import { WolfPageHeader } from "@/components/wolf-page-header";
 import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -1084,6 +1085,15 @@ export default function AuditLogs() {
                 <p className="text-xs text-muted-foreground/30 italic">No standard output recorded for this session.</p>
               )}
             </SessionOutputSection>
+
+            {sessionContent?.standardOutput && sessionContent?.finalOutput && selectedSessionId !== null && (
+              <DiffPanel
+                baseline={sessionContent.standardOutput}
+                protocol={sessionContent.finalOutput}
+                sessionId={selectedSessionId}
+                isAdmin={true}
+              />
+            )}
 
             {/* Output Bundle */}
             <SessionOutputSection

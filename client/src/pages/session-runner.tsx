@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Loader2, Terminal, PlayCircle, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw, ChevronDown, ChevronRight, Lock, Activity, FileText, AlertTriangle, Radio, Sparkles, Eye, Award, Clock, Cpu, AlertOctagon, Layers, RotateCw, Rocket, Lightbulb, ScrollText } from "lucide-react";
+import { DiffPanel } from "@/components/diff-panel";
 import { UserIntelligencePanel } from "@/components/user-intelligence-panel";
 import { EvidenceCredibilityPanel } from "@/components/evidence-credibility-panel";
 import { CrossRunPatternNotes } from "@/components/cross-run-pattern-notes";
@@ -227,6 +228,21 @@ export default function SessionRunner() {
     queryFn: () => adminFetch(`/api/admin/sessions/${sessionId}/runtime-layers`).then(r => r.json()),
     enabled: !!sessionId,
     refetchInterval: session?.status === "completed" ? false : 45000,
+  });
+
+  const { data: sessionContent } = useQuery<{
+    userInput: string | null;
+    finalOutput: string | null;
+    standardOutput: string | null;
+  }>({
+    queryKey: ["/api/admin/sessions", sessionId, "content"],
+    queryFn: async () => {
+      const res = await adminFetch(`/api/admin/sessions/${sessionId}/content`);
+      if (!res.ok) return { userInput: null, finalOutput: null, standardOutput: null };
+      return res.json();
+    },
+    enabled: !!sessionId && (session?.status === "completed" || session?.status === "hardlocked"),
+    staleTime: Infinity,
   });
 
   const executeSession = useExecuteSession();
@@ -872,6 +888,15 @@ export default function SessionRunner() {
                     )}
                   </CardContent>
                 </Card>
+
+                {isComplete && sessionContent?.standardOutput && sessionContent?.finalOutput && (
+                  <DiffPanel
+                    baseline={sessionContent.standardOutput}
+                    protocol={sessionContent.finalOutput}
+                    sessionId={sessionId}
+                    isAdmin={true}
+                  />
+                )}
               </div>
             </TabsContent>
 
