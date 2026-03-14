@@ -481,11 +481,36 @@
 /* ── Sacred Cog Engine — Active Segment Glow (heated brass) ───── */
 
 @keyframes cog-segment-glow {
-  0%, 100% { fill-opacity: 0.06; }
-  50%       { fill-opacity: 0.09; }
+  0%, 100% { fill-opacity: 0.08; }
+  30%      { fill-opacity: 0.14; }
+  50%      { fill-opacity: 0.18; }
+  70%      { fill-opacity: 0.12; }
 }
 .cog-active-segment {
-  animation: cog-segment-glow 4s ease-in-out infinite;
+  animation: cog-segment-glow 2.2s ease-in-out infinite;
+}
+
+/* ── Active Arc Sweep — animated glowing arc on active phase ───── */
+
+@keyframes cog-arc-sweep {
+  0%   { stroke-opacity: 0.2; stroke-width: 2; }
+  25%  { stroke-opacity: 0.55; stroke-width: 3; }
+  50%  { stroke-opacity: 0.7; stroke-width: 3.5; }
+  75%  { stroke-opacity: 0.45; stroke-width: 2.5; }
+  100% { stroke-opacity: 0.2; stroke-width: 2; }
+}
+.cog-active-arc {
+  animation: cog-arc-sweep 2s ease-in-out infinite;
+}
+
+/* ── Active Arc Inner Glow — softer inner arc pulse ──────────── */
+
+@keyframes cog-arc-inner-glow {
+  0%, 100% { stroke-opacity: 0.06; }
+  50%      { stroke-opacity: 0.18; }
+}
+.cog-active-arc-inner {
+  animation: cog-arc-inner-glow 2s ease-in-out infinite 0.3s;
 }
 
 /* ── Sacred Cog — Active Indicator Pulse (heated metal) ────────── */
@@ -496,31 +521,53 @@
     fill-opacity: 0.55;
   }
   50% {
-    r: 4;
-    fill-opacity: 0.65;
+    r: 5;
+    fill-opacity: 0.85;
   }
 }
 .cog-active-indicator {
-  animation: cog-indicator-pulse 3.5s ease-in-out infinite;
+  animation: cog-indicator-pulse 2s ease-in-out infinite;
 }
 
-/* ── Sacred Cog — Ignite Flash (subtle spark) ──────────────────── */
+/* ── Sacred Cog — Ignite Flash (dramatic spark) ──────────────── */
 
 @keyframes cog-ignite {
-  0%   { r: 3; fill-opacity: 0.4; }
-  50%  { r: 5; fill-opacity: 0.2; }
-  100% { r: 7; fill-opacity: 0; }
+  0%   { r: 3; fill-opacity: 0.6; }
+  30%  { r: 8; fill-opacity: 0.35; }
+  60%  { r: 12; fill-opacity: 0.1; }
+  100% { r: 16; fill-opacity: 0; }
 }
 .cog-ignite-flash {
-  animation: cog-ignite 0.5s ease-out forwards;
+  animation: cog-ignite 0.6s ease-out forwards;
+}
+
+/* ── Phase Handoff Burst — ripple when phase transitions ──────── */
+
+@keyframes cog-handoff-burst {
+  0%   { r: 4; stroke-opacity: 0.6; stroke-width: 2; }
+  40%  { r: 18; stroke-opacity: 0.3; stroke-width: 1.2; }
+  100% { r: 28; stroke-opacity: 0; stroke-width: 0.4; }
+}
+.cog-handoff-ripple {
+  animation: cog-handoff-burst 0.7s ease-out forwards;
+}
+
+/* ── Sealed Phase Crosshatch — completed phase engraved look ──── */
+
+@keyframes cog-sealed-shimmer {
+  0%, 100% { fill-opacity: 0.03; }
+  50%      { fill-opacity: 0.06; }
+}
+.cog-sealed-segment {
+  animation: cog-sealed-shimmer 6s ease-in-out infinite;
 }
 
 /* ── Sacred Cog — Radial Tick Burst ───────────────────────────── */
 
 @keyframes cog-radial-burst {
-  0%   { stroke-opacity: 0.25; transform: scaleY(0.7); }
-  30%  { stroke-opacity: 0.35; transform: scaleY(1); }
-  100% { stroke-opacity: 0; transform: scaleY(1.15); }
+  0%   { stroke-opacity: 0.35; transform: scaleY(0.7); }
+  30%  { stroke-opacity: 0.5; transform: scaleY(1); }
+  100% { stroke-opacity: 0; transform: scaleY(1.3); }
 }
 .cog-radial-tick {
   animation: cog-radial-burst 0.8s ease-out forwards;
@@ -531,22 +578,74 @@
 /* ── Sacred Cog — Active Phase Link Pulse ─────────────────────── */
 
 @keyframes cog-link-pulse {
-  0%, 100% { stroke-opacity: 0.15; }
-  50%       { stroke-opacity: 0.25; }
+  0%, 100% { stroke-opacity: 0.12; stroke-dashoffset: 0; }
+  50%      { stroke-opacity: 0.35; stroke-dashoffset: -5; }
 }
 .cog-active-link {
-  animation: cog-link-pulse 4s ease-in-out infinite;
+  animation: cog-link-pulse 2.5s ease-in-out infinite;
 }
 
 /* ── Sacred Cog — Torque Pulse on Hub ─────────────────────────── */
 
 @keyframes cog-torque {
-  0%   { stroke-opacity: 0.2; stroke-width: 0.6; }
-  50%  { stroke-opacity: 0.12; stroke-width: 0.4; }
-  100% { stroke-opacity: 0.2; stroke-width: 0.6; }
+  0%   { stroke-opacity: 0.25; stroke-width: 0.8; }
+  50%  { stroke-opacity: 0.1; stroke-width: 0.3; }
+  100% { stroke-opacity: 0.25; stroke-width: 0.8; }
 }
 .cog-torque-pulse {
-  animation: cog-torque 1s ease-in-out;
+  animation: cog-torque 0.8s ease-in-out;
+}
+
+/* ── Hardlock Seize — gears abruptly stop with bounce-back ───── */
+
+@keyframes cog-seize {
+  0%   { transform: rotate(0deg); }
+  30%  { transform: rotate(2deg); }
+  50%  { transform: rotate(-1.5deg); }
+  70%  { transform: rotate(0.8deg); }
+  85%  { transform: rotate(-0.3deg); }
+  100% { transform: rotate(0deg); }
+}
+.cog-seized {
+  animation: cog-seize 0.6s cubic-bezier(0.36, 0.07, 0.19, 0.97) forwards;
+}
+
+/* ── Hardlock Crimson Intensify — red glow builds ────────────── */
+
+@keyframes cog-crimson-intensify {
+  0%   { filter: drop-shadow(0 0 4px rgba(139,0,0,0.2)); }
+  40%  { filter: drop-shadow(0 0 18px rgba(139,0,0,0.6)) drop-shadow(0 0 36px rgba(139,0,0,0.3)); }
+  100% { filter: drop-shadow(0 0 12px rgba(139,0,0,0.45)) drop-shadow(0 0 24px rgba(139,0,0,0.2)); }
+}
+.cog-hardlock-glow {
+  animation: cog-crimson-intensify 1s ease-out forwards;
+}
+
+/* ── Hardlock Fracture — crack line on affected segment ───────── */
+
+@keyframes cog-fracture {
+  0%   { stroke-dashoffset: 40; stroke-opacity: 0; }
+  30%  { stroke-dashoffset: 20; stroke-opacity: 0.7; }
+  100% { stroke-dashoffset: 0; stroke-opacity: 0.5; }
+}
+.cog-fracture-line {
+  stroke-dasharray: 40;
+  animation: cog-fracture 0.8s ease-out forwards;
+}
+
+/* ── Retry Stutter — gear oscillation on retry ───────────────── */
+
+@keyframes cog-retry-stutter {
+  0%   { transform: rotate(0deg); }
+  15%  { transform: rotate(3deg); }
+  30%  { transform: rotate(-2deg); }
+  45%  { transform: rotate(1.5deg); }
+  60%  { transform: rotate(-1deg); }
+  75%  { transform: rotate(0.5deg); }
+  100% { transform: rotate(0deg); }
+}
+.cog-retry-stutter {
+  animation: cog-retry-stutter 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97);
 }
 
 /* ── Engine Container Breathe (firelight flicker on brass) ──────── */
