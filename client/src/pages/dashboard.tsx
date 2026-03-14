@@ -165,7 +165,7 @@ export default function Dashboard() {
       </div>
 
       {patternSummary && (
-        <Link href="/cross-run-registry">
+        <Link href="/intelligence#cross-run">
           <div className="rounded-xl p-3 flex flex-wrap items-center gap-x-6 gap-y-2 cursor-pointer hover:border-violet-500/30 transition-all"
             data-testid="panel-cross-run-summary"
             style={{
@@ -197,7 +197,7 @@ export default function Dashboard() {
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4" data-testid="grid-stat-cards">
-        <Link href="/protocols">
+        <Link href="/intelligence#protocols">
           <div className="glass-panel rounded-xl p-4 cursor-pointer hover:border-primary/40 transition-all group"
             data-testid="card-stat-protocols"
             style={{ background: "linear-gradient(135deg, rgba(207,164,92,0.04) 0%, rgba(6,10,15,0.6) 100%)", borderLeft: "3px solid rgba(207,164,92,0.40)" }}>

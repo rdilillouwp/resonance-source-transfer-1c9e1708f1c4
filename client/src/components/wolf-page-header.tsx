@@ -1,5 +1,12 @@
 import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import type { LucideIcon } from "lucide-react";
+import { createContext, useContext } from "react";
+
+const EmbeddedContext = createContext(false);
+
+export function EmbeddedProvider({ children }: { children: React.ReactNode }) {
+  return <EmbeddedContext.Provider value={true}>{children}</EmbeddedContext.Provider>;
+}
 
 interface WolfPageHeaderProps {
   title: string;
@@ -8,6 +15,8 @@ interface WolfPageHeaderProps {
 }
 
 export function WolfPageHeader({ title, subtitle, icon: Icon }: WolfPageHeaderProps) {
+  const isEmbedded = useContext(EmbeddedContext);
+  if (isEmbedded) return null;
   return (
     <div className="relative mb-6">
       {/* Top accent bar */}

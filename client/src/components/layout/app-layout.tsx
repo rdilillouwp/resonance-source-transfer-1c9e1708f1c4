@@ -1,7 +1,7 @@
 import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import { Link, useLocation } from "wouter";
 import { useState } from "react";
-import { Activity, List, Terminal, LogOut, Zap, Key, Settings, DollarSign, Layers, Cpu, Shield, ChevronRight, MoreHorizontal, X, FileText, Building2, KeyRound, BarChart3, Tags, TrendingUp, ArrowLeft, GitMerge, Radar, Brain, FileSearch, Scale } from "lucide-react";
+import { Activity, Terminal, LogOut, Zap, Key, Settings, DollarSign, Shield, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, Brain, CreditCard, Inbox } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -31,36 +31,15 @@ const navGroups = [
   {
     label: "INTELLIGENCE",
     items: [
-      { title: "Emergence Control", url: "/emergence", icon: Cpu },
-      { title: "Symbol Intelligence", url: "/symbol-intelligence", icon: Layers },
-      { title: "Cross-Run Registry", url: "/cross-run-registry", icon: GitMerge },
-      { title: "Behavioral Resonance", url: "/behavioral-resonance", icon: Radar },
-      { title: "Resonance Patterns", url: "/resonance-patterns", icon: Brain },
-      { title: "Evidence Conflicts", url: "/evidence-conflicts", icon: Scale },
-      { title: "Protocols", url: "/protocols", icon: List },
+      { title: "Intelligence", url: "/intelligence", icon: Brain },
     ],
   },
   {
-    label: "EVIDENCE",
+    label: "OPERATIONS",
     items: [
-      { title: "Evidence Credibility", url: "/evidence-credibility", icon: FileSearch },
-    ],
-  },
-  {
-    label: "API BILLING",
-    items: [
-      { title: "Organizations", url: "/billing/orgs", icon: Building2 },
-      { title: "API Keys", url: "/billing/keys", icon: KeyRound },
-      { title: "Usage & Billing", url: "/billing/usage", icon: BarChart3 },
-      { title: "Pricing", url: "/billing/pricing", icon: Tags },
-    ],
-  },
-  {
-    label: "MANAGEMENT",
-    items: [
+      { title: "Billing", url: "/billing", icon: CreditCard },
+      { title: "Requests", url: "/requests", icon: Inbox },
       { title: "Invites", url: "/invites", icon: Key },
-      { title: "API Requests", url: "/api-requests", icon: FileText },
-      { title: "Access Requests", url: "/access-requests", icon: Shield },
       { title: "Usage", url: "/usage", icon: DollarSign },
       { title: "Runtime Test", url: "/test-run", icon: Zap },
       { title: "Settings", url: "/settings", icon: Settings },

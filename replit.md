@@ -87,6 +87,14 @@ The application is structured into distinct Public User Interface and Admin Cont
 - Defines conditions for model elimination and memory storage based on credibility and weight.
 - Provides prompt-injection defense by capping credibility and memory-ineligibility for PromptProvidedClaims.
 
+**Admin Navigation (Consolidated):**
+- Sidebar reduced from 25+ items to ~11 across 3 groups: CORE, INTELLIGENCE, OPERATIONS.
+- Intelligence Hub (`/admin/intelligence`): Tabbed page combining Emergence, Symbols, Cross-Run, Behavioral, Patterns, Credibility, Conflicts, and Protocols.
+- Billing Hub (`/admin/billing`): Tabbed page combining Organizations, API Keys, Usage & Billing, and Pricing.
+- Requests Hub (`/admin/requests`): Tabbed page combining API Requests and Access Requests.
+- Hash-based tab navigation (e.g., `/admin/intelligence#cross-run`) for deep-linking to specific tabs.
+- `EmbeddedProvider` context in `WolfPageHeader` suppresses duplicate headers when pages render inside hub tabs.
+
 **Security Architecture:**
 - Uses httpOnly, secure, sameSite:strict cookies for session and admin tokens.
 - Token helpers prioritize cookies then header fallbacks.
