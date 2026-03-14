@@ -205,28 +205,35 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
     prevRunStateRef.current = runState;
   }, [runState]);
 
+  const cogSpeedRef = useRef(0.006);
+  const cogAngleRef = useRef(0);
+
   useEffect(() => {
-    let startTime: number | null = null;
-    const baseSpeed = runState === "running" ? 0.014
+    const targetSpeed = runState === "running" ? 0.014
       : runState === "completed" ? 0.003
       : runState === "hardlocked" ? 0
       : 0.006;
+    let prevTime: number | null = null;
     const animate = (now: number) => {
-      if (!startTime) startTime = now;
-      const elapsed = now - startTime;
-      if (runState !== "hardlocked") {
-        const speed = retryStutter ? baseSpeed * 0.15 : baseSpeed;
-        setCogRotation(elapsed * speed);
-      }
-      setHeartbeat(h => (h + (now - (startTime || now)) * 0.00001) % 1);
+      if (prevTime === null) { prevTime = now; cogRafRef.current = requestAnimationFrame(animate); return; }
+      const dt = now - prevTime;
+      prevTime = now;
+
+      const easeFactor = runState === "hardlocked" ? 0.15 : 0.004;
+      cogSpeedRef.current += (targetSpeed - cogSpeedRef.current) * Math.min(1, dt * easeFactor);
+      const effectiveSpeed = retryStutter ? cogSpeedRef.current * 0.15 : cogSpeedRef.current;
+      cogAngleRef.current += dt * effectiveSpeed;
+      setCogRotation(cogAngleRef.current);
+
+      setHeartbeat(h => (h + dt * 0.00001) % 1);
 
       setWheelRotation(prev => {
         const target = targetWheelRotation.current;
         const diff = target - prev;
         if (Math.abs(diff) < 0.002) return target;
         const timeSinceChange = performance.now() - lastPhaseChangeTime.current;
-        const easeFactor = timeSinceChange < 200 ? 0.2 : 0.06;
-        return prev + diff * easeFactor;
+        const easeF = timeSinceChange < 200 ? 0.2 : 0.06;
+        return prev + diff * easeF;
       });
 
       cogRafRef.current = requestAnimationFrame(animate);
