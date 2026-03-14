@@ -2562,7 +2562,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
   const computeEngineSize = () => {
     const w = typeof window !== "undefined" ? window.innerWidth : 1024;
     const h = typeof window !== "undefined" ? window.innerHeight : 800;
-    const heightBudget = h - 300;
+    const heightBudget = h - 220;
     let widthBased: number;
     if (w < 640) widthBased = Math.min(w - 40, 320);
     else if (w < 1024) widthBased = 380;
@@ -2638,7 +2638,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
         <div className="flex-1 min-w-0 flex flex-col items-center justify-center overflow-y-auto"
           style={{ background: "radial-gradient(ellipse 55% 50% at 50% 45%, rgba(249,115,22,0.07) 0%, rgba(207,164,92,0.05) 22%, rgba(207,164,92,0.02) 45%, transparent 65%)" }}>
 
-          <div className="flex justify-center">
+          <div className="flex justify-center p-4">
             <CircularProtocolEngine phaseTimeline={[]} runState="idle" completedCount={0} size={engineSize} />
           </div>
 
