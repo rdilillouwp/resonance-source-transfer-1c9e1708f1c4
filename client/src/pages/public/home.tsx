@@ -1817,9 +1817,22 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
     const s = secs % 60;
     return m > 0 ? `${m}m ${s.toString().padStart(2, "0")}s` : `${s}s`;
   };
-  const etaSecs = completedCount > 0 && elapsedSeconds > 0
-    ? Math.max(0, Math.round((elapsedSeconds / completedCount) * (routePhaseCount - completedCount)))
-    : null;
+
+  const etaRef = useRef<{ targetSecs: number; snapshotElapsed: number; lastCompleted: number } | null>(null);
+
+  const etaSecs = useMemo(() => {
+    if (completedCount <= 0 || elapsedSeconds <= 0) {
+      etaRef.current = null;
+      return null;
+    }
+    const rawEta = Math.round((elapsedSeconds / completedCount) * (routePhaseCount - completedCount));
+    if (!etaRef.current || etaRef.current.lastCompleted !== completedCount) {
+      etaRef.current = { targetSecs: rawEta, snapshotElapsed: elapsedSeconds, lastCompleted: completedCount };
+    }
+    const { targetSecs, snapshotElapsed } = etaRef.current;
+    const delta = elapsedSeconds - snapshotElapsed;
+    return Math.max(0, targetSecs - delta);
+  }, [completedCount, elapsedSeconds, routePhaseCount]);
 
   // Progress-synchronized baseline reveal: during a run, drip-feed the baseline
   // output proportionally to protocol phase progress so both panels advance together.
@@ -1986,8 +1999,8 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
                     {completedCount}/{routePhaseCount} · updating
                   </span>
                   <span className="flex items-center gap-2 shrink-0">
-                    {elapsedSeconds > 0 && <span className="text-white/15">{fmtTime(elapsedSeconds)}</span>}
-                    {etaSecs !== null && etaSecs > 5 && <span style={{ color: "rgba(207,164,92,0.25)" }}>~{fmtTime(etaSecs)}</span>}
+                    {elapsedSeconds > 0 && <span className="text-white/15">{fmtTime(elapsedSeconds)} elapsed</span>}
+                    {etaSecs !== null && etaSecs > 5 && <span style={{ color: "rgba(207,164,92,0.25)" }}>~{fmtTime(etaSecs)} left</span>}
                   </span>
                 </div>
               )}
@@ -2007,9 +2020,9 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
                   style={{ width: `${(completedCount / routePhaseCount) * 100}%`, background: "rgba(207,164,92,0.50)" }} />
               </div>
               {elapsedSeconds > 0 && (
-                <div className="flex items-center gap-2 text-[8px] font-mono text-white/15">
-                  <span>{fmtTime(elapsedSeconds)}</span>
-                  {etaSecs !== null && etaSecs > 5 && <span style={{ color: "rgba(207,164,92,0.20)" }}>~{fmtTime(etaSecs)}</span>}
+                <div className="flex items-center gap-3 text-[8px] font-mono text-white/15">
+                  <span>{fmtTime(elapsedSeconds)} elapsed</span>
+                  {etaSecs !== null && etaSecs > 5 && <span style={{ color: "rgba(207,164,92,0.25)" }}>~{fmtTime(etaSecs)} left</span>}
                 </div>
               )}
             </div>
