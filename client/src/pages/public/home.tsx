@@ -3853,6 +3853,8 @@ export default function PublicHome() {
       return token ? !!localStorage.getItem(`resonance_ran_${token}`) : false;
     } catch { return false; }
   });
+  const [userLabel, setUserLabel] = useState<string | null>(null);
+  const [userCode, setUserCode] = useState<string | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(() => {
     try { return localStorage.getItem("resonance_access"); } catch { return null; }
   });
@@ -3910,6 +3912,8 @@ export default function PublicHome() {
             isAdminRef.current = false;
             setIsAdmin(false);
           }
+          setUserLabel(data.inviteLabel || null);
+          setUserCode(data.inviteCode || null);
         }
       } catch { }
     })();
@@ -4320,6 +4324,7 @@ export default function PublicHome() {
 
   const handleUnlocked = async (token: string, code: string, adminFlag?: boolean, usesRemaining?: number) => {
     setAccessToken(token);
+    setUserCode(code);
     if (!adminFlag) {
       setOriginalCode(code);
       try { localStorage.setItem("resonance_original_code", code); } catch { }
@@ -4483,9 +4488,10 @@ export default function PublicHome() {
             </div>
             <div className="flex items-center gap-3 text-[9px] font-mono">
               <div className="hidden md:flex items-center gap-1.5 px-2 py-1 rounded"
+                data-testid="header-user-badge"
                 style={{ border: "1px solid rgba(207,164,92,0.15)", color: "rgba(207,164,92,0.40)" }}>
                 <Shield className="w-3 h-3" />
-                <span>21-PHASE PROTOCOL</span>
+                <span data-testid="header-user-label">{userLabel || userCode || ""}</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <div className="w-1.5 h-1.5 rounded-full animate-pulse"

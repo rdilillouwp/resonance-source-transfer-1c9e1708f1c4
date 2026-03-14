@@ -3406,7 +3406,16 @@ Respond with valid JSON only. Be concise and specific.`,
       if (!(await requireSessionToken(req, res))) return;
       const token = getSessionToken(req) as string;
       const userSession = await storage.getUserSessionByToken(token);
-      res.json({ isAdmin: !!userSession?.isAdmin });
+      let inviteLabel: string | null = null;
+      let inviteCode: string | null = null;
+      if (userSession) {
+        const invite = await storage.getInviteCodeById(userSession.inviteCodeId);
+        if (invite) {
+          inviteLabel = invite.label ?? null;
+          inviteCode = invite.code;
+        }
+      }
+      res.json({ isAdmin: !!userSession?.isAdmin, inviteLabel, inviteCode });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
