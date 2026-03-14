@@ -5,7 +5,7 @@ import { useLogs } from "@/hooks/use-logs";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { adminFetch } from "@/lib/queryClient";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Activity, ShieldAlert, CheckCircle2, List, Loader2, Ban, Trash2, ChevronDown, ChevronUp, HeartPulse, Terminal, Clock, GitMerge } from "lucide-react";
+import { Activity, ShieldAlert, CheckCircle2, List, Loader2, Ban, Trash2, ChevronDown, ChevronUp, HeartPulse, Terminal, Clock, GitMerge, AlertTriangle, FileText, Shield, Inbox } from "lucide-react";
 import { StatusBadge } from "@/components/status-badge";
 import { formatDistanceToNow } from "date-fns";
 import { Link } from "wouter";
@@ -81,6 +81,16 @@ export default function Dashboard() {
     queryFn: () => adminFetch("/api/admin/cross-run-patterns/summary").then(r => r.json()),
     staleTime: 60000,
   });
+  const { data: pendingApiRequests } = useQuery<{ id: number; orgName: string; contactEmail: string; status: string; createdAt: string }[]>({
+    queryKey: ["/api/admin/api-requests", "pending"],
+    queryFn: () => adminFetch("/api/admin/api-requests?status=pending").then(r => r.json()),
+    staleTime: 30000,
+  });
+  const { data: pendingAccessRequests } = useQuery<{ id: number; email: string; status: string; createdAt: string }[]>({
+    queryKey: ["/api/admin/access-requests", "pending"],
+    queryFn: () => adminFetch("/api/admin/access-requests?status=pending").then(r => r.json()),
+    staleTime: 30000,
+  });
   const unbanMutation = useMutation({
     mutationFn: async (ip: string) => {
       const res = await adminFetch(`/api/admin/bans/${encodeURIComponent(ip)}`, { method: "DELETE" });
@@ -90,6 +100,8 @@ export default function Dashboard() {
   });
 
   const [bansExpanded, setBansExpanded] = useState(false);
+  const [sessionsExpanded, setSessionsExpanded] = useState(true);
+  const [logsExpanded, setLogsExpanded] = useState(true);
 
   const activeSessions = useMemo(() => sessions?.filter(s => s.status === "in_progress") || [], [sessions]);
   const lockedSessions = useMemo(() => sessions?.filter(s => s.status === "hardlocked") || [], [sessions]);
@@ -195,6 +207,89 @@ export default function Dashboard() {
           </div>
         </Link>
       )}
+
+      {(() => {
+        const apiCount = pendingApiRequests?.length ?? 0;
+        const accessCount = pendingAccessRequests?.length ?? 0;
+        const totalPending = apiCount + accessCount;
+        const hasHardlocks = lockedSessions.length > 0;
+        if (totalPending === 0 && !hasHardlocks && !hasBans) return null;
+        return (
+          <div className="rounded-xl overflow-hidden" data-testid="panel-needs-attention"
+            style={{
+              background: "linear-gradient(135deg, rgba(239,68,68,0.03) 0%, rgba(234,179,8,0.03) 50%, rgba(6,10,15,0.8) 100%)",
+              border: "1px solid rgba(239,68,68,0.15)",
+            }}>
+            <div className="px-4 py-3 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(239,68,68,0.10)" }}>
+              <AlertTriangle className="w-4 h-4" style={{ color: "rgba(239,68,68,0.65)" }} />
+              <span className="font-mono text-[10px] tracking-[0.14em] uppercase font-bold" style={{ color: "rgba(239,68,68,0.70)" }}>
+                NEEDS ATTENTION
+              </span>
+              <span className="ml-auto text-[10px] font-mono px-1.5 py-0.5 rounded"
+                style={{ background: "rgba(239,68,68,0.10)", color: "rgba(239,68,68,0.65)" }}>
+                {totalPending + (hasHardlocks ? 1 : 0) + (hasBans ? 1 : 0)} item{(totalPending + (hasHardlocks ? 1 : 0) + (hasBans ? 1 : 0)) !== 1 ? "s" : ""}
+              </span>
+            </div>
+            <div className="p-3 space-y-2">
+              {apiCount > 0 && (
+                <Link href="/requests#api">
+                  <div className="flex items-center gap-3 p-3 rounded-lg cursor-pointer transition-all hover:bg-white/[0.03]"
+                    data-testid="attention-api-requests"
+                    style={{ background: "rgba(234,179,8,0.04)", border: "1px solid rgba(234,179,8,0.12)" }}>
+                    <FileText className="w-4 h-4 shrink-0" style={{ color: "rgba(234,179,8,0.65)" }} />
+                    <div className="flex-1 min-w-0">
+                      <span className="text-xs font-medium text-white/70">{apiCount} pending API request{apiCount !== 1 ? "s" : ""}</span>
+                      <p className="text-[10px] font-mono text-white/30 mt-0.5">Review and approve or reject</p>
+                    </div>
+                    <ChevronDown className="w-3.5 h-3.5 -rotate-90 text-white/20" />
+                  </div>
+                </Link>
+              )}
+              {accessCount > 0 && (
+                <Link href="/requests#access">
+                  <div className="flex items-center gap-3 p-3 rounded-lg cursor-pointer transition-all hover:bg-white/[0.03]"
+                    data-testid="attention-access-requests"
+                    style={{ background: "rgba(139,92,246,0.04)", border: "1px solid rgba(139,92,246,0.12)" }}>
+                    <Shield className="w-4 h-4 shrink-0" style={{ color: "rgba(139,92,246,0.65)" }} />
+                    <div className="flex-1 min-w-0">
+                      <span className="text-xs font-medium text-white/70">{accessCount} pending access request{accessCount !== 1 ? "s" : ""}</span>
+                      <p className="text-[10px] font-mono text-white/30 mt-0.5">Grant or deny platform access</p>
+                    </div>
+                    <ChevronDown className="w-3.5 h-3.5 -rotate-90 text-white/20" />
+                  </div>
+                </Link>
+              )}
+              {hasHardlocks && (
+                <Link href="/sessions">
+                  <div className="flex items-center gap-3 p-3 rounded-lg cursor-pointer transition-all hover:bg-white/[0.03]"
+                    data-testid="attention-hardlocks"
+                    style={{ background: "rgba(239,68,68,0.04)", border: "1px solid rgba(239,68,68,0.12)" }}>
+                    <ShieldAlert className="w-4 h-4 shrink-0" style={{ color: "rgba(239,68,68,0.60)" }} />
+                    <div className="flex-1 min-w-0">
+                      <span className="text-xs font-medium text-white/70">{lockedSessions.length} hardlocked session{lockedSessions.length !== 1 ? "s" : ""}</span>
+                      <p className="text-[10px] font-mono text-white/30 mt-0.5">
+                        {lastHardlock ? `Last: ${formatDistanceToNow(new Date(lastHardlock.updatedAt || lastHardlock.createdAt), { addSuffix: true })}` : "Review failed sessions"}
+                      </p>
+                    </div>
+                    <ChevronDown className="w-3.5 h-3.5 -rotate-90 text-white/20" />
+                  </div>
+                </Link>
+              )}
+              {hasBans && (
+                <div className="flex items-center gap-3 p-3 rounded-lg"
+                  data-testid="attention-bans"
+                  style={{ background: "rgba(239,68,68,0.04)", border: "1px solid rgba(239,68,68,0.10)" }}>
+                  <Ban className="w-4 h-4 shrink-0" style={{ color: "rgba(239,68,68,0.50)" }} />
+                  <div className="flex-1 min-w-0">
+                    <span className="text-xs font-medium text-white/60">{bans!.length} banned IP{bans!.length !== 1 ? "s" : ""}</span>
+                    <p className="text-[10px] font-mono text-white/25 mt-0.5">Active IP bans in effect</p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4" data-testid="grid-stat-cards">
         <Link href="/intelligence#protocols">
@@ -322,7 +417,11 @@ export default function Dashboard() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="glass-panel rounded-xl overflow-hidden" data-testid="panel-active-sessions">
-          <div className="p-4 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(207,164,92,0.08)" }}>
+          <button
+            onClick={() => setSessionsExpanded(e => !e)}
+            className="w-full p-4 flex items-center gap-2 text-left transition-colors hover:bg-white/[0.01]"
+            data-testid="button-toggle-sessions"
+            style={{ borderBottom: "1px solid rgba(207,164,92,0.08)" }}>
             <Terminal className="w-4 h-4" style={{ color: "rgba(59,130,246,0.65)" }} />
             <span className="text-sm font-medium text-white/70">Active Sessions</span>
             {activeSessions.length > 0 && (
@@ -331,8 +430,9 @@ export default function Dashboard() {
                 {activeSessions.length} RUNNING
               </span>
             )}
-          </div>
-          <div className="p-4">
+            {sessionsExpanded ? <ChevronUp className="w-4 h-4 text-white/30" /> : <ChevronDown className="w-4 h-4 text-white/30" />}
+          </button>
+          {sessionsExpanded && <div className="p-4">
             {activeSessions.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-32 text-center">
                 <div className="text-xs font-mono text-white/25 mb-2">No active sessions</div>
@@ -381,15 +481,21 @@ export default function Dashboard() {
                 })}
               </div>
             )}
-          </div>
+          </div>}
         </div>
 
         <div className="glass-panel rounded-xl overflow-hidden" data-testid="panel-recent-audit">
-          <div className="p-4 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(207,164,92,0.08)" }}>
+          <button
+            onClick={() => setLogsExpanded(e => !e)}
+            className="w-full p-4 flex items-center gap-2 text-left transition-colors hover:bg-white/[0.01]"
+            data-testid="button-toggle-logs"
+            style={{ borderBottom: "1px solid rgba(207,164,92,0.08)" }}>
             <Clock className="w-4 h-4" style={{ color: "rgba(207,164,92,0.55)" }} />
             <span className="text-sm font-medium text-white/70">Recent Audit Logs</span>
-          </div>
-          <div className="p-4">
+            <span className="ml-auto" />
+            {logsExpanded ? <ChevronUp className="w-4 h-4 text-white/30" /> : <ChevronDown className="w-4 h-4 text-white/30" />}
+          </button>
+          {logsExpanded && <div className="p-4">
             <div className="space-y-2">
               {logs?.slice(0, 7).map((log) => {
                 const severity = getSeverity(log.action);
@@ -433,7 +539,7 @@ export default function Dashboard() {
                 </Button>
               </Link>
             </div>
-          </div>
+          </div>}
         </div>
       </div>
     </div>

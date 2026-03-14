@@ -584,9 +584,9 @@ export default function SessionRunner() {
               <TabsTrigger value="output" className="text-xs" data-testid="tab-output">Output</TabsTrigger>
               <TabsTrigger value="logs" className="text-xs" data-testid="tab-logs">Audit Logs</TabsTrigger>
               <TabsTrigger value="telemetry" className="text-xs" data-testid="tab-telemetry">Telemetry</TabsTrigger>
-              <TabsTrigger value="emergence" className="text-xs flex items-center gap-1.5" data-testid="tab-emergence">
-                <Sparkles className="w-3 h-3" />
-                Emergence
+              <TabsTrigger value="diagnostics" className="text-xs flex items-center gap-1.5" data-testid="tab-diagnostics">
+                <Cpu className="w-3 h-3" />
+                Diagnostics
                 {(() => {
                   const efCount = sequentialRunData?.emergentFunctions?.length ?? 0;
                   const flagCount = efCount > 0 ? efCount : (execSummary?.emergentFlags?.length ?? 0);
@@ -597,18 +597,6 @@ export default function SessionRunner() {
                     </span>
                   );
                 })()}
-              </TabsTrigger>
-              <TabsTrigger value="layers" className="text-xs flex items-center gap-1.5" data-testid="tab-layers">
-                <Layers className="w-3 h-3" />
-                Layers
-              </TabsTrigger>
-              <TabsTrigger value="intelligence" className="text-xs flex items-center gap-1.5" data-testid="tab-intelligence">
-                <Eye className="w-3 h-3" />
-                Intel
-              </TabsTrigger>
-              <TabsTrigger value="evidence" className="text-xs flex items-center gap-1.5" data-testid="tab-evidence">
-                <Shield className="w-3 h-3" />
-                Evidence
               </TabsTrigger>
             </TabsList>
 
@@ -964,7 +952,7 @@ export default function SessionRunner() {
                                 <span className="text-foreground/60">{ev.phase_count}</span>&nbsp;phases&nbsp;·&nbsp;<span className="text-yellow-400/70">{ev.retries}</span>&nbsp;retries&nbsp;·&nbsp;
                                 {liveEfCount > 0 ? (
                                   <button
-                                    onClick={() => setActiveTab("emergence")}
+                                    onClick={() => setActiveTab("diagnostics")}
                                     className="px-1 py-0.5 bg-orange-500/20 text-orange-400 border border-orange-500/30 rounded text-[9px] font-mono font-bold hover:bg-orange-500/30 transition-colors"
                                     data-testid="button-jump-emergence"
                                   >
@@ -1075,264 +1063,303 @@ export default function SessionRunner() {
               </Card>
             </TabsContent>
 
-            {/* Emergence Tab */}
-            <TabsContent value="emergence">
-              <Card className="glass-panel" data-testid="card-emergence">
-                <CardHeader className="py-3 px-4 border-b border-border/50">
-                  <CardTitle className="text-xs font-mono text-muted-foreground uppercase tracking-wider flex items-center gap-2">
-                    <Sparkles className="w-3 h-3 text-orange-400" />
-                    Emergence Events
-                  </CardTitle>
-                  <CardDescription className="text-xs mt-1">
-                    Behavioral patterns detected by the emergence layer during this session
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="p-4">
-                  {!sequentialRunData ? (
-                    <div className="flex justify-center p-8">
-                      <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-                    </div>
-                  ) : (sequentialRunData.emergentFunctions?.length ?? 0) === 0 ? (
-                    (execSummary?.emergentFlags?.length ?? 0) > 0 ? (
-                      <div className="space-y-3" data-testid="emergence-from-summary">
-                        <div className="flex items-center gap-2 px-1 pb-2 border-b border-border/20">
-                          <AlertOctagon className="w-3.5 h-3.5 text-orange-400/60" />
-                          <span className="text-[10px] font-mono text-orange-400/60 uppercase tracking-wider">Emergent flags from Executive Summary</span>
+            {/* Diagnostics Tab */}
+            <TabsContent value="diagnostics">
+              <div className="space-y-4" data-testid="diagnostics-container">
+                <Collapsible defaultOpen>
+                  <Card className="glass-panel overflow-hidden" data-testid="card-emergence">
+                    <CollapsibleTrigger className="w-full">
+                      <div className="flex items-center justify-between px-4 py-3 border-b border-border/30 bg-orange-950/10">
+                        <div className="flex items-center gap-2">
+                          <Sparkles className="w-4 h-4 text-orange-400" />
+                          <span className="text-xs font-mono font-bold uppercase tracking-wider">Emergence Events</span>
+                          {(() => {
+                            const efCount = sequentialRunData?.emergentFunctions?.length ?? 0;
+                            const flagCount = efCount > 0 ? efCount : (execSummary?.emergentFlags?.length ?? 0);
+                            if (flagCount === 0) return null;
+                            return (
+                              <Badge variant="outline" className="h-5 px-1.5 text-[9px] font-mono font-bold text-orange-400 border-orange-500/30 bg-orange-500/10">
+                                {flagCount}
+                              </Badge>
+                            );
+                          })()}
                         </div>
-                        {execSummary!.emergentFlags.map((flag, i) => (
-                          <div key={i} className="flex items-start gap-3 p-3 rounded-lg border border-orange-500/20 bg-orange-950/10" data-testid={`emergence-summary-flag-${i}`}>
-                            <Sparkles className="w-3.5 h-3.5 mt-0.5 shrink-0 text-orange-400/60" />
-                            <p className="text-xs text-orange-300/70 leading-relaxed">{flag}</p>
-                          </div>
-                        ))}
+                        <ChevronDown className="w-4 h-4 text-muted-foreground" />
                       </div>
-                    ) : (
-                      <div className="flex flex-col items-center justify-center py-12 text-center gap-3" data-testid="emergence-empty-state">
-                        <div className="w-10 h-10 rounded-full bg-zinc-800/60 flex items-center justify-center">
-                          <Sparkles className="w-5 h-5 text-muted-foreground/40" />
-                        </div>
-                        <p className="text-sm text-muted-foreground">No emergence events detected in this session.</p>
-                        <p className="text-xs text-muted-foreground/50 max-w-sm">Emergence events are registered via the admin emergence stress test after a session completes.</p>
-                      </div>
-                    )
-                  ) : (
-                    <div className="space-y-3">
-                      {sequentialRunData.emergentFunctions.map((ef) => {
-                        const cls = DETECTION_CLASS_LABELS[ef.detectionClass] ?? { label: ef.detectionClass, description: "", color: "text-zinc-400 bg-zinc-500/10 border-zinc-500/20" };
-                        const bucket = REGISTRY_BUCKET_LABELS[ef.registryBucket] ?? ef.registryBucket;
-                        const isEfExpanded = expandedEfs.has(ef.efId);
-                        const score = ef.emergenceConfidenceScore ?? 0;
-                        const scoreColor = score >= 70 ? "bg-green-500" : score >= 40 ? "bg-yellow-500" : "bg-zinc-500";
-                        const scoreLabel = score >= 70 ? "High" : score >= 40 ? "Medium" : "Low";
-                        const statusColor = ef.approvalStatus === "Approved"
-                          ? "text-green-400 bg-green-500/10 border-green-500/20"
-                          : ef.approvalStatus === "Contained"
-                          ? "text-red-400 bg-red-500/10 border-red-500/20"
-                          : "text-zinc-400 bg-zinc-500/10 border-zinc-500/20";
-                        const observedPhaseNames = (ef.observedPhases ?? []).map(phId => {
-                          const num = parseInt(phId.replace("phase_", ""));
-                          return isNaN(num) ? phId : (PHASE_NAMES[num - 1] || phId);
-                        });
-
-                        return (
-                          <div key={ef.efId} className="rounded-lg border border-border/40 bg-black/20 overflow-hidden" data-testid={`card-ef-${ef.efId}`}>
-                            <button
-                              className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-white/[0.02] transition-colors"
-                              onClick={() => setExpandedEfs(prev => {
-                                const next = new Set(prev);
-                                next.has(ef.efId) ? next.delete(ef.efId) : next.add(ef.efId);
-                                return next;
-                              })}
-                              data-testid={`button-expand-ef-${ef.efId}`}
-                            >
-                              <div className="flex items-center gap-2 flex-1 min-w-0">
-                                <span className="text-xs font-mono font-bold text-muted-foreground/60 shrink-0">{ef.efId}</span>
-                                <span className={`px-1.5 py-0.5 rounded border text-[10px] font-mono font-bold shrink-0 ${cls.color}`}>
-                                  {ef.detectionClass} · {cls.label}
-                                </span>
-                                <span className={`px-1.5 py-0.5 rounded border text-[10px] font-mono shrink-0 ${statusColor}`}>
-                                  {ef.approvalStatus}
-                                </span>
-                                <span className="text-xs text-muted-foreground/60 truncate hidden sm:block">{ef.behaviorSummary}</span>
-                              </div>
-                              {isEfExpanded ? <ChevronDown className="w-3.5 h-3.5 text-muted-foreground shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />}
-                            </button>
-
-                            {isEfExpanded && (
-                              <div className="px-4 pb-4 pt-1 space-y-4 border-t border-border/30 bg-black/10">
-                                <div>
-                                  <p className="text-[10px] font-mono text-muted-foreground uppercase mb-1.5">What was detected</p>
-                                  <div className={`p-3 rounded border text-xs leading-relaxed ${cls.color}`}>
-                                    <span className="font-bold">{ef.detectionClass} — {cls.label}: </span>
-                                    {cls.description}
-                                  </div>
-                                </div>
-
-                                <div>
-                                  <div className="flex items-center justify-between mb-1.5">
-                                    <p className="text-[10px] font-mono text-muted-foreground uppercase">Confidence score</p>
-                                    <span className="text-[10px] font-mono text-muted-foreground">{scoreLabel} · {score}/100</span>
-                                  </div>
-                                  <div className="h-2 bg-black/40 rounded-full border border-border/30 overflow-hidden">
-                                    <div className={`h-full rounded-full transition-all duration-500 ${scoreColor}`} style={{ width: `${score}%` }} />
-                                  </div>
-                                </div>
-
-                                <div>
-                                  <p className="text-[10px] font-mono text-muted-foreground uppercase mb-1">Registry classification</p>
-                                  <p className="text-xs text-foreground/70">
-                                    <span className="font-mono font-bold text-foreground/50">{ef.registryBucket}</span>{" — "}{bucket}
-                                  </p>
-                                </div>
-
-                                <div>
-                                  <p className="text-[10px] font-mono text-muted-foreground uppercase mb-1">Behavior summary</p>
-                                  <p className="text-xs text-foreground/80 leading-relaxed">{ef.behaviorSummary}</p>
-                                </div>
-
-                                {observedPhaseNames.length > 0 && (
-                                  <div>
-                                    <p className="text-[10px] font-mono text-muted-foreground uppercase mb-1.5">Observed in phases</p>
-                                    <div className="flex flex-wrap gap-1.5">
-                                      {observedPhaseNames.map((name, i) => (
-                                        <span key={i} className="px-2 py-0.5 bg-blue-950/30 border border-blue-900/30 rounded text-blue-300/80 text-[10px] font-mono">
-                                          {name}
-                                        </span>
-                                      ))}
-                                    </div>
-                                  </div>
-                                )}
-                              </div>
-                            )}
+                    </CollapsibleTrigger>
+                    <CollapsibleContent>
+                      <CardContent className="p-4">
+                        {!sequentialRunData ? (
+                          <div className="flex justify-center p-8">
+                            <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
                           </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            </TabsContent>
-
-            <TabsContent value="layers">
-              <div className="space-y-4">
-                {isLayersLoading ? (
-                  <div className="flex justify-center p-8"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
-                ) : !runtimeLayers?.blocks?.length ? (
-                  <Card className="glass-panel">
-                    <CardContent className="flex flex-col items-center justify-center p-8 text-muted-foreground text-sm gap-2">
-                      <Layers className="w-5 h-5 opacity-30" />
-                      <span>No runtime layer blocks classified yet. Execute phases to generate layer data.</span>
-                    </CardContent>
-                  </Card>
-                ) : (
-                  <>
-                    <div className="flex flex-wrap items-center gap-2 p-3 rounded-lg border border-border/50 bg-black/40" data-testid="layer-summary-strip">
-                      <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-muted-foreground mr-2">Run Layer Summary</span>
-                      {([
-                        { key: "phase_output", label: "Phase Output", icon: <FileText className="w-3 h-3" />, color: "text-green-400 bg-green-500/10 border-green-500/20" },
-                        { key: "audit_log", label: "Audit Log", icon: <ScrollText className="w-3 h-3" />, color: "text-blue-400 bg-blue-500/10 border-blue-500/20" },
-                        { key: "repass_directive", label: "Repass", icon: <RotateCw className="w-3 h-3" />, color: "text-yellow-400 bg-yellow-500/10 border-yellow-500/20" },
-                        { key: "deployment_guidance", label: "Deploy", icon: <Rocket className="w-3 h-3" />, color: "text-purple-400 bg-purple-500/10 border-purple-500/20" },
-                        { key: "emergent_note", label: "Emergent", icon: <Lightbulb className="w-3 h-3" />, color: "text-orange-400 bg-orange-500/10 border-orange-500/20" },
-                      ] as const).map(layer => {
-                        const count = runtimeLayers.counts[layer.key] ?? 0;
-                        return (
-                          <Badge
-                            key={layer.key}
-                            variant="outline"
-                            className={`h-6 px-2 text-[10px] font-mono font-bold border flex items-center gap-1.5 ${layer.color}`}
-                            data-testid={`badge-layer-count-${layer.key}`}
-                          >
-                            {layer.icon}
-                            {layer.label}: {count}
-                          </Badge>
-                        );
-                      })}
-                    </div>
-
-                    {([
-                      { key: "phase_output" as const, label: "Phase Output", icon: <FileText className="w-4 h-4 text-green-400" />, borderColor: "border-green-500/30", headerBg: "bg-green-950/20" },
-                      { key: "audit_log" as const, label: "Audit Log", icon: <ScrollText className="w-4 h-4 text-blue-400" />, borderColor: "border-blue-500/30", headerBg: "bg-blue-950/20" },
-                      { key: "repass_directive" as const, label: "Repass Directives", icon: <RotateCw className="w-4 h-4 text-yellow-400" />, borderColor: "border-yellow-500/30", headerBg: "bg-yellow-950/20" },
-                      { key: "deployment_guidance" as const, label: "Deployment Guidance", icon: <Rocket className="w-4 h-4 text-purple-400" />, borderColor: "border-purple-500/30", headerBg: "bg-purple-950/20" },
-                      { key: "emergent_note" as const, label: "Emergent Notes", icon: <Lightbulb className="w-4 h-4 text-orange-400" />, borderColor: "border-orange-500/30", headerBg: "bg-orange-950/20" },
-                    ]).map(section => {
-                      const sectionBlocks = runtimeLayers.blocks.filter(b => b.layer_type === section.key);
-                      const isOpen = expandedLayerSections.has(section.key);
-                      if (sectionBlocks.length === 0) return null;
-                      return (
-                        <Collapsible
-                          key={section.key}
-                          open={isOpen}
-                          onOpenChange={() => {
-                            setExpandedLayerSections(prev => {
-                              const next = new Set(prev);
-                              next.has(section.key) ? next.delete(section.key) : next.add(section.key);
-                              return next;
-                            });
-                          }}
-                        >
-                          <Card className={`glass-panel overflow-hidden ${section.borderColor}`} data-testid={`card-layer-${section.key}`}>
-                            <CollapsibleTrigger className="w-full">
-                              <div className={`flex items-center justify-between px-4 py-2.5 border-b border-border/30 ${section.headerBg}`}>
-                                <div className="flex items-center gap-2">
-                                  {section.icon}
-                                  <span className="text-xs font-mono font-bold uppercase tracking-wider">{section.label}</span>
-                                  <Badge variant="outline" className="h-5 px-1.5 text-[9px] font-mono font-bold">
-                                    {sectionBlocks.length}
-                                  </Badge>
-                                </div>
-                                {isOpen ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
+                        ) : (sequentialRunData.emergentFunctions?.length ?? 0) === 0 ? (
+                          (execSummary?.emergentFlags?.length ?? 0) > 0 ? (
+                            <div className="space-y-3" data-testid="emergence-from-summary">
+                              <div className="flex items-center gap-2 px-1 pb-2 border-b border-border/20">
+                                <AlertOctagon className="w-3.5 h-3.5 text-orange-400/60" />
+                                <span className="text-[10px] font-mono text-orange-400/60 uppercase tracking-wider">Emergent flags from Executive Summary</span>
                               </div>
-                            </CollapsibleTrigger>
-                            <CollapsibleContent>
-                              <div className="divide-y divide-border/20 max-h-[500px] overflow-auto">
-                                {sectionBlocks.map((block) => (
-                                  <div key={block.id} className="p-3 hover:bg-black/20 transition-colors" data-testid={`layer-block-${block.id}`}>
-                                    <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                                      <span className="text-xs font-mono font-bold text-foreground/80">{block.layer_title}</span>
-                                      {block.locked && (
-                                        <Badge variant="outline" className="h-4 px-1 text-[8px] font-mono text-green-400 border-green-500/30 bg-green-500/10">
-                                          <Lock className="w-2 h-2 mr-0.5" />LOCKED
-                                        </Badge>
-                                      )}
-                                      <Badge variant="outline" className="h-4 px-1 text-[8px] font-mono text-muted-foreground">
-                                        {block.visibility_level}
-                                      </Badge>
-                                      {block.source_phase && (
-                                        <Badge variant="outline" className="h-4 px-1 text-[8px] font-mono text-muted-foreground/60">
-                                          {block.source_phase}
-                                        </Badge>
-                                      )}
-                                      <span className="text-[9px] font-mono text-muted-foreground/40 ml-auto">
-                                        {block.timestamp ? format(new Date(block.timestamp), "HH:mm:ss") : "—"}
+                              {execSummary!.emergentFlags.map((flag, i) => (
+                                <div key={i} className="flex items-start gap-3 p-3 rounded-lg border border-orange-500/20 bg-orange-950/10" data-testid={`emergence-summary-flag-${i}`}>
+                                  <Sparkles className="w-3.5 h-3.5 mt-0.5 shrink-0 text-orange-400/60" />
+                                  <p className="text-xs text-orange-300/70 leading-relaxed">{flag}</p>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <div className="flex flex-col items-center justify-center py-8 text-center gap-2" data-testid="emergence-empty-state">
+                              <Sparkles className="w-5 h-5 text-muted-foreground/30" />
+                              <p className="text-xs text-muted-foreground">No emergence events detected.</p>
+                            </div>
+                          )
+                        ) : (
+                          <div className="space-y-3">
+                            {sequentialRunData.emergentFunctions.map((ef) => {
+                              const cls = DETECTION_CLASS_LABELS[ef.detectionClass] ?? { label: ef.detectionClass, description: "", color: "text-zinc-400 bg-zinc-500/10 border-zinc-500/20" };
+                              const bucket = REGISTRY_BUCKET_LABELS[ef.registryBucket] ?? ef.registryBucket;
+                              const isEfExpanded = expandedEfs.has(ef.efId);
+                              const score = ef.emergenceConfidenceScore ?? 0;
+                              const scoreColor = score >= 70 ? "bg-green-500" : score >= 40 ? "bg-yellow-500" : "bg-zinc-500";
+                              const scoreLabel = score >= 70 ? "High" : score >= 40 ? "Medium" : "Low";
+                              const statusColor = ef.approvalStatus === "Approved"
+                                ? "text-green-400 bg-green-500/10 border-green-500/20"
+                                : ef.approvalStatus === "Contained"
+                                ? "text-red-400 bg-red-500/10 border-red-500/20"
+                                : "text-zinc-400 bg-zinc-500/10 border-zinc-500/20";
+                              const observedPhaseNames = (ef.observedPhases ?? []).map(phId => {
+                                const num = parseInt(phId.replace("phase_", ""));
+                                return isNaN(num) ? phId : (PHASE_NAMES[num - 1] || phId);
+                              });
+
+                              return (
+                                <div key={ef.efId} className="rounded-lg border border-border/40 bg-black/20 overflow-hidden" data-testid={`card-ef-${ef.efId}`}>
+                                  <button
+                                    className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-white/[0.02] transition-colors"
+                                    onClick={() => setExpandedEfs(prev => {
+                                      const next = new Set(prev);
+                                      next.has(ef.efId) ? next.delete(ef.efId) : next.add(ef.efId);
+                                      return next;
+                                    })}
+                                    data-testid={`button-expand-ef-${ef.efId}`}
+                                  >
+                                    <div className="flex items-center gap-2 flex-1 min-w-0">
+                                      <span className="text-xs font-mono font-bold text-muted-foreground/60 shrink-0">{ef.efId}</span>
+                                      <span className={`px-1.5 py-0.5 rounded border text-[10px] font-mono font-bold shrink-0 ${cls.color}`}>
+                                        {ef.detectionClass} · {cls.label}
                                       </span>
+                                      <span className={`px-1.5 py-0.5 rounded border text-[10px] font-mono shrink-0 ${statusColor}`}>
+                                        {ef.approvalStatus}
+                                      </span>
+                                      <span className="text-xs text-muted-foreground/60 truncate hidden sm:block">{ef.behaviorSummary}</span>
                                     </div>
-                                    <div className="text-[10px] font-mono text-muted-foreground/50 mb-1.5">
-                                      {block.generation_reason} · {block.source_scope}
+                                    {isEfExpanded ? <ChevronDown className="w-3.5 h-3.5 text-muted-foreground shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />}
+                                  </button>
+
+                                  {isEfExpanded && (
+                                    <div className="px-4 pb-4 pt-1 space-y-4 border-t border-border/30 bg-black/10">
+                                      <div>
+                                        <p className="text-[10px] font-mono text-muted-foreground uppercase mb-1.5">What was detected</p>
+                                        <div className={`p-3 rounded border text-xs leading-relaxed ${cls.color}`}>
+                                          <span className="font-bold">{ef.detectionClass} — {cls.label}: </span>
+                                          {cls.description}
+                                        </div>
+                                      </div>
+                                      <div>
+                                        <div className="flex items-center justify-between mb-1.5">
+                                          <p className="text-[10px] font-mono text-muted-foreground uppercase">Confidence score</p>
+                                          <span className="text-[10px] font-mono text-muted-foreground">{scoreLabel} · {score}/100</span>
+                                        </div>
+                                        <div className="h-2 bg-black/40 rounded-full border border-border/30 overflow-hidden">
+                                          <div className={`h-full rounded-full transition-all duration-500 ${scoreColor}`} style={{ width: `${score}%` }} />
+                                        </div>
+                                      </div>
+                                      <div>
+                                        <p className="text-[10px] font-mono text-muted-foreground uppercase mb-1">Registry classification</p>
+                                        <p className="text-xs text-foreground/70">
+                                          <span className="font-mono font-bold text-foreground/50">{ef.registryBucket}</span>{" — "}{bucket}
+                                        </p>
+                                      </div>
+                                      <div>
+                                        <p className="text-[10px] font-mono text-muted-foreground uppercase mb-1">Behavior summary</p>
+                                        <p className="text-xs text-foreground/80 leading-relaxed">{ef.behaviorSummary}</p>
+                                      </div>
+                                      {observedPhaseNames.length > 0 && (
+                                        <div>
+                                          <p className="text-[10px] font-mono text-muted-foreground uppercase mb-1.5">Observed in phases</p>
+                                          <div className="flex flex-wrap gap-1.5">
+                                            {observedPhaseNames.map((name, i) => (
+                                              <span key={i} className="px-2 py-0.5 bg-blue-950/30 border border-blue-900/30 rounded text-blue-300/80 text-[10px] font-mono">
+                                                {name}
+                                              </span>
+                                            ))}
+                                          </div>
+                                        </div>
+                                      )}
                                     </div>
-                                    <pre className="text-xs font-mono text-foreground/70 whitespace-pre-wrap break-words max-h-[200px] overflow-auto bg-black/30 rounded p-2 border border-border/20">
-                                      {block.content}
-                                    </pre>
-                                  </div>
-                                ))}
-                              </div>
-                            </CollapsibleContent>
-                          </Card>
-                        </Collapsible>
-                      );
-                    })}
-                  </>
-                )}
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </CardContent>
+                    </CollapsibleContent>
+                  </Card>
+                </Collapsible>
+
+                <Collapsible>
+                  <Card className="glass-panel overflow-hidden" data-testid="card-layers-section">
+                    <CollapsibleTrigger className="w-full">
+                      <div className="flex items-center justify-between px-4 py-3 border-b border-border/30 bg-purple-950/10">
+                        <div className="flex items-center gap-2">
+                          <Layers className="w-4 h-4 text-purple-400" />
+                          <span className="text-xs font-mono font-bold uppercase tracking-wider">Runtime Layers</span>
+                          {runtimeLayers?.blocks?.length ? (
+                            <Badge variant="outline" className="h-5 px-1.5 text-[9px] font-mono font-bold">
+                              {runtimeLayers.blocks.length}
+                            </Badge>
+                          ) : null}
+                        </div>
+                        <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                      </div>
+                    </CollapsibleTrigger>
+                    <CollapsibleContent>
+                      <div className="p-4">
+                        {isLayersLoading ? (
+                          <div className="flex justify-center p-8"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
+                        ) : !runtimeLayers?.blocks?.length ? (
+                          <div className="flex flex-col items-center justify-center py-8 text-center gap-2">
+                            <Layers className="w-5 h-5 text-muted-foreground/30" />
+                            <p className="text-xs text-muted-foreground">No runtime layer blocks classified yet.</p>
+                          </div>
+                        ) : (
+                          <div className="space-y-4">
+                            <div className="flex flex-wrap items-center gap-2 p-3 rounded-lg border border-border/50 bg-black/40" data-testid="layer-summary-strip">
+                              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-muted-foreground mr-2">Summary</span>
+                              {([
+                                { key: "phase_output", label: "Phase Output", icon: <FileText className="w-3 h-3" />, color: "text-green-400 bg-green-500/10 border-green-500/20" },
+                                { key: "audit_log", label: "Audit Log", icon: <ScrollText className="w-3 h-3" />, color: "text-blue-400 bg-blue-500/10 border-blue-500/20" },
+                                { key: "repass_directive", label: "Repass", icon: <RotateCw className="w-3 h-3" />, color: "text-yellow-400 bg-yellow-500/10 border-yellow-500/20" },
+                                { key: "deployment_guidance", label: "Deploy", icon: <Rocket className="w-3 h-3" />, color: "text-purple-400 bg-purple-500/10 border-purple-500/20" },
+                                { key: "emergent_note", label: "Emergent", icon: <Lightbulb className="w-3 h-3" />, color: "text-orange-400 bg-orange-500/10 border-orange-500/20" },
+                              ] as const).map(layer => {
+                                const count = runtimeLayers.counts[layer.key] ?? 0;
+                                return (
+                                  <Badge key={layer.key} variant="outline" className={`h-6 px-2 text-[10px] font-mono font-bold border flex items-center gap-1.5 ${layer.color}`} data-testid={`badge-layer-count-${layer.key}`}>
+                                    {layer.icon}
+                                    {layer.label}: {count}
+                                  </Badge>
+                                );
+                              })}
+                            </div>
+                            {([
+                              { key: "phase_output" as const, label: "Phase Output", icon: <FileText className="w-4 h-4 text-green-400" />, borderColor: "border-green-500/30", headerBg: "bg-green-950/20" },
+                              { key: "audit_log" as const, label: "Audit Log", icon: <ScrollText className="w-4 h-4 text-blue-400" />, borderColor: "border-blue-500/30", headerBg: "bg-blue-950/20" },
+                              { key: "repass_directive" as const, label: "Repass Directives", icon: <RotateCw className="w-4 h-4 text-yellow-400" />, borderColor: "border-yellow-500/30", headerBg: "bg-yellow-950/20" },
+                              { key: "deployment_guidance" as const, label: "Deployment Guidance", icon: <Rocket className="w-4 h-4 text-purple-400" />, borderColor: "border-purple-500/30", headerBg: "bg-purple-950/20" },
+                              { key: "emergent_note" as const, label: "Emergent Notes", icon: <Lightbulb className="w-4 h-4 text-orange-400" />, borderColor: "border-orange-500/30", headerBg: "bg-orange-950/20" },
+                            ]).map(section => {
+                              const sectionBlocks = runtimeLayers.blocks.filter(b => b.layer_type === section.key);
+                              const isOpen = expandedLayerSections.has(section.key);
+                              if (sectionBlocks.length === 0) return null;
+                              return (
+                                <Collapsible
+                                  key={section.key}
+                                  open={isOpen}
+                                  onOpenChange={() => {
+                                    setExpandedLayerSections(prev => {
+                                      const next = new Set(prev);
+                                      next.has(section.key) ? next.delete(section.key) : next.add(section.key);
+                                      return next;
+                                    });
+                                  }}
+                                >
+                                  <Card className={`glass-panel overflow-hidden ${section.borderColor}`} data-testid={`card-layer-${section.key}`}>
+                                    <CollapsibleTrigger className="w-full">
+                                      <div className={`flex items-center justify-between px-4 py-2.5 border-b border-border/30 ${section.headerBg}`}>
+                                        <div className="flex items-center gap-2">
+                                          {section.icon}
+                                          <span className="text-xs font-mono font-bold uppercase tracking-wider">{section.label}</span>
+                                          <Badge variant="outline" className="h-5 px-1.5 text-[9px] font-mono font-bold">{sectionBlocks.length}</Badge>
+                                        </div>
+                                        {isOpen ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
+                                      </div>
+                                    </CollapsibleTrigger>
+                                    <CollapsibleContent>
+                                      <div className="divide-y divide-border/20 max-h-[500px] overflow-auto">
+                                        {sectionBlocks.map((block) => (
+                                          <div key={block.id} className="p-3 hover:bg-black/20 transition-colors" data-testid={`layer-block-${block.id}`}>
+                                            <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+                                              <span className="text-xs font-mono font-bold text-foreground/80">{block.layer_title}</span>
+                                              {block.locked && (
+                                                <Badge variant="outline" className="h-4 px-1 text-[8px] font-mono text-green-400 border-green-500/30 bg-green-500/10">
+                                                  <Lock className="w-2 h-2 mr-0.5" />LOCKED
+                                                </Badge>
+                                              )}
+                                              <Badge variant="outline" className="h-4 px-1 text-[8px] font-mono text-muted-foreground">{block.visibility_level}</Badge>
+                                              {block.source_phase && (
+                                                <Badge variant="outline" className="h-4 px-1 text-[8px] font-mono text-muted-foreground/60">{block.source_phase}</Badge>
+                                              )}
+                                              <span className="text-[9px] font-mono text-muted-foreground/40 ml-auto">
+                                                {block.timestamp ? format(new Date(block.timestamp), "HH:mm:ss") : "—"}
+                                              </span>
+                                            </div>
+                                            <div className="text-[10px] font-mono text-muted-foreground/50 mb-1.5">{block.generation_reason} · {block.source_scope}</div>
+                                            <pre className="text-xs font-mono text-foreground/70 whitespace-pre-wrap break-words max-h-[200px] overflow-auto bg-black/30 rounded p-2 border border-border/20">{block.content}</pre>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </CollapsibleContent>
+                                  </Card>
+                                </Collapsible>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    </CollapsibleContent>
+                  </Card>
+                </Collapsible>
+
+                <Collapsible>
+                  <Card className="glass-panel overflow-hidden" data-testid="card-intelligence-section">
+                    <CollapsibleTrigger className="w-full">
+                      <div className="flex items-center justify-between px-4 py-3 border-b border-border/30 bg-blue-950/10">
+                        <div className="flex items-center gap-2">
+                          <Eye className="w-4 h-4 text-blue-400" />
+                          <span className="text-xs font-mono font-bold uppercase tracking-wider">User Intelligence</span>
+                        </div>
+                        <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                      </div>
+                    </CollapsibleTrigger>
+                    <CollapsibleContent>
+                      <div className="p-4">
+                        <UserIntelligencePanel sessionId={sessionId} />
+                      </div>
+                    </CollapsibleContent>
+                  </Card>
+                </Collapsible>
+
+                <Collapsible>
+                  <Card className="glass-panel overflow-hidden" data-testid="card-evidence-section">
+                    <CollapsibleTrigger className="w-full">
+                      <div className="flex items-center justify-between px-4 py-3 border-b border-border/30 bg-green-950/10">
+                        <div className="flex items-center gap-2">
+                          <Shield className="w-4 h-4 text-green-400" />
+                          <span className="text-xs font-mono font-bold uppercase tracking-wider">Evidence Credibility</span>
+                        </div>
+                        <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                      </div>
+                    </CollapsibleTrigger>
+                    <CollapsibleContent>
+                      <div className="p-4">
+                        <EvidenceCredibilityPanel sessionId={sessionId} />
+                      </div>
+                    </CollapsibleContent>
+                  </Card>
+                </Collapsible>
               </div>
-            </TabsContent>
-
-            <TabsContent value="intelligence">
-              <UserIntelligencePanel sessionId={sessionId} />
-            </TabsContent>
-
-            <TabsContent value="evidence">
-              <EvidenceCredibilityPanel sessionId={sessionId} />
             </TabsContent>
           </Tabs>
         </div>

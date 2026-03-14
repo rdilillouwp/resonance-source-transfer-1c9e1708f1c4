@@ -1,7 +1,7 @@
 import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import { Link, useLocation } from "wouter";
 import { useState } from "react";
-import { Activity, Terminal, LogOut, Zap, Key, Settings, DollarSign, Shield, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, Brain, CreditCard, Inbox } from "lucide-react";
+import { Activity, Terminal, LogOut, Key, Settings, Shield, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, Brain, CreditCard, Inbox } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -40,8 +40,6 @@ const navGroups = [
       { title: "Billing", url: "/billing", icon: CreditCard },
       { title: "Requests", url: "/requests", icon: Inbox },
       { title: "Invites", url: "/invites", icon: Key },
-      { title: "Usage", url: "/usage", icon: DollarSign },
-      { title: "Runtime Test", url: "/test-run", icon: Zap },
       { title: "Settings", url: "/settings", icon: Settings },
     ],
   },
@@ -221,7 +219,7 @@ const mobileNavItems = [
   { title: "Home", url: "/", icon: Activity, exact: true },
   { title: "Sessions", url: "/sessions", icon: Terminal },
   { title: "Audit", url: "/audit-logs", icon: Shield },
-  { title: "Usage", url: "/usage", icon: DollarSign },
+  { title: "Billing", url: "/billing", icon: CreditCard },
 ];
 
 const moreNavItems = allNavItems.filter(
