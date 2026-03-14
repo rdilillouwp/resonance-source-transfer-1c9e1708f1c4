@@ -1,11 +1,11 @@
 import { WolfPageHeader } from "@/components/wolf-page-header";
-import { useState, CSSProperties } from "react";
+import { useState, CSSProperties, useRef, useCallback } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, adminFetch } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import { Loader2, Copy, Check, Trash2, Plus, Key, Shield, X, Mail, TicketCheck, Users, Zap, MessageSquare } from "lucide-react";
+import { Loader2, Copy, Check, Trash2, Plus, Key, Shield, X, Mail, TicketCheck, Users, Zap, MessageSquare, Download, Image } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
 import { useMemo } from "react";
@@ -40,6 +40,254 @@ function CopyButton({ text }: { text: string }) {
       {copied ? <Check className="w-3.5 h-3.5 text-green-400" /> : <Copy className="w-3.5 h-3.5" />}
     </button>
   );
+}
+
+function InviteShareGraphic({
+  code,
+  label,
+  onDismiss,
+}: {
+  code: string;
+  label: string | null;
+  onDismiss: () => void;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [generating, setGenerating] = useState(false);
+
+  const drawCard = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d")!;
+    const W = 1080;
+    const H = 1350;
+    canvas.width = W;
+    canvas.height = H;
+
+    const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+    bgGrad.addColorStop(0, "#06080d");
+    bgGrad.addColorStop(0.5, "#0c1018");
+    bgGrad.addColorStop(1, "#06080d");
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = "rgba(207,164,92,0.06)";
+    ctx.lineWidth = 1;
+    for (let i = 0; i < W; i += 40) {
+      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, H); ctx.stroke();
+    }
+    for (let i = 0; i < H; i += 40) {
+      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(W, i); ctx.stroke();
+    }
+
+    const cx = W / 2;
+    const ringR = 180;
+    const ringY = 380;
+    ctx.strokeStyle = "rgba(207,164,92,0.12)";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(cx, ringY, ringR + 30, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = "rgba(207,164,92,0.25)";
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(cx, ringY, ringR, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = "rgba(207,164,92,0.08)";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cx, ringY, ringR - 25, 0, Math.PI * 2); ctx.stroke();
+
+    const segments = 21;
+    for (let i = 0; i < segments; i++) {
+      const angle = (i / segments) * Math.PI * 2 - Math.PI / 2;
+      const x1 = cx + Math.cos(angle) * (ringR - 12);
+      const y1 = ringY + Math.sin(angle) * (ringR - 12);
+      const x2 = cx + Math.cos(angle) * (ringR + 12);
+      const y2 = ringY + Math.sin(angle) * (ringR + 12);
+      ctx.strokeStyle = `rgba(207,164,92,${0.15 + (i / segments) * 0.3})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    }
+
+    const wolfGlow = ctx.createRadialGradient(cx, ringY, 0, cx, ringY, 100);
+    wolfGlow.addColorStop(0, "rgba(207,164,92,0.08)");
+    wolfGlow.addColorStop(1, "rgba(207,164,92,0)");
+    ctx.fillStyle = wolfGlow;
+    ctx.fillRect(cx - 100, ringY - 100, 200, 200);
+
+    ctx.font = "bold 64px 'Orbitron', sans-serif";
+    ctx.fillStyle = "rgba(207,164,92,0.9)";
+    ctx.textAlign = "center";
+    ctx.fillText("UW", cx, ringY + 22);
+
+    ctx.font = "bold 11px 'Courier New', monospace";
+    ctx.fillStyle = "rgba(207,164,92,0.35)";
+    ctx.letterSpacing = "6px";
+    ctx.textAlign = "center";
+    ctx.fillText("U R B A N   W O L F", cx, ringY - ringR - 50);
+
+    ctx.font = "bold 13px 'Courier New', monospace";
+    ctx.fillStyle = "rgba(207,164,92,0.25)";
+    ctx.fillText("P R O T O C O L", cx, ringY - ringR - 32);
+
+    const titleY = ringY + ringR + 80;
+    ctx.font = "bold 14px 'Courier New', monospace";
+    ctx.fillStyle = "rgba(207,164,92,0.50)";
+    ctx.fillText("R E S O N A N C E   E N G I N E", cx, titleY);
+
+    const divY = titleY + 40;
+    const divGrad = ctx.createLinearGradient(cx - 200, 0, cx + 200, 0);
+    divGrad.addColorStop(0, "rgba(207,164,92,0)");
+    divGrad.addColorStop(0.5, "rgba(207,164,92,0.35)");
+    divGrad.addColorStop(1, "rgba(207,164,92,0)");
+    ctx.strokeStyle = divGrad;
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(cx - 200, divY); ctx.lineTo(cx + 200, divY); ctx.stroke();
+
+    const inviteY = divY + 55;
+    ctx.font = "bold 11px 'Courier New', monospace";
+    ctx.fillStyle = "rgba(255,255,255,0.25)";
+    ctx.fillText("Y O U ' V E   B E E N   I N V I T E D", cx, inviteY);
+
+    const codeY = inviteY + 65;
+    ctx.save();
+    const codePadX = 60;
+    const codeBoxW = Math.max(code.length * 38 + codePadX * 2, 400);
+    const codeBoxH = 90;
+    const codeBoxX = cx - codeBoxW / 2;
+    const codeBoxY = codeY - 55;
+
+    const codeBoxGrad = ctx.createLinearGradient(codeBoxX, codeBoxY, codeBoxX + codeBoxW, codeBoxY + codeBoxH);
+    codeBoxGrad.addColorStop(0, "rgba(207,164,92,0.08)");
+    codeBoxGrad.addColorStop(1, "rgba(207,164,92,0.03)");
+    ctx.fillStyle = codeBoxGrad;
+    roundRect(ctx, codeBoxX, codeBoxY, codeBoxW, codeBoxH, 12);
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(207,164,92,0.25)";
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, codeBoxX, codeBoxY, codeBoxW, codeBoxH, 12);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.font = "bold 44px 'Orbitron', 'Courier New', monospace";
+    ctx.fillStyle = "rgba(207,164,92,0.95)";
+    ctx.textAlign = "center";
+    ctx.fillText(code, cx, codeY);
+
+    ctx.font = "11px 'Courier New', monospace";
+    ctx.fillStyle = "rgba(255,255,255,0.18)";
+    ctx.fillText("A C C E S S   C O D E", cx, codeY + 35);
+
+    if (label) {
+      ctx.font = "13px 'Courier New', monospace";
+      ctx.fillStyle = "rgba(207,164,92,0.40)";
+      ctx.fillText(label.toUpperCase(), cx, codeY + 70);
+    }
+
+    const instrY = codeY + (label ? 120 : 100);
+    const appUrl = typeof window !== "undefined" ? window.location.origin : "";
+
+    ctx.font = "12px 'Courier New', monospace";
+    ctx.fillStyle = "rgba(255,255,255,0.30)";
+    ctx.fillText("1. Visit the link below", cx, instrY);
+    ctx.fillText("2. Enter your access code", cx, instrY + 28);
+    ctx.fillText("3. Submit your content for analysis", cx, instrY + 56);
+
+    const urlY = instrY + 110;
+    const urlBoxW = 480;
+    const urlBoxH = 44;
+    const urlBoxGrad = ctx.createLinearGradient(cx - urlBoxW / 2, 0, cx + urlBoxW / 2, 0);
+    urlBoxGrad.addColorStop(0, "rgba(207,164,92,0.05)");
+    urlBoxGrad.addColorStop(0.5, "rgba(207,164,92,0.10)");
+    urlBoxGrad.addColorStop(1, "rgba(207,164,92,0.05)");
+    ctx.fillStyle = urlBoxGrad;
+    roundRect(ctx, cx - urlBoxW / 2, urlY - 30, urlBoxW, urlBoxH, 8);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(207,164,92,0.15)";
+    ctx.lineWidth = 1;
+    roundRect(ctx, cx - urlBoxW / 2, urlY - 30, urlBoxW, urlBoxH, 8);
+    ctx.stroke();
+
+    ctx.font = "bold 15px 'Courier New', monospace";
+    ctx.fillStyle = "rgba(207,164,92,0.70)";
+    ctx.fillText(appUrl.replace(/^https?:\/\//, ""), cx, urlY);
+
+    const footY = H - 60;
+    const footGrad = ctx.createLinearGradient(cx - 250, 0, cx + 250, 0);
+    footGrad.addColorStop(0, "rgba(207,164,92,0)");
+    footGrad.addColorStop(0.5, "rgba(207,164,92,0.15)");
+    footGrad.addColorStop(1, "rgba(207,164,92,0)");
+    ctx.strokeStyle = footGrad;
+    ctx.beginPath(); ctx.moveTo(cx - 250, footY - 25); ctx.lineTo(cx + 250, footY - 25); ctx.stroke();
+
+    ctx.font = "10px 'Courier New', monospace";
+    ctx.fillStyle = "rgba(255,255,255,0.15)";
+    ctx.fillText("PRIVATE ACCESS  ·  DO NOT SHARE PUBLICLY", cx, footY);
+  }, [code, label]);
+
+  const handleGenerate = useCallback(() => {
+    setGenerating(true);
+    requestAnimationFrame(() => {
+      drawCard();
+      setGenerating(false);
+    });
+  }, [drawCard]);
+
+  const handleDownload = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const link = document.createElement("a");
+    link.download = `resonance-invite-${code}.png`;
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+  }, [code]);
+
+  return (
+    <div className="mt-4 rounded-xl overflow-hidden"
+      style={{ background: "rgba(207,164,92,0.03)", border: "1px solid rgba(207,164,92,0.15)" }}>
+      <div className="flex items-center justify-between px-4 py-3"
+        style={{ borderBottom: "1px solid rgba(207,164,92,0.10)" }}>
+        <div className="flex items-center gap-2">
+          <Image className="w-4 h-4" style={{ color: "rgba(207,164,92,0.55)" }} />
+          <span className="font-mono text-[10px] tracking-[0.14em] uppercase" style={{ color: "rgba(207,164,92,0.50)" }}>
+            SHARE GRAPHIC
+          </span>
+          <span className="font-mono text-xs text-white/40">{code}</span>
+        </div>
+        <button onClick={onDismiss} className="p-1 rounded hover:bg-white/5 text-white/25 hover:text-white/50 transition-colors">
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+      <div className="p-4 flex flex-col items-center gap-4">
+        <canvas ref={canvasRef} className="rounded-lg max-w-full" style={{ maxHeight: 500, width: "auto", display: canvasRef.current?.width ? "block" : "none" }} />
+        <div className="flex gap-3">
+          <Button size="sm" variant="outline" onClick={handleGenerate} disabled={generating}
+            className="font-mono text-xs border-white/10 text-white/50 hover:text-white/80 hover:border-amber-500/30"
+            data-testid="button-generate-graphic">
+            {generating ? <Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" /> : <Image className="w-3.5 h-3.5 mr-2" />}
+            {canvasRef.current?.width ? "Regenerate" : "Generate Preview"}
+          </Button>
+          {canvasRef.current?.width && (
+            <Button size="sm" onClick={handleDownload}
+              className="font-mono text-xs"
+              data-testid="button-download-graphic">
+              <Download className="w-3.5 h-3.5 mr-2" />Download PNG
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
 }
 
 function InviteEmailTemplate({
@@ -238,6 +486,7 @@ export default function AdminInvites() {
   const [recipientEmail, setRecipientEmail] = useState("");
   const [templateCode, setTemplateCode] = useState<string | null>(null);
   const [templateRecipient, setTemplateRecipient] = useState("");
+  const [graphicCode, setGraphicCode] = useState<{ code: string; label: string | null } | null>(null);
 
   const { data: codes = [], isLoading } = useQuery<InviteCode[]>({
     queryKey: ["/api/admin/invites"],
@@ -407,6 +656,14 @@ export default function AdminInvites() {
         )}
       </div>
 
+      {graphicCode && (
+        <InviteShareGraphic
+          code={graphicCode.code}
+          label={graphicCode.label}
+          onDismiss={() => setGraphicCode(null)}
+        />
+      )}
+
       <div className="space-y-3">
         <div className="flex items-center justify-between px-1">
           <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest">
@@ -488,6 +745,15 @@ export default function AdminInvites() {
                       </span>
                     </div>
                   </div>
+                  <button
+                    data-testid={`button-graphic-code-${code.id}`}
+                    onClick={() => setGraphicCode({ code: code.code, label: code.label })}
+                    className="p-1.5 rounded text-white/15 hover:text-amber-400 hover:bg-amber-500/10 transition-colors shrink-0"
+                    aria-label={`Generate share graphic for ${code.code}`}
+                    title="Generate share graphic"
+                  >
+                    <Image className="w-3.5 h-3.5" />
+                  </button>
                   <button
                     data-testid={`button-delete-code-${code.id}`}
                     onClick={() => deleteMutation.mutate(code.id)}
