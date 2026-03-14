@@ -4291,6 +4291,7 @@ Be specific about content differences, not process details. Do not mention inter
         status,
         provider: session.provider,
         completedCount,
+        currentPhaseIndex: currentPhase,
         routePhaseCount: totalPhases,
         totalRetries,
         externalConstraintRetries: totalExternalConstraintRetries,

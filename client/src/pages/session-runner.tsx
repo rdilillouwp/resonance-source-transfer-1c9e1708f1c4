@@ -173,14 +173,14 @@ export default function SessionRunner() {
     queryKey: ["/api/admin/sequential-run", sessionId, "telemetry"],
     queryFn: () => adminFetch(`/api/admin/sequential-run/${sessionId}/telemetry`).then(r => r.json()),
     enabled: !!sessionId,
-    refetchInterval: session?.status === "completed" ? false : 45000,
+    refetchInterval: session?.status === "completed" ? false : 6000,
   });
 
   const { data: sequentialRunData } = useQuery<{ emergentFunctions: EmergentFunction[] }>({
     queryKey: ["/api/admin/sequential-run", sessionId],
     queryFn: () => adminFetch(`/api/admin/sequential-run/${sessionId}`).then(r => r.ok ? r.json() : { emergentFunctions: [] }),
     enabled: !!sessionId,
-    refetchInterval: session?.status === "completed" ? false : 45000,
+    refetchInterval: session?.status === "completed" ? false : 6000,
   });
 
   const { data: execSummary, isLoading: isExecSummaryLoading } = useQuery<{
@@ -229,7 +229,7 @@ export default function SessionRunner() {
     queryKey: ["/api/admin/sessions", sessionId, "runtime-layers"],
     queryFn: () => adminFetch(`/api/admin/sessions/${sessionId}/runtime-layers`).then(r => r.json()),
     enabled: !!sessionId,
-    refetchInterval: session?.status === "completed" ? false : 45000,
+    refetchInterval: session?.status === "completed" ? false : 6000,
   });
 
   const { data: sessionContent } = useQuery<{

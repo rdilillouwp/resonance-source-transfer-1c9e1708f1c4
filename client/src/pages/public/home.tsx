@@ -98,6 +98,7 @@ interface PublicStatus {
   status: "running" | "completed" | "hardlocked" | "cancelled" | "knowledge_gap";
   provider?: string;
   completedCount: number;
+  currentPhaseIndex?: number;
   routePhaseCount: number;
   totalRetries?: number;
   externalConstraintRetries?: number;
@@ -1834,20 +1835,114 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
     return Math.max(0, targetSecs - delta);
   }, [completedCount, elapsedSeconds, routePhaseCount]);
 
-  // Progress-synchronized baseline reveal: during a run, drip-feed the baseline
-  // output proportionally to protocol phase progress so both panels advance together.
-  const revealedStandardOutput = useMemo(() => {
+  const smoothProgress = useMemo(() => {
+    if (routePhaseCount <= 0) return 0;
+    if (runState !== "running") return completedCount / routePhaseCount;
+    const currentPhaseIdx = status?.currentPhaseIndex ?? completedCount;
+    return Math.min((currentPhaseIdx + 0.5) / routePhaseCount, (completedCount + 1) / routePhaseCount);
+  }, [completedCount, routePhaseCount, runState, status?.currentPhaseIndex]);
+
+  const targetRevealRef = useRef(0);
+  const displayedRevealRef = useRef(0);
+  const revealAnimRef = useRef<number | null>(null);
+  const [displayedRevealCount, setDisplayedRevealCount] = useState(0);
+  const prevRunStateRef = useRef(runState);
+
+  useEffect(() => {
+    if (prevRunStateRef.current !== "running" && runState === "running") {
+      targetRevealRef.current = 0;
+      displayedRevealRef.current = 0;
+      setDisplayedRevealCount(0);
+    }
+    prevRunStateRef.current = runState;
+  }, [runState]);
+
+  const fullStandardWords = useMemo(() => {
     const full = status?.standardOutput ?? null;
     if (!full) return null;
-    if (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") return full;
-    if (runState === "running") {
-      const words = full.split(/(\s+)/);
-      const progress = routePhaseCount > 0 ? completedCount / routePhaseCount : 0;
-      const revealCount = Math.floor(progress * words.length);
-      return words.slice(0, revealCount).join("") || null;
+    return full.split(/(\s+)/);
+  }, [status?.standardOutput]);
+
+  useEffect(() => {
+    if (!fullStandardWords || runState !== "running" || routePhaseCount <= 0) {
+      return;
     }
-    return full;
-  }, [status?.standardOutput, runState, completedCount, routePhaseCount]);
+    const currentPhaseIdx = status?.currentPhaseIndex ?? completedCount;
+    const maxProgress = completedCount / routePhaseCount + 1 / routePhaseCount;
+    const progress = Math.min((currentPhaseIdx + 0.5) / routePhaseCount, maxProgress);
+    const newTarget = Math.floor(progress * fullStandardWords.length);
+    if (newTarget > targetRevealRef.current) {
+      targetRevealRef.current = newTarget;
+    }
+  }, [fullStandardWords, runState, completedCount, routePhaseCount, status?.currentPhaseIndex]);
+
+  useEffect(() => {
+    if (runState !== "running" || !fullStandardWords) {
+      if (revealAnimRef.current) { cancelAnimationFrame(revealAnimRef.current); revealAnimRef.current = null; }
+      if (fullStandardWords && runState !== "running") {
+        displayedRevealRef.current = fullStandardWords.length;
+        setDisplayedRevealCount(fullStandardWords.length);
+      }
+      return;
+    }
+
+    let lastTime = 0;
+    const WORDS_PER_SECOND = 40;
+    const animate = (time: number) => {
+      if (!lastTime) lastTime = time;
+      const delta = time - lastTime;
+      lastTime = time;
+
+      const current = displayedRevealRef.current;
+      const target = targetRevealRef.current;
+      if (current < target) {
+        const increment = Math.max(1, Math.floor((delta / 1000) * WORDS_PER_SECOND));
+        const next = Math.min(current + increment, target);
+        displayedRevealRef.current = next;
+        setDisplayedRevealCount(next);
+        revealAnimRef.current = requestAnimationFrame(animate);
+      } else {
+        revealAnimRef.current = null;
+      }
+    };
+    revealAnimRef.current = requestAnimationFrame(animate);
+    return () => { if (revealAnimRef.current) { cancelAnimationFrame(revealAnimRef.current); revealAnimRef.current = null; } };
+  }, [runState, fullStandardWords]);
+
+  useEffect(() => {
+    if (runState === "running" && displayedRevealRef.current < targetRevealRef.current && !revealAnimRef.current) {
+      let lastTime = 0;
+      const WORDS_PER_SECOND = 40;
+      const animate = (time: number) => {
+        if (!lastTime) lastTime = time;
+        const delta = time - lastTime;
+        lastTime = time;
+        const current = displayedRevealRef.current;
+        const target = targetRevealRef.current;
+        if (current < target) {
+          const increment = Math.max(1, Math.floor((delta / 1000) * WORDS_PER_SECOND));
+          const next = Math.min(current + increment, target);
+          displayedRevealRef.current = next;
+          setDisplayedRevealCount(next);
+          revealAnimRef.current = requestAnimationFrame(animate);
+        } else {
+          revealAnimRef.current = null;
+        }
+      };
+      revealAnimRef.current = requestAnimationFrame(animate);
+    }
+  }, [runState, completedCount, status?.currentPhaseIndex]);
+
+  const revealedStandardOutput = useMemo(() => {
+    if (!fullStandardWords) return null;
+    if (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") {
+      return fullStandardWords.join("");
+    }
+    if (runState === "running") {
+      return fullStandardWords.slice(0, displayedRevealCount).join("") || null;
+    }
+    return fullStandardWords.join("");
+  }, [fullStandardWords, runState, displayedRevealCount]);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 animate-fade-up">
@@ -1899,7 +1994,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
               </span>
               <div className="w-full h-0.5 rounded-full overflow-hidden" style={{ background: "rgba(207,164,92,0.06)" }}>
                 <div className="h-full rounded-full transition-all duration-700"
-                  style={{ width: `${Math.max(5, (completedCount / routePhaseCount) * 100)}%`, background: "rgba(207,164,92,0.35)" }} />
+                  style={{ width: `${Math.max(5, smoothProgress * 100)}%`, background: "rgba(207,164,92,0.35)" }} />
               </div>
             </div>
           ) : (
@@ -2017,7 +2112,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
               <div className="w-full h-0.5 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.04)" }}>
                 <div className="h-full rounded-full transition-all duration-700"
                   data-testid="progress-bar"
-                  style={{ width: `${(completedCount / routePhaseCount) * 100}%`, background: "rgba(207,164,92,0.50)" }} />
+                  style={{ width: `${smoothProgress * 100}%`, background: "rgba(207,164,92,0.50)" }} />
               </div>
               {elapsedSeconds > 0 && (
                 <div className="flex items-center gap-3 text-[8px] font-mono text-white/15">
@@ -3973,9 +4068,12 @@ export default function PublicHome() {
     if (comparisonPollRef.current) { clearInterval(comparisonPollRef.current); comparisonPollRef.current = null; }
   };
 
+  const comparisonPollInFlightRef = useRef(false);
   const startComparisonPolling = (groupId: string, token?: string) => {
     outputSeenRef.current = false;
     const poll = async () => {
+      if (comparisonPollInFlightRef.current) return;
+      comparisonPollInFlightRef.current = true;
       try {
         const res = await fetch(`/api/public/comparison-group/${groupId}/status`, {
           credentials: "include",
@@ -4001,10 +4099,10 @@ export default function PublicHome() {
             stopComparisonPolling();
           }
         }
-      } catch { }
+      } catch { } finally { comparisonPollInFlightRef.current = false; }
     };
     poll();
-    comparisonPollRef.current = setInterval(poll, 2500);
+    comparisonPollRef.current = setInterval(poll, 1000);
   };
 
   const handleRunComparison = async () => {
@@ -4102,10 +4200,13 @@ export default function PublicHome() {
     "Validating output standards",
   ];
 
+  const pollInFlightRef = useRef(false);
   const startPolling = (sid: number, token?: string) => {
     prevCompletedRef.current = 0;
     outputSeenRef.current = false;
     const poll = async () => {
+      if (pollInFlightRef.current) return;
+      pollInFlightRef.current = true;
       try {
         const res = await fetch(`/api/public/status/${sid}`, {
           credentials: "include",
@@ -4147,17 +4248,16 @@ export default function PublicHome() {
         else if (data.status === "hardlocked") { setRunState("hardlocked");  stopPolling(); }
         else if (data.status === "cancelled") {
           stopPolling();
-          // If nothing was ever displayed, restore the run quota
           if (!outputSeenRef.current) {
             setViewOnly(false);
             try { if (token) localStorage.removeItem(`resonance_ran_${token}`); } catch { }
           }
           setRunState("idle");
         }
-      } catch { }
+      } catch { } finally { pollInFlightRef.current = false; }
     };
     poll();
-    pollRef.current = setInterval(poll, 2000);
+    pollRef.current = setInterval(poll, 800);
   };
 
   const handleRun = async () => {
@@ -4434,6 +4534,14 @@ export default function PublicHome() {
   const isRunActive = runState === "running" || runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap";
   const isFinished  = runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap";
   const completedCount = status?.completedCount ?? 0;
+  const mainRoutePhaseCount = status?.routePhaseCount ?? TOTAL_PHASES;
+
+  const smoothProgress = useMemo(() => {
+    if (mainRoutePhaseCount <= 0) return 0;
+    if (runState !== "running") return completedCount / mainRoutePhaseCount;
+    const currentPhaseIdx = status?.currentPhaseIndex ?? completedCount;
+    return Math.min((currentPhaseIdx + 0.5) / mainRoutePhaseCount, (completedCount + 1) / mainRoutePhaseCount);
+  }, [completedCount, mainRoutePhaseCount, runState, status?.currentPhaseIndex]);
 
   const [execEngineSize, setExecEngineSize] = useState(() => {
     const w = typeof window !== "undefined" ? window.innerWidth : 1024;
@@ -4716,7 +4824,7 @@ export default function PublicHome() {
                               <div className="h-full transition-all duration-700"
                                 data-testid="progress-bar"
                                 style={{
-                                  width: `${(completedCount / (status?.routePhaseCount ?? TOTAL_PHASES)) * 100}%`,
+                                  width: `${smoothProgress * 100}%`,
                                   background: "linear-gradient(90deg, rgba(207,164,92,0.6) 0%, #cfa45c 100%)",
                                 }} />
                             </div>
