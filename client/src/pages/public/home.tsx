@@ -4587,13 +4587,27 @@ export default function PublicHome() {
   const isFinished  = runState === "completed" || runState === "hardlocked";
   const completedCount = status?.completedCount ?? 0;
 
-  const execEngineSize = useMemo(() => {
+  const [execEngineSize, setExecEngineSize] = useState(() => {
     const w = typeof window !== "undefined" ? window.innerWidth : 1024;
     const h = typeof window !== "undefined" ? window.innerHeight : 800;
     if (w < 480 || h < 500) return 200;
     if (w < 640) return Math.min(w - 48, 280);
     if (w < 1024) return 340;
     return 400;
+  });
+
+  useEffect(() => {
+    function handleResize() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      let size = 400;
+      if (w < 480 || h < 500) size = 200;
+      else if (w < 640) size = Math.min(w - 48, 280);
+      else if (w < 1024) size = 340;
+      setExecEngineSize(size);
+    }
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
   }, []);
 
   const enginePhaseTimeline = useMemo(() => {
