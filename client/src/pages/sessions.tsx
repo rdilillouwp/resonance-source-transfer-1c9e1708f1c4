@@ -290,8 +290,15 @@ export default function Sessions() {
                   return (
                     <TableRow key={session.id} className="border-border/50 hover:bg-black/40 transition-colors" data-testid={`row-session-${session.id}`}>
                       <TableCell className="font-mono text-sm">
-                        <span className="text-muted-foreground">SES-</span>
-                        <span>{String(session.id).padStart(4,"0")}</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-muted-foreground">SES-</span>
+                          <span>{String(session.id).padStart(4,"0")}</span>
+                          {(session as any).priorSessionId && (
+                            <span className="text-[9px] px-1 py-0 rounded border border-amber-500/30 text-amber-400/70 bg-amber-950/20" data-testid={`prior-badge-${session.id}`}>
+                              F/U #{(session as any).priorSessionId}
+                            </span>
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell>
                         <div>

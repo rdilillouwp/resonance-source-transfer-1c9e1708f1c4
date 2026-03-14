@@ -3,8 +3,9 @@ import type { Server } from "http";
 import cookieParser from "cookie-parser";
 import { storage } from "./storage";
 import type { CrossRunPattern } from "@shared/schema";
+import { sessions } from "@shared/schema";
 import { db } from "./db";
-import { sql } from "drizzle-orm";
+import { sql, eq, and, desc } from "drizzle-orm";
 import { api } from "@shared/routes";
 import { z } from "zod";
 import { readFileSync } from "fs";
@@ -21,6 +22,7 @@ import { createHash, randomUUID } from "crypto";
 import { sanitizeProtocolOutput } from "./lib/output-sanitizer";
 import { isMetaInput, META_RESPONSE } from "./lib/runtime/meta-detector";
 import { isDrainingMode } from "./lib/runtime/session-tracker";
+import { buildFollowUpContext } from "./lib/followup-context";
 import { lookupIpIntelligence, getIpIntelligence } from "./lib/intelligence/ip-lookup";
 import { aggregateBehavior } from "./lib/intelligence/behavioral-aggregator";
 import { generateRiskAnalysis, saveUserProfile, getUserProfile } from "./lib/intelligence/risk-scorer";
@@ -3043,6 +3045,47 @@ Respond with valid JSON only. Be concise and specific.`,
     }
   });
 
+  // --- PUBLIC SESSION HISTORY (returning user follow-up) ---
+  app.get("/api/public/session-history", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const clientIp = getClientIp(req);
+
+      const allSessions = await db.select({
+        id: sessions.id,
+        status: sessions.status,
+        createdAt: sessions.createdAt,
+        clientIp: sessions.clientIp,
+      }).from(sessions).where(
+        and(
+          eq(sessions.status, "completed"),
+          eq(sessions.clientIp, clientIp),
+        )
+      ).orderBy(desc(sessions.createdAt)).limit(10);
+
+      if (allSessions.length === 0) {
+        return res.json({ sessions: [] });
+      }
+
+      const sessionSummaries = await Promise.all(
+        allSessions.map(async (s) => {
+          const logs = await storage.getAuditLogs(s.id, 10);
+          const inputLog = logs.find(l => l.action === "session_input");
+          const topic = inputLog?.prompt?.slice(0, 120) ?? "Unknown topic";
+          return {
+            id: s.id,
+            topic,
+            date: s.createdAt.toISOString(),
+          };
+        })
+      );
+
+      return res.json({ sessions: sessionSummaries });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   // --- PUBLIC CHECK RESULTS (returning user) ---
   app.post("/api/public/check-results", async (req, res) => {
     try {
@@ -3322,7 +3365,7 @@ Respond with valid JSON only. Be concise and specific.`,
 
       if (!(await requireSessionToken(req, res))) return;
 
-      const { input, provider = "openai", userApiKey, inputContentType: userContentType, imageData, analysisType: rawAnalysisType } = req.body;
+      const { input, provider = "openai", userApiKey, inputContentType: userContentType, imageData, analysisType: rawAnalysisType, priorSessionId: rawPriorSessionId } = req.body;
 
       const analysisType = rawAnalysisType && typeof rawAnalysisType === "object"
         && typeof rawAnalysisType.categoryId === "string" && typeof rawAnalysisType.typeId === "string"
@@ -3427,6 +3470,21 @@ Respond with valid JSON only. Be concise and specific.`,
         }
       }
 
+      let priorSessionId: number | null = null;
+      let priorContext: string | null = null;
+
+      if (rawPriorSessionId && typeof rawPriorSessionId === "number") {
+        const priorSession = await storage.getSession(rawPriorSessionId);
+        if (priorSession && priorSession.status === "completed" && priorSession.clientIp === clientIp) {
+          priorSessionId = priorSession.id;
+          try {
+            priorContext = await buildFollowUpContext(priorSession.id);
+          } catch (err) {
+            console.error("[run] Failed to build follow-up context:", err);
+          }
+        }
+      }
+
       const session = await storage.createSession({
         protocolId: protocol.id,
         provider,
@@ -3436,6 +3494,8 @@ Respond with valid JSON only. Be concise and specific.`,
         inviteCodeId: runUserSession?.inviteCodeId ?? null,
         userSessionId: runUserSession?.id ?? null,
         analysisType: analysisType ?? null,
+        priorSessionId,
+        priorContext,
       });
 
       if (resumedFromSessionId !== null && resumeFromPhase > 0) {
@@ -3479,8 +3539,12 @@ Respond with valid JSON only. Be concise and specific.`,
         sessionId: session.id,
         action: "session_input",
         prompt: input,
-        details: { inputLength: input.length, contentType: inputContentType, routeProfile, provider, ...(resumedFromSessionId ? { resumed: true, resumedFromSessionId, resumeFromPhase } : {}) },
+        details: { inputLength: input.length, contentType: inputContentType, routeProfile, provider, ...(priorSessionId ? { priorSessionId, hasFollowUpContext: !!priorContext } : {}), ...(resumedFromSessionId ? { resumed: true, resumedFromSessionId, resumeFromPhase } : {}) },
       });
+
+      const enrichedInput = priorContext
+        ? `[FOLLOW-UP CONTEXT FROM PRIOR SESSION #${priorSessionId}]\n${priorContext}\n\n[NEW INPUT — BUILD ON THE ABOVE]\n${input}`
+        : input;
 
       // Mark standard output as loading, store input for proof hashing
       sessionStore.set(session.id, { output: "", loading: true, input });
@@ -3504,8 +3568,8 @@ Respond with valid JSON only. Be concise and specific.`,
       (async () => {
         try {
           const userContent = imageData
-            ? [{ type: "image_url" as const, image_url: { url: imageData } }, { type: "text" as const, text: input }]
-            : input;
+            ? [{ type: "image_url" as const, image_url: { url: imageData } }, { type: "text" as const, text: enrichedInput }]
+            : enrichedInput;
           const callResult = await callModel({
             provider: "openai",
             messages: [
@@ -3521,7 +3585,6 @@ Respond with valid JSON only. Be concise and specific.`,
             maxTokens: 1024,
           });
           sessionStore.set(session.id, { output: callResult.output, loading: false, input });
-          // Persist to DB so output survives server restarts
           storage.updateSessionStandardOutput(session.id, callResult.output).catch(() => {});
         } catch (err: any) {
           sessionStore.set(session.id, { output: "", loading: false, error: "Standard AI response unavailable.", input });
@@ -3541,7 +3604,7 @@ Respond with valid JSON only. Be concise and specific.`,
             if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed") {
               break;
             }
-            await advanceSession(session.id, protocolDef, input, provider, userApiKey, inputContentType, imageData, analysisType);
+            await advanceSession(session.id, protocolDef, enrichedInput, provider, userApiKey, inputContentType, imageData, analysisType);
           }
         } catch (err) {
           console.error("[PUBLIC RUN] Background execution error:", err);
@@ -3560,6 +3623,7 @@ Respond with valid JSON only. Be concise and specific.`,
         sessionId: session.id,
         inputContentType,
         routePhaseCount: phaseRoute.length,
+        ...(priorSessionId ? { priorSessionId, hasFollowUpContext: !!priorContext } : {}),
         ...(resumedFromSessionId ? { resumed: true, resumedFromSessionId, resumeFromPhase, effectivePhaseCount } : {}),
       });
     } catch (err: any) {
@@ -4226,6 +4290,7 @@ Be specific about content differences, not process details. Do not mention inter
         hardlockReason: session.status === "hardlocked"
           ? "The enforcement protocol determined that this content cannot be processed to completion."
           : null,
+        ...(session.priorSessionId ? { priorSessionId: session.priorSessionId } : {}),
       });
     } catch (err: any) {
       res.status(500).json({ message: err.message });

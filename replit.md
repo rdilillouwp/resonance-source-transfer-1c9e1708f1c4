@@ -65,6 +65,14 @@ The application is structured into distinct Public User Interface and Admin Cont
 - **Coverage Detection & Early Stop**: Evaluates semantic novelty and coverage, stopping generation early when diminishing returns or coverage thresholds are met.
 - **Failsafe Enforcement**: Timeout protection and bounded execution.
 
+**Session Follow-Up for Returning Users:**
+- Returning users can reference a prior completed session when starting a new analysis.
+- `GET /api/public/session-history` returns completed sessions for the user's IP (up to 10, most recent first).
+- `buildFollowUpContext(sessionId)` in `server/lib/followup-context.ts` condenses a prior session's final output to ~500 tokens via AI call.
+- The run endpoint accepts optional `priorSessionId`, validates IP ownership, builds follow-up context, and prepends it to both the standard AI call and `advanceSession`.
+- Frontend shows a collapsible "Continue from a previous analysis" selector above the command input when prior sessions exist.
+- Admin sessions list shows "F/U #X" badge for sessions with a prior session reference.
+
 **Resonance Pattern Registry (RPR):**
 - Cross-run predictive learning layer that extracts behavioral and symbolic patterns from completed protocol runs.
 - Post-run extraction: Extracts symbol stack, tone codes, archetype predictions, behavioral signals, engagement/conversion/resonance scores, and updates pattern objects.

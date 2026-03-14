@@ -26,6 +26,8 @@ export const sessions = pgTable("sessions", {
   standardOutput: text("standard_output"),
   runtimeLayers: json("runtime_layers"),
   comparisonGroupId: text("comparison_group_id"),
+  priorSessionId: integer("prior_session_id"),
+  priorContext: text("prior_context"),
   analysisType: json("analysis_type"),
   symbolStack: json("symbol_stack"),
   toneCode: json("tone_code"),

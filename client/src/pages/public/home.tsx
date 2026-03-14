@@ -19,7 +19,7 @@ import {
   Shield, FileText, X, Activity, Play, ScrollText, Terminal, ChevronRight, ChevronDown,
   Key, Settings2, CheckCheck, Trash2, KeyRound, ArrowLeftRight, Clock,
   Upload, XCircle, ChevronLeft, Star, ChevronUp, Square, StopCircle,
-  ImageIcon, Database, Hash, Scale, Layers, Package, Type, Heart, HelpCircle, Eye,
+  ImageIcon, Database, Hash, Scale, Layers, Package, Type, Heart, HelpCircle, Eye, History,
 } from "lucide-react";
 import { ANALYSIS_CATEGORIES, type AnalysisCategory, type SelectedAnalysisType } from "@/lib/analysis-types";
 import { useRuntimeStats } from "@/hooks/use-runtime-stats";
@@ -4154,6 +4154,9 @@ export default function PublicHome() {
   });
   const [returningPhases, setReturningPhases] = useState<{ phaseId: string | null; output: string | null }[] | null>(null);
   const [returningChecking, setReturningChecking] = useState(false);
+  const [priorSessions, setPriorSessions] = useState<{ id: number; topic: string; date: string }[]>([]);
+  const [selectedPriorSession, setSelectedPriorSession] = useState<number | null>(null);
+  const [showPriorList, setShowPriorList] = useState(false);
   const [apiAccessDialogOpen, setApiAccessDialogOpen] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState<boolean>(() => {
     try { return localStorage.getItem("resonance_terms_accepted") === "true"; } catch { return false; }
@@ -4453,6 +4456,7 @@ export default function PublicHome() {
           ...(effectiveContentType ? { inputContentType: effectiveContentType } : {}),
           ...(imageData ? { imageData } : {}),
           ...(analysisType ? { analysisType: { categoryId: analysisType.categoryId, typeId: analysisType.typeId } } : {}),
+          ...(selectedPriorSession ? { priorSessionId: selectedPriorSession } : {}),
         }),
       });
       if (res.status === 401) {
@@ -4539,14 +4543,20 @@ export default function PublicHome() {
     }
     setReturningChecking(true);
     try {
-      const res = await fetch("/api/public/check-results", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code }),
-      });
-      if (res.ok) {
-        const data = await res.json();
+      const [checkRes, historyRes] = await Promise.all([
+        fetch("/api/public/check-results", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code }),
+        }),
+        fetch("/api/public/session-history", {
+          credentials: "include",
+          headers: { "X-Session-Token": token },
+        }),
+      ]);
+      if (checkRes.ok) {
+        const data = await checkRes.json();
         if (data.hasResults && data.sessionId) {
           const phaseRes = await fetch(`/api/public/sessions/${data.sessionId}/phases`, {
             credentials: "include",
@@ -4557,6 +4567,16 @@ export default function PublicHome() {
             setReturningPhases(phaseData.phaseOutputs ?? []);
           }
         }
+      }
+      if (historyRes.ok) {
+        const historyData = await historyRes.json();
+        setPriorSessions(historyData.sessions ?? []);
+        setSelectedPriorSession(null);
+        setShowPriorList(false);
+      } else {
+        setPriorSessions([]);
+        setSelectedPriorSession(null);
+        setShowPriorList(false);
       }
     } catch { }
     setReturningChecking(false);
@@ -4682,6 +4702,61 @@ export default function PublicHome() {
                         onToggleProvider={handleToggleProvider}
                         onSetMultiSelectMode={setMultiSelectMode}
                       />
+                      {priorSessions.length > 0 && (
+                        <div data-testid="prior-session-selector" className="space-y-2">
+                          <button
+                            data-testid="toggle-prior-sessions"
+                            onClick={() => {
+                              if (selectedPriorSession) return;
+                              setShowPriorList(prev => !prev);
+                            }}
+                            className="flex items-center gap-2 w-full px-3 py-2 rounded-lg text-left transition-colors"
+                            style={{
+                              background: selectedPriorSession ? "rgba(207,164,92,0.08)" : "rgba(255,255,255,0.02)",
+                              border: `1px solid ${selectedPriorSession ? "rgba(207,164,92,0.25)" : "rgba(255,255,255,0.06)"}`,
+                            }}
+                          >
+                            <History className="w-3.5 h-3.5 shrink-0" style={{ color: selectedPriorSession ? "#cfa45c" : "rgba(255,255,255,0.35)" }} />
+                            <span className="text-[11px] font-mono flex-1" style={{ color: selectedPriorSession ? "#cfa45c" : "rgba(255,255,255,0.45)" }}>
+                              {selectedPriorSession
+                                ? `Building on session #${selectedPriorSession}`
+                                : "Continue from a previous analysis"}
+                            </span>
+                            {selectedPriorSession ? (
+                              <span
+                                data-testid="clear-prior-session"
+                                onClick={(e) => { e.stopPropagation(); setSelectedPriorSession(null); setShowPriorList(false); }}
+                                className="text-[10px] font-mono px-1.5 py-0.5 rounded cursor-pointer hover:bg-white/10"
+                                style={{ color: "rgba(255,255,255,0.4)", background: "rgba(255,255,255,0.05)" }}
+                              >
+                                clear
+                              </span>
+                            ) : (
+                              <ChevronDown className="w-3 h-3 transition-transform" style={{ color: "rgba(255,255,255,0.25)", transform: showPriorList ? "rotate(180deg)" : "none" }} />
+                            )}
+                          </button>
+                          {showPriorList && !selectedPriorSession && (
+                            <div className="space-y-1.5 pl-1">
+                              {priorSessions.map((s) => (
+                                <button
+                                  key={s.id}
+                                  data-testid={`prior-session-${s.id}`}
+                                  onClick={() => { setSelectedPriorSession(s.id); setShowPriorList(false); }}
+                                  className="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-left transition-all hover:bg-white/[0.04]"
+                                  style={{ border: "1px solid rgba(255,255,255,0.04)" }}
+                                >
+                                  <div className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: "#B8860B" }} />
+                                  <div className="flex-1 min-w-0">
+                                    <div className="text-[11px] font-mono text-white/60 truncate">{s.topic}</div>
+                                    <div className="text-[9px] font-mono text-white/25 mt-0.5">{new Date(s.date).toLocaleDateString()}</div>
+                                  </div>
+                                  <span className="text-[9px] font-mono text-white/20">#{s.id}</span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
                       <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} />
                     </>
                   )}
