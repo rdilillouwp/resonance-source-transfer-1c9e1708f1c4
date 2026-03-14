@@ -334,7 +334,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <SidebarProvider style={style} defaultOpen={true}>
-      <div className="flex h-screen h-screen-safe w-full overflow-hidden selection:bg-primary/30"
+      <div className="flex min-h-screen h-screen-safe w-full selection:bg-primary/30"
         style={{ background: "#060a0f" }}>
         <AppSidebar />
         <div className="flex flex-col flex-1 w-full min-w-0">

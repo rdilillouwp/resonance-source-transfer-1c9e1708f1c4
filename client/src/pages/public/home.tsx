@@ -4480,7 +4480,7 @@ export default function PublicHome() {
 
   return (
     <SidebarProvider style={{ "--sidebar-width": "13rem" } as CSSProperties}>
-      <div className="flex h-screen h-screen-safe w-full relative overflow-hidden">
+      <div className="flex min-h-screen h-screen-safe w-full relative">
         <AnimatedBackground />
         <PublicSidebar activeSection={activeSection} onSelect={setActiveSection} onCogClick={handleCogClick} onApiAccessClick={() => setApiAccessDialogOpen(true)} isAuthenticated={!!accessToken} onLogout={handleLogout} />
 
