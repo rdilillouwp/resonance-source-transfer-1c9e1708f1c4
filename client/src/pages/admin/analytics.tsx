@@ -2,8 +2,9 @@ import { WolfPageHeader } from "@/components/wolf-page-header";
 import { useQuery } from "@tanstack/react-query";
 import { adminFetch } from "@/lib/queryClient";
 import { Card, CardContent } from "@/components/ui/card";
-import { Loader2, TrendingUp, Shield, AlertTriangle, Users, Calendar, BarChart3 } from "lucide-react";
+import { Loader2, TrendingUp, Shield, AlertTriangle, Users, Calendar, BarChart3, ChevronDown, ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useState, useMemo } from "react";
 import {
   AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -100,6 +101,8 @@ export default function AdminAnalytics() {
   const [customTo, setCustomTo] = useState("");
   const [showAllUsers, setShowAllUsers] = useState(false);
   const TOP_USER_LIMIT = 5;
+  const [chartsOpen, setChartsOpen] = useState(true);
+  const [usersOpen, setUsersOpen] = useState(true);
 
   const dateRange = useMemo(() => {
     if (customFrom && customTo) {
@@ -212,6 +215,12 @@ export default function AdminAnalytics() {
             <StatCard icon={Users} label="Unique IPs" value={data.summary.uniqueIpCount} color="blue" />
           </div>
 
+          <Collapsible open={chartsOpen} onOpenChange={setChartsOpen}>
+            <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2 mb-2">
+              <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest">Charts & Distribution ({data.timeSeries.length} data points)</span>
+              {chartsOpen ? <ChevronDown className="w-4 h-4 text-white/20" /> : <ChevronRight className="w-4 h-4 text-white/20" />}
+            </CollapsibleTrigger>
+            <CollapsibleContent>
           <Card className="glass-panel overflow-hidden" data-testid="chart-time-series">
             <CardContent className="p-4">
               <div className="flex items-center gap-2 mb-4">
@@ -320,7 +329,15 @@ export default function AdminAnalytics() {
               </CardContent>
             </Card>
           </div>
+            </CollapsibleContent>
+          </Collapsible>
 
+          <Collapsible open={usersOpen} onOpenChange={setUsersOpen}>
+            <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2 mb-2">
+              <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest">Top Users / IPs ({data.topUsers.length} entries)</span>
+              {usersOpen ? <ChevronDown className="w-4 h-4 text-white/20" /> : <ChevronRight className="w-4 h-4 text-white/20" />}
+            </CollapsibleTrigger>
+            <CollapsibleContent>
           <Card className="glass-panel overflow-hidden" data-testid="table-top-users">
             <CardContent className="p-0">
               <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center gap-2">
@@ -384,6 +401,8 @@ export default function AdminAnalytics() {
               </div>
             </CardContent>
           </Card>
+            </CollapsibleContent>
+          </Collapsible>
         </>
       ) : null}
     </div>

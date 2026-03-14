@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { WolfPageHeader, EmbeddedProvider } from "@/components/wolf-page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CreditCard, Building2, KeyRound, BarChart3, Tags } from "lucide-react";
@@ -31,6 +31,16 @@ function getInitialTab(): TabValue {
 
 export default function BillingHub() {
   const [activeTab, setActiveTab] = useState<TabValue>(getInitialTab);
+
+  useEffect(() => {
+    const onHash = () => {
+      const hash = window.location.hash.replace("#", "");
+      if (TAB_HASH_MAP[hash]) setActiveTab(TAB_HASH_MAP[hash]);
+    };
+    window.addEventListener("hashchange", onHash);
+    onHash();
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
 
   const handleTabChange = (value: string) => {
     setActiveTab(value as TabValue);

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { WolfPageHeader, EmbeddedProvider } from "@/components/wolf-page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Inbox, FileText, Shield } from "lucide-react";
@@ -13,13 +13,25 @@ const TABS = [
 
 type TabValue = (typeof TABS)[number]["value"];
 
+const TAB_HASH_MAP: Record<string, TabValue> = { api: "api", access: "access" };
+
 function getInitialTab(): TabValue {
   const hash = window.location.hash.replace("#", "");
-  return hash === "access" ? "access" : "api";
+  return TAB_HASH_MAP[hash] ?? "api";
 }
 
 export default function RequestsHub() {
   const [activeTab, setActiveTab] = useState<TabValue>(getInitialTab);
+
+  useEffect(() => {
+    const onHash = () => {
+      const hash = window.location.hash.replace("#", "");
+      if (TAB_HASH_MAP[hash]) setActiveTab(TAB_HASH_MAP[hash]);
+    };
+    window.addEventListener("hashchange", onHash);
+    onHash();
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
 
   const handleTabChange = (value: string) => {
     setActiveTab(value as TabValue);

@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { WolfPageHeader } from "@/components/wolf-page-header";
-import { Loader2, Layers, Hash, User, BarChart2, Activity, Sparkles } from "lucide-react";
+import { Loader2, Layers, Hash, User, BarChart2, Activity, Sparkles, ChevronDown, ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { useState } from "react";
 import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
 
 type SymbolFrequencyItem = {
@@ -79,6 +81,14 @@ const symbolComparators: Record<SymbolSortKey, (a: SymbolFrequencyItem, b: Symbo
 const sortHeaderClass = "text-[9px] font-mono text-white/25 uppercase tracking-widest cursor-pointer select-none hover:text-white/50 transition-colors whitespace-nowrap";
 
 export default function SymbolIntelligence() {
+  const [lensOpen, setLensOpen] = useState(true);
+  const [symbolsOpen, setSymbolsOpen] = useState(true);
+  const [creatorsOpen, setCreatorsOpen] = useState(true);
+  const [showAllSymbols, setShowAllSymbols] = useState(false);
+  const [showAllCreators, setShowAllCreators] = useState(false);
+  const SYMBOL_ROW_LIMIT = 20;
+  const CREATOR_LIMIT = 6;
+
   const { data, isLoading, error } = useQuery<SymbolIntelligenceData>({
     queryKey: ["/api/admin/symbol-intelligence"],
     staleTime: 60_000,
@@ -132,11 +142,15 @@ export default function SymbolIntelligence() {
         ))}
       </div>
 
-      {/* Lens Breakdown */}
+      <Collapsible open={lensOpen} onOpenChange={setLensOpen}>
+        <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2">
+          <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest flex items-center gap-2">
+            <BarChart2 className="w-3.5 h-3.5" /> Lens Breakdown ({data.lensBreakdown.length} lenses)
+          </span>
+          {lensOpen ? <ChevronDown className="w-4 h-4 text-white/20" /> : <ChevronRight className="w-4 h-4 text-white/20" />}
+        </CollapsibleTrigger>
+        <CollapsibleContent>
       <div>
-        <h2 className="text-[10px] font-mono text-white/30 uppercase tracking-widest mb-3 flex items-center gap-2">
-          <BarChart2 className="w-3.5 h-3.5" /> Lens Breakdown
-        </h2>
         {data.lensBreakdown.length === 0 ? (
           <div className="glass-panel rounded-xl flex flex-col items-center justify-center py-12 gap-3">
             <BarChart2 className="w-10 h-10 text-white/8" />
@@ -172,12 +186,18 @@ export default function SymbolIntelligence() {
           </div>
         )}
       </div>
+        </CollapsibleContent>
+      </Collapsible>
 
-      {/* Symbol Frequency Table */}
+      <Collapsible open={symbolsOpen} onOpenChange={setSymbolsOpen}>
+        <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2">
+          <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest flex items-center gap-2">
+            <Hash className="w-3.5 h-3.5" /> Symbol Frequency ({data.symbolFrequency.length} symbols)
+          </span>
+          {symbolsOpen ? <ChevronDown className="w-4 h-4 text-white/20" /> : <ChevronRight className="w-4 h-4 text-white/20" />}
+        </CollapsibleTrigger>
+        <CollapsibleContent>
       <div>
-        <h2 className="text-[10px] font-mono text-white/30 uppercase tracking-widest mb-3 flex items-center gap-2">
-          <Hash className="w-3.5 h-3.5" /> Symbol Frequency — Top {Math.min(data.symbolFrequency.length, 100)}
-        </h2>
         {data.symbolFrequency.length === 0 ? (
           <div className="glass-panel rounded-xl flex flex-col items-center justify-center py-12 gap-3">
             <Hash className="w-10 h-10 text-white/8" />
@@ -200,7 +220,7 @@ export default function SymbolIntelligence() {
                   </button>
                 </div>
                 <div className="divide-y divide-white/[0.03] max-h-[500px] overflow-y-auto">
-                  {sortedSymbols.map((item, i) => (
+                  {(showAllSymbols ? sortedSymbols : sortedSymbols.slice(0, SYMBOL_ROW_LIMIT)).map((item, i) => (
                     <div
                       key={`${item.symbol}-${i}`}
                       className={`grid grid-cols-[1fr_auto_160px] gap-x-4 px-4 py-2.5 items-center hover:bg-white/[0.02] transition-colors ${i % 2 === 1 ? 'bg-white/[0.01]' : ''}`}
@@ -212,17 +232,30 @@ export default function SymbolIntelligence() {
                     </div>
                   ))}
                 </div>
+                {sortedSymbols.length > SYMBOL_ROW_LIMIT && (
+                  <div className="px-4 py-2 text-center border-t border-white/5">
+                    <button className="text-xs font-mono text-white/30 hover:text-white/60 transition-colors" onClick={() => setShowAllSymbols(!showAllSymbols)} data-testid="button-toggle-symbols">
+                      {showAllSymbols ? "Show fewer" : `Show all ${sortedSymbols.length}`}
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>
         )}
       </div>
+        </CollapsibleContent>
+      </Collapsible>
 
-      {/* Creator Insights */}
+      <Collapsible open={creatorsOpen} onOpenChange={setCreatorsOpen}>
+        <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2">
+          <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest flex items-center gap-2">
+            <User className="w-3.5 h-3.5" /> Creator Profiles ({data.creatorInsights.length} creators)
+          </span>
+          {creatorsOpen ? <ChevronDown className="w-4 h-4 text-white/20" /> : <ChevronRight className="w-4 h-4 text-white/20" />}
+        </CollapsibleTrigger>
+        <CollapsibleContent>
       <div>
-        <h2 className="text-[10px] font-mono text-white/30 uppercase tracking-widest mb-3 flex items-center gap-2">
-          <User className="w-3.5 h-3.5" /> Creator Profiles
-        </h2>
         {data.creatorInsights.length === 0 ? (
           <div className="glass-panel rounded-xl flex flex-col items-center justify-center py-12 gap-3">
             <User className="w-10 h-10 text-white/8" />
@@ -231,7 +264,7 @@ export default function SymbolIntelligence() {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {data.creatorInsights.map((insight) => {
+            {(showAllCreators ? data.creatorInsights : data.creatorInsights.slice(0, CREATOR_LIMIT)).map((insight) => {
               const lensEntries = Object.entries(insight.lensProfile ?? {}).sort(
                 ([, a], [, b]) => b - a
               );
@@ -316,9 +349,18 @@ export default function SymbolIntelligence() {
                 </div>
               );
             })}
+            {data.creatorInsights.length > CREATOR_LIMIT && (
+              <div className="col-span-full text-center py-2">
+                <button className="text-xs font-mono text-white/30 hover:text-white/60 transition-colors" onClick={() => setShowAllCreators(!showAllCreators)} data-testid="button-toggle-creators">
+                  {showAllCreators ? "Show fewer" : `Show all ${data.creatorInsights.length}`}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
+        </CollapsibleContent>
+      </Collapsible>
     </div>
   );
 }

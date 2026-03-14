@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import { Loader2, Zap, DollarSign, Server, Wifi, Search, BarChart3, Database, Droplets } from "lucide-react";
+import { Loader2, Zap, DollarSign, Server, Wifi, Search, BarChart3, Database, Droplets, ChevronDown, ChevronRight } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { format } from "date-fns";
 import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
 import { useState, useMemo } from "react";
@@ -102,6 +103,11 @@ const sortBtnClass = "text-[9px] font-mono text-white/25 uppercase cursor-pointe
 
 export default function AdminUsage() {
   const [ipFilter, setIpFilter] = useState("");
+  const [showAllIps, setShowAllIps] = useState(false);
+  const [showAllSessions, setShowAllSessions] = useState(false);
+  const ROW_LIMIT = 10;
+  const [ipSectionOpen, setIpSectionOpen] = useState(true);
+  const [sessionSectionOpen, setSessionSectionOpen] = useState(true);
   const [sessionFilter, setSessionFilter] = useState("");
 
   const { data, isLoading, error } = useQuery<UsageData>({
@@ -278,6 +284,12 @@ export default function AdminUsage() {
             </CardContent>
           </Card>
 
+          <Collapsible open={ipSectionOpen} onOpenChange={setIpSectionOpen}>
+            <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2 mb-2">
+              <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest">Usage by IP ({sortedByIp.length} entries)</span>
+              {ipSectionOpen ? <ChevronDown className="w-4 h-4 text-white/20" /> : <ChevronRight className="w-4 h-4 text-white/20" />}
+            </CollapsibleTrigger>
+            <CollapsibleContent>
           <Card className="glass-panel overflow-hidden" data-testid="table-usage-by-ip">
             <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
@@ -319,7 +331,7 @@ export default function AdminUsage() {
                     <p className="text-sm text-white/20 font-mono">{ipFilter ? "No IPs match your filter." : "No IP usage data yet."}</p>
                   </div>
                 ) : (
-                  sortedByIp.map((row, i) => {
+                  (showAllIps ? sortedByIp : sortedByIp.slice(0, ROW_LIMIT)).map((row, i) => {
                     const isTop = sortedByIp.length > 1 && topIp !== undefined && row.clientIp === topIp.clientIp;
                     return (
                       <div
@@ -340,10 +352,25 @@ export default function AdminUsage() {
                     );
                   })
                 )}
+                {sortedByIp.length > ROW_LIMIT && (
+                  <div className="px-4 py-2 text-center border-t border-white/5">
+                    <button className="text-xs font-mono text-white/30 hover:text-white/60 transition-colors" onClick={() => setShowAllIps(!showAllIps)} data-testid="button-toggle-ips">
+                      {showAllIps ? "Show fewer" : `Show all ${sortedByIp.length}`}
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </Card>
+            </CollapsibleContent>
+          </Collapsible>
 
+          <Collapsible open={sessionSectionOpen} onOpenChange={setSessionSectionOpen}>
+            <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2 mb-2">
+              <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest">Usage by Session ({sortedSessions.length} entries)</span>
+              {sessionSectionOpen ? <ChevronDown className="w-4 h-4 text-white/20" /> : <ChevronRight className="w-4 h-4 text-white/20" />}
+            </CollapsibleTrigger>
+            <CollapsibleContent>
           <Card className="glass-panel overflow-hidden" data-testid="table-usage-by-session">
             <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
@@ -403,7 +430,7 @@ export default function AdminUsage() {
                     <p className="text-sm text-white/20 font-mono">{sessionFilter ? "No sessions match your filter." : "No session usage data yet."}</p>
                   </div>
                 ) : (
-                  sortedSessions.map((row, i) => (
+                  (showAllSessions ? sortedSessions : sortedSessions.slice(0, ROW_LIMIT)).map((row, i) => (
                     <div
                       key={row.sessionId}
                       className={`grid grid-cols-10 px-4 py-2.5 border-b border-white/5 text-xs font-mono transition-colors ${
@@ -424,9 +451,18 @@ export default function AdminUsage() {
                     </div>
                   ))
                 )}
+                {sortedSessions.length > ROW_LIMIT && (
+                  <div className="px-4 py-2 text-center border-t border-white/5">
+                    <button className="text-xs font-mono text-white/30 hover:text-white/60 transition-colors" onClick={() => setShowAllSessions(!showAllSessions)} data-testid="button-toggle-sessions">
+                      {showAllSessions ? "Show fewer" : `Show all ${sortedSessions.length}`}
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </Card>
+            </CollapsibleContent>
+          </Collapsible>
 
           <p className="text-[11px] font-mono text-white/15 text-center pb-4">
             Cost estimates based on configured pricing rates. Actual billed amounts may differ.
