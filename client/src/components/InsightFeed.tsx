@@ -15,28 +15,29 @@ interface InsightFeedProps {
   totalPhases: number;
 }
 
-const PHASE_DESCRIPTIONS: Record<number, string> = {
-  1: "Reading every word at face value, cataloging literal claims and surface-level assertions...",
-  2: "Interrogating the structural skeleton — how arguments connect, where logic bends...",
-  3: "Mapping identity markers — who is speaking, what persona emerges from the language...",
-  4: "Aligning voice patterns — detecting tonal shifts, register changes, and rhetorical posture...",
-  5: "Scanning for symbolic layers — metaphors, archetypes, and encoded meaning beneath the surface...",
-  6: "Recognizing recurring patterns — repetition, echo structures, and rhythmic signatures...",
-  7: "Auditing ideological frameworks — belief systems, worldview anchors, and persuasion vectors...",
-  8: "Verifying truth claims against internal consistency and logical coherence...",
-  9: "Checking content integrity — detecting contradictions, gaps, and structural fractures...",
-  10: "Mapping contextual dependencies — what this content assumes the reader already knows...",
-  11: "Probing beneath the obvious — excavating subtext, implication, and buried meaning...",
-  12: "Tracing the narrative arc — tension, resolution, and the emotional trajectory of the piece...",
-  13: "Profiling the agent behind the content — intent, motivation, and strategic purpose...",
-  14: "Assessing risk vectors — what could be misread, weaponized, or taken out of context...",
-  15: "Cross-referencing against canonical standards and established analytical baselines...",
-  16: "Validating structural completeness — ensuring no analytical dimension was skipped...",
-  17: "Conducting final review — synthesizing all phase outputs into a coherent assessment...",
-  18: "Preparing certification artifacts — proof-of-work hashes and integrity checksums...",
-  19: "Cryptographically signing the execution chain for tamper-evident verification...",
-  20: "Sealing the output package — applying final formatting and delivery wrapping...",
-  21: "Opening the release gate — final validation before results are presented...",
+const PHASE_DESCRIPTIONS: Record<string, string> = {
+  "1": "Reading every word at face value, cataloging literal claims and surface-level assertions...",
+  "2": "Interrogating the structural skeleton — how arguments connect, where logic bends...",
+  "3": "Mapping identity markers — who is speaking, what persona emerges from the language...",
+  "4": "Aligning voice patterns — detecting tonal shifts, register changes, and rhetorical posture...",
+  "5": "Scanning for symbolic layers — metaphors, archetypes, and encoded meaning beneath the surface...",
+  "6": "Recognizing recurring patterns — repetition, echo structures, and rhythmic signatures...",
+  "7": "Auditing ideological frameworks — belief systems, worldview anchors, and persuasion vectors...",
+  "8": "Verifying truth claims against internal consistency and logical coherence...",
+  "9": "Checking content integrity — detecting contradictions, gaps, and structural fractures...",
+  "10": "Mapping contextual dependencies — what this content assumes the reader already knows...",
+  "11": "Probing beneath the obvious — excavating subtext, implication, and buried meaning...",
+  "12": "Tracing the narrative arc — tension, resolution, and the emotional trajectory of the piece...",
+  "13": "Profiling the agent behind the content — intent, motivation, and strategic purpose...",
+  "14": "Assessing risk vectors — what could be misread, weaponized, or taken out of context...",
+  "15": "Cross-referencing against canonical standards and established analytical baselines...",
+  "15b": "Synthesizing behavioral resonance — weaving observation data, research citations, and symbolic structures into evidence-backed resonance scores...",
+  "16": "Validating structural completeness — ensuring no analytical dimension was skipped...",
+  "17": "Conducting final review — synthesizing all phase outputs into a coherent assessment...",
+  "18": "Preparing certification artifacts — proof-of-work hashes and integrity checksums...",
+  "19": "Cryptographically signing the execution chain for tamper-evident verification...",
+  "20": "Sealing the output package — applying final formatting and delivery wrapping...",
+  "21": "Opening the release gate — final validation before results are presented...",
 };
 
 const DID_YOU_KNOW: string[] = [
@@ -72,6 +73,8 @@ function extractMicroStats(phaseTimeline: PhaseTimelineEntry[], completedCount: 
   const completed = phaseTimeline.filter(p => p.state === "complete").length;
   const totalRetries = phaseTimeline.reduce((sum, p) => sum + (p.retries ?? 0), 0);
   const retrying = phaseTimeline.filter(p => p.state === "retry").length;
+  const skipped = phaseTimeline.filter(p => p.state === "skipped").length;
+  const hardlocked = phaseTimeline.filter(p => p.state === "hardlock").length;
 
   if (completed > 0) {
     stats.push(`${completed} of ${totalPhases} analytical phases completed`);
@@ -83,13 +86,27 @@ function extractMicroStats(phaseTimeline: PhaseTimelineEntry[], completedCount: 
     stats.push(`${completed} unique analytical lenses applied so far`);
   }
   if (retrying > 0) {
-    stats.push(`Phase encountering resistance — the model is working harder on this one`);
+    stats.push("Phase encountering resistance — the model is working harder on this one");
   }
   if (completed >= 10) {
     stats.push("Core analytical pipeline more than halfway complete");
   }
   if (completed >= 16) {
     stats.push("All core phases passed — entering packaging and certification");
+  }
+  if (skipped > 0) {
+    stats.push(`${skipped} phase${skipped > 1 ? "s" : ""} skipped — route optimization in effect`);
+  }
+  if (hardlocked > 0) {
+    stats.push(`${hardlocked} phase${hardlocked > 1 ? "s" : ""} blocked — content boundary detected`);
+  }
+  const phasesWithRetries = phaseTimeline.filter(p => (p.retries ?? 0) > 0).length;
+  if (phasesWithRetries >= 3) {
+    stats.push(`${phasesWithRetries} phases required multiple passes — high analytical density`);
+  }
+  const progressPct = totalPhases > 0 ? Math.round((completed / totalPhases) * 100) : 0;
+  if (progressPct > 0 && progressPct < 100) {
+    stats.push(`${progressPct}% of the analytical pipeline complete`);
   }
   return stats;
 }
@@ -119,7 +136,7 @@ export default function InsightFeed({ phaseTimeline, completedCount, runState, t
 
   const activePhase = useMemo(() => {
     const active = phaseTimeline.find(p => p.state === "processing" || p.state === "retry");
-    return active ? Number(active.phaseNumber) : null;
+    return active ? String(active.phaseNumber) : null;
   }, [phaseTimeline]);
 
   const microStats = useMemo(
@@ -248,7 +265,7 @@ export default function InsightFeed({ phaseTimeline, completedCount, runState, t
           </span>
         </div>
         <p
-          className="text-[11px] sm:text-xs leading-relaxed font-mono select-none"
+          className="text-[11px] sm:text-xs leading-relaxed font-mono select-none line-clamp-2 sm:line-clamp-none"
           style={{ color: "rgba(207,164,92,0.65)" }}
           data-testid="insight-feed-text"
         >
