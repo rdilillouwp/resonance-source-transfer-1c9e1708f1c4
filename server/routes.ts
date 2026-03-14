@@ -2895,6 +2895,21 @@ Respond with valid JSON only. Be concise and specific.`,
     }
   });
 
+  // --- PUBLIC LOGOUT ---
+  app.post("/api/public/logout", async (req, res) => {
+    try {
+      const token = getSessionToken(req);
+      if (token) {
+        await storage.invalidateSessionToken(token);
+      }
+      res.clearCookie("resonance_session", { path: "/" });
+      res.json({ ok: true });
+    } catch (err: any) {
+      res.clearCookie("resonance_session", { path: "/" });
+      res.json({ ok: true });
+    }
+  });
+
   // --- PUBLIC ACCESS REQUEST ---
   app.post("/api/public/access-request", async (req, res) => {
     try {

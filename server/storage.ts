@@ -83,6 +83,7 @@ export interface IStorage {
   redeemInviteCode(code: string): Promise<{ token: string } | null>;
   redeemAdminCode(): Promise<{ token: string }>;
   validateSessionToken(token: string): Promise<boolean>;
+  invalidateSessionToken(token: string): Promise<void>;
   markSessionTokenUsed(token: string): Promise<void>;
   tryMarkSessionTokenUsed(token: string): Promise<boolean>;
   unmarkSessionTokenUsed(token: string): Promise<void>;
@@ -706,6 +707,11 @@ export class DatabaseStorage implements IStorage {
       .from(userSessions)
       .where(eq(userSessions.sessionToken, token));
     return !!row;
+  }
+
+  async invalidateSessionToken(token: string): Promise<void> {
+    await db.delete(userSessions)
+      .where(eq(userSessions.sessionToken, token));
   }
 
   async markSessionTokenUsed(token: string): Promise<void> {

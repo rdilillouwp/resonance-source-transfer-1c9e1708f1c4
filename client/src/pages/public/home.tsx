@@ -21,6 +21,7 @@ import {
   Key, Settings2, CheckCheck, Trash2, KeyRound, ArrowLeftRight, Clock,
   Upload, XCircle, ChevronLeft, Star, ChevronUp, Square, StopCircle,
   ImageIcon, Database, Hash, Scale, Layers, Package, Type, Heart, HelpCircle, Eye, History,
+  LogOut,
 } from "lucide-react";
 import { ANALYSIS_CATEGORIES, type AnalysisCategory, type SelectedAnalysisType } from "@/lib/analysis-types";
 import { useRuntimeStats } from "@/hooks/use-runtime-stats";
@@ -3034,7 +3035,7 @@ const NAV_ITEMS = [
   { key: "reviews"   as Section, icon: Star,     label: "Reviews",   tip: "Community reviews and testimonials" },
 ];
 
-function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick }: { activeSection: Section; onSelect: (s: Section) => void; onCogClick: () => void; onApiAccessClick: () => void }) {
+function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick, isAuthenticated, onLogout }: { activeSection: Section; onSelect: (s: Section) => void; onCogClick: () => void; onApiAccessClick: () => void; isAuthenticated: boolean; onLogout: () => void }) {
   const [, setLocation] = useLocation();
   return (
     <Sidebar style={{ background: "#060910", borderRight: "1px solid rgba(207,164,92,0.10)" }}>
@@ -3171,6 +3172,22 @@ function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick }
             <KeyRound className="w-2.5 h-2.5" />
             <span>Admin Access</span>
           </button>
+          {isAuthenticated && (
+            <>
+              <div className="h-px" style={{ background: "rgba(207,164,92,0.06)", margin: "4px 0" }} />
+              <button
+                data-testid="button-logout"
+                onClick={onLogout}
+                className="w-full flex items-center gap-1.5 text-[9px] font-mono tracking-widest uppercase transition-colors"
+                style={{ color: "rgba(220,80,80,0.65)" }}
+                onMouseEnter={e => (e.currentTarget.style.color = "rgba(220,80,80,0.95)")}
+                onMouseLeave={e => (e.currentTarget.style.color = "rgba(220,80,80,0.65)")}
+              >
+                <LogOut className="w-2.5 h-2.5" />
+                <span>Logout</span>
+              </button>
+            </>
+          )}
         </div>
       </SidebarFooter>
     </Sidebar>
@@ -4583,6 +4600,44 @@ export default function PublicHome() {
     setReturningChecking(false);
   };
 
+  const handleLogout = useCallback(async () => {
+    stopPolling();
+    stopComparisonPolling();
+    try {
+      await fetch("/api/public/logout", { method: "POST", credentials: "include" });
+    } catch { }
+    try { localStorage.removeItem("resonance_access"); } catch { }
+    setAccessToken(null);
+    isAdminRef.current = false;
+    setIsAdmin(false);
+    setViewOnly(false);
+    setRunState("idle");
+    setSessionId(null);
+    setStatus(null);
+    setError(null);
+    setReturningPhases(null);
+    setPriorSessions([]);
+    setSelectedPriorSession(null);
+    setShowPriorList(false);
+  }, []);
+
+  useEffect(() => {
+    const handlePageHide = () => {
+      let hasToken = false;
+      try { hasToken = !!localStorage.getItem("resonance_access"); } catch { return; }
+      if (!hasToken) return;
+      try { localStorage.removeItem("resonance_access"); } catch { }
+      const blob = new Blob([], { type: "application/json" });
+      navigator.sendBeacon("/api/public/logout", blob);
+    };
+    window.addEventListener("pagehide", handlePageHide);
+    window.addEventListener("beforeunload", handlePageHide);
+    return () => {
+      window.removeEventListener("pagehide", handlePageHide);
+      window.removeEventListener("beforeunload", handlePageHide);
+    };
+  }, []);
+
   const isRunActive = runState === "running" || runState === "completed" || runState === "hardlocked";
   const isFinished  = runState === "completed" || runState === "hardlocked";
   const completedCount = status?.completedCount ?? 0;
@@ -4626,7 +4681,7 @@ export default function PublicHome() {
     <SidebarProvider style={{ "--sidebar-width": "13rem" } as CSSProperties}>
       <div className="flex h-screen h-screen-safe w-full relative overflow-hidden">
         <AnimatedBackground />
-        <PublicSidebar activeSection={activeSection} onSelect={setActiveSection} onCogClick={handleCogClick} onApiAccessClick={() => setApiAccessDialogOpen(true)} />
+        <PublicSidebar activeSection={activeSection} onSelect={setActiveSection} onCogClick={handleCogClick} onApiAccessClick={() => setApiAccessDialogOpen(true)} isAuthenticated={!!accessToken} onLogout={handleLogout} />
 
         <SidebarInset className="flex flex-col flex-1 min-h-0 overflow-hidden relative z-10">
           {/* Top bar */}
