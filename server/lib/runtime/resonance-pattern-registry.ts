@@ -51,7 +51,7 @@ interface AugmentationBlock {
 }
 
 const SIMILARITY_THRESHOLD = 0.3;
-const EMERGENT_OCCURRENCE_THRESHOLD = 10;
+const EMERGENT_OCCURRENCE_THRESHOLD = 5;
 const EMERGENT_CONFIDENCE_THRESHOLD = 0.8;
 
 function jaccardOverlap(a: string[], b: string[]): number {
@@ -307,7 +307,7 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
       const newOccurrence = bestMatch.occurrenceCount + 1;
       const oldAvg = parseFloat(bestMatch.averageResonanceScore);
       const newAvg = ((oldAvg * bestMatch.occurrenceCount) + record.resonanceRating) / newOccurrence;
-      const newConfidence = Math.min(1, parseFloat(bestMatch.confidence) + (bestSimilarity * 0.05));
+      const newConfidence = Math.min(1, parseFloat(bestMatch.confidence) + (bestSimilarity * 0.1));
       const newSessionIds = [...bestMatch.sessionIds, sessionId];
 
       const mergedSymbols = Array.from(new Set([...bestMatch.symbolCluster, ...record.symbolStack])).slice(0, 100);
@@ -440,7 +440,7 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
         archetypeCluster: record.archetypePrediction,
         behaviorSignature: deriveBehaviorSignature(record.behavioralSignals),
         averageResonanceScore: String(record.resonanceRating),
-        confidence: "0.1",
+        confidence: "0.15",
         occurrenceCount: 1,
         status: "active",
         memoryStatus: "eligible",

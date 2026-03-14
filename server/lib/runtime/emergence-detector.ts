@@ -154,7 +154,7 @@ export function computeConfidenceScore(data: SessionData, ef: Partial<EmergentFu
   const recurrence = ef.recurrenceCount || 1;
   
   const symbolicStability = 15; // Placeholder
-  const reproducibility = Math.min(20, (recurrence / 10) * 20);
+  const reproducibility = Math.min(20, (recurrence / 5) * 20);
   const crossInvocation = recurrence >= 5 ? 15 : (recurrence >= 3 ? 10 : 5);
   
   const distinctPhases = new Set(ef.observedPhases || []).size;
