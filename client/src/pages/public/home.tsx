@@ -4791,6 +4791,9 @@ export default function PublicHome() {
                               completedCount={completedCount}
                               runState={runState}
                               totalPhases={status?.routePhaseCount ?? TOTAL_PHASES}
+                              executionTrace={status?.executionTrace}
+                              integrityScore={status?.integrityScore}
+                              totalRetries={status?.totalRetries}
                             />
                           )}
                         </div>

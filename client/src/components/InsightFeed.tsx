@@ -8,11 +8,30 @@ interface PhaseTimelineEntry {
   retries: number;
 }
 
+interface ExecutionTraceSignal {
+  phase: number;
+  phaseId: string;
+  phaseName: string;
+  pipeline: "core" | "packaging";
+  status: "PASS" | "SKIPPED" | "BLOCKED" | "FAILED" | "PARTIAL";
+  started: number;
+  finished: number;
+  inputSize: number;
+  outputSize: number;
+  dependenciesVerified: boolean;
+  skipReason?: string;
+  blockReason?: string;
+  failureReason?: string;
+}
+
 interface InsightFeedProps {
   phaseTimeline: PhaseTimelineEntry[];
   completedCount: number;
   runState: "idle" | "running" | "completed" | "hardlocked" | "error";
   totalPhases: number;
+  executionTrace?: ExecutionTraceSignal[] | null;
+  integrityScore?: number;
+  totalRetries?: number;
 }
 
 type PhaseKey = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12" | "13" | "14" | "15" | "15b" | "16" | "17" | "18" | "19" | "20" | "21";
@@ -70,7 +89,14 @@ const DID_YOU_KNOW: string[] = [
   "The protocol version is embedded in every execution proof, ensuring results can be traced to the exact analytical methodology used.",
 ];
 
-function extractMicroStats(phaseTimeline: PhaseTimelineEntry[], completedCount: number, totalPhases: number): string[] {
+function extractMicroStats(
+  phaseTimeline: PhaseTimelineEntry[],
+  completedCount: number,
+  totalPhases: number,
+  executionTrace?: ExecutionTraceSignal[] | null,
+  integrityScore?: number,
+  globalRetries?: number
+): string[] {
   const stats: string[] = [];
   const completed = phaseTimeline.filter(p => p.state === "complete").length;
   const totalRetries = phaseTimeline.reduce((sum, p) => sum + (p.retries ?? 0), 0);
@@ -110,6 +136,51 @@ function extractMicroStats(phaseTimeline: PhaseTimelineEntry[], completedCount: 
   if (progressPct > 0 && progressPct < 100) {
     stats.push(`${progressPct}% of the analytical pipeline complete`);
   }
+
+  if (executionTrace && executionTrace.length > 0) {
+    const passedSignals = executionTrace.filter(s => s.status === "PASS");
+    const totalOutputBytes = passedSignals.reduce((sum, s) => sum + s.outputSize, 0);
+    const totalInputBytes = passedSignals.reduce((sum, s) => sum + s.inputSize, 0);
+    if (totalOutputBytes > 0) {
+      const outputKb = (totalOutputBytes / 1024).toFixed(1);
+      stats.push(`${outputKb} KB of analytical output generated across ${passedSignals.length} phases`);
+    }
+    if (totalInputBytes > 0) {
+      const inputKb = (totalInputBytes / 1024).toFixed(1);
+      stats.push(`${inputKb} KB of content processed through the analytical pipeline`);
+    }
+    const timings = passedSignals.map(s => s.finished - s.started).filter(t => t > 0);
+    if (timings.length >= 2) {
+      const avgMs = Math.round(timings.reduce((a, b) => a + b, 0) / timings.length);
+      stats.push(`Average phase execution time: ${avgMs > 1000 ? `${(avgMs / 1000).toFixed(1)}s` : `${avgMs}ms`}`);
+    }
+    const longestPhase = passedSignals.reduce<ExecutionTraceSignal | null>(
+      (best, s) => (!best || (s.finished - s.started) > (best.finished - best.started)) ? s : best, null
+    );
+    if (longestPhase && (longestPhase.finished - longestPhase.started) > 2000) {
+      const durSec = ((longestPhase.finished - longestPhase.started) / 1000).toFixed(1);
+      stats.push(`Deepest analysis: Phase ${longestPhase.phase} (${longestPhase.phaseName}) took ${durSec}s`);
+    }
+    const coreSignals = passedSignals.filter(s => s.pipeline === "core");
+    const packagingSignals = passedSignals.filter(s => s.pipeline === "packaging");
+    if (coreSignals.length > 0 && packagingSignals.length > 0) {
+      stats.push(`${coreSignals.length} core phases and ${packagingSignals.length} packaging phases verified`);
+    }
+    const depsVerified = executionTrace.filter(s => s.dependenciesVerified).length;
+    if (depsVerified > 0) {
+      stats.push(`${depsVerified} phase dependency chains verified intact`);
+    }
+  }
+
+  if (integrityScore != null && integrityScore > 0) {
+    const pct = integrityScore <= 1 ? Math.round(integrityScore * 100) : Math.round(integrityScore);
+    stats.push(`Current integrity score: ${pct}%`);
+  }
+
+  if (globalRetries != null && globalRetries > 0) {
+    stats.push(`${globalRetries} total retries across all phases — content complexity is ${globalRetries > 4 ? "high" : "moderate"}`);
+  }
+
   return stats;
 }
 
@@ -126,7 +197,7 @@ function clearAllTimers(refs: React.MutableRefObject<ReturnType<typeof setTimeou
   });
 }
 
-export default function InsightFeed({ phaseTimeline, completedCount, runState, totalPhases }: InsightFeedProps) {
+export default function InsightFeed({ phaseTimeline, completedCount, runState, totalPhases, executionTrace, integrityScore, totalRetries: globalRetries }: InsightFeedProps) {
   const [currentMessage, setCurrentMessage] = useState<FeedMessage | null>(null);
   const [visible, setVisible] = useState(false);
   const categoryRef = useRef<MessageCategory>("phase");
@@ -142,8 +213,8 @@ export default function InsightFeed({ phaseTimeline, completedCount, runState, t
   }, [phaseTimeline]);
 
   const microStats = useMemo(
-    () => extractMicroStats(phaseTimeline, completedCount, totalPhases),
-    [phaseTimeline, completedCount, totalPhases]
+    () => extractMicroStats(phaseTimeline, completedCount, totalPhases, executionTrace, integrityScore, globalRetries),
+    [phaseTimeline, completedCount, totalPhases, executionTrace, integrityScore, globalRetries]
   );
 
   const getNextMessage = useCallback((): FeedMessage => {
