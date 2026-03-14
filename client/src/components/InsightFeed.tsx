@@ -15,7 +15,9 @@ interface InsightFeedProps {
   totalPhases: number;
 }
 
-const PHASE_DESCRIPTIONS: Record<string, string> = {
+type PhaseKey = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12" | "13" | "14" | "15" | "15b" | "16" | "17" | "18" | "19" | "20" | "21";
+
+const PHASE_DESCRIPTIONS: Record<PhaseKey, string> = {
   "1": "Reading every word at face value, cataloging literal claims and surface-level assertions...",
   "2": "Interrogating the structural skeleton — how arguments connect, where logic bends...",
   "3": "Mapping identity markers — who is speaking, what persona emerges from the language...",
@@ -157,8 +159,8 @@ export default function InsightFeed({ phaseTimeline, completedCount, runState, t
     }
     categoryRef.current = nextCat;
 
-    if (nextCat === "phase" && activePhase && PHASE_DESCRIPTIONS[activePhase]) {
-      return { text: PHASE_DESCRIPTIONS[activePhase], category: "phase" };
+    if (nextCat === "phase" && activePhase && (activePhase as PhaseKey) in PHASE_DESCRIPTIONS) {
+      return { text: PHASE_DESCRIPTIONS[activePhase as PhaseKey], category: "phase" };
     }
 
     if (nextCat === "stat" && microStats.length > 0) {
@@ -212,12 +214,12 @@ export default function InsightFeed({ phaseTimeline, completedCount, runState, t
   }, [runState, getNextMessage]);
 
   useEffect(() => {
-    if (runState === "running" && activePhase && PHASE_DESCRIPTIONS[activePhase]) {
+    if (runState === "running" && activePhase && (activePhase as PhaseKey) in PHASE_DESCRIPTIONS) {
       if (phaseChangeTimerRef.current) { clearTimeout(phaseChangeTimerRef.current); phaseChangeTimerRef.current = null; }
       setVisible(false);
       phaseChangeTimerRef.current = setTimeout(() => {
         if (!mountedRef.current) return;
-        setCurrentMessage({ text: PHASE_DESCRIPTIONS[activePhase], category: "phase" });
+        setCurrentMessage({ text: PHASE_DESCRIPTIONS[activePhase as PhaseKey], category: "phase" });
         categoryRef.current = "phase";
         setVisible(true);
         phaseChangeTimerRef.current = null;
