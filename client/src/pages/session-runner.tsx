@@ -348,6 +348,12 @@ export default function SessionRunner() {
             <span className="text-muted-foreground">Engine:</span>
             <span className="text-foreground">{session.provider}</span>
           </div>
+          {(session as any).priorSessionId && (
+            <div className="flex items-center gap-2 bg-amber-950/30 px-3 py-1.5 rounded-lg border border-amber-500/30" data-testid="prior-session-badge">
+              <Clock className="w-3 h-3 text-amber-400" />
+              <span className="text-amber-400">Follow-up from #{(session as any).priorSessionId}</span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -775,6 +781,21 @@ export default function SessionRunner() {
             {/* Output Tab */}
             <TabsContent value="output">
               <div className="space-y-4">
+                {(session as any).priorSessionId && (session as any).priorContext && (
+                  <Card className="bg-amber-950/20 border-amber-500/20">
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-xs font-mono text-amber-400 flex items-center gap-2">
+                        <Clock className="w-3.5 h-3.5" />
+                        Follow-Up Context from Session #{(session as any).priorSessionId}
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <pre className="text-[11px] font-mono text-amber-200/60 whitespace-pre-wrap leading-relaxed max-h-[200px] overflow-y-auto" data-testid="prior-context-content">
+                        {(session as any).priorContext}
+                      </pre>
+                    </CardContent>
+                  </Card>
+                )}
                 {isComplete && selectedPhaseIndex === null && logs && (() => {
                   const finalLog = [...(logs || [])]
                     .filter(l => l.action === "phase_passed")

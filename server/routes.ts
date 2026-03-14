@@ -3049,7 +3049,15 @@ Respond with valid JSON only. Be concise and specific.`,
   app.get("/api/public/session-history", async (req, res) => {
     try {
       if (!(await requireSessionToken(req, res))) return;
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
       const clientIp = getClientIp(req);
+
+      const conditions = [eq(sessions.status, "completed")];
+      if (userSession?.inviteCodeId) {
+        conditions.push(eq(sessions.inviteCodeId, userSession.inviteCodeId));
+      }
+      conditions.push(eq(sessions.clientIp, clientIp));
 
       const allSessions = await db.select({
         id: sessions.id,
@@ -3057,10 +3065,7 @@ Respond with valid JSON only. Be concise and specific.`,
         createdAt: sessions.createdAt,
         clientIp: sessions.clientIp,
       }).from(sessions).where(
-        and(
-          eq(sessions.status, "completed"),
-          eq(sessions.clientIp, clientIp),
-        )
+        and(...conditions)
       ).orderBy(desc(sessions.createdAt)).limit(10);
 
       if (allSessions.length === 0) {
@@ -3475,7 +3480,9 @@ Respond with valid JSON only. Be concise and specific.`,
 
       if (rawPriorSessionId && typeof rawPriorSessionId === "number") {
         const priorSession = await storage.getSession(rawPriorSessionId);
-        if (priorSession && priorSession.status === "completed" && priorSession.clientIp === clientIp) {
+        const inviteMatch = runUserSession?.inviteCodeId && priorSession?.inviteCodeId === runUserSession.inviteCodeId;
+        const ipMatch = priorSession?.clientIp === clientIp;
+        if (priorSession && priorSession.status === "completed" && (inviteMatch || ipMatch)) {
           priorSessionId = priorSession.id;
           try {
             priorContext = await buildFollowUpContext(priorSession.id);
