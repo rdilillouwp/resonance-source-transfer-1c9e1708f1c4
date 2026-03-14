@@ -30,7 +30,7 @@ The application is structured into distinct Public User Interface and Admin Cont
 - **Content Protection**: Global content protection shield that blocks right-click, copy/cut/paste, text selection, keyboard shortcuts, drag-and-drop, and printing. Includes tab visibility blur, dev tools detection, and a transparent watermark overlay with session fingerprint.
 - **Abuse Prevention**: Mandatory terms of use, IP-based rate limiting (3-strike ban), and client/server-side input validation.
 - **Multi-Model Comparison**: Supports up to 3 AI models (OpenAI, Anthropic, Gemini) in parallel, with side-by-side results and cross-model AI summaries.
-- **CircularProtocolEngine**: A 3-ring concentric UI component with mechanical aesthetics and a wolf sigil for phase visualization.
+- **CircularProtocolEngine**: A multi-layered concentric clockwork UI component with 4 analysis category rings (SYMBOLIC, STRUCTURAL, IDENTITY, AUDIT), mechanical cog aesthetics, phase progress indicators, dynamic rotation speeds tied to execution state, cumulative energy buildup, and a wolf sigil center. Phase labels use reduced font sizes with conditional phase-name display (only active ±2 neighbors) to prevent text overlap.
 - **InsightFeed**: Processing engagement layer that displays rotating contextual messages below the phase clock during active analysis. Cycles through phase activity descriptions (21 phases), "Did you know" facts (25 items), and live micro-stats with smooth fade transitions on 8-15 second intervals. Only visible during `runState === "running"`, clears on completion.
 
 **Backend:**
