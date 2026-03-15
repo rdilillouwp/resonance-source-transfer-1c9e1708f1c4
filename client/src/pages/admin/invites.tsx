@@ -491,7 +491,7 @@ ${appUrl}`;
 export default function AdminInvites() {
   const { toast } = useToast();
   const [label, setLabel] = useState("");
-  const [maxUses, setMaxUses] = useState(1);
+  const [maxUses, setMaxUses] = useState("");
   const [customCode, setCustomCode] = useState("");
   const [recipientEmail, setRecipientEmail] = useState("");
   const [templateCode, setTemplateCode] = useState<string | null>(null);
@@ -509,7 +509,9 @@ export default function AdminInvites() {
 
   const generateMutation = useMutation({
     mutationFn: async () => {
-      const body: Record<string, unknown> = { label: label.trim() || undefined, maxUses };
+      const parsedMaxUses = parseInt(maxUses, 10);
+      if (isNaN(parsedMaxUses) || parsedMaxUses < 1) throw new Error("Max uses must be at least 1");
+      const body: Record<string, unknown> = { label: label.trim() || undefined, maxUses: parsedMaxUses };
       if (customCode.trim()) body.customCode = customCode.trim();
       const res = await adminFetch("/api/admin/invites", {
         method: "POST",
@@ -527,7 +529,7 @@ export default function AdminInvites() {
       setTemplateCode(code.code);
       setTemplateRecipient(recipientEmail.trim());
       setLabel("");
-      setMaxUses(1);
+      setMaxUses("");
       setCustomCode("");
       setRecipientEmail("");
       toast({ title: "Code generated", description: `Code: ${code.code}` });
@@ -579,12 +581,21 @@ export default function AdminInvites() {
 
   const commitEdit = (code: InviteCode) => {
     const newMax = parseInt(editValue, 10);
-    if (!isNaN(newMax) && newMax >= 1 && newMax !== code.maxUses) {
-      if (newMax < code.useCount) {
-        toast({ title: "Invalid", description: `Cannot set below current uses (${code.useCount})`, variant: "destructive" });
-      } else {
-        updateMaxUsesMutation.mutate({ id: code.id, maxUses: newMax });
+    if (isNaN(newMax) || newMax < 1) {
+      if (editValue.trim() !== "" && editValue.trim() !== String(code.maxUses)) {
+        toast({ title: "Invalid", description: "Max uses must be at least 1", variant: "destructive" });
       }
+      setEditingId(null);
+      return;
+    }
+    if (newMax === code.maxUses) {
+      setEditingId(null);
+      return;
+    }
+    if (newMax < code.useCount) {
+      toast({ title: "Invalid", description: `Cannot set below current uses (${code.useCount})`, variant: "destructive" });
+    } else {
+      updateMaxUsesMutation.mutate({ id: code.id, maxUses: newMax });
     }
     setEditingId(null);
   };
@@ -682,8 +693,10 @@ export default function AdminInvites() {
               min={1}
               max={9999}
               value={maxUses}
-              onChange={e => setMaxUses(Math.max(1, parseInt(e.target.value) || 1))}
+              placeholder="Max uses"
+              onChange={e => setMaxUses(e.target.value)}
               className={`w-full ${inputClass}`}
+              style={{ fontSize: "16px" }}
             />
           </div>
         </div>
@@ -715,7 +728,7 @@ export default function AdminInvites() {
         <Button
           data-testid="button-generate-code"
           onClick={() => generateMutation.mutate()}
-          disabled={generateMutation.isPending}
+          disabled={generateMutation.isPending || !maxUses || parseInt(maxUses, 10) < 1}
           size="sm"
           className="font-mono text-xs"
         >
@@ -835,17 +848,15 @@ export default function AdminInvites() {
                           ) : (
                             <span className={`${exhausted ? "text-amber-400/70" : "text-white/50"} flex items-center gap-1`}>
                               {code.useCount}/{code.maxUses}
-                              {code.maxUses > 1 && (
-                                <button
-                                  data-testid={`button-edit-uses-${code.id}`}
-                                  onClick={(e) => { e.stopPropagation(); startEditing(code); }}
-                                  className="p-0.5 rounded text-white/15 hover:text-amber-400 hover:bg-amber-500/10 transition-colors"
-                                  aria-label={`Edit max uses for ${code.code}`}
-                                  title="Edit max uses"
-                                >
-                                  <Pencil className="w-2.5 h-2.5" />
-                                </button>
-                              )}
+                              <button
+                                data-testid={`button-edit-uses-${code.id}`}
+                                onClick={(e) => { e.stopPropagation(); startEditing(code); }}
+                                className="p-0.5 rounded text-white/15 hover:text-amber-400 hover:bg-amber-500/10 transition-colors"
+                                aria-label={`Edit max uses for ${code.code}`}
+                                title="Edit max uses"
+                              >
+                                <Pencil className="w-2.5 h-2.5" />
+                              </button>
                             </span>
                           )}
                           <Badge variant="outline" className={`h-4 px-1.5 text-[8px] font-mono font-bold ${
