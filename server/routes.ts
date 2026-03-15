@@ -3539,7 +3539,7 @@ Respond with valid JSON only. Be concise and specific.`,
 
       if (!(await requireSessionToken(req, res))) return;
 
-      const { input, provider = "openai", userApiKey, inputContentType: userContentType, imageData, analysisType: rawAnalysisType, priorSessionId: rawPriorSessionId } = req.body;
+      const { input, provider = "openai", userApiKey, inputContentType: userContentType, imageData, analysisType: rawAnalysisType, priorSessionId: rawPriorSessionId, deviceInfo: rawDeviceInfo } = req.body;
 
       const analysisType = rawAnalysisType && typeof rawAnalysisType === "object"
         && typeof rawAnalysisType.categoryId === "string" && typeof rawAnalysisType.typeId === "string"
@@ -3657,6 +3657,17 @@ Respond with valid JSON only. Be concise and specific.`,
         }
       }
 
+      const deviceInfo = rawDeviceInfo && typeof rawDeviceInfo === "object"
+        ? {
+            browser: typeof rawDeviceInfo.browser === "string" ? rawDeviceInfo.browser.slice(0, 200) : null,
+            os: typeof rawDeviceInfo.os === "string" ? rawDeviceInfo.os.slice(0, 200) : null,
+            screenWidth: typeof rawDeviceInfo.screenWidth === "number" ? rawDeviceInfo.screenWidth : null,
+            screenHeight: typeof rawDeviceInfo.screenHeight === "number" ? rawDeviceInfo.screenHeight : null,
+            deviceType: typeof rawDeviceInfo.deviceType === "string" ? rawDeviceInfo.deviceType.slice(0, 20) : null,
+            userAgent: typeof rawDeviceInfo.userAgent === "string" ? rawDeviceInfo.userAgent.slice(0, 500) : null,
+          }
+        : null;
+
       const session = await storage.createSession({
         protocolId: protocol.id,
         provider,
@@ -3668,6 +3679,7 @@ Respond with valid JSON only. Be concise and specific.`,
         analysisType: analysisType ?? null,
         priorSessionId,
         priorContext,
+        deviceInfo,
       });
 
       if (resumedFromSessionId !== null && resumeFromPhase > 0) {
@@ -3814,7 +3826,7 @@ Respond with valid JSON only. Be concise and specific.`,
       }
       if (!(await requireSessionToken(req, res))) return;
 
-      const { input, providers: requestedProviders, byokKeys: clientByokKeys = {}, inputContentType: userContentType, imageData, analysisType: rawCompAnalysisType } = req.body;
+      const { input, providers: requestedProviders, byokKeys: clientByokKeys = {}, inputContentType: userContentType, imageData, analysisType: rawCompAnalysisType, deviceInfo: rawCompDeviceInfo } = req.body;
 
       const analysisType = rawCompAnalysisType && typeof rawCompAnalysisType === "object"
         && typeof rawCompAnalysisType.categoryId === "string" && typeof rawCompAnalysisType.typeId === "string"
@@ -3884,6 +3896,17 @@ Respond with valid JSON only. Be concise and specific.`,
         }
       }
 
+      const compDeviceInfo = rawCompDeviceInfo && typeof rawCompDeviceInfo === "object"
+        ? {
+            browser: typeof rawCompDeviceInfo.browser === "string" ? rawCompDeviceInfo.browser.slice(0, 200) : null,
+            os: typeof rawCompDeviceInfo.os === "string" ? rawCompDeviceInfo.os.slice(0, 200) : null,
+            screenWidth: typeof rawCompDeviceInfo.screenWidth === "number" ? rawCompDeviceInfo.screenWidth : null,
+            screenHeight: typeof rawCompDeviceInfo.screenHeight === "number" ? rawCompDeviceInfo.screenHeight : null,
+            deviceType: typeof rawCompDeviceInfo.deviceType === "string" ? rawCompDeviceInfo.deviceType.slice(0, 20) : null,
+            userAgent: typeof rawCompDeviceInfo.userAgent === "string" ? rawCompDeviceInfo.userAgent.slice(0, 500) : null,
+          }
+        : null;
+
       const comparisonGroupId = randomUUID();
       const sessionIds: number[] = [];
 
@@ -3904,6 +3927,7 @@ Respond with valid JSON only. Be concise and specific.`,
           inviteCodeId: runUserSession?.inviteCodeId ?? null,
           comparisonGroupId,
           analysisType: analysisType ?? null,
+          deviceInfo: compDeviceInfo,
         });
         sessionIds.push(session.id);
 

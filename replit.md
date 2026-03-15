@@ -14,7 +14,8 @@ RESONANCE Runtime Engine is a full-stack application implementing the Urban Wolf
 - I want a "Reproduce Execution" button to verify output consistency.
 - I do not want to be exposed to the protocol schema, validators, phase descriptions, audit logs, retry logic, phase names, step counts, or pipeline architecture as a public user. Phase breakdown is admin-only. Public certification documents use generic "Step N" labels. InsightFeed uses generic progress descriptions without methodology details.
 - I want the system to handle BYOK (Bring Your Own Key) for Anthropic and Gemini, with keys stored only in browser `sessionStorage`.
-- I prefer a mandatory structured review form after every completed or hardlocked run, preventing new runs until submitted.
+- I prefer a mandatory structured review form after every completed or hardlocked run, preventing new runs until submitted. The review form includes three additional optional feedback fields: bug reports, content/system feedback, and feature requests.
+- I want device info (browser, OS, screen size, device type) captured automatically when sessions are created and visible in admin session details.
 - I expect clear, sanitized hardlock reasons to be displayed with explanations.
 - I want the option to override the auto-detected `inputContentType` to "Factual" or "Interpretive".
 - I need the system to display a route profile badge, dimmed skipped phases, and a live counter for phases.

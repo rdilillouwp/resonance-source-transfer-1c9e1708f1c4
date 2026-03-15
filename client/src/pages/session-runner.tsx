@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Loader2, Terminal, PlayCircle, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw, ChevronDown, ChevronRight, Lock, Activity, FileText, AlertTriangle, Radio, Sparkles, Eye, Award, Clock, Cpu, AlertOctagon, Layers, RotateCw, Rocket, Lightbulb, ScrollText } from "lucide-react";
+import { Loader2, Terminal, PlayCircle, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw, ChevronDown, ChevronRight, Lock, Activity, FileText, AlertTriangle, Radio, Sparkles, Eye, Award, Clock, Cpu, AlertOctagon, Layers, RotateCw, Rocket, Lightbulb, ScrollText, Monitor } from "lucide-react";
 import { DiffPanel } from "@/components/diff-panel";
 import { UserIntelligencePanel } from "@/components/user-intelligence-panel";
 import { EvidenceCredibilityPanel } from "@/components/evidence-credibility-panel";
@@ -22,6 +22,28 @@ import { StatusBadge } from "@/components/status-badge";
 import { format, formatDistanceToNow } from "date-fns";
 import { useSmartSuggestions } from "@/hooks/use-smart-suggestions";
 import { SuggestionOverlay, SuggestionHelper, SuggestionChips, MoreIdeasButton } from "@/components/smart-suggestions";
+
+interface DeviceInfo {
+  browser?: string | null;
+  os?: string | null;
+  screenWidth?: number | null;
+  screenHeight?: number | null;
+  deviceType?: string | null;
+  userAgent?: string | null;
+}
+
+function parseDeviceInfo(raw: unknown): DeviceInfo | null {
+  if (!raw || typeof raw !== "object") return null;
+  const d = raw as Record<string, unknown>;
+  return {
+    browser: typeof d.browser === "string" ? d.browser : null,
+    os: typeof d.os === "string" ? d.os : null,
+    screenWidth: typeof d.screenWidth === "number" ? d.screenWidth : null,
+    screenHeight: typeof d.screenHeight === "number" ? d.screenHeight : null,
+    deviceType: typeof d.deviceType === "string" ? d.deviceType : null,
+    userAgent: typeof d.userAgent === "string" ? d.userAgent : null,
+  };
+}
 
 const ROMAN_NUMERALS = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV","XVI","XVII","XVIII","XIX","XX","XXI"];
 
@@ -374,6 +396,18 @@ export default function SessionRunner() {
               <span className="text-amber-400">Follow-up from #{session.priorSessionId}</span>
             </div>
           )}
+          {(() => {
+            const di = parseDeviceInfo(session.deviceInfo);
+            if (!di) return null;
+            return (
+              <div className="flex items-center gap-2 bg-black/40 px-3 py-1.5 rounded-lg border border-border/50" data-testid="device-info-badge">
+                <Monitor className="w-3 h-3 text-cyan-400" />
+                <span className="text-cyan-400">
+                  {di.browser ?? "Unknown"} · {di.os ?? "Unknown"} · {di.deviceType ?? "unknown"} {di.screenWidth && di.screenHeight ? `(${di.screenWidth}×${di.screenHeight})` : ""}
+                </span>
+              </div>
+            );
+          })()}
         </div>
       </div>
 

@@ -2920,6 +2920,34 @@ const COMPARISON_OPTIONS = [
 
 const RECOMMEND_OPTIONS = ["Yes", "No", "Maybe"] as const;
 
+function getDeviceInfo() {
+  const ua = navigator.userAgent;
+  let browser = "Unknown";
+  if (ua.includes("Firefox/")) browser = "Firefox " + (ua.match(/Firefox\/(\S+)/)?.[1] ?? "");
+  else if (ua.includes("Edg/")) browser = "Edge " + (ua.match(/Edg\/(\S+)/)?.[1] ?? "");
+  else if (ua.includes("Chrome/")) browser = "Chrome " + (ua.match(/Chrome\/(\S+)/)?.[1] ?? "");
+  else if (ua.includes("Safari/") && !ua.includes("Chrome")) browser = "Safari " + (ua.match(/Version\/(\S+)/)?.[1] ?? "");
+
+  let os = "Unknown";
+  if (ua.includes("Windows NT")) os = "Windows";
+  else if (ua.includes("Mac OS X")) os = "macOS " + (ua.match(/Mac OS X ([0-9_]+)/)?.[1]?.replace(/_/g, ".") ?? "");
+  else if (ua.includes("Android")) os = "Android " + (ua.match(/Android ([0-9.]+)/)?.[1] ?? "");
+  else if (/iPhone|iPad|iPod/.test(ua)) os = "iOS " + (ua.match(/OS ([0-9_]+)/)?.[1]?.replace(/_/g, ".") ?? "");
+  else if (ua.includes("Linux")) os = "Linux";
+
+  const w = window.screen.width;
+  const deviceType = w < 768 ? "mobile" : w < 1024 ? "tablet" : "desktop";
+
+  return {
+    browser: browser.trim(),
+    os: os.trim(),
+    screenWidth: window.screen.width,
+    screenHeight: window.screen.height,
+    deviceType,
+    userAgent: ua.slice(0, 500),
+  };
+}
+
 function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId: number | null; accessToken: string | null; onSubmitted: () => void }) {
   const [useCase, setUseCase]           = useState("");
   const [usefulness, setUsefulness]     = useState<number | null>(null);
@@ -2927,6 +2955,9 @@ function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId: number
   const [comparison, setComparison]     = useState("");
   const [recommend, setRecommend]       = useState<"Yes" | "No" | "Maybe" | "">("");
   const [extra, setExtra]               = useState("");
+  const [bugReport, setBugReport]       = useState("");
+  const [contentFeedback, setContentFeedback] = useState("");
+  const [featureRequest, setFeatureRequest]   = useState("");
   const [loading, setLoading]           = useState(false);
   const [submitted, setSubmitted]       = useState(false);
   const [validationErr, setValidationErr] = useState<string | null>(null);
@@ -2940,7 +2971,7 @@ function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId: number
     setValidationErr(null);
     setLoading(true);
     try {
-      const answers = { useCase, usefulness, finding: finding.trim(), comparison, recommend, extra: extra.trim() || null };
+      const answers = { useCase, usefulness, finding: finding.trim(), comparison, recommend, extra: extra.trim() || null, bugReport: bugReport.trim() || null, contentFeedback: contentFeedback.trim() || null, featureRequest: featureRequest.trim() || null };
       await fetch("/api/public/feedback", {
         method: "POST",
         credentials: "include",
@@ -3071,6 +3102,46 @@ function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId: number
             className={`${fieldClass} resize-none`}
           />
         </div>
+
+        <div className="pt-2 border-t border-white/5 space-y-3">
+          <div className="text-[12px] font-mono text-white/25 uppercase tracking-widest">Additional feedback <span className="text-white/15 normal-case tracking-normal">(all optional)</span></div>
+
+          <div className="space-y-1.5">
+            <label className="text-[12px] font-mono text-white/40 uppercase tracking-widest">Did you experience any bugs? <span className="text-white/20 normal-case tracking-normal">(optional)</span></label>
+            <textarea
+              data-testid="input-review-bug-report"
+              placeholder="Any glitches, errors, or things that didn't work right..."
+              value={bugReport}
+              onChange={e => setBugReport(e.target.value)}
+              rows={2}
+              className={`${fieldClass} resize-none`}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-[12px] font-mono text-white/40 uppercase tracking-widest">Thoughts on the delivery content or the system itself? <span className="text-white/20 normal-case tracking-normal">(optional)</span></label>
+            <textarea
+              data-testid="input-review-content-feedback"
+              placeholder="Feedback on the quality/relevance of what was delivered and how the tool works..."
+              value={contentFeedback}
+              onChange={e => setContentFeedback(e.target.value)}
+              rows={2}
+              className={`${fieldClass} resize-none`}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-[12px] font-mono text-white/40 uppercase tracking-widest">What would you like to see added or changed? <span className="text-white/20 normal-case tracking-normal">(optional)</span></label>
+            <textarea
+              data-testid="input-review-feature-request"
+              placeholder="Feature requests, improvement ideas, things you wish were different..."
+              value={featureRequest}
+              onChange={e => setFeatureRequest(e.target.value)}
+              rows={2}
+              className={`${fieldClass} resize-none`}
+            />
+          </div>
+        </div>
       </div>
 
       {validationErr && (
@@ -3184,6 +3255,24 @@ function ReviewsSection({ estimatedCostUsd, estimatedWaterMl }: { estimatedCostU
                 {r.answers.comparison && (
                   <div className="text-[12px] font-mono text-white/30">
                     vs. standard AI: <span className="text-white/50">{r.answers.comparison}</span>
+                  </div>
+                )}
+                {r.answers.bugReport && (
+                  <div className="text-[12px] text-white/40 leading-relaxed pl-3" style={{ borderLeft: "2px solid rgba(239,68,68,0.25)" }}>
+                    <span className="text-[10px] font-mono text-red-400/60 uppercase tracking-wider">Bug Report:</span>
+                    <div className="mt-0.5 text-white/50">{r.answers.bugReport}</div>
+                  </div>
+                )}
+                {r.answers.contentFeedback && (
+                  <div className="text-[12px] text-white/40 leading-relaxed pl-3" style={{ borderLeft: "2px solid rgba(56,189,248,0.25)" }}>
+                    <span className="text-[10px] font-mono text-blue-400/60 uppercase tracking-wider">Content/System Feedback:</span>
+                    <div className="mt-0.5 text-white/50">{r.answers.contentFeedback}</div>
+                  </div>
+                )}
+                {r.answers.featureRequest && (
+                  <div className="text-[12px] text-white/40 leading-relaxed pl-3" style={{ borderLeft: "2px solid rgba(34,197,94,0.25)" }}>
+                    <span className="text-[10px] font-mono text-green-400/60 uppercase tracking-wider">Feature Request:</span>
+                    <div className="mt-0.5 text-white/50">{r.answers.featureRequest}</div>
                   </div>
                 )}
               </div>
@@ -4049,6 +4138,7 @@ export default function PublicHome() {
           ...(effectiveContentType ? { inputContentType: effectiveContentType } : {}),
           ...(imageData ? { imageData } : {}),
           ...(analysisType ? { analysisType: { categoryId: analysisType.categoryId, typeId: analysisType.typeId } } : {}),
+          deviceInfo: getDeviceInfo(),
         }),
       });
 
@@ -4195,6 +4285,7 @@ export default function PublicHome() {
           ...(imageData ? { imageData } : {}),
           ...(analysisType ? { analysisType: { categoryId: analysisType.categoryId, typeId: analysisType.typeId } } : {}),
           ...(selectedPriorSession ? { priorSessionId: selectedPriorSession } : {}),
+          deviceInfo: getDeviceInfo(),
         }),
       });
       if (res.status === 401) {

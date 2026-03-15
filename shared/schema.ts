@@ -35,6 +35,7 @@ export const sessions = pgTable("sessions", {
   archetypePrediction: json("archetype_prediction"),
   behavioralSignals: json("behavioral_signals"),
   researchCitations: json("research_citations"),
+  deviceInfo: json("device_info"),
   engagementScore: real("engagement_score"),
   conversionScore: real("conversion_score"),
   resonanceRating: real("resonance_rating"),
