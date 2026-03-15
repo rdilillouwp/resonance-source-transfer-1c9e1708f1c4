@@ -48,17 +48,19 @@ const INNER_CORE_R = 144;
 const INNER_IRIS_R = 100;
 
 const PHASE_CATEGORIES = [
-  { name: "SYMBOLIC", phases: [1, 2, 3, 4, 5] },
-  { name: "STRUCTURAL", phases: [6, 7, 8, 9, 10] },
-  { name: "IDENTITY", phases: [11, 12, 13, 14, 15] },
-  { name: "AUDIT", phases: [16, 17, 18, 19, 20, 21] },
+  { name: "OBSERVATION", phases: [1, 2, 3, 4] },
+  { name: "SYMBOLIC", phases: [5, 6, 7, 8] },
+  { name: "STRUCTURAL", phases: [9, 10, 11, 12] },
+  { name: "IDENTITY", phases: [13, 14, 15, 16] },
+  { name: "AUDIT", phases: [17, 18, 19, 20, 21] },
 ];
 
 const ANALYSIS_RINGS = [
   { catIdx: 0, innerR: 205, outerR: 210, teeth: 20, baseSpeed: 0.08, dir: 1, width: 0.4 },
-  { catIdx: 1, innerR: 224, outerR: 230, teeth: 28, baseSpeed: 0.055, dir: -1, width: 0.3 },
-  { catIdx: 2, innerR: 234, outerR: 240, teeth: 22, baseSpeed: 0.095, dir: 1, width: 0.35 },
-  { catIdx: 3, innerR: 244, outerR: 251, teeth: 34, baseSpeed: 0.045, dir: -1, width: 0.3 },
+  { catIdx: 1, innerR: 214, outerR: 219, teeth: 24, baseSpeed: 0.065, dir: -1, width: 0.35 },
+  { catIdx: 2, innerR: 223, outerR: 228, teeth: 28, baseSpeed: 0.055, dir: 1, width: 0.3 },
+  { catIdx: 3, innerR: 232, outerR: 237, teeth: 22, baseSpeed: 0.095, dir: -1, width: 0.35 },
+  { catIdx: 4, innerR: 241, outerR: 247, teeth: 34, baseSpeed: 0.045, dir: 1, width: 0.3 },
 ];
 
 interface GearSpec {
@@ -220,9 +222,10 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
   const ring1Ref = useRef<SVGGElement>(null);
   const ring2Ref = useRef<SVGGElement>(null);
   const ring3Ref = useRef<SVGGElement>(null);
-  const ringGroupRefs = [ring0Ref, ring1Ref, ring2Ref, ring3Ref];
-  const ringAngleRefs = useRef([0, 0, 0, 0]);
-  const ringSpeedRefs = useRef([0, 0, 0, 0]);
+  const ring4Ref = useRef<SVGGElement>(null);
+  const ringGroupRefs = [ring0Ref, ring1Ref, ring2Ref, ring3Ref, ring4Ref];
+  const ringAngleRefs = useRef([0, 0, 0, 0, 0]);
+  const ringSpeedRefs = useRef([0, 0, 0, 0, 0]);
   const activePhaseNumRef = useRef<number | null>(null);
   const completedCountRef = useRef(0);
 
@@ -290,7 +293,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         ringSpeedRefs.current[i] += (effectiveRingSpeed - ringSpeedRefs.current[i]) * Math.min(1, dt * 0.003);
         ringAngleRefs.current[i] += dt * ringSpeedRefs.current[i] * ring.dir;
         const ref = ringGroupRefs[i];
-        if (ref.current) ref.current.style.transform = `rotate(${ringAngleRefs.current[i] % 360}deg)`;
+        if (ref?.current) ref.current.style.transform = `rotate(${ringAngleRefs.current[i] % 360}deg)`;
       });
 
       frameCountRef.current++;
@@ -844,15 +847,6 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
           const segPath = `M ${CX + oR * Math.cos(sa1)} ${CY + oR * Math.sin(sa1)} A ${oR} ${oR} 0 0 1 ${CX + oR * Math.cos(sa2)} ${CY + oR * Math.sin(sa2)} L ${CX + iR * Math.cos(sa2)} ${CY + iR * Math.sin(sa2)} A ${iR} ${iR} 0 0 0 ${CX + iR * Math.cos(sa1)} ${CY + iR * Math.sin(sa1)} Z`;
 
-          let etchColor = "#8B7355", etchOp = 0.35, etchW = 0.6;
-          if (isActive) { etchColor = "#FFBF00"; etchOp = 0.8; etchW = 1.2; }
-          if (isComplete) { etchColor = "#B8860B"; etchOp = 0.55; etchW = 0.8; }
-          if (isError) { etchColor = "#8B0000"; etchOp = 0.7; etchW = 1.0; }
-
-          const nearActive = activePhaseNum !== null &&
-            (Math.abs(num - activePhaseNum) <= 1 || (activePhaseNum === 1 && num === 21) || (activePhaseNum === 21 && num === 1));
-          if (nearActive && !isActive) { etchColor = "#FFBF00"; etchOp = 0.25; }
-
           const labelR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2 + 6;
           const lx = CX + labelR * Math.cos(midA), ly = CY + labelR * Math.sin(midA);
           const deg = (midA * 180) / Math.PI;
@@ -917,21 +911,15 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
                   className="cog-handoff-ripple" />
               )}
 
-              <line
-                x1={CX + PHASE_RING_OUTER_R * Math.cos(a1)} y1={CY + PHASE_RING_OUTER_R * Math.sin(a1)}
-                x2={CX + PHASE_RING_INNER_R * Math.cos(a1)} y2={CY + PHASE_RING_INNER_R * Math.sin(a1)}
-                stroke={etchColor} strokeOpacity={etchOp} strokeWidth={etchW}
-                filter={isActive ? "url(#subtleGlow)" : undefined} />
-
               <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle"
-                fontSize={isActive ? "8" : "6.5"} fontFamily="'Orbitron', monospace"
-                fontWeight={isActive ? "700" : isComplete ? "600" : "500"}
+                fontSize={isActive ? "11" : "9"} fontFamily="'Orbitron', monospace"
+                fontWeight={isActive ? "800" : isComplete ? "700" : "600"}
                 fill={isActive ? "#FFBF00" : isComplete ? "#D4A844" : isError ? "#CC2020" : isSkipped ? "#3d3d3d" : "#9B8B6B"}
-                fillOpacity={isActive ? 1.0 : isComplete ? 0.85 : isSkipped ? 0.25 : 0.6}
-                letterSpacing="0.3"
+                fillOpacity={isActive ? 1.0 : isComplete ? 0.9 : isSkipped ? 0.3 : 0.7}
+                letterSpacing="0.5"
                 transform={`rotate(${textRot}, ${lx}, ${ly})`}
                 filter={isActive ? "url(#amberGlow)" : undefined}
-                style={isActive ? { paintOrder: "stroke", stroke: "rgba(0,0,0,0.5)", strokeWidth: 2 } : isComplete ? { paintOrder: "stroke", stroke: "rgba(0,0,0,0.3)", strokeWidth: 1.5 } : undefined}>
+                style={isActive ? { paintOrder: "stroke", stroke: "rgba(0,0,0,0.6)", strokeWidth: 2.5 } : isComplete ? { paintOrder: "stroke", stroke: "rgba(0,0,0,0.4)", strokeWidth: 2 } : { paintOrder: "stroke", stroke: "rgba(0,0,0,0.3)", strokeWidth: 1.5 }}>
                 {ROMAN[num]}
               </text>
 
@@ -1158,12 +1146,13 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           </textPath>
         </text>
 
-        {/* Quadrant labels — positioned outside outermost ring */}
+        {/* Category labels — positioned outside outermost ring, 5 evenly spaced */}
         {([
-          { label: "SYMBOLIC", angle: -135, catIdx: 0 },
-          { label: "STRUCTURAL", angle: -45, catIdx: 1 },
-          { label: "IDENTITY", angle: 45, catIdx: 2 },
-          { label: "AUDIT", angle: 135, catIdx: 3 },
+          { label: "OBSERVATION", angle: -144, catIdx: 0 },
+          { label: "SYMBOLIC", angle: -72, catIdx: 1 },
+          { label: "STRUCTURAL", angle: 0, catIdx: 2 },
+          { label: "IDENTITY", angle: 72, catIdx: 3 },
+          { label: "AUDIT", angle: 144, catIdx: 4 },
         ]).map(({ label, angle, catIdx }) => {
           const rad = (angle - 90) * (Math.PI / 180);
           const labelR = 260;
