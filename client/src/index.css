@@ -747,3 +747,15 @@
 .analysis-ring-glow {
   animation: analysis-ring-glow-breathe 4s ease-in-out infinite;
 }
+
+@supports (-webkit-touch-callout: none) {
+  input, textarea, select {
+    font-size: 16px !important;
+  }
+}
+
+@media screen and (max-width: 768px) {
+  input, textarea, select {
+    font-size: 16px !important;
+  }
+}
