@@ -1,11 +1,11 @@
 import { WolfPageHeader } from "@/components/wolf-page-header";
-import { useState, CSSProperties, useRef, useCallback } from "react";
+import { useState, CSSProperties, useRef, useCallback, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, adminFetch } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import { Loader2, Copy, Check, Trash2, Plus, Key, Shield, X, Mail, TicketCheck, Users, Zap, MessageSquare, Download, Image } from "lucide-react";
+import { Loader2, Copy, Check, Trash2, Plus, Key, Shield, X, Mail, TicketCheck, Users, Zap, MessageSquare, Download, Image, Pencil } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
 import { useMemo } from "react";
@@ -534,6 +534,51 @@ export default function AdminInvites() {
     onError: () => toast({ title: "Error", description: "Failed to delete code", variant: "destructive" }),
   });
 
+  const updateMaxUsesMutation = useMutation({
+    mutationFn: async ({ id, maxUses: newMax }: { id: number; maxUses: number }) => {
+      const res = await adminFetch(`/api/admin/invites/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ maxUses: newMax }),
+      });
+      if (!res.ok) throw new Error("Failed to update");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/invites"] });
+      toast({ title: "Uses updated" });
+    },
+    onError: () => toast({ title: "Error", description: "Failed to update uses", variant: "destructive" }),
+  });
+
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editValue, setEditValue] = useState("");
+  const editInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (editingId !== null && editInputRef.current) {
+      editInputRef.current.focus();
+      editInputRef.current.select();
+    }
+  }, [editingId]);
+
+  const startEditing = (code: InviteCode) => {
+    setEditingId(code.id);
+    setEditValue(String(code.maxUses));
+  };
+
+  const commitEdit = (code: InviteCode) => {
+    const newMax = parseInt(editValue, 10);
+    if (!isNaN(newMax) && newMax >= 1 && newMax !== code.maxUses) {
+      if (newMax < code.useCount) {
+        toast({ title: "Invalid", description: `Cannot set below current uses (${code.useCount})`, variant: "destructive" });
+      } else {
+        updateMaxUsesMutation.mutate({ id: code.id, maxUses: newMax });
+      }
+    }
+    setEditingId(null);
+  };
+
   const [showAllCodes, setShowAllCodes] = useState(false);
   const CODE_ROW_LIMIT = 10;
   const { sortedData: sortedCodes, sortConfig: inviteSort, toggleSort: toggleInviteSort } = useSortableTable<InviteCode, "code" | "label" | "useCount" | "createdAt">(
@@ -724,7 +769,41 @@ export default function AdminInvites() {
                     </div>
                     <div className="space-y-1 min-w-[100px]">
                       <div className="flex items-center justify-between text-[10px] font-mono">
-                        <span className={exhausted ? "text-amber-400/70" : "text-white/50"}>{code.useCount}/{code.maxUses}</span>
+                        {editingId === code.id ? (
+                          <div className="flex items-center gap-1">
+                            <span className="text-white/50">{code.useCount}/</span>
+                            <input
+                              ref={editInputRef}
+                              data-testid={`input-max-uses-${code.id}`}
+                              type="number"
+                              min={1}
+                              value={editValue}
+                              onChange={(e) => setEditValue(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") commitEdit(code);
+                                if (e.key === "Escape") setEditingId(null);
+                              }}
+                              onBlur={() => commitEdit(code)}
+                              className="w-10 bg-white/10 border border-amber-500/40 rounded px-1 py-0.5 text-[10px] font-mono text-amber-300 text-center outline-none focus:border-amber-400"
+                              style={{ fontSize: "16px" }}
+                            />
+                          </div>
+                        ) : (
+                          <span className={`${exhausted ? "text-amber-400/70" : "text-white/50"} flex items-center gap-1`}>
+                            {code.useCount}/{code.maxUses}
+                            {code.maxUses > 1 && (
+                              <button
+                                data-testid={`button-edit-uses-${code.id}`}
+                                onClick={() => startEditing(code)}
+                                className="p-0.5 rounded text-white/15 hover:text-amber-400 hover:bg-amber-500/10 transition-colors"
+                                aria-label={`Edit max uses for ${code.code}`}
+                                title="Edit max uses"
+                              >
+                                <Pencil className="w-2.5 h-2.5" />
+                              </button>
+                            )}
+                          </span>
+                        )}
                         <Badge variant="outline" className={`h-4 px-1.5 text-[8px] font-mono font-bold ${
                           exhausted
                             ? "bg-amber-950/30 border-amber-500/25 text-amber-400/70"

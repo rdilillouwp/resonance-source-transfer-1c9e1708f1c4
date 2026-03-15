@@ -904,6 +904,28 @@ export async function registerRoutes(
     }
   });
 
+  app.patch("/api/admin/invites/:id", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const id = Number(req.params.id);
+      const { maxUses } = req.body;
+      if (typeof maxUses !== "number" || !Number.isInteger(maxUses) || maxUses < 1) {
+        return res.status(400).json({ message: "maxUses must be an integer >= 1" });
+      }
+      const codes = await storage.listInviteCodes();
+      const existing = codes.find(c => c.id === id);
+      if (existing && maxUses < existing.useCount) {
+        return res.status(400).json({ message: `Cannot set max uses below current use count (${existing.useCount})` });
+      }
+      const updated = await storage.updateInviteCodeMaxUses(id, maxUses);
+      if (!updated) return res.status(404).json({ message: "Invite code not found" });
+      await storage.createAuditLog({ sessionId: null, action: "admin_invite_updated", details: { inviteId: id, maxUses, timestamp: new Date().toISOString() } });
+      res.json(updated);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   app.delete("/api/admin/invites/:id", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;

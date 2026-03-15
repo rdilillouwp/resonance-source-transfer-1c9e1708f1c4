@@ -89,6 +89,7 @@ export interface IStorage {
   unmarkSessionTokenUsed(token: string): Promise<void>;
   tryUnmarkSessionTokenUsed(token: string): Promise<boolean>;
   decrementInviteCodeUseCount(inviteCodeId: number): Promise<boolean>;
+  updateInviteCodeMaxUses(id: number, maxUses: number): Promise<InviteCode | null>;
   deleteInviteCode(id: number): Promise<void>;
 
   createSymbolExtraction(data: InsertSymbolExtraction): Promise<SymbolExtraction>;
@@ -754,6 +755,15 @@ export class DatabaseStorage implements IStorage {
       .where(and(eq(inviteCodes.id, inviteCodeId), gt(inviteCodes.maxUses, 1), gt(inviteCodes.useCount, 0)))
       .returning({ id: inviteCodes.id });
     return result.length > 0;
+  }
+
+  async updateInviteCodeMaxUses(id: number, maxUses: number): Promise<InviteCode | null> {
+    const [updated] = await db
+      .update(inviteCodes)
+      .set({ maxUses })
+      .where(eq(inviteCodes.id, id))
+      .returning();
+    return updated ?? null;
   }
 
   async deleteInviteCode(id: number): Promise<void> {
