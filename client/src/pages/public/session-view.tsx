@@ -147,11 +147,11 @@ function PhaseBreakdownAccordion({ phaseTimeline }: { phaseTimeline: { phaseNumb
             </button>
             {isExpanded && info && (
               <div className="px-3 pb-2 pl-12">
-                <p className="text-[11px] font-mono" style={{ color: "rgba(255,255,255,0.35)" }}>
+                <p className="text-[12px] font-mono" style={{ color: "rgba(255,255,255,0.35)" }}>
                   {info.desc}
                 </p>
                 {p.retries > 0 && (
-                  <p className="text-[10px] font-mono mt-1" style={{ color: (p.externalConstraintRetries ?? 0) >= p.retries ? "rgba(96,165,250,0.5)" : "rgba(251,146,60,0.5)" }}>
+                  <p className="text-[12px] font-mono mt-1" style={{ color: (p.externalConstraintRetries ?? 0) >= p.retries ? "rgba(96,165,250,0.5)" : "rgba(251,146,60,0.5)" }}>
                     {(p.externalConstraintRetries ?? 0) >= p.retries
                       ? `${p.retries} quality check${p.retries === 1 ? "" : "s"} (external constraint — not penalized)`
                       : (p.externalConstraintRetries ?? 0) > 0
@@ -187,7 +187,7 @@ function CertificationSeal({ status, integrityScore }: { status: string; integri
           style={{ color: isCertified ? "#cfa45c" : "hsl(var(--destructive))" }}>
           {isCertified ? "CERTIFIED" : "REVIEW REQUIRED"}
         </div>
-        <div className="text-[10px] font-mono mt-1" style={{ color: "rgba(255,255,255,0.3)" }}>
+        <div className="text-[12px] font-mono mt-1" style={{ color: "rgba(255,255,255,0.3)" }}>
           Quality Score: {integrityScore}%
         </div>
       </div>
@@ -330,20 +330,20 @@ function SessionRequestAccessDialog({ open, onOpenChange }: { open: boolean; onO
           <div className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Full Name *</label>
+                <label className="text-[12px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Full Name *</label>
                 <input value={formData.fullName} onChange={e => setFormData(d => ({ ...d, fullName: e.target.value }))} className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-request-full-name" />
               </div>
               <div>
-                <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Email *</label>
+                <label className="text-[12px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Email *</label>
                 <input type="email" value={formData.email} onChange={e => setFormData(d => ({ ...d, email: e.target.value }))} className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-request-email" />
               </div>
             </div>
             <div>
-              <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Company / Organization (optional)</label>
+              <label className="text-[12px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Company / Organization (optional)</label>
               <input value={formData.company} onChange={e => setFormData(d => ({ ...d, company: e.target.value }))} className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-request-company" />
             </div>
             <div>
-              <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Why do you want access? * (min 10 chars)</label>
+              <label className="text-[12px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Why do you want access? * (min 10 chars)</label>
               <Textarea value={formData.reason} onChange={e => setFormData(d => ({ ...d, reason: e.target.value }))} rows={3} className="text-xs font-mono" style={{ ...inputStyle, resize: "none" }} data-testid="textarea-request-reason" />
             </div>
             {formError && <p className="text-xs font-mono text-red-400" data-testid="text-request-form-error">{formError}</p>}

@@ -429,7 +429,7 @@ function ProviderPanel({
     <div className="glass-panel rounded-xl overflow-hidden">
       <div className="px-5 py-3 border-b border-white/5 flex items-center gap-2">
         <Settings2 className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.55)" }} />
-        <span className="text-[10px] font-mono uppercase tracking-widest text-white/40">Provider Configuration</span>
+        <span className="text-[12px] font-mono uppercase tracking-widest text-white/40">Provider Configuration</span>
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -644,7 +644,7 @@ function AnalysisTypeSelector({
           <button
             data-testid="button-analysis-type-selector"
             disabled={disabled}
-            className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-[10px] font-mono transition-all min-w-0 flex-1 ${
+            className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-[12px] font-mono transition-all min-w-0 flex-1 ${
               analysisType
                 ? "border-white/12 bg-white/[0.03] text-white/70 hover:border-white/20"
                 : "border-white/8 bg-white/[0.02] text-white/30 hover:border-white/15 hover:text-white/50"
@@ -683,13 +683,13 @@ function AnalysisTypeSelector({
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                 </button>
-                <span className="text-[10px] font-mono text-white/45 flex-1">{activeCategory.fullName}</span>
-                <span className={`text-[10px] font-bold ${activeCategory.timeColor}`}>
+                <span className="text-[12px] font-mono text-white/45 flex-1">{activeCategory.fullName}</span>
+                <span className={`text-[12px] font-bold ${activeCategory.timeColor}`}>
                   {activeCategory.minTime}–{activeCategory.maxTime} min
                 </span>
               </div>
               <div className="px-3 py-2 border-b border-white/5">
-                <p className="text-[9px] font-mono text-white/25 leading-relaxed">{activeCategory.description}</p>
+                <p className="text-[12px] font-mono text-white/25 leading-relaxed">{activeCategory.description}</p>
               </div>
               <div className="divide-y divide-white/[0.04] max-h-56 overflow-y-auto">
                 {activeCategory.types.map(type => (
@@ -699,8 +699,8 @@ function AnalysisTypeSelector({
                     onClick={() => selectType(activeCategory, type.id, type.name)}
                     className="w-full text-left px-3 py-2.5 hover:bg-white/[0.04] transition-colors group"
                   >
-                    <div className="text-[10px] font-mono text-white/55 group-hover:text-white/80 transition-colors">{type.name}</div>
-                    <div className="text-[9px] font-mono text-white/20 mt-0.5 leading-relaxed">{type.description}</div>
+                    <div className="text-[12px] font-mono text-white/55 group-hover:text-white/80 transition-colors">{type.name}</div>
+                    <div className="text-[12px] font-mono text-white/20 mt-0.5 leading-relaxed">{type.description}</div>
                   </button>
                 ))}
               </div>
@@ -725,9 +725,9 @@ function AnalysisTypeSelector({
                   }`}
                   style={cat.isFullProtocol ? { background: "rgba(207,164,92,0.04)" } : undefined}
                 >
-                  <div className="text-[10px] font-mono text-white/60 group-hover:text-white/80 transition-colors mb-0.5 font-medium">{cat.shortName}</div>
-                  <div className="text-[9px] font-mono text-white/20 leading-relaxed line-clamp-2">{cat.description}</div>
-                  <div className={`text-[10px] font-bold mt-1.5 ${cat.timeColor}`}>{cat.minTime}–{cat.maxTime} min</div>
+                  <div className="text-[12px] font-mono text-white/60 group-hover:text-white/80 transition-colors mb-0.5 font-medium">{cat.shortName}</div>
+                  <div className="text-[12px] font-mono text-white/20 leading-relaxed line-clamp-2">{cat.description}</div>
+                  <div className={`text-[12px] font-bold mt-1.5 ${cat.timeColor}`}>{cat.minTime}–{cat.maxTime} min</div>
                 </button>
               ))}
             </div>
@@ -826,7 +826,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
       <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-b border-white/5 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Terminal className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.60)" }} />
-          <span className="font-orbitron text-[9px] sm:text-[10px] uppercase tracking-widest" style={{ color: "rgba(229,233,240,0.35)" }}>Submit Input to Runtime</span>
+          <span className="font-orbitron text-[10px] sm:text-[12px] uppercase tracking-widest" style={{ color: "rgba(229,233,240,0.35)" }}>Submit Input to Runtime</span>
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -838,14 +838,14 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
             </Tooltip>
           </TooltipProvider>
         </div>
-        <div className="flex items-center gap-2 text-[9px] sm:text-[10px] font-mono border px-2 sm:px-3 py-1 rounded-md" style={{ borderColor: "rgba(207,164,92,0.12)", color: "rgba(229,233,240,0.25)" }}>
+        <div className="flex items-center gap-2 text-[10px] sm:text-[12px] font-mono border px-2 sm:px-3 py-1 rounded-md" style={{ borderColor: "rgba(207,164,92,0.12)", color: "rgba(229,233,240,0.25)" }}>
           <div className="w-1.5 h-1.5 rounded-full" style={{ background: "#cfa45c", boxShadow: "0 0 4px rgba(207,164,92,0.5)" }} />
           {PROVIDER_LIST.find(p => p.id === selectedProvider)?.label ?? "OpenAI"}
         </div>
       </div>
       {/* Analysis type selector */}
       <div className="px-3 sm:px-5 py-2.5 border-b border-white/5 flex items-center gap-2 sm:gap-3">
-        <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest shrink-0">Analysis</span>
+        <span className="text-[12px] font-mono text-white/30 uppercase tracking-widest shrink-0">Analysis</span>
         <AnalysisTypeSelector
           analysisType={analysisType}
           setAnalysisType={handleSetAnalysisType}
@@ -867,13 +867,13 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
           data-testid="button-upload-file"
           onClick={() => !isRunning && fileInputRef.current?.click()}
           disabled={isRunning}
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded text-[9px] font-mono tracking-wide border border-white/10 text-white/30 hover:text-white/60 hover:border-white/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded text-[12px] font-mono tracking-wide border border-white/10 text-white/30 hover:text-white/60 hover:border-white/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
         >
           <Upload className="w-3 h-3" />
           Upload File
         </button>
         {uploadedFileName ? (
-          <div className="flex items-center gap-2 text-[9px] font-mono min-w-0" style={{ color: "rgba(207,164,92,0.60)" }}>
+          <div className="flex items-center gap-2 text-[12px] font-mono min-w-0" style={{ color: "rgba(207,164,92,0.60)" }}>
             {imageData ? (
               <img src={imageData} alt="preview" className="w-6 h-6 rounded object-cover border border-white/10 shrink-0" data-testid="img-upload-preview" />
             ) : (
@@ -890,7 +890,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
             </button>
           </div>
         ) : (
-          <span className="text-[10px] font-mono text-white/15">
+          <span className="text-[12px] font-mono text-white/15">
             Text (.txt .md .csv .json) or image (.jpg .png .webp .gif)
           </span>
         )}
@@ -899,14 +899,14 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
         {showSuggestionOverlay && (
           <div className="absolute inset-0 pointer-events-none px-3 py-2 flex flex-col gap-1" data-testid="suggestion-overlay">
             <span
-              className="text-[13px] font-mono transition-opacity duration-500 ease-in-out"
+              className="text-[14px] font-mono transition-opacity duration-500 ease-in-out"
               style={{ opacity: suggestions.visible ? 0.50 : 0, color: "rgba(207,164,92,0.65)" }}
               data-testid="text-suggestion-main"
             >
               {suggestions.current.main}
             </span>
             <span
-              className="text-[11px] font-mono transition-opacity duration-500 ease-in-out"
+              className="text-[12px] font-mono transition-opacity duration-500 ease-in-out"
               style={{ opacity: suggestions.visible ? 0.35 : 0, color: "rgba(207,164,92,0.45)" }}
               data-testid="text-suggestion-helper"
             >
@@ -936,7 +936,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
       </div>
       {/* Content type selector */}
       <div className="px-3 sm:px-5 py-2.5 border-t border-white/5 flex items-center gap-2 sm:gap-3 flex-wrap">
-        <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest shrink-0">Content Type</span>
+        <span className="text-[12px] font-mono text-white/30 uppercase tracking-widest shrink-0">Content Type</span>
         <div className="flex items-center gap-1 flex-wrap" data-testid="toggle-content-type">
           {CONTENT_TYPE_OPTIONS.map(opt => (
             <button
@@ -944,7 +944,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
               data-testid={`content-type-${opt.value}`}
               onClick={() => !isRunning && setContentType(opt.value)}
               disabled={isRunning}
-              className={`px-2 sm:px-2.5 py-1 rounded text-[9px] sm:text-[10px] font-mono tracking-wide transition-all ${
+              className={`px-2 sm:px-2.5 py-1 rounded text-[10px] sm:text-[12px] font-mono tracking-wide transition-all ${
                 contentType === opt.value
                   ? "border"
                   : "text-white/25 border border-white/8 hover:text-white/50 hover:border-white/15"
@@ -955,7 +955,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
             </button>
           ))}
         </div>
-        <span className="text-[10px] font-mono text-white/20 ml-1 hidden sm:inline">{selectedOption.desc}</span>
+        <span className="text-[12px] font-mono text-white/20 ml-1 hidden sm:inline">{selectedOption.desc}</span>
       </div>
       <div className="px-3 sm:px-5 py-1.5 border-t border-white/5 flex items-center justify-between">
         <span className={`text-[9px] font-mono tabular-nums transition-colors ${!isAdmin && input.length >= INPUT_LIMIT ? "text-red-400/70" : !isAdmin && input.length > INPUT_LIMIT * 0.9 ? "text-yellow-400/60" : "text-white/15"}`}>
@@ -971,10 +971,10 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
             <span className="text-[8px] sm:text-[9px] font-mono font-bold px-2 py-0.5 rounded border tracking-widest shrink-0"
               style={{ background: "rgba(207,164,92,0.08)", borderColor: "rgba(207,164,92,0.25)", color: "rgba(207,164,92,0.65)" }}
               data-testid="badge-view-only">VIEW ONLY</span>
-            <span className="text-[8px] sm:text-[9px] font-mono hidden sm:inline" style={{ color: "rgba(229,233,240,0.22)" }}>Results from your run are displayed below.</span>
+            <span className="text-[10px] sm:text-[12px] font-mono hidden sm:inline" style={{ color: "rgba(229,233,240,0.22)" }}>Results from your run are displayed below.</span>
           </div>
         ) : (
-          <div className="text-[8px] sm:text-[9px] font-mono text-white/20 flex items-center gap-2">
+          <div className="text-[10px] sm:text-[12px] font-mono text-white/20 flex items-center gap-2">
             <div className="w-1 h-1 rounded-full" style={isRunning ? { background: "#cfa45c", boxShadow: "0 0 4px rgba(207,164,92,0.6)" } : { background: "rgba(255,255,255,0.20)" }} />
             {isRunning ? "EXECUTING..." : "READY"}
           </div>
@@ -984,7 +984,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
           onClick={viewOnly ? undefined : onRun}
           disabled={viewOnly || (!input.trim() && !imageData) || isRunning || (!isAdmin && input.length > INPUT_LIMIT)}
           size="sm"
-          className="font-orbitron tracking-widest text-[9px] sm:text-[11px] min-w-[120px] sm:min-w-[160px] shrink-0"
+          className="font-orbitron tracking-widest text-[10px] sm:text-[12px] min-w-[120px] sm:min-w-[160px] shrink-0"
           style={viewOnly
             ? { background: "rgba(207,164,92,0.08)", color: "rgba(207,164,92,0.30)", cursor: "not-allowed", boxShadow: "none" }
             : { background: "#cfa45c", color: "#0b0f14", boxShadow: isRunning ? "none" : "0 0 20px rgba(207,164,92,0.25)" }}>
@@ -995,7 +995,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
       </div>
       {!isRunning && (
         <div className="px-3 sm:px-5 py-2 border-t border-white/[0.03] space-y-1.5">
-          <div className="flex items-center justify-center gap-1.5 text-[9px] sm:text-[10px] font-mono text-white/20">
+          <div className="flex items-center justify-center gap-1.5 text-[10px] sm:text-[12px] font-mono text-white/20">
             <Clock className="w-3 h-3 shrink-0" />
             {analysisType ? (
               <>
@@ -1009,7 +1009,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
               <span>Select an analysis type above · {tierTimes.analysis.min}–{tierTimes.full.max} min range · Do not refresh</span>
             )}
           </div>
-          <div className="text-[10px] sm:text-[11px] font-mono text-center" style={{ color: "rgba(229,233,240,0.18)" }}>
+          <div className="text-[11px] sm:text-[12px] font-mono text-center" style={{ color: "rgba(229,233,240,0.18)" }}>
             Your content is analyzed through multiple independent phases for maximum depth and accuracy
           </div>
         </div>
@@ -1079,7 +1079,7 @@ function PhaseDot({ phaseNumber, state, retries }: PhaseTimelineEntry) {
             : state === "skipped"    ? "text-white/30"
             : "text-white/50"
           }`}>{info.label}</div>
-          <div className="text-[9px] text-white/40 leading-relaxed">{info.desc}</div>
+          <div className="text-[12px] text-white/40 leading-relaxed">{info.desc}</div>
         </div>
       </PopoverContent>
     </Popover>
@@ -1109,8 +1109,8 @@ function SystemBundleField({ label, value }: { label: string; value: string | nu
   );
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-[8px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.35)" }}>{label}</span>
-      <p className="text-[10px] font-mono leading-relaxed">{display}</p>
+      <span className="text-[9px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.35)" }}>{label}</span>
+      <p className="text-[12px] font-mono leading-relaxed">{display}</p>
     </div>
   );
 }
@@ -1118,13 +1118,13 @@ function SystemBundleField({ label, value }: { label: string; value: string | nu
 function SystemBundleList({ label, items }: { label: string; items: string[] | undefined }) {
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-[8px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.35)" }}>{label}</span>
+      <span className="text-[9px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.35)" }}>{label}</span>
       {!items?.length ? (
-        <span className="text-[10px] font-mono" style={{ color: "rgba(229,233,240,0.15)" }}>—</span>
+        <span className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.15)" }}>—</span>
       ) : (
         <div className="flex flex-wrap gap-1.5">
           {items.map((item, i) => (
-            <span key={i} className="text-[9px] font-mono px-1.5 py-0.5 rounded"
+            <span key={i} className="text-[12px] font-mono px-1.5 py-0.5 rounded"
               style={{ background: "rgba(207,164,92,0.06)", border: "1px solid rgba(207,164,92,0.12)", color: "rgba(229,233,240,0.45)" }}>
               {item}
             </span>
@@ -1369,7 +1369,7 @@ function MultiModelComparisonView({
     <div className="space-y-4 animate-fade-up" data-testid="panel-multimodel-comparison">
       <div className="flex items-center gap-3 px-1">
         <ArrowLeftRight className="w-4 h-4" style={{ color: "rgba(207,164,92,0.6)" }} />
-        <span className="text-[10px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.6)" }}>
+        <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.6)" }}>
           Multi-Model Comparison · {completedOrDoneCount}/{groupStatus.sessions.length} complete
         </span>
         {!allDone && (
@@ -1532,7 +1532,7 @@ function MultiModelComparisonView({
         <div className="glass-panel rounded-xl overflow-hidden border border-[#cfa45c]/15" data-testid="panel-cross-model-summary" style={{ background: "rgba(207,164,92,0.03)" }}>
           <div className="px-4 py-2.5 border-b border-[#cfa45c]/10 flex items-center gap-2" style={{ background: "rgba(207,164,92,0.04)" }}>
             <Zap className="w-3.5 h-3.5" style={{ color: "#cfa45c" }} />
-            <span className="text-[10px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.7)" }}>Cross-Model Analysis</span>
+            <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.7)" }}>Cross-Model Analysis</span>
           </div>
           <div className="p-4 space-y-4">
             <div>
@@ -1958,11 +1958,11 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
               <span className="opacity-60">{status.standardError}</span>
             </div>
           ) : status?.standardLoading ? (
-            <div className="flex items-center gap-2 text-[11px] text-white/25 m-auto font-mono">
+            <div className="flex items-center gap-2 text-[12px] text-white/25 m-auto font-mono">
               <Loader2 className="w-3 h-3 animate-spin" />Generating...
             </div>
           ) : revealedStandardOutput ? (
-            <pre className="text-[11px] font-mono text-white/55 whitespace-pre-wrap break-words leading-relaxed flex-1">
+            <pre className="text-[12px] font-mono text-white/55 whitespace-pre-wrap break-words leading-relaxed flex-1">
               {revealedStandardOutput}
               {runState === "running" && revealedStandardOutput !== status?.standardOutput && (
                 <span className="animate-pulse text-white/35">▋</span>
@@ -2053,8 +2053,8 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
           {runState === "knowledge_gap" ? (
             <div className="flex flex-col items-center justify-center flex-1 gap-3 text-center px-4">
               <AlertTriangle className="w-6 h-6" style={{ color: "rgba(245,158,11,0.6)" }} />
-              <span className="text-[11px] font-mono font-bold" style={{ color: "rgba(245,158,11,0.7)" }}>Knowledge Gap Detected</span>
-              <span className="text-[10px] font-mono max-w-full sm:max-w-[300px] leading-relaxed" style={{ color: "rgba(245,158,11,0.45)" }}>
+              <span className="text-[12px] font-mono font-bold" style={{ color: "rgba(245,158,11,0.7)" }}>Knowledge Gap Detected</span>
+              <span className="text-[12px] font-mono max-w-full sm:max-w-[300px] leading-relaxed" style={{ color: "rgba(245,158,11,0.45)" }}>
                 The AI model does not have sufficient training data on this subject. This is not a content violation — the model simply lacks information about this topic.
               </span>
               {status?.standardOutput && (
@@ -2067,12 +2067,12 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
           ) : runState === "hardlocked" && !status?.protocolOutput ? (
             <div className="flex flex-col items-center justify-center flex-1 gap-2 text-center">
               <Lock className="w-6 h-6" style={{ color: "rgba(239,68,68,0.5)" }} />
-              <span className="text-[11px] font-mono font-bold" style={{ color: "rgba(239,68,68,0.6)" }}>Content Rejected</span>
-              <span className="text-[10px] text-white/20 font-mono max-w-full sm:max-w-[260px]">This submission could not be cleared for output.</span>
+              <span className="text-[12px] font-mono font-bold" style={{ color: "rgba(239,68,68,0.6)" }}>Content Rejected</span>
+              <span className="text-[12px] text-white/20 font-mono max-w-full sm:max-w-[260px]">This submission could not be cleared for output.</span>
             </div>
           ) : status?.protocolOutput ? (
             <>
-              <pre className="text-[11px] font-mono text-white/70 whitespace-pre-wrap break-words leading-relaxed flex-1">{status.protocolOutput}</pre>
+              <pre className="text-[12px] font-mono text-white/70 whitespace-pre-wrap break-words leading-relaxed flex-1">{status.protocolOutput}</pre>
               {hasProgressiveOutput && (
                 <div className="mt-2 pt-2 flex items-center justify-between gap-2 text-[8px] font-mono" style={{ borderTop: "1px solid rgba(207,164,92,0.06)", color: "rgba(207,164,92,0.35)" }}>
                   <span className="flex items-center gap-1.5">
@@ -2956,7 +2956,7 @@ function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId: number
         <CheckCircle2 className="w-5 h-5 shrink-0" style={{ color: "rgba(207,164,92,0.80)" }} />
         <div>
           <div className="text-sm font-mono font-bold" style={{ color: "rgba(207,164,92,0.80)" }}>Review submitted. Thank you.</div>
-          <div className="text-[10px] font-mono text-white/30 mt-0.5">Your response helps others understand what this tool is capable of.</div>
+          <div className="text-[12px] font-mono text-white/30 mt-0.5">Your response helps others understand what this tool is capable of.</div>
         </div>
       </div>
     );
@@ -2974,13 +2974,13 @@ function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId: number
         </div>
         <div>
           <div className="text-sm font-mono font-bold text-white/70">Before you continue — leave a review</div>
-          <div className="text-[10px] font-mono text-white/25 mt-0.5">Your honest experience helps others understand what this tool does. Required before starting a new run.</div>
+          <div className="text-[12px] font-mono text-white/25 mt-0.5">Your honest experience helps others understand what this tool does. Required before starting a new run.</div>
         </div>
       </div>
 
       <div className="space-y-3">
         <div className="space-y-1.5">
-          <label className="text-[10px] font-mono text-white/40 uppercase tracking-widest">What did you use this for? *</label>
+          <label className="text-[12px] font-mono text-white/40 uppercase tracking-widest">What did you use this for? *</label>
           <select data-testid="select-use-case" value={useCase} onChange={e => setUseCase(e.target.value)} className={selectClass} style={{ background: "rgba(255,255,255,0.03)" }}>
             <option value="" disabled>Select a category...</option>
             {USE_CASE_OPTIONS.map(o => <option key={o} value={o} style={{ background: "#0a0f1a" }}>{o}</option>)}
@@ -2988,7 +2988,7 @@ function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId: number
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-[10px] font-mono text-white/40 uppercase tracking-widest">How useful was the analysis? *</label>
+          <label className="text-[12px] font-mono text-white/40 uppercase tracking-widest">How useful was the analysis? *</label>
           <div className="flex items-center gap-2">
             {[1, 2, 3, 4, 5].map(n => (
               <button
@@ -3013,7 +3013,7 @@ function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId: number
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-[10px] font-mono text-white/40 uppercase tracking-widest">Most surprising or valuable finding? * <span className="text-white/20 normal-case tracking-normal">(min 20 chars)</span></label>
+          <label className="text-[12px] font-mono text-white/40 uppercase tracking-widest">Most surprising or valuable finding? * <span className="text-white/20 normal-case tracking-normal">(min 20 chars)</span></label>
           <textarea
             data-testid="input-review-finding"
             placeholder="What stood out or surprised you most about the analysis?"
@@ -3026,7 +3026,7 @@ function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId: number
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-[10px] font-mono text-white/40 uppercase tracking-widest">Compared to standard AI (no enforcement)? *</label>
+          <label className="text-[12px] font-mono text-white/40 uppercase tracking-widest">Compared to standard AI (no enforcement)? *</label>
           <select data-testid="select-comparison" value={comparison} onChange={e => setComparison(e.target.value)} className={selectClass} style={{ background: "rgba(255,255,255,0.03)" }}>
             <option value="" disabled>Select...</option>
             {COMPARISON_OPTIONS.map(o => <option key={o} value={o} style={{ background: "#0a0f1a" }}>{o}</option>)}
@@ -3034,7 +3034,7 @@ function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId: number
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-[10px] font-mono text-white/40 uppercase tracking-widest">Would you recommend this to someone in your field? *</label>
+          <label className="text-[12px] font-mono text-white/40 uppercase tracking-widest">Would you recommend this to someone in your field? *</label>
           <div className="flex gap-2">
             {RECOMMEND_OPTIONS.map(o => (
               <button
@@ -3055,7 +3055,7 @@ function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId: number
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-[10px] font-mono text-white/40 uppercase tracking-widest">Anything else? <span className="text-white/20 normal-case tracking-normal">(optional)</span></label>
+          <label className="text-[12px] font-mono text-white/40 uppercase tracking-widest">Anything else? <span className="text-white/20 normal-case tracking-normal">(optional)</span></label>
           <textarea
             data-testid="input-review-extra"
             placeholder="Any other thoughts..."
@@ -3672,20 +3672,20 @@ function RequestAccessDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           <div className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Full Name *</label>
+                <label className="text-[12px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Full Name *</label>
                 <input value={formData.fullName} onChange={e => setFormData(d => ({ ...d, fullName: e.target.value }))} className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-request-full-name" />
               </div>
               <div>
-                <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Email *</label>
+                <label className="text-[12px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Email *</label>
                 <input type="email" value={formData.email} onChange={e => setFormData(d => ({ ...d, email: e.target.value }))} className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-request-email" />
               </div>
             </div>
             <div>
-              <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Company / Organization (optional)</label>
+              <label className="text-[12px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Company / Organization (optional)</label>
               <input value={formData.company} onChange={e => setFormData(d => ({ ...d, company: e.target.value }))} className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-request-company" />
             </div>
             <div>
-              <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Why do you want access? * (min 10 chars)</label>
+              <label className="text-[12px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Why do you want access? * (min 10 chars)</label>
               <Textarea value={formData.reason} onChange={e => setFormData(d => ({ ...d, reason: e.target.value }))} rows={3} className="text-xs font-mono" style={{ ...inputStyle, resize: "none" }} data-testid="textarea-request-reason" />
             </div>
             {formError && <p className="text-xs font-mono text-red-400" data-testid="text-request-form-error">{formError}</p>}
@@ -3786,26 +3786,26 @@ function ApiAccessRequestDialog({ open, onOpenChange }: { open: boolean; onOpenC
           <div className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Full Name *</label>
+                <label className="text-[12px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Full Name *</label>
                 <input value={formData.fullName} onChange={e => setFormData(d => ({ ...d, fullName: e.target.value }))} className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-api-full-name" />
               </div>
               <div>
-                <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Email *</label>
+                <label className="text-[12px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Email *</label>
                 <input type="email" value={formData.email} onChange={e => setFormData(d => ({ ...d, email: e.target.value }))} className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-api-email" />
               </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Company / Organization</label>
+                <label className="text-[12px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Company / Organization</label>
                 <input value={formData.company} onChange={e => setFormData(d => ({ ...d, company: e.target.value }))} className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-api-company" />
               </div>
               <div>
-                <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Expected Monthly Volume</label>
+                <label className="text-[12px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Expected Monthly Volume</label>
                 <input value={formData.expectedVolume} onChange={e => setFormData(d => ({ ...d, expectedVolume: e.target.value }))} placeholder="e.g., 100-500 analyses" className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-api-volume" />
               </div>
             </div>
             <div>
-              <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Usage Type *</label>
+              <label className="text-[12px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Usage Type *</label>
               <div className="flex gap-3">
                 {(["commercial", "personal", "research"] as const).map(t => (
                   <button key={t} onClick={() => setFormData(d => ({ ...d, usageType: t }))} className="flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-mono transition-colors" style={formData.usageType === t ? { background: "rgba(207,164,92,0.2)", border: "1px solid rgba(207,164,92,0.5)", color: "#cfa45c" } : { background: "rgba(6,8,12,0.6)", border: "1px solid rgba(207,164,92,0.15)", color: "rgba(229,233,240,0.5)" }} data-testid={`button-usage-type-${t}`}>
@@ -3815,11 +3815,11 @@ function ApiAccessRequestDialog({ open, onOpenChange }: { open: boolean; onOpenC
               </div>
             </div>
             <div>
-              <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Intended Use Case * (min 10 chars)</label>
+              <label className="text-[12px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Intended Use Case * (min 10 chars)</label>
               <Textarea value={formData.useCase} onChange={e => setFormData(d => ({ ...d, useCase: e.target.value }))} rows={3} className="text-xs font-mono" style={{ ...inputStyle, resize: "none" }} data-testid="textarea-api-use-case" />
             </div>
             <div>
-              <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>How did you hear about RESONANCE?</label>
+              <label className="text-[12px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>How did you hear about RESONANCE?</label>
               <input value={formData.referralSource} onChange={e => setFormData(d => ({ ...d, referralSource: e.target.value }))} className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-api-referral" />
             </div>
             {formError && <p className="text-xs font-mono text-red-400" data-testid="text-api-form-error">{formError}</p>}
@@ -4567,7 +4567,7 @@ export default function PublicHome() {
                                       {`Step ${i + 1}`}
                                     </span>
                                   </div>
-                                  <pre className="p-4 text-[11px] font-mono text-white/55 whitespace-pre-wrap leading-relaxed max-h-[400px] overflow-y-auto">
+                                  <pre className="p-4 text-[12px] font-mono text-white/55 whitespace-pre-wrap leading-relaxed max-h-[400px] overflow-y-auto">
                                     {phase.output ?? "—"}
                                   </pre>
                                 </div>
@@ -4607,7 +4607,7 @@ export default function PublicHome() {
                             }}
                           >
                             <History className="w-3.5 h-3.5 shrink-0" style={{ color: selectedPriorSession ? "#cfa45c" : "rgba(255,255,255,0.35)" }} />
-                            <span className="text-[11px] font-mono flex-1" style={{ color: selectedPriorSession ? "#cfa45c" : "rgba(255,255,255,0.45)" }}>
+                            <span className="text-[12px] font-mono flex-1" style={{ color: selectedPriorSession ? "#cfa45c" : "rgba(255,255,255,0.45)" }}>
                               {selectedPriorSession
                                 ? `Building on session #${selectedPriorSession}`
                                 : "Continue from a previous analysis"}
@@ -4637,7 +4637,7 @@ export default function PublicHome() {
                                 >
                                   <div className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: "#B8860B" }} />
                                   <div className="flex-1 min-w-0">
-                                    <div className="text-[11px] font-mono text-white/60 truncate">{s.topic}</div>
+                                    <div className="text-[12px] font-mono text-white/60 truncate">{s.topic}</div>
                                     <div className="text-[9px] font-mono text-white/25 mt-0.5">{new Date(s.date).toLocaleDateString()}</div>
                                   </div>
                                   <span className="text-[9px] font-mono text-white/20">#{s.id}</span>
@@ -4649,28 +4649,58 @@ export default function PublicHome() {
                       )}
                       <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} />
                       {!viewOnly && runState === "idle" && !input.trim() && (
-                        <div data-testid="panel-value-pitch" className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(207,164,92,0.08)" }}>
-                          <div className="px-4 py-2.5 border-b flex items-center gap-2" style={{ borderColor: "rgba(207,164,92,0.06)", background: "rgba(207,164,92,0.02)" }}>
-                            <Zap className="w-3 h-3" style={{ color: "rgba(207,164,92,0.45)" }} />
-                            <span className="font-orbitron text-[9px] tracking-[0.15em] uppercase" style={{ color: "rgba(207,164,92,0.45)" }}>How It Works</span>
+                        <div data-testid="panel-value-pitch" className="space-y-3">
+                          <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(207,164,92,0.10)" }}>
+                            <div className="px-4 py-2.5 border-b flex items-center gap-2" style={{ borderColor: "rgba(207,164,92,0.08)", background: "rgba(207,164,92,0.03)" }}>
+                              <Terminal className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.50)" }} />
+                              <span className="font-orbitron text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(207,164,92,0.55)" }}>Getting Started</span>
+                            </div>
+                            <div className="px-4 py-3 space-y-2.5">
+                              <p className="text-[13px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.45)" }}>
+                                Paste any text, upload a document, or describe something personal in the input above. Then hit <span style={{ color: "rgba(207,164,92,0.70)" }}>Execute Protocol</span> to begin.
+                              </p>
+                              <div className="space-y-1.5">
+                                <div className="flex items-start gap-2">
+                                  <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(207,164,92,0.40)" }} />
+                                  <span className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.35)" }}>Choose an <span style={{ color: "rgba(207,164,92,0.55)" }}>Analysis Type</span> for targeted depth, or leave it on Auto</span>
+                                </div>
+                                <div className="flex items-start gap-2">
+                                  <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(207,164,92,0.40)" }} />
+                                  <span className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.35)" }}>Select a <span style={{ color: "rgba(207,164,92,0.55)" }}>Content Type</span> so the engine knows what it is reading</span>
+                                </div>
+                                <div className="flex items-start gap-2">
+                                  <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(207,164,92,0.40)" }} />
+                                  <span className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.35)" }}>Results take <span style={{ color: "rgba(207,164,92,0.55)" }}>3-12 minutes</span> depending on depth — do not refresh the page</span>
+                                </div>
+                              </div>
+                            </div>
                           </div>
-                          <div className="px-4 py-3 space-y-3">
-                            <p className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.40)" }}>
-                              Paste any text, upload a file, or describe something personal. RESONANCE runs your content through a multi-phase analysis pipeline that goes far beyond surface-level AI.
-                            </p>
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                              <div className="rounded-lg p-2.5" style={{ background: "rgba(207,164,92,0.03)", border: "1px solid rgba(207,164,92,0.06)" }}>
-                                <div className="text-[10px] font-orbitron tracking-wide mb-1" style={{ color: "rgba(207,164,92,0.55)" }}>Deep Analysis</div>
-                                <div className="text-[11px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.30)" }}>Every input is examined across multiple independent phases for depth no single pass can match.</div>
+                          <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(207,164,92,0.08)" }}>
+                            <div className="px-4 py-2.5 border-b flex items-center gap-2" style={{ borderColor: "rgba(207,164,92,0.06)", background: "rgba(207,164,92,0.02)" }}>
+                              <Zap className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.45)" }} />
+                              <span className="font-orbitron text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(207,164,92,0.50)" }}>What Makes This Different</span>
+                            </div>
+                            <div className="px-4 py-3 space-y-3">
+                              <p className="text-[13px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.40)" }}>
+                                Standard AI gives you one pass. RESONANCE enforces 10 to 21 independent analysis phases — each with its own validation, retry logic, and quality gate. The result is depth and accuracy no single prompt can achieve.
+                              </p>
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                <div className="rounded-lg p-3" style={{ background: "rgba(207,164,92,0.03)", border: "1px solid rgba(207,164,92,0.06)" }}>
+                                  <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(207,164,92,0.60)" }}>Hidden Patterns</div>
+                                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.32)" }}>Detects subtext, contradictions, and layered meaning that surface-level tools miss entirely.</div>
+                                </div>
+                                <div className="rounded-lg p-3" style={{ background: "rgba(207,164,92,0.03)", border: "1px solid rgba(207,164,92,0.06)" }}>
+                                  <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(207,164,92,0.60)" }}>Verified & Traceable</div>
+                                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.32)" }}>Every finding is grounded and sealed with a tamper-proof execution proof you can independently verify.</div>
+                                </div>
+                                <div className="rounded-lg p-3" style={{ background: "rgba(207,164,92,0.03)", border: "1px solid rgba(207,164,92,0.06)" }}>
+                                  <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(207,164,92,0.60)" }}>Private & Secure</div>
+                                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.32)" }}>Your content is never stored, shared, or used for training. Results belong to you alone.</div>
+                                </div>
                               </div>
-                              <div className="rounded-lg p-2.5" style={{ background: "rgba(207,164,92,0.03)", border: "1px solid rgba(207,164,92,0.06)" }}>
-                                <div className="text-[10px] font-orbitron tracking-wide mb-1" style={{ color: "rgba(207,164,92,0.55)" }}>Verified Results</div>
-                                <div className="text-[11px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.30)" }}>Every analysis is sealed with a tamper-proof verification signature you can authenticate anytime.</div>
-                              </div>
-                              <div className="rounded-lg p-2.5" style={{ background: "rgba(207,164,92,0.03)", border: "1px solid rgba(207,164,92,0.06)" }}>
-                                <div className="text-[10px] font-orbitron tracking-wide mb-1" style={{ color: "rgba(207,164,92,0.55)" }}>Private & Secure</div>
-                                <div className="text-[11px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.30)" }}>Your content is never stored, shared, or used for training. Results belong to you alone.</div>
-                              </div>
+                              <p className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.25)" }}>
+                                Works with songs, journal entries, legal documents, essays, messages, social media posts, creative writing, and more.
+                              </p>
                             </div>
                           </div>
                         </div>

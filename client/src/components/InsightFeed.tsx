@@ -277,7 +277,7 @@ export default function InsightFeed({ phaseTimeline, completedCount, runState, t
             style={{ background: categoryColor, boxShadow: `0 0 6px ${categoryColor}` }}
           />
           <span
-            className="text-[9px] font-mono uppercase tracking-[0.2em] select-none"
+            className="text-[10px] font-mono uppercase tracking-[0.2em] select-none"
             style={{ color: categoryColor }}
           >
             {categoryLabel}
