@@ -3413,23 +3413,23 @@ function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, 
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center p-4"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4"
       style={{ background: "rgba(4,8,14,0.96)" }}
       data-testid="modal-invite-gate"
     >
       <div
-        className="relative w-full max-w-sm rounded-xl animate-fade-up"
+        className="relative w-full max-w-[min(22rem,calc(100vw-1.5rem))] rounded-xl animate-fade-up"
         style={{
           background: "linear-gradient(160deg, #141b24 0%, #0e1520 60%, #0a1018 100%)",
           border: "1px solid rgba(207,164,92,0.26)",
           boxShadow: "0 0 60px rgba(207,164,92,0.10), 0 0 0 1px rgba(207,164,92,0.06), inset 0 1px 0 rgba(207,164,92,0.08), inset 0 -1px 0 rgba(0,0,0,0.40)"
         }}
       >
-        <div className="px-6 py-6 text-center space-y-4">
+        <div className="px-4 py-4 sm:px-6 sm:py-6 text-center space-y-3 sm:space-y-4">
           <div className="flex justify-center">
-            <div className="w-16 h-16 rounded-full flex items-center justify-center"
+            <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-full flex items-center justify-center"
               style={{ border: "2px solid rgba(207,164,92,0.38)", boxShadow: "0 0 20px rgba(207,164,92,0.18), inset 0 0 12px rgba(207,164,92,0.04)", background: "rgba(207,164,92,0.05)" }}>
-              <svg width="40" height="40" viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <svg className="w-7 h-7 sm:w-10 sm:h-10" viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <g className="ring-cw-idle">
                   <circle cx="11" cy="11" r="6" fill="rgba(7,10,16,0.90)" stroke="#cfa45c" strokeOpacity="0.38" strokeWidth="0.9" />
                   {Array.from({ length: 8 }, (_, i) => {
@@ -3449,7 +3449,7 @@ function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, 
           </div>
           <div>
             <div className="font-orbitron text-[8px] tracking-[0.25em] uppercase leading-none mb-1" style={{ color: "rgba(207,164,92,0.5)" }}>Urban Wolf Protocol</div>
-            <div className="font-orbitron text-lg tracking-[0.12em] leading-tight mb-2" style={{ color: "rgba(229,233,240,0.85)" }}>RESONANCE</div>
+            <div className="font-orbitron text-base sm:text-lg tracking-[0.12em] leading-tight mb-2" style={{ color: "rgba(229,233,240,0.85)" }}>RESONANCE</div>
             <div className="text-xs font-mono" style={{ color: "rgba(229,233,240,0.35)" }}>This tool is invite only.</div>
             <div className="text-[10px] font-mono mt-1" style={{ color: "rgba(229,233,240,0.20)" }}>Enter your invite code to continue.</div>
           </div>
@@ -3462,8 +3462,8 @@ function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, 
               onKeyDown={e => e.key === "Enter" && handleRedeem()}
               placeholder="Enter invite code"
               maxLength={64}
-              className="w-full rounded-md px-4 py-2.5 text-center text-sm font-mono tracking-wider focus:outline-none transition-colors"
-              style={{ background: "rgba(11,15,20,0.8)", border: "1px solid rgba(207,164,92,0.15)", color: "rgba(229,233,240,0.80)" }}
+              className="w-full rounded-md px-4 py-2.5 text-center font-mono tracking-wider focus:outline-none transition-colors"
+              style={{ background: "rgba(11,15,20,0.8)", border: "1px solid rgba(207,164,92,0.15)", color: "rgba(229,233,240,0.80)", fontSize: "16px" }}
               onFocus={e => e.currentTarget.style.borderColor = "rgba(207,164,92,0.35)"}
               onBlur={e => e.currentTarget.style.borderColor = "rgba(207,164,92,0.15)"}
               autoComplete="off"
@@ -3486,7 +3486,7 @@ function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, 
             </Button>
           </div>
         </div>
-        <div className="px-6 pb-4 text-center space-y-2">
+        <div className="px-4 pb-3 sm:px-6 sm:pb-4 text-center space-y-2">
           <div className="text-[9px] font-mono" style={{ color: "rgba(229,233,240,0.15)" }}>
             Urban Wolf Protocol: Resonance v1.1 · Section 0 Enforced
           </div>
@@ -3512,68 +3512,68 @@ function TermsModal({ onAccept }: { onAccept: () => void }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4"
       style={{ background: "rgba(4,8,14,0.92)" }}
       data-testid="modal-terms"
     >
       <div
-        className="relative w-full max-w-md rounded-xl animate-fade-up"
+        className="relative w-full max-w-[min(26rem,calc(100vw-1.5rem))] max-h-[calc(100vh-1.5rem)] flex flex-col rounded-xl animate-fade-up"
         style={{
           background: "linear-gradient(160deg, #141b24 0%, #0e1520 60%, #0a1018 100%)",
           border: "1px solid rgba(207,164,92,0.26)",
           boxShadow: "0 0 60px rgba(207,164,92,0.10), 0 0 0 1px rgba(207,164,92,0.06), inset 0 1px 0 rgba(207,164,92,0.08), inset 0 -1px 0 rgba(0,0,0,0.40)"
         }}
       >
-        <div className="px-6 py-5" style={{ borderBottom: "1px solid rgba(207,164,92,0.08)" }}>
+        <div className="px-4 py-3 sm:px-6 sm:py-5 shrink-0" style={{ borderBottom: "1px solid rgba(207,164,92,0.08)" }}>
           <div className="flex items-center gap-3 mb-1">
-            <div className="w-8 h-8 rounded-md flex items-center justify-center"
+            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-md flex items-center justify-center"
               style={{ border: "1px solid rgba(207,164,92,0.3)", background: "rgba(207,164,92,0.08)" }}>
-              <Shield className="w-4 h-4" style={{ color: "#cfa45c" }} />
+              <Shield className="w-3.5 h-3.5 sm:w-4 sm:h-4" style={{ color: "#cfa45c" }} />
             </div>
-            <div className="font-orbitron text-[11px] tracking-[0.1em]" style={{ color: "rgba(229,233,240,0.80)" }}>Before You Continue</div>
+            <div className="font-orbitron text-[10px] sm:text-[11px] tracking-[0.1em]" style={{ color: "rgba(229,233,240,0.80)" }}>Before You Continue</div>
           </div>
           <div className="text-[9px] font-mono uppercase tracking-widest mt-1" style={{ color: "rgba(207,164,92,0.35)" }}>Terms of Use</div>
         </div>
-        <div className="px-6 py-5 space-y-4 max-h-72 overflow-y-auto">
-          <p className="text-xs text-white/45 leading-relaxed">
+        <div className="px-4 py-3 sm:px-6 sm:py-5 space-y-3 sm:space-y-4 overflow-y-auto min-h-0 flex-1">
+          <p className="text-[11px] sm:text-xs text-white/45 leading-relaxed">
             This tool uses an automated multi-stage review process to analyse and structure your content. All submissions are processed, logged, and reviewed for quality and compliance.
           </p>
-          <div className="rounded-lg px-3 py-2.5 space-y-2.5" style={{ border: "1px solid rgba(207,164,92,0.10)", background: "rgba(207,164,92,0.03)" }}>
-            <p className="text-xs text-white/55 leading-relaxed">
+          <div className="rounded-lg px-2.5 py-2 sm:px-3 sm:py-2.5 space-y-2 sm:space-y-2.5" style={{ border: "1px solid rgba(207,164,92,0.10)", background: "rgba(207,164,92,0.03)" }}>
+            <p className="text-[11px] sm:text-xs text-white/55 leading-relaxed">
               Each submission runs through sequential protocol stages before output is released. Expected runtime depends on which analysis type you select:
             </p>
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[10px] font-mono">
-                <span className="text-white/35">Psychology / Personal (10 phases)</span>
+                <span className="text-white/35">Psychology / Personal</span>
                 <span className="font-bold" style={{ color: "rgba(207,164,92,0.6)" }}>{tierTimes.analysis.min}–{tierTimes.analysis.max} min</span>
               </div>
               <div className="flex items-center justify-between text-[10px] font-mono">
-                <span className="text-white/35">Creative / Symbolic (13 phases)</span>
+                <span className="text-white/35">Creative / Symbolic</span>
                 <span className="text-amber-400 font-bold">{tierTimes.creative.min}–{tierTimes.creative.max} min</span>
               </div>
               <div className="flex items-center justify-between text-[10px] font-mono">
-                <span className="text-white/35">Full / Investigative (21 phases)</span>
+                <span className="text-white/35">Full / Investigative</span>
                 <span className="font-bold" style={{ color: "#cfa45c" }}>{tierTimes.full.min}–{tierTimes.full.max} min</span>
               </div>
             </div>
             <p className="text-[10px] font-mono text-white/25 leading-relaxed">
-              Dark, symbolic, or emotionally layered content pushes runtime toward the upper end. Select an analysis type before submitting to see your estimated time.
+              Complex content pushes runtime toward the upper end.
             </p>
             <p className="text-[10px] font-mono text-white/30 leading-relaxed">
               Do not close or refresh the page while a run is in progress.
             </p>
           </div>
-          <p className="text-xs text-white/45 leading-relaxed">
+          <p className="text-[11px] sm:text-xs text-white/45 leading-relaxed">
             Some content may not pass review. If your submission is not approved, no output will be released. This is by design — the system is built to enforce a strict standard.
           </p>
-          <p className="text-xs text-white/45 leading-relaxed">
+          <p className="text-[11px] sm:text-xs text-white/45 leading-relaxed">
             By using this tool you agree not to attempt to probe, test, or reverse-engineer the review process, submit content at scale or in an automated manner, or attempt to circumvent access restrictions. Repeated violations will result in permanent access restriction.
           </p>
-          <p className="text-xs text-white/30 leading-relaxed">
+          <p className="text-[11px] sm:text-xs text-white/30 leading-relaxed">
             Submissions and associated metadata (including your IP address) are retained for audit and compliance purposes.
           </p>
         </div>
-        <div className="px-6 py-4" style={{ borderTop: "1px solid rgba(207,164,92,0.08)" }}>
+        <div className="px-4 py-3 sm:px-6 sm:py-4 shrink-0" style={{ borderTop: "1px solid rgba(207,164,92,0.08)" }}>
           <Button
             data-testid="button-accept-terms"
             onClick={onAccept}
@@ -3633,19 +3633,19 @@ function RequestAccessDialog({ open, onOpenChange }: { open: boolean; onOpenChan
     background: "rgba(6,8,12,0.8)",
     border: "1px solid rgba(207,164,92,0.25)",
     color: "#e5e9f0",
-    fontSize: "12px",
+    fontSize: "16px",
     fontFamily: "monospace",
   };
 
   return (
     <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) { setSubmitted(false); setFormError(null); } }}>
-      <DialogContent className="max-w-lg" style={{ background: "#0c1018", border: "1px solid rgba(207,164,92,0.25)", color: "#e5e9f0" }}>
+      <DialogContent className="max-w-[min(28rem,calc(100vw-1.5rem))]" style={{ background: "#0c1018", border: "1px solid rgba(207,164,92,0.25)", color: "#e5e9f0" }}>
         <DialogHeader>
           <DialogTitle className="font-mono text-sm uppercase tracking-widest" style={{ color: "#cfa45c" }} data-testid="text-request-access-title">
             {submitted ? "Request Submitted" : "Request Access"}
           </DialogTitle>
           {!submitted && (
-            <DialogDescription className="text-xs font-mono" style={{ color: "rgba(229,233,240,0.5)" }}>
+            <DialogDescription className="text-[11px] sm:text-xs font-mono" style={{ color: "rgba(229,233,240,0.5)" }}>
               Request an invite code to access the RESONANCE protocol runtime.
             </DialogDescription>
           )}
@@ -3663,7 +3663,7 @@ function RequestAccessDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Full Name *</label>
                 <input value={formData.fullName} onChange={e => setFormData(d => ({ ...d, fullName: e.target.value }))} className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-request-full-name" />
@@ -3742,20 +3742,20 @@ function ApiAccessRequestDialog({ open, onOpenChange }: { open: boolean; onOpenC
     background: "rgba(6,8,12,0.8)",
     border: "1px solid rgba(207,164,92,0.25)",
     color: "#e5e9f0",
-    fontSize: "12px",
+    fontSize: "16px",
     fontFamily: "monospace",
   };
 
   return (
     <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) { setSubmitted(false); setFormError(null); } }}>
-      <DialogContent className="max-w-lg" style={{ background: "#0c1018", border: "1px solid rgba(207,164,92,0.25)", color: "#e5e9f0" }}>
+      <DialogContent className="max-w-[min(28rem,calc(100vw-1.5rem))]" style={{ background: "#0c1018", border: "1px solid rgba(207,164,92,0.25)", color: "#e5e9f0" }}>
         <DialogHeader>
           <DialogTitle className="font-mono text-sm uppercase tracking-widest" style={{ color: "#cfa45c" }} data-testid="text-api-access-title">
             {submitted ? "Request Submitted" : "Request API Access"}
           </DialogTitle>
           {!submitted && (
             <>
-              <DialogDescription className="text-xs font-mono" style={{ color: "rgba(229,233,240,0.5)" }}>
+              <DialogDescription className="text-[11px] sm:text-xs font-mono" style={{ color: "rgba(229,233,240,0.5)" }}>
                 Get programmatic access to the RESONANCE analysis engine via REST API.
               </DialogDescription>
               <p className="text-[10px] font-mono mt-1.5" style={{ color: "rgba(229,233,240,0.4)" }} data-testid="text-api-pricing-note">
@@ -3777,7 +3777,7 @@ function ApiAccessRequestDialog({ open, onOpenChange }: { open: boolean; onOpenC
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Full Name *</label>
                 <input value={formData.fullName} onChange={e => setFormData(d => ({ ...d, fullName: e.target.value }))} className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-api-full-name" />
@@ -3787,7 +3787,7 @@ function ApiAccessRequestDialog({ open, onOpenChange }: { open: boolean; onOpenC
                 <input type="email" value={formData.email} onChange={e => setFormData(d => ({ ...d, email: e.target.value }))} className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-api-email" />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Company / Organization</label>
                 <input value={formData.company} onChange={e => setFormData(d => ({ ...d, company: e.target.value }))} className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-api-company" />
