@@ -2603,54 +2603,47 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
     <div className="h-full flex flex-col animate-fade-up" style={{ background: "#0b0f14" }}>
 
       {/* ── R.E.S.O.N.A.N.C.E Header Plaque ── */}
-      <div className="metal-plate relative shrink-0 text-center mx-2 mt-1 rounded px-3 sm:px-4 py-1.5 sm:py-2">
-        {([
-          { top: "5px", left: "5px" },
-          { top: "5px", right: "5px" },
-          { bottom: "5px", left: "5px" },
-          { bottom: "5px", right: "5px" },
-        ] as {top?:string;bottom?:string;left?:string;right?:string}[]).map((pos, i) => (
-          <div key={i} className="absolute w-2 h-2 rounded-full flex items-center justify-center"
-            style={{
-              ...pos,
-              background: "radial-gradient(circle at 32% 32%, rgba(245,210,122,0.65), rgba(207,164,92,0.28))",
-              border: "1px solid rgba(207,164,92,0.45)",
-              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.12), inset 0 -1px 0 rgba(0,0,0,0.50), 0 0 6px rgba(207,164,92,0.35), 0 1px 4px rgba(0,0,0,0.60)"
-            }}>
-            <div className="w-0.5 h-0.5 rounded-full" style={{ background: "rgba(245,210,122,0.75)" }} />
+      <div className="resonance-plaque relative shrink-0 text-center mx-2 mt-1 rounded-sm px-4 sm:px-6 py-3 sm:py-4" data-testid="resonance-header-plaque">
+        <div className="resonance-corner top-left"><div className="resonance-corner-dot" /></div>
+        <div className="resonance-corner top-right"><div className="resonance-corner-dot" /></div>
+        <div className="resonance-corner bottom-left"><div className="resonance-corner-dot" /></div>
+        <div className="resonance-corner bottom-right"><div className="resonance-corner-dot" /></div>
+
+        <div className="resonance-glow-backdrop" />
+
+        <div className="relative z-10">
+          <div className="font-mono text-[10px] sm:text-[11px] tracking-[0.42em] uppercase mb-1.5"
+            style={{ color: "rgba(207,164,92,0.58)" }} data-testid="text-urban-wolf-protocol">
+            URBAN WOLF PROTOCOL
           </div>
-        ))}
-        <div className="font-mono text-[12px] tracking-[0.32em] uppercase mb-0.5"
-          style={{ color: "rgba(207,164,92,0.72)" }}>
-          URBAN WOLF PROTOCOL
-        </div>
-        <div className="ornate-divider mx-6 mt-0.5 mb-1" />
-        <div className="flex items-center justify-center gap-[6px] sm:gap-[10px] md:gap-[14px]">
-          {["R","E","S","O","N","A","N","C","E"].map((letter, i) => (
-            <div key={i} className="flex items-center gap-[6px] sm:gap-[10px] md:gap-[14px]">
-              <span className="font-orbitron font-bold text-[16px] sm:text-[18px] md:text-[20px] leading-none"
-                style={{ color: "rgba(207,164,92,0.97)", textShadow: "0 0 22px rgba(207,164,92,0.35), 0 0 8px rgba(207,164,92,0.16)" }}>
-                {letter}
-              </span>
-              {i < 8 && (
-                <span className="text-[12px] sm:text-[12px] leading-none" style={{ color: "rgba(207,164,92,0.55)" }}>●</span>
-              )}
-            </div>
-          ))}
-        </div>
-        <div className="mx-4 sm:mx-8 mt-1 mb-1" style={{ borderTop: "1px solid rgba(207,164,92,0.38)" }} />
-        <div className="text-center px-2 sm:px-4 leading-snug flex flex-wrap justify-center items-center gap-y-0.5">
-          <span className="whitespace-nowrap font-mono text-[12px] sm:text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.78)" }}>
-            Recursive Emotional Symbolism
-          </span>
-          <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] sm:text-[7px] align-middle" style={{ color: "rgba(207,164,92,0.55)" }}>◆</span>
-          <span className="whitespace-nowrap font-mono text-[12px] sm:text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.78)" }}>
-            Output Navigation Architecture
-          </span>
-          <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] sm:text-[7px] align-middle" style={{ color: "rgba(207,164,92,0.55)" }}>◆</span>
-          <span className="whitespace-nowrap font-mono text-[12px] sm:text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.78)" }}>
-            Neural Cognition Expression
-          </span>
+
+          <div className="ornate-divider mx-6 sm:mx-10 mt-0.5 mb-2.5" />
+
+          <div className="flex flex-col items-center gap-[3px] sm:gap-[4px] mb-2.5">
+            {([
+              ["R", "ecursive"],
+              ["E", "motional"],
+              ["S", "ymbolism"],
+              ["O", "utput"],
+              ["N", "avigation"],
+              ["A", "rchitecture"],
+              ["N", "eural"],
+              ["C", "ognition"],
+              ["E", "xpression"],
+            ] as [string, string][]).map(([letter, rest], i) => (
+              <div key={i} className="flex items-baseline justify-center gap-0" data-testid={`resonance-word-${i}`}>
+                <span className="resonance-letter-highlight font-orbitron font-bold text-[15px] sm:text-[17px] md:text-[19px] leading-none"
+                  style={{ animationDelay: `${i * 0.4}s` }}>
+                  {letter}
+                </span>
+                <span className="resonance-word-rest font-mono text-[11px] sm:text-[12px] md:text-[13px] leading-none uppercase">
+                  {rest}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <div className="resonance-thin-rule mx-6 sm:mx-10" />
         </div>
       </div>
 
