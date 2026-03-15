@@ -19,8 +19,11 @@ document.addEventListener("wheel", (e) => {
   if (e.ctrlKey) e.preventDefault();
 }, { passive: false });
 
+const isTouchDevice = () => "ontouchstart" in window || navigator.maxTouchPoints > 0 || matchMedia("(pointer: coarse)").matches;
+
 const FOCUSABLE = ["INPUT", "TEXTAREA", "SELECT"];
 document.addEventListener("focusin", (e) => {
+  if (!isTouchDevice()) return;
   const el = e.target as HTMLElement;
   if (FOCUSABLE.includes(el.tagName) || el.isContentEditable || el.getAttribute("role") === "combobox") {
     const computed = window.getComputedStyle(el).fontSize;
