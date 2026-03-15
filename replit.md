@@ -23,31 +23,31 @@ RESONANCE Runtime Engine is a full-stack application implementing the Urban Wolf
 
 ## System Architecture
 
-The application is structured into distinct Public User Interface and Admin Control Panel layers.
+The application features distinct Public User Interface and Admin Control Panel layers.
 
 **Frontend:**
 - **Technology Stack**: React, TypeScript, Vite, Wouter, TanStack Query, Shadcn/ui, and Tailwind CSS.
-- **UI/UX**: Dark mode aesthetic with an invite-only access model. Features a three-zone layout with analysis type selector, image upload, comparison panels, telemetry panel with integrity gauge, proof modal, and reproducibility panel. It uses a "Wolf Identity Palette" with specific color codes and fonts for a premium command-platform feel.
-- **Content Protection**: Global shield preventing right-click, copy/cut/paste, text selection, keyboard shortcuts, drag-and-drop, and printing. Includes tab visibility and dev tools detection, and a transparent watermark with session fingerprint.
+- **UI/UX**: Dark mode aesthetic with an invite-only access model. Features a three-zone layout with analysis type selector, image upload, comparison panels, telemetry panel with integrity gauge, proof modal, and reproducibility panel. It uses a "Wolf Identity Palette" with specific color codes and fonts (burnished gold, amber accents, Orbitron) for a premium command-platform feel.
+- **Content Protection**: Global content protection mechanisms including disabling right-click, copy/paste, text selection, keyboard shortcuts, drag-and-drop, printing, tab visibility detection, dev tools detection, and a transparent watermark overlay with session fingerprint.
 - **iOS Zoom Prevention**: Global CSS rules prevent iOS Safari from auto-zooming on input focus and ensure proper font sizing and touch behavior.
-- **Mobile Keyboard Awareness**: Mobile bottom navigation auto-hides when the software keyboard is open. Modals and dialogs use `dvh` units for proper behavior with the keyboard visible.
+- **Mobile Keyboard Awareness**: The UI adjusts dynamically for the software keyboard on mobile devices, ensuring elements remain accessible and visible (using `dvh` units and auto-hiding navigation).
 - **Abuse Prevention**: Mandatory terms of use, IP-based rate limiting, and client/server-side input validation.
-- **Multi-Model Comparison**: Supports up to 3 AI models (OpenAI, Anthropic, Gemini) in parallel, with side-by-side results and cross-model AI summaries.
-- **CircularProtocolEngine**: A multi-layered concentric clockwork UI component visualizing analysis progress with 4 analysis category rings, mechanical cog aesthetics, and dynamic rotation speeds.
+- **Multi-Model Comparison**: Supports parallel comparison of up to 3 AI models (OpenAI, Anthropic, Gemini) with side-by-side results and cross-model AI summaries.
+- **CircularProtocolEngine**: A multi-layered concentric clockwork UI component visualizing analysis progress with 4 analysis category rings, mechanical cog aesthetics, dynamic rotation speeds, and a wolf sigil center.
 - **InsightFeed**: Processing engagement layer displaying rotating contextual messages, "Did you know" facts, and live micro-stats during active analysis.
 
 **Backend:**
 - **Technology Stack**: Express.js, TypeScript, PostgreSQL (Drizzle ORM).
 - **Core Engine**: Manages protocol execution, including validators, retry logic, hardlock management, audit logging, and AI provider dispatchers.
-- **Protocol System**: Implements 21 commercial phases and 10 dedicated psychological phases with validators, input sanitization, context-aware validation, and global Section 0 enforcement.
-- **Route Profiles**: Four profiles ("full", "creative", "analysis", "psych") determining the sequence of phases.
+- **Protocol System**: Implements 21 commercial phases and 10 dedicated psychological phases with validation, input sanitization, context-aware validation, and global Section 0 enforcement.
+- **Route Profiles**: Supports "full" (21 phases), "creative" (13 phases), "analysis" (10 phases), and "psych" (10 dedicated psych phases) routes.
 - **Music-Psych Pipeline**: A dedicated 10-phase psychological analysis pipeline for music/playlist input with specialized prompts.
-- **Integrity Score System**: Calculates a score based on route completion ratio and retry penalties, indicating execution completeness.
-- **Progressive Output**: Real-time updates of the last completed phase's output.
+- **Integrity Score System**: Calculates a score based on route completion ratio and retry penalties, reflecting execution completeness.
+- **Progressive Output**: Provides real-time updates of the last completed phase's output.
 - **Emergent Function Detection Layer (EFDL)**: Detects, logs, scores, and manages novel AI behaviors.
-- **Execution Integrity**: Enforces strict sequential dependencies between core and packaging phases.
+- **Execution Integrity**: Enforces strict sequential dependencies and separates core (1-16) from packaging (17-21) phases.
 - **Output Bundle System**: Stores structured JSON bundles of completed sessions, including specialized PsychologicalProfile for psych routes.
-- **Forensic Audit Tool**: Admin-only tool for comparing two runs, analyzing divergence, certification validity, and environmental differences.
+- **Forensic Audit Tool**: Admin-only tool for comparing two runs, analyzing divergence, certification validity, environmental differences, and phase-by-phase execution maps.
 
 **Billing & API Access System:**
 - Manages organizations, API keys, protocol tiers, entitlements, and credits with an idempotency-enabled billing engine.
@@ -59,7 +59,7 @@ The application is structured into distinct Public User Interface and Admin Cont
 **Behavioral Feedback Integration Layer (Phase XV-B):**
 - **Behavioral Tracking**: Captures and batches user interaction events from the frontend.
 - **Academic Research APIs**: Queries multiple academic research databases for relevant information.
-- **Phase XV-B Executor**: Computes four scored dimensions (Symbolic Strength, Emotional Alignment, Identity Resonance, Behavioral Confirmation) by blending research and behavioral data.
+- **Phase XV-B Executor**: Computes four scored dimensions (Symbolic Strength, Emotional Alignment, Identity Resonance, Behavioral Confirmation) by blending research and behavioral data. Includes Signal-to-Psychology Mapper and Symbol-Behavior Correlator.
 
 **User Intelligence & Risk Profiling:**
 - **IP Intelligence**: Automatic IP geolocation.
@@ -69,7 +69,7 @@ The application is structured into distinct Public User Interface and Admin Cont
 
 **Multi-Perspective Analysis Engine:**
 - **Scope Governor**: Normalizes analysis requests into bounded execution plans with a cap on perspectives.
-- **Perspective Selection Engine**: Dynamically selects relevant perspectives from a predefined pool using AI.
+- **Perspective Selection Engine**: Dynamically selects relevant perspectives from a predefined 18-perspective pool using AI.
 - **Coverage Detection & Early Stop**: Evaluates semantic novelty and coverage, stopping generation when diminishing returns are met.
 
 **Session Follow-Up for Returning Users:**
@@ -77,13 +77,13 @@ The application is structured into distinct Public User Interface and Admin Cont
 - Provides an API for user session history and functionality to build follow-up context.
 
 **Resonance Pattern Registry (RPR):**
-- A cross-run predictive learning layer that extracts behavioral and symbolic patterns from completed protocol runs.
+- A cross-run predictive learning layer that extracts and matches behavioral and symbolic patterns from completed protocol runs.
 - Extracts symbol stack, tone codes, archetypes, behavioral signals, and resonance scores.
-- Injects historical behavioral predictions into session context for pre-run matching.
+- Injects historical behavioral predictions into session context for pre-run matching and emergent resonance detection.
 
 **Evidence Credibility & Provenance Engine (ECPE):**
 - Intercepts and transforms evidence into structured objects, scoring credibility across 12 dimensions.
-- Gates whether evidence can influence model behavior based on credibility and weight.
+- Gates whether evidence can influence model behavior based on credibility, reasoning weight, and memory.
 - Provides prompt-injection defense.
 
 **Admin Navigation (Consolidated):**
