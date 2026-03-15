@@ -905,7 +905,7 @@ export default function AdminInvites() {
                             <span className="text-[11px] font-mono text-red-400/60">Failed to load sessions</span>
                             <button
                               className="text-[10px] font-mono text-amber-400/50 hover:text-amber-400 underline transition-colors"
-                              onClick={(e) => { e.stopPropagation(); toggleExpand(code.id); setTimeout(() => toggleExpand(code.id), 50); }}
+                              onClick={(e) => { e.stopPropagation(); setSessionsCache(prev => { const next = { ...prev }; delete next[code.id]; return next; }); toggleExpand(code.id); setTimeout(() => toggleExpand(code.id), 50); }}
                               data-testid={`button-retry-sessions-${code.id}`}
                             >
                               Retry
