@@ -1,6 +1,6 @@
 import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import { Link, useLocation } from "wouter";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Activity, Terminal, LogOut, Key, Settings, Shield, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, Brain, CreditCard, Inbox, BookOpen, UserCheck, FileText, MessageCircle, Search } from "lucide-react";
 import {
   Sidebar,
@@ -230,9 +230,31 @@ const moreNavItems = allNavItems.filter(
   i => !mobileNavItems.some(m => m.url === i.url)
 );
 
+function useKeyboardOpen() {
+  const [isOpen, setIsOpen] = useState(false);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    let baselineHeight = vv.height;
+    const threshold = 0.75;
+    const check = () => {
+      if (vv.height > baselineHeight) baselineHeight = vv.height;
+      setIsOpen(vv.height < baselineHeight * threshold);
+    };
+    vv.addEventListener("resize", check);
+    vv.addEventListener("scroll", check);
+    return () => {
+      vv.removeEventListener("resize", check);
+      vv.removeEventListener("scroll", check);
+    };
+  }, []);
+  return isOpen;
+}
+
 function MobileBottomNav() {
   const [location] = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
+  const keyboardOpen = useKeyboardOpen();
 
   return (
     <>
@@ -287,11 +309,14 @@ function MobileBottomNav() {
           </div>
         </div>
       )}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 border-t"
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 border-t transition-transform duration-200"
+        data-keyboard-hidden={keyboardOpen || undefined}
+        aria-hidden={keyboardOpen || undefined}
         style={{
           background: "linear-gradient(180deg, #0c1018 0%, #080c12 100%)",
           borderColor: "rgba(207,164,92,0.14)",
           boxShadow: "0 -2px 16px rgba(0,0,0,0.60)",
+          ...(keyboardOpen ? { transform: "translateY(100%)" } : {}),
         }}>
         <div className="flex items-center justify-around h-14 px-1">
           {mobileNavItems.map(item => {

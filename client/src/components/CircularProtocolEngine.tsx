@@ -297,7 +297,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
       });
 
       frameCountRef.current++;
-      if (frameCountRef.current % 3 === 0) {
+      if (frameCountRef.current % 10 === 0) {
         setCogRotation(cogAngleRef.current);
         setHeartbeat(heartbeatRef.current);
         setWheelRotation(wheelRotationRef.current);

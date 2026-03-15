@@ -159,22 +159,10 @@ function VisibilityShield({ children, isAdmin }: { children: ReactNode; isAdmin:
       setIsHidden(document.hidden);
     };
 
-    const handleBlur = () => {
-      setIsHidden(true);
-    };
-
-    const handleFocus = () => {
-      setIsHidden(false);
-    };
-
     document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("blur", handleBlur);
-    window.addEventListener("focus", handleFocus);
 
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("blur", handleBlur);
-      window.removeEventListener("focus", handleFocus);
     };
   }, [isAdmin]);
 
@@ -196,6 +184,12 @@ function useDevToolsDetection(isAdmin: boolean) {
 
   useEffect(() => {
     if (isAdmin) {
+      setDevToolsOpen(false);
+      return;
+    }
+
+    const isTouchDevice = "ontouchstart" in window || navigator.maxTouchPoints > 0;
+    if (isTouchDevice) {
       setDevToolsOpen(false);
       return;
     }

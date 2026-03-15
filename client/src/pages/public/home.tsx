@@ -3430,7 +3430,7 @@ function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, 
       data-testid="modal-invite-gate"
     >
       <div
-        className="relative w-full max-w-[min(22rem,calc(100vw-1.5rem))] rounded-xl animate-fade-up"
+        className="relative w-full max-w-[min(22rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-xl animate-fade-up"
         style={{
           background: "linear-gradient(160deg, #141b24 0%, #0e1520 60%, #0a1018 100%)",
           border: "1px solid rgba(207,164,92,0.26)",
@@ -3530,7 +3530,7 @@ function TermsModal({ onAccept }: { onAccept: () => void }) {
       data-testid="modal-terms"
     >
       <div
-        className="relative w-full max-w-[min(26rem,calc(100vw-1.5rem))] max-h-[calc(100vh-1.5rem)] flex flex-col rounded-xl animate-fade-up"
+        className="relative w-full max-w-[min(26rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-1.5rem)] flex flex-col rounded-xl animate-fade-up"
         style={{
           background: "linear-gradient(160deg, #141b24 0%, #0e1520 60%, #0a1018 100%)",
           border: "1px solid rgba(207,164,92,0.26)",
@@ -4541,7 +4541,7 @@ export default function PublicHome() {
 
           {/* Content + right panel */}
           <div className="flex flex-1 min-h-0 overflow-hidden">
-            <main className={`flex-1 min-h-0 ${activeSection === "runtime" ? "overflow-hidden" : "overflow-y-auto"} p-3 sm:p-5 space-y-3 sm:space-y-5`}>
+            <main className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 space-y-3 sm:space-y-5">
 
               {/* EXECUTION */}
               {activeSection === "execution" && (
