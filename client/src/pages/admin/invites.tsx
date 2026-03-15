@@ -1,5 +1,6 @@
 import { WolfPageHeader } from "@/components/wolf-page-header";
 import { useState, CSSProperties, useRef, useCallback, useEffect } from "react";
+import { Link } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, adminFetch } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
@@ -920,12 +921,12 @@ export default function AdminInvites() {
                               {cache.data.length} session{cache.data.length !== 1 ? "s" : ""}
                             </div>
                             {cache.data.map((s) => (
-                              <a
+                              <Link
                                 key={s.id}
                                 href={`/sessions/${s.id}`}
                                 data-testid={`link-session-${s.id}`}
                                 className="flex items-center gap-3 px-3 py-2 rounded-md hover:bg-white/[0.04] transition-colors group"
-                                onClick={(e) => e.stopPropagation()}
+                                onClick={(e: any) => e.stopPropagation()}
                               >
                                 <span className="text-[11px] font-mono text-white/50 group-hover:text-white/70">
                                   #{s.id}
@@ -947,7 +948,7 @@ export default function AdminInvites() {
                                   {new Date(s.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
                                 </span>
                                 <ExternalLink className="w-3 h-3 text-white/10 group-hover:text-amber-400/50 transition-colors shrink-0" />
-                              </a>
+                              </Link>
                             ))}
                           </div>
                         ) : null}
