@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { ANALYSIS_CATEGORIES, type AnalysisCategory, type SelectedAnalysisType } from "@/lib/analysis-types";
 import { useRuntimeStats } from "@/hooks/use-runtime-stats";
+import { useToast } from "@/hooks/use-toast";
 import type { OutputBundle } from "@shared/canonical-types";
 
 // ── Constants & Types ─────────────────────────────────────────────────────────
@@ -769,6 +770,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
   const suggestions = useSmartSuggestions();
   const showSuggestionOverlay = !input.trim() && !isRunning;
   const { tierTimes } = useRuntimeStats();
+  const { toast } = useToast();
 
   const isImageFile = (file: File) => file.type.startsWith("image/");
 
@@ -777,9 +779,21 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
     if (v) setContentType(v.contentType);
   }
 
+  const MAX_FILE_SIZE_MB = 10;
+  const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
+
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      toast({
+        title: "File too large",
+        description: `The selected file exceeds the ${MAX_FILE_SIZE_MB}MB limit. Please choose a smaller file.`,
+        variant: "destructive",
+      });
+      e.target.value = "";
+      return;
+    }
     const reader = new FileReader();
     if (isImageFile(file)) {
       reader.onload = (ev) => {

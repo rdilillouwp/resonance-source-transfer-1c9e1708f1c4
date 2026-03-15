@@ -15,6 +15,8 @@ declare module "http" {
 
 app.use(
   express.json({
+    limit: "15mb", // 15MB to accommodate ~10MB files sent as base64 data URLs (~33% inflation)
+
     verify: (req, _res, buf) => {
       req.rawBody = buf;
     },
