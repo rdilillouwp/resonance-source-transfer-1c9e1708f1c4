@@ -597,6 +597,8 @@ export default function AdminInvites() {
       return;
     }
     setExpandedCodeId(codeId);
+    const cached = sessionsCache[codeId];
+    if (cached?.data && !cached.error) return;
     setSessionsCache(prev => ({ ...prev, [codeId]: { data: null, loading: true, error: false } }));
     try {
       const res = await adminFetch(`/api/admin/invites/${codeId}/sessions`);
@@ -797,11 +799,13 @@ export default function AdminInvites() {
                       {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
                     </button>
                     <div className="flex-1 min-w-0 grid grid-cols-[1fr_1fr_auto_auto] sm:grid-cols-4 gap-3 items-center">
-                      <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center gap-1">
                         <span className="text-sm font-mono font-bold tracking-[0.15em] text-white/75" data-testid={`text-code-${code.id}`}>
                           {code.code}
                         </span>
-                        <CopyButton text={code.code} />
+                        <span onClick={(e) => e.stopPropagation()}>
+                          <CopyButton text={code.code} />
+                        </span>
                       </div>
                       <div className="text-xs font-mono text-white/35 truncate">
                         {code.label || <span className="text-white/12 italic">No label</span>}
