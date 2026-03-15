@@ -29,7 +29,7 @@ import {
   type ClaimWeightAdjustment, type InsertClaimWeightAdjustment,
   type EvidenceQuarantineEntry, type InsertEvidenceQuarantine,
 } from "@shared/schema";
-import { eq, desc, asc, and, gte, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
+import { eq, desc, asc, and, gte, gt, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
 
 function generateCode(): string {
@@ -87,6 +87,8 @@ export interface IStorage {
   markSessionTokenUsed(token: string): Promise<void>;
   tryMarkSessionTokenUsed(token: string): Promise<boolean>;
   unmarkSessionTokenUsed(token: string): Promise<void>;
+  tryUnmarkSessionTokenUsed(token: string): Promise<boolean>;
+  decrementInviteCodeUseCount(inviteCodeId: number): Promise<boolean>;
   deleteInviteCode(id: number): Promise<void>;
 
   createSymbolExtraction(data: InsertSymbolExtraction): Promise<SymbolExtraction>;
@@ -736,6 +738,22 @@ export class DatabaseStorage implements IStorage {
     await db.update(userSessions)
       .set({ hasRun: false })
       .where(eq(userSessions.sessionToken, token));
+  }
+
+  async tryUnmarkSessionTokenUsed(token: string): Promise<boolean> {
+    const result = await db.update(userSessions)
+      .set({ hasRun: false })
+      .where(and(eq(userSessions.sessionToken, token), eq(userSessions.hasRun, true)))
+      .returning({ id: userSessions.id });
+    return result.length > 0;
+  }
+
+  async decrementInviteCodeUseCount(inviteCodeId: number): Promise<boolean> {
+    const result = await db.update(inviteCodes)
+      .set({ useCount: sql`GREATEST(${inviteCodes.useCount} - 1, 0)` })
+      .where(and(eq(inviteCodes.id, inviteCodeId), gt(inviteCodes.maxUses, 1), gt(inviteCodes.useCount, 0)))
+      .returning({ id: inviteCodes.id });
+    return result.length > 0;
   }
 
   async deleteInviteCode(id: number): Promise<void> {

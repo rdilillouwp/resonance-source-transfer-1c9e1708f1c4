@@ -410,7 +410,10 @@ export async function registerRoutes(
               sql`id = ${s.userSessionId} AND has_run = true AND is_admin = false`
             );
             if (tokenRow) {
-              await storage.unmarkSessionTokenUsed(tokenRow.sessionToken);
+              const wasMarked = await storage.tryUnmarkSessionTokenUsed(tokenRow.sessionToken);
+              if (wasMarked && tokenRow.inviteCodeId) {
+                await storage.decrementInviteCodeUseCount(tokenRow.inviteCodeId);
+              }
               console.log(`[startup] Restored token ${tokenRow.id} for session ${s.id} (by userSessionId)`);
               restoredToken = true;
             }
@@ -424,7 +427,10 @@ export async function registerRoutes(
               .sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0))
               [0];
             if (mostRecent) {
-              await storage.unmarkSessionTokenUsed(mostRecent.sessionToken);
+              const wasMarked = await storage.tryUnmarkSessionTokenUsed(mostRecent.sessionToken);
+              if (wasMarked && mostRecent.inviteCodeId) {
+                await storage.decrementInviteCodeUseCount(mostRecent.inviteCodeId);
+              }
               console.log(`[startup] Restored token ${mostRecent.id} for session ${s.id} (by inviteCodeId fallback)`);
               restoredToken = true;
             }
@@ -2011,7 +2017,10 @@ export async function registerRoutes(
       if (stopToken) {
         const phaseExecutions = await storage.getPhaseExecutions(sessionId);
         if (phaseExecutions.length === 0) {
-          await storage.unmarkSessionTokenUsed(stopToken).catch(() => {});
+          const wasMarked = await storage.tryUnmarkSessionTokenUsed(stopToken).catch(() => false);
+          if (wasMarked && stopUserSession?.inviteCodeId) {
+            await storage.decrementInviteCodeUseCount(stopUserSession.inviteCodeId).catch(() => {});
+          }
         }
       }
 
@@ -3719,7 +3728,10 @@ Respond with valid JSON only. Be concise and specific.`,
           if (!isAdminSession) {
             const execsOnFailure = await storage.getPhaseExecutions(session.id).catch(() => [] as any[]);
             if (execsOnFailure.length === 0) {
-              await storage.unmarkSessionTokenUsed(runToken!).catch(() => {});
+              const wasMarked = await storage.tryUnmarkSessionTokenUsed(runToken!).catch(() => false);
+              if (wasMarked && runUserSession?.inviteCodeId) {
+                await storage.decrementInviteCodeUseCount(runUserSession.inviteCodeId).catch(() => {});
+              }
               console.log(`[PUBLIC RUN] Restored quota on zero-execution failure, session ${session.id}`);
             }
           }
