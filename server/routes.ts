@@ -926,6 +926,27 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/admin/invites/:id/sessions", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({ message: "Invalid invite code ID" });
+      }
+      const rows = await storage.getSessionsByInviteCode(id);
+      const result = rows.map(s => ({
+        id: s.id,
+        status: s.status,
+        provider: s.provider,
+        routeProfile: s.routeProfile,
+        createdAt: s.createdAt,
+      }));
+      res.json(result);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   app.delete("/api/admin/invites/:id", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;

@@ -5,7 +5,7 @@ import { queryClient, adminFetch } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import { Loader2, Copy, Check, Trash2, Plus, Key, Shield, X, Mail, TicketCheck, Users, Zap, MessageSquare, Download, Image, Pencil } from "lucide-react";
+import { Loader2, Copy, Check, Trash2, Plus, Key, Shield, X, Mail, TicketCheck, Users, Zap, MessageSquare, Download, Image, Pencil, ChevronDown, ChevronRight, ExternalLink } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
 import { useMemo } from "react";
@@ -16,6 +16,14 @@ interface InviteCode {
   label: string | null;
   maxUses: number;
   useCount: number;
+  createdAt: string;
+}
+
+interface InviteSession {
+  id: number;
+  status: string;
+  provider: string;
+  routeProfile: string | null;
   createdAt: string;
 }
 
@@ -579,6 +587,26 @@ export default function AdminInvites() {
     setEditingId(null);
   };
 
+  const [expandedCodeId, setExpandedCodeId] = useState<number | null>(null);
+  const [sessionsCache, setSessionsCache] = useState<Record<number, { data: InviteSession[] | null; loading: boolean; error: boolean }>>({});
+
+  const toggleExpand = async (codeId: number) => {
+    if (expandedCodeId === codeId) {
+      setExpandedCodeId(null);
+      return;
+    }
+    setExpandedCodeId(codeId);
+    setSessionsCache(prev => ({ ...prev, [codeId]: { data: null, loading: true, error: false } }));
+    try {
+      const res = await adminFetch(`/api/admin/invites/${codeId}/sessions`);
+      if (!res.ok) throw new Error("Failed to load sessions");
+      const data: InviteSession[] = await res.json();
+      setSessionsCache(prev => prev[codeId]?.loading ? { ...prev, [codeId]: { data, loading: false, error: false } } : prev);
+    } catch {
+      setSessionsCache(prev => prev[codeId]?.loading ? { ...prev, [codeId]: { data: null, loading: false, error: true } } : prev);
+    }
+  };
+
   const [showAllCodes, setShowAllCodes] = useState(false);
   const CODE_ROW_LIMIT = 10;
   const { sortedData: sortedCodes, sortConfig: inviteSort, toggleSort: toggleInviteSort } = useSortableTable<InviteCode, "code" | "label" | "useCount" | "createdAt">(
@@ -749,99 +777,175 @@ export default function AdminInvites() {
             {(showAllCodes ? sortedCodes : sortedCodes.slice(0, CODE_ROW_LIMIT)).map((code, i) => {
               const exhausted = code.useCount >= code.maxUses;
               const usagePct = Math.min((code.useCount / Math.max(code.maxUses, 1)) * 100, 100);
+              const isExpanded = expandedCodeId === code.id;
               return (
-                <div
-                  key={code.id}
-                  data-testid={`row-invite-${code.id}`}
-                  className={`px-4 py-3.5 border-b border-white/5 flex items-center gap-4 transition-colors hover:bg-white/[0.03] ${
-                    i % 2 === 0 ? "bg-transparent" : "bg-white/[0.012]"
-                  }`}
-                >
-                  <div className="flex-1 min-w-0 grid grid-cols-[1fr_1fr_auto_auto] sm:grid-cols-4 gap-3 items-center">
-                    <div className="flex items-center gap-1">
-                      <span className="text-sm font-mono font-bold tracking-[0.15em] text-white/75" data-testid={`text-code-${code.id}`}>
-                        {code.code}
-                      </span>
-                      <CopyButton text={code.code} />
-                    </div>
-                    <div className="text-xs font-mono text-white/35 truncate">
-                      {code.label || <span className="text-white/12 italic">No label</span>}
-                    </div>
-                    <div className="space-y-1 min-w-[100px]">
-                      <div className="flex items-center justify-between text-[10px] font-mono">
-                        {editingId === code.id ? (
-                          <div className="flex items-center gap-1">
-                            <span className="text-white/50">{code.useCount}/</span>
-                            <input
-                              ref={editInputRef}
-                              data-testid={`input-max-uses-${code.id}`}
-                              type="number"
-                              min={1}
-                              value={editValue}
-                              onChange={(e) => setEditValue(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") commitEdit(code);
-                                if (e.key === "Escape") setEditingId(null);
-                              }}
-                              onBlur={() => commitEdit(code)}
-                              className="w-10 bg-white/10 border border-amber-500/40 rounded px-1 py-0.5 text-[10px] font-mono text-amber-300 text-center outline-none focus:border-amber-400"
-                              style={{ fontSize: "16px" }}
-                            />
-                          </div>
-                        ) : (
-                          <span className={`${exhausted ? "text-amber-400/70" : "text-white/50"} flex items-center gap-1`}>
-                            {code.useCount}/{code.maxUses}
-                            {code.maxUses > 1 && (
-                              <button
-                                data-testid={`button-edit-uses-${code.id}`}
-                                onClick={() => startEditing(code)}
-                                className="p-0.5 rounded text-white/15 hover:text-amber-400 hover:bg-amber-500/10 transition-colors"
-                                aria-label={`Edit max uses for ${code.code}`}
-                                title="Edit max uses"
-                              >
-                                <Pencil className="w-2.5 h-2.5" />
-                              </button>
-                            )}
-                          </span>
-                        )}
-                        <Badge variant="outline" className={`h-4 px-1.5 text-[8px] font-mono font-bold ${
-                          exhausted
-                            ? "bg-amber-950/30 border-amber-500/25 text-amber-400/70"
-                            : "bg-green-950/30 border-green-500/25 text-green-400/70"
-                        }`}>
-                          {exhausted ? "EXHAUSTED" : "ACTIVE"}
-                        </Badge>
+                <div key={code.id}>
+                  <div
+                    data-testid={`row-invite-${code.id}`}
+                    className={`px-4 py-3.5 border-b border-white/5 flex items-center gap-4 transition-colors hover:bg-white/[0.03] cursor-pointer ${
+                      i % 2 === 0 ? "bg-transparent" : "bg-white/[0.012]"
+                    } ${isExpanded ? "bg-white/[0.04]" : ""}`}
+                    onClick={() => toggleExpand(code.id)}
+                  >
+                    <button
+                      data-testid={`button-expand-${code.id}`}
+                      className="p-0.5 text-white/20 hover:text-white/50 transition-colors shrink-0"
+                      aria-label={isExpanded ? "Collapse sessions" : "Expand sessions"}
+                      onClick={(e) => { e.stopPropagation(); toggleExpand(code.id); }}
+                    >
+                      {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                    </button>
+                    <div className="flex-1 min-w-0 grid grid-cols-[1fr_1fr_auto_auto] sm:grid-cols-4 gap-3 items-center">
+                      <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                        <span className="text-sm font-mono font-bold tracking-[0.15em] text-white/75" data-testid={`text-code-${code.id}`}>
+                          {code.code}
+                        </span>
+                        <CopyButton text={code.code} />
                       </div>
-                      <Progress
-                        value={usagePct}
-                        className="h-1.5"
-                        data-testid={`progress-invite-${code.id}`}
-                      />
+                      <div className="text-xs font-mono text-white/35 truncate">
+                        {code.label || <span className="text-white/12 italic">No label</span>}
+                      </div>
+                      <div className="space-y-1 min-w-[100px]" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center justify-between text-[10px] font-mono">
+                          {editingId === code.id ? (
+                            <div className="flex items-center gap-1">
+                              <span className="text-white/50">{code.useCount}/</span>
+                              <input
+                                ref={editInputRef}
+                                data-testid={`input-max-uses-${code.id}`}
+                                type="number"
+                                min={1}
+                                value={editValue}
+                                onChange={(e) => setEditValue(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") commitEdit(code);
+                                  if (e.key === "Escape") setEditingId(null);
+                                }}
+                                onBlur={() => commitEdit(code)}
+                                className="w-10 bg-white/10 border border-amber-500/40 rounded px-1 py-0.5 text-[10px] font-mono text-amber-300 text-center outline-none focus:border-amber-400"
+                                style={{ fontSize: "16px" }}
+                              />
+                            </div>
+                          ) : (
+                            <span className={`${exhausted ? "text-amber-400/70" : "text-white/50"} flex items-center gap-1`}>
+                              {code.useCount}/{code.maxUses}
+                              {code.maxUses > 1 && (
+                                <button
+                                  data-testid={`button-edit-uses-${code.id}`}
+                                  onClick={(e) => { e.stopPropagation(); startEditing(code); }}
+                                  className="p-0.5 rounded text-white/15 hover:text-amber-400 hover:bg-amber-500/10 transition-colors"
+                                  aria-label={`Edit max uses for ${code.code}`}
+                                  title="Edit max uses"
+                                >
+                                  <Pencil className="w-2.5 h-2.5" />
+                                </button>
+                              )}
+                            </span>
+                          )}
+                          <Badge variant="outline" className={`h-4 px-1.5 text-[8px] font-mono font-bold ${
+                            exhausted
+                              ? "bg-amber-950/30 border-amber-500/25 text-amber-400/70"
+                              : "bg-green-950/30 border-green-500/25 text-green-400/70"
+                          }`}>
+                            {exhausted ? "EXHAUSTED" : "ACTIVE"}
+                          </Badge>
+                        </div>
+                        <Progress
+                          value={usagePct}
+                          className="h-1.5"
+                          data-testid={`progress-invite-${code.id}`}
+                        />
+                      </div>
+                      <div className="flex items-center justify-end gap-3">
+                        <span className="text-[10px] font-mono text-white/20 hidden sm:block">
+                          {new Date(code.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                        </span>
+                      </div>
                     </div>
-                    <div className="flex items-center justify-end gap-3">
-                      <span className="text-[10px] font-mono text-white/20 hidden sm:block">
-                        {new Date(code.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
-                      </span>
-                    </div>
+                    <button
+                      data-testid={`button-graphic-code-${code.id}`}
+                      onClick={(e) => { e.stopPropagation(); setGraphicCode({ code: code.code, label: code.label }); }}
+                      className="p-1.5 rounded text-white/15 hover:text-amber-400 hover:bg-amber-500/10 transition-colors shrink-0"
+                      aria-label={`Generate share graphic for ${code.code}`}
+                      title="Generate share graphic"
+                    >
+                      <Image className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      data-testid={`button-delete-code-${code.id}`}
+                      onClick={(e) => { e.stopPropagation(); deleteMutation.mutate(code.id); }}
+                      disabled={deleteMutation.isPending}
+                      className="p-1.5 rounded text-white/15 hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"
+                      aria-label={`Delete invite code ${code.code}`}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                  <button
-                    data-testid={`button-graphic-code-${code.id}`}
-                    onClick={() => setGraphicCode({ code: code.code, label: code.label })}
-                    className="p-1.5 rounded text-white/15 hover:text-amber-400 hover:bg-amber-500/10 transition-colors shrink-0"
-                    aria-label={`Generate share graphic for ${code.code}`}
-                    title="Generate share graphic"
-                  >
-                    <Image className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    data-testid={`button-delete-code-${code.id}`}
-                    onClick={() => deleteMutation.mutate(code.id)}
-                    disabled={deleteMutation.isPending}
-                    className="p-1.5 rounded text-white/15 hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"
-                    aria-label={`Delete invite code ${code.code}`}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  {isExpanded && (() => {
+                    const cache = sessionsCache[code.id];
+                    return (
+                      <div
+                        data-testid={`panel-sessions-${code.id}`}
+                        className="border-b border-white/5 px-4 py-3"
+                        style={{ background: "rgba(207,164,92,0.02)", borderLeft: "2px solid rgba(207,164,92,0.15)" }}
+                      >
+                        {cache?.loading ? (
+                          <div className="flex items-center gap-2 py-2">
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400/50" />
+                            <span className="text-[11px] font-mono text-white/30">Loading sessions...</span>
+                          </div>
+                        ) : cache?.error ? (
+                          <div className="flex items-center gap-2 py-2">
+                            <span className="text-[11px] font-mono text-red-400/60">Failed to load sessions</span>
+                            <button
+                              className="text-[10px] font-mono text-amber-400/50 hover:text-amber-400 underline transition-colors"
+                              onClick={(e) => { e.stopPropagation(); toggleExpand(code.id); setTimeout(() => toggleExpand(code.id), 50); }}
+                              data-testid={`button-retry-sessions-${code.id}`}
+                            >
+                              Retry
+                            </button>
+                          </div>
+                        ) : cache?.data && cache.data.length === 0 ? (
+                          <div className="flex items-center gap-2 py-2">
+                            <span className="text-[11px] font-mono text-white/20 italic">No sessions yet</span>
+                          </div>
+                        ) : cache?.data ? (
+                          <div className="space-y-1">
+                            <div className="text-[9px] font-mono uppercase tracking-[0.12em] text-white/20 mb-2">
+                              {cache.data.length} session{cache.data.length !== 1 ? "s" : ""}
+                            </div>
+                            {cache.data.map((s) => (
+                              <a
+                                key={s.id}
+                                href={`/sessions/${s.id}`}
+                                data-testid={`link-session-${s.id}`}
+                                className="flex items-center gap-3 px-3 py-2 rounded-md hover:bg-white/[0.04] transition-colors group"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <span className="text-[11px] font-mono text-white/50 group-hover:text-white/70">
+                                  #{s.id}
+                                </span>
+                                <Badge variant="outline" className={`h-4 px-1.5 text-[8px] font-mono font-bold ${
+                                  s.status === "completed" ? "bg-green-950/30 border-green-500/25 text-green-400/70" :
+                                  s.status === "hardlocked" || s.status === "failed" ? "bg-red-950/30 border-red-500/25 text-red-400/70" :
+                                  "bg-amber-950/30 border-amber-500/25 text-amber-400/70"
+                                }`}>
+                                  {s.status.toUpperCase()}
+                                </Badge>
+                                {s.routeProfile && (
+                                  <span className="text-[10px] font-mono text-white/20">{s.routeProfile}</span>
+                                )}
+                                <span className="text-[10px] font-mono text-white/15 ml-auto">
+                                  {new Date(s.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+                                </span>
+                                <ExternalLink className="w-3 h-3 text-white/10 group-hover:text-amber-400/50 transition-colors shrink-0" />
+                              </a>
+                            ))}
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}
