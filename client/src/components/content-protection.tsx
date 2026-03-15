@@ -36,6 +36,21 @@ function useUserIdentity(enabled: boolean): { inviteLabel: string | null; invite
     let attempts = 0;
     const maxAttempts = 10;
 
+    function applyTokenFallback() {
+      const token = localStorage.getItem("resonance_access");
+      if (token && !cancelled) {
+        setIdentity((prev) => {
+          if (prev.inviteCode) return prev;
+          return { inviteLabel: prev.inviteLabel, inviteCode: token };
+        });
+      }
+    }
+
+    const initialToken = localStorage.getItem("resonance_access");
+    if (initialToken) {
+      setIdentity({ inviteLabel: null, inviteCode: initialToken });
+    }
+
     async function fetchIdentity() {
       try {
         const token = localStorage.getItem("resonance_access");
@@ -53,18 +68,24 @@ function useUserIdentity(enabled: boolean): { inviteLabel: string | null; invite
         if (cancelled) return;
         if (res.ok) {
           const data = await res.json();
+          const inviteCode = data.inviteCode || null;
+          const inviteLabel = data.inviteLabel || null;
           setIdentity({
-            inviteLabel: data.inviteLabel || null,
-            inviteCode: data.inviteCode || null,
+            inviteLabel,
+            inviteCode: inviteCode || token,
           });
         } else if (attempts < maxAttempts) {
           attempts++;
           retryTimeout = setTimeout(fetchIdentity, 2000);
+        } else {
+          applyTokenFallback();
         }
       } catch {
         if (!cancelled && attempts < maxAttempts) {
           attempts++;
           retryTimeout = setTimeout(fetchIdentity, 2000);
+        } else {
+          applyTokenFallback();
         }
       }
     }
