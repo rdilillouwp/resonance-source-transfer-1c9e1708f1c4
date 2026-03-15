@@ -644,7 +644,7 @@ function AnalysisTypeSelector({
           <button
             data-testid="button-analysis-type-selector"
             disabled={disabled}
-            className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-[9px] font-mono transition-all min-w-0 flex-1 ${
+            className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-[10px] font-mono transition-all min-w-0 flex-1 ${
               analysisType
                 ? "border-white/12 bg-white/[0.03] text-white/70 hover:border-white/20"
                 : "border-white/8 bg-white/[0.02] text-white/30 hover:border-white/15 hover:text-white/50"
@@ -683,13 +683,13 @@ function AnalysisTypeSelector({
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                 </button>
-                <span className="text-[9px] font-mono text-white/45 flex-1">{activeCategory.fullName}</span>
-                <span className={`text-[9px] font-bold ${activeCategory.timeColor}`}>
+                <span className="text-[10px] font-mono text-white/45 flex-1">{activeCategory.fullName}</span>
+                <span className={`text-[10px] font-bold ${activeCategory.timeColor}`}>
                   {activeCategory.minTime}–{activeCategory.maxTime} min
                 </span>
               </div>
               <div className="px-3 py-2 border-b border-white/5">
-                <p className="text-[8px] font-mono text-white/25 leading-relaxed">{activeCategory.description}</p>
+                <p className="text-[9px] font-mono text-white/25 leading-relaxed">{activeCategory.description}</p>
               </div>
               <div className="divide-y divide-white/[0.04] max-h-56 overflow-y-auto">
                 {activeCategory.types.map(type => (
@@ -699,8 +699,8 @@ function AnalysisTypeSelector({
                     onClick={() => selectType(activeCategory, type.id, type.name)}
                     className="w-full text-left px-3 py-2.5 hover:bg-white/[0.04] transition-colors group"
                   >
-                    <div className="text-[9px] font-mono text-white/55 group-hover:text-white/80 transition-colors">{type.name}</div>
-                    <div className="text-[8px] font-mono text-white/20 mt-0.5 leading-relaxed">{type.description}</div>
+                    <div className="text-[10px] font-mono text-white/55 group-hover:text-white/80 transition-colors">{type.name}</div>
+                    <div className="text-[9px] font-mono text-white/20 mt-0.5 leading-relaxed">{type.description}</div>
                   </button>
                 ))}
               </div>
@@ -725,9 +725,9 @@ function AnalysisTypeSelector({
                   }`}
                   style={cat.isFullProtocol ? { background: "rgba(207,164,92,0.04)" } : undefined}
                 >
-                  <div className="text-[9px] font-mono text-white/60 group-hover:text-white/80 transition-colors mb-0.5 font-medium">{cat.shortName}</div>
-                  <div className="text-[8px] font-mono text-white/20 leading-relaxed line-clamp-2">{cat.description}</div>
-                  <div className={`text-[9px] font-bold mt-1.5 ${cat.timeColor}`}>{cat.minTime}–{cat.maxTime} min</div>
+                  <div className="text-[10px] font-mono text-white/60 group-hover:text-white/80 transition-colors mb-0.5 font-medium">{cat.shortName}</div>
+                  <div className="text-[9px] font-mono text-white/20 leading-relaxed line-clamp-2">{cat.description}</div>
+                  <div className={`text-[10px] font-bold mt-1.5 ${cat.timeColor}`}>{cat.minTime}–{cat.maxTime} min</div>
                 </button>
               ))}
             </div>
@@ -826,7 +826,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
       <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-b border-white/5 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Terminal className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.60)" }} />
-          <span className="font-orbitron text-[8px] sm:text-[9px] uppercase tracking-widest" style={{ color: "rgba(229,233,240,0.35)" }}>Submit Input to Runtime</span>
+          <span className="font-orbitron text-[9px] sm:text-[10px] uppercase tracking-widest" style={{ color: "rgba(229,233,240,0.35)" }}>Submit Input to Runtime</span>
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -845,7 +845,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
       </div>
       {/* Analysis type selector */}
       <div className="px-3 sm:px-5 py-2.5 border-b border-white/5 flex items-center gap-2 sm:gap-3">
-        <span className="text-[9px] font-mono text-white/30 uppercase tracking-widest shrink-0">Analysis</span>
+        <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest shrink-0">Analysis</span>
         <AnalysisTypeSelector
           analysisType={analysisType}
           setAnalysisType={handleSetAnalysisType}
@@ -890,7 +890,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
             </button>
           </div>
         ) : (
-          <span className="text-[9px] font-mono text-white/15">
+          <span className="text-[10px] font-mono text-white/15">
             Text (.txt .md .csv .json) or image (.jpg .png .webp .gif)
           </span>
         )}
@@ -899,15 +899,15 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
         {showSuggestionOverlay && (
           <div className="absolute inset-0 pointer-events-none px-3 py-2 flex flex-col gap-1" data-testid="suggestion-overlay">
             <span
-              className="text-sm font-mono transition-opacity duration-500 ease-in-out"
-              style={{ opacity: suggestions.visible ? 0.45 : 0, color: "rgba(207,164,92,0.6)" }}
+              className="text-[13px] font-mono transition-opacity duration-500 ease-in-out"
+              style={{ opacity: suggestions.visible ? 0.50 : 0, color: "rgba(207,164,92,0.65)" }}
               data-testid="text-suggestion-main"
             >
               {suggestions.current.main}
             </span>
             <span
-              className="text-[10px] font-mono transition-opacity duration-500 ease-in-out"
-              style={{ opacity: suggestions.visible ? 0.3 : 0, color: "rgba(207,164,92,0.4)" }}
+              className="text-[11px] font-mono transition-opacity duration-500 ease-in-out"
+              style={{ opacity: suggestions.visible ? 0.35 : 0, color: "rgba(207,164,92,0.45)" }}
               data-testid="text-suggestion-helper"
             >
               {suggestions.current.helper}
@@ -936,7 +936,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
       </div>
       {/* Content type selector */}
       <div className="px-3 sm:px-5 py-2.5 border-t border-white/5 flex items-center gap-2 sm:gap-3 flex-wrap">
-        <span className="text-[9px] font-mono text-white/30 uppercase tracking-widest shrink-0">Content Type</span>
+        <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest shrink-0">Content Type</span>
         <div className="flex items-center gap-1 flex-wrap" data-testid="toggle-content-type">
           {CONTENT_TYPE_OPTIONS.map(opt => (
             <button
@@ -944,7 +944,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
               data-testid={`content-type-${opt.value}`}
               onClick={() => !isRunning && setContentType(opt.value)}
               disabled={isRunning}
-              className={`px-2 sm:px-2.5 py-1 rounded text-[8px] sm:text-[9px] font-mono tracking-wide transition-all ${
+              className={`px-2 sm:px-2.5 py-1 rounded text-[9px] sm:text-[10px] font-mono tracking-wide transition-all ${
                 contentType === opt.value
                   ? "border"
                   : "text-white/25 border border-white/8 hover:text-white/50 hover:border-white/15"
@@ -955,7 +955,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
             </button>
           ))}
         </div>
-        <span className="text-[9px] font-mono text-white/20 ml-1 hidden sm:inline">{selectedOption.desc}</span>
+        <span className="text-[10px] font-mono text-white/20 ml-1 hidden sm:inline">{selectedOption.desc}</span>
       </div>
       <div className="px-3 sm:px-5 py-1.5 border-t border-white/5 flex items-center justify-between">
         <span className={`text-[9px] font-mono tabular-nums transition-colors ${!isAdmin && input.length >= INPUT_LIMIT ? "text-red-400/70" : !isAdmin && input.length > INPUT_LIMIT * 0.9 ? "text-yellow-400/60" : "text-white/15"}`}>
@@ -984,7 +984,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
           onClick={viewOnly ? undefined : onRun}
           disabled={viewOnly || (!input.trim() && !imageData) || isRunning || (!isAdmin && input.length > INPUT_LIMIT)}
           size="sm"
-          className="font-orbitron tracking-widest text-[8px] sm:text-[10px] min-w-[120px] sm:min-w-[160px] shrink-0"
+          className="font-orbitron tracking-widest text-[9px] sm:text-[11px] min-w-[120px] sm:min-w-[160px] shrink-0"
           style={viewOnly
             ? { background: "rgba(207,164,92,0.08)", color: "rgba(207,164,92,0.30)", cursor: "not-allowed", boxShadow: "none" }
             : { background: "#cfa45c", color: "#0b0f14", boxShadow: isRunning ? "none" : "0 0 20px rgba(207,164,92,0.25)" }}>
@@ -994,19 +994,24 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
         </Button>
       </div>
       {!isRunning && (
-        <div className="px-3 sm:px-5 py-2 border-t border-white/[0.03] flex items-center justify-center gap-1.5 text-[8px] sm:text-[9px] font-mono text-white/20">
-          <Clock className="w-3 h-3 shrink-0" />
-          {analysisType ? (
-            <>
-              <span className="hidden sm:inline">{analysisType.typeName}</span>
-              <span className="hidden sm:inline text-white/10">·</span>
-              <span className={`font-bold ${analysisType.timeColor}`}>{analysisType.minTime}–{analysisType.maxTime} min</span>
-              <span className="text-white/10">·</span>
-              <span>Do not refresh</span>
-            </>
-          ) : (
-            <span>Select an analysis type above · {tierTimes.analysis.min}–{tierTimes.full.max} min range · Do not refresh</span>
-          )}
+        <div className="px-3 sm:px-5 py-2 border-t border-white/[0.03] space-y-1.5">
+          <div className="flex items-center justify-center gap-1.5 text-[9px] sm:text-[10px] font-mono text-white/20">
+            <Clock className="w-3 h-3 shrink-0" />
+            {analysisType ? (
+              <>
+                <span className="hidden sm:inline">{analysisType.typeName}</span>
+                <span className="hidden sm:inline text-white/10">·</span>
+                <span className={`font-bold ${analysisType.timeColor}`}>{analysisType.minTime}–{analysisType.maxTime} min</span>
+                <span className="text-white/10">·</span>
+                <span>Do not refresh</span>
+              </>
+            ) : (
+              <span>Select an analysis type above · {tierTimes.analysis.min}–{tierTimes.full.max} min range · Do not refresh</span>
+            )}
+          </div>
+          <div className="text-[10px] sm:text-[11px] font-mono text-center" style={{ color: "rgba(229,233,240,0.18)" }}>
+            Your content is analyzed through multiple independent phases for maximum depth and accuracy
+          </div>
         </div>
       )}
     </div>
@@ -2768,6 +2773,7 @@ function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick, 
               <span data-testid="text-sidebar-branding" className="font-orbitron text-[10px] font-bold tracking-[0.12em] uppercase" style={{ color: "rgba(207,164,92,0.85)" }}>
                 RESONANCE
               </span>
+              <div className="text-[8px] font-mono tracking-wide mt-0.5" style={{ color: "rgba(207,164,92,0.35)" }}>Deep Content Intelligence</div>
             </div>
           </div>
           <div data-testid="status-sidebar-online" className="flex items-center gap-1.5 pl-[22px]">
@@ -3449,9 +3455,10 @@ function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, 
           </div>
           <div>
             <div className="font-orbitron text-[8px] tracking-[0.25em] uppercase leading-none mb-1" style={{ color: "rgba(207,164,92,0.5)" }}>Urban Wolf Protocol</div>
-            <div className="font-orbitron text-base sm:text-lg tracking-[0.12em] leading-tight mb-2" style={{ color: "rgba(229,233,240,0.85)" }}>RESONANCE</div>
-            <div className="text-xs font-mono" style={{ color: "rgba(229,233,240,0.35)" }}>This tool is invite only.</div>
-            <div className="text-[10px] font-mono mt-1" style={{ color: "rgba(229,233,240,0.20)" }}>Enter your invite code to continue.</div>
+            <div className="font-orbitron text-base sm:text-lg tracking-[0.12em] leading-tight mb-1" style={{ color: "rgba(229,233,240,0.85)" }}>RESONANCE</div>
+            <div className="text-[11px] font-mono tracking-wide mb-2" style={{ color: "rgba(207,164,92,0.50)" }}>Multi-Phase AI Content Intelligence</div>
+            <div className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.35)" }}>This tool is invite only.</div>
+            <div className="text-[12px] font-mono mt-1" style={{ color: "rgba(229,233,240,0.20)" }}>Enter your invite code to continue.</div>
           </div>
           <div className="space-y-3 pt-1">
             <input
@@ -4641,6 +4648,33 @@ export default function PublicHome() {
                         </div>
                       )}
                       <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} />
+                      {!viewOnly && runState === "idle" && !input.trim() && (
+                        <div data-testid="panel-value-pitch" className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(207,164,92,0.08)" }}>
+                          <div className="px-4 py-2.5 border-b flex items-center gap-2" style={{ borderColor: "rgba(207,164,92,0.06)", background: "rgba(207,164,92,0.02)" }}>
+                            <Zap className="w-3 h-3" style={{ color: "rgba(207,164,92,0.45)" }} />
+                            <span className="font-orbitron text-[9px] tracking-[0.15em] uppercase" style={{ color: "rgba(207,164,92,0.45)" }}>How It Works</span>
+                          </div>
+                          <div className="px-4 py-3 space-y-3">
+                            <p className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.40)" }}>
+                              Paste any text, upload a file, or describe something personal. RESONANCE runs your content through a multi-phase analysis pipeline that goes far beyond surface-level AI.
+                            </p>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                              <div className="rounded-lg p-2.5" style={{ background: "rgba(207,164,92,0.03)", border: "1px solid rgba(207,164,92,0.06)" }}>
+                                <div className="text-[10px] font-orbitron tracking-wide mb-1" style={{ color: "rgba(207,164,92,0.55)" }}>Deep Analysis</div>
+                                <div className="text-[11px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.30)" }}>Every input is examined across multiple independent phases for depth no single pass can match.</div>
+                              </div>
+                              <div className="rounded-lg p-2.5" style={{ background: "rgba(207,164,92,0.03)", border: "1px solid rgba(207,164,92,0.06)" }}>
+                                <div className="text-[10px] font-orbitron tracking-wide mb-1" style={{ color: "rgba(207,164,92,0.55)" }}>Verified Results</div>
+                                <div className="text-[11px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.30)" }}>Every analysis is sealed with a tamper-proof verification signature you can authenticate anytime.</div>
+                              </div>
+                              <div className="rounded-lg p-2.5" style={{ background: "rgba(207,164,92,0.03)", border: "1px solid rgba(207,164,92,0.06)" }}>
+                                <div className="text-[10px] font-orbitron tracking-wide mb-1" style={{ color: "rgba(207,164,92,0.55)" }}>Private & Secure</div>
+                                <div className="text-[11px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.30)" }}>Your content is never stored, shared, or used for training. Results belong to you alone.</div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )}
                       {viewOnly && !isAdmin && runState === "idle" && (
                         <div data-testid="view-only-new-run" className="glass-panel rounded-xl p-4 space-y-3" style={{ borderColor: "rgba(207,164,92,0.15)" }}>
                           <div className="flex items-center gap-2">

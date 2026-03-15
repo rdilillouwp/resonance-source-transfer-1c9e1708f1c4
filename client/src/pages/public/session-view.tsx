@@ -467,8 +467,8 @@ export default function SessionView() {
           ].map(({ label, value, icon: Icon }) => (
             <div key={label} className="rounded-lg p-3 text-center" style={{ background: "rgba(207,164,92,0.04)", border: "1px solid rgba(207,164,92,0.10)" }}>
               <Icon className="w-3.5 h-3.5 mx-auto mb-1" style={{ color: "rgba(207,164,92,0.4)" }} />
-              <div className="text-[8px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.35)" }}>{label}</div>
-              <div className="text-xs font-mono font-bold mt-0.5" style={{ color: "rgba(207,164,92,0.75)" }}>{value || "—"}</div>
+              <div className="text-[9px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.35)" }}>{label}</div>
+              <div className="text-[13px] font-mono font-bold mt-0.5" style={{ color: "rgba(207,164,92,0.75)" }}>{value || "—"}</div>
             </div>
           ))}
         </div>
@@ -498,7 +498,7 @@ export default function SessionView() {
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.2)", border: "1px solid rgba(207,164,92,0.15)" }}>
             <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(207,164,92,0.10)", background: "rgba(207,164,92,0.04)" }}>
               <Shield className="w-3.5 h-3.5" style={{ color: "#cfa45c" }} />
-              <span className="font-orbitron text-[10px] tracking-widest" style={{ color: "rgba(207,164,92,0.85)" }}>Protocol-Validated Output</span>
+              <span className="font-orbitron text-[11px] tracking-widest" style={{ color: "rgba(207,164,92,0.85)" }}>Protocol-Validated Output</span>
             </div>
             <div className="p-4">
               <pre className="text-xs font-mono text-white/75 whitespace-pre-wrap break-words leading-relaxed" data-testid="text-protocol-output">
@@ -512,7 +512,7 @@ export default function SessionView() {
           <div className="rounded-xl overflow-hidden mb-6 glass-panel">
             <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
               <span className="text-xs font-mono font-bold text-white/45">Baseline Model</span>
-              <span className="text-[9px] font-mono text-white/20 border border-white/8 px-2 py-0.5 rounded">Unvalidated</span>
+              <span className="text-[10px] font-mono text-white/20 border border-white/8 px-2 py-0.5 rounded">Unvalidated</span>
             </div>
             <div className="p-4">
               <pre className="text-xs font-mono text-white/50 whitespace-pre-wrap break-words leading-relaxed" data-testid="text-baseline-output">
@@ -540,10 +540,10 @@ export default function SessionView() {
               data-testid="button-toggle-phase-breakdown"
             >
               <div className="flex items-center gap-2">
-                <span className="font-orbitron text-[10px] tracking-widest" style={{ color: "rgba(207,164,92,0.6)" }}>
+                <span className="font-orbitron text-[11px] tracking-widest" style={{ color: "rgba(207,164,92,0.6)" }}>
                   STEP BREAKDOWN
                 </span>
-                <span className="text-[9px] font-mono px-2 py-0.5 rounded" style={{ color: "rgba(207,164,92,0.4)", background: "rgba(207,164,92,0.06)" }}>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded" style={{ color: "rgba(207,164,92,0.4)", background: "rgba(207,164,92,0.06)" }}>
                   {passedCount} passed · {skippedCount} skipped · {data.totalRetries} checks{(data.externalConstraintRetries ?? 0) > 0 ? ` (${data.externalConstraintRetries} exempt)` : ""}
                 </span>
               </div>
@@ -562,7 +562,7 @@ export default function SessionView() {
         {data.proof && (
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(207,164,92,0.08)" }}>
             <div className="px-4 py-2.5" style={{ borderBottom: "1px solid rgba(207,164,92,0.06)" }}>
-              <span className="font-orbitron text-[10px] tracking-widest" style={{ color: "rgba(207,164,92,0.6)" }}>
+              <span className="font-orbitron text-[11px] tracking-widest" style={{ color: "rgba(207,164,92,0.6)" }}>
                 EXECUTION PROOF
               </span>
             </div>
@@ -574,7 +574,7 @@ export default function SessionView() {
                 ["Validation", data.proof.validationResult],
               ].map(([label, value]) => (
                 <div key={label as string} className="space-y-0.5">
-                  <div className="text-[8px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.3)" }}>{label}</div>
+                  <div className="text-[9px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.3)" }}>{label}</div>
                   <div className="text-xs font-mono font-bold" style={{ color: "rgba(207,164,92,0.65)" }} data-testid={`text-proof-${(label as string).toLowerCase().replace(/\s/g, "-")}`}>
                     {value || "—"}
                   </div>
@@ -594,7 +594,7 @@ export default function SessionView() {
             <button
               data-testid="button-request-access-session"
               onClick={() => setRequestAccessOpen(true)}
-              className="text-[10px] font-mono transition-colors hover:underline"
+              className="text-[11px] font-mono transition-colors hover:underline"
               style={{ color: "rgba(207,164,92,0.45)" }}
             >
               Don't have a code? Request Access

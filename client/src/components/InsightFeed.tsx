@@ -277,14 +277,14 @@ export default function InsightFeed({ phaseTimeline, completedCount, runState, t
             style={{ background: categoryColor, boxShadow: `0 0 6px ${categoryColor}` }}
           />
           <span
-            className="text-[8px] font-mono uppercase tracking-[0.2em] select-none"
+            className="text-[9px] font-mono uppercase tracking-[0.2em] select-none"
             style={{ color: categoryColor }}
           >
             {categoryLabel}
           </span>
         </div>
         <p
-          className="text-[11px] sm:text-xs leading-relaxed font-mono select-none line-clamp-2 sm:line-clamp-none"
+          className="text-xs sm:text-[13px] leading-relaxed font-mono select-none line-clamp-2 sm:line-clamp-none"
           style={{ color: "rgba(207,164,92,0.65)" }}
           data-testid="insight-feed-text"
         >
