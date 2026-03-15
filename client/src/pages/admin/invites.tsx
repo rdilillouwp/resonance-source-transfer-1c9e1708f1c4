@@ -926,7 +926,7 @@ export default function AdminInvites() {
                                 href={`/sessions/${s.id}`}
                                 data-testid={`link-session-${s.id}`}
                                 className="flex items-center gap-3 px-3 py-2 rounded-md hover:bg-white/[0.04] transition-colors group"
-                                onClick={(e: any) => e.stopPropagation()}
+                                onClick={(e) => e.stopPropagation()}
                               >
                                 <span className="text-[11px] font-mono text-white/50 group-hover:text-white/70">
                                   #{s.id}
