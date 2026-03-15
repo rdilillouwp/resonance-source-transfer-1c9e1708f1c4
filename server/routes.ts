@@ -934,12 +934,25 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Invalid invite code ID" });
       }
       const rows = await storage.getSessionsByInviteCode(id);
-      const result = rows.map(s => ({
-        id: s.id,
-        status: s.status,
-        provider: s.provider,
-        routeProfile: s.routeProfile,
-        createdAt: s.createdAt,
+      const result = await Promise.all(rows.map(async (s) => {
+        let subject: string | null = null;
+        try {
+          const logs = await storage.getAuditLogs(s.id, 5);
+          const inputLog = logs.find(l => l.action === "session_input");
+          if (inputLog?.prompt) {
+            subject = inputLog.prompt.length > 120
+              ? inputLog.prompt.slice(0, 120) + "..."
+              : inputLog.prompt;
+          }
+        } catch {}
+        return {
+          id: s.id,
+          status: s.status,
+          provider: s.provider,
+          routeProfile: s.routeProfile,
+          subject,
+          createdAt: s.createdAt,
+        };
       }));
       res.json(result);
     } catch (err: any) {

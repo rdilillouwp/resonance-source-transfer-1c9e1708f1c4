@@ -24,6 +24,7 @@ interface InviteSession {
   status: string;
   provider: string;
   routeProfile: string | null;
+  subject: string | null;
   createdAt: string;
 }
 
@@ -932,8 +933,11 @@ export default function AdminInvites() {
                                 }`}>
                                   {s.status.toUpperCase()}
                                 </Badge>
-                                {s.routeProfile && (
-                                  <span className="text-[10px] font-mono text-white/20">{s.routeProfile}</span>
+                                {s.subject && (
+                                  <span className="text-[10px] font-mono text-white/30 truncate max-w-[200px]" title={s.subject}>{s.subject}</span>
+                                )}
+                                {s.routeProfile && !s.subject && (
+                                  <span className="text-[10px] font-mono text-white/15">{s.routeProfile}</span>
                                 )}
                                 <span className="text-[10px] font-mono text-white/15 ml-auto">
                                   {new Date(s.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
