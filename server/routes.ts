@@ -268,18 +268,6 @@ async function runSequentialLoop(
   } finally {
     activeSequentialLoops.delete(sessionId);
   }
-  try {
-    const callResult = await callModel({
-      provider: "openai",
-      model: "gpt-5.1",
-      messages: [
-        { role: "user", content: input },
-      ],
-      maxTokens: 8192,
-    });
-    storage.updateSessionStandardOutput(sessionId, callResult.output).catch(() => {});
-  } catch {
-  }
 }
 
 // Analysis profile: core interpretation + emotional defense + final delivery (10 phases)
@@ -479,6 +467,20 @@ export async function registerRoutes(
         const input = inputLog.prompt;
         const provider = (s.provider as string) || "openai";
         console.log(`[SEQ] Resuming session ${s.id} (provider: ${provider}, input: ${input.length} chars)`);
+        if (s.standardOutput == null) {
+          (async () => {
+            try {
+              const callResult = await callModel({
+                provider: "openai",
+                messages: [{ role: "user", content: input }],
+                maxTokens: 8192,
+              });
+              storage.updateSessionStandardOutput(s.id, callResult.output).catch(() => {});
+            } catch (err: any) {
+              console.error(`[standard-output] Standard AI call failed for resumed session ${s.id}:`, err?.message || err);
+            }
+          })();
+        }
         runSequentialLoop(s.id, input, provider, undefined, protocolDef, "interpretive").catch(err => {
           console.error(`[SEQ] Resume error for session ${s.id}:`, err);
         });
