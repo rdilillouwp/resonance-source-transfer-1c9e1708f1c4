@@ -19,6 +19,18 @@ document.addEventListener("wheel", (e) => {
   if (e.ctrlKey) e.preventDefault();
 }, { passive: false });
 
+const FOCUSABLE = ["INPUT", "TEXTAREA", "SELECT"];
+document.addEventListener("focusin", (e) => {
+  const el = e.target as HTMLElement;
+  if (FOCUSABLE.includes(el.tagName) || el.isContentEditable || el.getAttribute("role") === "combobox") {
+    const computed = window.getComputedStyle(el).fontSize;
+    const px = parseFloat(computed);
+    if (px < 16) {
+      el.style.setProperty("font-size", "16px", "important");
+    }
+  }
+});
+
 createRoot(document.getElementById("root")!).render(
   <ContentProtectionProvider>
     <App />

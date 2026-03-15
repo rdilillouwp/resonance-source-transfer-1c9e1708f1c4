@@ -753,7 +753,25 @@ html {
   -ms-touch-action: pan-x pan-y;
 }
 
-input, textarea, select {
+input,
+textarea,
+select,
+input[type="text"],
+input[type="email"],
+input[type="password"],
+input[type="number"],
+input[type="search"],
+input[type="tel"],
+input[type="url"],
+[role="combobox"],
+[contenteditable="true"],
+body input,
+body textarea,
+body select,
+[data-radix-popper-content-wrapper] input,
+[data-radix-popper-content-wrapper] textarea,
+[data-radix-popper-content-wrapper] select {
   font-size: 16px !important;
   touch-action: pan-x pan-y;
+  -webkit-text-size-adjust: 100%;
 }
