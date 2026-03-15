@@ -93,8 +93,6 @@
   }
 
   html {
-    touch-action: manipulation;
-    -ms-touch-action: manipulation;
     -webkit-text-size-adjust: 100%;
     -moz-text-size-adjust: 100%;
     text-size-adjust: 100%;
@@ -763,11 +761,6 @@
   animation: analysis-ring-glow-breathe 4s ease-in-out infinite;
 }
 
-html {
-  touch-action: pan-x pan-y;
-  -ms-touch-action: pan-x pan-y;
-}
-
 @media (pointer: coarse), (hover: none) {
   input,
   textarea,
@@ -792,6 +785,3 @@ html {
   }
 }
 
-input, textarea, select {
-  touch-action: pan-x pan-y;
-}
