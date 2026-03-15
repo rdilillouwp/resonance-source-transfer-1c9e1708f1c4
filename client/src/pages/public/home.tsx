@@ -827,7 +827,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
         <div className="flex items-center gap-2">
           <Terminal className="w-3.5 h-3.5" style={{ color: "rgba(207,164,92,0.60)" }} />
           <span className="font-orbitron text-[12px] sm:text-[12px] uppercase tracking-widest" style={{ color: "rgba(229,233,240,0.35)" }}>Submit Input to Runtime</span>
-          <span className="hidden sm:inline text-[12px] font-mono" style={{ color: "rgba(207,164,92,0.25)" }} data-testid="text-runtime-tagline">— Multi-Phase AI Content Intelligence</span>
+          <span className="text-[12px] font-mono" style={{ color: "rgba(207,164,92,0.25)" }} data-testid="text-runtime-tagline"><span className="hidden sm:inline">— Multi-Phase AI Content Intelligence</span><span className="sm:hidden">— AI Intelligence</span></span>
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>
