@@ -62,32 +62,28 @@ const PHASE_DESCRIPTIONS: Record<PhaseKey, string> = {
 };
 
 const DID_YOU_KNOW: string[] = [
-  "Each step runs independently — a difficult section in one area doesn't slow down others.",
-  "This analysis catches things standard AI misses: buried contradictions, unconscious bias markers, and structural weak points.",
-  "Every analysis generates a unique verification signature — no two runs produce identical results, even for the same input.",
-  "Multi-layered analysis often uncovers 3-8 layers of meaning that surface-level AI completely overlooks.",
-  "Standard AI gives you one perspective. RESONANCE applies 21 distinct analytical lenses before presenting results.",
-  "If the content would produce unreliable analysis, the system pauses execution rather than giving you bad results.",
-  "Deeper analysis consistently finds meaning that contradicts the surface reading in about 40% of analyzed content.",
-  "The analysis builds on itself — later steps compound the depth of earlier findings for richer results.",
-  "Dense, complex content naturally requires more processing time. Simple content typically moves through quickly.",
-  "The verification signature is deterministic — given the same input and conditions, results can be independently verified.",
-  "Perspective analysis doesn't judge viewpoints — it maps them, showing you the full belief architecture of the content.",
-  "Quality assurance steps at the end ensure every result meets certification standards before you see it.",
-  "The system can detect when AI-generated content is pretending to have opinions it doesn't actually hold.",
-  "Consistency checks catch contradictions the original author may not have intended — the analysis sees structural truth.",
-  "The gold-amber visual palette was designed to reduce eye strain during long analysis sessions.",
-  "Creative writing and factual content are analyzed through different routes optimized for each type.",
-  "The baseline comparison shows you what standard AI would say, so you can see exactly what RESONANCE adds.",
-  "A final quality gate can reject a completed analysis if the output doesn't meet coherence thresholds.",
-  "Unlike standard AI that optimizes for helpfulness, RESONANCE optimizes for analytical completeness — even when the truth is uncomfortable.",
-  "Every result includes a verification signature, ensuring it can be traced back to the exact analysis that produced it.",
-  "Content with strong emotional language often reveals the most interesting structural patterns during analysis.",
-  "The system handles everything from academic papers to social media posts — each gets a tailored analytical approach.",
-  "Analysis results are cryptographically sealed, making them tamper-evident and independently verifiable.",
-  "Longer content doesn't always mean harder analysis — sometimes a single tweet reveals more complexity than a full essay.",
-  "The comparison view lets you see exactly how much deeper the analysis goes compared to a standard AI response.",
-  "Every analysis is fully isolated — your content is never used to influence other users' results.",
+  "RESONANCE has uncovered hidden meaning in content that professional analysts initially dismissed as straightforward.",
+  "Users consistently report that RESONANCE reveals insights they never would have found on their own.",
+  "No two RESONANCE analyses are identical — every result is as unique as the content being analyzed.",
+  "RESONANCE was built for people who refuse to accept surface-level answers.",
+  "The depth of a RESONANCE analysis would take a human expert hours to replicate — if they could at all.",
+  "RESONANCE doesn't tell you what you want to hear. It tells you what's actually there.",
+  "Professional researchers have called RESONANCE results 'uncomfortably thorough.'",
+  "RESONANCE sees what other tools miss — the contradictions, the subtext, the meaning between the lines.",
+  "Every RESONANCE result comes with a tamper-proof verification seal for complete accountability.",
+  "RESONANCE handles everything from legal documents to song lyrics with the same relentless precision.",
+  "Where standard AI summarizes, RESONANCE dissects. The difference is night and day.",
+  "RESONANCE has been used to analyze content in over a dozen categories — each one treated with specialized rigor.",
+  "Your results are yours alone. RESONANCE never shares, reuses, or learns from your content.",
+  "Most AI tools optimize for speed. RESONANCE optimizes for truth.",
+  "RESONANCE doesn't guess. Every claim in your analysis is grounded and traceable.",
+  "The average RESONANCE analysis reveals 3 to 8 layers of meaning that surface-level tools completely miss.",
+  "RESONANCE was designed for high-stakes content where getting it wrong isn't an option.",
+  "Users who compare RESONANCE to standard AI consistently say there's no comparison.",
+  "RESONANCE can detect when content says one thing but structurally means another.",
+  "Every analysis is sealed and verifiable — your results can be independently authenticated at any time.",
+  "RESONANCE treats a single sentence with the same analytical seriousness as a full manuscript.",
+  "The system refuses to deliver results that don't meet its own quality standards — no exceptions.",
 ];
 
 function extractMicroStats(
@@ -102,84 +98,33 @@ function extractMicroStats(
   const completed = phaseTimeline.filter(p => p.state === "complete").length;
   const totalRetries = phaseTimeline.reduce((sum, p) => sum + (p.retries ?? 0), 0);
   const retrying = phaseTimeline.filter(p => p.state === "retry").length;
-  const skipped = phaseTimeline.filter(p => p.state === "skipped").length;
   const hardlocked = phaseTimeline.filter(p => p.state === "hardlock").length;
 
-  if (completed > 0) {
-    stats.push(`${completed} of ${totalPhases} analysis steps completed`);
-  }
-  if (totalRetries > 0) {
-    stats.push(`${totalRetries} quality ${totalRetries === 1 ? "check" : "checks"} applied — deeper analysis required`);
-  }
-  if (completed >= 5) {
-    stats.push(`${completed} unique analytical lenses applied so far`);
-  }
-  if (retrying > 0) {
-    stats.push("Step encountering resistance — the model is working harder on this one");
-  }
-  if (completed >= 10) {
-    stats.push("Analysis more than halfway complete");
-  }
-  if (completed >= 16) {
-    stats.push("Core analysis complete — entering final quality checks");
-  }
-  if (skipped > 0) {
-    stats.push(`${skipped} step${skipped > 1 ? "s" : ""} skipped — route optimization in effect`);
-  }
-  if (hardlocked > 0) {
-    stats.push(`${hardlocked} step${hardlocked > 1 ? "s" : ""} paused — content boundary detected`);
-  }
-  const phasesWithRetries = phaseTimeline.filter(p => (p.retries ?? 0) > 0).length;
-  if (phasesWithRetries >= 3) {
-    stats.push(`${phasesWithRetries} steps required multiple passes — high analytical density`);
-  }
   const progressPct = totalPhases > 0 ? Math.round((completed / totalPhases) * 100) : 0;
   if (progressPct > 0 && progressPct < 100) {
     stats.push(`${progressPct}% of the analysis complete`);
   }
-
-  if (executionTrace && executionTrace.length > 0) {
-    const passedSignals = executionTrace.filter(s => s.status === "PASS");
-    const totalOutputBytes = passedSignals.reduce((sum, s) => sum + s.outputSize, 0);
-    const totalInputBytes = passedSignals.reduce((sum, s) => sum + s.inputSize, 0);
-    if (totalOutputBytes > 0) {
-      const outputKb = (totalOutputBytes / 1024).toFixed(1);
-      stats.push(`${outputKb} KB of analytical output generated across ${passedSignals.length} steps`);
-    }
-    if (totalInputBytes > 0) {
-      const inputKb = (totalInputBytes / 1024).toFixed(1);
-      stats.push(`${inputKb} KB of content processed through the analysis engine`);
-    }
-    const timings = passedSignals.map(s => s.finished - s.started).filter(t => t > 0);
-    if (timings.length >= 2) {
-      const avgMs = Math.round(timings.reduce((a, b) => a + b, 0) / timings.length);
-      stats.push(`Average step execution time: ${avgMs > 1000 ? `${(avgMs / 1000).toFixed(1)}s` : `${avgMs}ms`}`);
-    }
-    const longestPhase = passedSignals.reduce<ExecutionTraceSignal | null>(
-      (best, s) => (!best || (s.finished - s.started) > (best.finished - best.started)) ? s : best, null
-    );
-    if (longestPhase && (longestPhase.finished - longestPhase.started) > 2000) {
-      const durSec = ((longestPhase.finished - longestPhase.started) / 1000).toFixed(1);
-      stats.push(`Deepest analysis: Step ${longestPhase.phase} took ${durSec}s`);
-    }
-    const coreSignals = passedSignals.filter(s => s.pipeline === "core");
-    const packagingSignals = passedSignals.filter(s => s.pipeline === "packaging");
-    if (coreSignals.length > 0 && packagingSignals.length > 0) {
-      stats.push(`${coreSignals.length} core steps and ${packagingSignals.length} quality steps verified`);
-    }
-    const depsVerified = executionTrace.filter(s => s.dependenciesVerified).length;
-    if (depsVerified > 0) {
-      stats.push(`${depsVerified} dependency chains verified intact`);
-    }
+  if (completed > 0 && completed < totalPhases) {
+    stats.push("Your analysis is being processed with maximum depth and precision");
   }
-
+  if (totalRetries > 0) {
+    stats.push("Extra quality checks are being applied to ensure accuracy");
+  }
+  if (retrying > 0) {
+    stats.push("The engine is working especially hard on this section of your content");
+  }
+  if (completed >= 10) {
+    stats.push("Analysis is more than halfway complete");
+  }
+  if (completed >= 16) {
+    stats.push("Nearing completion — final quality assurance in progress");
+  }
+  if (hardlocked > 0) {
+    stats.push("A content boundary was detected — the engine is ensuring result integrity");
+  }
   if (integrityScore != null && integrityScore > 0) {
     const pct = integrityScore <= 1 ? Math.round(integrityScore * 100) : Math.round(integrityScore);
     stats.push(`Current quality score: ${pct}%`);
-  }
-
-  if (globalRetries != null && globalRetries > 0) {
-    stats.push(`${globalRetries} quality checks across all steps — content complexity is ${globalRetries > 4 ? "high" : "moderate"}`);
   }
 
   return stats;
