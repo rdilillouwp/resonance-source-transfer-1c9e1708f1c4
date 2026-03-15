@@ -8,6 +8,14 @@ function extractSection(text: string, heading: string): string {
   return m ? m[1].trim() : "";
 }
 
+function extractFirst(text: string, ...headings: string[]): string {
+  for (const h of headings) {
+    const result = extractSection(text, h);
+    if (result) return result;
+  }
+  return "";
+}
+
 function extractLineValue(text: string, label: string): string {
   const regex = new RegExp(`${label}[:\\s]+(.+)`, "i");
   const m = text.match(regex);
@@ -24,49 +32,137 @@ function extractList(text: string, heading: string): string[] {
   return section.split("\n").map(l => l.replace(/^[-•*]\s*/, "").trim()).filter(Boolean);
 }
 
+function extractFirstList(text: string, ...headings: string[]): string[] {
+  for (const h of headings) {
+    const result = extractList(text, h);
+    if (result.length > 0) return result;
+  }
+  return [];
+}
+
 function parseLiteralObservation(output: string): LiteralObservation {
   return {
-    surfaceLayer: extractSection(output, "SURFACE LAYER") || extractSection(output, "SURFACE"),
-    structuralLayer: extractSection(output, "STRUCTURAL LAYER") || extractSection(output, "STRUCTURAL"),
-    contextualLayer: extractSection(output, "CONTEXTUAL LAYER") || extractSection(output, "CONTEXTUAL"),
-    compositionalAnalysis: extractSection(output, "COMPOSITIONAL ANALYSIS") || extractSection(output, "COMPOSITIONAL"),
-    detailInventory: extractSection(output, "DETAIL INVENTORY") || extractSection(output, "DETAIL"),
+    surfaceLayer: extractFirst(output, "SURFACE LAYER", "SURFACE", "OBSERVABLE CONTENT"),
+    structuralLayer: extractFirst(output, "STRUCTURAL LAYER", "STRUCTURAL", "STRUCTURAL PATTERNS"),
+    contextualLayer: extractFirst(output, "CONTEXTUAL LAYER", "CONTEXTUAL", "CONTEXTUAL FRAMEWORK", "CONTEXTUAL INDICATORS"),
+    compositionalAnalysis: extractFirst(output, "COMPOSITIONAL ANALYSIS", "COMPOSITIONAL", "COMPOSITIONAL STRUCTURE"),
+    detailInventory: extractFirst(output, "DETAIL INVENTORY", "DETAIL", "DETAILED ELEMENT"),
   };
 }
 
 function parseSymbolicInterpretation(output: string): SymbolicInterpretation {
   return {
-    ironyAndContradiction: extractSection(output, "IRONY") || extractSection(output, "CONTRADICTION"),
-    nostalgiaAndMemory: extractSection(output, "NOSTALGIA") || extractSection(output, "MEMORY"),
-    identitySubtext: extractSection(output, "IDENTITY"),
-    protestAndDefiance: extractSection(output, "PROTEST") || extractSection(output, "DEFIANCE"),
-    metaphoricalContent: extractSection(output, "METAPHOR"),
-    emotionalProjection: extractSection(output, "EMOTIONAL"),
-    symbolicThesis: extractSection(output, "SYMBOLIC THESIS") || extractSection(output, "THESIS"),
+    ironyAndContradiction: extractFirst(output,
+      "IRONY AND CONTRADICTION", "IRONY", "CONTRADICTION",
+      "COGNITIVE DISSONANCE", "CONTRADICTORY", "RHETORICAL CONTRADICTIONS",
+      "CONTRADICTION MAPPING", "NARRATIVE CONTRADICTIONS", "STRATEGIC CONTRADICTIONS",
+      "STATEMENT CONTRADICTIONS", "LOGICAL CONTRADICTIONS", "CLAIM CONTRADICTIONS",
+      "CONTRADICTORY PATTERNS", "ARCHETYPAL CONTRADICTIONS", "INTERNAL CONTRADICTIONS"
+    ),
+    nostalgiaAndMemory: extractFirst(output,
+      "NOSTALGIA AND MEMORY", "NOSTALGIA", "MEMORY",
+      "ATTACHMENT AND LOSS", "ATTACHMENT HISTORY", "MEMORY AND NOSTALGIA",
+      "HISTORICAL AND MEMORY", "CONSISTENCY WITH PRIOR", "NOSTALGIC AND MEMORY",
+      "HISTORICAL LEVERAGE", "TEMPORAL CONSISTENCY", "PRECEDENT AND REFERENCE",
+      "SOURCE HISTORY", "TEMPORAL AND MEMORY", "COLLECTIVE MEMORY"
+    ),
+    identitySubtext: extractFirst(output,
+      "IDENTITY SUBTEXT", "IDENTITY ARCHITECTURE", "RELATIONAL IDENTITY PATTERNS",
+      "SELF-CONCEPT SIGNALS", "IDENTITY POSITIONING", "CONCEALED IDENTITY",
+      "IDENTITY CONSTRUCTION", "STRATEGIC IDENTITY", "CONCEALED IDENTITY INDICATORS",
+      "AUTHOR POSITIONING", "SOURCE POSITIONING", "IDENTITY PATTERN",
+      "DEEP IDENTITY"
+    ),
+    protestAndDefiance: extractFirst(output,
+      "PROTEST AND DEFIANCE", "PROTEST", "DEFIANCE",
+      "RESISTANCE AND AUTONOMY", "POWER RESISTANCE", "RESISTANCE AND GROWTH",
+      "OPPOSITIONAL FRAMING", "RESISTANCE AND DEFLECTION", "COUNTER-NARRATIVE",
+      "RESISTANCE AND ESCALATION", "RESISTANCE AND EVASION", "COUNTER-ARGUMENT",
+      "COUNTER-CLAIM", "COUNTER-PATTERN", "COUNTER-CULTURAL"
+    ),
+    metaphoricalContent: extractFirst(output,
+      "METAPHORICAL CONTENT", "METAPHOR", "SYMBOLIC COMMUNICATION",
+      "RELATIONAL METAPHORS", "METAPHORICAL SELF-EXPRESSION", "FIGURATIVE LANGUAGE",
+      "CODED LANGUAGE", "METAPHORICAL NARRATIVE", "STRATEGIC METAPHOR",
+      "CODED AND INDIRECT", "FIGURATIVE REASONING", "ANALOGICAL AND FIGURATIVE",
+      "SYMBOLIC PATTERN LANGUAGE", "MYTHOLOGICAL AND METAPHORICAL"
+    ),
+    emotionalProjection: extractFirst(output,
+      "EMOTIONAL PROJECTION", "EMOTIONAL PROJECTION PATTERNS",
+      "EMOTIONAL TRANSFER", "EMOTIONAL DISPLACEMENT", "EMOTIONAL PERSUASION",
+      "EMOTIONAL LEAKAGE", "EMOTIONAL NARRATIVE PROJECTION", "EMOTIONAL POWER",
+      "EMOTIONAL BIAS", "EMOTIONAL PATTERN PROJECTION", "ARCHETYPAL EMOTIONAL"
+    ),
+    symbolicThesis: extractFirst(output, "SYMBOLIC THESIS", "THESIS"),
     uncertaintyFlags: [],
   };
 }
 
 function parseCopyVariants(output: string): CopyVariants {
   return {
-    variantA: extractSection(output, "VARIANT A") || extractSection(output, "VERSION A") || extractSection(output, "COPY A"),
-    variantB: extractSection(output, "VARIANT B") || extractSection(output, "VERSION B") || extractSection(output, "COPY B"),
-    variantC: extractSection(output, "VARIANT C") || extractSection(output, "VERSION C") || extractSection(output, "COPY C"),
+    variantA: extractFirst(output,
+      "VARIANT A", "VERSION A", "COPY A", "COPY VARIANT A",
+      "INTERPRETATION VARIANT A", "PATTERN READING A", "ANALYTICAL LENS A",
+      "RHETORICAL ANALYSIS A", "CREDIBILITY ASSESSMENT A", "NARRATIVE READING A",
+      "STRATEGIC ASSESSMENT A", "EVIDENCE ASSESSMENT A", "ARGUMENT ASSESSMENT A",
+      "RELIABILITY ASSESSMENT A"
+    ),
+    variantB: extractFirst(output,
+      "VARIANT B", "VERSION B", "COPY B", "COPY VARIANT B",
+      "INTERPRETATION VARIANT B", "PATTERN READING B", "ANALYTICAL LENS B",
+      "RHETORICAL ANALYSIS B", "CREDIBILITY ASSESSMENT B", "NARRATIVE READING B",
+      "STRATEGIC ASSESSMENT B", "EVIDENCE ASSESSMENT B", "ARGUMENT ASSESSMENT B",
+      "RELIABILITY ASSESSMENT B"
+    ),
+    variantC: extractFirst(output,
+      "VARIANT C", "VERSION C", "COPY C", "COPY VARIANT C",
+      "INTERPRETATION VARIANT C", "PATTERN READING C", "ANALYTICAL LENS C",
+      "RHETORICAL ANALYSIS C", "CREDIBILITY ASSESSMENT C", "NARRATIVE READING C",
+      "STRATEGIC ASSESSMENT C", "EVIDENCE ASSESSMENT C", "ARGUMENT ASSESSMENT C",
+      "RELIABILITY ASSESSMENT C"
+    ),
   };
 }
 
 function parseTitleSuggestions(output: string): TitleSuggestions {
-  const section = extractSection(output, "TITLES") || extractSection(output, "TITLE SUGGESTIONS") || output;
+  const section = extractFirst(output,
+    "TITLE SUGGESTIONS", "TITLES",
+    "THEMATIC TITLES", "PATTERN FRAMEWORK TITLES", "FRAMEWORK TITLES",
+    "ANALYTICAL FRAMEWORK TITLES", "CASE FRAMEWORK TITLES", "STRATEGIC FRAMEWORK TITLES"
+  ) || output;
   const titles = section.split("\n").map(l => l.replace(/^[-•*\d.]\s*/, "").trim()).filter(l => l.length > 3 && l.length < 120);
   return { titles: titles.slice(0, 10) };
 }
 
 function parseTagBlocks(output: string): TagBlocks {
   return {
-    uwpTags: extractList(output, "UWP"),
-    stealthTags: extractList(output, "STEALTH"),
-    wixTags: extractList(output, "WIX"),
-    instagramHashtags: extractList(output, "INSTAGRAM"),
+    uwpTags: extractFirstList(output,
+      "UWP TAGS", "UWP",
+      "RHETORICAL CLASSIFICATION TAGS", "DECEPTION CLASSIFICATION TAGS",
+      "NARRATIVE CLASSIFICATION TAGS", "STRATEGIC CLASSIFICATION TAGS",
+      "EVIDENCE CLASSIFICATION TAGS", "ARGUMENT CLASSIFICATION TAGS",
+      "RESEARCH CLASSIFICATION TAGS"
+    ),
+    stealthTags: extractFirstList(output,
+      "STEALTH TAGS", "STEALTH",
+      "IMPLICIT FRAMING TAGS", "CONCEALMENT PATTERN TAGS",
+      "IMPLICIT LEVERAGE TAGS", "CONCEALED EVIDENCE TAGS",
+      "IMPLICIT REASONING TAGS", "IMPLICIT METHODOLOGY TAGS"
+    ),
+    wixTags: extractFirstList(output,
+      "WIX TAGS", "WIX",
+      "DISCOURSE CATEGORY TAGS", "BEHAVIORAL INDICATOR TAGS",
+      "NARRATIVE CATEGORY TAGS", "POWER DYNAMIC TAGS",
+      "CASE CATEGORY TAGS", "LOGIC CATEGORY TAGS",
+      "RESEARCH CATEGORY TAGS"
+    ),
+    instagramHashtags: extractFirstList(output,
+      "INSTAGRAM TAGS", "INSTAGRAM",
+      "COMMUNICATION PATTERN TAGS", "DECEPTION SIGNAL TAGS",
+      "NARRATIVE PATTERN TAGS", "STRATEGIC PATTERN TAGS",
+      "INVESTIGATION PATTERN TAGS", "REASONING PATTERN TAGS",
+      "RESEARCH PATTERN TAGS"
+    ),
   };
 }
 
@@ -74,17 +170,52 @@ function parseIdentityStatus(output: string): IdentityStatus {
   return {
     tier: extractTier(output),
     confidence: extractLineValue(output, "CONFIDENCE"),
-    rationale: extractSection(output, "RATIONALE") || output.slice(0, 400),
+    rationale: extractFirst(output,
+      "RATIONALE",
+      "IDENTITY FORMATION", "ATTACHMENT IDENTITY",
+      "IDENTITY EVOLUTION", "CREATIVE IDENTITY",
+      "IDENTITY CONCEALMENT", "COMMUNICATOR IDENTITY",
+      "NARRATOR IDENTITY", "POWER IDENTITY",
+      "IDENTITY VERIFICATION", "REASONING IDENTITY",
+      "AUTHORITY SIGNALS", "SYMBOLIC IDENTITY",
+      "ARCHETYPAL IDENTITY"
+    ) || output.slice(0, 400),
     overrideStatus: null,
   };
 }
 
 function parseLegalTier(output: string): LegalTier {
-  const warningSection = extractSection(output, "WARNINGS") || extractSection(output, "WARNING");
-  const routingSection = extractSection(output, "ROUTING") || extractSection(output, "FLAGS");
+  const warningSection = extractFirst(output,
+    "WARNINGS", "WARNING",
+    "RISK INDICATORS", "PSYCHOLOGICAL RISK",
+    "RELATIONAL RISK", "SELF-AWARENESS RISK",
+    "CREATIVE RISK", "DECEPTION RISK",
+    "FRAMING RISK", "TACTICAL RISK",
+    "EVIDENCE RISK", "LOGICAL RISK",
+    "RELIABILITY RISK", "PATTERN DISRUPTION",
+    "FRAMEWORK DISRUPTION"
+  );
+  const routingSection = extractFirst(output,
+    "ROUTING", "FLAGS",
+    "DEFENSE MECHANISM ARCHITECTURE", "RELATIONAL DEFENSE",
+    "PSYCHOLOGICAL DEFENSE PATTERNS", "CREATIVE TRANSFORMATION",
+    "DEFENSE AND JUSTIFICATION", "REFRAMING DEFENSES",
+    "DEFENSIVE POSITIONING", "ALIBI AND DEFENSE",
+    "LOGICAL DEFENSE", "SOURCE DEFENSE",
+    "SYMBOLIC TRANSFORMATION", "COGNITIVE TRANSFORMATION"
+  );
   return {
     tier: extractTier(output),
-    rationale: extractSection(output, "RATIONALE") || output.slice(0, 400),
+    rationale: extractFirst(output,
+      "RATIONALE",
+      "BOUNDARY AND NORM", "BOUNDARY VIOLATION",
+      "GROWTH BARRIER", "RECEPTION RISK PROFILE",
+      "CREDIBILITY ASSESSMENT", "FRAMING RISK ASSESSMENT",
+      "NARRATIVE RISK ASSESSMENT", "STRATEGIC RISK ASSESSMENT",
+      "CREDIBILITY AND CLAIM", "ARGUMENT VULNERABILITY",
+      "CLAIM INTEGRITY", "SYMBOLIC BOUNDARY",
+      "COGNITIVE BOUNDARY"
+    ) || output.slice(0, 400),
     warnings: warningSection.split("\n").map(l => l.replace(/^[-•*]\s*/, "").trim()).filter(Boolean),
     routingFlags: routingSection.split("\n").map(l => l.replace(/^[-•*]\s*/, "").trim()).filter(Boolean),
   };

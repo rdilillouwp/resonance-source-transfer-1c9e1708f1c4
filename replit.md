@@ -50,6 +50,13 @@ The application is structured into distinct Public User Interface and Admin Cont
 - Manages organizations, API keys, protocol tiers, entitlements, and credits.
 - Billing Engine: Credits reserved on parse creation, finalized on completion, with idempotency.
 
+**Domain-Specific Prompt Framing:**
+- Every analysis category (except `full-protocol`) has domain-specific heading maps and system prompt context in `server/lib/runtime/specialized-prompts.ts`.
+- Heading maps translate generic protocol headings (e.g., "LEGAL TIER") into domain-appropriate equivalents (e.g., "BOUNDARY AND NORM ANALYSIS" for psychology, "CREDIBILITY AND CLAIM INTEGRITY" for investigation).
+- Hierarchy: type-specific prompt (e.g., music-psych) > category domain context > generic prompt. Full-protocol always uses generic.
+- Domain headings are wired into: phase executor (prompt builder), heading validator, symbolic completeness validator, copy completeness validator, and output bundle assembler.
+- 13 category heading maps covering all phases per route tier (analysis: 2,3,4,6,17; creative: 2,3,4,6,7,12,15,17; full: 2-18).
+
 **Behavioral Feedback Integration Layer (Phase XV-B):**
 - **Behavioral Tracking**: Frontend captures user interaction events (hover time, scroll pauses, clicks, saves, shares, cursor hesitation, zoom, repeat views, abandonment) and batches them to the backend.
 - **Academic Research APIs**: Queries Semantic Scholar, OpenAlex, PubMed, CrossRef, and PLOS for relevant research using combination terms.

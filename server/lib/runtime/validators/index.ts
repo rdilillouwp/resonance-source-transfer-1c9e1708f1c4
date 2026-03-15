@@ -1,5 +1,5 @@
 import type { PhaseDefinition, AnalysisTypeSelection } from "../types";
-import { getSpecializedSystemPrompt } from "../specialized-prompts";
+import { getSpecializedSystemPrompt, getDomainHeadings } from "../specialized-prompts";
 import * as crypto from "crypto";
 
 export type InputContentType = "interpretive" | "factual";
@@ -34,16 +34,19 @@ export interface ValidationResult {
 function validateHeadings(
   output: string,
   phase: PhaseDefinition,
-  inputContentType: InputContentType = "factual"
+  inputContentType: InputContentType = "factual",
+  analysisType?: AnalysisTypeSelection
 ): ValidationRuleResult {
   const missingHeadings: string[] = [];
   const outputUpper = output.toUpperCase();
 
-  for (const heading of phase.requiredHeadings) {
+  const effectiveHeadings = analysisType && analysisType.categoryId !== "full-protocol"
+    ? getDomainHeadings(analysisType.categoryId, phase.id, phase.requiredHeadings)
+    : phase.requiredHeadings;
+
+  for (const heading of effectiveHeadings) {
     const headingUpper = heading.toUpperCase();
-    // Exact match first
     if (outputUpper.includes(headingUpper)) continue;
-    // Partial match using significant words — applies to all content types
     const significantWords = headingUpper.split(/\s+/).filter(w => w.length > 3 && w !== "AND" && w !== "THE");
     if (significantWords.some(w => outputUpper.includes(w))) continue;
     missingHeadings.push(heading);
@@ -184,13 +187,21 @@ function validateNoSymbolic(
 // Symbolic completeness validator (Phase II)
 function validateSymbolicCompleteness(
   output: string,
-  phase: PhaseDefinition
+  phase: PhaseDefinition,
+  analysisType?: AnalysisTypeSelection
 ): ValidationRuleResult | null {
   if (phase.id !== "phase_2") return null;
 
-  const requiredLenses = ["IRONY", "NOSTALGIA", "IDENTITY", "PROTEST", "METAPHOR", "PROJECTION"];
+  const defaultLenses = ["IRONY", "NOSTALGIA", "IDENTITY", "PROTEST", "METAPHOR", "PROJECTION"];
+  const effectiveLenses = analysisType && analysisType.categoryId !== "full-protocol"
+    ? getDomainHeadings(analysisType.categoryId, "phase_2", phase.requiredHeadings)
+        .map(h => {
+          const words = h.toUpperCase().split(/\s+/).filter(w => w.length > 3 && w !== "AND" && w !== "THE");
+          return words[0] || h.toUpperCase();
+        })
+    : defaultLenses;
   const outputUpper = output.toUpperCase();
-  const missingLenses = requiredLenses.filter(l => !outputUpper.includes(l));
+  const missingLenses = effectiveLenses.filter(l => !outputUpper.includes(l));
 
   return {
     ruleId: "symbolic_completeness_validator",
@@ -230,14 +241,31 @@ function validateLegalTier(
 // Copy completeness validator (Phase VII)
 function validateCopyCompleteness(
   output: string,
-  phase: PhaseDefinition
+  phase: PhaseDefinition,
+  analysisType?: AnalysisTypeSelection
 ): ValidationRuleResult | null {
   if (phase.id !== "phase_7") return null;
 
   const outputUpper = output.toUpperCase();
-  const hasVariantA = outputUpper.includes("VARIANT A") || outputUpper.includes("COPY A") || outputUpper.includes("COPY VARIANT A");
-  const hasVariantB = outputUpper.includes("VARIANT B") || outputUpper.includes("COPY B") || outputUpper.includes("COPY VARIANT B");
-  const hasVariantC = outputUpper.includes("VARIANT C") || outputUpper.includes("COPY C") || outputUpper.includes("COPY VARIANT C");
+  const domainHeadings = analysisType && analysisType.categoryId !== "full-protocol"
+    ? getDomainHeadings(analysisType.categoryId, "phase_7", phase.requiredHeadings)
+    : null;
+
+  const variantANames = ["VARIANT A", "COPY A", "COPY VARIANT A"];
+  const variantBNames = ["VARIANT B", "COPY B", "COPY VARIANT B"];
+  const variantCNames = ["VARIANT C", "COPY C", "COPY VARIANT C"];
+  if (domainHeadings) {
+    for (const h of domainHeadings) {
+      const upper = h.toUpperCase();
+      if (upper.includes(" A")) variantANames.push(upper);
+      else if (upper.includes(" B")) variantBNames.push(upper);
+      else if (upper.includes(" C")) variantCNames.push(upper);
+    }
+  }
+
+  const hasVariantA = variantANames.some(n => outputUpper.includes(n));
+  const hasVariantB = variantBNames.some(n => outputUpper.includes(n));
+  const hasVariantC = variantCNames.some(n => outputUpper.includes(n));
 
   const missing = [];
   if (!hasVariantA) missing.push("Variant A");
@@ -340,20 +368,20 @@ export function validatePhaseOutput(
     rules.push(validateForbiddenPatterns(output, phase, inputContentType));
     rules.push(validateCompleteness(output, phase, 100));
   } else {
-    rules.push(validateHeadings(output, phase, inputContentType));
+    rules.push(validateHeadings(output, phase, inputContentType, analysisType));
     rules.push(validateForbiddenPatterns(output, phase, inputContentType));
     rules.push(validateCompleteness(output, phase, 100));
 
     const noSymbolic = validateNoSymbolic(output, phase, inputContentType);
     if (noSymbolic) rules.push(noSymbolic);
 
-    const symbolicComplete = validateSymbolicCompleteness(output, phase);
+    const symbolicComplete = validateSymbolicCompleteness(output, phase, analysisType);
     if (symbolicComplete) rules.push(symbolicComplete);
 
     const legalTier = validateLegalTier(output, phase);
     if (legalTier) rules.push(legalTier);
 
-    const copyComplete = validateCopyCompleteness(output, phase);
+    const copyComplete = validateCopyCompleteness(output, phase, analysisType);
     if (copyComplete) rules.push(copyComplete);
   }
 

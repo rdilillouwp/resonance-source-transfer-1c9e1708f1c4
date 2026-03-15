@@ -4,7 +4,7 @@ import { executeWithRetry } from "../retry-manager";
 import { triggerHardlock } from "../hardlock-manager";
 import { logPhaseExecution, logSessionEvent } from "../audit-logger";
 import { storage } from "../../../storage";
-import { getSpecializedSystemPrompt } from "../specialized-prompts";
+import { getSpecializedSystemPrompt, getDomainContext, getDomainHeadings } from "../specialized-prompts";
 
 export function buildPhasePrompt(
   phase: PhaseDefinition,
@@ -38,9 +38,18 @@ function buildSystemPrompt(
     return specializedPrompt;
   }
 
+  const domainContext = getDomainContext(analysisType);
+
   const lines = [
     "You are a structured content analysis engine.",
     "",
+  ];
+
+  if (domainContext) {
+    lines.push(`DOMAIN CONTEXT: ${domainContext}`, "");
+  }
+
+  lines.push(
     "TASK REQUIREMENTS:",
     "- Produce complete, well-organized output for the analytical task provided.",
     "- Do not abbreviate, compress, or summarize any section.",
@@ -51,7 +60,7 @@ function buildSystemPrompt(
     "- Do not end your response with a summary paragraph.",
     "",
     `TASK SCOPE: ${phase.description}`,
-  ];
+  );
 
   return lines.join("\n");
 }
@@ -178,7 +187,10 @@ function buildUserPrompt(
     "",
     "REQUIRED OUTPUT STRUCTURE:",
     "(Your response must include ALL of the following sections, fully developed:)",
-    ...phase.requiredHeadings.map(h => `- ${h}`),
+    ...(analysisType && analysisType.categoryId !== "full-protocol"
+      ? getDomainHeadings(analysisType.categoryId, phase.id, phase.requiredHeadings)
+      : phase.requiredHeadings
+    ).map(h => `- ${h}`),
     "",
   ];
 
