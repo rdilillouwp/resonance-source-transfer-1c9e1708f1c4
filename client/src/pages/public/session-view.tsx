@@ -298,13 +298,13 @@ function SessionRequestAccessDialog({ open, onOpenChange }: { open: boolean; onO
     background: "rgba(6,8,12,0.8)",
     border: "1px solid rgba(207,164,92,0.25)",
     color: "#e5e9f0",
-    fontSize: "12px",
+    fontSize: "16px",
     fontFamily: "monospace",
   };
 
   return (
     <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) { setSubmitted(false); setFormError(null); } }}>
-      <DialogContent className="max-w-lg" style={{ background: "#0c1018", border: "1px solid rgba(207,164,92,0.25)", color: "#e5e9f0" }}>
+      <DialogContent className="max-w-[min(28rem,calc(100vw-1.5rem))]" style={{ background: "#0c1018", border: "1px solid rgba(207,164,92,0.25)", color: "#e5e9f0" }}>
         <DialogHeader>
           <DialogTitle className="font-mono text-sm uppercase tracking-widest" style={{ color: "#cfa45c" }} data-testid="text-request-access-title">
             {submitted ? "Request Submitted" : "Request Access"}
@@ -328,7 +328,7 @@ function SessionRequestAccessDialog({ open, onOpenChange }: { open: boolean; onO
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="text-[10px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Full Name *</label>
                 <input value={formData.fullName} onChange={e => setFormData(d => ({ ...d, fullName: e.target.value }))} className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-request-full-name" />
@@ -566,7 +566,7 @@ export default function SessionView() {
                 EXECUTION PROOF
               </span>
             </div>
-            <div className="p-4 grid grid-cols-2 gap-3">
+            <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
               {[
                 ["Input Hash", data.proof.inputHash],
                 ["Execution Hash", data.proof.executionHash],

@@ -268,10 +268,10 @@ function PhaseExecutionTimeline({ phases }: { phases: PhaseTimelineEntry[] }) {
 
   return (
     <SystemBundleCard title="Step Execution Timeline" icon={Activity}>
-      <div className="grid grid-cols-7 gap-1">
+      <div className="grid grid-cols-7 sm:grid-cols-7 gap-1">
         {phases.map(p => (
           <div key={p.phaseNumber} className="flex flex-col items-center gap-0.5">
-            <div className="w-6 h-6 rounded flex items-center justify-center text-[8px] font-mono font-bold"
+            <div className="w-5 h-5 sm:w-6 sm:h-6 rounded flex items-center justify-center text-[7px] sm:text-[8px] font-mono font-bold"
               style={{ background: stateColor[p.state] || "rgba(255,255,255,0.08)", color: p.state === "skipped" || p.state === "pending" ? "rgba(255,255,255,0.25)" : "#0a0e14" }}>
               {p.phaseNumber}
             </div>
@@ -464,7 +464,7 @@ function ProviderPanel({
           </span>
         </div>
       )}
-      <div className="p-4 grid grid-cols-3 gap-3">
+      <div className="p-4 grid grid-cols-2 sm:grid-cols-3 gap-3">
         {PROVIDER_LIST.map(p => {
           const selected = isProviderSelected(p.id);
           const hasKey = p.integrated || !!byokKeys[p.id];
@@ -671,7 +671,7 @@ function AnalysisTypeSelector({
           side="bottom"
           align="start"
           sideOffset={4}
-          className="w-[380px] p-0 bg-[#0d0d0d] border border-white/10 shadow-2xl"
+          className="w-[min(380px,calc(100vw-2rem))] p-0 bg-[#0d0d0d] border border-white/10 shadow-2xl"
         >
           {activeCategory ? (
             <>
@@ -1550,7 +1550,7 @@ function MultiModelComparisonView({
             )}
 
             {crossModelSummary.modelRankings.length > 0 && (
-              <div className={`grid gap-3 ${crossModelSummary.modelRankings.length <= 2 ? "grid-cols-2" : "grid-cols-3"}`}>
+              <div className={`grid gap-3 grid-cols-1 ${crossModelSummary.modelRankings.length <= 2 ? "sm:grid-cols-2" : "sm:grid-cols-2 lg:grid-cols-3"}`}>
                 {crossModelSummary.modelRankings.map((ranking) => (
                   <div key={ranking.provider} className="rounded-lg p-3 border border-white/5" style={{ background: "rgba(255,255,255,0.02)" }}>
                     <div className="text-[10px] font-mono font-bold text-white/50 mb-2">{getProviderLabel(ranking.provider)}</div>
@@ -2049,7 +2049,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
             <div className="flex flex-col items-center justify-center flex-1 gap-3 text-center px-4">
               <AlertTriangle className="w-6 h-6" style={{ color: "rgba(245,158,11,0.6)" }} />
               <span className="text-[11px] font-mono font-bold" style={{ color: "rgba(245,158,11,0.7)" }}>Knowledge Gap Detected</span>
-              <span className="text-[10px] font-mono max-w-[300px] leading-relaxed" style={{ color: "rgba(245,158,11,0.45)" }}>
+              <span className="text-[10px] font-mono max-w-full sm:max-w-[300px] leading-relaxed" style={{ color: "rgba(245,158,11,0.45)" }}>
                 The AI model does not have sufficient training data on this subject. This is not a content violation — the model simply lacks information about this topic.
               </span>
               {status?.standardOutput && (
@@ -2063,7 +2063,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
             <div className="flex flex-col items-center justify-center flex-1 gap-2 text-center">
               <Lock className="w-6 h-6" style={{ color: "rgba(239,68,68,0.5)" }} />
               <span className="text-[11px] font-mono font-bold" style={{ color: "rgba(239,68,68,0.6)" }}>Content Rejected</span>
-              <span className="text-[10px] text-white/20 font-mono max-w-[260px]">This submission could not be cleared for output.</span>
+              <span className="text-[10px] text-white/20 font-mono max-w-full sm:max-w-[260px]">This submission could not be cleared for output.</span>
             </div>
           ) : status?.protocolOutput ? (
             <>
@@ -2325,7 +2325,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
           data-testid="modal-ip-protection"
         >
-          <div className="relative w-full max-w-2xl max-h-[85vh] flex flex-col rounded-2xl glass-panel border border-amber-400/20 overflow-hidden">
+          <div className="relative w-full max-w-[min(42rem,calc(100vw-2rem))] max-h-[85vh] flex flex-col rounded-2xl glass-panel border border-amber-400/20 overflow-hidden">
             <div className="flex items-center justify-between px-5 py-4 border-b border-white/5 shrink-0">
               <div className="flex items-center gap-2.5">
                 <ScrollText className="w-4 h-4 text-amber-400" />

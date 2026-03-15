@@ -359,7 +359,7 @@ export default function TestRun() {
               <CardTitle className="text-sm font-mono text-white/50 tracking-wider">MODULE EXECUTION GRID</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-7 gap-2">
+              <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
                 {(modules.length > 0 ? modules : Array.from({ length: 21 }, (_, i) => ({
                   moduleId: `M${String(i + 1).padStart(2, "0")}`,
                   phaseOrder: i + 1,
@@ -373,7 +373,7 @@ export default function TestRun() {
                   <ModuleTile key={mod.moduleId} module={mod} isRunning={isRunning} />
                 ))}
               </div>
-              <div className="flex items-center gap-4 mt-4 text-[10px] font-mono text-white/30">
+              <div className="flex flex-wrap items-center gap-3 sm:gap-4 mt-4 text-[10px] font-mono text-white/30">
                 <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-sm bg-green-500/40 inline-block" /> PASS</span>
                 <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-sm bg-red-500/40 inline-block" /> FAIL</span>
                 <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-sm bg-red-900/60 inline-block" /> HARDLOCKED</span>

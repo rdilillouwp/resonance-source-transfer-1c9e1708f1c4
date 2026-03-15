@@ -1039,7 +1039,7 @@ export default function AuditLogs() {
           <>
             {/* Input / Output panels */}
             {(sessionContent?.userInput || sessionContent?.finalOutput) && (
-              <div className="grid grid-cols-2 divide-x divide-border/20 border-b border-border/20">
+              <div className="grid grid-cols-1 sm:grid-cols-2 sm:divide-x divide-border/20 border-b border-border/20">
                 {/* User Input */}
                 <div className="p-4 space-y-2 bg-black/10">
                   <div className="flex items-center gap-2 mb-2">
