@@ -10,7 +10,7 @@ import { api } from "@shared/routes";
 import { z } from "zod";
 import { readFileSync } from "fs";
 import { join } from "path";
-import { advanceSession, getPerspectiveAnalysisStatus } from "./lib/runtime/phase-controller";
+import { advanceSession } from "./lib/runtime/phase-controller";
 import { runTestMode, testTimingStore } from "./lib/runtime/test-mode-executor";
 import { logSessionEvent, logTelemetryEvent } from "./lib/runtime/audit-logger";
 import { seedEfRegistry } from "./lib/runtime/seed-ef-registry";
@@ -704,7 +704,6 @@ export async function registerRoutes(
                 },
               }
             : null,
-          perspectiveAnalysisTriggered: controllerResult.sessionComplete,
         },
       });
     } catch (err: any) {
@@ -3954,7 +3953,6 @@ Respond with valid JSON only. Be concise and specific.`,
         const standardError = cached?.error || session.standardError || (!session.standardOutput && status !== "running" && status !== "knowledge_gap" ? "Standard output unavailable." : null);
 
         let protocolOutput: string | null = null;
-        let perspectiveAnalysis: Record<string, unknown> | null = null;
         const isAdmin = !!userSession?.isAdmin;
         const logs = (isAdmin || status === "completed" || status === "hardlocked")
           ? await storage.getAuditLogs(session.id)
@@ -3968,11 +3966,6 @@ Respond with valid JSON only. Be concise and specific.`,
             if (!isAdmin) {
               protocolOutput = sanitizeProtocolOutput(protocolOutput);
             }
-          }
-
-          const perspectiveResultsLog = logs.find(l => l.action === "perspective_analysis_results");
-          if (perspectiveResultsLog?.details) {
-            perspectiveAnalysis = perspectiveResultsLog.details as Record<string, unknown>;
           }
         }
 
@@ -3994,8 +3987,6 @@ Respond with valid JSON only. Be concise and specific.`,
           protocolOutput,
           protocolComplete: status === "completed",
           hardlockReason,
-          perspectiveAnalysis,
-          perspectiveAnalysisStatus: getPerspectiveAnalysisStatus(session.id),
         };
       }));
 
@@ -4296,15 +4287,6 @@ Be specific about content differences, not process details. Do not mention inter
             .map(l => l.details)
         : null;
 
-      let perspectiveAnalysis: Record<string, unknown> | null = null;
-      const perspectiveAnalysisStatus = getPerspectiveAnalysisStatus(sessionId);
-      if (status === "completed") {
-        const perspectiveResultsLog = logs.find(l => l.action === "perspective_analysis_results");
-        if (perspectiveResultsLog?.details) {
-          perspectiveAnalysis = perspectiveResultsLog.details as Record<string, unknown>;
-        }
-      }
-
       res.json({
         status,
         provider: session.provider,
@@ -4329,8 +4311,6 @@ Be specific about content differences, not process details. Do not mention inter
         estimatedWaterMl: (status === "completed" || status === "hardlocked" || status === "knowledge_gap") ? estimatedWaterMl : null,
         executionTrace,
         isAdmin,
-        perspectiveAnalysis,
-        perspectiveAnalysisStatus,
       });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
