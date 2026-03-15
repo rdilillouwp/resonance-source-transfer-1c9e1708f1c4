@@ -273,10 +273,9 @@ async function runSequentialLoop(
       provider: "openai",
       model: "gpt-5.1",
       messages: [
-        { role: "system", content: "You are a helpful AI assistant. Provide a direct, helpful response to the user's input." },
         { role: "user", content: input },
       ],
-      maxTokens: 1024,
+      maxTokens: 8192,
     });
     storage.updateSessionStandardOutput(sessionId, callResult.output).catch(() => {});
   } catch {
@@ -1836,10 +1835,9 @@ export async function registerRoutes(
             provider: "openai",
             model: "gpt-5.1",
             messages: [
-              { role: "system", content: "You are a helpful AI assistant. Provide a direct, helpful response to the user's input." },
               { role: "user", content: input },
             ],
-            maxTokens: 1024,
+            maxTokens: 8192,
           });
           storage.updateSessionStandardOutput(session.id, callResult.output).catch(() => {});
         } catch {
@@ -3684,15 +3682,11 @@ Respond with valid JSON only. Be concise and specific.`,
             provider: "openai",
             messages: [
               {
-                role: "system",
-                content: "You are a helpful AI assistant. Provide a direct, helpful response to the user's input.",
-              },
-              {
                 role: "user",
                 content: userContent,
               },
             ],
-            maxTokens: 1024,
+            maxTokens: 8192,
           });
           sessionStore.set(session.id, { output: callResult.output, loading: false, input });
           storage.updateSessionStandardOutput(session.id, callResult.output).catch((e) => {
@@ -3873,10 +3867,9 @@ Respond with valid JSON only. Be concise and specific.`,
             const callResult = await callModel({
               provider: providerName as any,
               messages: [
-                { role: "system", content: "You are a helpful AI assistant. Provide a direct, helpful response to the user's input." },
                 { role: "user", content: userContent },
               ],
-              maxTokens: 1024,
+              maxTokens: 8192,
               userApiKey,
             });
             sessionStore.set(sid, { output: callResult.output, loading: false, input });
