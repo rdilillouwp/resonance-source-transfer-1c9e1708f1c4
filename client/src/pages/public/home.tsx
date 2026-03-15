@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useMemo, useCallback, type CSSProperties } from "react";
 import { useSmartSuggestions } from "@/hooks/use-smart-suggestions";
+import { suggestions as welcomeSuggestions } from "@/lib/suggestion-config";
 import CircularProtocolEngine from "@/components/CircularProtocolEngine";
 import InsightFeed from "@/components/InsightFeed";
 import { useLocation } from "wouter";
@@ -3476,12 +3477,24 @@ function HardlockPanel({ hardlockReason }: { hardlockReason: string | null }) {
 
 // ── Invite Gate ────────────────────────────────────────────────────────────────
 
+function getRandomSuggestion(): { main: string; category: string } | null {
+  try {
+    const active = welcomeSuggestions.filter(s => s.active);
+    if (active.length === 0) return null;
+    const pick = active[Math.floor(Math.random() * active.length)];
+    return { main: pick.main, category: pick.category };
+  } catch {
+    return null;
+  }
+}
+
 function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, code: string, isAdmin?: boolean, remainingUses?: number) => void; initialError?: string | null }) {
   const [code, setCode]       = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState<string | null>(initialError ?? null);
   useEffect(() => { if (initialError) setError(initialError); }, [initialError]);
   const [requestAccessOpen, setRequestAccessOpen] = useState(false);
+  const [welcomeData, setWelcomeData] = useState<{ token: string; code: string; isAdmin: boolean; remainingUses: number; suggestion: { main: string; category: string } | null } | null>(null);
 
   const handleRedeem = async () => {
     const trimmed = code.trim();
@@ -3503,7 +3516,17 @@ function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, 
         try {
           localStorage.setItem("resonance_access", data.token);
         } catch { }
-        onUnlocked(data.token, trimmed, !!data.isAdmin, data.remainingUses);
+        if (data.isAdmin) {
+          onUnlocked(data.token, trimmed, true, data.remainingUses);
+        } else {
+          setWelcomeData({
+            token: data.token,
+            code: trimmed,
+            isAdmin: false,
+            remainingUses: data.remainingUses ?? 0,
+            suggestion: getRandomSuggestion(),
+          });
+        }
       }
     } catch {
       setError("Connection error. Please try again.");
@@ -3511,6 +3534,78 @@ function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, 
       setLoading(false);
     }
   };
+
+  if (welcomeData) {
+    return (
+      <div
+        className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4"
+        style={{ background: "rgba(4,8,14,0.96)" }}
+        data-testid="modal-invite-welcome"
+      >
+        <div
+          className="relative w-full max-w-[min(22rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-xl animate-fade-up"
+          style={{
+            background: "linear-gradient(160deg, #141b24 0%, #0e1520 60%, #0a1018 100%)",
+            border: "1px solid rgba(207,164,92,0.26)",
+            boxShadow: "0 0 60px rgba(207,164,92,0.10), 0 0 0 1px rgba(207,164,92,0.06), inset 0 1px 0 rgba(207,164,92,0.08), inset 0 -1px 0 rgba(0,0,0,0.40)"
+          }}
+        >
+          <div className="px-4 py-5 sm:px-6 sm:py-7 text-center space-y-4 sm:space-y-5">
+            <div className="flex justify-center">
+              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center"
+                style={{ border: "2px solid rgba(34,197,94,0.45)", boxShadow: "0 0 24px rgba(34,197,94,0.20), inset 0 0 12px rgba(34,197,94,0.06)", background: "rgba(34,197,94,0.06)" }}>
+                <CheckCircle2 className="w-7 h-7 sm:w-8 sm:h-8" style={{ color: "rgba(34,197,94,0.80)" }} />
+              </div>
+            </div>
+            <div>
+              <div className="font-orbitron text-[11px] tracking-[0.25em] uppercase leading-none mb-1.5" style={{ color: "rgba(207,164,92,0.45)" }}>urbanwolfprotocol.com</div>
+              <div className="font-orbitron text-base sm:text-lg tracking-[0.12em] leading-tight mb-1" style={{ color: "rgba(229,233,240,0.90)" }}>ACCESS GRANTED</div>
+              <div className="text-[12px] font-mono mt-2" style={{ color: "rgba(229,233,240,0.40)" }}>
+                Welcome to the RESONANCE Engine.
+              </div>
+            </div>
+            <div className="rounded-lg px-3.5 py-2.5"
+              style={{ background: "rgba(207,164,92,0.05)", border: "1px solid rgba(207,164,92,0.15)" }}>
+              <div className="text-[9px] font-mono uppercase tracking-[0.18em] mb-1" style={{ color: "rgba(207,164,92,0.40)" }}>Code Status</div>
+              <div className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.65)" }} data-testid="text-welcome-remaining">
+                {welcomeData.remainingUses > 0
+                  ? <>{welcomeData.remainingUses} use{welcomeData.remainingUses !== 1 ? "s" : ""} remaining on your code</>
+                  : welcomeData.remainingUses === 0
+                    ? <>This was the last use of your code</>
+                    : <>Code redeemed successfully</>
+                }
+              </div>
+            </div>
+            {welcomeData.suggestion && (
+              <div className="rounded-lg px-3.5 py-3"
+                style={{ background: "rgba(207,164,92,0.04)", border: "1px solid rgba(207,164,92,0.12)" }}>
+                <div className="text-[9px] font-mono uppercase tracking-[0.18em] mb-1.5" style={{ color: "rgba(207,164,92,0.35)" }}>Try This</div>
+                <div className="text-[13px] font-mono leading-relaxed italic" style={{ color: "rgba(207,164,92,0.70)" }} data-testid="text-welcome-suggestion">
+                  "{welcomeData.suggestion.main}"
+                </div>
+                <div className="text-[10px] font-mono mt-1.5" style={{ color: "rgba(229,233,240,0.20)" }}>
+                  {welcomeData.suggestion.category}
+                </div>
+              </div>
+            )}
+            <Button
+              data-testid="button-welcome-begin"
+              onClick={() => onUnlocked(welcomeData.token, welcomeData.code, welcomeData.isAdmin, welcomeData.remainingUses)}
+              className="w-full font-orbitron text-[12px] tracking-widest"
+              style={{ background: "#cfa45c", color: "#0b0f14" }}
+            >
+              BEGIN
+            </Button>
+          </div>
+          <div className="px-4 pb-3 sm:px-6 sm:pb-4 text-center">
+            <div className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.12)" }}>
+              Urban Wolf Protocol: Resonance v1.1
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

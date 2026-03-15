@@ -6,7 +6,7 @@ import { queryClient, adminFetch } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import { Loader2, Copy, Check, Trash2, Plus, Key, Shield, X, Mail, TicketCheck, Users, Zap, MessageSquare, Download, Image, Pencil, ChevronDown, ChevronRight, ExternalLink } from "lucide-react";
+import { Loader2, Copy, Check, Trash2, Plus, Key, Shield, X, Mail, TicketCheck, Users, Zap, MessageSquare, Download, Image, Pencil, ChevronDown, ChevronRight, ExternalLink, Share2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
 import { useMemo } from "react";
@@ -600,6 +600,62 @@ export default function AdminInvites() {
     setEditingId(null);
   };
 
+  const [emailCodeId, setEmailCodeId] = useState<number | null>(null);
+
+  const handleNativeShare = async (inviteCode: InviteCode) => {
+    const appUrl = "https://urbanwolfprotocol.com";
+    const shareText = `You've been invited to Urban Wolf Protocol: RESONANCE.\n\nYour access code: ${inviteCode.code}\n\nVisit ${appUrl} — accept terms, enter your code, and run the protocol.`;
+
+    if (navigator.share) {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = 1080;
+        canvas.height = 1350;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          const bgGrad = ctx.createLinearGradient(0, 0, 1080, 1350);
+          bgGrad.addColorStop(0, "#06080d");
+          bgGrad.addColorStop(0.5, "#0c1018");
+          bgGrad.addColorStop(1, "#06080d");
+          ctx.fillStyle = bgGrad;
+          ctx.fillRect(0, 0, 1080, 1350);
+          ctx.font = "bold 44px 'Orbitron', monospace";
+          ctx.fillStyle = "rgba(207,164,92,0.95)";
+          ctx.textAlign = "center";
+          ctx.fillText("RESONANCE", 540, 400);
+          ctx.font = "bold 36px 'Courier New', monospace";
+          ctx.fillText(inviteCode.code, 540, 700);
+          ctx.font = "14px 'Courier New', monospace";
+          ctx.fillStyle = "rgba(207,164,92,0.60)";
+          ctx.fillText("urbanwolfprotocol.com", 540, 900);
+        }
+        const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/png"));
+        const shareData: ShareData = {
+          title: "Urban Wolf Protocol: RESONANCE — Invite",
+          text: shareText,
+        };
+        if (blob) {
+          const file = new File([blob], `resonance-invite-${inviteCode.code}.png`, { type: "image/png" });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            shareData.files = [file];
+          }
+        }
+        await navigator.share(shareData);
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name !== "AbortError") {
+          toast({ title: "Share failed", description: "Could not share. Try copying the code instead.", variant: "destructive" });
+        }
+      }
+    } else {
+      try {
+        await navigator.clipboard.writeText(shareText);
+        toast({ title: "Copied to clipboard", description: "Share text copied — paste it to send." });
+      } catch {
+        toast({ title: "Share unavailable", description: "Native sharing is not supported on this browser.", variant: "destructive" });
+      }
+    }
+  };
+
   const [expandedCodeId, setExpandedCodeId] = useState<number | null>(null);
   const [sessionsCache, setSessionsCache] = useState<Record<number, { data: InviteSession[] | null; loading: boolean; error: boolean }>>({});
 
@@ -880,6 +936,24 @@ export default function AdminInvites() {
                       </div>
                     </div>
                     <button
+                      data-testid={`button-share-code-${code.id}`}
+                      onClick={(e) => { e.stopPropagation(); handleNativeShare(code); }}
+                      className="p-1.5 rounded text-white/15 hover:text-green-400 hover:bg-green-500/10 transition-colors shrink-0"
+                      aria-label={`Share invite ${code.code}`}
+                      title="Share invite code"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      data-testid={`button-email-code-${code.id}`}
+                      onClick={(e) => { e.stopPropagation(); setEmailCodeId(emailCodeId === code.id ? null : code.id); setTemplateRecipient(""); }}
+                      className="p-1.5 rounded text-white/15 hover:text-blue-400 hover:bg-blue-500/10 transition-colors shrink-0"
+                      aria-label={`Generate email for ${code.code}`}
+                      title="Generate email template"
+                    >
+                      <Mail className="w-3.5 h-3.5" />
+                    </button>
+                    <button
                       data-testid={`button-graphic-code-${code.id}`}
                       onClick={(e) => { e.stopPropagation(); setGraphicCode({ code: code.code, label: code.label }); }}
                       className="p-1.5 rounded text-white/15 hover:text-amber-400 hover:bg-amber-500/10 transition-colors shrink-0"
@@ -898,6 +972,65 @@ export default function AdminInvites() {
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
+                  {emailCodeId === code.id && (
+                    <div
+                      data-testid={`panel-email-${code.id}`}
+                      className="border-b border-white/5 px-4 py-3 space-y-3"
+                      style={{ background: "rgba(59,130,246,0.03)", borderLeft: "2px solid rgba(59,130,246,0.20)" }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="text-[9px] font-mono uppercase tracking-[0.12em] text-blue-400/50 mb-2">Email Template</div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          data-testid={`input-email-recipient-${code.id}`}
+                          type="email"
+                          placeholder="Recipient email (optional)"
+                          value={templateRecipient}
+                          onChange={(e) => setTemplateRecipient(e.target.value)}
+                          className="flex-1 bg-white/[0.04] border border-white/10 rounded px-3 py-1.5 text-[12px] font-mono text-white/70 placeholder:text-white/20 focus:outline-none focus:border-blue-400/40"
+                          style={{ fontSize: "16px" }}
+                        />
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          data-testid={`button-open-mailto-${code.id}`}
+                          onClick={() => {
+                            const subject = encodeURIComponent("Your Urban Wolf Protocol: RESONANCE Invite");
+                            const body = encodeURIComponent(`You've been invited to Urban Wolf Protocol: RESONANCE.\n\nYour access code: ${code.code}\n\nVisit https://urbanwolfprotocol.com — accept terms, enter your code, and run the protocol.\n\nThis code has limited uses. Once redeemed, it's yours.`);
+                            const to = templateRecipient.trim() ? encodeURIComponent(templateRecipient.trim()) : "";
+                            window.open(`mailto:${to}?subject=${subject}&body=${body}`, "_blank");
+                          }}
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded text-[11px] font-mono bg-blue-500/10 text-blue-400/80 hover:bg-blue-500/20 hover:text-blue-400 transition-colors"
+                        >
+                          <Mail className="w-3 h-3" />
+                          Open in Email
+                        </button>
+                        <button
+                          data-testid={`button-copy-email-${code.id}`}
+                          onClick={async () => {
+                            const text = `Subject: Your Urban Wolf Protocol: RESONANCE Invite\n\nYou've been invited to Urban Wolf Protocol: RESONANCE.\n\nYour access code: ${code.code}\n\nVisit https://urbanwolfprotocol.com — accept terms, enter your code, and run the protocol.\n\nThis code has limited uses. Once redeemed, it's yours.`;
+                            try {
+                              await navigator.clipboard.writeText(text);
+                              toast({ title: "Email template copied" });
+                            } catch {
+                              toast({ title: "Copy failed", variant: "destructive" });
+                            }
+                          }}
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded text-[11px] font-mono bg-white/[0.04] text-white/40 hover:bg-white/[0.08] hover:text-white/60 transition-colors"
+                        >
+                          <Copy className="w-3 h-3" />
+                          Copy
+                        </button>
+                        <button
+                          data-testid={`button-close-email-${code.id}`}
+                          onClick={() => setEmailCodeId(null)}
+                          className="ml-auto p-1.5 rounded text-white/20 hover:text-white/50 hover:bg-white/[0.06] transition-colors"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   {isExpanded && (() => {
                     const cache = sessionsCache[code.id];
                     return (
