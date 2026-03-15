@@ -2527,34 +2527,34 @@ function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSe
   return (
     <div className="shrink-0 flex items-center px-5 py-2 flex-wrap gap-y-1" style={{ background: "#06080c", borderTop: "1px solid rgba(207,164,92,0.12)" }}>
       <div className="flex items-center flex-wrap gap-y-1">
-        <span className="text-[7.5px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.22)" }}>SYSTEM</span>
-        <span className="text-[8.5px] font-mono font-bold ml-1.5" style={{ color: stateColor }}>
+        <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.22)" }}>SYSTEM</span>
+        <span className="text-[12px] font-mono font-bold ml-1.5" style={{ color: stateColor }}>
           {stateLabel}
         </span>
         {sep}
-        <span className="text-[7.5px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.22)" }}>PHASE</span>
-        <span className={`text-[8.5px] font-mono ml-1.5 ${isRunning ? "animate-telemetry" : ""}`} style={{ color: "rgba(207,164,92,0.65)" }}>
+        <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.22)" }}>PHASE</span>
+        <span className={`text-[12px] font-mono ml-1.5 ${isRunning ? "animate-telemetry" : ""}`} style={{ color: "rgba(207,164,92,0.65)" }}>
           {completedCount}/{totalPhases}
         </span>
         {sep}
-        <span className="text-[7.5px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.22)" }}>ELAPSED</span>
-        <span className={`text-[8.5px] font-mono ml-1.5 ${isRunning ? "animate-telemetry" : ""}`} style={{ color: "rgba(207,164,92,0.55)" }}>
+        <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.22)" }}>ELAPSED</span>
+        <span className={`text-[12px] font-mono ml-1.5 ${isRunning ? "animate-telemetry" : ""}`} style={{ color: "rgba(207,164,92,0.55)" }}>
           {elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "--:--"}
         </span>
         {sep}
-        <span className="text-[7.5px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.22)" }}>ENGINE</span>
-        <span className="text-[8.5px] font-mono ml-1.5" style={{ color: "rgba(207,164,92,0.55)" }}>{providerShort}</span>
+        <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.22)" }}>ENGINE</span>
+        <span className="text-[12px] font-mono ml-1.5" style={{ color: "rgba(207,164,92,0.55)" }}>{providerShort}</span>
         {sep}
-        <span className="text-[7.5px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.22)" }}>SEAL</span>
+        <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.22)" }}>SEAL</span>
         <span className="flex items-center gap-[1.5px] ml-1.5" title="Protocol completion seal — fills as enforcement phases pass validation">
           {sealSegmentsStrip}
         </span>
         {sessionId != null && (
-          <>{sep}<span className="text-[7.5px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.22)" }}>SID</span>
-          <span className="text-[8.5px] font-mono ml-1.5" data-testid="text-session-id" style={{ color: "rgba(207,164,92,0.55)" }}>{sessionId}</span></>
+          <>{sep}<span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(207,164,92,0.22)" }}>SID</span>
+          <span className="text-[12px] font-mono ml-1.5" data-testid="text-session-id" style={{ color: "rgba(207,164,92,0.55)" }}>{sessionId}</span></>
         )}
         {hasRetried && (
-          <>{sep}<span className="text-[7.5px] font-mono" style={{ color: "rgba(251,191,36,0.65)" }}>RETRY ACTIVE</span></>
+          <>{sep}<span className="text-[12px] font-mono" style={{ color: "rgba(251,191,36,0.65)" }}>RETRY ACTIVE</span></>
         )}
       </div>
       {isRunning && onStop && (
@@ -2614,7 +2614,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             <div className="w-0.5 h-0.5 rounded-full" style={{ background: "rgba(245,210,122,0.75)" }} />
           </div>
         ))}
-        <div className="font-mono text-[6px] tracking-[0.32em] uppercase mb-0.5"
+        <div className="font-mono text-[12px] tracking-[0.32em] uppercase mb-0.5"
           style={{ color: "rgba(207,164,92,0.38)" }}>
           URBAN WOLF PROTOCOL
         </div>
@@ -2627,7 +2627,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
                 {letter}
               </span>
               {i < 8 && (
-                <span className="text-[4px] sm:text-[12px] leading-none" style={{ color: "rgba(207,164,92,0.35)" }}>●</span>
+                <span className="text-[12px] sm:text-[12px] leading-none" style={{ color: "rgba(207,164,92,0.35)" }}>●</span>
               )}
             </div>
           ))}
@@ -2637,11 +2637,11 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
           <span className="whitespace-nowrap font-mono text-[12px] sm:text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.50)" }}>
             Recursive Emotional Symbolism
           </span>
-          <span className="inline-block mx-[5px] sm:mx-[8px] text-[4px] sm:text-[12px] align-middle" style={{ color: "rgba(207,164,92,0.45)" }}>◆</span>
+          <span className="inline-block mx-[5px] sm:mx-[8px] text-[12px] sm:text-[12px] align-middle" style={{ color: "rgba(207,164,92,0.45)" }}>◆</span>
           <span className="whitespace-nowrap font-mono text-[12px] sm:text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.50)" }}>
             Output Navigation Architecture
           </span>
-          <span className="inline-block mx-[5px] sm:mx-[8px] text-[4px] sm:text-[12px] align-middle" style={{ color: "rgba(207,164,92,0.45)" }}>◆</span>
+          <span className="inline-block mx-[5px] sm:mx-[8px] text-[12px] sm:text-[12px] align-middle" style={{ color: "rgba(207,164,92,0.45)" }}>◆</span>
           <span className="whitespace-nowrap font-mono text-[12px] sm:text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.50)" }}>
             Neural Cognition Expression
           </span>
@@ -2686,7 +2686,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
           <TooltipProvider>
             <div className="mx-2 mt-2 rounded flex items-center justify-center gap-3 px-3 py-1.5" data-testid="analysis-categories-overview"
               style={{ border: "1px solid rgba(207,164,92,0.10)", background: "rgba(207,164,92,0.03)" }}>
-              <span className="font-mono text-[6.5px] tracking-[0.18em] uppercase shrink-0 hidden sm:inline"
+              <span className="font-mono text-[12px] tracking-[0.18em] uppercase shrink-0 hidden sm:inline"
                 style={{ color: "rgba(207,164,92,0.35)" }}>MODES</span>
               {[
                 { label: "Psychology", phases: 10, time: `${tierTimes.analysis.min}–${tierTimes.analysis.max}m`, color: "rgba(74,222,128,0.7)", tip: "Core interpretation, emotional defense, and delivery phases" },
