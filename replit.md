@@ -12,7 +12,7 @@ RESONANCE Runtime Engine is a full-stack application implementing the Urban Wolf
 - I require a circular integrity gauge and real-time metrics for monitoring analysis status.
 - I need a proof modal displaying `runId`, hashes, and validation results.
 - I want a "Reproduce Execution" button to verify output consistency.
-- I do not want to be exposed to the protocol schema, validators, phase descriptions, audit logs, or retry logic as a public user.
+- I do not want to be exposed to the protocol schema, validators, phase descriptions, audit logs, retry logic, phase names, step counts, or pipeline architecture as a public user. Phase breakdown is admin-only. Public certification documents use generic "Step N" labels. InsightFeed uses generic progress descriptions without methodology details.
 - I want the system to handle BYOK (Bring Your Own Key) for Anthropic and Gemini, with keys stored only in browser `sessionStorage`.
 - I prefer a mandatory structured review form after every completed or hardlocked run, preventing new runs until submitted.
 - I expect clear, sanitized hardlock reasons to be displayed with explanations.
@@ -28,6 +28,7 @@ The application is structured into distinct Public User Interface and Admin Cont
 - **Technology Stack**: React, TypeScript, Vite, Wouter, TanStack Query, Shadcn/ui, and Tailwind CSS.
 - **UI/UX**: Dark mode aesthetic with an invite-only access model. Features a three-zone layout with analysis type selector, image upload, comparison panels, telemetry panel with integrity gauge, proof modal, and reproducibility panel. "Wolf Identity Palette" (`#060a0f` background, burnished gold accents, amber ember active states), wolf mask emblem, Orbitron font, custom CSS for a premium command-platform feel.
 - **Content Protection**: Global content protection shield that blocks right-click, copy/cut/paste, text selection, keyboard shortcuts, drag-and-drop, and printing. Includes tab visibility blur, dev tools detection, and a transparent watermark overlay with session fingerprint.
+- **iOS Zoom Prevention**: Global CSS rule in `index.css` using `@supports (-webkit-touch-callout: none)` forces `font-size: 16px !important` on all `input`, `textarea`, and `select` elements. This prevents iOS Safari from auto-zooming on input focus. Individual inline `fontSize: "16px"` is also applied as belt-and-suspenders. Never use a font size below 16px on any form input element.
 - **Abuse Prevention**: Mandatory terms of use, IP-based rate limiting (3-strike ban), and client/server-side input validation.
 - **Multi-Model Comparison**: Supports up to 3 AI models (OpenAI, Anthropic, Gemini) in parallel, with side-by-side results and cross-model AI summaries.
 - **CircularProtocolEngine**: A multi-layered concentric clockwork UI component with 4 analysis category rings (SYMBOLIC, STRUCTURAL, IDENTITY, AUDIT), mechanical cog aesthetics, phase progress indicators, dynamic rotation speeds tied to execution state, cumulative energy buildup, and a wolf sigil center. Phase labels use reduced font sizes with conditional phase-name display (only active ±2 neighbors) to prevent text overlap.

@@ -268,10 +268,10 @@ function PhaseExecutionTimeline({ phases }: { phases: PhaseTimelineEntry[] }) {
 
   return (
     <SystemBundleCard title="Step Execution Timeline" icon={Activity}>
-      <div className="grid grid-cols-7 sm:grid-cols-7 gap-1">
+      <div className="grid grid-cols-4 sm:grid-cols-7 gap-1">
         {phases.map(p => (
           <div key={p.phaseNumber} className="flex flex-col items-center gap-0.5">
-            <div className="w-5 h-5 sm:w-6 sm:h-6 rounded flex items-center justify-center text-[12px] sm:text-[12px] font-mono font-bold"
+            <div className="w-6 h-6 rounded flex items-center justify-center text-[12px] font-mono font-bold"
               style={{ background: stateColor[p.state] || "rgba(255,255,255,0.08)", color: p.state === "skipped" || p.state === "pending" ? "rgba(255,255,255,0.25)" : "#0a0e14" }}>
               {p.phaseNumber}
             </div>
@@ -553,7 +553,7 @@ function ProviderPanel({
               onChange={e => setKeyInput(e.target.value)}
               onKeyDown={e => { if (e.key === "Enter") handleSave(); }}
               className="flex-1 rounded-md px-3 py-1.5 text-xs font-mono text-white/70 placeholder:text-white/20 focus:outline-none"
-              style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(207,164,92,0.15)" }}
+              style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(207,164,92,0.15)", fontSize: "16px" }}
             />
             <Button
               data-testid={`button-save-key-${editTarget}`}
@@ -933,6 +933,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
           onBlur={() => suggestions.onBlur(input)}
           disabled={isRunning}
           className="resize-none h-28 border-0 bg-transparent font-mono text-sm focus-visible:ring-0 rounded-none text-white/80 placeholder:text-white/20 relative z-10"
+          style={{ fontSize: "16px" }}
         />
       </div>
       {/* Content type selector */}
@@ -1011,7 +1012,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
             )}
           </div>
           <div className="text-[12px] sm:text-[12px] font-mono text-center" style={{ color: "rgba(229,233,240,0.18)" }}>
-            Your content is analyzed through multiple independent phases for maximum depth and accuracy
+            Your content is analyzed through multiple independent stages for maximum depth and accuracy
           </div>
         </div>
       )}
@@ -2166,9 +2167,13 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
               const phaseLines: string[] = [];
               if (status?.phaseTimeline && Array.isArray(status.phaseTimeline)) {
                 (status.phaseTimeline as PhaseTimelineEntry[]).forEach((p: PhaseTimelineEntry) => {
-                  const info = PHASE_INFO[p.phaseNumber];
                   const stateLabel = p.retries > 0 && p.state === "complete" ? "CHECKED→PASS" : p.state === "hardlock" ? "PAUSED" : p.state.toUpperCase();
-                  phaseLines.push(`  Step ${String(p.phaseNumber).padStart(2," ")}  ${(info?.name || "Unknown").padEnd(28)} ${stateLabel}${p.retries > 0 ? ` (${p.retries} checks)` : ""}`);
+                  if (isAdmin) {
+                    const info = PHASE_INFO[p.phaseNumber];
+                    phaseLines.push(`  Step ${String(p.phaseNumber).padStart(2," ")}  ${(info?.name || "Unknown").padEnd(28)} ${stateLabel}${p.retries > 0 ? ` (${p.retries} checks)` : ""}`);
+                  } else {
+                    phaseLines.push(`  Step ${String(p.phaseNumber).padStart(2," ")}  ${"—".padEnd(28)} ${stateLabel}${p.retries > 0 ? ` (${p.retries} checks)` : ""}`);
+                  }
                 });
               }
               const lines = [
@@ -2224,8 +2229,8 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
         </div>
       )}
 
-      {/* Phase Breakdown Accordion */}
-      {(runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && status?.phaseTimeline && (
+      {/* Phase Breakdown Accordion — admin only (methodology is not exposed to public users) */}
+      {isAdmin && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && status?.phaseTimeline && (
         <PhaseBreakdownSection phaseTimeline={status.phaseTimeline} />
       )}
 
@@ -2963,7 +2968,7 @@ function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId: number
     );
   }
 
-  const fieldClass = "w-full bg-white/[0.03] border border-white/8 rounded-md px-3 py-2 text-xs font-mono text-white/70 placeholder:text-white/20 focus:outline-none transition-colors";
+  const fieldClass = "w-full bg-white/[0.03] border border-white/8 rounded-md px-3 py-2 text-base font-mono text-white/70 placeholder:text-white/20 focus:outline-none transition-colors";
   const selectClass = `${fieldClass} appearance-none cursor-pointer`;
 
   return (
@@ -3687,7 +3692,7 @@ function RequestAccessDialog({ open, onOpenChange }: { open: boolean; onOpenChan
             </div>
             <div>
               <label className="text-[12px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Why do you want access? * (min 10 chars)</label>
-              <Textarea value={formData.reason} onChange={e => setFormData(d => ({ ...d, reason: e.target.value }))} rows={3} className="text-xs font-mono" style={{ ...inputStyle, resize: "none" }} data-testid="textarea-request-reason" />
+              <Textarea value={formData.reason} onChange={e => setFormData(d => ({ ...d, reason: e.target.value }))} rows={3} className="font-mono" style={{ ...inputStyle, resize: "none", fontSize: "16px" }} data-testid="textarea-request-reason" />
             </div>
             {formError && <p className="text-xs font-mono text-red-400" data-testid="text-request-form-error">{formError}</p>}
             <div className="flex justify-end gap-2 pt-2">
@@ -3817,7 +3822,7 @@ function ApiAccessRequestDialog({ open, onOpenChange }: { open: boolean; onOpenC
             </div>
             <div>
               <label className="text-[12px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Intended Use Case * (min 10 chars)</label>
-              <Textarea value={formData.useCase} onChange={e => setFormData(d => ({ ...d, useCase: e.target.value }))} rows={3} className="text-xs font-mono" style={{ ...inputStyle, resize: "none" }} data-testid="textarea-api-use-case" />
+              <Textarea value={formData.useCase} onChange={e => setFormData(d => ({ ...d, useCase: e.target.value }))} rows={3} className="font-mono" style={{ ...inputStyle, resize: "none", fontSize: "16px" }} data-testid="textarea-api-use-case" />
             </div>
             <div>
               <label className="text-[12px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>How did you hear about RESONANCE?</label>
@@ -4683,7 +4688,7 @@ export default function PublicHome() {
                             </div>
                             <div className="px-4 py-3 space-y-3">
                               <p className="text-[13px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.40)" }}>
-                                Standard AI gives you one pass. RESONANCE enforces 10 to 21 independent analysis phases — each with its own validation, retry logic, and quality gate. The result is depth and accuracy no single prompt can achieve.
+                                Standard AI gives you one pass. RESONANCE enforces multiple independent analysis stages — each with its own validation and quality gate. The result is depth and accuracy no single prompt can achieve.
                               </p>
                               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                                 <div className="rounded-lg p-3" style={{ background: "rgba(207,164,92,0.03)", border: "1px solid rgba(207,164,92,0.06)" }}>

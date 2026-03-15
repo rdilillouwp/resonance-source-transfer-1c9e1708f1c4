@@ -46,28 +46,28 @@ interface PublicSessionViewData {
 }
 
 const PHASE_DESCRIPTIONS: Record<string, { name: string; desc: string }> = {
-  "1": { name: "Content Reading", desc: "Initial content analysis and comprehension" },
-  "2": { name: "Structure Analysis", desc: "Examines content organization and structure" },
-  "3": { name: "Voice Detection", desc: "Identifies voice and tonal characteristics" },
-  "4": { name: "Tone Calibration", desc: "Calibrates emotional register and tone" },
-  "5": { name: "Deep Scan", desc: "Multi-layered content scanning" },
-  "6": { name: "Pattern Matching", desc: "Detects recurring patterns and structures" },
-  "7": { name: "Perspective Analysis", desc: "Analyzes viewpoint and framing" },
-  "8": { name: "Fact Verification", desc: "Cross-checks claims for accuracy" },
-  "9": { name: "Consistency Check", desc: "Reviews content for internal consistency" },
-  "10": { name: "Context Linking", desc: "Connects contextual references and background" },
-  "11": { name: "Deep Analysis", desc: "In-depth analytical processing" },
-  "12": { name: "Flow Tracing", desc: "Traces progression and narrative flow" },
-  "13": { name: "Source Evaluation", desc: "Evaluates source characteristics and intent" },
-  "14": { name: "Risk Assessment", desc: "Reviews content for potential risks" },
-  "15": { name: "Benchmark Review", desc: "Measures against quality standards" },
-  "15b": { name: "Resonance Synthesis", desc: "Behavioral and resonance signal analysis" },
-  "16": { name: "Validation", desc: "Validates analytical completeness" },
-  "17": { name: "Final Review", desc: "Comprehensive final review pass" },
-  "18": { name: "Quality Gate", desc: "Quality assurance verification" },
-  "19": { name: "Verification", desc: "Generates verification artifacts" },
-  "20": { name: "Assembly", desc: "Assembles final output" },
-  "21": { name: "Delivery", desc: "Final quality check and delivery" },
+  "1": { name: "Step 1", desc: "Analysis phase" },
+  "2": { name: "Step 2", desc: "Analysis phase" },
+  "3": { name: "Step 3", desc: "Analysis phase" },
+  "4": { name: "Step 4", desc: "Analysis phase" },
+  "5": { name: "Step 5", desc: "Analysis phase" },
+  "6": { name: "Step 6", desc: "Analysis phase" },
+  "7": { name: "Step 7", desc: "Analysis phase" },
+  "8": { name: "Step 8", desc: "Analysis phase" },
+  "9": { name: "Step 9", desc: "Analysis phase" },
+  "10": { name: "Step 10", desc: "Analysis phase" },
+  "11": { name: "Step 11", desc: "Analysis phase" },
+  "12": { name: "Step 12", desc: "Analysis phase" },
+  "13": { name: "Step 13", desc: "Analysis phase" },
+  "14": { name: "Step 14", desc: "Analysis phase" },
+  "15": { name: "Step 15", desc: "Analysis phase" },
+  "15b": { name: "Step 15b", desc: "Analysis phase" },
+  "16": { name: "Step 16", desc: "Analysis phase" },
+  "17": { name: "Step 17", desc: "Quality assurance" },
+  "18": { name: "Step 18", desc: "Quality assurance" },
+  "19": { name: "Step 19", desc: "Quality assurance" },
+  "20": { name: "Step 20", desc: "Quality assurance" },
+  "21": { name: "Step 21", desc: "Quality assurance" },
 };
 
 function StatusBadge({ status }: { status: string }) {
@@ -344,7 +344,7 @@ function SessionRequestAccessDialog({ open, onOpenChange }: { open: boolean; onO
             </div>
             <div>
               <label className="text-[12px] font-mono uppercase tracking-wider block mb-1" style={{ color: "rgba(207,164,92,0.6)" }}>Why do you want access? * (min 10 chars)</label>
-              <Textarea value={formData.reason} onChange={e => setFormData(d => ({ ...d, reason: e.target.value }))} rows={3} className="text-xs font-mono" style={{ ...inputStyle, resize: "none" }} data-testid="textarea-request-reason" />
+              <Textarea value={formData.reason} onChange={e => setFormData(d => ({ ...d, reason: e.target.value }))} rows={3} className="font-mono" style={{ ...inputStyle, resize: "none", fontSize: "16px" }} data-testid="textarea-request-reason" />
             </div>
             {formError && <p className="text-xs font-mono text-red-400" data-testid="text-request-form-error">{formError}</p>}
             <div className="flex justify-end gap-2 pt-2">
