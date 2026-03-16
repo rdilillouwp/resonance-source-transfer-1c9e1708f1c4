@@ -750,27 +750,27 @@
 }
 
 @keyframes analysis-ring-locked-shimmer {
-  0%, 100% { fill-opacity: 0.25; }
-  50%      { fill-opacity: 0.35; }
+  0%, 100% { stroke-opacity: 0.85; }
+  50%      { stroke-opacity: 0.95; }
 }
 .analysis-ring-locked {
-  animation: analysis-ring-locked-shimmer 3.5s ease-in-out infinite;
+  animation: analysis-ring-locked-shimmer 3s ease-in-out infinite;
 }
 
 @keyframes analysis-ring-active-pulse {
-  0%, 100% { fill-opacity: 0.10; }
-  50%      { fill-opacity: 0.22; }
+  0%, 100% { stroke-opacity: 0.20; }
+  50%      { stroke-opacity: 0.35; }
 }
 .analysis-ring-active {
-  animation: analysis-ring-active-pulse 3.5s ease-in-out infinite;
+  animation: analysis-ring-active-pulse 3s ease-in-out infinite;
 }
 
 @keyframes analysis-ring-glow-breathe {
-  0%, 100% { stroke-opacity: 0.04; }
-  50%      { stroke-opacity: 0.10; }
+  0%, 100% { stroke-opacity: 0.06; }
+  50%      { stroke-opacity: 0.14; }
 }
 .analysis-ring-glow {
-  animation: analysis-ring-glow-breathe 4s ease-in-out infinite;
+  animation: analysis-ring-glow-breathe 3.5s ease-in-out infinite;
 }
 
 @media (pointer: coarse), (hover: none) {

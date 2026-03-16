@@ -37,9 +37,9 @@ const CX = 240;
 const CY = 240;
 const SIGIL_RADIUS = 72;
 
-const OUTER_RING_R = 220;
-const OUTER_GEAR_OUTER_R = 232;
-const OUTER_GEAR_INNER_R = 210;
+const OUTER_RING_R = 282;
+const OUTER_GEAR_OUTER_R = 292;
+const OUTER_GEAR_INNER_R = 274;
 const OUTER_TEETH = 36;
 
 const PHASE_RING_OUTER_R = 202;
@@ -63,10 +63,10 @@ const ACTIVITY_RING_COLORS = [
 ];
 
 const ANALYSIS_RINGS = [
-  { catIndices: [0], radius: 206, thickness: 10, baseSpeed: 0.08, dir: 1 },
-  { catIndices: [1], radius: 220, thickness: 10, baseSpeed: 0.065, dir: -1 },
-  { catIndices: [2], radius: 234, thickness: 10, baseSpeed: 0.055, dir: 1 },
-  { catIndices: [3, 4], radius: 248, thickness: 10, baseSpeed: 0.095, dir: -1 },
+  { catIndices: [0], radius: 212, thickness: 12, baseSpeed: 0.08, dir: 1 },
+  { catIndices: [1], radius: 228, thickness: 12, baseSpeed: 0.065, dir: -1 },
+  { catIndices: [2], radius: 244, thickness: 12, baseSpeed: 0.055, dir: 1 },
+  { catIndices: [3, 4], radius: 260, thickness: 14, baseSpeed: 0.095, dir: -1 },
 ];
 
 interface GearSpec {
@@ -504,7 +504,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
       style={{ width: size, height: size, overflow: "visible" }}
       data-testid="protocol-engine"
     >
-      <svg width={size} height={size} viewBox="-30 -30 540 540" xmlns="http://www.w3.org/2000/svg"
+      <svg width={size} height={size} viewBox="-55 -55 590 590" xmlns="http://www.w3.org/2000/svg"
         style={{ position: "absolute", inset: 0, overflow: "visible" }}>
         <defs>
           <filter id="amberGlow" x="-100%" y="-100%" width="300%" height="300%">
@@ -549,6 +549,39 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
             <feGaussianBlur stdDeviation="6" />
           </filter>
 
+          <filter id="ringBevel0" x="-10%" y="-10%" width="120%" height="120%">
+            <feGaussianBlur in="SourceAlpha" stdDeviation="1.5" result="blur" />
+            <feSpecularLighting in="blur" surfaceScale="3" specularConstant="0.5" specularExponent="18" result="spec">
+              <fePointLight x={CX} y={CY - 300} z="120" />
+            </feSpecularLighting>
+            <feComposite in="spec" in2="SourceAlpha" operator="in" result="specIn" />
+            <feComposite in="SourceGraphic" in2="specIn" operator="arithmetic" k1="0" k2="1" k3="0.25" k4="0" />
+          </filter>
+          <filter id="ringBevel1" x="-10%" y="-10%" width="120%" height="120%">
+            <feGaussianBlur in="SourceAlpha" stdDeviation="1.5" result="blur" />
+            <feSpecularLighting in="blur" surfaceScale="3" specularConstant="0.45" specularExponent="18" result="spec">
+              <fePointLight x={CX} y={CY - 300} z="110" />
+            </feSpecularLighting>
+            <feComposite in="spec" in2="SourceAlpha" operator="in" result="specIn" />
+            <feComposite in="SourceGraphic" in2="specIn" operator="arithmetic" k1="0" k2="1" k3="0.22" k4="0" />
+          </filter>
+          <filter id="ringBevel2" x="-10%" y="-10%" width="120%" height="120%">
+            <feGaussianBlur in="SourceAlpha" stdDeviation="1.2" result="blur" />
+            <feSpecularLighting in="blur" surfaceScale="2.5" specularConstant="0.4" specularExponent="16" result="spec">
+              <fePointLight x={CX} y={CY - 300} z="100" />
+            </feSpecularLighting>
+            <feComposite in="spec" in2="SourceAlpha" operator="in" result="specIn" />
+            <feComposite in="SourceGraphic" in2="specIn" operator="arithmetic" k1="0" k2="1" k3="0.2" k4="0" />
+          </filter>
+          <filter id="ringBevel3" x="-10%" y="-10%" width="120%" height="120%">
+            <feGaussianBlur in="SourceAlpha" stdDeviation="1" result="blur" />
+            <feSpecularLighting in="blur" surfaceScale="2" specularConstant="0.35" specularExponent="14" result="spec">
+              <fePointLight x={CX} y={CY - 300} z="90" />
+            </feSpecularLighting>
+            <feComposite in="spec" in2="SourceAlpha" operator="in" result="specIn" />
+            <feComposite in="SourceGraphic" in2="specIn" operator="arithmetic" k1="0" k2="1" k3="0.18" k4="0" />
+          </filter>
+
           <radialGradient id="pulseOutwardGrad" cx="50%" cy="50%" r="50%">
             <stop offset="0%" stopColor="#00e5ff" stopOpacity="1" />
             <stop offset="30%" stopColor="#F97316" stopOpacity="0.5" />
@@ -570,13 +603,13 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         </defs>
 
         {/* === ATMOSPHERE === */}
-        <circle cx={CX} cy={CY} r={238} fill="url(#atmosphereGlow)" />
+        <circle cx={CX} cy={CY} r={295} fill="url(#atmosphereGlow)" />
         <ellipse cx={CX - 50} cy={CY - 60} rx={130} ry={110}
           fill={runState === "running" ? "#00e5ff" : "#8B7355"}
           fillOpacity={runState === "running" ? 0.012 : 0.005}
           filter="url(#atmosphereBloom)" />
 
-        {/* === CONCENTRIC ANALYSIS RINGS === */}
+        {/* === CONCENTRIC ANALYSIS RINGS (CRYPTEX BANDS) === */}
         {ANALYSIS_RINGS.map((ring, ri) => {
           const cats = ring.catIndices.map(ci => categoryCompletion[ci]);
           const totalDone = cats.reduce((sum, c) => sum + c.done, 0);
@@ -585,6 +618,11 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           const isActive = cats.some(c => c.active);
           const ringColor = ACTIVITY_RING_COLORS[ri] || ACTIVITY_RING_COLORS[0];
           const r = ring.radius;
+          const t = ring.thickness;
+          const depthIndex = ANALYSIS_RINGS.length - 1 - ri;
+          const bgOpacity = 0.30 - depthIndex * 0.03;
+          const highlightOpacity = 0.12 - depthIndex * 0.02;
+          const shadowOpacity = 0.30 + depthIndex * 0.04;
           const startA = -Math.PI / 2;
 
           const bgTrackEndA = startA + 2 * Math.PI * 0.999;
@@ -600,26 +638,38 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
           return (
             <g key={`aring-${ri}`}>
+              <circle cx={CX} cy={CY} r={r}
+                fill="none" stroke="rgba(0,0,0,0.5)"
+                strokeWidth={t + 2} strokeOpacity={shadowOpacity * 0.5} />
+
               <path d={bgTrackD} fill="none"
-                stroke={ringColor.color} strokeWidth={ring.thickness}
-                strokeOpacity={0.12} strokeLinecap="round" />
+                stroke={ringColor.color} strokeWidth={t}
+                strokeOpacity={bgOpacity} strokeLinecap="round"
+                filter={`url(#ringBevel${ri})`} />
+
+              <circle cx={CX} cy={CY} r={r + t / 2 - 0.5}
+                fill="none" stroke={`rgba(255,255,255,${highlightOpacity})`}
+                strokeWidth={0.6} />
+              <circle cx={CX} cy={CY} r={r - t / 2 + 0.5}
+                fill="none" stroke={`rgba(0,0,0,${shadowOpacity})`}
+                strokeWidth={0.6} />
 
               {fillD && (
                 <>
                   <path d={fillD} fill="none"
-                    stroke={ringColor.color} strokeWidth={ring.thickness}
-                    strokeOpacity={0.85 + energyLevel * 0.15}
+                    stroke={ringColor.color} strokeWidth={t}
+                    strokeOpacity={0.88 + energyLevel * 0.12}
                     strokeLinecap="round"
                     className="analysis-ring-locked"
-                    style={{ filter: isActive ? `drop-shadow(0 0 6px ${ringColor.glow})` : undefined }} />
+                    style={{ filter: isActive ? `drop-shadow(0 0 8px ${ringColor.glow}) drop-shadow(0 0 3px ${ringColor.glow})` : `drop-shadow(0 0 3px ${ringColor.glow})` }} />
 
                   {fillRatio > 0.01 && fillRatio < 1 && (
                     <circle
                       cx={CX + r * Math.cos(fillEndA)}
                       cy={CY + r * Math.sin(fillEndA)}
-                      r={ring.thickness / 2 + 2}
+                      r={t / 2 + 3}
                       fill={ringColor.color}
-                      fillOpacity={0.35 + energyLevel * 0.25}
+                      fillOpacity={0.45 + energyLevel * 0.3}
                       style={{ filter: `blur(3px)` }}
                     />
                   )}
@@ -628,8 +678,8 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
               {isActive && runState === "running" && (
                 <path d={bgTrackD} fill="none"
-                  stroke={ringColor.color} strokeWidth={ring.thickness + 4}
-                  strokeOpacity={0.06 + energyLevel * 0.08}
+                  stroke={ringColor.color} strokeWidth={t + 6}
+                  strokeOpacity={0.08 + energyLevel * 0.1}
                   strokeLinecap="round"
                   className="analysis-ring-glow" />
               )}
@@ -644,9 +694,9 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
               const gapR = (ring.radius + nextRing.radius) / 2;
               return (
                 <circle key={`egap-${i}`} cx={CX} cy={CY} r={gapR}
-                  fill="none" stroke="#00e5ff" strokeWidth={0.4}
-                  strokeOpacity={0.02 + (energyLevel - 0.3) * 0.06}
-                  strokeDasharray="2 6" />
+                  fill="none" stroke="#00e5ff" strokeWidth={0.3}
+                  strokeOpacity={0.03 + (energyLevel - 0.3) * 0.05}
+                  strokeDasharray="1.5 8" />
               );
             })}
           </g>
