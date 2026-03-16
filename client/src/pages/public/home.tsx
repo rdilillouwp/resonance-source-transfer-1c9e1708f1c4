@@ -946,19 +946,19 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
           </span>
         )}
       </div>
-      <div className="relative">
+      <div className="relative m-3 sm:m-4 rounded-lg" style={{ background: "rgba(0, 229, 255, 0.03)", border: "1px solid rgba(0, 229, 255, 0.12)", boxShadow: "inset 0 1px 0 rgba(0, 229, 255, 0.05), inset 0 2px 8px rgba(0, 0, 0, 0.3)" }}>
         {showSuggestionOverlay && (
-          <div className="absolute inset-0 pointer-events-none px-3 py-2 flex flex-col gap-1" data-testid="suggestion-overlay">
+          <div className="absolute inset-0 pointer-events-none px-3 py-2.5 flex flex-col gap-1" data-testid="suggestion-overlay">
             <span
               className="text-[14px] font-mono transition-opacity duration-500 ease-in-out"
-              style={{ opacity: suggestions.visible ? 0.50 : 0, color: "rgba(0,229,255,0.90)" }}
+              style={{ opacity: suggestions.visible ? 0.65 : 0, color: "rgba(0,229,255,0.90)" }}
               data-testid="text-suggestion-main"
             >
               {suggestions.current.main}
             </span>
             <span
               className="text-[12px] font-mono transition-opacity duration-500 ease-in-out"
-              style={{ opacity: suggestions.visible ? 0.35 : 0, color: "rgba(0,229,255,0.95)" }}
+              style={{ opacity: suggestions.visible ? 0.45 : 0, color: "rgba(0,229,255,0.95)" }}
               data-testid="text-suggestion-helper"
             >
               {suggestions.current.helper}
@@ -967,7 +967,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
         )}
         <Textarea
           data-testid="input-subject"
-          placeholder=""
+          placeholder="Paste or type your text here..."
           value={input}
           autoComplete="off"
           onChange={e => {
@@ -983,7 +983,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
           }}
           onBlur={() => suggestions.onBlur(input)}
           disabled={isRunning}
-          className="resize-none h-28 border-0 bg-transparent font-mono text-sm focus-visible:ring-0 rounded-none text-white/80 placeholder:text-white/35 relative z-10"
+          className="resize-none h-28 border-0 bg-transparent font-mono text-sm focus-visible:ring-0 rounded-none text-white/80 placeholder:text-white/40 relative z-10"
           style={{ fontSize: "16px" }}
         />
       </div>
