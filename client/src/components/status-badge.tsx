@@ -25,6 +25,11 @@ export function StatusBadge({ status }: { status: string }) {
     case "error":
       variant = "destructive";
       break;
+    case "hardlocked_reviewable":
+      variant = "destructive";
+      displayText = "Reviewable Gate";
+      extraClass = "text-orange-400 border-orange-500/40 bg-orange-500/10";
+      break;
   }
 
   return (

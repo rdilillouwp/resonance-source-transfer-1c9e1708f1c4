@@ -338,7 +338,14 @@ export default function Sessions() {
                         </div>
                       </TableCell>
                       <TableCell>
-                        <StatusBadge status={session.status} />
+                        <div className="flex items-center gap-1.5">
+                          <StatusBadge status={session.status} />
+                          {session.executionMode === "admin" && (
+                            <Badge variant="outline" className="text-[9px] px-1 py-0 h-4 border-purple-500/40 text-purple-400 bg-purple-950/30" data-testid={`badge-admin-mode-${session.id}`}>
+                              ADMIN
+                            </Badge>
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell className="hidden md:table-cell" data-testid={`cell-failure-reason-${session.id}`}>
                         {(session.status === "failed" || session.status === "hardlocked") && failureReasons?.[session.id] ? (
@@ -457,6 +464,8 @@ export default function Sessions() {
                             >
                               {session.status === "in_progress" ? (
                                 <><Activity className="w-3 h-3 mr-1" />Run</>
+                              ) : session.status === "hardlocked_reviewable" ? (
+                                <><ShieldAlert className="w-3 h-3 mr-1" />Override</>
                               ) : session.status === "hardlocked" ? (
                                 <><Lock className="w-3 h-3 mr-1" />Review</>
                               ) : (

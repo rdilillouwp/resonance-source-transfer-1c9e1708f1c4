@@ -40,6 +40,7 @@ export const sessions = pgTable("sessions", {
   conversionScore: real("conversion_score"),
   resonanceRating: real("resonance_rating"),
   objectiveScores: json("objective_scores"),
+  executionMode: text("execution_mode").notNull().default("user"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
@@ -391,7 +392,7 @@ export const insertEmergentFunctionSchema = createInsertSchema(emergentFunctions
 export const insertEmergentStressRunSchema = createInsertSchema(emergentStressRuns).omit({ id: true, createdAt: true });
 
 export const insertProtocolSchema = createInsertSchema(protocols).omit({ id: true, createdAt: true });
-export const insertSessionSchema = createInsertSchema(sessions).omit({ id: true, createdAt: true, updatedAt: true, status: true, currentPhaseIndex: true });
+export const insertSessionSchema = createInsertSchema(sessions).omit({ id: true, createdAt: true, updatedAt: true, status: true, currentPhaseIndex: true, executionMode: true });
 export const insertOutputBundleSchema = createInsertSchema(outputBundles).omit({ id: true, createdAt: true });
 export const insertFeedbackSchema = createInsertSchema(feedback).omit({ id: true, createdAt: true });
 export const insertIpBanSchema = createInsertSchema(ipBans).omit({ id: true, bannedAt: true, updatedAt: true });

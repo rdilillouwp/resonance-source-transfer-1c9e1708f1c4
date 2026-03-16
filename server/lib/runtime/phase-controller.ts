@@ -17,6 +17,7 @@ export interface PhaseControllerResult {
   result?: PhaseExecutionResult;
   hardlocked: boolean;
   hardlockReason?: string;
+  hardlockReviewable?: boolean;
   sessionComplete: boolean;
   nextPhaseIndex: number;
   message: string;
@@ -58,6 +59,7 @@ async function advanceSessionInner(
   if (!session) {
     throw new Error(`Session ${sessionId} not found`);
   }
+  const executionMode = (session.executionMode === "admin" ? "admin" : "user") as "user" | "admin";
 
   if (session.status === "hardlocked") {
     return {
@@ -67,6 +69,17 @@ async function advanceSessionInner(
       sessionComplete: false,
       nextPhaseIndex: session.currentPhaseIndex,
       message: "Session hardlocked. Cannot execute.",
+    };
+  }
+
+  if (session.status === "hardlocked_reviewable") {
+    return {
+      success: false,
+      hardlocked: true,
+      hardlockReason: "Session is hardlocked (reviewable gate). Admin override required to continue.",
+      sessionComplete: false,
+      nextPhaseIndex: session.currentPhaseIndex,
+      message: "Session hardlocked (reviewable). Use override endpoint to authorize continuation.",
     };
   }
 
@@ -321,6 +334,7 @@ async function advanceSessionInner(
     inputContentType,
     imageData,
     analysisType,
+    executionMode,
   };
 
   if (currentPhase.id === "phase_9b") {
@@ -578,12 +592,17 @@ async function advanceSessionInner(
   const nextPhaseIndex = result.status === "passed" ? currentPhaseIndex + 1 : currentPhaseIndex;
   const isComplete = result.status === "passed" && nextPhaseIndex >= phases.length;
 
-  const newStatus = isKnowledgeGap ? "knowledge_gap"
-    : isHardlocked ? "hardlocked"
-      : isComplete ? "completed"
-        : "in_progress";
+  const refreshedSession = await storage.getSession(sessionId);
+  const isReviewableGate = refreshedSession?.status === "hardlocked_reviewable";
 
-  await storage.updateSessionStatus(sessionId, newStatus, nextPhaseIndex);
+  if (!isReviewableGate) {
+    const newStatus = isKnowledgeGap ? "knowledge_gap"
+      : isHardlocked ? "hardlocked"
+        : isComplete ? "completed"
+          : "in_progress";
+
+    await storage.updateSessionStatus(sessionId, newStatus, nextPhaseIndex);
+  }
 
   const completionStatus: PhaseCompletionStatus =
     result.status === "passed" ? "PASS"
@@ -632,17 +651,20 @@ async function advanceSessionInner(
   return {
     success: result.status === "passed",
     result,
-    hardlocked: isHardlocked,
+    hardlocked: isHardlocked || isReviewableGate,
     hardlockReason: result.hardlockReason,
+    hardlockReviewable: isReviewableGate,
     sessionComplete: isComplete || isKnowledgeGap,
     nextPhaseIndex,
     message: isKnowledgeGap
       ? `KNOWLEDGE_GAP: The model does not have sufficient training data on this subject. Session ended gracefully.`
-      : isHardlocked
-        ? `HARDLOCK: ${result.hardlockReason}`
-        : result.status === "passed"
-          ? `Phase ${currentPhaseIndex + 1} (${currentPhase.name}) passed validation.`
-          : `Phase ${currentPhaseIndex + 1} failed validation.`,
+      : isReviewableGate
+        ? `REVIEWABLE_GATE: ${result.hardlockReason}. Admin override available.`
+        : isHardlocked
+          ? `HARDLOCK: ${result.hardlockReason}`
+          : result.status === "passed"
+            ? `Phase ${currentPhaseIndex + 1} (${currentPhase.name}) passed validation.`
+            : `Phase ${currentPhaseIndex + 1} failed validation.`,
     completionSignal: signal,
     dependencyViolation: false,
     adapterNote: adapterTranslated ? "External observation schema detected and translated to Phase I structure." : undefined,

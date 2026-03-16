@@ -262,14 +262,14 @@ export async function executePhase(
   // Log the execution
   await logPhaseExecution(ctx.sessionId, phaseExec.id, result);
 
-  // If hardlocked, trigger hardlock on session
   if (retryResult.hardlocked) {
     await triggerHardlock(
       ctx.sessionId,
       phase.id,
       retryResult.hardlockReason || "Hardlock condition triggered",
       "HARDLOCK_CONDITION_MET",
-      result.prompt
+      result.prompt,
+      ctx.executionMode
     );
   }
 

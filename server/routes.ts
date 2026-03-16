@@ -193,7 +193,7 @@ async function runSequentialLoop(
 
     for (let i = 0; i < phaseCount; i++) {
       const current = await storage.getSession(sessionId);
-      if (!current || current.status === "hardlocked" || current.status === "completed" || current.status === "failed" || current.status === "knowledge_gap") {
+      if (!current || current.status === "hardlocked" || current.status === "hardlocked_reviewable" || current.status === "completed" || current.status === "failed" || current.status === "knowledge_gap") {
         console.log(`[SEQ] Session ${sessionId} stopping at phase ${i} — status: ${current?.status}`);
         break;
       }
@@ -612,7 +612,7 @@ export async function registerRoutes(
     try {
       const allSessions = await storage.getSessions();
       const failedSessionIds = allSessions
-        .filter(s => s.status === "failed" || s.status === "hardlocked")
+        .filter(s => s.status === "failed" || s.status === "hardlocked" || s.status === "hardlocked_reviewable")
         .map(s => s.id);
       const reasons = await storage.getSessionFailureReasons(failedSessionIds);
       res.json(reasons);
@@ -663,7 +663,7 @@ export async function registerRoutes(
   app.post(api.sessions.create.path, async (req, res) => {
     try {
       const input = api.sessions.create.input.parse(req.body);
-      const session = await storage.createSession(input);
+      const session = await storage.createSession({ ...input, executionMode: "admin" });
 
       const clientIp = getClientIp(req);
       if (clientIp && clientIp !== "unknown") {
@@ -710,6 +710,14 @@ export async function registerRoutes(
         return res.status(400).json({
           message: "Session is HARDLOCKED. Manual review required. No further execution permitted.",
           hardlocked: true,
+        });
+      }
+
+      if (session.status === "hardlocked_reviewable") {
+        return res.status(400).json({
+          message: "Session is hardlocked (reviewable gate). Use the override endpoint to authorize continuation.",
+          hardlocked: true,
+          reviewable: true,
         });
       }
 
@@ -777,6 +785,31 @@ export async function registerRoutes(
       });
     } catch (err: any) {
       console.error("[RESONANCE] Execution error:", err);
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- HARDLOCK OVERRIDE (admin-only) ---
+  app.post("/api/admin/sessions/:id/override-hardlock", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+
+      const sessionId = Number(req.params.id);
+      const { justification } = req.body;
+
+      if (!justification?.trim() || justification.trim().length < 10) {
+        return res.status(400).json({ message: "Justification is required (minimum 10 characters)." });
+      }
+
+      const { overrideHardlock } = await import("./lib/runtime/hardlock-manager");
+      const result = await overrideHardlock(sessionId, justification.trim(), "admin");
+
+      if (!result.success) {
+        return res.status(400).json({ message: result.message });
+      }
+
+      res.json(result);
+    } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
   });
@@ -1797,7 +1830,7 @@ export async function registerRoutes(
         const bucketEntry = bucketMap.get(bucketKey) || { total: 0, completed: 0, hardlocked: 0, failed: 0 };
         bucketEntry.total++;
         if (r.status === "completed") bucketEntry.completed++;
-        else if (r.status === "hardlocked") bucketEntry.hardlocked++;
+        else if (r.status === "hardlocked" || r.status === "hardlocked_reviewable") bucketEntry.hardlocked++;
         else if (r.status === "failed") bucketEntry.failed++;
         bucketMap.set(bucketKey, bucketEntry);
 
@@ -1805,12 +1838,12 @@ export async function registerRoutes(
         const pEntry = providerMap.get(provider) || { total: 0, completed: 0, hardlocked: 0, totalRetries: 0, promptTokens: 0, completionTokens: 0, totalDurationSeconds: 0, durationCount: 0 };
         pEntry.total++;
         if (r.status === "completed") pEntry.completed++;
-        if (r.status === "hardlocked") pEntry.hardlocked++;
+        if (r.status === "hardlocked" || r.status === "hardlocked_reviewable") pEntry.hardlocked++;
         pEntry.totalRetries += Number(r.total_retries);
         pEntry.promptTokens += Number(r.prompt_tokens);
         pEntry.completionTokens += Number(r.completion_tokens);
         const dur = Number(r.duration_seconds);
-        if (dur > 0 && (r.status === "completed" || r.status === "hardlocked")) {
+        if (dur > 0 && (r.status === "completed" || r.status === "hardlocked" || r.status === "hardlocked_reviewable")) {
           pEntry.totalDurationSeconds += dur;
           pEntry.durationCount++;
         }
@@ -1820,7 +1853,7 @@ export async function registerRoutes(
         const retries = Number(r.total_retries);
         const completedPhases = Number(r.completed_phases);
         let score: number;
-        if (r.status === "hardlocked") score = 0;
+        if (r.status === "hardlocked" || r.status === "hardlocked_reviewable") score = 0;
         else if (r.status !== "completed") score = Math.floor((completedPhases / totalPhases) * 70);
         else if (retries === 0) score = 100;
         else if (retries === 1) score = 94;
@@ -1833,7 +1866,7 @@ export async function registerRoutes(
         const ip = r.client_ip || "unknown";
         const ipEntry = ipMap.get(ip) || { count: 0, hardlocks: 0, retries: 0 };
         ipEntry.count++;
-        if (r.status === "hardlocked") ipEntry.hardlocks++;
+        if (r.status === "hardlocked" || r.status === "hardlocked_reviewable") ipEntry.hardlocks++;
         ipEntry.retries += Number(r.total_retries);
         ipMap.set(ip, ipEntry);
       }
@@ -1874,7 +1907,7 @@ export async function registerRoutes(
 
       const totalSessions = rows.length;
       const totalCompleted = rows.filter(r => r.status === "completed").length;
-      const totalHardlocked = rows.filter(r => r.status === "hardlocked").length;
+      const totalHardlocked = rows.filter(r => r.status === "hardlocked" || r.status === "hardlocked_reviewable").length;
       const uniqueIpCount = ipMap.size;
 
       res.json({
@@ -1934,6 +1967,7 @@ export async function registerRoutes(
         phaseRoute: ALL_PHASE_IDS,
         routeProfile: "test_mode",
         clientIp: getClientIp(req),
+        executionMode: "admin",
       });
 
       lookupIpIntelligence(getClientIp(req)).catch(() => {});
@@ -1992,7 +2026,7 @@ export async function registerRoutes(
 
       let runStatus: "running" | "completed" | "hardlocked" | "cancelled" = "running";
       if (session.status === "completed" || session.status === "failed") runStatus = "completed";
-      else if (session.status === "hardlocked") runStatus = "hardlocked";
+      else if (session.status === "hardlocked" || session.status === "hardlocked_reviewable") runStatus = "hardlocked";
       else if (session.status === "cancelled") runStatus = "cancelled";
 
       const sessionCreatedAt = new Date(session.createdAt).getTime();
@@ -2259,7 +2293,7 @@ export async function registerRoutes(
 
       let runStatus: "running" | "completed" | "hardlocked" | "knowledge_gap" = "running";
       if (session.status === "completed" || session.status === "failed") runStatus = "completed";
-      else if (session.status === "hardlocked") runStatus = "hardlocked";
+      else if (session.status === "hardlocked" || session.status === "hardlocked_reviewable") runStatus = "hardlocked";
       else if (session.status === "knowledge_gap") runStatus = "knowledge_gap";
 
       const phases = allPhases.map((phase: any) => {
@@ -2345,7 +2379,7 @@ export async function registerRoutes(
 
       const session = await storage.getSession(sessionId);
       if (!session) return res.status(404).json({ message: "Session not found" });
-      if (session.status !== "completed" && session.status !== "hardlocked" && session.status !== "knowledge_gap") {
+      if (session.status !== "completed" && session.status !== "hardlocked" && session.status !== "hardlocked_reviewable" && session.status !== "knowledge_gap") {
         return res.status(400).json({ message: "Session not yet complete" });
       }
 
@@ -2524,7 +2558,7 @@ Respond with valid JSON only. Be concise and specific.`,
       if (!session || session.routeProfile !== "sequential_test") {
         return res.status(404).json({ message: "Sequential run not found" });
       }
-      if (session.status === "hardlocked" || session.status === "completed" || session.status === "knowledge_gap") {
+      if (session.status === "hardlocked" || session.status === "hardlocked_reviewable" || session.status === "completed" || session.status === "knowledge_gap") {
         return res.status(400).json({ message: `Session is already ${session.status}` });
       }
       if (activeSequentialLoops.has(sessionId)) {
@@ -2792,7 +2826,7 @@ Respond with valid JSON only. Be concise and specific.`,
         return res.status(404).json({ message: "Session not found" });
       }
 
-      if (session.status !== "completed" && session.status !== "hardlocked" && session.status !== "knowledge_gap") {
+      if (session.status !== "completed" && session.status !== "hardlocked" && session.status !== "hardlocked_reviewable" && session.status !== "knowledge_gap") {
         return res.status(400).json({ message: "Session not yet complete" });
       }
 
@@ -3535,7 +3569,7 @@ Rules:
       if (!userSession || !session.inviteCodeId || userSession.inviteCodeId !== session.inviteCodeId) {
         return res.status(404).json({ message: "Session not found" });
       }
-      if (session.status !== "completed" && session.status !== "running" && session.status !== "hardlocked") {
+      if (session.status !== "completed" && session.status !== "running" && session.status !== "hardlocked" && session.status !== "hardlocked_reviewable") {
         return res.status(403).json({ message: "Session not accessible" });
       }
       const { events } = req.body;
@@ -4088,6 +4122,7 @@ Rules:
         priorSessionId,
         priorContext,
         deviceInfo,
+        executionMode: isAdminSession ? "admin" : "user",
       });
 
       if (resumedFromSessionId !== null && resumeFromPhase > 0) {
@@ -4206,7 +4241,7 @@ Rules:
           for (let i = effectiveStartPhase; i < phaseRoute.length; i++) {
             lastPhaseIndex = i;
             const currentSession = await storage.getSession(session.id);
-            if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed" || currentSession.status === "knowledge_gap") {
+            if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "hardlocked_reviewable" || currentSession.status === "completed" || currentSession.status === "knowledge_gap") {
               break;
             }
             await advanceSession(session.id, protocolDef, enrichedInput, provider, userApiKey, inputContentType, imageData, analysisType);
@@ -4341,6 +4376,7 @@ Rules:
           comparisonGroupId,
           analysisType: analysisType ?? null,
           deviceInfo: compDeviceInfo,
+          executionMode: isAdminSession ? "admin" : "user",
         });
         sessionIds.push(session.id);
 
@@ -4391,7 +4427,7 @@ Rules:
         ((currentSid: number) => {
           const tryRefundComparisonGroup = async () => {
             if (isAdminSession) return;
-            const terminalStatuses = ["completed", "failed", "hardlocked", "knowledge_gap", "cancelled"];
+            const terminalStatuses = ["completed", "failed", "hardlocked", "hardlocked_reviewable", "knowledge_gap", "cancelled"];
             const groupSessions = await storage.getSessionsByComparisonGroup(comparisonGroupId);
             const allTerminal = groupSessions.length > 0 && groupSessions.every(gs => terminalStatuses.includes(gs.status));
             if (!allTerminal) return;
@@ -4417,7 +4453,7 @@ Rules:
               for (let i = 0; i < phaseRoute.length; i++) {
                 lastPhaseIndex = i;
                 const currentSession = await storage.getSession(currentSid);
-                if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed" || currentSession.status === "knowledge_gap") break;
+                if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "hardlocked_reviewable" || currentSession.status === "completed" || currentSession.status === "knowledge_gap") break;
                 await advanceSession(currentSid, protocolDef, input, providerName, userApiKey, inputContentType, imageData, analysisType);
               }
               await tryRefundComparisonGroup().catch(() => {});
@@ -4474,7 +4510,7 @@ Rules:
         let status: "running" | "completed" | "hardlocked" | "failed" | "knowledge_gap" = "running";
         if (session.status === "completed") status = "completed";
         else if (session.status === "knowledge_gap") status = "knowledge_gap";
-        else if (session.status === "hardlocked") status = "hardlocked";
+        else if (session.status === "hardlocked" || session.status === "hardlocked_reviewable") status = "hardlocked";
         else if (session.status === "failed") status = "failed";
 
         const cached = sessionStore.get(session.id);
@@ -4520,7 +4556,7 @@ Rules:
         };
       }));
 
-      const allDone = results.every(r => r.status === "completed" || r.status === "hardlocked" || r.status === "failed");
+      const allDone = results.every(r => r.status === "completed" || r.status === "hardlocked" || r.status === "hardlocked_reviewable" || r.status === "failed");
 
       res.json({
         comparisonGroupId: groupId,
@@ -4553,7 +4589,7 @@ Rules:
         }
       }
 
-      const completedSessions = groupSessions.filter(s => s.status === "completed" || s.status === "hardlocked");
+      const completedSessions = groupSessions.filter(s => s.status === "completed" || s.status === "hardlocked" || s.status === "hardlocked_reviewable");
       if (completedSessions.length < 2) {
         return res.status(400).json({ message: "At least 2 completed sessions required for cross-model comparison." });
       }
@@ -4658,7 +4694,7 @@ Be specific about content differences, not process details. Do not mention inter
       let status: "running" | "completed" | "hardlocked" | "knowledge_gap" = "running";
       if (session.status === "completed") status = "completed";
       else if (session.status === "knowledge_gap") status = "knowledge_gap";
-      else if (session.status === "hardlocked") status = "hardlocked";
+      else if (session.status === "hardlocked" || session.status === "hardlocked_reviewable") status = "hardlocked";
 
       const phaseExecMap = new Map(phaseExecutions.map(pe => [pe.phaseId, pe]));
       const isPsychRoute = sessionPhaseRoute.some(id => id.startsWith("psych_"));
@@ -4786,7 +4822,7 @@ Be specific about content differences, not process details. Do not mention inter
       // Build sanitized hardlock reason if hardlocked
       let hardlockReason: string | null = null;
       let knowledgeGapDetected = status === "knowledge_gap";
-      if (status === "hardlocked") {
+      if (status === "hardlocked" || status === "hardlocked_reviewable") {
         const hardlockLog = logs.find(l => l.action === "hardlock_triggered");
         const breachType = (hardlockLog?.details as any)?.breachType as string | undefined;
         const HARDLOCK_REASON_MAP: Record<string, string> = {
@@ -4833,12 +4869,12 @@ Be specific about content differences, not process details. Do not mention inter
         protocolComplete,
         hardlockReason,
         knowledgeGapDetected,
-        phaseTimeline: (isAdmin || status === "completed" || status === "hardlocked" || status === "knowledge_gap") ? phaseTimeline : null,
+        phaseTimeline: (isAdmin || status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? phaseTimeline : null,
         timeline: isAdmin ? timeline : userTimeline,
         integrityScore,
-        proof: (status === "completed" || status === "hardlocked" || status === "knowledge_gap") ? proof : null,
-        estimatedCostUsd: (status === "completed" || status === "hardlocked" || status === "knowledge_gap") ? estimatedCostUsd : null,
-        estimatedWaterMl: (status === "completed" || status === "hardlocked" || status === "knowledge_gap") ? estimatedWaterMl : null,
+        proof: (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? proof : null,
+        estimatedCostUsd: (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? estimatedCostUsd : null,
+        estimatedWaterMl: (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? estimatedWaterMl : null,
         executionTrace,
         isAdmin,
       });
@@ -4855,7 +4891,7 @@ Be specific about content differences, not process details. Do not mention inter
       if (!session) {
         return res.status(404).json({ message: "Session not found" });
       }
-      if (session.status !== "completed" && session.status !== "hardlocked" && session.status !== "knowledge_gap") {
+      if (session.status !== "completed" && session.status !== "hardlocked" && session.status !== "hardlocked_reviewable" && session.status !== "knowledge_gap") {
         return res.status(403).json({ message: "Session is still in progress" });
       }
 
@@ -4882,10 +4918,10 @@ Be specific about content differences, not process details. Do not mention inter
       }
 
       const storedInput = logs.find(l => l.action === "session_input")?.prompt || "";
-      const sessionStatus = session.status as "completed" | "hardlocked";
+      const normalizedStatus = (session.status === "hardlocked_reviewable" ? "hardlocked" : session.status) as "completed" | "hardlocked";
       const routePhaseCount = (session.phaseRoute as string[] || ALL_PHASE_IDS).length;
-      const integrityScore = computeIntegrityScore(sessionStatus, totalRetries, completedPhases.length, routePhaseCount, totalExternalConstraintRetries);
-      const proof = buildProof(sessionId, session.provider, sessionStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, routePhaseCount);
+      const integrityScore = computeIntegrityScore(normalizedStatus, totalRetries, completedPhases.length, routePhaseCount, totalExternalConstraintRetries);
+      const proof = buildProof(sessionId, session.provider, normalizedStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, routePhaseCount);
 
       const sessionPhaseRoute = (session.phaseRoute as string[] | null) || ALL_PHASE_IDS;
       const sessionRouteProfile = (session.routeProfile as string) || "full";
@@ -4952,7 +4988,7 @@ Be specific about content differences, not process details. Do not mention inter
           sessions: sessions.length,
           totalLogs: logs.length,
           activeSessions: sessions.filter(s => s.status === "in_progress").length,
-          hardlockedSessions: sessions.filter(s => s.status === "hardlocked").length,
+          hardlockedSessions: sessions.filter(s => s.status === "hardlocked" || s.status === "hardlocked_reviewable").length,
           completedSessions: sessions.filter(s => s.status === "completed").length,
         },
       });
@@ -6203,7 +6239,7 @@ Be specific about content differences, not process details. Do not mention inter
   app.get("/api/admin/behavioral-resonance/feedback-loop-status", requireAdminToken, async (req, res) => {
     try {
       const sessions = await storage.getSessions();
-      const completedSessions = sessions.filter(s => s.status === "completed" || s.status === "hardlocked").slice(0, 50);
+      const completedSessions = sessions.filter(s => s.status === "completed" || s.status === "hardlocked" || s.status === "hardlocked_reviewable").slice(0, 50);
       const statuses = await Promise.all(completedSessions.map(async (session) => {
         const auditLogs = await storage.getAuditLogs(session.id);
         const phase15Completed = auditLogs.some(l => l.action === "phase_passed" && (l.details as any)?.phaseId === "phase_15");
@@ -6950,7 +6986,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
 
       const normalizeStatus = (s: string): "running" | "completed" | "hardlocked" => {
         if (s === "completed" || s === "knowledge_gap") return "completed";
-        if (s === "hardlocked") return "hardlocked";
+        if (s === "hardlocked" || s === "hardlocked_reviewable") return "hardlocked";
         return "running";
       };
       const scoreA = computeIntegrityScore(

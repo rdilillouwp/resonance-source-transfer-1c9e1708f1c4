@@ -4,7 +4,7 @@ import { useSession, useExecuteSession, usePhaseExecutions } from "@/hooks/use-s
 import { useProtocol } from "@/hooks/use-protocols";
 import { useLogs } from "@/hooks/use-logs";
 import { useQuery } from "@tanstack/react-query";
-import { adminFetch } from "@/lib/queryClient";
+import { adminFetch, queryClient } from "@/lib/queryClient";
 import { startBehavioralTracking, stopBehavioralTracking } from "@/lib/behavioral-tracker";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -222,7 +222,7 @@ export default function SessionRunner() {
       if (!res.ok) throw new Error("Failed to load executive summary");
       return res.json();
     },
-    enabled: !!sessionId && (session?.status === "completed" || session?.status === "hardlocked" || session?.status === "knowledge_gap"),
+    enabled: !!sessionId && (session?.status === "completed" || session?.status === "hardlocked" || session?.status === "hardlocked_reviewable" || session?.status === "knowledge_gap"),
     retry: 1,
     staleTime: Infinity,
   });
@@ -265,7 +265,7 @@ export default function SessionRunner() {
       if (!res.ok) return { userInput: null, finalOutput: null, standardOutput: null };
       return res.json();
     },
-    enabled: !!sessionId && (session?.status === "completed" || session?.status === "hardlocked" || session?.status === "knowledge_gap"),
+    enabled: !!sessionId && (session?.status === "completed" || session?.status === "hardlocked" || session?.status === "hardlocked_reviewable" || session?.status === "knowledge_gap"),
     staleTime: Infinity,
   });
 
@@ -292,8 +292,10 @@ export default function SessionRunner() {
   }, [smartSuggestions]);
   const [lastResult, setLastResult] = useState<any>(null);
   const [expandedLogs, setExpandedLogs] = useState<Set<number>>(new Set());
+  const [overrideJustification, setOverrideJustification] = useState("");
+  const [overrideLoading, setOverrideLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<string>(
-    session?.status === "completed" || session?.status === "hardlocked" ? "summary" : "io"
+    session?.status === "completed" || session?.status === "hardlocked" || session?.status === "hardlocked_reviewable" ? "summary" : "io"
   );
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [expandedEfs, setExpandedEfs] = useState<Set<string>>(new Set());
@@ -324,7 +326,8 @@ export default function SessionRunner() {
   const currentPhaseIndex = session.currentPhaseIndex;
   const currentPhase = phases[currentPhaseIndex];
   const isComplete = session.status === "completed";
-  const isLocked = session.status === "hardlocked";
+  const isLocked = session.status === "hardlocked" || session.status === "hardlocked_reviewable";
+  const isReviewableGate = session.status === "hardlocked_reviewable";
   const isKnowledgeGap = session.status === "knowledge_gap";
   const progressPct = isComplete ? 100 : totalPhases > 0 ? Math.round((currentPhaseIndex / totalPhases) * 100) : 0;
 
@@ -732,21 +735,74 @@ export default function SessionRunner() {
                     </CardContent>
                   </Card>
                 ) : isLocked ? (
-                  <Card className="glass-panel border-destructive/50" data-testid="card-hardlocked">
+                  <Card className={`glass-panel ${isReviewableGate ? "border-orange-500/50" : "border-destructive/50"}`} data-testid="card-hardlocked">
                     <CardContent className="p-6">
                       <div className="flex items-center gap-3 mb-3">
-                        <Lock className="w-8 h-8 text-destructive" />
+                        <Lock className={`w-8 h-8 ${isReviewableGate ? "text-orange-400" : "text-destructive"}`} />
                         <div>
-                          <p className="text-destructive font-bold text-lg">SESSION HARDLOCKED</p>
-                          <p className="text-xs text-muted-foreground font-mono mt-0.5">BREACH TYPE: HARDLOCK_CONDITION_MET</p>
+                          <p className={`font-bold text-lg ${isReviewableGate ? "text-orange-400" : "text-destructive"}`}>
+                            {isReviewableGate ? "REVIEWABLE GATE" : "SESSION HARDLOCKED"}
+                          </p>
+                          <p className="text-xs text-muted-foreground font-mono mt-0.5">
+                            {isReviewableGate ? "ADMIN OVERRIDE AVAILABLE" : "BREACH TYPE: HARDLOCK_CONDITION_MET"}
+                          </p>
                         </div>
                       </div>
-                      <div className="p-3 bg-destructive/10 border border-destructive/20 rounded text-xs font-mono text-destructive/80 space-y-1">
-                        <p className="font-bold text-destructive">ENFORCEMENT ENGINE OUTPUT:</p>
+                      <div className={`p-3 ${isReviewableGate ? "bg-orange-500/10 border-orange-500/20" : "bg-destructive/10 border-destructive/20"} border rounded text-xs font-mono ${isReviewableGate ? "text-orange-400/80" : "text-destructive/80"} space-y-1`}>
+                        <p className={`font-bold ${isReviewableGate ? "text-orange-400" : "text-destructive"}`}>ENFORCEMENT ENGINE OUTPUT:</p>
                         <p>Session hardlocked at Phase {ROMAN_NUMERALS[currentPhaseIndex - 1] || "I"}</p>
-                        <p>Manual review required. No further execution permitted.</p>
-                        <p>All outputs archived. Audit log sealed.</p>
+                        {isReviewableGate ? (
+                          <p>Admin override available. Provide justification to resume execution.</p>
+                        ) : (
+                          <>
+                            <p>Manual review required. No further execution permitted.</p>
+                            <p>All outputs archived. Audit log sealed.</p>
+                          </>
+                        )}
                       </div>
+                      {isReviewableGate && (
+                        <div className="mt-4 space-y-3" data-testid="override-form">
+                          <label className="text-xs font-mono text-muted-foreground uppercase">Override Justification</label>
+                          <Textarea
+                            data-testid="input-override-justification"
+                            value={overrideJustification}
+                            onChange={(e) => setOverrideJustification(e.target.value)}
+                            placeholder="Provide detailed justification for overriding this hardlock (minimum 10 characters)..."
+                            className="resize-none h-20 bg-black/50 font-mono text-sm"
+                          />
+                          <Button
+                            data-testid="button-authorize-override"
+                            disabled={overrideLoading || overrideJustification.trim().length < 10}
+                            className="w-full bg-orange-600 hover:bg-orange-700 text-white"
+                            onClick={async () => {
+                              setOverrideLoading(true);
+                              try {
+                                const res = await adminFetch(`/api/admin/sessions/${sessionId}/override-hardlock`, {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ justification: overrideJustification.trim() }),
+                                });
+                                const data = await res.json();
+                                if (res.ok) {
+                                  toast({ title: "Override authorized", description: data.message });
+                                  setOverrideJustification("");
+                                  queryClient.invalidateQueries({ queryKey: ["/api/sessions", sessionId] });
+                                  queryClient.invalidateQueries({ queryKey: ["/api/sessions"] });
+                                } else {
+                                  toast({ title: "Override failed", description: data.message, variant: "destructive" });
+                                }
+                              } catch (err: any) {
+                                toast({ title: "Override error", description: err.message, variant: "destructive" });
+                              } finally {
+                                setOverrideLoading(false);
+                              }
+                            }}
+                          >
+                            {overrideLoading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Shield className="w-4 h-4 mr-2" />}
+                            Authorize Override
+                          </Button>
+                        </div>
+                      )}
                     </CardContent>
                   </Card>
                 ) : (

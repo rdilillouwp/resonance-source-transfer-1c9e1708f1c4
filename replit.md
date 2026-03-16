@@ -49,6 +49,16 @@ The application features distinct Public User Interface and Admin Control Panel 
 - **Output Bundle System**: Stores structured JSON bundles of completed sessions, including specialized PsychologicalProfile for psych routes.
 - **Forensic Audit Tool**: Admin-only tool for comparing two runs, analyzing divergence, certification validity, environmental differences, and phase-by-phase execution maps.
 
+**Execution Mode & Permission System:**
+- Two-tier role system: User and Admin (Admin = Founder). Controlled via `executionMode` field on sessions table.
+- Permission matrix module (`server/lib/runtime/permission-matrix.ts`) defines 10 capability flags per role (User: all false, Admin: all true).
+- User mode: Hardlocks are terminal (absolute stops). No elevated permissions.
+- Admin mode: Hardlocks become reviewable gates — session enters `hardlocked_reviewable` status instead of `hardlocked`, allowing admin override with logged justification.
+- Override endpoint: `POST /api/admin/sessions/:id/override-hardlock` — requires admin token and justification (min 10 chars). Logs override with SHA-256 hash, timestamp, role, and justification to audit trail.
+- Every override is immutably logged via `hardlock_override` audit action.
+- Admin sessions are automatically created with `executionMode: "admin"` when the caller has admin privileges.
+- UI: Sessions page shows "ADMIN" badge for admin-mode sessions. Reviewable gates show orange "Reviewable Gate" status badge with inline override form on session detail page.
+
 **Billing & API Access System:**
 - Manages organizations, API keys, protocol tiers, entitlements, and credits with an idempotency-enabled billing engine.
 - **Subscription Plans**: Three named plans — Spark (entry), Arc (mid), Resonance (top) — with configurable monthly credits, allowed protocol tiers, rate limits, concurrency, and overage rates.

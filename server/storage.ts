@@ -45,7 +45,7 @@ export interface IStorage {
 
   getSessions(): Promise<Session[]>;
   getSession(id: number): Promise<Session | undefined>;
-  createSession(session: InsertSession): Promise<Session>;
+  createSession(session: InsertSession & { executionMode?: string }): Promise<Session>;
   updateSessionStatus(id: number, status: string, phaseIndex: number): Promise<Session>;
 
   createPhaseExecution(execution: Omit<PhaseExecution, "id" | "createdAt" | "updatedAt">): Promise<PhaseExecution>;
@@ -375,11 +375,12 @@ export class DatabaseStorage implements IStorage {
     return session;
   }
 
-  async createSession(session: InsertSession): Promise<Session> {
+  async createSession(session: InsertSession & { executionMode?: string }): Promise<Session> {
     const [created] = await db.insert(sessions).values({
       ...session,
       status: "in_progress",
       currentPhaseIndex: 0,
+      executionMode: session.executionMode || "user",
     }).returning();
     return created;
   }
