@@ -63,24 +63,24 @@ interface AnalyticsData {
 
 type DatePreset = "7d" | "30d" | "90d" | "all";
 
-const GOLD = "rgba(207,164,92,";
+const CYAN = "rgba(0,229,255,";
 const CHART_COLORS = {
-  completed: "#cfa45c",
+  completed: "#00e5ff",
   hardlocked: "#ef4444",
   failed: "#6b7280",
-  total: "#8b7355",
+  total: "#0097a7",
 };
 
 const RISK_BUCKET_COLORS = [
-  "#ef4444", "#f97316", "#f59e0b", "#eab308",
+  "#ef4444", "#e11d48", "#f59e0b", "#eab308",
   "#84cc16", "#22c55e", "#14b8a6", "#06b6d4",
-  "#3b82f6", "#cfa45c",
+  "#3b82f6", "#00e5ff",
 ];
 
 function CustomTooltip({ active, payload, label }: { active?: boolean; payload?: Array<{ name: string; value: number; color: string }>; label?: string }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="rounded-lg px-3 py-2 text-xs font-mono shadow-xl" style={{ background: "#1a1a2e", border: `1px solid ${GOLD}0.2)` }}>
+    <div className="rounded-lg px-3 py-2 text-xs font-mono shadow-xl" style={{ background: "#1a1a2e", border: `1px solid ${CYAN}0.2)` }}>
       <div className="text-white/50 mb-1">{label}</div>
       {payload.map((p, i) => (
         <div key={i} className="flex items-center gap-2">
@@ -139,7 +139,7 @@ export default function AdminAnalytics() {
       <div className="flex items-center justify-between">
         <WolfPageHeader title="Analytics" subtitle="Session trends, model performance, and risk analysis" icon={BarChart3} />
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 p-1 rounded-lg" style={{ background: "rgba(255,255,255,0.03)", border: `1px solid ${GOLD}0.1)` }}>
+          <div className="flex items-center gap-1 p-1 rounded-lg" style={{ background: "rgba(255,255,255,0.03)", border: `1px solid ${CYAN}0.1)` }}>
             {presetButtons.map(({ key, label }) => (
               <button
                 key={key}
@@ -147,9 +147,9 @@ export default function AdminAnalytics() {
                 data-testid={`button-preset-${key}`}
                 className="px-3 py-1.5 rounded-md text-[10px] font-mono font-bold tracking-wider transition-all duration-200"
                 style={{
-                  background: preset === key && !customFrom ? `${GOLD}0.15)` : "transparent",
-                  color: preset === key && !customFrom ? "#cfa45c" : "rgba(255,255,255,0.3)",
-                  border: preset === key && !customFrom ? `1px solid ${GOLD}0.25)` : "1px solid transparent",
+                  background: preset === key && !customFrom ? `${CYAN}0.15)` : "transparent",
+                  color: preset === key && !customFrom ? "#00e5ff" : "rgba(255,255,255,0.3)",
+                  border: preset === key && !customFrom ? `1px solid ${CYAN}0.25)` : "1px solid transparent",
                 }}
               >
                 <Calendar className="w-3 h-3 inline mr-1" />
@@ -157,7 +157,7 @@ export default function AdminAnalytics() {
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-1 p-1 rounded-lg" style={{ background: "rgba(255,255,255,0.03)", border: `1px solid ${GOLD}0.1)` }}>
+          <div className="flex items-center gap-1 p-1 rounded-lg" style={{ background: "rgba(255,255,255,0.03)", border: `1px solid ${CYAN}0.1)` }}>
             {(["day", "week"] as BucketMode[]).map((m) => (
               <button
                 key={m}
@@ -165,9 +165,9 @@ export default function AdminAnalytics() {
                 data-testid={`button-bucket-${m}`}
                 className="px-3 py-1.5 rounded-md text-[10px] font-mono font-bold tracking-wider transition-all duration-200"
                 style={{
-                  background: bucketMode === m ? `${GOLD}0.15)` : "transparent",
-                  color: bucketMode === m ? "#cfa45c" : "rgba(255,255,255,0.3)",
-                  border: bucketMode === m ? `1px solid ${GOLD}0.25)` : "1px solid transparent",
+                  background: bucketMode === m ? `${CYAN}0.15)` : "transparent",
+                  color: bucketMode === m ? "#00e5ff" : "rgba(255,255,255,0.3)",
+                  border: bucketMode === m ? `1px solid ${CYAN}0.25)` : "1px solid transparent",
                 }}
               >
                 {m === "day" ? "Daily" : "Weekly"}
@@ -181,7 +181,7 @@ export default function AdminAnalytics() {
               onChange={(e) => setCustomFrom(e.target.value)}
               data-testid="input-date-from"
               className="px-2 py-1 rounded text-[10px] font-mono bg-transparent border"
-              style={{ color: "#cfa45c", borderColor: `${GOLD}0.15)` }}
+              style={{ color: "#00e5ff", borderColor: `${CYAN}0.15)` }}
             />
             <span className="text-white/30 text-[10px]">to</span>
             <input
@@ -190,7 +190,7 @@ export default function AdminAnalytics() {
               onChange={(e) => setCustomTo(e.target.value)}
               data-testid="input-date-to"
               className="px-2 py-1 rounded text-[10px] font-mono bg-transparent border"
-              style={{ color: "#cfa45c", borderColor: `${GOLD}0.15)` }}
+              style={{ color: "#00e5ff", borderColor: `${CYAN}0.15)` }}
             />
           </div>
         </div>
@@ -198,7 +198,7 @@ export default function AdminAnalytics() {
 
       {isLoading ? (
         <div className="flex justify-center py-20">
-          <Loader2 className="w-8 h-8 animate-spin" style={{ color: "#cfa45c" }} data-testid="loader-analytics" />
+          <Loader2 className="w-8 h-8 animate-spin" style={{ color: "#00e5ff" }} data-testid="loader-analytics" />
         </div>
       ) : error ? (
         <Card className="glass-panel border-red-900/30">
@@ -224,8 +224,8 @@ export default function AdminAnalytics() {
           <Card className="glass-panel overflow-hidden" data-testid="chart-time-series">
             <CardContent className="p-4">
               <div className="flex items-center gap-2 mb-4">
-                <TrendingUp className="w-4 h-4" style={{ color: `${GOLD}0.5)` }} />
-                <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: `${GOLD}0.5)` }}>
+                <TrendingUp className="w-4 h-4" style={{ color: `${CYAN}0.5)` }} />
+                <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: `${CYAN}0.5)` }}>
                   Session Volume Over Time
                 </span>
               </div>
@@ -261,8 +261,8 @@ export default function AdminAnalytics() {
             <Card className="glass-panel overflow-hidden" data-testid="chart-model-performance">
               <CardContent className="p-4">
                 <div className="flex items-center gap-2 mb-4">
-                  <BarChart3 className="w-4 h-4" style={{ color: `${GOLD}0.5)` }} />
-                  <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: `${GOLD}0.5)` }}>
+                  <BarChart3 className="w-4 h-4" style={{ color: `${CYAN}0.5)` }} />
+                  <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: `${CYAN}0.5)` }}>
                     Model Performance
                   </span>
                 </div>
@@ -304,8 +304,8 @@ export default function AdminAnalytics() {
             <Card className="glass-panel overflow-hidden" data-testid="chart-risk-distribution">
               <CardContent className="p-4">
                 <div className="flex items-center gap-2 mb-4">
-                  <Shield className="w-4 h-4" style={{ color: `${GOLD}0.5)` }} />
-                  <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: `${GOLD}0.5)` }}>
+                  <Shield className="w-4 h-4" style={{ color: `${CYAN}0.5)` }} />
+                  <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: `${CYAN}0.5)` }}>
                     Integrity Score Distribution
                   </span>
                 </div>

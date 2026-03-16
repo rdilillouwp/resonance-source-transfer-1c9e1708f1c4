@@ -1216,10 +1216,10 @@ export default function SessionRunner() {
           <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
             <Card className="glass-panel overflow-hidden mt-2" data-testid="card-advanced-diagnostics">
               <CollapsibleTrigger className="w-full">
-                <div className="flex items-center justify-between px-4 py-3" style={{ borderBottom: "1px solid rgba(207,164,92,0.10)" }}>
+                <div className="flex items-center justify-between px-4 py-3" style={{ borderBottom: "1px solid rgba(0,229,255,0.10)" }}>
                   <div className="flex items-center gap-2">
-                    <Cpu className="w-4 h-4" style={{ color: "rgba(207,164,92,0.55)" }} />
-                    <span className="text-xs font-mono font-bold uppercase tracking-wider" style={{ color: "rgba(207,164,92,0.65)" }}>Advanced Diagnostics</span>
+                    <Cpu className="w-4 h-4" style={{ color: "rgba(0,229,255,0.55)" }} />
+                    <span className="text-xs font-mono font-bold uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.65)" }}>Advanced Diagnostics</span>
                     {(() => {
                       const efCount = sequentialRunData?.emergentFunctions?.length ?? 0;
                       const flagCount = efCount > 0 ? efCount : (execSummary?.emergentFlags?.length ?? 0);

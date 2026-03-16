@@ -51,7 +51,7 @@ export default function RequestsHub() {
           className="inline-flex h-auto p-1 gap-0.5 rounded-xl"
           style={{
             background: "rgba(255,255,255,0.03)",
-            border: "1px solid rgba(207,164,92,0.12)",
+            border: "1px solid rgba(0,229,255,0.12)",
           }}
         >
           {TABS.map(({ value, label, icon: Icon }) => (
@@ -61,9 +61,9 @@ export default function RequestsHub() {
               data-testid={`tab-requests-${value}`}
               className="px-4 py-2 rounded-lg text-[11px] font-mono tracking-wide uppercase transition-all data-[state=active]:shadow-none whitespace-nowrap flex items-center gap-1.5"
               style={{
-                color: activeTab === value ? "rgba(207,164,92,0.92)" : "rgba(255,255,255,0.35)",
-                background: activeTab === value ? "rgba(207,164,92,0.12)" : "transparent",
-                borderColor: activeTab === value ? "rgba(207,164,92,0.20)" : "transparent",
+                color: activeTab === value ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.35)",
+                background: activeTab === value ? "rgba(0,229,255,0.12)" : "transparent",
+                borderColor: activeTab === value ? "rgba(0,229,255,0.20)" : "transparent",
               }}
             >
               <Icon className="w-3.5 h-3.5" />

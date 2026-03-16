@@ -62,7 +62,7 @@ function getSeverity(action: string): "info" | "warn" | "error" | "success" {
 
 const SEVERITY_COLORS = {
   success: { dot: "#22c55e", bg: "rgba(34,197,94,0.06)", border: "rgba(34,197,94,0.15)" },
-  info: { dot: "rgba(207,164,92,0.70)", bg: "rgba(207,164,92,0.04)", border: "rgba(207,164,92,0.10)" },
+  info: { dot: "rgba(0,229,255,0.70)", bg: "rgba(0,229,255,0.04)", border: "rgba(0,229,255,0.10)" },
   warn: { dot: "#eab308", bg: "rgba(234,179,8,0.06)", border: "rgba(234,179,8,0.15)" },
   error: { dot: "#ef4444", bg: "rgba(239,68,68,0.06)", border: "rgba(239,68,68,0.15)" },
 };
@@ -228,12 +228,12 @@ export default function Dashboard() {
       <div className="rounded-xl p-3 flex flex-wrap items-center gap-x-6 gap-y-2"
         data-testid="panel-system-health"
         style={{
-          background: "linear-gradient(90deg, rgba(207,164,92,0.04) 0%, rgba(6,10,15,0.8) 50%, rgba(207,164,92,0.04) 100%)",
-          border: "1px solid rgba(207,164,92,0.12)",
+          background: "linear-gradient(90deg, rgba(0,229,255,0.04) 0%, rgba(6,10,15,0.8) 50%, rgba(0,229,255,0.04) 100%)",
+          border: "1px solid rgba(0,229,255,0.12)",
         }}>
         <div className="flex items-center gap-2">
-          <HeartPulse className="w-4 h-4" style={{ color: "rgba(207,164,92,0.65)" }} />
-          <span className="font-mono text-[10px] tracking-[0.14em] uppercase" style={{ color: "rgba(207,164,92,0.55)" }}>
+          <HeartPulse className="w-4 h-4" style={{ color: "rgba(0,229,255,0.65)" }} />
+          <span className="font-mono text-[10px] tracking-[0.14em] uppercase" style={{ color: "rgba(0,229,255,0.55)" }}>
             SYSTEM HEALTH
           </span>
         </div>
@@ -283,7 +283,7 @@ export default function Dashboard() {
               {patternSummary.canonGrade} CANON
             </span>
             {patternSummary.driftWarnings > 0 && (
-              <span className="font-mono text-[10px]" style={{ color: "rgba(251,146,60,0.55)" }}>
+              <span className="font-mono text-[10px]" style={{ color: "rgba(225,29,72,0.55)" }}>
                 {patternSummary.driftWarnings} DRIFT
               </span>
             )}
@@ -295,12 +295,12 @@ export default function Dashboard() {
         <Link href="/intelligence#protocols">
           <div className="glass-panel rounded-xl p-4 cursor-pointer hover:border-primary/40 transition-all group"
             data-testid="card-stat-protocols"
-            style={{ background: "linear-gradient(135deg, rgba(207,164,92,0.04) 0%, rgba(6,10,15,0.6) 100%)", borderLeft: "3px solid rgba(207,164,92,0.40)" }}>
+            style={{ background: "linear-gradient(135deg, rgba(0,229,255,0.04) 0%, rgba(6,10,15,0.6) 100%)", borderLeft: "3px solid rgba(0,229,255,0.40)" }}>
             <div className="flex items-center justify-between mb-3">
-              <span className="font-mono text-[10px] tracking-wider uppercase" style={{ color: "rgba(207,164,92,0.50)" }}>PROTOCOLS</span>
-              <List className="w-4 h-4" style={{ color: "rgba(207,164,92,0.45)" }} />
+              <span className="font-mono text-[10px] tracking-wider uppercase" style={{ color: "rgba(0,229,255,0.50)" }}>PROTOCOLS</span>
+              <List className="w-4 h-4" style={{ color: "rgba(0,229,255,0.45)" }} />
             </div>
-            <div className="text-2xl font-bold font-orbitron" style={{ color: "rgba(207,164,92,0.90)" }}>{protocols?.length || 0}</div>
+            <div className="text-2xl font-bold font-orbitron" style={{ color: "rgba(0,229,255,0.90)" }}>{protocols?.length || 0}</div>
             <div className="text-[10px] font-mono mt-1" style={{ color: "rgba(255,255,255,0.30)" }}>DEFINED SCHEMAS</div>
           </div>
         </Link>
@@ -421,7 +421,7 @@ export default function Dashboard() {
             onClick={() => setSessionsExpanded(e => !e)}
             className="w-full p-4 flex items-center gap-2 text-left transition-colors hover:bg-white/[0.01]"
             data-testid="button-toggle-sessions"
-            style={{ borderBottom: "1px solid rgba(207,164,92,0.08)" }}>
+            style={{ borderBottom: "1px solid rgba(0,229,255,0.08)" }}>
             <Terminal className="w-4 h-4" style={{ color: "rgba(59,130,246,0.65)" }} />
             <span className="text-sm font-medium text-white/70">Active Sessions</span>
             {activeSessions.length > 0 && (
@@ -437,7 +437,7 @@ export default function Dashboard() {
               <div className="flex flex-col items-center justify-center h-32 text-center">
                 <div className="text-xs font-mono text-white/25 mb-2">No active sessions</div>
                 <Link href="/sessions">
-                  <Button variant="link" className="text-xs" style={{ color: "rgba(207,164,92,0.60)" }}>View All Sessions</Button>
+                  <Button variant="link" className="text-xs" style={{ color: "rgba(0,229,255,0.60)" }}>View All Sessions</Button>
                 </Link>
               </div>
             ) : (
@@ -455,7 +455,7 @@ export default function Dashboard() {
                         style={{ background: "rgba(0,0,0,0.20)" }}>
                         <div className="flex items-center justify-between mb-2">
                           <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs" style={{ color: "rgba(207,164,92,0.75)" }}>
+                            <span className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.75)" }}>
                               SES-{session.id.toString().padStart(4, '0')}
                             </span>
                             <StatusBadge status={session.status} />
@@ -471,7 +471,7 @@ export default function Dashboard() {
                           <div className="h-full rounded-full transition-all duration-500"
                             style={{
                               width: `${progressPct}%`,
-                              background: "linear-gradient(90deg, rgba(59,130,246,0.60) 0%, rgba(207,164,92,0.60) 100%)",
+                              background: "linear-gradient(90deg, rgba(59,130,246,0.60) 0%, rgba(0,229,255,0.60) 100%)",
                               boxShadow: "0 0 6px rgba(59,130,246,0.30)",
                             }} />
                         </div>
@@ -489,8 +489,8 @@ export default function Dashboard() {
             onClick={() => setLogsExpanded(e => !e)}
             className="w-full p-4 flex items-center gap-2 text-left transition-colors hover:bg-white/[0.01]"
             data-testid="button-toggle-logs"
-            style={{ borderBottom: "1px solid rgba(207,164,92,0.08)" }}>
-            <Clock className="w-4 h-4" style={{ color: "rgba(207,164,92,0.55)" }} />
+            style={{ borderBottom: "1px solid rgba(0,229,255,0.08)" }}>
+            <Clock className="w-4 h-4" style={{ color: "rgba(0,229,255,0.55)" }} />
             <span className="text-sm font-medium text-white/70">Recent Audit Logs</span>
             <span className="ml-auto" />
             {logsExpanded ? <ChevronUp className="w-4 h-4 text-white/30" /> : <ChevronDown className="w-4 h-4 text-white/30" />}
@@ -534,7 +534,7 @@ export default function Dashboard() {
             </div>
             <div className="mt-3 text-center">
               <Link href="/audit-logs">
-                <Button variant="ghost" size="sm" className="text-[10px] font-mono" style={{ color: "rgba(207,164,92,0.50)" }}>
+                <Button variant="ghost" size="sm" className="text-[10px] font-mono" style={{ color: "rgba(0,229,255,0.50)" }}>
                   VIEW ALL LOGS
                 </Button>
               </Link>

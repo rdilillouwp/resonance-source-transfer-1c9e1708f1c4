@@ -16,7 +16,7 @@ export function SuggestionOverlay({ current, visible, show }: SuggestionOverlayP
         className="text-sm font-mono transition-opacity duration-300 ease-in-out"
         style={{
           opacity: visible ? 0.45 : 0,
-          color: "rgba(207, 164, 92, 0.6)",
+          color: "rgba(0, 229, 255, 0.6)",
         }}
         data-testid="text-suggestion-main"
       >
@@ -40,7 +40,7 @@ export function SuggestionHelper({ current, visible, show }: SuggestionHelperPro
       className="text-[10px] font-mono transition-opacity duration-300 ease-in-out"
       style={{
         opacity: visible ? 0.7 : 0,
-        color: "rgba(207, 164, 92, 0.45)",
+        color: "rgba(0, 229, 255, 0.45)",
       }}
       data-testid="text-suggestion-helper"
     >
@@ -76,20 +76,20 @@ export function SuggestionChips({ chips, onChipClick, show }: SuggestionChipsPro
           onClick={() => onChipClick(chip)}
           className="px-2.5 py-1 text-[10px] font-mono rounded-full border transition-all duration-200 cursor-pointer hover:scale-105 active:scale-95"
           style={{
-            borderColor: "rgba(207, 164, 92, 0.2)",
-            background: "rgba(207, 164, 92, 0.06)",
-            color: "rgba(207, 164, 92, 0.7)",
+            borderColor: "rgba(0, 229, 255, 0.2)",
+            background: "rgba(0, 229, 255, 0.06)",
+            color: "rgba(0, 229, 255, 0.7)",
           }}
           onMouseEnter={(e) => {
-            e.currentTarget.style.borderColor = "rgba(207, 164, 92, 0.4)";
-            e.currentTarget.style.background = "rgba(207, 164, 92, 0.12)";
-            e.currentTarget.style.color = "rgba(207, 164, 92, 0.9)";
-            e.currentTarget.style.boxShadow = "0 0 12px rgba(207, 164, 92, 0.15)";
+            e.currentTarget.style.borderColor = "rgba(0, 229, 255, 0.4)";
+            e.currentTarget.style.background = "rgba(0, 229, 255, 0.12)";
+            e.currentTarget.style.color = "rgba(0, 229, 255, 0.9)";
+            e.currentTarget.style.boxShadow = "0 0 12px rgba(0, 229, 255, 0.15)";
           }}
           onMouseLeave={(e) => {
-            e.currentTarget.style.borderColor = "rgba(207, 164, 92, 0.2)";
-            e.currentTarget.style.background = "rgba(207, 164, 92, 0.06)";
-            e.currentTarget.style.color = "rgba(207, 164, 92, 0.7)";
+            e.currentTarget.style.borderColor = "rgba(0, 229, 255, 0.2)";
+            e.currentTarget.style.background = "rgba(0, 229, 255, 0.06)";
+            e.currentTarget.style.color = "rgba(0, 229, 255, 0.7)";
             e.currentTarget.style.boxShadow = "none";
           }}
           data-testid={`chip-suggestion-${chip.id}`}
@@ -113,12 +113,12 @@ export function MoreIdeasButton({ onClick, show }: MoreIdeasButtonProps) {
     <button
       onClick={onClick}
       className="flex items-center gap-1 text-[10px] font-mono transition-all duration-200 cursor-pointer"
-      style={{ color: "rgba(207, 164, 92, 0.4)" }}
+      style={{ color: "rgba(0, 229, 255, 0.4)" }}
       onMouseEnter={(e) => {
-        e.currentTarget.style.color = "rgba(207, 164, 92, 0.75)";
+        e.currentTarget.style.color = "rgba(0, 229, 255, 0.75)";
       }}
       onMouseLeave={(e) => {
-        e.currentTarget.style.color = "rgba(207, 164, 92, 0.4)";
+        e.currentTarget.style.color = "rgba(0, 229, 255, 0.4)";
       }}
       data-testid="button-more-ideas"
     >

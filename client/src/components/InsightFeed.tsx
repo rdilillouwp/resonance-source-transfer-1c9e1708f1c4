@@ -256,18 +256,18 @@ export default function InsightFeed({ phaseTimeline, completedCount, runState, t
     : "DID YOU KNOW";
 
   const categoryColor = currentMessage.category === "phase"
-    ? "rgba(255,191,0,0.6)"
+    ? "rgba(0,229,255,0.6)"
     : currentMessage.category === "stat"
-    ? "rgba(207,164,92,0.6)"
-    : "rgba(184,134,11,0.5)";
+    ? "rgba(0,229,255,0.6)"
+    : "rgba(0,184,212,0.5)";
 
   return (
     <div
       className="w-full px-4 py-3 overflow-hidden"
       data-testid="insight-feed"
       style={{
-        background: "linear-gradient(180deg, rgba(207,164,92,0.03) 0%, transparent 100%)",
-        borderTop: "1px solid rgba(207,164,92,0.06)",
+        background: "linear-gradient(180deg, rgba(0,229,255,0.03) 0%, transparent 100%)",
+        borderTop: "1px solid rgba(0,229,255,0.06)",
       }}
     >
       <div className={`insight-feed-message ${visible ? "insight-feed-visible" : "insight-feed-hidden"}`}>
@@ -285,7 +285,7 @@ export default function InsightFeed({ phaseTimeline, completedCount, runState, t
         </div>
         <p
           className="text-xs sm:text-[13px] leading-relaxed font-mono select-none line-clamp-2 sm:line-clamp-none"
-          style={{ color: "rgba(207,164,92,0.65)" }}
+          style={{ color: "rgba(0,229,255,0.65)" }}
           data-testid="insight-feed-text"
         >
           {currentMessage.text}

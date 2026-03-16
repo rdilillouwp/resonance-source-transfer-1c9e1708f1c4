@@ -63,7 +63,7 @@ export default function ExplainIt() {
           className="inline-flex h-auto p-1 gap-0.5 rounded-xl"
           style={{
             background: "rgba(255,255,255,0.03)",
-            border: "1px solid rgba(207,164,92,0.12)",
+            border: "1px solid rgba(0,229,255,0.12)",
           }}
         >
           <TabsTrigger
@@ -71,8 +71,8 @@ export default function ExplainIt() {
             data-testid="tab-explain-session"
             className="px-4 py-2.5 rounded-lg text-[11px] font-mono tracking-wide uppercase transition-all data-[state=active]:shadow-none flex items-center gap-2"
             style={{
-              color: activeTab === "session" ? "rgba(207,164,92,0.92)" : "rgba(255,255,255,0.35)",
-              background: activeTab === "session" ? "rgba(207,164,92,0.12)" : "transparent",
+              color: activeTab === "session" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.35)",
+              background: activeTab === "session" ? "rgba(0,229,255,0.12)" : "transparent",
             }}
           >
             <Sparkles className="w-3.5 h-3.5" />
@@ -83,8 +83,8 @@ export default function ExplainIt() {
             data-testid="tab-explain-system"
             className="px-4 py-2.5 rounded-lg text-[11px] font-mono tracking-wide uppercase transition-all data-[state=active]:shadow-none flex items-center gap-2"
             style={{
-              color: activeTab === "system" ? "rgba(207,164,92,0.92)" : "rgba(255,255,255,0.35)",
-              background: activeTab === "system" ? "rgba(207,164,92,0.12)" : "transparent",
+              color: activeTab === "system" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.35)",
+              background: activeTab === "system" ? "rgba(0,229,255,0.12)" : "transparent",
             }}
           >
             <Globe className="w-3.5 h-3.5" />
@@ -97,13 +97,13 @@ export default function ExplainIt() {
             className="border overflow-hidden"
             style={{
               background: "linear-gradient(135deg, rgba(10,10,10,0.95) 0%, rgba(16,12,8,0.95) 100%)",
-              borderColor: "rgba(207,164,92,0.15)",
+              borderColor: "rgba(0,229,255,0.15)",
             }}
           >
             <CardContent className="p-6 space-y-6">
               <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-end">
                 <div className="flex-1 w-full sm:w-auto">
-                  <label className="text-[10px] font-mono uppercase tracking-wider mb-2 block" style={{ color: "rgba(207,164,92,0.55)" }}>
+                  <label className="text-[10px] font-mono uppercase tracking-wider mb-2 block" style={{ color: "rgba(0,229,255,0.55)" }}>
                     Pick a session
                   </label>
                   <Select value={selectedSessionId} onValueChange={setSelectedSessionId}>
@@ -125,9 +125,9 @@ export default function ExplainIt() {
                   data-testid="button-explain-session"
                   className="shrink-0"
                   style={{
-                    background: "rgba(207,164,92,0.15)",
-                    borderColor: "rgba(207,164,92,0.30)",
-                    color: "rgba(207,164,92,0.90)",
+                    background: "rgba(0,229,255,0.15)",
+                    borderColor: "rgba(0,229,255,0.30)",
+                    color: "rgba(0,229,255,0.90)",
                   }}
                 >
                   {sessionExplainMutation.isPending ? (
@@ -146,7 +146,7 @@ export default function ExplainIt() {
 
               {sessionExplainMutation.isPending && (
                 <div className="flex items-center justify-center py-12 gap-3" data-testid="loading-session-explanation">
-                  <Loader2 className="w-6 h-6 animate-spin" style={{ color: "rgba(207,164,92,0.60)" }} />
+                  <Loader2 className="w-6 h-6 animate-spin" style={{ color: "rgba(0,229,255,0.60)" }} />
                   <span className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.40)" }}>
                     Reading through the session data and writing your explanation...
                   </span>
@@ -172,13 +172,13 @@ export default function ExplainIt() {
                   className="rounded-xl p-6 space-y-4"
                   data-testid="result-session-explanation"
                   style={{
-                    background: "rgba(207,164,92,0.04)",
-                    border: "1px solid rgba(207,164,92,0.12)",
+                    background: "rgba(0,229,255,0.04)",
+                    border: "1px solid rgba(0,229,255,0.12)",
                   }}
                 >
                   <div className="flex items-center gap-2 mb-3">
-                    <MessageCircle className="w-4 h-4" style={{ color: "rgba(207,164,92,0.65)" }} />
-                    <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: "rgba(207,164,92,0.55)" }}>
+                    <MessageCircle className="w-4 h-4" style={{ color: "rgba(0,229,255,0.65)" }} />
+                    <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.55)" }}>
                       Here's what happened
                     </span>
                   </div>

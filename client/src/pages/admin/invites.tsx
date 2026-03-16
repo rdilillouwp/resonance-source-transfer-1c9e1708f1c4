@@ -80,7 +80,7 @@ function InviteShareGraphic({
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
-    ctx.strokeStyle = "rgba(207,164,92,0.06)";
+    ctx.strokeStyle = "rgba(0,229,255,0.06)";
     ctx.lineWidth = 1;
     for (let i = 0; i < W; i += 40) {
       ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, H); ctx.stroke();
@@ -92,13 +92,13 @@ function InviteShareGraphic({
     const cx = W / 2;
     const ringR = 180;
     const ringY = 380;
-    ctx.strokeStyle = "rgba(207,164,92,0.12)";
+    ctx.strokeStyle = "rgba(0,229,255,0.12)";
     ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(cx, ringY, ringR + 30, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = "rgba(207,164,92,0.25)";
+    ctx.strokeStyle = "rgba(0,229,255,0.25)";
     ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(cx, ringY, ringR, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = "rgba(207,164,92,0.08)";
+    ctx.strokeStyle = "rgba(0,229,255,0.08)";
     ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(cx, ringY, ringR - 25, 0, Math.PI * 2); ctx.stroke();
 
@@ -109,42 +109,42 @@ function InviteShareGraphic({
       const y1 = ringY + Math.sin(angle) * (ringR - 12);
       const x2 = cx + Math.cos(angle) * (ringR + 12);
       const y2 = ringY + Math.sin(angle) * (ringR + 12);
-      ctx.strokeStyle = `rgba(207,164,92,${0.15 + (i / segments) * 0.3})`;
+      ctx.strokeStyle = `rgba(0,229,255,${0.15 + (i / segments) * 0.3})`;
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
     }
 
     const wolfGlow = ctx.createRadialGradient(cx, ringY, 0, cx, ringY, 100);
-    wolfGlow.addColorStop(0, "rgba(207,164,92,0.08)");
-    wolfGlow.addColorStop(1, "rgba(207,164,92,0)");
+    wolfGlow.addColorStop(0, "rgba(0,229,255,0.08)");
+    wolfGlow.addColorStop(1, "rgba(0,229,255,0)");
     ctx.fillStyle = wolfGlow;
     ctx.fillRect(cx - 100, ringY - 100, 200, 200);
 
     ctx.font = "bold 64px 'Orbitron', sans-serif";
-    ctx.fillStyle = "rgba(207,164,92,0.9)";
+    ctx.fillStyle = "rgba(0,229,255,0.9)";
     ctx.textAlign = "center";
     ctx.fillText("UW", cx, ringY + 22);
 
     ctx.font = "bold 11px 'Courier New', monospace";
-    ctx.fillStyle = "rgba(207,164,92,0.35)";
+    ctx.fillStyle = "rgba(0,229,255,0.35)";
     ctx.letterSpacing = "6px";
     ctx.textAlign = "center";
     ctx.fillText("U R B A N   W O L F", cx, ringY - ringR - 50);
 
     ctx.font = "bold 13px 'Courier New', monospace";
-    ctx.fillStyle = "rgba(207,164,92,0.25)";
+    ctx.fillStyle = "rgba(0,229,255,0.25)";
     ctx.fillText("P R O T O C O L", cx, ringY - ringR - 32);
 
     const titleY = ringY + ringR + 80;
     ctx.font = "bold 14px 'Courier New', monospace";
-    ctx.fillStyle = "rgba(207,164,92,0.50)";
+    ctx.fillStyle = "rgba(0,229,255,0.50)";
     ctx.fillText("R E S O N A N C E   E N G I N E", cx, titleY);
 
     const divY = titleY + 40;
     const divGrad = ctx.createLinearGradient(cx - 200, 0, cx + 200, 0);
-    divGrad.addColorStop(0, "rgba(207,164,92,0)");
-    divGrad.addColorStop(0.5, "rgba(207,164,92,0.35)");
-    divGrad.addColorStop(1, "rgba(207,164,92,0)");
+    divGrad.addColorStop(0, "rgba(0,229,255,0)");
+    divGrad.addColorStop(0.5, "rgba(0,229,255,0.35)");
+    divGrad.addColorStop(1, "rgba(0,229,255,0)");
     ctx.strokeStyle = divGrad;
     ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(cx - 200, divY); ctx.lineTo(cx + 200, divY); ctx.stroke();
@@ -163,20 +163,20 @@ function InviteShareGraphic({
     const codeBoxY = codeY - 55;
 
     const codeBoxGrad = ctx.createLinearGradient(codeBoxX, codeBoxY, codeBoxX + codeBoxW, codeBoxY + codeBoxH);
-    codeBoxGrad.addColorStop(0, "rgba(207,164,92,0.08)");
-    codeBoxGrad.addColorStop(1, "rgba(207,164,92,0.03)");
+    codeBoxGrad.addColorStop(0, "rgba(0,229,255,0.08)");
+    codeBoxGrad.addColorStop(1, "rgba(0,229,255,0.03)");
     ctx.fillStyle = codeBoxGrad;
     roundRect(ctx, codeBoxX, codeBoxY, codeBoxW, codeBoxH, 12);
     ctx.fill();
 
-    ctx.strokeStyle = "rgba(207,164,92,0.25)";
+    ctx.strokeStyle = "rgba(0,229,255,0.25)";
     ctx.lineWidth = 1.5;
     roundRect(ctx, codeBoxX, codeBoxY, codeBoxW, codeBoxH, 12);
     ctx.stroke();
     ctx.restore();
 
     ctx.font = "bold 44px 'Orbitron', 'Courier New', monospace";
-    ctx.fillStyle = "rgba(207,164,92,0.95)";
+    ctx.fillStyle = "rgba(0,229,255,0.95)";
     ctx.textAlign = "center";
     ctx.fillText(code, cx, codeY);
 
@@ -186,7 +186,7 @@ function InviteShareGraphic({
 
     if (label) {
       ctx.font = "13px 'Courier New', monospace";
-      ctx.fillStyle = "rgba(207,164,92,0.40)";
+      ctx.fillStyle = "rgba(0,229,255,0.40)";
       ctx.fillText(label.toUpperCase(), cx, codeY + 70);
     }
 
@@ -203,26 +203,26 @@ function InviteShareGraphic({
     const urlBoxW = 480;
     const urlBoxH = 44;
     const urlBoxGrad = ctx.createLinearGradient(cx - urlBoxW / 2, 0, cx + urlBoxW / 2, 0);
-    urlBoxGrad.addColorStop(0, "rgba(207,164,92,0.05)");
-    urlBoxGrad.addColorStop(0.5, "rgba(207,164,92,0.10)");
-    urlBoxGrad.addColorStop(1, "rgba(207,164,92,0.05)");
+    urlBoxGrad.addColorStop(0, "rgba(0,229,255,0.05)");
+    urlBoxGrad.addColorStop(0.5, "rgba(0,229,255,0.10)");
+    urlBoxGrad.addColorStop(1, "rgba(0,229,255,0.05)");
     ctx.fillStyle = urlBoxGrad;
     roundRect(ctx, cx - urlBoxW / 2, urlY - 30, urlBoxW, urlBoxH, 8);
     ctx.fill();
-    ctx.strokeStyle = "rgba(207,164,92,0.15)";
+    ctx.strokeStyle = "rgba(0,229,255,0.15)";
     ctx.lineWidth = 1;
     roundRect(ctx, cx - urlBoxW / 2, urlY - 30, urlBoxW, urlBoxH, 8);
     ctx.stroke();
 
     ctx.font = "bold 15px 'Courier New', monospace";
-    ctx.fillStyle = "rgba(207,164,92,0.70)";
+    ctx.fillStyle = "rgba(0,229,255,0.70)";
     ctx.fillText(appUrl.replace(/^https?:\/\//, ""), cx, urlY);
 
     const footY = H - 60;
     const footGrad = ctx.createLinearGradient(cx - 250, 0, cx + 250, 0);
-    footGrad.addColorStop(0, "rgba(207,164,92,0)");
-    footGrad.addColorStop(0.5, "rgba(207,164,92,0.15)");
-    footGrad.addColorStop(1, "rgba(207,164,92,0)");
+    footGrad.addColorStop(0, "rgba(0,229,255,0)");
+    footGrad.addColorStop(0.5, "rgba(0,229,255,0.15)");
+    footGrad.addColorStop(1, "rgba(0,229,255,0)");
     ctx.strokeStyle = footGrad;
     ctx.beginPath(); ctx.moveTo(cx - 250, footY - 25); ctx.lineTo(cx + 250, footY - 25); ctx.stroke();
 
@@ -250,12 +250,12 @@ function InviteShareGraphic({
 
   return (
     <div className="mt-4 rounded-xl overflow-hidden"
-      style={{ background: "rgba(207,164,92,0.03)", border: "1px solid rgba(207,164,92,0.15)" }}>
+      style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.15)" }}>
       <div className="flex items-center justify-between px-4 py-3"
-        style={{ borderBottom: "1px solid rgba(207,164,92,0.10)" }}>
+        style={{ borderBottom: "1px solid rgba(0,229,255,0.10)" }}>
         <div className="flex items-center gap-2">
-          <Image className="w-4 h-4" style={{ color: "rgba(207,164,92,0.55)" }} />
-          <span className="font-mono text-[10px] tracking-[0.14em] uppercase" style={{ color: "rgba(207,164,92,0.50)" }}>
+          <Image className="w-4 h-4" style={{ color: "rgba(0,229,255,0.55)" }} />
+          <span className="font-mono text-[10px] tracking-[0.14em] uppercase" style={{ color: "rgba(0,229,255,0.50)" }}>
             SHARE GRAPHIC
           </span>
           <span className="font-mono text-xs text-white/40">{code}</span>
@@ -355,12 +355,12 @@ ${appUrl}`;
     window.open(`sms:?&body=${encodeURIComponent(smsBody)}`, "_self");
   };
 
-  const gold = "rgba(207,164,92,";
+  const cyan = "rgba(0,229,255,";
   const panel: CSSProperties = {
     background: "#080c12",
-    border: `1px solid ${gold}0.22)`,
+    border: `1px solid ${cyan}0.22)`,
     borderRadius: "14px",
-    boxShadow: `0 0 40px ${gold}0.07), 0 8px 32px rgba(0,0,0,0.7)`,
+    boxShadow: `0 0 40px ${cyan}0.07), 0 8px 32px rgba(0,0,0,0.7)`,
     overflow: "hidden",
     maxWidth: "520px",
     width: "100%",
@@ -370,17 +370,17 @@ ${appUrl}`;
     <div className="mt-5" data-testid="panel-invite-template">
       <div style={panel}>
         <div className="flex items-center justify-between px-5 py-4"
-          style={{ borderBottom: `1px solid ${gold}0.12)`, background: `linear-gradient(90deg, rgba(12,18,28,0.8) 0%, rgba(8,12,18,0.8) 100%)` }}>
+          style={{ borderBottom: `1px solid ${cyan}0.12)`, background: `linear-gradient(90deg, rgba(12,18,28,0.8) 0%, rgba(8,12,18,0.8) 100%)` }}>
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
-              style={{ background: `${gold}0.10)`, border: `1px solid ${gold}0.28)` }}>
-              <Shield className="w-4 h-4" style={{ color: "#cfa45c" }} />
+              style={{ background: `${cyan}0.10)`, border: `1px solid ${cyan}0.28)` }}>
+              <Shield className="w-4 h-4" style={{ color: "#00e5ff" }} />
             </div>
             <div>
-              <div className="font-orbitron text-[11px] tracking-[0.18em] font-bold" style={{ color: "#cfa45c" }}>
+              <div className="font-orbitron text-[11px] tracking-[0.18em] font-bold" style={{ color: "#00e5ff" }}>
                 URBAN WOLF PROTOCOL: RESONANCE
               </div>
-              <div className="text-[9px] font-mono tracking-[0.22em] uppercase mt-0.5" style={{ color: `${gold}0.35)` }}>
+              <div className="text-[9px] font-mono tracking-[0.22em] uppercase mt-0.5" style={{ color: `${cyan}0.35)` }}>
                 Private Access Invitation
               </div>
             </div>
@@ -390,32 +390,32 @@ ${appUrl}`;
           </button>
         </div>
 
-        <div style={{ height: "1px", background: "linear-gradient(90deg, transparent, rgba(207,164,92,0.35), transparent)" }} />
+        <div style={{ height: "1px", background: "linear-gradient(90deg, transparent, rgba(0,229,255,0.35), transparent)" }} />
 
         <div className="px-5 py-5 space-y-5">
           <div>
             <div className="text-[12px] font-mono mb-1.5" style={{ color: "rgba(229,233,240,0.65)" }}>{greeting}</div>
             <div className="text-[11px] leading-relaxed" style={{ color: "rgba(229,233,240,0.38)" }}>
               You have been granted private access to{" "}
-              <span className="font-semibold" style={{ color: `${gold}0.70)` }}>Urban Wolf Protocol: Resonance</span>
+              <span className="font-semibold" style={{ color: `${cyan}0.70)` }}>Urban Wolf Protocol: Resonance</span>
               {" "}— an AI content enforcement system operating a 21-phase analysis protocol. Your session has been reserved.
             </div>
           </div>
 
           <div>
-            <div className="text-[9px] font-mono uppercase tracking-[0.20em] mb-2" style={{ color: `${gold}0.40)` }}>
+            <div className="text-[9px] font-mono uppercase tracking-[0.20em] mb-2" style={{ color: `${cyan}0.40)` }}>
               Your Access Code
             </div>
             <div className="flex items-center justify-between px-4 py-3.5 rounded-lg"
-              style={{ background: "rgba(207,164,92,0.05)", border: `1px solid ${gold}0.28)`, boxShadow: `0 0 14px ${gold}0.06) inset` }}>
-              <span className="font-mono text-lg font-bold tracking-[0.25em]" style={{ color: "#cfa45c" }} data-testid="text-template-code">{code}</span>
+              style={{ background: "rgba(0,229,255,0.05)", border: `1px solid ${cyan}0.28)`, boxShadow: `0 0 14px ${cyan}0.06) inset` }}>
+              <span className="font-mono text-lg font-bold tracking-[0.25em]" style={{ color: "#00e5ff" }} data-testid="text-template-code">{code}</span>
               <CopyButton text={code} />
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: `${gold}0.45)` }} />
-            <span className="text-[11px] font-mono" style={{ color: `${gold}0.55)` }}>{appUrl}</span>
+            <div className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: `${cyan}0.45)` }} />
+            <span className="text-[11px] font-mono" style={{ color: `${cyan}0.55)` }}>{appUrl}</span>
           </div>
 
           <div>
@@ -429,7 +429,7 @@ ${appUrl}`;
                 "Submit your content and initiate the protocol",
               ].map((step, i) => (
                 <div key={i} className="flex items-start gap-3">
-                  <span className="text-[9px] font-mono font-bold shrink-0 mt-0.5 w-3 text-right" style={{ color: `${gold}0.40)` }}>{i + 1}.</span>
+                  <span className="text-[9px] font-mono font-bold shrink-0 mt-0.5 w-3 text-right" style={{ color: `${cyan}0.40)` }}>{i + 1}.</span>
                   <span className="text-[11px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.40)" }}>{step}</span>
                 </div>
               ))}
@@ -440,15 +440,15 @@ ${appUrl}`;
           </div>
         </div>
 
-        <div style={{ height: "1px", background: "linear-gradient(90deg, transparent, rgba(207,164,92,0.15), transparent)" }} />
+        <div style={{ height: "1px", background: "linear-gradient(90deg, transparent, rgba(0,229,255,0.15), transparent)" }} />
 
         <div className="px-5 py-4" style={{ background: "rgba(4,7,12,0.50)" }}>
           <div className="text-[9px] font-mono leading-relaxed mb-3" style={{ color: "rgba(229,233,240,0.18)" }}>
             Disclaimer: This is a private beta access invitation. Results generated by Urban Wolf Protocol: Resonance are for informational and enforcement-analysis purposes only. This session and its outputs may be retained for audit and compliance review. Access is non-transferable.
           </div>
-          <div style={{ height: "1px", background: `${gold}0.08)`, marginBottom: "12px" }} />
+          <div style={{ height: "1px", background: `${cyan}0.08)`, marginBottom: "12px" }} />
           <div className="flex items-center justify-between">
-            <span className="text-[9px] font-mono tracking-[0.15em]" style={{ color: `${gold}0.28)` }}>
+            <span className="text-[9px] font-mono tracking-[0.15em]" style={{ color: `${cyan}0.28)` }}>
               Urban Wolf Protocol: Resonance — Confidential
             </span>
           </div>
@@ -463,7 +463,7 @@ ${appUrl}`;
           className="font-mono text-[10px] gap-1.5"
           style={copied
             ? { background: "rgba(34,197,94,0.15)", color: "rgba(134,239,172,0.80)", border: "1px solid rgba(34,197,94,0.25)" }
-            : { background: "rgba(207,164,92,0.12)", color: "rgba(207,164,92,0.75)", border: "1px solid rgba(207,164,92,0.25)" }}
+            : { background: "rgba(0,229,255,0.12)", color: "rgba(0,229,255,0.75)", border: "1px solid rgba(0,229,255,0.25)" }}
         >
           {copied ? <><Check className="w-3 h-3" />Copied!</> : <><Mail className="w-3 h-3" />Copy as Text</>}
         </Button>
@@ -472,7 +472,7 @@ ${appUrl}`;
           size="sm"
           onClick={handleTextInvite}
           className="font-mono text-[10px] gap-1.5"
-          style={{ background: "rgba(249,115,22,0.12)", color: "rgba(249,115,22,0.80)", border: "1px solid rgba(249,115,22,0.25)" }}
+          style={{ background: "rgba(225,29,72,0.12)", color: "rgba(225,29,72,0.80)", border: "1px solid rgba(225,29,72,0.25)" }}
         >
           <MessageSquare className="w-3 h-3" />Send via Text
         </Button>
@@ -620,13 +620,13 @@ export default function AdminInvites() {
           ctx.fillStyle = bgGrad;
           ctx.fillRect(0, 0, 1080, 1350);
           ctx.font = "bold 44px 'Orbitron', monospace";
-          ctx.fillStyle = "rgba(207,164,92,0.95)";
+          ctx.fillStyle = "rgba(0,229,255,0.95)";
           ctx.textAlign = "center";
           ctx.fillText("RESONANCE", 540, 400);
           ctx.font = "bold 36px 'Courier New', monospace";
           ctx.fillText(inviteCode.code, 540, 700);
           ctx.font = "14px 'Courier New', monospace";
-          ctx.fillStyle = "rgba(207,164,92,0.60)";
+          ctx.fillStyle = "rgba(0,229,255,0.60)";
           ctx.fillText("urbanwolfprotocol.com", 540, 900);
         }
         const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/png"));
@@ -1037,7 +1037,7 @@ export default function AdminInvites() {
                       <div
                         data-testid={`panel-sessions-${code.id}`}
                         className="border-b border-white/5 px-4 py-3"
-                        style={{ background: "rgba(207,164,92,0.02)", borderLeft: "2px solid rgba(207,164,92,0.15)" }}
+                        style={{ background: "rgba(0,229,255,0.02)", borderLeft: "2px solid rgba(0,229,255,0.15)" }}
                       >
                         {cache?.loading ? (
                           <div className="flex items-center gap-2 py-2">

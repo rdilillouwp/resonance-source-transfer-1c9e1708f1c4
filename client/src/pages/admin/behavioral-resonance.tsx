@@ -115,8 +115,8 @@ function HeatmapCell({ value, max }: { value: number; max: number }) {
     <div
       className="w-full h-8 rounded flex items-center justify-center text-[10px] font-mono font-bold"
       style={{
-        background: `rgba(207,164,92,${alpha})`,
-        color: intensity > 0.5 ? "#1a1a1a" : "rgba(207,164,92,0.9)",
+        background: `rgba(0,229,255,${alpha})`,
+        color: intensity > 0.5 ? "#1a1a1a" : "rgba(0,229,255,0.9)",
       }}
     >
       {value}
@@ -324,7 +324,7 @@ export default function BehavioralResonance() {
                       <CollapsibleContent>
                         <div className="ml-6 mt-2 p-4 rounded-lg bg-zinc-900/30 border border-zinc-800/30 space-y-4">
                           <div className="grid grid-cols-2 gap-4">
-                            <ScoreGauge label="Symbolic Strength" value={score.symbolicStrength} color="#cfa45c" />
+                            <ScoreGauge label="Symbolic Strength" value={score.symbolicStrength} color="#00e5ff" />
                             <ScoreGauge label="Emotional Alignment" value={score.emotionalAlignment} color="#7c9885" />
                             <ScoreGauge label="Identity Resonance" value={score.identityResonance} color="#8b7ec8" />
                             <ScoreGauge label="Behavioral Confirmation" value={score.behavioralConfirmation} color="#c87e7e" />
@@ -652,8 +652,8 @@ function SummaryCard({ icon: Icon, label, value, loading, highlight }: {
       <CardContent className="pt-5 pb-4">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg flex items-center justify-center"
-            style={{ background: "rgba(207,164,92,0.1)", border: "1px solid rgba(207,164,92,0.2)" }}>
-            <Icon className="w-4 h-4" style={{ color: "rgba(207,164,92,0.7)" }} />
+            style={{ background: "rgba(0,229,255,0.1)", border: "1px solid rgba(0,229,255,0.2)" }}>
+            <Icon className="w-4 h-4" style={{ color: "rgba(0,229,255,0.7)" }} />
           </div>
           <div>
             <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">{label}</div>
@@ -738,7 +738,7 @@ function PatternCard({ pattern, isEmergent }: { pattern: BehavioralPattern; isEm
 
 function scoreColor(value: number): string {
   if (value >= 8) return "#4ade80";
-  if (value >= 6) return "#cfa45c";
+  if (value >= 6) return "#00e5ff";
   if (value >= 4) return "#f59e0b";
   return "#ef4444";
 }

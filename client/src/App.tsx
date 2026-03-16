@@ -85,10 +85,10 @@ function AdminFloatingNav() {
       onClick={() => setLocation("/admin")}
       className="fixed top-3 right-3 z-50 flex items-center gap-1.5 px-3 py-1.5 rounded-md font-mono text-[10px] tracking-wider uppercase transition-all hover:scale-105"
       style={{
-        background: "rgba(207,164,92,0.12)",
-        border: "1px solid rgba(207,164,92,0.25)",
-        color: "rgba(207,164,92,0.75)",
-        boxShadow: "0 0 12px rgba(207,164,92,0.08)",
+        background: "rgba(0,229,255,0.12)",
+        border: "1px solid rgba(0,229,255,0.25)",
+        color: "rgba(0,229,255,0.75)",
+        boxShadow: "0 0 12px rgba(0,229,255,0.08)",
         backdropFilter: "blur(8px)",
       }}>
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

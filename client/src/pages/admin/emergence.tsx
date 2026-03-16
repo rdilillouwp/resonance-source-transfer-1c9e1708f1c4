@@ -693,12 +693,12 @@ export default function EmergenceControl() {
               return (ef.parentNodes as string[])?.map(pid => {
                 const parent = nodes.find(n => n.id === pid);
                 if (!parent) return null;
-                return <line key={`${ef.efId}-${pid}`} x1={node.x} y1={node.y} x2={parent.x} y2={parent.y} stroke="rgba(207,164,92,0.15)" strokeWidth="1" strokeDasharray="4 4" />;
+                return <line key={`${ef.efId}-${pid}`} x1={node.x} y1={node.y} x2={parent.x} y2={parent.y} stroke="rgba(0,229,255,0.15)" strokeWidth="1" strokeDasharray="4 4" />;
               });
             })}
             {nodes.map(node => (
               <g key={node.id} role="button" tabIndex={0} aria-label={`Graph node ${node.id}`} onClick={() => setSelectedGraphEf(selectedGraphEf === node.id ? null : node.id)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedGraphEf(selectedGraphEf === node.id ? null : node.id); }}} className="cursor-pointer" filter={`url(#glow-${node.cls})`} data-testid={`node-ef-${node.id}`}>
-                <circle cx={node.x} cy={node.y} r={node.r} fill={clsNodeColor[node.cls] ?? "#6b7280"} fillOpacity={selectedGraphEf === node.id ? 0.85 : 0.45} stroke={selectedGraphEf === node.id ? "rgba(207,164,92,0.8)" : clsNodeColor[node.cls] ?? "#6b7280"} strokeWidth={selectedGraphEf === node.id ? 2.5 : 1} />
+                <circle cx={node.x} cy={node.y} r={node.r} fill={clsNodeColor[node.cls] ?? "#6b7280"} fillOpacity={selectedGraphEf === node.id ? 0.85 : 0.45} stroke={selectedGraphEf === node.id ? "rgba(0,229,255,0.8)" : clsNodeColor[node.cls] ?? "#6b7280"} strokeWidth={selectedGraphEf === node.id ? 2.5 : 1} />
                 <text x={node.x} y={node.y} textAnchor="middle" dominantBaseline="middle" fontSize="8" fill="white" fontFamily="monospace" fontWeight="bold">{node.id.replace("EF-", "")}</text>
               </g>
             ))}
