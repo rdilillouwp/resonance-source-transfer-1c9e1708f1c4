@@ -1,7 +1,36 @@
 import { useState, useMemo, useEffect } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { ArrowLeftRight, ChevronDown, ChevronUp, Database, Star, Loader2 } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, ChevronUp, Database, Star, Loader2, ThumbsUp, ThumbsDown } from "lucide-react";
 import { ObjectiveScorecard } from "./objective-scorecard";
+
+interface StructuredAnalysis {
+  standard: { pros: string[]; cons: string[]; score: number };
+  protocol: { pros: string[]; cons: string[]; score: number };
+  verdict: string;
+}
+
+function isValidStructuredAnalysis(data: any): data is StructuredAnalysis {
+  if (!data || typeof data !== "object") return false;
+  const { standard, protocol, verdict } = data;
+  if (typeof verdict !== "string" || !verdict) return false;
+  for (const side of [standard, protocol]) {
+    if (!side || typeof side !== "object") return false;
+    if (!Array.isArray(side.pros) || !Array.isArray(side.cons)) return false;
+    if (typeof side.score !== "number" || side.score < 1 || side.score > 10) return false;
+    if (!side.pros.every((p: any) => typeof p === "string")) return false;
+    if (!side.cons.every((c: any) => typeof c === "string")) return false;
+  }
+  return true;
+}
+
+function sanitizeStructuredAnalysis(data: StructuredAnalysis): StructuredAnalysis {
+  const cap = (arr: string[]) => arr.slice(0, 6);
+  return {
+    standard: { pros: cap(data.standard.pros), cons: cap(data.standard.cons), score: Math.round(Math.min(10, Math.max(1, data.standard.score))) },
+    protocol: { pros: cap(data.protocol.pros), cons: cap(data.protocol.cons), score: Math.round(Math.min(10, Math.max(1, data.protocol.score))) },
+    verdict: data.verdict.slice(0, 500),
+  };
+}
 
 const STOPWORDS = new Set([
   "the", "and", "for", "are", "but", "not", "you", "all", "can", "her", "was", "one", "our", "out",
@@ -162,10 +191,87 @@ export function generateAlgorithmicBullets(baseline: string, protocol: string, b
   return bullets;
 }
 
+function ScoreBadge({ score, label }: { score: number; label: string }) {
+  const color = score >= 8 ? "rgba(34,197,94,0.7)" : score >= 6 ? "rgba(234,179,8,0.7)" : "rgba(239,68,68,0.7)";
+  const bgColor = score >= 8 ? "rgba(34,197,94,0.1)" : score >= 6 ? "rgba(234,179,8,0.1)" : "rgba(239,68,68,0.1)";
+  const borderColor = score >= 8 ? "rgba(34,197,94,0.25)" : score >= 6 ? "rgba(234,179,8,0.25)" : "rgba(239,68,68,0.25)";
+  return (
+    <div className="flex items-center gap-2" data-testid={`score-${label.toLowerCase().replace(/\s+/g, "-")}`}>
+      <span className="text-[9px] font-mono uppercase tracking-wider text-white/40">{label}</span>
+      <span
+        className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full border"
+        style={{ color, backgroundColor: bgColor, borderColor }}
+      >
+        {score}/10
+      </span>
+    </div>
+  );
+}
+
+function ProConList({ items, type }: { items: string[]; type: "pro" | "con" }) {
+  const icon = type === "pro"
+    ? <ThumbsUp className="w-2.5 h-2.5 mt-0.5 shrink-0" style={{ color: "rgba(34,197,94,0.65)" }} />
+    : <ThumbsDown className="w-2.5 h-2.5 mt-0.5 shrink-0" style={{ color: "rgba(239,68,68,0.65)" }} />;
+  const textColor = type === "pro" ? "text-green-300/60" : "text-red-300/60";
+  return (
+    <div className="space-y-1">
+      {items.map((item, i) => (
+        <div key={i} className="flex items-start gap-1.5" data-testid={`${type}-item-${i}`}>
+          {icon}
+          <span className={`text-[10px] font-mono leading-relaxed ${textColor}`}>{item}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function StructuredAnalysisView({ analysis, compact }: { analysis: StructuredAnalysis; compact?: boolean }) {
+  return (
+    <div className="space-y-3" data-testid="structured-analysis">
+      <div className="flex items-center gap-4 flex-wrap">
+        <ScoreBadge score={analysis.standard.score} label="Standard AI" />
+        <ScoreBadge score={analysis.protocol.score} label="Protocol" />
+      </div>
+
+      <div className={`grid ${compact ? "grid-cols-1 gap-3" : "grid-cols-1 sm:grid-cols-2 gap-3"}`}>
+        <div className="rounded-lg border border-white/8 p-3 space-y-2" data-testid="analysis-standard">
+          <div className="text-[9px] font-mono uppercase tracking-widest text-white/40 mb-1.5">Standard AI</div>
+          <div>
+            <div className="text-[8px] font-mono uppercase tracking-wider text-green-400/50 mb-1">Strengths</div>
+            <ProConList items={analysis.standard.pros} type="pro" />
+          </div>
+          <div>
+            <div className="text-[8px] font-mono uppercase tracking-wider text-red-400/50 mb-1">Weaknesses</div>
+            <ProConList items={analysis.standard.cons} type="con" />
+          </div>
+        </div>
+
+        <div className="rounded-lg border border-white/8 p-3 space-y-2" data-testid="analysis-protocol">
+          <div className="text-[9px] font-mono uppercase tracking-widest text-white/40 mb-1.5">Protocol-Validated</div>
+          <div>
+            <div className="text-[8px] font-mono uppercase tracking-wider text-green-400/50 mb-1">Strengths</div>
+            <ProConList items={analysis.protocol.pros} type="pro" />
+          </div>
+          <div>
+            <div className="text-[8px] font-mono uppercase tracking-wider text-red-400/50 mb-1">Weaknesses</div>
+            <ProConList items={analysis.protocol.cons} type="con" />
+          </div>
+        </div>
+      </div>
+
+      <div className="text-[10px] font-mono text-white/55 leading-relaxed border-t border-white/5 pt-2" data-testid="text-verdict">
+        {analysis.verdict}
+      </div>
+    </div>
+  );
+}
+
 export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline: string; protocol: string; sessionId: number | null; isAdmin?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const [aiAnalysis, setAiAnalysis] = useState<string[] | null>(null);
+  const [aiAnalysisStructured, setAiAnalysisStructured] = useState<StructuredAnalysis | null>(null);
   const [aiSummary, setAiSummary] = useState<string | null>(null);
+  const [aiSummaryStructured, setAiSummaryStructured] = useState<StructuredAnalysis | null>(null);
   const baselineWords = useMemo(() => computeWordSet(baseline), [baseline]);
   const protocolWords = useMemo(() => computeWordSet(protocol), [protocol]);
 
@@ -197,7 +303,15 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
       if (!res.ok) throw new Error("Analysis failed");
       return res.json();
     },
-    onSuccess: (data) => setAiAnalysis(data.bullets),
+    onSuccess: (data) => {
+      if (data.structured && isValidStructuredAnalysis(data.analysis)) {
+        setAiAnalysisStructured(sanitizeStructuredAnalysis(data.analysis));
+        setAiAnalysis(null);
+      } else {
+        setAiAnalysis(data.bullets);
+        setAiAnalysisStructured(null);
+      }
+    },
   });
 
   const aiSummaryMutation = useMutation({
@@ -211,11 +325,19 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
       if (!res.ok) throw new Error("Summary failed");
       return res.json();
     },
-    onSuccess: (data) => setAiSummary(data.summary),
+    onSuccess: (data) => {
+      if (data.structured && isValidStructuredAnalysis(data.analysis)) {
+        setAiSummaryStructured(sanitizeStructuredAnalysis(data.analysis));
+        setAiSummary(null);
+      } else {
+        setAiSummary(data.summary);
+        setAiSummaryStructured(null);
+      }
+    },
   });
 
   useEffect(() => {
-    if (!isAdmin && sessionId && !aiSummary && !aiSummaryMutation.isPending) {
+    if (!isAdmin && sessionId && !aiSummary && !aiSummaryStructured && !aiSummaryMutation.isPending) {
       aiSummaryMutation.mutate();
     }
   }, [sessionId, isAdmin]);
@@ -227,7 +349,39 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
     return words.slice(0, PREVIEW_WORDS).join(" ") + "…";
   };
 
+  const formatStructuredAnalysis = (analysis: StructuredAnalysis): string[] => {
+    const lines: string[] = [];
+    lines.push(`Standard AI — Score: ${analysis.standard.score}/10`);
+    lines.push("  Strengths:");
+    analysis.standard.pros.forEach(p => lines.push(`    + ${p}`));
+    lines.push("  Weaknesses:");
+    analysis.standard.cons.forEach(c => lines.push(`    - ${c}`));
+    lines.push("");
+    lines.push(`Protocol-Validated — Score: ${analysis.protocol.score}/10`);
+    lines.push("  Strengths:");
+    analysis.protocol.pros.forEach(p => lines.push(`    + ${p}`));
+    lines.push("  Weaknesses:");
+    analysis.protocol.cons.forEach(c => lines.push(`    - ${c}`));
+    lines.push("");
+    lines.push(`Verdict: ${analysis.verdict}`);
+    return lines;
+  };
+
   const handleExport = () => {
+    const analysisSection: string[] = [];
+    if (aiAnalysisStructured) {
+      analysisSection.push("", "AI ANALYSIS (PRO/CON)", "─".repeat(30), ...formatStructuredAnalysis(aiAnalysisStructured));
+    } else if (aiAnalysis) {
+      analysisSection.push("", "AI ANALYSIS", "─".repeat(30), ...aiAnalysis.map(b => `• ${b}`));
+    }
+
+    const summarySection: string[] = [];
+    if (aiSummaryStructured) {
+      summarySection.push("", "ANALYSIS SUMMARY (PRO/CON)", "─".repeat(30), ...formatStructuredAnalysis(aiSummaryStructured));
+    } else if (aiSummary) {
+      summarySection.push("", "ANALYSIS SUMMARY", "─".repeat(30), aiSummary);
+    }
+
     const lines = [
       "RESONANCE — COMPARATIVE ANALYSIS",
       "═".repeat(50),
@@ -235,7 +389,8 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
       "INSIGHTS",
       "─".repeat(30),
       ...bullets.map(b => `• ${b}`),
-      ...(aiAnalysis ? ["", "AI ANALYSIS", "─".repeat(30), ...aiAnalysis.map(b => `• ${b}`)] : []),
+      ...analysisSection,
+      ...summarySection,
       "",
       "STATISTICS",
       "─".repeat(30),
@@ -300,6 +455,11 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
               Generating analysis summary…
             </div>
+          ) : aiSummaryStructured ? (
+            <div className="space-y-2">
+              <div className="text-[8px] font-mono uppercase tracking-[0.2em]" style={{ color: "rgba(0,229,255,0.4)" }}>Analysis Summary</div>
+              <StructuredAnalysisView analysis={aiSummaryStructured} compact />
+            </div>
           ) : aiSummary ? (
             <div className="space-y-2">
               <div className="text-[8px] font-mono uppercase tracking-[0.2em]" style={{ color: "rgba(0,229,255,0.4)" }}>Analysis Summary</div>
@@ -320,14 +480,23 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
                 <span className="text-[10px] font-mono text-white/65 leading-relaxed">{bullet}</span>
               </div>
             ))}
-            {aiAnalysis && aiAnalysis.map((bullet, i) => (
-              <div key={`ai-${i}`} className="flex items-start gap-2">
-                <span className="mt-1 w-1.5 h-1.5 rounded-full shrink-0" style={{ background: "rgba(139,92,246,0.55)" }} />
-                <span className="text-[10px] font-mono text-white/65 leading-relaxed">{bullet}</span>
-              </div>
-            ))}
           </div>
-          {!aiAnalysis && sessionId && (
+          {aiAnalysisStructured ? (
+            <div className="mt-3 border-t border-white/5 pt-3">
+              <div className="text-[8px] font-mono uppercase tracking-[0.2em] mb-2" style={{ color: "rgba(139,92,246,0.5)" }}>AI Analysis</div>
+              <StructuredAnalysisView analysis={aiAnalysisStructured} />
+            </div>
+          ) : aiAnalysis ? (
+            <div className="mt-2 space-y-1.5">
+              {aiAnalysis.map((bullet, i) => (
+                <div key={`ai-${i}`} className="flex items-start gap-2">
+                  <span className="mt-1 w-1.5 h-1.5 rounded-full shrink-0" style={{ background: "rgba(139,92,246,0.55)" }} />
+                  <span className="text-[10px] font-mono text-white/65 leading-relaxed">{bullet}</span>
+                </div>
+              ))}
+            </div>
+          ) : null}
+          {!aiAnalysis && !aiAnalysisStructured && sessionId && (
             <button
               onClick={() => aiMutation.mutate()}
               disabled={aiMutation.isPending}

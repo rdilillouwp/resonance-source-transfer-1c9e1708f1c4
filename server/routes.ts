@@ -2802,15 +2802,47 @@ Respond with valid JSON only. Be concise and specific.`,
       const summaryResult = await callModel({
         provider: "openai",
         model: "gpt-4o-mini",
-        maxTokens: 1500,
+        maxTokens: 2000,
         messages: [
-          { role: "system", content: "You are a content analysis summarizer. Given the user's original input, a standard AI response, and a protocol-validated response, produce a clear plain-language summary. Format: 3-5 bullet points highlighting key differences and improvements, followed by a brief paragraph (2-3 sentences) explaining what the analysis found. Be specific about content changes, not process details. Do not mention internal systems, protocols, phases, or technical architecture." },
-          { role: "user", content: `ORIGINAL INPUT:\n${userInput}\n\nSTANDARD RESPONSE (excerpt):\n${standardOutput.slice(0, 4000)}\n\nPROTOCOL-VALIDATED RESPONSE (excerpt):\n${protocolOutput.slice(0, 4000)}\n\nProduce a plain-language summary comparing these outputs.` },
+          { role: "system", content: `You are a balanced content analysis summarizer. Given the user's original input, a standard AI response, and a protocol-validated response, produce a fair, structured comparison. Return ONLY valid JSON with this exact structure:
+{
+  "standard": {
+    "pros": ["strength 1", "strength 2", ...],
+    "cons": ["weakness 1", "weakness 2", ...],
+    "score": <number 1-10>
+  },
+  "protocol": {
+    "pros": ["strength 1", "strength 2", ...],
+    "cons": ["weakness 1", "weakness 2", ...],
+    "score": <number 1-10>
+  },
+  "verdict": "A brief sentence explaining the overall comparison and trade-offs."
+}
+Rules:
+- Each pros/cons array should have 2-4 items
+- Be genuinely balanced — both responses have real strengths and weaknesses
+- Scores should reflect actual quality, not always favor one side
+- Focus on content quality, accuracy, depth, clarity, and practical utility
+- Do not mention internal systems, protocols, phases, or technical architecture
+- No markdown, no explanation — just the JSON object` },
+          { role: "user", content: `ORIGINAL INPUT:\n${userInput}\n\nSTANDARD RESPONSE (excerpt):\n${standardOutput.slice(0, 4000)}\n\nPROTOCOL-VALIDATED RESPONSE (excerpt):\n${protocolOutput.slice(0, 4000)}\n\nProduce a balanced structured comparison of these outputs.` },
         ],
       });
 
-      const summary = typeof summaryResult.output === "string" ? summaryResult.output : "";
-      res.json({ summary, sessionId });
+      let analysis;
+      try {
+        const rawOutput = typeof summaryResult.output === "string" ? summaryResult.output : "";
+        analysis = JSON.parse(rawOutput.replace(/```json\n?|```/g, "").trim());
+      } catch {
+        analysis = null;
+      }
+
+      if (analysis && analysis.standard && analysis.protocol && analysis.verdict) {
+        res.json({ structured: true, analysis, sessionId });
+      } else {
+        const summary = typeof summaryResult.output === "string" ? summaryResult.output : "";
+        res.json({ summary, sessionId });
+      }
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
@@ -2892,25 +2924,53 @@ Respond with valid JSON only. Be concise and specific.`,
         messages: [
           {
             role: "system",
-            content: "You are a concise analytical assistant. Compare two AI outputs for the same input. Return ONLY a JSON array of 5-7 short insight strings (each under 120 chars). Focus on: depth of analysis, emotional intelligence, structural sophistication, vocabulary precision, unique perspectives, and practical utility. No markdown, no explanation — just the JSON array.",
+            content: `You are a concise, balanced analytical assistant. Compare two AI outputs for the same input. Return ONLY valid JSON with this exact structure:
+{
+  "standard": {
+    "pros": ["strength 1", "strength 2", ...],
+    "cons": ["weakness 1", "weakness 2", ...],
+    "score": <number 1-10>
+  },
+  "protocol": {
+    "pros": ["strength 1", "strength 2", ...],
+    "cons": ["weakness 1", "weakness 2", ...],
+    "score": <number 1-10>
+  },
+  "verdict": "A brief sentence explaining the overall comparison and trade-offs."
+}
+Rules:
+- Each pros/cons array should have 2-4 items (each under 120 chars)
+- Be genuinely balanced — acknowledge real strengths and weaknesses of both
+- Scores should reflect actual quality across depth, emotional intelligence, structure, vocabulary, unique perspectives, and practical utility
+- No markdown, no explanation — just the JSON object`,
           },
           {
             role: "user",
             content: `STANDARD AI OUTPUT:\n${standardOutput.slice(0, 8000)}\n\nPROTOCOL-VALIDATED OUTPUT:\n${protocolOutput.slice(0, 8000)}`,
           },
         ],
-        maxTokens: 1000,
+        maxTokens: 1500,
       });
 
-      let bullets: string[];
+      let analysisData;
       try {
-        const parsed = JSON.parse(analysisResult.output.replace(/```json\n?|```/g, "").trim());
-        bullets = Array.isArray(parsed) ? parsed.map(String).slice(0, 7) : ["Analysis could not be parsed"];
+        analysisData = JSON.parse(analysisResult.output.replace(/```json\n?|```/g, "").trim());
       } catch {
-        bullets = analysisResult.output.split("\n").filter((l: string) => l.trim().length > 10).slice(0, 7).map((l: string) => l.replace(/^[-•*\d.]\s*/, "").trim());
+        analysisData = null;
       }
 
-      res.json({ bullets });
+      if (analysisData && analysisData.standard && analysisData.protocol && analysisData.verdict) {
+        res.json({ structured: true, analysis: analysisData });
+      } else {
+        let bullets: string[];
+        try {
+          const parsed = JSON.parse(analysisResult.output.replace(/```json\n?|```/g, "").trim());
+          bullets = Array.isArray(parsed) ? parsed.map(String).slice(0, 7) : ["Analysis could not be parsed"];
+        } catch {
+          bullets = analysisResult.output.split("\n").filter((l: string) => l.trim().length > 10).slice(0, 7).map((l: string) => l.replace(/^[-•*\d.]\s*/, "").trim());
+        }
+        res.json({ bullets });
+      }
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
