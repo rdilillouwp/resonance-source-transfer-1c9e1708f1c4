@@ -849,7 +849,7 @@ export default function AdminInvites() {
         </div>
 
         <div className="glass-panel rounded-xl overflow-hidden">
-          <div className="grid grid-cols-[1fr_1fr_auto_auto] sm:grid-cols-4 gap-3 px-4 py-2.5 bg-black/30 border-b border-white/5">
+          <div className="hidden sm:grid grid-cols-4 gap-3 px-4 py-2.5 bg-black/30 border-b border-white/5">
             <button className={sortBtnClass} onClick={() => toggleInviteSort("code")} data-testid="sort-invite-code" aria-label="Sort by Code">
               Code{sortIndicator("code", inviteSort)}
             </button>
@@ -860,6 +860,17 @@ export default function AdminInvites() {
               Uses{sortIndicator("useCount", inviteSort)}
             </button>
             <button className={`${sortBtnClass} justify-end`} onClick={() => toggleInviteSort("createdAt")} data-testid="sort-invite-createdAt" aria-label="Sort by Date">
+              Date{sortIndicator("createdAt", inviteSort)}
+            </button>
+          </div>
+          <div className="flex sm:hidden items-center gap-3 px-4 py-2.5 bg-black/30 border-b border-white/5">
+            <button className={sortBtnClass} onClick={() => toggleInviteSort("code")} data-testid="sort-invite-code-mobile" aria-label="Sort by Code">
+              Code{sortIndicator("code", inviteSort)}
+            </button>
+            <button className={sortBtnClass} onClick={() => toggleInviteSort("useCount")} data-testid="sort-invite-useCount-mobile" aria-label="Sort by Uses">
+              Uses{sortIndicator("useCount", inviteSort)}
+            </button>
+            <button className={sortBtnClass} onClick={() => toggleInviteSort("createdAt")} data-testid="sort-invite-createdAt-mobile" aria-label="Sort by Date">
               Date{sortIndicator("createdAt", inviteSort)}
             </button>
           </div>
@@ -886,66 +897,183 @@ export default function AdminInvites() {
                 <div key={code.id}>
                   <div
                     data-testid={`row-invite-${code.id}`}
-                    className={`px-4 py-3.5 border-b border-white/5 flex items-center gap-4 transition-colors hover:bg-white/[0.03] cursor-pointer ${
+                    className={`px-4 py-3.5 border-b border-white/5 transition-colors hover:bg-white/[0.03] cursor-pointer ${
                       i % 2 === 0 ? "bg-transparent" : "bg-white/[0.012]"
                     } ${isExpanded ? "bg-white/[0.04]" : ""}`}
                     onClick={() => toggleExpand(code.id)}
                   >
-                    <button
-                      data-testid={`button-expand-${code.id}`}
-                      className="p-0.5 text-white/35 hover:text-white/65 transition-colors shrink-0"
-                      aria-label={isExpanded ? "Collapse sessions" : "Expand sessions"}
-                      onClick={(e) => { e.stopPropagation(); toggleExpand(code.id); }}
-                    >
-                      {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                    </button>
-                    <div className="flex-1 min-w-0 grid grid-cols-[1fr_1fr_auto_auto] sm:grid-cols-4 gap-3 items-center">
-                      <div className="flex items-center gap-1">
-                        <span className="text-sm font-mono font-bold tracking-[0.15em] text-white/75" data-testid={`text-code-${code.id}`}>
+                    <div className="hidden sm:flex items-center gap-4">
+                      <button
+                        data-testid={`button-expand-${code.id}`}
+                        className="p-0.5 text-white/35 hover:text-white/65 transition-colors shrink-0"
+                        aria-label={isExpanded ? "Collapse sessions" : "Expand sessions"}
+                        onClick={(e) => { e.stopPropagation(); toggleExpand(code.id); }}
+                      >
+                        {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                      </button>
+                      <div className="flex-1 min-w-0 grid grid-cols-4 gap-3 items-center">
+                        <div className="flex items-center gap-1">
+                          <span className="text-sm font-mono font-bold tracking-[0.15em] text-white/75" data-testid={`text-code-${code.id}`}>
+                            {code.code}
+                          </span>
+                          <span onClick={(e) => e.stopPropagation()}>
+                            <CopyButton text={code.code} />
+                          </span>
+                        </div>
+                        <div className="text-xs font-mono text-white/50 truncate">
+                          {code.label || <span className="text-white/25 italic">No label</span>}
+                        </div>
+                        <div className="space-y-1 min-w-[100px]" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex items-center justify-between text-[10px] font-mono">
+                            {editingId === code.id ? (
+                              <div className="flex items-center gap-1">
+                                <span className="text-white/65">{code.useCount}/</span>
+                                <input
+                                  ref={editInputRef}
+                                  data-testid={`input-max-uses-${code.id}`}
+                                  type="number"
+                                  min={1}
+                                  value={editValue}
+                                  onChange={(e) => setEditValue(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") commitEdit(code);
+                                    if (e.key === "Escape") setEditingId(null);
+                                  }}
+                                  onBlur={() => commitEdit(code)}
+                                  className="w-10 bg-white/10 border border-amber-500/40 rounded px-1 py-0.5 text-[10px] font-mono text-amber-300 text-center outline-none focus:border-amber-400"
+                                  style={{ fontSize: "16px" }}
+                                />
+                              </div>
+                            ) : (
+                              <span className={`${exhausted ? "text-amber-400/70" : "text-white/65"} flex items-center gap-1`}>
+                                {code.useCount}/{code.maxUses}
+                                <button
+                                  data-testid={`button-edit-uses-${code.id}`}
+                                  onClick={(e) => { e.stopPropagation(); startEditing(code); }}
+                                  className="p-0.5 rounded text-white/30 hover:text-amber-400 hover:bg-amber-500/10 transition-colors"
+                                  aria-label={`Edit max uses for ${code.code}`}
+                                  title="Edit max uses"
+                                >
+                                  <Pencil className="w-2.5 h-2.5" />
+                                </button>
+                              </span>
+                            )}
+                            <Badge variant="outline" className={`h-4 px-1.5 text-[8px] font-mono font-bold ${
+                              exhausted
+                                ? "bg-amber-950/30 border-amber-500/25 text-amber-400/70"
+                                : "bg-green-950/30 border-green-500/25 text-green-400/70"
+                            }`}>
+                              {exhausted ? "EXHAUSTED" : "ACTIVE"}
+                            </Badge>
+                          </div>
+                          <Progress
+                            value={usagePct}
+                            className="h-1.5"
+                            data-testid={`progress-invite-${code.id}`}
+                          />
+                        </div>
+                        <div className="flex items-center justify-end gap-3">
+                          <span className="text-[10px] font-mono text-white/35">
+                            {new Date(code.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        data-testid={`button-share-code-${code.id}`}
+                        onClick={(e) => { e.stopPropagation(); handleNativeShare(code); }}
+                        className="p-1.5 rounded text-white/30 hover:text-green-400 hover:bg-green-500/10 transition-colors shrink-0"
+                        aria-label={`Share invite ${code.code}`}
+                        title="Share invite code"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        data-testid={`button-email-code-${code.id}`}
+                        onClick={(e) => { e.stopPropagation(); setEmailCodeId(emailCodeId === code.id ? null : code.id); setTemplateRecipient(""); }}
+                        className="p-1.5 rounded text-white/30 hover:text-blue-400 hover:bg-blue-500/10 transition-colors shrink-0"
+                        aria-label={`Generate email for ${code.code}`}
+                        title="Generate email template"
+                      >
+                        <Mail className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        data-testid={`button-graphic-code-${code.id}`}
+                        onClick={(e) => { e.stopPropagation(); setGraphicCode({ code: code.code, label: code.label }); }}
+                        className="p-1.5 rounded text-white/30 hover:text-amber-400 hover:bg-amber-500/10 transition-colors shrink-0"
+                        aria-label={`Generate share graphic for ${code.code}`}
+                        title="Generate share graphic"
+                      >
+                        <Image className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        data-testid={`button-delete-code-${code.id}`}
+                        onClick={(e) => { e.stopPropagation(); deleteMutation.mutate(code.id); }}
+                        disabled={deleteMutation.isPending}
+                        className="p-1.5 rounded text-white/30 hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"
+                        aria-label={`Delete invite code ${code.code}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="flex sm:hidden flex-col gap-2.5">
+                      <div className="flex items-center gap-2">
+                        <button
+                          data-testid={`button-expand-${code.id}-mobile`}
+                          className="p-0.5 text-white/35 hover:text-white/65 transition-colors shrink-0"
+                          aria-label={isExpanded ? "Collapse sessions" : "Expand sessions"}
+                          onClick={(e) => { e.stopPropagation(); toggleExpand(code.id); }}
+                        >
+                          {isExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                        </button>
+                        <span className="text-sm font-mono font-bold tracking-[0.15em] text-white/75" data-testid={`text-code-${code.id}-mobile`}>
                           {code.code}
                         </span>
                         <span onClick={(e) => e.stopPropagation()}>
                           <CopyButton text={code.code} />
                         </span>
+                        <span className="text-xs font-mono text-white/50 truncate min-w-0 ml-1">
+                          {code.label || <span className="text-white/25 italic">No label</span>}
+                        </span>
                       </div>
-                      <div className="text-xs font-mono text-white/50 truncate">
-                        {code.label || <span className="text-white/25 italic">No label</span>}
-                      </div>
-                      <div className="space-y-1 min-w-[100px]" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center justify-between text-[10px] font-mono">
-                          {editingId === code.id ? (
-                            <div className="flex items-center gap-1">
-                              <span className="text-white/65">{code.useCount}/</span>
-                              <input
-                                ref={editInputRef}
-                                data-testid={`input-max-uses-${code.id}`}
-                                type="number"
-                                min={1}
-                                value={editValue}
-                                onChange={(e) => setEditValue(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") commitEdit(code);
-                                  if (e.key === "Escape") setEditingId(null);
-                                }}
-                                onBlur={() => commitEdit(code)}
-                                className="w-10 bg-white/10 border border-amber-500/40 rounded px-1 py-0.5 text-[10px] font-mono text-amber-300 text-center outline-none focus:border-amber-400"
-                                style={{ fontSize: "16px" }}
-                              />
-                            </div>
-                          ) : (
-                            <span className={`${exhausted ? "text-amber-400/70" : "text-white/65"} flex items-center gap-1`}>
-                              {code.useCount}/{code.maxUses}
-                              <button
-                                data-testid={`button-edit-uses-${code.id}`}
-                                onClick={(e) => { e.stopPropagation(); startEditing(code); }}
-                                className="p-0.5 rounded text-white/30 hover:text-amber-400 hover:bg-amber-500/10 transition-colors"
-                                aria-label={`Edit max uses for ${code.code}`}
-                                title="Edit max uses"
-                              >
-                                <Pencil className="w-2.5 h-2.5" />
-                              </button>
-                            </span>
-                          )}
+
+                      <div className="pl-6 space-y-1.5" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center gap-3">
+                          <div className="flex items-center gap-1.5 text-[10px] font-mono">
+                            {editingId === code.id ? (
+                              <div className="flex items-center gap-1">
+                                <span className="text-white/65">{code.useCount}/</span>
+                                <input
+                                  ref={editInputRef}
+                                  data-testid={`input-max-uses-${code.id}-mobile`}
+                                  type="number"
+                                  min={1}
+                                  value={editValue}
+                                  onChange={(e) => setEditValue(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") commitEdit(code);
+                                    if (e.key === "Escape") setEditingId(null);
+                                  }}
+                                  onBlur={() => commitEdit(code)}
+                                  className="w-10 bg-white/10 border border-amber-500/40 rounded px-1 py-0.5 text-[10px] font-mono text-amber-300 text-center outline-none focus:border-amber-400"
+                                  style={{ fontSize: "16px" }}
+                                />
+                              </div>
+                            ) : (
+                              <span className={`${exhausted ? "text-amber-400/70" : "text-white/65"} flex items-center gap-1`}>
+                                {code.useCount}/{code.maxUses}
+                                <button
+                                  data-testid={`button-edit-uses-${code.id}-mobile`}
+                                  onClick={(e) => { e.stopPropagation(); startEditing(code); }}
+                                  className="p-0.5 rounded text-white/30 hover:text-amber-400 hover:bg-amber-500/10 transition-colors"
+                                  aria-label={`Edit max uses for ${code.code}`}
+                                  title="Edit max uses"
+                                >
+                                  <Pencil className="w-2.5 h-2.5" />
+                                </button>
+                              </span>
+                            )}
+                          </div>
                           <Badge variant="outline" className={`h-4 px-1.5 text-[8px] font-mono font-bold ${
                             exhausted
                               ? "bg-amber-950/30 border-amber-500/25 text-amber-400/70"
@@ -953,55 +1081,56 @@ export default function AdminInvites() {
                           }`}>
                             {exhausted ? "EXHAUSTED" : "ACTIVE"}
                           </Badge>
+                          <span className="text-[10px] font-mono text-white/35 ml-auto">
+                            {new Date(code.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                          </span>
                         </div>
                         <Progress
                           value={usagePct}
                           className="h-1.5"
-                          data-testid={`progress-invite-${code.id}`}
+                          data-testid={`progress-invite-${code.id}-mobile`}
                         />
                       </div>
-                      <div className="flex items-center justify-end gap-3">
-                        <span className="text-[10px] font-mono text-white/35 hidden sm:block">
-                          {new Date(code.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
-                        </span>
+
+                      <div className="flex items-center gap-1 pl-6" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          data-testid={`button-share-code-${code.id}-mobile`}
+                          onClick={(e) => { e.stopPropagation(); handleNativeShare(code); }}
+                          className="p-1.5 rounded text-white/30 hover:text-green-400 hover:bg-green-500/10 transition-colors"
+                          aria-label={`Share invite ${code.code}`}
+                          title="Share invite code"
+                        >
+                          <Share2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          data-testid={`button-email-code-${code.id}-mobile`}
+                          onClick={(e) => { e.stopPropagation(); setEmailCodeId(emailCodeId === code.id ? null : code.id); setTemplateRecipient(""); }}
+                          className="p-1.5 rounded text-white/30 hover:text-blue-400 hover:bg-blue-500/10 transition-colors"
+                          aria-label={`Generate email for ${code.code}`}
+                          title="Generate email template"
+                        >
+                          <Mail className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          data-testid={`button-graphic-code-${code.id}-mobile`}
+                          onClick={(e) => { e.stopPropagation(); setGraphicCode({ code: code.code, label: code.label }); }}
+                          className="p-1.5 rounded text-white/30 hover:text-amber-400 hover:bg-amber-500/10 transition-colors"
+                          aria-label={`Generate share graphic for ${code.code}`}
+                          title="Generate share graphic"
+                        >
+                          <Image className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          data-testid={`button-delete-code-${code.id}-mobile`}
+                          onClick={(e) => { e.stopPropagation(); deleteMutation.mutate(code.id); }}
+                          disabled={deleteMutation.isPending}
+                          className="p-1.5 rounded text-white/30 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                          aria-label={`Delete invite code ${code.code}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     </div>
-                    <button
-                      data-testid={`button-share-code-${code.id}`}
-                      onClick={(e) => { e.stopPropagation(); handleNativeShare(code); }}
-                      className="p-1.5 rounded text-white/30 hover:text-green-400 hover:bg-green-500/10 transition-colors shrink-0"
-                      aria-label={`Share invite ${code.code}`}
-                      title="Share invite code"
-                    >
-                      <Share2 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      data-testid={`button-email-code-${code.id}`}
-                      onClick={(e) => { e.stopPropagation(); setEmailCodeId(emailCodeId === code.id ? null : code.id); setTemplateRecipient(""); }}
-                      className="p-1.5 rounded text-white/30 hover:text-blue-400 hover:bg-blue-500/10 transition-colors shrink-0"
-                      aria-label={`Generate email for ${code.code}`}
-                      title="Generate email template"
-                    >
-                      <Mail className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      data-testid={`button-graphic-code-${code.id}`}
-                      onClick={(e) => { e.stopPropagation(); setGraphicCode({ code: code.code, label: code.label }); }}
-                      className="p-1.5 rounded text-white/30 hover:text-amber-400 hover:bg-amber-500/10 transition-colors shrink-0"
-                      aria-label={`Generate share graphic for ${code.code}`}
-                      title="Generate share graphic"
-                    >
-                      <Image className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      data-testid={`button-delete-code-${code.id}`}
-                      onClick={(e) => { e.stopPropagation(); deleteMutation.mutate(code.id); }}
-                      disabled={deleteMutation.isPending}
-                      className="p-1.5 rounded text-white/30 hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"
-                      aria-label={`Delete invite code ${code.code}`}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
                   </div>
                   {emailCodeId === code.id && (
                     <div
