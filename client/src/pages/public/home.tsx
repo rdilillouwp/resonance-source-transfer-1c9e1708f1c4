@@ -2230,7 +2230,10 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
               const a = document.createElement("a");
               a.href = url;
               a.download = `resonance-cert-${proof?.runId || sessionId}.txt`;
+              a.style.display = "none";
+              document.body.appendChild(a);
               a.click();
+              document.body.removeChild(a);
               URL.revokeObjectURL(url);
             }}
             className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-mono transition-all duration-200 hover:opacity-80"

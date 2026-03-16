@@ -257,7 +257,10 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
     const a = document.createElement("a");
     a.href = url;
     a.download = `resonance-analysis-${sessionId}.txt`;
+    a.style.display = "none";
+    document.body.appendChild(a);
     a.click();
+    document.body.removeChild(a);
     URL.revokeObjectURL(url);
   };
 

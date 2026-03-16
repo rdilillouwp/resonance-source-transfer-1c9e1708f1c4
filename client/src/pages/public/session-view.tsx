@@ -402,7 +402,10 @@ export default function SessionView() {
     const a = document.createElement("a");
     a.href = url;
     a.download = `resonance-certification-${data.proof?.runId || sessionId}.txt`;
+    a.style.display = "none";
+    document.body.appendChild(a);
     a.click();
+    document.body.removeChild(a);
     URL.revokeObjectURL(url);
   };
 
