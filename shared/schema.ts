@@ -304,6 +304,13 @@ export const organizations = pgTable("organizations", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   contactEmail: text("contact_email").notNull(),
+  subscriptionPlanSlug: text("subscription_plan_slug"),
+  termsAcceptedAt: timestamp("terms_accepted_at"),
+  paypalSubscriptionId: text("paypal_subscription_id"),
+  monthlyCreditsUsed: integer("monthly_credits_used").notNull().default(0),
+  currentPeriodStart: timestamp("current_period_start"),
+  overageChargesAccrued: numeric("overage_charges_accrued", { precision: 10, scale: 4 }).notNull().default("0"),
+  userSessionId: integer("user_session_id"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
@@ -495,6 +502,28 @@ export type PaypalCustomer = typeof paypalCustomers.$inferSelect;
 export type InsertPaypalCustomer = z.infer<typeof insertPaypalCustomerSchema>;
 export type PaypalWebhookEvent = typeof paypalWebhookEvents.$inferSelect;
 export type InsertPaypalWebhookEvent = z.infer<typeof insertPaypalWebhookEventSchema>;
+
+export const subscriptionPlans = pgTable("subscription_plans", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  monthlyCredits: integer("monthly_credits").notNull(),
+  allowedTiers: text("allowed_tiers").array().notNull().default(sql`'{}'::text[]`),
+  rateLimitPerMinute: integer("rate_limit_per_minute").notNull().default(5),
+  maxConcurrency: integer("max_concurrency").notNull().default(1),
+  overageRate: numeric("overage_rate", { precision: 10, scale: 4 }).notNull().default("1.0000"),
+  monthlyPrice: numeric("monthly_price", { precision: 10, scale: 2 }).notNull().default("0.00"),
+  description: text("description"),
+  features: text("features").array().notNull().default(sql`'{}'::text[]`),
+  isActive: boolean("is_active").notNull().default(true),
+  displayOrder: integer("display_order").notNull().default(0),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertSubscriptionPlanSchema = createInsertSchema(subscriptionPlans).omit({ id: true, createdAt: true, updatedAt: true });
+export type SubscriptionPlan = typeof subscriptionPlans.$inferSelect;
+export type InsertSubscriptionPlan = z.infer<typeof insertSubscriptionPlanSchema>;
 
 export type BillingOrganization = typeof billingOrganizations.$inferSelect;
 export type InsertBillingOrg = z.infer<typeof insertBillingOrgSchema>;

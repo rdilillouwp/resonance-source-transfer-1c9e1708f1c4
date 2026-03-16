@@ -51,6 +51,18 @@ The application features distinct Public User Interface and Admin Control Panel 
 
 **Billing & API Access System:**
 - Manages organizations, API keys, protocol tiers, entitlements, and credits with an idempotency-enabled billing engine.
+- **Subscription Plans**: Three named plans — Spark (entry), Arc (mid), Resonance (top) — with configurable monthly credits, allowed protocol tiers, rate limits, concurrency, and overage rates.
+  - Plans stored in `subscription_plans` table with admin-configurable parameters.
+  - Organizations linked to plans via `subscriptionPlanSlug` with terms acceptance tracking, credit usage, and overage accrual fields.
+  - **Plan Enforcement in v1-routes**: Plan-based tier access (blocks disallowed tiers), rate limit override, concurrency override, terms acceptance gate.
+  - **Overage Billing**: When credits exhausted, auto-grants overage credits, accrues charges at plan rate, and creates PayPal overage order asynchronously.
+  - Public `/pricing` page showing plan comparison with cards and feature table. Admin users see org subscription status banner.
+  - `/terms` page covering overage billing, usage policies, and service terms with acceptance checkbox and plan-aware subscribe flow.
+  - Admin "Plans" tab in Billing Hub for creating/editing plans, assigning plans to orgs, and viewing active subscriptions with usage/overage stats.
+  - Public API endpoint: `GET /api/public/subscription-plans` returns active plans.
+  - Admin API endpoints: `GET/POST/PATCH /api/admin/billing/subscription-plans` with Zod validation.
+  - Subscription management APIs (admin-only): `POST /api/billing/subscribe`, `POST /api/billing/subscribe/capture`, `POST /api/billing/accept-terms`, `GET /api/billing/subscription-status/:orgId`, `GET /api/admin/billing/org-subscriptions`.
+  - Plans are seeded on startup (Spark: 5 credits/$9.99, Arc: 50 credits/$49.99, Resonance: 200 credits/$149.99).
 
 **Domain-Specific Prompt Framing:**
 - Uses domain-specific heading maps and system prompt context for different analysis categories to translate generic protocol headings into domain-appropriate equivalents.

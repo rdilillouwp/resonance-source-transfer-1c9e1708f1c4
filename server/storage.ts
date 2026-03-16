@@ -6,6 +6,7 @@ import {
   type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset, type OutputBundleRecord, type InsertOutputBundle, type AdminAuthAttempt, type EmergentFunction, type InsertEmergentFunction, type EmergentStressRun, type InsertEmergentStressRun, 
   type Organization, type InsertOrganization, type ApiKey, type InsertApiKey, type ApiProtocolTier, type InsertApiProtocolTier, type Entitlement, type InsertEntitlement, type ApiCreditsLedgerEntry, type InsertApiCreditsLedger, type ParseRun, type InsertParseRun, type ParsePhaseEvent, type InsertParsePhaseEvent, type ApiBillingEvent, type InsertApiBillingEvent, type ApiAccessRequest, type InsertApiAccessRequest, type PaypalCustomer, type InsertPaypalCustomer, type PaypalWebhookEvent, type InsertPaypalWebhookEvent,
   type BillingOrganization, type InsertBillingOrg, type BillingApiKey, type ProtocolTier, type BillingEvent, type InsertBillingEvent, type CreditsLedgerEntry,
+  subscriptionPlans, type SubscriptionPlan, type InsertSubscriptionPlan,
   executiveSummaries, type ExecutiveSummary, type InsertExecutiveSummary,
   crossRunPatterns, type CrossRunPattern, type InsertCrossRunPattern,
   accessRequests, type AccessRequest, type InsertAccessRequest,
@@ -140,6 +141,22 @@ export interface IStorage {
   getSessionsByComparisonGroup(groupId: string): Promise<Session[]>;
   createOrganization(data: InsertOrganization): Promise<Organization>;
   getOrganization(id: number): Promise<Organization | undefined>;
+  listOrganizations(): Promise<Organization[]>;
+  updateOrganizationSubscription(orgId: number, updates: {
+    subscriptionPlanSlug?: string | null;
+    termsAcceptedAt?: Date | null;
+    paypalSubscriptionId?: string | null;
+    monthlyCreditsUsed?: number;
+    currentPeriodStart?: Date | null;
+    overageChargesAccrued?: string;
+  }): Promise<Organization>;
+  getOrganizationSubscriptionStatus(orgId: number): Promise<{
+    org: Organization;
+    plan: import("@shared/schema").SubscriptionPlan | null;
+    creditsBalance: number;
+    monthlyCreditsUsed: number;
+    overageChargesAccrued: string;
+  } | null>;
 
   createApiKey(data: InsertApiKey): Promise<ApiKey>;
   getApiKeyByHash(hash: string): Promise<ApiKey | undefined>;
@@ -211,6 +228,13 @@ export interface IStorage {
 
   listCreditsLedger(orgId: number, limit?: number): Promise<CreditsLedgerEntry[]>;
   addCredits(orgId: number, amount: string, reason: string): Promise<CreditsLedgerEntry>;
+
+  listSubscriptionPlans(activeOnly?: boolean): Promise<SubscriptionPlan[]>;
+  getSubscriptionPlan(id: number): Promise<SubscriptionPlan | undefined>;
+  getSubscriptionPlanBySlug(slug: string): Promise<SubscriptionPlan | undefined>;
+  createSubscriptionPlan(data: InsertSubscriptionPlan): Promise<SubscriptionPlan>;
+  updateSubscriptionPlan(id: number, updates: Partial<InsertSubscriptionPlan>): Promise<SubscriptionPlan>;
+  upsertSubscriptionPlan(data: InsertSubscriptionPlan): Promise<SubscriptionPlan>;
 
   createCrossRunPattern(data: InsertCrossRunPattern): Promise<CrossRunPattern>;
   getCrossRunPatterns(filters?: { status?: string; type?: string; runId?: number }): Promise<CrossRunPattern[]>;
@@ -1187,6 +1211,45 @@ export class DatabaseStorage implements IStorage {
     return row;
   }
 
+  async listOrganizations(): Promise<Organization[]> {
+    return await db.select().from(organizations);
+  }
+
+  async updateOrganizationSubscription(orgId: number, updates: {
+    subscriptionPlanSlug?: string | null;
+    termsAcceptedAt?: Date | null;
+    paypalSubscriptionId?: string | null;
+    monthlyCreditsUsed?: number;
+    currentPeriodStart?: Date | null;
+    overageChargesAccrued?: string;
+  }): Promise<Organization> {
+    const [row] = await db.update(organizations).set(updates).where(eq(organizations.id, orgId)).returning();
+    return row;
+  }
+
+  async getOrganizationSubscriptionStatus(orgId: number): Promise<{
+    org: Organization;
+    plan: import("@shared/schema").SubscriptionPlan | null;
+    creditsBalance: number;
+    monthlyCreditsUsed: number;
+    overageChargesAccrued: string;
+  } | null> {
+    const org = await this.getOrganization(orgId);
+    if (!org) return null;
+    let plan = null;
+    if (org.subscriptionPlanSlug) {
+      plan = await this.getSubscriptionPlanBySlug(org.subscriptionPlanSlug) ?? null;
+    }
+    const creditsBalance = await this.getApiCreditsBalance(orgId);
+    return {
+      org,
+      plan,
+      creditsBalance,
+      monthlyCreditsUsed: org.monthlyCreditsUsed,
+      overageChargesAccrued: org.overageChargesAccrued,
+    };
+  }
+
   async createApiKey(data: InsertApiKey): Promise<ApiKey> {
     const [row] = await db.insert(apiKeys).values(data).returning();
     return row;
@@ -1535,6 +1598,52 @@ export class DatabaseStorage implements IStorage {
       .where(eq(creditsLedger.orgId, orgId))
       .orderBy(desc(creditsLedger.createdAt))
       .limit(limit);
+  }
+
+  async listSubscriptionPlans(activeOnly = false): Promise<SubscriptionPlan[]> {
+    const conditions = activeOnly ? eq(subscriptionPlans.isActive, true) : undefined;
+    return await db.select().from(subscriptionPlans).where(conditions).orderBy(asc(subscriptionPlans.displayOrder));
+  }
+
+  async getSubscriptionPlan(id: number): Promise<SubscriptionPlan | undefined> {
+    const [row] = await db.select().from(subscriptionPlans).where(eq(subscriptionPlans.id, id)).limit(1);
+    return row;
+  }
+
+  async getSubscriptionPlanBySlug(slug: string): Promise<SubscriptionPlan | undefined> {
+    const [row] = await db.select().from(subscriptionPlans).where(eq(subscriptionPlans.slug, slug)).limit(1);
+    return row;
+  }
+
+  async createSubscriptionPlan(data: InsertSubscriptionPlan): Promise<SubscriptionPlan> {
+    const [created] = await db.insert(subscriptionPlans).values(data).returning();
+    return created;
+  }
+
+  async updateSubscriptionPlan(id: number, updates: Partial<InsertSubscriptionPlan>): Promise<SubscriptionPlan> {
+    const [updated] = await db.update(subscriptionPlans).set({ ...updates, updatedAt: new Date() }).where(eq(subscriptionPlans.id, id)).returning();
+    return updated;
+  }
+
+  async upsertSubscriptionPlan(data: InsertSubscriptionPlan): Promise<SubscriptionPlan> {
+    const [row] = await db.insert(subscriptionPlans).values(data).onConflictDoUpdate({
+      target: subscriptionPlans.slug,
+      set: {
+        name: data.name,
+        monthlyCredits: data.monthlyCredits,
+        allowedTiers: data.allowedTiers,
+        rateLimitPerMinute: data.rateLimitPerMinute,
+        maxConcurrency: data.maxConcurrency,
+        overageRate: data.overageRate,
+        monthlyPrice: data.monthlyPrice,
+        description: data.description,
+        features: data.features,
+        isActive: data.isActive,
+        displayOrder: data.displayOrder,
+        updatedAt: new Date(),
+      },
+    }).returning();
+    return row;
   }
 
   async getExecutiveSummary(sessionId: number): Promise<ExecutiveSummary | undefined> {

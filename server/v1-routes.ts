@@ -4,6 +4,7 @@ import { storage } from "./storage";
 import { pool } from "./db";
 import { insertApiAccessRequestSchema } from "@shared/schema";
 import { z } from "zod";
+import { createOrder, captureOrder, isPaypalConfigured } from "./lib/paypal-service";
 
 const API_KEY_SECRET = (() => {
   const secret = process.env.API_KEY_HMAC_SECRET;
@@ -18,6 +19,48 @@ const rateLimitMap = new Map<number, { count: number; resetAt: number }>();
 
 function hashApiKey(plaintext: string): string {
   return createHmac("sha256", API_KEY_SECRET).update(plaintext).digest("hex");
+}
+
+async function chargeOverageViaPaypal(orgId: number, orgName: string, chargeAmount: string, planSlug: string): Promise<void> {
+  try {
+    const order = await createOrder(chargeAmount, `Resonance Protocol overage charge - ${orgName} (${planSlug})`);
+    if (!order) {
+      console.error(`[BILLING] Failed to create PayPal overage order for org ${orgId}`);
+      return;
+    }
+    await storage.createAuditLog({
+      sessionId: null,
+      action: "overage_paypal_order_created",
+      details: {
+        orgId,
+        orgName,
+        planSlug,
+        chargeAmount,
+        paypalOrderId: order.id,
+        timestamp: new Date().toISOString(),
+      },
+    });
+    console.log(`[BILLING] PayPal overage order ${order.id} created for org ${orgId}: $${chargeAmount}`);
+
+    const captured = await captureOrder(order.id);
+    if (captured && captured.status === "COMPLETED") {
+      await storage.createAuditLog({
+        sessionId: null,
+        action: "overage_paypal_captured",
+        details: { orgId, chargeAmount, paypalOrderId: order.id },
+      });
+      console.log(`[BILLING] PayPal overage order ${order.id} captured for org ${orgId}: $${chargeAmount}`);
+    } else {
+      await storage.createAuditLog({
+        sessionId: null,
+        action: "overage_paypal_capture_failed",
+        details: { orgId, chargeAmount, paypalOrderId: order.id, captureStatus: captured?.status || "unknown" },
+      });
+      console.warn(`[BILLING] PayPal overage capture failed for org ${orgId} order ${order.id}: status=${captured?.status || "unknown"}`);
+    }
+  } catch (err) {
+    console.error(`[BILLING] PayPal overage charge error for org ${orgId}:`, err);
+  }
 }
 
 export function generateApiKey(): { plaintext: string; hash: string; prefix: string } {
@@ -60,10 +103,18 @@ async function apiKeyAuth(req: Request, res: Response, next: NextFunction) {
     return res.status(403).json({ error: "No active entitlement for this organization." });
   }
 
+  let effectiveRateLimit = entitlement.rateLimitPerMinute;
+  if (org.subscriptionPlanSlug) {
+    const subPlan = await storage.getSubscriptionPlanBySlug(org.subscriptionPlanSlug);
+    if (subPlan) {
+      effectiveRateLimit = subPlan.rateLimitPerMinute;
+    }
+  }
+
   const now = Date.now();
   const rl = rateLimitMap.get(apiKey.id);
   if (rl && rl.resetAt > now) {
-    if (rl.count >= entitlement.rateLimitPerMinute) {
+    if (rl.count >= effectiveRateLimit) {
       return res.status(429).json({ error: "Rate limit exceeded. Try again later." });
     }
     rl.count++;
@@ -92,6 +143,57 @@ export async function seedProtocolTiers(): Promise<void> {
   console.log("[BILLING] Protocol tiers seeded/updated.");
 }
 
+export async function seedSubscriptionPlans(): Promise<void> {
+  const plans = [
+    {
+      name: "Spark",
+      slug: "spark",
+      monthlyCredits: 5,
+      allowedTiers: ["lite", "standard"],
+      rateLimitPerMinute: 5,
+      maxConcurrency: 1,
+      overageRate: "1.5000",
+      monthlyPrice: "9.99",
+      description: "Perfect for getting started with basic analysis needs",
+      features: ["5 monthly credits", "Lite + Standard tiers", "5 req/min rate limit", "1 concurrent run", "Email support"],
+      isActive: true,
+      displayOrder: 1,
+    },
+    {
+      name: "Arc",
+      slug: "arc",
+      monthlyCredits: 50,
+      allowedTiers: ["lite", "standard", "full"],
+      rateLimitPerMinute: 15,
+      maxConcurrency: 3,
+      overageRate: "1.2000",
+      monthlyPrice: "49.99",
+      description: "For professionals who need deeper analysis capabilities",
+      features: ["50 monthly credits", "Lite + Standard + Full tiers", "15 req/min rate limit", "3 concurrent runs", "Priority support", "Discounted overage rate"],
+      isActive: true,
+      displayOrder: 2,
+    },
+    {
+      name: "Resonance",
+      slug: "resonance",
+      monthlyCredits: 200,
+      allowedTiers: ["lite", "standard", "full", "verification"],
+      rateLimitPerMinute: 30,
+      maxConcurrency: 5,
+      overageRate: "0.8000",
+      monthlyPrice: "149.99",
+      description: "Full access for power users and organizations requiring verification",
+      features: ["200 monthly credits", "All tiers incl. Verification", "30 req/min rate limit", "5 concurrent runs", "Dedicated support", "Best overage rate", "Priority processing"],
+      isActive: true,
+      displayOrder: 3,
+    },
+  ];
+  for (const plan of plans) {
+    await storage.upsertSubscriptionPlan(plan);
+  }
+  console.log("[BILLING] Subscription plans seeded/updated.");
+}
+
 export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any) => Promise<boolean>): void {
   app.post("/v1/parses", apiKeyAuth, async (req: Request, res: Response) => {
     try {
@@ -100,7 +202,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
         return res.status(503).json({ error: "Server is restarting. Please retry shortly." });
       }
       const apiKey = (req as any).apiKey;
-      const org = (req as any).org;
+      let org = (req as any).org;
       const entitlement = (req as any).entitlement;
 
       const idempotencyKey = req.headers["idempotency-key"] as string;
@@ -123,6 +225,52 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
         const entTier = await storage.getApiProtocolTier(entitlement.tierId);
         if (entTier && entTier.creditCost < tier.creditCost) {
           return res.status(403).json({ error: `Your plan does not include the "${tier.name}" tier. Your tier: "${entTier.name}".` });
+        }
+      }
+
+      if (org.subscriptionPlanSlug) {
+        const subPlan = await storage.getSubscriptionPlanBySlug(org.subscriptionPlanSlug);
+        if (subPlan && !subPlan.allowedTiers.includes(resolvedTierSlug)) {
+          return res.status(403).json({
+            error: `Your subscription plan "${subPlan.name}" does not include the "${tier.name}" tier. Allowed tiers: ${subPlan.allowedTiers.join(", ")}.`,
+          });
+        }
+      }
+
+      if (!org.termsAcceptedAt && org.subscriptionPlanSlug) {
+        return res.status(403).json({
+          error: "You must accept the Terms of Agreement before using this service. Visit /terms to review and accept.",
+        });
+      }
+
+      if (org.subscriptionPlanSlug && org.currentPeriodStart) {
+        const periodStart = new Date(org.currentPeriodStart);
+        const now = new Date();
+        const msSinceStart = now.getTime() - periodStart.getTime();
+        const daysSinceStart = msSinceStart / (1000 * 60 * 60 * 24);
+        if (daysSinceStart >= 30) {
+          const subPlan = await storage.getSubscriptionPlanBySlug(org.subscriptionPlanSlug);
+          if (subPlan) {
+            const newPeriodStart = new Date(now.getFullYear(), now.getMonth(), periodStart.getDate());
+            await storage.updateOrganizationSubscription(org.id, {
+              monthlyCreditsUsed: 0,
+              overageChargesAccrued: "0",
+              currentPeriodStart: newPeriodStart,
+            });
+            await storage.addApiCredits({
+              orgId: org.id,
+              amount: subPlan.monthlyCredits,
+              type: "subscription_grant",
+              description: `Monthly credit renewal for ${subPlan.name} plan (period: ${newPeriodStart.toISOString()})`,
+            });
+            await storage.createAuditLog({
+              sessionId: null,
+              action: "billing_period_reset",
+              details: { orgId: org.id, planSlug: org.subscriptionPlanSlug, newPeriodStart: newPeriodStart.toISOString(), creditsGranted: subPlan.monthlyCredits },
+            });
+            console.log(`[BILLING] Period reset for org ${org.id}: ${subPlan.monthlyCredits} credits granted, new period ${newPeriodStart.toISOString()}`);
+            org = (await storage.getOrganization(org.id))!;
+          }
         }
       }
 
@@ -150,24 +298,64 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
           [org.id]
         );
         const balance = Number(balanceRes.rows[0].balance);
+
+        let isOverageRun = false;
+        let overageCredits = 0;
+        let overageCharge = "0";
         if (balance < tier.creditCost) {
-          await client.query("ROLLBACK");
-          return res.status(402).json({ error: "Insufficient credits.", balance, required: tier.creditCost });
+          if (org.subscriptionPlanSlug) {
+            const subPlan = await storage.getSubscriptionPlanBySlug(org.subscriptionPlanSlug);
+            if (subPlan) {
+              overageCredits = tier.creditCost - Math.max(0, balance);
+              overageCharge = (overageCredits * parseFloat(subPlan.overageRate)).toFixed(4);
+              isOverageRun = true;
+            } else {
+              await client.query("ROLLBACK");
+              return res.status(402).json({ error: "Insufficient credits.", balance, required: tier.creditCost });
+            }
+          } else {
+            await client.query("ROLLBACK");
+            return res.status(402).json({ error: "Insufficient credits.", balance, required: tier.creditCost });
+          }
         }
+
+        const subPlanForConcurrency = org.subscriptionPlanSlug
+          ? await storage.getSubscriptionPlanBySlug(org.subscriptionPlanSlug)
+          : null;
+        const effectiveMaxConcurrency = subPlanForConcurrency
+          ? subPlanForConcurrency.maxConcurrency
+          : entitlement.maxConcurrency;
 
         const activeRes = await client.query(
           `SELECT COUNT(*) AS cnt FROM parse_runs WHERE org_id = $1 AND status IN ('pending', 'running')`,
           [org.id]
         );
-        if (Number(activeRes.rows[0].cnt) >= entitlement.maxConcurrency) {
+        if (Number(activeRes.rows[0].cnt) >= effectiveMaxConcurrency) {
           await client.query("ROLLBACK");
-          return res.status(429).json({ error: `Concurrency limit reached (${entitlement.maxConcurrency}). Wait for current runs to complete.` });
+          return res.status(429).json({ error: `Concurrency limit reached (${effectiveMaxConcurrency}). Wait for current runs to complete.` });
         }
 
         await client.query(
           `INSERT INTO credits_ledger (org_id, amount, type, description) VALUES ($1, $2, $3, $4)`,
           [org.id, -tier.creditCost, "reservation", `Reserved for parse run (idempotency: ${idempotencyKey})`]
         );
+
+        if (isOverageRun) {
+          await client.query(
+            `INSERT INTO credits_ledger (org_id, amount, type, description) VALUES ($1, $2, $3, $4)`,
+            [org.id, overageCredits, "overage_grant", `Overage grant: ${overageCredits} credits at $${overageCharge} (plan: ${org.subscriptionPlanSlug})`]
+          );
+          await client.query(
+            `UPDATE organizations SET overage_charges_accrued = overage_charges_accrued::numeric + $1, monthly_credits_used = monthly_credits_used + $2 WHERE id = $3`,
+            [overageCharge, tier.creditCost, org.id]
+          );
+          console.log(`[BILLING] Overage recorded for org ${org.id}: ${overageCredits} credits, $${overageCharge} charged (plan: ${org.subscriptionPlanSlug})`);
+        } else {
+          await client.query(
+            `UPDATE organizations SET monthly_credits_used = monthly_credits_used + $1 WHERE id = $2`,
+            [tier.creditCost, org.id]
+          );
+        }
 
         const runRes = await client.query(
           `INSERT INTO parse_runs (org_id, api_key_id, idempotency_key, status, tier_id, input, credits_cost)
@@ -177,6 +365,12 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
         const parseRun = runRes.rows[0];
 
         await client.query("COMMIT");
+
+        if (isOverageRun && isPaypalConfigured() && parseFloat(overageCharge) > 0) {
+          chargeOverageViaPaypal(org.id, org.name, overageCharge, org.subscriptionPlanSlug || "unknown").catch(err => {
+            console.error(`[BILLING] PayPal overage charge failed for org ${org.id}:`, err);
+          });
+        }
 
         dispatchParseRun(parseRun.id, input.trim(), tier).catch(err => {
           console.error(`[V1] Parse run ${parseRun.id} dispatch error:`, err);

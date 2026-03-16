@@ -14,7 +14,7 @@ import { advanceSession } from "./lib/runtime/phase-controller";
 import { runTestMode, testTimingStore } from "./lib/runtime/test-mode-executor";
 import { logSessionEvent, logTelemetryEvent } from "./lib/runtime/audit-logger";
 import { seedEfRegistry } from "./lib/runtime/seed-ef-registry";
-import { registerV1Routes, seedProtocolTiers } from "./v1-routes";
+import { registerV1Routes, seedProtocolTiers, seedSubscriptionPlans } from "./v1-routes";
 import { runStressTest, stressRunStore, DEFAULT_LIMITS } from "./lib/runtime/efdl-stress-test";
 import { generateImageBuffer } from "./replit_integrations/image/client";
 import { callModel } from "./lib/runtime/providers";
@@ -57,6 +57,12 @@ async function requireAdminToken(req: any, res: any): Promise<boolean> {
     return false;
   }
   return true;
+}
+
+async function checkAdminToken(req: any): Promise<boolean> {
+  const token = getAdminTokenFromReq(req);
+  if (!token) return false;
+  return adminTokens.has(token);
 }
 
 // Extract real client IP from request (handles Replit proxy)
@@ -3334,7 +3340,17 @@ Rules:
     verification: { credits: 8, price: "29.99", name: "Verification (8 Credits)" },
   };
 
-  const pendingOrders = new Map<string, { tier: string; credits: number; price: string; inviteCodeId: number; createdAt: number }>();
+  type PendingOrder = {
+    tier: string;
+    credits: number;
+    price: string;
+    inviteCodeId: number;
+    createdAt: number;
+    isSubscription?: boolean;
+    orgId?: number;
+    planSlug?: string;
+  };
+  const pendingOrders = new Map<string, PendingOrder>();
 
   setInterval(() => {
     const cutoff = Date.now() - 30 * 60 * 1000;
@@ -5377,6 +5393,429 @@ Be specific about content differences, not process details. Do not mention inter
     }
   });
 
+  app.get("/api/public/auth-status", async (req, res) => {
+    try {
+      const token = getSessionToken(req);
+      if (!token) {
+        return res.json({ authenticated: false });
+      }
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) {
+        return res.json({ authenticated: false });
+      }
+      return res.json({ authenticated: true, sessionId: userSession.id });
+    } catch {
+      return res.json({ authenticated: false });
+    }
+  });
+
+  app.get("/api/public/subscription-plans", async (_req, res) => {
+    try {
+      const plans = await storage.listSubscriptionPlans(true);
+      res.json(plans);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  async function activateSubscription(orgId: number, planSlug: string, paypalOrderId?: string): Promise<{ org: any; plan: any }> {
+    const plan = await storage.getSubscriptionPlanBySlug(planSlug);
+    if (!plan) throw new Error("Plan not found.");
+    const updated = await storage.updateOrganizationSubscription(orgId, {
+      subscriptionPlanSlug: planSlug,
+      termsAcceptedAt: new Date(),
+      currentPeriodStart: new Date(),
+      monthlyCreditsUsed: 0,
+      overageChargesAccrued: "0",
+      ...(paypalOrderId ? { paypalSubscriptionId: paypalOrderId } : {}),
+    });
+    await storage.addApiCredits({
+      orgId,
+      amount: plan.monthlyCredits,
+      type: "subscription_grant",
+      description: `Monthly credit grant for ${plan.name} plan${paypalOrderId ? ` (PayPal: ${paypalOrderId})` : ""}`,
+    });
+    await storage.createAuditLog({
+      sessionId: null,
+      action: "subscription_activated",
+      details: { orgId, planSlug, planName: plan.name, monthlyCredits: plan.monthlyCredits, monthlyPrice: plan.monthlyPrice, paypalOrderId: paypalOrderId || null },
+    });
+    return { org: updated, plan };
+  }
+
+  app.post("/api/public/accept-terms", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) {
+        return res.status(401).json({ message: "Invalid session." });
+      }
+      await storage.createAuditLog({
+        sessionId: null,
+        action: "terms_accepted_public",
+        details: { userSessionId: userSession.id, acceptedAt: new Date().toISOString() },
+      });
+      res.json({ success: true, acceptedAt: new Date().toISOString() });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/public/terms-status", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) {
+        return res.status(401).json({ message: "Invalid session." });
+      }
+      const orgs = await storage.listOrganizations();
+      const existingOrg = orgs.find(o => o.userSessionId === userSession.id && o.termsAcceptedAt);
+      if (existingOrg) {
+        return res.json({ accepted: true, acceptedAt: existingOrg.termsAcceptedAt?.toISOString() || null });
+      }
+      const auditLogs = await storage.getAuditLogs();
+      const termsLog = auditLogs.find(
+        (log: any) => log.action === "terms_accepted_public" && (log.details as any)?.userSessionId === userSession.id
+      );
+      res.json({
+        accepted: !!termsLog,
+        acceptedAt: termsLog ? (termsLog.details as any)?.acceptedAt || termsLog.createdAt?.toISOString() : null,
+      });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/public/subscribe", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) {
+        return res.status(401).json({ message: "Invalid session." });
+      }
+      const schema = z.object({
+        planSlug: z.string().min(1),
+        contactEmail: z.string().email().optional(),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Invalid request.", details: parsed.error.flatten().fieldErrors });
+      }
+      const { planSlug, contactEmail } = parsed.data;
+
+      const orgs = await storage.listOrganizations();
+      const existingOrg = orgs.find(o => o.userSessionId === userSession.id);
+      const priorTerms = existingOrg?.termsAcceptedAt;
+      if (!priorTerms) {
+        const auditLogs = await storage.getAuditLogs();
+        const termsLog = auditLogs.find(
+          (log: any) => log.action === "terms_accepted_public" && (log.details as any)?.userSessionId === userSession.id
+        );
+        if (!termsLog) {
+          return res.status(400).json({ message: "You must accept the Terms of Agreement before subscribing. Please visit the Terms page first." });
+        }
+      }
+
+      const plan = await storage.getSubscriptionPlanBySlug(planSlug);
+      if (!plan || !plan.isActive) {
+        return res.status(404).json({ message: "Plan not found or inactive." });
+      }
+      let org;
+      if (existingOrg) {
+        org = existingOrg;
+      } else {
+        const inviteCode = await storage.getInviteCodeById(userSession.inviteCodeId);
+        const orgName = contactEmail || inviteCode?.code || `user-${userSession.id}`;
+        org = await storage.createOrganization({
+          name: orgName,
+          contactEmail: contactEmail || `session-${userSession.id}@resonance.local`,
+          userSessionId: userSession.id,
+        });
+      }
+      if (isPaypalConfigured()) {
+        const order = await createOrder(plan.monthlyPrice, `Resonance Protocol - ${plan.name} Plan`);
+        if (!order) {
+          return res.status(500).json({ message: "Failed to create PayPal order." });
+        }
+        pendingOrders.set(order.id, {
+          tier: planSlug,
+          credits: plan.monthlyCredits,
+          price: plan.monthlyPrice,
+          inviteCodeId: userSession.inviteCodeId,
+          createdAt: Date.now(),
+          isSubscription: true,
+          orgId: org.id,
+          planSlug,
+        });
+        return res.json({ orderId: order.id, orgId: org.id, planSlug, planName: plan.name, monthlyPrice: plan.monthlyPrice, requiresCapture: true });
+      }
+      const result = await activateSubscription(org.id, planSlug);
+      res.json({ success: true, orgId: org.id, ...result });
+    } catch (err: any) {
+      console.error("POST /api/public/subscribe error:", err);
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/public/subscribe/capture", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) {
+        return res.status(401).json({ message: "Invalid session." });
+      }
+      const schema = z.object({ orderId: z.string().min(1) });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Invalid request." });
+      }
+      const pending = pendingOrders.get(parsed.data.orderId);
+      if (!pending || !pending.isSubscription || !pending.planSlug || !pending.orgId) {
+        return res.status(400).json({ message: "Unknown or expired subscription order." });
+      }
+      if (pending.inviteCodeId !== userSession.inviteCodeId) {
+        return res.status(403).json({ message: "Order does not belong to this session." });
+      }
+      const captured = await captureOrder(parsed.data.orderId);
+      if (!captured || captured.status !== "COMPLETED") {
+        return res.status(400).json({ message: "Payment could not be captured." });
+      }
+      pendingOrders.delete(parsed.data.orderId);
+      const result = await activateSubscription(pending.orgId, pending.planSlug, parsed.data.orderId);
+      res.json({ success: true, orgId: pending.orgId, ...result });
+    } catch (err: any) {
+      console.error("POST /api/public/subscribe/capture error:", err);
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/public/my-subscription", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) {
+        return res.status(401).json({ message: "Invalid session." });
+      }
+      const orgs = await storage.listOrganizations();
+      const myOrg = orgs.find(o => o.userSessionId === userSession.id && o.subscriptionPlanSlug);
+      if (!myOrg) {
+        return res.json({ subscribed: false });
+      }
+      const status = await storage.getOrganizationSubscriptionStatus(myOrg.id);
+      if (!status) {
+        return res.json({ subscribed: false });
+      }
+      return res.json({ subscribed: true, ...status });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/billing/subscribe", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const schema = z.object({
+        orgId: z.number().int().positive(),
+        planSlug: z.string().min(1),
+        acceptTerms: z.literal(true, { errorMap: () => ({ message: "You must accept the Terms of Agreement." }) }),
+      });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Invalid request.", details: parsed.error.flatten().fieldErrors });
+      }
+      const { orgId, planSlug } = parsed.data;
+      const plan = await storage.getSubscriptionPlanBySlug(planSlug);
+      if (!plan || !plan.isActive) {
+        return res.status(404).json({ message: "Plan not found or inactive." });
+      }
+      const org = await storage.getOrganization(orgId);
+      if (!org) {
+        return res.status(404).json({ message: "Organization not found." });
+      }
+      if (isPaypalConfigured()) {
+        const order = await createOrder(plan.monthlyPrice, `Resonance Protocol - ${plan.name} Plan`);
+        if (!order) {
+          return res.status(500).json({ message: "Failed to create PayPal order." });
+        }
+        pendingOrders.set(order.id, {
+          tier: planSlug,
+          credits: plan.monthlyCredits,
+          price: plan.monthlyPrice,
+          inviteCodeId: 0,
+          createdAt: Date.now(),
+          isSubscription: true,
+          orgId,
+          planSlug,
+        });
+        return res.json({ orderId: order.id, planSlug, planName: plan.name, monthlyPrice: plan.monthlyPrice, requiresCapture: true });
+      }
+      const result = await activateSubscription(orgId, planSlug);
+      res.json({ success: true, ...result });
+    } catch (err: any) {
+      console.error("POST /api/billing/subscribe error:", err);
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/billing/subscribe/capture", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const schema = z.object({ orderId: z.string().min(1) });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Invalid request." });
+      }
+      const pending = pendingOrders.get(parsed.data.orderId);
+      if (!pending || !pending.isSubscription || !pending.planSlug || !pending.orgId) {
+        return res.status(400).json({ message: "Unknown or expired subscription order." });
+      }
+      const captured = await captureOrder(parsed.data.orderId);
+      if (!captured || captured.status !== "COMPLETED") {
+        return res.status(400).json({ message: "Payment could not be captured." });
+      }
+      pendingOrders.delete(parsed.data.orderId);
+      const result = await activateSubscription(pending.orgId, pending.planSlug, parsed.data.orderId);
+      res.json({ success: true, ...result });
+    } catch (err: any) {
+      console.error("POST /api/billing/subscribe/capture error:", err);
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/billing/accept-terms", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const schema = z.object({ orgId: z.number().int().positive() });
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Invalid request." });
+      }
+      const org = await storage.getOrganization(parsed.data.orgId);
+      if (!org) {
+        return res.status(404).json({ message: "Organization not found." });
+      }
+      const updated = await storage.updateOrganizationSubscription(parsed.data.orgId, {
+        termsAcceptedAt: new Date(),
+      });
+      await storage.createAuditLog({
+        sessionId: null,
+        action: "terms_accepted",
+        details: { orgId: parsed.data.orgId, acceptedAt: new Date().toISOString() },
+      });
+      res.json({ success: true, org: updated });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/billing/subscription-status/:orgId", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const orgId = parseInt(String(req.params.orgId), 10);
+      if (isNaN(orgId)) return res.status(400).json({ message: "Invalid org ID." });
+      const status = await storage.getOrganizationSubscriptionStatus(orgId);
+      if (!status) return res.status(404).json({ message: "Organization not found." });
+      res.json(status);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/billing/org-subscriptions", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const orgs = await storage.listOrganizations();
+      const withPlans = await Promise.all(
+        orgs
+          .filter((o: any) => o.subscriptionPlanSlug)
+          .map(async (o: any) => {
+            const plan = await storage.getSubscriptionPlanBySlug(o.subscriptionPlanSlug!);
+            const balance = await storage.getApiCreditsBalance(o.id);
+            return {
+              orgId: o.id,
+              orgName: o.name,
+              planSlug: o.subscriptionPlanSlug,
+              planName: plan?.name || o.subscriptionPlanSlug,
+              creditsBalance: balance,
+              monthlyCreditsUsed: o.monthlyCreditsUsed,
+              monthlyCreditsAllowed: plan?.monthlyCredits || 0,
+              overageChargesAccrued: o.overageChargesAccrued,
+              termsAccepted: !!o.termsAcceptedAt,
+              currentPeriodStart: o.currentPeriodStart,
+            };
+          })
+      );
+      res.json(withPlans);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/billing/subscription-plans", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const plans = await storage.listSubscriptionPlans();
+      res.json(plans);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  const createPlanSchema = z.object({
+    name: z.string().min(1).max(100),
+    slug: z.string().min(1).max(50).regex(/^[a-z0-9-]+$/),
+    monthlyCredits: z.number().int().min(0).default(5),
+    allowedTiers: z.array(z.enum(["lite", "standard", "full", "verification"])).default(["lite", "standard"]),
+    rateLimitPerMinute: z.number().int().min(1).max(1000).default(5),
+    maxConcurrency: z.number().int().min(1).max(100).default(1),
+    overageRate: z.string().regex(/^\d+(\.\d+)?$/).default("1.0000"),
+    monthlyPrice: z.string().regex(/^\d+(\.\d+)?$/).default("0.00"),
+    description: z.string().max(500).nullable().default(null),
+    features: z.array(z.string()).default([]),
+    isActive: z.boolean().default(true),
+    displayOrder: z.number().int().min(0).default(0),
+  });
+
+  const updatePlanSchema = createPlanSchema.omit({ slug: true }).partial();
+
+  app.post("/api/admin/billing/subscription-plans", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const parsed = createPlanSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Validation failed.", details: parsed.error.flatten().fieldErrors });
+      }
+      const plan = await storage.createSubscriptionPlan(parsed.data);
+      res.status(201).json(plan);
+    } catch (err: any) {
+      if (err.code === "23505") return res.status(409).json({ message: "A plan with that slug already exists." });
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.patch("/api/admin/billing/subscription-plans/:id", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const id = parseInt(String(req.params.id), 10);
+      if (isNaN(id)) return res.status(400).json({ message: "Invalid plan ID." });
+      const existing = await storage.getSubscriptionPlan(id);
+      if (!existing) return res.status(404).json({ message: "Plan not found." });
+      const parsed = updatePlanSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Validation failed.", details: parsed.error.flatten().fieldErrors });
+      }
+      const updated = await storage.updateSubscriptionPlan(id, parsed.data);
+      res.json(updated);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   // --- CROSS-RUN PATTERN REGISTRY ---
   app.get("/api/admin/cross-run-patterns", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
@@ -6178,6 +6617,7 @@ Be specific about content differences, not process details. Do not mention inter
 
   seedEfRegistry().catch(err => console.error("[EFDL] Seed init failed:", err));
   seedProtocolTiers().catch(err => console.error("[BILLING] Protocol tier seed failed:", err));
+  seedSubscriptionPlans().catch(err => console.error("[BILLING] Subscription plan seed failed:", err));
 
   // --- EXPLAIN IT: Session Explainer ---
   app.post("/api/admin/explain/session/:id", async (req, res) => {

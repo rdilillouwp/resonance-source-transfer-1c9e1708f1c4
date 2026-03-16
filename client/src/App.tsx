@@ -11,6 +11,8 @@ import { AdminGuard } from "@/components/admin-guard";
 import PublicHome from "@/pages/public/home";
 import SessionView from "@/pages/public/session-view";
 import ProfilePage from "@/pages/public/profile";
+import PricingPage from "@/pages/public/pricing";
+import TermsPage from "@/pages/public/terms";
 import Dashboard from "@/pages/dashboard";
 import Sessions from "@/pages/sessions";
 import SessionRunner from "@/pages/session-runner";
@@ -106,6 +108,8 @@ function AppRouter() {
       <AdminFloatingNav />
       <Switch>
         <Route path="/" component={PublicHome} />
+        <Route path="/pricing" component={PricingPage} />
+        <Route path="/terms" component={TermsPage} />
         <Route path="/profile" component={ProfilePage} />
         <Route path="/session/:id/view" component={SessionView} />
         <Route path="/admin" nest component={AdminPanel} />

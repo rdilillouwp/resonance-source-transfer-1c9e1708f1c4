@@ -1,18 +1,20 @@
 import { useState, useEffect } from "react";
 import { WolfPageHeader, EmbeddedProvider } from "@/components/wolf-page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { CreditCard, Building2, KeyRound, BarChart3, Tags } from "lucide-react";
+import { CreditCard, Building2, KeyRound, BarChart3, Tags, Package } from "lucide-react";
 
 import BillingOrgs from "@/pages/admin/billing-orgs";
 import BillingKeys from "@/pages/admin/billing-keys";
 import BillingUsage from "@/pages/admin/billing-usage";
 import BillingPricing from "@/pages/admin/billing-pricing";
+import BillingPlans from "@/pages/admin/billing-plans";
 
 const TABS = [
   { value: "orgs", label: "Organizations", icon: Building2 },
   { value: "keys", label: "API Keys", icon: KeyRound },
   { value: "usage", label: "Usage & Billing", icon: BarChart3 },
   { value: "pricing", label: "Pricing", icon: Tags },
+  { value: "plans", label: "Plans", icon: Package },
 ] as const;
 
 type TabValue = (typeof TABS)[number]["value"];
@@ -22,6 +24,7 @@ const TAB_HASH_MAP: Record<string, TabValue> = {
   keys: "keys",
   usage: "usage",
   pricing: "pricing",
+  plans: "plans",
 };
 
 function getInitialTab(): TabValue {
@@ -93,6 +96,9 @@ export default function BillingHub() {
           </TabsContent>
           <TabsContent value="pricing" className="mt-4">
             <BillingPricing />
+          </TabsContent>
+          <TabsContent value="plans" className="mt-4">
+            <BillingPlans />
           </TabsContent>
         </EmbeddedProvider>
       </Tabs>

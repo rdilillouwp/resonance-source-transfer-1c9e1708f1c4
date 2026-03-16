@@ -1,0 +1,603 @@
+import { WolfPageHeader } from "@/components/wolf-page-header";
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient, adminFetch } from "@/lib/queryClient";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import { Loader2, Package, Plus, Save, X, Pencil, UserPlus, CreditCard, Shield } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+
+type Plan = {
+  id: number;
+  name: string;
+  slug: string;
+  monthlyCredits: number;
+  allowedTiers: string[];
+  rateLimitPerMinute: number;
+  maxConcurrency: number;
+  overageRate: string;
+  monthlyPrice: string;
+  description: string | null;
+  features: string[];
+  isActive: boolean;
+  displayOrder: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+const inputCls = "bg-white/[0.04] border border-white/10 rounded-md px-3 py-2 text-sm font-mono text-white/70 placeholder:text-white/35 focus:outline-none focus:border-amber-500/30 transition-colors w-full";
+
+const TIER_OPTIONS = ["lite", "standard", "full", "verification"];
+
+function PlanEditor({ plan, onClose }: { plan?: Plan; onClose: () => void }) {
+  const { toast } = useToast();
+  const isEdit = !!plan;
+
+  const [name, setName] = useState(plan?.name ?? "");
+  const [slug, setSlug] = useState(plan?.slug ?? "");
+  const [monthlyCredits, setMonthlyCredits] = useState(String(plan?.monthlyCredits ?? 5));
+  const [allowedTiers, setAllowedTiers] = useState<string[]>(plan?.allowedTiers ?? ["lite", "standard"]);
+  const [rateLimitPerMinute, setRateLimitPerMinute] = useState(String(plan?.rateLimitPerMinute ?? 5));
+  const [maxConcurrency, setMaxConcurrency] = useState(String(plan?.maxConcurrency ?? 1));
+  const [overageRate, setOverageRate] = useState(plan?.overageRate ?? "1.0000");
+  const [monthlyPrice, setMonthlyPrice] = useState(plan?.monthlyPrice ?? "0.00");
+  const [description, setDescription] = useState(plan?.description ?? "");
+  const [featuresText, setFeaturesText] = useState((plan?.features ?? []).join("\n"));
+  const [isActive, setIsActive] = useState(plan?.isActive ?? true);
+  const [displayOrder, setDisplayOrder] = useState(String(plan?.displayOrder ?? 0));
+
+  const saveMutation = useMutation({
+    mutationFn: async () => {
+      const body = {
+        name, slug,
+        monthlyCredits: parseInt(monthlyCredits),
+        allowedTiers,
+        rateLimitPerMinute: parseInt(rateLimitPerMinute),
+        maxConcurrency: parseInt(maxConcurrency),
+        overageRate,
+        monthlyPrice,
+        description: description || null,
+        features: featuresText.split("\n").map(f => f.trim()).filter(Boolean),
+        isActive,
+        displayOrder: parseInt(displayOrder),
+      };
+
+      const url = isEdit
+        ? `/api/admin/billing/subscription-plans/${plan!.id}`
+        : "/api/admin/billing/subscription-plans";
+      const method = isEdit ? "PATCH" : "POST";
+      const res = await adminFetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({ message: "Failed" }));
+        throw new Error(d.message);
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/billing/subscription-plans"] });
+      toast({ title: isEdit ? "Plan updated" : "Plan created" });
+      onClose();
+    },
+    onError: (err: Error) => toast({ title: "Error", description: err.message, variant: "destructive" }),
+  });
+
+  function toggleTier(tier: string) {
+    setAllowedTiers(prev =>
+      prev.includes(tier) ? prev.filter(t => t !== tier) : [...prev, tier]
+    );
+  }
+
+  return (
+    <Card className="glass-panel" data-testid="panel-plan-editor">
+      <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center justify-between">
+        <span className="text-sm font-mono text-white/70 font-bold">
+          {isEdit ? `Edit: ${plan!.name}` : "New Plan"}
+        </span>
+        <button onClick={onClose} className="p-1 rounded text-white/45 hover:text-white/75" data-testid="button-close-editor">
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+      <CardContent className="p-5 space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="space-y-1.5">
+            <label className="text-[10px] font-mono text-white/45">Name</label>
+            <input
+              data-testid="input-plan-name"
+              value={name}
+              onChange={e => {
+                setName(e.target.value);
+                if (!isEdit) setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, "-"));
+              }}
+              placeholder="e.g. Spark"
+              className={inputCls}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-[10px] font-mono text-white/45">Slug</label>
+            <input
+              data-testid="input-plan-slug"
+              value={slug}
+              onChange={e => setSlug(e.target.value)}
+              placeholder="e.g. spark"
+              className={inputCls}
+              disabled={isEdit}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-[10px] font-mono text-white/45">Display Order</label>
+            <input
+              data-testid="input-plan-display-order"
+              type="number"
+              value={displayOrder}
+              onChange={e => setDisplayOrder(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="space-y-1.5">
+            <label className="text-[10px] font-mono text-white/45">Monthly Credits</label>
+            <input
+              data-testid="input-plan-credits"
+              type="number"
+              value={monthlyCredits}
+              onChange={e => setMonthlyCredits(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-[10px] font-mono text-white/45">Monthly Price ($)</label>
+            <input
+              data-testid="input-plan-price"
+              value={monthlyPrice}
+              onChange={e => setMonthlyPrice(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-[10px] font-mono text-white/45">Rate Limit (req/min)</label>
+            <input
+              data-testid="input-plan-rate"
+              type="number"
+              value={rateLimitPerMinute}
+              onChange={e => setRateLimitPerMinute(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-[10px] font-mono text-white/45">Max Concurrency</label>
+            <input
+              data-testid="input-plan-concurrency"
+              type="number"
+              value={maxConcurrency}
+              onChange={e => setMaxConcurrency(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <label className="text-[10px] font-mono text-white/45">Overage Rate ($/credit)</label>
+            <input
+              data-testid="input-plan-overage"
+              value={overageRate}
+              onChange={e => setOverageRate(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-[10px] font-mono text-white/45">Description</label>
+            <input
+              data-testid="input-plan-description"
+              value={description}
+              onChange={e => setDescription(e.target.value)}
+              placeholder="Brief plan description"
+              className={inputCls}
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[10px] font-mono text-white/45">Allowed Protocol Tiers</label>
+          <div className="flex flex-wrap gap-2">
+            {TIER_OPTIONS.map(tier => (
+              <button
+                key={tier}
+                type="button"
+                onClick={() => toggleTier(tier)}
+                className={`px-3 py-1.5 rounded-md text-[10px] font-mono font-bold transition-colors border ${
+                  allowedTiers.includes(tier)
+                    ? "bg-green-500/15 border-green-500/30 text-green-400"
+                    : "bg-white/[0.03] border-white/10 text-white/35 hover:text-white/55"
+                }`}
+                data-testid={`toggle-tier-${tier}`}
+              >
+                {tier.toUpperCase()}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-[10px] font-mono text-white/45">Features (one per line)</label>
+          <textarea
+            data-testid="input-plan-features"
+            value={featuresText}
+            onChange={e => setFeaturesText(e.target.value)}
+            placeholder={"5 monthly credits\nLite + Standard tiers\nEmail support"}
+            rows={4}
+            className={`${inputCls} resize-y`}
+          />
+        </div>
+
+        <div className="flex items-center justify-between">
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={isActive}
+              onChange={e => setIsActive(e.target.checked)}
+              className="accent-green-500"
+              data-testid="checkbox-plan-active"
+            />
+            <span className="text-[10px] font-mono text-white/55">Active</span>
+          </label>
+
+          <Button
+            onClick={() => saveMutation.mutate()}
+            disabled={saveMutation.isPending || !name.trim() || !slug.trim()}
+            className="font-mono text-xs gap-1.5"
+            data-testid="button-save-plan"
+          >
+            {saveMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+            {isEdit ? "Update Plan" : "Create Plan"}
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+type OrgSubscription = {
+  orgId: number;
+  orgName: string;
+  planSlug: string;
+  planName: string;
+  creditsBalance: number;
+  monthlyCreditsUsed: number;
+  monthlyCreditsAllowed: number;
+  overageChargesAccrued: string;
+  termsAccepted: boolean;
+  currentPeriodStart: string | null;
+};
+
+function SubscribeOrgForm({ plans, onClose }: { plans: Plan[]; onClose: () => void }) {
+  const { toast } = useToast();
+  const [orgId, setOrgId] = useState("");
+  const [planSlug, setPlanSlug] = useState(plans[0]?.slug || "");
+  const [acceptTerms, setAcceptTerms] = useState(false);
+
+  const subscribeMutation = useMutation({
+    mutationFn: async () => {
+      const res = await adminFetch("/api/billing/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orgId: parseInt(orgId), planSlug, acceptTerms }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.message || "Failed to subscribe");
+      }
+      const data = await res.json();
+      if (data.requiresCapture && data.orderId) {
+        const captureRes = await adminFetch("/api/billing/subscribe/capture", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderId: data.orderId }),
+        });
+        if (!captureRes.ok) {
+          const captureErr = await captureRes.json();
+          throw new Error(captureErr.message || "PayPal capture failed");
+        }
+        return captureRes.json();
+      }
+      return data;
+    },
+    onSuccess: () => {
+      toast({ title: "Subscription activated", description: `Org ${orgId} subscribed to ${planSlug}` });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/billing/org-subscriptions"] });
+      onClose();
+    },
+    onError: (err: Error) => {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    },
+  });
+
+  return (
+    <Card className="glass-panel" style={{ border: "1px solid rgba(139,92,246,0.15)" }} data-testid="form-subscribe-org">
+      <CardContent className="p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-mono font-bold text-white/75 flex items-center gap-2">
+            <UserPlus className="w-4 h-4 text-violet-400" />
+            Assign Plan to Organization
+          </h3>
+          <Button size="sm" variant="ghost" onClick={onClose} data-testid="button-close-subscribe">
+            <X className="w-4 h-4" />
+          </Button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="text-[9px] font-mono text-white/40 uppercase tracking-wider">Organization ID</label>
+            <input type="number" className={inputCls} value={orgId} onChange={e => setOrgId(e.target.value)} placeholder="e.g. 1" data-testid="input-subscribe-org-id" />
+          </div>
+          <div>
+            <label className="text-[9px] font-mono text-white/40 uppercase tracking-wider">Plan</label>
+            <select className={inputCls} value={planSlug} onChange={e => setPlanSlug(e.target.value)} data-testid="select-subscribe-plan">
+              {plans.filter(p => p.isActive).map(p => (
+                <option key={p.slug} value={p.slug}>{p.name} (${parseFloat(p.monthlyPrice).toFixed(2)}/mo)</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <label className="flex items-center gap-2 cursor-pointer" data-testid="label-subscribe-terms">
+          <input type="checkbox" checked={acceptTerms} onChange={e => setAcceptTerms(e.target.checked)} className="accent-cyan-500 w-4 h-4" data-testid="checkbox-subscribe-terms" />
+          <span className="text-[10px] font-mono text-white/50">Accept Terms of Agreement on behalf of this organization</span>
+        </label>
+
+        <Button
+          className="font-mono text-xs gap-1.5 w-full"
+          disabled={!orgId || !planSlug || !acceptTerms || subscribeMutation.isPending}
+          onClick={() => subscribeMutation.mutate()}
+          data-testid="button-subscribe-org"
+        >
+          {subscribeMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <CreditCard className="w-3 h-3" />}
+          Activate Subscription
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+export default function BillingPlans() {
+  const [showEditor, setShowEditor] = useState(false);
+  const [editingPlan, setEditingPlan] = useState<Plan | undefined>(undefined);
+  const [showSubscribeForm, setShowSubscribeForm] = useState(false);
+
+  const { data: plans = [], isLoading, error } = useQuery<Plan[]>({
+    queryKey: ["/api/admin/billing/subscription-plans"],
+    queryFn: async () => {
+      const res = await adminFetch("/api/admin/billing/subscription-plans");
+      if (!res.ok) throw new Error("Failed");
+      return res.json();
+    },
+  });
+
+  const { data: orgSubscriptions = [] } = useQuery<OrgSubscription[]>({
+    queryKey: ["/api/admin/billing/org-subscriptions"],
+    queryFn: async () => {
+      const res = await adminFetch("/api/admin/billing/org-subscriptions");
+      if (!res.ok) throw new Error("Failed");
+      return res.json();
+    },
+  });
+
+  function handleEdit(plan: Plan) {
+    setEditingPlan(plan);
+    setShowEditor(true);
+  }
+
+  function handleCloseEditor() {
+    setShowEditor(false);
+    setEditingPlan(undefined);
+  }
+
+  function handleNewPlan() {
+    setEditingPlan(undefined);
+    setShowEditor(true);
+  }
+
+  return (
+    <div className="space-y-8 animate-in fade-in duration-500">
+      <WolfPageHeader title="Subscription Plans" subtitle="Configure Spark, Arc, and Resonance plan parameters" icon={Package} />
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card className="glass-panel bg-gradient-to-br from-violet-500/10 to-transparent" data-testid="stat-total-plans">
+          <CardContent className="p-4">
+            <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Total Plans</p>
+            <p className="text-2xl font-mono font-bold mt-1 text-white/90">{plans.length}</p>
+          </CardContent>
+        </Card>
+        <Card className="glass-panel bg-gradient-to-br from-green-500/10 to-transparent" data-testid="stat-active-plans">
+          <CardContent className="p-4">
+            <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Active</p>
+            <p className="text-2xl font-mono font-bold mt-1 text-green-400">{plans.filter(p => p.isActive).length}</p>
+          </CardContent>
+        </Card>
+        <Card className="glass-panel bg-gradient-to-br from-amber-500/10 to-transparent" data-testid="stat-max-credits">
+          <CardContent className="p-4">
+            <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Max Credits</p>
+            <p className="text-2xl font-mono font-bold mt-1 text-amber-400">
+              {plans.length > 0 ? Math.max(...plans.map(p => p.monthlyCredits)) : 0}
+            </p>
+          </CardContent>
+        </Card>
+        <Card className="glass-panel bg-gradient-to-br from-cyan-500/10 to-transparent" data-testid="stat-price-range">
+          <CardContent className="p-4">
+            <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Price Range</p>
+            <p className="text-lg font-mono font-bold mt-1 text-cyan-400">
+              {plans.length > 0
+                ? `$${Math.min(...plans.map(p => parseFloat(p.monthlyPrice))).toFixed(0)} – $${Math.max(...plans.map(p => parseFloat(p.monthlyPrice))).toFixed(0)}`
+                : "$0"}
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {orgSubscriptions.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Shield className="w-4 h-4 text-cyan-400/60" />
+            <span className="text-[10px] font-mono text-white/55 uppercase tracking-widest">Active Subscriptions ({orgSubscriptions.length})</span>
+          </div>
+          {orgSubscriptions.map(sub => (
+            <Card key={sub.orgId} className="glass-panel" style={{ border: "1px solid rgba(0,229,255,0.08)" }} data-testid={`card-org-sub-${sub.orgId}`}>
+              <CardContent className="p-4">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-mono font-bold text-white/80">{sub.orgName}</span>
+                    <Badge variant="outline" className="h-4 px-1.5 text-[8px] font-mono text-cyan-400/70 border-cyan-500/20">
+                      {sub.planName}
+                    </Badge>
+                    {sub.termsAccepted && (
+                      <Badge variant="outline" className="h-4 px-1.5 text-[8px] font-mono text-green-400/70 border-green-500/20">
+                        TERMS ACCEPTED
+                      </Badge>
+                    )}
+                  </div>
+                  <span className="text-[9px] font-mono text-white/30">Org #{sub.orgId}</span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div>
+                    <span className="text-[9px] font-mono text-white/35 uppercase">Credits Used</span>
+                    <p className="text-sm font-mono font-bold text-white/70">{sub.monthlyCreditsUsed} / {sub.monthlyCreditsAllowed}</p>
+                  </div>
+                  <div>
+                    <span className="text-[9px] font-mono text-white/35 uppercase">Balance</span>
+                    <p className="text-sm font-mono font-bold text-green-400/80">{sub.creditsBalance}</p>
+                  </div>
+                  <div>
+                    <span className="text-[9px] font-mono text-white/35 uppercase">Overage Accrued</span>
+                    <p className="text-sm font-mono font-bold text-amber-400/70">${parseFloat(sub.overageChargesAccrued).toFixed(2)}</p>
+                  </div>
+                  <div>
+                    <span className="text-[9px] font-mono text-white/35 uppercase">Period Start</span>
+                    <p className="text-[10px] font-mono text-white/50">{sub.currentPeriodStart ? new Date(sub.currentPeriodStart).toLocaleDateString() : "—"}</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      <div className="flex items-center justify-between">
+        <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest">
+          {plans.length} plan{plans.length !== 1 ? "s" : ""}
+        </span>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="outline" className="font-mono text-xs gap-1.5" onClick={() => setShowSubscribeForm(!showSubscribeForm)} data-testid="button-assign-plan">
+            <UserPlus className="w-3.5 h-3.5" /> Assign Plan
+          </Button>
+          <Button size="sm" className="font-mono text-xs gap-1.5" onClick={handleNewPlan} data-testid="button-new-plan">
+            <Plus className="w-3.5 h-3.5" /> New Plan
+          </Button>
+        </div>
+      </div>
+
+      {showSubscribeForm && (
+        <SubscribeOrgForm plans={plans} onClose={() => setShowSubscribeForm(false)} />
+      )}
+
+      {showEditor && (
+        <PlanEditor plan={editingPlan} onClose={handleCloseEditor} />
+      )}
+
+      {isLoading ? (
+        <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-accent" data-testid="loader-plans" /></div>
+      ) : error ? (
+        <Card className="glass-panel border-red-900/30">
+          <CardContent className="p-6 text-center text-sm text-red-400" data-testid="error-plans">Failed to load plans.</CardContent>
+        </Card>
+      ) : plans.length === 0 ? (
+        <Card className="glass-panel">
+          <CardContent className="p-8 text-center">
+            <Package className="w-8 h-8 text-white/10 mx-auto mb-3" />
+            <p className="text-sm font-mono text-white/35">No subscription plans yet. Create one to get started.</p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="space-y-3">
+          {plans.map(plan => (
+            <Card key={plan.id} className="glass-panel overflow-hidden" data-testid={`card-admin-plan-${plan.slug}`}>
+              <div className="p-4 hover:bg-white/[0.02] transition-colors">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2 mb-1.5">
+                      <span className="font-mono text-sm font-bold text-white/80">{plan.name}</span>
+                      <Badge variant="outline" className="h-4 px-1.5 text-[8px] font-mono text-white/45 border-white/10">
+                        {plan.slug}
+                      </Badge>
+                      <Badge
+                        variant="outline"
+                        className={`h-4 px-1.5 text-[8px] font-mono ${
+                          plan.isActive
+                            ? "text-green-400 border-green-500/25 bg-green-950/20"
+                            : "text-red-400 border-red-500/25 bg-red-950/20"
+                        }`}
+                      >
+                        {plan.isActive ? "ACTIVE" : "INACTIVE"}
+                      </Badge>
+                    </div>
+                    {plan.description && (
+                      <p className="text-[10px] font-mono text-white/40 mb-2">{plan.description}</p>
+                    )}
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                      <div>
+                        <span className="text-[9px] font-mono text-white/35 uppercase">Price</span>
+                        <p className="text-sm font-mono font-bold text-white/70">${parseFloat(plan.monthlyPrice).toFixed(2)}/mo</p>
+                      </div>
+                      <div>
+                        <span className="text-[9px] font-mono text-white/35 uppercase">Credits</span>
+                        <p className="text-sm font-mono font-bold text-green-400/80">{plan.monthlyCredits}</p>
+                      </div>
+                      <div>
+                        <span className="text-[9px] font-mono text-white/35 uppercase">Rate Limit</span>
+                        <p className="text-sm font-mono font-bold text-white/70">{plan.rateLimitPerMinute}/min</p>
+                      </div>
+                      <div>
+                        <span className="text-[9px] font-mono text-white/35 uppercase">Concurrency</span>
+                        <p className="text-sm font-mono font-bold text-white/70">{plan.maxConcurrency}</p>
+                      </div>
+                      <div>
+                        <span className="text-[9px] font-mono text-white/35 uppercase">Overage</span>
+                        <p className="text-sm font-mono font-bold text-amber-400/70">${parseFloat(plan.overageRate).toFixed(2)}/cr</p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 mt-2">
+                      {plan.allowedTiers.map(tier => (
+                        <Badge
+                          key={tier}
+                          variant="outline"
+                          className="h-4 px-1.5 text-[8px] font-mono text-white/50 border-white/10"
+                        >
+                          {tier.toUpperCase()}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="font-mono text-[10px] gap-1"
+                    onClick={() => handleEdit(plan)}
+                    data-testid={`button-edit-plan-${plan.slug}`}
+                  >
+                    <Pencil className="w-3 h-3" /> Edit
+                  </Button>
+                </div>
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
