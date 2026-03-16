@@ -1616,24 +1616,6 @@ function MultiModelComparisonView({
   );
 }
 
-function CopyShareLinkButton({ sessionId }: { sessionId: number }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <button
-      data-testid="button-copy-share-link"
-      onClick={() => {
-        navigator.clipboard.writeText(`${window.location.origin}/session/${sessionId}/view`);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-      }}
-      className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-mono transition-all duration-200 hover:opacity-80"
-      style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)", color: copied ? "#4ade80" : "rgba(0,229,255,0.90)" }}
-    >
-      {copied ? <CheckCircle2 className="w-3.5 h-3.5" /> : <ArrowLeftRight className="w-3.5 h-3.5" />}
-      {copied ? "Link Copied!" : "Copy Share Link"}
-    </button>
-  );
-}
 
 const PHASE_INFO: Record<string, { name: string; desc: string }> = {
   "1": { name: "Content Reading", desc: "Initial content analysis and comprehension" },
@@ -2169,9 +2151,9 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
       )}
 
 
-      {/* Public actions: Download Certification & Share Link */}
+      {/* Public actions: Download Certification */}
       {(runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && sessionId && (
-        <div className="lg:col-span-2 flex gap-2" data-testid="results-actions">
+        <div className="lg:col-span-2" data-testid="results-actions">
           <button
             data-testid="button-download-cert"
             onClick={() => {
@@ -2236,12 +2218,11 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
               document.body.removeChild(a);
               URL.revokeObjectURL(url);
             }}
-            className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-mono transition-all duration-200 hover:opacity-80"
+            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-mono transition-all duration-200 hover:opacity-80"
             style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.90)" }}
           >
             <FileText className="w-3.5 h-3.5" /> Download Certificate
           </button>
-          <CopyShareLinkButton sessionId={sessionId} />
         </div>
       )}
 
