@@ -472,8 +472,9 @@ export async function registerRoutes(
             try {
               const callResult = await callModel({
                 provider: "openai",
+                model: "gpt-4o-mini",
                 messages: [{ role: "user", content: input }],
-                maxTokens: 8192,
+                maxTokens: 4096,
               });
               storage.updateSessionStandardOutput(s.id, callResult.output).catch(() => {});
             } catch (err: any) {
@@ -1896,11 +1897,11 @@ export async function registerRoutes(
         try {
           const callResult = await callModel({
             provider: "openai",
-            model: "gpt-5.1",
+            model: "gpt-4o-mini",
             messages: [
               { role: "user", content: input },
             ],
-            maxTokens: 8192,
+            maxTokens: 4096,
           });
           storage.updateSessionStandardOutput(session.id, callResult.output).catch(() => {});
         } catch {
@@ -3758,13 +3759,14 @@ Respond with valid JSON only. Be concise and specific.`,
             : enrichedInput;
           const callResult = await callModel({
             provider: "openai",
+            model: "gpt-4o-mini",
             messages: [
               {
                 role: "user",
                 content: userContent,
               },
             ],
-            maxTokens: 8192,
+            maxTokens: 4096,
           });
           sessionStore.set(session.id, { output: callResult.output, loading: false, input });
           storage.updateSessionStandardOutput(session.id, callResult.output).catch((e) => {
@@ -3959,10 +3961,11 @@ Respond with valid JSON only. Be concise and specific.`,
               : input;
             const callResult = await callModel({
               provider: providerName as any,
+              ...(providerName === "openai" ? { model: "gpt-4o-mini" } : {}),
               messages: [
                 { role: "user", content: userContent },
               ],
-              maxTokens: 8192,
+              maxTokens: 4096,
               userApiKey,
             });
             sessionStore.set(sid, { output: callResult.output, loading: false, input });
