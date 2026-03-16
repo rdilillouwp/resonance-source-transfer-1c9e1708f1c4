@@ -608,10 +608,25 @@ function RawTrace({ logs }: { logs: AuditLog[] }) {
                 </CollapsibleTrigger>
                 <CollapsibleContent>
                   <div className="bg-black/30 px-6 py-3 space-y-2 border-t border-border/10">
+                    {(isRetry || isHardlock || log.action === "security_violation") && (
+                      <div className="text-xs font-mono text-foreground/70 whitespace-pre-wrap">
+                        {isRetry && (() => {
+                          const c = Array.isArray(d?.corrections) && d.corrections[0] ? d.corrections[0] : "";
+                          const phase = d?.phaseId ? `PH-${String(parseInt(d.phaseId.replace("phase_", ""))).padStart(2, "0")} ` : "";
+                          return `${phase}Attempt #${d?.attemptNumber ?? "?"}: ${c}`;
+                        })()}
+                        {isHardlock && (() => {
+                          const reason = d?.hardlockReason || d?.reason || "";
+                          const phase = d?.phaseId ? `PH-${String(parseInt(d.phaseId.replace("phase_", ""))).padStart(2, "0")} ` : "";
+                          return `${phase}HARDLOCK: ${reason}`;
+                        })()}
+                        {log.action === "security_violation" && `Security violation: ${d?.reason || ""}`}
+                      </div>
+                    )}
                     {log.output && (
-                      <pre className={`text-xs font-mono p-2 rounded border whitespace-pre-wrap max-h-40 overflow-auto ${
+                      <pre className={`text-xs font-mono p-2 rounded border whitespace-pre-wrap max-h-96 overflow-auto ${
                         isHardlock ? "text-red-300/60 bg-red-950/10 border-red-900/20" : "text-green-300/50 bg-green-950/10 border-green-900/10"
-                      }`}>{log.output.slice(0, 500)}{log.output.length > 500 ? "\n[…truncated]" : ""}</pre>
+                      }`}>{log.output}</pre>
                     )}
                     {d && (
                       <div className="text-[10px] font-mono text-muted-foreground/40 grid grid-cols-3 gap-1">
