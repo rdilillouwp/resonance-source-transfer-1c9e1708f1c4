@@ -29,16 +29,17 @@ import { useRuntimeStats } from "@/hooks/use-runtime-stats";
 import { useToast } from "@/hooks/use-toast";
 import type { OutputBundle } from "@shared/canonical-types";
 
-function HelpIcon({ text, side = "bottom" }: { text: string; side?: "top" | "bottom" | "left" | "right" }) {
+function HelpIcon({ text, side = "bottom", testId }: { text: string; side?: "top" | "bottom" | "left" | "right"; testId?: string }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="shrink-0 inline-flex items-center justify-center w-4 h-4 rounded-full border border-white/10 hover:border-white/25 transition-colors cursor-help"
+          data-testid={testId ?? "button-help"}
+          className="shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-full border border-white/10 hover:border-white/25 active:border-cyan-500/40 transition-colors cursor-help"
           aria-label="Help"
         >
-          <HelpCircle className="w-2.5 h-2.5 text-white/30 hover:text-white/50 transition-colors" />
+          <HelpCircle className="w-3 h-3 text-white/30 hover:text-white/50 transition-colors" />
         </button>
       </PopoverTrigger>
       <PopoverContent
@@ -454,7 +455,7 @@ function ProviderPanel({
       <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-b border-white/5 flex items-center gap-2">
         <Settings2 className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(0,229,255,0.92)" }} />
         <span className="text-[12px] font-mono uppercase tracking-widest text-white/55 truncate">Provider Configuration</span>
-        <HelpIcon text={multiSelectMode ? "Select up to 3 models to compare side-by-side" : "Choose which AI model processes your content"} />
+        <HelpIcon testId="help-provider-config" text={multiSelectMode ? "Select up to 3 models to compare side-by-side" : "Choose which AI model processes your content"} />
         <div className="ml-auto flex items-center gap-2 shrink-0">
           <button
             data-testid="button-toggle-compare-mode"
@@ -843,7 +844,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
           <Terminal className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(0,229,255,0.88)" }} />
           <span className="font-orbitron text-[12px] uppercase tracking-widest shrink-0" style={{ color: "rgba(229,233,240,0.52)" }}>Submit Input</span>
           <span className="hidden sm:inline text-[12px] font-mono" style={{ color: "rgba(0,229,255,0.38)" }} data-testid="text-runtime-tagline">— Multi-Phase AI Content Intelligence</span>
-          <HelpIcon text="Paste or type the content you want analyzed, or upload a file" />
+          <HelpIcon testId="help-submit-input" text="Paste or type the content you want analyzed, or upload a file" />
         </div>
         <div className="flex items-center gap-2 text-[12px] font-mono border px-2 sm:px-3 py-1 rounded-md shrink-0" style={{ borderColor: "rgba(0,229,255,0.12)", color: "rgba(229,233,240,0.42)" }}>
           <div className="w-1.5 h-1.5 rounded-full" style={{ background: "#00e5ff", boxShadow: "0 0 4px rgba(0,229,255,0.90)" }} />
@@ -853,7 +854,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
       {/* Analysis type selector */}
       <div className="px-3 sm:px-5 py-2.5 border-b border-white/5 flex items-center gap-2 sm:gap-3 min-w-0">
         <span className="text-[12px] font-mono text-white/45 uppercase tracking-widest shrink-0">Analysis</span>
-        <HelpIcon text="Choose how deeply RESONANCE analyzes your content. Auto picks the best fit. Deeper modes take longer but uncover more." />
+        <HelpIcon testId="help-analysis" text="Choose how deeply RESONANCE analyzes your content. Auto picks the best fit. Deeper modes take longer but uncover more." />
         <AnalysisTypeSelector
           analysisType={analysisType}
           setAnalysisType={handleSetAnalysisType}
@@ -880,7 +881,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
           <Upload className="w-3 h-3" />
           Upload File
         </button>
-        <HelpIcon text="Upload text files (.txt, .md, .csv, .json) or images (.jpg, .png, .webp, .gif) for analysis. You can also paste content directly." />
+        <HelpIcon testId="help-upload" text="Upload text files (.txt, .md, .csv, .json) or images (.jpg, .png, .webp, .gif) for analysis. You can also paste content directly." />
         {uploadedFileName ? (
           <div className="flex items-center gap-2 text-[12px] font-mono min-w-0" style={{ color: "rgba(0,229,255,0.88)" }}>
             {imageData ? (
@@ -947,7 +948,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
       {/* Content type selector */}
       <div className="px-3 sm:px-5 py-2.5 border-t border-white/5 flex items-center gap-2 sm:gap-3 flex-wrap">
         <span className="text-[12px] font-mono text-white/45 uppercase tracking-widest shrink-0">Content Type</span>
-        <HelpIcon text="Auto-Detect lets the engine identify your content type. Factual is for news, research, and documents. Interpretive/Art is for poetry, fiction, dreams, and creative writing." />
+        <HelpIcon testId="help-content-type" text="Auto-Detect lets the engine identify your content type. Factual is for news, research, and documents. Interpretive/Art is for poetry, fiction, dreams, and creative writing." />
         <div className="flex items-center gap-1 flex-wrap" data-testid="toggle-content-type">
           {CONTENT_TYPE_OPTIONS.map(opt => (
             <button
@@ -973,7 +974,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
           <span className={`text-[12px] font-mono tabular-nums transition-colors ${!isAdmin && input.length >= INPUT_LIMIT ? "text-red-400/70" : !isAdmin && input.length > INPUT_LIMIT * 0.9 ? "text-yellow-400/60" : "text-white/30"}`}>
             {input.length.toLocaleString()}{!isAdmin ? ` / ${INPUT_LIMIT.toLocaleString()}` : ""}
           </span>
-          {!isAdmin && <HelpIcon text="Maximum input length is 10,000 characters. Longer content can be uploaded as a file." />}
+          {!isAdmin && <HelpIcon testId="help-char-limit" text="Maximum input length is 10,000 characters. Longer content can be uploaded as a file." />}
         </div>
         {!isAdmin && input.length >= INPUT_LIMIT && (
           <span className="text-[12px] font-mono text-red-400/60">Input limit reached</span>
@@ -4772,7 +4773,7 @@ export default function PublicHome() {
 
         <SidebarInset className="flex flex-col flex-1 min-h-0 overflow-hidden relative z-10">
           {/* Top bar */}
-          <header className="flex items-center justify-between px-4 pr-[4.5rem] sm:pr-4 py-2.5 shrink-0 backdrop-blur-sm"
+          <header className="flex items-center justify-between px-4 pr-[6.5rem] sm:pr-4 py-2.5 shrink-0 backdrop-blur-sm"
             style={{ background: "rgba(8,11,16,0.90)", borderBottom: "1px solid rgba(0,229,255,0.10)" }}>
             <div className="flex items-center gap-3">
               <SidebarTrigger style={{ color: "rgba(0,229,255,0.3)" }} className="hover:text-[#00e5ff]/60 transition-colors" data-testid="button-sidebar-toggle" />
