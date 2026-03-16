@@ -573,6 +573,11 @@ export default function SessionRunner() {
                       <span className="text-[9px] font-mono text-white/20">
                         Session {sessionId} · {format(new Date(session.createdAt), "MMM d, yyyy HH:mm")}
                       </span>
+                      <Link href={`/audit-logs?session=${sessionId}`} className="ml-auto">
+                        <span className="text-[10px] font-mono flex items-center gap-1 text-amber-400/60 hover:text-amber-400/90 transition-colors" data-testid="link-view-full-audit-log">
+                          <FileText className="w-3 h-3" /> View Full Audit Log
+                        </span>
+                      </Link>
                     </div>
                   </div>
                 )}

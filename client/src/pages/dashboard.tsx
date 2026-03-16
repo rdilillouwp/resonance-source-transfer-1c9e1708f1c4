@@ -194,7 +194,7 @@ export default function Dashboard() {
                 </Link>
               )}
               {hasHardlocks && (
-                <Link href="/sessions">
+                <Link href={lastHardlock ? `/audit-logs?session=${lastHardlock.id}` : "/audit-logs?status=hardlocked"}>
                   <div className="flex items-center gap-3 p-3 rounded-lg cursor-pointer transition-all hover:bg-white/[0.03]"
                     data-testid="attention-hardlocks"
                     style={{ background: "rgba(239,68,68,0.04)", border: "1px solid rgba(239,68,68,0.12)" }}>
@@ -449,7 +449,7 @@ export default function Dashboard() {
                   const totalPhases = (Array.isArray(def?.phases) ? def.phases.length : 21);
                   const progressPct = Math.round((phaseProgress / totalPhases) * 100);
                   return (
-                    <Link key={session.id} href={`/sessions/${session.id}`}>
+                    <Link key={session.id} href={`/audit-logs?session=${session.id}`}>
                       <div className="p-3 rounded-lg border border-white/5 hover:border-blue-500/20 transition-all cursor-pointer"
                         data-testid={`card-active-session-${session.id}`}
                         style={{ background: "rgba(0,0,0,0.20)" }}>
@@ -500,7 +500,7 @@ export default function Dashboard() {
               {logs?.slice(0, 7).map((log) => {
                 const severity = getSeverity(log.action);
                 const colors = SEVERITY_COLORS[severity];
-                const logHref = log.sessionId ? `/sessions/${log.sessionId}` : "/audit-logs";
+                const logHref = log.sessionId ? `/audit-logs?session=${log.sessionId}` : "/audit-logs";
                 return (
                   <Link key={log.id} href={logHref} className="block no-underline">
                     <div

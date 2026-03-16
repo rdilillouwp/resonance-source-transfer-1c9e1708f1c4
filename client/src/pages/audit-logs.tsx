@@ -850,6 +850,17 @@ export default function AuditLogs() {
     const s = params.get("status") ?? "";
     setStatusFilter(s);
     setSearch(params.get("ip") ?? "");
+    const sessionParam = params.get("session");
+    if (sessionParam) {
+      const parsed = parseInt(sessionParam, 10);
+      if (!isNaN(parsed)) {
+        setSelectedSessionId(parsed);
+      } else {
+        setSelectedSessionId(null);
+      }
+    } else {
+      setSelectedSessionId(null);
+    }
   }, [searchStr]);
 
   const { data: sessions, isLoading: isLoadingSessions } = useSessions();
