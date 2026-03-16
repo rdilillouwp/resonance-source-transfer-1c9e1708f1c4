@@ -56,6 +56,7 @@ function HelpIcon({ text, side = "bottom", testId }: { text: string; side?: "top
 // ── Constants & Types ─────────────────────────────────────────────────────────
 
 const TOTAL_PHASES = 21;
+const DEFAULT_SECS_PER_PHASE = 15;
 
 type RunState = "idle" | "running" | "completed" | "hardlocked" | "knowledge_gap" | "error";
 type StageState = "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped";
@@ -156,6 +157,33 @@ interface CrossModelSummary {
   bestModel: { provider: string; reason: string } | null;
   keyDifferences: string[];
   vocabularyAnalysis: string;
+}
+
+// ── Shared ETA hook ──────────────────────────────────────────────────────────
+
+function useEta(completedCount: number, elapsedSeconds: number, routePhaseCount: number, runState: RunState) {
+  const etaRef = useRef<{ targetSecs: number; snapshotElapsed: number; lastCompleted: number } | null>(null);
+
+  return useMemo(() => {
+    if (runState !== "running") {
+      etaRef.current = null;
+      return null;
+    }
+    const remaining = routePhaseCount - completedCount;
+    if (remaining <= 0) return null;
+
+    if (completedCount <= 0 || elapsedSeconds <= 0) {
+      return remaining * DEFAULT_SECS_PER_PHASE;
+    }
+
+    const rawEta = Math.round((elapsedSeconds / completedCount) * remaining);
+    if (!etaRef.current || etaRef.current.lastCompleted !== completedCount) {
+      etaRef.current = { targetSecs: rawEta, snapshotElapsed: elapsedSeconds, lastCompleted: completedCount };
+    }
+    const { targetSecs, snapshotElapsed } = etaRef.current;
+    const delta = elapsedSeconds - snapshotElapsed;
+    return Math.max(0, targetSecs - delta);
+  }, [completedCount, elapsedSeconds, routePhaseCount, runState]);
 }
 
 // ── Animated Background ───────────────────────────────────────────────────────
@@ -1752,8 +1780,8 @@ function PhaseBreakdownSection({ phaseTimeline }: { phaseTimeline: PhaseTimeline
   );
 }
 
-function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin, activeTab }: {
-  status: PublicStatus | null; runState: RunState; elapsedSeconds: number; sessionId: number | null; isAdmin?: boolean; activeTab?: ResultTab;
+function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin, activeTab, etaSecs }: {
+  status: PublicStatus | null; runState: RunState; elapsedSeconds: number; sessionId: number | null; isAdmin?: boolean; activeTab?: ResultTab; etaSecs: number | null;
 }) {
   const [generatedImage, setGeneratedImage] = useState<{ imageBase64: string; prompt: string } | null>(null);
   const [showIpModal, setShowIpModal] = useState(false);
@@ -1790,29 +1818,13 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
 
   const completedCount = status?.completedCount ?? 0;
   const routePhaseCount = status?.routePhaseCount ?? TOTAL_PHASES;
-  const hasProgressiveOutput = isAdmin && !!status?.protocolOutput && !status?.protocolComplete && runState !== "hardlocked";
+  const hasProgressiveOutput = !!status?.protocolOutput && !status?.protocolComplete && runState !== "hardlocked";
 
   const fmtTime = (secs: number) => {
     const m = Math.floor(secs / 60);
     const s = secs % 60;
     return m > 0 ? `${m}m ${s.toString().padStart(2, "0")}s` : `${s}s`;
   };
-
-  const etaRef = useRef<{ targetSecs: number; snapshotElapsed: number; lastCompleted: number } | null>(null);
-
-  const etaSecs = useMemo(() => {
-    if (completedCount <= 0 || elapsedSeconds <= 0) {
-      etaRef.current = null;
-      return null;
-    }
-    const rawEta = Math.round((elapsedSeconds / completedCount) * (routePhaseCount - completedCount));
-    if (!etaRef.current || etaRef.current.lastCompleted !== completedCount) {
-      etaRef.current = { targetSecs: rawEta, snapshotElapsed: elapsedSeconds, lastCompleted: completedCount };
-    }
-    const { targetSecs, snapshotElapsed } = etaRef.current;
-    const delta = elapsedSeconds - snapshotElapsed;
-    return Math.max(0, targetSecs - delta);
-  }, [completedCount, elapsedSeconds, routePhaseCount]);
 
   const smoothProgress = useMemo(() => {
     if (routePhaseCount <= 0) return 0;
@@ -2527,7 +2539,7 @@ function TelemetryConsole({ runState, completedCount, totalPhases, elapsedSecond
   );
 }
 
-function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSeconds, provider, executionHash, hasRetried, stopping, onStop, sessionId }: {
+function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSeconds, provider, executionHash, hasRetried, stopping, onStop, sessionId, etaSecs }: {
   runState: RunState;
   completedCount: number;
   totalPhases: number;
@@ -2538,6 +2550,7 @@ function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSe
   stopping?: boolean;
   onStop?: () => void;
   sessionId?: number | null;
+  etaSecs?: number | null;
 }) {
   const isRunning = runState === "running";
   const isComplete = runState === "completed";
@@ -2585,6 +2598,15 @@ function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSe
         <span className={`text-[12px] font-mono ml-1.5 ${isRunning ? "animate-telemetry" : ""}`} style={{ color: "rgba(0,229,255,0.92)" }}>
           {elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "--:--"}
         </span>
+        {isRunning && etaSecs != null && etaSecs > 0 && (
+          <>
+            {sep}
+            <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>ETA</span>
+            <span className="text-[12px] font-mono ml-1.5 animate-telemetry" data-testid="text-eta" style={{ color: "rgba(0,229,255,0.92)" }}>
+              {etaSecs <= 60 ? "< 1m" : fmtTime(etaSecs)}
+            </span>
+          </>
+        )}
         {sep}
         <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>ENGINE</span>
         <span className="text-[12px] font-mono ml-1.5" style={{ color: "rgba(0,229,255,0.92)" }}>{providerShort}</span>
@@ -4751,6 +4773,8 @@ export default function PublicHome() {
   const completedCount = status?.completedCount ?? 0;
   const mainRoutePhaseCount = status?.routePhaseCount ?? TOTAL_PHASES;
 
+  const etaSecs = useEta(completedCount, elapsedSeconds, mainRoutePhaseCount, runState);
+
   const smoothProgress = useMemo(() => {
     if (mainRoutePhaseCount <= 0) return 0;
     if (runState !== "running") return completedCount / mainRoutePhaseCount;
@@ -5099,6 +5123,7 @@ export default function PublicHome() {
                             stopping={stopping}
                             onStop={() => setShowStopConfirm(true)}
                             sessionId={sessionId}
+                            etaSecs={etaSecs}
                           />
                           {runState === "running" && (
                             <div className="h-0.5 overflow-hidden" style={{ background: "rgba(0,229,255,0.06)" }}>
@@ -5177,10 +5202,10 @@ export default function PublicHome() {
                               hardlockReason={status?.hardlockReason ?? null}
                             />
                           )}
-                          <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} activeTab={isFinished ? resultTab : undefined} />
+                          <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} activeTab={isFinished ? resultTab : undefined} etaSecs={etaSecs} />
                         </div>
                       ) : (
-                        <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} activeTab={isFinished ? resultTab : undefined} />
+                        <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} activeTab={isFinished ? resultTab : undefined} etaSecs={etaSecs} />
                       )}
 
 
