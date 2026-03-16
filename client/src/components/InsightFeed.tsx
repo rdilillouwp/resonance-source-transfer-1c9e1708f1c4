@@ -37,53 +37,45 @@ interface InsightFeedProps {
 type PhaseKey = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12" | "13" | "14" | "15" | "15b" | "16" | "17" | "18" | "19" | "20" | "21";
 
 const PHASE_DESCRIPTIONS: Record<PhaseKey, string> = {
-  "1": "Beginning content analysis...",
-  "2": "Examining your content in detail...",
-  "3": "Running deep analytical checks...",
-  "4": "Processing content layers...",
-  "5": "Conducting multi-layered analysis...",
-  "6": "Searching for patterns and hidden meaning...",
-  "7": "Analyzing from multiple angles...",
-  "8": "Cross-checking for accuracy...",
-  "9": "Reviewing for consistency...",
-  "10": "Building contextual connections...",
-  "11": "Performing deep analysis...",
-  "12": "Tracing the progression of ideas...",
-  "13": "Evaluating content characteristics...",
-  "14": "Assessing content depth...",
+  "1": "Reading and understanding your content...",
+  "2": "Examining the structure of your text...",
+  "3": "Detecting the voice and writing style...",
+  "4": "Calibrating the emotional tone...",
+  "5": "Running a deep scan for hidden patterns...",
+  "6": "Matching recurring themes and structures...",
+  "7": "Analyzing different perspectives...",
+  "8": "Cross-checking facts for accuracy...",
+  "9": "Reviewing for internal consistency...",
+  "10": "Connecting contextual references...",
+  "11": "Performing in-depth analysis...",
+  "12": "Tracing the flow of ideas...",
+  "13": "Evaluating source characteristics...",
+  "14": "Assessing content depth and quality...",
   "15": "Measuring against quality standards...",
-  "15b": "Synthesizing analytical signals...",
-  "16": "Running validation checks...",
-  "17": "Conducting final review...",
-  "18": "Preparing quality assurance...",
-  "19": "Generating verification...",
+  "15b": "Combining analytical signals...",
+  "16": "Running final validation checks...",
+  "17": "Conducting a final review pass...",
+  "18": "Performing quality assurance...",
+  "19": "Generating verification results...",
   "20": "Assembling your results...",
   "21": "Final quality check before delivery...",
 };
 
 const DID_YOU_KNOW: string[] = [
-  "RESONANCE has uncovered hidden meaning in content that professional analysts initially dismissed as straightforward.",
-  "Users consistently report that RESONANCE reveals insights they never would have found on their own.",
-  "No two RESONANCE analyses are identical — every result is as unique as the content being analyzed.",
-  "RESONANCE was built for people who refuse to accept surface-level answers.",
-  "The depth of a RESONANCE analysis would take a human expert hours to replicate — if they could at all.",
-  "RESONANCE doesn't tell you what you want to hear. It tells you what's actually there.",
-  "Professional researchers have called RESONANCE results 'uncomfortably thorough.'",
-  "RESONANCE sees what other tools miss — the contradictions, the subtext, the meaning between the lines.",
-  "Every RESONANCE result comes with a tamper-proof verification seal for complete accountability.",
-  "RESONANCE handles everything from legal documents to song lyrics with the same relentless precision.",
-  "Where standard AI summarizes, RESONANCE dissects. The difference is night and day.",
-  "RESONANCE has been used to analyze content in over a dozen categories — each one treated with specialized rigor.",
-  "Your results are yours alone. RESONANCE never shares, reuses, or learns from your content.",
-  "Most AI tools optimize for speed. RESONANCE optimizes for truth.",
-  "RESONANCE doesn't guess. Every claim in your analysis is grounded and traceable.",
-  "The average RESONANCE analysis reveals 3 to 8 layers of meaning that surface-level tools completely miss.",
-  "RESONANCE was designed for high-stakes content where getting it wrong isn't an option.",
-  "Users who compare RESONANCE to standard AI consistently say there's no comparison.",
-  "RESONANCE can detect when content says one thing but structurally means another.",
-  "Every analysis is sealed and verifiable — your results can be independently authenticated at any time.",
-  "RESONANCE treats a single sentence with the same analytical seriousness as a full manuscript.",
-  "The system refuses to deliver results that don't meet its own quality standards — no exceptions.",
+  "This analysis can uncover meaning that even professional analysts might miss at first glance.",
+  "Every analysis is unique — tailored specifically to your content.",
+  "The depth of this analysis would take a human expert hours to replicate.",
+  "This tool doesn't just summarize — it dissects your content layer by layer.",
+  "Every result comes with a verification seal for complete accountability.",
+  "Your content is analyzed across multiple dimensions simultaneously.",
+  "Your results are private. Content is never shared, reused, or used for training.",
+  "Every claim in your analysis is grounded and traceable.",
+  "The analysis typically reveals 3 to 8 layers of meaning that surface-level tools miss.",
+  "This tool was designed for high-stakes content where accuracy matters.",
+  "It can detect when content says one thing but structurally means another.",
+  "Results can be independently verified at any time using the verification seal.",
+  "A single sentence receives the same analytical rigor as a full manuscript.",
+  "The system won't deliver results that don't meet its own quality standards.",
 ];
 
 function extractMicroStats(
@@ -102,25 +94,25 @@ function extractMicroStats(
 
   const progressPct = totalPhases > 0 ? Math.round((completed / totalPhases) * 100) : 0;
   if (progressPct > 0 && progressPct < 100) {
-    stats.push(`${progressPct}% of the analysis complete`);
+    stats.push(`${progressPct}% of the analysis is complete`);
   }
   if (completed > 0 && completed < totalPhases) {
-    stats.push("Your analysis is being processed with maximum depth and precision");
+    stats.push("Your content is being analyzed with maximum depth and precision");
   }
   if (totalRetries > 0) {
     stats.push("Extra quality checks are being applied to ensure accuracy");
   }
   if (retrying > 0) {
-    stats.push("The engine is working especially hard on this section of your content");
+    stats.push("The engine is working especially hard on this section");
   }
   if (completed >= 10) {
     stats.push("Analysis is more than halfway complete");
   }
   if (completed >= 16) {
-    stats.push("Nearing completion — final quality assurance in progress");
+    stats.push("Almost done — final quality checks in progress");
   }
   if (hardlocked > 0) {
-    stats.push("A content boundary was detected — the engine is ensuring result integrity");
+    stats.push("A content boundary was detected — ensuring result quality");
   }
   if (integrityScore != null && integrityScore > 0) {
     const pct = integrityScore <= 1 ? Math.round(integrityScore * 100) : Math.round(integrityScore);
@@ -250,9 +242,9 @@ export default function InsightFeed({ phaseTimeline, completedCount, runState, t
   if (runState !== "running" || !currentMessage) return null;
 
   const categoryLabel = currentMessage.category === "phase"
-    ? "PHASE ACTIVITY"
+    ? "CURRENT STEP"
     : currentMessage.category === "stat"
-    ? "BY THE NUMBERS"
+    ? "PROGRESS"
     : "DID YOU KNOW";
 
   const categoryColor = currentMessage.category === "phase"
@@ -277,14 +269,14 @@ export default function InsightFeed({ phaseTimeline, completedCount, runState, t
             style={{ background: categoryColor, boxShadow: `0 0 6px ${categoryColor}` }}
           />
           <span
-            className="text-[12px] font-mono uppercase tracking-[0.2em] select-none"
+            className="text-xs uppercase tracking-[0.2em] select-none"
             style={{ color: categoryColor }}
           >
             {categoryLabel}
           </span>
         </div>
         <p
-          className="text-xs sm:text-[13px] leading-relaxed font-mono select-none line-clamp-2 sm:line-clamp-none"
+          className="text-sm sm:text-base leading-relaxed select-none line-clamp-2 sm:line-clamp-none"
           style={{ color: "rgba(0,229,255,0.65)" }}
           data-testid="insight-feed-text"
         >

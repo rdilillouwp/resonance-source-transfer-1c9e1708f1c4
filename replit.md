@@ -8,8 +8,8 @@ RESONANCE Runtime Engine is a full-stack application implementing the Urban Wolf
 - I expect an animated neural-grid background with ambient glow blobs.
 - I want a clear and concise display of analysis type selection, allowing for easy category and type selection.
 - I need to be able to upload both text files and images for analysis.
-- I want to see a clear comparison between "Baseline Model" and "Protocol-Validated Model" outputs.
-- I require a circular integrity gauge and real-time metrics for monitoring analysis status.
+- I want to see a clear comparison between "Standard AI" and "Deep Analysis" outputs.
+- I require a circular quality gauge and real-time metrics for monitoring analysis status.
 - I need a proof modal displaying `runId`, hashes, and validation results.
 - I want a "Reproduce Execution" button to verify output consistency.
 - I do not want to be exposed to the protocol schema, validators, phase descriptions, audit logs, retry logic, phase names, step counts, or pipeline architecture as a public user. Phase breakdown is admin-only. Public certification documents use generic "Step N" labels. InsightFeed uses generic progress descriptions without methodology details.
@@ -20,6 +20,14 @@ RESONANCE Runtime Engine is a full-stack application implementing the Urban Wolf
 - I want the option to override the auto-detected `inputContentType` to "Factual" or "Interpretive".
 - I need the system to display a route profile badge, dimmed skipped phases, and a live counter for phases.
 - I prefer progressive protocol output, where the last completed phase's output is returned at all times, rather than waiting for all phases to finish.
+
+## Public UX Simplification (Task #181)
+- **Plain language labels**: All technical jargon replaced with approachable terms. "EXECUTE PROTOCOL" → "ANALYZE", "CERTIFIED" → "Approved", "REVIEW REQUIRED" → "Needs Review", "HARDLOCKED" → "Blocked", "DORMANT" → "Ready", "EXECUTING" → "Analyzing", "URBAN WOLF PROTOCOL" → "CONTENT INTELLIGENCE", "BASELINE" → "Standard AI", "PROTOCOL" → "Deep Analysis".
+- **Sidebar**: Nav items labeled "Overview", "Analyze", "Reviews" (internal keys remain runtime/execution/reviews). Branding subtitle is "AI Content Analysis". Section header says "NAVIGATION".
+- **Header**: Shows "RESONANCE | AI CONTENT ANALYSIS".
+- **Font sizes**: Minimum 14px (text-sm) for all body text across public pages. Technical data displays in telemetry panels may use smaller sizes.
+- **Component updates**: CircularProtocolEngine uses shorter phase labels (READ, VOICE, etc.) and plain categories (READING, ANALYSIS, REVIEW, QUALITY). InsightFeed uses friendly descriptions. StatusBadge shows Approved/Blocked/Needs Review. Smart-suggestions uses text-base chips.
+- **Session view**: Approved/Needs Review badges, "Verified Analysis Output" header, "Standard AI Response" for baseline, "Download Report" button, "Verification Details" instead of "EXECUTION PROOF".
 
 ## Admin Experience
 - **Sidebar Navigation**: 8 items organized in 3 groups (CORE: Dashboard/Sessions/Audit Logs, INTELLIGENCE: Intelligence Hub/Analytics, MANAGEMENT: Billing/People & Access/Settings), each with one-line description text. Protocols, Forensic Audit, and Explain It accessible via URL and mobile "More" drawer but removed from sidebar. Mobile bottom nav shows descriptions under each item.

@@ -19,7 +19,6 @@ export function WolfPageHeader({ title, subtitle, icon: Icon }: WolfPageHeaderPr
   if (isEmbedded) return null;
   return (
     <div className="relative mb-6">
-      {/* Top accent bar */}
       <div style={{
         height: "2px",
         background: "linear-gradient(90deg, transparent 0%, rgba(225,29,72,0.30) 15%, rgba(0,229,255,0.55) 40%, rgba(0,229,255,0.80) 50%, rgba(0,229,255,0.55) 60%, rgba(225,29,72,0.30) 85%, transparent 100%)",
@@ -27,7 +26,6 @@ export function WolfPageHeader({ title, subtitle, icon: Icon }: WolfPageHeaderPr
       }} />
 
       <div className="flex items-center gap-4">
-        {/* Icon box */}
         <div className="shrink-0 flex items-center justify-center"
           style={{
             width: 38,
@@ -40,18 +38,16 @@ export function WolfPageHeader({ title, subtitle, icon: Icon }: WolfPageHeaderPr
           <Icon className="w-4 h-4" style={{ color: "rgba(0,229,255,0.85)" }} />
         </div>
 
-        {/* Title + subtitle */}
         <div className="flex-1 min-w-0">
-          <h1 className="wolf-header text-[18px]">{title}</h1>
+          <h1 className="wolf-header text-lg">{title}</h1>
           {subtitle && (
-            <p className="text-[11px] leading-relaxed mt-1"
-              style={{ color: "rgba(229,233,240,0.45)" }}>
+            <p className="text-sm leading-relaxed mt-1"
+              style={{ color: "rgba(229,233,240,0.50)" }}>
               {subtitle}
             </p>
           )}
         </div>
 
-        {/* Wolf mask watermark */}
         <div className="shrink-0 hidden sm:block"
           style={{
             width: 28,
@@ -75,7 +71,6 @@ export function WolfPageHeader({ title, subtitle, icon: Icon }: WolfPageHeaderPr
         </div>
       </div>
 
-      {/* Ornate divider */}
       <div className="ornate-divider mt-3" />
     </div>
   );

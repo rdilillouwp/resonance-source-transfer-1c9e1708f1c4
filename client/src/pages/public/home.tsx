@@ -45,7 +45,7 @@ function HelpIcon({ text, side = "bottom", testId }: { text: string; side?: "top
       <PopoverContent
         side={side}
         align="center"
-        className="font-mono text-[11px] leading-relaxed max-w-[220px] px-3 py-2 border-cyan-500/20 bg-[#0b1018] text-cyan-200/70 z-50"
+        className="text-sm leading-relaxed max-w-[240px] px-3 py-2 border-cyan-500/20 bg-[#0b1018] text-cyan-200/70 z-50"
       >
         {text}
       </PopoverContent>
@@ -223,7 +223,7 @@ function CircularGauge({ score, label, size = 108 }: { score: number | null; lab
         <div className="font-bold font-mono leading-none" style={{ fontSize: size < 90 ? 14 : 18, color }}>
           {score === null ? "—" : `${safeScore}%`}
         </div>
-        <div className="text-[12px] font-mono uppercase tracking-widest text-white/45 mt-0.5">{label}</div>
+        <div className="text-sm uppercase tracking-wider text-white/45 mt-0.5">{label}</div>
       </div>
     </div>
   );
@@ -290,7 +290,7 @@ function PipelineTimeline({ stages }: { stages: TimelineStage[] }) {
                   </div>
                 )}
               </div>
-              <span className={`text-[12px] font-mono uppercase tracking-wider transition-colors duration-300 ${nodeTextClass(stage.state)}`}>
+              <span className={`text-sm uppercase tracking-wider transition-colors duration-300 ${nodeTextClass(stage.state)}`}>
                 {stage.name}
               </span>
             </div>
@@ -316,8 +316,8 @@ function PhaseExecutionTimeline({ phases }: { phases: PhaseTimelineEntry[] }) {
     retry: "rgba(225,29,72,0.7)",
   };
   const stateLabel: Record<string, string> = {
-    complete: "PASS", processing: "EXEC", pending: "WAIT",
-    skipped: "SKIP", hardlock: "BLOCK", retry: "RETRY",
+    complete: "Done", processing: "Running", pending: "Waiting",
+    skipped: "Skipped", hardlock: "Blocked", retry: "Rechecked",
   };
 
   return (
@@ -489,13 +489,13 @@ function ProviderPanel({
     <div className="glass-panel rounded-xl overflow-hidden">
       <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-b border-white/5 flex items-center gap-2">
         <Settings2 className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(0,229,255,0.92)" }} />
-        <span className="text-[12px] font-mono uppercase tracking-widest text-white/55 truncate">Provider Configuration</span>
-        <HelpIcon testId="help-provider-config" text={multiSelectMode ? "Select up to 3 models to compare side-by-side" : "Choose which AI model processes your content"} />
+        <span className="text-sm uppercase tracking-widest text-white/55 truncate">AI Model</span>
+        <HelpIcon testId="help-provider-config" text={multiSelectMode ? "Select up to 3 models to compare side-by-side" : "Choose which AI model analyzes your content"} />
         <div className="ml-auto flex items-center gap-2 shrink-0">
           <button
             data-testid="button-toggle-compare-mode"
             onClick={() => onSetMultiSelectMode(!multiSelectMode)}
-            className={`flex items-center gap-1.5 text-[12px] font-mono px-2 py-1 rounded transition-all ${
+            className={`flex items-center gap-1.5 text-sm px-2 py-1 rounded transition-all ${
               multiSelectMode
                 ? "border border-[#00e5ff]/40 text-[#00e5ff]/80"
                 : "border border-white/10 text-white/45 hover:border-white/20 hover:text-white/65"
@@ -503,14 +503,14 @@ function ProviderPanel({
             style={multiSelectMode ? { background: "rgba(0,229,255,0.08)" } : {}}
           >
             <ArrowLeftRight className="w-3 h-3" />
-            {multiSelectMode ? "COMPARE MODE" : "COMPARE"}
+            {multiSelectMode ? "Compare Mode" : "Compare"}
           </button>
         </div>
       </div>
       {multiSelectMode && (
         <div className="px-4 py-2 border-b border-white/5 flex items-center gap-2" style={{ background: "rgba(0,229,255,0.03)" }}>
           <Layers className="w-3 h-3" style={{ color: "rgba(0,229,255,0.90)" }} />
-          <span className="text-[12px] font-mono" style={{ color: "rgba(0,229,255,0.90)" }}>
+          <span className="text-sm" style={{ color: "rgba(0,229,255,0.90)" }}>
             Select up to 3 models · {selectedProviders.length}/3 selected
           </span>
         </div>
@@ -542,7 +542,7 @@ function ProviderPanel({
                 </div>
               )}
               <div className="flex items-start justify-between gap-1 mb-2">
-                <span className="text-xs font-mono font-medium text-white/70">{p.label}</span>
+                <span className="text-sm font-medium text-white/70">{p.label}</span>
                 {!effectiveIntegrated && hasKey && !multiSelectMode && (
                   <button
                     data-testid={`button-clear-key-${p.id}`}
@@ -553,26 +553,26 @@ function ProviderPanel({
                   </button>
                 )}
               </div>
-              <div className="text-[12px] font-mono text-white/45 mb-2 truncate">{p.model}</div>
+              <div className="text-sm text-white/45 mb-2 truncate">{p.model}</div>
               {p.integrated ? (
-                <div className="flex items-center gap-1 text-[12px] font-mono" style={{ color: "rgba(0,229,255,0.70)" }}>
+                <div className="flex items-center gap-1 text-sm" style={{ color: "rgba(0,229,255,0.70)" }}>
                   <CheckCheck className="w-2.5 h-2.5" />
-                  INTEGRATED
+                  Ready
                 </div>
               ) : adminIntegratedProviders.includes(p.id) ? (
-                <div data-testid={`status-admin-key-${p.id}`} className="flex items-center gap-1 text-[12px] font-mono" style={{ color: "rgba(0,229,255,0.70)" }}>
+                <div data-testid={`status-admin-key-${p.id}`} className="flex items-center gap-1 text-sm" style={{ color: "rgba(0,229,255,0.70)" }}>
                   <Key className="w-2.5 h-2.5" />
-                  ADMIN KEY
+                  Available
                 </div>
               ) : hasKey ? (
-                <div className="flex items-center gap-1 text-[12px] font-mono" style={{ color: "rgba(0,229,255,0.90)" }}>
+                <div className="flex items-center gap-1 text-sm" style={{ color: "rgba(0,229,255,0.90)" }}>
                   <Key className="w-2.5 h-2.5" />
-                  KEY ACTIVE
+                  Key Active
                 </div>
               ) : (
-                <div className="flex items-center gap-1 text-[12px] font-mono text-white/35">
+                <div className="flex items-center gap-1 text-sm text-white/35">
                   <Lock className="w-2.5 h-2.5" />
-                  REQUIRES KEY
+                  Needs API Key
                 </div>
               )}
             </button>
@@ -581,20 +581,20 @@ function ProviderPanel({
       </div>
       {editTarget && (
         <div className="px-4 pb-4 border-t border-white/5 pt-4">
-          <div className="text-[12px] font-mono mb-2 flex items-center gap-1.5" style={{ color: "rgba(229,233,240,0.58)" }}>
+          <div className="text-sm mb-2 flex items-center gap-1.5" style={{ color: "rgba(229,233,240,0.58)" }}>
             <Key className="w-3 h-3" style={{ color: "rgba(0,229,255,0.88)" }} />
-            ENTER {editTarget.toUpperCase()} API KEY
+            Enter {editTarget.toUpperCase()} API Key
           </div>
-          <div className="text-[12px] font-mono text-white/35 mb-1">
-            Your key is used only for this browser session and is never stored on our servers.
+          <div className="text-sm text-white/35 mb-1">
+            Your key is used only in this browser session and is never stored on our servers.
           </div>
           {editTarget === "anthropic" && (
-            <div className="text-[12px] font-mono mb-3" style={{ color: "rgba(0,229,255,0.92)" }}>
+            <div className="text-sm mb-3" style={{ color: "rgba(0,229,255,0.92)" }}>
               Get your API key at <span style={{ color: "rgba(0,229,255,0.88)" }}>console.anthropic.com</span> → API Keys
             </div>
           )}
           {editTarget === "gemini" && (
-            <div className="text-[12px] font-mono mb-3" style={{ color: "rgba(0,229,255,0.92)" }}>
+            <div className="text-sm mb-3" style={{ color: "rgba(0,229,255,0.92)" }}>
               Get your API key at <span style={{ color: "rgba(0,229,255,0.88)" }}>aistudio.google.com</span> → Get API Key
             </div>
           )}
@@ -609,7 +609,7 @@ function ProviderPanel({
               value={keyInput}
               onChange={e => setKeyInput(e.target.value)}
               onKeyDown={e => { if (e.key === "Enter") handleSave(); }}
-              className="flex-1 rounded-md px-3 py-1.5 text-xs font-mono text-white/70 placeholder:text-white/35 focus:outline-none"
+              className="flex-1 rounded-md px-3 py-1.5 text-sm font-mono text-white/70 placeholder:text-white/35 focus:outline-none"
               style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(0,229,255,0.15)", fontSize: "16px" }}
             />
             <Button
@@ -617,7 +617,7 @@ function ProviderPanel({
               onClick={handleSave}
               disabled={!keyInput.trim()}
               size="sm"
-              className="text-xs font-mono shrink-0"
+              className="text-sm shrink-0"
               style={{ background: "rgba(0,229,255,0.88)", color: "#0b0f14" }}
             >
               Save Key
@@ -627,7 +627,7 @@ function ProviderPanel({
               onClick={() => setEditTarget(null)}
               size="sm"
               variant="outline"
-              className="text-xs border-white/10 text-white/55 hover:text-white/70 shrink-0"
+              className="text-sm border-white/10 text-white/55 hover:text-white/70 shrink-0"
             >
               Cancel
             </Button>
@@ -701,7 +701,7 @@ function AnalysisTypeSelector({
           <button
             data-testid="button-analysis-type-selector"
             disabled={disabled}
-            className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-[12px] font-mono transition-all min-w-0 flex-1 ${
+            className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition-all min-w-0 flex-1 ${
               analysisType
                 ? "border-white/12 bg-white/[0.03] text-white/70 hover:border-white/20"
                 : "border-white/8 bg-white/[0.02] text-white/45 hover:border-white/15 hover:text-white/65"
@@ -719,7 +719,7 @@ function AnalysisTypeSelector({
               <>
                 <ChevronDown className="w-3 h-3 shrink-0 text-white/35" />
                 <span className="flex-1 text-left text-white/55">Auto — Default</span>
-                <span className="text-[12px] font-mono text-white/35 shrink-0">may take longer</span>
+                <span className="text-sm text-white/35 shrink-0">may take longer</span>
               </>
             )}
           </button>
@@ -740,13 +740,13 @@ function AnalysisTypeSelector({
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                 </button>
-                <span className="text-[12px] font-mono text-white/60 flex-1">{activeCategory.fullName}</span>
-                <span className={`text-[12px] font-bold ${activeCategory.timeColor}`}>
+                <span className="text-sm text-white/60 flex-1">{activeCategory.fullName}</span>
+                <span className={`text-sm font-bold ${activeCategory.timeColor}`}>
                   {activeCategory.minTime}–{activeCategory.maxTime} min
                 </span>
               </div>
               <div className="px-3 py-2 border-b border-white/5">
-                <p className="text-[12px] font-mono text-white/40 leading-relaxed">{activeCategory.description}</p>
+                <p className="text-sm text-white/40 leading-relaxed">{activeCategory.description}</p>
               </div>
               <div className="divide-y divide-white/[0.04] max-h-56 overflow-y-auto">
                 {activeCategory.types.map(type => (
@@ -756,8 +756,8 @@ function AnalysisTypeSelector({
                     onClick={() => selectType(activeCategory, type.id, type.name)}
                     className="w-full text-left px-3 py-2.5 hover:bg-white/[0.04] transition-colors group"
                   >
-                    <div className="text-[12px] font-mono text-white/70 group-hover:text-white/80 transition-colors">{type.name}</div>
-                    <div className="text-[12px] font-mono text-white/35 mt-0.5 leading-relaxed">{type.description}</div>
+                    <div className="text-sm text-white/70 group-hover:text-white/80 transition-colors">{type.name}</div>
+                    <div className="text-sm text-white/35 mt-0.5 leading-relaxed">{type.description}</div>
                   </button>
                 ))}
               </div>
@@ -782,9 +782,9 @@ function AnalysisTypeSelector({
                   }`}
                   style={cat.isFullProtocol ? { background: "rgba(0,229,255,0.04)" } : undefined}
                 >
-                  <div className="text-[12px] font-mono text-white/75 group-hover:text-white/80 transition-colors mb-0.5 font-medium">{cat.shortName}</div>
-                  <div className="text-[12px] font-mono text-white/35 leading-relaxed line-clamp-2">{cat.description}</div>
-                  <div className={`text-[12px] font-bold mt-1.5 ${cat.timeColor}`}>{cat.minTime}–{cat.maxTime} min</div>
+                  <div className="text-sm text-white/75 group-hover:text-white/80 transition-colors mb-0.5 font-medium">{cat.shortName}</div>
+                  <div className="text-sm text-white/35 leading-relaxed line-clamp-2">{cat.description}</div>
+                  <div className={`text-sm font-bold mt-1.5 ${cat.timeColor}`}>{cat.minTime}–{cat.maxTime} min</div>
                 </button>
               ))}
             </div>
@@ -883,8 +883,8 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
       <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-b border-white/5 flex flex-wrap items-center gap-x-2 gap-y-1 justify-between">
         <div className="flex items-center gap-2 min-w-0">
           <Terminal className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(0,229,255,0.88)" }} />
-          <span className="font-orbitron text-[12px] uppercase tracking-widest shrink-0" style={{ color: "rgba(229,233,240,0.52)" }}>Submit Input</span>
-          <span className="hidden sm:inline text-[12px] font-mono" style={{ color: "rgba(0,229,255,0.38)" }} data-testid="text-runtime-tagline">— Multi-Phase AI Content Intelligence</span>
+          <span className="text-sm font-semibold uppercase tracking-wider shrink-0" style={{ color: "rgba(229,233,240,0.60)" }}>Your Content</span>
+          <span className="hidden sm:inline text-sm" style={{ color: "rgba(0,229,255,0.38)" }} data-testid="text-runtime-tagline">— Paste text or upload a file to analyze</span>
           <HelpIcon testId="help-submit-input" text="Paste or type the content you want analyzed, or upload a file" />
         </div>
         <div className="flex items-center gap-2 text-[12px] font-mono border px-2 sm:px-3 py-1 rounded-md shrink-0" style={{ borderColor: "rgba(0,229,255,0.12)", color: "rgba(229,233,240,0.42)" }}>
@@ -894,8 +894,8 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
       </div>
       {/* Analysis type selector */}
       <div className="px-3 sm:px-5 py-2.5 border-b border-white/5 flex items-center gap-2 sm:gap-3 min-w-0">
-        <span className="text-[12px] font-mono text-white/45 uppercase tracking-widest shrink-0">Analysis</span>
-        <HelpIcon testId="help-analysis" text="Choose how deeply RESONANCE analyzes your content. Auto picks the best fit. Deeper modes take longer but uncover more." />
+        <span className="text-sm text-white/45 uppercase tracking-wider shrink-0">Analysis Type</span>
+        <HelpIcon testId="help-analysis" text="Choose how deeply your content is analyzed. Auto picks the best fit. Deeper modes take longer but uncover more." />
         <AnalysisTypeSelector
           analysisType={analysisType}
           setAnalysisType={handleSetAnalysisType}
@@ -948,17 +948,17 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
       </div>
       <div className="relative m-3 sm:m-4 rounded-lg" style={{ background: "rgba(0, 229, 255, 0.03)", border: "1px solid rgba(0, 229, 255, 0.12)", boxShadow: "inset 0 1px 0 rgba(0, 229, 255, 0.05), inset 0 2px 8px rgba(0, 0, 0, 0.3)" }}>
         {showSuggestionOverlay && (
-          <div className="absolute inset-0 pointer-events-none px-3 py-2.5 flex flex-col gap-1" data-testid="suggestion-overlay">
+          <div className="absolute inset-0 pointer-events-none px-4 py-3 flex flex-col gap-1" data-testid="suggestion-overlay">
             <span
-              className="text-[14px] font-mono transition-opacity duration-500 ease-in-out"
-              style={{ opacity: suggestions.visible ? 0.65 : 0, color: "rgba(0,229,255,0.90)" }}
+              className="text-base transition-opacity duration-500 ease-in-out"
+              style={{ opacity: suggestions.visible ? 0.50 : 0, color: "rgba(0,229,255,0.90)" }}
               data-testid="text-suggestion-main"
             >
               {suggestions.current.main}
             </span>
             <span
-              className="text-[12px] font-mono transition-opacity duration-500 ease-in-out"
-              style={{ opacity: suggestions.visible ? 0.45 : 0, color: "rgba(0,229,255,0.95)" }}
+              className="text-sm transition-opacity duration-500 ease-in-out"
+              style={{ opacity: suggestions.visible ? 0.35 : 0, color: "rgba(0,229,255,0.95)" }}
               data-testid="text-suggestion-helper"
             >
               {suggestions.current.helper}
@@ -983,14 +983,14 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
           }}
           onBlur={() => suggestions.onBlur(input)}
           disabled={isRunning}
-          className="resize-none h-28 border-0 bg-transparent font-mono text-sm focus-visible:ring-0 rounded-none text-white/80 placeholder:text-white/40 relative z-10"
+          className="resize-none h-32 border-0 bg-transparent text-base focus-visible:ring-0 rounded-none text-white/80 placeholder:text-white/35 relative z-10"
           style={{ fontSize: "16px" }}
         />
       </div>
       {/* Content type selector */}
       <div className="px-3 sm:px-5 py-2.5 border-t border-white/5 flex items-center gap-2 sm:gap-3 flex-wrap">
-        <span className="text-[12px] font-mono text-white/45 uppercase tracking-widest shrink-0">Content Type</span>
-        <HelpIcon testId="help-content-type" text="Auto-Detect lets the engine identify your content type. Factual is for news, research, and documents. Interpretive/Art is for poetry, fiction, dreams, and creative writing." />
+        <span className="text-sm text-white/45 uppercase tracking-wider shrink-0">Content Type</span>
+        <HelpIcon testId="help-content-type" text="Auto-Detect figures out your content type automatically. Factual is for news, research, and documents. Interpretive/Art is for poetry, fiction, dreams, and creative writing." />
         <div className="flex items-center gap-1 flex-wrap" data-testid="toggle-content-type">
           {CONTENT_TYPE_OPTIONS.map(opt => (
             <button
@@ -1041,13 +1041,13 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
           onClick={viewOnly ? undefined : onRun}
           disabled={viewOnly || (!input.trim() && !imageData) || isRunning || (!isAdmin && input.length > INPUT_LIMIT)}
           size="sm"
-          className="font-orbitron tracking-widest text-[12px] sm:text-[12px] min-w-[120px] sm:min-w-[160px] shrink-0"
+          className="font-orbitron tracking-widest text-sm min-w-[120px] sm:min-w-[160px] shrink-0"
           style={viewOnly
             ? { background: "rgba(0,229,255,0.08)", color: "rgba(0,229,255,0.92)", cursor: "not-allowed", boxShadow: "none" }
             : { background: "#00e5ff", color: "#0b0f14", boxShadow: isRunning ? "none" : "0 0 20px rgba(0,229,255,0.38)" }}>
           {isRunning
-            ? <><Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" />EXECUTING...</>
-            : <><Zap className="w-3.5 h-3.5 mr-2" />EXECUTE PROTOCOL</>}
+            ? <><Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" />ANALYZING...</>
+            : <><Zap className="w-3.5 h-3.5 mr-2" />ANALYZE</>}
         </Button>
       </div>
       {!isRunning && (
@@ -1529,11 +1529,11 @@ function MultiModelComparisonView({
                     <span className="text-[12px] font-mono font-bold" style={{ color: isHardlocked ? "rgba(239,68,68,0.7)" : "rgba(0,229,255,0.7)" }}>
                       {getProviderLabel(session.provider)}
                     </span>
-                    <span className="text-[12px] font-mono" style={{ color: "rgba(0,229,255,0.92)" }}>PROTOCOL</span>
+                    <span className="text-sm" style={{ color: "rgba(0,229,255,0.92)" }}>Analysis</span>
                   </div>
                   {session.protocolComplete && (
-                    <span className="text-[12px] font-mono px-1.5 py-0.5 rounded" style={{ background: "rgba(0,229,255,0.1)", border: "1px solid rgba(0,229,255,0.38)", color: "#00e5ff" }}>
-                      <CheckCircle2 className="w-2 h-2 inline mr-1" />VALIDATED
+                    <span className="text-sm px-1.5 py-0.5 rounded" style={{ background: "rgba(0,229,255,0.1)", border: "1px solid rgba(0,229,255,0.38)", color: "#00e5ff" }}>
+                      <CheckCircle2 className="w-2 h-2 inline mr-1" />Complete
                     </span>
                   )}
                 </div>
@@ -1941,7 +1941,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
         <div className="flex items-center gap-2">
           <div className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${runState === "running" ? "animate-pulse" : ""}`}
             style={{ background: runState === "running" ? "rgba(0,229,255,0.88)" : "rgba(255,255,255,0.15)" }} />
-          <span className="text-[12px] font-mono font-semibold tracking-wide" style={{ color: runState === "running" ? "rgba(0,229,255,0.90)" : "rgba(255,255,255,0.35)" }}>BASELINE</span>
+          <span className="text-sm font-semibold tracking-wide" style={{ color: runState === "running" ? "rgba(0,229,255,0.90)" : "rgba(255,255,255,0.35)" }}>Standard AI</span>
         </div>
         {runState === "running" ? (
           <span className="inline-flex items-center gap-1 text-[12px] font-mono px-1.5 py-0.5 rounded"
@@ -2013,7 +2013,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
           }}>
           <div className="flex items-center gap-2">
             <Shield className="w-3 h-3" style={{ color: runState === "hardlocked" ? "rgba(239,68,68,0.65)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.65)" : "rgba(0,229,255,0.88)" }} />
-            <span className="font-orbitron text-[12px] tracking-[0.15em]" style={{ color: runState === "hardlocked" ? "rgba(239,68,68,0.7)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.7)" : "rgba(0,229,255,0.88)" }}>PROTOCOL</span>
+            <span className="font-orbitron text-sm tracking-wider" style={{ color: runState === "hardlocked" ? "rgba(239,68,68,0.7)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.7)" : "rgba(0,229,255,0.88)" }}>Analysis</span>
           </div>
           <div className="flex items-center gap-1.5">
             {runState === "hardlocked" && (
@@ -2155,7 +2155,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
                 color: mobileTab === "protocol" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.35)",
               }}
             >
-              PROTOCOL
+              DEEP ANALYSIS
             </button>
           </div>
 
@@ -2225,7 +2225,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
               }
               const lines = [
                 "╔══════════════════════════════════════════════════════════════╗",
-                "║           RESONANCE PROTOCOL — CERTIFICATION DOCUMENT       ║",
+                "║           RESONANCE — ANALYSIS REPORT                        ║",
                 "╚══════════════════════════════════════════════════════════════╝",
                 "",
                 `Run ID:            ${proof?.runId || `RUN-${String(sessionId).padStart(5,"0")}`}`,
@@ -2480,7 +2480,7 @@ function TelemetryConsole({ runState, completedCount, totalPhases, elapsedSecond
   const isLocked = runState === "hardlocked";
   const isIdle = runState === "idle" || runState === "error";
 
-  const stateLabel = isRunning ? "EXECUTING" : isComplete ? "CERTIFIED" : isLocked ? "PAUSED" : "STANDBY";
+  const stateLabel = isRunning ? "ANALYZING" : isComplete ? "APPROVED" : isLocked ? "BLOCKED" : "READY";
   const stateColor = isRunning ? "rgba(102,240,255,0.85)" : isComplete ? "rgba(0,229,255,0.95)" : isLocked ? "rgba(255,92,92,0.80)" : "rgba(0,229,255,0.88)";
   const protoState = isRunning ? "PROCESSING" : isComplete ? "COMPLETE" : isLocked ? "ERROR" : "STANDBY";
 
@@ -2554,7 +2554,7 @@ function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSe
   const isComplete = runState === "completed";
   const isLocked = runState === "hardlocked";
 
-  const stateLabel = isRunning ? "EXECUTING" : isComplete ? "CERTIFIED" : isLocked ? "PAUSED" : "STANDBY";
+  const stateLabel = isRunning ? "ANALYZING" : isComplete ? "APPROVED" : isLocked ? "BLOCKED" : "READY";
   const stateColor = isRunning ? "rgba(102,240,255,0.85)" : isComplete ? "rgba(0,229,255,0.92)" : isLocked ? "rgba(255,92,92,0.80)" : "rgba(0,229,255,0.95)";
 
   const sealFilled = Math.round(8 * Math.min(1, completedCount / totalPhases));
@@ -2677,9 +2677,9 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             <div className="w-0.5 h-0.5 rounded-full" style={{ background: "rgba(0,229,255,0.70)" }} />
           </div>
         ))}
-        <div className="font-mono text-[12px] tracking-[0.32em] uppercase mb-0.5"
+        <div className="text-sm tracking-[0.32em] uppercase mb-0.5"
           style={{ color: "rgba(0,229,255,0.82)" }} data-testid="text-urban-wolf-protocol">
-          URBAN WOLF PROTOCOL
+          CONTENT INTELLIGENCE
         </div>
         <div className="ornate-divider mx-6 mt-0.5 mb-1" />
         <div className="flex items-center justify-center gap-[6px] sm:gap-[10px] md:gap-[14px]">
@@ -2697,16 +2697,16 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
         </div>
         <div className="mx-4 sm:mx-8 mt-1 mb-1" style={{ borderTop: "1px solid rgba(0,229,255,0.88)" }} />
         <div className="text-center px-2 sm:px-4 leading-snug flex flex-col sm:flex-row sm:flex-wrap justify-center items-center gap-y-0.5">
-          <span className="whitespace-nowrap font-mono text-[12px] sm:text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.88)" }}>
-            Recursive Emotional Symbolism
+          <span className="whitespace-nowrap text-sm tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.88)" }}>
+            Deep Content Analysis
           </span>
           <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] align-middle" style={{ color: "rgba(0,229,255,0.92)" }}>◆</span>
-          <span className="whitespace-nowrap font-mono text-[12px] sm:text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.88)" }}>
-            Output Navigation Architecture
+          <span className="whitespace-nowrap text-sm tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.88)" }}>
+            Multi-Phase Intelligence
           </span>
           <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] align-middle" style={{ color: "rgba(0,229,255,0.92)" }}>◆</span>
-          <span className="whitespace-nowrap font-mono text-[12px] sm:text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.88)" }}>
-            Neural Cognition Expression
+          <span className="whitespace-nowrap text-sm tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.88)" }}>
+            Verified Results
           </span>
         </div>
       </div>
@@ -2735,11 +2735,11 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
                       boxShadow: "0 0 28px rgba(0,229,255,0.88), 0 0 56px rgba(0,229,255,0.12), inset 0 1px 0 rgba(255,255,255,0.20)",
                       border: "1px solid rgba(102,240,255,0.50)",
                     }}>
-                    <Zap className="w-4 h-4 mr-2" />EXECUTE PROTOCOL
+                    <Zap className="w-4 h-4 mr-2" />START ANALYSIS
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent side="bottom" className="font-mono text-[12px] border-amber-500/20 bg-[#0b1018] text-amber-200/70">
-                  Submit content for AI analysis using the 21-phase engine
+                <TooltipContent side="bottom" className="text-sm border-amber-500/20 bg-[#0b1018] text-amber-200/70">
+                  Submit your content for deep AI analysis
                 </TooltipContent>
               </Tooltip>
             </TooltipProvider>
@@ -2782,8 +2782,8 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
       {/* ── CTA Strip ── */}
       <div className="shrink-0 px-4 py-1.5 flex items-center justify-center"
         style={{ borderTop: "1px solid rgba(0,229,255,0.12)", background: "rgba(6,8,12,0.80)" }}>
-        <p className="text-[12px] font-mono font-medium text-center" style={{ color: "rgba(229,233,240,0.90)" }}>
-          What does AI <span style={{ color: "rgba(0,229,255,0.88)" }}>actually</span> say — before anyone enforces anything?
+        <p className="text-sm font-medium text-center" style={{ color: "rgba(229,233,240,0.90)" }}>
+          See what AI <span style={{ color: "rgba(0,229,255,0.88)" }}>really</span> finds in your content — deeper than any other tool.
         </p>
       </div>
     </div>
@@ -2793,9 +2793,9 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
 // ── Sidebar ───────────────────────────────────────────────────────────────────
 
 const NAV_ITEMS = [
-  { key: "runtime"   as Section, icon: Activity, label: "Runtime",   tip: "Engine overview and system status" },
-  { key: "execution" as Section, icon: Play,     label: "Execution", tip: "Submit content for AI analysis" },
-  { key: "reviews"   as Section, icon: Star,     label: "Reviews",   tip: "Community reviews and testimonials" },
+  { key: "runtime"   as Section, icon: Activity, label: "Overview",  tip: "See how the analysis engine works" },
+  { key: "execution" as Section, icon: Play,     label: "Analyze",   tip: "Submit content to be analyzed" },
+  { key: "reviews"   as Section, icon: Star,     label: "Reviews",   tip: "What others are saying" },
 ];
 
 function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick, isAuthenticated, onLogout }: { activeSection: Section; onSelect: (s: Section) => void; onCogClick: () => void; onApiAccessClick: () => void; isAuthenticated: boolean; onLogout: () => void }) {
@@ -2834,10 +2834,10 @@ function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick, 
               </g>
             </svg>
             <div style={{ borderTop: "1px solid rgba(0,229,255,0.26)", borderBottom: "1px solid rgba(0,229,255,0.26)", padding: "3px 8px" }}>
-              <span data-testid="text-sidebar-branding" className="font-orbitron text-[12px] font-bold tracking-[0.12em] uppercase" style={{ color: "rgba(0,229,255,0.95)" }}>
+              <span data-testid="text-sidebar-branding" className="font-orbitron text-sm font-bold tracking-[0.12em] uppercase" style={{ color: "rgba(0,229,255,0.95)" }}>
                 RESONANCE
               </span>
-              <div className="text-[12px] font-mono tracking-wide mt-0.5" style={{ color: "rgba(0,229,255,0.95)" }}>Deep Content Intelligence</div>
+              <div className="text-sm tracking-wide mt-0.5" style={{ color: "rgba(0,229,255,0.95)" }}>AI Content Analysis</div>
             </div>
           </div>
           <div data-testid="status-sidebar-online" className="flex items-center gap-1.5 pl-[22px]">
@@ -2850,8 +2850,8 @@ function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick, 
       <SidebarContent style={{ paddingTop: "6px" }}>
         {/* Engraved separator */}
         <div className="mx-4 mb-3" style={{ borderTop: "1px solid rgba(0,229,255,0.14)" }}>
-          <span className="block text-[12px] font-mono font-semibold tracking-[0.25em] uppercase pt-2 px-0.5" style={{ color: "rgba(0,229,255,0.90)" }}>
-            CONTROL RAIL
+          <span className="block text-sm font-semibold tracking-wider uppercase pt-2 px-0.5" style={{ color: "rgba(0,229,255,0.90)" }}>
+            NAVIGATION
           </span>
         </div>
 
@@ -2882,8 +2882,8 @@ function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick, 
                               paddingLeft: "10px",
                             }}
                           >
-                            <item.icon className="w-3 h-3 shrink-0" style={isActive ? { color: "#00e5ff" } : { color: "rgba(0,229,255,0.92)" }} />
-                            <span className="uppercase tracking-widest text-[12px] font-semibold">{item.label}</span>
+                            <item.icon className="w-3.5 h-3.5 shrink-0" style={isActive ? { color: "#00e5ff" } : { color: "rgba(0,229,255,0.92)" }} />
+                            <span className="uppercase tracking-wider text-sm font-semibold">{item.label}</span>
                           </SidebarMenuButton>
                         </TooltipTrigger>
                         <TooltipContent side="right" className="font-mono text-[12px] border-amber-500/20 bg-[#0b1018] text-amber-200/70">
@@ -2903,15 +2903,11 @@ function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick, 
       <SidebarFooter style={{ borderTop: "1px solid rgba(0,229,255,0.20)", padding: "10px 16px 12px" }}>
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-[12px] font-mono font-semibold uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>RUNTIME</span>
+            <span className="text-sm font-semibold uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.88)" }}>Status</span>
             <div className="flex items-center gap-1">
               <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "#00e5ff", boxShadow: "0 0 6px rgba(0,229,255,0.9)" }} />
-              <span className="text-[12px] font-mono font-bold" style={{ color: "rgba(0,229,255,0.95)" }}>READY</span>
+              <span className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.95)" }}>Ready</span>
             </div>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-[12px] font-mono font-semibold uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.95)" }}>SECTION 0</span>
-            <span className="text-[12px] font-mono font-bold" style={{ color: "rgba(0,229,255,0.90)" }}>ACTIVE</span>
           </div>
           <div className="h-px" style={{ background: "rgba(0,229,255,0.06)", margin: "4px 0" }} />
           <button
@@ -3486,9 +3482,9 @@ function TraceStream({ runState, completedCount, phaseTimeline, tickerMessages, 
 
   useEffect(() => {
     if (runState === "completed") {
-      setEvents(prev => [...prev, { id: ++eventIdRef.current, time: nowStr(), type: "system", message: "PROTOCOL EXECUTION COMPLETE — OUTPUT CERTIFIED" }]);
+      setEvents(prev => [...prev, { id: ++eventIdRef.current, time: nowStr(), type: "system", message: "ANALYSIS COMPLETE — RESULTS APPROVED" }]);
     } else if (runState === "hardlocked") {
-      setEvents(prev => [...prev, { id: ++eventIdRef.current, time: nowStr(), type: "error", message: `REVIEW REQUIRED — ${hardlockReason ?? "Output withheld by quality enforcement"}` }]);
+      setEvents(prev => [...prev, { id: ++eventIdRef.current, time: nowStr(), type: "error", message: `NEEDS REVIEW — ${hardlockReason ?? "Output held back for quality check"}` }]);
     }
   }, [runState]);
 
@@ -4911,12 +4907,12 @@ export default function PublicHome() {
               <SidebarTrigger style={{ color: "rgba(0,229,255,0.3)" }} className="hover:text-[#00e5ff]/60 transition-colors" data-testid="button-sidebar-toggle" />
               <div className="h-4 w-px" style={{ background: "rgba(0,229,255,0.12)" }} />
               <div className="font-orbitron text-[12px] uppercase tracking-[0.2em] hidden sm:block" style={{ color: "rgba(0,229,255,0.95)" }}>
-                {NAV_ITEMS.find(n => n.key === activeSection)?.label ?? "Runtime"}
+                {NAV_ITEMS.find(n => n.key === activeSection)?.label ?? "Overview"}
               </div>
             </div>
             <div className="hidden md:block absolute left-1/2 -translate-x-1/2">
-              <span className="font-orbitron text-[12px] tracking-[0.2em] uppercase" style={{ color: "rgba(0,229,255,0.88)" }}>
-                URBAN WOLF PROTOCOL  <span style={{ color: "rgba(0,229,255,0.18)" }}>|</span>  RESONANCE ENGINE
+              <span className="font-orbitron text-sm tracking-[0.2em] uppercase" style={{ color: "rgba(0,229,255,0.88)" }}>
+                RESONANCE  <span style={{ color: "rgba(0,229,255,0.18)" }}>|</span>  AI CONTENT ANALYSIS
               </span>
             </div>
             <div className="flex items-center gap-3 text-[12px] font-mono">

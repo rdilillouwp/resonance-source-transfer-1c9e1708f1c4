@@ -18,11 +18,11 @@ interface CircularProtocolEngineProps {
 }
 
 const PHASE_LABELS: Record<number, string> = {
-  1: "CONTENT READ", 2: "STRUCTURE", 3: "VOICE DETECT", 4: "TONE CALIBR",
-  5: "DEEP SCAN", 6: "PATTERN MATCH", 7: "PERSPECTIVE", 8: "FACT CHECK",
-  9: "CONSISTENCY", 10: "CONTEXT LINK", 11: "DEEP ANALYSIS", 12: "FLOW TRACE",
-  13: "SOURCE EVAL", 14: "RISK REVIEW", 15: "BENCHMARK", 16: "VALIDATION",
-  17: "FINAL REVIEW", 18: "QUALITY GATE", 19: "VERIFICATION", 20: "ASSEMBLY", 21: "DELIVERY",
+  1: "READ", 2: "STRUCTURE", 3: "VOICE", 4: "TONE",
+  5: "DEEP SCAN", 6: "PATTERNS", 7: "PERSPECTIVE", 8: "FACT CHECK",
+  9: "CONSISTENCY", 10: "CONTEXT", 11: "ANALYSIS", 12: "FLOW",
+  13: "SOURCES", 14: "REVIEW", 15: "BENCHMARK", 16: "VALIDATE",
+  17: "FINAL", 18: "QUALITY", 19: "VERIFY", 20: "ASSEMBLE", 21: "DELIVER",
 };
 
 const ROMAN: Record<number, string> = {
@@ -48,11 +48,11 @@ const INNER_CORE_R = 144;
 const INNER_IRIS_R = 100;
 
 const PHASE_CATEGORIES = [
-  { name: "OBSERVATION", phases: [1, 2, 3, 4] },
-  { name: "SYMBOLIC", phases: [5, 6, 7, 8] },
-  { name: "STRUCTURAL", phases: [9, 10, 11, 12] },
-  { name: "IDENTITY", phases: [13, 14, 15, 16] },
-  { name: "AUDIT", phases: [17, 18, 19, 20, 21] },
+  { name: "READING", phases: [1, 2, 3, 4] },
+  { name: "ANALYSIS", phases: [5, 6, 7, 8] },
+  { name: "STRUCTURE", phases: [9, 10, 11, 12] },
+  { name: "REVIEW", phases: [13, 14, 15, 16] },
+  { name: "QUALITY", phases: [17, 18, 19, 20, 21] },
 ];
 
 const ACTIVITY_RING_COLORS = [
@@ -437,9 +437,9 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
   const pulse = Math.sin(heartbeat * Math.PI * 2 * 1.8);
   const pulseI = Math.max(0, pulse);
 
-  const statusLabel = runState === "idle" || runState === "error" ? "DORMANT"
-    : runState === "running" ? "EXECUTING"
-    : runState === "completed" ? "CERTIFIED" : "REVIEW REQUIRED";
+  const statusLabel = runState === "idle" || runState === "error" ? "READY"
+    : runState === "running" ? "ANALYZING"
+    : runState === "completed" ? "APPROVED" : "NEEDS REVIEW";
 
   const statusColor = runState === "completed" ? "#00b8d4"
     : runState === "running" ? "#00e5ff"

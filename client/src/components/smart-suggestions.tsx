@@ -11,9 +11,9 @@ export function SuggestionOverlay({ current, visible, show }: SuggestionOverlayP
   if (!show) return null;
 
   return (
-    <div className="absolute inset-0 pointer-events-none px-3 py-2 flex flex-col justify-start" data-testid="suggestion-overlay">
+    <div className="absolute inset-0 pointer-events-none px-4 py-3 flex flex-col justify-start" data-testid="suggestion-overlay">
       <span
-        className="text-sm font-mono transition-opacity duration-300 ease-in-out"
+        className="text-base transition-opacity duration-300 ease-in-out"
         style={{
           opacity: visible ? 0.45 : 0,
           color: "rgba(0, 229, 255, 0.6)",
@@ -37,7 +37,7 @@ export function SuggestionHelper({ current, visible, show }: SuggestionHelperPro
 
   return (
     <p
-      className="text-[10px] font-mono transition-opacity duration-300 ease-in-out"
+      className="text-sm transition-opacity duration-300 ease-in-out"
       style={{
         opacity: visible ? 0.7 : 0,
         color: "rgba(0, 229, 255, 0.45)",
@@ -69,12 +69,12 @@ export function SuggestionChips({ chips, onChipClick, show }: SuggestionChipsPro
   };
 
   return (
-    <div className="flex flex-wrap gap-1.5" data-testid="container-suggestion-chips">
+    <div className="flex flex-wrap gap-2" data-testid="container-suggestion-chips">
       {chips.map((chip) => (
         <button
           key={chip.id}
           onClick={() => onChipClick(chip)}
-          className="px-2.5 py-1 text-[10px] font-mono rounded-full border transition-all duration-200 cursor-pointer hover:scale-105 active:scale-95"
+          className="px-3 py-1.5 text-sm rounded-full border transition-all duration-200 cursor-pointer hover:scale-105 active:scale-95"
           style={{
             borderColor: "rgba(0, 229, 255, 0.2)",
             background: "rgba(0, 229, 255, 0.06)",
@@ -112,7 +112,7 @@ export function MoreIdeasButton({ onClick, show }: MoreIdeasButtonProps) {
   return (
     <button
       onClick={onClick}
-      className="flex items-center gap-1 text-[10px] font-mono transition-all duration-200 cursor-pointer"
+      className="flex items-center gap-1.5 text-sm transition-all duration-200 cursor-pointer"
       style={{ color: "rgba(0, 229, 255, 0.4)" }}
       onMouseEnter={(e) => {
         e.currentTarget.style.color = "rgba(0, 229, 255, 0.75)";
@@ -122,7 +122,7 @@ export function MoreIdeasButton({ onClick, show }: MoreIdeasButtonProps) {
       }}
       data-testid="button-more-ideas"
     >
-      <RefreshCw className="w-3 h-3" />
+      <RefreshCw className="w-3.5 h-3.5" />
       More ideas
     </button>
   );

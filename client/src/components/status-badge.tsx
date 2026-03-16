@@ -8,7 +8,7 @@ export function StatusBadge({ status }: { status: string }) {
   switch (status.toLowerCase()) {
     case "completed":
       variant = "default";
-      displayText = "Completed";
+      displayText = "Approved";
       break;
     case "in_progress":
       variant = "secondary";
@@ -20,7 +20,7 @@ export function StatusBadge({ status }: { status: string }) {
       break;
     case "knowledge_gap":
       variant = "outline";
-      displayText = "Knowledge Gap";
+      displayText = "Needs More Info";
       extraClass = "text-amber-400 border-amber-500/40 bg-amber-500/10";
       break;
     case "hardlocked":
@@ -40,7 +40,7 @@ export function StatusBadge({ status }: { status: string }) {
   }
 
   return (
-    <Badge variant={variant} className={`capitalize font-mono text-xs shadow-sm ${extraClass}`} data-testid="badge-session-status">
+    <Badge variant={variant} className={`capitalize text-sm shadow-sm ${extraClass}`} data-testid="badge-session-status">
       {displayText}
     </Badge>
   );
