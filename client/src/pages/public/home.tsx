@@ -2931,6 +2931,8 @@ const COMPARISON_OPTIONS = [
   "Much better",
   "Somewhat better",
   "About the same",
+  "Somewhat worse",
+  "Much worse",
   "Not sure",
 ];
 
