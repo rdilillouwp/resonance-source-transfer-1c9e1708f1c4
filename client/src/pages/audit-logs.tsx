@@ -869,6 +869,7 @@ export default function AuditLogs() {
   const { data: sessionContent } = useQuery<{
     userInput: string | null;
     finalOutput: string | null;
+    sanitizedOutput: string | null;
     standardOutput: string | null;
     outputBundle: Record<string, any> | null;
     symbolExtractions: { id: number; sessionId: number; lens: string; symbols: string[]; rawSection?: string | null }[] | null;
@@ -876,7 +877,7 @@ export default function AuditLogs() {
     queryKey: ["/api/admin/sessions", selectedSessionId, "content"],
     queryFn: async () => {
       const res = await adminFetch(`/api/admin/sessions/${selectedSessionId}/content`);
-      if (!res.ok) return { userInput: null, finalOutput: null, standardOutput: null, outputBundle: null, symbolExtractions: null };
+      if (!res.ok) return { userInput: null, finalOutput: null, sanitizedOutput: null, standardOutput: null, outputBundle: null, symbolExtractions: null };
       return res.json();
     },
     enabled: selectedSessionId !== null,
@@ -1064,10 +1065,10 @@ export default function AuditLogs() {
         {selectedSessionId !== null && (
           <>
             {/* Input / Output panels */}
-            {(sessionContent?.userInput || sessionContent?.finalOutput) && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 sm:divide-x divide-border/20 border-b border-border/20">
+            {(sessionContent?.userInput || sessionContent?.finalOutput || sessionContent?.sanitizedOutput) && (
+              <div className="border-b border-border/20">
                 {/* User Input */}
-                <div className="p-4 space-y-2 bg-black/10">
+                <div className="p-4 space-y-2 bg-black/10 border-b border-border/20">
                   <div className="flex items-center gap-2 mb-2">
                     <span className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground/40">User Input</span>
                     {sessionContent?.userInput && (
@@ -1084,23 +1085,46 @@ export default function AuditLogs() {
                     <p className="text-xs text-muted-foreground/30 italic">Not recorded for this session</p>
                   )}
                 </div>
-                {/* Protocol Output (raw final phase) */}
-                <div className="p-4 space-y-2 bg-black/10">
-                  <div className="flex items-center gap-2 mb-2">
-                    <span className="text-[10px] font-mono uppercase tracking-widest text-muted-foreground/40">Protocol Output (Last Phase)</span>
-                    {sessionContent?.finalOutput && (
-                      <span className="text-[9px] font-mono text-muted-foreground/25">
-                        {sessionContent.finalOutput.length.toLocaleString()} chars
-                      </span>
+
+                {/* Dual Output: User Output + Admin Output */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 sm:divide-x divide-border/20">
+                  {/* User Output (sanitized) */}
+                  <div className="p-4 space-y-2 bg-black/10" data-testid="section-user-output">
+                    <div className="flex items-center gap-2 mb-2">
+                      <span className="text-[10px] font-mono uppercase tracking-widest text-emerald-400/60">User Output</span>
+                      {sessionContent?.sanitizedOutput && (
+                        <span className="text-[9px] font-mono text-muted-foreground/25">
+                          {sessionContent.sanitizedOutput.length.toLocaleString()} chars
+                        </span>
+                      )}
+                    </div>
+                    {sessionContent?.sanitizedOutput ? (
+                      <pre className="text-xs font-mono text-foreground/70 whitespace-pre-wrap bg-black/20 rounded p-3 border border-emerald-500/20 max-h-48 overflow-auto leading-relaxed">
+                        {sessionContent.sanitizedOutput}
+                      </pre>
+                    ) : (
+                      <p className="text-xs text-muted-foreground/30 italic">Not available — no FINAL OUTPUT PACKAGE marker found in protocol output</p>
                     )}
                   </div>
-                  {sessionContent?.finalOutput ? (
-                    <pre className="text-xs font-mono text-foreground/70 whitespace-pre-wrap bg-black/20 rounded p-3 border border-border/20 max-h-48 overflow-auto leading-relaxed">
-                      {sessionContent.finalOutput}
-                    </pre>
-                  ) : (
-                    <p className="text-xs text-muted-foreground/30 italic">No output recorded — session may still be running or hardlocked before completion</p>
-                  )}
+
+                  {/* Admin Output (raw final phase) */}
+                  <div className="p-4 space-y-2 bg-black/10" data-testid="section-admin-output">
+                    <div className="flex items-center gap-2 mb-2">
+                      <span className="text-[10px] font-mono uppercase tracking-widest text-amber-400/60">Admin Output</span>
+                      {sessionContent?.finalOutput && (
+                        <span className="text-[9px] font-mono text-muted-foreground/25">
+                          {sessionContent.finalOutput.length.toLocaleString()} chars
+                        </span>
+                      )}
+                    </div>
+                    {sessionContent?.finalOutput ? (
+                      <pre className="text-xs font-mono text-foreground/70 whitespace-pre-wrap bg-black/20 rounded p-3 border border-amber-500/20 max-h-48 overflow-auto leading-relaxed">
+                        {sessionContent.finalOutput}
+                      </pre>
+                    ) : (
+                      <p className="text-xs text-muted-foreground/30 italic">No output recorded — session may still be running or hardlocked before completion</p>
+                    )}
+                  </div>
                 </div>
               </div>
             )}

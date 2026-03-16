@@ -1192,7 +1192,8 @@ export async function registerRoutes(
       const perspectiveResultsLog = logs.find(l => l.action === "perspective_analysis_results");
       const perspectiveAnalysis = perspectiveResultsLog?.details ?? null;
 
-      res.json({ userInput, finalOutput, standardOutput, outputBundle, symbolExtractions, perspectiveAnalysis });
+      const sanitizedOutput = sanitizeProtocolOutput(finalOutput);
+      res.json({ userInput, finalOutput, sanitizedOutput, standardOutput, outputBundle, symbolExtractions, perspectiveAnalysis });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
