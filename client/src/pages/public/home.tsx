@@ -957,6 +957,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
           data-testid="input-subject"
           placeholder=""
           value={input}
+          autoComplete="off"
           onChange={e => {
             setInput(e.target.value);
             suggestions.onInputChange(e.target.value);
@@ -4276,7 +4277,8 @@ export default function PublicHome() {
   });
   const [returningPhases, setReturningPhases] = useState<{ phaseId: string | null; output: string | null }[] | null>(null);
   const [returningChecking, setReturningChecking] = useState(false);
-  const [priorSessions, setPriorSessions] = useState<{ id: number; topic: string; date: string }[]>([]);
+  const [priorSessions, setPriorSessions] = useState<{ id: number; topic: string; prompt: string; date: string }[]>([]);
+  const [showPromptRecall, setShowPromptRecall] = useState(false);
   const [selectedPriorSession, setSelectedPriorSession] = useState<number | null>(null);
   const [showPriorList, setShowPriorList] = useState(false);
   const [originalCode, setOriginalCode] = useState<string | null>(() => {
@@ -4668,6 +4670,7 @@ export default function PublicHome() {
       setPriorSessions([]);
       setSelectedPriorSession(null);
       setShowPriorList(false);
+      setShowPromptRecall(false);
     } finally {
       setNewRunLoading(false);
     }
@@ -4711,6 +4714,8 @@ export default function PublicHome() {
   const handleUnlocked = async (token: string, code: string, adminFlag?: boolean, usesRemaining?: number) => {
     setAccessToken(token);
     setUserCode(code);
+    setInput("");
+    setImageData(null);
     if (!adminFlag) {
       setOriginalCode(code);
       try { localStorage.setItem("resonance_original_code", code); } catch { }
@@ -4753,10 +4758,12 @@ export default function PublicHome() {
         setPriorSessions(historyData.sessions ?? []);
         setSelectedPriorSession(null);
         setShowPriorList(false);
+        setShowPromptRecall(false);
       } else {
         setPriorSessions([]);
         setSelectedPriorSession(null);
         setShowPriorList(false);
+        setShowPromptRecall(false);
       }
     } catch { }
     setReturningChecking(false);
@@ -4784,6 +4791,7 @@ export default function PublicHome() {
     setPriorSessions([]);
     setSelectedPriorSession(null);
     setShowPriorList(false);
+    setShowPromptRecall(false);
   }, []);
 
   useEffect(() => {
@@ -4993,67 +5001,119 @@ export default function PublicHome() {
                         onSetMultiSelectMode={setMultiSelectMode}
                       />
                       {priorSessions.length > 0 && (
-                        <div data-testid="prior-session-selector" className="relative">
-                          <button
-                            data-testid="toggle-prior-sessions"
-                            onClick={() => {
-                              if (selectedPriorSession) return;
-                              setShowPriorList(prev => !prev);
-                            }}
-                            className="flex items-center gap-2 w-full px-3 py-2.5 rounded-lg text-left transition-colors"
-                            style={{
-                              background: selectedPriorSession ? "rgba(0,229,255,0.08)" : "rgba(255,255,255,0.02)",
-                              border: `1px solid ${selectedPriorSession ? "rgba(0,229,255,0.38)" : "rgba(255,255,255,0.06)"}`,
-                            }}
-                          >
-                            <History className="w-3.5 h-3.5 shrink-0" style={{ color: selectedPriorSession ? "#00e5ff" : "rgba(255,255,255,0.35)" }} />
-                            <span className="text-[12px] font-mono flex-1" style={{ color: selectedPriorSession ? "#00e5ff" : "rgba(255,255,255,0.45)" }}>
-                              {selectedPriorSession
-                                ? `Building on session #${selectedPriorSession}`
-                                : "Continue from a previous analysis"}
-                            </span>
-                            {selectedPriorSession ? (
-                              <span
-                                data-testid="clear-prior-session"
-                                onClick={(e) => { e.stopPropagation(); setSelectedPriorSession(null); setShowPriorList(false); }}
-                                className="text-[12px] font-mono px-1.5 py-0.5 rounded cursor-pointer hover:bg-white/10"
-                                style={{ color: "rgba(255,255,255,0.4)", background: "rgba(255,255,255,0.05)" }}
-                              >
-                                clear
+                        <div className="space-y-1.5">
+                          <div data-testid="prior-session-selector" className="relative">
+                            <button
+                              data-testid="toggle-prior-sessions"
+                              onClick={() => {
+                                if (selectedPriorSession) return;
+                                setShowPriorList(prev => !prev);
+                                setShowPromptRecall(false);
+                              }}
+                              className="flex items-center gap-2 w-full px-3 py-2.5 rounded-lg text-left transition-colors"
+                              style={{
+                                background: selectedPriorSession ? "rgba(0,229,255,0.08)" : "rgba(255,255,255,0.02)",
+                                border: `1px solid ${selectedPriorSession ? "rgba(0,229,255,0.38)" : "rgba(255,255,255,0.06)"}`,
+                              }}
+                            >
+                              <History className="w-3.5 h-3.5 shrink-0" style={{ color: selectedPriorSession ? "#00e5ff" : "rgba(255,255,255,0.35)" }} />
+                              <span className="text-[12px] font-mono flex-1" style={{ color: selectedPriorSession ? "#00e5ff" : "rgba(255,255,255,0.45)" }}>
+                                {selectedPriorSession
+                                  ? `Building on session #${selectedPriorSession}`
+                                  : "Continue from a previous analysis"}
                               </span>
-                            ) : (
-                              <ChevronDown className="w-3 h-3 transition-transform" style={{ color: "rgba(255,255,255,0.25)", transform: showPriorList ? "rotate(180deg)" : "none" }} />
-                            )}
-                          </button>
-                          {showPriorList && !selectedPriorSession && (
-                            <div className="absolute z-30 left-0 right-0 mt-1 rounded-lg overflow-hidden"
-                              style={{ background: "rgba(10,12,20,0.97)", border: "1px solid rgba(0,229,255,0.15)", boxShadow: "0 8px 32px rgba(0,0,0,0.5)" }}>
-                              <div className="px-3 py-2 border-b flex items-center gap-2" style={{ borderColor: "rgba(255,255,255,0.06)", background: "rgba(0,229,255,0.03)" }}>
-                                <History className="w-3 h-3" style={{ color: "rgba(0,229,255,0.6)" }} />
-                                <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.6)" }}>Prior Runs</span>
-                              </div>
-                              <div className="max-h-[280px] overflow-y-auto">
-                                {priorSessions.map((s) => (
-                                  <button
-                                    key={s.id}
-                                    data-testid={`prior-session-${s.id}`}
-                                    onClick={() => { setSelectedPriorSession(s.id); setShowPriorList(false); }}
-                                    className="flex items-start gap-3 w-full px-3 py-2.5 text-left transition-all hover:bg-white/[0.04] border-b"
-                                    style={{ borderColor: "rgba(255,255,255,0.04)" }}
-                                  >
-                                    <div className="w-1.5 h-1.5 rounded-full shrink-0 mt-1.5" style={{ background: "#00b8d4" }} />
-                                    <div className="flex-1 min-w-0">
-                                      <div className="text-[12px] font-mono text-white/75 truncate">{s.topic}</div>
-                                      <div className="flex items-center gap-2 mt-0.5">
-                                        <span className="text-[10px] font-mono text-white/35">{new Date(s.date).toLocaleDateString()}</span>
-                                        <span className="text-[10px] font-mono" style={{ color: "rgba(0,229,255,0.45)" }}>#{s.id}</span>
+                              {selectedPriorSession ? (
+                                <span
+                                  data-testid="clear-prior-session"
+                                  onClick={(e) => { e.stopPropagation(); setSelectedPriorSession(null); setShowPriorList(false); }}
+                                  className="text-[12px] font-mono px-1.5 py-0.5 rounded cursor-pointer hover:bg-white/10"
+                                  style={{ color: "rgba(255,255,255,0.4)", background: "rgba(255,255,255,0.05)" }}
+                                >
+                                  clear
+                                </span>
+                              ) : (
+                                <ChevronDown className="w-3 h-3 transition-transform" style={{ color: "rgba(255,255,255,0.25)", transform: showPriorList ? "rotate(180deg)" : "none" }} />
+                              )}
+                            </button>
+                            {showPriorList && !selectedPriorSession && (
+                              <div className="absolute z-30 left-0 right-0 mt-1 rounded-lg overflow-hidden"
+                                style={{ background: "rgba(10,12,20,0.97)", border: "1px solid rgba(0,229,255,0.15)", boxShadow: "0 8px 32px rgba(0,0,0,0.5)" }}>
+                                <div className="px-3 py-2 border-b flex items-center gap-2" style={{ borderColor: "rgba(255,255,255,0.06)", background: "rgba(0,229,255,0.03)" }}>
+                                  <History className="w-3 h-3" style={{ color: "rgba(0,229,255,0.6)" }} />
+                                  <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.6)" }}>Prior Runs</span>
+                                </div>
+                                <div className="max-h-[280px] overflow-y-auto">
+                                  {priorSessions.map((s) => (
+                                    <button
+                                      key={s.id}
+                                      data-testid={`prior-session-${s.id}`}
+                                      onClick={() => { setSelectedPriorSession(s.id); setShowPriorList(false); }}
+                                      className="flex items-start gap-3 w-full px-3 py-2.5 text-left transition-all hover:bg-white/[0.04] border-b"
+                                      style={{ borderColor: "rgba(255,255,255,0.04)" }}
+                                    >
+                                      <div className="w-1.5 h-1.5 rounded-full shrink-0 mt-1.5" style={{ background: "#00b8d4" }} />
+                                      <div className="flex-1 min-w-0">
+                                        <div className="text-[12px] font-mono text-white/75 truncate">{s.topic}</div>
+                                        <div className="flex items-center gap-2 mt-0.5">
+                                          <span className="text-[10px] font-mono text-white/35">{new Date(s.date).toLocaleDateString()}</span>
+                                          <span className="text-[10px] font-mono" style={{ color: "rgba(0,229,255,0.45)" }}>#{s.id}</span>
+                                        </div>
                                       </div>
-                                    </div>
-                                  </button>
-                                ))}
+                                    </button>
+                                  ))}
+                                </div>
                               </div>
-                            </div>
-                          )}
+                            )}
+                          </div>
+                          {priorSessions.some(s => s.prompt) && <div data-testid="prompt-recall-selector" className="relative">
+                            <button
+                              data-testid="toggle-prompt-recall"
+                              onClick={() => {
+                                setShowPromptRecall(prev => !prev);
+                                setShowPriorList(false);
+                              }}
+                              className="flex items-center gap-2 w-full px-3 py-2.5 rounded-lg text-left transition-colors"
+                              style={{
+                                background: "rgba(255,255,255,0.02)",
+                                border: "1px solid rgba(255,255,255,0.06)",
+                              }}
+                            >
+                              <FileText className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(255,255,255,0.35)" }} />
+                              <span className="text-[12px] font-mono flex-1" style={{ color: "rgba(255,255,255,0.45)" }}>
+                                Recall a previous prompt
+                              </span>
+                              <ChevronDown className="w-3 h-3 transition-transform" style={{ color: "rgba(255,255,255,0.25)", transform: showPromptRecall ? "rotate(180deg)" : "none" }} />
+                            </button>
+                            {showPromptRecall && (
+                              <div className="absolute z-30 left-0 right-0 mt-1 rounded-lg overflow-hidden"
+                                style={{ background: "rgba(10,12,20,0.97)", border: "1px solid rgba(168,130,255,0.15)", boxShadow: "0 8px 32px rgba(0,0,0,0.5)" }}>
+                                <div className="px-3 py-2 border-b flex items-center gap-2" style={{ borderColor: "rgba(255,255,255,0.06)", background: "rgba(168,130,255,0.03)" }}>
+                                  <FileText className="w-3 h-3" style={{ color: "rgba(168,130,255,0.6)" }} />
+                                  <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: "rgba(168,130,255,0.6)" }}>Previous Prompts</span>
+                                </div>
+                                <div className="max-h-[280px] overflow-y-auto">
+                                  {priorSessions.filter(s => s.prompt).map((s) => (
+                                    <button
+                                      key={s.id}
+                                      data-testid={`recall-prompt-${s.id}`}
+                                      onClick={() => { setInput(s.prompt); setImageData(null); setShowPromptRecall(false); }}
+                                      className="flex items-start gap-3 w-full px-3 py-2.5 text-left transition-all hover:bg-white/[0.04] border-b"
+                                      style={{ borderColor: "rgba(255,255,255,0.04)" }}
+                                    >
+                                      <div className="w-1.5 h-1.5 rounded-full shrink-0 mt-1.5" style={{ background: "#a882ff" }} />
+                                      <div className="flex-1 min-w-0">
+                                        <div className="text-[12px] font-mono text-white/75 line-clamp-2">{s.prompt}</div>
+                                        <div className="flex items-center gap-2 mt-0.5">
+                                          <span className="text-[10px] font-mono text-white/35">{new Date(s.date).toLocaleDateString()}</span>
+                                          <span className="text-[10px] font-mono" style={{ color: "rgba(168,130,255,0.45)" }}>#{s.id}</span>
+                                        </div>
+                                      </div>
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </div>}
                         </div>
                       )}
                       <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} />

@@ -3590,12 +3590,13 @@ Rules:
       const userSession = await storage.getUserSessionByToken(token);
       const clientIp = getClientIp(req);
 
+      const hasInviteCode = !!userSession?.inviteCodeId;
+
       const identityConditions: ReturnType<typeof eq>[] = [];
-      if (clientIp && clientIp !== "unknown") {
+      if (hasInviteCode) {
+        identityConditions.push(eq(sessions.inviteCodeId, userSession!.inviteCodeId!));
+      } else if (clientIp && clientIp !== "unknown") {
         identityConditions.push(eq(sessions.clientIp, clientIp));
-      }
-      if (userSession?.inviteCodeId) {
-        identityConditions.push(eq(sessions.inviteCodeId, userSession.inviteCodeId));
       }
       if (identityConditions.length === 0) {
         return res.json({ sessions: [] });
@@ -3606,6 +3607,7 @@ Rules:
         status: sessions.status,
         createdAt: sessions.createdAt,
         clientIp: sessions.clientIp,
+        inviteCodeId: sessions.inviteCodeId,
       }).from(sessions).where(
         and(
           eq(sessions.status, "completed"),
@@ -3621,10 +3623,13 @@ Rules:
         allSessions.map(async (s) => {
           const logs = await storage.getAuditLogs(s.id, 10);
           const inputLog = logs.find(l => l.action === "session_input");
-          const topic = inputLog?.prompt?.slice(0, 120) ?? "Unknown topic";
+          const fullPrompt = inputLog?.prompt ?? "";
+          const topic = fullPrompt.slice(0, 120) || "Unknown topic";
+          const isOwned = hasInviteCode && s.inviteCodeId === userSession!.inviteCodeId;
           return {
             id: s.id,
             topic,
+            prompt: isOwned ? fullPrompt : "",
             date: s.createdAt.toISOString(),
           };
         })
