@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { startBehavioralTracking, stopBehavioralTracking, trackSaveBookmark, trackShare } from "@/lib/behavioral-tracker";
 import {
   Shield, CheckCircle2, Lock, Copy, Download, ChevronDown, ChevronRight,
-  AlertCircle, Hash, Clock, Loader2, ExternalLink,
+  AlertCircle, Hash, Clock, Loader2, ExternalLink, MessageSquare,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -33,6 +33,7 @@ interface PublicSessionViewData {
   createdAt: string;
   routeProfile: string;
   standardOutput: string | null;
+  userInput: string | null;
   protocolOutput: string | null;
   integrityScore: number;
   proof: SessionProof | null;
@@ -233,6 +234,13 @@ function generateCertificationDoc(data: PublicSessionViewData): string {
       const retryInfo = p.retries > 0 ? ` (${p.retries} checks)` : "";
       lines.push(`  Step ${String(p.phaseNumber).padStart(2, "0")}: [${status.padEnd(5)}] ${info?.name || `Step ${p.phaseNumber}`}${retryInfo}`);
     });
+  }
+
+  if (data.userInput) {
+    lines.push("");
+    lines.push("─── USER INPUT ───────────────────────────────────────────────");
+    lines.push("");
+    lines.push(data.userInput);
   }
 
   lines.push("");
@@ -497,6 +505,20 @@ export default function SessionView() {
             <Download className="w-3.5 h-3.5" /> Download Certificate
           </Button>
         </div>
+
+        {data.userInput && (
+          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.2)", border: "1px solid rgba(255,255,255,0.10)" }}>
+            <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}>
+              <MessageSquare className="w-3.5 h-3.5" style={{ color: "rgba(255,255,255,0.5)" }} />
+              <span className="font-orbitron text-[12px] tracking-widest" style={{ color: "rgba(255,255,255,0.5)" }}>Your Input</span>
+            </div>
+            <div className="p-4">
+              <pre className="text-xs font-mono text-white/60 whitespace-pre-wrap break-words leading-relaxed" data-testid="text-user-input">
+                {data.userInput}
+              </pre>
+            </div>
+          </div>
+        )}
 
         {data.protocolOutput && (
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.2)", border: "1px solid rgba(0,229,255,0.15)" }}>

@@ -4939,6 +4939,10 @@ Be specific about content differences, not process details. Do not mention inter
       }
 
       const storedInput = logs.find(l => l.action === "session_input")?.prompt || "";
+      let userInput: string | null = storedInput || null;
+      if (!isAdminViewer && userInput) {
+        userInput = sanitizeProtocolOutput(userInput);
+      }
       const normalizedStatus = (session.status === "hardlocked_reviewable" ? "hardlocked" : session.status) as "completed" | "hardlocked";
       const routePhaseCount = (session.phaseRoute as string[] || ALL_PHASE_IDS).length;
       const integrityScore = computeIntegrityScore(normalizedStatus, totalRetries, completedPhases.length, routePhaseCount, totalExternalConstraintRetries);
@@ -4970,6 +4974,7 @@ Be specific about content differences, not process details. Do not mention inter
         createdAt: session.createdAt,
         routeProfile: session.routeProfile || "full",
         standardOutput: session.standardOutput || null,
+        userInput,
         protocolOutput,
         integrityScore,
         proof,
