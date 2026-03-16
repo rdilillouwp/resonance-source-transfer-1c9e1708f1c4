@@ -598,6 +598,42 @@ export class DatabaseStorage implements IStorage {
       await db.update(sessions)
         .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP` })
         .where(eq(sessions.id, id));
+
+      const passedExecs = await db.select({ id: phaseExecutions.id }).from(phaseExecutions)
+        .where(and(eq(phaseExecutions.sessionId, id), eq(phaseExecutions.status, "passed")))
+        .limit(1);
+      if (passedExecs.length === 0) {
+        const [staleSession] = await db.select().from(sessions).where(eq(sessions.id, id));
+        let restoredStaleToken = false;
+        if (staleSession?.userSessionId) {
+          const [tokenRow] = await db.select().from(userSessions).where(
+            sql`id = ${staleSession.userSessionId} AND has_run = true AND is_admin = false`
+          );
+          if (tokenRow) {
+            const wasMarked = await this.tryUnmarkSessionTokenUsed(tokenRow.sessionToken);
+            if (wasMarked && tokenRow.inviteCodeId) {
+              await this.decrementInviteCodeUseCount(tokenRow.inviteCodeId);
+            }
+            console.log(`[stale-cleanup] Restored token ${tokenRow.id} for stale session ${id} (by userSessionId)`);
+            restoredStaleToken = true;
+          }
+        }
+        if (!restoredStaleToken && staleSession?.inviteCodeId) {
+          const fallbackRows = await db.select().from(userSessions).where(
+            sql`invite_code_id = ${staleSession.inviteCodeId} AND has_run = true AND is_admin = false`
+          );
+          const mostRecent = fallbackRows
+            .sort((a, b) => ((b.createdAt?.getTime?.() ?? 0) - (a.createdAt?.getTime?.() ?? 0)))
+            [0];
+          if (mostRecent) {
+            const wasMarked = await this.tryUnmarkSessionTokenUsed(mostRecent.sessionToken);
+            if (wasMarked && mostRecent.inviteCodeId) {
+              await this.decrementInviteCodeUseCount(mostRecent.inviteCodeId);
+            }
+            console.log(`[stale-cleanup] Restored token ${mostRecent.id} for stale session ${id} (by inviteCodeId fallback)`);
+          }
+        }
+      }
     }
 
     // 2. Fix phase_executions stuck in retrying/executing for already-terminal sessions

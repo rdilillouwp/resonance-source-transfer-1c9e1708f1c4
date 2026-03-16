@@ -430,6 +430,54 @@ export async function registerRoutes(
           });
         }
       }
+
+      const zeroProgressSessions = await db.select().from(sessions)
+        .where(sql`status = 'in_progress' AND route_profile NOT IN ('sequential_test', 'test_mode')`);
+      for (const zps of zeroProgressSessions) {
+        const execs = await storage.getPhaseExecutions(zps.id);
+        const hasPassedExecs = execs.some(e => e.status === "passed");
+        if (!hasPassedExecs) {
+          await storage.updateSessionStatus(zps.id, "failed", zps.currentPhaseIndex);
+          let restoredZpToken = false;
+          if (zps.userSessionId) {
+            const [tokenRow] = await db.select().from(userSessions).where(
+              sql`id = ${zps.userSessionId} AND has_run = true AND is_admin = false`
+            );
+            if (tokenRow) {
+              const wasMarked = await storage.tryUnmarkSessionTokenUsed(tokenRow.sessionToken);
+              if (wasMarked && tokenRow.inviteCodeId) {
+                await storage.decrementInviteCodeUseCount(tokenRow.inviteCodeId);
+              }
+              console.log(`[startup] Restored token ${tokenRow.id} for zero-progress session ${zps.id} (by userSessionId)`);
+              restoredZpToken = true;
+            }
+          }
+          if (!restoredZpToken && zps.inviteCodeId) {
+            const fallbackRows = await db.select().from(userSessions).where(
+              sql`invite_code_id = ${zps.inviteCodeId} AND has_run = true AND is_admin = false`
+            );
+            const mostRecent = fallbackRows
+              .sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0))
+              [0];
+            if (mostRecent) {
+              const wasMarked = await storage.tryUnmarkSessionTokenUsed(mostRecent.sessionToken);
+              if (wasMarked && mostRecent.inviteCodeId) {
+                await storage.decrementInviteCodeUseCount(mostRecent.inviteCodeId);
+              }
+              console.log(`[startup] Restored token ${mostRecent.id} for zero-progress session ${zps.id} (by inviteCodeId fallback)`);
+            }
+          }
+          await storage.createAuditLog({
+            sessionId: zps.id,
+            action: "session_interrupted_by_restart",
+            details: { sessionId: zps.id, zeroProgress: true, lastPhaseIndex: zps.currentPhaseIndex },
+          });
+        }
+      }
+      if (zeroProgressSessions.length > 0) {
+        const restored = zeroProgressSessions.length;
+        console.log(`[startup] Processed ${restored} zero-progress session(s) from restart.`);
+      }
     } catch (err) {
       console.error("[startup] Interrupted session detection error:", err);
     }
@@ -2072,10 +2120,10 @@ export async function registerRoutes(
       }
       await storage.updateSessionStatus(sessionId, "cancelled", session.currentPhaseIndex);
 
-      // If no phases were executed (nothing was displayed), restore the user's run quota
       if (stopToken) {
-        const phaseExecutions = await storage.getPhaseExecutions(sessionId);
-        if (phaseExecutions.length === 0) {
+        const phaseExecs = await storage.getPhaseExecutions(sessionId);
+        const anyPassed = phaseExecs.some(e => e.status === "passed");
+        if (!anyPassed) {
           const wasMarked = await storage.tryUnmarkSessionTokenUsed(stopToken).catch(() => false);
           if (wasMarked && stopUserSession?.inviteCodeId) {
             await storage.decrementInviteCodeUseCount(stopUserSession.inviteCodeId).catch(() => {});
@@ -3784,6 +3832,18 @@ Respond with valid JSON only. Be concise and specific.`,
 
       // Background: protocol execution — runs only the phases in the route
       (async () => {
+        const tryRefundStandardRun = async () => {
+          if (isAdminSession) return;
+          const execs: PhaseExecution[] = await storage.getPhaseExecutions(session.id).catch(() => []);
+          const anyPassed = execs.some(e => e.status === "passed");
+          if (!anyPassed) {
+            const wasMarked = await storage.tryUnmarkSessionTokenUsed(runToken!).catch(() => false);
+            if (wasMarked && runUserSession?.inviteCodeId) {
+              await storage.decrementInviteCodeUseCount(runUserSession.inviteCodeId).catch(() => {});
+            }
+            console.log(`[PUBLIC RUN] Restored quota on zero-success run, session ${session.id}`);
+          }
+        };
         let lastPhaseIndex = effectiveStartPhase;
         try {
           for (let i = effectiveStartPhase; i < phaseRoute.length; i++) {
@@ -3794,19 +3854,11 @@ Respond with valid JSON only. Be concise and specific.`,
             }
             await advanceSession(session.id, protocolDef, enrichedInput, provider, userApiKey, inputContentType, imageData, analysisType);
           }
+          await tryRefundStandardRun().catch(() => {});
         } catch (err) {
           console.error("[PUBLIC RUN] Background execution error:", err);
-          storage.updateSessionStatus(session.id, "failed", lastPhaseIndex).catch(() => {});
-          if (!isAdminSession) {
-            const execsOnFailure = await storage.getPhaseExecutions(session.id).catch(() => [] as any[]);
-            if (execsOnFailure.length === 0) {
-              const wasMarked = await storage.tryUnmarkSessionTokenUsed(runToken!).catch(() => false);
-              if (wasMarked && runUserSession?.inviteCodeId) {
-                await storage.decrementInviteCodeUseCount(runUserSession.inviteCodeId).catch(() => {});
-              }
-              console.log(`[PUBLIC RUN] Restored quota on zero-execution failure, session ${session.id}`);
-            }
-          }
+          await storage.updateSessionStatus(session.id, "failed", lastPhaseIndex).catch(() => {});
+          await tryRefundStandardRun().catch(() => {});
         }
       })();
 
@@ -3980,6 +4032,28 @@ Respond with valid JSON only. Be concise and specific.`,
         })();
 
         ((currentSid: number) => {
+          const tryRefundComparisonGroup = async () => {
+            if (isAdminSession) return;
+            const terminalStatuses = ["completed", "failed", "hardlocked", "knowledge_gap", "cancelled"];
+            const groupSessions = await storage.getSessionsByComparisonGroup(comparisonGroupId);
+            const allTerminal = groupSessions.length > 0 && groupSessions.every(gs => terminalStatuses.includes(gs.status));
+            if (!allTerminal) return;
+            let groupHasAnyPassed = false;
+            for (const gs of groupSessions) {
+              const gsExecs: PhaseExecution[] = await storage.getPhaseExecutions(gs.id);
+              if (gsExecs.some(e => e.status === "passed")) {
+                groupHasAnyPassed = true;
+                break;
+              }
+            }
+            if (!groupHasAnyPassed) {
+              const wasMarked = await storage.tryUnmarkSessionTokenUsed(runToken!).catch(() => false);
+              if (wasMarked && runUserSession?.inviteCodeId) {
+                await storage.decrementInviteCodeUseCount(runUserSession.inviteCodeId).catch(() => {});
+              }
+              console.log(`[COMPARISON RUN] Restored quota on zero-execution group failure, group ${comparisonGroupId}`);
+            }
+          };
           (async () => {
             let lastPhaseIndex = 0;
             try {
@@ -3989,9 +4063,11 @@ Respond with valid JSON only. Be concise and specific.`,
                 if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed" || currentSession.status === "knowledge_gap") break;
                 await advanceSession(currentSid, protocolDef, input, providerName, userApiKey, inputContentType, imageData, analysisType);
               }
+              await tryRefundComparisonGroup().catch(() => {});
             } catch (err) {
               console.error(`[COMPARISON RUN] Background execution error for session ${currentSid}:`, err);
-              storage.updateSessionStatus(currentSid, "failed", lastPhaseIndex).catch(() => {});
+              await storage.updateSessionStatus(currentSid, "failed", lastPhaseIndex);
+              await tryRefundComparisonGroup().catch(() => {});
             }
           })();
         })(sid);
