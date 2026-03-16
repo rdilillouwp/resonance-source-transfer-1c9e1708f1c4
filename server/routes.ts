@@ -1787,6 +1787,51 @@ export async function registerRoutes(
     }
   });
 
+  // --- ADMIN SESSION USAGE (per-session cost/water for audit logs) ---
+  app.get("/api/admin/sessions/usage", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const rawInput = parseFloat(await storage.getSetting("price_input_per_1m") || "2.50");
+      const rawOutput = parseFloat(await storage.getSetting("price_output_per_1m") || "10.00");
+      const rawWater = parseFloat(await storage.getSetting("water_liters_per_1m_tokens") || "0.5");
+      const inputRate = Number.isFinite(rawInput) ? rawInput : 2.50;
+      const outputRate = Number.isFinite(rawOutput) ? rawOutput : 10.00;
+      const waterRate = Number.isFinite(rawWater) ? rawWater : 0.5;
+
+      const rows = await db.execute(sql`
+        SELECT
+          al.session_id,
+          COALESCE(SUM((al.details->>'promptTokens')::int), 0)::int AS prompt_tokens,
+          COALESCE(SUM((al.details->>'completionTokens')::int), 0)::int AS completion_tokens
+        FROM audit_logs al
+        WHERE al.action IN ('phase_passed', 'phase_failed', 'hardlock_triggered', 'knowledge_gap_detected')
+          AND al.details->>'promptTokens' IS NOT NULL
+        GROUP BY al.session_id
+      `);
+
+      const usage: Record<number, { promptTokens: number; completionTokens: number; totalTokens: number; estimatedCostUsd: number; estimatedWaterMl: number }> = {};
+      for (const r of rows.rows as any[]) {
+        const promptTokens = Number(r.prompt_tokens);
+        const completionTokens = Number(r.completion_tokens);
+        const totalTokens = promptTokens + completionTokens;
+        const estimatedCostUsd = (promptTokens / 1_000_000) * inputRate + (completionTokens / 1_000_000) * outputRate;
+        const estimatedWaterMl = ((totalTokens / 1_000_000) * waterRate) * 1000;
+        usage[Number(r.session_id)] = {
+          promptTokens,
+          completionTokens,
+          totalTokens,
+          estimatedCostUsd: Math.round(estimatedCostUsd * 10000) / 10000,
+          estimatedWaterMl: Math.round(estimatedWaterMl * 100) / 100,
+        };
+      }
+
+      res.json(usage);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Session usage query failed";
+      res.status(500).json({ message });
+    }
+  });
+
   // --- ADMIN ANALYTICS ---
   app.get("/api/admin/analytics", async (req, res) => {
     try {

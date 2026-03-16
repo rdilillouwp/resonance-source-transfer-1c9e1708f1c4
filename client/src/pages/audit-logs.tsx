@@ -14,7 +14,7 @@ import {
   Loader2, Search, Shield, ChevronDown, ChevronRight, Lock,
   Check, RefreshCw, X, Activity, ArrowLeft, AlertTriangle,
   Cpu, Zap, Terminal, FileText, Layers, Package, Hash, Scale,
-  Type, Eye, Bot
+  Type, Eye, Bot, DollarSign, Droplets
 } from "lucide-react";
 import { format } from "date-fns";
 import { Link, useSearch, useLocation } from "wouter";
@@ -453,6 +453,14 @@ function PhaseItem({ group }: { group: PhaseGroup }) {
 
 // ─── Session row (all-sessions view) ─────────────────────────────────────────
 
+type SessionUsageData = {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  estimatedCostUsd: number;
+  estimatedWaterMl: number;
+};
+
 type SessionRowData = {
   id: number;
   status: string;
@@ -478,14 +486,28 @@ function statusColor(status: string) {
   return "text-muted-foreground";
 }
 
+function formatCost(usd: number): string {
+  if (usd < 0.0001) return "<$0.0001";
+  if (usd < 0.01) return `$${usd.toFixed(4)}`;
+  return `$${usd.toFixed(2)}`;
+}
+
+function formatWater(ml: number): string {
+  if (ml < 0.01) return "<0.01 mL";
+  if (ml < 1) return `${ml.toFixed(2)} mL`;
+  return `${Math.round(ml)} mL`;
+}
+
 function SessionRow({
   session,
   logCounts,
+  usage,
   onSelect,
   onFilterIp,
 }: {
   session: SessionRowData;
   logCounts: { retries: number; hardlocks: number; passed: number };
+  usage?: SessionUsageData;
   onSelect: () => void;
   onFilterIp?: (ip: string) => void;
 }) {
@@ -524,6 +546,12 @@ function SessionRow({
         {cls === "user" ? "LIVE" : cls === "admin_test" ? "ADMIN TEST" : "INTERNAL"}
       </span>
       <div className="flex-1" />
+      {usage && usage.totalTokens > 0 && (
+        <div className="flex items-center gap-2 text-[9px] font-mono text-muted-foreground/40 shrink-0" data-testid={`usage-summary-${session.id}`}>
+          <span className="text-emerald-400/50" data-testid={`cost-${session.id}`}>{formatCost(usage.estimatedCostUsd)}</span>
+          <span className="text-cyan-400/40" data-testid={`water-${session.id}`}>{formatWater(usage.estimatedWaterMl)}</span>
+        </div>
+      )}
       <div className="flex items-center gap-3 text-[10px] font-mono shrink-0">
         {logCounts.hardlocks > 0 && (
           <span className="text-red-400">{logCounts.hardlocks} blocked</span>
@@ -867,6 +895,16 @@ export default function AuditLogs() {
   const { data: sessions, isLoading: isLoadingSessions } = useSessions();
   const { data: sessionLogs, isLoading: isLoadingLogs } = useLogs(selectedSessionId ?? undefined);
 
+  const { data: sessionUsageMap } = useQuery<Record<number, SessionUsageData>>({
+    queryKey: ["/api/admin/sessions/usage"],
+    queryFn: async () => {
+      const res = await adminFetch("/api/admin/sessions/usage");
+      if (!res.ok) return {};
+      return res.json();
+    },
+    refetchInterval: 30000,
+  });
+
   const { data: sessionContent } = useQuery<{
     userInput: string | null;
     finalOutput: string | null;
@@ -1017,6 +1055,25 @@ export default function AuditLogs() {
           )}
         </div>
 
+        {selectedSessionId !== null && sessionUsageMap?.[selectedSessionId] && sessionUsageMap[selectedSessionId].totalTokens > 0 && (
+          <div className="px-4 py-2 border-b border-border/20 bg-black/10 flex items-center gap-4 text-[10px] font-mono" data-testid="session-detail-usage">
+            <span className="text-muted-foreground/40 uppercase tracking-wider">Usage</span>
+            <span className="text-muted-foreground/50">{sessionUsageMap[selectedSessionId].totalTokens.toLocaleString()} tokens</span>
+            <span className="text-muted-foreground/30">({sessionUsageMap[selectedSessionId].promptTokens.toLocaleString()} in / {sessionUsageMap[selectedSessionId].completionTokens.toLocaleString()} out)</span>
+            <span className="text-emerald-400/60" data-testid="session-detail-cost">
+              <DollarSign className="w-3 h-3 inline -mt-px mr-0.5" />
+              {formatCost(sessionUsageMap[selectedSessionId].estimatedCostUsd)}
+            </span>
+            <span className="text-cyan-400/50" data-testid="session-detail-water">
+              <Droplets className="w-3 h-3 inline -mt-px mr-0.5" />
+              {formatWater(sessionUsageMap[selectedSessionId].estimatedWaterMl)}
+            </span>
+            {selectedSession?.status === "in_progress" && (
+              <span className="text-yellow-400/40 italic">partial — session still running</span>
+            )}
+          </div>
+        )}
+
         {/* ── ALL SESSIONS VIEW ── */}
         {selectedSessionId === null && (
           <div className="overflow-x-auto">
@@ -1033,6 +1090,7 @@ export default function AuditLogs() {
               <span className="text-[9px] font-mono text-muted-foreground/30 uppercase w-28 shrink-0">Client IP</span>
               <span className="text-[9px] font-mono text-muted-foreground/30 uppercase w-20 shrink-0">Type</span>
               <div className="flex-1" />
+              <span className="text-[9px] font-mono text-muted-foreground/30 uppercase">Cost / Water</span>
               <span className="text-[9px] font-mono text-muted-foreground/30 uppercase">Activity</span>
               <span className="text-[9px] font-mono text-muted-foreground/30 uppercase w-28 text-right shrink-0 cursor-pointer select-none hover:text-muted-foreground/60 transition-colors" onClick={() => toggleAuditSort("createdAt")} data-testid="sort-audit-createdAt">
                 Date{sortIndicator("createdAt", auditSort)}
@@ -1053,6 +1111,7 @@ export default function AuditLogs() {
                     key={s.id}
                     session={s as unknown as SessionRowData}
                     logCounts={sessionLogCounts.get(s.id) ?? { retries: 0, hardlocks: 0, passed: 0 }}
+                    usage={sessionUsageMap?.[s.id]}
                     onSelect={() => setSelectedSessionId(s.id)}
                     onFilterIp={(ip) => navigate(`/audit-logs?ip=${encodeURIComponent(ip)}`)}
                   />
