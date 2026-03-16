@@ -55,12 +55,18 @@ const PHASE_CATEGORIES = [
   { name: "AUDIT", phases: [17, 18, 19, 20, 21] },
 ];
 
+const ACTIVITY_RING_COLORS = [
+  { color: "#FF2D55", glow: "rgba(255,45,85,0.6)" },
+  { color: "#30D158", glow: "rgba(48,209,88,0.6)" },
+  { color: "#0A84FF", glow: "rgba(10,132,255,0.6)" },
+  { color: "#FF9F0A", glow: "rgba(255,159,10,0.6)" },
+];
+
 const ANALYSIS_RINGS = [
-  { catIdx: 0, innerR: 205, outerR: 210, teeth: 20, baseSpeed: 0.08, dir: 1, width: 0.4 },
-  { catIdx: 1, innerR: 214, outerR: 219, teeth: 24, baseSpeed: 0.065, dir: -1, width: 0.35 },
-  { catIdx: 2, innerR: 223, outerR: 228, teeth: 28, baseSpeed: 0.055, dir: 1, width: 0.3 },
-  { catIdx: 3, innerR: 232, outerR: 237, teeth: 22, baseSpeed: 0.095, dir: -1, width: 0.35 },
-  { catIdx: 4, innerR: 241, outerR: 247, teeth: 34, baseSpeed: 0.045, dir: 1, width: 0.3 },
+  { catIndices: [0], radius: 206, thickness: 10, baseSpeed: 0.08, dir: 1 },
+  { catIndices: [1], radius: 220, thickness: 10, baseSpeed: 0.065, dir: -1 },
+  { catIndices: [2], radius: 234, thickness: 10, baseSpeed: 0.055, dir: 1 },
+  { catIndices: [3, 4], radius: 248, thickness: 10, baseSpeed: 0.095, dir: -1 },
 ];
 
 interface GearSpec {
@@ -281,20 +287,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
       const curActiveNum = activePhaseNumRef.current;
       const curCompleted = completedCountRef.current;
       const energyFactor = 1 + (curCompleted / TOTAL) * 0.8;
-      ANALYSIS_RINGS.forEach((ring, i) => {
-        const cat = PHASE_CATEGORIES[ring.catIdx];
-        const catActive = curActiveNum !== null && cat.phases.includes(curActiveNum);
-        const targetRingSpeed = runState === "running"
-          ? (catActive ? ring.baseSpeed * 3.5 : ring.baseSpeed) * energyFactor
-          : runState === "completed" ? ring.baseSpeed * 0.25
-          : runState === "hardlocked" ? 0
-          : ring.baseSpeed * 0.4;
-        const effectiveRingSpeed = retryStutter && catActive ? targetRingSpeed * 0.15 : targetRingSpeed;
-        ringSpeedRefs.current[i] += (effectiveRingSpeed - ringSpeedRefs.current[i]) * Math.min(1, dt * 0.003);
-        ringAngleRefs.current[i] += dt * ringSpeedRefs.current[i] * ring.dir;
-        const ref = ringGroupRefs[i];
-        if (ref?.current) ref.current.style.transform = `rotate(${ringAngleRefs.current[i] % 360}deg)`;
-      });
+      void ANALYSIS_RINGS;
 
       frameCountRef.current++;
       if (frameCountRef.current % 10 === 0) {
@@ -584,74 +577,60 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           filter="url(#atmosphereBloom)" />
 
         {/* === CONCENTRIC ANALYSIS RINGS === */}
-        {ANALYSIS_RINGS.slice().reverse().map((ring, _ri) => {
-          const ri = ANALYSIS_RINGS.length - 1 - _ri;
-          const cat = PHASE_CATEGORIES[ring.catIdx];
-          const cc = categoryCompletion[ring.catIdx];
-          const midR = (ring.innerR + ring.outerR) / 2;
-          const baseOp = 0.06 + energyLevel * 0.14;
-          const activeBoost = cc.active ? 0.12 : 0;
-          const ref = ringGroupRefs[ri];
+        {ANALYSIS_RINGS.map((ring, ri) => {
+          const cats = ring.catIndices.map(ci => categoryCompletion[ci]);
+          const totalDone = cats.reduce((sum, c) => sum + c.done, 0);
+          const totalPhases = cats.reduce((sum, c) => sum + c.total, 0);
+          const combinedRatio = totalPhases > 0 ? totalDone / totalPhases : 0;
+          const isActive = cats.some(c => c.active);
+          const ringColor = ACTIVITY_RING_COLORS[ri] || ACTIVITY_RING_COLORS[0];
+          const r = ring.radius;
+          const startA = -Math.PI / 2;
+
+          const bgTrackEndA = startA + 2 * Math.PI * 0.999;
+          const bgLargeArc = 1;
+          const bgTrackD = `M ${CX + r * Math.cos(startA)} ${CY + r * Math.sin(startA)} A ${r} ${r} 0 ${bgLargeArc} 1 ${CX + r * Math.cos(bgTrackEndA)} ${CY + r * Math.sin(bgTrackEndA)}`;
+
+          const fillRatio = Math.max(0, Math.min(combinedRatio, 1));
+          const fillEndA = startA + fillRatio * 2 * Math.PI;
+          const fillLargeArc = fillRatio > 0.5 ? 1 : 0;
+          const fillD = fillRatio > 0.001
+            ? `M ${CX + r * Math.cos(startA)} ${CY + r * Math.sin(startA)} A ${r} ${r} 0 ${fillLargeArc} 1 ${CX + r * Math.cos(fillEndA)} ${CY + r * Math.sin(fillEndA)}`
+            : "";
 
           return (
             <g key={`aring-${ri}`}>
-              <circle cx={CX} cy={CY} r={ring.innerR} fill="none"
-                stroke="#8B7355" strokeWidth="0.3" strokeOpacity={0.08 + energyLevel * 0.08} />
-              <circle cx={CX} cy={CY} r={ring.outerR} fill="none"
-                stroke="#8B7355" strokeWidth="0.3" strokeOpacity={0.08 + energyLevel * 0.08} />
+              <path d={bgTrackD} fill="none"
+                stroke={ringColor.color} strokeWidth={ring.thickness}
+                strokeOpacity={0.12} strokeLinecap="round" />
 
-              <g ref={ref}
-                style={{ transformOrigin: `${CX}px ${CY}px`, willChange: "transform" }}
-                className={hardlockSeize ? "cog-seized" : ""}>
-                {Array.from({ length: ring.teeth }, (_, ti) => {
-                  const step = (2 * Math.PI) / ring.teeth;
-                  const gap = step * 0.14;
-                  const a1 = ti * step - Math.PI / 2 + gap / 2;
-                  const a2 = (ti + 1) * step - Math.PI / 2 - gap / 2;
-                  const toothFrac = ti / ring.teeth;
-                  const isLocked = toothFrac < cc.ratio;
-                  const opacity = isLocked
-                    ? 0.25 + energyLevel * 0.25 + activeBoost
-                    : baseOp + activeBoost;
-                  const color = isLocked ? "#00b8d4" : cc.active ? "#00e5ff" : "#8B7355";
+              {fillD && (
+                <>
+                  <path d={fillD} fill="none"
+                    stroke={ringColor.color} strokeWidth={ring.thickness}
+                    strokeOpacity={0.85 + energyLevel * 0.15}
+                    strokeLinecap="round"
+                    className="analysis-ring-locked"
+                    style={{ filter: isActive ? `drop-shadow(0 0 6px ${ringColor.glow})` : undefined }} />
 
-                  return (
-                    <path key={`rt-${ri}-${ti}`}
-                      d={`M ${CX + ring.innerR * Math.cos(a1)} ${CY + ring.innerR * Math.sin(a1)} A ${ring.innerR} ${ring.innerR} 0 0 1 ${CX + ring.innerR * Math.cos(a2)} ${CY + ring.innerR * Math.sin(a2)} L ${CX + ring.outerR * Math.cos(a2)} ${CY + ring.outerR * Math.sin(a2)} A ${ring.outerR} ${ring.outerR} 0 0 0 ${CX + ring.outerR * Math.cos(a1)} ${CY + ring.outerR * Math.sin(a1)} Z`}
-                      fill={color} fillOpacity={opacity}
-                      stroke={color} strokeWidth={ring.width} strokeOpacity={opacity * 0.4}
-                      className={isLocked ? "analysis-ring-locked" : cc.active ? "analysis-ring-active" : ""} />
-                  );
-                })}
+                  {fillRatio > 0.01 && fillRatio < 1 && (
+                    <circle
+                      cx={CX + r * Math.cos(fillEndA)}
+                      cy={CY + r * Math.sin(fillEndA)}
+                      r={ring.thickness / 2 + 2}
+                      fill={ringColor.color}
+                      fillOpacity={0.35 + energyLevel * 0.25}
+                      style={{ filter: `blur(3px)` }}
+                    />
+                  )}
+                </>
+              )}
 
-                {cc.ratio > 0 && cc.ratio < 1 && (() => {
-                  const startA = -Math.PI / 2;
-                  const endA = startA + cc.ratio * 2 * Math.PI;
-                  const large = cc.ratio > 0.5 ? 1 : 0;
-                  return (
-                    <path
-                      d={`M ${CX + midR * Math.cos(startA)} ${CY + midR * Math.sin(startA)} A ${midR} ${midR} 0 ${large} 1 ${CX + midR * Math.cos(endA)} ${CY + midR * Math.sin(endA)}`}
-                      fill="none" stroke={cc.active ? "#00e5ff" : "#00b8d4"}
-                      strokeOpacity={0.2 + energyLevel * 0.2}
-                      strokeWidth={cc.active ? 1.2 : 0.6} strokeLinecap="round" />
-                  );
-                })()}
-
-                {cc.done > 0 && cat.phases.slice(0, cc.done).map((_, pi) => {
-                  const tickA = (pi / cat.phases.length) * 2 * Math.PI - Math.PI / 2;
-                  const tx = CX + midR * Math.cos(tickA);
-                  const ty = CY + midR * Math.sin(tickA);
-                  return (
-                    <circle key={`tick-${ri}-${pi}`} cx={tx} cy={ty} r={1.2}
-                      fill="#00b8d4" fillOpacity={0.5 + energyLevel * 0.3} />
-                  );
-                })}
-              </g>
-
-              {cc.active && runState === "running" && (
-                <circle cx={CX} cy={CY} r={midR}
-                  fill="none" stroke="#00e5ff" strokeWidth="0.6"
-                  strokeOpacity={0.04 + energyLevel * 0.06}
+              {isActive && runState === "running" && (
+                <path d={bgTrackD} fill="none"
+                  stroke={ringColor.color} strokeWidth={ring.thickness + 4}
+                  strokeOpacity={0.06 + energyLevel * 0.08}
+                  strokeLinecap="round"
                   className="analysis-ring-glow" />
               )}
             </g>
@@ -662,7 +641,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           <g>
             {ANALYSIS_RINGS.slice(0, -1).map((ring, i) => {
               const nextRing = ANALYSIS_RINGS[i + 1];
-              const gapR = (ring.outerR + nextRing.innerR) / 2;
+              const gapR = (ring.radius + nextRing.radius) / 2;
               return (
                 <circle key={`egap-${i}`} cx={CX} cy={CY} r={gapR}
                   fill="none" stroke="#00e5ff" strokeWidth={0.4}
@@ -1160,12 +1139,15 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           const y = CY + labelR * Math.sin(rad);
           const cc = categoryCompletion[catIdx];
           const isActive = cc.active && runState === "running";
+          const ringColorEntry = ACTIVITY_RING_COLORS[catIdx];
+          const activeColor = ringColorEntry ? ringColorEntry.color : "#00e5ff";
+          const doneColor = ringColorEntry ? ringColorEntry.color : "#00b8d4";
           return (
             <text key={label} x={x} y={y}
               textAnchor="middle" dominantBaseline="middle"
               fontSize="6.5" fontFamily="'Orbitron', monospace"
-              fill={isActive ? "#00e5ff" : cc.ratio >= 1 ? "#00b8d4" : "#8B7355"}
-              fillOpacity={isActive ? 0.6 : cc.ratio >= 1 ? 0.45 : 0.25}
+              fill={isActive ? activeColor : cc.ratio >= 1 ? doneColor : "#8B7355"}
+              fillOpacity={isActive ? 0.7 : cc.ratio >= 1 ? 0.55 : 0.25}
               letterSpacing="1.2"
               filter={isActive ? "url(#subtleGlow)" : undefined}
               data-testid={`quadrant-label-${label.toLowerCase()}`}>

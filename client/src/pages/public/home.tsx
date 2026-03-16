@@ -1757,6 +1757,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
   const [generatedImage, setGeneratedImage] = useState<{ imageBase64: string; prompt: string } | null>(null);
   const [showIpModal, setShowIpModal] = useState(false);
   const [ipDocument, setIpDocument] = useState<string | null>(null);
+  const [mobileTab, setMobileTab] = useState<"baseline" | "protocol">("baseline");
 
   const generateVisualMutation = useMutation({
     mutationFn: async (force: boolean = false) => {
@@ -1923,32 +1924,30 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
 
   const isTerminal = runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap";
 
-  return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 animate-fade-up" style={{ alignItems: "stretch" }}>
-      {/* Baseline Model panel */}
-      <div className="rounded-lg overflow-hidden flex flex-col transition-all duration-500"
-        style={{
-          background: "rgba(10,12,18,0.65)",
-          border: `1px solid ${runState === "running" ? "rgba(0,229,255,0.18)" : "rgba(255,255,255,0.06)"}`,
-          boxShadow: runState === "running" ? "0 0 20px rgba(0,229,255,0.04)" : "none",
-        }}
-        data-testid="panel-standard-ai">
-        <div className="px-3 py-2 border-b flex items-center justify-between shrink-0"
-          style={{ borderColor: runState === "running" ? "rgba(0,229,255,0.10)" : "rgba(255,255,255,0.04)", background: "rgba(0,0,0,0.15)" }}>
-          <div className="flex items-center gap-2">
-            <div className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${runState === "running" ? "animate-pulse" : ""}`}
-              style={{ background: runState === "running" ? "rgba(0,229,255,0.88)" : "rgba(255,255,255,0.15)" }} />
-            <span className="text-[12px] font-mono font-semibold tracking-wide" style={{ color: runState === "running" ? "rgba(0,229,255,0.90)" : "rgba(255,255,255,0.35)" }}>BASELINE</span>
-          </div>
-          {runState === "running" ? (
-            <span className="inline-flex items-center gap-1 text-[12px] font-mono px-1.5 py-0.5 rounded"
-              style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.92)" }}>
-              <Loader2 className="w-2 h-2 animate-spin" />STREAMING
-            </span>
-          ) : (
-            <span className="text-[12px] font-mono px-1.5 py-0.5 rounded" style={{ color: "rgba(255,255,255,0.18)", border: "1px solid rgba(255,255,255,0.06)" }}>RAW</span>
-          )}
+  const baselinePanel = (
+    <div className="rounded-lg overflow-hidden flex flex-col transition-all duration-500"
+      style={{
+        background: "rgba(10,12,18,0.65)",
+        border: `1px solid ${runState === "running" ? "rgba(0,229,255,0.18)" : "rgba(255,255,255,0.06)"}`,
+        boxShadow: runState === "running" ? "0 0 20px rgba(0,229,255,0.04)" : "none",
+      }}
+      data-testid="panel-standard-ai">
+      <div className="px-3 py-2 border-b flex items-center justify-between shrink-0"
+        style={{ borderColor: runState === "running" ? "rgba(0,229,255,0.10)" : "rgba(255,255,255,0.04)", background: "rgba(0,0,0,0.15)" }}>
+        <div className="flex items-center gap-2">
+          <div className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${runState === "running" ? "animate-pulse" : ""}`}
+            style={{ background: runState === "running" ? "rgba(0,229,255,0.88)" : "rgba(255,255,255,0.15)" }} />
+          <span className="text-[12px] font-mono font-semibold tracking-wide" style={{ color: runState === "running" ? "rgba(0,229,255,0.90)" : "rgba(255,255,255,0.35)" }}>BASELINE</span>
         </div>
+        {runState === "running" ? (
+          <span className="inline-flex items-center gap-1 text-[12px] font-mono px-1.5 py-0.5 rounded"
+            style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.92)" }}>
+            <Loader2 className="w-2 h-2 animate-spin" />STREAMING
+          </span>
+        ) : (
+          <span className="text-[12px] font-mono px-1.5 py-0.5 rounded" style={{ color: "rgba(255,255,255,0.18)", border: "1px solid rgba(255,255,255,0.06)" }}>RAW</span>
+        )}
+      </div>
         <div className="flex-1 p-3 min-h-[120px] flex flex-col overflow-auto" style={{ maxHeight: "600px" }}>
           {status?.standardError && !status?.standardOutput ? (
             <div className="flex items-center gap-2 text-xs text-white/45 m-auto font-mono">
@@ -1993,8 +1992,9 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
           ))}
         </div>
       </div>
+  );
 
-      {/* RESONANCE panel */}
+  const protocolPanel = (
       <div className="rounded-lg overflow-hidden flex flex-col transition-all duration-500"
         style={{
           background: runState === "hardlocked" ? "rgba(30,8,8,0.5)" : runState === "knowledge_gap" ? "rgba(30,20,0,0.5)" : "rgba(10,12,18,0.65)",
@@ -2115,10 +2115,48 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
           ))}
         </div>
       </div>
+  );
+
+  return (
+    <div className="animate-fade-up space-y-3">
+      <div className="lg:hidden flex rounded-lg overflow-hidden mb-2" style={{ border: "1px solid rgba(255,255,255,0.08)" }}>
+        <button
+          data-testid="tab-baseline"
+          onClick={() => setMobileTab("baseline")}
+          className="flex-1 py-2 text-[12px] font-mono font-semibold tracking-wide text-center transition-colors"
+          style={{
+            background: mobileTab === "baseline" ? "rgba(0,229,255,0.10)" : "rgba(255,255,255,0.02)",
+            color: mobileTab === "baseline" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.35)",
+            borderRight: "1px solid rgba(255,255,255,0.08)",
+          }}
+        >
+          BASELINE
+        </button>
+        <button
+          data-testid="tab-protocol"
+          onClick={() => setMobileTab("protocol")}
+          className="flex-1 py-2 text-[12px] font-mono font-semibold tracking-wide text-center transition-colors"
+          style={{
+            background: mobileTab === "protocol" ? "rgba(0,229,255,0.10)" : "rgba(255,255,255,0.02)",
+            color: mobileTab === "protocol" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.35)",
+          }}
+        >
+          PROTOCOL
+        </button>
+      </div>
+
+      <div className="hidden lg:grid lg:grid-cols-2 gap-3" style={{ alignItems: "stretch" }}>
+        {baselinePanel}
+        {protocolPanel}
+      </div>
+
+      <div className="lg:hidden">
+        {mobileTab === "baseline" ? baselinePanel : protocolPanel}
+      </div>
 
       {/* Certification Seal */}
       {(runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && (
-        <div className="lg:col-span-2 flex items-center justify-center gap-3 py-3" data-testid="certification-seal">
+        <div className="flex items-center justify-center gap-3 py-3" data-testid="certification-seal">
           <div className={`w-14 h-14 rounded-full border flex items-center justify-center shrink-0`}
             style={{
               borderColor: runState === "knowledge_gap" ? "rgba(245,158,11,0.30)" : runState === "completed" ? "rgba(0,229,255,0.92)" : "rgba(239,68,68,0.30)",
@@ -2145,15 +2183,13 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
 
       {/* Differential Analysis */}
       {runState === "completed" && status?.standardOutput && status?.protocolOutput && (
-        <div className="lg:col-span-2">
-          <DiffPanel baseline={status.standardOutput} protocol={status.protocolOutput} sessionId={sessionId} isAdmin={isAdmin} />
-        </div>
+        <DiffPanel baseline={status.standardOutput} protocol={status.protocolOutput} sessionId={sessionId} isAdmin={isAdmin} />
       )}
 
 
       {/* Public actions: Download Certification */}
       {(runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && sessionId && (
-        <div className="lg:col-span-2" data-testid="results-actions">
+        <div className="flex gap-2" data-testid="results-actions">
           <button
             data-testid="button-download-cert"
             onClick={() => {
@@ -2232,7 +2268,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
       )}
 
       {isAdmin && runState === "completed" && sessionId && (
-        <div className="lg:col-span-2 space-y-3">
+        <div className="space-y-3">
           <div className="flex gap-2">
             <button
               data-testid="button-generate-visual"
@@ -2297,7 +2333,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
       )}
 
       {isAdmin && runState === "completed" && sessionId && (
-        <div className="lg:col-span-2">
+        <div>
           <button
             data-testid="button-ip-protection"
             onClick={() => {
@@ -4855,14 +4891,14 @@ export default function PublicHome() {
                         onSetMultiSelectMode={setMultiSelectMode}
                       />
                       {priorSessions.length > 0 && (
-                        <div data-testid="prior-session-selector" className="space-y-2">
+                        <div data-testid="prior-session-selector" className="relative">
                           <button
                             data-testid="toggle-prior-sessions"
                             onClick={() => {
                               if (selectedPriorSession) return;
                               setShowPriorList(prev => !prev);
                             }}
-                            className="flex items-center gap-2 w-full px-3 py-2 rounded-lg text-left transition-colors"
+                            className="flex items-center gap-2 w-full px-3 py-2.5 rounded-lg text-left transition-colors"
                             style={{
                               background: selectedPriorSession ? "rgba(0,229,255,0.08)" : "rgba(255,255,255,0.02)",
                               border: `1px solid ${selectedPriorSession ? "rgba(0,229,255,0.38)" : "rgba(255,255,255,0.06)"}`,
@@ -4888,23 +4924,32 @@ export default function PublicHome() {
                             )}
                           </button>
                           {showPriorList && !selectedPriorSession && (
-                            <div className="space-y-1.5 pl-1">
-                              {priorSessions.map((s) => (
-                                <button
-                                  key={s.id}
-                                  data-testid={`prior-session-${s.id}`}
-                                  onClick={() => { setSelectedPriorSession(s.id); setShowPriorList(false); }}
-                                  className="flex items-center gap-3 w-full px-3 py-2 rounded-lg text-left transition-all hover:bg-white/[0.04]"
-                                  style={{ border: "1px solid rgba(255,255,255,0.04)" }}
-                                >
-                                  <div className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: "#00b8d4" }} />
-                                  <div className="flex-1 min-w-0">
-                                    <div className="text-[12px] font-mono text-white/75 truncate">{s.topic}</div>
-                                    <div className="text-[12px] font-mono text-white/40 mt-0.5">{new Date(s.date).toLocaleDateString()}</div>
-                                  </div>
-                                  <span className="text-[12px] font-mono text-white/35">#{s.id}</span>
-                                </button>
-                              ))}
+                            <div className="absolute z-30 left-0 right-0 mt-1 rounded-lg overflow-hidden"
+                              style={{ background: "rgba(10,12,20,0.97)", border: "1px solid rgba(0,229,255,0.15)", boxShadow: "0 8px 32px rgba(0,0,0,0.5)" }}>
+                              <div className="px-3 py-2 border-b flex items-center gap-2" style={{ borderColor: "rgba(255,255,255,0.06)", background: "rgba(0,229,255,0.03)" }}>
+                                <History className="w-3 h-3" style={{ color: "rgba(0,229,255,0.6)" }} />
+                                <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.6)" }}>Prior Runs</span>
+                              </div>
+                              <div className="max-h-[280px] overflow-y-auto">
+                                {priorSessions.map((s) => (
+                                  <button
+                                    key={s.id}
+                                    data-testid={`prior-session-${s.id}`}
+                                    onClick={() => { setSelectedPriorSession(s.id); setShowPriorList(false); }}
+                                    className="flex items-start gap-3 w-full px-3 py-2.5 text-left transition-all hover:bg-white/[0.04] border-b"
+                                    style={{ borderColor: "rgba(255,255,255,0.04)" }}
+                                  >
+                                    <div className="w-1.5 h-1.5 rounded-full shrink-0 mt-1.5" style={{ background: "#00b8d4" }} />
+                                    <div className="flex-1 min-w-0">
+                                      <div className="text-[12px] font-mono text-white/75 truncate">{s.topic}</div>
+                                      <div className="flex items-center gap-2 mt-0.5">
+                                        <span className="text-[10px] font-mono text-white/35">{new Date(s.date).toLocaleDateString()}</span>
+                                        <span className="text-[10px] font-mono" style={{ color: "rgba(0,229,255,0.45)" }}>#{s.id}</span>
+                                      </div>
+                                    </div>
+                                  </button>
+                                ))}
+                              </div>
                             </div>
                           )}
                         </div>
@@ -4946,18 +4991,18 @@ export default function PublicHome() {
                               <p className="text-[13px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.58)" }}>
                                 Standard AI gives you one pass. RESONANCE enforces multiple independent analysis stages — each with its own validation and quality gate. The result is depth and accuracy no single prompt can achieve.
                               </p>
-                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                                <div className="rounded-lg p-3" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.06)" }}>
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-2.5">
+                                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.06)" }}>
                                   <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>Hidden Patterns</div>
-                                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.48)" }}>Detects subtext, contradictions, and layered meaning that surface-level tools miss entirely.</div>
+                                  <div className="text-[11px] sm:text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.48)" }}>Detects subtext, contradictions, and layered meaning that surface-level tools miss entirely.</div>
                                 </div>
-                                <div className="rounded-lg p-3" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.06)" }}>
+                                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.06)" }}>
                                   <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>Verified & Traceable</div>
-                                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.48)" }}>Every finding is grounded and sealed with a tamper-proof execution proof you can independently verify.</div>
+                                  <div className="text-[11px] sm:text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.48)" }}>Every finding is grounded and sealed with a tamper-proof execution proof you can independently verify.</div>
                                 </div>
-                                <div className="rounded-lg p-3" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.06)" }}>
+                                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.06)" }}>
                                   <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>Private & Secure</div>
-                                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.48)" }}>Your content is never stored, shared, or used for training. Results belong to you alone.</div>
+                                  <div className="text-[11px] sm:text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.48)" }}>Your content is never stored, shared, or used for training. Results belong to you alone.</div>
                                 </div>
                               </div>
                               <p className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.42)" }}>
@@ -5004,8 +5049,8 @@ export default function PublicHome() {
 
                   {isRunActive && (
                     <>
-                      {/* ── Engine Chamber — visible in system mode or while running ── */}
-                      {(outputMode === "system" || runState === "running") && (
+                      {/* ── Engine Chamber — visible only during/after execution ── */}
+                      {(runState === "running" || isFinished) && (
                         <div className="flex flex-col items-center animate-fade-up" data-testid="panel-circular-engine"
                           style={{ background: "radial-gradient(ellipse at 50% 60%, rgba(0,229,255,0.04) 0%, transparent 65%)", marginBottom: 0 }}>
                           <CircularProtocolEngine
@@ -5028,8 +5073,8 @@ export default function PublicHome() {
                         </div>
                       )}
 
-                      {/* ── Engine Telemetry Strip — visible in system mode or while running ── */}
-                      {(outputMode === "system" || runState === "running") && (
+                      {/* ── Engine Telemetry Strip — visible during/after execution ── */}
+                      {(runState === "running" || isFinished) && (
                         <div className="rounded-lg overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.12)" }}>
                           <EngineTelemetryStrip
                             runState={runState}
