@@ -2624,8 +2624,7 @@ function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSe
           {sealSegmentsStrip}
         </span>
         {sessionId != null && (
-          <>{sep}<span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>SID</span>
-          <span className="text-[12px] font-mono ml-1.5" data-testid="text-session-id" style={{ color: "rgba(0,229,255,0.92)" }}>{sessionId}</span></>
+          <>{sep}<span className="text-[13px] font-mono font-bold uppercase tracking-widest px-1.5 py-0.5 rounded" data-testid="text-session-id" style={{ color: "rgba(0,229,255,1)", background: "rgba(0,229,255,0.08)", border: "1px solid rgba(0,229,255,0.18)" }}>SID {sessionId}</span></>
         )}
         {hasRetried && (
           <>{sep}<span className="text-[12px] font-mono" style={{ color: "rgba(251,191,36,0.65)" }}>RETRY ACTIVE</span></>
@@ -3440,12 +3439,13 @@ function ReviewsSection({ estimatedCostUsd, estimatedWaterMl }: { estimatedCostU
 
 type TraceEvent = { id: number; time: string; type: "phase" | "system" | "error" | "activity"; message: string };
 
-function TraceStream({ runState, completedCount, phaseTimeline, tickerMessages, hardlockReason }: {
+function TraceStream({ runState, completedCount, phaseTimeline, tickerMessages, hardlockReason, sessionId }: {
   runState: RunState;
   completedCount: number;
   phaseTimeline: PhaseTimelineEntry[];
   tickerMessages: string[];
   hardlockReason: string | null;
+  sessionId?: number | null;
 }) {
   const [events, setEvents] = useState<TraceEvent[]>([]);
   const traceRef = useRef<HTMLDivElement>(null);
@@ -3516,6 +3516,9 @@ function TraceStream({ runState, completedCount, phaseTimeline, tickerMessages, 
       <div className="px-4 py-2 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.08)", background: "#0b0f14" }}>
         <Activity className="w-3 h-3" style={{ color: "rgba(0,229,255,0.95)" }} />
         <span className="font-orbitron text-[12px] uppercase tracking-[0.22em]" style={{ color: "rgba(0,229,255,0.95)" }}>Trace Stream</span>
+        {sessionId != null && (
+          <span className="font-mono text-[11px] font-bold tracking-wider px-1.5 py-0.5 rounded" data-testid="trace-session-id" style={{ color: "rgba(0,229,255,0.95)", background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)" }}>SID {sessionId}</span>
+        )}
         {runState === "running" && (
           <div className="w-1.5 h-1.5 rounded-full animate-pulse ml-1" style={{ background: "#00e5ff", boxShadow: "0 0 4px rgba(0,229,255,0.88)" }} />
         )}
@@ -4882,6 +4885,13 @@ export default function PublicHome() {
                   </span>
                 )}
               </div>
+              {sessionId != null && runState !== "idle" && (
+                <div className="flex items-center gap-1.5 px-2 py-1 rounded"
+                  data-testid="header-session-id"
+                  style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.18)", color: "rgba(0,229,255,1)" }}>
+                  <span className="font-mono text-[12px] font-bold tracking-wider">SID {sessionId}</span>
+                </div>
+              )}
               <div className="flex items-center gap-1.5">
                 <div className="w-1.5 h-1.5 rounded-full animate-pulse"
                   style={{ background: "#00e5ff", boxShadow: "0 0 5px rgba(0,229,255,0.90)" }} />
@@ -5221,6 +5231,7 @@ export default function PublicHome() {
                               phaseTimeline={[]}
                               tickerMessages={tickerMessages}
                               hardlockReason={status?.hardlockReason ?? null}
+                              sessionId={sessionId}
                             />
                           )}
                           <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} activeTab={isFinished ? resultTab : undefined} etaSecs={etaSecs} />
