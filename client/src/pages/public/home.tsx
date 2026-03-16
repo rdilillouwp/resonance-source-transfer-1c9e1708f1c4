@@ -2953,7 +2953,15 @@ const COMPARISON_OPTIONS = [
   "Not sure",
 ];
 
-const RECOMMEND_OPTIONS = ["Yes", "No", "Maybe"] as const;
+const RECOMMEND_OPTIONS = ["Absolutely", "Yes", "Maybe", "Probably not", "No"] as const;
+
+const RATING_CATEGORIES = [
+  { key: "accuracy", label: "Accuracy", question: "How accurate or truthful did the analysis feel?", low: "Mostly wrong", high: "Highly accurate" },
+  { key: "depth", label: "Depth", question: "How deep or thorough was the analysis?", low: "Surface-level", high: "Exceptionally deep" },
+  { key: "usefulness", label: "Usefulness", question: "How useful were the results to you?", low: "Not useful", high: "Extremely useful" },
+  { key: "clarity", label: "Clarity", question: "How clear and understandable was the output?", low: "Confusing", high: "Crystal clear" },
+  { key: "overall", label: "Overall Experience", question: "How would you rate the overall experience?", low: "Poor", high: "Excellent" },
+] as const;
 
 function getDeviceInfo() {
   const ua = navigator.userAgent;
@@ -2985,10 +2993,10 @@ function getDeviceInfo() {
 
 function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId: number | null; accessToken: string | null; onSubmitted: () => void }) {
   const [useCase, setUseCase]           = useState("");
-  const [usefulness, setUsefulness]     = useState<number | null>(null);
+  const [ratings, setRatings]           = useState<Record<string, number | null>>({ accuracy: null, depth: null, usefulness: null, clarity: null, overall: null });
   const [finding, setFinding]           = useState("");
   const [comparison, setComparison]     = useState("");
-  const [recommend, setRecommend]       = useState<"Yes" | "No" | "Maybe" | "">("");
+  const [recommend, setRecommend]       = useState("");
   const [extra, setExtra]               = useState("");
   const [bugReport, setBugReport]       = useState("");
   const [contentFeedback, setContentFeedback] = useState("");
@@ -2997,16 +3005,19 @@ function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId: number
   const [submitted, setSubmitted]       = useState(false);
   const [validationErr, setValidationErr] = useState<string | null>(null);
 
+  const setRating = (key: string, value: number) => setRatings(prev => ({ ...prev, [key]: value }));
+
   const handleSubmit = async () => {
     if (!useCase) return setValidationErr("Please select a use case.");
-    if (!usefulness) return setValidationErr("Please rate how useful the analysis was.");
+    const missingRating = RATING_CATEGORIES.find(c => !ratings[c.key]);
+    if (missingRating) return setValidationErr(`Please rate "${missingRating.label}".`);
     if (finding.trim().length < 20) return setValidationErr("Please describe the most valuable finding (min 20 characters).");
     if (!comparison) return setValidationErr("Please compare this to standard AI.");
     if (!recommend) return setValidationErr("Please select a recommendation answer.");
     setValidationErr(null);
     setLoading(true);
     try {
-      const answers = { useCase, usefulness, finding: finding.trim(), comparison, recommend, extra: extra.trim() || null, bugReport: bugReport.trim() || null, contentFeedback: contentFeedback.trim() || null, featureRequest: featureRequest.trim() || null };
+      const answers = { useCase, ratings, usefulness: ratings.usefulness, finding: finding.trim(), comparison, recommend, extra: extra.trim() || null, bugReport: bugReport.trim() || null, contentFeedback: contentFeedback.trim() || null, featureRequest: featureRequest.trim() || null };
       await fetch("/api/public/feedback", {
         method: "POST",
         credentials: "include",
@@ -3014,7 +3025,7 @@ function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId: number
           "Content-Type": "application/json",
           ...(accessToken ? { "X-Session-Token": accessToken } : {}),
         },
-        body: JSON.stringify({ sessionId, rating: usefulness, comment: JSON.stringify(answers) }),
+        body: JSON.stringify({ sessionId, rating: ratings.overall, comment: JSON.stringify(answers) }),
       });
       setSubmitted(true);
       onSubmitted();
@@ -3059,30 +3070,32 @@ function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId: number
           </select>
         </div>
 
-        <div className="space-y-1.5">
-          <label className="text-[12px] font-mono text-white/55 uppercase tracking-widest">How useful was the analysis? *</label>
-          <div className="flex items-center gap-2">
-            {[1, 2, 3, 4, 5].map(n => (
-              <button
-                key={n}
-                data-testid={`review-usefulness-${n}`}
-                onClick={() => setUsefulness(n)}
-                title={["Not useful", "Slightly useful", "Useful", "Very useful", "Extremely useful"][n - 1]}
-                className={`flex-1 h-8 rounded-md border text-xs font-mono font-bold transition-all duration-150 ${
-                  usefulness === n
-                    ? "border"
-                    : "border-white/8 bg-white/[0.02] text-white/40 hover:border-white/20 hover:text-white/65"
-                }`}
-                style={usefulness === n ? { borderColor: "rgba(0,229,255,0.90)", background: "rgba(0,229,255,0.15)", color: "#00e5ff" } : undefined}
-              >
-                {n}
-              </button>
-            ))}
+        {RATING_CATEGORIES.map(cat => (
+          <div key={cat.key} className="space-y-1.5">
+            <label className="text-[12px] font-mono text-white/55 uppercase tracking-widest">{cat.label} *</label>
+            <div className="text-[11px] font-mono text-white/40 -mt-0.5">{cat.question}</div>
+            <div className="flex items-center gap-2">
+              {[1, 2, 3, 4, 5].map(n => (
+                <button
+                  key={n}
+                  data-testid={`review-${cat.key}-${n}`}
+                  onClick={() => setRating(cat.key, n)}
+                  className={`flex-1 h-8 rounded-md border text-xs font-mono font-bold transition-all duration-150 ${
+                    ratings[cat.key] === n
+                      ? "border"
+                      : "border-white/8 bg-white/[0.02] text-white/40 hover:border-white/20 hover:text-white/65"
+                  }`}
+                  style={ratings[cat.key] === n ? { borderColor: "rgba(0,229,255,0.90)", background: "rgba(0,229,255,0.15)", color: "#00e5ff" } : undefined}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+            <div className="flex justify-between text-[11px] font-mono text-white/35 px-0.5">
+              <span>{cat.low}</span><span>{cat.high}</span>
+            </div>
           </div>
-          <div className="flex justify-between text-[12px] font-mono text-white/35 px-0.5">
-            <span>Not useful</span><span>Extremely useful</span>
-          </div>
-        </div>
+        ))}
 
         <div className="space-y-1.5">
           <label className="text-[12px] font-mono text-white/55 uppercase tracking-widest">Most surprising or valuable finding? * <span className="text-white/35 normal-case tracking-normal">(min 20 chars)</span></label>
@@ -3111,9 +3124,9 @@ function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId: number
             {RECOMMEND_OPTIONS.map(o => (
               <button
                 key={o}
-                data-testid={`review-recommend-${o.toLowerCase()}`}
+                data-testid={`review-recommend-${o.toLowerCase().replace(/\s+/g, "-")}`}
                 onClick={() => setRecommend(o)}
-                className={`flex-1 py-1.5 rounded-md border text-xs font-mono font-bold transition-all duration-150 ${
+                className={`flex-1 py-1.5 rounded-md border text-[11px] font-mono font-bold transition-all duration-150 ${
                   recommend === o
                     ? "border"
                     : "border-white/8 bg-white/[0.02] text-white/40 hover:border-white/20 hover:text-white/65"
@@ -3274,14 +3287,40 @@ function ReviewsSection({ estimatedCostUsd, estimatedWaterMl }: { estimatedCostU
                   )}
                   {r.answers.recommend && (
                     <span className={`text-[12px] font-mono px-2 py-0.5 rounded border ${
-                      r.answers.recommend === "Yes"   ? "bg-[#00e5ff]/10 border-[#00e5ff]/25 text-[#00e5ff]/70"
-                      : r.answers.recommend === "No"  ? "bg-red-950/30 border-red-500/25 text-red-400/70"
+                      r.answers.recommend === "Absolutely" || r.answers.recommend === "Yes" ? "bg-[#00e5ff]/10 border-[#00e5ff]/25 text-[#00e5ff]/70"
+                      : r.answers.recommend === "No" || r.answers.recommend === "Probably not" ? "bg-red-950/30 border-red-500/25 text-red-400/70"
                       : "bg-white/[0.03] border-white/10 text-white/55"
                     }`}>
                       Would recommend: {r.answers.recommend}
                     </span>
                   )}
                 </div>
+                {r.answers.ratings && (
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-mono" data-testid={`ratings-breakdown-${r.id}`}>
+                    {RATING_CATEGORIES.map(cat => {
+                      const val = r.answers.ratings[cat.key];
+                      if (val == null) return null;
+                      return (
+                        <div key={cat.key} className="flex items-center gap-1.5">
+                          <span className="text-white/45">{cat.label}:</span>
+                          <div className="flex items-center gap-0.5">
+                            {[1, 2, 3, 4, 5].map(n => (
+                              <div
+                                key={n}
+                                className="w-2.5 h-2.5 rounded-sm"
+                                style={{
+                                  background: n <= val ? "rgba(0,229,255,0.70)" : "rgba(255,255,255,0.08)",
+                                  border: n <= val ? "1px solid rgba(0,229,255,0.50)" : "1px solid rgba(255,255,255,0.06)",
+                                }}
+                              />
+                            ))}
+                          </div>
+                          <span className="text-white/55">{val}/5</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
                 {r.answers.finding && (
                   <div className="text-xs text-white/70 leading-relaxed pl-3 italic" style={{ borderLeft: "2px solid rgba(0,229,255,0.20)" }}>
                     "{r.answers.finding}"
