@@ -1,15 +1,17 @@
 import nodemailer from "nodemailer";
+import type { Transporter } from "nodemailer";
+import { storage } from "../storage";
+import { generateCertificate } from "./certificate-generator";
 
-let transporter: nodemailer.Transporter | null = null;
+let transporter: Transporter | null = null;
 
-function getTransporter(): nodemailer.Transporter | null {
+function getTransporter(): Transporter | null {
   if (transporter) return transporter;
 
   const host = process.env.SMTP_HOST;
   const port = parseInt(process.env.SMTP_PORT || "587", 10);
   const user = process.env.SMTP_USER;
   const pass = process.env.SMTP_PASS;
-  const fromAddress = process.env.SMTP_FROM || user;
 
   if (!host || !user || !pass) {
     return null;
@@ -25,8 +27,45 @@ function getTransporter(): nodemailer.Transporter | null {
   return transporter;
 }
 
+function getFromAddress(): string {
+  return process.env.SMTP_FROM || process.env.SMTP_USER || "noreply@resonance.local";
+}
+
 export function isEmailConfigured(): boolean {
   return !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+}
+
+async function resolveSessionEmail(sessionId: number): Promise<string | null> {
+  const session = await storage.getSession(sessionId);
+  if (!session) return null;
+
+  if (session.inviteCodeId) {
+    const accessRequests = await storage.getAccessRequests();
+    const match = accessRequests.find(r => r.inviteCodeId === session.inviteCodeId);
+    if (match?.email) return match.email;
+  }
+
+  if (session.userSessionId) {
+    const orgs = await storage.listOrganizations();
+    const org = orgs.find(o => o.userSessionId === session.userSessionId);
+    if (org?.contactEmail && !org.contactEmail.endsWith("@resonance.local")) {
+      return org.contactEmail;
+    }
+  }
+
+  return null;
+}
+
+function getSessionUrl(sessionId: number): string {
+  const domain = process.env.REPLIT_DOMAINS?.split(",")[0] || process.env.REPLIT_DEV_DOMAIN || "localhost:5000";
+  const protocol = domain.includes("localhost") ? "http" : "https";
+  return `${protocol}://${domain}/session/${sessionId}`;
+}
+
+export interface NotificationResult {
+  sent: boolean;
+  email?: string;
+  reason?: string;
 }
 
 export async function sendRunCompletionEmail(options: {
@@ -37,79 +76,123 @@ export async function sendRunCompletionEmail(options: {
   totalPhases: number;
   appBaseUrl?: string;
 }): Promise<boolean> {
+  const result = await sendCompletionNotification(options.sessionId, options.status, options.to);
+  return result.sent;
+}
+
+export async function sendCompletionNotification(
+  sessionId: number,
+  status: "completed" | "hardlocked" | "hardlocked_reviewable" | "failed" | "knowledge_gap" | string,
+  recipientEmail?: string | null
+): Promise<NotificationResult> {
   const mailer = getTransporter();
   if (!mailer) {
-    console.log(`[EMAIL] SMTP not configured — skipping notification for session ${options.sessionId}`);
-    return false;
+    console.log(`[EMAIL] SMTP not configured — skipping notification for session ${sessionId}`);
+    return { sent: false, reason: "SMTP not configured" };
   }
 
-  const fromAddress = process.env.SMTP_FROM || process.env.SMTP_USER!;
-  const baseUrl = options.appBaseUrl || process.env.APP_BASE_URL || "";
-  const viewLink = baseUrl ? `${baseUrl}/session/${options.sessionId}/view` : "";
+  const email = recipientEmail || await resolveSessionEmail(sessionId);
+  if (!email) {
+    console.log(`[EMAIL] No email found for session ${sessionId} — skipping notification`);
+    return { sent: false, reason: "No email address found for session" };
+  }
 
-  const statusLabels: Record<string, string> = {
-    completed: "Completed Successfully",
-    hardlocked: "Hardlocked — Manual Review Required",
-    hardlocked_reviewable: "Hardlocked (Reviewable Gate)",
-    failed: "Failed",
-    knowledge_gap: "Knowledge Gap Detected",
-  };
+  const sessionUrl = getSessionUrl(sessionId);
+  const isSuccess = status === "completed";
+  const isHardlock = status === "hardlocked" || status === "hardlocked_reviewable";
+  const isKnowledgeGap = status === "knowledge_gap";
 
-  const statusLabel = statusLabels[options.status] || options.status;
-  const isSuccess = options.status === "completed";
+  let subject: string;
+  let statusLabel: string;
+  let statusMessage = "";
 
-  const subject = isSuccess
-    ? `Run #${options.sessionId} completed`
-    : `Run #${options.sessionId} — ${statusLabel}`;
+  if (isSuccess) {
+    subject = `Your RESONANCE session #${sessionId} is complete`;
+    statusLabel = "COMPLETED";
+  } else if (isHardlock) {
+    subject = `RESONANCE session #${sessionId} requires review`;
+    statusLabel = "REQUIRES REVIEW";
+    statusMessage = "Your session was paused because a quality gate triggered a review requirement. No certificate was generated. Please visit the session page for more details.";
+  } else if (isKnowledgeGap) {
+    subject = `RESONANCE session #${sessionId} ended — knowledge gap detected`;
+    statusLabel = "KNOWLEDGE GAP";
+    statusMessage = "Your session ended because the model does not have sufficient data on this subject. No certificate was generated.";
+  } else {
+    subject = `RESONANCE session #${sessionId} encountered an issue`;
+    statusLabel = "ERROR";
+    statusMessage = "Your session encountered an error during processing. No certificate was generated. Please try running the session again.";
+  }
 
-  const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px;">
-      <h2 style="color: ${isSuccess ? '#16a34a' : '#dc2626'}; margin-bottom: 8px;">
-        ${isSuccess ? '✓' : '⚠'} Run #${options.sessionId} — ${statusLabel}
-      </h2>
-      <p style="color: #666; font-size: 14px; margin-bottom: 20px;">
-        Your background run has finished processing.
-      </p>
-      <table style="width: 100%; border-collapse: collapse; margin-bottom: 24px;">
-        <tr>
-          <td style="padding: 8px 12px; border: 1px solid #e5e5e5; font-weight: 600; background: #fafafa;">Session ID</td>
-          <td style="padding: 8px 12px; border: 1px solid #e5e5e5;">#${options.sessionId}</td>
-        </tr>
-        <tr>
-          <td style="padding: 8px 12px; border: 1px solid #e5e5e5; font-weight: 600; background: #fafafa;">Status</td>
-          <td style="padding: 8px 12px; border: 1px solid #e5e5e5;">${statusLabel}</td>
-        </tr>
-        <tr>
-          <td style="padding: 8px 12px; border: 1px solid #e5e5e5; font-weight: 600; background: #fafafa;">Phases Completed</td>
-          <td style="padding: 8px 12px; border: 1px solid #e5e5e5;">${options.phasesCompleted} / ${options.totalPhases}</td>
-        </tr>
-      </table>
-      ${viewLink ? `<a href="${viewLink}" style="display: inline-block; padding: 10px 20px; background: #2563eb; color: white; text-decoration: none; border-radius: 6px; font-weight: 500;">View Results</a>` : ''}
-      <p style="color: #999; font-size: 12px; margin-top: 24px;">
-        This is an automated notification from your background run.
-      </p>
+  const attachments: { filename: string; content: string; contentType: string }[] = [];
+  let hasCertificate = false;
+
+  if (isSuccess) {
+    try {
+      const cert = await generateCertificate(sessionId);
+      attachments.push({
+        filename: `resonance-certification-${sessionId}.txt`,
+        content: cert.document,
+        contentType: "text/plain",
+      });
+      hasCertificate = true;
+    } catch (err) {
+      console.error(`[EMAIL] Failed to generate certificate for session ${sessionId}:`, err);
+    }
+  }
+
+  if (isSuccess) {
+    statusMessage = hasCertificate
+      ? "Your analysis has finished successfully. Your certified IP record is attached to this email."
+      : "Your analysis has finished successfully. The certificate could not be generated — please download it from the session page.";
+  }
+
+  const certFooter = hasCertificate
+    ? "Your certification document is attached as a .txt file."
+    : "No certification document was generated for this session.";
+
+  const htmlBody = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+      <div style="background: #0a0c12; color: #e0e0e0; padding: 24px; border-radius: 8px;">
+        <h1 style="font-size: 18px; color: #00e5ff; margin: 0 0 16px 0;">RESONANCE Protocol</h1>
+        <h2 style="font-size: 16px; color: #ffffff; margin: 0 0 12px 0;">Session #${sessionId} — ${statusLabel}</h2>
+        <p style="font-size: 14px; line-height: 1.6; color: #b0b0b0;">${statusMessage}</p>
+        <div style="margin: 20px 0;">
+          <a href="${sessionUrl}" style="display: inline-block; background: #00e5ff; color: #0a0c12; text-decoration: none; padding: 10px 24px; border-radius: 4px; font-weight: 600; font-size: 14px;">View Session Results</a>
+        </div>
+        <p style="font-size: 12px; color: #888888;">${certFooter}</p>
+        <hr style="border: none; border-top: 1px solid #1a1e2e; margin: 20px 0;" />
+        <p style="font-size: 11px; color: #666666;">This is an automated notification from the RESONANCE Protocol engine.</p>
+      </div>
     </div>
-  `.trim();
+  `;
 
-  const text = [
-    `Run #${options.sessionId} — ${statusLabel}`,
-    ``,
-    `Phases Completed: ${options.phasesCompleted} / ${options.totalPhases}`,
-    viewLink ? `\nView Results: ${viewLink}` : '',
-  ].join('\n');
+  const textBody = [
+    "RESONANCE Protocol",
+    `Session #${sessionId} — ${statusLabel}`,
+    "",
+    statusMessage,
+    "",
+    `View your results: ${sessionUrl}`,
+    "",
+    certFooter,
+    "",
+    "This is an automated notification from the RESONANCE Protocol engine.",
+  ].join("\n");
 
   try {
     await mailer.sendMail({
-      from: fromAddress,
-      to: options.to,
+      from: getFromAddress(),
+      to: email,
       subject,
-      text,
-      html,
+      text: textBody,
+      html: htmlBody,
+      attachments,
     });
-    console.log(`[EMAIL] Sent run completion email for session ${options.sessionId} to ${options.to}`);
-    return true;
+
+    console.log(`[EMAIL] Notification sent to ${email} for session ${sessionId} (status: ${status})`);
+    return { sent: true, email };
   } catch (err) {
-    console.error(`[EMAIL] Failed to send email for session ${options.sessionId}:`, err);
-    return false;
+    console.error(`[EMAIL] Failed to send notification for session ${sessionId}:`, err);
+    return { sent: false, reason: `Send failed: ${(err as Error).message}` };
   }
 }

@@ -153,6 +153,12 @@ The application features distinct Public User Interface and Admin Control Panel 
 - Token helpers prioritize cookies then header fallbacks.
 - Maintained with zero npm audit vulnerabilities.
 
+**Email Notification Service:**
+- **Certificate Generator** (`server/lib/certificate-generator.ts`): Shared utility extracting IP certificate generation logic, used by both the API endpoint and email notifications.
+- **Email Service** (`server/lib/email-service.ts`): Nodemailer-based notification service that sends completion emails when sequential runs finish. Attaches the certification document as a `.txt` file for successful sessions. Requires SMTP configuration via `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and optional `SMTP_FROM` environment variables. Gracefully skips sending when SMTP is not configured.
+- Resolves recipient email from access request records or organization contact email linked to the session.
+- Handles all terminal statuses: completed (with certificate attachment), hardlocked/hardlocked_reviewable, knowledge_gap, and errors (without attachment).
+
 ## External Dependencies
 - **Database**: PostgreSQL
 - **AI Providers**:

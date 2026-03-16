@@ -24,7 +24,8 @@ import { computeObjectiveScores } from "./objective-scoring";
 import { isMetaInput, META_RESPONSE } from "./lib/runtime/meta-detector";
 import { isDrainingMode } from "./lib/runtime/session-tracker";
 import { buildFollowUpContext } from "./lib/followup-context";
-import { sendRunCompletionEmail, isEmailConfigured } from "./lib/email-service";
+import { generateCertificate } from "./lib/certificate-generator";
+import { sendCompletionNotification, sendRunCompletionEmail, isEmailConfigured } from "./lib/email-service";
 import { lookupIpIntelligence, getIpIntelligence } from "./lib/intelligence/ip-lookup";
 import { aggregateBehavior } from "./lib/intelligence/behavioral-aggregator";
 import { generateRiskAnalysis, saveUserProfile, getUserProfile } from "./lib/intelligence/risk-scorer";
@@ -272,39 +273,20 @@ async function runSequentialLoop(
     }).catch(() => {});
     console.log(`[SEQ] Session ${sessionId} loop completed`);
 
-    if (notifyEmail) {
-      const finalSess = await storage.getSession(sessionId);
-      const emailStatusMap: Record<string, "completed" | "hardlocked" | "hardlocked_reviewable" | "failed" | "knowledge_gap"> = {
-        completed: "completed",
-        hardlocked: "hardlocked",
-        hardlocked_reviewable: "hardlocked_reviewable",
-        failed: "failed",
-        knowledge_gap: "knowledge_gap",
-      };
-      const emailStatus = emailStatusMap[finalSess?.status ?? ""] || "completed";
-      sendRunCompletionEmail({
-        to: notifyEmail,
-        sessionId,
-        status: emailStatus,
-        phasesCompleted: finalSess?.currentPhaseIndex ?? phaseCount,
-        totalPhases: phaseCount,
-      }).catch(e => console.error(`[SEQ] Email notification error for session ${sessionId}:`, e));
-    }
+    const finalSess = await storage.getSession(sessionId);
+    const finalStatus = finalSess?.status || "completed";
+    sendCompletionNotification(sessionId, finalStatus, notifyEmail).catch(e => {
+      console.error(`[SEQ] Email notification error for session ${sessionId}:`, e);
+    });
   } catch (err) {
     console.error(`[SEQ] Session ${sessionId} execution error:`, err);
     const errSession = await storage.getSession(sessionId).catch(() => null);
     const errPhaseIndex = errSession?.currentPhaseIndex ?? 0;
     await storage.updateSessionStatus(sessionId, "failed", errPhaseIndex).catch(() => {});
 
-    if (notifyEmail) {
-      sendRunCompletionEmail({
-        to: notifyEmail,
-        sessionId,
-        status: "failed",
-        phasesCompleted: errPhaseIndex,
-        totalPhases: phaseCount,
-      }).catch(e => console.error(`[SEQ] Email notification error for session ${sessionId}:`, e));
-    }
+    sendCompletionNotification(sessionId, "failed", notifyEmail).catch(e => {
+      console.error(`[SEQ] Email notification error for session ${sessionId}:`, e);
+    });
   } finally {
     activeSequentialLoops.delete(sessionId);
   }
@@ -3268,104 +3250,12 @@ Respond with valid JSON only. Be concise and specific.`,
       const session = await storage.getSession(sessionId);
       if (!session) return res.status(404).json({ message: "Session not found" });
 
-      // Verify ownership: admin test-run sessions (null inviteCodeId) remain accessible
       if (session.inviteCodeId && userSession?.inviteCodeId !== session.inviteCodeId) {
         return res.status(403).json({ message: "Access denied." });
       }
 
-      const logs = await storage.getAuditLogs(sessionId);
-
-      // Get Phase 21 certified output
-      const phase21Log = logs.find(l => l.action === "phase_passed" && (l.details as any)?.phaseId === "phase_21");
-      const certifiedOutput = phase21Log?.output?.slice(0, 3000) ?? "[Certified output not yet available — session may still be processing]";
-
-      // Get Phase 2 symbol extractions
-      const extractions = await storage.getSymbolExtractionsBySession(sessionId);
-
-      // Compute input hash for the certificate
-      const inputLog = logs.find(l => l.action === "phase_started");
-      const inputRef = inputLog ? createHash("sha256").update(inputLog.prompt ?? session.id.toString()).digest("hex").slice(0, 16).toUpperCase() : "UNAVAILABLE";
-
-      const generatedAt = new Date().toISOString();
-      const sessionDate = session.createdAt.toISOString().split("T")[0];
-
-      const symbolSummary = extractions.length > 0
-        ? extractions.map(e =>
-            `  ${e.lens.toUpperCase().padEnd(12)} → ${e.symbols.slice(0, 6).join(", ")}`
-          ).join("\n")
-        : "  No symbol data available. Run a full analysis session to populate.";
-
-      const document = [
-        "═══════════════════════════════════════════════════════════",
-        "            CERTIFIED IP RECORD",
-        "            RESONANCE PROTOCOL · EXECUTION CERTIFICATE",
-        "═══════════════════════════════════════════════════════════",
-        "",
-        "1. OWNERSHIP CERTIFICATE",
-        "───────────────────────────────────────────────────────────",
-        `   Session ID     : ${session.id}`,
-        `   Date           : ${sessionDate}`,
-        `   Analysis Model : ${session.provider.toUpperCase()}`,
-        `   Input Reference: ${inputRef}`,
-        `   Protocol Status: ${session.status.toUpperCase()}`,
-        `   Generated At   : ${generatedAt}`,
-        "",
-        "   This record certifies that the content identified above was",
-        "   processed through the RESONANCE enforcement protocol and",
-        "   that the certified output was produced under the conditions",
-        "   documented in this record.",
-        "",
-        "2. CERTIFIED OUTPUT RECORD",
-        "───────────────────────────────────────────────────────────",
-        certifiedOutput,
-        "",
-        "3. SYMBOLIC TRANSFORMATION RECORD",
-        "───────────────────────────────────────────────────────────",
-        "   The following symbolic elements were identified and processed",
-        "   during the analysis:",
-        "",
-        symbolSummary,
-        "",
-        "4. COPYRIGHT CLAIM STATEMENT",
-        "───────────────────────────────────────────────────────────",
-        `   The creator of the work identified in Session ${session.id},`,
-        `   processed on ${sessionDate}, asserts original authorship of`,
-        "   the symbolic content, compositional arrangements, and creative",
-        "   expression documented in this record.",
-        "",
-        "   Original creation date: " + sessionDate,
-        "   Medium: Digital/conceptual/symbolic composition",
-        "   Registration reference: RESONANCE-" + session.id.toString().padStart(6, "0"),
-        "",
-        "5. DMCA DEFENSE TEMPLATE",
-        "───────────────────────────────────────────────────────────",
-        "   [USE THIS TEMPLATE IF YOUR WORK IS FALSELY CLAIMED]",
-        "",
-        "   To: [Platform DMCA Agent]",
-        "   Re: Counter-notification for content removed from [URL]",
-        "",
-        `   I am the creator of the content identified in this record`,
-        `   (RESONANCE Session ${session.id}, processed ${sessionDate}).`,
-        "   I have a good faith belief that the content was removed as a",
-        "   result of mistake or misidentification.",
-        "",
-        "   My work is original and was created independently. Proof of",
-        "   creation and symbolic originality is documented in the",
-        `   RESONANCE certified execution record attached (Session ${session.id}).`,
-        "",
-        "   I consent to jurisdiction of the federal district court for",
-        "   the judicial district in which my address is located, and I",
-        "   will accept service of process from the complainant.",
-        "",
-        "   Signature: _______________________",
-        "   Date: " + sessionDate,
-        "",
-        "═══════════════════════════════════════════════════════════",
-        "   RESONANCE CERTIFIED RECORD · DO NOT ALTER THIS DOCUMENT",
-        "═══════════════════════════════════════════════════════════",
-      ].join("\n");
-
-      res.json({ document, sessionId, generatedAt });
+      const cert = await generateCertificate(sessionId);
+      res.json(cert);
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
