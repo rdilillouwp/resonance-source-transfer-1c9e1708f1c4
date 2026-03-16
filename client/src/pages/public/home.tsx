@@ -3534,13 +3534,13 @@ function TraceStream({ runState, completedCount, phaseTimeline, tickerMessages, 
           <div className="w-1.5 h-1.5 rounded-full animate-pulse ml-1" style={{ background: "#00e5ff", boxShadow: "0 0 4px rgba(0,229,255,0.88)" }} />
         )}
       </div>
-      <div ref={traceRef} className="overflow-y-auto px-4 py-2 space-y-0.5 font-mono" style={{ minHeight: 36, maxHeight: 72, scrollbarWidth: "none" }}>
+      <div ref={traceRef} className="overflow-y-auto overflow-x-hidden px-4 py-2 space-y-0.5 font-mono" style={{ minHeight: 36, maxHeight: 72, scrollbarWidth: "none" }}>
         {events.length === 0 ? (
           <div className="text-[12px] py-2" style={{ color: "rgba(229,233,240,0.52)" }}>Awaiting protocol activation...</div>
         ) : events.map(ev => (
           <div key={ev.id} className="flex items-baseline gap-2 trace-row">
             <span className="shrink-0 text-[12px]" style={{ color: "rgba(0,229,255,0.38)" }}>[{ev.time}]</span>
-            <span className={`text-[12px] shrink-0 uppercase tracking-wider ${
+            <span className={`text-[12px] min-w-0 break-words uppercase tracking-wider ${
               ev.type === "phase" ? "" : ev.type === "error" ? "" : ev.type === "activity" ? "" : ""
             }`} style={{
               color: ev.type === "phase" ? "rgba(0,229,255,0.90)"
