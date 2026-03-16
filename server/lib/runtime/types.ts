@@ -51,6 +51,7 @@ export interface PhaseExecutionContext {
   isAdminRun?: boolean;
   analysisType?: AnalysisTypeSelection;
   executionMode?: "user" | "admin";
+  shielded?: boolean;
 }
 
 export interface PhaseExecutionResult {

@@ -34,6 +34,7 @@ const RequestsHub = lazy(() => adminChunk().then(m => ({ default: m.RequestsHub 
 const Protocols = lazy(() => adminChunk().then(m => ({ default: m.Protocols })));
 const ExplainIt = lazy(() => adminChunk().then(m => ({ default: m.ExplainIt })));
 const ForensicAudit = lazy(() => adminChunk().then(m => ({ default: m.ForensicAudit })));
+const ProtocolShield = lazy(() => adminChunk().then(m => ({ default: m.ProtocolShield })));
 
 function PageLoadingFallback() {
   return (
@@ -78,6 +79,7 @@ function AdminPanel() {
               <Route path="/usage" component={AdminUsage} />
               <Route path="/test-run" component={TestRun} />
               <Route path="/settings" component={AdminSettings} />
+              <Route path="/protocol-shield" component={ProtocolShield} />
               <Route component={NotFound} />
             </Switch>
           </Suspense>

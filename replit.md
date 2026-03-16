@@ -30,6 +30,7 @@ RESONANCE Runtime Engine is a full-stack application implementing the Urban Wolf
 - **Label Renames**: "Hardlocked" → "Stopped", "Emergence Control" → "New Behaviors", "Cross-Run Registry" → "Recurring Patterns", "Behavioral Resonance" → "User Interaction Tracking", "Evidence Credibility" → "Source Verification", "Resonance Pattern Registry" → "Pattern Evolution", "Execution Sessions" → "Sessions".
 - **S0: ENFORCED**: Info tooltip explains enforcement level in plain English.
 - **People & Access Hub**: Invites tab added alongside API Requests and Access Requests.
+- **Protocol Shield**: Admin page (`/protocol-shield`) for IP protection. Provides a shielded execution mode that sends generic analytical prompts to AI providers (no proprietary codes, phase names, or framework terminology), then applies the RESONANCE framework server-side via response mapping. Includes an A/B comparison tool to evaluate output quality between standard and shielded modes. Shielded mode is session-stable (persisted via audit log on first phase, unaffected by mid-session toggling). Key files: `server/lib/runtime/shielded-prompts.ts`, `server/lib/runtime/shielded-mapper.ts`.
 
 ## System Architecture
 

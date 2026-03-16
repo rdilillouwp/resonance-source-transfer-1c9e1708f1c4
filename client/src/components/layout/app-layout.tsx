@@ -1,7 +1,7 @@
 import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import { Link, useLocation } from "wouter";
 import { useState, useEffect } from "react";
-import { Activity, Terminal, LogOut, Key, Settings, Shield, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, Brain, CreditCard, Inbox, BookOpen, MessageCircle, Search, Info, UserCheck, FileText } from "lucide-react";
+import { Activity, Terminal, LogOut, Key, Settings, Shield, ShieldCheck, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, Brain, CreditCard, Inbox, BookOpen, MessageCircle, Search, Info, UserCheck, FileText } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -59,6 +59,7 @@ const navGroups: NavGroup[] = [
       { title: "Access Requests", subtitle: "Grant access", url: "/requests#access", icon: UserCheck },
       { title: "API Requests", subtitle: "Review API keys", url: "/requests#api", icon: FileText },
       { title: "Invites", subtitle: "Invite codes", url: "/invites", icon: Key },
+      { title: "Protocol Shield", subtitle: "IP protection", url: "/protocol-shield", icon: ShieldCheck },
       { title: "Settings", subtitle: "Configuration", url: "/settings", icon: Settings },
     ],
   },

@@ -1272,6 +1272,167 @@ export async function registerRoutes(
     }
   });
 
+  // --- ADMIN SHIELDED MODE SETTINGS ---
+  app.get("/api/admin/settings/shielded", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const enabled = (await storage.getSetting("shielded_mode_enabled")) === "true";
+      res.json({ enabled });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/settings/shielded", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const { enabled } = req.body;
+      if (typeof enabled !== "boolean") return res.status(400).json({ message: "enabled must be a boolean" });
+      await storage.setSetting("shielded_mode_enabled", String(enabled));
+      await storage.createAuditLog({ sessionId: null, action: "shielded_mode_toggled", details: { enabled, timestamp: new Date().toISOString() } });
+      res.json({ ok: true, enabled });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- ADMIN A/B COMPARISON ---
+  app.post("/api/admin/shielded/compare", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const { userInput, provider = "openai", phaseId, analysisType, chainPhases = false } = req.body;
+      if (!userInput || typeof userInput !== "string") return res.status(400).json({ message: "userInput is required" });
+
+      const validProviders = ["openai", "anthropic", "gemini"] as const;
+      type ValidProvider = typeof validProviders[number];
+      const resolvedProvider: ValidProvider = validProviders.includes(provider) ? provider : "openai";
+
+      const { buildPhasePrompt } = await import("./lib/runtime/executors/phase-executor");
+      const { buildShieldedPhasePrompt, sanitizeShieldedText } = await import("./lib/runtime/shielded-prompts");
+      const { mapShieldedResponse } = await import("./lib/runtime/shielded-mapper");
+      const { callModel } = await import("./lib/runtime/providers");
+      type PhaseDefinition = import("./lib/runtime/types").PhaseDefinition;
+
+      const protocolData = await storage.getProtocol(1);
+      if (!protocolData) return res.status(500).json({ message: "No protocol loaded" });
+      const phases: PhaseDefinition[] = protocolData.definition.phases;
+      const targetPhase = phaseId ? phases.find((p) => p.id === phaseId) : phases[0];
+      if (!targetPhase) return res.status(400).json({ message: `Phase ${phaseId || "phase_1"} not found` });
+
+      const parsedAnalysisType = analysisType ? { categoryId: analysisType.categoryId || "full-protocol", typeId: analysisType.typeId || "default" } : undefined;
+
+      const targetIdx = phases.findIndex((p) => p.id === targetPhase.id);
+      const chainDepth = chainPhases ? Math.min(targetIdx, 2) : 0;
+      const phasesToRun = chainDepth > 0
+        ? phases.slice(targetIdx - chainDepth, targetIdx + 1)
+        : [targetPhase];
+
+      const standardPriorOutputs: Record<string, string> = {};
+      const shieldedPriorOutputs: Record<string, string> = {};
+      const chainResults: Array<{ phaseId: string; standard: string; shieldedRaw: string }> = [];
+
+      let finalStandardResult: { output: string; promptTokens: number; completionTokens: number; model: string } | null = null;
+      let finalShieldedResult: { output: string; promptTokens: number; completionTokens: number; model: string } | null = null;
+      let finalMapped: ReturnType<typeof mapShieldedResponse> | null = null;
+      type ModelMessage = import("./lib/runtime/providers").ModelMessage;
+      let finalStandardMessages: ModelMessage[] = [];
+      let finalShieldedMessages: ModelMessage[] = [];
+
+      for (const phase of phasesToRun) {
+        const isFinal = phase.id === targetPhase.id;
+
+        const stdMessages = buildPhasePrompt(phase, userInput, standardPriorOutputs, undefined, parsedAnalysisType);
+        const stdResult = await callModel({
+          provider: resolvedProvider,
+          messages: stdMessages,
+          maxTokens: 16000,
+          skipInspection: true,
+        });
+
+        const shldMessages = buildShieldedPhasePrompt(phase, userInput, shieldedPriorOutputs, undefined, parsedAnalysisType);
+        const shldResult = await callModel({
+          provider: resolvedProvider,
+          messages: shldMessages,
+          maxTokens: 16000,
+          skipInspection: true,
+        });
+
+        standardPriorOutputs[phase.id] = stdResult.output;
+        shieldedPriorOutputs[phase.id] = sanitizeShieldedText(shldResult.output);
+
+        chainResults.push({ phaseId: phase.id, standard: stdResult.output, shieldedRaw: shldResult.output });
+
+        if (isFinal) {
+          finalStandardResult = stdResult;
+          finalShieldedResult = shldResult;
+          finalMapped = mapShieldedResponse(shldResult.output, phase.id, parsedAnalysisType);
+          finalStandardMessages = stdMessages;
+          finalShieldedMessages = shldMessages;
+        }
+      }
+
+      if (!finalStandardResult || !finalShieldedResult || !finalMapped) {
+        return res.status(500).json({ message: "Comparison execution failed" });
+      }
+
+      const stdOutput = finalStandardResult.output;
+      const shldOutput = finalMapped.mappedOutput;
+      const stdWordCount = stdOutput.split(/\s+/).filter(Boolean).length;
+      const shldWordCount = shldOutput.split(/\s+/).filter(Boolean).length;
+      const stdHeadings = (stdOutput.match(/^#+\s.+|^[A-Z][A-Z\s&/]+:/gm) || []).length;
+      const shldHeadings = (shldOutput.match(/^#+\s.+|^[A-Z][A-Z\s&/]+:/gm) || []).length;
+      const stdParagraphs = stdOutput.split(/\n\n+/).filter(s => s.trim().length > 0).length;
+      const shldParagraphs = shldOutput.split(/\n\n+/).filter(s => s.trim().length > 0).length;
+
+      const diffMetrics = {
+        wordCount: { standard: stdWordCount, shielded: shldWordCount, delta: shldWordCount - stdWordCount, deltaPercent: stdWordCount > 0 ? Math.round(((shldWordCount - stdWordCount) / stdWordCount) * 100) : 0 },
+        headingCount: { standard: stdHeadings, shielded: shldHeadings, delta: shldHeadings - stdHeadings },
+        paragraphCount: { standard: stdParagraphs, shielded: shldParagraphs, delta: shldParagraphs - stdParagraphs },
+        tokenEfficiency: {
+          standard: { promptTokens: finalStandardResult.promptTokens, completionTokens: finalStandardResult.completionTokens },
+          shielded: { promptTokens: finalShieldedResult.promptTokens, completionTokens: finalShieldedResult.completionTokens },
+          promptSavings: finalStandardResult.promptTokens - finalShieldedResult.promptTokens,
+        },
+        codesExtracted: { tones: finalMapped.toneCodes.length, tiers: finalMapped.tierCodes.length, archetypes: finalMapped.archetypeCodes.length },
+        chainDepth: phasesToRun.length,
+        chainPhaseIds: phasesToRun.map(p => p.id),
+      };
+
+      res.json({
+        phaseId: targetPhase.id,
+        phaseName: targetPhase.name,
+        inspectionBypassed: true,
+        chainedPhases: chainResults.filter(cr => cr.phaseId !== targetPhase.id).map(cr => ({
+          phaseId: cr.phaseId,
+          standardPreview: cr.standard.slice(0, 500),
+          shieldedPreview: cr.shieldedRaw.slice(0, 500),
+        })),
+        standard: {
+          output: finalStandardResult.output,
+          promptTokens: finalStandardResult.promptTokens,
+          completionTokens: finalStandardResult.completionTokens,
+          model: finalStandardResult.model,
+          systemPrompt: typeof finalStandardMessages[0]?.content === "string" ? finalStandardMessages[0].content.slice(0, 500) : "[complex]",
+        },
+        shielded: {
+          rawOutput: finalShieldedResult.output,
+          mappedOutput: finalMapped.mappedOutput,
+          promptTokens: finalShieldedResult.promptTokens,
+          completionTokens: finalShieldedResult.completionTokens,
+          model: finalShieldedResult.model,
+          systemPrompt: typeof finalShieldedMessages[0]?.content === "string" ? finalShieldedMessages[0].content.slice(0, 500) : "[complex]",
+          mappingNotes: finalMapped.mappingNotes,
+          toneCodes: finalMapped.toneCodes,
+          tierCodes: finalMapped.tierCodes,
+          archetypeCodes: finalMapped.archetypeCodes,
+        },
+        diffMetrics,
+      });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   // --- ADMIN EMERGENCE ---
   app.get("/api/admin/emergence/functions", async (req, res) => {
     try {

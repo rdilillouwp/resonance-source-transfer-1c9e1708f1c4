@@ -358,13 +358,15 @@ export function validatePhaseOutput(
   output: string,
   phase: PhaseDefinition,
   inputContentType: InputContentType = "factual",
-  analysisType?: AnalysisTypeSelection
+  analysisType?: AnalysisTypeSelection,
+  options?: { shielded?: boolean }
 ): ValidationResult {
   const rules: ValidationRuleResult[] = [];
 
   const hasSpecializedPrompt = !!getSpecializedSystemPrompt(analysisType);
+  const isShielded = options?.shielded === true;
 
-  if (hasSpecializedPrompt) {
+  if (hasSpecializedPrompt || isShielded) {
     rules.push(validateForbiddenPatterns(output, phase, inputContentType));
     rules.push(validateCompleteness(output, phase, 100));
   } else {

@@ -323,6 +323,25 @@ async function advanceSessionInner(
     augmentedPriorOutputs["__evidence_credibility_gate"] = evidenceCredibilityContext;
   }
 
+  let shielded = false;
+  try {
+    const shieldedLog = priorLogs.find(l => l.action === "session_shielded_mode");
+    if (shieldedLog) {
+      const shieldedDetails = shieldedLog.details as Record<string, unknown> | null;
+      shielded = shieldedDetails?.shielded === true;
+    } else {
+      const shieldedSetting = await storage.getSetting("shielded_mode_enabled");
+      shielded = shieldedSetting === "true";
+      await storage.createAuditLog({
+        sessionId,
+        action: "session_shielded_mode",
+        details: { shielded, timestamp: new Date().toISOString() },
+      });
+    }
+  } catch (err) {
+    console.error(`[shielded-mode] Failed to resolve shielded state for session ${sessionId}, defaulting to unshielded:`, err);
+  }
+
   const ctx: PhaseExecutionContext = {
     sessionId,
     phaseDefinition: currentPhase,
@@ -335,6 +354,7 @@ async function advanceSessionInner(
     imageData,
     analysisType,
     executionMode,
+    shielded,
   };
 
   if (currentPhase.id === "phase_9b") {

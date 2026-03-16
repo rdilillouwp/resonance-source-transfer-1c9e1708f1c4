@@ -5,7 +5,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { KeyRound, Eye, EyeOff, CheckCircle2, DollarSign, Server, Database, Globe, Shield, Droplets } from "lucide-react";
+import { KeyRound, Eye, EyeOff, CheckCircle2, DollarSign, Server, Database, Globe, Shield, ShieldCheck, Droplets } from "lucide-react";
 
 export default function AdminSettings() {
   const { toast } = useToast();
@@ -281,6 +281,25 @@ export default function AdminSettings() {
           <p className="text-[10px] font-mono text-white/30">
             Defaults: $2.50 input / $10.00 output per 1M tokens / 0.50 L water per 1M tokens. Actual billed amounts may differ.
           </p>
+        </div>
+      </div>
+
+      <div className="glass-panel rounded-xl overflow-hidden" data-testid="panel-protocol-shield">
+        <div className="px-5 py-3.5 border-b border-white/5 bg-black/20 flex items-center gap-2">
+          <div className="w-7 h-7 rounded-lg flex items-center justify-center bg-amber-500/10 border border-amber-500/20">
+            <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+          </div>
+          <div>
+            <h3 className="text-sm font-mono font-bold text-white/70">Protocol Shield</h3>
+            <p className="text-[10px] font-mono text-white/40">IP protection — send generic prompts to AI, apply proprietary framework server-side</p>
+          </div>
+        </div>
+        <div className="p-5">
+          <a href="/admin/protocol-shield" className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-mono hover:bg-amber-500/15 transition-colors" data-testid="link-protocol-shield">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            Open Protocol Shield
+          </a>
+          <p className="text-[10px] font-mono text-white/35 mt-2">Configure shielded mode and run A/B comparisons between standard and shielded execution modes.</p>
         </div>
       </div>
 

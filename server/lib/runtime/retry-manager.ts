@@ -5,6 +5,8 @@ import { logRetry, logSecurityViolation, logTelemetryEvent } from "./audit-logge
 import { callModel } from "./providers";
 import { hashPrompt } from "./validators";
 import { buildPhasePrompt, sanitizePriorOutput } from "./executors/phase-executor";
+import { buildShieldedPhasePrompt, sanitizeShieldedText } from "./shielded-prompts";
+import { mapShieldedResponse } from "./shielded-mapper";
 import { storage } from "../../storage";
 import { ProtocolLeakageError } from "./prompt-inspector";
 import { classifyCorrectionsAsExternalConstraint } from "./external-constraint-classifier";
@@ -104,6 +106,20 @@ function stripForbiddenPhrases(output: string, phaseId: string): string {
   return filtered.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
+function applyShieldedMapping(output: string, ctx: PhaseExecutionContext): string {
+  if (!ctx.shielded) return output;
+  const mapped = mapShieldedResponse(output, ctx.phaseDefinition.id, ctx.analysisType);
+  const expectedHeadings = ctx.phaseDefinition.requiredHeadings || [];
+  if (expectedHeadings.length > 0) {
+    const outputUpper = mapped.mappedOutput.toUpperCase();
+    const missing = expectedHeadings.filter(h => !outputUpper.includes(h.toUpperCase()));
+    if (missing.length > 0) {
+      console.warn(`[shielded-mapper] Post-mapping heading gaps for ${ctx.phaseDefinition.id}: ${missing.join(", ")}`);
+    }
+  }
+  return mapped.mappedOutput;
+}
+
 export async function executeWithRetry(
   ctx: PhaseExecutionContext,
   phaseExecutionId: number
@@ -113,7 +129,8 @@ export async function executeWithRetry(
   const moduleType = phase.moduleType ?? "cognition";
   const retryStrategy = phase.retryStrategy ?? "rehydrate_then_repair";
 
-  let currentMessages = buildPhasePrompt(phase, ctx.userInput, ctx.priorOutputs, ctx.imageData, ctx.analysisType);
+  const buildPromptFn = ctx.shielded ? buildShieldedPhasePrompt : buildPhasePrompt;
+  let currentMessages = buildPromptFn(phase, ctx.userInput, ctx.priorOutputs, ctx.imageData, ctx.analysisType);
   let lastOutput = "";
   let lastValidation = null;
   let retries = 0;
@@ -138,7 +155,8 @@ export async function executeWithRetry(
       if (ecResult.isExternalConstraint) {
         externalConstraintRetries++;
       }
-      const corrective = generateCorrectiveInstructions(lastValidation!, phase);
+      const rawCorrective = generateCorrectiveInstructions(lastValidation!, phase);
+      const corrective = ctx.shielded ? sanitizeShieldedText(rawCorrective) : rawCorrective;
       await logRetry(ctx.sessionId, phaseExecutionId, phase.id, attempt, lastValidation!.corrections, ecResult.isExternalConstraint ? "external_constraint" : "content_failure");
 
       const isFinalAttempt = attempt >= phase.retryLimit;
@@ -150,24 +168,25 @@ export async function executeWithRetry(
         if (priorPhaseIds.length > 0) {
           const rehydrated = await rehydrateFullCanonicalOutputs(ctx.sessionId, priorPhaseIds);
           if (Object.keys(rehydrated).length > 0) {
-            currentMessages = buildPhasePrompt(phase, ctx.userInput, rehydrated, ctx.imageData, ctx.analysisType);
+            currentMessages = buildPromptFn(phase, ctx.userInput, rehydrated, ctx.imageData, ctx.analysisType);
           }
         }
       }
 
+      const sanitizedLastOutput = ctx.shielded ? sanitizeShieldedText(sanitizePriorOutput(lastOutput)) : sanitizePriorOutput(lastOutput);
+
       if (isFinalAttempt) {
-        // Final attempt: use structured repair-mode prompt
-        const repairContent = buildRepairPrompt(lastValidation!.corrections, sanitizePriorOutput(lastOutput));
+        const rawRepairContent = buildRepairPrompt(lastValidation!.corrections, sanitizedLastOutput);
+        const repairContent = ctx.shielded ? sanitizeShieldedText(rawRepairContent) : rawRepairContent;
         currentMessages = [
           ...currentMessages,
-          { role: "assistant" as const, content: sanitizePriorOutput(lastOutput) },
+          { role: "assistant" as const, content: sanitizedLastOutput },
           { role: "user" as const, content: repairContent },
         ];
       } else {
-        // Standard retry: append corrective instructions
         currentMessages = [
           ...currentMessages,
-          { role: "assistant" as const, content: sanitizePriorOutput(lastOutput) },
+          { role: "assistant" as const, content: sanitizedLastOutput },
           { role: "user" as const, content: corrective },
         ];
         // Emit retry_scheduled telemetry
@@ -292,6 +311,7 @@ export async function executeWithRetry(
 
     // Strip known Section 0 phrase patterns before validation (deterministic safety net)
     output = stripForbiddenPhrases(output, phase.id);
+
     lastOutput = output;
 
     // Knowledge gap detection: on the first attempt of Phase I, check if the model
@@ -323,7 +343,7 @@ export async function executeWithRetry(
             phaseId: phase.id,
             phaseName: phase.name,
             status: "knowledge_gap",
-            output,
+            output: applyShieldedMapping(output, ctx),
             prompt,
             promptHash: hashPrompt(prompt),
             validatorResults: {
@@ -346,8 +366,7 @@ export async function executeWithRetry(
       }
     }
 
-    // Validate output (context-aware: interpretive vs factual)
-    const validation = validatePhaseOutput(output, phase, ctx.inputContentType ?? "factual", ctx.analysisType);
+    const validation = validatePhaseOutput(output, phase, ctx.inputContentType ?? "factual", ctx.analysisType, { shielded: ctx.shielded });
     lastValidation = validation;
 
     // Check hardlock conditions
@@ -378,7 +397,7 @@ export async function executeWithRetry(
           phaseId: phase.id,
           phaseName: phase.name,
           status: "hardlocked",
-          output,
+          output: applyShieldedMapping(output, ctx),
           prompt,
           promptHash,
           validatorResults: validation,
@@ -413,7 +432,7 @@ export async function executeWithRetry(
           phaseId: phase.id,
           phaseName: phase.name,
           status: "passed",
-          output,
+          output: applyShieldedMapping(output, ctx),
           prompt,
           promptHash,
           validatorResults: validation,
@@ -453,7 +472,7 @@ export async function executeWithRetry(
           phaseId: phase.id,
           phaseName: phase.name,
           status: "passed",
-          output,
+          output: applyShieldedMapping(output, ctx),
           prompt,
           promptHash,
           validatorResults: validation,
@@ -477,7 +496,7 @@ export async function executeWithRetry(
       phaseId: phase.id,
       phaseName: phase.name,
       status: "failed",
-      output: lastOutput,
+      output: applyShieldedMapping(lastOutput, ctx),
       prompt,
       promptHash: hashPrompt(prompt),
       validatorResults: lastValidation!,
