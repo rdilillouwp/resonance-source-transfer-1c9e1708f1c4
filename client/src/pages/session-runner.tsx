@@ -402,7 +402,7 @@ export default function SessionRunner() {
           </Link>
           <div>
             <div className="flex items-center gap-3">
-              <h1 className="text-2xl font-bold tracking-tight font-mono" data-testid="text-session-id">SES-{String(session.id).padStart(4, "0")}</h1>
+              <h1 className="text-2xl font-bold tracking-tight font-mono" data-testid="text-session-id">Run #{session.id}</h1>
               <StatusBadge status={session.status} />
             </div>
             <p className="text-sm text-muted-foreground mt-0.5">{protocol.name} v{protocol.version}</p>

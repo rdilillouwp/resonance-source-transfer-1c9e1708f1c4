@@ -7,6 +7,10 @@ import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useState, useMemo } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { DetailPanel, DetailSection, DetailField } from "@/components/detail-panel";
+import { EnrichedIpPanel } from "@/components/enriched-ip-panel";
+import { SectionHelper } from "@/components/section-helper";
+import { formatDistanceToNow } from "date-fns";
 import {
   AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, Legend, Cell,
@@ -45,6 +49,12 @@ interface TopUser {
   hardlocks: number;
   totalRetries: number;
   riskFlag: boolean;
+  accessCode: string | null;
+  accessLabel: string | null;
+  city: string | null;
+  country: string | null;
+  countryCode: string | null;
+  isVpn: boolean;
 }
 
 interface AnalyticsData {
@@ -102,8 +112,10 @@ export default function AdminAnalytics() {
   const [customTo, setCustomTo] = useState("");
   const [showAllUsers, setShowAllUsers] = useState(false);
   const TOP_USER_LIMIT = 5;
-  const [chartsOpen, setChartsOpen] = useState(false);
-  const [usersOpen, setUsersOpen] = useState(false);
+  const [chartsOpen, setChartsOpen] = useState(true);
+  const [usersOpen, setUsersOpen] = useState(true);
+  const [selectedUserIp, setSelectedUserIp] = useState<string | null>(null);
+  const [selectedUserName, setSelectedUserName] = useState<string | undefined>(undefined);
 
   const dateRange = useMemo(() => {
     if (customFrom && customTo) {
@@ -138,7 +150,10 @@ export default function AdminAnalytics() {
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
       <div className="flex items-center justify-between">
-        <WolfPageHeader title="Analytics" subtitle="See how your sessions are performing — success rates, AI model comparisons, and usage trends" icon={BarChart3} />
+        <div>
+          <WolfPageHeader title="Analytics" subtitle="How your runs are performing — trends, models, and quality" icon={BarChart3} />
+          <SectionHelper text="Track run volume, completion rates, model performance, and user activity over time" />
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1 p-1 rounded-lg" style={{ background: "rgba(255,255,255,0.03)", border: `1px solid ${CYAN}0.1)` }}>
             {presetButtons.map(({ key, label }) => (
@@ -232,15 +247,15 @@ export default function AdminAnalytics() {
       ) : data ? (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <StatCard icon={TrendingUp} label="Total Sessions" value={data.summary.totalSessions} color="violet" />
-            <StatCard icon={Shield} label="Completed" value={data.summary.totalCompleted} sub={`${data.summary.successRate}% success`} color="green" />
-            <StatCard icon={AlertTriangle} label="Stopped Sessions" value={data.summary.totalHardlocked} color="red" />
-            <StatCard icon={Users} label="Unique IPs" value={data.summary.uniqueIpCount} color="blue" />
+            <StatCard icon={TrendingUp} label="Total Runs" value={data.summary.totalSessions} color="violet" />
+            <StatCard icon={Shield} label="Completed" value={data.summary.totalCompleted} sub={`${data.summary.successRate}% completion rate`} color="green" />
+            <StatCard icon={AlertTriangle} label="Blocked" value={data.summary.totalHardlocked} color="red" />
+            <StatCard icon={Users} label="Unique Users" value={data.summary.uniqueIpCount} color="blue" />
           </div>
 
           <Collapsible open={chartsOpen} onOpenChange={setChartsOpen}>
             <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2 mb-2">
-              <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest">Charts & Distribution — Visual breakdown of session data ({data.timeSeries.length} data points)</span>
+              <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest">Charts & Trends ({data.timeSeries.length} data points)</span>
               {chartsOpen ? <ChevronDown className="w-4 h-4 text-white/35" /> : <ChevronRight className="w-4 h-4 text-white/35" />}
             </CollapsibleTrigger>
             <CollapsibleContent>
@@ -249,7 +264,7 @@ export default function AdminAnalytics() {
               <div className="flex items-center gap-2 mb-4">
                 <TrendingUp className="w-4 h-4" style={{ color: `${CYAN}0.5)` }} />
                 <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: `${CYAN}0.5)` }}>
-                  Session Volume Over Time
+                  Runs Over Time
                 </span>
               </div>
               {data.timeSeries.length === 0 ? (
@@ -273,7 +288,7 @@ export default function AdminAnalytics() {
                     <Tooltip content={<CustomTooltip />} />
                     <Legend wrapperStyle={{ fontSize: 10, fontFamily: "monospace", color: "rgba(255,255,255,0.3)" }} />
                     <Area type="monotone" dataKey="completed" name="Completed" stroke={CHART_COLORS.completed} fill="url(#gradCompleted)" strokeWidth={2} />
-                    <Area type="monotone" dataKey="hardlocked" name="Hardlocked" stroke={CHART_COLORS.hardlocked} fill="url(#gradHardlocked)" strokeWidth={2} />
+                    <Area type="monotone" dataKey="hardlocked" name="Blocked" stroke={CHART_COLORS.hardlocked} fill="url(#gradHardlocked)" strokeWidth={2} />
                   </AreaChart>
                 </ResponsiveContainer>
               )}
@@ -301,7 +316,7 @@ export default function AdminAnalytics() {
                         <Tooltip content={<CustomTooltip />} />
                         <Legend wrapperStyle={{ fontSize: 10, fontFamily: "monospace", color: "rgba(255,255,255,0.3)" }} />
                         <Bar dataKey="completed" name="Completed" fill={CHART_COLORS.completed} radius={[4, 4, 0, 0]} />
-                        <Bar dataKey="hardlocked" name="Hardlocked" fill={CHART_COLORS.hardlocked} radius={[4, 4, 0, 0]} />
+                        <Bar dataKey="hardlocked" name="Blocked" fill={CHART_COLORS.hardlocked} radius={[4, 4, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                     <div className="mt-3 space-y-2">
@@ -329,7 +344,7 @@ export default function AdminAnalytics() {
                 <div className="flex items-center gap-2 mb-4">
                   <Shield className="w-4 h-4" style={{ color: `${CYAN}0.5)` }} />
                   <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: `${CYAN}0.5)` }}>
-                    Integrity Score Distribution
+                    Quality Scores
                   </span>
                 </div>
                 {data.riskDistribution.every(b => b.count === 0) ? (
@@ -357,7 +372,7 @@ export default function AdminAnalytics() {
 
           <Collapsible open={usersOpen} onOpenChange={setUsersOpen}>
             <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2 mb-2">
-              <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest">Most Active Users — Who is using the system the most ({data.topUsers.length} entries)</span>
+              <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest">Top Users ({data.topUsers.length} entries)</span>
               {usersOpen ? <ChevronDown className="w-4 h-4 text-white/35" /> : <ChevronRight className="w-4 h-4 text-white/35" />}
             </CollapsibleTrigger>
             <CollapsibleContent>
@@ -365,17 +380,18 @@ export default function AdminAnalytics() {
             <CardContent className="p-0">
               <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center gap-2">
                 <Users className="w-4 h-4 text-white/35" />
-                <span className="text-sm font-mono text-white/75">Top Users / IPs</span>
+                <span className="text-sm font-mono text-white/75">Top Users</span>
                 <span className="text-[10px] font-mono text-white/35 ml-auto">{data.topUsers.length} entries</span>
               </div>
               <div className="overflow-x-auto">
                 <div className="min-w-[600px]">
-                  <div className="grid grid-cols-5 px-4 py-2 bg-black/30 border-b border-white/5">
+                  <div className="grid grid-cols-6 px-4 py-2 bg-black/30 border-b border-white/5">
+                    <span className="text-[9px] font-mono text-white/40 uppercase">Identity</span>
                     <span className="text-[9px] font-mono text-white/40 uppercase">IP Address</span>
-                    <span className="text-[9px] font-mono text-white/40 uppercase text-right">Sessions</span>
-                    <span className="text-[9px] font-mono text-white/40 uppercase text-right">Stopped</span>
-                    <span className="text-[9px] font-mono text-white/40 uppercase text-right">Total Retries</span>
-                    <span className="text-[9px] font-mono text-white/40 uppercase text-right">Risk</span>
+                    <span className="text-[9px] font-mono text-white/40 uppercase text-right">Runs</span>
+                    <span className="text-[9px] font-mono text-white/40 uppercase text-right">Blocked</span>
+                    <span className="text-[9px] font-mono text-white/40 uppercase text-right">Retries</span>
+                    <span className="text-[9px] font-mono text-white/40 uppercase text-right">Status</span>
                   </div>
                   {data.topUsers.length === 0 ? (
                     <div className="flex items-center justify-center py-10 text-white/35 text-sm font-mono">No user data</div>
@@ -383,12 +399,26 @@ export default function AdminAnalytics() {
                     (showAllUsers ? data.topUsers : data.topUsers.slice(0, TOP_USER_LIMIT)).map((user, i) => (
                       <div
                         key={user.ip}
-                        className={`grid grid-cols-5 px-4 py-2.5 border-b border-white/5 text-xs font-mono transition-colors ${
+                        className={`grid grid-cols-6 px-4 py-2.5 border-b border-white/5 text-xs font-mono transition-colors cursor-pointer ${
                           i % 2 === 0 ? "bg-transparent" : "bg-white/[0.015]"
                         } hover:bg-white/[0.04]`}
                         data-testid={`row-top-user-${i}`}
+                        onClick={() => { setSelectedUserIp(user.ip); setSelectedUserName(user.accessLabel || user.accessCode || undefined); }}
                       >
-                        <span className="text-white/75 truncate">{user.ip}</span>
+                        <span className="text-white/75 truncate">
+                          {user.accessCode ? (
+                            <span className="text-cyan-400/80">{user.accessLabel || user.accessCode}</span>
+                          ) : (
+                            <span className="text-white/40 italic">No code</span>
+                          )}
+                          {user.city && (
+                            <span className="text-[9px] text-white/25 ml-1.5">{user.city}, {user.countryCode || user.country}</span>
+                          )}
+                        </span>
+                        <span className="text-white/45 truncate font-mono text-[10px]">
+                          {user.ip}
+                          {user.isVpn && <span className="text-amber-400/60 ml-1 text-[8px]">VPN</span>}
+                        </span>
                         <span className="text-white/55 text-right">{user.sessionCount}</span>
                         <span className={`text-right ${user.hardlocks > 0 ? "text-red-400/80" : "text-white/45"}`}>{user.hardlocks}</span>
                         <span className={`text-right ${user.totalRetries > 5 ? "text-amber-400/80" : "text-white/45"}`}>{user.totalRetries}</span>
@@ -428,6 +458,12 @@ export default function AdminAnalytics() {
           </Collapsible>
         </>
       ) : null}
+
+      <EnrichedIpPanel
+        ip={selectedUserIp}
+        onClose={() => setSelectedUserIp(null)}
+        displayName={selectedUserName}
+      />
     </div>
   );
 }

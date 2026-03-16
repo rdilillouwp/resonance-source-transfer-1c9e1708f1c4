@@ -1,4 +1,5 @@
 import { WolfPageHeader } from "@/components/wolf-page-header";
+import { SectionHelper } from "@/components/section-helper";
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
@@ -76,6 +77,7 @@ export default function AdminSettings() {
   return (
     <div className="space-y-8 animate-in fade-in duration-500 max-w-2xl">
       <WolfPageHeader title="Settings" subtitle="Change your admin password and configure API pricing rates for token usage" icon={KeyRound} />
+      <SectionHelper text="Change your admin password, adjust pricing rates, and configure system-wide settings." />
 
       <div className="glass-panel rounded-xl overflow-hidden" data-testid="panel-change-password">
         <div className="px-5 py-3.5 border-b border-white/5 bg-black/20 flex items-center gap-2">

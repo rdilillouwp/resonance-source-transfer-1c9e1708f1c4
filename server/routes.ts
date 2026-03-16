@@ -1696,13 +1696,16 @@ export async function registerRoutes(
           s.route_profile,
           s.provider,
           s.created_at,
+          ic.code AS invite_code,
+          ic.label AS invite_label,
           COALESCE(SUM((al.details->>'promptTokens')::int), 0)::int AS prompt_tokens,
           COALESCE(SUM((al.details->>'completionTokens')::int), 0)::int AS completion_tokens
         FROM audit_logs al
         JOIN sessions s ON s.id = al.session_id
+        LEFT JOIN invite_codes ic ON ic.id = s.invite_code_id
         WHERE al.action IN ('phase_passed', 'phase_failed')
           AND al.details->>'promptTokens' IS NOT NULL
-        GROUP BY al.session_id, s.client_ip, s.status, s.route_profile, s.provider, s.created_at
+        GROUP BY al.session_id, s.client_ip, s.status, s.route_profile, s.provider, s.created_at, ic.code, ic.label
         ORDER BY (COALESCE(SUM((al.details->>'promptTokens')::int),0) + COALESCE(SUM((al.details->>'completionTokens')::int),0)) DESC
       `);
 
@@ -1719,6 +1722,8 @@ export async function registerRoutes(
           routeProfile: r.route_profile,
           provider: r.provider,
           createdAt: r.created_at,
+          accessCode: r.invite_code ?? null,
+          accessLabel: r.invite_label ?? null,
           promptTokens,
           completionTokens,
           totalTokens,
@@ -1728,20 +1733,43 @@ export async function registerRoutes(
       });
 
       // Per-IP aggregation
-      const ipMap = new Map<string, { sessionCount: number; totalTokens: number; estimatedCostUsd: number; estimatedWaterLiters: number }>();
+      const ipMap = new Map<string, { sessionCount: number; totalTokens: number; estimatedCostUsd: number; estimatedWaterLiters: number; accessCode: string | null; accessLabel: string | null }>();
       for (const s of sessions) {
         const key = s.clientIp;
-        const existing = ipMap.get(key) || { sessionCount: 0, totalTokens: 0, estimatedCostUsd: 0, estimatedWaterLiters: 0 };
+        const existing = ipMap.get(key) || { sessionCount: 0, totalTokens: 0, estimatedCostUsd: 0, estimatedWaterLiters: 0, accessCode: null, accessLabel: null };
+        if (s.accessCode && !existing.accessCode) {
+          existing.accessCode = s.accessCode;
+          existing.accessLabel = s.accessLabel;
+        }
         ipMap.set(key, {
+          ...existing,
           sessionCount: existing.sessionCount + 1,
           totalTokens: existing.totalTokens + s.totalTokens,
           estimatedCostUsd: Math.round((existing.estimatedCostUsd + s.estimatedCostUsd) * 10000) / 10000,
           estimatedWaterLiters: Math.round((existing.estimatedWaterLiters + s.estimatedWaterLiters) * 10000) / 10000,
         });
       }
-      const byIp = Array.from(ipMap.entries())
+      const byIpRaw = Array.from(ipMap.entries())
         .map(([clientIp, data]) => ({ clientIp, ...data }))
         .sort((a, b) => b.estimatedCostUsd - a.estimatedCostUsd);
+
+      const usageIps = byIpRaw.map(r => r.clientIp).filter((ip): ip is string => !!ip && ip !== "unknown");
+      interface UsageGeoRow { ip: string; city: string | null; country: string | null; country_code: string | null; is_vpn: boolean; }
+      const usageGeoRows = usageIps.length > 0
+        ? await db.execute(sql`SELECT ip, city, country, country_code, is_vpn FROM ip_intelligence WHERE ip = ANY(${usageIps})`)
+        : { rows: [] };
+      const usageGeoMap = new Map((usageGeoRows.rows as UsageGeoRow[]).map(r => [r.ip, r]));
+
+      const byIp = byIpRaw.map(r => {
+        const geo = r.clientIp ? usageGeoMap.get(r.clientIp) : undefined;
+        return {
+          ...r,
+          city: geo?.city || null,
+          country: geo?.country || null,
+          countryCode: geo?.country_code || null,
+          isVpn: geo?.is_vpn || false,
+        };
+      });
 
       const summary = {
         totalSessions: sessions.length,
@@ -1753,8 +1781,9 @@ export async function registerRoutes(
       };
 
       res.json({ sessions, byIp, summary, waterRateLitersPer1m: waterRate });
-    } catch (err: any) {
-      res.status(500).json({ message: err.message });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Usage query failed";
+      res.status(500).json({ message });
     }
   });
 
@@ -1776,12 +1805,15 @@ export async function registerRoutes(
         SELECT
           s.id, s.status, s.provider, s.client_ip, s.route_profile,
           s.created_at,
+          ic.code AS invite_code,
+          ic.label AS invite_label,
           COALESCE(pe_agg.total_retries, 0)::int AS total_retries,
           COALESCE(pe_agg.completed_phases, 0)::int AS completed_phases,
           COALESCE(al_agg.prompt_tokens, 0)::int AS prompt_tokens,
           COALESCE(al_agg.completion_tokens, 0)::int AS completion_tokens,
           EXTRACT(EPOCH FROM (s.updated_at - s.created_at))::int AS duration_seconds
         FROM sessions s
+        LEFT JOIN invite_codes ic ON ic.id = s.invite_code_id
         LEFT JOIN (
           SELECT session_id,
             SUM(retries)::int AS total_retries,
@@ -1804,6 +1836,7 @@ export async function registerRoutes(
       const rows = sessionsResult.rows as Array<{
         id: number; status: string; provider: string; client_ip: string | null;
         route_profile: string | null; created_at: Date;
+        invite_code: string | null; invite_label: string | null;
         total_retries: number; completed_phases: number;
         prompt_tokens: number; completion_tokens: number;
         duration_seconds: number | null;
@@ -1816,7 +1849,7 @@ export async function registerRoutes(
         totalDurationSeconds: number; durationCount: number;
       }>();
       const riskBuckets = new Array(10).fill(0);
-      const ipMap = new Map<string, { count: number; hardlocks: number; retries: number }>();
+      const ipMap = new Map<string, { count: number; hardlocks: number; retries: number; accessCode: string | null; accessLabel: string | null }>();
 
       for (const r of rows) {
         let bucketKey: string;
@@ -1865,10 +1898,14 @@ export async function registerRoutes(
         riskBuckets[scoreBucket]++;
 
         const ip = r.client_ip || "unknown";
-        const ipEntry = ipMap.get(ip) || { count: 0, hardlocks: 0, retries: 0 };
+        const ipEntry = ipMap.get(ip) || { count: 0, hardlocks: 0, retries: 0, accessCode: null, accessLabel: null };
         ipEntry.count++;
         if (r.status === "hardlocked" || r.status === "hardlocked_reviewable") ipEntry.hardlocks++;
         ipEntry.retries += Number(r.total_retries);
+        if (r.invite_code && !ipEntry.accessCode) {
+          ipEntry.accessCode = r.invite_code;
+          ipEntry.accessLabel = r.invite_label;
+        }
         ipMap.set(ip, ipEntry);
       }
 
@@ -1895,16 +1932,36 @@ export async function registerRoutes(
         count,
       }));
 
-      const topUsers = Array.from(ipMap.entries())
+      const topUsersRaw = Array.from(ipMap.entries())
         .map(([ip, data]) => ({
           ip,
           sessionCount: data.count,
           hardlocks: data.hardlocks,
           totalRetries: data.retries,
           riskFlag: data.hardlocks >= 3 || data.retries >= 10,
+          accessCode: data.accessCode,
+          accessLabel: data.accessLabel,
         }))
         .sort((a, b) => b.sessionCount - a.sessionCount)
         .slice(0, 20);
+
+      const topIps = topUsersRaw.map(u => u.ip).filter(ip => ip !== "unknown");
+      const geoRows = topIps.length > 0
+        ? await db.execute(sql`SELECT ip, city, country, country_code, is_vpn FROM ip_intelligence WHERE ip = ANY(${topIps})`)
+        : { rows: [] };
+      interface GeoRow { ip: string; city: string | null; country: string | null; country_code: string | null; is_vpn: boolean; }
+      const geoMap = new Map((geoRows.rows as GeoRow[]).map(r => [r.ip, r]));
+
+      const topUsers = topUsersRaw.map(u => {
+        const geo = geoMap.get(u.ip);
+        return {
+          ...u,
+          city: geo?.city || null,
+          country: geo?.country || null,
+          countryCode: geo?.country_code || null,
+          isVpn: geo?.is_vpn || false,
+        };
+      });
 
       const totalSessions = rows.length;
       const totalCompleted = rows.filter(r => r.status === "completed").length;
@@ -1927,6 +1984,136 @@ export async function registerRoutes(
       });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Analytics query failed";
+      res.status(500).json({ message });
+    }
+  });
+
+  // --- ENRICHED IP DETAIL ---
+  app.get("/api/admin/ip-detail/:ip", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const ip = decodeURIComponent(req.params.ip);
+
+      const sessionRows = await db.execute(sql`
+        SELECT s.id, s.status, s.route_profile, s.created_at, s.updated_at,
+               ic.code AS invite_code, ic.label AS invite_label,
+               COALESCE(pe_agg.total_retries, 0)::int AS total_retries,
+               COALESCE(pe_agg.completed_phases, 0)::int AS completed_phases,
+               COALESCE(al_agg.prompt_tokens, 0)::int AS prompt_tokens,
+               COALESCE(al_agg.completion_tokens, 0)::int AS completion_tokens
+        FROM sessions s
+        LEFT JOIN invite_codes ic ON ic.id = s.invite_code_id
+        LEFT JOIN (
+          SELECT session_id, SUM(retries)::int AS total_retries,
+                 COUNT(*) FILTER (WHERE status = 'passed')::int AS completed_phases
+          FROM phase_executions GROUP BY session_id
+        ) pe_agg ON pe_agg.session_id = s.id
+        LEFT JOIN (
+          SELECT session_id,
+                 SUM((details->>'promptTokens')::int)::int AS prompt_tokens,
+                 SUM((details->>'completionTokens')::int)::int AS completion_tokens
+          FROM audit_logs WHERE action IN ('phase_passed','phase_failed') AND details->>'promptTokens' IS NOT NULL
+          GROUP BY session_id
+        ) al_agg ON al_agg.session_id = s.id
+        WHERE s.client_ip = ${ip}
+        ORDER BY s.created_at DESC
+      `);
+
+      const ipIntelRow = await db.execute(sql`
+        SELECT * FROM ip_intelligence WHERE ip = ${ip} LIMIT 1
+      `);
+
+      const banRow = await db.execute(sql`
+        SELECT * FROM ip_bans WHERE ip = ${ip} LIMIT 1
+      `);
+
+      const accessRequestRows = await db.execute(sql`
+        SELECT id, full_name, email, company, status, created_at
+        FROM access_requests WHERE ip = ${ip}
+        ORDER BY created_at DESC LIMIT 5
+      `);
+
+      interface IpSessionRow {
+        id: number; status: string; route_profile: string | null;
+        created_at: string; updated_at: string;
+        invite_code: string | null; invite_label: string | null;
+        total_retries: number; completed_phases: number;
+        prompt_tokens: number; completion_tokens: number;
+      }
+      interface IpIntelRow {
+        city: string | null; region: string | null; country: string | null;
+        country_code: string | null; isp: string | null; org: string | null;
+        is_vpn: boolean; is_proxy: boolean; is_hosting: boolean;
+        timezone: string | null;
+      }
+      interface IpBanRow {
+        offense_count: number; is_permanent: boolean;
+        banned_at: string; updated_at: string;
+      }
+      interface AccessRequestRow {
+        id: number; full_name: string | null; email: string | null;
+        company: string | null; status: string; created_at: string;
+      }
+
+      const sessionData = sessionRows.rows as IpSessionRow[];
+      const accessCodes = [...new Set(sessionData.filter(r => r.invite_code).map(r => r.invite_code))];
+      const accessLabels = [...new Set(sessionData.filter(r => r.invite_label).map(r => r.invite_label))];
+
+      const totalSessions = sessionData.length;
+      const completedCount = sessionData.filter(r => r.status === "completed").length;
+      const blockedCount = sessionData.filter(r => r.status === "hardlocked" || r.status === "hardlocked_reviewable").length;
+      const totalPromptTokens = sessionData.reduce((sum, r) => sum + Number(r.prompt_tokens), 0);
+      const totalCompletionTokens = sessionData.reduce((sum, r) => sum + Number(r.completion_tokens), 0);
+      const totalTokens = totalPromptTokens + totalCompletionTokens;
+      const rawInputRate = parseFloat(await storage.getSetting("price_input_per_1m") || "2.50");
+      const rawOutputRate = parseFloat(await storage.getSetting("price_output_per_1m") || "10.00");
+      const inputRate = Number.isFinite(rawInputRate) ? rawInputRate : 2.50;
+      const outputRate = Number.isFinite(rawOutputRate) ? rawOutputRate : 10.00;
+      const estimatedCostUsd = Math.round(((totalPromptTokens / 1_000_000) * inputRate + (totalCompletionTokens / 1_000_000) * outputRate) * 10000) / 10000;
+
+      const intel = ipIntelRow.rows[0] as IpIntelRow | undefined;
+      const ban = banRow.rows[0] as IpBanRow | undefined;
+
+      res.json({
+        ip,
+        accessCodes,
+        accessLabels,
+        sessions: sessionData.map(r => ({
+          id: r.id,
+          status: r.status,
+          routeProfile: r.route_profile,
+          createdAt: r.created_at,
+          updatedAt: r.updated_at,
+          accessCode: r.invite_code,
+          totalRetries: Number(r.total_retries),
+          completedPhases: Number(r.completed_phases),
+          totalTokens: Number(r.prompt_tokens) + Number(r.completion_tokens),
+        })),
+        summary: {
+          totalSessions,
+          completedCount,
+          blockedCount,
+          totalTokens,
+          estimatedCostUsd,
+          completionRate: totalSessions > 0 ? Math.round((completedCount / totalSessions) * 100) : 0,
+        },
+        geo: intel ? {
+          city: intel.city, region: intel.region, country: intel.country,
+          countryCode: intel.country_code, isp: intel.isp, org: intel.org,
+          isVpn: intel.is_vpn, isProxy: intel.is_proxy, isHosting: intel.is_hosting,
+          timezone: intel.timezone,
+        } : null,
+        ban: ban ? {
+          offenseCount: ban.offense_count, isPermanent: ban.is_permanent,
+          bannedAt: ban.banned_at, updatedAt: ban.updated_at,
+        } : null,
+        accessRequests: (accessRequestRows.rows as AccessRequestRow[]).map(r => ({
+          id: r.id, fullName: r.full_name, email: r.email,
+          company: r.company, status: r.status, createdAt: r.created_at,
+        })),
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Unknown error";
       res.status(500).json({ message });
     }
   });

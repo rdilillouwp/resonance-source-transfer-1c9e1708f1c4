@@ -1,4 +1,5 @@
 import { WolfPageHeader } from "@/components/wolf-page-header";
+import { SectionHelper } from "@/components/section-helper";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Fragment, useState, useMemo, useRef, useEffect, useCallback } from "react";
 import {
@@ -754,11 +755,12 @@ export default function EmergenceControl() {
   return (
     <div className="flex flex-col gap-6" data-testid="page-emergence-control">
       <header className="flex items-center justify-between gap-4 flex-wrap">
-        <WolfPageHeader title="New Behaviors" subtitle="Patterns the AI started doing on its own — track their lifecycle, approve safe ones, and contain risky ones" icon={Cpu} />
+        <WolfPageHeader title="Emergence Control" subtitle="Patterns the AI started doing on its own — track their lifecycle, approve safe ones, and contain risky ones" icon={Cpu} />
         <Button variant="outline" size="sm" className="gap-2 border-white/10 hover:border-amber-500/30" onClick={() => queryClient.invalidateQueries()} data-testid="button-refresh-emergence">
           <RefreshCcw className="w-4 h-4" /> Refresh
         </Button>
       </header>
+      <SectionHelper text="Functions that emerge automatically from pattern analysis. Track their lifecycle from discovery through validation to deployment." />
 
       {/* ── STAT CARDS ── */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3" data-testid="section-emergence-stats">

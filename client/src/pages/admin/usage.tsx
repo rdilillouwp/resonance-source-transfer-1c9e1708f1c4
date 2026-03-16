@@ -9,6 +9,9 @@ import { format } from "date-fns";
 import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
 import { useState, useMemo } from "react";
 import { Link } from "wouter";
+import { DetailPanel, DetailSection, DetailField } from "@/components/detail-panel";
+import { EnrichedIpPanel } from "@/components/enriched-ip-panel";
+import { SectionHelper } from "@/components/section-helper";
 
 type SessionUsage = {
   sessionId: number;
@@ -17,6 +20,8 @@ type SessionUsage = {
   routeProfile: string | null;
   provider: string | null;
   createdAt: string;
+  accessCode: string | null;
+  accessLabel: string | null;
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
@@ -30,6 +35,12 @@ type IpUsage = {
   totalTokens: number;
   estimatedCostUsd: number;
   estimatedWaterLiters: number;
+  accessCode: string | null;
+  accessLabel: string | null;
+  city: string | null;
+  country: string | null;
+  countryCode: string | null;
+  isVpn: boolean;
 };
 
 type UsageSummary = {
@@ -63,16 +74,16 @@ function fmtWater(liters: number) {
 }
 
 function statusBadge(status: string) {
-  const map: Record<string, { bg: string; text: string; border: string }> = {
-    completed: { bg: "bg-green-950/40", text: "text-green-400", border: "border-green-500/25" },
-    hardlocked: { bg: "bg-red-950/40", text: "text-red-400", border: "border-red-500/25" },
-    failed: { bg: "bg-red-950/30", text: "text-red-400/70", border: "border-red-500/20" },
-    in_progress: { bg: "bg-blue-950/40", text: "text-blue-400", border: "border-blue-500/25" },
+  const map: Record<string, { bg: string; text: string; border: string; label: string }> = {
+    completed: { bg: "bg-green-950/40", text: "text-green-400", border: "border-green-500/25", label: "COMPLETED" },
+    hardlocked: { bg: "bg-red-950/40", text: "text-red-400", border: "border-red-500/25", label: "BLOCKED" },
+    failed: { bg: "bg-red-950/30", text: "text-red-400/70", border: "border-red-500/20", label: "FAILED" },
+    in_progress: { bg: "bg-blue-950/40", text: "text-blue-400", border: "border-blue-500/25", label: "IN PROGRESS" },
   };
-  const s = map[status] ?? { bg: "bg-white/5", text: "text-white/65", border: "border-white/10" };
+  const s = map[status] ?? { bg: "bg-white/5", text: "text-white/65", border: "border-white/10", label: status.replace("_", " ").toUpperCase() };
   return (
     <Badge variant="outline" className={`h-5 px-1.5 text-[10px] font-mono font-bold ${s.bg} ${s.text} ${s.border}`}>
-      {status.replace("_", " ").toUpperCase()}
+      {s.label}
     </Badge>
   );
 }
@@ -110,6 +121,9 @@ export default function AdminUsage() {
   const [ipSectionOpen, setIpSectionOpen] = useState(false);
   const [sessionSectionOpen, setSessionSectionOpen] = useState(false);
   const [sessionFilter, setSessionFilter] = useState("");
+  const [selectedIpAddr, setSelectedIpAddr] = useState<string | null>(null);
+  const [selectedIpName, setSelectedIpName] = useState<string | undefined>(undefined);
+  const [selectedSession, setSelectedSession] = useState<SessionUsage | null>(null);
 
   const { data, isLoading, error } = useQuery<UsageData>({
     queryKey: ["/api/admin/usage"],
@@ -151,7 +165,8 @@ export default function AdminUsage() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
-      <WolfPageHeader title="API Usage" subtitle="How many AI tokens each session uses, what it costs, and which users consume the most resources" icon={DollarSign} />
+      <WolfPageHeader title="API Usage" subtitle="How much your runs are costing — tokens, dollars, and resources" icon={DollarSign} />
+      <SectionHelper text="See token consumption, estimated costs, and resource usage across all runs and users" />
 
       {isLoading ? (
         <div className="flex justify-center py-20">
@@ -204,9 +219,9 @@ export default function AdminUsage() {
                       <Server className="w-4 h-4 text-amber-400" />
                     </div>
                     <div>
-                      <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Top Session</p>
+                      <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Top Run</p>
                       <p className="text-2xl font-mono font-bold mt-0.5 text-white/90">
-                        SES-{String(topSession.sessionId).padStart(4, "0")}
+                        Run #{topSession.sessionId}
                       </p>
                       <p className="text-[10px] font-mono text-amber-400/60 mt-1">{fmtCost(topSession.estimatedCostUsd)}</p>
                     </div>
@@ -307,7 +322,7 @@ export default function AdminUsage() {
 
           <Collapsible open={ipSectionOpen} onOpenChange={setIpSectionOpen}>
             <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2 mb-2">
-              <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest">Usage by IP — Which IP addresses are consuming the most resources ({sortedByIp.length} entries)</span>
+              <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest">Usage by User ({sortedByIp.length} entries)</span>
               {ipSectionOpen ? <ChevronDown className="w-4 h-4 text-white/35" /> : <ChevronRight className="w-4 h-4 text-white/35" />}
             </CollapsibleTrigger>
             <CollapsibleContent>
@@ -315,7 +330,7 @@ export default function AdminUsage() {
             <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <Database className="w-4 h-4 text-white/35" />
-                <span className="text-sm font-mono text-white/75">Usage by IP</span>
+                <span className="text-sm font-mono text-white/75">Usage by User</span>
               </div>
               <div className="relative">
                 <Search className="w-3 h-3 absolute left-2.5 top-1/2 -translate-y-1/2 text-white/35" />
@@ -332,12 +347,13 @@ export default function AdminUsage() {
             </div>
             <div className="overflow-x-auto">
               <div className="min-w-[500px]">
-                <div className="grid grid-cols-4 px-4 py-2 bg-black/30 border-b border-white/5 sticky top-0 z-10">
-                  <button className={sortBtnClass} onClick={() => toggleIpSort("clientIp")} data-testid="sort-ip-clientIp" aria-label="Sort by Client IP">
-                    Client IP{sortIndicator("clientIp", ipSort)}
+                <div className="grid grid-cols-5 px-4 py-2 bg-black/30 border-b border-white/5 sticky top-0 z-10">
+                  <span className={`${sortBtnClass}`}>Identity</span>
+                  <button className={sortBtnClass} onClick={() => toggleIpSort("clientIp")} data-testid="sort-ip-clientIp" aria-label="Sort by IP Address">
+                    IP Address{sortIndicator("clientIp", ipSort)}
                   </button>
                   <button className={`${sortBtnClass} justify-end`} onClick={() => toggleIpSort("sessionCount")} data-testid="sort-ip-sessionCount" aria-label="Sort by Sessions">
-                    Sessions{sortIndicator("sessionCount", ipSort)}
+                    Runs{sortIndicator("sessionCount", ipSort)}
                   </button>
                   <button className={`${sortBtnClass} justify-end`} onClick={() => toggleIpSort("totalTokens")} data-testid="sort-ip-totalTokens" aria-label="Sort by Total Tokens">
                     Total Tokens{sortIndicator("totalTokens", ipSort)}
@@ -357,14 +373,26 @@ export default function AdminUsage() {
                     return (
                       <div
                         key={i}
-                        className={`grid grid-cols-4 px-4 py-2.5 border-b border-white/5 text-sm font-mono transition-colors ${
+                        className={`grid grid-cols-5 px-4 py-2.5 border-b border-white/5 text-sm font-mono transition-colors cursor-pointer ${
                           isTop ? "bg-amber-500/[0.04] border-l-2 border-l-amber-500/40" : i % 2 === 0 ? "bg-transparent" : "bg-white/[0.015]"
                         } hover:bg-white/[0.04]`}
                         data-testid={`row-ip-usage-${i}`}
+                        onClick={() => { setSelectedIpAddr(row.clientIp); setSelectedIpName(row.accessLabel || row.accessCode || undefined); }}
                       >
-                        <span className="text-white/75 flex items-center gap-2">
-                          {row.clientIp ?? "unknown"}
+                        <span className="text-white/75 truncate flex items-center gap-2">
+                          {row.accessCode ? (
+                            <span className="text-cyan-400/80">{row.accessLabel || row.accessCode}</span>
+                          ) : (
+                            <span className="text-white/40 italic">No code</span>
+                          )}
                           {isTop && <Badge variant="outline" className="h-4 px-1 text-[8px] font-mono text-amber-400 border-amber-500/25 bg-amber-500/10">TOP</Badge>}
+                          {row.city && (
+                            <span className="text-[9px] text-white/25">{row.city}, {row.countryCode || row.country}</span>
+                          )}
+                        </span>
+                        <span className="text-white/45 truncate font-mono text-[10px]">
+                          {row.clientIp ?? "unknown"}
+                          {row.isVpn && <span className="text-amber-400/60 ml-1 text-[8px]">VPN</span>}
                         </span>
                         <span className="text-white/55 text-right">{row.sessionCount}</span>
                         <span className="text-white/55 text-right">{fmt(row.totalTokens)}</span>
@@ -388,7 +416,7 @@ export default function AdminUsage() {
 
           <Collapsible open={sessionSectionOpen} onOpenChange={setSessionSectionOpen}>
             <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2 mb-2">
-              <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest">Usage by Session — Token consumption for each individual session ({sortedSessions.length} entries)</span>
+              <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest">Usage by Run ({sortedSessions.length} entries)</span>
               {sessionSectionOpen ? <ChevronDown className="w-4 h-4 text-white/35" /> : <ChevronRight className="w-4 h-4 text-white/35" />}
             </CollapsibleTrigger>
             <CollapsibleContent>
@@ -396,7 +424,7 @@ export default function AdminUsage() {
             <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <Server className="w-4 h-4 text-white/35" />
-                <span className="text-sm font-mono text-white/75">Usage by Session</span>
+                <span className="text-sm font-mono text-white/75">Usage by Run</span>
               </div>
               <div className="relative">
                 <Search className="w-3 h-3 absolute left-2.5 top-1/2 -translate-y-1/2 text-white/35" />
@@ -454,12 +482,13 @@ export default function AdminUsage() {
                   (showAllSessions ? sortedSessions : sortedSessions.slice(0, ROW_LIMIT)).map((row, i) => (
                     <div
                       key={row.sessionId}
-                      className={`grid grid-cols-10 px-4 py-2.5 border-b border-white/5 text-xs font-mono transition-colors ${
+                      className={`grid grid-cols-10 px-4 py-2.5 border-b border-white/5 text-xs font-mono transition-colors cursor-pointer ${
                         i % 2 === 0 ? "bg-transparent" : "bg-white/[0.015]"
                       } hover:bg-white/[0.04]`}
                       data-testid={`row-session-usage-${row.sessionId}`}
+                      onClick={() => setSelectedSession(row)}
                     >
-                      <Link href={`/sessions/${row.sessionId}`} className="font-bold text-white/70 hover:text-amber-400/90 transition-colors" data-testid={`link-session-${row.sessionId}`}>SES-{String(row.sessionId).padStart(4, "0")}</Link>
+                      <Link href={`/sessions/${row.sessionId}`} className="font-bold text-white/70 hover:text-amber-400/90 transition-colors" data-testid={`link-session-${row.sessionId}`}>Run #{row.sessionId}</Link>
                       <span className="text-white/50">{format(new Date(row.createdAt), "MMM d HH:mm")}</span>
                       {row.clientIp ? (
                         <Link href={`/audit-logs?ip=${encodeURIComponent(row.clientIp)}`} className="text-white/45 truncate hover:text-blue-400/70 transition-colors" data-testid={`link-ip-${row.sessionId}`}>{row.clientIp}</Link>
@@ -494,6 +523,46 @@ export default function AdminUsage() {
           </p>
         </>
       ) : null}
+
+      <EnrichedIpPanel
+        ip={selectedIpAddr}
+        onClose={() => setSelectedIpAddr(null)}
+        displayName={selectedIpName}
+      />
+
+      <DetailPanel
+        open={!!selectedSession}
+        onClose={() => setSelectedSession(null)}
+        title={selectedSession ? `Run #${selectedSession.sessionId}` : ""}
+        subtitle={selectedSession?.clientIp ? `From ${selectedSession.clientIp}` : "Run usage details"}
+      >
+        {selectedSession && (
+          <>
+            <DetailSection title="Run Details">
+              <DetailField label="Run ID" value={selectedSession.sessionId} />
+              <DetailField label="Status" value={selectedSession.status === "hardlocked" ? "Blocked" : selectedSession.status === "in_progress" ? "Running" : selectedSession.status} />
+              <DetailField label="IP Address" value={selectedSession.clientIp} />
+              <DetailField label="Profile" value={selectedSession.routeProfile} />
+              <DetailField label="Provider" value={selectedSession.provider} />
+              <DetailField label="Started" value={format(new Date(selectedSession.createdAt), "MMM d, yyyy HH:mm")} />
+            </DetailSection>
+            <DetailSection title="Token Usage">
+              <DetailField label="Prompt Tokens" value={fmt(selectedSession.promptTokens)} />
+              <DetailField label="Completion Tokens" value={fmt(selectedSession.completionTokens)} />
+              <DetailField label="Total Tokens" value={fmt(selectedSession.totalTokens)} />
+              <DetailField label="Est. Cost" value={fmtCost(selectedSession.estimatedCostUsd)} />
+              <DetailField label="Water Usage" value={fmtWater(selectedSession.estimatedWaterLiters)} />
+            </DetailSection>
+            <div className="pt-2">
+              <Link href={`/sessions/${selectedSession.sessionId}`}>
+                <button className="w-full text-left text-xs font-mono px-3 py-2 rounded border border-white/10 text-white/50 hover:text-white/80 hover:border-white/20 transition-colors" data-testid="button-view-run-detail">
+                  Open full run details
+                </button>
+              </Link>
+            </div>
+          </>
+        )}
+      </DetailPanel>
     </div>
   );
 }

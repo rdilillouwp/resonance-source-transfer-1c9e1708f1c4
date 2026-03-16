@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MessageCircle, Loader2, Sparkles, Globe, RefreshCw } from "lucide-react";
+import { SectionHelper } from "@/components/section-helper";
 import { formatDistanceToNow } from "date-fns";
 
 export default function ExplainIt() {
@@ -53,10 +54,11 @@ export default function ExplainIt() {
   return (
     <div className="space-y-8 animate-in fade-in duration-500" data-testid="page-explain-it">
       <WolfPageHeader
-        title="Explain It"
-        subtitle="Plain-English explanations of what's happening in your system"
+        title="Summary"
+        subtitle="Get a plain-English explanation of what's happening"
         icon={MessageCircle}
       />
+      <SectionHelper text="Generate a plain-English summary of any run or the overall system status" />
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <TabsList
@@ -113,7 +115,7 @@ export default function ExplainIt() {
                     <SelectContent>
                       {sortedSessions.map((s) => (
                         <SelectItem key={s.id} value={String(s.id)} data-testid={`option-session-${s.id}`}>
-                          SES-{String(s.id).padStart(4, "0")} — {s.status} — {formatDistanceToNow(new Date(s.createdAt), { addSuffix: true })}
+                          Run #{s.id} — {s.status} — {formatDistanceToNow(new Date(s.createdAt), { addSuffix: true })}
                         </SelectItem>
                       ))}
                     </SelectContent>

@@ -1,7 +1,7 @@
 import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import { Link, useLocation } from "wouter";
 import { useState, useEffect } from "react";
-import { Activity, Terminal, LogOut, Key, Settings, Shield, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, Brain, CreditCard, Inbox, BookOpen, MessageCircle, Search, Info } from "lucide-react";
+import { Activity, Terminal, LogOut, Key, Settings, Shield, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, Brain, CreditCard, Inbox, BookOpen, MessageCircle, Search, Info, UserCheck, FileText } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -22,7 +22,7 @@ import type { LucideIcon } from "lucide-react";
 
 interface NavItem {
   title: string;
-  description: string;
+  subtitle: string;
   url: string;
   icon: LucideIcon;
   exact?: boolean;
@@ -37,24 +37,29 @@ const navGroups: NavGroup[] = [
   {
     label: "CORE",
     items: [
-      { title: "Dashboard", description: "Your command center overview", url: "/", icon: Activity, exact: true },
-      { title: "Sessions", description: "View and manage active sessions", url: "/sessions", icon: Terminal },
-      { title: "Audit Logs", description: "Activity history and security events", url: "/audit-logs", icon: Shield },
+      { title: "Dashboard", subtitle: "Overview & status", url: "/", icon: Activity, exact: true },
+      { title: "Analytics", subtitle: "Trends & performance", url: "/analytics", icon: TrendingUp },
+      { title: "Sessions", subtitle: "All runs", url: "/sessions", icon: Terminal },
+      { title: "Activity Log", subtitle: "What happened", url: "/audit-logs", icon: Shield },
+      { title: "Protocols", subtitle: "Defined schemas", url: "/protocols", icon: BookOpen },
+      { title: "Summary", subtitle: "Plain-English view", url: "/explain", icon: MessageCircle },
     ],
   },
   {
-    label: "INTELLIGENCE",
+    label: "INSIGHTS",
     items: [
-      { title: "Intelligence Hub", description: "AI behavior patterns and analysis", url: "/intelligence", icon: Brain },
-      { title: "Analytics", description: "Session trends and performance data", url: "/analytics", icon: TrendingUp },
+      { title: "Insights", subtitle: "Patterns & analysis", url: "/intelligence", icon: Brain },
+      { title: "Compare Runs", subtitle: "Side-by-side audit", url: "/forensic-audit", icon: Search },
     ],
   },
   {
     label: "MANAGEMENT",
     items: [
-      { title: "Billing", description: "Organizations, API keys, and pricing", url: "/billing", icon: CreditCard },
-      { title: "People & Access", description: "Invites, access and API requests", url: "/requests", icon: Inbox },
-      { title: "Settings", description: "Admin password and system config", url: "/settings", icon: Settings },
+      { title: "Billing", subtitle: "Plans & costs", url: "/billing", icon: CreditCard },
+      { title: "Access Requests", subtitle: "Grant access", url: "/requests#access", icon: UserCheck },
+      { title: "API Requests", subtitle: "Review API keys", url: "/requests#api", icon: FileText },
+      { title: "Invites", subtitle: "Invite codes", url: "/invites", icon: Key },
+      { title: "Settings", subtitle: "Configuration", url: "/settings", icon: Settings },
     ],
   },
 ];
@@ -62,9 +67,9 @@ const navGroups: NavGroup[] = [
 const allNavItems: NavItem[] = navGroups.flatMap(g => g.items);
 
 const hiddenNavItems: NavItem[] = [
-  { title: "Protocols", description: "Rules that govern how sessions run", url: "/protocols", icon: BookOpen },
-  { title: "Forensic Audit", description: "Deep-dive comparison of session runs", url: "/forensic-audit", icon: Search },
-  { title: "Explain It", description: "Get plain-English session summaries", url: "/explain", icon: MessageCircle },
+  { title: "Protocols", subtitle: "Rules that govern how sessions run", url: "/protocols", icon: BookOpen },
+  { title: "Forensic Audit", subtitle: "Deep-dive comparison of session runs", url: "/forensic-audit", icon: Search },
+  { title: "Explain It", subtitle: "Get plain-English session summaries", url: "/explain", icon: MessageCircle },
 ];
 
 const allNavItemsWithHidden: NavItem[] = [...allNavItems, ...hiddenNavItems];
@@ -182,10 +187,7 @@ export function AppSidebar() {
                             style={{ color: isActive ? "rgba(0,229,255,0.88)" : "rgba(0,229,255,0.40)" }} />
                           <div className="flex flex-col min-w-0">
                             <span className="font-medium text-sm">{item.title}</span>
-                            <span className="text-[9px] font-mono leading-tight mt-0.5 truncate"
-                              style={{ color: isActive ? "rgba(0,229,255,0.50)" : "rgba(229,233,240,0.30)" }}>
-                              {item.description}
-                            </span>
+                            {item.subtitle && <span className="text-[9px] font-mono text-white/25 leading-tight">{item.subtitle}</span>}
                           </div>
                           {isActive && (
                             <div style={{
@@ -244,10 +246,10 @@ export function AppSidebar() {
 }
 
 const mobileNavItems = [
-  { title: "Home", description: "Command center", url: "/", icon: Activity, exact: true },
-  { title: "Sessions", description: "Active sessions", url: "/sessions", icon: Terminal },
-  { title: "Audit", description: "Activity logs", url: "/audit-logs", icon: Shield },
-  { title: "Billing", description: "Costs & keys", url: "/billing", icon: CreditCard },
+  { title: "Home", subtitle: "Command center", url: "/", icon: Activity, exact: true },
+  { title: "Sessions", subtitle: "Active sessions", url: "/sessions", icon: Terminal },
+  { title: "Activity", subtitle: "Activity logs", url: "/audit-logs", icon: Shield },
+  { title: "Billing", subtitle: "Costs & keys", url: "/billing", icon: CreditCard },
 ];
 
 const moreNavItems = allNavItemsWithHidden.filter(
@@ -330,7 +332,7 @@ function MobileBottomNav() {
                     <span className="text-sm font-medium">{item.title}</span>
                     <span className="text-[9px] font-mono leading-tight mt-0.5"
                       style={{ color: isActive ? "rgba(0,229,255,0.50)" : "rgba(229,233,240,0.28)" }}>
-                      {item.description}
+                      {item.subtitle}
                     </span>
                   </div>
                 </Link>

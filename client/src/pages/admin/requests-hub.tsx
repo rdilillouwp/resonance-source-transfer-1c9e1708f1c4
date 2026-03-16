@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { WolfPageHeader, EmbeddedProvider } from "@/components/wolf-page-header";
+import { SectionHelper } from "@/components/section-helper";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Inbox, FileText, Shield, Key } from "lucide-react";
 
@@ -49,6 +50,7 @@ export default function RequestsHub() {
         subtitle="Manage who can use the platform — review requests, approve access, and create invite codes"
         icon={Inbox}
       />
+      <SectionHelper text="Review and approve API key requests and user access requests. Switch tabs to see each category." />
 
       <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
         <TabsList

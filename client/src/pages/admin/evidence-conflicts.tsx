@@ -1,4 +1,5 @@
 import { WolfPageHeader } from "@/components/wolf-page-header";
+import { SectionHelper } from "@/components/section-helper";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -177,6 +178,7 @@ export default function EvidenceConflicts() {
   return (
     <div className="space-y-8">
       <WolfPageHeader title="Evidence Conflicts" subtitle="When two pieces of evidence contradict each other — review, compare, and resolve the disagreements" icon={Scale} />
+      <SectionHelper text="Shows cases where two pieces of evidence disagree. You can lock in the correct interpretation or let the system auto-resolve." />
 
       <div className="flex items-center gap-3">
         <Input

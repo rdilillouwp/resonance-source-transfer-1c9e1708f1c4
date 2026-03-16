@@ -11,6 +11,7 @@ import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { WolfPageHeader } from "@/components/wolf-page-header";
+import { SectionHelper } from "@/components/section-helper";
 
 interface DriftWarningEntry {
   sessionA: number;
@@ -134,7 +135,7 @@ function PatternRow({ pattern, onUpdate }: { pattern: CrossRunPattern; onUpdate:
                   {pattern.matchedRunIds.map((id) => (
                     <Link key={id} href={`/sessions/${id}`}>
                       <Badge variant="outline" className="text-[9px] font-mono border-white/10 text-blue-400/60 hover:text-blue-400 cursor-pointer" data-testid={`link-session-${id}`}>
-                        SES-{String(id).padStart(4, "0")}
+                        Run #{id}
                       </Badge>
                     </Link>
                   ))}
@@ -249,10 +250,11 @@ export default function CrossRunRegistry() {
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
       <WolfPageHeader
-        title="Recurring Patterns"
-        subtitle="Patterns that keep appearing across multiple sessions — track which ones are stable and which are drifting"
+        title="Patterns Across Users"
+        subtitle="Patterns that keep appearing across multiple runs — track which ones are stable and which are drifting"
         icon={GitMerge}
       />
+      <SectionHelper text="Shows recurring patterns and symbols that appear across multiple runs from different users. Helps identify common themes." />
 
       {summary && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3" data-testid="view-registry-summary">

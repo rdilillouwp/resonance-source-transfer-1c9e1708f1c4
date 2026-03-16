@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, Search, AlertTriangle, CheckCircle, XCircle, ArrowRight, FileSearch } from "lucide-react";
+import { SectionHelper } from "@/components/section-helper";
 import { useState } from "react";
 import { apiRequest } from "@/lib/queryClient";
 
@@ -103,10 +104,11 @@ export default function ForensicAudit() {
   return (
     <div className="space-y-6">
       <WolfPageHeader
-        title="Forensic Audit"
-        subtitle="Compare two session runs side-by-side to find differences, verify reasoning quality, and check for unsupported claims"
+        title="Compare Runs"
+        subtitle="Compare two runs side-by-side to see where they differ and why"
         icon={FileSearch}
       />
+      <SectionHelper text="Enter two run IDs to see a side-by-side comparison of phases, outcomes, and quality scores" />
 
       <Card className="bg-zinc-900 border-zinc-800">
         <CardContent className="pt-6">

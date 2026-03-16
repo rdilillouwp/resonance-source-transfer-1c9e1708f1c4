@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Loader2, Layers, TrendingUp, Sparkles, ChevronDown, ChevronRight, Brain, Zap, BarChart2, Activity } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { WolfPageHeader } from "@/components/wolf-page-header";
+import { SectionHelper } from "@/components/section-helper";
 
 interface BehaviorSignature {
   hover_time?: string;
@@ -231,10 +232,11 @@ export default function ResonancePatterns() {
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
       <WolfPageHeader
-        title="Pattern Evolution"
+        title="Learned Patterns"
         subtitle="How behavioral patterns change over time — track confidence, occurrence counts, and see when patterns strengthen or weaken"
         icon={Brain}
       />
+      <SectionHelper text="Patterns that repeat across multiple runs are tracked here. Higher confidence means the pattern is more reliably observed." />
 
       {summary && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3" data-testid="view-rpr-summary">

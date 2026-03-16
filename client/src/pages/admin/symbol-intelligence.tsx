@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { WolfPageHeader } from "@/components/wolf-page-header";
+import { SectionHelper } from "@/components/section-helper";
 import { Loader2, Layers, Hash, User, BarChart2, Activity, Sparkles, ChevronDown, ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -122,7 +123,8 @@ export default function SymbolIntelligence() {
 
   return (
     <div className="flex flex-col gap-6" data-testid="page-symbol-intelligence">
-      <WolfPageHeader title="Symbol Intelligence" subtitle="Which symbols appear most often, how they're interpreted through different lenses, and who creates the most content" icon={Layers} />
+      <WolfPageHeader title="Symbol Memory" subtitle="Which symbols appear most often, how they're interpreted through different lenses, and who creates the most content" icon={Layers} />
+      <SectionHelper text="Tracks which symbols, artistic lenses, and creator profiles have been identified across all processed assets." />
 
       {/* Summary Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3" data-testid="section-symbol-summary">

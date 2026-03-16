@@ -1,4 +1,5 @@
 import { WolfPageHeader } from "@/components/wolf-page-header";
+import { SectionHelper } from "@/components/section-helper";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -168,10 +169,11 @@ export default function BehavioralResonance() {
   return (
     <div className="space-y-8 pb-8">
       <WolfPageHeader
-        title="User Interaction Tracking"
-        subtitle="How users engage with session results — what they click, save, share, and how their behavior connects to research"
+        title="Behavioral Insights"
+        subtitle="How users engage with run results — what they click, save, share, and how their behavior connects to research"
         icon={Radar}
       />
+      <SectionHelper text="Tracks behavioral signals, emotional alignment, and identity patterns to evaluate how each run resonates with expected norms." />
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4" data-testid="summary-cards">
         <SummaryCard

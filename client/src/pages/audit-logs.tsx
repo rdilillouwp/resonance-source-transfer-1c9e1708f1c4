@@ -1,5 +1,6 @@
 import { DiffPanel } from "@/components/diff-panel";
 import { WolfPageHeader } from "@/components/wolf-page-header";
+import { SectionHelper } from "@/components/section-helper";
 import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { adminFetch } from "@/lib/queryClient";
@@ -153,7 +154,7 @@ function PhaseGrid({
       <div className="flex items-center gap-4 text-[9px] font-mono text-muted-foreground/50">
         <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-sm bg-green-500/70 inline-block" />passed</span>
         <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-sm inline-block" style={{ background: "linear-gradient(135deg, hsl(142 71% 45% / 0.7) 50%, hsl(48 96% 53% / 0.7) 50%)" }} />passed w/ retries</span>
-        <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-sm bg-red-500/70 inline-block" />failed / hardlocked</span>
+        <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-sm bg-red-500/70 inline-block" />failed / blocked</span>
         <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-sm bg-yellow-500/70 inline-block" />retrying (live)</span>
         <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-sm bg-white/5 border border-white/10 inline-block" />pending</span>
         <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-sm border border-white/5 opacity-30 inline-block" />not in route</span>
@@ -317,7 +318,7 @@ function PhaseItem({ group }: { group: PhaseGroup }) {
   const outcomeBadge = {
     passed: <span className="text-[9px] font-mono text-green-400/80 uppercase tracking-widest">passed</span>,
     accepted: <span className="text-[9px] font-mono text-yellow-400/80 uppercase tracking-widest">accepted*</span>,
-    hardlocked: <span className="text-[9px] font-mono text-red-400 uppercase tracking-widest">hardlocked</span>,
+    hardlocked: <span className="text-[9px] font-mono text-red-400 uppercase tracking-widest">blocked</span>,
     failed: <span className="text-[9px] font-mono text-red-400/60 uppercase tracking-widest">failed</span>,
     pending: <span className="text-[9px] font-mono text-muted-foreground/40 uppercase tracking-widest">pending</span>,
   }[group.outcome];
@@ -365,7 +366,7 @@ function PhaseItem({ group }: { group: PhaseGroup }) {
                 Model Calls ({group.modelCalls.length})
               </p>
               {group.modelCalls.map((call, idx) => {
-                const actionLabel = call.action === "phase_passed" ? "passed" : call.action === "hardlock_triggered" ? "hardlocked" : call.action === "phase_failed" ? "failed" : call.action;
+                const actionLabel = call.action === "phase_passed" ? "passed" : call.action === "hardlock_triggered" ? "blocked" : call.action === "phase_failed" ? "failed" : call.action;
                 const actionColor = call.action === "phase_passed" ? "text-green-400/60" : "text-red-400/60";
                 return (
                   <div key={idx} className="bg-black/20 border border-white/5 rounded p-2.5 space-y-2" data-testid={`model-call-${group.phaseId}-${idx}`}>
@@ -392,7 +393,7 @@ function PhaseItem({ group }: { group: PhaseGroup }) {
           ) : null}
           {group.hardlockReason && (
             <div className="p-2.5 bg-red-950/20 border border-red-800/30 rounded">
-              <p className="text-[10px] font-mono text-red-400/70 uppercase mb-1">Hardlock Reason</p>
+              <p className="text-[10px] font-mono text-red-400/70 uppercase mb-1">Block Reason</p>
               <p className="text-xs text-red-300/80">{group.hardlockReason}</p>
             </div>
           )}
@@ -496,10 +497,10 @@ function SessionRow({
       className="w-full text-left flex items-center gap-4 px-4 py-3 border-b border-border/20 hover:bg-black/20 transition-colors group"
     >
       <span className="text-xs font-mono font-bold text-foreground/70 w-20 shrink-0">
-        SES-{String(session.id).padStart(4, "0")}
+        Run #{session.id}
       </span>
       <span className={`text-[10px] font-mono uppercase w-20 shrink-0 ${statusColor(session.status)}`}>
-        {session.status.replace("_", " ")}
+        {session.status === "hardlocked" ? "blocked" : session.status === "in_progress" ? "running" : session.status.replace("_", " ")}
       </span>
       <span className="text-[10px] font-mono text-muted-foreground/40 w-24 shrink-0">
         {session.routeProfile ?? "—"}
@@ -525,7 +526,7 @@ function SessionRow({
       <div className="flex-1" />
       <div className="flex items-center gap-3 text-[10px] font-mono shrink-0">
         {logCounts.hardlocks > 0 && (
-          <span className="text-red-400">{logCounts.hardlocks} hardlock{logCounts.hardlocks > 1 ? "s" : ""}</span>
+          <span className="text-red-400">{logCounts.hardlocks} blocked</span>
         )}
         {logCounts.retries > 0 && (
           <span className="text-yellow-400/70">{logCounts.retries} retr{logCounts.retries > 1 ? "ies" : "y"}</span>
@@ -568,10 +569,10 @@ function RawTrace({ logs }: { logs: AuditLog[] }) {
     }
     if (log.action === "hardlock_triggered") {
       const reason = d?.hardlockReason || d?.reason || "";
-      return `${phase}HARDLOCK: ${reason.slice(0, 90)}${reason.length > 90 ? "…" : ""}`;
+      return `${phase}BLOCKED: ${reason.slice(0, 90)}${reason.length > 90 ? "…" : ""}`;
     }
     if (log.action === "phase_started") return `${phase}Phase started`;
-    if (log.action === "security_violation") return `Security violation: ${(d?.reason || "").slice(0, 80)}`;
+    if (log.action === "security_violation") return `Security issue: ${(d?.reason || "").slice(0, 80)}`;
     return log.action;
   };
 
@@ -834,7 +835,7 @@ function SessionOutputSection({ testId, icon: Icon, iconColor, label, badge, chi
 const STATUS_FILTERS = [
   { value: "", label: "All" },
   { value: "in_progress", label: "Active" },
-  { value: "hardlocked", label: "Hardlocked" },
+  { value: "hardlocked", label: "Blocked" },
   { value: "completed", label: "Completed" },
   { value: "failed", label: "Failed" },
 ] as const;
@@ -929,7 +930,8 @@ export default function AuditLogs() {
   return (
     <div className="space-y-5 animate-in fade-in duration-500">
       {/* ── Header ── */}
-      <WolfPageHeader title="Audit Logs" subtitle="Complete activity history — every session event, security alert, and admin action is recorded here" icon={Shield} />
+      <WolfPageHeader title="Activity Log" subtitle="Full history of every run — pick one to see what happened step by step" icon={Shield} />
+      <SectionHelper text="Browse all runs, then click one to see its full step-by-step breakdown" />
 
       {/* ── Main panel ── */}
       <Card className="glass-panel border-t-4 border-t-accent overflow-hidden">
@@ -990,14 +992,14 @@ export default function AuditLogs() {
           {selectedSessionId !== null && selectedSession && (
             <div className="flex items-center gap-2 ml-auto">
               <span className="text-xs font-mono font-bold text-foreground/80">
-                SES-{String(selectedSessionId).padStart(4, "0")}
+                Run #{selectedSessionId}
               </span>
               <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
                 selectedSession.status === "completed" ? "bg-green-950/40 text-green-400" :
                 selectedSession.status === "hardlocked" ? "bg-red-950/40 text-red-400" :
                 selectedSession.status === "failed" ? "bg-red-950/20 text-red-400/60" :
                 "bg-blue-950/40 text-blue-400"
-              }`}>{selectedSession.status.replace("_", " ").toUpperCase()}</span>
+              }`}>{selectedSession.status === "hardlocked" ? "BLOCKED" : selectedSession.status === "in_progress" ? "RUNNING" : selectedSession.status.replace("_", " ").toUpperCase()}</span>
               <span className={`text-[9px] font-mono px-1.5 py-0.5 rounded ${
                 classifySession(selectedSession) === "user"
                   ? "bg-blue-950/30 text-blue-400/70"
@@ -1022,7 +1024,7 @@ export default function AuditLogs() {
             {/* Column headers */}
             <div className="flex items-center gap-4 px-4 py-2 bg-black/30 border-b border-border/20">
               <span className="text-[9px] font-mono text-muted-foreground/30 uppercase w-20 shrink-0 cursor-pointer select-none hover:text-muted-foreground/60 transition-colors" onClick={() => toggleAuditSort("id")} data-testid="sort-audit-id">
-                Session{sortIndicator("id", auditSort)}
+                Run{sortIndicator("id", auditSort)}
               </span>
               <span className="text-[9px] font-mono text-muted-foreground/30 uppercase w-20 shrink-0 cursor-pointer select-none hover:text-muted-foreground/60 transition-colors" onClick={() => toggleAuditSort("status")} data-testid="sort-audit-status">
                 Status{sortIndicator("status", auditSort)}
@@ -1122,7 +1124,7 @@ export default function AuditLogs() {
                         {sessionContent.finalOutput}
                       </pre>
                     ) : (
-                      <p className="text-xs text-muted-foreground/30 italic">No output recorded — session may still be running or hardlocked before completion</p>
+                      <p className="text-xs text-muted-foreground/30 italic">No output recorded — session may still be running or was blocked before completion</p>
                     )}
                   </div>
                 </div>
@@ -1235,9 +1237,9 @@ export default function AuditLogs() {
                 {/* Section header */}
                 <div className="flex items-center gap-2 px-4 py-2.5 bg-black/20 border-b border-border/20">
                   <Zap className="w-3.5 h-3.5 text-accent/60" />
-                  <span className="text-[10px] font-mono text-muted-foreground/50 uppercase tracking-widest">Phase Incident Report</span>
+                  <span className="text-[10px] font-mono text-muted-foreground/50 uppercase tracking-widest">Step-by-Step Breakdown</span>
                   <span className="text-[10px] font-mono text-muted-foreground/30">
-                    ({phaseGroups.length} phases · {phaseGroups.reduce((a, g) => a + g.retryCount, 0)} retries · {phaseGroups.filter(g => g.outcome === "hardlocked").length} hardlocks)
+                    ({phaseGroups.length} phases · {phaseGroups.reduce((a, g) => a + g.retryCount, 0)} retries · {phaseGroups.filter(g => g.outcome === "hardlocked").length} blocked)
                   </span>
                 </div>
                 {/* Filter within session */}

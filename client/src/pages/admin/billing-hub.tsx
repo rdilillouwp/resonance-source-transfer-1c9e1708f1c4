@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { WolfPageHeader, EmbeddedProvider } from "@/components/wolf-page-header";
+import { SectionHelper } from "@/components/section-helper";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CreditCard, Building2, KeyRound, BarChart3, Tags, Package } from "lucide-react";
 
@@ -57,6 +58,7 @@ export default function BillingHub() {
         subtitle="Manage organizations, issue API keys, set pricing tiers, and track usage-based billing"
         icon={CreditCard}
       />
+      <SectionHelper text="Manage organizations, API keys, view usage reports, and configure pricing plans." />
 
       <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
         <TabsList

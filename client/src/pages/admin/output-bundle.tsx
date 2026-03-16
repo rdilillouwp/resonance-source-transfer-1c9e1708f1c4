@@ -118,7 +118,7 @@ export default function OutputBundlePage() {
           </div>
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-white/90">Output Bundle</h1>
-            <p className="text-xs font-mono text-white/45">Session SES-{String(sessionId).padStart(4, "0")}</p>
+            <p className="text-xs font-mono text-white/45">Run #{sessionId}</p>
           </div>
         </div>
         {bundle && (

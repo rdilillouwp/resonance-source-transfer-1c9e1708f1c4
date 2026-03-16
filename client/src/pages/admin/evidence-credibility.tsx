@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Loader2, Shield, AlertTriangle, CheckCircle2, XCircle, ChevronDown, ChevronRight, Eye, Ban, Flag, Trash2, FileSearch } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { WolfPageHeader } from "@/components/wolf-page-header";
+import { SectionHelper } from "@/components/section-helper";
 import { useToast } from "@/hooks/use-toast";
 import {
   Dialog,
@@ -723,10 +724,11 @@ export default function EvidenceCredibility() {
   return (
     <div className="space-y-8" data-testid="evidence-credibility-page">
       <WolfPageHeader
-        title="Source Verification"
-        subtitle="Score and verify evidence used in sessions — check credibility, track where information came from, and decide what gets stored in memory"
+        title="Evidence Quality"
+        subtitle="Score and verify evidence used in runs — check credibility, track where information came from, and decide what gets stored in memory"
         icon={Shield}
       />
+      <SectionHelper text="Scores each piece of evidence for credibility, tracks its source, and determines whether it qualifies for long-term memory." />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <Card className="bg-zinc-900/50 border-zinc-700/50" data-testid="stat-total-evidence">

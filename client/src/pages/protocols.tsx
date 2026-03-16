@@ -1,4 +1,5 @@
 import { WolfPageHeader } from "@/components/wolf-page-header";
+import { SectionHelper } from "@/components/section-helper";
 import { useState } from "react";
 import { useProtocols, useProtocol } from "@/hooks/use-protocols";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -186,7 +187,8 @@ export default function Protocols() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
-      <WolfPageHeader title="Protocols" subtitle="The rules and step-by-step logic that govern how each session runs" icon={Shield} />
+      <WolfPageHeader title="Protocols" subtitle="The rules and step-by-step logic that govern how each run follows" icon={Shield} />
+      <SectionHelper text="Protocols define the step-by-step process each run follows. Each protocol contains phases with specific rules and retry limits." />
 
       {!protocols?.length ? (
         <Card className="glass-panel">

@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { WolfPageHeader, EmbeddedProvider } from "@/components/wolf-page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Brain, Cpu, Layers, GitMerge, Radar, Activity, Scale, FileSearch } from "lucide-react";
+import { SectionHelper } from "@/components/section-helper";
 
 import EmergenceControl from "@/pages/admin/emergence";
 import SymbolIntelligence from "@/pages/admin/symbol-intelligence";
@@ -12,12 +13,12 @@ import EvidenceCredibility from "@/pages/admin/evidence-credibility";
 import EvidenceConflicts from "@/pages/admin/evidence-conflicts";
 
 const TABS = [
-  { value: "emergence", label: "New Behaviors", icon: Cpu, description: "Patterns the AI started doing on its own — track and approve or contain them" },
+  { value: "emergence", label: "New Patterns", icon: Cpu, description: "Patterns the AI started doing on its own — track and approve or contain them" },
   { value: "symbols", label: "Symbols", icon: Layers, description: "Which symbols appear most often and how users interact with them" },
-  { value: "cross-run", label: "Recurring Patterns", icon: GitMerge, description: "Patterns that keep showing up across multiple sessions" },
-  { value: "behavioral", label: "User Interactions", icon: Radar, description: "How users engage with session results — clicks, saves, shares, and research backing" },
-  { value: "patterns", label: "Pattern Evolution", icon: Activity, description: "How behavioral patterns change and develop over time" },
-  { value: "evidence", label: "Source Verification", icon: FileSearch, description: "Score and verify the credibility of evidence used in sessions" },
+  { value: "cross-run", label: "Across Users", icon: GitMerge, description: "Patterns that keep showing up across multiple sessions" },
+  { value: "behavioral", label: "Behavior", icon: Radar, description: "How users engage with session results — clicks, saves, shares, and research backing" },
+  { value: "patterns", label: "Trends", icon: Activity, description: "How behavioral patterns change and develop over time" },
+  { value: "evidence", label: "Evidence", icon: FileSearch, description: "Score and verify the credibility of evidence used in sessions" },
   { value: "conflicts", label: "Conflicts", icon: Scale, description: "When two pieces of evidence contradict each other — review and resolve" },
 ] as const;
 
@@ -61,10 +62,11 @@ export default function IntelligenceHub() {
   return (
     <div className="space-y-8 animate-in fade-in duration-500" data-testid="page-intelligence-hub">
       <WolfPageHeader
-        title="Intelligence Hub"
-        subtitle="Understand what the AI is learning, how users respond, and whether the evidence is trustworthy"
+        title="Insights"
+        subtitle="Patterns, behaviors, and analysis across your runs"
         icon={Brain}
       />
+      <SectionHelper text="Explore emerging patterns, symbol analysis, behavior trends, and evidence quality across all runs" />
 
       <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
         <div className="overflow-x-auto -mx-1 px-1 pb-1">

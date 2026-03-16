@@ -6,12 +6,16 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { adminFetch } from "@/lib/queryClient";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Activity, ShieldAlert, CheckCircle2, List, Loader2, Ban, Trash2, ChevronDown, ChevronUp, HeartPulse, Terminal, Clock, GitMerge, AlertTriangle, FileText, Shield, Inbox, TrendingUp, Brain, CreditCard, Search, MessageCircle, Settings, BookOpen, Key, BarChart3 } from "lucide-react";
+import { SectionHelper } from "@/components/section-helper";
 import { StatusBadge } from "@/components/status-badge";
 import { formatDistanceToNow } from "date-fns";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { useState, useMemo } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { DetailPanel, DetailSection, DetailField } from "@/components/detail-panel";
+import { EnrichedIpPanel } from "@/components/enriched-ip-panel";
+import { DetailPanel, DetailSection, DetailField } from "@/components/detail-panel";
 
 interface IpBan {
   id: number;
@@ -22,6 +26,40 @@ interface IpBan {
   updatedAt: string;
 }
 
+function MiniSparkline({ values, color }: { values: number[]; color: string }) {
+  if (values.length < 2) return null;
+  const max = Math.max(...values, 1);
+  const w = 60;
+  const h = 20;
+  const points = values.map((v, i) => {
+    const x = (i / (values.length - 1)) * w;
+    const y = h - (v / max) * (h - 2);
+    return `${x},${y}`;
+  }).join(" ");
+  return (
+    <svg width={w} height={h} className="ml-auto opacity-60">
+      <polyline points={points} fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+const ACTION_LABELS: Record<string, string> = {
+  phase_passed: "Phase completed successfully",
+  session_completed: "Run finished",
+  admin_login: "Admin signed in",
+  session_started: "New run started",
+  session_input: "User submitted input",
+  telemetry_event: "System event recorded",
+  admin_invite_created: "New invite created",
+  admin_invite_deleted: "Invite removed",
+  admin_pricing_updated: "Pricing updated",
+  phase_failed: "Phase didn't pass",
+  retry_scheduled: "Retrying a phase",
+  hardlock_triggered: "Run was blocked",
+  prompt_inspector_breach: "Security issue detected",
+  abuse_strike: "Abuse detected",
+  ip_banned: "IP address banned",
+};
 const ACTION_SEVERITY: Record<string, "info" | "warn" | "error" | "success"> = {
   phase_passed: "success",
   session_completed: "success",
@@ -51,50 +89,6 @@ const SEVERITY_COLORS = {
   error: { dot: "#ef4444", bg: "rgba(239,68,68,0.06)", border: "rgba(239,68,68,0.15)" },
 };
 
-const QUICK_ACCESS_CARDS = [
-  {
-    title: "Analytics",
-    description: "See how sessions are performing over time — success rates, trends, and which AI models work best.",
-    icon: TrendingUp,
-    url: "/analytics",
-    color: "rgba(139,92,246,",
-  },
-  {
-    title: "Intelligence Hub",
-    description: "Understand what the AI is learning on its own, how users react, and whether evidence is reliable.",
-    icon: Brain,
-    url: "/intelligence",
-    color: "rgba(0,229,255,",
-  },
-  {
-    title: "Sessions",
-    description: "View all active and past sessions. See progress, status, and drill into individual runs.",
-    icon: Terminal,
-    url: "/sessions",
-    color: "rgba(59,130,246,",
-  },
-  {
-    title: "Audit Logs",
-    description: "Full activity history — every session event, security alert, and admin action is recorded here.",
-    icon: Shield,
-    url: "/audit-logs",
-    color: "rgba(234,179,8,",
-  },
-  {
-    title: "People & Access",
-    description: "Review access requests, manage invites, and handle API key requests from organizations.",
-    icon: Inbox,
-    url: "/requests",
-    color: "rgba(34,197,94,",
-  },
-  {
-    title: "Billing",
-    description: "Manage organizations, API keys, pricing tiers, and usage-based billing.",
-    icon: CreditCard,
-    url: "/billing",
-    color: "rgba(251,146,60,",
-  },
-];
 
 export default function Dashboard() {
   const { data: protocols, isLoading: isLoadingProtocols } = useProtocols();
@@ -120,6 +114,11 @@ export default function Dashboard() {
     queryFn: () => adminFetch("/api/admin/access-requests?status=pending").then(r => r.json()),
     staleTime: 30000,
   });
+  const { data: inviteCodes } = useQuery<{ id: number; code: string; label: string | null }[]>({
+    queryKey: ["/api/admin/invites"],
+    queryFn: () => adminFetch("/api/admin/invites").then(r => r.json()),
+    staleTime: 60000,
+  });
   const unbanMutation = useMutation({
     mutationFn: async (ip: string) => {
       const res = await adminFetch(`/api/admin/bans/${encodeURIComponent(ip)}`, { method: "DELETE" });
@@ -131,18 +130,44 @@ export default function Dashboard() {
   const [bansExpanded, setBansExpanded] = useState(false);
   const [sessionsExpanded, setSessionsExpanded] = useState(true);
   const [logsExpanded, setLogsExpanded] = useState(true);
+  const [selectedBanIp, setSelectedBanIp] = useState<string | null>(null);
+  const [selectedActiveSessionId, setSelectedActiveSessionId] = useState<number | null>(null);
 
   const activeSessions = useMemo(() => sessions?.filter(s => s.status === "in_progress") || [], [sessions]);
-  const lockedSessions = useMemo(() => sessions?.filter(s => s.status === "hardlocked") || [], [sessions]);
+  const blockedSessions = useMemo(() => sessions?.filter(s => s.status === "hardlocked") || [], [sessions]);
   const completedSessions = useMemo(() => sessions?.filter(s => s.status === "completed") || [], [sessions]);
 
-  const lastHardlock = useMemo(() => {
-    if (!lockedSessions.length) return null;
-    const sorted = [...lockedSessions].sort((a, b) =>
+  const sessionSparkline = useMemo(() => {
+    if (!sessions?.length) return [];
+    const sorted = [...sessions].sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+    const last = sorted.slice(-10);
+    return last.map((_, i) => {
+      const subset = sorted.slice(0, sorted.length - last.length + i + 1);
+      return subset.filter(s => s.status === "in_progress").length;
+    });
+  }, [sessions]);
+  const inviteCodeMap = useMemo(() => {
+    const map = new Map<number, { code: string; label: string | null }>();
+    inviteCodes?.forEach(ic => map.set(ic.id, { code: ic.code, label: ic.label }));
+    return map;
+  }, [inviteCodes]);
+
+  const getLogIdentity = (log: { sessionId: number | null }) => {
+    if (!log.sessionId) return null;
+    const session = sessions?.find(s => s.id === log.sessionId);
+    if (!session) return null;
+    const invite = session.inviteCodeId ? inviteCodeMap.get(session.inviteCodeId) : null;
+    const identity = invite ? (invite.label || invite.code) : null;
+    return { ip: session.clientIp, identity };
+  };
+
+  const lastBlocked = useMemo(() => {
+    if (!blockedSessions.length) return null;
+    const sorted = [...blockedSessions].sort((a, b) =>
       new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime()
     );
     return sorted[0];
-  }, [lockedSessions]);
+  }, [blockedSessions]);
 
   if (isLoadingProtocols || isLoadingSessions || isLoadingLogs) {
     return (
@@ -183,19 +208,54 @@ export default function Dashboard() {
   }
 
   const totalSessions = sessions?.length ?? 0;
-  const successRate = totalSessions > 0 ? Math.round((completedSessions.length / totalSessions) * 100) : 0;
+  const completionRate = totalSessions > 0 ? Math.round((completedSessions.length / totalSessions) * 100) : 0;
   const hasBans = bans && bans.length > 0;
+
+  const issueCount = (pendingApiRequests?.length ?? 0) + (pendingAccessRequests?.length ?? 0) + (blockedSessions.length > 0 ? 1 : 0) + (hasBans ? 1 : 0);
+  const systemStatus: "green" | "yellow" | "red" =
+    blockedSessions.length > 0 || (hasBans && bans!.length >= 3) ? "red" :
+    issueCount > 0 ? "yellow" : "green";
+  const statusMessage = systemStatus === "green"
+    ? "Everything's running smoothly"
+    : systemStatus === "yellow"
+    ? `${issueCount} thing${issueCount !== 1 ? "s" : ""} need${issueCount === 1 ? "s" : ""} attention`
+    : `${issueCount} issue${issueCount !== 1 ? "s" : ""} — action needed`;
+  const statusColor = systemStatus === "green" ? "#22c55e" : systemStatus === "yellow" ? "#eab308" : "#ef4444";
 
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <WolfPageHeader title="Command Center" subtitle="Everything you need to know about your system at a glance" icon={Activity} />
+      <WolfPageHeader title="Dashboard" subtitle="See what's happening at a glance" icon={Activity} />
+
+      <div className="rounded-xl p-4 flex items-center gap-4"
+        data-testid="panel-system-health"
+        style={{
+          background: `linear-gradient(90deg, ${statusColor}08 0%, rgba(6,10,15,0.8) 50%, ${statusColor}08 100%)`,
+          border: `1px solid ${statusColor}30`,
+        }}>
+        <div className="w-3 h-3 rounded-full shrink-0" style={{
+          background: statusColor,
+          boxShadow: `0 0 10px ${statusColor}80`,
+        }} />
+        <div className="flex-1">
+          <span className="text-sm font-medium text-white/80">{statusMessage}</span>
+          <div className="flex items-center gap-4 mt-1 text-[10px] font-mono text-white/35">
+            {activeSessions.length > 0 && <span>{activeSessions.length} running now</span>}
+            <span>{completionRate}% completion rate ({completedSessions.length} of {totalSessions})</span>
+            {lastBlocked && (
+              <span style={{ color: "rgba(239,68,68,0.55)" }}>
+                Last blocked: {formatDistanceToNow(new Date(lastBlocked.updatedAt || lastBlocked.createdAt), { addSuffix: true })}
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
 
       {(() => {
         const apiCount = pendingApiRequests?.length ?? 0;
         const accessCount = pendingAccessRequests?.length ?? 0;
         const totalPending = apiCount + accessCount;
-        const hasHardlocks = lockedSessions.length > 0;
-        if (totalPending === 0 && !hasHardlocks && !hasBans) return null;
+        const hasBlocked = blockedSessions.length > 0;
+        if (totalPending === 0 && !hasBlocked && !hasBans) return null;
         return (
           <div className="rounded-xl overflow-hidden" data-testid="panel-needs-attention"
             style={{
@@ -214,7 +274,7 @@ export default function Dashboard() {
               </div>
               <span className="ml-auto text-[10px] font-mono px-1.5 py-0.5 rounded"
                 style={{ background: "rgba(239,68,68,0.10)", color: "rgba(239,68,68,0.65)" }}>
-                {totalPending + (hasHardlocks ? 1 : 0) + (hasBans ? 1 : 0)} item{(totalPending + (hasHardlocks ? 1 : 0) + (hasBans ? 1 : 0)) !== 1 ? "s" : ""}
+                {totalPending + (hasBlocked ? 1 : 0) + (hasBans ? 1 : 0)} item{(totalPending + (hasBlocked ? 1 : 0) + (hasBans ? 1 : 0)) !== 1 ? "s" : ""}
               </span>
             </div>
             <div className="p-3 space-y-2">
@@ -246,18 +306,16 @@ export default function Dashboard() {
                   </div>
                 </Link>
               )}
-              {hasHardlocks && (
-                <Link href={lastHardlock ? `/audit-logs?session=${lastHardlock.id}` : "/audit-logs?status=hardlocked"}>
+              {hasBlocked && (
+                <Link href={lastBlocked ? `/audit-logs?session=${lastBlocked.id}` : "/audit-logs?status=hardlocked"}>
                   <div className="flex items-center gap-3 p-3 rounded-lg cursor-pointer transition-all hover:bg-white/[0.03]"
                     data-testid="attention-hardlocks"
                     style={{ background: "rgba(239,68,68,0.04)", border: "1px solid rgba(239,68,68,0.12)" }}>
                     <ShieldAlert className="w-4 h-4 shrink-0" style={{ color: "rgba(239,68,68,0.60)" }} />
                     <div className="flex-1 min-w-0">
-                      <span className="text-xs font-medium text-white/70">{lockedSessions.length} stopped session{lockedSessions.length !== 1 ? "s" : ""}</span>
+                      <span className="text-xs font-medium text-white/70">{blockedSessions.length} blocked run{blockedSessions.length !== 1 ? "s" : ""}</span>
                       <p className="text-[10px] font-mono text-white/30 mt-0.5">
-                        {lastHardlock
-                          ? `These sessions were halted because something went wrong. Last one: ${formatDistanceToNow(new Date(lastHardlock.updatedAt || lastHardlock.createdAt), { addSuffix: true })}`
-                          : "Sessions that were stopped because something went wrong"}
+                        {lastBlocked ? `Last blocked ${formatDistanceToNow(new Date(lastBlocked.updatedAt || lastBlocked.createdAt), { addSuffix: true })}` : "Review blocked runs"}
                       </p>
                     </div>
                     <ChevronDown className="w-3.5 h-3.5 -rotate-90 text-white/20" />
@@ -270,7 +328,7 @@ export default function Dashboard() {
                   style={{ background: "rgba(239,68,68,0.04)", border: "1px solid rgba(239,68,68,0.10)" }}>
                   <Ban className="w-4 h-4 shrink-0" style={{ color: "rgba(239,68,68,0.50)" }} />
                   <div className="flex-1 min-w-0">
-                    <span className="text-xs font-medium text-white/60">{bans!.length} blocked IP address{bans!.length !== 1 ? "es" : ""}</span>
+                    <span className="text-xs font-medium text-white/60">{bans!.length} banned IP{bans!.length !== 1 ? "s" : ""}</span>
                     <p className="text-[10px] font-mono text-white/25 mt-0.5">These IPs are banned from using the system due to violations</p>
                   </div>
                 </div>
@@ -279,63 +337,6 @@ export default function Dashboard() {
           </div>
         );
       })()}
-
-      <div className="rounded-xl p-4"
-        data-testid="panel-system-health"
-        style={{
-          background: "linear-gradient(90deg, rgba(0,229,255,0.04) 0%, rgba(6,10,15,0.8) 50%, rgba(0,229,255,0.04) 100%)",
-          border: "1px solid rgba(0,229,255,0.12)",
-        }}>
-        <div className="flex items-center gap-2 mb-3">
-          <HeartPulse className="w-4 h-4" style={{ color: "rgba(0,229,255,0.65)" }} />
-          <span className="font-mono text-[10px] tracking-[0.14em] uppercase" style={{ color: "rgba(0,229,255,0.55)" }}>
-            SYSTEM HEALTH
-          </span>
-          <span className="text-[10px] font-mono ml-2" style={{ color: "rgba(229,233,240,0.30)" }}>
-            How things are running right now
-          </span>
-        </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <div className="rounded-lg p-3" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.08)" }}>
-            <div className="flex items-center gap-1.5 mb-1">
-              <div className="w-1.5 h-1.5 rounded-full" style={{
-                background: activeSessions.length > 0 ? "#22c55e" : "rgba(0,229,255,0.40)",
-                boxShadow: activeSessions.length > 0 ? "0 0 6px rgba(34,197,94,0.5)" : "none",
-              }} />
-              <span className="font-mono text-[10px] font-bold" style={{ color: "rgba(229,233,240,0.70)" }}>
-                {activeSessions.length > 0 ? `${activeSessions.length} Active` : "Idle"}
-              </span>
-            </div>
-            <span className="text-[9px] font-mono" style={{ color: "rgba(229,233,240,0.35)" }}>
-              {activeSessions.length > 0 ? "Sessions running now" : "No sessions running"}
-            </span>
-          </div>
-          <div className="rounded-lg p-3" style={{ background: "rgba(34,197,94,0.03)", border: "1px solid rgba(34,197,94,0.08)" }}>
-            <span className="font-mono text-[10px] font-bold" style={{ color: "rgba(34,197,94,0.70)" }}>
-              {successRate}% Success
-            </span>
-            <div className="text-[9px] font-mono mt-1" style={{ color: "rgba(229,233,240,0.35)" }}>
-              {completedSessions.length} of {totalSessions} sessions completed
-            </div>
-          </div>
-          <div className="rounded-lg p-3" style={{ background: lockedSessions.length > 0 ? "rgba(239,68,68,0.03)" : "rgba(0,229,255,0.02)", border: `1px solid ${lockedSessions.length > 0 ? "rgba(239,68,68,0.08)" : "rgba(0,229,255,0.06)"}` }}>
-            <span className="font-mono text-[10px] font-bold" style={{ color: lockedSessions.length > 0 ? "rgba(239,68,68,0.70)" : "rgba(229,233,240,0.50)" }}>
-              {lockedSessions.length} Stopped
-            </span>
-            <div className="text-[9px] font-mono mt-1" style={{ color: "rgba(229,233,240,0.35)" }}>
-              {lockedSessions.length > 0 ? "Sessions halted due to errors" : "No sessions have been stopped"}
-            </div>
-          </div>
-          <div className="rounded-lg p-3" style={{ background: "rgba(0,229,255,0.02)", border: "1px solid rgba(0,229,255,0.06)" }}>
-            <span className="font-mono text-[10px] font-bold" style={{ color: "rgba(229,233,240,0.50)" }}>
-              {totalSessions} Total
-            </span>
-            <div className="text-[9px] font-mono mt-1" style={{ color: "rgba(229,233,240,0.35)" }}>
-              All sessions ever created
-            </div>
-          </div>
-        </div>
-      </div>
 
       {patternSummary && (
         <Link href="/intelligence#cross-run">
@@ -347,65 +348,83 @@ export default function Dashboard() {
             }}>
             <div className="flex items-center gap-2">
               <GitMerge className="w-4 h-4" style={{ color: "rgba(139,92,246,0.65)" }} />
-              <div>
-                <span className="font-mono text-[10px] tracking-[0.14em] uppercase" style={{ color: "rgba(139,92,246,0.55)" }}>
-                  RECURRING PATTERNS
-                </span>
-                <span className="text-[10px] font-mono ml-2" style={{ color: "rgba(229,233,240,0.30)" }}>
-                  Behaviors that keep appearing across sessions
-                </span>
-              </div>
+              <span className="text-xs font-medium" style={{ color: "rgba(139,92,246,0.65)" }}>
+                Patterns Across Users
+              </span>
             </div>
-            <div className="flex items-center gap-4 ml-auto">
-              <span className="font-mono text-[10px]" style={{ color: "rgba(96,165,250,0.55)" }}>
-                {patternSummary.candidates} new
+            <span className="text-[10px] font-mono" style={{ color: "rgba(96,165,250,0.55)" }}>
+              {patternSummary.candidates} potential
+            </span>
+            <span className="text-[10px] font-mono" style={{ color: "rgba(251,191,36,0.55)" }}>
+              {patternSummary.recurring} recurring
+            </span>
+            <span className="text-[10px] font-mono" style={{ color: "rgba(52,211,153,0.55)" }}>
+              {patternSummary.canonGrade} confirmed
+            </span>
+            {patternSummary.driftWarnings > 0 && (
+              <span className="text-[10px] font-mono" style={{ color: "rgba(225,29,72,0.55)" }}>
+                {patternSummary.driftWarnings} drifting
               </span>
-              <span className="font-mono text-[10px]" style={{ color: "rgba(251,191,36,0.55)" }}>
-                {patternSummary.recurring} recurring
-              </span>
-              <span className="font-mono text-[10px]" style={{ color: "rgba(52,211,153,0.55)" }}>
-                {patternSummary.canonGrade} confirmed
-              </span>
-              {patternSummary.driftWarnings > 0 && (
-                <span className="font-mono text-[10px]" style={{ color: "rgba(225,29,72,0.55)" }}>
-                  {patternSummary.driftWarnings} drifting
-                </span>
-              )}
-            </div>
+            )}
           </div>
         </Link>
       )}
 
-      <div>
-        <div className="flex items-center gap-2 mb-3">
-          <BarChart3 className="w-4 h-4" style={{ color: "rgba(0,229,255,0.45)" }} />
-          <span className="font-mono text-[10px] tracking-[0.14em] uppercase" style={{ color: "rgba(0,229,255,0.45)" }}>
-            QUICK ACCESS
-          </span>
-          <span className="text-[10px] font-mono ml-2" style={{ color: "rgba(229,233,240,0.30)" }}>
-            Jump to any area of the admin panel
-          </span>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3" data-testid="grid-quick-access">
-          {QUICK_ACCESS_CARDS.map((card) => (
-            <Link key={card.url} href={card.url}>
-              <div className="glass-panel rounded-xl p-4 cursor-pointer hover:border-white/20 transition-all group h-full"
-                data-testid={`card-quick-${card.title.toLowerCase().replace(/\s+/g, "-")}`}
-                style={{
-                  background: `linear-gradient(135deg, ${card.color}0.04) 0%, rgba(6,10,15,0.6) 100%)`,
-                  borderLeft: `3px solid ${card.color}0.35)`,
-                }}>
-                <div className="flex items-center gap-2 mb-2">
-                  <card.icon className="w-4 h-4" style={{ color: `${card.color}0.65)` }} />
-                  <span className="text-sm font-medium" style={{ color: "rgba(229,233,240,0.80)" }}>{card.title}</span>
-                </div>
-                <p className="text-[11px] leading-relaxed" style={{ color: "rgba(229,233,240,0.40)" }}>
-                  {card.description}
-                </p>
-              </div>
-            </Link>
-          ))}
-        </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4" data-testid="grid-stat-cards">
+        <Link href="/intelligence#protocols">
+          <div className="glass-panel rounded-xl p-4 cursor-pointer hover:border-primary/40 transition-all group"
+            data-testid="card-stat-protocols"
+            style={{ background: "linear-gradient(135deg, rgba(0,229,255,0.04) 0%, rgba(6,10,15,0.6) 100%)", borderLeft: "3px solid rgba(0,229,255,0.40)" }}>
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-[10px] font-mono tracking-wider uppercase" style={{ color: "rgba(0,229,255,0.50)" }}>Protocols</span>
+              <List className="w-4 h-4" style={{ color: "rgba(0,229,255,0.45)" }} />
+            </div>
+            <div className="text-2xl font-bold font-orbitron" style={{ color: "rgba(0,229,255,0.90)" }}>{protocols?.length || 0}</div>
+            <div className="text-[10px] font-mono mt-1" style={{ color: "rgba(255,255,255,0.30)" }}>Defined schemas</div>
+          </div>
+        </Link>
+
+        <Link href="/sessions">
+          <div className="glass-panel rounded-xl p-4 cursor-pointer hover:border-blue-500/30 transition-all group"
+            data-testid="card-stat-active"
+            style={{ background: "linear-gradient(135deg, rgba(59,130,246,0.04) 0%, rgba(6,10,15,0.6) 100%)", borderLeft: "3px solid rgba(59,130,246,0.40)" }}>
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-[10px] font-mono tracking-wider uppercase" style={{ color: "rgba(59,130,246,0.55)" }}>Running Now</span>
+              <Activity className="w-4 h-4" style={{ color: "rgba(59,130,246,0.50)" }} />
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="text-2xl font-bold font-orbitron" style={{ color: "rgba(59,130,246,0.90)" }}>{activeSessions.length}</div>
+              <MiniSparkline values={sessionSparkline} color="rgba(59,130,246,0.6)" />
+            </div>
+            <div className="text-[10px] font-mono mt-1" style={{ color: "rgba(255,255,255,0.30)" }}>Active sessions</div>
+          </div>
+        </Link>
+
+        <Link href="/audit-logs?status=hardlocked">
+          <div className="glass-panel rounded-xl p-4 cursor-pointer hover:border-red-500/30 transition-all group"
+            data-testid="card-stat-hardlocked"
+            style={{ background: "linear-gradient(135deg, rgba(239,68,68,0.04) 0%, rgba(6,10,15,0.6) 100%)", borderLeft: "3px solid rgba(239,68,68,0.35)" }}>
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-[10px] font-mono tracking-wider uppercase" style={{ color: "rgba(239,68,68,0.55)" }}>Blocked</span>
+              <ShieldAlert className="w-4 h-4" style={{ color: "rgba(239,68,68,0.50)" }} />
+            </div>
+            <div className="text-2xl font-bold font-orbitron" style={{ color: "rgba(239,68,68,0.85)" }}>{blockedSessions.length}</div>
+            <div className="text-[10px] font-mono mt-1" style={{ color: "rgba(255,255,255,0.30)" }}>Runs that couldn't finish</div>
+          </div>
+        </Link>
+
+        <Link href="/audit-logs?status=completed">
+          <div className="glass-panel rounded-xl p-4 cursor-pointer hover:border-green-500/30 transition-all group"
+            data-testid="card-stat-completed"
+            style={{ background: "linear-gradient(135deg, rgba(34,197,94,0.04) 0%, rgba(6,10,15,0.6) 100%)", borderLeft: "3px solid rgba(34,197,94,0.35)" }}>
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-[10px] font-mono tracking-wider uppercase" style={{ color: "rgba(34,197,94,0.55)" }}>Completed</span>
+              <CheckCircle2 className="w-4 h-4" style={{ color: "rgba(34,197,94,0.50)" }} />
+            </div>
+            <div className="text-2xl font-bold font-orbitron" style={{ color: "rgba(34,197,94,0.85)" }}>{completedSessions.length}</div>
+            <div className="text-[10px] font-mono mt-1" style={{ color: "rgba(255,255,255,0.30)" }}>{completionRate}% completion rate</div>
+          </div>
+        </Link>
       </div>
 
       {(hasBans || !isLoadingBans) && (
@@ -437,6 +456,7 @@ export default function Dashboard() {
           </button>
           {bansExpanded && (
             <div className="px-4 pb-4">
+              <SectionHelper text="IP addresses that have been blocked from accessing the platform" />
               {isLoadingBans ? (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground py-4">
                   <Loader2 className="w-4 h-4 animate-spin" />Loading...
@@ -446,13 +466,17 @@ export default function Dashboard() {
                   <p className="text-xs text-muted-foreground font-mono">No blocked IPs — all clear</p>
                 </div>
               ) : (
-                <div className="space-y-2">
+                <div className="space-y-2 mt-2">
                   {bans!.map(ban => (
-                    <div key={ban.id} className="flex items-center justify-between p-3 rounded-lg border border-white/5 hover:border-red-500/20 transition-colors"
-                      style={{ background: "rgba(0,0,0,0.20)" }}>
+                    <div key={ban.id}
+                      className="flex items-center justify-between p-3 rounded-lg border border-white/5 hover:border-red-500/20 transition-colors cursor-pointer"
+                      style={{ background: "rgba(0,0,0,0.20)" }}
+                      onClick={() => setSelectedBanIp(ban.ip)}
+                      data-testid={`row-ban-${ban.ip}`}
+                    >
                       <div>
                         <div className="flex items-center gap-2">
-                          <Link href={`/audit-logs?ip=${encodeURIComponent(ban.ip)}`} className="font-mono text-sm text-white/70 hover:text-red-400/80 transition-colors" data-testid={`link-ban-ip-${ban.ip}`}>{ban.ip}</Link>
+                          <span className="font-mono text-sm text-white/70" data-testid={`link-ban-ip-${ban.ip}`}>{ban.ip}</span>
                           {ban.isPermanent && (
                             <span className="text-[9px] font-mono font-bold bg-red-950/40 border border-destructive/30 text-destructive px-1.5 py-0.5 rounded">PERMANENT</span>
                           )}
@@ -466,7 +490,7 @@ export default function Dashboard() {
                         size="sm"
                         variant="outline"
                         disabled={unbanMutation.isPending}
-                        onClick={() => unbanMutation.mutate(ban.ip)}
+                        onClick={(e) => { e.stopPropagation(); unbanMutation.mutate(ban.ip); }}
                         className="text-xs border-white/10 text-white/40 hover:text-white/70 hover:border-red-400/30"
                       >
                         <Trash2 className="w-3 h-3 mr-1" />Remove Ban
@@ -480,6 +504,11 @@ export default function Dashboard() {
         </div>
       )}
 
+      <EnrichedIpPanel
+        ip={selectedBanIp}
+        onClose={() => setSelectedBanIp(null)}
+      />
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="glass-panel rounded-xl overflow-hidden" data-testid="panel-active-sessions">
           <button
@@ -489,27 +518,28 @@ export default function Dashboard() {
             style={{ borderBottom: "1px solid rgba(0,229,255,0.08)" }}>
             <Terminal className="w-4 h-4" style={{ color: "rgba(59,130,246,0.65)" }} />
             <div>
-              <span className="text-sm font-medium text-white/70">Active Sessions</span>
-              <span className="text-[10px] font-mono ml-2" style={{ color: "rgba(229,233,240,0.30)" }}>Sessions running right now</span>
+              <span className="text-sm font-medium text-white/70">Active Runs</span>
+              <span className="text-[10px] font-mono ml-2" style={{ color: "rgba(229,233,240,0.30)" }}>Runs happening right now</span>
             </div>
             {activeSessions.length > 0 && (
               <span className="text-[10px] font-mono px-1.5 py-0.5 rounded ml-auto"
                 style={{ background: "rgba(59,130,246,0.10)", color: "rgba(59,130,246,0.70)" }}>
-                {activeSessions.length} RUNNING
+                {activeSessions.length} running
               </span>
             )}
             {sessionsExpanded ? <ChevronUp className="w-4 h-4 text-white/30" /> : <ChevronDown className="w-4 h-4 text-white/30" />}
           </button>
           {sessionsExpanded && <div className="p-4">
+            <SectionHelper text="Sessions that are currently running right now" />
             {activeSessions.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-32 text-center">
-                <div className="text-xs font-mono text-white/25 mb-2">No active sessions</div>
+                <div className="text-xs font-mono text-white/25 mb-2">No active runs right now</div>
                 <Link href="/sessions">
                   <Button variant="link" className="text-xs" style={{ color: "rgba(0,229,255,0.60)" }}>View All Sessions</Button>
                 </Link>
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-3 mt-2">
                 {activeSessions.slice(0, 5).map((session) => {
                   const protocol = protocols?.find(p => p.id === session.protocolId);
                   const phaseProgress = session.currentPhaseIndex ?? 0;
@@ -517,34 +547,34 @@ export default function Dashboard() {
                   const totalPhases = (Array.isArray(def?.phases) ? def.phases.length : 21);
                   const progressPct = Math.round((phaseProgress / totalPhases) * 100);
                   return (
-                    <Link key={session.id} href={`/audit-logs?session=${session.id}`}>
-                      <div className="p-3 rounded-lg border border-white/5 hover:border-blue-500/20 transition-all cursor-pointer"
-                        data-testid={`card-active-session-${session.id}`}
-                        style={{ background: "rgba(0,0,0,0.20)" }}>
-                        <div className="flex items-center justify-between mb-2">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.75)" }}>
-                              SES-{session.id.toString().padStart(4, '0')}
-                            </span>
-                            <StatusBadge status={session.status} />
-                          </div>
-                          <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.30)" }}>
-                            Step {phaseProgress}/{totalPhases}
+                    <div key={session.id}
+                      className="p-3 rounded-lg border border-white/5 hover:border-blue-500/20 transition-all cursor-pointer"
+                      data-testid={`card-active-session-${session.id}`}
+                      style={{ background: "rgba(0,0,0,0.20)" }}
+                      onClick={() => setSelectedActiveSessionId(session.id)}>
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.75)" }}>
+                            Run #{session.id}
                           </span>
+                          <StatusBadge status={session.status} />
                         </div>
-                        <div className="text-[10px] text-white/35 font-mono mb-2">
-                          {protocol?.name || 'Protocol'} · {formatDistanceToNow(new Date(session.createdAt), { addSuffix: true })}
-                        </div>
-                        <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.06)" }}>
-                          <div className="h-full rounded-full transition-all duration-500"
-                            style={{
-                              width: `${progressPct}%`,
-                              background: "linear-gradient(90deg, rgba(59,130,246,0.60) 0%, rgba(0,229,255,0.60) 100%)",
-                              boxShadow: "0 0 6px rgba(59,130,246,0.30)",
-                            }} />
-                        </div>
+                        <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.30)" }}>
+                          Step {phaseProgress}/{totalPhases}
+                        </span>
                       </div>
-                    </Link>
+                      <div className="text-[10px] text-white/35 font-mono mb-2">
+                        {protocol?.name || 'Protocol'} · started {formatDistanceToNow(new Date(session.createdAt), { addSuffix: true })}
+                      </div>
+                      <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.06)" }}>
+                        <div className="h-full rounded-full transition-all duration-500"
+                          style={{
+                            width: `${progressPct}%`,
+                            background: "linear-gradient(90deg, rgba(59,130,246,0.60) 0%, rgba(0,229,255,0.60) 100%)",
+                            boxShadow: "0 0 6px rgba(59,130,246,0.30)",
+                          }} />
+                      </div>
+                    </div>
                   );
                 })}
               </div>
@@ -567,11 +597,14 @@ export default function Dashboard() {
             {logsExpanded ? <ChevronUp className="w-4 h-4 text-white/30" /> : <ChevronDown className="w-4 h-4 text-white/30" />}
           </button>
           {logsExpanded && <div className="p-4">
-            <div className="space-y-2">
+            <SectionHelper text="The latest events across your system" />
+            <div className="space-y-2 mt-2">
               {logs?.slice(0, 7).map((log) => {
                 const severity = getSeverity(log.action);
                 const colors = SEVERITY_COLORS[severity];
                 const logHref = log.sessionId ? `/audit-logs?session=${log.sessionId}` : "/audit-logs";
+                const label = ACTION_LABELS[log.action] || log.action.replace(/_/g, " ");
+                const logIdentity = getLogIdentity(log);
                 return (
                   <Link key={log.id} href={logHref} className="block no-underline">
                     <div
@@ -581,16 +614,20 @@ export default function Dashboard() {
                       <div className="mt-1.5 w-2 h-2 rounded-full shrink-0" style={{ background: colors.dot }} />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-medium capitalize truncate" style={{ color: "rgba(255,255,255,0.65)" }}>
-                            {log.action.replace(/_/g, " ")}
+                          <span className="text-xs font-medium truncate" style={{ color: "rgba(255,255,255,0.65)" }}>
+                            {label}
                           </span>
                           <span className="text-[9px] text-white/25 font-mono shrink-0">
                             {formatDistanceToNow(new Date(log.createdAt), { addSuffix: true })}
                           </span>
                         </div>
-                        <div className="text-[10px] text-white/30 font-mono truncate mt-0.5">
-                          {log.sessionId ? `Session ${log.sessionId.toString().padStart(4, "0")}` : "SYSTEM"}
-                          {log.phaseExecutionId ? ` · Step ${log.phaseExecutionId}` : ""}
+                        <div className="text-[10px] text-white/30 font-mono truncate mt-0.5 flex items-center gap-1.5">
+                          {logIdentity?.identity && (
+                            <span className="text-cyan-400/60" data-testid={`log-identity-${log.id}`}>{logIdentity.identity}</span>
+                          )}
+                          {logIdentity?.identity && logIdentity?.ip && <span className="text-white/15">·</span>}
+                          {logIdentity?.ip && <span data-testid={`log-ip-${log.id}`}>{logIdentity.ip}</span>}
+                          {!logIdentity && (log.sessionId ? `Run #${log.sessionId}` : "System")}
                         </div>
                       </div>
                     </div>
@@ -613,6 +650,51 @@ export default function Dashboard() {
           </div>}
         </div>
       </div>
+
+      {(() => {
+        const session = selectedActiveSessionId ? sessions?.find(s => s.id === selectedActiveSessionId) : null;
+        const protocol = session ? protocols?.find(p => p.id === session.protocolId) : null;
+        const phaseProgress = session?.currentPhaseIndex ?? 0;
+        const def = protocol?.definition as Record<string, unknown> | undefined;
+        const totalPhases = Array.isArray(def?.phases) ? def.phases.length : 21;
+        const progressPct = totalPhases > 0 ? Math.round((phaseProgress / totalPhases) * 100) : 0;
+        return (
+          <DetailPanel
+            open={!!session}
+            onClose={() => setSelectedActiveSessionId(null)}
+            title={session ? `Run #${session.id}` : ""}
+            subtitle={session?.clientIp ? `From ${session.clientIp}` : "Active run details"}
+          >
+            {session && (
+              <>
+                <DetailSection title="Run Info">
+                  <DetailField label="Run ID" value={session.id} />
+                  <DetailField label="Status" value={session.status === "in_progress" ? "Running" : session.status} />
+                  <DetailField label="Protocol" value={protocol?.name || "Unknown"} />
+                  <DetailField label="Provider" value={session.provider?.toUpperCase()} />
+                  <DetailField label="Progress" value={`${phaseProgress}/${totalPhases} phases (${progressPct}%)`} />
+                  <DetailField label="Started" value={formatDistanceToNow(new Date(session.createdAt), { addSuffix: true })} />
+                </DetailSection>
+                <DetailSection title="Origin">
+                  <DetailField label="IP Address" value={session.clientIp} />
+                </DetailSection>
+                <div className="pt-2 space-y-2">
+                  <Link href={`/sessions/${session.id}`}>
+                    <button className="w-full text-left text-xs font-mono px-3 py-2 rounded border border-white/10 text-white/50 hover:text-white/80 hover:border-white/20 transition-colors" data-testid="button-open-active-run">
+                      Open full run view
+                    </button>
+                  </Link>
+                  <Link href={`/audit-logs?session=${session.id}`}>
+                    <button className="w-full text-left text-xs font-mono px-3 py-2 rounded border border-white/10 text-white/50 hover:text-white/80 hover:border-white/20 transition-colors" data-testid="button-view-active-run-activity">
+                      View activity log
+                    </button>
+                  </Link>
+                </div>
+              </>
+            )}
+          </DetailPanel>
+        );
+      })()}
     </div>
   );
 }

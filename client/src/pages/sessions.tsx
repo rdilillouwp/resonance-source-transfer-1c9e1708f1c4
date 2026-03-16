@@ -14,8 +14,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Loader2, Play, Terminal, Shield, Lock, Check, Activity, Globe, ShieldAlert, Server, Users, AlertTriangle, Trash2 } from "lucide-react";
+import { Loader2, Play, Terminal, Shield, Lock, Check, Activity, Globe, ShieldAlert, Server, Users, AlertTriangle, Trash2, Info } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { DetailPanel, DetailSection, DetailField } from "@/components/detail-panel";
+import { SectionHelper } from "@/components/section-helper";
 import { useToast } from "@/hooks/use-toast";
 import { format, formatDistanceToNow } from "date-fns";
 import { StatusBadge } from "@/components/status-badge";
@@ -123,7 +125,7 @@ export default function Sessions() {
       return res.json();
     },
     onSuccess: (data) => {
-      toast({ title: "Session purged", description: `SES-${String(data.sessionId).padStart(4, "0")} has been permanently deleted.${data.ipBanned ? " IP has been banned." : ""}` });
+      toast({ title: "Run purged", description: `Run #${data.sessionId} has been permanently deleted.${data.ipBanned ? " IP has been banned." : ""}` });
       setPurgeTarget(null);
       setPurgeBanIp(false);
       queryClient.invalidateQueries({ queryKey: ["/api/sessions"] });
@@ -135,6 +137,7 @@ export default function Sessions() {
     },
   });
 
+  const [selectedRow, setSelectedRow] = useState<Session | null>(null);
   const [open, setOpen] = useState(false);
   const [formData, setFormData] = useState({
     protocolId: "",
@@ -152,7 +155,7 @@ export default function Sessions() {
       provider: formData.provider,
     }, {
       onSuccess: (session) => {
-        toast({ title: "Session initialized", description: `SES-${String(session.id).padStart(4,"0")} ready for execution.` });
+        toast({ title: "Run started", description: `Run #${session.id} ready for execution.` });
         setOpen(false);
         setFormData({ protocolId: "", provider: "openai" });
         navigate(`/sessions/${session.id}`);
@@ -184,12 +187,15 @@ export default function Sessions() {
         </div>
       )}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <WolfPageHeader title="Sessions" subtitle="All active and completed sessions — view progress, status, and start new runs" icon={Terminal} />
+        <div>
+          <WolfPageHeader title="Sessions" subtitle="All your runs — active, completed, and blocked" icon={Terminal} />
+          <SectionHelper text="View and manage all runs — click any row for details, or start a new run" />
+        </div>
 
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2 text-xs font-mono">
-            <span className="px-2 py-1 bg-blue-950/30 border border-blue-900/30 text-blue-400 rounded">{activeSessions.length} ACTIVE</span>
-            <span className="px-2 py-1 bg-red-950/30 border border-red-900/30 text-destructive rounded">{lockedSessions.length} LOCKED</span>
+            <span className="px-2 py-1 bg-blue-950/30 border border-blue-900/30 text-blue-400 rounded">{activeSessions.length} RUNNING</span>
+            <span className="px-2 py-1 bg-red-950/30 border border-red-900/30 text-destructive rounded">{lockedSessions.length} BLOCKED</span>
             <span className="px-2 py-1 bg-green-950/30 border border-green-900/30 text-green-400 rounded">{completedSessions.length} DONE</span>
           </div>
           <Dialog open={open} onOpenChange={setOpen}>
@@ -326,17 +332,18 @@ export default function Sessions() {
               <TableBody>
                 {displayData.map((session) => {
                   const protocol = protocols?.find(p => p.id === session.protocolId);
-                  const phases = (protocol?.definition as any)?.phases || [];
+                  const def = protocol?.definition as { phases?: Array<{ name?: string }> } | undefined;
+                  const phases = def?.phases || [];
                   const totalPhases = phases.length;
                   const phasePct = totalPhases > 0 ? Math.round((session.currentPhaseIndex / totalPhases) * 100) : 0;
                   const currentPhaseName = phases[session.currentPhaseIndex]?.name;
 
                   return (
-                    <TableRow key={session.id} className="border-border/50 hover:bg-black/40 transition-colors" data-testid={`row-session-${session.id}`}>
+                    <TableRow key={session.id} className="border-border/50 hover:bg-black/40 transition-colors cursor-pointer" data-testid={`row-session-${session.id}`} onClick={() => setSelectedRow(session)}>
                       <TableCell className="font-mono text-sm">
                         <div className="flex items-center gap-1.5">
-                          <span className="text-muted-foreground">SES-</span>
-                          <span>{String(session.id).padStart(4,"0")}</span>
+                          <span className="text-muted-foreground">Run #</span>
+                          <span>{session.id}</span>
                           {session.priorSessionId && (
                             <span className="text-[9px] px-1 py-0 rounded border border-amber-500/30 text-amber-400/70 bg-amber-950/20" data-testid={`prior-badge-${session.id}`}>
                               F/U #{session.priorSessionId}
@@ -516,6 +523,57 @@ export default function Sessions() {
         </CardContent>
       </Card>
 
+      <DetailPanel
+        open={!!selectedRow}
+        onClose={() => setSelectedRow(null)}
+        title={selectedRow ? `Run #${selectedRow.id}` : ""}
+        subtitle={selectedRow?.clientIp ? `From ${selectedRow.clientIp}` : "Run details"}
+      >
+        {selectedRow && (() => {
+          const protocol = protocols?.find(p => p.id === selectedRow.protocolId);
+          const def = protocol?.definition as { phases?: Array<{ name?: string }> } | undefined;
+          const phases = def?.phases || [];
+          const totalPhases = phases.length;
+          const phasePct = totalPhases > 0 ? Math.round((selectedRow.currentPhaseIndex / totalPhases) * 100) : 0;
+          const intel = ipIntelMap?.[selectedRow.clientIp ?? ""];
+          return (
+            <>
+              <DetailSection title="Run Info">
+                <DetailField label="Run ID" value={selectedRow.id} />
+                <DetailField label="Status" value={selectedRow.status === "hardlocked" ? "Blocked" : selectedRow.status === "in_progress" ? "Running" : selectedRow.status} />
+                <DetailField label="Protocol" value={protocol?.name || "Unknown"} />
+                <DetailField label="Provider" value={selectedRow.provider.toUpperCase()} />
+                <DetailField label="Progress" value={`${selectedRow.currentPhaseIndex}/${totalPhases} phases (${phasePct}%)`} />
+                <DetailField label="Started" value={formatDistanceToNow(new Date(selectedRow.createdAt), { addSuffix: true })} />
+              </DetailSection>
+              <DetailSection title="Origin">
+                <DetailField label="IP Address" value={selectedRow.clientIp} />
+                {intel?.city && <DetailField label="Location" value={`${intel.city}, ${intel.country}`} />}
+                {intel?.isVpn && <DetailField label="VPN" value="Yes" color="text-amber-400" />}
+                {intel?.isHosting && <DetailField label="Datacenter" value="Yes" color="text-orange-400" />}
+              </DetailSection>
+              {failureReasons?.[selectedRow.id] && (
+                <DetailSection title="Failure Reason">
+                  <p className="text-xs font-mono text-red-400/80">{failureReasons[selectedRow.id]}</p>
+                </DetailSection>
+              )}
+              <div className="pt-2 space-y-2">
+                <Link href={`/sessions/${selectedRow.id}`}>
+                  <button className="w-full text-left text-xs font-mono px-3 py-2 rounded border border-white/10 text-white/50 hover:text-white/80 hover:border-white/20 transition-colors" data-testid="button-open-run">
+                    Open full run view
+                  </button>
+                </Link>
+                <Link href={`/audit-logs?session=${selectedRow.id}`}>
+                  <button className="w-full text-left text-xs font-mono px-3 py-2 rounded border border-white/10 text-white/50 hover:text-white/80 hover:border-white/20 transition-colors" data-testid="button-view-run-activity">
+                    View activity log
+                  </button>
+                </Link>
+              </div>
+            </>
+          );
+        })()}
+      </DetailPanel>
+
       <Dialog open={!!purgeTarget} onOpenChange={(open) => { if (!open) { setPurgeTarget(null); setPurgeBanIp(false); } }}>
         <DialogContent className="sm:max-w-[440px] border-destructive/30 bg-card">
           <DialogHeader>
@@ -524,7 +582,7 @@ export default function Sessions() {
               Purge Session
             </DialogTitle>
             <DialogDescription>
-              This will permanently delete <span className="font-mono font-bold text-foreground">SES-{purgeTarget ? String(purgeTarget.id).padStart(4, "0") : ""}</span> and all associated data including audit logs, phase executions, evidence data, generated assets, and output bundles. This action cannot be undone.
+              This will permanently delete <span className="font-mono font-bold text-foreground">Run #{purgeTarget?.id ?? ""}</span> and all associated data including audit logs, phase executions, evidence data, generated assets, and output bundles. This action cannot be undone.
             </DialogDescription>
           </DialogHeader>
           {purgeTarget?.clientIp && (

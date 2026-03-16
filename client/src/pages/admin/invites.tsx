@@ -1,4 +1,5 @@
 import { WolfPageHeader } from "@/components/wolf-page-header";
+import { SectionHelper } from "@/components/section-helper";
 import { useState, CSSProperties, useRef, useCallback, useEffect } from "react";
 import { Link } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -1006,6 +1007,7 @@ export default function AdminInvites() {
   return (
     <div className="space-y-8 animate-in fade-in duration-500 max-w-3xl">
       <WolfPageHeader title="Invite Codes" subtitle="Create shareable codes that let people access the platform — set usage limits and track who joins" icon={Key} />
+      <SectionHelper text="Create and manage invite codes that grant users access to run sessions. Each code can have a usage limit." />
 
       <div className="grid grid-cols-3 gap-4" data-testid="panel-invite-summary">
         <div className="glass-panel rounded-xl p-4 bg-gradient-to-br from-violet-500/10 to-transparent">
