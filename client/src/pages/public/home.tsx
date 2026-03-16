@@ -60,6 +60,7 @@ const TOTAL_PHASES = 21;
 type RunState = "idle" | "running" | "completed" | "hardlocked" | "knowledge_gap" | "error";
 type StageState = "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped";
 type Section = "runtime" | "execution" | "reviews";
+type ResultTab = "results" | "analysis" | "certification" | "actions";
 type ProviderName = "openai" | "anthropic" | "gemini";
 
 const PROVIDER_LIST: { id: ProviderName; label: string; model: string; integrated: boolean }[] = [
@@ -1751,8 +1752,8 @@ function PhaseBreakdownSection({ phaseTimeline }: { phaseTimeline: PhaseTimeline
   );
 }
 
-function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin }: {
-  status: PublicStatus | null; runState: RunState; elapsedSeconds: number; sessionId: number | null; isAdmin?: boolean;
+function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin, activeTab }: {
+  status: PublicStatus | null; runState: RunState; elapsedSeconds: number; sessionId: number | null; isAdmin?: boolean; activeTab?: ResultTab;
 }) {
   const [generatedImage, setGeneratedImage] = useState<{ imageBase64: string; prompt: string } | null>(null);
   const [showIpModal, setShowIpModal] = useState(false);
@@ -1923,6 +1924,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
   }, [fullStandardWords, runState, displayedRevealCount]);
 
   const isTerminal = runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap";
+  const showSection = (tab: ResultTab) => !activeTab || activeTab === tab;
 
   const baselinePanel = (
     <div className="rounded-lg overflow-hidden flex flex-col transition-all duration-500"
@@ -2119,43 +2121,47 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
 
   return (
     <div className="animate-fade-up space-y-3">
-      <div className="lg:hidden flex rounded-lg overflow-hidden mb-2" style={{ border: "1px solid rgba(255,255,255,0.08)" }}>
-        <button
-          data-testid="tab-baseline"
-          onClick={() => setMobileTab("baseline")}
-          className="flex-1 py-2 text-[12px] font-mono font-semibold tracking-wide text-center transition-colors"
-          style={{
-            background: mobileTab === "baseline" ? "rgba(0,229,255,0.10)" : "rgba(255,255,255,0.02)",
-            color: mobileTab === "baseline" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.35)",
-            borderRight: "1px solid rgba(255,255,255,0.08)",
-          }}
-        >
-          BASELINE
-        </button>
-        <button
-          data-testid="tab-protocol"
-          onClick={() => setMobileTab("protocol")}
-          className="flex-1 py-2 text-[12px] font-mono font-semibold tracking-wide text-center transition-colors"
-          style={{
-            background: mobileTab === "protocol" ? "rgba(0,229,255,0.10)" : "rgba(255,255,255,0.02)",
-            color: mobileTab === "protocol" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.35)",
-          }}
-        >
-          PROTOCOL
-        </button>
-      </div>
+      {showSection("results") && (
+        <>
+          <div className="lg:hidden flex rounded-lg overflow-hidden mb-2" style={{ border: "1px solid rgba(255,255,255,0.08)" }}>
+            <button
+              data-testid="tab-baseline"
+              onClick={() => setMobileTab("baseline")}
+              className="flex-1 py-2 text-[12px] font-mono font-semibold tracking-wide text-center transition-colors"
+              style={{
+                background: mobileTab === "baseline" ? "rgba(0,229,255,0.10)" : "rgba(255,255,255,0.02)",
+                color: mobileTab === "baseline" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.35)",
+                borderRight: "1px solid rgba(255,255,255,0.08)",
+              }}
+            >
+              BASELINE
+            </button>
+            <button
+              data-testid="tab-protocol"
+              onClick={() => setMobileTab("protocol")}
+              className="flex-1 py-2 text-[12px] font-mono font-semibold tracking-wide text-center transition-colors"
+              style={{
+                background: mobileTab === "protocol" ? "rgba(0,229,255,0.10)" : "rgba(255,255,255,0.02)",
+                color: mobileTab === "protocol" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.35)",
+              }}
+            >
+              PROTOCOL
+            </button>
+          </div>
 
-      <div className="hidden lg:grid lg:grid-cols-2 gap-3" style={{ alignItems: "stretch" }}>
-        {baselinePanel}
-        {protocolPanel}
-      </div>
+          <div className="hidden lg:grid lg:grid-cols-2 gap-3" style={{ alignItems: "stretch" }}>
+            {baselinePanel}
+            {protocolPanel}
+          </div>
 
-      <div className="lg:hidden">
-        {mobileTab === "baseline" ? baselinePanel : protocolPanel}
-      </div>
+          <div className="lg:hidden">
+            {mobileTab === "baseline" ? baselinePanel : protocolPanel}
+          </div>
+        </>
+      )}
 
       {/* Certification Seal */}
-      {(runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && (
+      {showSection("results") && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && (
         <div className="flex items-center justify-center gap-3 py-3" data-testid="certification-seal">
           <div className={`w-14 h-14 rounded-full border flex items-center justify-center shrink-0`}
             style={{
@@ -2182,13 +2188,13 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
       )}
 
       {/* Differential Analysis */}
-      {runState === "completed" && status?.standardOutput && status?.protocolOutput && (
+      {showSection("analysis") && runState === "completed" && status?.standardOutput && status?.protocolOutput && (
         <DiffPanel baseline={status.standardOutput} protocol={status.protocolOutput} sessionId={sessionId} isAdmin={isAdmin} />
       )}
 
 
       {/* Public actions: Download Certification */}
-      {(runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && sessionId && (
+      {showSection("actions") && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && sessionId && (
         <div className="flex gap-2" data-testid="results-actions">
           <button
             data-testid="button-download-cert"
@@ -2263,11 +2269,11 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
       )}
 
       {/* Phase Breakdown Accordion — admin only (methodology is not exposed to public users) */}
-      {isAdmin && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && status?.phaseTimeline && (
+      {showSection("certification") && isAdmin && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && status?.phaseTimeline && (
         <PhaseBreakdownSection phaseTimeline={status.phaseTimeline} />
       )}
 
-      {isAdmin && runState === "completed" && sessionId && (
+      {showSection("actions") && isAdmin && runState === "completed" && sessionId && (
         <div className="space-y-3">
           <div className="flex gap-2">
             <button
@@ -2332,7 +2338,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
         </div>
       )}
 
-      {isAdmin && runState === "completed" && sessionId && (
+      {showSection("actions") && isAdmin && runState === "completed" && sessionId && (
         <div>
           <button
             data-testid="button-ip-protection"
@@ -4230,6 +4236,7 @@ export default function PublicHome() {
   const [tickerMessages, setTickerMessages] = useState<string[]>([]);
   const [showStopConfirm, setShowStopConfirm] = useState(false);
   const [stopping, setStopping] = useState(false);
+  const [resultTab, setResultTab] = useState<ResultTab>("results");
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const runStartRef = useRef<number | null>(null);
@@ -4360,7 +4367,7 @@ export default function PublicHome() {
       }
     }
 
-    setRunState("running"); setStatus(null); setError(null); stopPolling(); stopComparisonPolling();
+    setRunState("running"); setStatus(null); setError(null); setResultTab("results"); stopPolling(); stopComparisonPolling();
     setTickerMessages([]); setCrossModelSummary(null); setComparisonGroupStatus(null);
     setActiveSection("execution");
     const effectiveContentType = contentType === "auto" ? undefined : contentType;
@@ -4506,7 +4513,7 @@ export default function PublicHome() {
     const userApiKey = !PROVIDER_LIST.find(p => p.id === provider)?.integrated
       ? (byokKeys[provider] ?? undefined)
       : undefined;
-    setRunState("running"); setStatus(null); setError(null); stopPolling();
+    setRunState("running"); setStatus(null); setError(null); setResultTab("results"); stopPolling();
     setTickerMessages([]);
     setActiveSection("execution");
     const effectiveContentType = contentType === "auto" ? undefined : contentType;
@@ -5110,6 +5117,46 @@ export default function PublicHome() {
                         <HardlockPanel hardlockReason={status?.hardlockReason ?? null} />
                       )}
 
+                      {/* ── Result Tabs — visible when run is active or finished ── */}
+                      {isRunActive && (() => {
+                        const hasDiffContent = runState === "completed" && !!status?.standardOutput && !!status?.protocolOutput;
+                        const hasCertContent = isAdmin && isFinished;
+                        const tabs: { key: ResultTab; label: string }[] = [
+                          { key: "results", label: "Results" },
+                          ...(hasDiffContent ? [{ key: "analysis" as ResultTab, label: "Analysis" }] : []),
+                          ...(hasCertContent ? [{ key: "certification" as ResultTab, label: "Certification" }] : []),
+                          { key: "actions", label: "Actions" },
+                        ];
+                        return (
+                          <div
+                            className="flex items-center gap-0.5 overflow-x-auto scrollbar-hide rounded-lg p-0.5"
+                            style={{ background: "rgba(0,0,0,0.25)", border: "1px solid rgba(0,229,255,0.08)" }}
+                            data-testid="result-tabs"
+                          >
+                            {tabs.map(tab => {
+                              const isActive = resultTab === tab.key;
+                              const isDisabled = runState === "running" && tab.key !== "results";
+                              return (
+                                <button
+                                  key={tab.key}
+                                  data-testid={`tab-${tab.key}`}
+                                  onClick={() => !isDisabled && setResultTab(tab.key)}
+                                  disabled={isDisabled}
+                                  className={`shrink-0 px-4 py-1.5 rounded-md text-xs font-mono tracking-wide transition-all duration-200 ${isDisabled ? "cursor-not-allowed opacity-30" : "cursor-pointer"}`}
+                                  style={{
+                                    background: isActive ? "rgba(0,229,255,0.10)" : "transparent",
+                                    color: isActive ? "rgba(0,229,255,0.95)" : "rgba(255,255,255,0.35)",
+                                    border: isActive ? "1px solid rgba(0,229,255,0.25)" : "1px solid transparent",
+                                  }}
+                                >
+                                  {tab.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        );
+                      })()}
+
                       {/* ── Output Chamber ── */}
                       {comparisonGroupId && comparisonGroupStatus ? (
                         <MultiModelComparisonView
@@ -5121,22 +5168,24 @@ export default function PublicHome() {
                         />
                       ) : outputMode === "system" || runState === "running" ? (
                         <div className="flex flex-col gap-4">
-                          <TraceStream
-                            runState={runState}
-                            completedCount={completedCount}
-                            phaseTimeline={[]}
-                            tickerMessages={tickerMessages}
-                            hardlockReason={status?.hardlockReason ?? null}
-                          />
-                          <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} />
+                          {(resultTab === "results" || runState === "running") && (
+                            <TraceStream
+                              runState={runState}
+                              completedCount={completedCount}
+                              phaseTimeline={[]}
+                              tickerMessages={tickerMessages}
+                              hardlockReason={status?.hardlockReason ?? null}
+                            />
+                          )}
+                          <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} activeTab={isFinished ? resultTab : undefined} />
                         </div>
                       ) : (
-                        <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} />
+                        <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} activeTab={isFinished ? resultTab : undefined} />
                       )}
 
 
                       {/* ── System Mode: Phase Timeline + Execution Proof ── */}
-                      {isFinished && outputMode === "system" && status?.phaseTimeline && (
+                      {resultTab === "certification" && isFinished && outputMode === "system" && status?.phaseTimeline && (
                         <div className="space-y-3">
                           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                             <PhaseExecutionTimeline phases={status.phaseTimeline} />
@@ -5151,12 +5200,12 @@ export default function PublicHome() {
                       )}
 
                       {/* ── System Mode: Raw Phase Outputs ── */}
-                      {isFinished && outputMode === "system" && sessionId && (
+                      {resultTab === "certification" && isFinished && outputMode === "system" && sessionId && (
                         <RawPhaseOutputs sessionId={sessionId} accessToken={accessToken} />
                       )}
 
                       {/* ── System Mode Artifacts — full output bundle ── */}
-                      {isFinished && outputMode === "system" && sessionId && (
+                      {resultTab === "certification" && isFinished && outputMode === "system" && sessionId && (
                         <SystemModeArtifacts sessionId={sessionId} accessToken={accessToken} />
                       )}
 
