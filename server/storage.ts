@@ -100,6 +100,7 @@ export interface IStorage {
   updateSessionStandardOutput(sessionId: number, output: string): Promise<void>;
   updateSessionStandardError(sessionId: number, error: string): Promise<void>;
   updateSessionRuntimeLayers(sessionId: number, layers: any): Promise<void>;
+  updateSessionObjectiveScores(sessionId: number, scores: any): Promise<void>;
 
   getAuthAttempt(ip: string): Promise<AdminAuthAttempt | undefined>;
   upsertAuthAttempt(ip: string, count: number, resetAt: Date): Promise<void>;
@@ -925,6 +926,12 @@ export class DatabaseStorage implements IStorage {
   async updateSessionRuntimeLayers(sessionId: number, layers: any): Promise<void> {
     await db.update(sessions)
       .set({ runtimeLayers: layers })
+      .where(eq(sessions.id, sessionId));
+  }
+
+  async updateSessionObjectiveScores(sessionId: number, scores: any): Promise<void> {
+    await db.update(sessions)
+      .set({ objectiveScores: scores })
       .where(eq(sessions.id, sessionId));
   }
 

@@ -113,6 +113,24 @@ async function advanceSessionInner(
       console.error("[ECPE] Session summary generation error:", err);
     }
     await storage.updateSessionStatus(sessionId, "completed", currentPhaseIndex);
+
+    try {
+      const { computeObjectiveScores } = await import("../../objective-scoring");
+      const completedSession = await storage.getSession(sessionId);
+      const completionLogs = await storage.getAuditLogs(sessionId);
+      const inputLog = completionLogs.find(l => l.action === "session_input");
+      const scoringInput = inputLog?.prompt || "";
+      const passedLogs = completionLogs.filter(l => l.action === "phase_passed" && l.output);
+      const scoringProtocolOutput = passedLogs[0]?.output || "";
+      const scoringStandardOutput = completedSession?.standardOutput || "";
+      if (scoringInput && scoringProtocolOutput && scoringStandardOutput) {
+        const scores = computeObjectiveScores(scoringInput, scoringStandardOutput, scoringProtocolOutput);
+        await storage.updateSessionObjectiveScores(sessionId, scores);
+      }
+    } catch (err) {
+      console.error("[objective-scoring] Failed to compute scores on completion:", err);
+    }
+
     return {
       success: true,
       hardlocked: false,

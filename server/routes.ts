@@ -20,6 +20,7 @@ import { generateImageBuffer } from "./replit_integrations/image/client";
 import { callModel } from "./lib/runtime/providers";
 import { createHash, randomUUID } from "crypto";
 import { sanitizeProtocolOutput } from "./lib/output-sanitizer";
+import { computeObjectiveScores } from "./objective-scoring";
 import { isMetaInput, META_RESPONSE } from "./lib/runtime/meta-detector";
 import { isDrainingMode } from "./lib/runtime/session-tracker";
 import { buildFollowUpContext } from "./lib/followup-context";
@@ -381,6 +382,11 @@ export async function registerRoutes(
   // --- STARTUP: ensure sessions.user_session_id column exists ---
   await db.execute(sql`
     ALTER TABLE sessions ADD COLUMN IF NOT EXISTS user_session_id integer
+  `).catch(() => {});
+
+  // --- STARTUP: ensure sessions.objective_scores column exists ---
+  await db.execute(sql`
+    ALTER TABLE sessions ADD COLUMN IF NOT EXISTS objective_scores jsonb
   `).catch(() => {});
 
   // --- STARTUP: detect restart-interrupted sessions & restore tokens ---
@@ -2905,6 +2911,56 @@ Respond with valid JSON only. Be concise and specific.`,
       }
 
       res.json({ bullets });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/sessions/:id/objective-scores", async (req, res) => {
+    try {
+      const adminToken = getAdminTokenFromReq(req);
+      const isAdmin = !!adminToken && adminTokens.has(adminToken);
+
+      if (!isAdmin) {
+        if (!(await requireSessionToken(req, res))) return;
+      }
+
+      const sessionId = Number(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+
+      const session = await storage.getSession(sessionId);
+      if (!session || session.status !== "completed") {
+        return res.status(400).json({ message: "Session must be completed for scoring" });
+      }
+
+      if (!isAdmin) {
+        const token = getSessionToken(req) as string;
+        const userSession = await storage.getUserSessionByToken(token);
+        if (!userSession?.isAdmin) {
+          if (!session.inviteCodeId || userSession?.inviteCodeId !== session.inviteCodeId) {
+            return res.status(404).json({ message: "Session not found" });
+          }
+        }
+      }
+
+      if (session.objectiveScores) {
+        return res.json(session.objectiveScores);
+      }
+
+      const logs = await storage.getAuditLogs(sessionId);
+      const inputLog = logs.find(l => l.action === "session_input");
+      const input = inputLog?.prompt || "";
+      const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
+      const protocolOutput = passedLogs[0]?.output || "";
+      const standardOutput = session.standardOutput || sessionStore.get(sessionId)?.output || "";
+
+      if (!protocolOutput || !standardOutput) {
+        return res.status(400).json({ message: "Both outputs required for scoring" });
+      }
+
+      const scores = computeObjectiveScores(input, standardOutput, protocolOutput);
+      await storage.updateSessionObjectiveScores(sessionId, scores);
+      res.json(scores);
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }

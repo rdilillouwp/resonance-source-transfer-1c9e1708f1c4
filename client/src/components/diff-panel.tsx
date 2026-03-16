@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { ArrowLeftRight, ChevronDown, ChevronUp, Database, Star, Loader2 } from "lucide-react";
+import { ObjectiveScorecard } from "./objective-scorecard";
 
 const STOPWORDS = new Set([
   "the", "and", "for", "are", "but", "not", "you", "all", "can", "her", "was", "one", "our", "out",
@@ -267,6 +268,8 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
   const renderPlainText = (text: string) => <span className="text-white/60">{text}</span>;
 
   return (
+    <div className="space-y-3">
+    <ObjectiveScorecard sessionId={sessionId} />
     <div className="glass-panel rounded-xl overflow-hidden animate-fade-up" data-testid="panel-diff">
       <div className="px-4 py-3 border-b border-white/5">
         <div className="flex items-center justify-between mb-1.5">
@@ -381,6 +384,7 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
           {expanded ? <><ChevronUp className="w-3 h-3" />Collapse</> : <><ChevronDown className="w-3 h-3" />Expand Full Text</>}
         </button>
       )}
+    </div>
     </div>
   );
 }

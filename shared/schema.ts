@@ -39,6 +39,7 @@ export const sessions = pgTable("sessions", {
   engagementScore: real("engagement_score"),
   conversionScore: real("conversion_score"),
   resonanceRating: real("resonance_rating"),
+  objectiveScores: json("objective_scores"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
