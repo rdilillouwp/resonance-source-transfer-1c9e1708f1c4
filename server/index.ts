@@ -98,6 +98,19 @@ app.use((req, res, next) => {
     log(`serving on port ${port}`);
   });
 
+  const { storage } = await import("./storage");
+  const rateLimitCleanupInterval = setInterval(async () => {
+    try {
+      const cleaned = await storage.cleanupExpiredRateLimits();
+      if (cleaned > 0) {
+        log(`Cleaned ${cleaned} expired rate limit entries`, "rate-limiter");
+      }
+    } catch (err) {
+      console.error("[rate-limiter] Cleanup error:", err);
+    }
+  }, 5 * 60_000);
+  rateLimitCleanupInterval.unref();
+
   const shutdown = async () => {
     const { waitForActiveSessions, getActiveSessionCount, setDrainingMode } = await import("./lib/runtime/session-tracker");
     setDrainingMode();

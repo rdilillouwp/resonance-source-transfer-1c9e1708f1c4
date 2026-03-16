@@ -6,6 +6,7 @@ import { Loader2, TrendingUp, Shield, AlertTriangle, Users, Calendar, BarChart3,
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useState, useMemo } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, Legend, Cell,
@@ -197,8 +198,30 @@ export default function AdminAnalytics() {
       </div>
 
       {isLoading ? (
-        <div className="flex justify-center py-20">
-          <Loader2 className="w-8 h-8 animate-spin" style={{ color: "#00e5ff" }} data-testid="loader-analytics" />
+        <div className="space-y-6" data-testid="skeleton-analytics">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="rounded-xl border border-border/30 p-4 space-y-3">
+                <Skeleton className="h-3 w-20" />
+                <Skeleton className="h-8 w-16" />
+                <Skeleton className="h-2 w-24" />
+              </div>
+            ))}
+          </div>
+          <div className="rounded-xl border border-border/30 p-4 space-y-3">
+            <Skeleton className="h-4 w-48" />
+            <Skeleton className="h-[280px] w-full rounded-lg" />
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="rounded-xl border border-border/30 p-4 space-y-3">
+              <Skeleton className="h-4 w-36" />
+              <Skeleton className="h-[220px] w-full rounded-lg" />
+            </div>
+            <div className="rounded-xl border border-border/30 p-4 space-y-3">
+              <Skeleton className="h-4 w-44" />
+              <Skeleton className="h-[220px] w-full rounded-lg" />
+            </div>
+          </div>
         </div>
       ) : error ? (
         <Card className="glass-panel border-red-900/30">

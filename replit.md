@@ -120,6 +120,13 @@ The application features distinct Public User Interface and Admin Control Panel 
 - Streamlined admin sidebar with consolidated hubs for Intelligence, Billing, and Requests.
 - Supports hash-based tab navigation for deep-linking.
 
+**App Resilience & Quality:**
+- **React Error Boundaries**: Separate error boundaries wrap the top-level router and admin panel, catching render crashes and showing retry/go-home recovery UI.
+- **Route-Level Code Splitting**: All page imports use React.lazy + Suspense for on-demand loading. Admin pages load in a separate chunk.
+- **Loading Skeletons**: Dashboard, Sessions, SessionRunner, and Analytics pages show content-shaped skeleton placeholders while data loads.
+- **Persistent Rate Limiting**: API key rate limits (v1-routes) and behavioral event rate limits (routes.ts) are stored in a `rate_limits` PostgreSQL table with automatic cleanup of expired entries every 5 minutes.
+- **Test Suite**: Vitest integration tests covering session creation, admin auth, IP bans, settings, invite codes, audit logs, and persistent rate limiting. Run with `npx vitest run`.
+
 **Security Architecture:**
 - Uses httpOnly, secure, sameSite:strict cookies for session and admin tokens.
 - Token helpers prioritize cookies then header fallbacks.

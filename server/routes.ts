@@ -3538,21 +3538,14 @@ Rules:
     }
   });
 
-  const behavioralRateLimits = new Map<string, { count: number; resetAt: number }>();
   const pendingPhase15bRecompute = new Map<number, ReturnType<typeof setTimeout>>();
   app.post("/api/public/sessions/:id/behavioral-events", async (req, res) => {
     try {
       const clientIp = getClientIp(req);
-      const now = Date.now();
       const rateKey = `bev:${clientIp}`;
-      const rateEntry = behavioralRateLimits.get(rateKey);
-      if (rateEntry && rateEntry.resetAt > now) {
-        if (rateEntry.count >= 30) {
-          return res.status(429).json({ message: "Rate limit exceeded" });
-        }
-        rateEntry.count++;
-      } else {
-        behavioralRateLimits.set(rateKey, { count: 1, resetAt: now + 60_000 });
+      const rlResult = await storage.checkAndIncrementRateLimit(rateKey, 30, 60_000);
+      if (!rlResult.allowed) {
+        return res.status(429).json({ message: "Rate limit exceeded" });
       }
 
       if (!(await requireSessionToken(req, res))) return;

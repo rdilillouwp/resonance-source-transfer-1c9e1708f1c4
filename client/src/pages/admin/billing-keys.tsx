@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Loader2, KeyRound, Plus, Copy, Check, Ban, Shield } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
 import { format } from "date-fns";
@@ -207,7 +208,23 @@ export default function BillingKeys() {
       )}
 
       {isLoading ? (
-        <div className="flex justify-center py-20"><Loader2 className="w-8 h-8 animate-spin text-accent" data-testid="loader-keys" /></div>
+        <div className="p-4 space-y-3" data-testid="skeleton-billing-keys">
+          <div className="grid grid-cols-6 gap-4 px-2 py-2">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-4 w-full" />
+            ))}
+          </div>
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="grid grid-cols-6 gap-4 px-2 py-3 border-t border-border/20">
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-4 w-16" />
+              <Skeleton className="h-4 w-20" />
+              <Skeleton className="h-4 w-16" />
+              <Skeleton className="h-4 w-12" />
+              <Skeleton className="h-4 w-8" />
+            </div>
+          ))}
+        </div>
       ) : error ? (
         <Card className="glass-panel border-red-900/30">
           <CardContent className="p-6 text-center text-sm text-red-400" data-testid="error-keys">Failed to load API keys.</CardContent>

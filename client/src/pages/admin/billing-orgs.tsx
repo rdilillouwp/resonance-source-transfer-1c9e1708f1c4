@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Loader2, Building2, Plus, Eye, CreditCard, Users, X } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
 import { format } from "date-fns";
@@ -53,8 +54,21 @@ function OrgDetailPanel({ orgId, onClose }: { orgId: number; onClose: () => void
   });
 
   if (isLoading) return (
-    <div className="glass-panel rounded-xl p-8 flex justify-center">
-      <Loader2 className="w-6 h-6 animate-spin text-amber-400/50" />
+    <div className="glass-panel rounded-xl p-4 space-y-4" data-testid="skeleton-billing-org-detail">
+      <div className="flex items-center gap-3 border-b border-white/5 pb-3">
+        <Skeleton className="h-5 w-5 rounded" />
+        <Skeleton className="h-4 w-32" />
+        <Skeleton className="h-4 w-16 ml-auto" />
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="bg-black/20 rounded-lg border border-white/5 p-3 space-y-2">
+            <Skeleton className="h-2 w-12" />
+            <Skeleton className="h-5 w-20" />
+          </div>
+        ))}
+      </div>
+      <Skeleton className="h-32 w-full rounded-lg" />
     </div>
   );
 

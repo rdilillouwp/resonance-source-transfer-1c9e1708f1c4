@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Loader2, Play, Terminal, Shield, Lock, Check, Activity, Globe, ShieldAlert, Server, Users, AlertTriangle, Trash2 } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { format, formatDistanceToNow } from "date-fns";
 import { StatusBadge } from "@/components/status-badge";
@@ -275,7 +276,23 @@ export default function Sessions() {
       <Card className="glass-panel">
         <CardContent className="p-0">
           {isLoadingSessions || isLoadingProtocols ? (
-            <div className="flex justify-center p-8"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+            <div className="p-4 space-y-3" data-testid="skeleton-sessions">
+              <div className="grid grid-cols-6 gap-4 px-2 py-2">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <Skeleton key={i} className="h-4 w-full" />
+                ))}
+              </div>
+              {Array.from({ length: 5 }).map((_, i) => (
+                <div key={i} className="grid grid-cols-6 gap-4 px-2 py-3 border-t border-border/20">
+                  <Skeleton className="h-4 w-16" />
+                  <Skeleton className="h-4 w-20" />
+                  <Skeleton className="h-4 w-16" />
+                  <Skeleton className="h-4 w-24" />
+                  <Skeleton className="h-4 w-20" />
+                  <Skeleton className="h-4 w-8" />
+                </div>
+              ))}
+            </div>
           ) : !sessions?.length ? (
             <div className="flex flex-col items-center justify-center p-12 text-center">
               <Terminal className="w-12 h-12 text-muted-foreground/50 mb-4" />

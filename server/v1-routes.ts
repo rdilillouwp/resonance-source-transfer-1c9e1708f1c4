@@ -15,8 +15,6 @@ const API_KEY_SECRET = (() => {
 })();
 const RATE_LIMIT_WINDOW_MS = 60_000;
 
-const rateLimitMap = new Map<number, { count: number; resetAt: number }>();
-
 function hashApiKey(plaintext: string): string {
   return createHmac("sha256", API_KEY_SECRET).update(plaintext).digest("hex");
 }
@@ -111,15 +109,10 @@ async function apiKeyAuth(req: Request, res: Response, next: NextFunction) {
     }
   }
 
-  const now = Date.now();
-  const rl = rateLimitMap.get(apiKey.id);
-  if (rl && rl.resetAt > now) {
-    if (rl.count >= effectiveRateLimit) {
-      return res.status(429).json({ error: "Rate limit exceeded. Try again later." });
-    }
-    rl.count++;
-  } else {
-    rateLimitMap.set(apiKey.id, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+  const rlKey = `apikey:${apiKey.id}`;
+  const rlResult = await storage.checkAndIncrementRateLimit(rlKey, effectiveRateLimit, RATE_LIMIT_WINDOW_MS);
+  if (!rlResult.allowed) {
+    return res.status(429).json({ error: "Rate limit exceeded. Try again later." });
   }
 
   storage.touchApiKey(apiKey.id).catch(() => {});

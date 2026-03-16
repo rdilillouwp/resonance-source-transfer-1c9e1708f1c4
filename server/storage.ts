@@ -23,6 +23,7 @@ import {
   type EvidenceConflict, type InsertEvidenceConflict,
   type BroadTermDefinition, type InsertBroadTermDefinition,
   type EvidenceDecisionOutcome, type InsertEvidenceDecisionOutcome,
+  rateLimits,
   evidenceObjects, claimObjects, credibilityScores, reasoningWeights, ecpePatternMemory,
   type EvidenceObject, type InsertEvidenceObject, type ClaimObject, type InsertClaimObject,
   type CredibilityScore, type InsertCredibilityScore, type ReasoningWeight, type InsertReasoningWeight,
@@ -342,6 +343,9 @@ export interface IStorage {
   getPatternSafetyChecksBySession(sessionId: number): Promise<{ patternId: number; blocked: boolean; reason: string }[]>;
 
   purgeSession(sessionId: number): Promise<void>;
+
+  checkAndIncrementRateLimit(key: string, limit: number, windowMs: number): Promise<{ allowed: boolean; current: number; resetAt: Date }>;
+  cleanupExpiredRateLimits(): Promise<number>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2398,6 +2402,52 @@ export class DatabaseStorage implements IStorage {
 
       await tx.execute(sql`DELETE FROM sessions WHERE id = ${sid}`);
     });
+  }
+
+  async checkAndIncrementRateLimit(key: string, limit: number, windowMs: number): Promise<{ allowed: boolean; current: number; resetAt: Date }> {
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + windowMs);
+
+    const result = await db.execute(sql`
+      WITH cleaned AS (
+        DELETE FROM rate_limits WHERE key = ${key} AND expires_at <= ${now}
+      ),
+      upserted AS (
+        INSERT INTO rate_limits (key, count, window_ms, expires_at)
+        VALUES (${key}, 1, ${windowMs}, ${expiresAt})
+        ON CONFLICT (key) DO UPDATE
+          SET count = CASE
+            WHEN rate_limits.expires_at <= ${now} THEN 1
+            ELSE rate_limits.count + 1
+          END,
+          expires_at = CASE
+            WHEN rate_limits.expires_at <= ${now} THEN ${expiresAt}
+            ELSE rate_limits.expires_at
+          END,
+          window_ms = CASE
+            WHEN rate_limits.expires_at <= ${now} THEN ${windowMs}
+            ELSE rate_limits.window_ms
+          END
+        RETURNING count, expires_at
+      )
+      SELECT count, expires_at FROM upserted
+    `);
+
+    const rows = result.rows as { count: number; expires_at: string | Date }[];
+    const row = rows[0];
+    const currentCount = Number(row.count);
+    const resetAtDate = new Date(row.expires_at);
+
+    if (currentCount > limit) {
+      return { allowed: false, current: currentCount, resetAt: resetAtDate };
+    }
+    return { allowed: true, current: currentCount, resetAt: resetAtDate };
+  }
+
+  async cleanupExpiredRateLimits(): Promise<number> {
+    const now = new Date();
+    const result = await db.delete(rateLimits).where(lt(rateLimits.expiresAt, now)).returning();
+    return result.length;
   }
 }
 

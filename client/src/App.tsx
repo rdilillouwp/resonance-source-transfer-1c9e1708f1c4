@@ -1,58 +1,87 @@
 import { Switch, Route, useLocation } from "wouter";
-import { useState, useEffect } from "react";
+import { useState, useEffect, lazy, Suspense } from "react";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { ErrorBoundary } from "@/components/error-boundary";
+import { Skeleton } from "@/components/ui/skeleton";
 import NotFound from "@/pages/not-found";
 
 import { AppLayout } from "@/components/layout/app-layout";
 import { AdminGuard } from "@/components/admin-guard";
-import PublicHome from "@/pages/public/home";
-import SessionView from "@/pages/public/session-view";
-import ProfilePage from "@/pages/public/profile";
-import PricingPage from "@/pages/public/pricing";
-import TermsPage from "@/pages/public/terms";
-import Dashboard from "@/pages/dashboard";
-import Sessions from "@/pages/sessions";
-import SessionRunner from "@/pages/session-runner";
-import AuditLogs from "@/pages/audit-logs";
-import TestRun from "@/pages/test-run";
-import AdminInvites from "@/pages/admin/invites";
-import AdminSettings from "@/pages/admin/settings";
-import AdminUsage from "@/pages/admin/usage";
-import OutputBundle from "@/pages/admin/output-bundle";
-import AdminAnalytics from "@/pages/admin/analytics";
-import IntelligenceHub from "@/pages/admin/intelligence-hub";
-import BillingHub from "@/pages/admin/billing-hub";
-import RequestsHub from "@/pages/admin/requests-hub";
-import Protocols from "@/pages/protocols";
-import ExplainIt from "@/pages/admin/explain-it";
-import ForensicAudit from "@/pages/admin/forensic-audit";
+
+const PublicHome = lazy(() => import("@/pages/public/home"));
+const SessionView = lazy(() => import("@/pages/public/session-view"));
+const ProfilePage = lazy(() => import("@/pages/public/profile"));
+const PricingPage = lazy(() => import("@/pages/public/pricing"));
+const TermsPage = lazy(() => import("@/pages/public/terms"));
+
+const Dashboard = lazy(() => import("@/pages/dashboard"));
+const Sessions = lazy(() => import("@/pages/sessions"));
+const SessionRunner = lazy(() => import("@/pages/session-runner"));
+const AuditLogs = lazy(() => import("@/pages/audit-logs"));
+const TestRun = lazy(() => import("@/pages/test-run"));
+const adminChunk = () => import("@/pages/admin/chunk");
+const AdminInvites = lazy(() => adminChunk().then(m => ({ default: m.AdminInvites })));
+const AdminSettings = lazy(() => adminChunk().then(m => ({ default: m.AdminSettings })));
+const AdminUsage = lazy(() => adminChunk().then(m => ({ default: m.AdminUsage })));
+const OutputBundle = lazy(() => adminChunk().then(m => ({ default: m.OutputBundle })));
+const AdminAnalytics = lazy(() => adminChunk().then(m => ({ default: m.AdminAnalytics })));
+const IntelligenceHub = lazy(() => adminChunk().then(m => ({ default: m.IntelligenceHub })));
+const BillingHub = lazy(() => adminChunk().then(m => ({ default: m.BillingHub })));
+const RequestsHub = lazy(() => adminChunk().then(m => ({ default: m.RequestsHub })));
+const Protocols = lazy(() => adminChunk().then(m => ({ default: m.Protocols })));
+const ExplainIt = lazy(() => adminChunk().then(m => ({ default: m.ExplainIt })));
+const ForensicAudit = lazy(() => adminChunk().then(m => ({ default: m.ForensicAudit })));
+
+function PageLoadingFallback() {
+  return (
+    <div className="space-y-6 p-6 animate-pulse" data-testid="page-loading-fallback">
+      <div className="flex items-center gap-3">
+        <Skeleton className="h-10 w-10 rounded-lg" />
+        <div className="space-y-2">
+          <Skeleton className="h-5 w-48" />
+          <Skeleton className="h-3 w-64" />
+        </div>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <Skeleton className="h-24 rounded-xl" />
+        <Skeleton className="h-24 rounded-xl" />
+        <Skeleton className="h-24 rounded-xl" />
+      </div>
+      <Skeleton className="h-64 rounded-xl" />
+    </div>
+  );
+}
 
 function AdminPanel() {
   return (
     <AdminGuard>
       <AppLayout>
-        <Switch>
-          <Route path="/" component={Dashboard} />
-          <Route path="/sessions" component={Sessions} />
-          <Route path="/sessions/:id/bundle" component={OutputBundle} />
-          <Route path="/sessions/:id" component={SessionRunner} />
-          <Route path="/audit-logs" component={AuditLogs} />
-          <Route path="/protocols" component={Protocols} />
-          <Route path="/analytics" component={AdminAnalytics} />
-          <Route path="/intelligence" component={IntelligenceHub} />
-          <Route path="/explain" component={ExplainIt} />
-          <Route path="/billing" component={BillingHub} />
-          <Route path="/requests" component={RequestsHub} />
-          <Route path="/forensic-audit" component={ForensicAudit} />
-          <Route path="/invites" component={AdminInvites} />
-          <Route path="/usage" component={AdminUsage} />
-          <Route path="/test-run" component={TestRun} />
-          <Route path="/settings" component={AdminSettings} />
-          <Route component={NotFound} />
-        </Switch>
+        <ErrorBoundary fallbackTitle="Admin panel error" showHomeButton={true}>
+          <Suspense fallback={<PageLoadingFallback />}>
+            <Switch>
+              <Route path="/" component={Dashboard} />
+              <Route path="/sessions" component={Sessions} />
+              <Route path="/sessions/:id/bundle" component={OutputBundle} />
+              <Route path="/sessions/:id" component={SessionRunner} />
+              <Route path="/audit-logs" component={AuditLogs} />
+              <Route path="/protocols" component={Protocols} />
+              <Route path="/analytics" component={AdminAnalytics} />
+              <Route path="/intelligence" component={IntelligenceHub} />
+              <Route path="/explain" component={ExplainIt} />
+              <Route path="/billing" component={BillingHub} />
+              <Route path="/requests" component={RequestsHub} />
+              <Route path="/forensic-audit" component={ForensicAudit} />
+              <Route path="/invites" component={AdminInvites} />
+              <Route path="/usage" component={AdminUsage} />
+              <Route path="/test-run" component={TestRun} />
+              <Route path="/settings" component={AdminSettings} />
+              <Route component={NotFound} />
+            </Switch>
+          </Suspense>
+        </ErrorBoundary>
       </AppLayout>
     </AdminGuard>
   );
@@ -106,15 +135,17 @@ function AppRouter() {
   return (
     <>
       <AdminFloatingNav />
-      <Switch>
-        <Route path="/" component={PublicHome} />
-        <Route path="/pricing" component={PricingPage} />
-        <Route path="/terms" component={TermsPage} />
-        <Route path="/profile" component={ProfilePage} />
-        <Route path="/session/:id/view" component={SessionView} />
-        <Route path="/admin" nest component={AdminPanel} />
-        <Route component={NotFound} />
-      </Switch>
+      <Suspense fallback={<PageLoadingFallback />}>
+        <Switch>
+          <Route path="/" component={PublicHome} />
+          <Route path="/pricing" component={PricingPage} />
+          <Route path="/terms" component={TermsPage} />
+          <Route path="/profile" component={ProfilePage} />
+          <Route path="/session/:id/view" component={SessionView} />
+          <Route path="/admin" nest component={AdminPanel} />
+          <Route component={NotFound} />
+        </Switch>
+      </Suspense>
     </>
   );
 }
@@ -124,7 +155,9 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <Toaster />
-        <AppRouter />
+        <ErrorBoundary fallbackTitle="Application error" showHomeButton={true}>
+          <AppRouter />
+        </ErrorBoundary>
       </TooltipProvider>
     </QueryClientProvider>
   );

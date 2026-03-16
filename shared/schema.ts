@@ -1032,4 +1032,17 @@ export const ECPE_EVIDENCE_TYPES = [
 export type EcpeSourceType = typeof ECPE_SOURCE_TYPES[number];
 export type EcpeEvidenceType = typeof ECPE_EVIDENCE_TYPES[number];
 
+export const rateLimits = pgTable("rate_limits", {
+  id: serial("id").primaryKey(),
+  key: text("key").notNull(),
+  count: integer("count").notNull().default(1),
+  windowMs: integer("window_ms").notNull().default(60000),
+  expiresAt: timestamp("expires_at").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => [
+  uniqueIndex("rate_limits_key_idx").on(table.key),
+]);
+
+export type RateLimit = typeof rateLimits.$inferSelect;
+
 export type CreateSessionRequest = InsertSession;
