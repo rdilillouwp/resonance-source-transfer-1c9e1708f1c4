@@ -3562,7 +3562,9 @@ function getRandomSuggestion(): { main: string; category: string } | null {
 }
 
 function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, code: string, isAdmin?: boolean, remainingUses?: number) => void; initialError?: string | null }) {
-  const [code, setCode]       = useState("");
+  const [code, setCode]       = useState(() => {
+    try { return localStorage.getItem("resonance_original_code") || ""; } catch { return ""; }
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState<string | null>(initialError ?? null);
   useEffect(() => { if (initialError) setError(initialError); }, [initialError]);
@@ -4569,73 +4571,39 @@ export default function PublicHome() {
   };
 
   const handleNewRun = async () => {
-    if (!originalCode) {
-      handleReset();
-      setAccessToken(null);
-      try { localStorage.removeItem("resonance_access"); } catch { }
-      return;
-    }
     setNewRunLoading(true);
     try {
-      const redeemHeaders: Record<string, string> = { "Content-Type": "application/json" };
-      if (accessToken) redeemHeaders["X-Session-Token"] = accessToken;
-      const res = await fetch("/api/public/invite/redeem", {
-        method: "POST",
-        credentials: "include",
-        headers: redeemHeaders,
-        body: JSON.stringify({ code: originalCode, termsAccepted: true, reRedeem: true }),
-      });
-      if (res.status === 410) {
-        setRemainingUses(0);
-        setOriginalCode(null);
-        try { localStorage.removeItem("resonance_original_code"); } catch { }
-        try { localStorage.removeItem("resonance_access"); } catch { }
-        stopPolling(); stopComparisonPolling();
-        setRunState("idle"); setStatus(null); setSessionId(null);
-        setInput(""); setReviewSubmitted(false);
-        outputSeenRef.current = false;
-        setComparisonGroupId(null); setComparisonGroupStatus(null);
-        setCrossModelSummary(null); setCrossModelSummaryLoading(false);
-        setViewOnly(false); setReturningPhases(null);
-        setCodeExhaustedMsg("Your access code has no remaining uses. Please enter a different code to continue.");
-        setAccessToken(null);
-        return;
+      if (originalCode) {
+        try { localStorage.setItem("resonance_original_code", originalCode); } catch { }
       }
-      if (!res.ok) {
-        handleReset();
-        setAccessToken(null);
-        try { localStorage.removeItem("resonance_access"); } catch { }
-        return;
-      }
-      const data = await res.json();
-      const newToken = data.token;
-      try { localStorage.setItem("resonance_access", newToken); } catch { }
-      if (data.remainingUses !== undefined) setRemainingUses(data.remainingUses);
-      stopPolling(); stopComparisonPolling();
-      setRunState("idle"); setStatus(null); setSessionId(null);
-      setError(null); setInput("");
+      stopPolling();
+      stopComparisonPolling();
+      try {
+        await fetch("/api/public/logout", { method: "POST", credentials: "include" });
+      } catch { }
+      try { localStorage.removeItem("resonance_access"); } catch { }
+      try { localStorage.removeItem(`resonance_ran_${accessToken}`); } catch { }
+      setAccessToken(null);
+      setOriginalCode(null);
+      setRemainingUses(null);
+      isAdminRef.current = false;
+      setIsAdmin(false);
+      setViewOnly(false);
+      setRunState("idle");
+      setSessionId(null);
+      setStatus(null);
+      setError(null);
+      setInput("");
       setReviewSubmitted(false);
       outputSeenRef.current = false;
-      setComparisonGroupId(null); setComparisonGroupStatus(null);
-      setCrossModelSummary(null); setCrossModelSummaryLoading(false);
-      setViewOnly(false);
+      setComparisonGroupId(null);
+      setComparisonGroupStatus(null);
+      setCrossModelSummary(null);
+      setCrossModelSummaryLoading(false);
       setReturningPhases(null);
-      setAccessToken(newToken);
-      try {
-        localStorage.removeItem(`resonance_ran_${accessToken}`);
-      } catch { }
-      const historyRes = await fetch("/api/public/session-history", {
-        credentials: "include",
-        headers: { "X-Session-Token": newToken },
-      });
-      if (historyRes.ok) {
-        const historyData = await historyRes.json();
-        setPriorSessions(historyData.sessions ?? []);
-        setSelectedPriorSession(null);
-        setShowPriorList(false);
-      }
-    } catch {
-      setError("Connection error. Please try again.");
+      setPriorSessions([]);
+      setSelectedPriorSession(null);
+      setShowPriorList(false);
     } finally {
       setNewRunLoading(false);
     }
