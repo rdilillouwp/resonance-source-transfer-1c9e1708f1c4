@@ -1834,7 +1834,6 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
     return Math.min((currentPhaseIdx + 0.5) / routePhaseCount, (completedCount + 1) / routePhaseCount);
   }, [completedCount, routePhaseCount, runState, status?.currentPhaseIndex]);
 
-  const targetRevealRef = useRef(0);
   const displayedRevealRef = useRef(0);
   const revealAnimRef = useRef<number | null>(null);
   const [displayedRevealCount, setDisplayedRevealCount] = useState(0);
@@ -1842,7 +1841,6 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
 
   useEffect(() => {
     if (prevRunStateRef.current !== "running" && runState === "running") {
-      targetRevealRef.current = 0;
       displayedRevealRef.current = 0;
       setDisplayedRevealCount(0);
     }
@@ -1855,41 +1853,44 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
     return full.split(/(\s+)/);
   }, [status?.standardOutput]);
 
-  useEffect(() => {
-    if (!fullStandardWords || runState !== "running" || routePhaseCount <= 0) {
-      return;
-    }
-    const currentPhaseIdx = status?.currentPhaseIndex ?? completedCount;
-    const maxProgress = completedCount / routePhaseCount + 1 / routePhaseCount;
-    const progress = Math.min((currentPhaseIdx + 0.5) / routePhaseCount, maxProgress);
-    const newTarget = Math.floor(progress * fullStandardWords.length);
-    if (newTarget > targetRevealRef.current) {
-      targetRevealRef.current = newTarget;
-    }
-  }, [fullStandardWords, runState, completedCount, routePhaseCount, status?.currentPhaseIndex]);
+  const standardLoading = status?.standardLoading;
 
   useEffect(() => {
-    if (runState !== "running" || !fullStandardWords) {
-      if (revealAnimRef.current) { cancelAnimationFrame(revealAnimRef.current); revealAnimRef.current = null; }
-      if (fullStandardWords && runState !== "running") {
-        displayedRevealRef.current = fullStandardWords.length;
-        setDisplayedRevealCount(fullStandardWords.length);
-      }
+    if (revealAnimRef.current) { cancelAnimationFrame(revealAnimRef.current); revealAnimRef.current = null; }
+
+    if (!fullStandardWords) return;
+
+    if (runState !== "running") {
+      displayedRevealRef.current = fullStandardWords.length;
+      setDisplayedRevealCount(fullStandardWords.length);
       return;
     }
+
+    if (standardLoading) return;
+
+    const totalTokens = fullStandardWords.length;
+    const wordCount = fullStandardWords.filter(t => t.trim().length > 0).length;
+
+    if (wordCount < 100) {
+      displayedRevealRef.current = totalTokens;
+      setDisplayedRevealCount(totalTokens);
+      return;
+    }
+
+    const wordsPerSecond = wordCount < 300 ? 80 : 25;
+    const tokensPerWord = totalTokens / Math.max(wordCount, 1);
+    const tokensPerSecond = wordsPerSecond * tokensPerWord;
 
     let lastTime = 0;
-    const WORDS_PER_SECOND = 40;
     const animate = (time: number) => {
       if (!lastTime) lastTime = time;
       const delta = time - lastTime;
       lastTime = time;
 
       const current = displayedRevealRef.current;
-      const target = targetRevealRef.current;
-      if (current < target) {
-        const increment = Math.max(1, Math.floor((delta / 1000) * WORDS_PER_SECOND));
-        const next = Math.min(current + increment, target);
+      if (current < totalTokens) {
+        const increment = Math.max(1, Math.floor((delta / 1000) * tokensPerSecond));
+        const next = Math.min(current + increment, totalTokens);
         displayedRevealRef.current = next;
         setDisplayedRevealCount(next);
         revealAnimRef.current = requestAnimationFrame(animate);
@@ -1899,31 +1900,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
     };
     revealAnimRef.current = requestAnimationFrame(animate);
     return () => { if (revealAnimRef.current) { cancelAnimationFrame(revealAnimRef.current); revealAnimRef.current = null; } };
-  }, [runState, fullStandardWords]);
-
-  useEffect(() => {
-    if (runState === "running" && displayedRevealRef.current < targetRevealRef.current && !revealAnimRef.current) {
-      let lastTime = 0;
-      const WORDS_PER_SECOND = 40;
-      const animate = (time: number) => {
-        if (!lastTime) lastTime = time;
-        const delta = time - lastTime;
-        lastTime = time;
-        const current = displayedRevealRef.current;
-        const target = targetRevealRef.current;
-        if (current < target) {
-          const increment = Math.max(1, Math.floor((delta / 1000) * WORDS_PER_SECOND));
-          const next = Math.min(current + increment, target);
-          displayedRevealRef.current = next;
-          setDisplayedRevealCount(next);
-          revealAnimRef.current = requestAnimationFrame(animate);
-        } else {
-          revealAnimRef.current = null;
-        }
-      };
-      revealAnimRef.current = requestAnimationFrame(animate);
-    }
-  }, [runState, completedCount, status?.currentPhaseIndex]);
+  }, [runState, fullStandardWords, standardLoading]);
 
   const revealedStandardOutput = useMemo(() => {
     if (!fullStandardWords) return null;
