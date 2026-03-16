@@ -4849,6 +4849,28 @@ export default function PublicHome() {
     });
   }, [completedCount, runState, status?.phaseTimeline]);
 
+  const inlineEngineRef = useRef<HTMLDivElement>(null);
+  const [engineOutOfView, setEngineOutOfView] = useState(false);
+
+  useEffect(() => {
+    const el = inlineEngineRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setEngineOutOfView(!entry.isIntersecting),
+      { threshold: 0.15 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [isRunActive, runState, activeSection]);
+
+  const showFloatingClock = runState === "running" && engineOutOfView && activeSection === "execution";
+
+  const scrollToInlineEngine = useCallback(() => {
+    inlineEngineRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, []);
+
+  const fmtTimeThumb = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+
   return (
     <SidebarProvider style={{ "--sidebar-width": "13rem" } as CSSProperties}>
       <div className="flex min-h-screen h-screen-safe w-full relative">
@@ -5120,7 +5142,7 @@ export default function PublicHome() {
                     <>
                       {/* ── Engine Chamber — visible only during/after execution ── */}
                       {(runState === "running" || isFinished) && (
-                        <div className="flex flex-col items-center animate-fade-up" data-testid="panel-circular-engine"
+                        <div ref={inlineEngineRef} className="flex flex-col items-center animate-fade-up" data-testid="panel-circular-engine"
                           style={{ background: "radial-gradient(ellipse at 50% 60%, rgba(0,229,255,0.04) 0%, transparent 65%)", marginBottom: 0 }}>
                           <CircularProtocolEngine
                             phaseTimeline={enginePhaseTimeline}
@@ -5347,6 +5369,53 @@ export default function PublicHome() {
       </Dialog>
 
       <ApiAccessRequestDialog open={apiAccessDialogOpen} onOpenChange={setApiAccessDialogOpen} />
+
+      {showFloatingClock && (
+        <button
+          onClick={scrollToInlineEngine}
+          data-testid="button-floating-engine-thumb"
+          className="fixed z-50 cursor-pointer group"
+          style={{
+            bottom: "clamp(80px, 12vh, 120px)",
+            right: "16px",
+            width: "fit-content",
+            transition: "opacity 0.3s ease, transform 0.3s ease",
+            animation: "thumbFadeIn 0.35s ease forwards",
+          }}
+          aria-label="Scroll to phase clock engine"
+          title="Click to scroll to engine"
+        >
+          <div
+            className="rounded-2xl overflow-hidden flex flex-col items-center"
+            style={{
+              background: "rgba(8,11,16,0.82)",
+              backdropFilter: "blur(16px)",
+              WebkitBackdropFilter: "blur(16px)",
+              border: "1px solid rgba(0,229,255,0.18)",
+              boxShadow: "0 4px 24px rgba(0,0,0,0.55), 0 0 12px rgba(0,229,255,0.08)",
+              padding: "8px 8px 6px",
+            }}
+          >
+            <div style={{ width: execEngineSize >= 340 ? 110 : 96, height: execEngineSize >= 340 ? 110 : 96, pointerEvents: "none" }}>
+              <CircularProtocolEngine
+                phaseTimeline={enginePhaseTimeline}
+                runState={runState}
+                completedCount={completedCount}
+                size={execEngineSize >= 340 ? 110 : 96}
+              />
+            </div>
+            <div className="flex items-center gap-2 mt-1 px-1">
+              <span className="text-[10px] font-mono font-bold tracking-wider" data-testid="text-thumb-phase" style={{ color: "rgba(0,229,255,0.90)" }}>
+                P{status?.currentPhaseIndex != null ? status.currentPhaseIndex + 1 : completedCount}/{mainRoutePhaseCount}
+              </span>
+              <span className="text-[10px] font-mono" style={{ color: "rgba(0,229,255,0.55)" }}>|</span>
+              <span className="text-[10px] font-mono tabular-nums" style={{ color: "rgba(0,229,255,0.80)" }}>
+                {elapsedSeconds > 0 ? fmtTimeThumb(elapsedSeconds) : "--:--"}
+              </span>
+            </div>
+          </div>
+        </button>
+      )}
     </SidebarProvider>
   );
 }
