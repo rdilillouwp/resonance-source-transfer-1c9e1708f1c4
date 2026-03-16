@@ -24,6 +24,7 @@ import { computeObjectiveScores } from "./objective-scoring";
 import { isMetaInput, META_RESPONSE } from "./lib/runtime/meta-detector";
 import { isDrainingMode } from "./lib/runtime/session-tracker";
 import { buildFollowUpContext } from "./lib/followup-context";
+import { sendRunCompletionEmail, isEmailConfigured } from "./lib/email-service";
 import { lookupIpIntelligence, getIpIntelligence } from "./lib/intelligence/ip-lookup";
 import { aggregateBehavior } from "./lib/intelligence/behavioral-aggregator";
 import { generateRiskAnalysis, saveUserProfile, getUserProfile } from "./lib/intelligence/risk-scorer";
@@ -172,7 +173,8 @@ async function runSequentialLoop(
   provider: string,
   resolvedApiKey: string | undefined,
   protocolDef: { id: number; name: string; version: string; definition: { phases: any[] } },
-  inputContentType: "interpretive" | "factual" = "interpretive"
+  inputContentType: "interpretive" | "factual" = "interpretive",
+  notifyEmail?: string | null
 ): Promise<void> {
   if (activeSequentialLoops.has(sessionId)) {
     console.log(`[SEQ] Session ${sessionId} loop already active — skipping duplicate start`);
@@ -269,9 +271,40 @@ async function runSequentialLoop(
       ef_count: efCount,
     }).catch(() => {});
     console.log(`[SEQ] Session ${sessionId} loop completed`);
+
+    if (notifyEmail) {
+      const finalSess = await storage.getSession(sessionId);
+      const emailStatusMap: Record<string, "completed" | "hardlocked" | "hardlocked_reviewable" | "failed" | "knowledge_gap"> = {
+        completed: "completed",
+        hardlocked: "hardlocked",
+        hardlocked_reviewable: "hardlocked_reviewable",
+        failed: "failed",
+        knowledge_gap: "knowledge_gap",
+      };
+      const emailStatus = emailStatusMap[finalSess?.status ?? ""] || "completed";
+      sendRunCompletionEmail({
+        to: notifyEmail,
+        sessionId,
+        status: emailStatus,
+        phasesCompleted: finalSess?.currentPhaseIndex ?? phaseCount,
+        totalPhases: phaseCount,
+      }).catch(e => console.error(`[SEQ] Email notification error for session ${sessionId}:`, e));
+    }
   } catch (err) {
     console.error(`[SEQ] Session ${sessionId} execution error:`, err);
-    await storage.updateSessionStatus(sessionId, "completed", phaseCount).catch(() => {});
+    const errSession = await storage.getSession(sessionId).catch(() => null);
+    const errPhaseIndex = errSession?.currentPhaseIndex ?? 0;
+    await storage.updateSessionStatus(sessionId, "failed", errPhaseIndex).catch(() => {});
+
+    if (notifyEmail) {
+      sendRunCompletionEmail({
+        to: notifyEmail,
+        sessionId,
+        status: "failed",
+        phasesCompleted: errPhaseIndex,
+        totalPhases: phaseCount,
+      }).catch(e => console.error(`[SEQ] Email notification error for session ${sessionId}:`, e));
+    }
   } finally {
     activeSequentialLoops.delete(sessionId);
   }
@@ -2586,6 +2619,130 @@ export async function registerRoutes(
     }
   });
 
+  // --- AUTO-RUN: user session (background full protocol execution) ---
+  app.post("/api/public/sessions/:id/auto-run", async (req, res) => {
+    try {
+      if (isDrainingMode()) {
+        return res.status(503).json({ message: "Server is restarting. Please try again in a moment." });
+      }
+      if (!(await requireSessionToken(req, res))) return;
+
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      const sessionId = Number(req.params.id);
+      const session = await storage.getSession(sessionId);
+
+      const ownsSession = (session?.userSessionId && userSession?.id === session.userSessionId)
+        || (session?.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
+      if (!session || !ownsSession) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      if (session.status !== "in_progress") {
+        const statusMessages: Record<string, string> = {
+          hardlocked: "Session is hardlocked. Cannot auto-run.",
+          hardlocked_reviewable: "Session is hardlocked (reviewable gate). Cannot auto-run.",
+          completed: "Session is already completed.",
+          knowledge_gap: "Session ended with a knowledge gap.",
+          failed: "Session has failed. Cannot auto-run.",
+          cancelled: "Session was cancelled. Cannot auto-run.",
+        };
+        return res.status(400).json({
+          message: statusMessages[session.status] || `Session status "${session.status}" does not allow auto-run.`,
+          hardlocked: session.status === "hardlocked" || session.status === "hardlocked_reviewable",
+          completed: session.status === "completed",
+          knowledgeGap: session.status === "knowledge_gap",
+        });
+      }
+
+      if (activeSequentialLoops.has(sessionId)) {
+        return res.json({ sessionId, status: "already_running", message: "Auto-run is already in progress." });
+      }
+
+      const protocol = await storage.getProtocol(session.protocolId);
+      if (!protocol) {
+        return res.status(404).json({ message: "Protocol not found" });
+      }
+
+      const routePhases = session.phaseRoute as string[] | null;
+      const phaseCount = routePhases ? routePhases.length : ALL_PHASE_IDS.length;
+
+      const auditLogs = await storage.getAuditLogs(sessionId);
+      const inputLog = auditLogs.find(l => l.action === "session_input");
+      if (!inputLog?.prompt) {
+        return res.status(400).json({ message: "Session has no recorded input. Cannot auto-run without original user input." });
+      }
+      const input = inputLog.prompt;
+
+      const protocolDef = {
+        id: protocol.id,
+        name: protocol.name,
+        version: protocol.version,
+        definition: protocol.definition as { phases: any[] },
+      };
+
+      let notifyEmail: string | null = null;
+      try {
+        notifyEmail = await storage.getEmailForSession(sessionId);
+      } catch (e) {
+        console.error("[AUTO-RUN] Email lookup error:", e);
+      }
+
+      const storedContentType = (inputLog?.details as Record<string, unknown>)?.contentType;
+      const inputContentType: "interpretive" | "factual" =
+        storedContentType === "factual" ? "factual" : "interpretive";
+
+      await storage.createAuditLog({
+        sessionId,
+        action: "auto_run_started",
+        details: { startedAtPhase: session.currentPhaseIndex, totalPhases: phaseCount, emailNotification: !!notifyEmail, inputContentType },
+      });
+
+      runSequentialLoop(sessionId, input, "openai", undefined, protocolDef, inputContentType, notifyEmail).catch(err => {
+        console.error("[AUTO-RUN] Unhandled error from runSequentialLoop:", err);
+      });
+
+      res.json({
+        sessionId,
+        status: "running",
+        totalPhases: phaseCount,
+        currentPhase: session.currentPhaseIndex,
+        emailNotification: !!notifyEmail,
+        emailConfigured: isEmailConfigured(),
+      });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- AUTO-RUN STATUS: check if a session has an active auto-run ---
+  app.get("/api/public/sessions/:id/auto-run-status", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      const sessionId = Number(req.params.id);
+      const session = await storage.getSession(sessionId);
+
+      const ownsStatusSession = (session?.userSessionId && userSession?.id === session.userSessionId)
+        || (session?.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
+      if (!session || !ownsStatusSession) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      res.json({
+        sessionId,
+        loopActive: activeSequentialLoops.has(sessionId),
+        status: session.status,
+        currentPhaseIndex: session.currentPhaseIndex,
+        totalPhases: (session.phaseRoute as string[] | null)?.length ?? ALL_PHASE_IDS.length,
+      });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   // --- STOP: admin test run ---
   app.post("/api/admin/test-run/:id/stop", async (req, res) => {
     try {
@@ -4640,7 +4797,15 @@ Rules:
       const effectiveStartPhase = resumeFromPhase;
       const effectivePhaseCount = phaseRoute.length - effectiveStartPhase;
 
-      // Background: protocol execution — runs only the phases in the route
+      let notifyEmail: string | null = null;
+      if (!isAdminSession) {
+        try {
+          notifyEmail = await storage.getEmailForSession(session.id);
+        } catch (e) {
+          console.error("[PUBLIC RUN] Email lookup error:", e);
+        }
+      }
+
       (async () => {
         const tryRefundStandardRun = async () => {
           if (isAdminSession) return;
@@ -4665,10 +4830,36 @@ Rules:
             await advanceSession(session.id, protocolDef, enrichedInput, provider, resolvedUserApiKey, inputContentType, imageData, analysisType);
           }
           await tryRefundStandardRun().catch(() => {});
+
+          if (notifyEmail) {
+            const finalSess = await storage.getSession(session.id).catch(() => null);
+            const terminalStatus = finalSess?.status as "completed" | "hardlocked" | "hardlocked_reviewable" | "failed" | "knowledge_gap" | undefined;
+            const statusForEmail: "completed" | "hardlocked" | "hardlocked_reviewable" | "failed" | "knowledge_gap" =
+              terminalStatus && ["completed", "hardlocked", "hardlocked_reviewable", "failed", "knowledge_gap"].includes(terminalStatus)
+                ? terminalStatus
+                : "completed";
+            sendRunCompletionEmail({
+              to: notifyEmail,
+              sessionId: session.id,
+              status: statusForEmail,
+              phasesCompleted: finalSess?.currentPhaseIndex ?? phaseRoute.length,
+              totalPhases: phaseRoute.length,
+            }).catch(e => console.error(`[PUBLIC RUN] Email notification error for session ${session.id}:`, e));
+          }
         } catch (err) {
           console.error("[PUBLIC RUN] Background execution error:", err);
           await storage.updateSessionStatus(session.id, "failed", lastPhaseIndex).catch(() => {});
           await tryRefundStandardRun().catch(() => {});
+
+          if (notifyEmail) {
+            sendRunCompletionEmail({
+              to: notifyEmail,
+              sessionId: session.id,
+              status: "failed",
+              phasesCompleted: lastPhaseIndex,
+              totalPhases: phaseRoute.length,
+            }).catch(e => console.error(`[PUBLIC RUN] Email notification error for session ${session.id}:`, e));
+          }
         }
       })();
 

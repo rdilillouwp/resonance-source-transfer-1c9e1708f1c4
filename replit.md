@@ -114,6 +114,15 @@ The application features distinct Public User Interface and Admin Control Panel 
 - Server-side order registry binding PayPal order IDs to tiers and invite codes to prevent credit escalation attacks.
 - Profile navigation link in public sidebar for authenticated users.
 
+**Background Auto-Run with Email Notification:**
+- Users can start a full protocol auto-run from the session runner page that executes server-side via `runSequentialLoop`.
+- API: `POST /api/public/sessions/:id/auto-run` validates session ownership and kicks off background execution.
+- API: `GET /api/public/sessions/:id/auto-run-status` returns current loop status for polling.
+- Email notification via nodemailer (SMTP) sent on completion/hardlock/error if SMTP is configured (env vars: `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, `SMTP_PORT`, `SMTP_FROM`).
+- Email service: `server/lib/email-service.ts`.
+- Storage method `getEmailForSession` looks up user email from access requests or organization records.
+- Frontend shows "Auto-Run All" button alongside manual phase execution, and a "Running in Background" indicator with live progress.
+
 **Session Follow-Up for Returning Users:**
 - Allows returning users to reference and condense prior completed sessions for new analyses.
 - Provides an API for user session history and functionality to build follow-up context.

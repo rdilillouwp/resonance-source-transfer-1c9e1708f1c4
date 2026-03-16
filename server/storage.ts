@@ -198,6 +198,8 @@ export interface IStorage {
   getAccessRequest(id: number): Promise<AccessRequest | undefined>;
   updateAccessRequest(id: number, updates: Partial<AccessRequest>): Promise<AccessRequest>;
 
+  getEmailForSession(sessionId: number): Promise<string | null>;
+
   getPaypalCustomerByInviteCode(inviteCodeId: number): Promise<PaypalCustomer | undefined>;
   getPaypalCustomerByPayerId(paypalPayerId: string): Promise<PaypalCustomer | undefined>;
   createPaypalCustomer(data: InsertPaypalCustomer): Promise<PaypalCustomer>;
@@ -1465,6 +1467,37 @@ export class DatabaseStorage implements IStorage {
     const [row] = await db.update(accessRequests).set(safeUpdates).where(eq(accessRequests.id, id)).returning();
     if (!row) throw new Error(`AccessRequest ${id} not found`);
     return row;
+  }
+
+  async getEmailForSession(sessionId: number): Promise<string | null> {
+    const session = await this.getSession(sessionId);
+    if (!session) return null;
+
+    if (session.inviteCodeId) {
+      const allAccessReqs = await db.select().from(accessRequests)
+        .where(eq(accessRequests.inviteCodeId, session.inviteCodeId))
+        .orderBy(desc(accessRequests.createdAt));
+      if (allAccessReqs.length > 0 && allAccessReqs[0].email) {
+        return allAccessReqs[0].email;
+      }
+
+      const allApiAccessReqs = await db.select().from(apiAccessRequests)
+        .where(eq(apiAccessRequests.inviteCodeId, session.inviteCodeId))
+        .orderBy(desc(apiAccessRequests.createdAt));
+      if (allApiAccessReqs.length > 0 && allApiAccessReqs[0].email) {
+        return allApiAccessReqs[0].email;
+      }
+    }
+
+    if (session.userSessionId) {
+      const orgs = await db.select().from(organizations)
+        .where(eq(organizations.userSessionId, session.userSessionId));
+      if (orgs.length > 0 && orgs[0].contactEmail) {
+        return orgs[0].contactEmail;
+      }
+    }
+
+    return null;
   }
 
   async getPaypalCustomerByInviteCode(inviteCodeId: number): Promise<PaypalCustomer | undefined> {

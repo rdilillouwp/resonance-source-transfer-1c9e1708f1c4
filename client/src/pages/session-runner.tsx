@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Loader2, Terminal, PlayCircle, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw, ChevronDown, ChevronRight, Lock, Activity, FileText, AlertTriangle, Radio, Sparkles, Eye, Award, Clock, Cpu, AlertOctagon, Layers, RotateCw, Rocket, Lightbulb, ScrollText, Monitor } from "lucide-react";
+import { Loader2, Terminal, PlayCircle, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw, ChevronDown, ChevronRight, Lock, Activity, FileText, AlertTriangle, Radio, Sparkles, Eye, Award, Clock, Cpu, AlertOctagon, Layers, RotateCw, Rocket, Lightbulb, ScrollText, Monitor, Zap, Mail } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DiffPanel } from "@/components/diff-panel";
 import { UserIntelligencePanel } from "@/components/user-intelligence-panel";
@@ -303,6 +303,60 @@ export default function SessionRunner() {
   const [summaryCollapsed, setSummaryCollapsed] = useState(false);
   const [selectedPhaseIndex, setSelectedPhaseIndex] = useState<number | null>(null);
   const [expandedLayerSections, setExpandedLayerSections] = useState<Set<string>>(new Set(["phase_output"]));
+  const [autoRunStarting, setAutoRunStarting] = useState(false);
+
+  const { data: autoRunStatus } = useQuery<{
+    sessionId: number;
+    loopActive: boolean;
+    status: string;
+    currentPhaseIndex: number;
+    totalPhases: number;
+  } | null>({
+    queryKey: ["/api/public/sessions", sessionId, "auto-run-status"],
+    queryFn: async () => {
+      const res = await fetch(`/api/public/sessions/${sessionId}/auto-run-status`, { credentials: "include" });
+      if (!res.ok) return null;
+      return res.json();
+    },
+    enabled: !!sessionId && !!session && session.status === "in_progress",
+    refetchInterval: 3000,
+    retry: 1,
+  });
+
+  const isAutoRunning = autoRunStatus?.loopActive === true;
+
+  useEffect(() => {
+    if (autoRunStatus && !autoRunStatus.loopActive && autoRunStatus.status !== "in_progress") {
+      queryClient.invalidateQueries({ queryKey: ["/api/sessions/:id", sessionId] });
+    }
+  }, [autoRunStatus, sessionId]);
+
+  const handleAutoRun = useCallback(async () => {
+    setAutoRunStarting(true);
+    try {
+      const res = await fetch(`/api/public/sessions/${sessionId}/auto-run`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({ title: "Auto-run failed", description: data.message, variant: "destructive" });
+        return;
+      }
+      toast({
+        title: "Auto-run started",
+        description: data.emailNotification && data.emailConfigured
+          ? "Running in background. You'll receive an email when it finishes."
+          : "Running in background. You can close this tab and check back later.",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/public/sessions", sessionId, "auto-run-status"] });
+    } catch (err: any) {
+      toast({ title: "Auto-run error", description: err.message, variant: "destructive" });
+    } finally {
+      setAutoRunStarting(false);
+    }
+  }, [sessionId, toast]);
 
   if (isSessionLoading || isProtocolLoading) {
     return (
@@ -835,6 +889,39 @@ export default function SessionRunner() {
                       )}
                     </CardContent>
                   </Card>
+                ) : isAutoRunning ? (
+                  <Card className="glass-panel border-blue-500/40" data-testid="card-auto-run-active">
+                    <CardContent className="p-6">
+                      <div className="flex items-center gap-3 mb-3">
+                        <div className="relative">
+                          <Zap className="w-8 h-8 text-blue-400" />
+                          <span className="absolute -top-0.5 -right-0.5 w-3 h-3 bg-blue-400 rounded-full animate-pulse" />
+                        </div>
+                        <div>
+                          <p className="text-blue-400 font-bold text-lg" data-testid="text-auto-run-title">Running in Background</p>
+                          <p className="text-xs text-muted-foreground font-mono mt-0.5">You can close this tab — your run will continue server-side</p>
+                        </div>
+                      </div>
+                      <div className="p-4 bg-blue-500/5 border border-blue-500/20 rounded space-y-3">
+                        <div className="flex items-center justify-between text-sm">
+                          <span className="text-blue-200/80 font-mono">Progress</span>
+                          <span className="text-blue-400 font-mono font-bold" data-testid="text-auto-run-progress">
+                            Phase {(autoRunStatus?.currentPhaseIndex ?? currentPhaseIndex) + 1} / {autoRunStatus?.totalPhases ?? totalPhases}
+                          </span>
+                        </div>
+                        <div className="h-2 bg-black/40 rounded-full border border-blue-500/20 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-blue-500 transition-all duration-700"
+                            style={{ width: `${Math.round(((autoRunStatus?.currentPhaseIndex ?? currentPhaseIndex) / (autoRunStatus?.totalPhases ?? totalPhases)) * 100)}%` }}
+                          />
+                        </div>
+                        <div className="flex items-center gap-2 text-xs text-blue-300/60">
+                          <Mail className="w-3 h-3" />
+                          <span>Check back later to see your results. Email notifications are sent when SMTP is configured.</span>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
                 ) : (
                   <Card className="glass-panel" data-testid="card-execute-control">
                     <CardHeader className="py-3 px-4 border-b border-border/50">
@@ -882,24 +969,45 @@ export default function SessionRunner() {
                           Section 0 enforced. Output will be validated against {currentPhase?.requiredHeadings?.length || 0} required headings and {currentPhase?.forbiddenPatterns?.length || 0} forbidden patterns.
                         </p>
                       </div>
-                      <Button
-                        data-testid="button-execute-phase"
-                        onClick={handleExecute}
-                        disabled={executeSession.isPending}
-                        className="w-full hover-elevate active-elevate shadow-lg shadow-primary/20"
-                      >
-                        {executeSession.isPending ? (
-                          <>
-                            <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                            Executing Phase {ROMAN_NUMERALS[currentPhaseIndex]}...
-                          </>
-                        ) : (
-                          <>
-                            <PlayCircle className="w-4 h-4 mr-2" />
-                            Execute Phase {ROMAN_NUMERALS[currentPhaseIndex]}: {currentPhase?.name}
-                          </>
-                        )}
-                      </Button>
+                      <div className="flex gap-2">
+                        <Button
+                          data-testid="button-execute-phase"
+                          onClick={handleExecute}
+                          disabled={executeSession.isPending || autoRunStarting}
+                          className="flex-1 hover-elevate active-elevate shadow-lg shadow-primary/20"
+                        >
+                          {executeSession.isPending ? (
+                            <>
+                              <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                              Executing Phase {ROMAN_NUMERALS[currentPhaseIndex]}...
+                            </>
+                          ) : (
+                            <>
+                              <PlayCircle className="w-4 h-4 mr-2" />
+                              Execute Phase {ROMAN_NUMERALS[currentPhaseIndex]}
+                            </>
+                          )}
+                        </Button>
+                        <Button
+                          data-testid="button-auto-run"
+                          onClick={handleAutoRun}
+                          disabled={executeSession.isPending || autoRunStarting}
+                          variant="outline"
+                          className="border-blue-500/40 text-blue-400 hover:bg-blue-500/10 hover:text-blue-300"
+                        >
+                          {autoRunStarting ? (
+                            <>
+                              <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                              Starting...
+                            </>
+                          ) : (
+                            <>
+                              <Zap className="w-4 h-4 mr-2" />
+                              Auto-Run All
+                            </>
+                          )}
+                        </Button>
+                      </div>
                     </CardContent>
                   </Card>
                 )}
