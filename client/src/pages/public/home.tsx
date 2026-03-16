@@ -2688,11 +2688,11 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
           <span className="whitespace-nowrap font-mono text-[12px] sm:text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.88)" }}>
             Recursive Emotional Symbolism
           </span>
-          <span className="hidden sm:inline-block mx-[5px] sm:mx-[8px] text-[7px] sm:text-[7px] align-middle" style={{ color: "rgba(0,229,255,0.92)" }}>◆</span>
+          <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] align-middle" style={{ color: "rgba(0,229,255,0.92)" }}>◆</span>
           <span className="whitespace-nowrap font-mono text-[12px] sm:text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.88)" }}>
             Output Navigation Architecture
           </span>
-          <span className="hidden sm:inline-block mx-[5px] sm:mx-[8px] text-[7px] sm:text-[7px] align-middle" style={{ color: "rgba(0,229,255,0.92)" }}>◆</span>
+          <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] align-middle" style={{ color: "rgba(0,229,255,0.92)" }}>◆</span>
           <span className="whitespace-nowrap font-mono text-[12px] sm:text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(229,233,240,0.88)" }}>
             Neural Cognition Expression
           </span>
