@@ -10,11 +10,11 @@ import BillingPricing from "@/pages/admin/billing-pricing";
 import BillingPlans from "@/pages/admin/billing-plans";
 
 const TABS = [
-  { value: "orgs", label: "Organizations", icon: Building2 },
-  { value: "keys", label: "API Keys", icon: KeyRound },
-  { value: "usage", label: "Usage & Billing", icon: BarChart3 },
-  { value: "pricing", label: "Pricing", icon: Tags },
-  { value: "plans", label: "Plans", icon: Package },
+  { value: "orgs", label: "Organizations", icon: Building2, description: "Companies and teams that have access to the API" },
+  { value: "keys", label: "API Keys", icon: KeyRound, description: "Active API keys and their usage status" },
+  { value: "usage", label: "Usage & Billing", icon: BarChart3, description: "Token consumption and cost tracking by organization" },
+  { value: "pricing", label: "Pricing", icon: Tags, description: "Set per-token pricing for input and output" },
+  { value: "plans", label: "Plans", icon: Package, description: "Subscription tiers and their included features" },
 ] as const;
 
 type TabValue = (typeof TABS)[number]["value"];
@@ -54,7 +54,7 @@ export default function BillingHub() {
     <div className="space-y-8 animate-in fade-in duration-500" data-testid="page-billing-hub">
       <WolfPageHeader
         title="Billing"
-        subtitle="Organizations, API keys, usage tracking, and pricing configuration"
+        subtitle="Manage organizations, issue API keys, set pricing tiers, and track usage-based billing"
         icon={CreditCard}
       />
 
@@ -83,6 +83,15 @@ export default function BillingHub() {
             </TabsTrigger>
           ))}
         </TabsList>
+
+        {(() => {
+          const activeTabInfo = TABS.find(t => t.value === activeTab);
+          return activeTabInfo ? (
+            <p className="text-xs font-mono mt-2 ml-1" style={{ color: "rgba(229,233,240,0.40)" }} data-testid="text-billing-tab-description">
+              {activeTabInfo.description}
+            </p>
+          ) : null;
+        })()}
 
         <EmbeddedProvider>
           <TabsContent value="orgs" className="mt-4">

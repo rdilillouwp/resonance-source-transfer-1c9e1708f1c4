@@ -1005,7 +1005,7 @@ export default function AdminInvites() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 max-w-3xl">
-      <WolfPageHeader title="Invite Codes" subtitle="Generate and manage access codes for the public runtime" icon={Key} />
+      <WolfPageHeader title="Invite Codes" subtitle="Create shareable codes that let people access the platform — set usage limits and track who joins" icon={Key} />
 
       <div className="grid grid-cols-3 gap-4" data-testid="panel-invite-summary">
         <div className="glass-panel rounded-xl p-4 bg-gradient-to-br from-violet-500/10 to-transparent">

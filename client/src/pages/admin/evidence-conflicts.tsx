@@ -176,7 +176,7 @@ export default function EvidenceConflicts() {
 
   return (
     <div className="space-y-8">
-      <WolfPageHeader title="Evidence Conflicts" subtitle="ECRE — Conflict Resolution Engine" icon={Scale} />
+      <WolfPageHeader title="Evidence Conflicts" subtitle="When two pieces of evidence contradict each other — review, compare, and resolve the disagreements" icon={Scale} />
 
       <div className="flex items-center gap-3">
         <Input

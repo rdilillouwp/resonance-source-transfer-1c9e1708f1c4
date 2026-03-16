@@ -231,8 +231,8 @@ export default function ResonancePatterns() {
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
       <WolfPageHeader
-        title="Resonance Pattern Registry"
-        subtitle="Cross-run predictive learning — behavioral and symbolic pattern intelligence"
+        title="Pattern Evolution"
+        subtitle="How behavioral patterns change over time — track confidence, occurrence counts, and see when patterns strengthen or weaken"
         icon={Brain}
       />
 

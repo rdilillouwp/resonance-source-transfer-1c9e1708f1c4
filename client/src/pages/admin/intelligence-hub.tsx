@@ -12,13 +12,13 @@ import EvidenceCredibility from "@/pages/admin/evidence-credibility";
 import EvidenceConflicts from "@/pages/admin/evidence-conflicts";
 
 const TABS = [
-  { value: "emergence", label: "Emergence", icon: Cpu },
-  { value: "symbols", label: "Symbols", icon: Layers },
-  { value: "cross-run", label: "Cross-Run", icon: GitMerge },
-  { value: "behavioral", label: "Behavioral", icon: Radar },
-  { value: "patterns", label: "Patterns", icon: Activity },
-  { value: "evidence", label: "Evidence", icon: FileSearch },
-  { value: "conflicts", label: "Conflicts", icon: Scale },
+  { value: "emergence", label: "New Behaviors", icon: Cpu, description: "Patterns the AI started doing on its own — track and approve or contain them" },
+  { value: "symbols", label: "Symbols", icon: Layers, description: "Which symbols appear most often and how users interact with them" },
+  { value: "cross-run", label: "Recurring Patterns", icon: GitMerge, description: "Patterns that keep showing up across multiple sessions" },
+  { value: "behavioral", label: "User Interactions", icon: Radar, description: "How users engage with session results — clicks, saves, shares, and research backing" },
+  { value: "patterns", label: "Pattern Evolution", icon: Activity, description: "How behavioral patterns change and develop over time" },
+  { value: "evidence", label: "Source Verification", icon: FileSearch, description: "Score and verify the credibility of evidence used in sessions" },
+  { value: "conflicts", label: "Conflicts", icon: Scale, description: "When two pieces of evidence contradict each other — review and resolve" },
 ] as const;
 
 type TabValue = (typeof TABS)[number]["value"];
@@ -56,11 +56,13 @@ export default function IntelligenceHub() {
     window.history.replaceState(null, "", `#${value}`);
   };
 
+  const activeTabInfo = TABS.find(t => t.value === activeTab);
+
   return (
     <div className="space-y-8 animate-in fade-in duration-500" data-testid="page-intelligence-hub">
       <WolfPageHeader
-        title="Intelligence"
-        subtitle="Emergence detection, symbol analysis, behavioral patterns, and evidence review"
+        title="Intelligence Hub"
+        subtitle="Understand what the AI is learning, how users respond, and whether the evidence is trustworthy"
         icon={Brain}
       />
 
@@ -91,6 +93,12 @@ export default function IntelligenceHub() {
             ))}
           </TabsList>
         </div>
+
+        {activeTabInfo && (
+          <p className="text-xs font-mono mt-2 ml-1" style={{ color: "rgba(229,233,240,0.40)" }} data-testid="text-intel-tab-description">
+            {activeTabInfo.description}
+          </p>
+        )}
 
         <EmbeddedProvider>
           <TabsContent value="emergence" className="mt-4">

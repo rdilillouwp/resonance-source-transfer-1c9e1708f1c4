@@ -184,7 +184,7 @@ export default function Sessions() {
         </div>
       )}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <WolfPageHeader title="Execution Sessions" subtitle="Manage RESONANCE protocol enforcement sessions" icon={Terminal} />
+        <WolfPageHeader title="Sessions" subtitle="All active and completed sessions — view progress, status, and start new runs" icon={Terminal} />
 
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2 text-xs font-mono">

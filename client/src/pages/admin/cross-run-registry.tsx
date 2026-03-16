@@ -249,8 +249,8 @@ export default function CrossRunRegistry() {
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
       <WolfPageHeader
-        title="Cross-Run Pattern Registry"
-        subtitle="Persistent symbolic intelligence across protocol sessions"
+        title="Recurring Patterns"
+        subtitle="Patterns that keep appearing across multiple sessions — track which ones are stable and which are drifting"
         icon={GitMerge}
       />
 

@@ -168,8 +168,8 @@ export default function BehavioralResonance() {
   return (
     <div className="space-y-8 pb-8">
       <WolfPageHeader
-        title="Behavioral Resonance"
-        subtitle="Phase XV-B measurement layer — behavioral observation + academic research synthesis"
+        title="User Interaction Tracking"
+        subtitle="How users engage with session results — what they click, save, share, and how their behavior connects to research"
         icon={Radar}
       />
 

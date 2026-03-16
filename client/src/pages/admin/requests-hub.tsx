@@ -1,19 +1,21 @@
 import { useState, useEffect } from "react";
 import { WolfPageHeader, EmbeddedProvider } from "@/components/wolf-page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Inbox, FileText, Shield } from "lucide-react";
+import { Inbox, FileText, Shield, Key } from "lucide-react";
 
 import ApiRequests from "@/pages/admin/api-requests";
 import AccessRequests from "@/pages/admin/access-requests";
+import AdminInvites from "@/pages/admin/invites";
 
 const TABS = [
-  { value: "api", label: "API Requests", icon: FileText },
-  { value: "access", label: "Access Requests", icon: Shield },
+  { value: "api", label: "API Requests", icon: FileText, description: "Organizations requesting API access" },
+  { value: "access", label: "Access Requests", icon: Shield, description: "People requesting platform access" },
+  { value: "invites", label: "Invites", icon: Key, description: "Create and manage invite codes" },
 ] as const;
 
 type TabValue = (typeof TABS)[number]["value"];
 
-const TAB_HASH_MAP: Record<string, TabValue> = { api: "api", access: "access" };
+const TAB_HASH_MAP: Record<string, TabValue> = { api: "api", access: "access", invites: "invites" };
 
 function getInitialTab(): TabValue {
   const hash = window.location.hash.replace("#", "");
@@ -38,11 +40,13 @@ export default function RequestsHub() {
     window.history.replaceState(null, "", `#${value}`);
   };
 
+  const activeTabInfo = TABS.find(t => t.value === activeTab);
+
   return (
     <div className="space-y-8 animate-in fade-in duration-500" data-testid="page-requests-hub">
       <WolfPageHeader
-        title="Requests"
-        subtitle="Manage incoming API key requests and access requests"
+        title="People & Access"
+        subtitle="Manage who can use the platform — review requests, approve access, and create invite codes"
         icon={Inbox}
       />
 
@@ -72,12 +76,21 @@ export default function RequestsHub() {
           ))}
         </TabsList>
 
+        {activeTabInfo && (
+          <p className="text-xs font-mono mt-2 ml-1" style={{ color: "rgba(229,233,240,0.40)" }} data-testid="text-tab-description">
+            {activeTabInfo.description}
+          </p>
+        )}
+
         <EmbeddedProvider>
           <TabsContent value="api" className="mt-4">
             <ApiRequests />
           </TabsContent>
           <TabsContent value="access" className="mt-4">
             <AccessRequests />
+          </TabsContent>
+          <TabsContent value="invites" className="mt-4">
+            <AdminInvites />
           </TabsContent>
         </EmbeddedProvider>
       </Tabs>

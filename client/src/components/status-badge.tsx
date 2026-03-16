@@ -21,6 +21,9 @@ export function StatusBadge({ status }: { status: string }) {
       extraClass = "text-amber-400 border-amber-500/40 bg-amber-500/10";
       break;
     case "hardlocked":
+      variant = "destructive";
+      displayText = "Stopped";
+      break;
     case "failed":
     case "error":
       variant = "destructive";

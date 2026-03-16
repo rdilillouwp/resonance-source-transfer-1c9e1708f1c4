@@ -929,7 +929,7 @@ export default function AuditLogs() {
   return (
     <div className="space-y-5 animate-in fade-in duration-500">
       {/* ── Header ── */}
-      <WolfPageHeader title="Audit Logs" subtitle="Immutable execution record · Select a session to inspect phase-by-phase" icon={Shield} />
+      <WolfPageHeader title="Audit Logs" subtitle="Complete activity history — every session event, security alert, and admin action is recorded here" icon={Shield} />
 
       {/* ── Main panel ── */}
       <Card className="glass-panel border-t-4 border-t-accent overflow-hidden">

@@ -664,6 +664,48 @@ function ContradictionGraph() {
   );
 }
 
+function EvidenceIntakeSection({ evidenceList }: { evidenceList: EvidenceObject[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2">
+        <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest flex items-center gap-2">
+          <FileSearch className="w-3.5 h-3.5" /> Evidence Intake Log — All evidence objects submitted to the system ({evidenceList.length} items)
+        </span>
+        {open ? <ChevronDown className="w-4 h-4 text-white/35" /> : <ChevronRight className="w-4 h-4 text-white/35" />}
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className="space-y-3">
+          {evidenceList.map(evidence => (
+            <EvidenceRow key={evidence.id} evidence={evidence} />
+          ))}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+function MemoryPatternsSection({ memoryPatterns }: { memoryPatterns: MemoryPattern[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2">
+        <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest flex items-center gap-2">
+          <Shield className="w-3.5 h-3.5" /> Pattern Memory — Evidence patterns stored for long-term learning ({memoryPatterns.length} patterns)
+        </span>
+        {open ? <ChevronDown className="w-4 h-4 text-white/35" /> : <ChevronRight className="w-4 h-4 text-white/35" />}
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className="space-y-3">
+          {memoryPatterns.map((pattern) => (
+            <MemoryPatternRow key={pattern.id} pattern={pattern} />
+          ))}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
 export default function EvidenceCredibility() {
   const { data: evidenceList, isLoading } = useQuery<EvidenceObject[]>({
     queryKey: ["/api/admin/evidence"],
@@ -681,8 +723,8 @@ export default function EvidenceCredibility() {
   return (
     <div className="space-y-8" data-testid="evidence-credibility-page">
       <WolfPageHeader
-        title="Evidence Credibility & Provenance"
-        subtitle="ECPE — Evidence intake, credibility scoring, reasoning weight analysis, and memory eligibility"
+        title="Source Verification"
+        subtitle="Score and verify evidence used in sessions — check credibility, track where information came from, and decide what gets stored in memory"
         icon={Shield}
       />
 
@@ -728,21 +770,11 @@ export default function EvidenceCredibility() {
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-3">
-          <h3 className="text-sm font-semibold text-zinc-400">Evidence Intake Log</h3>
-          {evidenceList.map(evidence => (
-            <EvidenceRow key={evidence.id} evidence={evidence} />
-          ))}
-        </div>
+        <EvidenceIntakeSection evidenceList={evidenceList} />
       )}
 
       {memoryPatterns && memoryPatterns.length > 0 && (
-        <div className="space-y-3">
-          <h3 className="text-sm font-semibold text-zinc-400">ECPE Pattern Memory</h3>
-          {memoryPatterns.map((pattern) => (
-            <MemoryPatternRow key={pattern.id} pattern={pattern} />
-          ))}
-        </div>
+        <MemoryPatternsSection memoryPatterns={memoryPatterns} />
       )}
     </div>
   );

@@ -107,8 +107,8 @@ export default function AdminUsage() {
   const [showAllIps, setShowAllIps] = useState(false);
   const [showAllSessions, setShowAllSessions] = useState(false);
   const ROW_LIMIT = 10;
-  const [ipSectionOpen, setIpSectionOpen] = useState(true);
-  const [sessionSectionOpen, setSessionSectionOpen] = useState(true);
+  const [ipSectionOpen, setIpSectionOpen] = useState(false);
+  const [sessionSectionOpen, setSessionSectionOpen] = useState(false);
   const [sessionFilter, setSessionFilter] = useState("");
 
   const { data, isLoading, error } = useQuery<UsageData>({
@@ -151,7 +151,7 @@ export default function AdminUsage() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
-      <WolfPageHeader title="API Usage" subtitle="Token consumption and estimated cost by session and IP" icon={DollarSign} />
+      <WolfPageHeader title="API Usage" subtitle="How many AI tokens each session uses, what it costs, and which users consume the most resources" icon={DollarSign} />
 
       {isLoading ? (
         <div className="flex justify-center py-20">
@@ -307,7 +307,7 @@ export default function AdminUsage() {
 
           <Collapsible open={ipSectionOpen} onOpenChange={setIpSectionOpen}>
             <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2 mb-2">
-              <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest">Usage by IP ({sortedByIp.length} entries)</span>
+              <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest">Usage by IP — Which IP addresses are consuming the most resources ({sortedByIp.length} entries)</span>
               {ipSectionOpen ? <ChevronDown className="w-4 h-4 text-white/35" /> : <ChevronRight className="w-4 h-4 text-white/35" />}
             </CollapsibleTrigger>
             <CollapsibleContent>
@@ -388,7 +388,7 @@ export default function AdminUsage() {
 
           <Collapsible open={sessionSectionOpen} onOpenChange={setSessionSectionOpen}>
             <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2 mb-2">
-              <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest">Usage by Session ({sortedSessions.length} entries)</span>
+              <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest">Usage by Session — Token consumption for each individual session ({sortedSessions.length} entries)</span>
               {sessionSectionOpen ? <ChevronDown className="w-4 h-4 text-white/35" /> : <ChevronRight className="w-4 h-4 text-white/35" />}
             </CollapsibleTrigger>
             <CollapsibleContent>

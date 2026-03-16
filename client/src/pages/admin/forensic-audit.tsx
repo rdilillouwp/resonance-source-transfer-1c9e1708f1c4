@@ -104,7 +104,7 @@ export default function ForensicAudit() {
     <div className="space-y-6">
       <WolfPageHeader
         title="Forensic Audit"
-        subtitle="Compare two protocol runs for structural divergence, missing phases, and certification validity"
+        subtitle="Compare two session runs side-by-side to find differences, verify reasoning quality, and check for unsupported claims"
         icon={FileSearch}
       />
 

@@ -186,7 +186,7 @@ export default function Protocols() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
-      <WolfPageHeader title="Protocols" subtitle="Enforcement schemas and phase logic flows" icon={Shield} />
+      <WolfPageHeader title="Protocols" subtitle="The rules and step-by-step logic that govern how each session runs" icon={Shield} />
 
       {!protocols?.length ? (
         <Card className="glass-panel">

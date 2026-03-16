@@ -21,29 +21,32 @@ RESONANCE Runtime Engine is a full-stack application implementing the Urban Wolf
 - I need the system to display a route profile badge, dimmed skipped phases, and a live counter for phases.
 - I prefer progressive protocol output, where the last completed phase's output is returned at all times, rather than waiting for all phases to finish.
 
+## Admin Experience
+- **Sidebar Navigation**: 8 items organized in 3 groups (CORE: Dashboard/Sessions/Audit Logs, INTELLIGENCE: Intelligence Hub/Analytics, MANAGEMENT: Billing/People & Access/Settings), each with one-line description text. Protocols, Forensic Audit, and Explain It accessible via URL and mobile "More" drawer but removed from sidebar. Mobile bottom nav shows descriptions under each item.
+- **Dashboard**: Redesigned as "Command Center" with Action Items panel, System Health overview, Recurring Patterns summary, Quick Access card grid (links to all major admin areas with descriptions), banned IPs, active sessions, and recent activity.
+- **Page Headers**: All WolfPageHeader subtitles use plain-English sentences describing what the page does.
+- **Tab Descriptions**: Intelligence Hub, Billing Hub, and People & Access show description text below the active tab.
+- **Progressive Disclosure**: Dense data sections default to collapsed. Users expand on demand.
+- **Label Renames**: "Hardlocked" → "Stopped", "Emergence Control" → "New Behaviors", "Cross-Run Registry" → "Recurring Patterns", "Behavioral Resonance" → "User Interaction Tracking", "Evidence Credibility" → "Source Verification", "Resonance Pattern Registry" → "Pattern Evolution", "Execution Sessions" → "Sessions".
+- **S0: ENFORCED**: Info tooltip explains enforcement level in plain English.
+- **People & Access Hub**: Invites tab added alongside API Requests and Access Requests.
+
 ## System Architecture
 
-The application features distinct Public User Interface and Admin Control Panel layers.
+The application features distinct Public User Interface and Admin Control Panel layers with a two-tier role system (User and Admin).
 
 **Frontend:**
 - **Technology Stack**: React, TypeScript, Vite, Wouter, TanStack Query, Shadcn/ui, and Tailwind CSS.
-- **UI/UX**: Dark mode aesthetic with an invite-only access model. Features a three-zone layout with analysis type selector, image upload, comparison panels, telemetry panel with integrity gauge, proof modal, and reproducibility panel. It uses a cyberpunk/luxury palette with bright cyan (#00e5ff) as primary accent, rich crimson (#e11d48) as secondary accent, and demoted gold (rgba(207,164,92,...) at low opacity) reserved only for metallic trim on ornate dividers, scrollwork backgrounds, and telemetry module borders. Fonts: Orbitron for headers, JetBrains Mono for monospace, Inter for body text.
-- **Content Protection**: Global content protection mechanisms including disabling right-click, copy/paste, text selection, keyboard shortcuts, drag-and-drop, printing, tab visibility detection, dev tools detection, and a transparent watermark overlay with session fingerprint.
-- **iOS Zoom Prevention**: Global CSS rules prevent iOS Safari from auto-zooming on input focus and ensure proper font sizing and touch behavior.
-- **Mobile Keyboard Awareness**: The UI adjusts dynamically for the software keyboard on mobile devices, ensuring elements remain accessible and visible (using `dvh` units and auto-hiding navigation).
-- **Abuse Prevention**: Mandatory terms of use, IP-based rate limiting, and client/server-side input validation.
-- **Multi-Model Comparison**: Supports parallel comparison of up to 3 AI models (OpenAI, Anthropic, Gemini) with side-by-side results and cross-model AI summaries.
-- **CircularProtocolEngine**: A multi-layered concentric clockwork UI component visualizing analysis progress with 4 analysis category rings, mechanical cog aesthetics, dynamic rotation speeds, and a wolf sigil center.
-- **InsightFeed**: Processing engagement layer displaying rotating contextual messages, "Did you know" facts, and live micro-stats during active analysis.
+- **UI/UX**: Dark mode aesthetic with a three-zone layout, cyberpunk/luxury color palette (bright cyan, rich crimson, demoted gold), and specific fonts (Orbitron, JetBrains Mono, Inter). It includes an analysis type selector, image upload, comparison panels, telemetry, proof modal, and reproducibility panel.
+- **Security & Protection**: Global content protection (disabling right-click, copy/paste, etc.), iOS zoom prevention, mobile keyboard awareness, and abuse prevention (terms of use, rate limiting, validation).
+- **Visualization**: A "CircularProtocolEngine" component visualizes analysis progress, and an "InsightFeed" displays contextual messages and micro-stats during analysis.
+- **User Profile Portal**: Provides invite code info, session history, and options to request more uses or buy credits.
 
 **Backend:**
 - **Technology Stack**: Express.js, TypeScript, PostgreSQL (Drizzle ORM).
-- **Core Engine**: Manages protocol execution, including validators, retry logic, hardlock management, audit logging, and AI provider dispatchers.
-- **Protocol System**: Implements 21 commercial phases and 10 dedicated psychological phases with validation, input sanitization, context-aware validation, and global Section 0 enforcement.
-- **Route Profiles**: Supports "full" (21 phases), "creative" (13 phases), "analysis" (10 phases), and "psych" (10 dedicated psych phases) routes.
-- **Music-Psych Pipeline**: A dedicated 10-phase psychological analysis pipeline for music/playlist input with specialized prompts.
-- **Integrity Score System**: Calculates a score based on route completion ratio and retry penalties, reflecting execution completeness.
-- **Progressive Output**: Provides real-time updates of the last completed phase's output.
+- **Core Engine**: Manages protocol execution, including 21 commercial and 10 psychological phases with validation, retry logic, hardlock management, and audit logging.
+- **Protocol System**: Enforces validation, input sanitization, context-aware validation, and global Section 0. Supports "full", "creative", "analysis", and "psych" route profiles.
+- **Integrity Score System**: Calculates a score based on route completion and retry penalties.
 - **Emergent Function Detection Layer (EFDL)**: Detects, logs, scores, and manages novel AI behaviors.
 - **Execution Integrity**: Enforces strict sequential dependencies and separates core (1-16) from packaging (17-21) phases.
 - **Output Bundle System**: Stores structured JSON bundles of completed sessions, including specialized PsychologicalProfile for psych routes.

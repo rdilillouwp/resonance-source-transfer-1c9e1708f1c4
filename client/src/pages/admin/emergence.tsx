@@ -479,7 +479,7 @@ function PerspectiveDiagnosticsTab() {
 export default function EmergenceControl() {
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState("master-log");
-  const [isHealthPanelOpen, setIsHealthPanelOpen] = useState(true);
+  const [isHealthPanelOpen, setIsHealthPanelOpen] = useState(false);
   const [expandedEf, setExpandedEf] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState("all");
   const [classFilter, setClassFilter] = useState("all");
@@ -754,7 +754,7 @@ export default function EmergenceControl() {
   return (
     <div className="flex flex-col gap-6" data-testid="page-emergence-control">
       <header className="flex items-center justify-between gap-4 flex-wrap">
-        <WolfPageHeader title="Emergence Control" subtitle="EFDL pipeline monitor and emergent function lifecycle management — M51–M62" icon={Cpu} />
+        <WolfPageHeader title="New Behaviors" subtitle="Patterns the AI started doing on its own — track their lifecycle, approve safe ones, and contain risky ones" icon={Cpu} />
         <Button variant="outline" size="sm" className="gap-2 border-white/10 hover:border-amber-500/30" onClick={() => queryClient.invalidateQueries()} data-testid="button-refresh-emergence">
           <RefreshCcw className="w-4 h-4" /> Refresh
         </Button>

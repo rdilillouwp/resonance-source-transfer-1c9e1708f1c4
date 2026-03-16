@@ -1,7 +1,7 @@
 import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import { Link, useLocation } from "wouter";
 import { useState, useEffect } from "react";
-import { Activity, Terminal, LogOut, Key, Settings, Shield, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, Brain, CreditCard, Inbox, BookOpen, UserCheck, FileText, MessageCircle, Search } from "lucide-react";
+import { Activity, Terminal, LogOut, Key, Settings, Shield, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, Brain, CreditCard, Inbox, BookOpen, MessageCircle, Search, Info } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -17,39 +17,57 @@ import {
   SidebarFooter,
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import type { LucideIcon } from "lucide-react";
 
-const navGroups = [
+interface NavItem {
+  title: string;
+  description: string;
+  url: string;
+  icon: LucideIcon;
+  exact?: boolean;
+}
+
+interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
+
+const navGroups: NavGroup[] = [
   {
     label: "CORE",
     items: [
-      { title: "Dashboard", url: "/", icon: Activity, exact: true },
-      { title: "Analytics", url: "/analytics", icon: TrendingUp },
-      { title: "Sessions", url: "/sessions", icon: Terminal },
-      { title: "Audit Logs", url: "/audit-logs", icon: Shield },
-      { title: "Protocols", url: "/protocols", icon: BookOpen },
-      { title: "Explain It", url: "/explain", icon: MessageCircle },
+      { title: "Dashboard", description: "Your command center overview", url: "/", icon: Activity, exact: true },
+      { title: "Sessions", description: "View and manage active sessions", url: "/sessions", icon: Terminal },
+      { title: "Audit Logs", description: "Activity history and security events", url: "/audit-logs", icon: Shield },
     ],
   },
   {
     label: "INTELLIGENCE",
     items: [
-      { title: "Intelligence", url: "/intelligence", icon: Brain },
-      { title: "Forensic Audit", url: "/forensic-audit", icon: Search },
+      { title: "Intelligence Hub", description: "AI behavior patterns and analysis", url: "/intelligence", icon: Brain },
+      { title: "Analytics", description: "Session trends and performance data", url: "/analytics", icon: TrendingUp },
     ],
   },
   {
     label: "MANAGEMENT",
     items: [
-      { title: "Billing", url: "/billing", icon: CreditCard },
-      { title: "Access Requests", url: "/requests#access", icon: UserCheck },
-      { title: "API Requests", url: "/requests#api", icon: FileText },
-      { title: "Invites", url: "/invites", icon: Key },
-      { title: "Settings", url: "/settings", icon: Settings },
+      { title: "Billing", description: "Organizations, API keys, and pricing", url: "/billing", icon: CreditCard },
+      { title: "People & Access", description: "Invites, access and API requests", url: "/requests", icon: Inbox },
+      { title: "Settings", description: "Admin password and system config", url: "/settings", icon: Settings },
     ],
   },
 ];
 
-const allNavItems = navGroups.flatMap(g => g.items);
+const allNavItems: NavItem[] = navGroups.flatMap(g => g.items);
+
+const hiddenNavItems: NavItem[] = [
+  { title: "Protocols", description: "Rules that govern how sessions run", url: "/protocols", icon: BookOpen },
+  { title: "Forensic Audit", description: "Deep-dive comparison of session runs", url: "/forensic-audit", icon: Search },
+  { title: "Explain It", description: "Get plain-English session summaries", url: "/explain", icon: MessageCircle },
+];
+
+const allNavItemsWithHidden: NavItem[] = [...allNavItems, ...hiddenNavItems];
 
 function handleAdminLogout() {
   fetch("/api/admin/logout", { method: "POST", credentials: "include" }).finally(() => {
@@ -59,7 +77,7 @@ function handleAdminLogout() {
 
 function getBreadcrumb(location: string): { label: string; path: string }[] {
   const crumbs: { label: string; path: string }[] = [{ label: "Admin", path: "/" }];
-  const item = allNavItems.find(i => i.exact ? location === i.url : location.startsWith(i.url));
+  const item = allNavItemsWithHidden.find(i => i.exact ? location === i.url : location.startsWith(i.url));
   if (item && !item.exact) {
     crumbs.push({ label: item.title, path: item.url });
     const segments = location.replace(item.url, "").split("/").filter(Boolean);
@@ -162,7 +180,13 @@ export function AppSidebar() {
                           }}>
                           <item.icon className="w-4 h-4 shrink-0 transition-colors"
                             style={{ color: isActive ? "rgba(0,229,255,0.88)" : "rgba(0,229,255,0.40)" }} />
-                          <span className="font-medium text-sm">{item.title}</span>
+                          <div className="flex flex-col min-w-0">
+                            <span className="font-medium text-sm">{item.title}</span>
+                            <span className="text-[9px] font-mono leading-tight mt-0.5 truncate"
+                              style={{ color: isActive ? "rgba(0,229,255,0.50)" : "rgba(229,233,240,0.30)" }}>
+                              {item.description}
+                            </span>
+                          </div>
                           {isActive && (
                             <div style={{
                               position: "absolute",
@@ -220,13 +244,13 @@ export function AppSidebar() {
 }
 
 const mobileNavItems = [
-  { title: "Home", url: "/", icon: Activity, exact: true },
-  { title: "Sessions", url: "/sessions", icon: Terminal },
-  { title: "Audit", url: "/audit-logs", icon: Shield },
-  { title: "Billing", url: "/billing", icon: CreditCard },
+  { title: "Home", description: "Command center", url: "/", icon: Activity, exact: true },
+  { title: "Sessions", description: "Active sessions", url: "/sessions", icon: Terminal },
+  { title: "Audit", description: "Activity logs", url: "/audit-logs", icon: Shield },
+  { title: "Billing", description: "Costs & keys", url: "/billing", icon: CreditCard },
 ];
 
-const moreNavItems = allNavItems.filter(
+const moreNavItems = allNavItemsWithHidden.filter(
   i => !mobileNavItems.some(m => m.url === i.url)
 );
 
@@ -302,7 +326,13 @@ function MobileBottomNav() {
                     background: isActive ? "rgba(0,229,255,0.08)" : "transparent",
                   }}>
                   <item.icon className="w-4 h-4" style={{ color: isActive ? "rgba(0,229,255,0.80)" : "rgba(0,229,255,0.35)" }} />
-                  <span className="text-sm font-medium">{item.title}</span>
+                  <div className="flex flex-col min-w-0">
+                    <span className="text-sm font-medium">{item.title}</span>
+                    <span className="text-[9px] font-mono leading-tight mt-0.5"
+                      style={{ color: isActive ? "rgba(0,229,255,0.50)" : "rgba(229,233,240,0.28)" }}>
+                      {item.description}
+                    </span>
+                  </div>
                 </Link>
               );
             })}
@@ -323,13 +353,17 @@ function MobileBottomNav() {
             const isActive = item.exact ? location === item.url : location.startsWith(item.url);
             return (
               <Link key={item.url} href={item.url}
-                className="flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-md transition-colors"
+                className="flex flex-col items-center justify-center gap-0 px-1.5 py-1 rounded-md transition-colors"
                 style={{
                   color: isActive ? "rgba(0,229,255,0.92)" : "rgba(229,233,240,0.40)",
                   background: isActive ? "rgba(0,229,255,0.06)" : "transparent",
                 }}>
-                <item.icon className="w-4 h-4" />
-                <span className="text-[8px] font-mono tracking-wide uppercase">{item.title}</span>
+                <item.icon className="w-3.5 h-3.5" />
+                <span className="text-[7px] font-mono tracking-wide uppercase leading-tight mt-0.5">{item.title}</span>
+                <span className="text-[6px] font-mono leading-tight"
+                  style={{ color: isActive ? "rgba(0,229,255,0.45)" : "rgba(229,233,240,0.22)" }}>
+                  {item.description}
+                </span>
               </Link>
             );
           })}
@@ -354,61 +388,74 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   const breadcrumbs = getBreadcrumb(location);
   const style = {
-    "--sidebar-width": "16rem",
+    "--sidebar-width": "17rem",
     "--sidebar-width-icon": "4rem",
   } as React.CSSProperties;
 
   return (
-    <SidebarProvider style={style} defaultOpen={true}>
-      <div className="flex min-h-screen h-screen-safe w-full selection:bg-primary/30"
-        style={{ background: "#060d14" }}>
-        <AppSidebar />
-        <div className="flex flex-col flex-1 w-full min-w-0">
-          <header className="flex h-14 shrink-0 items-center gap-2 px-4 z-10"
-            style={{
-              background: "linear-gradient(180deg, #0a0e14 0%, #071014 100%)",
-              borderBottom: "1px solid rgba(0,229,255,0.16)",
-              boxShadow: "0 1px 0 rgba(0,229,255,0.05), 0 2px 14px rgba(0,0,0,0.55)",
-            }}>
-            <SidebarTrigger className="hover-elevate active-elevate md:hidden"
-              style={{ color: "rgba(0,229,255,0.52)" }} />
-            <div className="hidden md:flex items-center gap-1.5 ml-2" data-testid="breadcrumb-nav">
-              {breadcrumbs.map((crumb, i) => (
-                <div key={i} className="flex items-center gap-1.5">
-                  {i > 0 && <ChevronRight className="w-3 h-3" style={{ color: "rgba(0,229,255,0.25)" }} />}
-                  {i < breadcrumbs.length - 1 ? (
-                    <Link href={crumb.path}
-                      className="font-mono text-[10px] tracking-[0.12em] uppercase transition-colors hover:underline"
-                      style={{ color: "rgba(0,229,255,0.45)" }}>
-                      {crumb.label}
-                    </Link>
-                  ) : (
-                    <span className="font-mono text-[10px] tracking-[0.12em] uppercase"
-                      style={{ color: "rgba(0,229,255,0.75)" }}>
-                      {crumb.label}
-                    </span>
-                  )}
-                </div>
-              ))}
-            </div>
-            <div className="flex-1" />
-            <div className="flex items-center gap-2">
-              <div className="w-1.5 h-1.5 rounded-full"
-                style={{ background: "#e11d48", boxShadow: "0 0 6px rgba(225,29,72,0.75)" }} />
-              <span className="font-mono text-[9px] tracking-[0.18em] amber-ember">
-                S0: ENFORCED
-              </span>
-            </div>
-          </header>
-          <main className="flex-1 overflow-auto p-4 md:p-6 lg:p-8 pb-20 md:pb-8 relative">
-            <div className="absolute inset-0 scrollwork-bg pointer-events-none" style={{ opacity: 0.55 }} />
-            <div className="max-w-7xl mx-auto relative z-10">
-              {children}
-            </div>
-          </main>
+    <TooltipProvider>
+      <SidebarProvider style={style} defaultOpen={true}>
+        <div className="flex min-h-screen h-screen-safe w-full selection:bg-primary/30"
+          style={{ background: "#060d14" }}>
+          <AppSidebar />
+          <div className="flex flex-col flex-1 w-full min-w-0">
+            <header className="flex h-14 shrink-0 items-center gap-2 px-4 z-10"
+              style={{
+                background: "linear-gradient(180deg, #0a0e14 0%, #071014 100%)",
+                borderBottom: "1px solid rgba(0,229,255,0.16)",
+                boxShadow: "0 1px 0 rgba(0,229,255,0.05), 0 2px 14px rgba(0,0,0,0.55)",
+              }}>
+              <SidebarTrigger className="hover-elevate active-elevate md:hidden"
+                style={{ color: "rgba(0,229,255,0.52)" }} />
+              <div className="hidden md:flex items-center gap-1.5 ml-2" data-testid="breadcrumb-nav">
+                {breadcrumbs.map((crumb, i) => (
+                  <div key={i} className="flex items-center gap-1.5">
+                    {i > 0 && <ChevronRight className="w-3 h-3" style={{ color: "rgba(0,229,255,0.25)" }} />}
+                    {i < breadcrumbs.length - 1 ? (
+                      <Link href={crumb.path}
+                        className="font-mono text-[10px] tracking-[0.12em] uppercase transition-colors hover:underline"
+                        style={{ color: "rgba(0,229,255,0.45)" }}>
+                        {crumb.label}
+                      </Link>
+                    ) : (
+                      <span className="font-mono text-[10px] tracking-[0.12em] uppercase"
+                        style={{ color: "rgba(0,229,255,0.75)" }}>
+                        {crumb.label}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <div className="flex-1" />
+              <div className="flex items-center gap-2">
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <div className="flex items-center gap-2 cursor-help" data-testid="status-s0-enforced">
+                      <div className="w-1.5 h-1.5 rounded-full"
+                        style={{ background: "#e11d48", boxShadow: "0 0 6px rgba(225,29,72,0.75)" }} />
+                      <span className="font-mono text-[9px] tracking-[0.18em] amber-ember">
+                        S0: ENFORCED
+                      </span>
+                      <Info className="w-3 h-3" style={{ color: "rgba(0,229,255,0.30)" }} />
+                    </div>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom" className="max-w-[280px] text-xs" style={{ background: "#1a1a2e", border: "1px solid rgba(0,229,255,0.20)", color: "rgba(229,233,240,0.85)" }}>
+                    <p className="font-medium mb-1" style={{ color: "rgba(0,229,255,0.90)" }}>System Enforcement Active</p>
+                    <p style={{ color: "rgba(229,233,240,0.65)" }}>All safety protocols are running at the highest level. Sessions are actively monitored and will be stopped automatically if rules are violated.</p>
+                  </TooltipContent>
+                </Tooltip>
+              </div>
+            </header>
+            <main className="flex-1 overflow-auto p-4 md:p-6 lg:p-8 pb-20 md:pb-8 relative">
+              <div className="absolute inset-0 scrollwork-bg pointer-events-none" style={{ opacity: 0.55 }} />
+              <div className="max-w-7xl mx-auto relative z-10">
+                {children}
+              </div>
+            </main>
+          </div>
+          <MobileBottomNav />
         </div>
-        <MobileBottomNav />
-      </div>
-    </SidebarProvider>
+      </SidebarProvider>
+    </TooltipProvider>
   );
 }
