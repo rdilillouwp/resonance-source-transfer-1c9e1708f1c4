@@ -366,6 +366,7 @@ export default function SessionView() {
   const { toast } = useToast();
   const [phaseBreakdownOpen, setPhaseBreakdownOpen] = useState(false);
   const [requestAccessOpen, setRequestAccessOpen] = useState(false);
+  const [hardlockNoticeOpen, setHardlockNoticeOpen] = useState(false);
 
   useEffect(() => {
     if (sessionId > 0) {
@@ -511,7 +512,7 @@ export default function SessionView() {
           </div>
         )}
 
-        {data.standardOutput && (
+        {data.standardOutput && !(data.status === "hardlocked" && !data.protocolOutput) && (
           <div className="rounded-xl overflow-hidden mb-6 glass-panel">
             <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
               <span className="text-xs font-mono font-bold text-white/45">Baseline Model</span>
@@ -525,13 +526,45 @@ export default function SessionView() {
           </div>
         )}
 
-        {data.hardlockReason && !data.protocolOutput && (
-          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(239,68,68,0.04)", border: "1px solid rgba(239,68,68,0.15)" }}>
-            <div className="p-6 text-center">
-              <Lock className="w-8 h-8 mx-auto mb-3 text-destructive/50" />
-              <p className="text-sm font-mono text-destructive/60 font-bold mb-2">Content Could Not Be Approved</p>
-              <p className="text-xs font-mono text-white/25">{data.hardlockReason}</p>
+        {data.status === "hardlocked" && !data.protocolOutput && data.standardOutput && (
+          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.2)", border: "1px solid rgba(255,255,255,0.10)" }}>
+            <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}>
+              <span className="text-xs font-mono font-bold text-white/50">AI Response</span>
+              <span className="text-[12px] font-mono text-white/20 border border-white/8 px-2 py-0.5 rounded">Unvalidated</span>
             </div>
+            <div className="p-4">
+              <pre className="text-xs font-mono text-white/65 whitespace-pre-wrap break-words leading-relaxed" data-testid="text-standard-output-fallback">
+                {data.standardOutput}
+              </pre>
+            </div>
+          </div>
+        )}
+
+        {data.status === "hardlocked" && !data.protocolOutput && (
+          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(239,68,68,0.03)", border: "1px solid rgba(239,68,68,0.10)" }}>
+            <button
+              onClick={() => setHardlockNoticeOpen(!hardlockNoticeOpen)}
+              className="w-full flex items-center gap-2.5 px-4 py-3 text-left hover:opacity-80 transition-opacity"
+              data-testid="button-hardlock-notice-toggle"
+            >
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(239,68,68,0.45)" }} />
+              <span className="text-[12px] font-mono font-semibold flex-1" style={{ color: "rgba(239,68,68,0.50)" }}>
+                Protocol review did not complete
+              </span>
+              {hardlockNoticeOpen
+                ? <ChevronDown className="w-3.5 h-3.5" style={{ color: "rgba(239,68,68,0.3)" }} />
+                : <ChevronRight className="w-3.5 h-3.5" style={{ color: "rgba(239,68,68,0.3)" }} />}
+            </button>
+            {hardlockNoticeOpen && (
+              <div className="px-4 pb-3 space-y-2 border-t" style={{ borderColor: "rgba(239,68,68,0.06)" }}>
+                <p className="text-[12px] font-mono text-white/40 leading-relaxed pt-2">
+                  {data.hardlockReason ?? "The enforcement protocol could not certify this output."}
+                </p>
+                <p className="text-[12px] font-mono text-white/35 leading-relaxed">
+                  The multi-layer review could not certify this content. The AI response shown above is unvalidated.
+                </p>
+              </div>
+            )}
           </div>
         )}
 
