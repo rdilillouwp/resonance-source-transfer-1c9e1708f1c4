@@ -237,11 +237,11 @@ export default function Dashboard() {
         }} />
         <div className="flex-1">
           <span className="text-sm font-medium text-white/80">{statusMessage}</span>
-          <div className="flex items-center gap-4 mt-1 text-[10px] font-mono text-white/35">
+          <div className="flex items-center gap-4 mt-1 text-xs font-mono text-white/40">
             {activeSessions.length > 0 && <span>{activeSessions.length} running now</span>}
             <span>{completionRate}% completion rate ({completedSessions.length} of {totalSessions})</span>
             {lastBlocked && (
-              <span style={{ color: "rgba(239,68,68,0.55)" }}>
+              <span style={{ color: "rgba(239,68,68,0.60)" }}>
                 Last blocked: {formatDistanceToNow(new Date(lastBlocked.updatedAt || lastBlocked.createdAt), { addSuffix: true })}
               </span>
             )}
@@ -264,14 +264,14 @@ export default function Dashboard() {
             <div className="px-4 py-3 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(239,68,68,0.10)" }}>
               <AlertTriangle className="w-4 h-4" style={{ color: "rgba(239,68,68,0.65)" }} />
               <div className="flex flex-col">
-                <span className="font-mono text-[10px] tracking-[0.14em] uppercase font-bold" style={{ color: "rgba(239,68,68,0.70)" }}>
+                <span className="font-mono text-xs tracking-[0.14em] uppercase font-bold" style={{ color: "rgba(239,68,68,0.70)" }}>
                   ACTION ITEMS
                 </span>
-                <span className="text-[10px] font-mono" style={{ color: "rgba(229,233,240,0.40)" }}>
+                <span className="text-xs font-mono" style={{ color: "rgba(229,233,240,0.40)" }}>
                   Things that need your attention right now
                 </span>
               </div>
-              <span className="ml-auto text-[10px] font-mono px-1.5 py-0.5 rounded"
+              <span className="ml-auto text-xs font-mono px-2 py-0.5 rounded"
                 style={{ background: "rgba(239,68,68,0.10)", color: "rgba(239,68,68,0.65)" }}>
                 {totalPending + (hasBlocked ? 1 : 0) + (hasBans ? 1 : 0)} item{(totalPending + (hasBlocked ? 1 : 0) + (hasBans ? 1 : 0)) !== 1 ? "s" : ""}
               </span>
@@ -284,8 +284,8 @@ export default function Dashboard() {
                     style={{ background: "rgba(234,179,8,0.04)", border: "1px solid rgba(234,179,8,0.12)" }}>
                     <FileText className="w-4 h-4 shrink-0" style={{ color: "rgba(234,179,8,0.65)" }} />
                     <div className="flex-1 min-w-0">
-                      <span className="text-xs font-medium text-white/70">{apiCount} organization{apiCount !== 1 ? "s" : ""} waiting for API access</span>
-                      <p className="text-[10px] font-mono text-white/30 mt-0.5">Review and approve or reject their requests</p>
+                      <span className="text-sm font-medium text-white/70">{apiCount} organization{apiCount !== 1 ? "s" : ""} waiting for API access</span>
+                      <p className="text-xs font-mono text-white/35 mt-0.5">Review and approve or reject their requests</p>
                     </div>
                     <ChevronDown className="w-3.5 h-3.5 -rotate-90 text-white/20" />
                   </div>
@@ -298,8 +298,8 @@ export default function Dashboard() {
                     style={{ background: "rgba(139,92,246,0.04)", border: "1px solid rgba(139,92,246,0.12)" }}>
                     <Shield className="w-4 h-4 shrink-0" style={{ color: "rgba(139,92,246,0.65)" }} />
                     <div className="flex-1 min-w-0">
-                      <span className="text-xs font-medium text-white/70">{accessCount} person{accessCount !== 1 ? "s" : ""} requesting platform access</span>
-                      <p className="text-[10px] font-mono text-white/30 mt-0.5">Grant or deny their access to the system</p>
+                      <span className="text-sm font-medium text-white/70">{accessCount} person{accessCount !== 1 ? "s" : ""} requesting platform access</span>
+                      <p className="text-xs font-mono text-white/35 mt-0.5">Grant or deny their access to the system</p>
                     </div>
                     <ChevronDown className="w-3.5 h-3.5 -rotate-90 text-white/20" />
                   </div>
@@ -312,8 +312,8 @@ export default function Dashboard() {
                     style={{ background: "rgba(239,68,68,0.04)", border: "1px solid rgba(239,68,68,0.12)" }}>
                     <ShieldAlert className="w-4 h-4 shrink-0" style={{ color: "rgba(239,68,68,0.60)" }} />
                     <div className="flex-1 min-w-0">
-                      <span className="text-xs font-medium text-white/70">{blockedSessions.length} blocked run{blockedSessions.length !== 1 ? "s" : ""}</span>
-                      <p className="text-[10px] font-mono text-white/30 mt-0.5">
+                      <span className="text-sm font-medium text-white/70">{blockedSessions.length} blocked run{blockedSessions.length !== 1 ? "s" : ""}</span>
+                      <p className="text-xs font-mono text-white/35 mt-0.5">
                         {lastBlocked ? `Last blocked ${formatDistanceToNow(new Date(lastBlocked.updatedAt || lastBlocked.createdAt), { addSuffix: true })}` : "Review blocked runs"}
                       </p>
                     </div>
@@ -327,8 +327,8 @@ export default function Dashboard() {
                   style={{ background: "rgba(239,68,68,0.04)", border: "1px solid rgba(239,68,68,0.10)" }}>
                   <Ban className="w-4 h-4 shrink-0" style={{ color: "rgba(239,68,68,0.50)" }} />
                   <div className="flex-1 min-w-0">
-                    <span className="text-xs font-medium text-white/60">{bans!.length} banned IP{bans!.length !== 1 ? "s" : ""}</span>
-                    <p className="text-[10px] font-mono text-white/25 mt-0.5">These IPs are banned from using the system due to violations</p>
+                    <span className="text-sm font-medium text-white/60">{bans!.length} banned IP{bans!.length !== 1 ? "s" : ""}</span>
+                    <p className="text-xs font-mono text-white/30 mt-0.5">These IPs are banned from using the system due to violations</p>
                   </div>
                 </div>
               )}
@@ -351,17 +351,17 @@ export default function Dashboard() {
                 Patterns Across Users
               </span>
             </div>
-            <span className="text-[10px] font-mono" style={{ color: "rgba(96,165,250,0.55)" }}>
+            <span className="text-xs font-mono" style={{ color: "rgba(96,165,250,0.60)" }}>
               {patternSummary.candidates} potential
             </span>
-            <span className="text-[10px] font-mono" style={{ color: "rgba(251,191,36,0.55)" }}>
+            <span className="text-xs font-mono" style={{ color: "rgba(251,191,36,0.60)" }}>
               {patternSummary.recurring} recurring
             </span>
-            <span className="text-[10px] font-mono" style={{ color: "rgba(52,211,153,0.55)" }}>
+            <span className="text-xs font-mono" style={{ color: "rgba(52,211,153,0.60)" }}>
               {patternSummary.canonGrade} confirmed
             </span>
             {patternSummary.driftWarnings > 0 && (
-              <span className="text-[10px] font-mono" style={{ color: "rgba(225,29,72,0.55)" }}>
+              <span className="text-xs font-mono" style={{ color: "rgba(225,29,72,0.60)" }}>
                 {patternSummary.driftWarnings} drifting
               </span>
             )}
@@ -375,11 +375,11 @@ export default function Dashboard() {
             data-testid="card-stat-protocols"
             style={{ background: "linear-gradient(135deg, rgba(0,229,255,0.04) 0%, rgba(6,10,15,0.6) 100%)", borderLeft: "3px solid rgba(0,229,255,0.40)" }}>
             <div className="flex items-center justify-between mb-3">
-              <span className="text-[10px] font-mono tracking-wider uppercase" style={{ color: "rgba(0,229,255,0.50)" }}>Protocols</span>
+              <span className="text-xs font-mono tracking-wider uppercase" style={{ color: "rgba(0,229,255,0.50)" }}>Protocols</span>
               <List className="w-4 h-4" style={{ color: "rgba(0,229,255,0.45)" }} />
             </div>
             <div className="text-2xl font-bold font-orbitron" style={{ color: "rgba(0,229,255,0.90)" }}>{protocols?.length || 0}</div>
-            <div className="text-[10px] font-mono mt-1" style={{ color: "rgba(255,255,255,0.30)" }}>Defined schemas</div>
+            <div className="text-xs font-mono mt-1" style={{ color: "rgba(255,255,255,0.35)" }}>Defined schemas</div>
           </div>
         </Link>
 
@@ -388,14 +388,14 @@ export default function Dashboard() {
             data-testid="card-stat-active"
             style={{ background: "linear-gradient(135deg, rgba(59,130,246,0.04) 0%, rgba(6,10,15,0.6) 100%)", borderLeft: "3px solid rgba(59,130,246,0.40)" }}>
             <div className="flex items-center justify-between mb-3">
-              <span className="text-[10px] font-mono tracking-wider uppercase" style={{ color: "rgba(59,130,246,0.55)" }}>Running Now</span>
+              <span className="text-xs font-mono tracking-wider uppercase" style={{ color: "rgba(59,130,246,0.55)" }}>Running Now</span>
               <Activity className="w-4 h-4" style={{ color: "rgba(59,130,246,0.50)" }} />
             </div>
             <div className="flex items-center gap-3">
               <div className="text-2xl font-bold font-orbitron" style={{ color: "rgba(59,130,246,0.90)" }}>{activeSessions.length}</div>
               <MiniSparkline values={sessionSparkline} color="rgba(59,130,246,0.6)" />
             </div>
-            <div className="text-[10px] font-mono mt-1" style={{ color: "rgba(255,255,255,0.30)" }}>Active sessions</div>
+            <div className="text-xs font-mono mt-1" style={{ color: "rgba(255,255,255,0.35)" }}>Active sessions</div>
           </div>
         </Link>
 
@@ -404,11 +404,11 @@ export default function Dashboard() {
             data-testid="card-stat-hardlocked"
             style={{ background: "linear-gradient(135deg, rgba(239,68,68,0.04) 0%, rgba(6,10,15,0.6) 100%)", borderLeft: "3px solid rgba(239,68,68,0.35)" }}>
             <div className="flex items-center justify-between mb-3">
-              <span className="text-[10px] font-mono tracking-wider uppercase" style={{ color: "rgba(239,68,68,0.55)" }}>Blocked</span>
+              <span className="text-xs font-mono tracking-wider uppercase" style={{ color: "rgba(239,68,68,0.55)" }}>Blocked</span>
               <ShieldAlert className="w-4 h-4" style={{ color: "rgba(239,68,68,0.50)" }} />
             </div>
             <div className="text-2xl font-bold font-orbitron" style={{ color: "rgba(239,68,68,0.85)" }}>{blockedSessions.length}</div>
-            <div className="text-[10px] font-mono mt-1" style={{ color: "rgba(255,255,255,0.30)" }}>Runs that couldn't finish</div>
+            <div className="text-xs font-mono mt-1" style={{ color: "rgba(255,255,255,0.35)" }}>Runs that couldn't finish</div>
           </div>
         </Link>
 
@@ -417,11 +417,11 @@ export default function Dashboard() {
             data-testid="card-stat-completed"
             style={{ background: "linear-gradient(135deg, rgba(34,197,94,0.04) 0%, rgba(6,10,15,0.6) 100%)", borderLeft: "3px solid rgba(34,197,94,0.35)" }}>
             <div className="flex items-center justify-between mb-3">
-              <span className="text-[10px] font-mono tracking-wider uppercase" style={{ color: "rgba(34,197,94,0.55)" }}>Completed</span>
+              <span className="text-xs font-mono tracking-wider uppercase" style={{ color: "rgba(34,197,94,0.55)" }}>Completed</span>
               <CheckCircle2 className="w-4 h-4" style={{ color: "rgba(34,197,94,0.50)" }} />
             </div>
             <div className="text-2xl font-bold font-orbitron" style={{ color: "rgba(34,197,94,0.85)" }}>{completedSessions.length}</div>
-            <div className="text-[10px] font-mono mt-1" style={{ color: "rgba(255,255,255,0.30)" }}>{completionRate}% completion rate</div>
+            <div className="text-xs font-mono mt-1" style={{ color: "rgba(255,255,255,0.35)" }}>{completionRate}% completion rate</div>
           </div>
         </Link>
       </div>
@@ -440,11 +440,11 @@ export default function Dashboard() {
                 <span className="text-sm font-medium" style={{ color: hasBans ? "rgba(255,255,255,0.70)" : "rgba(255,255,255,0.35)" }}>
                   Blocked IP Addresses
                 </span>
-                <span className="text-[10px] font-mono ml-2" style={{ color: "rgba(229,233,240,0.30)" }}>
+                <span className="text-xs font-mono ml-2" style={{ color: "rgba(229,233,240,0.35)" }}>
                   IPs banned from using the system
                 </span>
               </div>
-              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded ml-2" style={{
+              <span className="text-xs font-mono px-1.5 py-0.5 rounded ml-2" style={{
                 background: hasBans ? "rgba(239,68,68,0.10)" : "rgba(255,255,255,0.05)",
                 color: hasBans ? "rgba(239,68,68,0.70)" : "rgba(255,255,255,0.30)",
               }}>
@@ -477,7 +477,7 @@ export default function Dashboard() {
                         <div className="flex items-center gap-2">
                           <span className="font-mono text-sm text-white/70" data-testid={`link-ban-ip-${ban.ip}`}>{ban.ip}</span>
                           {ban.isPermanent && (
-                            <span className="text-[9px] font-mono font-bold bg-red-950/40 border border-destructive/30 text-destructive px-1.5 py-0.5 rounded">PERMANENT</span>
+                            <span className="text-xs font-mono font-bold bg-red-950/40 border border-destructive/30 text-destructive px-1.5 py-0.5 rounded">PERMANENT</span>
                           )}
                         </div>
                         <div className="text-xs text-muted-foreground mt-1 font-mono">
@@ -518,10 +518,10 @@ export default function Dashboard() {
             <Terminal className="w-4 h-4" style={{ color: "rgba(59,130,246,0.65)" }} />
             <div>
               <span className="text-sm font-medium text-white/70">Active Runs</span>
-              <span className="text-[10px] font-mono ml-2" style={{ color: "rgba(229,233,240,0.30)" }}>Runs happening right now</span>
+              <span className="text-xs font-mono ml-2" style={{ color: "rgba(229,233,240,0.35)" }}>Runs happening right now</span>
             </div>
             {activeSessions.length > 0 && (
-              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded ml-auto"
+              <span className="text-xs font-mono px-2 py-0.5 rounded ml-auto"
                 style={{ background: "rgba(59,130,246,0.10)", color: "rgba(59,130,246,0.70)" }}>
                 {activeSessions.length} running
               </span>
@@ -558,11 +558,11 @@ export default function Dashboard() {
                           </span>
                           <StatusBadge status={session.status} />
                         </div>
-                        <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.30)" }}>
+                        <span className="text-xs font-mono" style={{ color: "rgba(255,255,255,0.35)" }}>
                           Step {phaseProgress}/{totalPhases}
                         </span>
                       </div>
-                      <div className="text-[10px] text-white/35 font-mono mb-2">
+                      <div className="text-xs text-white/40 font-mono mb-2">
                         {protocol?.name || 'Protocol'} · started {formatDistanceToNow(new Date(session.createdAt), { addSuffix: true })}
                       </div>
                       <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.06)" }}>
@@ -590,7 +590,7 @@ export default function Dashboard() {
             <Clock className="w-4 h-4" style={{ color: "rgba(0,229,255,0.55)" }} />
             <div>
               <span className="text-sm font-medium text-white/70">Recent Activity</span>
-              <span className="text-[10px] font-mono ml-2" style={{ color: "rgba(229,233,240,0.30)" }}>Latest events across the system</span>
+              <span className="text-xs font-mono ml-2" style={{ color: "rgba(229,233,240,0.35)" }}>Latest events across the system</span>
             </div>
             <span className="ml-auto" />
             {logsExpanded ? <ChevronUp className="w-4 h-4 text-white/30" /> : <ChevronDown className="w-4 h-4 text-white/30" />}
@@ -613,14 +613,14 @@ export default function Dashboard() {
                       <div className="mt-1.5 w-2 h-2 rounded-full shrink-0" style={{ background: colors.dot }} />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-medium truncate" style={{ color: "rgba(255,255,255,0.65)" }}>
+                          <span className="text-sm font-medium truncate" style={{ color: "rgba(255,255,255,0.70)" }}>
                             {label}
                           </span>
-                          <span className="text-[9px] text-white/25 font-mono shrink-0">
+                          <span className="text-xs text-white/30 font-mono shrink-0">
                             {formatDistanceToNow(new Date(log.createdAt), { addSuffix: true })}
                           </span>
                         </div>
-                        <div className="text-[10px] text-white/30 font-mono truncate mt-0.5 flex items-center gap-1.5">
+                        <div className="text-xs text-white/35 font-mono truncate mt-0.5 flex items-center gap-1.5">
                           {logIdentity?.identity && (
                             <span className="text-cyan-400/60" data-testid={`log-identity-${log.id}`}>{logIdentity.identity}</span>
                           )}
@@ -641,7 +641,7 @@ export default function Dashboard() {
             </div>
             <div className="mt-3 text-center">
               <Link href="/audit-logs">
-                <Button variant="ghost" size="sm" className="text-[10px] font-mono" style={{ color: "rgba(0,229,255,0.50)" }}>
+                <Button variant="ghost" size="sm" className="text-xs font-mono" style={{ color: "rgba(0,229,255,0.50)" }}>
                   VIEW ALL ACTIVITY
                 </Button>
               </Link>

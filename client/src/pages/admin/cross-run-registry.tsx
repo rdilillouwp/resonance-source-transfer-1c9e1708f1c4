@@ -96,7 +96,7 @@ function PatternRow({ pattern, onUpdate }: { pattern: CrossRunPattern; onUpdate:
           <div className="flex items-center gap-3 px-4 py-3 hover:bg-white/[0.02] transition-colors">
             {expanded ? <ChevronDown className="w-3.5 h-3.5 text-white/45 shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 text-white/45 shrink-0" />}
             <div className="flex-1 flex items-center gap-3 min-w-0">
-              <Badge variant="outline" className={`text-[9px] font-mono font-bold ${statusInfo.color} shrink-0`} data-testid={`badge-status-${pattern.id}`}>
+              <Badge variant="outline" className={`text-xs font-mono font-bold ${statusInfo.color} shrink-0`} data-testid={`badge-status-${pattern.id}`}>
                 {statusInfo.label}
               </Badge>
               <span className="text-xs font-mono text-white/65 shrink-0">{TYPE_LABELS[pattern.patternType] || pattern.patternType}</span>
@@ -105,10 +105,10 @@ function PatternRow({ pattern, onUpdate }: { pattern: CrossRunPattern; onUpdate:
                   "{pattern.suggestedCanonName}"
                 </span>
               )}
-              <span className="text-[10px] font-mono text-white/45 ml-auto shrink-0" data-testid={`text-occurrences-${pattern.id}`}>
+              <span className="text-xs font-mono text-white/45 ml-auto shrink-0" data-testid={`text-occurrences-${pattern.id}`}>
                 {pattern.occurrenceCount} run{pattern.occurrenceCount !== 1 ? "s" : ""}
               </span>
-              <span className="text-[10px] font-mono text-white/45 shrink-0">
+              <span className="text-xs font-mono text-white/45 shrink-0">
                 conf: {pattern.confidenceScore}%
               </span>
               {driftList.length > 0 && (
@@ -121,20 +121,20 @@ function PatternRow({ pattern, onUpdate }: { pattern: CrossRunPattern; onUpdate:
           <div className="px-4 pb-4 pt-1 space-y-3 border-t border-white/5">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
-                <span className="text-[9px] font-mono text-white/45 uppercase tracking-widest">Linked Symbols</span>
+                <span className="text-xs font-mono text-white/45 uppercase tracking-widest">Linked Symbols</span>
                 <div className="flex flex-wrap gap-1 mt-1">
                   {pattern.linkedSymbols.slice(0, 20).map((s, i) => (
-                    <Badge key={i} variant="outline" className="text-[9px] font-mono border-white/10 text-white/65">{s}</Badge>
+                    <Badge key={i} variant="outline" className="text-xs font-mono border-white/10 text-white/65">{s}</Badge>
                   ))}
-                  {pattern.linkedSymbols.length === 0 && <span className="text-[10px] text-white/35 italic">none</span>}
+                  {pattern.linkedSymbols.length === 0 && <span className="text-xs text-white/35 italic">none</span>}
                 </div>
               </div>
               <div>
-                <span className="text-[9px] font-mono text-white/45 uppercase tracking-widest">Matched Sessions</span>
+                <span className="text-xs font-mono text-white/45 uppercase tracking-widest">Matched Sessions</span>
                 <div className="flex flex-wrap gap-1 mt-1">
                   {pattern.matchedRunIds.map((id) => (
                     <Link key={id} href={`/sessions/${id}`}>
-                      <Badge variant="outline" className="text-[9px] font-mono border-white/10 text-blue-400/60 hover:text-blue-400 cursor-pointer" data-testid={`link-session-${id}`}>
+                      <Badge variant="outline" className="text-xs font-mono border-white/10 text-blue-400/60 hover:text-blue-400 cursor-pointer" data-testid={`link-session-${id}`}>
                         Run #{id}
                       </Badge>
                     </Link>
@@ -145,10 +145,10 @@ function PatternRow({ pattern, onUpdate }: { pattern: CrossRunPattern; onUpdate:
 
             {pattern.linkedPhases.length > 0 && (
               <div>
-                <span className="text-[9px] font-mono text-white/45 uppercase tracking-widest">Linked Phases</span>
+                <span className="text-xs font-mono text-white/45 uppercase tracking-widest">Linked Phases</span>
                 <div className="flex flex-wrap gap-1 mt-1">
                   {pattern.linkedPhases.map((p, i) => (
-                    <Badge key={i} variant="outline" className="text-[9px] font-mono border-white/10 text-white/55">{p}</Badge>
+                    <Badge key={i} variant="outline" className="text-xs font-mono border-white/10 text-white/55">{p}</Badge>
                   ))}
                 </div>
               </div>
@@ -156,12 +156,12 @@ function PatternRow({ pattern, onUpdate }: { pattern: CrossRunPattern; onUpdate:
 
             {driftList.length > 0 && (
               <div>
-                <span className="text-[9px] font-mono text-orange-400/60 uppercase tracking-widest flex items-center gap-1">
+                <span className="text-xs font-mono text-orange-400/60 uppercase tracking-widest flex items-center gap-1">
                   <AlertTriangle className="w-3 h-3" /> Drift Warnings
                 </span>
                 <div className="space-y-1 mt-1">
                   {driftList.map((d: DriftWarningEntry, i: number) => (
-                    <div key={i} className="text-[10px] font-mono text-orange-300/50 bg-orange-500/5 border border-orange-500/10 rounded px-2 py-1" data-testid={`text-drift-warning-${pattern.id}-${i}`}>
+                    <div key={i} className="text-xs font-mono text-orange-300/50 bg-orange-500/5 border border-orange-500/10 rounded px-2 py-1" data-testid={`text-drift-warning-${pattern.id}-${i}`}>
                       Session {d.sessionA} vs {d.sessionB}: {d.dimension} — {d.valueA} → {d.valueB}
                       {d.likelyCause && <span className="block text-white/45 mt-0.5">{d.likelyCause}</span>}
                     </div>
@@ -181,7 +181,7 @@ function PatternRow({ pattern, onUpdate }: { pattern: CrossRunPattern; onUpdate:
               <Button
                 size="sm"
                 variant="outline"
-                className="h-7 text-[10px] font-mono border-white/10 text-white/55 hover:text-white/70"
+                className="h-7 text-xs font-mono border-white/10 text-white/55 hover:text-white/70"
                 onClick={() => updateMutation.mutate({ suggestedCanonName: editName })}
                 disabled={updateMutation.isPending}
                 data-testid={`button-save-name-${pattern.id}`}
@@ -192,7 +192,7 @@ function PatternRow({ pattern, onUpdate }: { pattern: CrossRunPattern; onUpdate:
                 <Button
                   size="sm"
                   variant="outline"
-                  className="h-7 text-[10px] font-mono border-emerald-500/20 text-emerald-400/60 hover:text-emerald-400"
+                  className="h-7 text-xs font-mono border-emerald-500/20 text-emerald-400/60 hover:text-emerald-400"
                   onClick={() => updateMutation.mutate({ canonizationStatus: "canon_grade_motif" })}
                   disabled={updateMutation.isPending}
                   data-testid={`button-approve-${pattern.id}`}
@@ -203,7 +203,7 @@ function PatternRow({ pattern, onUpdate }: { pattern: CrossRunPattern; onUpdate:
               <Button
                 size="sm"
                 variant="outline"
-                className="h-7 text-[10px] font-mono border-red-500/20 text-red-400/60 hover:text-red-400"
+                className="h-7 text-xs font-mono border-red-500/20 text-red-400/60 hover:text-red-400"
                 onClick={() => updateMutation.mutate({ canonizationStatus: "deprecated_pattern" })}
                 disabled={updateMutation.isPending || pattern.canonizationStatus === "deprecated_pattern"}
                 data-testid={`button-deprecate-${pattern.id}`}
@@ -213,7 +213,7 @@ function PatternRow({ pattern, onUpdate }: { pattern: CrossRunPattern; onUpdate:
             </div>
 
             {pattern.notes && (
-              <div className="text-[10px] font-mono text-white/45 italic">{pattern.notes}</div>
+              <div className="text-xs font-mono text-white/45 italic">{pattern.notes}</div>
             )}
           </div>
         </CollapsibleContent>
@@ -260,25 +260,25 @@ export default function CrossRunRegistry() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3" data-testid="view-registry-summary">
           <Card className="glass-panel border-blue-500/10">
             <CardContent className="p-4">
-              <div className="text-[9px] font-mono text-blue-400/50 uppercase tracking-widest">Candidates</div>
+              <div className="text-xs font-mono text-blue-400/50 uppercase tracking-widest">Candidates</div>
               <div className="text-2xl font-bold font-mono text-blue-400/80 mt-1" data-testid="text-count-candidates">{summary.candidates}</div>
             </CardContent>
           </Card>
           <Card className="glass-panel border-amber-500/10">
             <CardContent className="p-4">
-              <div className="text-[9px] font-mono text-amber-400/50 uppercase tracking-widest">Recurring</div>
+              <div className="text-xs font-mono text-amber-400/50 uppercase tracking-widest">Recurring</div>
               <div className="text-2xl font-bold font-mono text-amber-400/80 mt-1" data-testid="text-count-recurring">{summary.recurring}</div>
             </CardContent>
           </Card>
           <Card className="glass-panel border-emerald-500/10">
             <CardContent className="p-4">
-              <div className="text-[9px] font-mono text-emerald-400/50 uppercase tracking-widest">Canon Grade</div>
+              <div className="text-xs font-mono text-emerald-400/50 uppercase tracking-widest">Canon Grade</div>
               <div className="text-2xl font-bold font-mono text-emerald-400/80 mt-1" data-testid="text-count-canon">{summary.canonGrade}</div>
             </CardContent>
           </Card>
           <Card className="glass-panel border-orange-500/10">
             <CardContent className="p-4">
-              <div className="text-[9px] font-mono text-orange-400/50 uppercase tracking-widest">Drift Warnings</div>
+              <div className="text-xs font-mono text-orange-400/50 uppercase tracking-widest">Drift Warnings</div>
               <div className="text-2xl font-bold font-mono text-orange-400/80 mt-1" data-testid="text-count-drift">{summary.driftWarnings}</div>
             </CardContent>
           </Card>
@@ -309,7 +309,7 @@ export default function CrossRunRegistry() {
             <SelectItem value="drift_detection">Drift Detection</SelectItem>
           </SelectContent>
         </Select>
-        <span className="text-[10px] font-mono text-white/35 ml-auto">
+        <span className="text-xs font-mono text-white/35 ml-auto">
           {patterns?.length ?? 0} pattern{(patterns?.length ?? 0) !== 1 ? "s" : ""}
         </span>
       </div>

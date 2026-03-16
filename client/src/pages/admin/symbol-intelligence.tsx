@@ -66,7 +66,7 @@ function FrequencyBar({ count, max }: { count: number; max: number }) {
           style={{ width: `${pct}%` }}
         />
       </div>
-      <span className="text-[10px] font-mono text-white/45 w-6 text-right tabular-nums">{count}</span>
+      <span className="text-xs font-mono text-white/45 w-6 text-right tabular-nums">{count}</span>
     </div>
   );
 }
@@ -79,7 +79,7 @@ const symbolComparators: Record<SymbolSortKey, (a: SymbolFrequencyItem, b: Symbo
   count: (a, b) => a.count - b.count,
 };
 
-const sortHeaderClass = "text-[9px] font-mono text-white/40 uppercase tracking-widest cursor-pointer select-none hover:text-white/65 transition-colors whitespace-nowrap";
+const sortHeaderClass = "text-xs font-mono text-white/40 uppercase tracking-widest cursor-pointer select-none hover:text-white/65 transition-colors whitespace-nowrap";
 
 export default function SymbolIntelligence() {
   const [lensOpen, setLensOpen] = useState(false);
@@ -137,7 +137,7 @@ export default function SymbolIntelligence() {
           <div key={stat.label} className={`glass-panel rounded-xl p-3 bg-gradient-to-br ${stat.gradient} hover-elevate transition-all`} data-testid={`stat-${stat.label.toLowerCase().replace(/\s+/g, "-")}`}>
             <div className="flex items-center justify-between text-muted-foreground mb-1">
               {stat.icon}
-              <span className="text-[9px] font-mono uppercase tracking-wider">{stat.label}</span>
+              <span className="text-xs font-mono uppercase tracking-wider">{stat.label}</span>
             </div>
             <div className="text-xl font-bold font-mono">{stat.value}</div>
           </div>
@@ -146,7 +146,7 @@ export default function SymbolIntelligence() {
 
       <Collapsible open={lensOpen} onOpenChange={setLensOpen}>
         <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2">
-          <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest flex items-center gap-2">
+          <span className="text-xs font-mono text-white/45 uppercase tracking-widest flex items-center gap-2">
             <BarChart2 className="w-3.5 h-3.5" /> Lens Breakdown — How symbols are interpreted ({data.lensBreakdown.length} lenses)
           </span>
           {lensOpen ? <ChevronDown className="w-4 h-4 text-white/35" /> : <ChevronRight className="w-4 h-4 text-white/35" />}
@@ -174,13 +174,13 @@ export default function SymbolIntelligence() {
                 >
                   <div className="flex items-center justify-between mb-3">
                     <span className={`text-xs font-mono font-bold ${colors.text}`}>{label}</span>
-                    <Badge variant="outline" className={`h-4 px-1.5 text-[9px] font-mono ${colors.text} ${colors.border}`}>
+                    <Badge variant="outline" className={`h-4 px-1.5 text-xs font-mono ${colors.text} ${colors.border}`}>
                       {sessionCount} session{sessionCount !== 1 ? "s" : ""}
                     </Badge>
                   </div>
                   <div className="flex items-end gap-2">
                     <span className={`text-3xl font-black font-mono ${colors.text}`}>{extractionCount}</span>
-                    <span className="text-[10px] font-mono text-white/35 mb-1.5">extractions</span>
+                    <span className="text-xs font-mono text-white/35 mb-1.5">extractions</span>
                   </div>
                 </div>
               );
@@ -193,7 +193,7 @@ export default function SymbolIntelligence() {
 
       <Collapsible open={symbolsOpen} onOpenChange={setSymbolsOpen}>
         <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2">
-          <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest flex items-center gap-2">
+          <span className="text-xs font-mono text-white/45 uppercase tracking-widest flex items-center gap-2">
             <Hash className="w-3.5 h-3.5" /> Symbol Frequency — Most-used symbols across all sessions ({data.symbolFrequency.length} symbols)
           </span>
           {symbolsOpen ? <ChevronDown className="w-4 h-4 text-white/35" /> : <ChevronRight className="w-4 h-4 text-white/35" />}
@@ -229,7 +229,7 @@ export default function SymbolIntelligence() {
                       data-testid={`row-symbol-${i}`}
                     >
                       <span className="text-xs font-mono truncate text-white/75">{item.symbol}</span>
-                      <span className="text-[10px] font-mono text-white/40 text-right tabular-nums">{item.sessions}</span>
+                      <span className="text-xs font-mono text-white/40 text-right tabular-nums">{item.sessions}</span>
                       <FrequencyBar count={item.count} max={maxCount} />
                     </div>
                   ))}
@@ -251,7 +251,7 @@ export default function SymbolIntelligence() {
 
       <Collapsible open={creatorsOpen} onOpenChange={setCreatorsOpen}>
         <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2">
-          <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest flex items-center gap-2">
+          <span className="text-xs font-mono text-white/45 uppercase tracking-widest flex items-center gap-2">
             <User className="w-3.5 h-3.5" /> Creator Profiles — Users who generated the most content ({data.creatorInsights.length} creators)
           </span>
           {creatorsOpen ? <ChevronDown className="w-4 h-4 text-white/35" /> : <ChevronRight className="w-4 h-4 text-white/35" />}
@@ -283,14 +283,14 @@ export default function SymbolIntelligence() {
                         <h3 className="text-sm font-mono font-bold text-white/80">
                           {insight.label ?? insight.code}
                         </h3>
-                        <div className="text-[9px] font-mono text-white/35 mt-0.5 flex items-center gap-2">
+                        <div className="text-xs font-mono text-white/35 mt-0.5 flex items-center gap-2">
                           <span>{insight.code}</span>
                           <span className="w-0.5 h-0.5 rounded-full bg-white/10" />
                           <span>{insight.sessionCount} session{insight.sessionCount !== 1 ? "s" : ""}</span>
                         </div>
                       </div>
                       {insight.lastActive && (
-                        <span className="text-[9px] font-mono text-white/30">
+                        <span className="text-xs font-mono text-white/30">
                           {new Date(insight.lastActive).toLocaleDateString()}
                         </span>
                       )}
@@ -299,14 +299,14 @@ export default function SymbolIntelligence() {
                   <div className="px-4 py-3 space-y-3">
                     {insight.dominantSymbols.length > 0 && (
                       <div>
-                        <div className="text-[9px] font-mono text-white/35 uppercase mb-1.5 tracking-wider">
+                        <div className="text-xs font-mono text-white/35 uppercase mb-1.5 tracking-wider">
                           Dominant Symbols
                         </div>
                         <div className="flex flex-wrap gap-1.5">
                           {insight.dominantSymbols.map((sym) => (
                             <span
                               key={sym}
-                              className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-violet-500/10 border border-violet-500/15 text-violet-300/60"
+                              className="px-2 py-0.5 rounded-full text-xs font-mono bg-violet-500/10 border border-violet-500/15 text-violet-300/60"
                             >
                               {sym}
                             </span>
@@ -316,7 +316,7 @@ export default function SymbolIntelligence() {
                     )}
                     {lensEntries.length > 0 && (
                       <div>
-                        <div className="text-[9px] font-mono text-white/35 uppercase mb-2 tracking-wider">
+                        <div className="text-xs font-mono text-white/35 uppercase mb-2 tracking-wider">
                           Lens Activity
                         </div>
                         <div className="space-y-1.5">
@@ -331,7 +331,7 @@ export default function SymbolIntelligence() {
                                 className="grid grid-cols-[90px_1fr_36px] gap-2 items-center"
                                 data-testid={`lens-bar-${insight.inviteCodeId}-${lens}`}
                               >
-                                <span className={`text-[9px] font-mono truncate ${textColor}`}>
+                                <span className={`text-xs font-mono truncate ${textColor}`}>
                                   {LENS_LABELS[lens] ?? lens}
                                 </span>
                                 <div className="h-2 rounded-full bg-white/5 overflow-hidden">
@@ -340,7 +340,7 @@ export default function SymbolIntelligence() {
                                     style={{ width: `${pct}%` }}
                                   />
                                 </div>
-                                <span className="text-[10px] font-mono text-white/35 text-right font-bold">{pct}%</span>
+                                <span className="text-xs font-mono text-white/35 text-right font-bold">{pct}%</span>
                               </div>
                             );
                           })}

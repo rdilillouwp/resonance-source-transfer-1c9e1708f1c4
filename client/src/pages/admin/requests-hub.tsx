@@ -65,7 +65,7 @@ export default function RequestsHub() {
               key={value}
               value={value}
               data-testid={`tab-requests-${value}`}
-              className="px-4 py-2 rounded-lg text-[11px] font-mono tracking-wide uppercase transition-all data-[state=active]:shadow-none whitespace-nowrap flex items-center gap-1.5"
+              className="px-4 py-2 rounded-lg text-xs font-mono tracking-wide uppercase transition-all data-[state=active]:shadow-none whitespace-nowrap flex items-center gap-1.5"
               style={{
                 color: activeTab === value ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.35)",
                 background: activeTab === value ? "rgba(0,229,255,0.12)" : "transparent",
@@ -79,7 +79,7 @@ export default function RequestsHub() {
         </TabsList>
 
         {activeTabInfo && (
-          <p className="text-xs font-mono mt-2 ml-1" style={{ color: "rgba(229,233,240,0.40)" }} data-testid="text-tab-description">
+          <p className="text-sm font-mono mt-3 ml-1" style={{ color: "rgba(229,233,240,0.45)" }} data-testid="text-tab-description">
             {activeTabInfo.description}
           </p>
         )}

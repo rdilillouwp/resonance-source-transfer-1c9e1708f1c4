@@ -134,7 +134,7 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
             </Button>
           </form>
 
-          <p className="text-center text-[10px] font-mono text-muted-foreground/40">
+          <p className="text-center text-xs font-mono text-muted-foreground/40">
             OPERATOR INTERFACE — AUTHORIZED PERSONNEL ONLY
           </p>
         </div>

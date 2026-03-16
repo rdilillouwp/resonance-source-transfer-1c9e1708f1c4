@@ -96,7 +96,7 @@ function ScoreGauge({ label, value, max = 10, color }: { label: string; value: n
   return (
     <div className="space-y-1.5" data-testid={`gauge-${label.toLowerCase().replace(/\s/g, "-")}`}>
       <div className="flex justify-between items-baseline">
-        <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">{label}</span>
+        <span className="text-xs font-mono uppercase tracking-wider text-zinc-400">{label}</span>
         <span className="text-sm font-mono font-bold" style={{ color }}>{value}/{max}</span>
       </div>
       <div className="h-2 rounded-full bg-zinc-800 overflow-hidden">
@@ -114,7 +114,7 @@ function HeatmapCell({ value, max }: { value: number; max: number }) {
   const alpha = 0.15 + intensity * 0.7;
   return (
     <div
-      className="w-full h-8 rounded flex items-center justify-center text-[10px] font-mono font-bold"
+      className="w-full h-8 rounded flex items-center justify-center text-xs font-mono font-bold"
       style={{
         background: `rgba(0,229,255,${alpha})`,
         color: intensity > 0.5 ? "#1a1a1a" : "rgba(0,229,255,0.9)",
@@ -244,7 +244,7 @@ export default function BehavioralResonance() {
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <div className="grid grid-cols-[120px_repeat(5,1fr)] gap-2 text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+                  <div className="grid grid-cols-[120px_repeat(5,1fr)] gap-2 text-xs font-mono uppercase tracking-wider text-zinc-500">
                     <div>Symbol</div>
                     <div className="text-center">Hovers</div>
                     <div className="text-center">Clicks</div>
@@ -319,7 +319,7 @@ export default function BehavioralResonance() {
                             <span className="text-lg font-mono font-black" style={{ color: scoreColor(score.combinedScore) }}>
                               {score.combinedScore}
                             </span>
-                            <span className="text-[10px] font-mono text-zinc-500">/10</span>
+                            <span className="text-xs font-mono text-zinc-500">/10</span>
                           </div>
                         </div>
                       </CollapsibleTrigger>
@@ -333,14 +333,14 @@ export default function BehavioralResonance() {
                           </div>
                           {score.researchBackedDimensions && Object.keys(score.researchBackedDimensions).some(k => (score.researchBackedDimensions[k] || []).length > 0) && (
                             <div className="space-y-2">
-                              <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Research-Backed Dimensions</div>
+                              <div className="text-xs font-mono uppercase tracking-wider text-zinc-500">Research-Backed Dimensions</div>
                               {Object.entries(score.researchBackedDimensions).map(([dim, papers]) =>
                                 papers && papers.length > 0 ? (
                                   <div key={dim} className="flex items-start gap-2">
-                                    <Badge variant="outline" className="text-[9px] shrink-0 border-amber-800/40 text-amber-400/70">
+                                    <Badge variant="outline" className="text-xs shrink-0 border-amber-800/40 text-amber-400/70">
                                       {dim.replace(/([A-Z])/g, " $1").trim()}
                                     </Badge>
-                                    <div className="text-[10px] text-zinc-500 leading-relaxed">
+                                    <div className="text-xs text-zinc-500 leading-relaxed">
                                       {papers.slice(0, 3).join(" · ")}
                                       {papers.length > 3 && ` (+${papers.length - 3} more)`}
                                     </div>
@@ -383,7 +383,7 @@ export default function BehavioralResonance() {
                 <div className="space-y-2">
                   <div className="flex gap-2 flex-wrap mb-4">
                     {Object.entries(sourceBreakdown).map(([source, count]) => (
-                      <Badge key={source} variant="outline" className="text-[10px] border-zinc-700 text-zinc-400">
+                      <Badge key={source} variant="outline" className="text-xs border-zinc-700 text-zinc-400">
                         {source}: {count}
                       </Badge>
                     ))}
@@ -391,11 +391,11 @@ export default function BehavioralResonance() {
                   <Table>
                     <TableHeader>
                       <TableRow className="border-zinc-800">
-                        <TableHead className="text-[10px] font-mono text-zinc-500">Paper</TableHead>
-                        <TableHead className="text-[10px] font-mono text-zinc-500">Source</TableHead>
-                        <TableHead className="text-[10px] font-mono text-zinc-500">Year</TableHead>
-                        <TableHead className="text-[10px] font-mono text-zinc-500">Search Terms</TableHead>
-                        <TableHead className="text-[10px] font-mono text-zinc-500 text-right">Relevance</TableHead>
+                        <TableHead className="text-xs font-mono text-zinc-500">Paper</TableHead>
+                        <TableHead className="text-xs font-mono text-zinc-500">Source</TableHead>
+                        <TableHead className="text-xs font-mono text-zinc-500">Year</TableHead>
+                        <TableHead className="text-xs font-mono text-zinc-500">Search Terms</TableHead>
+                        <TableHead className="text-xs font-mono text-zinc-500 text-right">Relevance</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -403,12 +403,12 @@ export default function BehavioralResonance() {
                         <TableRow key={cite.id} className="border-zinc-800/50" data-testid={`citation-row-${cite.id}`}>
                           <TableCell className="max-w-[300px]">
                             <div className="text-xs text-zinc-300 font-medium truncate">{cite.paperTitle}</div>
-                            <div className="text-[10px] text-zinc-600 truncate">
+                            <div className="text-xs text-zinc-600 truncate">
                               {cite.authors.slice(0, 3).join(", ")}{cite.authors.length > 3 ? " et al." : ""}
                             </div>
                           </TableCell>
                           <TableCell>
-                            <Badge variant="outline" className="text-[9px] border-zinc-700 text-zinc-400">
+                            <Badge variant="outline" className="text-xs border-zinc-700 text-zinc-400">
                               {cite.sourceApi}
                             </Badge>
                           </TableCell>
@@ -416,7 +416,7 @@ export default function BehavioralResonance() {
                             {cite.year || "—"}
                           </TableCell>
                           <TableCell className="max-w-[150px]">
-                            <span className="text-[10px] text-zinc-600 truncate block">{(cite.queryTerms || []).slice(0, 3).join(", ")}</span>
+                            <span className="text-xs text-zinc-600 truncate block">{(cite.queryTerms || []).slice(0, 3).join(", ")}</span>
                           </TableCell>
                           <TableCell className="text-right">
                             <span className="text-xs font-mono font-bold" style={{ color: scoreColor(cite.relevanceScore) }}>
@@ -428,7 +428,7 @@ export default function BehavioralResonance() {
                     </TableBody>
                   </Table>
                   {citations.length > 30 && (
-                    <div className="text-center text-[10px] font-mono text-zinc-600 pt-2">
+                    <div className="text-center text-xs font-mono text-zinc-600 pt-2">
                       Showing 30 of {citations.length} citations
                     </div>
                   )}
@@ -464,7 +464,7 @@ export default function BehavioralResonance() {
                     <div className="space-y-3">
                       <div className="flex items-center gap-2">
                         <Zap className="w-3.5 h-3.5 text-amber-400" />
-                        <span className="text-[11px] font-mono uppercase tracking-wider text-amber-400/80">
+                        <span className="text-xs font-mono uppercase tracking-wider text-amber-400/80">
                           Emergent Patterns ({emergentPatterns.length})
                         </span>
                       </div>
@@ -477,7 +477,7 @@ export default function BehavioralResonance() {
                     <div className="space-y-3">
                       <div className="flex items-center gap-2">
                         <Activity className="w-3.5 h-3.5 text-zinc-500" />
-                        <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-500">
+                        <span className="text-xs font-mono uppercase tracking-wider text-zinc-500">
                           Developing Patterns ({nonEmergentPatterns.length})
                         </span>
                       </div>
@@ -503,12 +503,12 @@ export default function BehavioralResonance() {
                 <Table>
                   <TableHeader>
                     <TableRow className="border-zinc-800">
-                      <TableHead className="text-[10px] font-mono text-zinc-500">Symbol</TableHead>
-                      <TableHead className="text-[10px] font-mono text-zinc-500">Dominant State</TableHead>
-                      <TableHead className="text-[10px] font-mono text-zinc-500 text-right">Engagement</TableHead>
-                      <TableHead className="text-[10px] font-mono text-zinc-500 text-right">Conversion</TableHead>
-                      <TableHead className="text-[10px] font-mono text-zinc-500 text-right">Occurrences</TableHead>
-                      <TableHead className="text-[10px] font-mono text-zinc-500 text-right">Research</TableHead>
+                      <TableHead className="text-xs font-mono text-zinc-500">Symbol</TableHead>
+                      <TableHead className="text-xs font-mono text-zinc-500">Dominant State</TableHead>
+                      <TableHead className="text-xs font-mono text-zinc-500 text-right">Engagement</TableHead>
+                      <TableHead className="text-xs font-mono text-zinc-500 text-right">Conversion</TableHead>
+                      <TableHead className="text-xs font-mono text-zinc-500 text-right">Occurrences</TableHead>
+                      <TableHead className="text-xs font-mono text-zinc-500 text-right">Research</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -527,9 +527,9 @@ export default function BehavioralResonance() {
                         <TableCell className="text-right text-xs font-mono text-zinc-500">{c.totalOccurrences}</TableCell>
                         <TableCell className="text-right">
                           {c.researchSupported ? (
-                            <Badge className="text-[9px] bg-green-900/30 text-green-400 border-green-800/40">Supported</Badge>
+                            <Badge className="text-xs bg-green-900/30 text-green-400 border-green-800/40">Supported</Badge>
                           ) : (
-                            <span className="text-[10px] text-zinc-600">—</span>
+                            <span className="text-xs text-zinc-600">—</span>
                           )}
                         </TableCell>
                       </TableRow>
@@ -563,7 +563,7 @@ export default function BehavioralResonance() {
                 </div>
               ) : (
                 <div className="space-y-2">
-                  <div className="grid grid-cols-[80px_100px_80px_80px_80px_80px_1fr] gap-2 text-[10px] font-mono uppercase tracking-wider text-zinc-500 pb-2 border-b border-zinc-800">
+                  <div className="grid grid-cols-[80px_100px_80px_80px_80px_80px_1fr] gap-2 text-xs font-mono uppercase tracking-wider text-zinc-500 pb-2 border-b border-zinc-800">
                     <div>Session</div>
                     <div>Stage</div>
                     <div className="text-center">Phase 15</div>
@@ -593,7 +593,7 @@ export default function BehavioralResonance() {
                       <div key={ls.sessionId} className="grid grid-cols-[80px_100px_80px_80px_80px_80px_1fr] gap-2 items-center py-1.5 border-b border-zinc-800/50" data-testid={`loop-status-${ls.sessionId}`}>
                         <div className="text-xs font-mono font-bold text-amber-400/90">#{ls.sessionId}</div>
                         <div>
-                          <Badge variant="outline" className={`text-[9px] font-mono ${stageColors[ls.loopStage] || "bg-zinc-800 text-zinc-400"}`}>
+                          <Badge variant="outline" className={`text-xs font-mono ${stageColors[ls.loopStage] || "bg-zinc-800 text-zinc-400"}`}>
                             {stageLabels[ls.loopStage] || ls.loopStage}
                           </Badge>
                         </div>
@@ -605,7 +605,7 @@ export default function BehavioralResonance() {
                         </div>
                         <div className="text-center text-xs font-mono text-zinc-300">{ls.behavioralEventCount}</div>
                         <div className="text-center text-xs font-mono text-zinc-300">{ls.researchCitationCount}</div>
-                        <div className="text-[10px] font-mono text-zinc-500">
+                        <div className="text-xs font-mono text-zinc-500">
                           {ls.lastUpdated ? new Date(ls.lastUpdated).toLocaleString() : "—"}
                         </div>
                       </div>
@@ -624,7 +624,7 @@ export default function BehavioralResonance() {
             <div className="w-8 h-8 rounded-full bg-amber-900/20 border border-amber-800/30 flex items-center justify-center shrink-0 mt-0.5">
               <Radar className="w-4 h-4 text-amber-500/70" />
             </div>
-            <div className="space-y-1 text-[11px] text-zinc-500 leading-relaxed">
+            <div className="space-y-1 text-xs text-zinc-500 leading-relaxed">
               <div className="text-zinc-400 font-medium text-xs">Confidence-Weighted Scoring Model</div>
               <div>
                 Research carries more weight with low behavioral data (70–85% research at &lt;5 events).
@@ -658,7 +658,7 @@ function SummaryCard({ icon: Icon, label, value, loading, highlight }: {
             <Icon className="w-4 h-4" style={{ color: "rgba(0,229,255,0.7)" }} />
           </div>
           <div>
-            <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">{label}</div>
+            <div className="text-xs font-mono uppercase tracking-wider text-zinc-500">{label}</div>
             {loading ? (
               <Loader2 className="w-4 h-4 animate-spin text-zinc-600 mt-1" />
             ) : (
@@ -676,11 +676,11 @@ function SummaryCard({ icon: Icon, label, value, loading, highlight }: {
 function MiniBar({ label, value }: { label: string; value: number }) {
   return (
     <div className="flex items-center gap-1.5">
-      <span className="text-[9px] font-mono text-zinc-600 w-6">{label}</span>
+      <span className="text-xs font-mono text-zinc-600 w-6">{label}</span>
       <div className="w-12 h-1.5 rounded-full bg-zinc-800 overflow-hidden">
         <div className="h-full rounded-full" style={{ width: `${(value / 10) * 100}%`, background: scoreColor(value) }} />
       </div>
-      <span className="text-[9px] font-mono text-zinc-500">{value}</span>
+      <span className="text-xs font-mono text-zinc-500">{value}</span>
     </div>
   );
 }
@@ -704,35 +704,35 @@ function PatternCard({ pattern, isEmergent }: { pattern: BehavioralPattern; isEm
           {pattern.toneCode && (
             <>
               <span className="text-zinc-600">·</span>
-              <span className="text-[10px] text-zinc-500">{pattern.toneCode}</span>
+              <span className="text-xs text-zinc-500">{pattern.toneCode}</span>
             </>
           )}
           <span className="text-zinc-600">→</span>
           <span className="text-xs text-zinc-400">engagement {pattern.engagementScore}/10</span>
           {isEmergent && (
-            <Badge className="text-[9px] bg-amber-900/30 text-amber-400 border-amber-800/40">EMERGENT</Badge>
+            <Badge className="text-xs bg-amber-900/30 text-amber-400 border-amber-800/40">EMERGENT</Badge>
           )}
         </div>
-        <div className="flex items-center gap-3 text-[10px] font-mono text-zinc-500">
+        <div className="flex items-center gap-3 text-xs font-mono text-zinc-500">
           <span>{pattern.occurrenceCount}x seen</span>
           <span>{pattern.confidence}% conf</span>
         </div>
       </div>
       <div className="mt-1.5 flex items-center gap-2 flex-wrap">
         {dominantStates.slice(0, 3).map((state, i) => (
-          <Badge key={i} variant="outline" className="text-[9px] border-zinc-700 text-zinc-500">
+          <Badge key={i} variant="outline" className="text-xs border-zinc-700 text-zinc-500">
             {state.replace(/_/g, " ")}
           </Badge>
         ))}
         {pattern.researchCitationIds.length > 0 && (
-          <span className="text-[10px] text-zinc-600 flex items-center gap-1">
+          <span className="text-xs text-zinc-600 flex items-center gap-1">
             <BookOpen className="w-3 h-3" />
             {pattern.researchCitationIds.length} citations
           </span>
         )}
       </div>
       {pattern.notes && (
-        <div className="mt-1.5 text-[10px] text-zinc-600 italic">{pattern.notes}</div>
+        <div className="mt-1.5 text-xs text-zinc-600 italic">{pattern.notes}</div>
       )}
     </div>
   );

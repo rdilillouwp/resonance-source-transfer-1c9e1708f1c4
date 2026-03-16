@@ -161,7 +161,7 @@ export default function AdminAnalytics() {
                 key={key}
                 onClick={() => { setPreset(key); setCustomFrom(""); setCustomTo(""); }}
                 data-testid={`button-preset-${key}`}
-                className="px-3 py-1.5 rounded-md text-[10px] font-mono font-bold tracking-wider transition-all duration-200"
+                className="px-3 py-1.5 rounded-md text-xs font-mono font-bold tracking-wider transition-all duration-200"
                 style={{
                   background: preset === key && !customFrom ? `${CYAN}0.15)` : "transparent",
                   color: preset === key && !customFrom ? "#00e5ff" : "rgba(255,255,255,0.3)",
@@ -179,7 +179,7 @@ export default function AdminAnalytics() {
                 key={m}
                 onClick={() => setBucketMode(m)}
                 data-testid={`button-bucket-${m}`}
-                className="px-3 py-1.5 rounded-md text-[10px] font-mono font-bold tracking-wider transition-all duration-200"
+                className="px-3 py-1.5 rounded-md text-xs font-mono font-bold tracking-wider transition-all duration-200"
                 style={{
                   background: bucketMode === m ? `${CYAN}0.15)` : "transparent",
                   color: bucketMode === m ? "#00e5ff" : "rgba(255,255,255,0.3)",
@@ -196,16 +196,16 @@ export default function AdminAnalytics() {
               value={customFrom}
               onChange={(e) => setCustomFrom(e.target.value)}
               data-testid="input-date-from"
-              className="px-2 py-1 rounded text-[10px] font-mono bg-transparent border"
+              className="px-2 py-1 rounded text-xs font-mono bg-transparent border"
               style={{ color: "#00e5ff", borderColor: `${CYAN}0.15)` }}
             />
-            <span className="text-white/45 text-[10px]">to</span>
+            <span className="text-white/45 text-xs">to</span>
             <input
               type="date"
               value={customTo}
               onChange={(e) => setCustomTo(e.target.value)}
               data-testid="input-date-to"
-              className="px-2 py-1 rounded text-[10px] font-mono bg-transparent border"
+              className="px-2 py-1 rounded text-xs font-mono bg-transparent border"
               style={{ color: "#00e5ff", borderColor: `${CYAN}0.15)` }}
             />
           </div>
@@ -255,7 +255,7 @@ export default function AdminAnalytics() {
 
           <Collapsible open={chartsOpen} onOpenChange={setChartsOpen}>
             <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2 mb-2">
-              <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest">Charts & Trends ({data.timeSeries.length} data points)</span>
+              <span className="text-xs font-mono text-white/45 uppercase tracking-widest">Charts & Trends ({data.timeSeries.length} data points)</span>
               {chartsOpen ? <ChevronDown className="w-4 h-4 text-white/35" /> : <ChevronRight className="w-4 h-4 text-white/35" />}
             </CollapsibleTrigger>
             <CollapsibleContent>
@@ -263,7 +263,7 @@ export default function AdminAnalytics() {
             <CardContent className="p-4">
               <div className="flex items-center gap-2 mb-4">
                 <TrendingUp className="w-4 h-4" style={{ color: `${CYAN}0.5)` }} />
-                <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: `${CYAN}0.5)` }}>
+                <span className="text-xs font-mono uppercase tracking-wider" style={{ color: `${CYAN}0.5)` }}>
                   Runs Over Time
                 </span>
               </div>
@@ -300,7 +300,7 @@ export default function AdminAnalytics() {
               <CardContent className="p-4">
                 <div className="flex items-center gap-2 mb-4">
                   <BarChart3 className="w-4 h-4" style={{ color: `${CYAN}0.5)` }} />
-                  <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: `${CYAN}0.5)` }}>
+                  <span className="text-xs font-mono uppercase tracking-wider" style={{ color: `${CYAN}0.5)` }}>
                     Model Performance
                   </span>
                 </div>
@@ -325,7 +325,7 @@ export default function AdminAnalytics() {
                           style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.04)" }}
                           data-testid={`model-stat-${m.provider}`}>
                           <span className="text-xs font-mono font-bold text-white/75">{m.provider}</span>
-                          <div className="flex items-center gap-4 text-[10px] font-mono text-white/55">
+                          <div className="flex items-center gap-4 text-xs font-mono text-white/55">
                             <span>Success: <strong className="text-green-400/80">{m.successRate}%</strong></span>
                             <span>Avg Retries: <strong className="text-amber-400/80">{m.avgRetries}</strong></span>
                             <span>Avg Time: <strong className="text-blue-400/80">{m.avgExecutionTimeSec > 0 ? `${m.avgExecutionTimeSec}s` : "—"}</strong></span>
@@ -343,7 +343,7 @@ export default function AdminAnalytics() {
               <CardContent className="p-4">
                 <div className="flex items-center gap-2 mb-4">
                   <Shield className="w-4 h-4" style={{ color: `${CYAN}0.5)` }} />
-                  <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: `${CYAN}0.5)` }}>
+                  <span className="text-xs font-mono uppercase tracking-wider" style={{ color: `${CYAN}0.5)` }}>
                     Quality Scores
                   </span>
                 </div>
@@ -372,7 +372,7 @@ export default function AdminAnalytics() {
 
           <Collapsible open={usersOpen} onOpenChange={setUsersOpen}>
             <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2 mb-2">
-              <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest">Top Users ({data.topUsers.length} entries)</span>
+              <span className="text-xs font-mono text-white/45 uppercase tracking-widest">Top Users ({data.topUsers.length} entries)</span>
               {usersOpen ? <ChevronDown className="w-4 h-4 text-white/35" /> : <ChevronRight className="w-4 h-4 text-white/35" />}
             </CollapsibleTrigger>
             <CollapsibleContent>
@@ -381,17 +381,17 @@ export default function AdminAnalytics() {
               <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center gap-2">
                 <Users className="w-4 h-4 text-white/35" />
                 <span className="text-sm font-mono text-white/75">Top Users</span>
-                <span className="text-[10px] font-mono text-white/35 ml-auto">{data.topUsers.length} entries</span>
+                <span className="text-xs font-mono text-white/35 ml-auto">{data.topUsers.length} entries</span>
               </div>
               <div className="overflow-x-auto">
                 <div className="min-w-[600px]">
                   <div className="grid grid-cols-6 px-4 py-2 bg-black/30 border-b border-white/5">
-                    <span className="text-[9px] font-mono text-white/40 uppercase">Identity</span>
-                    <span className="text-[9px] font-mono text-white/40 uppercase">IP Address</span>
-                    <span className="text-[9px] font-mono text-white/40 uppercase text-right">Runs</span>
-                    <span className="text-[9px] font-mono text-white/40 uppercase text-right">Blocked</span>
-                    <span className="text-[9px] font-mono text-white/40 uppercase text-right">Retries</span>
-                    <span className="text-[9px] font-mono text-white/40 uppercase text-right">Status</span>
+                    <span className="text-xs font-mono text-white/40 uppercase">Identity</span>
+                    <span className="text-xs font-mono text-white/40 uppercase">IP Address</span>
+                    <span className="text-xs font-mono text-white/40 uppercase text-right">Runs</span>
+                    <span className="text-xs font-mono text-white/40 uppercase text-right">Blocked</span>
+                    <span className="text-xs font-mono text-white/40 uppercase text-right">Retries</span>
+                    <span className="text-xs font-mono text-white/40 uppercase text-right">Status</span>
                   </div>
                   {data.topUsers.length === 0 ? (
                     <div className="flex items-center justify-center py-10 text-white/35 text-sm font-mono">No user data</div>
@@ -412,23 +412,23 @@ export default function AdminAnalytics() {
                             <span className="text-white/40 italic">No code</span>
                           )}
                           {user.city && (
-                            <span className="text-[9px] text-white/25 ml-1.5">{user.city}, {user.countryCode || user.country}</span>
+                            <span className="text-xs text-white/25 ml-1.5">{user.city}, {user.countryCode || user.country}</span>
                           )}
                         </span>
-                        <span className="text-white/45 truncate font-mono text-[10px]">
+                        <span className="text-white/45 truncate font-mono text-xs">
                           {user.ip}
-                          {user.isVpn && <span className="text-amber-400/60 ml-1 text-[8px]">VPN</span>}
+                          {user.isVpn && <span className="text-amber-400/60 ml-1 text-xs">VPN</span>}
                         </span>
                         <span className="text-white/55 text-right">{user.sessionCount}</span>
                         <span className={`text-right ${user.hardlocks > 0 ? "text-red-400/80" : "text-white/45"}`}>{user.hardlocks}</span>
                         <span className={`text-right ${user.totalRetries > 5 ? "text-amber-400/80" : "text-white/45"}`}>{user.totalRetries}</span>
                         <span className="text-right">
                           {user.riskFlag ? (
-                            <Badge variant="outline" className="h-4 px-1.5 text-[8px] font-mono text-red-400 border-red-500/25 bg-red-500/10">
+                            <Badge variant="outline" className="h-4 px-1.5 text-xs font-mono text-red-400 border-red-500/25 bg-red-500/10">
                               HIGH
                             </Badge>
                           ) : (
-                            <Badge variant="outline" className="h-4 px-1.5 text-[8px] font-mono text-green-400/60 border-green-500/15 bg-green-500/5">
+                            <Badge variant="outline" className="h-4 px-1.5 text-xs font-mono text-green-400/60 border-green-500/15 bg-green-500/5">
                               LOW
                             </Badge>
                           )}
@@ -486,9 +486,9 @@ function StatCard({ icon: Icon, label, value, sub, color }: {
           <Icon className={`w-4 h-4 ${c.iconColor}`} />
         </div>
         <div>
-          <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">{label}</p>
+          <p className="text-xs font-mono text-white/45 uppercase tracking-wider">{label}</p>
           <p className={`text-2xl font-mono font-bold mt-0.5 ${c.valueColor}`}>{value.toLocaleString()}</p>
-          {sub && <p className="text-[10px] font-mono text-white/40 mt-1">{sub}</p>}
+          {sub && <p className="text-xs font-mono text-white/40 mt-1">{sub}</p>}
         </div>
       </CardContent>
     </Card>

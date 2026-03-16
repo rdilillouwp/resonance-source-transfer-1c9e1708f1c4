@@ -105,16 +105,16 @@ export default function ForensicAudit() {
     <div className="space-y-6">
       <WolfPageHeader
         title="Compare Runs"
-        subtitle="Compare two runs side-by-side to see where they differ and why"
+        subtitle="Put two runs side-by-side to understand where they differ and why"
         icon={FileSearch}
       />
-      <SectionHelper text="Enter two run IDs to see a side-by-side comparison of phases, outcomes, and quality scores" />
+      <SectionHelper text="Enter two run IDs to see a detailed comparison of phases, outcomes, and quality scores" />
 
       <Card className="bg-zinc-900 border-zinc-800">
         <CardContent className="pt-6">
           <div className="flex items-end gap-4">
             <div className="flex-1">
-              <label className="text-xs text-zinc-400 mb-1 block">Run A (Session ID)</label>
+              <label className="text-sm text-zinc-400 mb-1 block">Run A (Session ID)</label>
               <Input
                 data-testid="input-run-a"
                 type="number"
@@ -125,7 +125,7 @@ export default function ForensicAudit() {
               />
             </div>
             <div className="flex-1">
-              <label className="text-xs text-zinc-400 mb-1 block">Run B (Session ID)</label>
+              <label className="text-sm text-zinc-400 mb-1 block">Run B (Session ID)</label>
               <Input
                 data-testid="input-run-b"
                 type="number"

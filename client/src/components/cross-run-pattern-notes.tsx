@@ -89,12 +89,12 @@ export function CrossRunPatternNotes({ sessionId, sessionStatus }: { sessionId: 
               <GitMerge className="w-4 h-4 text-violet-400/80" />
               <span className="text-xs font-mono font-bold uppercase tracking-widest text-violet-400/80">Cross-Run Pattern Notes</span>
               {notes && notes.matchedPatterns.length > 0 && (
-                <Badge variant="outline" className="h-5 px-2 text-[9px] font-mono font-bold border text-violet-400 border-violet-500/30 bg-violet-500/10">
+                <Badge variant="outline" className="h-5 px-2 text-xs font-mono font-bold border text-violet-400 border-violet-500/30 bg-violet-500/10">
                   {notes.matchedPatterns.length} pattern{notes.matchedPatterns.length !== 1 ? "s" : ""}
                 </Badge>
               )}
               {notes && notes.driftWarnings.length > 0 && (
-                <Badge variant="outline" className="h-5 px-2 text-[9px] font-mono font-bold border text-orange-400 border-orange-500/30 bg-orange-500/10">
+                <Badge variant="outline" className="h-5 px-2 text-xs font-mono font-bold border text-orange-400 border-orange-500/30 bg-orange-500/10">
                   {notes.driftWarnings.length} drift
                 </Badge>
               )}
@@ -103,7 +103,7 @@ export function CrossRunPatternNotes({ sessionId, sessionStatus }: { sessionId: 
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-6 px-2 text-[9px] font-mono text-violet-400/40 hover:text-violet-400/80"
+                className="h-6 px-2 text-xs font-mono text-violet-400/40 hover:text-violet-400/80"
                 onClick={(e) => { e.stopPropagation(); scanMutation.mutate(); }}
                 disabled={scanMutation.isPending}
                 data-testid="button-run-pattern-scan"
@@ -125,7 +125,7 @@ export function CrossRunPatternNotes({ sessionId, sessionStatus }: { sessionId: 
               <div className="flex flex-col items-center py-6 gap-2">
                 <GitMerge className="w-5 h-5 text-white/25" />
                 <p className="text-xs font-mono text-white/40">No cross-run patterns detected for this session yet.</p>
-                <p className="text-[10px] font-mono text-white/30">Patterns emerge after multiple completed runs with overlapping symbols.</p>
+                <p className="text-xs font-mono text-white/30">Patterns emerge after multiple completed runs with overlapping symbols.</p>
               </div>
             ) : (
               <div className="space-y-4">
@@ -133,7 +133,7 @@ export function CrossRunPatternNotes({ sessionId, sessionStatus }: { sessionId: 
                   <div>
                     <div className="flex items-center gap-2 mb-2">
                       <Award className="w-3 h-3 text-emerald-400/60" />
-                      <span className="text-[10px] font-mono text-emerald-400/60 uppercase tracking-wider">Canon-Grade Motifs</span>
+                      <span className="text-xs font-mono text-emerald-400/60 uppercase tracking-wider">Canon-Grade Motifs</span>
                     </div>
                     {notes!.canonizationRecommendations.map((p: PatternEntry) => (
                       <div key={p.id} className="flex items-center gap-2 text-xs font-mono text-emerald-300/60 bg-emerald-500/5 border border-emerald-500/10 rounded px-3 py-2 mb-1" data-testid={`text-canon-rec-${p.id}`}>
@@ -141,7 +141,7 @@ export function CrossRunPatternNotes({ sessionId, sessionStatus }: { sessionId: 
                         <span className="font-bold">{p.suggestedCanonName || "Unnamed"}</span>
                         <span className="text-white/45">·</span>
                         <span className="text-white/55">{p.occurrenceCount} runs, {p.confidenceScore}% confidence</span>
-                        <Link href="/intelligence#cross-run" className="ml-auto text-[9px] text-emerald-400/40 hover:text-emerald-400/80">
+                        <Link href="/intelligence#cross-run" className="ml-auto text-xs text-emerald-400/40 hover:text-emerald-400/80">
                           View in registry
                         </Link>
                       </div>
@@ -153,7 +153,7 @@ export function CrossRunPatternNotes({ sessionId, sessionStatus }: { sessionId: 
                   <div>
                     <div className="flex items-center gap-2 mb-2">
                       <Sparkles className="w-3 h-3 text-amber-400/60" />
-                      <span className="text-[10px] font-mono text-amber-400/60 uppercase tracking-wider">Recurring Patterns</span>
+                      <span className="text-xs font-mono text-amber-400/60 uppercase tracking-wider">Recurring Patterns</span>
                     </div>
                     {notes!.recurringMotifs.map((p: PatternEntry) => (
                       <div key={p.id} className="text-xs font-mono text-amber-300/50 bg-amber-500/5 border border-amber-500/10 rounded px-3 py-2 mb-1" data-testid={`text-recurring-${p.id}`}>
@@ -167,7 +167,7 @@ export function CrossRunPatternNotes({ sessionId, sessionStatus }: { sessionId: 
                   <div>
                     <div className="flex items-center gap-2 mb-2">
                       <Sparkles className="w-3 h-3 text-blue-400/60" />
-                      <span className="text-[10px] font-mono text-blue-400/60 uppercase tracking-wider">Emerging Candidates</span>
+                      <span className="text-xs font-mono text-blue-400/60 uppercase tracking-wider">Emerging Candidates</span>
                     </div>
                     {notes!.emergingPatterns.map((p: PatternEntry) => (
                       <div key={p.id} className="text-xs font-mono text-blue-300/40 bg-blue-500/5 border border-blue-500/10 rounded px-3 py-2 mb-1" data-testid={`text-emerging-${p.id}`}>
@@ -181,12 +181,12 @@ export function CrossRunPatternNotes({ sessionId, sessionStatus }: { sessionId: 
                   <div>
                     <div className="flex items-center gap-2 mb-2">
                       <AlertTriangle className="w-3 h-3 text-orange-400/60" />
-                      <span className="text-[10px] font-mono text-orange-400/60 uppercase tracking-wider">Drift Warnings</span>
+                      <span className="text-xs font-mono text-orange-400/60 uppercase tracking-wider">Drift Warnings</span>
                     </div>
                     {notes!.driftWarnings.map((p: PatternEntry, i: number) => {
                       const drifts: DriftEntry[] = Array.isArray(p.driftWarnings) ? p.driftWarnings : [];
                       return drifts.map((d: DriftEntry, di: number) => (
-                        <div key={`${i}-${di}`} className="text-[10px] font-mono text-orange-300/50 bg-orange-500/5 border border-orange-500/10 rounded px-3 py-2 mb-1" data-testid={`text-drift-${i}-${di}`}>
+                        <div key={`${i}-${di}`} className="text-xs font-mono text-orange-300/50 bg-orange-500/5 border border-orange-500/10 rounded px-3 py-2 mb-1" data-testid={`text-drift-${i}-${di}`}>
                           Session {d.sessionA} vs {d.sessionB}: {d.dimension} divergence — {d.likelyCause}
                         </div>
                       ));

@@ -204,7 +204,7 @@ function ClaimCard({ claim }: { claim: ClaimWithScores }) {
                 <div className={`text-lg font-mono font-bold ${scoreColor(cs.baseCredibilityScore)}`}>
                   {(cs.baseCredibilityScore * 100).toFixed(0)}%
                 </div>
-                <div className="text-[10px] text-zinc-500">CREDIBILITY</div>
+                <div className="text-xs text-zinc-500">CREDIBILITY</div>
               </div>
             )}
             {rw && (
@@ -213,13 +213,13 @@ function ClaimCard({ claim }: { claim: ClaimWithScores }) {
                   <div className={`text-lg font-mono font-bold ${scoreColor(rw.strengthScore)}`}>
                     {(rw.strengthScore * 100).toFixed(0)}%
                   </div>
-                  <div className="text-[10px] text-zinc-500">STRENGTH</div>
+                  <div className="text-xs text-zinc-500">STRENGTH</div>
                 </div>
                 <div className="text-center">
                   <div className={`text-lg font-mono font-bold ${scoreColor(rw.reasoningWeight)}`}>
                     {(rw.reasoningWeight * 100).toFixed(0)}%
                   </div>
-                  <div className="text-[10px] text-zinc-500">WEIGHT</div>
+                  <div className="text-xs text-zinc-500">WEIGHT</div>
                 </div>
               </>
             )}
@@ -268,7 +268,7 @@ function ClaimCard({ claim }: { claim: ClaimWithScores }) {
             {claim.provenanceChain != null && (
               <div className="mt-2">
                 <h4 className="text-xs font-semibold text-zinc-400 mb-1">Provenance Chain</h4>
-                <pre className="text-[10px] text-zinc-500 bg-zinc-900/50 p-2 rounded overflow-auto max-h-32">
+                <pre className="text-xs text-zinc-500 bg-zinc-900/50 p-2 rounded overflow-auto max-h-32">
                   {JSON.stringify(claim.provenanceChain, null, 2)}
                 </pre>
               </div>
@@ -435,7 +435,7 @@ function EvidenceRow({ evidence }: { evidence: EvidenceObject }) {
                   {evidence.transformationHistory != null && (
                     <div>
                       <h4 className="text-xs font-semibold text-zinc-400 mb-1">Transformation History</h4>
-                      <pre className="text-[10px] text-zinc-500 bg-zinc-900/50 p-2 rounded overflow-auto max-h-24">
+                      <pre className="text-xs text-zinc-500 bg-zinc-900/50 p-2 rounded overflow-auto max-h-24">
                         {JSON.stringify(evidence.transformationHistory, null, 2)}
                       </pre>
                     </div>
@@ -626,14 +626,14 @@ function ContradictionGraph() {
                 }`}
                 data-testid={`graph-node-${node.id}`}
               >
-                <div className="text-[10px] text-zinc-500">E#{node.id}</div>
+                <div className="text-xs text-zinc-500">E#{node.id}</div>
                 <div className={`text-sm font-mono font-bold ${scoreColor(node.credibility)}`}>
                   {(node.credibility * 100).toFixed(0)}%
                 </div>
-                <Badge variant="outline" className={`text-[9px] mt-1 ${SOURCE_TYPE_COLORS[node.sourceType] ?? "text-zinc-400"}`}>
+                <Badge variant="outline" className={`text-xs mt-1 ${SOURCE_TYPE_COLORS[node.sourceType] ?? "text-zinc-400"}`}>
                   {node.sourceType}
                 </Badge>
-                <div className="text-[9px] text-zinc-500 mt-0.5">{node.claimCount} claims</div>
+                <div className="text-xs text-zinc-500 mt-0.5">{node.claimCount} claims</div>
               </div>
             ))}
           </div>
@@ -670,7 +670,7 @@ function EvidenceIntakeSection({ evidenceList }: { evidenceList: EvidenceObject[
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2">
-        <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest flex items-center gap-2">
+        <span className="text-xs font-mono text-white/45 uppercase tracking-widest flex items-center gap-2">
           <FileSearch className="w-3.5 h-3.5" /> Evidence Intake Log — All evidence objects submitted to the system ({evidenceList.length} items)
         </span>
         {open ? <ChevronDown className="w-4 h-4 text-white/35" /> : <ChevronRight className="w-4 h-4 text-white/35" />}
@@ -691,7 +691,7 @@ function MemoryPatternsSection({ memoryPatterns }: { memoryPatterns: MemoryPatte
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2">
-        <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest flex items-center gap-2">
+        <span className="text-xs font-mono text-white/45 uppercase tracking-widest flex items-center gap-2">
           <Shield className="w-3.5 h-3.5" /> Pattern Memory — Evidence patterns stored for long-term learning ({memoryPatterns.length} patterns)
         </span>
         {open ? <ChevronDown className="w-4 h-4 text-white/35" /> : <ChevronRight className="w-4 h-4 text-white/35" />}

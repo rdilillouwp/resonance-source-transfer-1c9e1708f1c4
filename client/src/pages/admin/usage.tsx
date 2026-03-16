@@ -82,7 +82,7 @@ function statusBadge(status: string) {
   };
   const s = map[status] ?? { bg: "bg-white/5", text: "text-white/65", border: "border-white/10", label: status.replace("_", " ").toUpperCase() };
   return (
-    <Badge variant="outline" className={`h-5 px-1.5 text-[10px] font-mono font-bold ${s.bg} ${s.text} ${s.border}`}>
+    <Badge variant="outline" className={`h-5 px-1.5 text-xs font-mono font-bold ${s.bg} ${s.text} ${s.border}`}>
       {s.label}
     </Badge>
   );
@@ -111,7 +111,7 @@ const sessionComparators: Record<SessionSortKey, (a: SessionUsage, b: SessionUsa
   estimatedWaterLiters: (a, b) => a.estimatedWaterLiters - b.estimatedWaterLiters,
 };
 
-const sortBtnClass = "text-[9px] font-mono text-white/40 uppercase cursor-pointer select-none hover:text-white/65 transition-colors whitespace-nowrap inline-flex items-center gap-1";
+const sortBtnClass = "text-xs font-mono text-white/40 uppercase cursor-pointer select-none hover:text-white/65 transition-colors whitespace-nowrap inline-flex items-center gap-1";
 
 export default function AdminUsage() {
   const [ipFilter, setIpFilter] = useState("");
@@ -187,9 +187,9 @@ export default function AdminUsage() {
                   <Zap className="w-4 h-4 text-violet-400" />
                 </div>
                 <div>
-                  <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Total Tokens</p>
+                  <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Total Tokens</p>
                   <p className="text-2xl font-mono font-bold mt-0.5 text-white/90">{fmt(data.summary.totalTokens)}</p>
-                  <p className="text-[10px] font-mono text-white/40 mt-1">
+                  <p className="text-xs font-mono text-white/40 mt-1">
                     {fmt(data.summary.totalPromptTokens)} in · {fmt(data.summary.totalCompletionTokens)} out
                   </p>
                 </div>
@@ -202,9 +202,9 @@ export default function AdminUsage() {
                   <DollarSign className="w-4 h-4 text-green-400" />
                 </div>
                 <div>
-                  <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Est. Total Cost</p>
+                  <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Est. Total Cost</p>
                   <p className="text-2xl font-mono font-bold mt-0.5 text-green-400">${data.summary.totalCostUsd.toFixed(2)}</p>
-                  <p className="text-[10px] font-mono text-white/40 mt-1">
+                  <p className="text-xs font-mono text-white/40 mt-1">
                     {fmt(data.summary.totalSessions)} sessions
                   </p>
                 </div>
@@ -219,11 +219,11 @@ export default function AdminUsage() {
                       <Server className="w-4 h-4 text-amber-400" />
                     </div>
                     <div>
-                      <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Top Run</p>
+                      <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Top Run</p>
                       <p className="text-2xl font-mono font-bold mt-0.5 text-white/90">
                         Run #{topSession.sessionId}
                       </p>
-                      <p className="text-[10px] font-mono text-amber-400/60 mt-1">{fmtCost(topSession.estimatedCostUsd)}</p>
+                      <p className="text-xs font-mono text-amber-400/60 mt-1">{fmtCost(topSession.estimatedCostUsd)}</p>
                     </div>
                   </CardContent>
                 </Card>
@@ -235,7 +235,7 @@ export default function AdminUsage() {
                     <Server className="w-4 h-4 text-amber-400" />
                   </div>
                   <div>
-                    <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Top Session</p>
+                    <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Top Session</p>
                     <p className="text-sm text-white/35 mt-1">—</p>
                   </div>
                 </CardContent>
@@ -250,9 +250,9 @@ export default function AdminUsage() {
                       <Wifi className="w-4 h-4 text-blue-400" />
                     </div>
                     <div>
-                      <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Highest-Use IP</p>
+                      <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Highest-Use IP</p>
                       <p className="text-sm font-mono font-bold mt-1 truncate text-white/80">{topIp.clientIp}</p>
-                      <p className="text-[10px] font-mono text-white/40 mt-1">{fmt(topIp.totalTokens)} tokens</p>
+                      <p className="text-xs font-mono text-white/40 mt-1">{fmt(topIp.totalTokens)} tokens</p>
                     </div>
                   </CardContent>
                 </Card>
@@ -264,7 +264,7 @@ export default function AdminUsage() {
                     <Wifi className="w-4 h-4 text-blue-400" />
                   </div>
                   <div>
-                    <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Highest-Use IP</p>
+                    <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Highest-Use IP</p>
                     <p className="text-sm text-white/35 mt-1">—</p>
                   </div>
                 </CardContent>
@@ -277,9 +277,9 @@ export default function AdminUsage() {
                   <Droplets className="w-4 h-4 text-cyan-400" />
                 </div>
                 <div>
-                  <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Total Water Used</p>
+                  <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Total Water Used</p>
                   <p className="text-2xl font-mono font-bold mt-0.5 text-cyan-400">{fmtWater(data.summary.totalWaterLiters)}</p>
-                  <p className="text-[10px] font-mono text-white/40 mt-1">
+                  <p className="text-xs font-mono text-white/40 mt-1">
                     {Number(data.waterRateLitersPer1m).toFixed(2)} L per 1M tokens
                   </p>
                 </div>
@@ -291,7 +291,7 @@ export default function AdminUsage() {
             <CardContent className="p-4">
               <div className="flex items-center gap-2 mb-3">
                 <BarChart3 className="w-4 h-4 text-white/40" />
-                <span className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Token Cost Breakdown</span>
+                <span className="text-xs font-mono text-white/45 uppercase tracking-wider">Token Cost Breakdown</span>
               </div>
               <div className="flex items-center gap-3">
                 <div className="flex-1">
@@ -309,11 +309,11 @@ export default function AdminUsage() {
                 <div className="flex items-center gap-4 shrink-0">
                   <div className="flex items-center gap-1.5">
                     <div className="w-2 h-2 rounded-full bg-violet-400/60" />
-                    <span className="text-[10px] font-mono text-white/55">Prompt {promptPct}%</span>
+                    <span className="text-xs font-mono text-white/55">Prompt {promptPct}%</span>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <div className="w-2 h-2 rounded-full bg-emerald-400/60" />
-                    <span className="text-[10px] font-mono text-white/55">Completion {completionPct}%</span>
+                    <span className="text-xs font-mono text-white/55">Completion {completionPct}%</span>
                   </div>
                 </div>
               </div>
@@ -322,7 +322,7 @@ export default function AdminUsage() {
 
           <Collapsible open={ipSectionOpen} onOpenChange={setIpSectionOpen}>
             <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2 mb-2">
-              <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest">Usage by User ({sortedByIp.length} entries)</span>
+              <span className="text-xs font-mono text-white/45 uppercase tracking-widest">Usage by User ({sortedByIp.length} entries)</span>
               {ipSectionOpen ? <ChevronDown className="w-4 h-4 text-white/35" /> : <ChevronRight className="w-4 h-4 text-white/35" />}
             </CollapsibleTrigger>
             <CollapsibleContent>
@@ -341,7 +341,7 @@ export default function AdminUsage() {
                   value={ipFilter}
                   onChange={e => setIpFilter(e.target.value)}
                   aria-label="Filter by IP address"
-                  className="bg-white/[0.04] border border-white/8 rounded-md pl-7 pr-3 py-1.5 text-[11px] font-mono text-white/75 placeholder:text-white/30 focus:outline-none focus:border-white/20 transition-colors w-44"
+                  className="bg-white/[0.04] border border-white/8 rounded-md pl-7 pr-3 py-1.5 text-xs font-mono text-white/75 placeholder:text-white/30 focus:outline-none focus:border-white/20 transition-colors w-44"
                 />
               </div>
             </div>
@@ -385,14 +385,14 @@ export default function AdminUsage() {
                           ) : (
                             <span className="text-white/40 italic">No code</span>
                           )}
-                          {isTop && <Badge variant="outline" className="h-4 px-1 text-[8px] font-mono text-amber-400 border-amber-500/25 bg-amber-500/10">TOP</Badge>}
+                          {isTop && <Badge variant="outline" className="h-4 px-1 text-xs font-mono text-amber-400 border-amber-500/25 bg-amber-500/10">TOP</Badge>}
                           {row.city && (
-                            <span className="text-[9px] text-white/25">{row.city}, {row.countryCode || row.country}</span>
+                            <span className="text-xs text-white/25">{row.city}, {row.countryCode || row.country}</span>
                           )}
                         </span>
-                        <span className="text-white/45 truncate font-mono text-[10px]">
+                        <span className="text-white/45 truncate font-mono text-xs">
                           {row.clientIp ?? "unknown"}
-                          {row.isVpn && <span className="text-amber-400/60 ml-1 text-[8px]">VPN</span>}
+                          {row.isVpn && <span className="text-amber-400/60 ml-1 text-xs">VPN</span>}
                         </span>
                         <span className="text-white/55 text-right">{row.sessionCount}</span>
                         <span className="text-white/55 text-right">{fmt(row.totalTokens)}</span>
@@ -416,7 +416,7 @@ export default function AdminUsage() {
 
           <Collapsible open={sessionSectionOpen} onOpenChange={setSessionSectionOpen}>
             <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2 mb-2">
-              <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest">Usage by Run ({sortedSessions.length} entries)</span>
+              <span className="text-xs font-mono text-white/45 uppercase tracking-widest">Usage by Run ({sortedSessions.length} entries)</span>
               {sessionSectionOpen ? <ChevronDown className="w-4 h-4 text-white/35" /> : <ChevronRight className="w-4 h-4 text-white/35" />}
             </CollapsibleTrigger>
             <CollapsibleContent>
@@ -435,7 +435,7 @@ export default function AdminUsage() {
                   value={sessionFilter}
                   onChange={e => setSessionFilter(e.target.value)}
                   aria-label="Filter by session ID, IP, or status"
-                  className="bg-white/[0.04] border border-white/8 rounded-md pl-7 pr-3 py-1.5 text-[11px] font-mono text-white/75 placeholder:text-white/30 focus:outline-none focus:border-white/20 transition-colors w-52"
+                  className="bg-white/[0.04] border border-white/8 rounded-md pl-7 pr-3 py-1.5 text-xs font-mono text-white/75 placeholder:text-white/30 focus:outline-none focus:border-white/20 transition-colors w-52"
                 />
               </div>
             </div>
@@ -518,7 +518,7 @@ export default function AdminUsage() {
             </CollapsibleContent>
           </Collapsible>
 
-          <p className="text-[11px] font-mono text-white/30 text-center pb-4">
+          <p className="text-xs font-mono text-white/30 text-center pb-4">
             Cost estimates based on configured pricing rates. Actual billed amounts may differ.
           </p>
         </>

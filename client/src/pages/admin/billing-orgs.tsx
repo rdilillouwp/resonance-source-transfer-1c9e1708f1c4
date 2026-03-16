@@ -35,7 +35,7 @@ const comparators: Record<OrgSortKey, (a: Org, b: Org) => number> = {
   createdAt: (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
 };
 
-const sortBtnClass = "text-[9px] font-mono text-white/40 uppercase cursor-pointer select-none hover:text-white/65 transition-colors whitespace-nowrap inline-flex items-center gap-1";
+const sortBtnClass = "text-xs font-mono text-white/40 uppercase cursor-pointer select-none hover:text-white/65 transition-colors whitespace-nowrap inline-flex items-center gap-1";
 const inputCls = "bg-white/[0.04] border border-white/10 rounded-md px-3 py-2.5 text-sm font-mono text-white/70 placeholder:text-white/35 focus:outline-none focus:border-amber-500/30 transition-colors w-full";
 
 function OrgDetailPanel({ orgId, onClose }: { orgId: number; onClose: () => void }) {
@@ -81,7 +81,7 @@ function OrgDetailPanel({ orgId, onClose }: { orgId: number; onClose: () => void
         <div className="flex items-center gap-2">
           <Building2 className="w-4 h-4 text-amber-400/60" />
           <span className="text-sm font-mono text-white/70 font-bold">{org.name}</span>
-          <Badge variant="outline" className="h-4 px-1.5 text-[8px] font-mono text-white/55 border-white/10">{org.slug}</Badge>
+          <Badge variant="outline" className="h-4 px-1.5 text-xs font-mono text-white/55 border-white/10">{org.slug}</Badge>
         </div>
         <button onClick={onClose} className="p-1 rounded text-white/45 hover:text-white/75" data-testid="button-close-org-detail">
           <X className="w-4 h-4" />
@@ -90,40 +90,40 @@ function OrgDetailPanel({ orgId, onClose }: { orgId: number; onClose: () => void
       <CardContent className="p-4 space-y-4">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div className="bg-black/20 rounded-lg border border-white/5 p-3">
-            <span className="text-[9px] font-mono text-white/40 uppercase">Plan</span>
+            <span className="text-xs font-mono text-white/40 uppercase">Plan</span>
             <p className="text-sm font-mono font-bold text-white/70 mt-1" data-testid="text-org-plan">{org.planName}</p>
           </div>
           <div className="bg-black/20 rounded-lg border border-white/5 p-3">
-            <span className="text-[9px] font-mono text-white/40 uppercase">Credits</span>
+            <span className="text-xs font-mono text-white/40 uppercase">Credits</span>
             <p className="text-sm font-mono font-bold text-green-400/80 mt-1" data-testid="text-org-credits">{parseFloat(org.creditBalance).toFixed(2)}</p>
           </div>
           <div className="bg-black/20 rounded-lg border border-white/5 p-3">
-            <span className="text-[9px] font-mono text-white/40 uppercase">API Keys</span>
+            <span className="text-xs font-mono text-white/40 uppercase">API Keys</span>
             <p className="text-sm font-mono font-bold text-white/70 mt-1" data-testid="text-org-keys-count">{keys.length}</p>
           </div>
           <div className="bg-black/20 rounded-lg border border-white/5 p-3">
-            <span className="text-[9px] font-mono text-white/40 uppercase">Status</span>
+            <span className="text-xs font-mono text-white/40 uppercase">Status</span>
             <p className="text-sm font-mono font-bold text-white/70 mt-1" data-testid="text-org-status">{org.status}</p>
           </div>
         </div>
 
         {org.contactEmail && (
-          <p className="text-[11px] font-mono text-white/45">Contact: {org.contactEmail}</p>
+          <p className="text-xs font-mono text-white/45">Contact: {org.contactEmail}</p>
         )}
 
         {keys.length > 0 && (
           <div>
-            <h4 className="text-[10px] font-mono text-white/45 uppercase tracking-wider mb-2">API Keys</h4>
+            <h4 className="text-xs font-mono text-white/45 uppercase tracking-wider mb-2">API Keys</h4>
             <div className="space-y-1">
               {keys.map((k: any) => (
                 <div key={k.id} className="flex items-center justify-between bg-black/20 rounded px-3 py-2 border border-white/5" data-testid={`row-org-key-${k.id}`}>
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-xs text-white/65">{k.keyPrefix}...****</span>
-                    <Badge variant="outline" className={`h-4 px-1 text-[8px] font-mono ${k.status === "active" ? "text-green-400 border-green-500/25" : "text-red-400 border-red-500/25"}`}>
+                    <Badge variant="outline" className={`h-4 px-1 text-xs font-mono ${k.status === "active" ? "text-green-400 border-green-500/25" : "text-red-400 border-red-500/25"}`}>
                       {k.status.toUpperCase()}
                     </Badge>
                   </div>
-                  <span className="text-[10px] font-mono text-white/35">{k.label || "—"}</span>
+                  <span className="text-xs font-mono text-white/35">{k.label || "—"}</span>
                 </div>
               ))}
             </div>
@@ -132,7 +132,7 @@ function OrgDetailPanel({ orgId, onClose }: { orgId: number; onClose: () => void
 
         {ledger.length > 0 && (
           <div>
-            <h4 className="text-[10px] font-mono text-white/45 uppercase tracking-wider mb-2">Recent Ledger</h4>
+            <h4 className="text-xs font-mono text-white/45 uppercase tracking-wider mb-2">Recent Ledger</h4>
             <div className="space-y-1 max-h-40 overflow-y-auto">
               {ledger.slice(0, 10).map((e: any) => (
                 <div key={e.id} className="flex items-center justify-between bg-black/20 rounded px-3 py-1.5 border border-white/5 text-xs font-mono" data-testid={`row-org-ledger-${e.id}`}>
@@ -148,7 +148,7 @@ function OrgDetailPanel({ orgId, onClose }: { orgId: number; onClose: () => void
 
         {events.length > 0 && (
           <div>
-            <h4 className="text-[10px] font-mono text-white/45 uppercase tracking-wider mb-2">Recent Events</h4>
+            <h4 className="text-xs font-mono text-white/45 uppercase tracking-wider mb-2">Recent Events</h4>
             <div className="space-y-1 max-h-40 overflow-y-auto">
               {events.slice(0, 10).map((e: any) => (
                 <div key={e.id} className="flex items-center justify-between bg-black/20 rounded px-3 py-1.5 border border-white/5 text-xs font-mono" data-testid={`row-org-event-${e.id}`}>
@@ -222,7 +222,7 @@ export default function BillingOrgs() {
               <Building2 className="w-4 h-4 text-violet-400" />
             </div>
             <div>
-              <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Total Orgs</p>
+              <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Total Orgs</p>
               <p className="text-2xl font-mono font-bold mt-0.5 text-white/90">{orgs.length}</p>
             </div>
           </CardContent>
@@ -233,7 +233,7 @@ export default function BillingOrgs() {
               <Users className="w-4 h-4 text-green-400" />
             </div>
             <div>
-              <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Active</p>
+              <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Active</p>
               <p className="text-2xl font-mono font-bold mt-0.5 text-green-400">{orgs.filter(o => o.status === "active").length}</p>
             </div>
           </CardContent>
@@ -244,7 +244,7 @@ export default function BillingOrgs() {
               <CreditCard className="w-4 h-4 text-amber-400" />
             </div>
             <div>
-              <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Total Credits</p>
+              <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Total Credits</p>
               <p className="text-2xl font-mono font-bold mt-0.5 text-amber-400">
                 {orgs.reduce((s, o) => s + parseFloat(o.creditBalance), 0).toFixed(2)}
               </p>
@@ -254,7 +254,7 @@ export default function BillingOrgs() {
       </div>
 
       <div className="flex items-center justify-between">
-        <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest">
+        <span className="text-xs font-mono text-white/45 uppercase tracking-widest">
           {orgs.length} organization{orgs.length !== 1 ? "s" : ""}
         </span>
         <Button size="sm" className="font-mono text-xs gap-1.5" onClick={() => setShowCreate(!showCreate)} data-testid="button-toggle-create-org">
@@ -267,21 +267,21 @@ export default function BillingOrgs() {
           <CardContent className="p-5 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <label className="text-[10px] font-mono text-white/45">Name</label>
+                <label className="text-xs font-mono text-white/45">Name</label>
                 <input data-testid="input-org-name" value={name} onChange={e => { setName(e.target.value); if (!slug) setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, "-")); }} placeholder="Acme Corp" className={inputCls} />
               </div>
               <div className="space-y-1.5">
-                <label className="text-[10px] font-mono text-white/45">Slug</label>
+                <label className="text-xs font-mono text-white/45">Slug</label>
                 <input data-testid="input-org-slug" value={slug} onChange={e => setSlug(e.target.value)} placeholder="acme-corp" className={inputCls} />
               </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <label className="text-[10px] font-mono text-white/45">Plan</label>
+                <label className="text-xs font-mono text-white/45">Plan</label>
                 <input data-testid="input-org-plan" value={planName} onChange={e => setPlanName(e.target.value)} placeholder="free" className={inputCls} />
               </div>
               <div className="space-y-1.5">
-                <label className="text-[10px] font-mono text-white/45">Contact Email</label>
+                <label className="text-xs font-mono text-white/45">Contact Email</label>
                 <input data-testid="input-org-email" value={contactEmail} onChange={e => setContactEmail(e.target.value)} placeholder="admin@example.com" className={inputCls} />
               </div>
             </div>
@@ -331,7 +331,7 @@ export default function BillingOrgs() {
                   <span className="text-white/55">{org.planName}</span>
                   <span className="text-green-400/80 text-right">{parseFloat(org.creditBalance).toFixed(2)}</span>
                   <span>
-                    <Badge variant="outline" className={`h-4 px-1.5 text-[8px] font-mono ${org.status === "active" ? "text-green-400 border-green-500/25 bg-green-950/30" : "text-red-400 border-red-500/25 bg-red-950/30"}`}>
+                    <Badge variant="outline" className={`h-4 px-1.5 text-xs font-mono ${org.status === "active" ? "text-green-400 border-green-500/25 bg-green-950/30" : "text-red-400 border-red-500/25 bg-red-950/30"}`}>
                       {org.status.toUpperCase()}
                     </Badge>
                   </span>

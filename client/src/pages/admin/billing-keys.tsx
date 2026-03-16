@@ -34,7 +34,7 @@ const comparators: Record<KeySortKey, (a: ApiKey, b: ApiKey) => number> = {
   createdAt: (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
 };
 
-const sortBtnClass = "text-[9px] font-mono text-white/40 uppercase cursor-pointer select-none hover:text-white/65 transition-colors whitespace-nowrap inline-flex items-center gap-1";
+const sortBtnClass = "text-xs font-mono text-white/40 uppercase cursor-pointer select-none hover:text-white/65 transition-colors whitespace-nowrap inline-flex items-center gap-1";
 const inputCls = "bg-white/[0.04] border border-white/10 rounded-md px-3 py-2.5 text-sm font-mono text-white/70 placeholder:text-white/35 focus:outline-none focus:border-amber-500/30 transition-colors w-full";
 
 export default function BillingKeys() {
@@ -124,7 +124,7 @@ export default function BillingKeys() {
               <KeyRound className="w-4 h-4 text-violet-400" />
             </div>
             <div>
-              <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Total Keys</p>
+              <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Total Keys</p>
               <p className="text-2xl font-mono font-bold mt-0.5 text-white/90">{keys.length}</p>
             </div>
           </CardContent>
@@ -135,7 +135,7 @@ export default function BillingKeys() {
               <Shield className="w-4 h-4 text-green-400" />
             </div>
             <div>
-              <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Active</p>
+              <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Active</p>
               <p className="text-2xl font-mono font-bold mt-0.5 text-green-400">{keys.filter(k => k.status === "active").length}</p>
             </div>
           </CardContent>
@@ -146,7 +146,7 @@ export default function BillingKeys() {
               <Ban className="w-4 h-4 text-red-400" />
             </div>
             <div>
-              <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Revoked</p>
+              <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Revoked</p>
               <p className="text-2xl font-mono font-bold mt-0.5 text-red-400">{keys.filter(k => k.status === "revoked").length}</p>
             </div>
           </CardContent>
@@ -154,7 +154,7 @@ export default function BillingKeys() {
       </div>
 
       <div className="flex items-center justify-between">
-        <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest">{keys.length} key{keys.length !== 1 ? "s" : ""}</span>
+        <span className="text-xs font-mono text-white/45 uppercase tracking-widest">{keys.length} key{keys.length !== 1 ? "s" : ""}</span>
         <Button size="sm" className="font-mono text-xs gap-1.5" onClick={() => { setShowCreate(!showCreate); setNewKeyPlaintext(null); }} data-testid="button-toggle-create-key">
           <Plus className="w-3.5 h-3.5" />{showCreate ? "Cancel" : "New Key"}
         </Button>
@@ -165,7 +165,7 @@ export default function BillingKeys() {
           <CardContent className="p-5 space-y-3">
             {newKeyPlaintext ? (
               <div className="space-y-3" data-testid="panel-new-key-plaintext">
-                <div className="text-[10px] font-mono text-amber-400/70 uppercase tracking-wider">
+                <div className="text-xs font-mono text-amber-400/70 uppercase tracking-wider">
                   Copy this key now — it will not be shown again
                 </div>
                 <div className="flex items-center gap-2 bg-black/30 rounded-lg border border-amber-500/25 px-4 py-3">
@@ -182,7 +182,7 @@ export default function BillingKeys() {
               <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-mono text-white/45">Organization</label>
+                    <label className="text-xs font-mono text-white/45">Organization</label>
                     <select
                       data-testid="select-key-org"
                       value={selectedOrg}
@@ -194,7 +194,7 @@ export default function BillingKeys() {
                     </select>
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-mono text-white/45">Label <span className="text-white/30">(optional)</span></label>
+                    <label className="text-xs font-mono text-white/45">Label <span className="text-white/30">(optional)</span></label>
                     <input data-testid="input-key-label" value={label} onChange={e => setLabel(e.target.value)} placeholder="e.g. Production key" className={inputCls} />
                   </div>
                 </div>
@@ -257,14 +257,14 @@ export default function BillingKeys() {
                   <span className="text-white/45 truncate">{key.label || "—"}</span>
                   <span className="text-white/40 text-xs">{key.scopes.join(", ")}</span>
                   <div className="flex items-center gap-2">
-                    <Badge variant="outline" className={`h-4 px-1.5 text-[8px] font-mono font-bold ${key.status === "active" ? "text-green-400 border-green-500/25 bg-green-950/30" : "text-red-400 border-red-500/25 bg-red-950/30"}`}>
+                    <Badge variant="outline" className={`h-4 px-1.5 text-xs font-mono font-bold ${key.status === "active" ? "text-green-400 border-green-500/25 bg-green-950/30" : "text-red-400 border-red-500/25 bg-red-950/30"}`}>
                       {key.status.toUpperCase()}
                     </Badge>
                     {key.status === "active" && (
                       <button
                         onClick={() => revokeMutation.mutate(key.id)}
                         disabled={revokeMutation.isPending}
-                        className="text-[9px] font-mono text-red-400/50 hover:text-red-400 transition-colors"
+                        className="text-xs font-mono text-red-400/50 hover:text-red-400 transition-colors"
                         data-testid={`button-revoke-key-${key.id}`}
                       >
                         Revoke

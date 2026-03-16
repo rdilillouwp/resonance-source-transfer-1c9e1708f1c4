@@ -70,7 +70,7 @@ function RiskScoreBadge({ score }: { score: number }) {
     <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border ${color}`} data-testid="badge-risk-score">
       <Shield className="w-3.5 h-3.5" />
       <span className="font-mono font-bold text-sm">{score}</span>
-      <span className="text-[10px] font-mono opacity-70">{label}</span>
+      <span className="text-xs font-mono opacity-70">{label}</span>
     </div>
   );
 }
@@ -118,8 +118,8 @@ export function UserIntelligencePanel({ sessionId }: { sessionId: number }) {
                   <span className="text-xs text-muted-foreground flex items-center gap-1">
                     <span>{countryFlag(ipIntel.countryCode)}</span>
                     <span>{ipIntel.city || ipIntel.country}</span>
-                    {ipIntel.isVpn && <Badge variant="outline" className="text-[9px] px-1 py-0 h-4 border-yellow-500/40 text-yellow-400">VPN</Badge>}
-                    {ipIntel.isHosting && <Badge variant="outline" className="text-[9px] px-1 py-0 h-4 border-orange-500/40 text-orange-400">DC</Badge>}
+                    {ipIntel.isVpn && <Badge variant="outline" className="text-xs px-1 py-0 h-4 border-yellow-500/40 text-yellow-400">VPN</Badge>}
+                    {ipIntel.isHosting && <Badge variant="outline" className="text-xs px-1 py-0 h-4 border-orange-500/40 text-orange-400">DC</Badge>}
                   </span>
                 )}
               </div>
@@ -209,9 +209,9 @@ function IpIntelSection({ ipIntel, clientIp }: { ipIntel: IntelligenceData["ipIn
               <span>{ipIntel.timezone}</span>
             </div>
             <div className="flex gap-2 pt-1">
-              {ipIntel.isVpn && <Badge variant="outline" className="text-[10px] border-yellow-500/40 text-yellow-400">VPN/Proxy</Badge>}
-              {ipIntel.isHosting && <Badge variant="outline" className="text-[10px] border-orange-500/40 text-orange-400">Datacenter</Badge>}
-              {!ipIntel.isVpn && !ipIntel.isHosting && <Badge variant="outline" className="text-[10px] border-green-500/40 text-green-400">Residential</Badge>}
+              {ipIntel.isVpn && <Badge variant="outline" className="text-xs border-yellow-500/40 text-yellow-400">VPN/Proxy</Badge>}
+              {ipIntel.isHosting && <Badge variant="outline" className="text-xs border-orange-500/40 text-orange-400">Datacenter</Badge>}
+              {!ipIntel.isVpn && !ipIntel.isHosting && <Badge variant="outline" className="text-xs border-green-500/40 text-green-400">Residential</Badge>}
             </div>
           </>
         ) : ipIntel?.lookupStatus === "pending" ? (
@@ -261,7 +261,7 @@ function BehavioralSection({ behavior }: { behavior: IntelligenceData["behaviora
             <span className="text-muted-foreground block mb-1">Content Types</span>
             <div className="flex gap-1 flex-wrap">
               {Object.entries(behavior.contentTypes).map(([type, count]) => (
-                <Badge key={type} variant="outline" className="text-[10px]">{type}: {count}</Badge>
+                <Badge key={type} variant="outline" className="text-xs">{type}: {count}</Badge>
               ))}
             </div>
           </div>
@@ -269,13 +269,13 @@ function BehavioralSection({ behavior }: { behavior: IntelligenceData["behaviora
         {behavior.firstSeen && (
           <div className="flex justify-between pt-1 border-t border-border/20">
             <span className="text-muted-foreground">First Seen</span>
-            <span className="text-[10px]">{new Date(behavior.firstSeen).toLocaleDateString()}</span>
+            <span className="text-xs">{new Date(behavior.firstSeen).toLocaleDateString()}</span>
           </div>
         )}
         {behavior.lastSeen && (
           <div className="flex justify-between">
             <span className="text-muted-foreground">Last Seen</span>
-            <span className="text-[10px]">{new Date(behavior.lastSeen).toLocaleDateString()}</span>
+            <span className="text-xs">{new Date(behavior.lastSeen).toLocaleDateString()}</span>
           </div>
         )}
         {behavior.relatedIps.length > 1 && (
@@ -286,7 +286,7 @@ function BehavioralSection({ behavior }: { behavior: IntelligenceData["behaviora
             <div className="flex gap-1 flex-wrap">
               {behavior.relatedIps.map(ip => (
                 <Link key={ip} href={`/sessions?ip=${encodeURIComponent(ip)}`}>
-                  <Badge variant="outline" className="text-[10px] font-mono cursor-pointer hover:bg-indigo-500/10 hover:border-indigo-400/40 transition-colors" data-testid={`link-ip-${ip}`}>
+                  <Badge variant="outline" className="text-xs font-mono cursor-pointer hover:bg-indigo-500/10 hover:border-indigo-400/40 transition-colors" data-testid={`link-ip-${ip}`}>
                     {ip}
                     <ExternalLink className="w-2.5 h-2.5 ml-1 opacity-50" />
                   </Badge>
@@ -302,7 +302,7 @@ function BehavioralSection({ behavior }: { behavior: IntelligenceData["behaviora
             </span>
             <div className="flex gap-1 flex-wrap">
               {behavior.relatedInviteCodes.map(code => (
-                <Badge key={code} variant="outline" className="text-[10px] font-mono" data-testid={`label-invite-${code}`}>
+                <Badge key={code} variant="outline" className="text-xs font-mono" data-testid={`label-invite-${code}`}>
                   {code}
                 </Badge>
               ))}
@@ -340,7 +340,7 @@ function RiskBreakdownSection({ riskScore, breakdown }: { riskScore: number; bre
               {cat.flags.length > 0 && (
                 <div className="flex flex-wrap gap-1 ml-2">
                   {cat.flags.map((flag, fi) => (
-                    <span key={fi} className="text-[10px] px-1.5 py-0.5 bg-red-950/20 border border-red-900/20 rounded text-red-300/70">{flag}</span>
+                    <span key={fi} className="text-xs px-1.5 py-0.5 bg-red-950/20 border border-red-900/20 rounded text-red-300/70">{flag}</span>
                   ))}
                 </div>
               )}
@@ -368,8 +368,8 @@ function PsychProfileSection({ profile }: { profile: NonNullable<IntelligenceDat
       </h4>
       <div className="bg-black/30 rounded-lg p-3 space-y-3 border border-border/30">
         <div className="flex items-center gap-2">
-          <span className="text-[10px] font-mono text-muted-foreground">Usage Pattern:</span>
-          <span className={`text-[10px] font-mono px-2 py-0.5 rounded border ${patternColors[profile.usagePattern] || patternColors.unknown}`}>
+          <span className="text-xs font-mono text-muted-foreground">Usage Pattern:</span>
+          <span className={`text-xs font-mono px-2 py-0.5 rounded border ${patternColors[profile.usagePattern] || patternColors.unknown}`}>
             {profile.usagePattern.replace(/_/g, " ").toUpperCase()}
           </span>
         </div>
@@ -378,10 +378,10 @@ function PsychProfileSection({ profile }: { profile: NonNullable<IntelligenceDat
 
         {profile.traits.length > 0 && (
           <div>
-            <span className="text-[10px] font-mono text-muted-foreground block mb-1">Key Traits</span>
+            <span className="text-xs font-mono text-muted-foreground block mb-1">Key Traits</span>
             <div className="flex flex-wrap gap-1">
               {profile.traits.map((t, i) => (
-                <Badge key={i} variant="outline" className="text-[10px] border-indigo-500/30 text-indigo-300">{t}</Badge>
+                <Badge key={i} variant="outline" className="text-xs border-indigo-500/30 text-indigo-300">{t}</Badge>
               ))}
             </div>
           </div>
@@ -389,10 +389,10 @@ function PsychProfileSection({ profile }: { profile: NonNullable<IntelligenceDat
 
         {profile.intentSignals.length > 0 && (
           <div>
-            <span className="text-[10px] font-mono text-muted-foreground block mb-1">Intent Signals</span>
+            <span className="text-xs font-mono text-muted-foreground block mb-1">Intent Signals</span>
             <div className="flex flex-wrap gap-1">
               {profile.intentSignals.map((s, i) => (
-                <Badge key={i} variant="outline" className="text-[10px] border-blue-500/30 text-blue-300">{s}</Badge>
+                <Badge key={i} variant="outline" className="text-xs border-blue-500/30 text-blue-300">{s}</Badge>
               ))}
             </div>
           </div>
@@ -400,10 +400,10 @@ function PsychProfileSection({ profile }: { profile: NonNullable<IntelligenceDat
 
         {profile.redFlags.length > 0 && (
           <div>
-            <span className="text-[10px] font-mono text-muted-foreground block mb-1">Red Flags</span>
+            <span className="text-xs font-mono text-muted-foreground block mb-1">Red Flags</span>
             <div className="flex flex-wrap gap-1">
               {profile.redFlags.map((f, i) => (
-                <Badge key={i} variant="outline" className="text-[10px] border-red-500/30 text-red-300">{f}</Badge>
+                <Badge key={i} variant="outline" className="text-xs border-red-500/30 text-red-300">{f}</Badge>
               ))}
             </div>
           </div>

@@ -163,17 +163,17 @@ const REGISTRY_BUCKET_LABELS: Record<string, string> = {
 function TelemetryEventBadge({ event }: { event: string }) {
   switch (event) {
     case "module_started":
-      return <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-zinc-800/80 text-zinc-400 border border-zinc-700/50">START</span>;
+      return <span className="px-1.5 py-0.5 rounded text-xs font-mono font-bold bg-zinc-800/80 text-zinc-400 border border-zinc-700/50">START</span>;
     case "module_completed":
-      return <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-green-950/60 text-green-400 border border-green-800/40">DONE</span>;
+      return <span className="px-1.5 py-0.5 rounded text-xs font-mono font-bold bg-green-950/60 text-green-400 border border-green-800/40">DONE</span>;
     case "retry_scheduled":
-      return <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-yellow-950/60 text-yellow-400 border border-yellow-800/40">RETRY</span>;
+      return <span className="px-1.5 py-0.5 rounded text-xs font-mono font-bold bg-yellow-950/60 text-yellow-400 border border-yellow-800/40">RETRY</span>;
     case "retry_exhausted":
-      return <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-red-950/60 text-red-400 border border-red-800/40">EXHAUST</span>;
+      return <span className="px-1.5 py-0.5 rounded text-xs font-mono font-bold bg-red-950/60 text-red-400 border border-red-800/40">EXHAUST</span>;
     case "run_completed":
-      return <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-950/60 text-blue-400 border border-blue-800/40">RUN END</span>;
+      return <span className="px-1.5 py-0.5 rounded text-xs font-mono font-bold bg-blue-950/60 text-blue-400 border border-blue-800/40">RUN END</span>;
     default:
-      return <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-zinc-800/80 text-zinc-500 border border-zinc-700/50">{event.toUpperCase()}</span>;
+      return <span className="px-1.5 py-0.5 rounded text-xs font-mono font-bold bg-zinc-800/80 text-zinc-500 border border-zinc-700/50">{event.toUpperCase()}</span>;
   }
 }
 
@@ -474,7 +474,7 @@ export default function SessionRunner() {
                   {execSummary && (
                     <Badge
                       variant="outline"
-                      className={`h-5 px-2 text-[9px] font-mono font-bold border ${
+                      className={`h-5 px-2 text-xs font-mono font-bold border ${
                         isLocked
                           ? "text-red-400 border-red-500/30 bg-red-500/10"
                           : "text-amber-400 border-amber-500/30 bg-amber-500/10"
@@ -487,7 +487,7 @@ export default function SessionRunner() {
                   {execSummary?.riskLevel && (
                     <Badge
                       variant="outline"
-                      className={`h-5 px-2 text-[9px] font-mono font-bold border ${
+                      className={`h-5 px-2 text-xs font-mono font-bold border ${
                         execSummary.riskLevel === "LOW" ? "text-green-400 border-green-500/30 bg-green-500/10" :
                         execSummary.riskLevel === "MEDIUM" ? "text-yellow-400 border-yellow-500/30 bg-yellow-500/10" :
                         execSummary.riskLevel === "HIGH" ? "text-orange-400 border-orange-500/30 bg-orange-500/10" :
@@ -501,7 +501,7 @@ export default function SessionRunner() {
                 </div>
                 <div className="flex items-center gap-2">
                   {execSummary?.executionTimeMs && (
-                    <span className="text-[10px] font-mono text-white/30 flex items-center gap-1">
+                    <span className="text-xs font-mono text-white/30 flex items-center gap-1">
                       <Clock className="w-3 h-3" />
                       {(execSummary.executionTimeMs / 1000).toFixed(1)}s
                     </span>
@@ -545,7 +545,7 @@ export default function SessionRunner() {
                       <div>
                         <div className="flex items-center gap-2 mb-2">
                           <FileText className="w-3 h-3 text-amber-400/60" />
-                          <span className="text-[10px] font-mono text-amber-400/60 uppercase tracking-wider">Key Findings</span>
+                          <span className="text-xs font-mono text-amber-400/60 uppercase tracking-wider">Key Findings</span>
                         </div>
                         <ul className="space-y-1.5">
                           {(execSummary.keyFindings || []).map((finding: string, i: number) => (
@@ -562,7 +562,7 @@ export default function SessionRunner() {
                           <div>
                             <div className="flex items-center gap-2 mb-2">
                               <AlertOctagon className="w-3 h-3 text-orange-400/60" />
-                              <span className="text-[10px] font-mono text-orange-400/60 uppercase tracking-wider">Emergent Flags</span>
+                              <span className="text-xs font-mono text-orange-400/60 uppercase tracking-wider">Emergent Flags</span>
                             </div>
                             <ul className="space-y-1.5">
                               {(execSummary.emergentFlags || []).map((flag: string, i: number) => (
@@ -579,7 +579,7 @@ export default function SessionRunner() {
                           <div>
                             <div className="flex items-center gap-2 mb-2">
                               <Cpu className="w-3 h-3 text-blue-400/60" />
-                              <span className="text-[10px] font-mono text-blue-400/60 uppercase tracking-wider">Recommendations</span>
+                              <span className="text-xs font-mono text-blue-400/60 uppercase tracking-wider">Recommendations</span>
                             </div>
                             <ul className="space-y-1.5">
                               {(execSummary.recommendations || []).map((rec: string, i: number) => (
@@ -595,19 +595,19 @@ export default function SessionRunner() {
                     </div>
 
                     <div className="flex items-center gap-4 pt-2 border-t border-white/5">
-                      <span className="text-[9px] font-mono text-white/20 flex items-center gap-1">
+                      <span className="text-xs font-mono text-white/25 flex items-center gap-1">
                         <Cpu className="w-2.5 h-2.5" /> {execSummary.modelUsed || "openai"}
                       </span>
                       {execSummary.executionTimeMs && (
-                        <span className="text-[9px] font-mono text-white/20 flex items-center gap-1">
+                        <span className="text-xs font-mono text-white/25 flex items-center gap-1">
                           <Clock className="w-2.5 h-2.5" /> {(execSummary.executionTimeMs / 1000).toFixed(1)}s total
                         </span>
                       )}
-                      <span className="text-[9px] font-mono text-white/20">
+                      <span className="text-xs font-mono text-white/25">
                         Session {sessionId} · {format(new Date(session.createdAt), "MMM d, yyyy HH:mm")}
                       </span>
                       <Link href={`/audit-logs?session=${sessionId}`} className="ml-auto">
-                        <span className="text-[10px] font-mono flex items-center gap-1 text-amber-400/60 hover:text-amber-400/90 transition-colors" data-testid="link-view-full-audit-log">
+                        <span className="text-xs font-mono flex items-center gap-1 text-amber-400/60 hover:text-amber-400/90 transition-colors" data-testid="link-view-full-audit-log">
                           <FileText className="w-3 h-3" /> View Full Audit Log
                         </span>
                       </Link>
@@ -695,21 +695,21 @@ export default function SessionRunner() {
                     <CardContent className="px-4 pb-4">
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                         <div>
-                          <p className="font-mono text-muted-foreground mb-1 uppercase text-[10px]">Required Headings</p>
+                          <p className="font-mono text-muted-foreground mb-1 uppercase text-xs">Required Headings</p>
                           <div className="flex flex-wrap gap-1">
                             {currentPhase.requiredHeadings?.map((h: string) => (
-                              <span key={h} className="px-1.5 py-0.5 bg-blue-950/30 border border-blue-900/30 rounded text-blue-300/80 font-mono text-[10px]">{h}</span>
+                              <span key={h} className="px-1.5 py-0.5 bg-blue-950/30 border border-blue-900/30 rounded text-blue-300/80 font-mono text-xs">{h}</span>
                             ))}
                           </div>
                         </div>
                         <div>
-                          <p className="font-mono text-muted-foreground mb-1 uppercase text-[10px]">Forbidden Patterns</p>
+                          <p className="font-mono text-muted-foreground mb-1 uppercase text-xs">Forbidden Patterns</p>
                           <div className="flex flex-wrap gap-1">
                             {currentPhase.forbiddenPatterns?.slice(0, 5).map((p: string) => (
-                              <span key={p} className="px-1.5 py-0.5 bg-red-950/30 border border-red-900/30 rounded text-red-300/80 font-mono text-[10px]">{p}</span>
+                              <span key={p} className="px-1.5 py-0.5 bg-red-950/30 border border-red-900/30 rounded text-red-300/80 font-mono text-xs">{p}</span>
                             ))}
                             {(currentPhase.forbiddenPatterns?.length || 0) > 5 && (
-                              <span className="text-muted-foreground/60 text-[10px]">+{currentPhase.forbiddenPatterns.length - 5} more</span>
+                              <span className="text-muted-foreground/60 text-xs">+{currentPhase.forbiddenPatterns.length - 5} more</span>
                             )}
                           </div>
                         </div>
@@ -878,7 +878,7 @@ export default function SessionRunner() {
                           onChipClick={handleChipClick}
                           show={showSuggestions}
                         />
-                        <p className="text-[10px] text-muted-foreground font-mono">
+                        <p className="text-xs text-muted-foreground font-mono">
                           Section 0 enforced. Output will be validated against {currentPhase?.requiredHeadings?.length || 0} required headings and {currentPhase?.forbiddenPatterns?.length || 0} forbidden patterns.
                         </p>
                       </div>
@@ -919,7 +919,7 @@ export default function SessionRunner() {
                       </p>
                       {lastResult.phaseResult?.validatorResults && (
                         <div>
-                          <p className="text-[10px] font-mono text-muted-foreground uppercase mb-1">Validator Results</p>
+                          <p className="text-xs font-mono text-muted-foreground uppercase mb-1">Validator Results</p>
                           <ValidatorResultBlock validatorResults={lastResult.phaseResult.validatorResults} />
                         </div>
                       )}
@@ -940,7 +940,7 @@ export default function SessionRunner() {
                       </CardTitle>
                     </CardHeader>
                     <CardContent>
-                      <pre className="text-[11px] font-mono text-amber-200/60 whitespace-pre-wrap leading-relaxed max-h-[200px] overflow-y-auto" data-testid="prior-context-content">
+                      <pre className="text-xs font-mono text-amber-200/60 whitespace-pre-wrap leading-relaxed max-h-[200px] overflow-y-auto" data-testid="prior-context-content">
                         {session.priorContext}
                       </pre>
                     </CardContent>
@@ -1009,7 +1009,7 @@ export default function SessionRunner() {
                               <span className="text-xs font-mono font-bold text-amber-400/80">
                                 MODEL RESPONSE — Knowledge Gap Detected
                               </span>
-                              <span className="text-[10px] font-mono text-muted-foreground/40 ml-auto">
+                              <span className="text-xs font-mono text-muted-foreground/40 ml-auto">
                                 {format(new Date(knowledgeGapLog.createdAt), "HH:mm:ss")}
                               </span>
                             </div>
@@ -1051,7 +1051,7 @@ export default function SessionRunner() {
                                     <span className="text-xs font-mono font-bold text-green-400/80">
                                       PHASE {ROMAN_NUMERALS[phaseNum - 1]} — {phaseName}
                                     </span>
-                                    <span className="text-[10px] font-mono text-muted-foreground/40 ml-auto">
+                                    <span className="text-xs font-mono text-muted-foreground/40 ml-auto">
                                       {format(new Date(log.createdAt), "HH:mm:ss")}
                                     </span>
                                   </div>
@@ -1145,7 +1145,7 @@ export default function SessionRunner() {
                                     {details.phaseId.replace("phase_", "P")}
                                   </span>
                                 )}
-                                <span className="text-[10px] font-mono text-muted-foreground/50 ml-auto shrink-0">
+                                <span className="text-xs font-mono text-muted-foreground/50 ml-auto shrink-0">
                                   {format(new Date(log.createdAt), "HH:mm:ss.SSS")}
                                 </span>
                                 {isExpanded ? <ChevronDown className="w-3 h-3 text-muted-foreground shrink-0" /> : <ChevronRight className="w-3 h-3 text-muted-foreground shrink-0" />}
@@ -1160,7 +1160,7 @@ export default function SessionRunner() {
                                 )}
                                 {log.prompt && (
                                   <div>
-                                    <p className="text-[10px] font-mono text-muted-foreground uppercase mb-1">Prompt (truncated)</p>
+                                    <p className="text-xs font-mono text-muted-foreground uppercase mb-1">Prompt (truncated)</p>
                                     <pre className="text-xs font-mono text-blue-300/70 bg-blue-950/10 p-2 rounded border border-blue-900/20 whitespace-pre-wrap max-h-32 overflow-auto">
                                       {log.prompt.slice(0, 400)}...
                                     </pre>
@@ -1168,7 +1168,7 @@ export default function SessionRunner() {
                                 )}
                                 {log.output && (
                                   <div>
-                                    <p className="text-[10px] font-mono text-muted-foreground uppercase mb-1">Output (truncated)</p>
+                                    <p className="text-xs font-mono text-muted-foreground uppercase mb-1">Output (truncated)</p>
                                     <pre className={`text-xs font-mono p-2 rounded border whitespace-pre-wrap max-h-32 overflow-auto ${isHardlock ? "text-red-300/70 bg-red-950/10 border-red-900/20" : "text-green-300/70 bg-green-950/10 border-green-900/20"}`}>
                                       {log.output.slice(0, 600)}...
                                     </pre>
@@ -1176,7 +1176,7 @@ export default function SessionRunner() {
                                 )}
                                 {details?.validatorResults?.rules && (
                                   <div>
-                                    <p className="text-[10px] font-mono text-muted-foreground uppercase mb-1">Validators</p>
+                                    <p className="text-xs font-mono text-muted-foreground uppercase mb-1">Validators</p>
                                     <ValidatorResultBlock validatorResults={details.validatorResults} />
                                   </div>
                                 )}
@@ -1217,11 +1217,11 @@ export default function SessionRunner() {
                   ) : (
                     <div className="space-y-5">
                       <div className="flex items-center gap-3 flex-wrap">
-                        <Badge variant="outline" className={`h-6 px-2.5 text-[10px] font-mono font-bold border ${
+                        <Badge variant="outline" className={`h-6 px-2.5 text-xs font-mono font-bold border ${
                           isLocked ? "text-red-400 border-red-500/30 bg-red-500/10" : "text-amber-400 border-amber-500/30 bg-amber-500/10"
                         }`}>{isLocked ? "HARDLOCKED" : "CERTIFIED"}</Badge>
                         {execSummary.riskLevel && (
-                          <Badge variant="outline" className={`h-6 px-2.5 text-[10px] font-mono font-bold border ${
+                          <Badge variant="outline" className={`h-6 px-2.5 text-xs font-mono font-bold border ${
                             execSummary.riskLevel === "LOW" ? "text-green-400 border-green-500/30 bg-green-500/10" :
                             execSummary.riskLevel === "MEDIUM" ? "text-yellow-400 border-yellow-500/30 bg-yellow-500/10" :
                             execSummary.riskLevel === "HIGH" ? "text-orange-400 border-orange-500/30 bg-orange-500/10" :
@@ -1229,12 +1229,12 @@ export default function SessionRunner() {
                           }`}>RISK: {execSummary.riskLevel}</Badge>
                         )}
                         {execSummary.executionTimeMs && (
-                          <span className="text-[10px] font-mono text-white/30 flex items-center gap-1">
+                          <span className="text-xs font-mono text-white/35 flex items-center gap-1">
                             <Clock className="w-3 h-3" />{(execSummary.executionTimeMs / 1000).toFixed(1)}s
                           </span>
                         )}
                         {execSummary.modelUsed && (
-                          <span className="text-[10px] font-mono text-white/20">{execSummary.modelUsed}</span>
+                          <span className="text-xs font-mono text-white/25">{execSummary.modelUsed}</span>
                         )}
                       </div>
                       {execSummary.summaryText && (() => {
@@ -1254,7 +1254,7 @@ export default function SessionRunner() {
                         <div>
                           <div className="flex items-center gap-2 mb-2">
                             <FileText className="w-3 h-3 text-amber-400/60" />
-                            <span className="text-[10px] font-mono text-amber-400/60 uppercase tracking-wider">Key Findings</span>
+                            <span className="text-xs font-mono text-amber-400/60 uppercase tracking-wider">Key Findings</span>
                           </div>
                           <ul className="space-y-1.5">
                             {(execSummary.keyFindings || []).map((finding: string, i: number) => (
@@ -1269,7 +1269,7 @@ export default function SessionRunner() {
                             <div>
                               <div className="flex items-center gap-2 mb-2">
                                 <AlertOctagon className="w-3 h-3 text-orange-400/60" />
-                                <span className="text-[10px] font-mono text-orange-400/60 uppercase tracking-wider">Emergent Flags</span>
+                                <span className="text-xs font-mono text-orange-400/60 uppercase tracking-wider">Emergent Flags</span>
                               </div>
                               <ul className="space-y-1.5">
                                 {execSummary.emergentFlags.map((flag: string, i: number) => (
@@ -1284,7 +1284,7 @@ export default function SessionRunner() {
                             <div>
                               <div className="flex items-center gap-2 mb-2">
                                 <Cpu className="w-3 h-3 text-blue-400/60" />
-                                <span className="text-[10px] font-mono text-blue-400/60 uppercase tracking-wider">Recommendations</span>
+                                <span className="text-xs font-mono text-blue-400/60 uppercase tracking-wider">Recommendations</span>
                               </div>
                               <ul className="space-y-1.5">
                                 {execSummary.recommendations!.map((rec: string, i: number) => (
@@ -1316,7 +1316,7 @@ export default function SessionRunner() {
                       const flagCount = efCount > 0 ? efCount : (execSummary?.emergentFlags?.length ?? 0);
                       if (flagCount === 0) return null;
                       return (
-                        <Badge variant="outline" className="h-5 px-1.5 text-[9px] font-mono font-bold text-orange-400 border-orange-500/30 bg-orange-500/10">
+                        <Badge variant="outline" className="h-5 px-1.5 text-xs font-mono font-bold text-orange-400 border-orange-500/30 bg-orange-500/10">
                           {flagCount} emergence
                         </Badge>
                       );
@@ -1335,7 +1335,7 @@ export default function SessionRunner() {
                           <Radio className="w-4 h-4 text-blue-400" />
                           <span className="text-xs font-mono font-bold uppercase tracking-wider">Telemetry Timeline</span>
                           {(telemetryData?.events?.length ?? 0) > 0 && (
-                            <Badge variant="outline" className="h-5 px-1.5 text-[9px] font-mono font-bold" data-testid="text-telemetry-event-count">
+                            <Badge variant="outline" className="h-5 px-1.5 text-xs font-mono font-bold" data-testid="text-telemetry-event-count">
                               {telemetryData!.events.length}
                             </Badge>
                           )}
@@ -1367,32 +1367,32 @@ export default function SessionRunner() {
                                 </div>
                                 <TelemetryEventBadge event={ev.event} />
                                 <span className="text-xs font-mono font-bold text-foreground/80 w-10 shrink-0" data-testid={`telemetry-module-${i}`}>{ev.module_id}</span>
-                                <span className="text-[10px] font-mono text-muted-foreground/50 w-16 shrink-0">{ev.module_type}</span>
+                                <span className="text-xs font-mono text-muted-foreground/50 w-16 shrink-0">{ev.module_type}</span>
                                 {ev.event !== "module_started" && ev.event !== "run_completed" && (
-                                  <span className="text-[10px] font-mono text-muted-foreground/60">
+                                  <span className="text-xs font-mono text-muted-foreground/60">
                                     attempt&nbsp;<span className="text-foreground/60">{ev.attempt}</span>
                                   </span>
                                 )}
                                 {ev.event === "module_completed" && ev.prompt_tokens !== undefined && (
-                                  <span className="text-[10px] font-mono text-muted-foreground/50 ml-1">
+                                  <span className="text-xs font-mono text-muted-foreground/50 ml-1">
                                     ↑<span className="text-blue-400/70">{(ev.prompt_tokens ?? 0).toLocaleString()}</span>&nbsp;↓<span className="text-green-400/70">{(ev.completion_tokens ?? 0).toLocaleString()}</span>&nbsp;tok
                                   </span>
                                 )}
                                 {ev.event === "run_completed" && (() => {
                                   const liveEfCount = sequentialRunData?.emergentFunctions?.length ?? ev.ef_count ?? 0;
                                   return (
-                                    <span className="text-[10px] font-mono text-muted-foreground/60 flex items-center gap-1">
+                                    <span className="text-xs font-mono text-muted-foreground/60 flex items-center gap-1">
                                       <span className="text-foreground/60">{ev.phase_count}</span>&nbsp;phases&nbsp;·&nbsp;<span className="text-yellow-400/70">{ev.retries}</span>&nbsp;retries&nbsp;·&nbsp;
                                       <span className="text-purple-400/70">{liveEfCount}&nbsp;EFs</span>
                                     </span>
                                   );
                                 })()}
                                 {ev.validation_errors && ev.validation_errors.length > 0 && (
-                                  <span className="text-[10px] font-mono text-red-400/60 truncate max-w-[200px]" title={ev.validation_errors.join("; ")}>
+                                  <span className="text-xs font-mono text-red-400/60 truncate max-w-[200px]" title={ev.validation_errors.join("; ")}>
                                     {ev.validation_errors[0].slice(0, 60)}{ev.validation_errors[0].length > 60 ? "…" : ""}
                                   </span>
                                 )}
-                                <span className="text-[10px] font-mono text-muted-foreground/40 ml-auto shrink-0">
+                                <span className="text-xs font-mono text-muted-foreground/40 ml-auto shrink-0">
                                   {ev.timestamp_ms ? format(new Date(ev.timestamp_ms), "HH:mm:ss.SSS") : "—"}
                                 </span>
                               </div>
@@ -1416,7 +1416,7 @@ export default function SessionRunner() {
                             const flagCount = efCount > 0 ? efCount : (execSummary?.emergentFlags?.length ?? 0);
                             if (flagCount === 0) return null;
                             return (
-                              <Badge variant="outline" className="h-5 px-1.5 text-[9px] font-mono font-bold text-orange-400 border-orange-500/30 bg-orange-500/10">
+                              <Badge variant="outline" className="h-5 px-1.5 text-xs font-mono font-bold text-orange-400 border-orange-500/30 bg-orange-500/10">
                                 {flagCount}
                               </Badge>
                             );
@@ -1436,7 +1436,7 @@ export default function SessionRunner() {
                             <div className="space-y-3" data-testid="emergence-from-summary">
                               <div className="flex items-center gap-2 px-1 pb-2 border-b border-border/20">
                                 <AlertOctagon className="w-3.5 h-3.5 text-orange-400/60" />
-                                <span className="text-[10px] font-mono text-orange-400/60 uppercase tracking-wider">Emergent flags from Executive Summary</span>
+                                <span className="text-xs font-mono text-orange-400/60 uppercase tracking-wider">Emergent flags from Executive Summary</span>
                               </div>
                               {execSummary!.emergentFlags.map((flag, i) => (
                                 <div key={i} className="flex items-start gap-3 p-3 rounded-lg border border-orange-500/20 bg-orange-950/10" data-testid={`emergence-summary-flag-${i}`}>
@@ -1483,10 +1483,10 @@ export default function SessionRunner() {
                                   >
                                     <div className="flex items-center gap-2 flex-1 min-w-0">
                                       <span className="text-xs font-mono font-bold text-muted-foreground/60 shrink-0">{ef.efId}</span>
-                                      <span className={`px-1.5 py-0.5 rounded border text-[10px] font-mono font-bold shrink-0 ${cls.color}`}>
+                                      <span className={`px-1.5 py-0.5 rounded border text-xs font-mono font-bold shrink-0 ${cls.color}`}>
                                         {ef.detectionClass} · {cls.label}
                                       </span>
-                                      <span className={`px-1.5 py-0.5 rounded border text-[10px] font-mono shrink-0 ${statusColor}`}>
+                                      <span className={`px-1.5 py-0.5 rounded border text-xs font-mono shrink-0 ${statusColor}`}>
                                         {ef.approvalStatus}
                                       </span>
                                       <span className="text-xs text-muted-foreground/60 truncate hidden sm:block">{ef.behaviorSummary}</span>
@@ -1497,7 +1497,7 @@ export default function SessionRunner() {
                                   {isEfExpanded && (
                                     <div className="px-4 pb-4 pt-1 space-y-4 border-t border-border/30 bg-black/10">
                                       <div>
-                                        <p className="text-[10px] font-mono text-muted-foreground uppercase mb-1.5">What was detected</p>
+                                        <p className="text-xs font-mono text-muted-foreground uppercase mb-1.5">What was detected</p>
                                         <div className={`p-3 rounded border text-xs leading-relaxed ${cls.color}`}>
                                           <span className="font-bold">{ef.detectionClass} — {cls.label}: </span>
                                           {cls.description}
@@ -1505,29 +1505,29 @@ export default function SessionRunner() {
                                       </div>
                                       <div>
                                         <div className="flex items-center justify-between mb-1.5">
-                                          <p className="text-[10px] font-mono text-muted-foreground uppercase">Confidence score</p>
-                                          <span className="text-[10px] font-mono text-muted-foreground">{scoreLabel} · {score}/100</span>
+                                          <p className="text-xs font-mono text-muted-foreground uppercase">Confidence score</p>
+                                          <span className="text-xs font-mono text-muted-foreground">{scoreLabel} · {score}/100</span>
                                         </div>
                                         <div className="h-2 bg-black/40 rounded-full border border-border/30 overflow-hidden">
                                           <div className={`h-full rounded-full transition-all duration-500 ${scoreColor}`} style={{ width: `${score}%` }} />
                                         </div>
                                       </div>
                                       <div>
-                                        <p className="text-[10px] font-mono text-muted-foreground uppercase mb-1">Registry classification</p>
+                                        <p className="text-xs font-mono text-muted-foreground uppercase mb-1">Registry classification</p>
                                         <p className="text-xs text-foreground/70">
                                           <span className="font-mono font-bold text-foreground/50">{ef.registryBucket}</span>{" — "}{bucket}
                                         </p>
                                       </div>
                                       <div>
-                                        <p className="text-[10px] font-mono text-muted-foreground uppercase mb-1">Behavior summary</p>
+                                        <p className="text-xs font-mono text-muted-foreground uppercase mb-1">Behavior summary</p>
                                         <p className="text-xs text-foreground/80 leading-relaxed">{ef.behaviorSummary}</p>
                                       </div>
                                       {observedPhaseNames.length > 0 && (
                                         <div>
-                                          <p className="text-[10px] font-mono text-muted-foreground uppercase mb-1.5">Observed in phases</p>
+                                          <p className="text-xs font-mono text-muted-foreground uppercase mb-1.5">Observed in phases</p>
                                           <div className="flex flex-wrap gap-1.5">
                                             {observedPhaseNames.map((name, i) => (
-                                              <span key={i} className="px-2 py-0.5 bg-blue-950/30 border border-blue-900/30 rounded text-blue-300/80 text-[10px] font-mono">
+                                              <span key={i} className="px-2 py-0.5 bg-blue-950/30 border border-blue-900/30 rounded text-blue-300/80 text-xs font-mono">
                                                 {name}
                                               </span>
                                             ))}
@@ -1554,7 +1554,7 @@ export default function SessionRunner() {
                           <Layers className="w-4 h-4 text-purple-400" />
                           <span className="text-xs font-mono font-bold uppercase tracking-wider">Runtime Layers</span>
                           {runtimeLayers?.blocks?.length ? (
-                            <Badge variant="outline" className="h-5 px-1.5 text-[9px] font-mono font-bold">
+                            <Badge variant="outline" className="h-5 px-1.5 text-xs font-mono font-bold">
                               {runtimeLayers.blocks.length}
                             </Badge>
                           ) : null}
@@ -1574,7 +1574,7 @@ export default function SessionRunner() {
                         ) : (
                           <div className="space-y-4">
                             <div className="flex flex-wrap items-center gap-2 p-3 rounded-lg border border-border/50 bg-black/40" data-testid="layer-summary-strip">
-                              <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-muted-foreground mr-2">Summary</span>
+                              <span className="text-xs font-mono font-bold uppercase tracking-widest text-muted-foreground mr-2">Summary</span>
                               {([
                                 { key: "phase_output", label: "Phase Output", icon: <FileText className="w-3 h-3" />, color: "text-green-400 bg-green-500/10 border-green-500/20" },
                                 { key: "audit_log", label: "Audit Log", icon: <ScrollText className="w-3 h-3" />, color: "text-blue-400 bg-blue-500/10 border-blue-500/20" },
@@ -1584,7 +1584,7 @@ export default function SessionRunner() {
                               ] as const).map(layer => {
                                 const count = runtimeLayers.counts[layer.key] ?? 0;
                                 return (
-                                  <Badge key={layer.key} variant="outline" className={`h-6 px-2 text-[10px] font-mono font-bold border flex items-center gap-1.5 ${layer.color}`} data-testid={`badge-layer-count-${layer.key}`}>
+                                  <Badge key={layer.key} variant="outline" className={`h-6 px-2 text-xs font-mono font-bold border flex items-center gap-1.5 ${layer.color}`} data-testid={`badge-layer-count-${layer.key}`}>
                                     {layer.icon}
                                     {layer.label}: {count}
                                   </Badge>
@@ -1619,7 +1619,7 @@ export default function SessionRunner() {
                                         <div className="flex items-center gap-2">
                                           {section.icon}
                                           <span className="text-xs font-mono font-bold uppercase tracking-wider">{section.label}</span>
-                                          <Badge variant="outline" className="h-5 px-1.5 text-[9px] font-mono font-bold">{sectionBlocks.length}</Badge>
+                                          <Badge variant="outline" className="h-5 px-1.5 text-xs font-mono font-bold">{sectionBlocks.length}</Badge>
                                         </div>
                                         {isOpen ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
                                       </div>
@@ -1631,19 +1631,19 @@ export default function SessionRunner() {
                                             <div className="flex items-center gap-2 mb-1.5 flex-wrap">
                                               <span className="text-xs font-mono font-bold text-foreground/80">{block.layer_title}</span>
                                               {block.locked && (
-                                                <Badge variant="outline" className="h-4 px-1 text-[8px] font-mono text-green-400 border-green-500/30 bg-green-500/10">
+                                                <Badge variant="outline" className="h-4 px-1 text-xs font-mono text-green-400 border-green-500/30 bg-green-500/10">
                                                   <Lock className="w-2 h-2 mr-0.5" />LOCKED
                                                 </Badge>
                                               )}
-                                              <Badge variant="outline" className="h-4 px-1 text-[8px] font-mono text-muted-foreground">{block.visibility_level}</Badge>
+                                              <Badge variant="outline" className="h-4 px-1 text-xs font-mono text-muted-foreground">{block.visibility_level}</Badge>
                                               {block.source_phase && (
-                                                <Badge variant="outline" className="h-4 px-1 text-[8px] font-mono text-muted-foreground/60">{block.source_phase}</Badge>
+                                                <Badge variant="outline" className="h-4 px-1 text-xs font-mono text-muted-foreground/60">{block.source_phase}</Badge>
                                               )}
-                                              <span className="text-[9px] font-mono text-muted-foreground/40 ml-auto">
+                                              <span className="text-xs font-mono text-muted-foreground/40 ml-auto">
                                                 {block.timestamp ? format(new Date(block.timestamp), "HH:mm:ss") : "—"}
                                               </span>
                                             </div>
-                                            <div className="text-[10px] font-mono text-muted-foreground/50 mb-1.5">{block.generation_reason} · {block.source_scope}</div>
+                                            <div className="text-xs font-mono text-muted-foreground/50 mb-1.5">{block.generation_reason} · {block.source_scope}</div>
                                             <pre className="text-xs font-mono text-foreground/70 whitespace-pre-wrap break-words max-h-[200px] overflow-auto bg-black/30 rounded p-2 border border-border/20">{block.content}</pre>
                                           </div>
                                         ))}

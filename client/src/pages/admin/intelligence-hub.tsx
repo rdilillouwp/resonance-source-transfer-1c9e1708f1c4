@@ -62,8 +62,8 @@ export default function IntelligenceHub() {
   return (
     <div className="space-y-8 animate-in fade-in duration-500" data-testid="page-intelligence-hub">
       <WolfPageHeader
-        title="Insights"
-        subtitle="Patterns, behaviors, and analysis across your runs"
+        title="Patterns & Trends"
+        subtitle="Emerging patterns, behaviors, and analysis across all your runs"
         icon={Brain}
       />
       <SectionHelper text="Explore emerging patterns, symbol analysis, behavior trends, and evidence quality across all runs" />
@@ -82,7 +82,7 @@ export default function IntelligenceHub() {
                 key={value}
                 value={value}
                 data-testid={`tab-intel-${value}`}
-                className="px-3 py-2 rounded-lg text-[11px] font-mono tracking-wide uppercase transition-all data-[state=active]:shadow-none whitespace-nowrap flex items-center gap-1.5"
+                className="px-3 py-2 rounded-lg text-xs font-mono tracking-wide uppercase transition-all data-[state=active]:shadow-none whitespace-nowrap flex items-center gap-1.5"
                 style={{
                   color: activeTab === value ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.35)",
                   background: activeTab === value ? "rgba(0,229,255,0.12)" : "transparent",
@@ -97,7 +97,7 @@ export default function IntelligenceHub() {
         </div>
 
         {activeTabInfo && (
-          <p className="text-xs font-mono mt-2 ml-1" style={{ color: "rgba(229,233,240,0.40)" }} data-testid="text-intel-tab-description">
+          <p className="text-sm font-mono mt-3 ml-1" style={{ color: "rgba(229,233,240,0.45)" }} data-testid="text-intel-tab-description">
             {activeTabInfo.description}
           </p>
         )}

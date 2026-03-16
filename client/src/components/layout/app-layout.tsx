@@ -35,32 +35,35 @@ interface NavGroup {
 
 const navGroups: NavGroup[] = [
   {
-    label: "CORE",
+    label: "OVERVIEW",
     items: [
-      { title: "Dashboard", subtitle: "Overview & status", url: "/", icon: Activity, exact: true },
-      { title: "Analytics", subtitle: "Trends & performance", url: "/analytics", icon: TrendingUp },
-      { title: "Sessions", subtitle: "All runs", url: "/sessions", icon: Terminal },
-      { title: "Activity Log", subtitle: "What happened", url: "/audit-logs", icon: Shield },
-      { title: "Protocols", subtitle: "Defined schemas", url: "/protocols", icon: BookOpen },
-      { title: "Summary", subtitle: "Plain-English view", url: "/explain", icon: MessageCircle },
+      { title: "Dashboard", subtitle: "System health and key metrics", url: "/", icon: Activity, exact: true },
+      { title: "Analytics", subtitle: "Trends, charts, and performance data", url: "/analytics", icon: TrendingUp },
     ],
   },
   {
-    label: "INSIGHTS",
+    label: "OPERATIONS",
     items: [
-      { title: "Insights", subtitle: "Patterns & analysis", url: "/intelligence", icon: Brain },
-      { title: "Compare Runs", subtitle: "Side-by-side audit", url: "/forensic-audit", icon: Search },
+      { title: "Sessions", subtitle: "All runs — active, completed, and blocked", url: "/sessions", icon: Terminal },
+      { title: "Activity Log", subtitle: "Timeline of everything that happened", url: "/audit-logs", icon: Shield },
+      { title: "Protocols", subtitle: "Rules that define how runs work", url: "/protocols", icon: BookOpen },
+      { title: "Summary", subtitle: "Plain-English explanations", url: "/explain", icon: MessageCircle },
     ],
   },
   {
-    label: "MANAGEMENT",
+    label: "ANALYSIS",
     items: [
-      { title: "Billing", subtitle: "Plans & costs", url: "/billing", icon: CreditCard },
-      { title: "Access Requests", subtitle: "Grant access", url: "/requests#access", icon: UserCheck },
-      { title: "API Requests", subtitle: "Review API keys", url: "/requests#api", icon: FileText },
-      { title: "Invites", subtitle: "Invite codes", url: "/invites", icon: Key },
+      { title: "Patterns & Trends", subtitle: "Emerging patterns and behavior analysis", url: "/intelligence", icon: Brain },
+      { title: "Compare Runs", subtitle: "Side-by-side run comparison", url: "/forensic-audit", icon: Search },
+    ],
+  },
+  {
+    label: "ADMIN",
+    items: [
+      { title: "People & Access", subtitle: "Requests, invites, and access control", url: "/requests", icon: Inbox },
+      { title: "Billing", subtitle: "Organizations, API keys, and costs", url: "/billing", icon: CreditCard },
       { title: "Protocol Shield", subtitle: "IP protection", url: "/protocol-shield", icon: ShieldCheck },
-      { title: "Settings", subtitle: "Configuration", url: "/settings", icon: Settings },
+      { title: "Settings", subtitle: "Password and system configuration", url: "/settings", icon: Settings },
     ],
   },
 ];
@@ -138,7 +141,7 @@ export function AppSidebar() {
             }} />
           </a>
           <div className="flex flex-col min-w-0">
-            <span className="font-orbitron text-[11px] font-bold tracking-[0.16em] leading-tight"
+            <span className="font-orbitron text-xs font-bold tracking-[0.16em] leading-tight"
               style={{ color: "rgba(0,229,255,0.96)", textShadow: "0 0 14px rgba(0,229,255,0.28)" }}>
               URBAN WOLF
             </span>
@@ -188,7 +191,7 @@ export function AppSidebar() {
                             style={{ color: isActive ? "rgba(0,229,255,0.88)" : "rgba(0,229,255,0.40)" }} />
                           <div className="flex flex-col min-w-0">
                             <span className="font-medium text-sm">{item.title}</span>
-                            {item.subtitle && <span className="text-[9px] font-mono text-white/25 leading-tight">{item.subtitle}</span>}
+                            {item.subtitle && <span className="text-xs font-mono text-white/30 leading-tight">{item.subtitle}</span>}
                           </div>
                           {isActive && (
                             <div style={{
@@ -212,14 +215,14 @@ export function AppSidebar() {
 
       <SidebarFooter className="p-3 border-t" style={{ borderColor: "rgba(0,229,255,0.10)", background: "#071014" }}>
         <div className="flex items-center justify-between px-1">
-          <div className="font-mono tracking-[0.18em] text-[8px]"
+          <div className="font-mono tracking-[0.18em] text-xs"
             style={{ color: "rgba(0,229,255,0.32)" }}>
             OPERATOR MODE
           </div>
           <div className="flex items-center gap-1">
             <Button
               variant="ghost"
-              className="h-7 px-2 gap-1.5 text-[10px] font-mono tracking-wide uppercase"
+              className="h-7 px-2 gap-1.5 text-xs font-mono tracking-wide uppercase"
               style={{ color: "rgba(0,229,255,0.45)" }}
               onClick={() => { window.location.href = "/"; }}
               title="Back to Protocol"
@@ -296,7 +299,7 @@ function MobileBottomNav() {
             }}
             onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between px-3 pb-2">
-              <span className="font-mono text-[9px] tracking-[0.18em] uppercase" style={{ color: "rgba(0,229,255,0.45)" }}>
+              <span className="font-mono text-xs tracking-[0.18em] uppercase" style={{ color: "rgba(0,229,255,0.45)" }}>
                 MORE PAGES
               </span>
               <button onClick={() => setMoreOpen(false)} className="p-1 rounded" style={{ color: "rgba(0,229,255,0.50)" }}>
@@ -331,7 +334,7 @@ function MobileBottomNav() {
                   <item.icon className="w-4 h-4" style={{ color: isActive ? "rgba(0,229,255,0.80)" : "rgba(0,229,255,0.35)" }} />
                   <div className="flex flex-col min-w-0">
                     <span className="text-sm font-medium">{item.title}</span>
-                    <span className="text-[9px] font-mono leading-tight mt-0.5"
+                    <span className="text-xs font-mono leading-tight mt-0.5"
                       style={{ color: isActive ? "rgba(0,229,255,0.50)" : "rgba(229,233,240,0.28)" }}>
                       {item.subtitle}
                     </span>
@@ -379,7 +382,7 @@ function MobileBottomNav() {
               background: moreOpen ? "rgba(0,229,255,0.06)" : "transparent",
             }}>
             <MoreHorizontal className="w-4 h-4" />
-            <span className="text-[8px] font-mono tracking-wide uppercase">More</span>
+            <span className="text-xs font-mono tracking-wide uppercase">More</span>
           </button>
         </div>
       </nav>
@@ -416,12 +419,12 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                     {i > 0 && <ChevronRight className="w-3 h-3" style={{ color: "rgba(0,229,255,0.25)" }} />}
                     {i < breadcrumbs.length - 1 ? (
                       <Link href={crumb.path}
-                        className="font-mono text-[10px] tracking-[0.12em] uppercase transition-colors hover:underline"
+                        className="font-mono text-xs tracking-[0.12em] uppercase transition-colors hover:underline"
                         style={{ color: "rgba(0,229,255,0.45)" }}>
                         {crumb.label}
                       </Link>
                     ) : (
-                      <span className="font-mono text-[10px] tracking-[0.12em] uppercase"
+                      <span className="font-mono text-xs tracking-[0.12em] uppercase"
                         style={{ color: "rgba(0,229,255,0.75)" }}>
                         {crumb.label}
                       </span>
@@ -436,7 +439,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                     <div className="flex items-center gap-2 cursor-help" data-testid="status-s0-enforced">
                       <div className="w-1.5 h-1.5 rounded-full"
                         style={{ background: "#e11d48", boxShadow: "0 0 6px rgba(225,29,72,0.75)" }} />
-                      <span className="font-mono text-[9px] tracking-[0.18em] amber-ember">
+                      <span className="font-mono text-xs tracking-[0.18em] amber-ember">
                         S0: ENFORCED
                       </span>
                       <Info className="w-3 h-3" style={{ color: "rgba(0,229,255,0.30)" }} />

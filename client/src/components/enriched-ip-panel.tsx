@@ -125,7 +125,7 @@ export function EnrichedIpPanel({ ip, onClose, displayName }: EnrichedIpPanelPro
               />
               {data.geo.countryCode && (
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-[10px] font-mono text-white/35 uppercase shrink-0">Country</span>
+                  <span className="text-xs font-mono text-white/35 uppercase shrink-0">Country</span>
                   <span className="text-xs font-mono text-white/70 flex items-center gap-1.5">
                     <span className="text-base leading-none">{countryFlag(data.geo.countryCode)}</span>
                     {data.geo.country} ({data.geo.countryCode})
@@ -138,7 +138,7 @@ export function EnrichedIpPanel({ ip, onClose, displayName }: EnrichedIpPanelPro
               {(data.geo.isVpn || data.geo.isProxy || data.geo.isHosting) && (
                 <div className="flex items-center gap-2 pt-1">
                   <AlertTriangle className="w-3 h-3 text-amber-400/70" />
-                  <span className="text-[10px] font-mono text-amber-400/70">
+                  <span className="text-xs font-mono text-amber-400/70">
                     {[data.geo.isVpn && "VPN", data.geo.isProxy && "Proxy", data.geo.isHosting && "Hosting"].filter(Boolean).join(" · ")}
                   </span>
                 </div>
@@ -175,17 +175,17 @@ export function EnrichedIpPanel({ ip, onClose, displayName }: EnrichedIpPanelPro
                   <Link key={s.id} href={`/sessions/${s.id}`}>
                     <div className="flex items-center justify-between px-2 py-1.5 rounded hover:bg-white/5 cursor-pointer transition-colors" data-testid={`link-session-${s.id}`}>
                       <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-mono text-white/50">Run #{s.id}</span>
+                        <span className="text-xs font-mono text-white/50">Run #{s.id}</span>
                         <StatusBadge status={s.status} />
                       </div>
-                      <span className="text-[9px] font-mono text-white/30">
+                      <span className="text-xs font-mono text-white/30">
                         {format(new Date(s.createdAt), "MMM d, HH:mm")}
                       </span>
                     </div>
                   </Link>
                 ))}
                 {data.sessions.length > 10 && (
-                  <p className="text-[9px] font-mono text-white/25 text-center pt-1">
+                  <p className="text-xs font-mono text-white/25 text-center pt-1">
                     +{data.sessions.length - 10} more runs
                   </p>
                 )}

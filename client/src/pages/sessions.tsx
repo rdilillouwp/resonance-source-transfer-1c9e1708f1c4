@@ -189,7 +189,7 @@ export default function Sessions() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <WolfPageHeader title="Sessions" subtitle="All your runs — active, completed, and blocked" icon={Terminal} />
-          <SectionHelper text="View and manage all runs — click any row for details, or start a new run" />
+          <SectionHelper text="View and manage all runs. Click any row for details, or start a new session." />
         </div>
 
         <div className="flex items-center gap-3">
@@ -248,7 +248,7 @@ export default function Sessions() {
                         <SelectItem key={prov.value} value={prov.value} data-testid={`option-provider-${prov.value}`}>
                           <div className="flex items-center gap-2">
                             <span>{prov.label}</span>
-                            <span className={`text-[10px] font-mono px-1 py-0.5 rounded ${prov.status === "ACTIVE" ? "bg-green-950/40 text-green-400" : "bg-black/40 text-muted-foreground"}`}>
+                            <span className={`text-xs font-mono px-1 py-0.5 rounded ${prov.status === "ACTIVE" ? "bg-green-950/40 text-green-400" : "bg-black/40 text-muted-foreground"}`}>
                               {prov.status}
                             </span>
                           </div>
@@ -345,7 +345,7 @@ export default function Sessions() {
                           <span className="text-muted-foreground">Run #</span>
                           <span>{session.id}</span>
                           {session.priorSessionId && (
-                            <span className="text-[9px] px-1 py-0 rounded border border-amber-500/30 text-amber-400/70 bg-amber-950/20" data-testid={`prior-badge-${session.id}`}>
+                            <span className="text-xs px-1 py-0 rounded border border-amber-500/30 text-amber-400/70 bg-amber-950/20" data-testid={`prior-badge-${session.id}`}>
                               F/U #{session.priorSessionId}
                             </span>
                           )}
@@ -365,7 +365,7 @@ export default function Sessions() {
                         <div className="flex items-center gap-1.5">
                           <StatusBadge status={session.status} />
                           {session.executionMode === "admin" && (
-                            <Badge variant="outline" className="text-[9px] px-1 py-0 h-4 border-purple-500/40 text-purple-400 bg-purple-950/30" data-testid={`badge-admin-mode-${session.id}`}>
+                            <Badge variant="outline" className="text-xs px-1 py-0 h-4 border-purple-500/40 text-purple-400 bg-purple-950/30" data-testid={`badge-admin-mode-${session.id}`}>
                               ADMIN
                             </Badge>
                           )}
@@ -407,12 +407,12 @@ export default function Sessions() {
                                       {intel?.city || session.clientIp}
                                     </span>
                                     {intel?.isVpn && (
-                                      <Badge variant="outline" className="text-[9px] px-1 py-0 h-4 border-amber-500/40 text-amber-400 bg-amber-950/30" data-testid={`vpn-badge-${session.id}`}>
+                                      <Badge variant="outline" className="text-xs px-1 py-0 h-4 border-amber-500/40 text-amber-400 bg-amber-950/30" data-testid={`vpn-badge-${session.id}`}>
                                         <ShieldAlert className="w-2.5 h-2.5 mr-0.5" />VPN
                                       </Badge>
                                     )}
                                     {intel?.isHosting && !intel?.isVpn && (
-                                      <Badge variant="outline" className="text-[9px] px-1 py-0 h-4 border-orange-500/40 text-orange-400 bg-orange-950/30" data-testid={`hosting-badge-${session.id}`}>
+                                      <Badge variant="outline" className="text-xs px-1 py-0 h-4 border-orange-500/40 text-orange-400 bg-orange-950/30" data-testid={`hosting-badge-${session.id}`}>
                                         <Server className="w-2.5 h-2.5 mr-0.5" />DC
                                       </Badge>
                                     )}
@@ -433,7 +433,7 @@ export default function Sessions() {
                       </TableCell>
                       <TableCell className="hidden md:table-cell">
                         <div className="space-y-1 w-32">
-                          <div className="flex justify-between text-[10px] font-mono text-muted-foreground">
+                          <div className="flex justify-between text-xs font-mono text-muted-foreground">
                             <span>{session.currentPhaseIndex}/{totalPhases}</span>
                             <span>{phasePct}%</span>
                           </div>
@@ -448,7 +448,7 @@ export default function Sessions() {
                       <TableCell className="hidden md:table-cell text-muted-foreground text-xs font-mono">
                         <span>{session.provider.toUpperCase()}</span>
                         {(session as any).comparisonGroupId && (
-                          <span className="ml-1.5 text-[8px] px-1 py-0.5 rounded border border-amber-500/20 text-amber-400/60 bg-amber-500/5" data-testid={`badge-comparison-${session.id}`}>
+                          <span className="ml-1.5 text-xs px-1 py-0.5 rounded border border-amber-500/20 text-amber-400/60 bg-amber-500/5" data-testid={`badge-comparison-${session.id}`}>
                             CMP
                           </span>
                         )}
@@ -463,7 +463,7 @@ export default function Sessions() {
                               <Button
                                 size="sm"
                                 variant="ghost"
-                                className="text-[10px] font-mono text-white/30 hover:text-white/60 hover:bg-white/5 border border-white/8 hover:border-white/15 h-7 px-2"
+                                className="text-xs font-mono text-white/30 hover:text-white/60 hover:bg-white/5 border border-white/8 hover:border-white/15 h-7 px-2"
                                 data-testid={`button-bundle-session-${session.id}`}
                               >
                                 Bundle

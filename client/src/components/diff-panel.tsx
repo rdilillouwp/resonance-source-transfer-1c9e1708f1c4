@@ -197,7 +197,7 @@ function ScoreBadge({ score, label }: { score: number; label: string }) {
   const borderColor = score >= 8 ? "rgba(34,197,94,0.25)" : score >= 6 ? "rgba(234,179,8,0.25)" : "rgba(239,68,68,0.25)";
   return (
     <div className="flex items-center gap-2" data-testid={`score-${label.toLowerCase().replace(/\s+/g, "-")}`}>
-      <span className="text-[9px] font-mono uppercase tracking-wider text-white/40">{label}</span>
+      <span className="text-xs font-mono uppercase tracking-wider text-white/40">{label}</span>
       <span
         className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full border"
         style={{ color, backgroundColor: bgColor, borderColor }}
@@ -218,7 +218,7 @@ function ProConList({ items, type }: { items: string[]; type: "pro" | "con" }) {
       {items.map((item, i) => (
         <div key={i} className="flex items-start gap-1.5" data-testid={`${type}-item-${i}`}>
           {icon}
-          <span className={`text-[10px] font-mono leading-relaxed ${textColor}`}>{item}</span>
+          <span className={`text-xs font-mono leading-relaxed ${textColor}`}>{item}</span>
         </div>
       ))}
     </div>
@@ -235,31 +235,31 @@ function StructuredAnalysisView({ analysis, compact }: { analysis: StructuredAna
 
       <div className={`grid ${compact ? "grid-cols-1 gap-3" : "grid-cols-1 sm:grid-cols-2 gap-3"}`}>
         <div className="rounded-lg border border-white/8 p-3 space-y-2" data-testid="analysis-standard">
-          <div className="text-[9px] font-mono uppercase tracking-widest text-white/40 mb-1.5">Standard AI</div>
+          <div className="text-xs font-mono uppercase tracking-widest text-white/40 mb-1.5">Standard AI</div>
           <div>
-            <div className="text-[8px] font-mono uppercase tracking-wider text-green-400/50 mb-1">Strengths</div>
+            <div className="text-xs font-mono uppercase tracking-wider text-green-400/50 mb-1">Strengths</div>
             <ProConList items={analysis.standard.pros} type="pro" />
           </div>
           <div>
-            <div className="text-[8px] font-mono uppercase tracking-wider text-red-400/50 mb-1">Weaknesses</div>
+            <div className="text-xs font-mono uppercase tracking-wider text-red-400/50 mb-1">Weaknesses</div>
             <ProConList items={analysis.standard.cons} type="con" />
           </div>
         </div>
 
         <div className="rounded-lg border border-white/8 p-3 space-y-2" data-testid="analysis-protocol">
-          <div className="text-[9px] font-mono uppercase tracking-widest text-white/40 mb-1.5">Protocol-Validated</div>
+          <div className="text-xs font-mono uppercase tracking-widest text-white/40 mb-1.5">Protocol-Validated</div>
           <div>
-            <div className="text-[8px] font-mono uppercase tracking-wider text-green-400/50 mb-1">Strengths</div>
+            <div className="text-xs font-mono uppercase tracking-wider text-green-400/50 mb-1">Strengths</div>
             <ProConList items={analysis.protocol.pros} type="pro" />
           </div>
           <div>
-            <div className="text-[8px] font-mono uppercase tracking-wider text-red-400/50 mb-1">Weaknesses</div>
+            <div className="text-xs font-mono uppercase tracking-wider text-red-400/50 mb-1">Weaknesses</div>
             <ProConList items={analysis.protocol.cons} type="con" />
           </div>
         </div>
       </div>
 
-      <div className="text-[10px] font-mono text-white/55 leading-relaxed border-t border-white/5 pt-2" data-testid="text-verdict">
+      <div className="text-xs font-mono text-white/55 leading-relaxed border-t border-white/5 pt-2" data-testid="text-verdict">
         {analysis.verdict}
       </div>
     </div>
@@ -434,12 +434,12 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
           </div>
           <div className="flex items-center gap-2">
             {isAdmin && (
-              <button onClick={handleExport} className="flex items-center gap-1 text-[9px] font-mono px-2 py-1 rounded border transition-colors text-white/40 border-white/8 hover:text-white/65 hover:border-white/15" data-testid="button-export-analysis">
+              <button onClick={handleExport} className="flex items-center gap-1 text-xs font-mono px-2 py-1 rounded border transition-colors text-white/40 border-white/8 hover:text-white/65 hover:border-white/15" data-testid="button-export-analysis">
                 <Database className="w-2.5 h-2.5" />Export
               </button>
             )}
             {isAdmin && (
-              <div className="flex items-center gap-3 text-[9px] font-mono text-white/35">
+              <div className="flex items-center gap-3 text-xs font-mono text-white/35">
                 <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-red-400/50 inline-block" />Baseline</span>
                 <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-blue-400/50 inline-block" />Protocol</span>
               </div>
@@ -457,16 +457,16 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
             </div>
           ) : aiSummaryStructured ? (
             <div className="space-y-2">
-              <div className="text-[8px] font-mono uppercase tracking-[0.2em]" style={{ color: "rgba(0,229,255,0.4)" }}>Analysis Summary</div>
+              <div className="text-xs font-mono uppercase tracking-[0.2em]" style={{ color: "rgba(0,229,255,0.4)" }}>Analysis Summary</div>
               <StructuredAnalysisView analysis={aiSummaryStructured} compact />
             </div>
           ) : aiSummary ? (
             <div className="space-y-2">
-              <div className="text-[8px] font-mono uppercase tracking-[0.2em]" style={{ color: "rgba(0,229,255,0.4)" }}>Analysis Summary</div>
+              <div className="text-xs font-mono uppercase tracking-[0.2em]" style={{ color: "rgba(0,229,255,0.4)" }}>Analysis Summary</div>
               <div className="text-[11px] font-mono text-white/70 leading-relaxed whitespace-pre-wrap">{aiSummary}</div>
             </div>
           ) : aiSummaryMutation.isError ? (
-            <div className="text-[10px] font-mono text-white/45">Analysis summary unavailable.</div>
+            <div className="text-xs font-mono text-white/45">Analysis summary unavailable.</div>
           ) : null}
         </div>
       )}
@@ -477,13 +477,13 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
             {bullets.map((bullet, i) => (
               <div key={i} className="flex items-start gap-2">
                 <span className="mt-1 w-1.5 h-1.5 rounded-full shrink-0" style={{ background: "rgba(0,229,255,0.55)" }} />
-                <span className="text-[10px] font-mono text-white/65 leading-relaxed">{bullet}</span>
+                <span className="text-xs font-mono text-white/65 leading-relaxed">{bullet}</span>
               </div>
             ))}
           </div>
           {aiAnalysisStructured ? (
             <div className="mt-3 border-t border-white/5 pt-3">
-              <div className="text-[8px] font-mono uppercase tracking-[0.2em] mb-2" style={{ color: "rgba(139,92,246,0.5)" }}>AI Analysis</div>
+              <div className="text-xs font-mono uppercase tracking-[0.2em] mb-2" style={{ color: "rgba(139,92,246,0.5)" }}>AI Analysis</div>
               <StructuredAnalysisView analysis={aiAnalysisStructured} />
             </div>
           ) : aiAnalysis ? (
@@ -491,7 +491,7 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
               {aiAnalysis.map((bullet, i) => (
                 <div key={`ai-${i}`} className="flex items-start gap-2">
                   <span className="mt-1 w-1.5 h-1.5 rounded-full shrink-0" style={{ background: "rgba(139,92,246,0.55)" }} />
-                  <span className="text-[10px] font-mono text-white/65 leading-relaxed">{bullet}</span>
+                  <span className="text-xs font-mono text-white/65 leading-relaxed">{bullet}</span>
                 </div>
               ))}
             </div>
@@ -500,7 +500,7 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
             <button
               onClick={() => aiMutation.mutate()}
               disabled={aiMutation.isPending}
-              className="mt-2.5 flex items-center gap-1.5 text-[9px] font-mono px-2.5 py-1.5 rounded border transition-all disabled:opacity-40"
+              className="mt-2.5 flex items-center gap-1.5 text-xs font-mono px-2.5 py-1.5 rounded border transition-all disabled:opacity-40"
               style={{ color: "rgba(139,92,246,0.60)", borderColor: "rgba(139,92,246,0.20)" }}
               data-testid="button-ai-analysis"
             >
@@ -512,7 +512,7 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
       )}
 
       {isAdmin && (
-        <div className="px-4 py-2.5 border-b border-white/5 flex flex-wrap items-center gap-4 text-[9px] font-mono text-white/40">
+        <div className="px-4 py-2.5 border-b border-white/5 flex flex-wrap items-center gap-4 text-xs font-mono text-white/40">
           <span data-testid="stat-baseline-words">Baseline: <span className="text-white/55 font-semibold">{baselineCount}</span></span>
           <span className="text-white/25">·</span>
           <span data-testid="stat-protocol-words">Protocol: <span className="text-white/55 font-semibold">{protocolCount}</span></span>
@@ -523,7 +523,7 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
 
       <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-white/5">
         <div className="p-4">
-          <div className="text-[9px] font-mono text-white/35 uppercase tracking-widest mb-2">Standard AI</div>
+          <div className="text-xs font-mono text-white/35 uppercase tracking-widest mb-2">Standard AI</div>
           <p className="text-[11px] font-mono leading-relaxed break-words whitespace-pre-wrap">
             {isAdmin
               ? (expanded
@@ -533,7 +533,7 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
           </p>
         </div>
         <div className="p-4">
-          <div className="text-[9px] font-mono text-white/35 uppercase tracking-widest mb-2">Resonance Protocol</div>
+          <div className="text-xs font-mono text-white/35 uppercase tracking-widest mb-2">Resonance Protocol</div>
           <p className="text-[11px] font-mono leading-relaxed break-words whitespace-pre-wrap">
             {isAdmin
               ? (expanded
@@ -547,7 +547,7 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
       {(baselineCount > PREVIEW_WORDS || protocolCount > PREVIEW_WORDS) && (
         <button
           onClick={() => setExpanded(!expanded)}
-          className="w-full py-2 border-t border-white/5 text-[9px] font-mono text-white/40 hover:text-white/55 transition-colors flex items-center justify-center gap-1"
+          className="w-full py-2 border-t border-white/5 text-xs font-mono text-white/40 hover:text-white/55 transition-colors flex items-center justify-center gap-1"
           data-testid="button-toggle-full-text"
         >
           {expanded ? <><ChevronUp className="w-3 h-3" />Collapse</> : <><ChevronDown className="w-3 h-3" />Expand Full Text</>}

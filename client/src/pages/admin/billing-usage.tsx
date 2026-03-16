@@ -42,7 +42,7 @@ const eventComparators: Record<EventSortKey, (a: BillingEvent, b: BillingEvent) 
   createdAt: (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
 };
 
-const sortBtnClass = "text-[9px] font-mono text-white/40 uppercase cursor-pointer select-none hover:text-white/65 transition-colors whitespace-nowrap inline-flex items-center gap-1";
+const sortBtnClass = "text-xs font-mono text-white/40 uppercase cursor-pointer select-none hover:text-white/65 transition-colors whitespace-nowrap inline-flex items-center gap-1";
 
 export default function BillingUsage() {
   const [selectedOrgId, setSelectedOrgId] = useState<number | null>(null);
@@ -106,7 +106,7 @@ export default function BillingUsage() {
                   <CreditCard className="w-4 h-4 text-green-400" />
                 </div>
                 <div>
-                  <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Total Credits</p>
+                  <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Total Credits</p>
                   <p className="text-2xl font-mono font-bold mt-0.5 text-green-400">{totalCredits.toFixed(2)}</p>
                 </div>
               </CardContent>
@@ -117,7 +117,7 @@ export default function BillingUsage() {
                   <Building2 className="w-4 h-4 text-violet-400" />
                 </div>
                 <div>
-                  <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Organizations</p>
+                  <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Organizations</p>
                   <p className="text-2xl font-mono font-bold mt-0.5 text-white/90">{orgs.length}</p>
                 </div>
               </CardContent>
@@ -128,7 +128,7 @@ export default function BillingUsage() {
                   <TrendingUp className="w-4 h-4 text-amber-400" />
                 </div>
                 <div>
-                  <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Billing Events</p>
+                  <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Billing Events</p>
                   <p className="text-2xl font-mono font-bold mt-0.5 text-amber-400">{totalEvents}</p>
                 </div>
               </CardContent>
@@ -139,7 +139,7 @@ export default function BillingUsage() {
                   <Clock className="w-4 h-4 text-blue-400" />
                 </div>
                 <div>
-                  <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Active Orgs</p>
+                  <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Active Orgs</p>
                   <p className="text-2xl font-mono font-bold mt-0.5 text-blue-400">{orgs.filter(o => o.status === "active").length}</p>
                 </div>
               </CardContent>
@@ -176,7 +176,7 @@ export default function BillingUsage() {
                     <span className="text-white/70 font-bold">{org.name}</span>
                     <span className="text-white/45">{org.planName}</span>
                     <span>
-                      <Badge variant="outline" className={`h-4 px-1.5 text-[8px] font-mono ${org.status === "active" ? "text-green-400 border-green-500/25" : "text-red-400 border-red-500/25"}`}>
+                      <Badge variant="outline" className={`h-4 px-1.5 text-xs font-mono ${org.status === "active" ? "text-green-400 border-green-500/25" : "text-red-400 border-red-500/25"}`}>
                         {org.status.toUpperCase()}
                       </Badge>
                     </span>

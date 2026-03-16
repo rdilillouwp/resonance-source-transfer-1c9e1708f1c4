@@ -71,7 +71,7 @@ export default function ExplainIt() {
           <TabsTrigger
             value="session"
             data-testid="tab-explain-session"
-            className="px-4 py-2.5 rounded-lg text-[11px] font-mono tracking-wide uppercase transition-all data-[state=active]:shadow-none flex items-center gap-2"
+            className="px-4 py-2.5 rounded-lg text-xs font-mono tracking-wide uppercase transition-all data-[state=active]:shadow-none flex items-center gap-2"
             style={{
               color: activeTab === "session" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.35)",
               background: activeTab === "session" ? "rgba(0,229,255,0.12)" : "transparent",
@@ -83,7 +83,7 @@ export default function ExplainIt() {
           <TabsTrigger
             value="system"
             data-testid="tab-explain-system"
-            className="px-4 py-2.5 rounded-lg text-[11px] font-mono tracking-wide uppercase transition-all data-[state=active]:shadow-none flex items-center gap-2"
+            className="px-4 py-2.5 rounded-lg text-xs font-mono tracking-wide uppercase transition-all data-[state=active]:shadow-none flex items-center gap-2"
             style={{
               color: activeTab === "system" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.35)",
               background: activeTab === "system" ? "rgba(0,229,255,0.12)" : "transparent",
@@ -105,7 +105,7 @@ export default function ExplainIt() {
             <CardContent className="p-6 space-y-6">
               <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-end">
                 <div className="flex-1 w-full sm:w-auto">
-                  <label className="text-[10px] font-mono uppercase tracking-wider mb-2 block" style={{ color: "rgba(0,229,255,0.92)" }}>
+                  <label className="text-xs font-mono uppercase tracking-wider mb-2 block" style={{ color: "rgba(0,229,255,0.92)" }}>
                     Pick a session
                   </label>
                   <Select value={selectedSessionId} onValueChange={setSelectedSessionId}>
@@ -180,7 +180,7 @@ export default function ExplainIt() {
                 >
                   <div className="flex items-center gap-2 mb-3">
                     <MessageCircle className="w-4 h-4" style={{ color: "rgba(0,229,255,0.90)" }} />
-                    <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.92)" }}>
+                    <span className="text-xs font-mono uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.92)" }}>
                       Here's what happened
                     </span>
                   </div>
@@ -287,7 +287,7 @@ export default function ExplainIt() {
                 >
                   <div className="flex items-center gap-2 mb-3">
                     <Globe className="w-4 h-4" style={{ color: "rgba(96,165,250,0.65)" }} />
-                    <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: "rgba(96,165,250,0.55)" }}>
+                    <span className="text-xs font-mono uppercase tracking-wider" style={{ color: "rgba(96,165,250,0.55)" }}>
                       System overview
                     </span>
                   </div>

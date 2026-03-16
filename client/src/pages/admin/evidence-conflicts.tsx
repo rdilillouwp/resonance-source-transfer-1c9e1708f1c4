@@ -99,7 +99,7 @@ function conflictTypeBadge(type: string) {
   return (
     <Badge
       data-testid={`badge-conflict-type-${type}`}
-      className="font-mono text-[9px] tracking-wider"
+      className="font-mono text-xs tracking-wider"
       style={{
         background: `${colors[type] || "rgba(107,114,128,0.5)"}20`,
         color: colors[type] || "rgba(107,114,128,0.75)",
@@ -114,7 +114,7 @@ function conflictTypeBadge(type: string) {
 function AlignmentBar({ label, value }: { label: string; value: number }) {
   const pct = Math.round(value * 100);
   return (
-    <div className="flex items-center gap-2 text-[10px]">
+    <div className="flex items-center gap-2 text-xs">
       <span className="w-20 font-mono" style={{ color: "rgba(0,229,255,0.92)" }}>{label}</span>
       <div className="flex-1 h-1.5 rounded-full" style={{ background: "rgba(0,229,255,0.08)" }}>
         <div
@@ -196,7 +196,7 @@ export default function EvidenceConflicts() {
           size="sm"
           onClick={() => reportQuery.refetch()}
           disabled={!sessionId || reportQuery.isFetching}
-          className="font-mono text-[10px] tracking-wider"
+          className="font-mono text-xs tracking-wider"
           style={{ borderColor: "rgba(0,229,255,0.38)", color: "rgba(0,229,255,0.88)" }}
         >
           {reportQuery.isFetching ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Eye className="w-3 h-3 mr-1" />}
@@ -208,7 +208,7 @@ export default function EvidenceConflicts() {
           size="sm"
           onClick={() => sessionId && batchResolveMutation.mutate(parseInt(sessionId))}
           disabled={!sessionId || batchResolveMutation.isPending}
-          className="font-mono text-[10px] tracking-wider"
+          className="font-mono text-xs tracking-wider"
           style={{ borderColor: "rgba(225,29,72,0.30)", color: "rgba(225,29,72,0.75)" }}
         >
           {batchResolveMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Zap className="w-3 h-3 mr-1" />}
@@ -219,25 +219,25 @@ export default function EvidenceConflicts() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <Card style={{ background: "rgba(0,229,255,0.03)", borderColor: "rgba(0,229,255,0.10)" }}>
           <CardContent className="p-3">
-            <div className="font-mono text-[9px] tracking-wider" style={{ color: "rgba(0,229,255,0.95)" }}>CONFLICT PAIRS</div>
+            <div className="font-mono text-xs tracking-wider" style={{ color: "rgba(0,229,255,0.95)" }}>CONFLICT PAIRS</div>
             <div className="text-2xl font-bold font-mono mt-1" data-testid="text-total-conflicts" style={{ color: "rgba(229,233,240,0.95)" }}>{totalConflicts}</div>
           </CardContent>
         </Card>
         <Card style={{ background: "rgba(239,68,68,0.03)", borderColor: "rgba(239,68,68,0.10)" }}>
           <CardContent className="p-3">
-            <div className="font-mono text-[9px] tracking-wider" style={{ color: "rgba(239,68,68,0.55)" }}>STRONG/UNRESOLVED</div>
+            <div className="font-mono text-xs tracking-wider" style={{ color: "rgba(239,68,68,0.55)" }}>STRONG/UNRESOLVED</div>
             <div className="text-2xl font-bold font-mono mt-1" data-testid="text-strong-conflicts" style={{ color: "rgba(239,68,68,0.85)" }}>{strongConflicts}</div>
           </CardContent>
         </Card>
         <Card style={{ background: "rgba(34,197,94,0.03)", borderColor: "rgba(34,197,94,0.10)" }}>
           <CardContent className="p-3">
-            <div className="font-mono text-[9px] tracking-wider" style={{ color: "rgba(34,197,94,0.55)" }}>RESOLVED</div>
+            <div className="font-mono text-xs tracking-wider" style={{ color: "rgba(34,197,94,0.55)" }}>RESOLVED</div>
             <div className="text-2xl font-bold font-mono mt-1" data-testid="text-resolved" style={{ color: "rgba(34,197,94,0.85)" }}>{resolved}</div>
           </CardContent>
         </Card>
         <Card style={{ background: "rgba(147,51,234,0.03)", borderColor: "rgba(147,51,234,0.10)" }}>
           <CardContent className="p-3">
-            <div className="font-mono text-[9px] tracking-wider" style={{ color: "rgba(147,51,234,0.55)" }}>QUARANTINED</div>
+            <div className="font-mono text-xs tracking-wider" style={{ color: "rgba(147,51,234,0.55)" }}>QUARANTINED</div>
             <div className="text-2xl font-bold font-mono mt-1" data-testid="text-quarantined" style={{ color: "rgba(147,51,234,0.85)" }}>{quarantined.length}</div>
           </CardContent>
         </Card>
@@ -245,10 +245,10 @@ export default function EvidenceConflicts() {
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="font-mono" style={{ background: "rgba(0,229,255,0.06)", borderColor: "rgba(0,229,255,0.12)" }}>
-          <TabsTrigger value="matrix" data-testid="tab-matrix" className="text-[10px] tracking-wider">CONFLICT MATRIX</TabsTrigger>
-          <TabsTrigger value="resolution" data-testid="tab-resolution" className="text-[10px] tracking-wider">RESOLUTION</TabsTrigger>
-          <TabsTrigger value="quarantine" data-testid="tab-quarantine" className="text-[10px] tracking-wider">QUARANTINE</TabsTrigger>
-          <TabsTrigger value="patterns" data-testid="tab-patterns" className="text-[10px] tracking-wider">PATTERN SAFETY</TabsTrigger>
+          <TabsTrigger value="matrix" data-testid="tab-matrix" className="text-xs tracking-wider">CONFLICT MATRIX</TabsTrigger>
+          <TabsTrigger value="resolution" data-testid="tab-resolution" className="text-xs tracking-wider">RESOLUTION</TabsTrigger>
+          <TabsTrigger value="quarantine" data-testid="tab-quarantine" className="text-xs tracking-wider">QUARANTINE</TabsTrigger>
+          <TabsTrigger value="patterns" data-testid="tab-patterns" className="text-xs tracking-wider">PATTERN SAFETY</TabsTrigger>
         </TabsList>
 
         <TabsContent value="matrix" className="mt-4">
@@ -258,7 +258,7 @@ export default function EvidenceConflicts() {
                 <Layers className="w-4 h-4 inline mr-2" style={{ color: "rgba(0,229,255,0.92)" }} />
                 Conflict Matrix
               </CardTitle>
-              <CardDescription className="font-mono text-[10px]" style={{ color: "rgba(0,229,255,0.92)" }}>
+              <CardDescription className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.92)" }}>
                 All claim-vs-claim conflict pairs for this run
               </CardDescription>
             </CardHeader>
@@ -272,12 +272,12 @@ export default function EvidenceConflicts() {
                   <Table>
                     <TableHeader>
                       <TableRow style={{ borderColor: "rgba(0,229,255,0.10)" }}>
-                        <TableHead className="font-mono text-[9px]" style={{ color: "rgba(0,229,255,0.90)" }}>CLAIMS</TableHead>
-                        <TableHead className="font-mono text-[9px]" style={{ color: "rgba(0,229,255,0.90)" }}>TYPE</TableHead>
-                        <TableHead className="font-mono text-[9px]" style={{ color: "rgba(0,229,255,0.90)" }}>SEVERITY</TableHead>
-                        <TableHead className="font-mono text-[9px]" style={{ color: "rgba(0,229,255,0.90)" }}>ALIGNMENT</TableHead>
-                        <TableHead className="font-mono text-[9px]" style={{ color: "rgba(0,229,255,0.90)" }}>RULE</TableHead>
-                        <TableHead className="font-mono text-[9px]" style={{ color: "rgba(0,229,255,0.90)" }}>MEMORY</TableHead>
+                        <TableHead className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.90)" }}>CLAIMS</TableHead>
+                        <TableHead className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.90)" }}>TYPE</TableHead>
+                        <TableHead className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.90)" }}>SEVERITY</TableHead>
+                        <TableHead className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.90)" }}>ALIGNMENT</TableHead>
+                        <TableHead className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.90)" }}>RULE</TableHead>
+                        <TableHead className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.90)" }}>MEMORY</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -321,7 +321,7 @@ export default function EvidenceConflicts() {
                 <ShieldOff className="w-4 h-4 inline mr-2" style={{ color: "rgba(239,68,68,0.55)" }} />
                 Evidence Quarantine
               </CardTitle>
-              <CardDescription className="font-mono text-[10px]" style={{ color: "rgba(0,229,255,0.92)" }}>
+              <CardDescription className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.92)" }}>
                 Claims blocked from memory or elimination
               </CardDescription>
             </CardHeader>
@@ -334,22 +334,22 @@ export default function EvidenceConflicts() {
                 <Table>
                   <TableHeader>
                     <TableRow style={{ borderColor: "rgba(0,229,255,0.10)" }}>
-                      <TableHead className="font-mono text-[9px]" style={{ color: "rgba(0,229,255,0.90)" }}>CLAIM</TableHead>
-                      <TableHead className="font-mono text-[9px]" style={{ color: "rgba(0,229,255,0.90)" }}>EVIDENCE</TableHead>
-                      <TableHead className="font-mono text-[9px]" style={{ color: "rgba(0,229,255,0.90)" }}>REASON</TableHead>
-                      <TableHead className="font-mono text-[9px]" style={{ color: "rgba(0,229,255,0.90)" }}>STATUS</TableHead>
-                      <TableHead className="font-mono text-[9px]" style={{ color: "rgba(0,229,255,0.90)" }}>ELIM</TableHead>
-                      <TableHead className="font-mono text-[9px]" style={{ color: "rgba(0,229,255,0.90)" }}>MEM</TableHead>
+                      <TableHead className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.90)" }}>CLAIM</TableHead>
+                      <TableHead className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.90)" }}>EVIDENCE</TableHead>
+                      <TableHead className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.90)" }}>REASON</TableHead>
+                      <TableHead className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.90)" }}>STATUS</TableHead>
+                      <TableHead className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.90)" }}>ELIM</TableHead>
+                      <TableHead className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.90)" }}>MEM</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {quarantined.map(q => (
                       <TableRow key={q.id} style={{ borderColor: "rgba(0,229,255,0.06)" }} data-testid={`row-quarantine-${q.id}`}>
-                        <TableCell className="font-mono text-[10px]" style={{ color: "rgba(229,233,240,0.95)" }}>#{q.claimId}</TableCell>
-                        <TableCell className="font-mono text-[10px]" style={{ color: "rgba(229,233,240,0.68)" }}>#{q.evidenceItemId}</TableCell>
-                        <TableCell className="text-[10px] max-w-48 truncate" style={{ color: "rgba(239,68,68,0.75)" }}>{q.quarantineReason}</TableCell>
+                        <TableCell className="font-mono text-xs" style={{ color: "rgba(229,233,240,0.95)" }}>#{q.claimId}</TableCell>
+                        <TableCell className="font-mono text-xs" style={{ color: "rgba(229,233,240,0.68)" }}>#{q.evidenceItemId}</TableCell>
+                        <TableCell className="text-xs max-w-48 truncate" style={{ color: "rgba(239,68,68,0.75)" }}>{q.quarantineReason}</TableCell>
                         <TableCell>
-                          <Badge className="font-mono text-[8px]" style={{
+                          <Badge className="font-mono text-xs" style={{
                             background: q.quarantineStatus === "active" ? "rgba(239,68,68,0.15)" : "rgba(34,197,94,0.15)",
                             color: q.quarantineStatus === "active" ? "rgba(239,68,68,0.85)" : "rgba(34,197,94,0.85)",
                             border: `1px solid ${q.quarantineStatus === "active" ? "rgba(239,68,68,0.25)" : "rgba(34,197,94,0.25)"}`,
@@ -375,7 +375,7 @@ export default function EvidenceConflicts() {
                 <Shield className="w-4 h-4 inline mr-2" style={{ color: "rgba(0,229,255,0.92)" }} />
                 Pattern Safety
               </CardTitle>
-              <CardDescription className="font-mono text-[10px]" style={{ color: "rgba(0,229,255,0.92)" }}>
+              <CardDescription className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.92)" }}>
                 Patterns blocked due to conflicted support evidence
               </CardDescription>
             </CardHeader>
@@ -388,24 +388,24 @@ export default function EvidenceConflicts() {
                 <Table>
                   <TableHeader>
                     <TableRow style={{ borderColor: "rgba(0,229,255,0.10)" }}>
-                      <TableHead className="font-mono text-[9px]" style={{ color: "rgba(0,229,255,0.90)" }}>PATTERN</TableHead>
-                      <TableHead className="font-mono text-[9px]" style={{ color: "rgba(0,229,255,0.90)" }}>STATUS</TableHead>
-                      <TableHead className="font-mono text-[9px]" style={{ color: "rgba(0,229,255,0.90)" }}>REASON</TableHead>
+                      <TableHead className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.90)" }}>PATTERN</TableHead>
+                      <TableHead className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.90)" }}>STATUS</TableHead>
+                      <TableHead className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.90)" }}>REASON</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {patternSafety.map(p => (
                       <TableRow key={p.patternId} style={{ borderColor: "rgba(0,229,255,0.06)" }} data-testid={`row-pattern-safety-${p.patternId}`}>
-                        <TableCell className="font-mono text-[10px]" style={{ color: "rgba(229,233,240,0.95)" }}>#{p.patternId}</TableCell>
+                        <TableCell className="font-mono text-xs" style={{ color: "rgba(229,233,240,0.95)" }}>#{p.patternId}</TableCell>
                         <TableCell>
-                          <Badge className="font-mono text-[8px]" style={{
+                          <Badge className="font-mono text-xs" style={{
                             background: p.blocked ? "rgba(239,68,68,0.15)" : "rgba(34,197,94,0.15)",
                             color: p.blocked ? "rgba(239,68,68,0.85)" : "rgba(34,197,94,0.85)",
                           }}>
                             {p.blocked ? "BLOCKED" : "SAFE"}
                           </Badge>
                         </TableCell>
-                        <TableCell className="text-[10px]" style={{ color: "rgba(229,233,240,0.68)" }}>{p.reason}</TableCell>
+                        <TableCell className="text-xs" style={{ color: "rgba(229,233,240,0.68)" }}>{p.reason}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -430,25 +430,25 @@ function ConflictRow({ conflict: c }: { conflict: ConflictRecord }) {
         onClick={() => setOpen(!open)}
         data-testid={`row-conflict-${c.id}`}
       >
-        <TableCell className="font-mono text-[10px]" style={{ color: "rgba(229,233,240,0.95)" }}>
+        <TableCell className="font-mono text-xs" style={{ color: "rgba(229,233,240,0.95)" }}>
           <span>#{c.claimIdA}</span>
           <span style={{ color: "rgba(0,229,255,0.92)" }}> vs </span>
           <span>#{c.claimIdB}</span>
         </TableCell>
         <TableCell>{conflictTypeBadge(c.conflictType)}</TableCell>
         <TableCell>
-          <span className="font-mono text-[10px] font-bold" style={{ color: severityColor(severity) }}>
+          <span className="font-mono text-xs font-bold" style={{ color: severityColor(severity) }}>
             {severity.toFixed(2)}
           </span>
         </TableCell>
-        <TableCell className="font-mono text-[9px]" style={{ color: "rgba(229,233,240,0.90)" }}>
+        <TableCell className="font-mono text-xs" style={{ color: "rgba(229,233,240,0.90)" }}>
           C:{parseFloat(c.constructAlignment).toFixed(1)} P:{parseFloat(c.populationAlignment).toFixed(1)} T:{parseFloat(c.temporalAlignment).toFixed(1)}
         </TableCell>
-        <TableCell className="font-mono text-[9px]" style={{ color: "rgba(0,229,255,0.92)" }}>
+        <TableCell className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.92)" }}>
           {c.resolutionRule ? c.resolutionRule.replace(/_/g, " ") : "—"}
         </TableCell>
         <TableCell>
-          <Badge className="font-mono text-[8px]" style={{
+          <Badge className="font-mono text-xs" style={{
             background: c.memoryEffect === "none" ? "rgba(34,197,94,0.10)" : "rgba(239,68,68,0.10)",
             color: c.memoryEffect === "none" ? "rgba(34,197,94,0.75)" : "rgba(239,68,68,0.75)",
           }}>
@@ -462,7 +462,7 @@ function ConflictRow({ conflict: c }: { conflict: ConflictRecord }) {
             <div className="space-y-2 p-3 rounded-lg" style={{ background: "rgba(0,229,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }}>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <div className="font-mono text-[9px] mb-1" style={{ color: "rgba(0,229,255,0.90)" }}>ALIGNMENT SCORES</div>
+                  <div className="font-mono text-xs mb-1" style={{ color: "rgba(0,229,255,0.90)" }}>ALIGNMENT SCORES</div>
                   <AlignmentBar label="Construct" value={parseFloat(c.constructAlignment)} />
                   <AlignmentBar label="Population" value={parseFloat(c.populationAlignment)} />
                   <AlignmentBar label="Temporal" value={parseFloat(c.temporalAlignment)} />
@@ -471,29 +471,29 @@ function ConflictRow({ conflict: c }: { conflict: ConflictRecord }) {
                 </div>
                 <div className="space-y-2">
                   <div>
-                    <span className="font-mono text-[9px]" style={{ color: "rgba(0,229,255,0.90)" }}>CREDIBILITY ASYMMETRY: </span>
-                    <span className="font-mono text-[10px]" style={{ color: "rgba(229,233,240,0.95)" }}>{parseFloat(c.credibilityAsymmetry).toFixed(3)}</span>
+                    <span className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.90)" }}>CREDIBILITY ASYMMETRY: </span>
+                    <span className="font-mono text-xs" style={{ color: "rgba(229,233,240,0.95)" }}>{parseFloat(c.credibilityAsymmetry).toFixed(3)}</span>
                   </div>
                   <div>
-                    <span className="font-mono text-[9px]" style={{ color: "rgba(0,229,255,0.90)" }}>SOURCE INDEPENDENCE: </span>
-                    <span className="font-mono text-[10px]" style={{ color: "rgba(229,233,240,0.95)" }}>{parseFloat(c.sourceIndependence).toFixed(3)}</span>
+                    <span className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.90)" }}>SOURCE INDEPENDENCE: </span>
+                    <span className="font-mono text-xs" style={{ color: "rgba(229,233,240,0.95)" }}>{parseFloat(c.sourceIndependence).toFixed(3)}</span>
                   </div>
                   {c.winningClaimId && (
                     <div>
-                      <span className="font-mono text-[9px]" style={{ color: "rgba(34,197,94,0.55)" }}>WINNER: </span>
-                      <span className="font-mono text-[10px]" style={{ color: "rgba(34,197,94,0.75)" }}>#{c.winningClaimId}</span>
+                      <span className="font-mono text-xs" style={{ color: "rgba(34,197,94,0.55)" }}>WINNER: </span>
+                      <span className="font-mono text-xs" style={{ color: "rgba(34,197,94,0.75)" }}>#{c.winningClaimId}</span>
                     </div>
                   )}
                   {c.losingClaimId && (
                     <div>
-                      <span className="font-mono text-[9px]" style={{ color: "rgba(239,68,68,0.55)" }}>LOSER: </span>
-                      <span className="font-mono text-[10px]" style={{ color: "rgba(239,68,68,0.75)" }}>#{c.losingClaimId}</span>
+                      <span className="font-mono text-xs" style={{ color: "rgba(239,68,68,0.55)" }}>LOSER: </span>
+                      <span className="font-mono text-xs" style={{ color: "rgba(239,68,68,0.75)" }}>#{c.losingClaimId}</span>
                     </div>
                   )}
                   {c.mergedInterpretation && (
                     <div>
-                      <span className="font-mono text-[9px]" style={{ color: "rgba(0,229,255,0.90)" }}>MERGED: </span>
-                      <span className="text-[10px]" style={{ color: "rgba(229,233,240,0.72)" }}>{c.mergedInterpretation}</span>
+                      <span className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.90)" }}>MERGED: </span>
+                      <span className="text-xs" style={{ color: "rgba(229,233,240,0.72)" }}>{c.mergedInterpretation}</span>
                     </div>
                   )}
                 </div>
@@ -516,24 +516,24 @@ function ResolutionCard({ conflict: c, weightAdjustments }: { conflict: Conflict
       border: `1px solid ${severity >= 0.5 ? "rgba(225,29,72,0.15)" : "rgba(0,229,255,0.08)"}`,
     }}>
       <div className="flex items-center gap-2">
-        <span className="font-mono text-[10px]" style={{ color: "rgba(229,233,240,0.95)" }}>
+        <span className="font-mono text-xs" style={{ color: "rgba(229,233,240,0.95)" }}>
           #{c.claimIdA} vs #{c.claimIdB}
         </span>
         {conflictTypeBadge(c.conflictType)}
-        <span className="font-mono text-[10px] font-bold" style={{ color: severityColor(severity) }}>
+        <span className="font-mono text-xs font-bold" style={{ color: severityColor(severity) }}>
           SEV {severity.toFixed(2)}
         </span>
         {c.resolutionRule && (
-          <Badge className="font-mono text-[8px]" style={{ background: "rgba(0,229,255,0.08)", color: "rgba(0,229,255,0.90)" }}>
+          <Badge className="font-mono text-xs" style={{ background: "rgba(0,229,255,0.08)", color: "rgba(0,229,255,0.90)" }}>
             {c.resolutionRule}
           </Badge>
         )}
       </div>
       {relAdj.length > 0 && (
         <div className="pl-3 space-y-1">
-          <div className="font-mono text-[9px]" style={{ color: "rgba(0,229,255,0.92)" }}>WEIGHT ADJUSTMENTS:</div>
+          <div className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.92)" }}>WEIGHT ADJUSTMENTS:</div>
           {relAdj.map(w => (
-            <div key={w.id} className="flex items-center gap-2 text-[10px]">
+            <div key={w.id} className="flex items-center gap-2 text-xs">
               <span className="font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Claim #{w.claimId}:</span>
               <span className="font-mono" style={{ color: "rgba(234,179,8,0.65)" }}>{parseFloat(w.preConflictWeight).toFixed(3)}</span>
               <span style={{ color: "rgba(0,229,255,0.92)" }}>→</span>

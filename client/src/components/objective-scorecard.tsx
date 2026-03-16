@@ -32,8 +32,8 @@ function MetricBar({ name, baselineValue, protocolValue, weight }: {
   return (
     <div className="space-y-1" data-testid={`metric-${name.toLowerCase().replace(/\s+/g, "-")}`}>
       <div className="flex items-center justify-between">
-        <span className="text-[10px] font-mono text-white/55 truncate">{name}</span>
-        <span className="text-[8px] font-mono text-white/25 shrink-0 ml-2">{Math.round(weight * 100)}%</span>
+        <span className="text-xs font-mono text-white/55 truncate">{name}</span>
+        <span className="text-xs font-mono text-white/25 shrink-0 ml-2">{Math.round(weight * 100)}%</span>
       </div>
       <div className="grid grid-cols-2 gap-1.5">
         <div className="flex items-center gap-1.5">
@@ -48,7 +48,7 @@ function MetricBar({ name, baselineValue, protocolValue, weight }: {
               }}
             />
           </div>
-          <span className="text-[10px] font-mono tabular-nums shrink-0 w-7 text-right"
+          <span className="text-xs font-mono tabular-nums shrink-0 w-7 text-right"
             style={{ color: winner === "baseline" ? "rgba(239,68,68,0.9)" : "rgba(255,255,255,0.4)" }}>
             {baselineValue}
           </span>
@@ -65,7 +65,7 @@ function MetricBar({ name, baselineValue, protocolValue, weight }: {
               }}
             />
           </div>
-          <span className="text-[10px] font-mono tabular-nums shrink-0 w-7 text-right"
+          <span className="text-xs font-mono tabular-nums shrink-0 w-7 text-right"
             style={{ color: winner === "protocol" ? "rgba(0,229,255,0.9)" : "rgba(255,255,255,0.4)" }}>
             {protocolValue}
           </span>
@@ -95,7 +95,7 @@ function CompositeGauge({ score, label, color }: { score: number; label: string;
           <span className="text-sm font-mono font-bold" style={{ color }}>{score}</span>
         </div>
       </div>
-      <span className="text-[9px] font-mono uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.35)" }}>{label}</span>
+      <span className="text-xs font-mono uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.35)" }}>{label}</span>
     </div>
   );
 }
@@ -145,7 +145,7 @@ export function ObjectiveScorecard({ sessionId }: { sessionId: number | null }) 
             <span className="text-xs font-mono font-bold text-white/75 uppercase tracking-widest">Objective Scorecard</span>
           </div>
         </div>
-        <div className="px-4 py-4 text-[10px] font-mono text-white/30">
+        <div className="px-4 py-4 text-xs font-mono text-white/30">
           Scoring unavailable for this session.
         </div>
       </div>
@@ -171,7 +171,7 @@ export function ObjectiveScorecard({ sessionId }: { sessionId: number | null }) 
             <span className="text-xs font-mono font-bold text-white/75 uppercase tracking-widest">Objective Scorecard</span>
           </div>
           <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5 text-[9px] font-mono px-2 py-1 rounded"
+            <div className="flex items-center gap-1.5 text-xs font-mono px-2 py-1 rounded"
               style={{ color: verdictColor, background: `${verdictColor}11`, border: `1px solid ${verdictColor}33` }}
               data-testid="verdict-badge">
               {verdictIcon}
@@ -188,7 +188,7 @@ export function ObjectiveScorecard({ sessionId }: { sessionId: number | null }) 
         <div className="flex items-center justify-center gap-8">
           <CompositeGauge score={scores.baseline.composite} label="Baseline" color="rgba(239,68,68,0.75)" />
           <div className="flex flex-col items-center gap-1">
-            <span className="text-[8px] font-mono uppercase tracking-widest text-white/20">VS</span>
+            <span className="text-xs font-mono uppercase tracking-widest text-white/20">VS</span>
           </div>
           <CompositeGauge score={scores.protocol.composite} label="Protocol" color="rgba(0,229,255,0.85)" />
         </div>
@@ -196,8 +196,8 @@ export function ObjectiveScorecard({ sessionId }: { sessionId: number | null }) 
 
       <div className="px-4 py-3">
         <div className="grid grid-cols-2 gap-x-4 mb-2">
-          <div className="text-[8px] font-mono uppercase tracking-widest text-red-400/40 text-center">Baseline</div>
-          <div className="text-[8px] font-mono uppercase tracking-widest text-center" style={{ color: "rgba(0,229,255,0.40)" }}>Protocol</div>
+          <div className="text-xs font-mono uppercase tracking-widest text-red-400/40 text-center">Baseline</div>
+          <div className="text-xs font-mono uppercase tracking-widest text-center" style={{ color: "rgba(0,229,255,0.40)" }}>Protocol</div>
         </div>
         <div className="space-y-2.5">
           {scores.baseline.metrics.map((metric, i) => (

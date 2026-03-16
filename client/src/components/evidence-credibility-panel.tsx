@@ -189,19 +189,19 @@ export function EvidenceCredibilityPanel({ sessionId }: { sessionId: number }) {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
             <div className="text-center p-2 rounded bg-muted/30" data-testid="stat-total-items">
               <div className="text-lg font-bold font-mono">{summary.totalItems}</div>
-              <div className="text-[10px] text-muted-foreground uppercase">Evidence Items</div>
+              <div className="text-xs text-muted-foreground uppercase">Evidence Items</div>
             </div>
             <div className="text-center p-2 rounded bg-muted/30" data-testid="stat-total-claims">
               <div className="text-lg font-bold font-mono">{summary.totalClaims}</div>
-              <div className="text-[10px] text-muted-foreground uppercase">Claims</div>
+              <div className="text-xs text-muted-foreground uppercase">Claims</div>
             </div>
             <div className="text-center p-2 rounded bg-muted/30" data-testid="stat-total-conflicts">
               <div className="text-lg font-bold font-mono">{summary.totalConflicts}</div>
-              <div className="text-[10px] text-muted-foreground uppercase">Conflicts</div>
+              <div className="text-xs text-muted-foreground uppercase">Conflicts</div>
             </div>
             <div className="text-center p-2 rounded bg-muted/30" data-testid="stat-elimination-eligible">
               <div className="text-lg font-bold font-mono">{summary.eliminationEligibleCount}</div>
-              <div className="text-[10px] text-muted-foreground uppercase">Elimination Ready</div>
+              <div className="text-xs text-muted-foreground uppercase">Elimination Ready</div>
             </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -210,10 +210,10 @@ export function EvidenceCredibilityPanel({ sessionId }: { sessionId: number }) {
             <ScoreBar label="Avg Weight" value={summary.avgWeight} />
           </div>
           <div className="mt-3 flex gap-2 flex-wrap" data-testid="memory-status-summary">
-            <Badge variant="outline" className="text-[10px]">
+            <Badge variant="outline" className="text-xs">
               <CheckCircle className="w-3 h-3 mr-1 text-green-400" />{summary.memoryEligibleCount} Memory Eligible
             </Badge>
-            <Badge variant="outline" className="text-[10px]">
+            <Badge variant="outline" className="text-xs">
               <XCircle className="w-3 h-3 mr-1 text-red-400" />{summary.memoryIneligibleCount} Memory Ineligible
             </Badge>
           </div>
@@ -234,17 +234,17 @@ export function EvidenceCredibilityPanel({ sessionId }: { sessionId: number }) {
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap mb-1">
-                        <Badge variant="outline" className="text-[10px]" data-testid={`badge-source-${item.id}`}>{item.sourceType}</Badge>
-                        <Badge variant="outline" className="text-[10px]" data-testid={`badge-type-${item.id}`}>{item.evidenceType}</Badge>
+                        <Badge variant="outline" className="text-xs" data-testid={`badge-source-${item.id}`}>{item.sourceType}</Badge>
+                        <Badge variant="outline" className="text-xs" data-testid={`badge-type-${item.id}`}>{item.evidenceType}</Badge>
                         {getDecisionBadge(item.decisionClass, item.decisionLabel)}
                         {getMemoryBadge(item.memoryStatus)}
                         {item.promptInjectionDetected && (
-                          <Badge variant="destructive" className="text-[10px]" data-testid={`badge-injection-${item.id}`}>
+                          <Badge variant="destructive" className="text-xs" data-testid={`badge-injection-${item.id}`}>
                             <AlertTriangle className="w-3 h-3 mr-1" />Injection Detected
                           </Badge>
                         )}
                         {item.eliminationEligible && (
-                          <Badge variant="default" className="bg-purple-600/20 text-purple-400 border-purple-600/30 text-[10px]" data-testid={`badge-elimination-${item.id}`}>
+                          <Badge variant="default" className="bg-purple-600/20 text-purple-400 border-purple-600/30 text-xs" data-testid={`badge-elimination-${item.id}`}>
                             Elimination Ready
                           </Badge>
                         )}
@@ -259,10 +259,10 @@ export function EvidenceCredibilityPanel({ sessionId }: { sessionId: number }) {
                   </div>
                   {itemDimensions.length > 0 && (
                     <div className="mt-2">
-                      <div className="text-[10px] text-muted-foreground uppercase mb-1">Credibility Dimensions</div>
+                      <div className="text-xs text-muted-foreground uppercase mb-1">Credibility Dimensions</div>
                       <div className="grid grid-cols-2 md:grid-cols-3 gap-1">
                         {itemDimensions.map(d => (
-                          <div key={d.id} className="flex items-center justify-between text-[10px] px-1.5 py-0.5 bg-muted/20 rounded" data-testid={`dimension-${d.dimensionName}-${item.id}`}>
+                          <div key={d.id} className="flex items-center justify-between text-xs px-1.5 py-0.5 bg-muted/20 rounded" data-testid={`dimension-${d.dimensionName}-${item.id}`}>
                             <span className="text-muted-foreground truncate mr-1">{d.dimensionName}</span>
                             <span className="font-mono">{parseFloat(d.score).toFixed(2)}</span>
                           </div>
@@ -272,14 +272,14 @@ export function EvidenceCredibilityPanel({ sessionId }: { sessionId: number }) {
                   )}
                   {itemClaims.length > 0 && (
                     <div className="mt-2">
-                      <div className="text-[10px] text-muted-foreground uppercase mb-1">Decomposed Claims ({itemClaims.length})</div>
+                      <div className="text-xs text-muted-foreground uppercase mb-1">Decomposed Claims ({itemClaims.length})</div>
                       <div className="space-y-1">
                         {itemClaims.slice(0, 5).map(c => (
-                          <div key={c.id} className="text-[10px] px-1.5 py-0.5 bg-muted/20 rounded flex items-center gap-1" data-testid={`claim-${c.id}`}>
-                            <Badge variant="outline" className="text-[9px] px-1">{c.claimType}</Badge>
+                          <div key={c.id} className="text-xs px-1.5 py-0.5 bg-muted/20 rounded flex items-center gap-1" data-testid={`claim-${c.id}`}>
+                            <Badge variant="outline" className="text-xs px-1">{c.claimType}</Badge>
                             <span className="truncate">{c.claimText}</span>
                             {c.broadTermsDetected && c.broadTermsDetected.length > 0 && (
-                              <Badge variant="outline" className="text-[9px] px-1 text-yellow-400">{c.broadTermsDetected.length} broad terms</Badge>
+                              <Badge variant="outline" className="text-xs px-1 text-yellow-400">{c.broadTermsDetected.length} broad terms</Badge>
                             )}
                           </div>
                         ))}
@@ -305,12 +305,12 @@ export function EvidenceCredibilityPanel({ sessionId }: { sessionId: number }) {
             {conflicts.map(c => (
               <div key={c.id} className="border border-border/50 rounded p-2 text-xs" data-testid={`conflict-${c.id}`}>
                 <div className="flex items-center gap-2 mb-1">
-                  <Badge variant="outline" className="text-[10px]">{c.conflictType}</Badge>
+                  <Badge variant="outline" className="text-xs">{c.conflictType}</Badge>
                   <span className="text-muted-foreground">Items #{c.itemAId} vs #{c.itemBId}</span>
                 </div>
                 <div className="text-muted-foreground">
                   Resolution: <span className="text-foreground">{c.resolution}</span>
-                  <span className="ml-2 text-[10px]">({c.resolvedBy})</span>
+                  <span className="ml-2 text-xs">({c.resolvedBy})</span>
                 </div>
               </div>
             ))}
