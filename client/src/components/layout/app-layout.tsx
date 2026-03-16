@@ -364,7 +364,7 @@ function MobileBottomNav() {
                 <span className="text-[7px] font-mono tracking-wide uppercase leading-tight mt-0.5">{item.title}</span>
                 <span className="text-[6px] font-mono leading-tight"
                   style={{ color: isActive ? "rgba(0,229,255,0.45)" : "rgba(229,233,240,0.22)" }}>
-                  {item.description}
+                  {item.subtitle}
                 </span>
               </Link>
             );

@@ -15,7 +15,6 @@ import { useState, useMemo } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DetailPanel, DetailSection, DetailField } from "@/components/detail-panel";
 import { EnrichedIpPanel } from "@/components/enriched-ip-panel";
-import { DetailPanel, DetailSection, DetailField } from "@/components/detail-panel";
 
 interface IpBan {
   id: number;

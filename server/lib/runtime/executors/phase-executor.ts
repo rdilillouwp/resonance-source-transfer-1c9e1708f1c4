@@ -245,6 +245,7 @@ export async function executePhase(
     phaseId: phase.id,
     status: "executing",
     retries: 0,
+    externalConstraintRetries: 0,
   });
 
   // Execute with retry manager

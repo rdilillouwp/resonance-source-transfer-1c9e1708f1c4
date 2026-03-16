@@ -58,7 +58,7 @@ function HelpIcon({ text, side = "bottom", testId }: { text: string; side?: "top
 const TOTAL_PHASES = 21;
 const DEFAULT_SECS_PER_PHASE = 15;
 
-type RunState = "idle" | "running" | "completed" | "hardlocked" | "knowledge_gap" | "error";
+type RunState = "idle" | "running" | "completed" | "hardlocked" | "hardlocked_reviewable" | "knowledge_gap" | "error";
 type StageState = "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped";
 type Section = "runtime" | "execution" | "reviews";
 type ResultTab = "results" | "analysis" | "certification" | "actions";
@@ -4751,6 +4751,7 @@ export default function PublicHome() {
             setSessionId(data.sessionId);
             setStatus(statusData);
             const mappedState: RunState = statusData.status === "hardlocked" ? "hardlocked"
+              : statusData.status === "hardlocked_reviewable" ? "hardlocked_reviewable"
               : statusData.status === "knowledge_gap" ? "knowledge_gap"
               : "completed";
             setRunState(mappedState);
