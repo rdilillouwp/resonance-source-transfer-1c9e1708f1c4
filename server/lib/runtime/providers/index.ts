@@ -5,6 +5,29 @@ import { inspectOutgoingPrompt } from "../prompt-inspector";
 
 export type ProviderName = "openai" | "anthropic" | "gemini";
 
+const PROVIDER_ENV_KEYS: Record<string, string[]> = {
+  anthropic: ["Anthropic_API", "ANTHROPIC_API_KEY"],
+  gemini: ["GEMINI_API_KEY", "Gemini_API"],
+};
+
+export function resolveServerApiKey(provider: string): string | undefined {
+  const envNames = PROVIDER_ENV_KEYS[provider];
+  if (!envNames) return undefined;
+  for (const name of envNames) {
+    const val = process.env[name];
+    if (val) return val;
+  }
+  return undefined;
+}
+
+export function resolveAdminApiKey(provider: string, userApiKey?: string): string | undefined {
+  return userApiKey ?? resolveServerApiKey(provider);
+}
+
+export function getAdminIntegratedProviders(): string[] {
+  return Object.keys(PROVIDER_ENV_KEYS).filter(p => !!resolveServerApiKey(p));
+}
+
 export interface ProviderCallOptions {
   provider: ProviderName;
   messages: ModelMessage[];

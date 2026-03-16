@@ -431,6 +431,7 @@ function ExecutionProofPanel({ proof, integrityScore }: { proof: ExecutionProof;
 function ProviderPanel({
   selectedProvider, onSelectProvider, byokKeys, onSaveKey, onClearKey,
   multiSelectMode, selectedProviders, onToggleProvider, onSetMultiSelectMode,
+  adminIntegratedProviders,
 }: {
   selectedProvider: ProviderName;
   onSelectProvider: (p: ProviderName) => void;
@@ -441,13 +442,18 @@ function ProviderPanel({
   selectedProviders: ProviderName[];
   onToggleProvider: (p: ProviderName) => void;
   onSetMultiSelectMode: (enabled: boolean) => void;
+  adminIntegratedProviders: string[];
 }) {
   const [editTarget, setEditTarget] = useState<ProviderName | null>(null);
   const [keyInput, setKeyInput] = useState("");
 
+  const isEffectivelyIntegrated = (pid: string) => {
+    const pInfo = PROVIDER_LIST.find(x => x.id === pid);
+    return pInfo?.integrated || adminIntegratedProviders.includes(pid);
+  };
+
   const handleSelect = (p: ProviderName) => {
-    const pInfo = PROVIDER_LIST.find(x => x.id === p)!;
-    if (!pInfo.integrated && !byokKeys[p]) {
+    if (!isEffectivelyIntegrated(p) && !byokKeys[p]) {
       setEditTarget(p); setKeyInput("");
       return;
     }
@@ -512,7 +518,8 @@ function ProviderPanel({
       <div className="p-4 grid grid-cols-2 sm:grid-cols-3 gap-3">
         {PROVIDER_LIST.map(p => {
           const selected = isProviderSelected(p.id);
-          const hasKey = p.integrated || !!byokKeys[p.id];
+          const effectiveIntegrated = isEffectivelyIntegrated(p.id);
+          const hasKey = effectiveIntegrated || !!byokKeys[p.id];
           const disabled = multiSelectMode && !selected && selectedProviders.length >= 3;
           return (
             <button
@@ -536,7 +543,7 @@ function ProviderPanel({
               )}
               <div className="flex items-start justify-between gap-1 mb-2">
                 <span className="text-xs font-mono font-medium text-white/70">{p.label}</span>
-                {!p.integrated && hasKey && !multiSelectMode && (
+                {!effectiveIntegrated && hasKey && !multiSelectMode && (
                   <button
                     data-testid={`button-clear-key-${p.id}`}
                     onClick={(e) => handleClear(p.id, e)}
@@ -551,6 +558,11 @@ function ProviderPanel({
                 <div className="flex items-center gap-1 text-[12px] font-mono" style={{ color: "rgba(0,229,255,0.70)" }}>
                   <CheckCheck className="w-2.5 h-2.5" />
                   INTEGRATED
+                </div>
+              ) : adminIntegratedProviders.includes(p.id) ? (
+                <div data-testid={`status-admin-key-${p.id}`} className="flex items-center gap-1 text-[12px] font-mono" style={{ color: "rgba(0,229,255,0.70)" }}>
+                  <Key className="w-2.5 h-2.5" />
+                  ADMIN KEY
                 </div>
               ) : hasKey ? (
                 <div className="flex items-center gap-1 text-[12px] font-mono" style={{ color: "rgba(0,229,255,0.90)" }}>
@@ -4238,6 +4250,7 @@ export default function PublicHome() {
   const comparisonPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [reviewSubmitted, setReviewSubmitted] = useState(false);
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
+  const [adminIntegratedProviders, setAdminIntegratedProviders] = useState<string[]>([]);
   const isAdminRef = useRef(isAdmin);
   useEffect(() => { isAdminRef.current = isAdmin; }, [isAdmin]);
   const outputMode: OutputMode = isAdmin ? "system" : "user";
@@ -4304,9 +4317,13 @@ export default function PublicHome() {
             isAdminRef.current = true;
             setIsAdmin(true);
             setViewOnly(false);
+            if (Array.isArray(data.adminIntegratedProviders)) {
+              setAdminIntegratedProviders(data.adminIntegratedProviders);
+            }
           } else {
             isAdminRef.current = false;
             setIsAdmin(false);
+            setAdminIntegratedProviders([]);
           }
           setUserLabel(data.inviteLabel || null);
           setUserCode(data.inviteCode || null);
@@ -4396,7 +4413,7 @@ export default function PublicHome() {
 
     const clientKeys: Record<string, string> = {};
     for (const p of selectedProviders) {
-      if (p !== "openai") {
+      if (p !== "openai" && !adminIntegratedProviders.includes(p)) {
         const k = byokKeys[p];
         if (!k) return;
         clientKeys[p] = k;
@@ -4429,7 +4446,7 @@ export default function PublicHome() {
 
       if (res.status === 401) {
         try { localStorage.removeItem("resonance_access"); } catch { }
-        setAccessToken(null); isAdminRef.current = false; setIsAdmin(false);
+        setAccessToken(null); isAdminRef.current = false; setIsAdmin(false); setAdminIntegratedProviders([]);
         throw new Error("Access token invalid. Please re-enter your invite code.");
       }
       if (res.status === 403) {
@@ -4546,7 +4563,9 @@ export default function PublicHome() {
 
   const handleRun = async () => {
     if (!input.trim() && !imageData) return;
-    const userApiKey = !PROVIDER_LIST.find(p => p.id === provider)?.integrated
+    const pInfo = PROVIDER_LIST.find(p => p.id === provider);
+    const isProviderIntegrated = pInfo?.integrated || adminIntegratedProviders.includes(provider);
+    const userApiKey = !isProviderIntegrated
       ? (byokKeys[provider] ?? undefined)
       : undefined;
     setRunState("running"); setStatus(null); setError(null); setResultTab("results"); stopPolling();
@@ -4578,6 +4597,7 @@ export default function PublicHome() {
         setAccessToken(null);
         isAdminRef.current = false;
         setIsAdmin(false);
+        setAdminIntegratedProviders([]);
         throw new Error("Access token invalid. Please re-enter your invite code.");
       }
       if (res.status === 403) {
@@ -4631,6 +4651,7 @@ export default function PublicHome() {
       setRemainingUses(null);
       isAdminRef.current = false;
       setIsAdmin(false);
+      setAdminIntegratedProviders([]);
       setViewOnly(false);
       setRunState("idle");
       setSessionId(null);
@@ -4766,6 +4787,7 @@ export default function PublicHome() {
     setRemainingUses(null);
     isAdminRef.current = false;
     setIsAdmin(false);
+    setAdminIntegratedProviders([]);
     setViewOnly(false);
     setRunState("idle");
     setSessionId(null);
@@ -4961,6 +4983,7 @@ export default function PublicHome() {
                         selectedProviders={selectedProviders}
                         onToggleProvider={handleToggleProvider}
                         onSetMultiSelectMode={setMultiSelectMode}
+                        adminIntegratedProviders={adminIntegratedProviders}
                       />
                       {priorSessions.length > 0 && (
                         <div className="space-y-1.5">

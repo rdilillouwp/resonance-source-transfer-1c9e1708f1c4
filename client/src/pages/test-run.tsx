@@ -86,7 +86,6 @@ function ModuleTile({ module, isRunning }: { module: TestModule; isRunning: bool
 export default function TestRun() {
   const [input, setInput] = useState("");
   const [provider, setProvider] = useState<"openai" | "anthropic" | "gemini">("openai");
-  const [geminiKey, setGeminiKey] = useState("");
   const [runId, setRunId] = useState<number | null>(null);
   const [runComplete, setRunComplete] = useState(false);
   const [liveWallClockMs, setLiveWallClockMs] = useState<number | null>(null);
@@ -116,7 +115,6 @@ export default function TestRun() {
   const startMutation = useMutation({
     mutationFn: async () => {
       const payload: Record<string, string> = { input, provider };
-      if (provider === "gemini" && geminiKey) payload.userApiKey = geminiKey;
       const res = await apiRequest("POST", "/api/admin/test-run", payload);
       return res.json();
     },
@@ -239,18 +237,8 @@ export default function TestRun() {
                   </button>
                 ))}
               </div>
-              {provider === "anthropic" && (
+              {provider !== "openai" && (
                 <p className="text-[10px] font-mono text-white/30">Admin key — no entry required</p>
-              )}
-              {provider === "gemini" && (
-                <input
-                  data-testid="input-gemini-key"
-                  type="password"
-                  value={geminiKey}
-                  onChange={e => setGeminiKey(e.target.value)}
-                  placeholder="Gemini API key…"
-                  className="w-full px-3 py-2 rounded-lg text-[11px] font-mono bg-white/5 border border-white/10 text-white/70 placeholder:text-white/25 outline-none focus:border-white/20"
-                />
               )}
             </div>
             <Textarea

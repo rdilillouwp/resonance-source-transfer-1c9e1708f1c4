@@ -17,7 +17,7 @@ import { seedEfRegistry } from "./lib/runtime/seed-ef-registry";
 import { registerV1Routes, seedProtocolTiers, seedSubscriptionPlans } from "./v1-routes";
 import { runStressTest, stressRunStore, DEFAULT_LIMITS } from "./lib/runtime/efdl-stress-test";
 import { generateImageBuffer } from "./replit_integrations/image/client";
-import { callModel } from "./lib/runtime/providers";
+import { callModel, resolveAdminApiKey, getAdminIntegratedProviders } from "./lib/runtime/providers";
 import { createHash, randomUUID } from "crypto";
 import { sanitizeProtocolOutput } from "./lib/output-sanitizer";
 import { computeObjectiveScores } from "./objective-scoring";
@@ -1939,7 +1939,11 @@ export async function registerRoutes(
       }
       if (!(await requireAdminToken(req, res))) return;
       const { input, provider = "openai", userApiKey } = req.body;
-      const resolvedApiKey = userApiKey ?? (provider === "anthropic" ? process.env.Anthropic_API : undefined);
+      const resolvedApiKey = resolveAdminApiKey(provider, userApiKey);
+
+      if (provider !== "openai" && !resolvedApiKey) {
+        return res.status(400).json({ message: `No server-side API key configured for provider "${provider}". Set the appropriate environment variable.` });
+      }
 
       if (!input?.trim()) {
         return res.status(400).json({ message: "Input is required" });
@@ -2226,7 +2230,11 @@ export async function registerRoutes(
       if (!(await requireAdminToken(req, res))) return;
 
       const { input, provider = "openai", userApiKey, inputContentType = "interpretive" } = req.body;
-      const resolvedApiKey = userApiKey ?? (provider === "anthropic" ? process.env.Anthropic_API : undefined);
+      const resolvedApiKey = resolveAdminApiKey(provider, userApiKey);
+
+      if (provider !== "openai" && !resolvedApiKey) {
+        return res.status(400).json({ message: `No server-side API key configured for provider "${provider}". Set the appropriate environment variable.` });
+      }
 
       if (!input?.trim()) {
         return res.status(400).json({ message: "Input is required" });
@@ -3960,7 +3968,14 @@ Rules:
           remainingUses = invite.maxUses - invite.useCount;
         }
       }
-      res.json({ isAdmin: !!userSession?.isAdmin, inviteLabel, inviteCode, remainingUses });
+      const isAdmin = !!userSession?.isAdmin;
+      res.json({
+        isAdmin,
+        inviteLabel,
+        inviteCode,
+        remainingUses,
+        ...(isAdmin ? { adminIntegratedProviders: getAdminIntegratedProviders() } : {}),
+      });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
@@ -4027,11 +4042,17 @@ Rules:
         return res.status(400).json({ message: "Input too long. Maximum 10,000 characters." });
       }
 
-      if (provider !== "openai" && !userApiKey) {
+      const resolvedUserApiKey = (provider !== "openai" && !userApiKey && isAdminSession)
+        ? resolveAdminApiKey(provider)
+        : userApiKey;
+
+      if (provider !== "openai" && !resolvedUserApiKey) {
+        if (isAdminSession) {
+          return res.status(400).json({ message: `No server-side API key configured for provider "${provider}". Set the appropriate environment variable.` });
+        }
         return res.status(400).json({ message: `Provider "${provider}" requires a user-supplied API key.` });
       }
 
-      // Use user-supplied content type if provided, otherwise auto-detect from input
       const inputContentType: "interpretive" | "factual" =
         (userContentType === "interpretive" || userContentType === "factual")
           ? userContentType
@@ -4248,7 +4269,7 @@ Rules:
             if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "hardlocked_reviewable" || currentSession.status === "completed" || currentSession.status === "knowledge_gap") {
               break;
             }
-            await advanceSession(session.id, protocolDef, enrichedInput, provider, userApiKey, inputContentType, imageData, analysisType);
+            await advanceSession(session.id, protocolDef, enrichedInput, provider, resolvedUserApiKey, inputContentType, imageData, analysisType);
           }
           await tryRefundStandardRun().catch(() => {});
         } catch (err) {
@@ -4316,13 +4337,23 @@ Rules:
         return res.status(400).json({ message: "Select 2 to 3 providers for comparison." });
       }
 
+      const resolvedByokKeys = { ...clientByokKeys };
       const validProviders = ["openai", "anthropic", "gemini"];
       for (const p of requestedProviders) {
         if (!validProviders.includes(p)) {
           return res.status(400).json({ message: `Invalid provider: ${p}` });
         }
-        if (p !== "openai" && !clientByokKeys[p]) {
-          return res.status(400).json({ message: `Provider "${p}" requires a user-supplied API key.` });
+        if (p !== "openai" && !resolvedByokKeys[p]) {
+          if (isAdminSession) {
+            const serverKey = resolveAdminApiKey(p);
+            if (serverKey) {
+              resolvedByokKeys[p] = serverKey;
+            } else {
+              return res.status(400).json({ message: `No server-side API key configured for provider "${p}". Set the appropriate environment variable.` });
+            }
+          } else {
+            return res.status(400).json({ message: `Provider "${p}" requires a user-supplied API key.` });
+          }
         }
       }
 
@@ -4403,7 +4434,7 @@ Rules:
 
         sessionStore.set(session.id, { output: "", loading: true, input });
 
-        const userApiKey = clientByokKeys[providerName] || undefined;
+        const userApiKey = resolvedByokKeys[providerName] || undefined;
 
         if (isMetaInput(input)) {
           sessionStore.set(session.id, { output: META_RESPONSE, loading: false, input });
