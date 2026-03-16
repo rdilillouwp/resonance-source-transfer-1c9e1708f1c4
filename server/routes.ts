@@ -3744,7 +3744,7 @@ Rules:
   // --- PUBLIC SESSION PHASES (read-only returning user view) ---
   app.get("/api/public/sessions/:id/phases", async (req, res) => {
     try {
-      if (!(await requireAdminToken(req, res))) return;
+      if (!(await requireSessionToken(req, res))) return;
       const phasesToken = getSessionToken(req) as string;
       const phasesUserSession = await storage.getUserSessionByToken(phasesToken);
       const sessionId = parseInt(req.params.id);
@@ -4060,6 +4060,16 @@ Rules:
             viewOnly: true,
           });
         }
+        if (runUserSession?.inviteCodeId) {
+          const incremented = await storage.incrementInviteCodeUseCount(runUserSession.inviteCodeId);
+          if (!incremented) {
+            await storage.unmarkSessionTokenUsed(runToken);
+            return res.status(403).json({
+              message: "This access code has reached its maximum number of uses.",
+              viewOnly: true,
+            });
+          }
+        }
       }
 
       let resumeFromPhase = 0;
@@ -4342,6 +4352,16 @@ Rules:
             message: "This access code has already been used for a run.",
             viewOnly: true,
           });
+        }
+        if (runUserSession?.inviteCodeId) {
+          const incremented = await storage.incrementInviteCodeUseCount(runUserSession.inviteCodeId);
+          if (!incremented) {
+            await storage.unmarkSessionTokenUsed(runToken);
+            return res.status(403).json({
+              message: "This access code has reached its maximum number of uses.",
+              viewOnly: true,
+            });
+          }
         }
       }
 

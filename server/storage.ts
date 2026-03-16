@@ -89,6 +89,7 @@ export interface IStorage {
   tryMarkSessionTokenUsed(token: string): Promise<boolean>;
   unmarkSessionTokenUsed(token: string): Promise<void>;
   tryUnmarkSessionTokenUsed(token: string): Promise<boolean>;
+  incrementInviteCodeUseCount(inviteCodeId: number): Promise<boolean>;
   decrementInviteCodeUseCount(inviteCodeId: number): Promise<boolean>;
   updateInviteCodeMaxUses(id: number, maxUses: number): Promise<InviteCode | null>;
   deleteInviteCode(id: number): Promise<void>;
@@ -758,17 +759,32 @@ export class DatabaseStorage implements IStorage {
 
   async redeemInviteCode(code: string): Promise<{ token: string; remainingUses: number } | null> {
     return await db.transaction(async (tx) => {
-      const [updated] = await tx.update(inviteCodes)
-        .set({ useCount: sql`${inviteCodes.useCount} + 1` })
-        .where(and(eq(inviteCodes.code, code.toUpperCase()), lt(inviteCodes.useCount, inviteCodes.maxUses)))
-        .returning();
-      if (!updated) return null;
+      const [invite] = await tx.select().from(inviteCodes)
+        .where(eq(inviteCodes.code, code.toUpperCase()));
+      if (!invite) return null;
+
+      const [existingUnused] = await tx.select().from(userSessions)
+        .where(and(eq(userSessions.inviteCodeId, invite.id), eq(userSessions.hasRun, false), eq(userSessions.isAdmin, false)));
+
+      if (existingUnused) {
+        return { token: existingUnused.sessionToken, remainingUses: invite.maxUses - invite.useCount };
+      }
+
+      if (invite.useCount >= invite.maxUses) return null;
 
       const token = randomUUID();
-      await tx.insert(userSessions).values({ inviteCodeId: updated.id, sessionToken: token, termsAcceptedAt: new Date() });
+      await tx.insert(userSessions).values({ inviteCodeId: invite.id, sessionToken: token, termsAcceptedAt: new Date() });
 
-      return { token, remainingUses: updated.maxUses - updated.useCount };
+      return { token, remainingUses: invite.maxUses - invite.useCount };
     });
+  }
+
+  async incrementInviteCodeUseCount(inviteCodeId: number): Promise<boolean> {
+    const result = await db.update(inviteCodes)
+      .set({ useCount: sql`${inviteCodes.useCount} + 1` })
+      .where(and(eq(inviteCodes.id, inviteCodeId), lt(inviteCodes.useCount, inviteCodes.maxUses)))
+      .returning({ id: inviteCodes.id });
+    return result.length > 0;
   }
 
   async validateSessionToken(token: string): Promise<boolean> {

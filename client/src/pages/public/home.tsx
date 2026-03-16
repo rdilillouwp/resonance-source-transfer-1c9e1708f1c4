@@ -4720,13 +4720,20 @@ export default function PublicHome() {
       if (checkRes.ok) {
         const data = await checkRes.json();
         if (data.hasResults && data.sessionId) {
-          const phaseRes = await fetch(`/api/public/sessions/${data.sessionId}/phases`, {
+          const statusRes = await fetch(`/api/public/status/${data.sessionId}`, {
             credentials: "include",
             headers: { "X-Session-Token": token },
           });
-          if (phaseRes.ok) {
-            const phaseData = await phaseRes.json();
-            setReturningPhases(phaseData.phaseOutputs ?? []);
+          if (statusRes.ok) {
+            const statusData = await statusRes.json();
+            setReturningPhases(statusData.standardOutput ? [{ phaseId: null, output: statusData.standardOutput }] : []);
+            setSessionId(data.sessionId);
+            setStatus(statusData);
+            const mappedState: RunState = statusData.status === "hardlocked" ? "hardlocked"
+              : statusData.status === "knowledge_gap" ? "knowledge_gap"
+              : "completed";
+            setRunState(mappedState);
+            setViewOnly(true);
           }
         }
       }
@@ -4939,28 +4946,6 @@ export default function PublicHome() {
                         <CheckCheck className="w-4 h-4 shrink-0" style={{ color: "#00e5ff" }} />
                         <span className="text-xs font-mono text-white/75">You're viewing your previous analysis. Your results are permanent.</span>
                       </div>
-                      {outputMode === "system" && (
-                        <>
-                          {returningPhases.length === 0 ? (
-                            <p className="text-xs font-mono text-white/45 py-4 text-center">No phase outputs found for this session.</p>
-                          ) : (
-                            <div className="space-y-3">
-                              {returningPhases.map((phase, i) => (
-                                <div key={i} className="glass-panel rounded-xl border border-white/5 overflow-hidden">
-                                  <div className="px-4 py-2 border-b border-white/5 bg-white/[0.02]">
-                                    <span className="text-[12px] font-mono text-white/55 tracking-widest uppercase">
-                                      {`Step ${i + 1}`}
-                                    </span>
-                                  </div>
-                                  <pre className="p-4 text-[12px] font-mono text-white/70 whitespace-pre-wrap leading-relaxed max-h-[400px] overflow-y-auto">
-                                    {phase.output ?? "—"}
-                                  </pre>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </>
-                      )}
                     </div>
                   )}
 
