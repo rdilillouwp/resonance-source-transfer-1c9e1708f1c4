@@ -71,7 +71,7 @@ function InviteShareGraphic({
     if (!canvas) return;
     const ctx = canvas.getContext("2d")!;
     const W = 1080;
-    const H = 1350;
+    const H = 1420;
     canvas.width = W;
     canvas.height = H;
     const cx = W / 2;
@@ -108,7 +108,7 @@ function InviteShareGraphic({
     ctx.fillStyle = "rgba(0,229,255,0.4)";
     ctx.fillText("— PRIVATE INTELLIGENCE PLATFORM —", cx, 80);
 
-    const ringY = 300;
+    const ringY = 370;
     const ringR = 250;
 
     const outerGlow = ctx.createRadialGradient(cx, ringY, ringR - 40, cx, ringY, ringR + 80);
@@ -761,7 +761,7 @@ export default function AdminInvites() {
       try {
         const canvas = document.createElement("canvas");
         const W = 1080;
-        const H = 1350;
+        const H = 1420;
         canvas.width = W;
         canvas.height = H;
         const ctx = canvas.getContext("2d");
@@ -795,7 +795,7 @@ export default function AdminInvites() {
           ctx.textAlign = "center";
           ctx.fillText("U R B A N   W O L F   P R O T O C O L", cxPos, 55);
 
-          const ringY = 300;
+          const ringY = 370;
           const ringR = 250;
 
           const outerGlowShare = ctx.createRadialGradient(cxPos, ringY, ringR - 40, cxPos, ringY, ringR + 80);
