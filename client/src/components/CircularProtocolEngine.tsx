@@ -56,10 +56,18 @@ const PHASE_CATEGORIES = [
 ];
 
 const ACTIVITY_RING_COLORS = [
-  { color: "#FF2D55", glow: "rgba(255,45,85,0.6)" },
-  { color: "#30D158", glow: "rgba(48,209,88,0.6)" },
-  { color: "#0A84FF", glow: "rgba(10,132,255,0.6)" },
-  { color: "#FF9F0A", glow: "rgba(255,159,10,0.6)" },
+  { color: "#00e5ff", glow: "rgba(0,229,255,0.6)" },
+  { color: "#00b8d4", glow: "rgba(0,184,212,0.6)" },
+  { color: "#0097a7", glow: "rgba(0,151,167,0.6)" },
+  { color: "#e11d48", glow: "rgba(225,29,72,0.6)" },
+];
+
+const CATEGORY_RING_COLORS = [
+  { color: "#00e5ff", glow: "rgba(0,229,255,0.5)" },
+  { color: "#00b8d4", glow: "rgba(0,184,212,0.5)" },
+  { color: "#0097a7", glow: "rgba(0,151,167,0.5)" },
+  { color: "#4dd0e1", glow: "rgba(77,208,225,0.5)" },
+  { color: "#e11d48", glow: "rgba(225,29,72,0.5)" },
 ];
 
 const ANALYSIS_RINGS = [
@@ -609,43 +617,32 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           fillOpacity={runState === "running" ? 0.012 : 0.005}
           filter="url(#atmosphereBloom)" />
 
-        {/* === CONCENTRIC ANALYSIS RINGS (CRYPTEX BANDS) === */}
+        {/* === CONCENTRIC ANALYSIS RINGS (CRYPTEX BANDS) WITH SEGMENTED ARCS === */}
         {ANALYSIS_RINGS.map((ring, ri) => {
-          const cats = ring.catIndices.map(ci => categoryCompletion[ci]);
-          const totalDone = cats.reduce((sum, c) => sum + c.done, 0);
-          const totalPhases = cats.reduce((sum, c) => sum + c.total, 0);
-          const combinedRatio = totalPhases > 0 ? totalDone / totalPhases : 0;
-          const isActive = cats.some(c => c.active);
           const ringColor = ACTIVITY_RING_COLORS[ri] || ACTIVITY_RING_COLORS[0];
           const r = ring.radius;
           const t = ring.thickness;
           const depthIndex = ANALYSIS_RINGS.length - 1 - ri;
-          const bgOpacity = 0.30 - depthIndex * 0.03;
           const highlightOpacity = 0.12 - depthIndex * 0.02;
           const shadowOpacity = 0.30 + depthIndex * 0.04;
-          const startA = -Math.PI / 2;
 
-          const bgTrackEndA = startA + 2 * Math.PI * 0.999;
-          const bgLargeArc = 1;
-          const bgTrackD = `M ${CX + r * Math.cos(startA)} ${CY + r * Math.sin(startA)} A ${r} ${r} 0 ${bgLargeArc} 1 ${CX + r * Math.cos(bgTrackEndA)} ${CY + r * Math.sin(bgTrackEndA)}`;
+          const allPhases: { phaseNum: number; catIdx: number }[] = [];
+          ring.catIndices.forEach(ci => {
+            PHASE_CATEGORIES[ci].phases.forEach(p => {
+              allPhases.push({ phaseNum: p, catIdx: ci });
+            });
+          });
+          const totalSegments = allPhases.length;
+          const segmentAngle = (2 * Math.PI) / totalSegments;
+          const segGap = 0.02;
 
-          const fillRatio = Math.max(0, Math.min(combinedRatio, 1));
-          const fillEndA = startA + fillRatio * 2 * Math.PI;
-          const fillLargeArc = fillRatio > 0.5 ? 1 : 0;
-          const fillD = fillRatio > 0.001
-            ? `M ${CX + r * Math.cos(startA)} ${CY + r * Math.sin(startA)} A ${r} ${r} 0 ${fillLargeArc} 1 ${CX + r * Math.cos(fillEndA)} ${CY + r * Math.sin(fillEndA)}`
-            : "";
+          const isRingActive = ring.catIndices.some(ci => categoryCompletion[ci].active);
 
           return (
             <g key={`aring-${ri}`}>
               <circle cx={CX} cy={CY} r={r}
                 fill="none" stroke="rgba(0,0,0,0.5)"
                 strokeWidth={t + 2} strokeOpacity={shadowOpacity * 0.5} />
-
-              <path d={bgTrackD} fill="none"
-                stroke={ringColor.color} strokeWidth={t}
-                strokeOpacity={bgOpacity} strokeLinecap="round"
-                filter={`url(#ringBevel${ri})`} />
 
               <circle cx={CX} cy={CY} r={r + t / 2 - 0.5}
                 fill="none" stroke={`rgba(255,255,255,${highlightOpacity})`}
@@ -654,35 +651,63 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
                 fill="none" stroke={`rgba(0,0,0,${shadowOpacity})`}
                 strokeWidth={0.6} />
 
-              {fillD && (
-                <>
-                  <path d={fillD} fill="none"
-                    stroke={ringColor.color} strokeWidth={t}
-                    strokeOpacity={0.88 + energyLevel * 0.12}
-                    strokeLinecap="round"
-                    className="analysis-ring-locked"
-                    style={{ filter: isActive ? `drop-shadow(0 0 8px ${ringColor.glow}) drop-shadow(0 0 3px ${ringColor.glow})` : `drop-shadow(0 0 3px ${ringColor.glow})` }} />
+              {allPhases.map((seg, si) => {
+                const catColor = CATEGORY_RING_COLORS[seg.catIdx] || ringColor;
+                const sa1 = -Math.PI / 2 + si * segmentAngle + segGap;
+                const sa2 = -Math.PI / 2 + (si + 1) * segmentAngle - segGap;
+                const arcSpan = sa2 - sa1;
+                const largeArc = arcSpan > Math.PI ? 1 : 0;
 
-                  {fillRatio > 0.01 && fillRatio < 1 && (
-                    <circle
-                      cx={CX + r * Math.cos(fillEndA)}
-                      cy={CY + r * Math.sin(fillEndA)}
-                      r={t / 2 + 3}
-                      fill={ringColor.color}
-                      fillOpacity={0.45 + energyLevel * 0.3}
-                      style={{ filter: `blur(3px)` }}
-                    />
-                  )}
-                </>
-              )}
+                const bgD = `M ${CX + r * Math.cos(sa1)} ${CY + r * Math.sin(sa1)} A ${r} ${r} 0 ${largeArc} 1 ${CX + r * Math.cos(sa2)} ${CY + r * Math.sin(sa2)}`;
 
-              {isActive && runState === "running" && (
-                <path d={bgTrackD} fill="none"
-                  stroke={ringColor.color} strokeWidth={t + 6}
-                  strokeOpacity={0.08 + energyLevel * 0.1}
-                  strokeLinecap="round"
-                  className="analysis-ring-glow" />
-              )}
+                const state = getState(seg.phaseNum);
+                const isComplete = state === "complete";
+                const isProcessing = state === "processing" || state === "retry";
+                const isError = state === "hardlock";
+
+                let fillOpacity = 0;
+                let fillColor = catColor.color;
+                if (isComplete) { fillOpacity = 0.85 + energyLevel * 0.15; }
+                else if (isProcessing) { fillOpacity = 0.55 + energyLevel * 0.2; }
+                else if (isError) { fillColor = "#8B0000"; fillOpacity = 0.6; }
+
+                const bgOpacity = 0.12 + (isProcessing ? 0.08 : 0);
+
+                return (
+                  <g key={`arseg-${ri}-${si}`}>
+                    <path d={bgD} fill="none"
+                      stroke={catColor.color} strokeWidth={t}
+                      strokeOpacity={bgOpacity}
+                      filter={`url(#ringBevel${ri})`} />
+
+                    {fillOpacity > 0 && (
+                      <path d={bgD} fill="none"
+                        stroke={fillColor} strokeWidth={t}
+                        strokeOpacity={fillOpacity}
+                        className="analysis-ring-locked"
+                        style={{ filter: isProcessing ? `drop-shadow(0 0 8px ${catColor.glow}) drop-shadow(0 0 3px ${catColor.glow})` : isComplete ? `drop-shadow(0 0 3px ${catColor.glow})` : undefined }} />
+                    )}
+
+                    {isProcessing && runState === "running" && (
+                      <path d={bgD} fill="none"
+                        stroke={catColor.color} strokeWidth={t + 6}
+                        strokeOpacity={0.08 + energyLevel * 0.1}
+                        className="analysis-ring-glow" />
+                    )}
+                  </g>
+                );
+              })}
+
+              {isRingActive && runState === "running" && (() => {
+                const activeCatIdx = ring.catIndices.find(ci => categoryCompletion[ci].active);
+                const activeGlowColor = activeCatIdx !== undefined ? CATEGORY_RING_COLORS[activeCatIdx] : ringColor;
+                return (
+                  <circle cx={CX} cy={CY} r={r}
+                    fill="none" stroke={activeGlowColor.color} strokeWidth={t + 4}
+                    strokeOpacity={0.04 + energyLevel * 0.04}
+                    className="analysis-ring-glow" />
+                );
+              })()}
             </g>
           );
         })}
@@ -1175,7 +1200,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           </textPath>
         </text>
 
-        {/* Category labels — positioned outside outermost ring, 5 evenly spaced */}
+        {/* Category labels with integrated arc indicators */}
         {([
           { label: "OBSERVATION", angle: -144, catIdx: 0 },
           { label: "SYMBOLIC", angle: -72, catIdx: 1 },
@@ -1184,25 +1209,69 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           { label: "AUDIT", angle: 144, catIdx: 4 },
         ]).map(({ label, angle, catIdx }) => {
           const rad = (angle - 90) * (Math.PI / 180);
-          const labelR = 260;
+          const labelR = 286;
           const x = CX + labelR * Math.cos(rad);
           const y = CY + labelR * Math.sin(rad);
           const cc = categoryCompletion[catIdx];
           const isActive = cc.active && runState === "running";
-          const ringColorEntry = ACTIVITY_RING_COLORS[catIdx];
-          const activeColor = ringColorEntry ? ringColorEntry.color : "#00e5ff";
-          const doneColor = ringColorEntry ? ringColorEntry.color : "#00b8d4";
+          const catColor = CATEGORY_RING_COLORS[catIdx];
+          const activeColor = catColor ? catColor.color : "#00e5ff";
+          const doneColor = catColor ? catColor.color : "#00b8d4";
+
+          const arcR = 278;
+          const arcSpan = 58 * (Math.PI / 180);
+          const arcStart = rad - arcSpan / 2;
+          const arcEnd = rad + arcSpan / 2;
+          const arcLarge = arcSpan > Math.PI ? 1 : 0;
+          const arcD = `M ${CX + arcR * Math.cos(arcStart)} ${CY + arcR * Math.sin(arcStart)} A ${arcR} ${arcR} 0 ${arcLarge} 1 ${CX + arcR * Math.cos(arcEnd)} ${CY + arcR * Math.sin(arcEnd)}`;
+
+          const phases = PHASE_CATEGORIES[catIdx].phases;
+          const phaseArcSpan = arcSpan / phases.length;
+          const phaseGap = 0.008;
+
           return (
-            <text key={label} x={x} y={y}
-              textAnchor="middle" dominantBaseline="middle"
-              fontSize="6.5" fontFamily="'Orbitron', monospace"
-              fill={isActive ? activeColor : cc.ratio >= 1 ? doneColor : "#8B7355"}
-              fillOpacity={isActive ? 0.7 : cc.ratio >= 1 ? 0.55 : 0.25}
-              letterSpacing="1.2"
-              filter={isActive ? "url(#subtleGlow)" : undefined}
-              data-testid={`quadrant-label-${label.toLowerCase()}`}>
-              {label}
-            </text>
+            <g key={`catlabel-${label}`}>
+              <path d={arcD} fill="none"
+                stroke={activeColor} strokeWidth={2}
+                strokeOpacity={isActive ? 0.35 : cc.ratio >= 1 ? 0.25 : 0.08} />
+
+              {phases.map((pNum, pi) => {
+                const pState = getState(pNum);
+                const pComplete = pState === "complete";
+                const pProcessing = pState === "processing" || pState === "retry";
+                const pError = pState === "hardlock";
+                const psa1 = arcStart + pi * phaseArcSpan + phaseGap;
+                const psa2 = arcStart + (pi + 1) * phaseArcSpan - phaseGap;
+                const pLarge = (psa2 - psa1) > Math.PI ? 1 : 0;
+                const pD = `M ${CX + arcR * Math.cos(psa1)} ${CY + arcR * Math.sin(psa1)} A ${arcR} ${arcR} 0 ${pLarge} 1 ${CX + arcR * Math.cos(psa2)} ${CY + arcR * Math.sin(psa2)}`;
+
+                let segOpacity = 0;
+                let segColor = activeColor;
+                if (pComplete) { segOpacity = 0.8; }
+                else if (pProcessing) { segOpacity = 0.6; }
+                else if (pError) { segColor = "#8B0000"; segOpacity = 0.5; }
+
+                if (segOpacity <= 0) return null;
+                return (
+                  <path key={`catseg-${catIdx}-${pi}`} d={pD} fill="none"
+                    stroke={segColor} strokeWidth={3}
+                    strokeOpacity={segOpacity}
+                    strokeLinecap="round"
+                    style={pProcessing ? { filter: `drop-shadow(0 0 4px ${catColor.glow})` } : undefined} />
+                );
+              })}
+
+              <text x={x} y={y}
+                textAnchor="middle" dominantBaseline="middle"
+                fontSize="6.5" fontFamily="'Orbitron', monospace"
+                fill={isActive ? activeColor : cc.ratio >= 1 ? doneColor : "#8B7355"}
+                fillOpacity={isActive ? 0.7 : cc.ratio >= 1 ? 0.55 : 0.25}
+                letterSpacing="1.2"
+                filter={isActive ? "url(#subtleGlow)" : undefined}
+                data-testid={`quadrant-label-${label.toLowerCase()}`}>
+                {label}
+              </text>
+            </g>
           );
         })}
       </svg>
