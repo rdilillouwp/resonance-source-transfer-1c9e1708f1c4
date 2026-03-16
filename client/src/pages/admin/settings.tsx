@@ -71,7 +71,7 @@ export default function AdminSettings() {
   const currentOutput = Number(pricingData?.outputPer1m ?? 10.0);
   const currentWater = Number(pricingData?.waterLitersPer1m ?? 0.5);
 
-  const inputCls = "bg-white/[0.04] border border-white/10 rounded-md px-3 py-2.5 text-sm font-mono text-white/70 placeholder:text-white/20 focus:outline-none focus:border-amber-500/30 transition-colors w-full";
+  const inputCls = "bg-white/[0.04] border border-white/10 rounded-md px-3 py-2.5 text-sm font-mono text-white/70 placeholder:text-white/35 focus:outline-none focus:border-amber-500/30 transition-colors w-full";
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 max-w-2xl">
@@ -84,13 +84,13 @@ export default function AdminSettings() {
           </div>
           <div>
             <h3 className="text-sm font-mono font-bold text-white/70">Change Admin Password</h3>
-            <p className="text-[10px] font-mono text-white/25">Update the password used to access the admin panel</p>
+            <p className="text-[10px] font-mono text-white/40">Update the password used to access the admin panel</p>
           </div>
         </div>
         <div className="p-5">
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
-              <label htmlFor="current-password" className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Current Password</label>
+              <label htmlFor="current-password" className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Current Password</label>
               <div className="relative">
                 <input
                   id="current-password"
@@ -105,7 +105,7 @@ export default function AdminSettings() {
                 <button
                   type="button"
                   onClick={() => setShowCurrent((v) => !v)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/20 hover:text-white/50 transition-colors"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/35 hover:text-white/65 transition-colors"
                   data-testid="button-toggle-current-pw"
                   aria-label={showCurrent ? "Hide current password" : "Show current password"}
                 >
@@ -116,7 +116,7 @@ export default function AdminSettings() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <label htmlFor="new-password" className="text-[10px] font-mono text-white/30 uppercase tracking-wider">New Password</label>
+                <label htmlFor="new-password" className="text-[10px] font-mono text-white/45 uppercase tracking-wider">New Password</label>
                 <div className="relative">
                   <input
                     id="new-password"
@@ -131,7 +131,7 @@ export default function AdminSettings() {
                   <button
                     type="button"
                     onClick={() => setShowNew((v) => !v)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/20 hover:text-white/50 transition-colors"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/35 hover:text-white/65 transition-colors"
                     data-testid="button-toggle-new-pw"
                     aria-label={showNew ? "Hide new password" : "Show new password"}
                   >
@@ -141,7 +141,7 @@ export default function AdminSettings() {
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor="confirm-password" className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Confirm New Password</label>
+                <label htmlFor="confirm-password" className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Confirm New Password</label>
                 <div className="relative">
                   <input
                     id="confirm-password"
@@ -156,7 +156,7 @@ export default function AdminSettings() {
                   <button
                     type="button"
                     onClick={() => setShowConfirm((v) => !v)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/20 hover:text-white/50 transition-colors"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/35 hover:text-white/65 transition-colors"
                     data-testid="button-toggle-confirm-pw"
                     aria-label={showConfirm ? "Hide confirm password" : "Show confirm password"}
                   >
@@ -199,34 +199,34 @@ export default function AdminSettings() {
           </div>
           <div>
             <h3 className="text-sm font-mono font-bold text-white/70">API Pricing Rates</h3>
-            <p className="text-[10px] font-mono text-white/25">Token pricing used to calculate estimated cost on Usage page</p>
+            <p className="text-[10px] font-mono text-white/40">Token pricing used to calculate estimated cost on Usage page</p>
           </div>
         </div>
         <div className="p-5 space-y-4">
           <div className="bg-black/20 rounded-lg border border-white/5 p-3" data-testid="panel-current-rates">
-            <div className="text-[9px] font-mono text-white/20 uppercase tracking-wider mb-2">Current Rates</div>
+            <div className="text-[9px] font-mono text-white/35 uppercase tracking-wider mb-2">Current Rates</div>
             <div className="grid grid-cols-3 gap-4">
               <div>
-                <span className="text-[10px] font-mono text-white/30">Input tokens</span>
-                <p className="text-lg font-mono font-bold text-green-400/80">${currentInput.toFixed(2)} <span className="text-[10px] text-white/20 font-normal">/1M</span></p>
+                <span className="text-[10px] font-mono text-white/45">Input tokens</span>
+                <p className="text-lg font-mono font-bold text-green-400/80">${currentInput.toFixed(2)} <span className="text-[10px] text-white/35 font-normal">/1M</span></p>
               </div>
               <div>
-                <span className="text-[10px] font-mono text-white/30">Output tokens</span>
-                <p className="text-lg font-mono font-bold text-green-400/80">${currentOutput.toFixed(2)} <span className="text-[10px] text-white/20 font-normal">/1M</span></p>
+                <span className="text-[10px] font-mono text-white/45">Output tokens</span>
+                <p className="text-lg font-mono font-bold text-green-400/80">${currentOutput.toFixed(2)} <span className="text-[10px] text-white/35 font-normal">/1M</span></p>
               </div>
               <div>
                 <div className="flex items-center gap-1">
                   <Droplets className="w-3 h-3 text-cyan-400/60" />
-                  <span className="text-[10px] font-mono text-white/30">Water usage</span>
+                  <span className="text-[10px] font-mono text-white/45">Water usage</span>
                 </div>
-                <p className="text-lg font-mono font-bold text-cyan-400/80">{currentWater.toFixed(2)} <span className="text-[10px] text-white/20 font-normal">L/1M tokens</span></p>
+                <p className="text-lg font-mono font-bold text-cyan-400/80">{currentWater.toFixed(2)} <span className="text-[10px] text-white/35 font-normal">L/1M tokens</span></p>
               </div>
             </div>
           </div>
 
           <div className="grid grid-cols-3 gap-4">
             <div className="space-y-1.5">
-              <label htmlFor="input-rate" className="text-[10px] font-mono text-white/30 uppercase tracking-wider">New Input $/1M</label>
+              <label htmlFor="input-rate" className="text-[10px] font-mono text-white/45 uppercase tracking-wider">New Input $/1M</label>
               <input
                 id="input-rate"
                 data-testid="input-pricing-input-rate"
@@ -240,7 +240,7 @@ export default function AdminSettings() {
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="output-rate" className="text-[10px] font-mono text-white/30 uppercase tracking-wider">New Output $/1M</label>
+              <label htmlFor="output-rate" className="text-[10px] font-mono text-white/45 uppercase tracking-wider">New Output $/1M</label>
               <input
                 id="output-rate"
                 data-testid="input-pricing-output-rate"
@@ -254,7 +254,7 @@ export default function AdminSettings() {
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="water-rate" className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Water L/1M Tokens</label>
+              <label htmlFor="water-rate" className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Water L/1M Tokens</label>
               <input
                 id="water-rate"
                 data-testid="input-pricing-water-rate"
@@ -276,7 +276,7 @@ export default function AdminSettings() {
           >
             {savePricing.isPending ? "Saving..." : "Save Rates"}
           </Button>
-          <p className="text-[10px] font-mono text-white/15">
+          <p className="text-[10px] font-mono text-white/30">
             Defaults: $2.50 input / $10.00 output per 1M tokens / 0.50 L water per 1M tokens. Actual billed amounts may differ.
           </p>
         </div>
@@ -289,37 +289,37 @@ export default function AdminSettings() {
           </div>
           <div>
             <h3 className="text-sm font-mono font-bold text-white/70">System Information</h3>
-            <p className="text-[10px] font-mono text-white/25">Runtime environment and status</p>
+            <p className="text-[10px] font-mono text-white/40">Runtime environment and status</p>
           </div>
         </div>
         <div className="p-5">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="bg-black/20 rounded-lg border border-white/5 p-3" data-testid="info-version">
               <div className="flex items-center gap-2 mb-1.5">
-                <Shield className="w-3.5 h-3.5 text-white/15" />
-                <span className="text-[9px] font-mono text-white/20 uppercase tracking-wider">App Version</span>
+                <Shield className="w-3.5 h-3.5 text-white/30" />
+                <span className="text-[9px] font-mono text-white/35 uppercase tracking-wider">App Version</span>
               </div>
-              <p className="text-sm font-mono font-bold text-white/60">v1.1.0</p>
-              <p className="text-[10px] font-mono text-white/20 mt-0.5">RESONANCE Protocol</p>
+              <p className="text-sm font-mono font-bold text-white/75">v1.1.0</p>
+              <p className="text-[10px] font-mono text-white/35 mt-0.5">RESONANCE Protocol</p>
             </div>
             <div className="bg-black/20 rounded-lg border border-white/5 p-3" data-testid="info-environment">
               <div className="flex items-center gap-2 mb-1.5">
-                <Globe className="w-3.5 h-3.5 text-white/15" />
-                <span className="text-[9px] font-mono text-white/20 uppercase tracking-wider">Environment</span>
+                <Globe className="w-3.5 h-3.5 text-white/30" />
+                <span className="text-[9px] font-mono text-white/35 uppercase tracking-wider">Environment</span>
               </div>
-              <p className="text-sm font-mono font-bold text-white/60">Production</p>
-              <p className="text-[10px] font-mono text-white/20 mt-0.5">Node.js + Express</p>
+              <p className="text-sm font-mono font-bold text-white/75">Production</p>
+              <p className="text-[10px] font-mono text-white/35 mt-0.5">Node.js + Express</p>
             </div>
             <div className="bg-black/20 rounded-lg border border-white/5 p-3" data-testid="info-database">
               <div className="flex items-center gap-2 mb-1.5">
-                <Database className="w-3.5 h-3.5 text-white/15" />
-                <span className="text-[9px] font-mono text-white/20 uppercase tracking-wider">Database</span>
+                <Database className="w-3.5 h-3.5 text-white/30" />
+                <span className="text-[9px] font-mono text-white/35 uppercase tracking-wider">Database</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <div className="w-2 h-2 rounded-full bg-green-400/60 animate-pulse" />
                 <p className="text-sm font-mono font-bold text-green-400/70">Connected</p>
               </div>
-              <p className="text-[10px] font-mono text-white/20 mt-0.5">PostgreSQL</p>
+              <p className="text-[10px] font-mono text-white/35 mt-0.5">PostgreSQL</p>
             </div>
           </div>
         </div>
@@ -332,7 +332,7 @@ export default function AdminSettings() {
           </div>
           <div>
             <h3 className="text-sm font-mono font-bold text-white/70">Developer Tools</h3>
-            <p className="text-[10px] font-mono text-white/25">Testing and diagnostic utilities</p>
+            <p className="text-[10px] font-mono text-white/40">Testing and diagnostic utilities</p>
           </div>
         </div>
         <div className="p-5">
@@ -340,7 +340,7 @@ export default function AdminSettings() {
             <Server className="w-3.5 h-3.5" />
             Runtime Test
           </a>
-          <p className="text-[10px] font-mono text-white/20 mt-2">Execute a diagnostic runtime test to verify system configuration and connectivity.</p>
+          <p className="text-[10px] font-mono text-white/35 mt-2">Execute a diagnostic runtime test to verify system configuration and connectivity.</p>
         </div>
       </div>
     </div>

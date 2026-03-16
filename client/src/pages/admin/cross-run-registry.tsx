@@ -93,21 +93,21 @@ function PatternRow({ pattern, onUpdate }: { pattern: CrossRunPattern; onUpdate:
       <div className="border border-white/5 rounded-lg overflow-hidden" data-testid={`card-pattern-${pattern.id}`}>
         <CollapsibleTrigger className="w-full">
           <div className="flex items-center gap-3 px-4 py-3 hover:bg-white/[0.02] transition-colors">
-            {expanded ? <ChevronDown className="w-3.5 h-3.5 text-white/30 shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 text-white/30 shrink-0" />}
+            {expanded ? <ChevronDown className="w-3.5 h-3.5 text-white/45 shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 text-white/45 shrink-0" />}
             <div className="flex-1 flex items-center gap-3 min-w-0">
               <Badge variant="outline" className={`text-[9px] font-mono font-bold ${statusInfo.color} shrink-0`} data-testid={`badge-status-${pattern.id}`}>
                 {statusInfo.label}
               </Badge>
-              <span className="text-xs font-mono text-white/50 shrink-0">{TYPE_LABELS[pattern.patternType] || pattern.patternType}</span>
+              <span className="text-xs font-mono text-white/65 shrink-0">{TYPE_LABELS[pattern.patternType] || pattern.patternType}</span>
               {pattern.suggestedCanonName && (
                 <span className="text-xs font-mono text-amber-400/80 font-bold truncate" data-testid={`text-canon-name-${pattern.id}`}>
                   "{pattern.suggestedCanonName}"
                 </span>
               )}
-              <span className="text-[10px] font-mono text-white/30 ml-auto shrink-0" data-testid={`text-occurrences-${pattern.id}`}>
+              <span className="text-[10px] font-mono text-white/45 ml-auto shrink-0" data-testid={`text-occurrences-${pattern.id}`}>
                 {pattern.occurrenceCount} run{pattern.occurrenceCount !== 1 ? "s" : ""}
               </span>
-              <span className="text-[10px] font-mono text-white/30 shrink-0">
+              <span className="text-[10px] font-mono text-white/45 shrink-0">
                 conf: {pattern.confidenceScore}%
               </span>
               {driftList.length > 0 && (
@@ -120,16 +120,16 @@ function PatternRow({ pattern, onUpdate }: { pattern: CrossRunPattern; onUpdate:
           <div className="px-4 pb-4 pt-1 space-y-3 border-t border-white/5">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
-                <span className="text-[9px] font-mono text-white/30 uppercase tracking-widest">Linked Symbols</span>
+                <span className="text-[9px] font-mono text-white/45 uppercase tracking-widest">Linked Symbols</span>
                 <div className="flex flex-wrap gap-1 mt-1">
                   {pattern.linkedSymbols.slice(0, 20).map((s, i) => (
-                    <Badge key={i} variant="outline" className="text-[9px] font-mono border-white/10 text-white/50">{s}</Badge>
+                    <Badge key={i} variant="outline" className="text-[9px] font-mono border-white/10 text-white/65">{s}</Badge>
                   ))}
-                  {pattern.linkedSymbols.length === 0 && <span className="text-[10px] text-white/20 italic">none</span>}
+                  {pattern.linkedSymbols.length === 0 && <span className="text-[10px] text-white/35 italic">none</span>}
                 </div>
               </div>
               <div>
-                <span className="text-[9px] font-mono text-white/30 uppercase tracking-widest">Matched Sessions</span>
+                <span className="text-[9px] font-mono text-white/45 uppercase tracking-widest">Matched Sessions</span>
                 <div className="flex flex-wrap gap-1 mt-1">
                   {pattern.matchedRunIds.map((id) => (
                     <Link key={id} href={`/sessions/${id}`}>
@@ -144,10 +144,10 @@ function PatternRow({ pattern, onUpdate }: { pattern: CrossRunPattern; onUpdate:
 
             {pattern.linkedPhases.length > 0 && (
               <div>
-                <span className="text-[9px] font-mono text-white/30 uppercase tracking-widest">Linked Phases</span>
+                <span className="text-[9px] font-mono text-white/45 uppercase tracking-widest">Linked Phases</span>
                 <div className="flex flex-wrap gap-1 mt-1">
                   {pattern.linkedPhases.map((p, i) => (
-                    <Badge key={i} variant="outline" className="text-[9px] font-mono border-white/10 text-white/40">{p}</Badge>
+                    <Badge key={i} variant="outline" className="text-[9px] font-mono border-white/10 text-white/55">{p}</Badge>
                   ))}
                 </div>
               </div>
@@ -162,7 +162,7 @@ function PatternRow({ pattern, onUpdate }: { pattern: CrossRunPattern; onUpdate:
                   {driftList.map((d: DriftWarningEntry, i: number) => (
                     <div key={i} className="text-[10px] font-mono text-orange-300/50 bg-orange-500/5 border border-orange-500/10 rounded px-2 py-1" data-testid={`text-drift-warning-${pattern.id}-${i}`}>
                       Session {d.sessionA} vs {d.sessionB}: {d.dimension} — {d.valueA} → {d.valueB}
-                      {d.likelyCause && <span className="block text-white/30 mt-0.5">{d.likelyCause}</span>}
+                      {d.likelyCause && <span className="block text-white/45 mt-0.5">{d.likelyCause}</span>}
                     </div>
                   ))}
                 </div>
@@ -180,7 +180,7 @@ function PatternRow({ pattern, onUpdate }: { pattern: CrossRunPattern; onUpdate:
               <Button
                 size="sm"
                 variant="outline"
-                className="h-7 text-[10px] font-mono border-white/10 text-white/40 hover:text-white/70"
+                className="h-7 text-[10px] font-mono border-white/10 text-white/55 hover:text-white/70"
                 onClick={() => updateMutation.mutate({ suggestedCanonName: editName })}
                 disabled={updateMutation.isPending}
                 data-testid={`button-save-name-${pattern.id}`}
@@ -212,7 +212,7 @@ function PatternRow({ pattern, onUpdate }: { pattern: CrossRunPattern; onUpdate:
             </div>
 
             {pattern.notes && (
-              <div className="text-[10px] font-mono text-white/30 italic">{pattern.notes}</div>
+              <div className="text-[10px] font-mono text-white/45 italic">{pattern.notes}</div>
             )}
           </div>
         </CollapsibleContent>
@@ -307,22 +307,22 @@ export default function CrossRunRegistry() {
             <SelectItem value="drift_detection">Drift Detection</SelectItem>
           </SelectContent>
         </Select>
-        <span className="text-[10px] font-mono text-white/20 ml-auto">
+        <span className="text-[10px] font-mono text-white/35 ml-auto">
           {patterns?.length ?? 0} pattern{(patterns?.length ?? 0) !== 1 ? "s" : ""}
         </span>
       </div>
 
       {isLoading ? (
         <div className="flex items-center justify-center py-12 gap-3">
-          <Loader2 className="w-4 h-4 animate-spin text-white/30" />
-          <span className="text-sm font-mono text-white/30">Loading patterns...</span>
+          <Loader2 className="w-4 h-4 animate-spin text-white/45" />
+          <span className="text-sm font-mono text-white/45">Loading patterns...</span>
         </div>
       ) : !patterns?.length ? (
         <Card className="glass-panel border-white/5">
           <CardContent className="py-12 flex flex-col items-center gap-3 text-center">
-            <Layers className="w-8 h-8 text-white/10" />
-            <p className="text-sm font-mono text-white/25">No cross-run patterns detected yet.</p>
-            <p className="text-xs font-mono text-white/15">Patterns emerge automatically after multiple completed runs.</p>
+            <Layers className="w-8 h-8 text-white/25" />
+            <p className="text-sm font-mono text-white/40">No cross-run patterns detected yet.</p>
+            <p className="text-xs font-mono text-white/30">Patterns emerge automatically after multiple completed runs.</p>
           </CardContent>
         </Card>
       ) : (

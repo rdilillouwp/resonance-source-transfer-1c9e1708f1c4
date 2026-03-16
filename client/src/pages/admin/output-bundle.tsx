@@ -13,15 +13,15 @@ function BundleCard({ title, icon: Icon, children, isEmpty }: { title: string; i
   return (
     <Card className="glass-panel border-white/5">
       <CardHeader className="pb-3">
-        <CardTitle className="text-xs font-mono text-white/50 tracking-widest flex items-center gap-2">
+        <CardTitle className="text-xs font-mono text-white/65 tracking-widest flex items-center gap-2">
           <Icon className="w-3.5 h-3.5" />
           {title}
-          {isEmpty && <span className="ml-auto text-[9px] font-mono text-white/20 normal-case tracking-normal">no phase output</span>}
+          {isEmpty && <span className="ml-auto text-[9px] font-mono text-white/35 normal-case tracking-normal">no phase output</span>}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-2">
         {isEmpty ? (
-          <p className="text-[11px] font-mono text-white/20 italic">No output was captured for this phase in the source session.</p>
+          <p className="text-[11px] font-mono text-white/35 italic">No output was captured for this phase in the source session.</p>
         ) : children}
       </CardContent>
     </Card>
@@ -30,13 +30,13 @@ function BundleCard({ title, icon: Icon, children, isEmpty }: { title: string; i
 
 function Field({ label, value }: { label: string; value: string | number | boolean | null | undefined }) {
   const display = value === null || value === undefined || value === "" ? (
-    <span className="text-white/15 italic">—</span>
+    <span className="text-white/30 italic">—</span>
   ) : (
-    <span className="text-white/60">{String(value)}</span>
+    <span className="text-white/75">{String(value)}</span>
   );
   return (
     <div className="flex flex-col gap-0.5">
-      <span className="text-[9px] font-mono text-white/30 uppercase tracking-widest">{label}</span>
+      <span className="text-[9px] font-mono text-white/45 uppercase tracking-widest">{label}</span>
       <p className="text-[11px] font-mono leading-relaxed">{display}</p>
     </div>
   );
@@ -45,13 +45,13 @@ function Field({ label, value }: { label: string; value: string | number | boole
 function ListField({ label, items }: { label: string; items: string[] | undefined }) {
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-[9px] font-mono text-white/30 uppercase tracking-widest">{label}</span>
+      <span className="text-[9px] font-mono text-white/45 uppercase tracking-widest">{label}</span>
       {!items?.length ? (
-        <span className="text-[11px] font-mono text-white/15 italic">—</span>
+        <span className="text-[11px] font-mono text-white/30 italic">—</span>
       ) : (
         <div className="flex flex-wrap gap-1.5">
           {items.map((item, i) => (
-            <Badge key={i} variant="outline" className="text-[10px] font-mono border-white/10 text-white/50" data-testid={`badge-${label.toLowerCase().replace(/\s+/g, "-")}-${i}`}>
+            <Badge key={i} variant="outline" className="text-[10px] font-mono border-white/10 text-white/65" data-testid={`badge-${label.toLowerCase().replace(/\s+/g, "-")}-${i}`}>
               {item}
             </Badge>
           ))}
@@ -105,7 +105,7 @@ export default function OutputBundlePage() {
     <div className="space-y-8 animate-in fade-in duration-300">
       <div className="flex items-center gap-3 mb-2">
         <Link href={`/sessions/${sessionId}`}>
-          <button className="flex items-center gap-1.5 text-xs font-mono text-white/40 hover:text-white/70 transition-colors" data-testid="link-back-session">
+          <button className="flex items-center gap-1.5 text-xs font-mono text-white/55 hover:text-white/70 transition-colors" data-testid="link-back-session">
             <ArrowLeft className="w-3.5 h-3.5" /> Session {sessionId}
           </button>
         </Link>
@@ -118,14 +118,14 @@ export default function OutputBundlePage() {
           </div>
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-white/90">Output Bundle</h1>
-            <p className="text-xs font-mono text-white/30">Session SES-{String(sessionId).padStart(4, "0")}</p>
+            <p className="text-xs font-mono text-white/45">Session SES-{String(sessionId).padStart(4, "0")}</p>
           </div>
         </div>
         {bundle && (
           <Button
             size="sm"
             variant="outline"
-            className="text-[11px] font-mono border-white/10 text-white/40 hover:text-white/70 hover:border-white/20 gap-1.5"
+            className="text-[11px] font-mono border-white/10 text-white/55 hover:text-white/70 hover:border-white/20 gap-1.5"
             onClick={() => recompute.mutate()}
             disabled={recompute.isPending}
             data-testid="button-recompute-bundle"
@@ -137,7 +137,7 @@ export default function OutputBundlePage() {
       </div>
 
       {isLoading && (
-        <div className="flex items-center gap-3 text-white/40 py-12 justify-center">
+        <div className="flex items-center gap-3 text-white/55 py-12 justify-center">
           <Loader2 className="w-4 h-4 animate-spin" />
           <span className="text-sm font-mono">Assembling bundle…</span>
         </div>
@@ -151,7 +151,7 @@ export default function OutputBundlePage() {
             </div>
             <div>
               <p className="text-sm font-mono text-red-400/70 mb-1">Bundle assembly failed or not yet available.</p>
-              <p className="text-[11px] font-mono text-white/25">The session may still be processing, or an error occurred during bundle construction.</p>
+              <p className="text-[11px] font-mono text-white/40">The session may still be processing, or an error occurred during bundle construction.</p>
             </div>
             <Button
               size="sm"

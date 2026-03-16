@@ -103,7 +103,7 @@ export default function ExplainIt() {
             <CardContent className="p-6 space-y-6">
               <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-end">
                 <div className="flex-1 w-full sm:w-auto">
-                  <label className="text-[10px] font-mono uppercase tracking-wider mb-2 block" style={{ color: "rgba(0,229,255,0.55)" }}>
+                  <label className="text-[10px] font-mono uppercase tracking-wider mb-2 block" style={{ color: "rgba(0,229,255,0.92)" }}>
                     Pick a session
                   </label>
                   <Select value={selectedSessionId} onValueChange={setSelectedSessionId}>
@@ -126,7 +126,7 @@ export default function ExplainIt() {
                   className="shrink-0"
                   style={{
                     background: "rgba(0,229,255,0.15)",
-                    borderColor: "rgba(0,229,255,0.30)",
+                    borderColor: "rgba(0,229,255,0.92)",
                     color: "rgba(0,229,255,0.90)",
                   }}
                 >
@@ -146,7 +146,7 @@ export default function ExplainIt() {
 
               {sessionExplainMutation.isPending && (
                 <div className="flex items-center justify-center py-12 gap-3" data-testid="loading-session-explanation">
-                  <Loader2 className="w-6 h-6 animate-spin" style={{ color: "rgba(0,229,255,0.60)" }} />
+                  <Loader2 className="w-6 h-6 animate-spin" style={{ color: "rgba(0,229,255,0.88)" }} />
                   <span className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.40)" }}>
                     Reading through the session data and writing your explanation...
                   </span>
@@ -177,8 +177,8 @@ export default function ExplainIt() {
                   }}
                 >
                   <div className="flex items-center gap-2 mb-3">
-                    <MessageCircle className="w-4 h-4" style={{ color: "rgba(0,229,255,0.65)" }} />
-                    <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.55)" }}>
+                    <MessageCircle className="w-4 h-4" style={{ color: "rgba(0,229,255,0.90)" }} />
+                    <span className="text-[10px] font-mono uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.92)" }}>
                       Here's what happened
                     </span>
                   </div>

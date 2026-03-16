@@ -69,7 +69,7 @@ function statusBadge(status: string) {
     failed: { bg: "bg-red-950/30", text: "text-red-400/70", border: "border-red-500/20" },
     in_progress: { bg: "bg-blue-950/40", text: "text-blue-400", border: "border-blue-500/25" },
   };
-  const s = map[status] ?? { bg: "bg-white/5", text: "text-white/50", border: "border-white/10" };
+  const s = map[status] ?? { bg: "bg-white/5", text: "text-white/65", border: "border-white/10" };
   return (
     <Badge variant="outline" className={`h-5 px-1.5 text-[10px] font-mono font-bold ${s.bg} ${s.text} ${s.border}`}>
       {status.replace("_", " ").toUpperCase()}
@@ -100,7 +100,7 @@ const sessionComparators: Record<SessionSortKey, (a: SessionUsage, b: SessionUsa
   estimatedWaterLiters: (a, b) => a.estimatedWaterLiters - b.estimatedWaterLiters,
 };
 
-const sortBtnClass = "text-[9px] font-mono text-white/25 uppercase cursor-pointer select-none hover:text-white/50 transition-colors whitespace-nowrap inline-flex items-center gap-1";
+const sortBtnClass = "text-[9px] font-mono text-white/40 uppercase cursor-pointer select-none hover:text-white/65 transition-colors whitespace-nowrap inline-flex items-center gap-1";
 
 export default function AdminUsage() {
   const [ipFilter, setIpFilter] = useState("");
@@ -172,9 +172,9 @@ export default function AdminUsage() {
                   <Zap className="w-4 h-4 text-violet-400" />
                 </div>
                 <div>
-                  <p className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Total Tokens</p>
+                  <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Total Tokens</p>
                   <p className="text-2xl font-mono font-bold mt-0.5 text-white/90">{fmt(data.summary.totalTokens)}</p>
-                  <p className="text-[10px] font-mono text-white/25 mt-1">
+                  <p className="text-[10px] font-mono text-white/40 mt-1">
                     {fmt(data.summary.totalPromptTokens)} in · {fmt(data.summary.totalCompletionTokens)} out
                   </p>
                 </div>
@@ -187,9 +187,9 @@ export default function AdminUsage() {
                   <DollarSign className="w-4 h-4 text-green-400" />
                 </div>
                 <div>
-                  <p className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Est. Total Cost</p>
+                  <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Est. Total Cost</p>
                   <p className="text-2xl font-mono font-bold mt-0.5 text-green-400">${data.summary.totalCostUsd.toFixed(2)}</p>
-                  <p className="text-[10px] font-mono text-white/25 mt-1">
+                  <p className="text-[10px] font-mono text-white/40 mt-1">
                     {fmt(data.summary.totalSessions)} sessions
                   </p>
                 </div>
@@ -204,7 +204,7 @@ export default function AdminUsage() {
                       <Server className="w-4 h-4 text-amber-400" />
                     </div>
                     <div>
-                      <p className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Top Session</p>
+                      <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Top Session</p>
                       <p className="text-2xl font-mono font-bold mt-0.5 text-white/90">
                         SES-{String(topSession.sessionId).padStart(4, "0")}
                       </p>
@@ -220,8 +220,8 @@ export default function AdminUsage() {
                     <Server className="w-4 h-4 text-amber-400" />
                   </div>
                   <div>
-                    <p className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Top Session</p>
-                    <p className="text-sm text-white/20 mt-1">—</p>
+                    <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Top Session</p>
+                    <p className="text-sm text-white/35 mt-1">—</p>
                   </div>
                 </CardContent>
               </Card>
@@ -235,9 +235,9 @@ export default function AdminUsage() {
                       <Wifi className="w-4 h-4 text-blue-400" />
                     </div>
                     <div>
-                      <p className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Highest-Use IP</p>
+                      <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Highest-Use IP</p>
                       <p className="text-sm font-mono font-bold mt-1 truncate text-white/80">{topIp.clientIp}</p>
-                      <p className="text-[10px] font-mono text-white/25 mt-1">{fmt(topIp.totalTokens)} tokens</p>
+                      <p className="text-[10px] font-mono text-white/40 mt-1">{fmt(topIp.totalTokens)} tokens</p>
                     </div>
                   </CardContent>
                 </Card>
@@ -249,8 +249,8 @@ export default function AdminUsage() {
                     <Wifi className="w-4 h-4 text-blue-400" />
                   </div>
                   <div>
-                    <p className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Highest-Use IP</p>
-                    <p className="text-sm text-white/20 mt-1">—</p>
+                    <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Highest-Use IP</p>
+                    <p className="text-sm text-white/35 mt-1">—</p>
                   </div>
                 </CardContent>
               </Card>
@@ -262,9 +262,9 @@ export default function AdminUsage() {
                   <Droplets className="w-4 h-4 text-cyan-400" />
                 </div>
                 <div>
-                  <p className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Total Water Used</p>
+                  <p className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Total Water Used</p>
                   <p className="text-2xl font-mono font-bold mt-0.5 text-cyan-400">{fmtWater(data.summary.totalWaterLiters)}</p>
-                  <p className="text-[10px] font-mono text-white/25 mt-1">
+                  <p className="text-[10px] font-mono text-white/40 mt-1">
                     {Number(data.waterRateLitersPer1m).toFixed(2)} L per 1M tokens
                   </p>
                 </div>
@@ -275,8 +275,8 @@ export default function AdminUsage() {
           <Card className="glass-panel" data-testid="panel-cost-breakdown">
             <CardContent className="p-4">
               <div className="flex items-center gap-2 mb-3">
-                <BarChart3 className="w-4 h-4 text-white/25" />
-                <span className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Token Cost Breakdown</span>
+                <BarChart3 className="w-4 h-4 text-white/40" />
+                <span className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Token Cost Breakdown</span>
               </div>
               <div className="flex items-center gap-3">
                 <div className="flex-1">
@@ -294,11 +294,11 @@ export default function AdminUsage() {
                 <div className="flex items-center gap-4 shrink-0">
                   <div className="flex items-center gap-1.5">
                     <div className="w-2 h-2 rounded-full bg-violet-400/60" />
-                    <span className="text-[10px] font-mono text-white/40">Prompt {promptPct}%</span>
+                    <span className="text-[10px] font-mono text-white/55">Prompt {promptPct}%</span>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <div className="w-2 h-2 rounded-full bg-emerald-400/60" />
-                    <span className="text-[10px] font-mono text-white/40">Completion {completionPct}%</span>
+                    <span className="text-[10px] font-mono text-white/55">Completion {completionPct}%</span>
                   </div>
                 </div>
               </div>
@@ -307,18 +307,18 @@ export default function AdminUsage() {
 
           <Collapsible open={ipSectionOpen} onOpenChange={setIpSectionOpen}>
             <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2 mb-2">
-              <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest">Usage by IP ({sortedByIp.length} entries)</span>
-              {ipSectionOpen ? <ChevronDown className="w-4 h-4 text-white/20" /> : <ChevronRight className="w-4 h-4 text-white/20" />}
+              <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest">Usage by IP ({sortedByIp.length} entries)</span>
+              {ipSectionOpen ? <ChevronDown className="w-4 h-4 text-white/35" /> : <ChevronRight className="w-4 h-4 text-white/35" />}
             </CollapsibleTrigger>
             <CollapsibleContent>
           <Card className="glass-panel overflow-hidden" data-testid="table-usage-by-ip">
             <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <Database className="w-4 h-4 text-white/20" />
-                <span className="text-sm font-mono text-white/60">Usage by IP</span>
+                <Database className="w-4 h-4 text-white/35" />
+                <span className="text-sm font-mono text-white/75">Usage by IP</span>
               </div>
               <div className="relative">
-                <Search className="w-3 h-3 absolute left-2.5 top-1/2 -translate-y-1/2 text-white/20" />
+                <Search className="w-3 h-3 absolute left-2.5 top-1/2 -translate-y-1/2 text-white/35" />
                 <input
                   data-testid="input-filter-ip"
                   type="text"
@@ -326,7 +326,7 @@ export default function AdminUsage() {
                   value={ipFilter}
                   onChange={e => setIpFilter(e.target.value)}
                   aria-label="Filter by IP address"
-                  className="bg-white/[0.04] border border-white/8 rounded-md pl-7 pr-3 py-1.5 text-[11px] font-mono text-white/60 placeholder:text-white/15 focus:outline-none focus:border-white/20 transition-colors w-44"
+                  className="bg-white/[0.04] border border-white/8 rounded-md pl-7 pr-3 py-1.5 text-[11px] font-mono text-white/75 placeholder:text-white/30 focus:outline-none focus:border-white/20 transition-colors w-44"
                 />
               </div>
             </div>
@@ -349,7 +349,7 @@ export default function AdminUsage() {
                 {sortedByIp.length === 0 ? (
                   <div className="flex flex-col items-center py-10 gap-2">
                     <Wifi className="w-6 h-6 text-white/8" />
-                    <p className="text-sm text-white/20 font-mono">{ipFilter ? "No IPs match your filter." : "No IP usage data yet."}</p>
+                    <p className="text-sm text-white/35 font-mono">{ipFilter ? "No IPs match your filter." : "No IP usage data yet."}</p>
                   </div>
                 ) : (
                   (showAllIps ? sortedByIp : sortedByIp.slice(0, ROW_LIMIT)).map((row, i) => {
@@ -362,12 +362,12 @@ export default function AdminUsage() {
                         } hover:bg-white/[0.04]`}
                         data-testid={`row-ip-usage-${i}`}
                       >
-                        <span className="text-white/60 flex items-center gap-2">
+                        <span className="text-white/75 flex items-center gap-2">
                           {row.clientIp ?? "unknown"}
                           {isTop && <Badge variant="outline" className="h-4 px-1 text-[8px] font-mono text-amber-400 border-amber-500/25 bg-amber-500/10">TOP</Badge>}
                         </span>
-                        <span className="text-white/40 text-right">{row.sessionCount}</span>
-                        <span className="text-white/40 text-right">{fmt(row.totalTokens)}</span>
+                        <span className="text-white/55 text-right">{row.sessionCount}</span>
+                        <span className="text-white/55 text-right">{fmt(row.totalTokens)}</span>
                         <span className="text-green-400/80 text-right">{fmtCost(row.estimatedCostUsd)}</span>
                       </div>
                     );
@@ -375,7 +375,7 @@ export default function AdminUsage() {
                 )}
                 {sortedByIp.length > ROW_LIMIT && (
                   <div className="px-4 py-2 text-center border-t border-white/5">
-                    <button className="text-xs font-mono text-white/30 hover:text-white/60 transition-colors" onClick={() => setShowAllIps(!showAllIps)} data-testid="button-toggle-ips">
+                    <button className="text-xs font-mono text-white/45 hover:text-white/75 transition-colors" onClick={() => setShowAllIps(!showAllIps)} data-testid="button-toggle-ips">
                       {showAllIps ? "Show fewer" : `Show all ${sortedByIp.length}`}
                     </button>
                   </div>
@@ -388,18 +388,18 @@ export default function AdminUsage() {
 
           <Collapsible open={sessionSectionOpen} onOpenChange={setSessionSectionOpen}>
             <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2 mb-2">
-              <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest">Usage by Session ({sortedSessions.length} entries)</span>
-              {sessionSectionOpen ? <ChevronDown className="w-4 h-4 text-white/20" /> : <ChevronRight className="w-4 h-4 text-white/20" />}
+              <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest">Usage by Session ({sortedSessions.length} entries)</span>
+              {sessionSectionOpen ? <ChevronDown className="w-4 h-4 text-white/35" /> : <ChevronRight className="w-4 h-4 text-white/35" />}
             </CollapsibleTrigger>
             <CollapsibleContent>
           <Card className="glass-panel overflow-hidden" data-testid="table-usage-by-session">
             <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <Server className="w-4 h-4 text-white/20" />
-                <span className="text-sm font-mono text-white/60">Usage by Session</span>
+                <Server className="w-4 h-4 text-white/35" />
+                <span className="text-sm font-mono text-white/75">Usage by Session</span>
               </div>
               <div className="relative">
-                <Search className="w-3 h-3 absolute left-2.5 top-1/2 -translate-y-1/2 text-white/20" />
+                <Search className="w-3 h-3 absolute left-2.5 top-1/2 -translate-y-1/2 text-white/35" />
                 <input
                   data-testid="input-filter-session"
                   type="text"
@@ -407,7 +407,7 @@ export default function AdminUsage() {
                   value={sessionFilter}
                   onChange={e => setSessionFilter(e.target.value)}
                   aria-label="Filter by session ID, IP, or status"
-                  className="bg-white/[0.04] border border-white/8 rounded-md pl-7 pr-3 py-1.5 text-[11px] font-mono text-white/60 placeholder:text-white/15 focus:outline-none focus:border-white/20 transition-colors w-52"
+                  className="bg-white/[0.04] border border-white/8 rounded-md pl-7 pr-3 py-1.5 text-[11px] font-mono text-white/75 placeholder:text-white/30 focus:outline-none focus:border-white/20 transition-colors w-52"
                 />
               </div>
             </div>
@@ -448,7 +448,7 @@ export default function AdminUsage() {
                 {sortedSessions.length === 0 ? (
                   <div className="flex flex-col items-center py-10 gap-2">
                     <Server className="w-6 h-6 text-white/8" />
-                    <p className="text-sm text-white/20 font-mono">{sessionFilter ? "No sessions match your filter." : "No session usage data yet."}</p>
+                    <p className="text-sm text-white/35 font-mono">{sessionFilter ? "No sessions match your filter." : "No session usage data yet."}</p>
                   </div>
                 ) : (
                   (showAllSessions ? sortedSessions : sortedSessions.slice(0, ROW_LIMIT)).map((row, i) => (
@@ -460,17 +460,17 @@ export default function AdminUsage() {
                       data-testid={`row-session-usage-${row.sessionId}`}
                     >
                       <Link href={`/sessions/${row.sessionId}`} className="font-bold text-white/70 hover:text-amber-400/90 transition-colors" data-testid={`link-session-${row.sessionId}`}>SES-{String(row.sessionId).padStart(4, "0")}</Link>
-                      <span className="text-white/35">{format(new Date(row.createdAt), "MMM d HH:mm")}</span>
+                      <span className="text-white/50">{format(new Date(row.createdAt), "MMM d HH:mm")}</span>
                       {row.clientIp ? (
-                        <Link href={`/audit-logs?ip=${encodeURIComponent(row.clientIp)}`} className="text-white/30 truncate hover:text-blue-400/70 transition-colors" data-testid={`link-ip-${row.sessionId}`}>{row.clientIp}</Link>
+                        <Link href={`/audit-logs?ip=${encodeURIComponent(row.clientIp)}`} className="text-white/45 truncate hover:text-blue-400/70 transition-colors" data-testid={`link-ip-${row.sessionId}`}>{row.clientIp}</Link>
                       ) : (
-                        <span className="text-white/30 truncate">—</span>
+                        <span className="text-white/45 truncate">—</span>
                       )}
-                      <span className="text-white/30 truncate">{row.routeProfile ?? "—"}</span>
+                      <span className="text-white/45 truncate">{row.routeProfile ?? "—"}</span>
                       <span>{statusBadge(row.status)}</span>
-                      <span className="text-white/35 text-right">{fmt(row.promptTokens)}</span>
-                      <span className="text-white/35 text-right">{fmt(row.completionTokens)}</span>
-                      <span className="text-white/60 text-right">{fmt(row.totalTokens)}</span>
+                      <span className="text-white/50 text-right">{fmt(row.promptTokens)}</span>
+                      <span className="text-white/50 text-right">{fmt(row.completionTokens)}</span>
+                      <span className="text-white/75 text-right">{fmt(row.totalTokens)}</span>
                       <span className="text-cyan-400/70 text-right">{fmtWater(row.estimatedWaterLiters)}</span>
                       <span className="text-green-400/80 text-right">{fmtCost(row.estimatedCostUsd)}</span>
                     </div>
@@ -478,7 +478,7 @@ export default function AdminUsage() {
                 )}
                 {sortedSessions.length > ROW_LIMIT && (
                   <div className="px-4 py-2 text-center border-t border-white/5">
-                    <button className="text-xs font-mono text-white/30 hover:text-white/60 transition-colors" onClick={() => setShowAllSessions(!showAllSessions)} data-testid="button-toggle-sessions">
+                    <button className="text-xs font-mono text-white/45 hover:text-white/75 transition-colors" onClick={() => setShowAllSessions(!showAllSessions)} data-testid="button-toggle-sessions">
                       {showAllSessions ? "Show fewer" : `Show all ${sortedSessions.length}`}
                     </button>
                   </div>
@@ -489,7 +489,7 @@ export default function AdminUsage() {
             </CollapsibleContent>
           </Collapsible>
 
-          <p className="text-[11px] font-mono text-white/15 text-center pb-4">
+          <p className="text-[11px] font-mono text-white/30 text-center pb-4">
             Cost estimates based on configured pricing rates. Actual billed amounts may differ.
           </p>
         </>

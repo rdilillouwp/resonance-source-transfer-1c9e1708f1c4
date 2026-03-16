@@ -95,22 +95,22 @@ function PatternRow({ pattern }: { pattern: ResonancePattern }) {
       <div className="border border-white/5 rounded-lg overflow-hidden" data-testid={`card-resonance-pattern-${pattern.id}`}>
         <CollapsibleTrigger className="w-full">
           <div className="flex items-center gap-3 px-4 py-3 hover:bg-white/[0.02] transition-colors">
-            {expanded ? <ChevronDown className="w-3.5 h-3.5 text-white/30 shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 text-white/30 shrink-0" />}
+            {expanded ? <ChevronDown className="w-3.5 h-3.5 text-white/45 shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 text-white/45 shrink-0" />}
             <div className="flex-1 flex items-center gap-3 min-w-0">
               <Badge variant="outline" className={`text-[9px] font-mono font-bold ${statusColor} shrink-0`} data-testid={`badge-status-${pattern.id}`}>
                 {pattern.status === "emergent" ? "Emergent" : pattern.status === "active" ? "Active" : "Inactive"}
               </Badge>
-              <span className="text-xs font-mono text-white/50 shrink-0">
+              <span className="text-xs font-mono text-white/65 shrink-0">
                 {pattern.symbolCluster.slice(0, 3).join(", ")}
                 {pattern.symbolCluster.length > 3 && ` +${pattern.symbolCluster.length - 3}`}
               </span>
-              <span className="text-[10px] font-mono text-white/30 ml-auto shrink-0" data-testid={`text-occurrences-${pattern.id}`}>
+              <span className="text-[10px] font-mono text-white/45 ml-auto shrink-0" data-testid={`text-occurrences-${pattern.id}`}>
                 {pattern.occurrenceCount} run{pattern.occurrenceCount !== 1 ? "s" : ""}
               </span>
-              <span className="text-[10px] font-mono text-white/30 shrink-0">
+              <span className="text-[10px] font-mono text-white/45 shrink-0">
                 conf: {(confidence * 100).toFixed(1)}%
               </span>
-              <span className="text-[10px] font-mono text-white/30 shrink-0">
+              <span className="text-[10px] font-mono text-white/45 shrink-0">
                 res: {(resonance * 100).toFixed(0)}%
               </span>
               {pattern.status === "emergent" && (
@@ -123,47 +123,47 @@ function PatternRow({ pattern }: { pattern: ResonancePattern }) {
           <div className="px-4 pb-4 pt-1 space-y-3 border-t border-white/5">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div>
-                <span className="text-[9px] font-mono text-white/30 uppercase tracking-widest">Symbol Cluster</span>
+                <span className="text-[9px] font-mono text-white/45 uppercase tracking-widest">Symbol Cluster</span>
                 <div className="flex flex-wrap gap-1 mt-1">
                   {pattern.symbolCluster.slice(0, 15).map((s, i) => (
-                    <Badge key={i} variant="outline" className="text-[9px] font-mono border-white/10 text-white/50">{s}</Badge>
+                    <Badge key={i} variant="outline" className="text-[9px] font-mono border-white/10 text-white/65">{s}</Badge>
                   ))}
-                  {pattern.symbolCluster.length > 15 && <span className="text-[9px] text-white/20">+{pattern.symbolCluster.length - 15}</span>}
+                  {pattern.symbolCluster.length > 15 && <span className="text-[9px] text-white/35">+{pattern.symbolCluster.length - 15}</span>}
                 </div>
               </div>
               <div>
-                <span className="text-[9px] font-mono text-white/30 uppercase tracking-widest">Tone Cluster</span>
+                <span className="text-[9px] font-mono text-white/45 uppercase tracking-widest">Tone Cluster</span>
                 <div className="flex flex-wrap gap-1 mt-1">
                   {pattern.toneCluster.map((t, i) => (
                     <Badge key={i} variant="outline" className="text-[9px] font-mono border-purple-500/20 text-purple-400/60">{t}</Badge>
                   ))}
-                  {pattern.toneCluster.length === 0 && <span className="text-[10px] text-white/20 italic">none</span>}
+                  {pattern.toneCluster.length === 0 && <span className="text-[10px] text-white/35 italic">none</span>}
                 </div>
               </div>
               <div>
-                <span className="text-[9px] font-mono text-white/30 uppercase tracking-widest">Archetype Cluster</span>
+                <span className="text-[9px] font-mono text-white/45 uppercase tracking-widest">Archetype Cluster</span>
                 <div className="flex flex-wrap gap-1 mt-1">
                   {pattern.archetypeCluster.map((a, i) => (
                     <Badge key={i} variant="outline" className="text-[9px] font-mono border-amber-500/20 text-amber-400/60">{a}</Badge>
                   ))}
-                  {pattern.archetypeCluster.length === 0 && <span className="text-[10px] text-white/20 italic">none</span>}
+                  {pattern.archetypeCluster.length === 0 && <span className="text-[10px] text-white/35 italic">none</span>}
                 </div>
               </div>
             </div>
 
             <div>
-              <span className="text-[9px] font-mono text-white/30 uppercase tracking-widest">Behavior Signature</span>
+              <span className="text-[9px] font-mono text-white/45 uppercase tracking-widest">Behavior Signature</span>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-1">
                 {Object.entries(behavior).map(([key, value]) => (
                   <div key={key} className="text-[10px] font-mono">
-                    <span className="text-white/30">{key.replace(/_/g, " ")}: </span>
-                    <span className={BEHAVIOR_LEVEL_COLORS[value as string] || "text-white/50"}>{value as string}</span>
+                    <span className="text-white/45">{key.replace(/_/g, " ")}: </span>
+                    <span className={BEHAVIOR_LEVEL_COLORS[value as string] || "text-white/65"}>{value as string}</span>
                   </div>
                 ))}
               </div>
             </div>
 
-            <div className="flex items-center gap-4 text-[10px] font-mono text-white/30">
+            <div className="flex items-center gap-4 text-[10px] font-mono text-white/45">
               <span>Sessions: {pattern.sessionIds.length}</span>
               <span>First: {new Date(pattern.firstSeen).toLocaleDateString()}</span>
               <span>Last: {new Date(pattern.lastSeen).toLocaleDateString()}</span>
@@ -180,18 +180,18 @@ function PatternRow({ pattern }: { pattern: ResonancePattern }) {
               {showEvolution && evolution && (
                 <div className="mt-2 space-y-1">
                   {evolution.length === 0 ? (
-                    <span className="text-[10px] text-white/20 italic">No evolution logs yet</span>
+                    <span className="text-[10px] text-white/35 italic">No evolution logs yet</span>
                   ) : (
                     evolution.map((entry) => (
                       <div key={entry.id} className="text-[10px] font-mono bg-black/20 border border-white/5 rounded px-2 py-1" data-testid={`text-evolution-${entry.id}`}>
-                        <span className={EVENT_COLORS[entry.eventType] || "text-white/40"}>
+                        <span className={EVENT_COLORS[entry.eventType] || "text-white/55"}>
                           {entry.eventType.replace(/_/g, " ")}
                         </span>
-                        <span className="text-white/20 ml-2">
+                        <span className="text-white/35 ml-2">
                           {new Date(entry.createdAt).toLocaleString()}
                         </span>
                         {entry.sessionId && (
-                          <span className="text-white/20 ml-2">session #{entry.sessionId}</span>
+                          <span className="text-white/35 ml-2">session #{entry.sessionId}</span>
                         )}
                       </div>
                     ))
@@ -244,7 +244,7 @@ export default function ResonancePatterns() {
                 <Layers className="w-3 h-3" /> Total Patterns
               </div>
               <div className="text-2xl font-bold font-mono text-blue-400/80 mt-1" data-testid="text-total-patterns">{summary.totalPatterns}</div>
-              <div className="text-[10px] font-mono text-white/20 mt-0.5">{summary.activePatterns} active</div>
+              <div className="text-[10px] font-mono text-white/35 mt-0.5">{summary.activePatterns} active</div>
             </CardContent>
           </Card>
           <Card className="glass-panel border-emerald-500/10">
@@ -253,7 +253,7 @@ export default function ResonancePatterns() {
                 <Sparkles className="w-3 h-3" /> Emergent Structures
               </div>
               <div className="text-2xl font-bold font-mono text-emerald-400/80 mt-1" data-testid="text-emergent-count">{summary.emergentStructures}</div>
-              <div className="text-[10px] font-mono text-white/20 mt-0.5">≥10 runs, ≥80% conf</div>
+              <div className="text-[10px] font-mono text-white/35 mt-0.5">≥10 runs, ≥80% conf</div>
             </CardContent>
           </Card>
           <Card className="glass-panel border-amber-500/10">
@@ -284,12 +284,12 @@ export default function ResonancePatterns() {
           {summary.topEngagementClusters.length > 0 && (
             <Card className="glass-panel border-white/5">
               <CardContent className="p-4">
-                <div className="text-[9px] font-mono text-white/30 uppercase tracking-widest flex items-center gap-1 mb-2">
+                <div className="text-[9px] font-mono text-white/45 uppercase tracking-widest flex items-center gap-1 mb-2">
                   <Zap className="w-3 h-3" /> Top Engagement Clusters
                 </div>
                 {summary.topEngagementClusters.map((c, i) => (
                   <div key={i} className="flex items-center gap-2 py-1" data-testid={`text-engagement-cluster-${i}`}>
-                    <span className="text-[10px] font-mono text-white/40">{c.symbols.join(", ")}</span>
+                    <span className="text-[10px] font-mono text-white/55">{c.symbols.join(", ")}</span>
                     <span className="text-[10px] font-mono text-emerald-400/60 ml-auto">{(c.score * 100).toFixed(0)}%</span>
                   </div>
                 ))}
@@ -299,12 +299,12 @@ export default function ResonancePatterns() {
           {summary.topConversionClusters.length > 0 && (
             <Card className="glass-panel border-white/5">
               <CardContent className="p-4">
-                <div className="text-[9px] font-mono text-white/30 uppercase tracking-widest flex items-center gap-1 mb-2">
+                <div className="text-[9px] font-mono text-white/45 uppercase tracking-widest flex items-center gap-1 mb-2">
                   <BarChart2 className="w-3 h-3" /> Top Conversion Clusters
                 </div>
                 {summary.topConversionClusters.map((c, i) => (
                   <div key={i} className="flex items-center gap-2 py-1" data-testid={`text-conversion-cluster-${i}`}>
-                    <span className="text-[10px] font-mono text-white/40">{c.symbols.join(", ")}</span>
+                    <span className="text-[10px] font-mono text-white/55">{c.symbols.join(", ")}</span>
                     <span className="text-[10px] font-mono text-amber-400/60 ml-auto">{(c.score * 100).toFixed(0)}%</span>
                   </div>
                 ))}
@@ -326,8 +326,8 @@ export default function ResonancePatterns() {
                   <Badge variant="outline" className="text-[9px] border-emerald-500/30 text-emerald-400/80">
                     #{p.id}
                   </Badge>
-                  <span className="text-white/40">{p.symbolCluster.slice(0, 5).join(", ")}</span>
-                  <span className="text-white/20 ml-auto">{p.occurrenceCount} runs</span>
+                  <span className="text-white/55">{p.symbolCluster.slice(0, 5).join(", ")}</span>
+                  <span className="text-white/35 ml-auto">{p.occurrenceCount} runs</span>
                   <span className="text-emerald-400/60">{(parseFloat(p.confidence) * 100).toFixed(1)}% conf</span>
                 </div>
               ))}
@@ -348,22 +348,22 @@ export default function ResonancePatterns() {
             <SelectItem value="inactive">Inactive</SelectItem>
           </SelectContent>
         </Select>
-        <span className="text-[10px] font-mono text-white/20 ml-auto">
+        <span className="text-[10px] font-mono text-white/35 ml-auto">
           {patterns?.length ?? 0} pattern{(patterns?.length ?? 0) !== 1 ? "s" : ""}
         </span>
       </div>
 
       {isLoading ? (
         <div className="flex items-center justify-center py-12 gap-3">
-          <Loader2 className="w-4 h-4 animate-spin text-white/30" />
-          <span className="text-sm font-mono text-white/30">Loading resonance patterns...</span>
+          <Loader2 className="w-4 h-4 animate-spin text-white/45" />
+          <span className="text-sm font-mono text-white/45">Loading resonance patterns...</span>
         </div>
       ) : !patterns?.length ? (
         <Card className="glass-panel border-white/5">
           <CardContent className="py-12 flex flex-col items-center gap-3 text-center">
-            <Brain className="w-8 h-8 text-white/10" />
-            <p className="text-sm font-mono text-white/25" data-testid="text-empty-state">No resonance patterns detected yet.</p>
-            <p className="text-xs font-mono text-white/15">Patterns emerge automatically after completed protocol runs.</p>
+            <Brain className="w-8 h-8 text-white/25" />
+            <p className="text-sm font-mono text-white/40" data-testid="text-empty-state">No resonance patterns detected yet.</p>
+            <p className="text-xs font-mono text-white/30">Patterns emerge automatically after completed protocol runs.</p>
           </CardContent>
         </Card>
       ) : (

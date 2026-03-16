@@ -44,7 +44,7 @@ function CopyButton({ text }: { text: string }) {
     <button
       data-testid={`button-copy-${text}`}
       onClick={handleCopy}
-      className="ml-1.5 p-1 rounded text-white/25 hover:text-white/60 transition-colors"
+      className="ml-1.5 p-1 rounded text-white/40 hover:text-white/75 transition-colors"
       aria-label={`Copy code ${text}`}
     >
       {copied ? <Check className="w-3.5 h-3.5 text-green-400" /> : <Copy className="w-3.5 h-3.5" />}
@@ -95,7 +95,7 @@ function InviteShareGraphic({
     ctx.strokeStyle = "rgba(0,229,255,0.12)";
     ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(cx, ringY, ringR + 30, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = "rgba(0,229,255,0.25)";
+    ctx.strokeStyle = "rgba(0,229,255,0.38)";
     ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(cx, ringY, ringR, 0, Math.PI * 2); ctx.stroke();
     ctx.strokeStyle = "rgba(0,229,255,0.08)";
@@ -126,24 +126,24 @@ function InviteShareGraphic({
     ctx.fillText("UW", cx, ringY + 22);
 
     ctx.font = "bold 11px 'Courier New', monospace";
-    ctx.fillStyle = "rgba(0,229,255,0.35)";
+    ctx.fillStyle = "rgba(0,229,255,0.88)";
     ctx.letterSpacing = "6px";
     ctx.textAlign = "center";
     ctx.fillText("U R B A N   W O L F", cx, ringY - ringR - 50);
 
     ctx.font = "bold 13px 'Courier New', monospace";
-    ctx.fillStyle = "rgba(0,229,255,0.25)";
+    ctx.fillStyle = "rgba(0,229,255,0.38)";
     ctx.fillText("P R O T O C O L", cx, ringY - ringR - 32);
 
     const titleY = ringY + ringR + 80;
     ctx.font = "bold 14px 'Courier New', monospace";
-    ctx.fillStyle = "rgba(0,229,255,0.50)";
+    ctx.fillStyle = "rgba(0,229,255,0.90)";
     ctx.fillText("R E S O N A N C E   E N G I N E", cx, titleY);
 
     const divY = titleY + 40;
     const divGrad = ctx.createLinearGradient(cx - 200, 0, cx + 200, 0);
     divGrad.addColorStop(0, "rgba(0,229,255,0)");
-    divGrad.addColorStop(0.5, "rgba(0,229,255,0.35)");
+    divGrad.addColorStop(0.5, "rgba(0,229,255,0.88)");
     divGrad.addColorStop(1, "rgba(0,229,255,0)");
     ctx.strokeStyle = divGrad;
     ctx.lineWidth = 1;
@@ -169,7 +169,7 @@ function InviteShareGraphic({
     roundRect(ctx, codeBoxX, codeBoxY, codeBoxW, codeBoxH, 12);
     ctx.fill();
 
-    ctx.strokeStyle = "rgba(0,229,255,0.25)";
+    ctx.strokeStyle = "rgba(0,229,255,0.38)";
     ctx.lineWidth = 1.5;
     roundRect(ctx, codeBoxX, codeBoxY, codeBoxW, codeBoxH, 12);
     ctx.stroke();
@@ -186,7 +186,7 @@ function InviteShareGraphic({
 
     if (label) {
       ctx.font = "13px 'Courier New', monospace";
-      ctx.fillStyle = "rgba(0,229,255,0.40)";
+      ctx.fillStyle = "rgba(0,229,255,0.92)";
       ctx.fillText(label.toUpperCase(), cx, codeY + 70);
     }
 
@@ -254,13 +254,13 @@ function InviteShareGraphic({
       <div className="flex items-center justify-between px-4 py-3"
         style={{ borderBottom: "1px solid rgba(0,229,255,0.10)" }}>
         <div className="flex items-center gap-2">
-          <Image className="w-4 h-4" style={{ color: "rgba(0,229,255,0.55)" }} />
-          <span className="font-mono text-[10px] tracking-[0.14em] uppercase" style={{ color: "rgba(0,229,255,0.50)" }}>
+          <Image className="w-4 h-4" style={{ color: "rgba(0,229,255,0.92)" }} />
+          <span className="font-mono text-[10px] tracking-[0.14em] uppercase" style={{ color: "rgba(0,229,255,0.90)" }}>
             SHARE GRAPHIC
           </span>
-          <span className="font-mono text-xs text-white/40">{code}</span>
+          <span className="font-mono text-xs text-white/55">{code}</span>
         </div>
-        <button onClick={onDismiss} className="p-1 rounded hover:bg-white/5 text-white/25 hover:text-white/50 transition-colors">
+        <button onClick={onDismiss} className="p-1 rounded hover:bg-white/5 text-white/40 hover:text-white/65 transition-colors">
           <X className="w-4 h-4" />
         </button>
       </div>
@@ -268,7 +268,7 @@ function InviteShareGraphic({
         <canvas ref={canvasRef} className="rounded-lg max-w-full" style={{ maxHeight: 500, width: "auto", display: canvasRef.current?.width ? "block" : "none" }} />
         <div className="flex gap-3">
           <Button size="sm" variant="outline" onClick={handleGenerate} disabled={generating}
-            className="font-mono text-xs border-white/10 text-white/50 hover:text-white/80 hover:border-amber-500/30"
+            className="font-mono text-xs border-white/10 text-white/65 hover:text-white/80 hover:border-amber-500/30"
             data-testid="button-generate-graphic">
             {generating ? <Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" /> : <Image className="w-3.5 h-3.5 mr-2" />}
             {canvasRef.current?.width ? "Regenerate" : "Generate Preview"}
@@ -385,17 +385,17 @@ ${appUrl}`;
               </div>
             </div>
           </div>
-          <button onClick={onDismiss} className="p-1.5 rounded text-white/20 hover:text-white/50 transition-colors" data-testid="button-dismiss-template" aria-label="Dismiss invite template">
+          <button onClick={onDismiss} className="p-1.5 rounded text-white/35 hover:text-white/65 transition-colors" data-testid="button-dismiss-template" aria-label="Dismiss invite template">
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div style={{ height: "1px", background: "linear-gradient(90deg, transparent, rgba(0,229,255,0.35), transparent)" }} />
+        <div style={{ height: "1px", background: "linear-gradient(90deg, transparent, rgba(0,229,255,0.88), transparent)" }} />
 
         <div className="px-5 py-5 space-y-5">
           <div>
-            <div className="text-[12px] font-mono mb-1.5" style={{ color: "rgba(229,233,240,0.65)" }}>{greeting}</div>
-            <div className="text-[11px] leading-relaxed" style={{ color: "rgba(229,233,240,0.38)" }}>
+            <div className="text-[12px] font-mono mb-1.5" style={{ color: "rgba(229,233,240,0.92)" }}>{greeting}</div>
+            <div className="text-[11px] leading-relaxed" style={{ color: "rgba(229,233,240,0.72)" }}>
               You have been granted private access to{" "}
               <span className="font-semibold" style={{ color: `${cyan}0.70)` }}>Urban Wolf Protocol: Resonance</span>
               {" "}— an AI content enforcement system operating a 21-phase analysis protocol. Your session has been reserved.
@@ -419,7 +419,7 @@ ${appUrl}`;
           </div>
 
           <div>
-            <div className="text-[9px] font-mono uppercase tracking-[0.20em] mb-2.5" style={{ color: "rgba(229,233,240,0.25)" }}>
+            <div className="text-[9px] font-mono uppercase tracking-[0.20em] mb-2.5" style={{ color: "rgba(229,233,240,0.42)" }}>
               How to Access
             </div>
             <div className="space-y-2">
@@ -430,11 +430,11 @@ ${appUrl}`;
               ].map((step, i) => (
                 <div key={i} className="flex items-start gap-3">
                   <span className="text-[9px] font-mono font-bold shrink-0 mt-0.5 w-3 text-right" style={{ color: `${cyan}0.40)` }}>{i + 1}.</span>
-                  <span className="text-[11px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.40)" }}>{step}</span>
+                  <span className="text-[11px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.58)" }}>{step}</span>
                 </div>
               ))}
             </div>
-            <div className="mt-3 text-[10px] font-mono" style={{ color: "rgba(229,233,240,0.22)" }}>
+            <div className="mt-3 text-[10px] font-mono" style={{ color: "rgba(229,233,240,0.58)" }}>
               Your code is single-use. Once you run the protocol, your session is preserved in view-only mode.
             </div>
           </div>
@@ -443,7 +443,7 @@ ${appUrl}`;
         <div style={{ height: "1px", background: "linear-gradient(90deg, transparent, rgba(0,229,255,0.15), transparent)" }} />
 
         <div className="px-5 py-4" style={{ background: "rgba(4,7,12,0.50)" }}>
-          <div className="text-[9px] font-mono leading-relaxed mb-3" style={{ color: "rgba(229,233,240,0.18)" }}>
+          <div className="text-[9px] font-mono leading-relaxed mb-3" style={{ color: "rgba(229,233,240,0.52)" }}>
             Disclaimer: This is a private beta access invitation. Results generated by Urban Wolf Protocol: Resonance are for informational and enforcement-analysis purposes only. This session and its outputs may be retained for audit and compliance review. Access is non-transferable.
           </div>
           <div style={{ height: "1px", background: `${cyan}0.08)`, marginBottom: "12px" }} />
@@ -463,7 +463,7 @@ ${appUrl}`;
           className="font-mono text-[10px] gap-1.5"
           style={copied
             ? { background: "rgba(34,197,94,0.15)", color: "rgba(134,239,172,0.80)", border: "1px solid rgba(34,197,94,0.25)" }
-            : { background: "rgba(0,229,255,0.12)", color: "rgba(0,229,255,0.75)", border: "1px solid rgba(0,229,255,0.25)" }}
+            : { background: "rgba(0,229,255,0.12)", color: "rgba(0,229,255,0.88)", border: "1px solid rgba(0,229,255,0.38)" }}
         >
           {copied ? <><Check className="w-3 h-3" />Copied!</> : <><Mail className="w-3 h-3" />Copy as Text</>}
         </Button>
@@ -479,7 +479,7 @@ ${appUrl}`;
         <button
           data-testid="button-dismiss-template-footer"
           onClick={onDismiss}
-          className="text-[10px] font-mono text-white/25 hover:text-white/50 transition-colors"
+          className="text-[10px] font-mono text-white/40 hover:text-white/65 transition-colors"
         >
           Dismiss
         </button>
@@ -626,7 +626,7 @@ export default function AdminInvites() {
           ctx.font = "bold 36px 'Courier New', monospace";
           ctx.fillText(inviteCode.code, 540, 700);
           ctx.font = "14px 'Courier New', monospace";
-          ctx.fillStyle = "rgba(0,229,255,0.60)";
+          ctx.fillStyle = "rgba(0,229,255,0.88)";
           ctx.fillText("urbanwolfprotocol.com", 540, 900);
         }
         const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/png"));
@@ -692,9 +692,9 @@ export default function AdminInvites() {
   const activeCodes = useMemo(() => codes.filter(c => c.useCount < c.maxUses).length, [codes]);
   const totalUses = useMemo(() => codes.reduce((sum, c) => sum + c.useCount, 0), [codes]);
 
-  const inputClass = "bg-white/[0.04] border border-white/10 rounded-md px-3 py-2.5 text-sm font-mono text-white/70 placeholder:text-white/20 focus:outline-none focus:border-amber-500/30 transition-colors";
+  const inputClass = "bg-white/[0.04] border border-white/10 rounded-md px-3 py-2.5 text-sm font-mono text-white/70 placeholder:text-white/35 focus:outline-none focus:border-amber-500/30 transition-colors";
 
-  const sortBtnClass = "text-[9px] font-mono text-white/25 uppercase cursor-pointer select-none hover:text-white/50 transition-colors whitespace-nowrap inline-flex items-center gap-1";
+  const sortBtnClass = "text-[9px] font-mono text-white/40 uppercase cursor-pointer select-none hover:text-white/65 transition-colors whitespace-nowrap inline-flex items-center gap-1";
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 max-w-3xl">
@@ -704,21 +704,21 @@ export default function AdminInvites() {
         <div className="glass-panel rounded-xl p-4 bg-gradient-to-br from-violet-500/10 to-transparent">
           <div className="flex items-center gap-2 mb-1">
             <TicketCheck className="w-4 h-4 text-violet-400/70" />
-            <span className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Total Codes</span>
+            <span className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Total Codes</span>
           </div>
           <p className="text-2xl font-mono font-bold text-white/90" data-testid="stat-total-codes">{codes.length}</p>
         </div>
         <div className="glass-panel rounded-xl p-4 bg-gradient-to-br from-green-500/10 to-transparent">
           <div className="flex items-center gap-2 mb-1">
             <Zap className="w-4 h-4 text-green-400/70" />
-            <span className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Active</span>
+            <span className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Active</span>
           </div>
           <p className="text-2xl font-mono font-bold text-green-400" data-testid="stat-active-codes">{activeCodes}</p>
         </div>
         <div className="glass-panel rounded-xl p-4 bg-gradient-to-br from-amber-500/10 to-transparent">
           <div className="flex items-center gap-2 mb-1">
             <Users className="w-4 h-4 text-amber-400/70" />
-            <span className="text-[10px] font-mono text-white/30 uppercase tracking-wider">Total Uses</span>
+            <span className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Total Uses</span>
           </div>
           <p className="text-2xl font-mono font-bold text-amber-400" data-testid="stat-total-uses">{totalUses}</p>
         </div>
@@ -726,12 +726,12 @@ export default function AdminInvites() {
 
       <div className="glass-panel rounded-xl p-5 space-y-4" data-testid="panel-generate-code">
         <div className="flex items-center gap-2 mb-1">
-          <Plus className="w-4 h-4 text-white/20" />
-          <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest">Generate New Code</span>
+          <Plus className="w-4 h-4 text-white/35" />
+          <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest">Generate New Code</span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="sm:col-span-2 space-y-1.5">
-            <label className="text-[10px] font-mono text-white/30">Label <span className="text-white/15">(optional)</span></label>
+            <label className="text-[10px] font-mono text-white/45">Label <span className="text-white/30">(optional)</span></label>
             <input
               data-testid="input-invite-label"
               type="text"
@@ -742,7 +742,7 @@ export default function AdminInvites() {
             />
           </div>
           <div className="space-y-1.5">
-            <label className="text-[10px] font-mono text-white/30">Max uses</label>
+            <label className="text-[10px] font-mono text-white/45">Max uses</label>
             <input
               data-testid="input-invite-max-uses"
               type="number"
@@ -757,7 +757,7 @@ export default function AdminInvites() {
           </div>
         </div>
         <div className="space-y-1.5">
-          <label className="text-[10px] font-mono text-white/30">Custom Code <span className="text-white/15">(optional — leave blank to auto-generate)</span></label>
+          <label className="text-[10px] font-mono text-white/45">Custom Code <span className="text-white/30">(optional — leave blank to auto-generate)</span></label>
           <input
             data-testid="input-invite-custom-code"
             type="text"
@@ -768,7 +768,7 @@ export default function AdminInvites() {
           />
         </div>
         <div className="space-y-1.5">
-          <label className="text-[10px] font-mono text-white/30">Recipient <span className="text-white/15">(optional — name or email for the invite template)</span></label>
+          <label className="text-[10px] font-mono text-white/45">Recipient <span className="text-white/30">(optional — name or email for the invite template)</span></label>
           <input
             data-testid="input-invite-recipient"
             type="text"
@@ -778,7 +778,7 @@ export default function AdminInvites() {
             className={`w-full ${inputClass}`}
           />
         </div>
-        <div className="text-[10px] font-mono text-white/15">
+        <div className="text-[10px] font-mono text-white/30">
           Recipient name personalizes the invite template shown after generation. Leave blank for a generic greeting.
         </div>
         <Button
@@ -812,7 +812,7 @@ export default function AdminInvites() {
 
       <div className="space-y-3">
         <div className="flex items-center justify-between px-1">
-          <span className="text-[10px] font-mono text-white/30 uppercase tracking-widest">
+          <span className="text-[10px] font-mono text-white/45 uppercase tracking-widest">
             {codes.length} code{codes.length !== 1 ? "s" : ""}
           </span>
         </div>
@@ -834,7 +834,7 @@ export default function AdminInvites() {
           </div>
 
           {isLoading && (
-            <div className="flex items-center justify-center gap-2 text-xs font-mono text-white/25 py-10">
+            <div className="flex items-center justify-center gap-2 text-xs font-mono text-white/40 py-10">
               <Loader2 className="w-4 h-4 animate-spin" />Loading...
             </div>
           )}
@@ -842,7 +842,7 @@ export default function AdminInvites() {
           {!isLoading && codes.length === 0 && (
             <div className="flex flex-col items-center py-10 gap-2">
               <Key className="w-6 h-6 text-white/8" />
-              <p className="text-sm text-white/20 font-mono">No codes yet. Generate one above.</p>
+              <p className="text-sm text-white/35 font-mono">No codes yet. Generate one above.</p>
             </div>
           )}
 
@@ -862,7 +862,7 @@ export default function AdminInvites() {
                   >
                     <button
                       data-testid={`button-expand-${code.id}`}
-                      className="p-0.5 text-white/20 hover:text-white/50 transition-colors shrink-0"
+                      className="p-0.5 text-white/35 hover:text-white/65 transition-colors shrink-0"
                       aria-label={isExpanded ? "Collapse sessions" : "Expand sessions"}
                       onClick={(e) => { e.stopPropagation(); toggleExpand(code.id); }}
                     >
@@ -877,14 +877,14 @@ export default function AdminInvites() {
                           <CopyButton text={code.code} />
                         </span>
                       </div>
-                      <div className="text-xs font-mono text-white/35 truncate">
-                        {code.label || <span className="text-white/12 italic">No label</span>}
+                      <div className="text-xs font-mono text-white/50 truncate">
+                        {code.label || <span className="text-white/25 italic">No label</span>}
                       </div>
                       <div className="space-y-1 min-w-[100px]" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-between text-[10px] font-mono">
                           {editingId === code.id ? (
                             <div className="flex items-center gap-1">
-                              <span className="text-white/50">{code.useCount}/</span>
+                              <span className="text-white/65">{code.useCount}/</span>
                               <input
                                 ref={editInputRef}
                                 data-testid={`input-max-uses-${code.id}`}
@@ -902,12 +902,12 @@ export default function AdminInvites() {
                               />
                             </div>
                           ) : (
-                            <span className={`${exhausted ? "text-amber-400/70" : "text-white/50"} flex items-center gap-1`}>
+                            <span className={`${exhausted ? "text-amber-400/70" : "text-white/65"} flex items-center gap-1`}>
                               {code.useCount}/{code.maxUses}
                               <button
                                 data-testid={`button-edit-uses-${code.id}`}
                                 onClick={(e) => { e.stopPropagation(); startEditing(code); }}
-                                className="p-0.5 rounded text-white/15 hover:text-amber-400 hover:bg-amber-500/10 transition-colors"
+                                className="p-0.5 rounded text-white/30 hover:text-amber-400 hover:bg-amber-500/10 transition-colors"
                                 aria-label={`Edit max uses for ${code.code}`}
                                 title="Edit max uses"
                               >
@@ -930,7 +930,7 @@ export default function AdminInvites() {
                         />
                       </div>
                       <div className="flex items-center justify-end gap-3">
-                        <span className="text-[10px] font-mono text-white/20 hidden sm:block">
+                        <span className="text-[10px] font-mono text-white/35 hidden sm:block">
                           {new Date(code.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
                         </span>
                       </div>
@@ -938,7 +938,7 @@ export default function AdminInvites() {
                     <button
                       data-testid={`button-share-code-${code.id}`}
                       onClick={(e) => { e.stopPropagation(); handleNativeShare(code); }}
-                      className="p-1.5 rounded text-white/15 hover:text-green-400 hover:bg-green-500/10 transition-colors shrink-0"
+                      className="p-1.5 rounded text-white/30 hover:text-green-400 hover:bg-green-500/10 transition-colors shrink-0"
                       aria-label={`Share invite ${code.code}`}
                       title="Share invite code"
                     >
@@ -947,7 +947,7 @@ export default function AdminInvites() {
                     <button
                       data-testid={`button-email-code-${code.id}`}
                       onClick={(e) => { e.stopPropagation(); setEmailCodeId(emailCodeId === code.id ? null : code.id); setTemplateRecipient(""); }}
-                      className="p-1.5 rounded text-white/15 hover:text-blue-400 hover:bg-blue-500/10 transition-colors shrink-0"
+                      className="p-1.5 rounded text-white/30 hover:text-blue-400 hover:bg-blue-500/10 transition-colors shrink-0"
                       aria-label={`Generate email for ${code.code}`}
                       title="Generate email template"
                     >
@@ -956,7 +956,7 @@ export default function AdminInvites() {
                     <button
                       data-testid={`button-graphic-code-${code.id}`}
                       onClick={(e) => { e.stopPropagation(); setGraphicCode({ code: code.code, label: code.label }); }}
-                      className="p-1.5 rounded text-white/15 hover:text-amber-400 hover:bg-amber-500/10 transition-colors shrink-0"
+                      className="p-1.5 rounded text-white/30 hover:text-amber-400 hover:bg-amber-500/10 transition-colors shrink-0"
                       aria-label={`Generate share graphic for ${code.code}`}
                       title="Generate share graphic"
                     >
@@ -966,7 +966,7 @@ export default function AdminInvites() {
                       data-testid={`button-delete-code-${code.id}`}
                       onClick={(e) => { e.stopPropagation(); deleteMutation.mutate(code.id); }}
                       disabled={deleteMutation.isPending}
-                      className="p-1.5 rounded text-white/15 hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"
+                      className="p-1.5 rounded text-white/30 hover:text-red-400 hover:bg-red-500/10 transition-colors shrink-0"
                       aria-label={`Delete invite code ${code.code}`}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -987,7 +987,7 @@ export default function AdminInvites() {
                           placeholder="Recipient email (optional)"
                           value={templateRecipient}
                           onChange={(e) => setTemplateRecipient(e.target.value)}
-                          className="flex-1 bg-white/[0.04] border border-white/10 rounded px-3 py-1.5 text-[12px] font-mono text-white/70 placeholder:text-white/20 focus:outline-none focus:border-blue-400/40"
+                          className="flex-1 bg-white/[0.04] border border-white/10 rounded px-3 py-1.5 text-[12px] font-mono text-white/70 placeholder:text-white/35 focus:outline-none focus:border-blue-400/40"
                           style={{ fontSize: "16px" }}
                         />
                       </div>
@@ -1016,7 +1016,7 @@ export default function AdminInvites() {
                               toast({ title: "Copy failed", variant: "destructive" });
                             }
                           }}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded text-[11px] font-mono bg-white/[0.04] text-white/40 hover:bg-white/[0.08] hover:text-white/60 transition-colors"
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded text-[11px] font-mono bg-white/[0.04] text-white/55 hover:bg-white/[0.08] hover:text-white/75 transition-colors"
                         >
                           <Copy className="w-3 h-3" />
                           Copy
@@ -1024,7 +1024,7 @@ export default function AdminInvites() {
                         <button
                           data-testid={`button-close-email-${code.id}`}
                           onClick={() => setEmailCodeId(null)}
-                          className="ml-auto p-1.5 rounded text-white/20 hover:text-white/50 hover:bg-white/[0.06] transition-colors"
+                          className="ml-auto p-1.5 rounded text-white/35 hover:text-white/65 hover:bg-white/[0.06] transition-colors"
                         >
                           <X className="w-3 h-3" />
                         </button>
@@ -1042,7 +1042,7 @@ export default function AdminInvites() {
                         {cache?.loading ? (
                           <div className="flex items-center gap-2 py-2">
                             <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400/50" />
-                            <span className="text-[11px] font-mono text-white/30">Loading sessions...</span>
+                            <span className="text-[11px] font-mono text-white/45">Loading sessions...</span>
                           </div>
                         ) : cache?.error ? (
                           <div className="flex items-center gap-2 py-2">
@@ -1057,11 +1057,11 @@ export default function AdminInvites() {
                           </div>
                         ) : cache?.data && cache.data.length === 0 ? (
                           <div className="flex items-center gap-2 py-2">
-                            <span className="text-[11px] font-mono text-white/20 italic">No sessions yet</span>
+                            <span className="text-[11px] font-mono text-white/35 italic">No sessions yet</span>
                           </div>
                         ) : cache?.data ? (
                           <div className="space-y-1">
-                            <div className="text-[9px] font-mono uppercase tracking-[0.12em] text-white/20 mb-2">
+                            <div className="text-[9px] font-mono uppercase tracking-[0.12em] text-white/35 mb-2">
                               {cache.data.length} session{cache.data.length !== 1 ? "s" : ""}
                             </div>
                             {cache.data.map((s) => (
@@ -1072,7 +1072,7 @@ export default function AdminInvites() {
                                 className="flex items-center gap-3 px-3 py-2 rounded-md hover:bg-white/[0.04] transition-colors group"
                                 onClick={(e) => e.stopPropagation()}
                               >
-                                <span className="text-[11px] font-mono text-white/50 group-hover:text-white/70">
+                                <span className="text-[11px] font-mono text-white/65 group-hover:text-white/70">
                                   #{s.id}
                                 </span>
                                 <Badge variant="outline" className={`h-4 px-1.5 text-[8px] font-mono font-bold ${
@@ -1083,15 +1083,15 @@ export default function AdminInvites() {
                                   {s.status.toUpperCase()}
                                 </Badge>
                                 {s.subject && (
-                                  <span className="text-[10px] font-mono text-white/30 truncate max-w-[200px]" title={s.subject}>{s.subject}</span>
+                                  <span className="text-[10px] font-mono text-white/45 truncate max-w-[200px]" title={s.subject}>{s.subject}</span>
                                 )}
                                 {s.routeProfile && !s.subject && (
-                                  <span className="text-[10px] font-mono text-white/15">{s.routeProfile}</span>
+                                  <span className="text-[10px] font-mono text-white/30">{s.routeProfile}</span>
                                 )}
-                                <span className="text-[10px] font-mono text-white/15 ml-auto">
+                                <span className="text-[10px] font-mono text-white/30 ml-auto">
                                   {new Date(s.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
                                 </span>
-                                <ExternalLink className="w-3 h-3 text-white/10 group-hover:text-amber-400/50 transition-colors shrink-0" />
+                                <ExternalLink className="w-3 h-3 text-white/25 group-hover:text-amber-400/50 transition-colors shrink-0" />
                               </Link>
                             ))}
                           </div>
@@ -1104,14 +1104,14 @@ export default function AdminInvites() {
             })}
             {sortedCodes.length > CODE_ROW_LIMIT && !showAllCodes && (
               <div className="flex justify-center py-3 border-t border-white/5">
-                <button className="text-xs font-mono text-white/30 hover:text-white/60 transition-colors" onClick={() => setShowAllCodes(true)} data-testid="button-show-all-codes">
+                <button className="text-xs font-mono text-white/45 hover:text-white/75 transition-colors" onClick={() => setShowAllCodes(true)} data-testid="button-show-all-codes">
                   Show all {sortedCodes.length} codes
                 </button>
               </div>
             )}
             {showAllCodes && sortedCodes.length > CODE_ROW_LIMIT && (
               <div className="flex justify-center py-3 border-t border-white/5">
-                <button className="text-xs font-mono text-white/30 hover:text-white/60 transition-colors" onClick={() => setShowAllCodes(false)} data-testid="button-collapse-codes">
+                <button className="text-xs font-mono text-white/45 hover:text-white/75 transition-colors" onClick={() => setShowAllCodes(false)} data-testid="button-collapse-codes">
                   Show fewer
                 </button>
               </div>

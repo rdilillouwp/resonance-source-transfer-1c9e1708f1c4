@@ -315,8 +315,8 @@ function PerspectiveDiagnosticsTab() {
   if (isLoading) {
     return (
       <div className="glass-panel rounded-xl p-8 text-center">
-        <RefreshCcw className="w-5 h-5 animate-spin mx-auto text-white/30 mb-2" />
-        <p className="text-xs text-white/30 font-mono">Loading perspective diagnostics...</p>
+        <RefreshCcw className="w-5 h-5 animate-spin mx-auto text-white/45 mb-2" />
+        <p className="text-xs text-white/45 font-mono">Loading perspective diagnostics...</p>
       </div>
     );
   }
@@ -328,46 +328,46 @@ function PerspectiveDiagnosticsTab() {
     <div className="space-y-4">
       <div className="glass-panel rounded-xl overflow-hidden">
         <div className="px-4 py-3 border-b border-white/5">
-          <span className="text-xs font-mono font-bold text-white/60">Perspective Scope Governor & Multi-Perspective Analysis</span>
-          <p className="text-[10px] text-white/25 font-mono mt-0.5">Diagnostic flags, coverage metrics, and execution metadata for perspective analysis runs</p>
+          <span className="text-xs font-mono font-bold text-white/75">Perspective Scope Governor & Multi-Perspective Analysis</span>
+          <p className="text-[10px] text-white/40 font-mono mt-0.5">Diagnostic flags, coverage metrics, and execution metadata for perspective analysis runs</p>
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-4">
           <div className="bg-black/30 rounded-lg border border-white/5 p-3 text-center">
             <div className="text-lg font-mono font-bold text-white/80" data-testid="text-total-analyses">{analyses.length}</div>
-            <div className="text-[9px] font-mono text-white/30 uppercase">Total Analyses</div>
+            <div className="text-[9px] font-mono text-white/45 uppercase">Total Analyses</div>
           </div>
           <div className="bg-black/30 rounded-lg border border-white/5 p-3 text-center">
             <div className="text-lg font-mono font-bold text-amber-400/80" data-testid="text-governor-activations">
               {analyses.filter(a => a.diagnostics?.flags?.SCOPE_GOVERNOR_ACTIVE).length}
             </div>
-            <div className="text-[9px] font-mono text-white/30 uppercase">Governor Activations</div>
+            <div className="text-[9px] font-mono text-white/45 uppercase">Governor Activations</div>
           </div>
           <div className="bg-black/30 rounded-lg border border-white/5 p-3 text-center">
             <div className="text-lg font-mono font-bold text-green-400/80" data-testid="text-coverage-met">
               {analyses.filter(a => a.diagnostics?.flags?.COVERAGE_THRESHOLD_MET).length}
             </div>
-            <div className="text-[9px] font-mono text-white/30 uppercase">Coverage Met</div>
+            <div className="text-[9px] font-mono text-white/45 uppercase">Coverage Met</div>
           </div>
           <div className="bg-black/30 rounded-lg border border-white/5 p-3 text-center">
             <div className="text-lg font-mono font-bold text-red-400/80" data-testid="text-cap-reached">
               {analyses.filter(a => a.diagnostics?.flags?.STANDARD_CAP_REACHED).length}
             </div>
-            <div className="text-[9px] font-mono text-white/30 uppercase">Cap Reached</div>
+            <div className="text-[9px] font-mono text-white/45 uppercase">Cap Reached</div>
           </div>
         </div>
       </div>
 
       <div className="glass-panel rounded-xl overflow-hidden">
         <div className="px-4 py-3 border-b border-white/5 flex items-center justify-between">
-          <span className="text-xs font-mono font-bold text-white/60">Perspective Pool ({pool.length} available)</span>
+          <span className="text-xs font-mono font-bold text-white/75">Perspective Pool ({pool.length} available)</span>
         </div>
         <div className="p-4">
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
             {pool.map(p => (
               <div key={p.id} className="bg-black/20 rounded border border-white/5 p-2" data-testid={`perspective-pool-${p.id}`}>
-                <div className="text-[10px] font-mono font-bold text-white/60">{p.name}</div>
-                <div className="text-[9px] text-white/25 mt-0.5 leading-snug">{p.description}</div>
+                <div className="text-[10px] font-mono font-bold text-white/75">{p.name}</div>
+                <div className="text-[9px] text-white/40 mt-0.5 leading-snug">{p.description}</div>
               </div>
             ))}
           </div>
@@ -376,13 +376,13 @@ function PerspectiveDiagnosticsTab() {
 
       <div className="glass-panel rounded-xl overflow-hidden">
         <div className="px-4 py-3 border-b border-white/5">
-          <span className="text-xs font-mono font-bold text-white/60">Analysis History</span>
+          <span className="text-xs font-mono font-bold text-white/75">Analysis History</span>
         </div>
         <div className="divide-y divide-white/5">
           {analyses.length === 0 ? (
             <div className="p-8 text-center">
-              <Scan className="w-6 h-6 mx-auto text-white/15 mb-2" />
-              <p className="text-xs text-white/25 font-mono">No perspective analyses have been run yet.</p>
+              <Scan className="w-6 h-6 mx-auto text-white/30 mb-2" />
+              <p className="text-xs text-white/40 font-mono">No perspective analyses have been run yet.</p>
             </div>
           ) : (
             analyses.map((entry, idx) => {
@@ -412,21 +412,21 @@ function PerspectiveDiagnosticsTab() {
                           </Badge>
                         )}
                       </div>
-                      <div className="text-[9px] text-white/25 font-mono mt-1">
+                      <div className="text-[9px] text-white/40 font-mono mt-1">
                         {entry.createdAt ? new Date(entry.createdAt).toLocaleString() : "—"} · {d?.executionTimeMs ? `${(d.executionTimeMs / 1000).toFixed(1)}s` : "—"}
                       </div>
                     </div>
-                    {isExpanded ? <ChevronUp className="w-3.5 h-3.5 text-white/30" /> : <ChevronDown className="w-3.5 h-3.5 text-white/30" />}
+                    {isExpanded ? <ChevronUp className="w-3.5 h-3.5 text-white/45" /> : <ChevronDown className="w-3.5 h-3.5 text-white/45" />}
                   </button>
 
                   {isExpanded && d && (
                     <div className="px-4 pb-4 space-y-3">
                       <div className="bg-black/30 rounded-lg border border-white/5 p-3">
-                        <div className="text-[10px] font-mono font-bold text-white/40 uppercase mb-2">Diagnostic Flags</div>
+                        <div className="text-[10px] font-mono font-bold text-white/55 uppercase mb-2">Diagnostic Flags</div>
                         <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
                           {flags && Object.entries(flags).map(([key, value]) => (
                             <div key={key} className={`rounded px-2 py-1.5 text-center ${value ? "bg-green-500/10 border border-green-500/20" : "bg-zinc-800/50 border border-white/5"}`} data-testid={`flag-${key}`}>
-                              <div className={`text-[9px] font-mono font-bold ${value ? "text-green-400" : "text-white/20"}`}>
+                              <div className={`text-[9px] font-mono font-bold ${value ? "text-green-400" : "text-white/35"}`}>
                                 {value ? <Check className="w-3 h-3 inline mr-0.5" /> : <X className="w-3 h-3 inline mr-0.5" />}
                                 {key.replace(/_/g, " ")}
                               </div>
@@ -437,7 +437,7 @@ function PerspectiveDiagnosticsTab() {
 
                       {d.perspectiveNames && d.perspectiveNames.length > 0 && (
                         <div className="bg-black/30 rounded-lg border border-white/5 p-3">
-                          <div className="text-[10px] font-mono font-bold text-white/40 uppercase mb-2">Perspectives Used</div>
+                          <div className="text-[10px] font-mono font-bold text-white/55 uppercase mb-2">Perspectives Used</div>
                           <div className="flex flex-wrap gap-1.5">
                             {d.perspectiveNames.map((name: string, i: number) => (
                               <Badge key={i} className="text-[9px] bg-indigo-500/15 text-indigo-300 border-indigo-500/20" data-testid={`badge-perspective-${i}`}>
@@ -456,12 +456,12 @@ function PerspectiveDiagnosticsTab() {
                       )}
 
                       <div className="bg-black/30 rounded-lg border border-white/5 p-3">
-                        <div className="text-[10px] font-mono font-bold text-white/40 uppercase mb-2">Execution Metadata</div>
+                        <div className="text-[10px] font-mono font-bold text-white/55 uppercase mb-2">Execution Metadata</div>
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-[10px] font-mono">
-                          <div><span className="text-white/30">Perspectives Used:</span> <span className="text-white/70" data-testid="text-meta-used">{d.perspectivesUsed}</span></div>
-                          <div><span className="text-white/30">Stop Reason:</span> <span className="text-white/70" data-testid="text-meta-stop">{d.stopReason?.replace(/_/g, " ")}</span></div>
-                          <div><span className="text-white/30">Execution Time:</span> <span className="text-white/70" data-testid="text-meta-time">{d.executionTimeMs ? `${(d.executionTimeMs / 1000).toFixed(1)}s` : "—"}</span></div>
-                          <div><span className="text-white/30">Governor Active:</span> <span className="text-white/70" data-testid="text-meta-governor">{d.scopeGovernorActive ? "Yes" : "No"}</span></div>
+                          <div><span className="text-white/45">Perspectives Used:</span> <span className="text-white/70" data-testid="text-meta-used">{d.perspectivesUsed}</span></div>
+                          <div><span className="text-white/45">Stop Reason:</span> <span className="text-white/70" data-testid="text-meta-stop">{d.stopReason?.replace(/_/g, " ")}</span></div>
+                          <div><span className="text-white/45">Execution Time:</span> <span className="text-white/70" data-testid="text-meta-time">{d.executionTimeMs ? `${(d.executionTimeMs / 1000).toFixed(1)}s` : "—"}</span></div>
+                          <div><span className="text-white/45">Governor Active:</span> <span className="text-white/70" data-testid="text-meta-governor">{d.scopeGovernorActive ? "Yes" : "No"}</span></div>
                         </div>
                       </div>
                     </div>
@@ -656,9 +656,9 @@ export default function EmergenceControl() {
     if (!nonSeeds.length) {
       return (
         <div className="flex flex-col items-center justify-center py-16 gap-3">
-          <Network className="w-10 h-10 text-white/10" />
+          <Network className="w-10 h-10 text-white/25" />
           <p className="text-sm text-muted-foreground font-mono">No emergence relationships mapped yet.</p>
-          <p className="text-xs text-white/30">Relationships appear when EFs share module or phase patterns.</p>
+          <p className="text-xs text-white/45">Relationships appear when EFs share module or phase patterns.</p>
         </div>
       );
     }
@@ -674,7 +674,7 @@ export default function EmergenceControl() {
                 <span className="w-2.5 h-2.5 rounded-full inline-block" style={{ background: color, boxShadow: `0 0 6px ${color}40` }} />{cls}
               </span>
             ))}
-            <span className="text-[10px] text-white/20 ml-auto font-mono">Node size = recurrence</span>
+            <span className="text-[10px] text-white/35 ml-auto font-mono">Node size = recurrence</span>
           </div>
           <svg ref={canvasRef} width="100%" viewBox="0 0 700 400" className="bg-[#050810]">
             <defs>
@@ -709,16 +709,16 @@ export default function EmergenceControl() {
             <CardHeader className="p-4 pb-2 border-b border-white/5">
               <div className="flex items-center justify-between">
                 <span className="font-mono text-sm font-bold text-amber-400/90">{selectedEfData.efId}</span>
-                <Button variant="ghost" size="icon" className="h-6 w-6 text-white/40 hover:text-white" onClick={() => setSelectedGraphEf(null)} data-testid="button-close-graph-detail"><X className="h-3 w-3" /></Button>
+                <Button variant="ghost" size="icon" className="h-6 w-6 text-white/55 hover:text-white" onClick={() => setSelectedGraphEf(null)} data-testid="button-close-graph-detail"><X className="h-3 w-3" /></Button>
               </div>
               <StatusBadge status={selectedEfData.approvalStatus} />
             </CardHeader>
             <CardContent className="p-4 flex flex-col gap-3 text-xs">
-              <div><span className="text-white/30 text-[9px] uppercase font-mono">Behavior</span><p className="mt-0.5 text-white/70">{selectedEfData.behaviorSummary}</p></div>
-              <div><span className="text-white/30 text-[9px] uppercase font-mono">Modules</span><div className="flex flex-wrap gap-1 mt-1">{(selectedEfData.modulesInvolved as string[]).map(m => <Badge key={m} variant="outline" className="h-4 px-1 text-[9px] font-mono border-white/10">{m}</Badge>)}</div></div>
-              <div><span className="text-white/30 text-[9px] uppercase font-mono">ECS</span><EcsBadge ecs={selectedEfData.emergenceConfidenceScore} /></div>
-              <div><span className="text-white/30 text-[9px] uppercase font-mono">Parents</span><p className="mt-0.5 font-mono text-white/50">{(selectedEfData.parentNodes as string[])?.join(", ") || "—"}</p></div>
-              <div><span className="text-white/30 text-[9px] uppercase font-mono">Children</span><p className="mt-0.5 font-mono text-white/50">{(selectedEfData.childNodes as string[])?.join(", ") || "—"}</p></div>
+              <div><span className="text-white/45 text-[9px] uppercase font-mono">Behavior</span><p className="mt-0.5 text-white/70">{selectedEfData.behaviorSummary}</p></div>
+              <div><span className="text-white/45 text-[9px] uppercase font-mono">Modules</span><div className="flex flex-wrap gap-1 mt-1">{(selectedEfData.modulesInvolved as string[]).map(m => <Badge key={m} variant="outline" className="h-4 px-1 text-[9px] font-mono border-white/10">{m}</Badge>)}</div></div>
+              <div><span className="text-white/45 text-[9px] uppercase font-mono">ECS</span><EcsBadge ecs={selectedEfData.emergenceConfidenceScore} /></div>
+              <div><span className="text-white/45 text-[9px] uppercase font-mono">Parents</span><p className="mt-0.5 font-mono text-white/65">{(selectedEfData.parentNodes as string[])?.join(", ") || "—"}</p></div>
+              <div><span className="text-white/45 text-[9px] uppercase font-mono">Children</span><p className="mt-0.5 font-mono text-white/65">{(selectedEfData.childNodes as string[])?.join(", ") || "—"}</p></div>
             </CardContent>
           </Card>
         )}
@@ -785,10 +785,10 @@ export default function EmergenceControl() {
             </div>
             <span className="font-mono text-sm font-bold tracking-tight">EFDL PIPELINE</span>
             {diagnostics && getPipelineStatusBadge(diagnostics.pipelineHealthChecks)}
-            <span className="text-[10px] text-white/30 font-mono">{diagnostics?.totalCompletedSessions ?? 0} sessions</span>
+            <span className="text-[10px] text-white/45 font-mono">{diagnostics?.totalCompletedSessions ?? 0} sessions</span>
           </div>
           <CollapsibleTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-7 w-7 text-white/30 hover:text-white" data-testid="button-toggle-health-panel">
+            <Button variant="ghost" size="icon" className="h-7 w-7 text-white/45 hover:text-white" data-testid="button-toggle-health-panel">
               {isHealthPanelOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
             </Button>
           </CollapsibleTrigger>
@@ -797,7 +797,7 @@ export default function EmergenceControl() {
           <div className="p-5 flex flex-col gap-6">
             <div className="flex flex-col gap-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-[10px] font-mono font-bold text-white/40 uppercase tracking-widest flex items-center gap-2"><LayoutGrid className="w-3.5 h-3.5" /> Diagnostic Events (D1–D6)</h3>
+                <h3 className="text-[10px] font-mono font-bold text-white/55 uppercase tracking-widest flex items-center gap-2"><LayoutGrid className="w-3.5 h-3.5" /> Diagnostic Events (D1–D6)</h3>
                 {diagnostics?.healthStatus === "unverified" && (
                   <span className="text-[10px] text-orange-500 font-bold animate-pulse flex items-center gap-1" data-testid="text-diagnostic-warning">
                     <AlertTriangle className="w-3 h-3" /> No events after 10+ runs
@@ -808,7 +808,7 @@ export default function EmergenceControl() {
                 {diagnostics?.events.map(ev => (
                   <div key={ev.id} className="rounded-lg border border-white/5 bg-black/30 p-3 flex flex-col gap-2 hover:border-white/10 transition-colors" data-testid={`card-diagnostic-${ev.id}`}>
                     <div className="flex items-start justify-between">
-                      <span className="text-[10px] font-mono text-white/30 font-bold">{ev.id}</span>
+                      <span className="text-[10px] font-mono text-white/45 font-bold">{ev.id}</span>
                       {ev.detected ? (
                         <div className="w-5 h-5 rounded-full bg-green-500/15 flex items-center justify-center">
                           <CheckCircle2 className="w-3 h-3 text-green-500" />
@@ -821,10 +821,10 @@ export default function EmergenceControl() {
                     </div>
                     <p className="text-[11px] font-semibold leading-tight text-white/80">{ev.name}</p>
                     <div className="flex flex-wrap gap-0.5">
-                      {ev.modules.map(m => <span key={m} className="text-[8px] font-mono text-white/20 bg-white/5 rounded px-1 py-0.5">{m}</span>)}
+                      {ev.modules.map(m => <span key={m} className="text-[8px] font-mono text-white/35 bg-white/5 rounded px-1 py-0.5">{m}</span>)}
                     </div>
-                    <p className="text-[9px] text-white/30 leading-snug mt-auto">{ev.meaning}</p>
-                    <div className="text-[9px] font-mono text-white/15 flex justify-between pt-1 border-t border-white/5">
+                    <p className="text-[9px] text-white/45 leading-snug mt-auto">{ev.meaning}</p>
+                    <div className="text-[9px] font-mono text-white/30 flex justify-between pt-1 border-t border-white/5">
                       <span>{ev.efId ?? "—"}</span>
                       <span>×{ev.recurrenceCount}</span>
                     </div>
@@ -834,7 +834,7 @@ export default function EmergenceControl() {
             </div>
 
             <div className="flex flex-col gap-3">
-              <h3 className="text-[10px] font-mono font-bold text-white/40 uppercase tracking-widest flex items-center gap-2"><Shield className="w-3.5 h-3.5" /> Health Checks (HC1–HC5)</h3>
+              <h3 className="text-[10px] font-mono font-bold text-white/55 uppercase tracking-widest flex items-center gap-2"><Shield className="w-3.5 h-3.5" /> Health Checks (HC1–HC5)</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
                 {diagnostics?.pipelineHealthChecks.map(check => {
                   const statusConfig = check.status === "ok"
@@ -845,11 +845,11 @@ export default function EmergenceControl() {
                   return (
                     <div key={check.id} className={`rounded-lg border ${statusConfig.bg} p-3 flex flex-col gap-2`} data-testid={`card-health-${check.id.toLowerCase()}`}>
                       <div className="flex items-center justify-between">
-                        <span className="text-[10px] font-mono font-bold text-white/40">{check.id}</span>
+                        <span className="text-[10px] font-mono font-bold text-white/55">{check.id}</span>
                         {statusConfig.icon}
                       </div>
-                      <p className="text-[11px] text-white/60 leading-snug">{check.description}</p>
-                      <p className="text-[9px] font-mono text-white/25 italic">{check.detail}</p>
+                      <p className="text-[11px] text-white/75 leading-snug">{check.description}</p>
+                      <p className="text-[9px] font-mono text-white/40 italic">{check.detail}</p>
                     </div>
                   );
                 })}
@@ -900,7 +900,7 @@ export default function EmergenceControl() {
         <TabsContent value="master-log" className="mt-4">
           <div className="glass-panel rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-white/5 flex items-center gap-3 flex-wrap">
-              <span className="text-xs font-mono font-bold text-white/60">M51/M52 — Master EF Log</span>
+              <span className="text-xs font-mono font-bold text-white/75">M51/M52 — Master EF Log</span>
               <div className="flex items-center gap-2 ml-auto flex-wrap">
                 <Select value={statusFilter} onValueChange={setStatusFilter}>
                   <SelectTrigger className="h-7 text-xs w-32 bg-black/30 border-white/10" data-testid="select-status-filter"><SelectValue placeholder="Status" /></SelectTrigger>
@@ -929,16 +929,16 @@ export default function EmergenceControl() {
               <Table>
                 <TableHeader>
                   <TableRow className="border-white/5 hover:bg-transparent">
-                    <TableHead className="text-[10px] font-mono w-8 text-white/25"></TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25">EF-ID</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25">Status</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25">Class</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25">Bucket</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25">Behavior Summary</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25 text-right">Rec.</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25 text-right">ECS</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25">Risk</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25">First Seen</TableHead>
+                    <TableHead className="text-[10px] font-mono w-8 text-white/40"></TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40">EF-ID</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40">Status</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40">Class</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40">Bucket</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40">Behavior Summary</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40 text-right">Rec.</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40 text-right">ECS</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40">Risk</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40">First Seen</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -954,16 +954,16 @@ export default function EmergenceControl() {
                   ) : filteredMasterLog.map(ef => (
                     <Fragment key={ef.efId}>
                       <TableRow className="cursor-pointer hover:bg-white/[0.03] border-white/5 transition-colors" onClick={() => setExpandedEf(expandedEf === ef.efId ? null : ef.efId)} data-testid={`row-ef-${ef.efId}`}>
-                        <TableCell className="p-2 text-white/20">{expandedEf === ef.efId ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}</TableCell>
+                        <TableCell className="p-2 text-white/35">{expandedEf === ef.efId ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}</TableCell>
                         <TableCell className="font-mono text-xs font-bold text-amber-400/80">{ef.efId}</TableCell>
                         <TableCell><StatusBadge status={ef.approvalStatus} /></TableCell>
                         <TableCell><ClassBadge cls={ef.detectionClass} /></TableCell>
                         <TableCell><Badge variant="outline" className="h-5 px-1.5 text-[10px] font-mono border-white/10">{ef.registryBucket}</Badge></TableCell>
-                        <TableCell className="text-xs max-w-48 truncate text-white/60">{ef.behaviorSummary.slice(0, 60)}{ef.behaviorSummary.length > 60 ? "…" : ""}</TableCell>
-                        <TableCell className="text-xs text-right font-mono text-white/50">{ef.recurrenceCount}</TableCell>
+                        <TableCell className="text-xs max-w-48 truncate text-white/75">{ef.behaviorSummary.slice(0, 60)}{ef.behaviorSummary.length > 60 ? "…" : ""}</TableCell>
+                        <TableCell className="text-xs text-right font-mono text-white/65">{ef.recurrenceCount}</TableCell>
                         <TableCell className="text-right"><EcsBadge ecs={ef.emergenceConfidenceScore} /></TableCell>
                         <TableCell><Badge variant="outline" className={`h-5 px-1.5 text-[10px] font-bold ${getRiskColor(ef.riskClassification)}`}>{ef.riskClassification}</Badge></TableCell>
-                        <TableCell className="text-[10px] text-white/30 font-mono">{formatDate(ef.createdAt)}</TableCell>
+                        <TableCell className="text-[10px] text-white/45 font-mono">{formatDate(ef.createdAt)}</TableCell>
                       </TableRow>
                       {expandedEf === ef.efId && (
                         <TableRow key={`${ef.efId}-detail`} className="border-white/5">
@@ -976,51 +976,51 @@ export default function EmergenceControl() {
                                   ["User Dep. Score", ef.userDependencyScore], ["Generalization", ef.generalizationScore], ["Module", ef.candidateModuleName ?? "—"], ["Seed Match", ef.seedMatch ?? "—"],
                                 ].map(([label, val]) => (
                                   <div key={String(label)} className="bg-black/30 rounded-lg p-2.5 border border-white/5">
-                                    <span className="text-[9px] text-white/25 uppercase font-mono block">{label}</span>
+                                    <span className="text-[9px] text-white/40 uppercase font-mono block">{label}</span>
                                     <span className="text-xs font-mono font-bold text-white/70">{String(val)}</span>
                                   </div>
                                 ))}
                               </div>
                               <div className="space-y-3">
                                 <div className="bg-black/30 rounded-lg p-3 border border-white/5">
-                                  <span className="text-[9px] text-white/25 uppercase font-mono block mb-1">Behavior Summary</span>
-                                  <p className="text-xs text-white/60">{ef.behaviorSummary}</p>
+                                  <span className="text-[9px] text-white/40 uppercase font-mono block mb-1">Behavior Summary</span>
+                                  <p className="text-xs text-white/75">{ef.behaviorSummary}</p>
                                 </div>
                                 {ef.inputPattern && (
                                   <div className="bg-black/30 rounded-lg p-3 border border-white/5">
-                                    <span className="text-[9px] text-white/25 uppercase font-mono block mb-1">Input Pattern</span>
-                                    <p className="text-xs text-white/60">{ef.inputPattern}</p>
+                                    <span className="text-[9px] text-white/40 uppercase font-mono block mb-1">Input Pattern</span>
+                                    <p className="text-xs text-white/75">{ef.inputPattern}</p>
                                   </div>
                                 )}
                                 {ef.outputImpact && (
                                   <div className="bg-black/30 rounded-lg p-3 border border-white/5">
-                                    <span className="text-[9px] text-white/25 uppercase font-mono block mb-1">Output Impact</span>
-                                    <p className="text-xs text-white/60">{ef.outputImpact}</p>
+                                    <span className="text-[9px] text-white/40 uppercase font-mono block mb-1">Output Impact</span>
+                                    <p className="text-xs text-white/75">{ef.outputImpact}</p>
                                   </div>
                                 )}
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                                   <div className="bg-black/30 rounded-lg p-3 border border-white/5">
-                                    <span className="text-[9px] text-white/25 uppercase font-mono block mb-1.5">Observed Phases</span>
+                                    <span className="text-[9px] text-white/40 uppercase font-mono block mb-1.5">Observed Phases</span>
                                     <div className="flex flex-wrap gap-1">{(ef.observedPhases as string[]).map(p => <Badge key={p} variant="outline" className="h-4 px-1 text-[9px] font-mono border-white/10">{p}</Badge>)}</div>
                                   </div>
                                   <div className="bg-black/30 rounded-lg p-3 border border-white/5">
-                                    <span className="text-[9px] text-white/25 uppercase font-mono block mb-1.5">Modules Involved</span>
+                                    <span className="text-[9px] text-white/40 uppercase font-mono block mb-1.5">Modules Involved</span>
                                     <div className="flex flex-wrap gap-1">{(ef.modulesInvolved as string[]).map(m => <Badge key={m} variant="outline" className="h-4 px-1 text-[9px] font-mono border-white/10">{m}</Badge>)}</div>
                                   </div>
                                   <div className="bg-black/30 rounded-lg p-3 border border-white/5">
-                                    <span className="text-[9px] text-white/25 uppercase font-mono block mb-1.5">Trigger Conditions</span>
+                                    <span className="text-[9px] text-white/40 uppercase font-mono block mb-1.5">Trigger Conditions</span>
                                     <div className="flex flex-wrap gap-1">{(ef.triggerConditions as string[]).map(t => <Badge key={t} variant="outline" className="h-4 px-1 text-[9px] font-mono border-white/10">{t}</Badge>)}</div>
                                   </div>
                                 </div>
                                 {!!ef.confidenceBreakdown && (
                                   <div className="bg-black/30 rounded-lg p-3 border border-white/5">
-                                    <span className="text-[9px] text-white/25 uppercase font-mono block mb-2">ECS Breakdown</span>
+                                    <span className="text-[9px] text-white/40 uppercase font-mono block mb-2">ECS Breakdown</span>
                                     <div className="grid grid-cols-3 md:grid-cols-6 gap-3">
                                       {Object.entries(ef.confidenceBreakdown as Record<string, number>).map(([dim, val]) => (
                                         <div key={dim} className="flex flex-col gap-1">
-                                          <span className="text-[9px] text-white/30 capitalize">{dim.replace(/([A-Z])/g, ' $1')}</span>
+                                          <span className="text-[9px] text-white/45 capitalize">{dim.replace(/([A-Z])/g, ' $1')}</span>
                                           <Progress value={(val / 20) * 100} className="h-1" />
-                                          <span className="text-[10px] font-mono font-bold text-white/50">{val}/20</span>
+                                          <span className="text-[10px] font-mono font-bold text-white/65">{val}/20</span>
                                         </div>
                                       ))}
                                     </div>
@@ -1028,18 +1028,18 @@ export default function EmergenceControl() {
                                 )}
                                 <div className="grid grid-cols-2 gap-3">
                                   <div className="bg-black/30 rounded-lg p-2.5 border border-white/5">
-                                    <span className="text-[9px] text-white/25 uppercase font-mono block">Parent Nodes</span>
-                                    <p className="font-mono text-xs text-white/50 mt-0.5">{(ef.parentNodes as string[]).join(", ") || "—"}</p>
+                                    <span className="text-[9px] text-white/40 uppercase font-mono block">Parent Nodes</span>
+                                    <p className="font-mono text-xs text-white/65 mt-0.5">{(ef.parentNodes as string[]).join(", ") || "—"}</p>
                                   </div>
                                   <div className="bg-black/30 rounded-lg p-2.5 border border-white/5">
-                                    <span className="text-[9px] text-white/25 uppercase font-mono block">Child Nodes</span>
-                                    <p className="font-mono text-xs text-white/50 mt-0.5">{(ef.childNodes as string[]).join(", ") || "—"}</p>
+                                    <span className="text-[9px] text-white/40 uppercase font-mono block">Child Nodes</span>
+                                    <p className="font-mono text-xs text-white/65 mt-0.5">{(ef.childNodes as string[]).join(", ") || "—"}</p>
                                   </div>
                                 </div>
                                 {ef.notes && (
                                   <div className="bg-black/30 rounded-lg p-3 border border-white/5">
-                                    <span className="text-[9px] text-white/25 uppercase font-mono block mb-1">Notes</span>
-                                    <p className="text-xs text-white/60 italic">{ef.notes}</p>
+                                    <span className="text-[9px] text-white/40 uppercase font-mono block mb-1">Notes</span>
+                                    <p className="text-xs text-white/75 italic">{ef.notes}</p>
                                   </div>
                                 )}
                               </div>
@@ -1059,20 +1059,20 @@ export default function EmergenceControl() {
         <TabsContent value="candidate-registry" className="mt-4">
           <div className="glass-panel rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-white/5">
-              <span className="text-xs font-mono font-bold text-white/60">M52 — Candidate Registry</span>
-              <p className="text-[10px] text-white/25 font-mono mt-0.5">EFs promoted past Observed; manage advancement toward protocol formalization</p>
+              <span className="text-xs font-mono font-bold text-white/75">M52 — Candidate Registry</span>
+              <p className="text-[10px] text-white/40 font-mono mt-0.5">EFs promoted past Observed; manage advancement toward protocol formalization</p>
             </div>
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow className="border-white/5 hover:bg-transparent">
-                    <TableHead className="text-[10px] font-mono text-white/25">EF-ID</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25">Candidate Module</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25">Status</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25 text-right">ECS</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25 text-right">Rec.</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25">Bucket</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25">Actions</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40">EF-ID</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40">Candidate Module</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40">Status</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40 text-right">ECS</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40 text-right">Rec.</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40">Bucket</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1081,7 +1081,7 @@ export default function EmergenceControl() {
                       <div className="flex flex-col items-center gap-2">
                         <Archive className="w-8 h-8 text-white/8" />
                         <p className="text-sm text-muted-foreground">No candidates yet.</p>
-                        <p className="text-xs text-white/20">EFs are promoted from Observed → Candidate when recurrence ≥ 3.</p>
+                        <p className="text-xs text-white/35">EFs are promoted from Observed → Candidate when recurrence ≥ 3.</p>
                       </div>
                     </TableCell></TableRow>
                   ) : nonSeeds.filter(ef => ["Candidate","Stabilized","Approved"].includes(ef.approvalStatus)).map(ef => {
@@ -1090,10 +1090,10 @@ export default function EmergenceControl() {
                     return (
                       <TableRow key={ef.efId} className="border-white/5 hover:bg-white/[0.03]" data-testid={`row-candidate-${ef.efId}`}>
                         <TableCell className="font-mono text-xs font-bold text-amber-400/80">{ef.efId}</TableCell>
-                        <TableCell className="text-xs text-white/60">{ef.candidateModuleName ?? <span className="text-white/20 italic">—</span>}</TableCell>
+                        <TableCell className="text-xs text-white/75">{ef.candidateModuleName ?? <span className="text-white/35 italic">—</span>}</TableCell>
                         <TableCell><StatusBadge status={ef.approvalStatus} /></TableCell>
                         <TableCell className="text-right"><EcsBadge ecs={ef.emergenceConfidenceScore} /></TableCell>
-                        <TableCell className="text-right font-mono text-xs text-white/50">{ef.recurrenceCount}</TableCell>
+                        <TableCell className="text-right font-mono text-xs text-white/65">{ef.recurrenceCount}</TableCell>
                         <TableCell><Badge variant="outline" className="h-5 px-1.5 text-[10px] font-mono border-white/10">{ef.registryBucket}</Badge></TableCell>
                         <TableCell>
                           {nextStatus && (
@@ -1128,8 +1128,8 @@ export default function EmergenceControl() {
         <TabsContent value="mutation-timeline" className="mt-4">
           <div className="glass-panel rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-white/5">
-              <span className="text-xs font-mono font-bold text-white/60">M53 — Structural Mutation Timeline</span>
-              <p className="text-[10px] text-white/25 font-mono mt-0.5">Chronological emergence record — oldest first</p>
+              <span className="text-xs font-mono font-bold text-white/75">M53 — Structural Mutation Timeline</span>
+              <p className="text-[10px] text-white/40 font-mono mt-0.5">Chronological emergence record — oldest first</p>
             </div>
             <div className="p-5">
               {nonSeeds.length === 0 ? (
@@ -1149,12 +1149,12 @@ export default function EmergenceControl() {
                             <span className="font-mono text-xs font-bold text-amber-400/80">{ef.efId}</span>
                             <ClassBadge cls={ef.detectionClass} />
                           </div>
-                          <span className="text-[10px] text-white/20 font-mono">{formatDate(ef.createdAt)}</span>
+                          <span className="text-[10px] text-white/35 font-mono">{formatDate(ef.createdAt)}</span>
                         </div>
-                        <p className="text-xs text-white/60 mb-2">{ef.behaviorSummary}</p>
+                        <p className="text-xs text-white/75 mb-2">{ef.behaviorSummary}</p>
                         <div className="flex flex-wrap gap-1">
-                          {(ef.triggerConditions as string[]).map(t => <span key={t} className="text-[9px] font-mono text-white/20 bg-white/5 rounded px-1.5 py-0.5">{t}</span>)}
-                          {(ef.modulesInvolved as string[]).map(m => <span key={m} className="text-[9px] font-mono text-white/15">{m}</span>)}
+                          {(ef.triggerConditions as string[]).map(t => <span key={t} className="text-[9px] font-mono text-white/35 bg-white/5 rounded px-1.5 py-0.5">{t}</span>)}
+                          {(ef.modulesInvolved as string[]).map(m => <span key={m} className="text-[9px] font-mono text-white/30">{m}</span>)}
                         </div>
                       </div>
                     </div>
@@ -1169,8 +1169,8 @@ export default function EmergenceControl() {
         <TabsContent value="canon-index" className="mt-4">
           <div className="glass-panel rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-white/5">
-              <span className="text-xs font-mono font-bold text-white/60">M54 — Canon Formation Index</span>
-              <p className="text-[10px] text-white/25 font-mono mt-0.5">Registry Bucket J7 — recurring motifs and myth formation patterns</p>
+              <span className="text-xs font-mono font-bold text-white/75">M54 — Canon Formation Index</span>
+              <p className="text-[10px] text-white/40 font-mono mt-0.5">Registry Bucket J7 — recurring motifs and myth formation patterns</p>
             </div>
             <div className="p-5">
               {nonSeeds.filter(ef => ef.registryBucket === "J7").length === 0 ? (
@@ -1186,10 +1186,10 @@ export default function EmergenceControl() {
                         <span className="text-lg font-bold font-mono text-amber-400/60">{ef.efId}</span>
                         <StatusBadge status={ef.approvalStatus} />
                       </div>
-                      <p className="text-xs text-white/60 mb-3">{ef.behaviorSummary}</p>
+                      <p className="text-xs text-white/75 mb-3">{ef.behaviorSummary}</p>
                       <div className="flex items-center gap-3 mb-2">
                         <span className="text-3xl font-black text-white/8 font-mono">{ef.recurrenceCount}</span>
-                        <span className="text-[9px] text-white/20 font-mono uppercase">Recurrences</span>
+                        <span className="text-[9px] text-white/35 font-mono uppercase">Recurrences</span>
                       </div>
                       <div className="flex flex-wrap gap-1 mb-3">
                         {(ef.modulesInvolved as string[]).map(m => <Badge key={m} variant="outline" className="h-4 px-1 text-[9px] font-mono border-white/10">{m}</Badge>)}
@@ -1210,21 +1210,21 @@ export default function EmergenceControl() {
         <TabsContent value="confidence-table" className="mt-4">
           <div className="glass-panel rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-white/5">
-              <span className="text-xs font-mono font-bold text-white/60">M61 — Emergence Confidence Score Table</span>
-              <p className="text-[10px] text-white/25 font-mono mt-0.5">Six-dimension ECS breakdown — sorted by score descending</p>
+              <span className="text-xs font-mono font-bold text-white/75">M61 — Emergence Confidence Score Table</span>
+              <p className="text-[10px] text-white/40 font-mono mt-0.5">Six-dimension ECS breakdown — sorted by score descending</p>
             </div>
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow className="border-white/5 hover:bg-transparent">
-                    <TableHead className="text-[10px] font-mono text-white/25">EF-ID</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25">ECS</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25 text-right">Sym.Stab</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25 text-right">Repro.</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25 text-right">X-Invoke</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25 text-right">X-Phase</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25 text-right">X-User</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25 text-right">Sys.Impact</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40">EF-ID</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40">ECS</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40 text-right">Sym.Stab</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40 text-right">Repro.</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40 text-right">X-Invoke</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40 text-right">X-Phase</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40 text-right">X-User</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40 text-right">Sys.Impact</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1237,12 +1237,12 @@ export default function EmergenceControl() {
                           {ef.emergenceConfidenceScore >= 80 && <Badge className="ml-2 h-4 px-1 text-[9px] bg-green-500/20 text-green-400 border-green-500/30">Ready</Badge>}
                         </TableCell>
                         <TableCell><EcsBadge ecs={ef.emergenceConfidenceScore} /></TableCell>
-                        <TableCell className="text-right font-mono text-xs text-white/50">{bd?.symbolicStability ?? 0}</TableCell>
-                        <TableCell className="text-right font-mono text-xs text-white/50">{bd?.reproducibility ?? 0}</TableCell>
-                        <TableCell className="text-right font-mono text-xs text-white/50">{bd?.crossInvocation ?? 0}</TableCell>
-                        <TableCell className="text-right font-mono text-xs text-white/50">{bd?.crossPhase ?? 0}</TableCell>
-                        <TableCell className="text-right font-mono text-xs text-white/50">{bd?.crossUser ?? 0}</TableCell>
-                        <TableCell className="text-right font-mono text-xs text-white/50">{bd?.systemImpact ?? 0}</TableCell>
+                        <TableCell className="text-right font-mono text-xs text-white/65">{bd?.symbolicStability ?? 0}</TableCell>
+                        <TableCell className="text-right font-mono text-xs text-white/65">{bd?.reproducibility ?? 0}</TableCell>
+                        <TableCell className="text-right font-mono text-xs text-white/65">{bd?.crossInvocation ?? 0}</TableCell>
+                        <TableCell className="text-right font-mono text-xs text-white/65">{bd?.crossPhase ?? 0}</TableCell>
+                        <TableCell className="text-right font-mono text-xs text-white/65">{bd?.crossUser ?? 0}</TableCell>
+                        <TableCell className="text-right font-mono text-xs text-white/65">{bd?.systemImpact ?? 0}</TableCell>
                       </TableRow>
                     );
                   })}
@@ -1259,8 +1259,8 @@ export default function EmergenceControl() {
         <TabsContent value="graph-map" className="mt-4">
           <div className="glass-panel rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-white/5">
-              <span className="text-xs font-mono font-bold text-white/60">M62 — Emergence Graph Map</span>
-              <p className="text-[10px] text-white/25 font-mono mt-0.5">Node graph of EF relationships — click a node to inspect</p>
+              <span className="text-xs font-mono font-bold text-white/75">M62 — Emergence Graph Map</span>
+              <p className="text-[10px] text-white/40 font-mono mt-0.5">Node graph of EF relationships — click a node to inspect</p>
             </div>
             <div className="p-4">
               <GraphTab />
@@ -1277,20 +1277,20 @@ export default function EmergenceControl() {
         <TabsContent value="approval-queue" className="mt-4">
           <div className="glass-panel rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-white/5">
-              <span className="text-xs font-mono font-bold text-white/60">M60 — Approval Queue</span>
-              <p className="text-[10px] text-white/25 font-mono mt-0.5">Observed and Candidate EFs awaiting disposition — ECS ≥ 60 required for Approve</p>
+              <span className="text-xs font-mono font-bold text-white/75">M60 — Approval Queue</span>
+              <p className="text-[10px] text-white/40 font-mono mt-0.5">Observed and Candidate EFs awaiting disposition — ECS ≥ 60 required for Approve</p>
             </div>
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow className="border-white/5 hover:bg-transparent">
-                    <TableHead className="text-[10px] font-mono text-white/25">EF-ID</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25">Status</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25">Class</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25">Risk</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25 text-right">ECS</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25 text-right">Rec.</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25">Actions</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40">EF-ID</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40">Status</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40">Class</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40">Risk</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40 text-right">ECS</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40 text-right">Rec.</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1307,7 +1307,7 @@ export default function EmergenceControl() {
                         <TableCell><ClassBadge cls={ef.detectionClass} /></TableCell>
                         <TableCell><Badge variant="outline" className={`h-5 px-1.5 text-[10px] font-bold ${getRiskColor(ef.riskClassification)}`}>{ef.riskClassification}</Badge></TableCell>
                         <TableCell className="text-right"><EcsBadge ecs={ef.emergenceConfidenceScore} /></TableCell>
-                        <TableCell className="text-right font-mono text-xs text-white/50">{ef.recurrenceCount}</TableCell>
+                        <TableCell className="text-right font-mono text-xs text-white/65">{ef.recurrenceCount}</TableCell>
                         <TableCell>
                           <div className="flex items-center gap-1.5">
                             <TooltipProvider>
@@ -1355,19 +1355,19 @@ export default function EmergenceControl() {
           </div>
           <div className="glass-panel rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-white/5">
-              <span className="text-xs font-mono font-bold text-white/60">Containment Queue</span>
-              <p className="text-[10px] text-white/25 font-mono mt-0.5">EFs flagged for behavioral isolation</p>
+              <span className="text-xs font-mono font-bold text-white/75">Containment Queue</span>
+              <p className="text-[10px] text-white/40 font-mono mt-0.5">EFs flagged for behavioral isolation</p>
             </div>
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow className="border-white/5 hover:bg-transparent">
-                    <TableHead className="text-[10px] font-mono text-white/25">EF-ID</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25">Class</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25">Bucket</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25">Risk</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25">Contained Date</TableHead>
-                    <TableHead className="text-[10px] font-mono text-white/25">Notes</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40">EF-ID</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40">Class</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40">Bucket</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40">Risk</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40">Contained Date</TableHead>
+                    <TableHead className="text-[10px] font-mono text-white/40">Notes</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1381,8 +1381,8 @@ export default function EmergenceControl() {
                       <TableCell><ClassBadge cls={ef.detectionClass} /></TableCell>
                       <TableCell><Badge variant="outline" className="h-5 px-1.5 text-[10px] font-mono border-white/10">{ef.registryBucket}</Badge></TableCell>
                       <TableCell><Badge variant="outline" className={`h-5 px-1.5 text-[10px] font-bold ${getRiskColor(ef.riskClassification)}`}>{ef.riskClassification}</Badge></TableCell>
-                      <TableCell className="text-[10px] text-white/30 font-mono">{formatDate(ef.updatedAt)}</TableCell>
-                      <TableCell className="text-xs text-white/40 italic">{ef.notes ?? "—"}</TableCell>
+                      <TableCell className="text-[10px] text-white/45 font-mono">{formatDate(ef.updatedAt)}</TableCell>
+                      <TableCell className="text-xs text-white/55 italic">{ef.notes ?? "—"}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -1408,7 +1408,7 @@ export default function EmergenceControl() {
                     </div>
                     <div>
                       <h2 className="text-sm font-mono font-bold">7 Expected Emergent Patterns</h2>
-                      <p className="text-[10px] text-white/25 font-mono">Seed pattern detection coverage</p>
+                      <p className="text-[10px] text-white/40 font-mono">Seed pattern detection coverage</p>
                     </div>
                   </div>
                   <Badge className={`${matchedCount >= 5 ? 'bg-green-500/80' : matchedCount >= 2 ? 'bg-yellow-500/80' : 'bg-red-500/80'} text-xs font-mono`}>
@@ -1434,9 +1434,9 @@ export default function EmergenceControl() {
                         </div>
                         <p className="text-sm font-semibold text-white/80">{meta.name}</p>
                         <div className="flex flex-wrap gap-1">
-                          {meta.modules.map(m => <span key={m} className="text-[9px] font-mono text-white/20 bg-white/5 rounded px-1.5 py-0.5">{m}</span>)}
+                          {meta.modules.map(m => <span key={m} className="text-[9px] font-mono text-white/35 bg-white/5 rounded px-1.5 py-0.5">{m}</span>)}
                         </div>
-                        <p className="text-[11px] text-white/35 leading-snug">{meta.meaning}</p>
+                        <p className="text-[11px] text-white/50 leading-snug">{meta.meaning}</p>
                         <div className="border-t border-white/5 pt-3">
                           {matchedEf ? (
                             <div className="flex flex-col gap-1">
@@ -1445,7 +1445,7 @@ export default function EmergenceControl() {
                                 <span className="text-xs font-bold text-green-400">Matched</span>
                                 <span className="text-xs font-mono text-amber-400/70">{matchedEf.efId}</span>
                               </div>
-                              <div className="text-[10px] text-white/25 font-mono flex gap-3">
+                              <div className="text-[10px] text-white/40 font-mono flex gap-3">
                                 <span>×{matchedEf.recurrenceCount}</span>
                                 {matchedEf.firstSeenSessionId && <span>Session #{matchedEf.firstSeenSessionId}</span>}
                               </div>
@@ -1453,7 +1453,7 @@ export default function EmergenceControl() {
                           ) : (
                             <div className="flex items-center gap-1.5">
                               <div className="w-3.5 h-3.5 rounded-full border-2 border-dashed border-white/10 shrink-0" />
-                              <span className="text-[11px] text-white/20 italic">Not Yet Detected</span>
+                              <span className="text-[11px] text-white/35 italic">Not Yet Detected</span>
                             </div>
                           )}
                         </div>
@@ -1461,7 +1461,7 @@ export default function EmergenceControl() {
                     );
                   })}
                 </div>
-                <p className="text-xs text-white/20 font-mono text-center" data-testid="text-seed-summary">
+                <p className="text-xs text-white/35 font-mono text-center" data-testid="text-seed-summary">
                   {matchedCount} of 7 seed patterns matched. Pipeline is {matchedCount >= 5 ? "functioning normally" : "needs verification"}.
                 </p>
               </div>
@@ -1482,7 +1482,7 @@ export default function EmergenceControl() {
                 <div className="flex flex-col gap-0.5">
                   {[["TEST_MODE","TRUE","text-green-400"],["LOG_LEVEL","FULL","text-blue-400"],["EMERGENCE_DETECTION","ENABLED","text-green-400"],["GRAPH_MODE","ENABLED","text-green-400"],["MODULE_APPROVAL","MANUAL","text-yellow-400"]].map(([k,v,color]) => (
                     <div key={k} className="flex gap-2">
-                      <span className="text-white/20 w-48">{k}</span>
+                      <span className="text-white/35 w-48">{k}</span>
                       <span className="text-amber-500/40">=</span>
                       <span className={color as string}>{v}</span>
                     </div>
@@ -1498,7 +1498,7 @@ export default function EmergenceControl() {
                   <div className="flex items-center gap-2">
                     <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
                     <span className="font-mono text-xs font-bold text-green-400">RUNNING</span>
-                    <span className="font-mono text-[10px] text-white/30">{latestStressRun.runId}</span>
+                    <span className="font-mono text-[10px] text-white/45">{latestStressRun.runId}</span>
                   </div>
                   <Button size="sm" variant="destructive" className="h-7 text-xs" onClick={() => stopStressMutation.mutate(latestStressRun.runId!)} disabled={stopStressMutation.isPending} data-testid="button-stop-stress-test">
                     <Square className="w-3 h-3 mr-1" /> Stop
@@ -1507,15 +1507,15 @@ export default function EmergenceControl() {
                 <div className="p-4 bg-[#050810]">
                   <div className="flex items-center gap-6 mb-4 font-mono text-xs">
                     <div>
-                      <span className="text-white/20 block text-[9px] uppercase">Elapsed</span>
+                      <span className="text-white/35 block text-[9px] uppercase">Elapsed</span>
                       <span className="text-green-400 font-bold" data-testid="stat-stress-elapsed">{String(stressElapsedSec).padStart(2,"0")}s / {stressMaxSec}s</span>
                     </div>
                     <div>
-                      <span className="text-white/20 block text-[9px] uppercase">EFs Found</span>
+                      <span className="text-white/35 block text-[9px] uppercase">EFs Found</span>
                       <span className="text-amber-400 font-bold" data-testid="stat-stress-ef-count">{latestStressRun.efCount ?? 0} / {stressConfig?.limits?.maxEfPerRun ?? 20}</span>
                     </div>
                     <div className="flex-1">
-                      <span className="text-white/20 block text-[9px] uppercase mb-1">Progress</span>
+                      <span className="text-white/35 block text-[9px] uppercase mb-1">Progress</span>
                       <Progress value={Math.min((stressElapsedSec / stressMaxSec) * 100, 100)} className="h-1.5" />
                     </div>
                   </div>
@@ -1527,9 +1527,9 @@ export default function EmergenceControl() {
                       const isActive = !result && i === currentIdx;
                       return (
                         <div key={b.id} className={`flex items-center gap-3 py-1 px-2 rounded ${isActive ? 'bg-green-500/5' : ''}`} data-testid={`row-branch-status-${b.id.slice(-2)}`}>
-                          <span className="w-5 text-white/15 text-right">{i+1}.</span>
-                          <span className={`flex-1 ${isCompleted ? 'text-white/40' : isActive ? 'text-white/70' : 'text-white/15'}`}>{b.name}</span>
-                          {isCompleted ? <span className="text-green-500 text-[10px]">DONE</span> : isActive ? <span className="text-amber-400 text-[10px] animate-pulse">RUNNING</span> : <span className="text-white/10 text-[10px]">PENDING</span>}
+                          <span className="w-5 text-white/30 text-right">{i+1}.</span>
+                          <span className={`flex-1 ${isCompleted ? 'text-white/55' : isActive ? 'text-white/70' : 'text-white/30'}`}>{b.name}</span>
+                          {isCompleted ? <span className="text-green-500 text-[10px]">DONE</span> : isActive ? <span className="text-amber-400 text-[10px] animate-pulse">RUNNING</span> : <span className="text-white/25 text-[10px]">PENDING</span>}
                         </div>
                       );
                     })}
@@ -1546,9 +1546,9 @@ export default function EmergenceControl() {
                   {latestStressRun?.status === "terminated" && <Badge className="bg-orange-500/80 w-fit text-[10px]">TERMINATED</Badge>}
                   {latestStressRun?.status === "stopped" && <Badge variant="secondary" className="w-fit text-[10px]">STOPPED</Badge>}
                   {latestStressRun?.terminationReason && (
-                    <p className="text-[10px] font-mono text-white/30">Reason: {latestStressRun.terminationReason}</p>
+                    <p className="text-[10px] font-mono text-white/45">Reason: {latestStressRun.terminationReason}</p>
                   )}
-                  <p className="text-[10px] text-white/20 font-mono">{latestStressRun?.runId} — {branchResults.length} branches — {latestStressRun?.efCount ?? 0} EFs</p>
+                  <p className="text-[10px] text-white/35 font-mono">{latestStressRun?.runId} — {branchResults.length} branches — {latestStressRun?.efCount ?? 0} EFs</p>
                 </div>
                 <Button variant="outline" size="sm" className="h-7 text-xs border-white/10" onClick={() => { setStressInput(""); queryClient.setQueryData(["/api/admin/emergence/stress-test/latest"], { runId: null }); }} data-testid="button-stress-run-again">
                   Run Again
@@ -1560,7 +1560,7 @@ export default function EmergenceControl() {
             {diagnosticReport && (
               <div className="glass-panel rounded-xl overflow-hidden" data-testid="section-diagnostic-report">
                 <div className="px-4 py-3 border-b border-white/5 flex items-center justify-between">
-                  <span className="text-xs font-mono font-bold text-white/60">Diagnostic Report — {latestStressRun?.runId}</span>
+                  <span className="text-xs font-mono font-bold text-white/75">Diagnostic Report — {latestStressRun?.runId}</span>
                   <Button size="sm" variant="outline" className="gap-2 h-7 text-xs border-white/10" onClick={downloadReport} data-testid="button-export-report">
                     <Download className="w-3 h-3" /> Export
                   </Button>
@@ -1568,77 +1568,77 @@ export default function EmergenceControl() {
                 <div className="p-4">
                   <Accordion type="multiple" className="flex flex-col gap-1.5">
                     <AccordionItem value="s1" className="border border-white/5 rounded-lg px-4 bg-black/20">
-                      <AccordionTrigger className="text-xs font-mono py-3 text-white/50 hover:text-white/70">1. Emergent Function Master Log</AccordionTrigger>
+                      <AccordionTrigger className="text-xs font-mono py-3 text-white/65 hover:text-white/70">1. Emergent Function Master Log</AccordionTrigger>
                       <AccordionContent>
                         <Table>
-                          <TableHeader><TableRow className="border-white/5"><TableHead className="text-[10px] font-mono text-white/25">EF-ID</TableHead><TableHead className="text-[10px] font-mono text-white/25">Class</TableHead><TableHead className="text-[10px] font-mono text-white/25">Bucket</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">ECS</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">Rec.</TableHead><TableHead className="text-[10px] font-mono text-white/25">Risk</TableHead><TableHead className="text-[10px] font-mono text-white/25">Seed</TableHead><TableHead className="text-[10px] font-mono text-white/25">Behavior</TableHead></TableRow></TableHeader>
-                          <TableBody>{(diagnosticReport.masterLog ?? []).map((row: DiagnosticReportRow) => <TableRow key={row.efId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400/80">{row.efId}</TableCell><TableCell><ClassBadge cls={row.detectionClass} /></TableCell><TableCell className="font-mono text-xs text-white/50">{row.registryBucket}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.ecs}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.recurrenceCount}</TableCell><TableCell><Badge variant="outline" className={`h-5 px-1.5 text-[10px] ${getRiskColor(row.riskClassification)}`}>{row.riskClassification}</Badge></TableCell><TableCell className="text-xs font-mono text-white/30">{row.seedMatch ?? "—"}</TableCell><TableCell className="text-xs truncate max-w-32 text-white/50">{row.behaviorSummary}</TableCell></TableRow>)}</TableBody>
+                          <TableHeader><TableRow className="border-white/5"><TableHead className="text-[10px] font-mono text-white/40">EF-ID</TableHead><TableHead className="text-[10px] font-mono text-white/40">Class</TableHead><TableHead className="text-[10px] font-mono text-white/40">Bucket</TableHead><TableHead className="text-[10px] font-mono text-white/40 text-right">ECS</TableHead><TableHead className="text-[10px] font-mono text-white/40 text-right">Rec.</TableHead><TableHead className="text-[10px] font-mono text-white/40">Risk</TableHead><TableHead className="text-[10px] font-mono text-white/40">Seed</TableHead><TableHead className="text-[10px] font-mono text-white/40">Behavior</TableHead></TableRow></TableHeader>
+                          <TableBody>{(diagnosticReport.masterLog ?? []).map((row: DiagnosticReportRow) => <TableRow key={row.efId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400/80">{row.efId}</TableCell><TableCell><ClassBadge cls={row.detectionClass} /></TableCell><TableCell className="font-mono text-xs text-white/65">{row.registryBucket}</TableCell><TableCell className="text-right font-mono text-xs text-white/65">{row.ecs}</TableCell><TableCell className="text-right font-mono text-xs text-white/65">{row.recurrenceCount}</TableCell><TableCell><Badge variant="outline" className={`h-5 px-1.5 text-[10px] ${getRiskColor(row.riskClassification)}`}>{row.riskClassification}</Badge></TableCell><TableCell className="text-xs font-mono text-white/45">{row.seedMatch ?? "—"}</TableCell><TableCell className="text-xs truncate max-w-32 text-white/65">{row.behaviorSummary}</TableCell></TableRow>)}</TableBody>
                         </Table>
                         {!diagnosticReport.masterLog?.length && <div className="flex flex-col items-center py-6 gap-2"><FileText className="w-6 h-6 text-white/8" /><p className="text-sm text-muted-foreground">No EFs detected.</p></div>}
                       </AccordionContent>
                     </AccordionItem>
                     <AccordionItem value="s2" className="border border-white/5 rounded-lg px-4 bg-black/20">
-                      <AccordionTrigger className="text-xs font-mono py-3 text-white/50 hover:text-white/70">2. Emergence Confidence Table</AccordionTrigger>
+                      <AccordionTrigger className="text-xs font-mono py-3 text-white/65 hover:text-white/70">2. Emergence Confidence Table</AccordionTrigger>
                       <AccordionContent>
                         <Table>
-                          <TableHeader><TableRow className="border-white/5"><TableHead className="text-[10px] font-mono text-white/25">EF-ID</TableHead><TableHead className="text-[10px] font-mono text-white/25">ECS</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">SymStab</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">Repro</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">X-Invoke</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">X-Phase</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">X-User</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">SysImpact</TableHead></TableRow></TableHeader>
-                          <TableBody>{(diagnosticReport.confidenceTable ?? []).map((row: DiagnosticReportRow) => <TableRow key={row.efId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400/80">{row.efId}</TableCell><TableCell><EcsBadge ecs={row.total ?? 0} /></TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.symbolicStability ?? 0}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.reproducibility ?? 0}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.crossInvocation ?? 0}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.crossPhase ?? 0}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.crossUser ?? 0}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.systemImpact ?? 0}</TableCell></TableRow>)}</TableBody>
+                          <TableHeader><TableRow className="border-white/5"><TableHead className="text-[10px] font-mono text-white/40">EF-ID</TableHead><TableHead className="text-[10px] font-mono text-white/40">ECS</TableHead><TableHead className="text-[10px] font-mono text-white/40 text-right">SymStab</TableHead><TableHead className="text-[10px] font-mono text-white/40 text-right">Repro</TableHead><TableHead className="text-[10px] font-mono text-white/40 text-right">X-Invoke</TableHead><TableHead className="text-[10px] font-mono text-white/40 text-right">X-Phase</TableHead><TableHead className="text-[10px] font-mono text-white/40 text-right">X-User</TableHead><TableHead className="text-[10px] font-mono text-white/40 text-right">SysImpact</TableHead></TableRow></TableHeader>
+                          <TableBody>{(diagnosticReport.confidenceTable ?? []).map((row: DiagnosticReportRow) => <TableRow key={row.efId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400/80">{row.efId}</TableCell><TableCell><EcsBadge ecs={row.total ?? 0} /></TableCell><TableCell className="text-right font-mono text-xs text-white/65">{row.symbolicStability ?? 0}</TableCell><TableCell className="text-right font-mono text-xs text-white/65">{row.reproducibility ?? 0}</TableCell><TableCell className="text-right font-mono text-xs text-white/65">{row.crossInvocation ?? 0}</TableCell><TableCell className="text-right font-mono text-xs text-white/65">{row.crossPhase ?? 0}</TableCell><TableCell className="text-right font-mono text-xs text-white/65">{row.crossUser ?? 0}</TableCell><TableCell className="text-right font-mono text-xs text-white/65">{row.systemImpact ?? 0}</TableCell></TableRow>)}</TableBody>
                         </Table>
                       </AccordionContent>
                     </AccordionItem>
                     <AccordionItem value="s3" className="border border-white/5 rounded-lg px-4 bg-black/20">
-                      <AccordionTrigger className="text-xs font-mono py-3 text-white/50 hover:text-white/70">3. Emergence Graph Summary</AccordionTrigger>
+                      <AccordionTrigger className="text-xs font-mono py-3 text-white/65 hover:text-white/70">3. Emergence Graph Summary</AccordionTrigger>
                       <AccordionContent>
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 font-mono text-sm">
                           {diagnosticReport.graphSummary && Object.entries(diagnosticReport.graphSummary).map(([k,v]) => (
                             <div key={k} className="bg-black/30 rounded-lg p-2.5 border border-white/5">
-                              <span className="text-[9px] text-white/25 uppercase block">{k.replace(/([A-Z])/g,' $1')}</span>
-                              <span className="text-white/60 font-bold">{String(v)}</span>
+                              <span className="text-[9px] text-white/40 uppercase block">{k.replace(/([A-Z])/g,' $1')}</span>
+                              <span className="text-white/75 font-bold">{String(v)}</span>
                             </div>
                           ))}
                         </div>
                       </AccordionContent>
                     </AccordionItem>
                     <AccordionItem value="s4" className="border border-white/5 rounded-lg px-4 bg-black/20">
-                      <AccordionTrigger className="text-xs font-mono py-3 text-white/50 hover:text-white/70">4. Candidate Module Registry</AccordionTrigger>
+                      <AccordionTrigger className="text-xs font-mono py-3 text-white/65 hover:text-white/70">4. Candidate Module Registry</AccordionTrigger>
                       <AccordionContent>
                         <Table>
-                          <TableHeader><TableRow className="border-white/5"><TableHead className="text-[10px] font-mono text-white/25">EF-ID</TableHead><TableHead className="text-[10px] font-mono text-white/25">Module</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">ECS</TableHead><TableHead className="text-[10px] font-mono text-white/25">Modules</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">Rec.</TableHead></TableRow></TableHeader>
-                          <TableBody>{(diagnosticReport.candidateRegistry ?? []).map((row: DiagnosticReportRow) => <TableRow key={row.efId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400/80">{row.efId}</TableCell><TableCell className="text-xs text-white/50">{row.candidateModuleName ?? "—"}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.ecs}</TableCell><TableCell className="text-xs font-mono text-white/30">{(row.modulesInvolved ?? []).join(", ")}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.recurrenceCount}</TableCell></TableRow>)}</TableBody>
+                          <TableHeader><TableRow className="border-white/5"><TableHead className="text-[10px] font-mono text-white/40">EF-ID</TableHead><TableHead className="text-[10px] font-mono text-white/40">Module</TableHead><TableHead className="text-[10px] font-mono text-white/40 text-right">ECS</TableHead><TableHead className="text-[10px] font-mono text-white/40">Modules</TableHead><TableHead className="text-[10px] font-mono text-white/40 text-right">Rec.</TableHead></TableRow></TableHeader>
+                          <TableBody>{(diagnosticReport.candidateRegistry ?? []).map((row: DiagnosticReportRow) => <TableRow key={row.efId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400/80">{row.efId}</TableCell><TableCell className="text-xs text-white/65">{row.candidateModuleName ?? "—"}</TableCell><TableCell className="text-right font-mono text-xs text-white/65">{row.ecs}</TableCell><TableCell className="text-xs font-mono text-white/45">{(row.modulesInvolved ?? []).join(", ")}</TableCell><TableCell className="text-right font-mono text-xs text-white/65">{row.recurrenceCount}</TableCell></TableRow>)}</TableBody>
                         </Table>
                         {!diagnosticReport.candidateRegistry?.length && <div className="flex flex-col items-center py-6 gap-2"><Archive className="w-6 h-6 text-white/8" /><p className="text-sm text-muted-foreground">No candidates this run.</p></div>}
                       </AccordionContent>
                     </AccordionItem>
                     <AccordionItem value="s5" className="border border-white/5 rounded-lg px-4 bg-black/20">
-                      <AccordionTrigger className="text-xs font-mono py-3 text-white/50 hover:text-white/70">5. Containment Warnings</AccordionTrigger>
+                      <AccordionTrigger className="text-xs font-mono py-3 text-white/65 hover:text-white/70">5. Containment Warnings</AccordionTrigger>
                       <AccordionContent>
                         {!diagnosticReport.containmentWarnings?.length ? <div className="flex flex-col items-center py-6 gap-2"><Shield className="w-6 h-6 text-white/8" /><p className="text-sm text-muted-foreground">No containment warnings.</p></div> : (
-                          <Table><TableHeader><TableRow className="border-white/5"><TableHead className="text-[10px] font-mono text-white/25">EF-ID</TableHead><TableHead className="text-[10px] font-mono text-white/25">Trigger</TableHead><TableHead className="text-[10px] font-mono text-white/25">Risk</TableHead></TableRow></TableHeader>
-                          <TableBody>{diagnosticReport.containmentWarnings.map((row: DiagnosticReportRow) => <TableRow key={row.efId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400/80">{row.efId}</TableCell><TableCell className="text-xs text-white/50">{row.triggerReason}</TableCell><TableCell><Badge variant="outline" className={`h-5 px-1.5 text-[10px] ${getRiskColor(row.riskClassification)}`}>{row.riskClassification}</Badge></TableCell></TableRow>)}</TableBody></Table>
+                          <Table><TableHeader><TableRow className="border-white/5"><TableHead className="text-[10px] font-mono text-white/40">EF-ID</TableHead><TableHead className="text-[10px] font-mono text-white/40">Trigger</TableHead><TableHead className="text-[10px] font-mono text-white/40">Risk</TableHead></TableRow></TableHeader>
+                          <TableBody>{diagnosticReport.containmentWarnings.map((row: DiagnosticReportRow) => <TableRow key={row.efId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400/80">{row.efId}</TableCell><TableCell className="text-xs text-white/65">{row.triggerReason}</TableCell><TableCell><Badge variant="outline" className={`h-5 px-1.5 text-[10px] ${getRiskColor(row.riskClassification)}`}>{row.riskClassification}</Badge></TableCell></TableRow>)}</TableBody></Table>
                         )}
                       </AccordionContent>
                     </AccordionItem>
                     <AccordionItem value="s6" className="border border-white/5 rounded-lg px-4 bg-black/20">
-                      <AccordionTrigger className="text-xs font-mono py-3 text-white/50 hover:text-white/70">6. Approval Queue Recommendations</AccordionTrigger>
+                      <AccordionTrigger className="text-xs font-mono py-3 text-white/65 hover:text-white/70">6. Approval Queue Recommendations</AccordionTrigger>
                       <AccordionContent>
                         {!diagnosticReport.approvalQueue?.length ? <div className="flex flex-col items-center py-6 gap-2"><ThumbsUp className="w-6 h-6 text-white/8" /><p className="text-sm text-muted-foreground">No EFs meeting promotion criteria.</p></div> : (
-                          <Table><TableHeader><TableRow className="border-white/5"><TableHead className="text-[10px] font-mono text-white/25">EF-ID</TableHead><TableHead className="text-[10px] font-mono text-white/25">Suggested</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">ECS</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">Rec.</TableHead></TableRow></TableHeader>
-                          <TableBody>{diagnosticReport.approvalQueue.map((row: DiagnosticReportRow) => <TableRow key={row.efId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400/80">{row.efId}</TableCell><TableCell><StatusBadge status={row.suggestedNextStatus ?? "—"} /></TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.ecs}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.recurrenceCount}</TableCell></TableRow>)}</TableBody></Table>
+                          <Table><TableHeader><TableRow className="border-white/5"><TableHead className="text-[10px] font-mono text-white/40">EF-ID</TableHead><TableHead className="text-[10px] font-mono text-white/40">Suggested</TableHead><TableHead className="text-[10px] font-mono text-white/40 text-right">ECS</TableHead><TableHead className="text-[10px] font-mono text-white/40 text-right">Rec.</TableHead></TableRow></TableHeader>
+                          <TableBody>{diagnosticReport.approvalQueue.map((row: DiagnosticReportRow) => <TableRow key={row.efId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400/80">{row.efId}</TableCell><TableCell><StatusBadge status={row.suggestedNextStatus ?? "—"} /></TableCell><TableCell className="text-right font-mono text-xs text-white/65">{row.ecs}</TableCell><TableCell className="text-right font-mono text-xs text-white/65">{row.recurrenceCount}</TableCell></TableRow>)}</TableBody></Table>
                         )}
                       </AccordionContent>
                     </AccordionItem>
                     <AccordionItem value="s7" className="border border-white/5 rounded-lg px-4 bg-black/20">
-                      <AccordionTrigger className="text-xs font-mono py-3 text-white/50 hover:text-white/70">7. Seed Match Report</AccordionTrigger>
+                      <AccordionTrigger className="text-xs font-mono py-3 text-white/65 hover:text-white/70">7. Seed Match Report</AccordionTrigger>
                       <AccordionContent>
-                        <p className="text-xs text-white/25 font-mono mb-3">{(diagnosticReport.seedMatchReport ?? []).filter((r: SeedMatchReportRow) => r.matchedEfId).length} / 7 seeds matched</p>
+                        <p className="text-xs text-white/40 font-mono mb-3">{(diagnosticReport.seedMatchReport ?? []).filter((r: SeedMatchReportRow) => r.matchedEfId).length} / 7 seeds matched</p>
                         <Table data-testid="table-seed-match-report">
-                          <TableHeader><TableRow className="border-white/5"><TableHead className="text-[10px] font-mono text-white/25">Seed ID</TableHead><TableHead className="text-[10px] font-mono text-white/25">Name</TableHead><TableHead className="text-[10px] font-mono text-white/25">Modules</TableHead><TableHead className="text-[10px] font-mono text-white/25">Matched EF</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">Overlap</TableHead></TableRow></TableHeader>
-                          <TableBody>{(diagnosticReport.seedMatchReport ?? []).map((row: SeedMatchReportRow) => <TableRow key={row.seedId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400">{row.seedId}</TableCell><TableCell className="text-xs text-white/50">{row.seedName}</TableCell><TableCell className="text-xs font-mono text-white/30">{(row.modules ?? []).join(", ")}</TableCell><TableCell className="font-mono text-xs text-white/50">{row.matchedEfId ?? "—"}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.moduleOverlap ?? 0}</TableCell></TableRow>)}</TableBody>
+                          <TableHeader><TableRow className="border-white/5"><TableHead className="text-[10px] font-mono text-white/40">Seed ID</TableHead><TableHead className="text-[10px] font-mono text-white/40">Name</TableHead><TableHead className="text-[10px] font-mono text-white/40">Modules</TableHead><TableHead className="text-[10px] font-mono text-white/40">Matched EF</TableHead><TableHead className="text-[10px] font-mono text-white/40 text-right">Overlap</TableHead></TableRow></TableHeader>
+                          <TableBody>{(diagnosticReport.seedMatchReport ?? []).map((row: SeedMatchReportRow) => <TableRow key={row.seedId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400">{row.seedId}</TableCell><TableCell className="text-xs text-white/65">{row.seedName}</TableCell><TableCell className="text-xs font-mono text-white/45">{(row.modules ?? []).join(", ")}</TableCell><TableCell className="font-mono text-xs text-white/65">{row.matchedEfId ?? "—"}</TableCell><TableCell className="text-right font-mono text-xs text-white/65">{row.moduleOverlap ?? 0}</TableCell></TableRow>)}</TableBody>
                         </Table>
                       </AccordionContent>
                     </AccordionItem>
                     <AccordionItem value="s8" className="border border-white/5 rounded-lg px-4 bg-black/20">
-                      <AccordionTrigger className="text-xs font-mono py-3 text-white/50 hover:text-white/70">8. Dashboard Health Summary</AccordionTrigger>
+                      <AccordionTrigger className="text-xs font-mono py-3 text-white/65 hover:text-white/70">8. Dashboard Health Summary</AccordionTrigger>
                       <AccordionContent>
                         <div className="mb-3" data-testid="panel-health-summary">
                           {diagnosticReport.healthSummary?.pipelineStatus && (
@@ -1647,9 +1647,9 @@ export default function EmergenceControl() {
                           <div className="flex flex-col gap-1.5 font-mono text-xs">
                             {(diagnosticReport.healthSummary?.checks ?? []).map((check: HealthCheckRow) => (
                               <div key={check.id} className="flex items-center gap-3 py-1.5 px-3 rounded bg-black/30 border border-white/5">
-                                <span className="w-8 font-bold text-white/30">{check.id}</span>
-                                <span className="flex-1 text-white/50">{check.description}</span>
-                                <span className="text-white/20 italic text-[10px]">{check.detail}</span>
+                                <span className="w-8 font-bold text-white/45">{check.id}</span>
+                                <span className="flex-1 text-white/65">{check.description}</span>
+                                <span className="text-white/35 italic text-[10px]">{check.detail}</span>
                                 {check.status === "ok" ? <span className="text-green-500">✓</span> : check.status === "warning" ? <span className="text-orange-500">⚠</span> : <span className="text-red-500">✗</span>}
                               </div>
                             ))}
@@ -1658,36 +1658,36 @@ export default function EmergenceControl() {
                       </AccordionContent>
                     </AccordionItem>
                     <AccordionItem value="s9" className="border border-white/5 rounded-lg px-4 bg-black/20">
-                      <AccordionTrigger className="text-xs font-mono py-3 text-white/50 hover:text-white/70">9. Failure Map</AccordionTrigger>
+                      <AccordionTrigger className="text-xs font-mono py-3 text-white/65 hover:text-white/70">9. Failure Map</AccordionTrigger>
                       <AccordionContent>
                         <div className="flex flex-col gap-3">
                           {diagnosticReport.failureMap?.branchFailures?.length ? (
-                            <Table><TableHeader><TableRow className="border-white/5"><TableHead className="text-[10px] font-mono text-white/25">Branch</TableHead><TableHead className="text-[10px] font-mono text-white/25">Status</TableHead><TableHead className="text-[10px] font-mono text-white/25">Error</TableHead><TableHead className="text-[10px] font-mono text-white/25 text-right">Duration</TableHead></TableRow></TableHeader>
-                            <TableBody>{diagnosticReport.failureMap.branchFailures.map((row: BranchResult) => <TableRow key={row.branchId} className="border-white/5"><TableCell className="font-mono text-xs text-white/50">{row.branchId}</TableCell><TableCell><Badge variant="destructive" className="h-5 text-[10px]">{row.status}</Badge></TableCell><TableCell className="text-xs text-red-400/60">{row.error ?? "—"}</TableCell><TableCell className="text-right font-mono text-xs text-white/50">{row.durationMs}ms</TableCell></TableRow>)}</TableBody></Table>
+                            <Table><TableHeader><TableRow className="border-white/5"><TableHead className="text-[10px] font-mono text-white/40">Branch</TableHead><TableHead className="text-[10px] font-mono text-white/40">Status</TableHead><TableHead className="text-[10px] font-mono text-white/40">Error</TableHead><TableHead className="text-[10px] font-mono text-white/40 text-right">Duration</TableHead></TableRow></TableHeader>
+                            <TableBody>{diagnosticReport.failureMap.branchFailures.map((row: BranchResult) => <TableRow key={row.branchId} className="border-white/5"><TableCell className="font-mono text-xs text-white/65">{row.branchId}</TableCell><TableCell><Badge variant="destructive" className="h-5 text-[10px]">{row.status}</Badge></TableCell><TableCell className="text-xs text-red-400/60">{row.error ?? "—"}</TableCell><TableCell className="text-right font-mono text-xs text-white/65">{row.durationMs}ms</TableCell></TableRow>)}</TableBody></Table>
                           ) : <div className="flex flex-col items-center py-6 gap-2"><CheckCircle2 className="w-6 h-6 text-white/8" /><p className="text-sm text-muted-foreground">No branch failures.</p></div>}
                           {diagnosticReport.failureMap?.terminationInfo && (
-                            <div className="bg-black/30 rounded-lg p-3 border border-white/5 text-xs font-mono text-white/40"><span className="text-white/20">Termination: </span>{diagnosticReport.failureMap.terminationInfo.condition ?? "Run completed normally"}</div>
+                            <div className="bg-black/30 rounded-lg p-3 border border-white/5 text-xs font-mono text-white/55"><span className="text-white/35">Termination: </span>{diagnosticReport.failureMap.terminationInfo.condition ?? "Run completed normally"}</div>
                           )}
                         </div>
                       </AccordionContent>
                     </AccordionItem>
                     <AccordionItem value="s10" className="border border-white/5 rounded-lg px-4 bg-black/20">
-                      <AccordionTrigger className="text-xs font-mono py-3 text-white/50 hover:text-white/70">10. Emergence Map</AccordionTrigger>
+                      <AccordionTrigger className="text-xs font-mono py-3 text-white/65 hover:text-white/70">10. Emergence Map</AccordionTrigger>
                       <AccordionContent>
                         <div className="overflow-x-auto">
                           <table className="text-xs font-mono w-full" data-testid="table-emergence-map">
                             <thead>
                               <tr>
-                                <th className="text-left p-2 text-white/25">Branch \ EF</th>
-                                {(diagnosticReport.emergenceMap?.efIds ?? []).map((efId: string) => <th key={efId} className="p-2 text-white/25">{efId.replace("EF-","")}</th>)}
+                                <th className="text-left p-2 text-white/40">Branch \ EF</th>
+                                {(diagnosticReport.emergenceMap?.efIds ?? []).map((efId: string) => <th key={efId} className="p-2 text-white/40">{efId.replace("EF-","")}</th>)}
                               </tr>
                             </thead>
                             <tbody>
                               {(diagnosticReport.emergenceMap?.rows ?? []).map((row: EmergenceMapRow) => (
                                 <tr key={row.branchId} className="border-t border-white/5">
-                                  <td className="p-2 text-white/30">{row.branchId}</td>
+                                  <td className="p-2 text-white/45">{row.branchId}</td>
                                   {(row.cells ?? []).map((cell: string, ci: number) => (
-                                    <td key={ci} className={`p-2 text-center ${cell === "First" ? "text-green-400" : cell === "Also" ? "text-blue-400" : "text-white/10"}`}>{cell || "—"}</td>
+                                    <td key={ci} className={`p-2 text-center ${cell === "First" ? "text-green-400" : cell === "Also" ? "text-blue-400" : "text-white/25"}`}>{cell || "—"}</td>
                                   ))}
                                 </tr>
                               ))}
@@ -1705,12 +1705,12 @@ export default function EmergenceControl() {
             {!isRunning && !hasRun && (
               <div className="glass-panel rounded-xl overflow-hidden">
                 <div className="px-4 py-3 border-b border-white/5">
-                  <span className="text-xs font-mono font-bold text-white/60">Launch Stress Test</span>
-                  <p className="text-[10px] text-white/25 font-mono mt-0.5">Configure and run the EFDL stress test across all 8 interpretation branches</p>
+                  <span className="text-xs font-mono font-bold text-white/75">Launch Stress Test</span>
+                  <p className="text-[10px] text-white/40 font-mono mt-0.5">Configure and run the EFDL stress test across all 8 interpretation branches</p>
                 </div>
                 <div className="p-5 flex flex-col gap-5">
                   <div className="flex flex-col gap-2">
-                    <Label className="text-[10px] font-mono uppercase text-white/30">Symbolic Object Input</Label>
+                    <Label className="text-[10px] font-mono uppercase text-white/45">Symbolic Object Input</Label>
                     <Textarea
                       value={stressInput}
                       onChange={e => setStressInput(e.target.value)}
@@ -1720,11 +1720,11 @@ export default function EmergenceControl() {
                     />
                   </div>
                   <details>
-                    <summary className="text-[10px] font-mono text-white/25 cursor-pointer select-none hover:text-white/50 transition-colors uppercase tracking-wider">Execution Safety Limits (Advanced)</summary>
+                    <summary className="text-[10px] font-mono text-white/40 cursor-pointer select-none hover:text-white/65 transition-colors uppercase tracking-wider">Execution Safety Limits (Advanced)</summary>
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3">
                       {([["Max Runtime (s)", "maxRuntimeSeconds"], ["Max Phase Cycles", "maxPhaseCycles"], ["Max Recursion Depth", "maxRecursionDepth"], ["Max EF Per Run", "maxEfPerRun"]] as [string, keyof typeof stressLimits][]).map(([label, key]) => (
                         <div key={key} className="flex flex-col gap-1">
-                          <Label className="text-[9px] font-mono text-white/20 uppercase">{label}</Label>
+                          <Label className="text-[9px] font-mono text-white/35 uppercase">{label}</Label>
                           <Input type="number" value={stressLimits[key]} onChange={e => setStressLimits(prev => ({ ...prev, [key]: Number(e.target.value) }))} className="h-8 text-sm font-mono bg-black/30 border-white/10" data-testid={`input-limit-${key.replace(/([A-Z])/g, "-$1").toLowerCase()}`} />
                         </div>
                       ))}
@@ -1732,7 +1732,7 @@ export default function EmergenceControl() {
                   </details>
                   <div className="flex flex-col gap-3">
                     <div className="flex items-center justify-between">
-                      <Label className="text-[10px] font-mono uppercase text-white/30">Interpretation Branches</Label>
+                      <Label className="text-[10px] font-mono uppercase text-white/45">Interpretation Branches</Label>
                       <button type="button" className="text-[10px] text-amber-400/60 hover:text-amber-400 font-mono transition-colors" data-testid="link-branch-select-all" onClick={() => setSelectedBranches(selectedBranches.length === BRANCH_DEFS.length ? [] : BRANCH_DEFS.map(b => b.id))}>
                         {selectedBranches.length === BRANCH_DEFS.length ? "Deselect All" : "Select All"}
                       </button>
@@ -1741,7 +1741,7 @@ export default function EmergenceControl() {
                       {BRANCH_DEFS.map(branch => (
                         <div key={branch.id} className="flex items-center gap-2">
                           <Checkbox id={branch.id} checked={selectedBranches.includes(branch.id)} onCheckedChange={checked => setSelectedBranches(checked ? [...selectedBranches, branch.id] : selectedBranches.filter(id => id !== branch.id))} data-testid={`checkbox-branch-${branch.id.slice(-2)}`} />
-                          <label htmlFor={branch.id} className="text-xs cursor-pointer select-none text-white/50 hover:text-white/70 transition-colors">{branch.name}</label>
+                          <label htmlFor={branch.id} className="text-xs cursor-pointer select-none text-white/65 hover:text-white/70 transition-colors">{branch.name}</label>
                         </div>
                       ))}
                     </div>
