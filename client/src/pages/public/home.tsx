@@ -2950,6 +2950,17 @@ function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick, 
             <>
               <div className="h-px" style={{ background: "rgba(0,229,255,0.06)", margin: "4px 0" }} />
               <button
+                data-testid="link-my-profile"
+                onClick={() => setLocation("/profile")}
+                className="w-full flex items-center gap-1.5 text-[12px] font-mono tracking-widest uppercase transition-colors"
+                style={{ color: "rgba(0,229,255,0.92)" }}
+                onMouseEnter={e => (e.currentTarget.style.color = "rgba(0,229,255,0.95)")}
+                onMouseLeave={e => (e.currentTarget.style.color = "rgba(0,229,255,0.92)")}
+              >
+                <History className="w-2.5 h-2.5" />
+                <span>My Profile</span>
+              </button>
+              <button
                 data-testid="button-logout"
                 onClick={onLogout}
                 className="w-full flex items-center gap-1.5 text-[12px] font-mono tracking-widest uppercase transition-colors"

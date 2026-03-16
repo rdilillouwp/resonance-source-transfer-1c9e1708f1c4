@@ -72,6 +72,14 @@ The application features distinct Public User Interface and Admin Control Panel 
 - **Perspective Selection Engine**: Dynamically selects relevant perspectives from a predefined 18-perspective pool using AI.
 - **Coverage Detection & Early Stop**: Evaluates semantic novelty and coverage, stopping generation when diminishing returns are met.
 
+**User Profile Portal:**
+- Public `/profile` page for authenticated code-based users showing invite code info, remaining uses, and session history.
+- Session history panel with clickable links to view past session results.
+- "Request More Uses" form submitting to the existing access request system.
+- "Buy Credits" section with four tier packages (Lite/Standard/Full/Verification) and PayPal integration for credit purchases that increase invite code maxUses.
+- Server-side order registry binding PayPal order IDs to tiers and invite codes to prevent credit escalation attacks.
+- Profile navigation link in public sidebar for authenticated users.
+
 **Session Follow-Up for Returning Users:**
 - Allows returning users to reference and condense prior completed sessions for new analyses.
 - Provides an API for user session history and functionality to build follow-up context.

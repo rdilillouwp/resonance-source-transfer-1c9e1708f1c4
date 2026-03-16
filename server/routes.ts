@@ -28,7 +28,7 @@ import { aggregateBehavior } from "./lib/intelligence/behavioral-aggregator";
 import { generateRiskAnalysis, saveUserProfile, getUserProfile } from "./lib/intelligence/risk-scorer";
 import { runMultiPerspectiveAnalysis, getPerspectivePool, type PerspectiveAnalysisResult } from "./lib/runtime/perspective-engine";
 import type { ProviderName } from "./lib/runtime/providers";
-import { verifyWebhookSignature, isPaypalConfigured, verifyPaypalConfiguration } from "./lib/paypal-service";
+import { verifyWebhookSignature, isPaypalConfigured, verifyPaypalConfiguration, createOrder, captureOrder } from "./lib/paypal-service";
 
 // In-memory session store: standard AI output + input for proof hashing (fast access)
 // Standard output is ALSO persisted to sessions.standardOutput so it survives server restarts.
@@ -3122,6 +3122,226 @@ Respond with valid JSON only. Be concise and specific.`,
       return res.status(201).json({ id: request.id, status: request.status });
     } catch (err: any) {
       console.error("POST /api/public/access-request error:", err);
+      return res.status(500).json({ error: "Internal server error." });
+    }
+  });
+
+  // --- PUBLIC PROFILE ---
+  app.get("/api/public/profile", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) {
+        return res.status(401).json({ message: "Invalid session." });
+      }
+
+      const inviteCode = await storage.getInviteCodeById(userSession.inviteCodeId);
+      if (!inviteCode) {
+        return res.status(404).json({ message: "Invite code not found." });
+      }
+
+      const codeSessions = await storage.getSessionsByInviteCode(inviteCode.id);
+
+      const sessionHistory = codeSessions.map(s => ({
+        id: s.id,
+        status: s.status,
+        provider: s.provider,
+        routeProfile: s.routeProfile,
+        createdAt: s.createdAt,
+        completedCount: s.currentPhaseIndex,
+      }));
+
+      return res.json({
+        code: inviteCode.code,
+        label: inviteCode.label,
+        maxUses: inviteCode.maxUses,
+        useCount: inviteCode.useCount,
+        remainingUses: inviteCode.maxUses - inviteCode.useCount,
+        createdAt: inviteCode.createdAt,
+        sessions: sessionHistory,
+        paypalConfigured: isPaypalConfigured(),
+      });
+    } catch (err: any) {
+      console.error("GET /api/public/profile error:", err);
+      return res.status(500).json({ error: "Internal server error." });
+    }
+  });
+
+  // --- PUBLIC REQUEST MORE USES ---
+  app.post("/api/public/request-uses", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) {
+        return res.status(401).json({ message: "Invalid session." });
+      }
+
+      const inviteCode = await storage.getInviteCodeById(userSession.inviteCodeId);
+      if (!inviteCode) {
+        return res.status(404).json({ message: "Invite code not found." });
+      }
+
+      const schema = z.object({
+        fullName: z.string().min(1).max(200),
+        email: z.string().email().max(300),
+        reason: z.string().min(10).max(2000),
+      });
+
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Validation failed.", details: parsed.error.flatten().fieldErrors });
+      }
+
+      const ip = getClientIp(req);
+
+      const request = await storage.createAccessRequest({
+        fullName: parsed.data.fullName,
+        email: parsed.data.email,
+        company: `Code: ${inviteCode.code} (${inviteCode.label || "no label"})`,
+        reason: `[Request More Uses] ${parsed.data.reason}`,
+        ip,
+      });
+
+      return res.status(201).json({ id: request.id, status: request.status });
+    } catch (err: any) {
+      console.error("POST /api/public/request-uses error:", err);
+      return res.status(500).json({ error: "Internal server error." });
+    }
+  });
+
+  const TIER_PRICING: Record<string, { credits: number; price: string; name: string }> = {
+    lite: { credits: 1, price: "4.99", name: "Lite (1 Credit)" },
+    standard: { credits: 3, price: "12.99", name: "Standard (3 Credits)" },
+    full: { credits: 5, price: "19.99", name: "Full (5 Credits)" },
+    verification: { credits: 8, price: "29.99", name: "Verification (8 Credits)" },
+  };
+
+  const pendingOrders = new Map<string, { tier: string; credits: number; price: string; inviteCodeId: number; createdAt: number }>();
+
+  setInterval(() => {
+    const cutoff = Date.now() - 30 * 60 * 1000;
+    for (const [orderId, order] of pendingOrders) {
+      if (order.createdAt < cutoff) pendingOrders.delete(orderId);
+    }
+  }, 5 * 60 * 1000);
+
+  // --- PUBLIC PURCHASE CREDITS (CREATE ORDER) ---
+  app.post("/api/public/purchase-credits/create-order", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      if (!isPaypalConfigured()) {
+        return res.status(503).json({ error: "PayPal is not configured." });
+      }
+
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) {
+        return res.status(401).json({ message: "Invalid session." });
+      }
+
+      const schema = z.object({
+        tier: z.enum(["lite", "standard", "full", "verification"]),
+      });
+
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid tier." });
+      }
+
+      const tier = TIER_PRICING[parsed.data.tier];
+      const order = await createOrder(tier.price, `Resonance ${tier.name}`);
+      if (!order) {
+        return res.status(500).json({ error: "Failed to create PayPal order." });
+      }
+
+      pendingOrders.set(order.id, {
+        tier: parsed.data.tier,
+        credits: tier.credits,
+        price: tier.price,
+        inviteCodeId: userSession.inviteCodeId,
+        createdAt: Date.now(),
+      });
+
+      return res.json({ orderId: order.id, tier: parsed.data.tier, credits: tier.credits, price: tier.price });
+    } catch (err: any) {
+      console.error("POST /api/public/purchase-credits/create-order error:", err);
+      return res.status(500).json({ error: "Internal server error." });
+    }
+  });
+
+  // --- PUBLIC PURCHASE CREDITS (CAPTURE ORDER) ---
+  app.post("/api/public/purchase-credits/capture-order", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      if (!isPaypalConfigured()) {
+        return res.status(503).json({ error: "PayPal is not configured." });
+      }
+
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) {
+        return res.status(401).json({ message: "Invalid session." });
+      }
+
+      const schema = z.object({
+        orderId: z.string().min(1),
+      });
+
+      const parsed = schema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Invalid request." });
+      }
+
+      const pendingOrder = pendingOrders.get(parsed.data.orderId);
+      if (!pendingOrder) {
+        return res.status(400).json({ error: "Unknown or expired order." });
+      }
+
+      if (pendingOrder.inviteCodeId !== userSession.inviteCodeId) {
+        return res.status(403).json({ error: "Order does not belong to this account." });
+      }
+
+      const inviteCode = await storage.getInviteCodeById(userSession.inviteCodeId);
+      if (!inviteCode) {
+        return res.status(404).json({ message: "Invite code not found." });
+      }
+
+      const captured = await captureOrder(parsed.data.orderId);
+      if (!captured || captured.status !== "COMPLETED") {
+        return res.status(400).json({ error: "Payment could not be captured." });
+      }
+
+      pendingOrders.delete(parsed.data.orderId);
+
+      const credits = pendingOrder.credits;
+      const newMaxUses = inviteCode.maxUses + credits;
+      await storage.updateInviteCodeMaxUses(inviteCode.id, newMaxUses);
+
+      await storage.createAuditLog({
+        sessionId: null,
+        action: "credits_purchased",
+        details: {
+          inviteCodeId: inviteCode.id,
+          code: inviteCode.code,
+          tier: pendingOrder.tier,
+          credits,
+          orderId: parsed.data.orderId,
+          previousMaxUses: inviteCode.maxUses,
+          newMaxUses,
+          timestamp: new Date().toISOString(),
+        },
+      });
+
+      return res.json({
+        success: true,
+        credits,
+        newMaxUses,
+        remainingUses: newMaxUses - inviteCode.useCount,
+      });
+    } catch (err: any) {
+      console.error("POST /api/public/purchase-credits/capture-order error:", err);
       return res.status(500).json({ error: "Internal server error." });
     }
   });

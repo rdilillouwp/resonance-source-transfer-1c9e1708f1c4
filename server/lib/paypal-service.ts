@@ -118,6 +118,69 @@ export async function cancelSubscription(subscriptionId: string, reason: string 
   }
 }
 
+export async function createOrder(amount: string, description: string): Promise<{ id: string } | null> {
+  const token = await getAccessToken();
+  if (!token) return null;
+
+  try {
+    const response = await fetch(`${getBaseUrl()}/v2/checkout/orders`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        intent: "CAPTURE",
+        purchase_units: [
+          {
+            amount: {
+              currency_code: "USD",
+              value: amount,
+            },
+            description,
+          },
+        ],
+      }),
+    });
+
+    if (!response.ok) {
+      console.error("[paypal] Failed to create order:", response.status, await response.text());
+      return null;
+    }
+
+    const data = (await response.json()) as { id: string };
+    return { id: data.id };
+  } catch (err: any) {
+    console.error("[paypal] Failed to create order:", err.message);
+    return null;
+  }
+}
+
+export async function captureOrder(orderId: string): Promise<{ id: string; status: string; payer?: { payer_id: string } } | null> {
+  const token = await getAccessToken();
+  if (!token) return null;
+
+  try {
+    const response = await fetch(`${getBaseUrl()}/v2/checkout/orders/${orderId}/capture`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+    });
+
+    if (!response.ok) {
+      console.error("[paypal] Failed to capture order:", response.status, await response.text());
+      return null;
+    }
+
+    return (await response.json()) as { id: string; status: string; payer?: { payer_id: string } };
+  } catch (err: any) {
+    console.error("[paypal] Failed to capture order:", err.message);
+    return null;
+  }
+}
+
 export async function verifyPaypalConfiguration(): Promise<void> {
   if (!isPaypalConfigured()) {
     console.log("[paypal] PAYPAL_CLIENT_ID / PAYPAL_CLIENT_SECRET not configured — PayPal billing disabled. Using internal credits only.");
