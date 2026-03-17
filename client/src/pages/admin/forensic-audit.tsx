@@ -76,7 +76,7 @@ function statusColor(status: string) {
   return "bg-zinc-600/20 text-zinc-300 border-zinc-500/30";
 }
 
-export default function ForensicAudit() {
+export default function ForensicAudit({ embedded }: { embedded?: boolean } = {}) {
   const [runIdA, setRunIdA] = useState("");
   const [runIdB, setRunIdB] = useState("");
   const [loading, setLoading] = useState(false);
@@ -103,11 +103,11 @@ export default function ForensicAudit() {
 
   return (
     <div className="space-y-6">
-      <WolfPageHeader
+      {!embedded && <WolfPageHeader
         title="Compare Runs"
         subtitle="Put two runs side-by-side to understand where they differ and why"
         icon={FileSearch}
-      />
+      />}
       <SectionHelper text="Enter two run IDs to see a detailed comparison of phases, outcomes, and quality scores" />
 
       <Card className="bg-zinc-900 border-zinc-800">

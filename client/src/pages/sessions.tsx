@@ -61,7 +61,7 @@ const sessionComparators: Record<SessionSortKey, (a: Session, b: Session) => num
 
 const sortHeaderClass = "cursor-pointer select-none hover:text-foreground/70 transition-colors whitespace-nowrap";
 
-export default function Sessions() {
+export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
   const { data: sessions, isLoading: isLoadingSessions } = useSessions();
   const { data: protocols, isLoading: isLoadingProtocols } = useProtocols();
   const createSession = useCreateSession();
@@ -147,7 +147,7 @@ export default function Sessions() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.protocolId) {
-      toast({ title: "Validation Error", description: "Please select a protocol", variant: "destructive" });
+      toast({ title: "Validation Error", description: "Please select a run rule", variant: "destructive" });
       return;
     }
     createSession.mutate({
@@ -188,7 +188,7 @@ export default function Sessions() {
       )}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <WolfPageHeader title="Sessions" subtitle="All your runs — active, completed, and blocked" icon={Terminal} />
+          {!embedded && <WolfPageHeader title="Sessions" subtitle="All your runs — active, completed, and blocked" icon={Terminal} />}
           <SectionHelper text="View and manage all runs. Click any row for details, or start a new session." />
         </div>
 
@@ -209,18 +209,18 @@ export default function Sessions() {
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2">
                   <Shield className="w-4 h-4 text-primary" />
-                  Initialize Execution Session
+                  Start New Session
                 </DialogTitle>
                 <DialogDescription>
-                  Select a protocol and AI provider. Section 0 enforcement will be activated automatically.
+                  Select a run rule and AI provider. Quality checks will run automatically.
                 </DialogDescription>
               </DialogHeader>
               <form onSubmit={handleSubmit} className="space-y-4 mt-2">
                 <div className="space-y-2">
-                  <Label className="text-xs font-mono uppercase text-muted-foreground">Protocol</Label>
+                  <Label className="text-xs font-mono uppercase text-muted-foreground">Run Rule</Label>
                   <Select disabled={isLoadingProtocols} value={formData.protocolId} onValueChange={(val) => setFormData(p => ({ ...p, protocolId: val }))}>
                     <SelectTrigger className="bg-black/50" data-testid="select-protocol">
-                      <SelectValue placeholder="Select protocol..." />
+                      <SelectValue placeholder="Select a run rule..." />
                     </SelectTrigger>
                     <SelectContent>
                       {protocols?.map(p => {
@@ -260,11 +260,11 @@ export default function Sessions() {
                 <div className="p-3 bg-primary/5 border border-primary/20 rounded-lg text-xs font-mono text-muted-foreground space-y-1">
                   <div className="flex items-center gap-2 text-primary font-bold">
                     <Shield className="w-3 h-3" />
-                    SECTION 0 WILL BE ACTIVATED ON INITIALIZATION
+                    QUALITY CHECKS WILL RUN AUTOMATICALLY
                   </div>
                   <div>• Structural deviation tolerance: ZERO</div>
                   <div>• Retry limit per phase: 3</div>
-                  <div>• Hardlock on validation failure: ENABLED</div>
+                  <div>• Block on validation failure: ENABLED</div>
                   <div>• Audit logging: FULL</div>
                 </div>
                 <div className="flex justify-end pt-3 border-t border-border">
@@ -303,7 +303,7 @@ export default function Sessions() {
             <div className="flex flex-col items-center justify-center p-12 text-center">
               <Terminal className="w-12 h-12 text-muted-foreground/50 mb-4" />
               <h3 className="text-lg font-medium">No sessions yet</h3>
-              <p className="text-muted-foreground mt-1">Initialize a new session to begin protocol enforcement.</p>
+              <p className="text-muted-foreground mt-1">Start a new session to begin analysis.</p>
             </div>
           ) : (
             <>
@@ -313,7 +313,7 @@ export default function Sessions() {
                   <TableHead className={`w-[100px] ${sortHeaderClass}`} onClick={() => toggleSort("id")} data-testid="sort-session-id">
                     Session{sortIndicator("id", sortConfig)}
                   </TableHead>
-                  <TableHead>Protocol</TableHead>
+                  <TableHead>Run Rule</TableHead>
                   <TableHead className={sortHeaderClass} onClick={() => toggleSort("status")} data-testid="sort-session-status">
                     Status{sortIndicator("status", sortConfig)}
                   </TableHead>
@@ -541,7 +541,7 @@ export default function Sessions() {
               <DetailSection title="Run Info">
                 <DetailField label="Run ID" value={selectedRow.id} />
                 <DetailField label="Status" value={selectedRow.status === "hardlocked" ? "Blocked" : selectedRow.status === "in_progress" ? "Running" : selectedRow.status} />
-                <DetailField label="Protocol" value={protocol?.name || "Unknown"} />
+                <DetailField label="Run Rule" value={protocol?.name || "Unknown"} />
                 <DetailField label="Provider" value={selectedRow.provider.toUpperCase()} />
                 <DetailField label="Progress" value={`${selectedRow.currentPhaseIndex}/${totalPhases} phases (${phasePct}%)`} />
                 <DetailField label="Started" value={formatDistanceToNow(new Date(selectedRow.createdAt), { addSuffix: true })} />
@@ -563,7 +563,7 @@ export default function Sessions() {
                     Open full run view
                   </button>
                 </Link>
-                <Link href={`/audit-logs?session=${selectedRow.id}`}>
+                <Link href={`/sessions/${selectedRow.id}`}>
                   <button className="w-full text-left text-xs font-mono px-3 py-2 rounded border border-white/10 text-white/50 hover:text-white/80 hover:border-white/20 transition-colors" data-testid="button-view-run-activity">
                     View activity log
                   </button>

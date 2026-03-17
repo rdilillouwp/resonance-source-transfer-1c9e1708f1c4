@@ -10,3 +10,6 @@ export { default as ExplainIt } from "./explain-it";
 export { default as ForensicAudit } from "./forensic-audit";
 export { default as ProtocolShield } from "./protocol-shield";
 export { default as Protocols } from "../protocols";
+export { default as SessionsHub } from "./sessions-hub";
+export { default as InsightsHub } from "./insights-hub";
+export { default as SettingsHub } from "./settings-hub";

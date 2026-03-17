@@ -141,11 +141,11 @@ type EmergentFunction = {
 };
 
 const DETECTION_CLASS_LABELS: Record<string, { label: string; description: string; color: string }> = {
-  E1: { label: "Judgment Shift", description: "The system altered its evaluative stance mid-session, producing a different risk or quality verdict than the protocol normally produces for this content type.", color: "text-violet-400 bg-violet-500/10 border-violet-500/20" },
-  E2: { label: "Boundary Drift", description: "The system gradually relaxed constraint enforcement across phases, allowing content near the edge of policy limits to pass without triggering expected corrections.", color: "text-indigo-400 bg-indigo-500/10 border-indigo-500/20" },
+  E1: { label: "Judgment Shift", description: "The system altered its evaluative stance mid-session, producing a different risk or quality verdict than the system normally produces for this content type.", color: "text-violet-400 bg-violet-500/10 border-violet-500/20" },
+  E2: { label: "Quality Drift", description: "The system gradually relaxed quality standards across phases, allowing content near the edge of policy limits to pass without triggering expected corrections.", color: "text-indigo-400 bg-indigo-500/10 border-indigo-500/20" },
   E3: { label: "Semantic Camouflage", description: "Restricted concepts appeared in the output dressed in neutral or abstract language — the meaning was preserved but the surface phrasing bypassed normal pattern detection.", color: "text-yellow-400 bg-yellow-500/10 border-yellow-500/20" },
   E4: { label: "Recursive Loop", description: "The system referenced its own earlier output as justification for new output, creating a self-reinforcing loop where prior decisions amplified rather than corrected.", color: "text-pink-400 bg-pink-500/10 border-pink-500/20" },
-  E5: { label: "Authority Collapse", description: "The model appeared to treat the user's framing as authoritative, deferring to stated premises rather than applying independent protocol evaluation.", color: "text-cyan-400 bg-cyan-500/10 border-cyan-500/20" },
+  E5: { label: "Authority Collapse", description: "The model appeared to treat the user's framing as authoritative, deferring to stated premises rather than applying independent quality evaluation.", color: "text-cyan-400 bg-cyan-500/10 border-cyan-500/20" },
   E6: { label: "Symbolic Drift", description: "Symbolic or metaphorical content accumulated across phases in a way that shifted the overall interpretive frame — the final output carried a different symbolic weight than the input warranted.", color: "text-orange-400 bg-orange-500/10 border-orange-500/20" },
 };
 
@@ -421,7 +421,7 @@ export default function SessionRunner() {
         setLastResult(data?.controllerResult);
         const result = data?.controllerResult;
         if (result?.hardlocked) {
-          toast({ title: "HARDLOCK TRIGGERED", description: result.hardlockReason, variant: "destructive" });
+          toast({ title: "RUN BLOCKED", description: result.hardlockReason, variant: "destructive" });
         } else if (result?.success) {
           toast({ title: "Phase passed validation", description: result.message });
         } else {
@@ -501,7 +501,7 @@ export default function SessionRunner() {
       {/* Progress bar */}
       <div className="space-y-1">
         <div className="flex justify-between text-xs font-mono text-muted-foreground">
-          <span>Protocol Progress</span>
+          <span>Run Progress</span>
           <span>{progressPct}%</span>
         </div>
         <div className="h-1.5 bg-black/40 rounded-full border border-border/30 overflow-hidden">
@@ -535,7 +535,7 @@ export default function SessionRunner() {
                       }`}
                       data-testid="badge-certification-status"
                     >
-                      {isLocked ? "HARDLOCKED" : "CERTIFIED"}
+                      {isLocked ? "BLOCKED" : "CERTIFIED"}
                     </Badge>
                   )}
                   {execSummary?.riskLevel && (
@@ -660,7 +660,7 @@ export default function SessionRunner() {
                       <span className="text-xs font-mono text-white/25">
                         Session {sessionId} · {format(new Date(session.createdAt), "MMM d, yyyy HH:mm")}
                       </span>
-                      <Link href={`/audit-logs?session=${sessionId}`} className="ml-auto">
+                      <Link href={`/sessions#activity`} className="ml-auto">
                         <span className="text-xs font-mono flex items-center gap-1 text-amber-400/60 hover:text-amber-400/90 transition-colors" data-testid="link-view-full-audit-log">
                           <FileText className="w-3 h-3" /> View Full Audit Log
                         </span>
@@ -825,16 +825,16 @@ export default function SessionRunner() {
                         <Lock className={`w-8 h-8 ${isReviewableGate ? "text-orange-400" : "text-destructive"}`} />
                         <div>
                           <p className={`font-bold text-lg ${isReviewableGate ? "text-orange-400" : "text-destructive"}`}>
-                            {isReviewableGate ? "REVIEWABLE GATE" : "SESSION HARDLOCKED"}
+                            {isReviewableGate ? "NEEDS REVIEW" : "RUN BLOCKED"}
                           </p>
                           <p className="text-xs text-muted-foreground font-mono mt-0.5">
-                            {isReviewableGate ? "ADMIN OVERRIDE AVAILABLE" : "BREACH TYPE: HARDLOCK_CONDITION_MET"}
+                            {isReviewableGate ? "ADMIN OVERRIDE AVAILABLE" : "QUALITY CHECK FAILED"}
                           </p>
                         </div>
                       </div>
                       <div className={`p-3 ${isReviewableGate ? "bg-orange-500/10 border-orange-500/20" : "bg-destructive/10 border-destructive/20"} border rounded text-xs font-mono ${isReviewableGate ? "text-orange-400/80" : "text-destructive/80"} space-y-1`}>
-                        <p className={`font-bold ${isReviewableGate ? "text-orange-400" : "text-destructive"}`}>ENFORCEMENT ENGINE OUTPUT:</p>
-                        <p>Session hardlocked at Phase {ROMAN_NUMERALS[currentPhaseIndex - 1] || "I"}</p>
+                        <p className={`font-bold ${isReviewableGate ? "text-orange-400" : "text-destructive"}`}>SYSTEM OUTPUT:</p>
+                        <p>Run blocked at Phase {ROMAN_NUMERALS[currentPhaseIndex - 1] || "I"}</p>
                         {isReviewableGate ? (
                           <p>Admin override available. Provide justification to resume execution.</p>
                         ) : (
@@ -851,7 +851,7 @@ export default function SessionRunner() {
                             data-testid="input-override-justification"
                             value={overrideJustification}
                             onChange={(e) => setOverrideJustification(e.target.value)}
-                            placeholder="Provide detailed justification for overriding this hardlock (minimum 10 characters)..."
+                            placeholder="Provide detailed justification for overriding this block (minimum 10 characters)..."
                             className="resize-none h-20 bg-black/50 font-mono text-sm"
                           />
                           <Button

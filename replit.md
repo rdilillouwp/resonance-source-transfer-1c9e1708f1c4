@@ -30,6 +30,7 @@ The application features distinct Public User Interface and Admin Control Panel 
 - **UI/UX**: Dark mode aesthetic with a three-zone layout, cyberpunk/luxury color palette (bright cyan, rich crimson, demoted gold), and specific fonts (Orbitron, JetBrains Mono, Inter). It includes an analysis type selector, image upload, comparison panels, telemetry, proof modal, and reproducibility panel. Global content protection and iOS zoom prevention are implemented.
 - **Visualization**: A "CircularProtocolEngine" visualizes analysis progress, and an "InsightFeed" displays contextual messages and micro-stats.
 - **Public UX Simplification**: Technical jargon is replaced with plain language labels for public users. Key navigation items and headers are simplified.
+- **Admin Navigation**: Consolidated from 12 sidebar items to 6, organized in 2 groups (MAIN: Dashboard/Sessions/Insights, MANAGE: People & Access/Billing/Settings). Each consolidated page uses tabs to organize sub-sections. Hub pages: SessionsHub (All Runs | Activity Log), InsightsHub (Analytics | Patterns | Compare), SettingsHub (General | Run Rules | IP Protection). Old routes redirect to new tabbed pages.
 
 **Backend:**
 - **Technology Stack**: Express.js, TypeScript, PostgreSQL (Drizzle ORM).

@@ -39,7 +39,7 @@ function getInitialTab(): TabValue {
   return TAB_HASH_MAP[hash] ?? "emergence";
 }
 
-export default function IntelligenceHub() {
+export default function IntelligenceHub({ embedded }: { embedded?: boolean } = {}) {
   const [activeTab, setActiveTab] = useState<TabValue>(getInitialTab);
 
   useEffect(() => {
@@ -61,11 +61,11 @@ export default function IntelligenceHub() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500" data-testid="page-intelligence-hub">
-      <WolfPageHeader
+      {!embedded && <WolfPageHeader
         title="Patterns & Trends"
         subtitle="Emerging patterns, behaviors, and analysis across all your runs"
         icon={Brain}
-      />
+      />}
       <SectionHelper text="Explore emerging patterns, symbol analysis, behavior trends, and evidence quality across all runs" />
 
       <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">

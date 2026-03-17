@@ -35,6 +35,9 @@ const Protocols = lazy(() => adminChunk().then(m => ({ default: m.Protocols })))
 const ExplainIt = lazy(() => adminChunk().then(m => ({ default: m.ExplainIt })));
 const ForensicAudit = lazy(() => adminChunk().then(m => ({ default: m.ForensicAudit })));
 const ProtocolShield = lazy(() => adminChunk().then(m => ({ default: m.ProtocolShield })));
+const SessionsHub = lazy(() => adminChunk().then(m => ({ default: m.SessionsHub })));
+const InsightsHub = lazy(() => adminChunk().then(m => ({ default: m.InsightsHub })));
+const SettingsHub = lazy(() => adminChunk().then(m => ({ default: m.SettingsHub })));
 
 function PageLoadingFallback() {
   return (
@@ -56,6 +59,12 @@ function PageLoadingFallback() {
   );
 }
 
+function Redirect({ to }: { to: string }) {
+  const [, setLocation] = useLocation();
+  useEffect(() => { setLocation(to, { replace: true }); }, [to, setLocation]);
+  return null;
+}
+
 function AdminPanel() {
   return (
     <AdminGuard>
@@ -64,22 +73,24 @@ function AdminPanel() {
           <Suspense fallback={<PageLoadingFallback />}>
             <Switch>
               <Route path="/" component={Dashboard} />
-              <Route path="/sessions" component={Sessions} />
               <Route path="/sessions/:id/bundle" component={OutputBundle} />
               <Route path="/sessions/:id" component={SessionRunner} />
-              <Route path="/audit-logs" component={AuditLogs} />
-              <Route path="/protocols" component={Protocols} />
-              <Route path="/analytics" component={AdminAnalytics} />
-              <Route path="/intelligence" component={IntelligenceHub} />
-              <Route path="/explain" component={ExplainIt} />
-              <Route path="/billing" component={BillingHub} />
+              <Route path="/sessions" component={SessionsHub} />
+              <Route path="/insights" component={InsightsHub} />
               <Route path="/requests" component={RequestsHub} />
-              <Route path="/forensic-audit" component={ForensicAudit} />
+              <Route path="/billing" component={BillingHub} />
+              <Route path="/settings" component={SettingsHub} />
               <Route path="/invites" component={AdminInvites} />
               <Route path="/usage" component={AdminUsage} />
               <Route path="/test-run" component={TestRun} />
-              <Route path="/settings" component={AdminSettings} />
-              <Route path="/protocol-shield" component={ProtocolShield} />
+
+              <Route path="/audit-logs">{() => <Redirect to="/sessions#activity" />}</Route>
+              <Route path="/analytics">{() => <Redirect to="/insights#analytics" />}</Route>
+              <Route path="/intelligence">{() => <Redirect to="/insights#patterns" />}</Route>
+              <Route path="/forensic-audit">{() => <Redirect to="/insights#compare" />}</Route>
+              <Route path="/protocols">{() => <Redirect to="/settings#rules" />}</Route>
+              <Route path="/protocol-shield">{() => <Redirect to="/settings#protection" />}</Route>
+              <Route path="/explain">{() => <Redirect to="/sessions" />}</Route>
               <Route component={NotFound} />
             </Switch>
           </Suspense>

@@ -46,7 +46,7 @@ interface ComparisonResult {
   diffMetrics?: DiffMetrics;
 }
 
-export default function ProtocolShield() {
+export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}) {
   const { toast } = useToast();
   const [userInput, setUserInput] = useState("");
   const [phaseId, setPhaseId] = useState("phase_1");
@@ -105,8 +105,8 @@ export default function ProtocolShield() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 max-w-5xl">
-      <WolfPageHeader title="Protocol Shield" subtitle="Protect proprietary framework by sending generic prompts to AI and applying the protocol server-side" icon={Shield} />
-      <SectionHelper text="Compare standard mode (full protocol in prompts) vs. shielded mode (generic prompts + server-side mapping). Enable shielded mode only after confirming quality is acceptable." />
+      {!embedded && <WolfPageHeader title="IP Protection" subtitle="Protect your analysis methods by sending generic prompts to AI and applying rules server-side" icon={Shield} />}
+      <SectionHelper text="Compare standard mode (full rules in prompts) vs. shielded mode (generic prompts + server-side mapping). Enable shielded mode only after confirming quality is acceptable." />
 
       <div className="glass-panel rounded-xl overflow-hidden" data-testid="panel-shield-toggle">
         <div className="px-5 py-3.5 border-b border-white/5 bg-black/20 flex items-center gap-2">

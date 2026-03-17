@@ -647,9 +647,9 @@ function RawTrace({ logs }: { logs: AuditLog[] }) {
                         {isHardlock && (() => {
                           const reason = d?.hardlockReason || d?.reason || "";
                           const phase = d?.phaseId ? `PH-${String(parseInt(d.phaseId.replace("phase_", ""))).padStart(2, "0")} ` : "";
-                          return `${phase}HARDLOCK: ${reason}`;
+                          return `${phase}BLOCKED: ${reason}`;
                         })()}
-                        {log.action === "security_violation" && `Security violation: ${d?.reason || ""}`}
+                        {log.action === "security_violation" && `Security issue: ${d?.reason || ""}`}
                       </div>
                     )}
                     {log.output && (
@@ -868,7 +868,7 @@ const STATUS_FILTERS = [
   { value: "failed", label: "Failed" },
 ] as const;
 
-export default function AuditLogs() {
+export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
   const searchStr = useSearch();
   const [, navigate] = useLocation();
   const [selectedSessionId, setSelectedSessionId] = useState<number | null>(null);
@@ -968,7 +968,7 @@ export default function AuditLogs() {
   return (
     <div className="space-y-5 animate-in fade-in duration-500">
       {/* ── Header ── */}
-      <WolfPageHeader title="Activity Log" subtitle="Full history of every run — pick one to see what happened step by step" icon={Shield} />
+      {!embedded && <WolfPageHeader title="Activity Log" subtitle="Full history of every run — pick one to see what happened step by step" icon={Shield} />}
       <SectionHelper text="Browse all runs, then click one to see its full step-by-step breakdown" />
 
       {/* ── Main panel ── */}

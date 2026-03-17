@@ -1,7 +1,7 @@
 import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import { Link, useLocation } from "wouter";
 import { useState, useEffect } from "react";
-import { Activity, Terminal, LogOut, Key, Settings, Shield, ShieldCheck, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, Brain, CreditCard, Inbox, BookOpen, MessageCircle, Search, Info, UserCheck, FileText } from "lucide-react";
+import { Activity, Terminal, LogOut, Settings, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, CreditCard, Inbox, Info } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -35,35 +35,19 @@ interface NavGroup {
 
 const navGroups: NavGroup[] = [
   {
-    label: "OVERVIEW",
+    label: "MAIN",
     items: [
-      { title: "Dashboard", subtitle: "System health and key metrics", url: "/", icon: Activity, exact: true },
-      { title: "Analytics", subtitle: "Trends, charts, and performance data", url: "/analytics", icon: TrendingUp },
+      { title: "Dashboard", subtitle: "System health and recent activity", url: "/", icon: Activity, exact: true },
+      { title: "Sessions", subtitle: "All runs and activity log", url: "/sessions", icon: Terminal },
+      { title: "Insights", subtitle: "Trends, patterns, and comparisons", url: "/insights", icon: TrendingUp },
     ],
   },
   {
-    label: "OPERATIONS",
+    label: "MANAGE",
     items: [
-      { title: "Sessions", subtitle: "All runs — active, completed, and blocked", url: "/sessions", icon: Terminal },
-      { title: "Activity Log", subtitle: "Timeline of everything that happened", url: "/audit-logs", icon: Shield },
-      { title: "Protocols", subtitle: "Rules that define how runs work", url: "/protocols", icon: BookOpen },
-      { title: "Summary", subtitle: "Plain-English explanations", url: "/explain", icon: MessageCircle },
-    ],
-  },
-  {
-    label: "ANALYSIS",
-    items: [
-      { title: "Patterns & Trends", subtitle: "Emerging patterns and behavior analysis", url: "/intelligence", icon: Brain },
-      { title: "Compare Runs", subtitle: "Side-by-side run comparison", url: "/forensic-audit", icon: Search },
-    ],
-  },
-  {
-    label: "ADMIN",
-    items: [
-      { title: "People & Access", subtitle: "Requests, invites, and access control", url: "/requests", icon: Inbox },
-      { title: "Billing", subtitle: "Organizations, API keys, and costs", url: "/billing", icon: CreditCard },
-      { title: "Protocol Shield", subtitle: "IP protection", url: "/protocol-shield", icon: ShieldCheck },
-      { title: "Settings", subtitle: "Password and system configuration", url: "/settings", icon: Settings },
+      { title: "People & Access", subtitle: "Who has access and who's requesting it", url: "/requests", icon: Inbox },
+      { title: "Billing", subtitle: "Credits, API keys, and costs", url: "/billing", icon: CreditCard },
+      { title: "Settings", subtitle: "Configuration, run rules, and protection", url: "/settings", icon: Settings },
     ],
   },
 ];
@@ -71,9 +55,7 @@ const navGroups: NavGroup[] = [
 const allNavItems: NavItem[] = navGroups.flatMap(g => g.items);
 
 const hiddenNavItems: NavItem[] = [
-  { title: "Protocols", subtitle: "Rules that govern how sessions run", url: "/protocols", icon: BookOpen },
-  { title: "Forensic Audit", subtitle: "Deep-dive comparison of session runs", url: "/forensic-audit", icon: Search },
-  { title: "Explain It", subtitle: "Get plain-English session summaries", url: "/explain", icon: MessageCircle },
+  { title: "Session Runner", subtitle: "Run details", url: "/sessions/", icon: Terminal },
 ];
 
 const allNavItemsWithHidden: NavItem[] = [...allNavItems, ...hiddenNavItems];
@@ -225,11 +207,11 @@ export function AppSidebar() {
               className="h-7 px-2 gap-1.5 text-xs font-mono tracking-wide uppercase"
               style={{ color: "rgba(0,229,255,0.45)" }}
               onClick={() => { window.location.href = "/"; }}
-              title="Back to Protocol"
-              data-testid="button-back-to-protocol"
+              title="Back to Site"
+              data-testid="button-back-to-site"
             >
               <ArrowLeft className="w-3 h-3" />
-              Protocol
+              Site
             </Button>
             <Button
               variant="ghost"
@@ -250,9 +232,9 @@ export function AppSidebar() {
 }
 
 const mobileNavItems = [
-  { title: "Home", subtitle: "Command center", url: "/", icon: Activity, exact: true },
-  { title: "Sessions", subtitle: "Active sessions", url: "/sessions", icon: Terminal },
-  { title: "Activity", subtitle: "Activity logs", url: "/audit-logs", icon: Shield },
+  { title: "Home", subtitle: "Dashboard", url: "/", icon: Activity, exact: true },
+  { title: "Sessions", subtitle: "All runs", url: "/sessions", icon: Terminal },
+  { title: "Insights", subtitle: "Trends", url: "/insights", icon: TrendingUp },
   { title: "Billing", subtitle: "Costs & keys", url: "/billing", icon: CreditCard },
 ];
 
@@ -310,7 +292,7 @@ function MobileBottomNav() {
               href="/"
               onClick={() => setMoreOpen(false)}
               className="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors"
-              data-testid="mobile-more-back-to-protocol"
+              data-testid="mobile-more-back-to-site"
               style={{
                 color: "rgba(0,229,255,0.75)",
                 background: "rgba(0,229,255,0.06)",
@@ -318,7 +300,7 @@ function MobileBottomNav() {
                 marginBottom: "4px",
               }}>
               <ArrowLeft className="w-4 h-4" style={{ color: "rgba(0,229,255,0.55)" }} />
-              <span className="text-sm font-medium">Back to Protocol</span>
+              <span className="text-sm font-medium">Back to Site</span>
             </a>
             {moreNavItems.map(item => {
               const isActive = item.exact ? location === item.url : location.startsWith(item.url);
@@ -436,18 +418,18 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               <div className="flex items-center gap-2">
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <div className="flex items-center gap-2 cursor-help" data-testid="status-s0-enforced">
+                    <div className="flex items-center gap-2 cursor-help" data-testid="status-system-active">
                       <div className="w-1.5 h-1.5 rounded-full"
                         style={{ background: "#e11d48", boxShadow: "0 0 6px rgba(225,29,72,0.75)" }} />
                       <span className="font-mono text-xs tracking-[0.18em] amber-ember">
-                        S0: ENFORCED
+                        SYSTEM ACTIVE
                       </span>
                       <Info className="w-3 h-3" style={{ color: "rgba(0,229,255,0.30)" }} />
                     </div>
                   </TooltipTrigger>
                   <TooltipContent side="bottom" className="max-w-[280px] text-xs" style={{ background: "#1a1a2e", border: "1px solid rgba(0,229,255,0.20)", color: "rgba(229,233,240,0.85)" }}>
-                    <p className="font-medium mb-1" style={{ color: "rgba(0,229,255,0.90)" }}>System Enforcement Active</p>
-                    <p style={{ color: "rgba(229,233,240,0.65)" }}>All safety protocols are running at the highest level. Sessions are actively monitored and will be stopped automatically if rules are violated.</p>
+                    <p className="font-medium mb-1" style={{ color: "rgba(0,229,255,0.90)" }}>All Checks Running</p>
+                    <p style={{ color: "rgba(229,233,240,0.65)" }}>All quality checks are running at the highest level. Sessions are actively monitored and will be stopped automatically if rules are violated.</p>
                   </TooltipContent>
                 </Tooltip>
               </div>

@@ -55,7 +55,7 @@ const ACTION_LABELS: Record<string, string> = {
   phase_failed: "Phase didn't pass",
   retry_scheduled: "Retrying a phase",
   hardlock_triggered: "Run was blocked",
-  prompt_inspector_breach: "Security issue detected",
+  prompt_inspector_breach: "Input blocked",
   abuse_strike: "Abuse detected",
   ip_banned: "IP address banned",
 };
@@ -306,9 +306,9 @@ export default function Dashboard() {
                 </Link>
               )}
               {hasBlocked && (
-                <Link href={lastBlocked ? `/audit-logs?session=${lastBlocked.id}` : "/audit-logs?status=hardlocked"}>
+                <Link href={lastBlocked ? `/sessions/${lastBlocked.id}` : "/sessions#activity"}>
                   <div className="flex items-center gap-3 p-3 rounded-lg cursor-pointer transition-all hover:bg-white/[0.03]"
-                    data-testid="attention-hardlocks"
+                    data-testid="attention-blocked"
                     style={{ background: "rgba(239,68,68,0.04)", border: "1px solid rgba(239,68,68,0.12)" }}>
                     <ShieldAlert className="w-4 h-4 shrink-0" style={{ color: "rgba(239,68,68,0.60)" }} />
                     <div className="flex-1 min-w-0">
@@ -338,7 +338,7 @@ export default function Dashboard() {
       })()}
 
       {patternSummary && (
-        <Link href="/intelligence#cross-run">
+        <Link href="/insights#patterns">
           <div className="rounded-xl p-3 flex flex-wrap items-center gap-x-6 gap-y-2 cursor-pointer hover:border-violet-500/30 transition-all"
             data-testid="panel-cross-run-summary"
             style={{
@@ -358,11 +358,11 @@ export default function Dashboard() {
               {patternSummary.recurring} recurring
             </span>
             <span className="text-xs font-mono" style={{ color: "rgba(52,211,153,0.60)" }}>
-              {patternSummary.canonGrade} confirmed
+              {patternSummary.canonGrade} verified
             </span>
             {patternSummary.driftWarnings > 0 && (
               <span className="text-xs font-mono" style={{ color: "rgba(225,29,72,0.60)" }}>
-                {patternSummary.driftWarnings} drifting
+                {patternSummary.driftWarnings} flagged
               </span>
             )}
           </div>
@@ -370,16 +370,16 @@ export default function Dashboard() {
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4" data-testid="grid-stat-cards">
-        <Link href="/intelligence#protocols">
+        <Link href="/settings#rules">
           <div className="glass-panel rounded-xl p-4 cursor-pointer hover:border-primary/40 transition-all group"
             data-testid="card-stat-protocols"
             style={{ background: "linear-gradient(135deg, rgba(0,229,255,0.04) 0%, rgba(6,10,15,0.6) 100%)", borderLeft: "3px solid rgba(0,229,255,0.40)" }}>
             <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-mono tracking-wider uppercase" style={{ color: "rgba(0,229,255,0.50)" }}>Protocols</span>
+              <span className="text-xs font-mono tracking-wider uppercase" style={{ color: "rgba(0,229,255,0.50)" }}>Run Rules</span>
               <List className="w-4 h-4" style={{ color: "rgba(0,229,255,0.45)" }} />
             </div>
             <div className="text-2xl font-bold font-orbitron" style={{ color: "rgba(0,229,255,0.90)" }}>{protocols?.length || 0}</div>
-            <div className="text-xs font-mono mt-1" style={{ color: "rgba(255,255,255,0.35)" }}>Defined schemas</div>
+            <div className="text-xs font-mono mt-1" style={{ color: "rgba(255,255,255,0.35)" }}>Run configurations</div>
           </div>
         </Link>
 
@@ -399,7 +399,7 @@ export default function Dashboard() {
           </div>
         </Link>
 
-        <Link href="/audit-logs?status=hardlocked">
+        <Link href="/sessions#activity">
           <div className="glass-panel rounded-xl p-4 cursor-pointer hover:border-red-500/30 transition-all group"
             data-testid="card-stat-hardlocked"
             style={{ background: "linear-gradient(135deg, rgba(239,68,68,0.04) 0%, rgba(6,10,15,0.6) 100%)", borderLeft: "3px solid rgba(239,68,68,0.35)" }}>
@@ -412,7 +412,7 @@ export default function Dashboard() {
           </div>
         </Link>
 
-        <Link href="/audit-logs?status=completed">
+        <Link href="/sessions#activity">
           <div className="glass-panel rounded-xl p-4 cursor-pointer hover:border-green-500/30 transition-all group"
             data-testid="card-stat-completed"
             style={{ background: "linear-gradient(135deg, rgba(34,197,94,0.04) 0%, rgba(6,10,15,0.6) 100%)", borderLeft: "3px solid rgba(34,197,94,0.35)" }}>
@@ -563,7 +563,7 @@ export default function Dashboard() {
                         </span>
                       </div>
                       <div className="text-xs text-white/40 font-mono mb-2">
-                        {protocol?.name || 'Protocol'} · started {formatDistanceToNow(new Date(session.createdAt), { addSuffix: true })}
+                        {protocol?.name || 'Run rule'} · started {formatDistanceToNow(new Date(session.createdAt), { addSuffix: true })}
                       </div>
                       <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.06)" }}>
                         <div className="h-full rounded-full transition-all duration-500"
@@ -601,7 +601,7 @@ export default function Dashboard() {
               {logs?.slice(0, 7).map((log) => {
                 const severity = getSeverity(log.action);
                 const colors = SEVERITY_COLORS[severity];
-                const logHref = log.sessionId ? `/audit-logs?session=${log.sessionId}` : "/audit-logs";
+                const logHref = log.sessionId ? `/sessions/${log.sessionId}` : "/sessions#activity";
                 const label = ACTION_LABELS[log.action] || log.action.replace(/_/g, " ");
                 const logIdentity = getLogIdentity(log);
                 return (
@@ -640,7 +640,7 @@ export default function Dashboard() {
               )}
             </div>
             <div className="mt-3 text-center">
-              <Link href="/audit-logs">
+              <Link href="/sessions#activity">
                 <Button variant="ghost" size="sm" className="text-xs font-mono" style={{ color: "rgba(0,229,255,0.50)" }}>
                   VIEW ALL ACTIVITY
                 </Button>
@@ -669,7 +669,7 @@ export default function Dashboard() {
                 <DetailSection title="Run Info">
                   <DetailField label="Run ID" value={session.id} />
                   <DetailField label="Status" value={session.status === "in_progress" ? "Running" : session.status} />
-                  <DetailField label="Protocol" value={protocol?.name || "Unknown"} />
+                  <DetailField label="Run Rule" value={protocol?.name || "Unknown"} />
                   <DetailField label="Provider" value={session.provider?.toUpperCase()} />
                   <DetailField label="Progress" value={`${phaseProgress}/${totalPhases} phases (${progressPct}%)`} />
                   <DetailField label="Started" value={formatDistanceToNow(new Date(session.createdAt), { addSuffix: true })} />
@@ -683,7 +683,7 @@ export default function Dashboard() {
                       Open full run view
                     </button>
                   </Link>
-                  <Link href={`/audit-logs?session=${session.id}`}>
+                  <Link href={`/sessions/${session.id}`}>
                     <button className="w-full text-left text-xs font-mono px-3 py-2 rounded border border-white/10 text-white/50 hover:text-white/80 hover:border-white/20 transition-colors" data-testid="button-view-active-run-activity">
                       View activity log
                     </button>

@@ -160,7 +160,7 @@ function ProtocolDetail({ protocolId }: { protocolId: number }) {
   );
 }
 
-export default function Protocols() {
+export default function Protocols({ embedded }: { embedded?: boolean } = {}) {
   const { data: protocols, isLoading } = useProtocols();
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
@@ -187,8 +187,8 @@ export default function Protocols() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
-      <WolfPageHeader title="Protocols" subtitle="The rules and step-by-step logic that govern how each run follows" icon={Shield} />
-      <SectionHelper text="Protocols define the step-by-step process each run follows. Each protocol contains phases with specific rules and retry limits." />
+      {!embedded && <WolfPageHeader title="Run Rules" subtitle="The rules and step-by-step logic that each run follows" icon={Shield} />}
+      <SectionHelper text="Run rules define the step-by-step process each analysis follows. Each rule set contains phases with specific checks and retry limits." />
 
       {!protocols?.length ? (
         <Card className="glass-panel">

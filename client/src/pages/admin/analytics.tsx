@@ -105,7 +105,7 @@ function CustomTooltip({ active, payload, label }: { active?: boolean; payload?:
 
 type BucketMode = "day" | "week";
 
-export default function AdminAnalytics() {
+export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}) {
   const [preset, setPreset] = useState<DatePreset>("90d");
   const [bucketMode, setBucketMode] = useState<BucketMode>("day");
   const [customFrom, setCustomFrom] = useState("");
@@ -151,7 +151,7 @@ export default function AdminAnalytics() {
     <div className="space-y-8 animate-in fade-in duration-500">
       <div className="flex items-center justify-between">
         <div>
-          <WolfPageHeader title="Analytics" subtitle="How your runs are performing — trends, models, and quality" icon={BarChart3} />
+          {!embedded && <WolfPageHeader title="Analytics" subtitle="How your runs are performing — trends, models, and quality" icon={BarChart3} />}
           <SectionHelper text="Track run volume, completion rates, model performance, and user activity over time" />
         </div>
         <div className="flex flex-wrap items-center gap-2">

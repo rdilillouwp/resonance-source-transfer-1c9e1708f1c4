@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { KeyRound, Eye, EyeOff, CheckCircle2, DollarSign, Server, Database, Globe, Shield, ShieldCheck, Droplets } from "lucide-react";
 
-export default function AdminSettings() {
+export default function AdminSettings({ embedded }: { embedded?: boolean } = {}) {
   const { toast } = useToast();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -76,7 +76,7 @@ export default function AdminSettings() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 max-w-2xl">
-      <WolfPageHeader title="Settings" subtitle="Change your admin password and configure API pricing rates for token usage" icon={KeyRound} />
+      {!embedded && <WolfPageHeader title="Settings" subtitle="Change your admin password and configure API pricing rates for token usage" icon={KeyRound} />}
       <SectionHelper text="Change your admin password, adjust pricing rates, and configure system-wide settings." />
 
       <div className="glass-panel rounded-xl overflow-hidden" data-testid="panel-change-password">
