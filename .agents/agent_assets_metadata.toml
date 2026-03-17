@@ -42,3 +42,9 @@ id = "4LMDHSxZ95SelzYTw_3JQ"
 uri = "file://gpt_full21_results.txt"
 type = "text"
 title = "RESONANCE Protocol v1.1 — Full 21-Phase GPT Run (Admin + User)"
+
+[[outputs]]
+id = "gxcZ62ylZ_U5vXAoIAylG"
+uri = "file://comparative_gpt_anthropic_results.txt"
+type = "text"
+title = "RESONANCE Protocol v1.1 — Comparative Run: GPT vs Anthropic (New Phases)"
