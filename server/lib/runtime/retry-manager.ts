@@ -86,7 +86,7 @@ function buildRepairPrompt(validationErrors: string[], previousOutput: string): 
 }
 
 const SECTION_0_STRIP_PHRASES = [
-  "to summarize", "in brief", "in short",
+  "to summarize", "in summary", "in brief", "in short",
   "in conclusion", "to wrap up", "tldr",
 ];
 

@@ -97,7 +97,7 @@ function validateForbiddenPatterns(
   // Always check universal Section 0 violations (structural, not symbolic)
   // Phrase patterns: catch anywhere in text
   const section0PhrasePatterns = [
-    "to summarize", "in brief", "in short",
+    "to summarize", "in summary", "in brief", "in short",
     "in conclusion", "to wrap up", "tldr",
   ];
   // Heading patterns: only catch when appearing at the start of a line (standalone headings)

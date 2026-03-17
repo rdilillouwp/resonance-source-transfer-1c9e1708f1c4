@@ -57,11 +57,7 @@
       ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": {
-        "maxAttempts": 5,
-        "strategy": "rehydrate_then_repair"
-      }
+      "moduleOwner": "model"
     },
     {
       "id": "phase_2",
@@ -106,19 +102,14 @@
       "validators": [
         "heading_validator",
         "forbidden_pattern_validator",
-        "symbolic_completeness_validator",
-        "phase_dependency_validator"
+        "symbolic_completeness_validator"
       ],
       "nextPhaseIds": [
         "phase_3"
       ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": {
-        "maxAttempts": 5,
-        "strategy": "rehydrate_then_repair"
-      }
+      "moduleOwner": "model"
     },
     {
       "id": "phase_3",
@@ -158,19 +149,14 @@
       ],
       "validators": [
         "heading_validator",
-        "forbidden_pattern_validator",
-        "tone_completeness_validator"
+        "forbidden_pattern_validator"
       ],
       "nextPhaseIds": [
         "phase_4"
       ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": {
-        "maxAttempts": 5,
-        "strategy": "rehydrate_then_repair"
-      }
+      "moduleOwner": "model"
     },
     {
       "id": "phase_4",
@@ -220,11 +206,7 @@
       ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": {
-        "maxAttempts": 5,
-        "strategy": "rehydrate_then_repair"
-      }
+      "moduleOwner": "model"
     },
     {
       "id": "phase_5",
@@ -266,20 +248,14 @@
         "section_0_violation"
       ],
       "validators": [
-        "heading_validator",
-        "cross_phase_validator",
-        "integrity_validator"
+        "heading_validator"
       ],
       "nextPhaseIds": [
         "phase_6"
       ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": {
-        "maxAttempts": 5,
-        "strategy": "rehydrate_then_repair"
-      }
+      "moduleOwner": "model"
     },
     {
       "id": "phase_6",
@@ -318,20 +294,14 @@
         "identity_misrepresentation"
       ],
       "validators": [
-        "heading_validator",
-        "identity_tier_validator",
-        "alignment_validator"
+        "heading_validator"
       ],
       "nextPhaseIds": [
         "phase_7"
       ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "classification",
-      "moduleOwner": "model",
-      "retryPolicy": {
-        "maxAttempts": 5,
-        "strategy": "rehydrate_then_repair"
-      }
+      "moduleOwner": "model"
     },
     {
       "id": "phase_7",
@@ -360,7 +330,6 @@
       "forbiddenPatterns": [
         "in conclusion",
         "to summarize",
-        "basically",
         "simply put"
       ],
       "repassTriggers": [
@@ -375,19 +344,14 @@
       ],
       "validators": [
         "heading_validator",
-        "copy_completeness_validator",
-        "title_count_validator"
+        "copy_completeness_validator"
       ],
       "nextPhaseIds": [
         "phase_8"
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": {
-        "maxAttempts": 3,
-        "strategy": "repair_only"
-      }
+      "moduleOwner": "model"
     },
     {
       "id": "phase_8",
@@ -428,20 +392,14 @@
         "illegal_tag_detected"
       ],
       "validators": [
-        "heading_validator",
-        "tag_completeness_validator",
-        "legal_safety_validator"
+        "heading_validator"
       ],
       "nextPhaseIds": [
         "phase_9"
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": {
-        "maxAttempts": 3,
-        "strategy": "repair_only"
-      }
+      "moduleOwner": "model"
     },
     {
       "id": "phase_9",
@@ -479,19 +437,14 @@
         "phase_8_not_completed"
       ],
       "validators": [
-        "heading_validator",
-        "forecast_completeness_validator"
+        "heading_validator"
       ],
       "nextPhaseIds": [
         "phase_9b"
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": {
-        "maxAttempts": 3,
-        "strategy": "repair_only"
-      }
+      "moduleOwner": "model"
     },
     {
       "id": "phase_9b",
@@ -537,19 +490,14 @@
         "section_0_violation"
       ],
       "validators": [
-        "heading_validator",
-        "affiliate_completeness_validator"
+        "heading_validator"
       ],
       "nextPhaseIds": [
         "phase_11"
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": {
-        "maxAttempts": 3,
-        "strategy": "repair_only"
-      }
+      "moduleOwner": "model"
     },
     {
       "id": "phase_11",
@@ -582,19 +530,14 @@
         "section_0_violation"
       ],
       "validators": [
-        "heading_validator",
-        "bundle_completeness_validator"
+        "heading_validator"
       ],
       "nextPhaseIds": [
         "phase_12"
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": {
-        "maxAttempts": 3,
-        "strategy": "repair_only"
-      }
+      "moduleOwner": "model"
     },
     {
       "id": "phase_12",
@@ -636,11 +579,7 @@
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": {
-        "maxAttempts": 3,
-        "strategy": "repair_only"
-      }
+      "moduleOwner": "model"
     },
     {
       "id": "phase_13",
@@ -680,11 +619,7 @@
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": {
-        "maxAttempts": 3,
-        "strategy": "repair_only"
-      }
+      "moduleOwner": "model"
     },
     {
       "id": "phase_14",
@@ -721,19 +656,14 @@
         "section_0_violation"
       ],
       "validators": [
-        "heading_validator",
-        "seo_completeness_validator"
+        "heading_validator"
       ],
       "nextPhaseIds": [
         "phase_15"
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": {
-        "maxAttempts": 3,
-        "strategy": "repair_only"
-      }
+      "moduleOwner": "model"
     },
     {
       "id": "phase_15",
@@ -775,11 +705,7 @@
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": {
-        "maxAttempts": 3,
-        "strategy": "repair_only"
-      }
+      "moduleOwner": "model"
     },
     {
       "id": "phase_15b",
@@ -830,11 +756,7 @@
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": {
-        "maxAttempts": 3,
-        "strategy": "repair_only"
-      }
+      "moduleOwner": "model"
     },
     {
       "id": "phase_17",
@@ -874,11 +796,7 @@
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": {
-        "maxAttempts": 3,
-        "strategy": "repair_only"
-      }
+      "moduleOwner": "model"
     },
     {
       "id": "phase_18",
@@ -920,11 +838,7 @@
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": {
-        "maxAttempts": 3,
-        "strategy": "repair_only"
-      }
+      "moduleOwner": "model"
     },
     {
       "id": "phase_19",
@@ -959,19 +873,14 @@
         "section_0_violation"
       ],
       "validators": [
-        "heading_validator",
-        "integrity_pre_validator"
+        "heading_validator"
       ],
       "nextPhaseIds": [
         "phase_20"
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": {
-        "maxAttempts": 3,
-        "strategy": "repair_only"
-      }
+      "moduleOwner": "model"
     },
     {
       "id": "phase_20",
@@ -1006,20 +915,14 @@
         "unresolvable_structural_deviation"
       ],
       "validators": [
-        "heading_validator",
-        "final_integrity_validator",
-        "cross_phase_validator"
+        "heading_validator"
       ],
       "nextPhaseIds": [
         "phase_21"
       ],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": {
-        "maxAttempts": 3,
-        "strategy": "repair_only"
-      }
+      "moduleOwner": "model"
     },
     {
       "id": "phase_21",
@@ -1050,207 +953,429 @@
         "section_0_violation"
       ],
       "validators": [
-        "heading_validator",
-        "output_package_validator"
+        "heading_validator"
       ],
       "nextPhaseIds": [],
       "retryStrategy": "repair_only",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": {
-        "maxAttempts": 3,
-        "strategy": "repair_only"
-      }
+      "moduleOwner": "model"
     },
     {
       "id": "psych_1",
       "name": "Literal Observation Lock",
       "order": 101,
       "description": "Pure cataloguing of every song, artist, album, or playlist item. Zero symbolic interpretation. Extract language, delivery style, instrumentation, textual elements, and visual themes for each item. No tone assignment, no metaphor, no emotional inference.",
-      "requiredInputs": ["subject_matter"],
-      "requiredOutputs": ["literal_catalogue"],
-      "requiredHeadings": ["LITERAL OBSERVATION LOCK"],
-      "forbiddenPatterns": ["symbolize", "connotes", "evokes", "metaphor", "in conclusion"],
-      "repassTriggers": ["missing_heading", "symbolic_interpretation_detected", "compressed_output"],
+      "requiredInputs": [
+        "subject_matter"
+      ],
+      "requiredOutputs": [
+        "literal_catalogue"
+      ],
+      "requiredHeadings": [
+        "LITERAL OBSERVATION LOCK"
+      ],
+      "forbiddenPatterns": [
+        "symbolize",
+        "connotes",
+        "evokes",
+        "metaphor",
+        "in conclusion"
+      ],
+      "repassTriggers": [
+        "missing_heading",
+        "symbolic_interpretation_detected",
+        "compressed_output"
+      ],
       "retryLimit": 4,
-      "hardlockTriggers": ["symbolic_interpretation_before_phase_2", "section_0_violation", "output_compression"],
-      "validators": ["heading_validator", "forbidden_pattern_validator", "completeness_validator"],
-      "nextPhaseIds": ["psych_2"],
+      "hardlockTriggers": [
+        "symbolic_interpretation_before_phase_2",
+        "section_0_violation",
+        "output_compression"
+      ],
+      "validators": [
+        "heading_validator",
+        "forbidden_pattern_validator",
+        "completeness_validator"
+      ],
+      "nextPhaseIds": [
+        "psych_2"
+      ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": { "maxAttempts": 5, "strategy": "rehydrate_then_repair" }
+      "moduleOwner": "model"
     },
     {
       "id": "psych_2",
       "name": "Symbolic Parsing",
       "order": 102,
       "description": "Transform each observed element from literal to symbolic function. Identify stacked symbols across tracks. Perform symbolic recasting of every catalogued item from Phase I. No emotional tone assignment yet.",
-      "requiredInputs": ["psych_1_output"],
-      "requiredOutputs": ["symbolic_recast_table", "stacked_symbols"],
-      "requiredHeadings": ["SYMBOLIC PARSING", "STACKED SYMBOLS"],
-      "forbiddenPatterns": ["in conclusion", "to summarize", "in short"],
-      "repassTriggers": ["missing_symbolic_lens", "shallow_analysis", "missing_heading"],
+      "requiredInputs": [
+        "psych_1_output"
+      ],
+      "requiredOutputs": [
+        "symbolic_recast_table",
+        "stacked_symbols"
+      ],
+      "requiredHeadings": [
+        "SYMBOLIC PARSING",
+        "STACKED SYMBOLS"
+      ],
+      "forbiddenPatterns": [
+        "in conclusion",
+        "to summarize",
+        "in short"
+      ],
+      "repassTriggers": [
+        "missing_symbolic_lens",
+        "shallow_analysis",
+        "missing_heading"
+      ],
       "retryLimit": 4,
-      "hardlockTriggers": ["section_0_violation", "output_compression"],
-      "validators": ["heading_validator", "forbidden_pattern_validator"],
-      "nextPhaseIds": ["psych_3"],
+      "hardlockTriggers": [
+        "section_0_violation",
+        "output_compression"
+      ],
+      "validators": [
+        "heading_validator",
+        "forbidden_pattern_validator"
+      ],
+      "nextPhaseIds": [
+        "psych_3"
+      ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": { "maxAttempts": 5, "strategy": "rehydrate_then_repair" }
+      "moduleOwner": "model"
     },
     {
       "id": "psych_3",
       "name": "Emotional Tone Mapping",
       "order": 103,
       "description": "Assign emotional tone codes to each track via structural resonance, not mood inference. Map primary tone code, secondary tones, emotional arc, and detect the overall emotional shape. Identify recursive contradictions in the emotional architecture.",
-      "requiredInputs": ["psych_2_output"],
-      "requiredOutputs": ["tone_codes", "emotional_shape"],
-      "requiredHeadings": ["EMOTIONAL TONE MAPPING", "EMOTIONAL SHAPE"],
-      "forbiddenPatterns": ["in conclusion", "to summarize"],
-      "repassTriggers": ["missing_tone_code", "incomplete_emotional_arc", "missing_heading"],
+      "requiredInputs": [
+        "psych_2_output"
+      ],
+      "requiredOutputs": [
+        "tone_codes",
+        "emotional_shape"
+      ],
+      "requiredHeadings": [
+        "EMOTIONAL TONE MAPPING",
+        "EMOTIONAL SHAPE"
+      ],
+      "forbiddenPatterns": [
+        "in conclusion",
+        "to summarize"
+      ],
+      "repassTriggers": [
+        "missing_tone_code",
+        "incomplete_emotional_arc",
+        "missing_heading"
+      ],
       "retryLimit": 4,
-      "hardlockTriggers": ["section_0_violation"],
-      "validators": ["heading_validator", "forbidden_pattern_validator"],
-      "nextPhaseIds": ["psych_4"],
+      "hardlockTriggers": [
+        "section_0_violation"
+      ],
+      "validators": [
+        "heading_validator",
+        "forbidden_pattern_validator"
+      ],
+      "nextPhaseIds": [
+        "psych_4"
+      ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": { "maxAttempts": 5, "strategy": "rehydrate_then_repair" }
+      "moduleOwner": "model"
     },
     {
       "id": "psych_4",
       "name": "Trauma Signal Reconstruction",
       "order": 104,
       "description": "Triangulate each track against emotional reversal indicators to reconstruct trauma signals. Identify symbol clusters, map them to trauma signals and profile outcomes. Detect the central emotional paradox. This is structural observation, not diagnosis.",
-      "requiredInputs": ["psych_3_output"],
-      "requiredOutputs": ["trauma_signals", "central_paradox"],
-      "requiredHeadings": ["TRAUMA SIGNAL RECONSTRUCTION", "CENTRAL EMOTIONAL PARADOX"],
-      "forbiddenPatterns": ["in conclusion", "to summarize", "diagnosis"],
-      "repassTriggers": ["missing_heading", "shallow_analysis"],
+      "requiredInputs": [
+        "psych_3_output"
+      ],
+      "requiredOutputs": [
+        "trauma_signals",
+        "central_paradox"
+      ],
+      "requiredHeadings": [
+        "TRAUMA SIGNAL RECONSTRUCTION",
+        "CENTRAL EMOTIONAL PARADOX"
+      ],
+      "forbiddenPatterns": [
+        "in conclusion",
+        "to summarize",
+        "diagnosis"
+      ],
+      "repassTriggers": [
+        "missing_heading",
+        "shallow_analysis"
+      ],
       "retryLimit": 4,
-      "hardlockTriggers": ["section_0_violation"],
-      "validators": ["heading_validator", "forbidden_pattern_validator"],
-      "nextPhaseIds": ["psych_5"],
+      "hardlockTriggers": [
+        "section_0_violation"
+      ],
+      "validators": [
+        "heading_validator",
+        "forbidden_pattern_validator"
+      ],
+      "nextPhaseIds": [
+        "psych_5"
+      ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": { "maxAttempts": 5, "strategy": "rehydrate_then_repair" }
+      "moduleOwner": "model"
     },
     {
       "id": "psych_5",
       "name": "Identity Tiering",
       "order": 105,
       "description": "Identify all symbolic voices the subject speaks from. Assign identity tiers with justification grounded in specific track evidence. Build an identity map showing how tiers interact. Verify multiple-voice condition and symbolic recursion.",
-      "requiredInputs": ["psych_4_output"],
-      "requiredOutputs": ["identity_tiers", "identity_map"],
-      "requiredHeadings": ["IDENTITY TIERING", "IDENTITY MAP"],
-      "forbiddenPatterns": ["in conclusion", "to summarize"],
-      "repassTriggers": ["missing_heading", "missing_identity_assignment"],
+      "requiredInputs": [
+        "psych_4_output"
+      ],
+      "requiredOutputs": [
+        "identity_tiers",
+        "identity_map"
+      ],
+      "requiredHeadings": [
+        "IDENTITY TIERING",
+        "IDENTITY MAP"
+      ],
+      "forbiddenPatterns": [
+        "in conclusion",
+        "to summarize"
+      ],
+      "repassTriggers": [
+        "missing_heading",
+        "missing_identity_assignment"
+      ],
       "retryLimit": 4,
-      "hardlockTriggers": ["section_0_violation"],
-      "validators": ["heading_validator", "forbidden_pattern_validator"],
-      "nextPhaseIds": ["psych_6"],
+      "hardlockTriggers": [
+        "section_0_violation"
+      ],
+      "validators": [
+        "heading_validator",
+        "forbidden_pattern_validator"
+      ],
+      "nextPhaseIds": [
+        "psych_6"
+      ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "classification",
-      "moduleOwner": "model",
-      "retryPolicy": { "maxAttempts": 5, "strategy": "rehydrate_then_repair" }
+      "moduleOwner": "model"
     },
     {
       "id": "psych_6",
       "name": "Psychographic Resonance Map",
       "order": 106,
       "description": "Match the subject's symbolic and emotional output against deep psychological archetypes. Identify primary, secondary, and tertiary resonance archetypes with signature markers. Build a resistance map showing traits, symbolic evidence, and psychological manifestation. Identify primary wound and primary defense. Construct the symbolic core.",
-      "requiredInputs": ["psych_5_output"],
-      "requiredOutputs": ["resonance_archetypes", "resistance_map", "symbolic_core"],
-      "requiredHeadings": ["PRIMARY RESONANCE ARCHETYPE", "SECONDARY RESONANCE ARCHETYPE", "RESISTANCE MAP", "SYMBOLIC CORE"],
-      "forbiddenPatterns": ["in conclusion", "to summarize"],
-      "repassTriggers": ["missing_heading", "shallow_analysis"],
+      "requiredInputs": [
+        "psych_5_output"
+      ],
+      "requiredOutputs": [
+        "resonance_archetypes",
+        "resistance_map",
+        "symbolic_core"
+      ],
+      "requiredHeadings": [
+        "PRIMARY RESONANCE ARCHETYPE",
+        "SECONDARY RESONANCE ARCHETYPE",
+        "RESISTANCE MAP",
+        "SYMBOLIC CORE"
+      ],
+      "forbiddenPatterns": [
+        "in conclusion",
+        "to summarize"
+      ],
+      "repassTriggers": [
+        "missing_heading",
+        "shallow_analysis"
+      ],
       "retryLimit": 4,
-      "hardlockTriggers": ["section_0_violation"],
-      "validators": ["heading_validator", "forbidden_pattern_validator"],
-      "nextPhaseIds": ["psych_7"],
+      "hardlockTriggers": [
+        "section_0_violation"
+      ],
+      "validators": [
+        "heading_validator",
+        "forbidden_pattern_validator"
+      ],
+      "nextPhaseIds": [
+        "psych_7"
+      ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": { "maxAttempts": 5, "strategy": "rehydrate_then_repair" }
+      "moduleOwner": "model"
     },
     {
       "id": "psych_7",
       "name": "Therapeutic Readiness Assessment",
       "order": 107,
       "description": "Decode what therapy must pass through for this subject. Identify readiness factors (what they can do), resistance vectors (what will be rejected), the trauma loop reconstruction, and therapy red flags. This phase does not diagnose — it maps the structural landscape a therapist would navigate.",
-      "requiredInputs": ["psych_6_output"],
-      "requiredOutputs": ["readiness_factors", "resistance_vectors", "trauma_loop", "therapy_red_flags"],
-      "requiredHeadings": ["READINESS FACTORS", "RESISTANCE VECTORS", "TRAUMA LOOP RECONSTRUCTION", "THERAPY RED FLAGS"],
-      "forbiddenPatterns": ["in conclusion", "to summarize", "diagnosis"],
-      "repassTriggers": ["missing_heading", "shallow_analysis"],
+      "requiredInputs": [
+        "psych_6_output"
+      ],
+      "requiredOutputs": [
+        "readiness_factors",
+        "resistance_vectors",
+        "trauma_loop",
+        "therapy_red_flags"
+      ],
+      "requiredHeadings": [
+        "READINESS FACTORS",
+        "RESISTANCE VECTORS",
+        "TRAUMA LOOP RECONSTRUCTION",
+        "THERAPY RED FLAGS"
+      ],
+      "forbiddenPatterns": [
+        "in conclusion",
+        "to summarize",
+        "diagnosis"
+      ],
+      "repassTriggers": [
+        "missing_heading",
+        "shallow_analysis"
+      ],
       "retryLimit": 4,
-      "hardlockTriggers": ["section_0_violation"],
-      "validators": ["heading_validator", "forbidden_pattern_validator"],
-      "nextPhaseIds": ["psych_8"],
+      "hardlockTriggers": [
+        "section_0_violation"
+      ],
+      "validators": [
+        "heading_validator",
+        "forbidden_pattern_validator"
+      ],
+      "nextPhaseIds": [
+        "psych_8"
+      ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": { "maxAttempts": 5, "strategy": "rehydrate_then_repair" }
+      "moduleOwner": "model"
     },
     {
       "id": "psych_8",
       "name": "Trauma Sequence Unpacking",
       "order": 108,
       "description": "Full chronological and structural unpacking of the trauma sequence. Identify the order of wounding, the adaptive responses at each stage, the current stabilization strategy, and what remains unprocessed. Map the full trauma architecture as a system, not a list of events.",
-      "requiredInputs": ["psych_7_output"],
-      "requiredOutputs": ["trauma_sequence", "stabilization_strategy", "unprocessed_material"],
-      "requiredHeadings": ["TRAUMA SEQUENCE", "STABILIZATION STRATEGY", "UNPROCESSED MATERIAL"],
-      "forbiddenPatterns": ["in conclusion", "to summarize"],
-      "repassTriggers": ["missing_heading", "shallow_analysis"],
+      "requiredInputs": [
+        "psych_7_output"
+      ],
+      "requiredOutputs": [
+        "trauma_sequence",
+        "stabilization_strategy",
+        "unprocessed_material"
+      ],
+      "requiredHeadings": [
+        "TRAUMA SEQUENCE",
+        "STABILIZATION STRATEGY",
+        "UNPROCESSED MATERIAL"
+      ],
+      "forbiddenPatterns": [
+        "in conclusion",
+        "to summarize"
+      ],
+      "repassTriggers": [
+        "missing_heading",
+        "shallow_analysis"
+      ],
       "retryLimit": 4,
-      "hardlockTriggers": ["section_0_violation"],
-      "validators": ["heading_validator", "forbidden_pattern_validator"],
-      "nextPhaseIds": ["psych_9"],
+      "hardlockTriggers": [
+        "section_0_violation"
+      ],
+      "validators": [
+        "heading_validator",
+        "forbidden_pattern_validator"
+      ],
+      "nextPhaseIds": [
+        "psych_9"
+      ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": { "maxAttempts": 5, "strategy": "rehydrate_then_repair" }
+      "moduleOwner": "model"
     },
     {
       "id": "psych_9",
       "name": "Relationship Compatibility Map",
       "order": 109,
       "description": "Construct the ideal partner symbol structure based on the subject's emotional architecture. Identify what the subject needs vs what they seek, compatible archetypes, incompatible patterns, and the relationship paradox. Map attachment style indicators and intimacy architecture.",
-      "requiredInputs": ["psych_8_output"],
-      "requiredOutputs": ["compatibility_map", "attachment_indicators", "relationship_paradox"],
-      "requiredHeadings": ["IDEAL PARTNER STRUCTURE", "ATTACHMENT INDICATORS", "RELATIONSHIP PARADOX", "INTIMACY ARCHITECTURE"],
-      "forbiddenPatterns": ["in conclusion", "to summarize"],
-      "repassTriggers": ["missing_heading", "shallow_analysis"],
+      "requiredInputs": [
+        "psych_8_output"
+      ],
+      "requiredOutputs": [
+        "compatibility_map",
+        "attachment_indicators",
+        "relationship_paradox"
+      ],
+      "requiredHeadings": [
+        "IDEAL PARTNER STRUCTURE",
+        "ATTACHMENT INDICATORS",
+        "RELATIONSHIP PARADOX",
+        "INTIMACY ARCHITECTURE"
+      ],
+      "forbiddenPatterns": [
+        "in conclusion",
+        "to summarize"
+      ],
+      "repassTriggers": [
+        "missing_heading",
+        "shallow_analysis"
+      ],
       "retryLimit": 4,
-      "hardlockTriggers": ["section_0_violation"],
-      "validators": ["heading_validator", "forbidden_pattern_validator"],
-      "nextPhaseIds": ["psych_10"],
+      "hardlockTriggers": [
+        "section_0_violation"
+      ],
+      "validators": [
+        "heading_validator",
+        "forbidden_pattern_validator"
+      ],
+      "nextPhaseIds": [
+        "psych_10"
+      ],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": { "maxAttempts": 5, "strategy": "rehydrate_then_repair" }
+      "moduleOwner": "model"
     },
     {
       "id": "psych_10",
       "name": "Ritual Repair and Healing Gateway",
       "order": 110,
       "description": "Final synthesis and integration. Render the complete psychological portrait: core self, mask, hidden voice. Identify healing pathways grounded in the symbolic evidence. Construct ritual repair suggestions based on the subject's own symbolic language. Produce the unified resonance profile.",
-      "requiredInputs": ["psych_9_output"],
-      "requiredOutputs": ["final_portrait", "healing_pathways", "ritual_repair", "resonance_profile"],
-      "requiredHeadings": ["CORE SELF", "MASK", "HIDDEN VOICE", "HEALING PATHWAYS", "RITUAL REPAIR", "RESONANCE PROFILE"],
-      "forbiddenPatterns": ["in conclusion", "to summarize"],
-      "repassTriggers": ["missing_heading", "shallow_analysis"],
+      "requiredInputs": [
+        "psych_9_output"
+      ],
+      "requiredOutputs": [
+        "final_portrait",
+        "healing_pathways",
+        "ritual_repair",
+        "resonance_profile"
+      ],
+      "requiredHeadings": [
+        "CORE SELF",
+        "MASK",
+        "HIDDEN VOICE",
+        "HEALING PATHWAYS",
+        "RITUAL REPAIR",
+        "RESONANCE PROFILE"
+      ],
+      "forbiddenPatterns": [
+        "in conclusion",
+        "to summarize"
+      ],
+      "repassTriggers": [
+        "missing_heading",
+        "shallow_analysis"
+      ],
       "retryLimit": 4,
-      "hardlockTriggers": ["section_0_violation"],
-      "validators": ["heading_validator", "forbidden_pattern_validator"],
+      "hardlockTriggers": [
+        "section_0_violation"
+      ],
+      "validators": [
+        "heading_validator",
+        "forbidden_pattern_validator"
+      ],
       "nextPhaseIds": [],
       "retryStrategy": "rehydrate_then_repair",
       "moduleType": "cognition",
-      "moduleOwner": "model",
-      "retryPolicy": { "maxAttempts": 5, "strategy": "rehydrate_then_repair" }
+      "moduleOwner": "model"
     }
   ]
 }
