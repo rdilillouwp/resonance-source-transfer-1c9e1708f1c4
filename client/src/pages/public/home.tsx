@@ -2425,7 +2425,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
 const USE_CASES = [
   {
     icon: Shield,
-    title: "Content Enforcement",
+    title: "Content Review",
     audience: "Enterprise / Compliance",
     color: "text-blue-400",
     border: "border-blue-500/10",
@@ -2448,7 +2448,7 @@ const USE_CASES = [
     color: "text-[#00e5ff]",
     border: "border-[#00e5ff]/10",
     bg: "bg-[#00e5ff]/[0.03]",
-    desc: "Compare raw model output against the reviewed output side by side. Spot drift, hallucination, and bias in real time with an immutable audit trail for every run.",
+    desc: "Compare raw model output against the reviewed output side by side. Spot hallucination, bias, and inconsistencies in real time with an immutable audit trail for every run.",
   },
   {
     icon: ArrowLeftRight,
@@ -3771,7 +3771,7 @@ function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, 
   const featureHighlights = [
     { icon: <Layers className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Deep Analysis", desc: "Your content passes through up to 21 independent analysis stages — each one building on the last" },
     { icon: <Shield className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Verified Results", desc: "Every result includes a tamper-proof verification report" },
-    { icon: <Zap className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Compare AI Models", desc: "Cross-reference outputs from GPT-4o, Claude, and Gemini simultaneously" },
+    { icon: <Zap className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Compare AI Models", desc: "Compare results across different AI models side by side" },
     { icon: <Activity className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Live Progress", desc: "Watch your analysis happen in real time with live progress tracking" },
   ];
 

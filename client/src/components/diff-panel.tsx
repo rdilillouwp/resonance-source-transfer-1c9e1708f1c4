@@ -247,7 +247,7 @@ function StructuredAnalysisView({ analysis, compact }: { analysis: StructuredAna
         </div>
 
         <div className="rounded-lg border border-white/8 p-3 space-y-2" data-testid="analysis-protocol">
-          <div className="text-xs font-mono uppercase tracking-widest text-white/40 mb-1.5">Protocol-Validated</div>
+          <div className="text-xs font-mono uppercase tracking-widest text-white/40 mb-1.5">Verified Analysis</div>
           <div>
             <div className="text-xs font-mono uppercase tracking-wider text-green-400/50 mb-1">Strengths</div>
             <ProConList items={analysis.protocol.pros} type="pro" />
@@ -357,7 +357,7 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
     lines.push("  Weaknesses:");
     analysis.standard.cons.forEach(c => lines.push(`    - ${c}`));
     lines.push("");
-    lines.push(`Protocol-Validated — Score: ${analysis.protocol.score}/10`);
+    lines.push(`Verified Analysis — Score: ${analysis.protocol.score}/10`);
     lines.push("  Strengths:");
     analysis.protocol.pros.forEach(p => lines.push(`    + ${p}`));
     lines.push("  Weaknesses:");
