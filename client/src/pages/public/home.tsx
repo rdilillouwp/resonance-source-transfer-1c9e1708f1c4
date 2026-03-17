@@ -1078,7 +1078,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
             )}
           </div>
           <div className="text-[12px] sm:text-[12px] font-mono text-center" style={{ color: "rgba(229,233,240,0.52)" }}>
-            Your content is analyzed through multiple independent stages for maximum depth and accuracy
+            Uncover insights other AI tools miss — verified, traceable, and uniquely yours
           </div>
         </div>
       )}
@@ -2469,13 +2469,13 @@ const HOW_IT_WORKS = [
   },
   {
     step: "02",
-    title: "21-Phase Protocol Runs",
-    desc: "RESONANCE Protocol routes your input through up to 21 sequential analysis steps — each step validates, applies quality checks if needed, and can pause the process if the content requires review.",
+    title: "Deep Analysis Runs",
+    desc: "RESONANCE thoroughly examines your content from multiple angles — surfacing hidden meaning, verifying findings, and building a complete picture no surface-level tool can match.",
   },
   {
     step: "03",
     title: "Certified Output Delivered",
-    desc: "You receive the original baseline response alongside the verified version. An execution proof records exactly what happened, which stages ran, and what the integrity score was.",
+    desc: "You receive the original baseline response alongside the verified version. An execution proof records exactly what happened and what the integrity score was.",
   },
 ];
 
@@ -2502,7 +2502,7 @@ function TelemetryConsole({ runState, completedCount, totalPhases, elapsedSecond
   const modules = [
     { label: "ENGINE STATUS", value: stateLabel, color: stateColor },
     { label: "ANALYSIS STATE", value: protoState, color: isRunning ? "rgba(102,240,255,0.70)" : "rgba(0,229,255,0.92)" },
-    { label: "STEP PROGRESS", value: isIdle ? "21 NODES" : `${completedCount} / ${totalPhases}`, color: "rgba(0,229,255,0.62)" },
+    { label: "STEP PROGRESS", value: isIdle ? "READY" : `${completedCount} / ${totalPhases}`, color: "rgba(0,229,255,0.62)" },
     { label: "SECTION 0", value: "ENFORCED", color: "rgba(0,229,255,0.88)" },
     { label: "RUNTIME", value: elapsedSeconds !== undefined && elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "ACTIVE", color: "rgba(0,229,255,0.88)" },
   ];
@@ -2536,7 +2536,7 @@ function TelemetryConsole({ runState, completedCount, totalPhases, elapsedSecond
           </div>
         </div>
       ))}
-      <div className="telem-module" style={{ minWidth: 0 }} title="Completion seal — fills as quality review phases pass validation">
+      <div className="telem-module" style={{ minWidth: 0 }} title="Completion seal — fills as analysis progresses">
         <div className="text-[12px] sm:text-[12px] font-mono font-semibold uppercase tracking-[0.08em] sm:tracking-[0.16em] mb-0.5 whitespace-nowrap" style={{ color: "rgba(0,229,255,0.90)" }}>
           SEAL
         </div>
@@ -2621,7 +2621,7 @@ function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSe
         <span className="text-[12px] font-mono ml-1.5" style={{ color: "rgba(0,229,255,0.92)" }}>{providerShort}</span>
         {sep}
         <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>SEAL</span>
-        <span className="flex items-center gap-[1.5px] ml-1.5" title="Completion seal — fills as quality review phases pass validation">
+        <span className="flex items-center gap-[1.5px] ml-1.5" title="Completion seal — fills as analysis progresses">
           {sealSegmentsStrip}
         </span>
         {sessionId != null && (
@@ -2714,8 +2714,8 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
           <div className="space-y-3 text-center" data-testid="section-what-is-resonance">
             <h2 className="font-orbitron text-[12px] tracking-[0.18em] uppercase" style={{ color: "rgba(0,229,255,0.90)" }}>What is RESONANCE</h2>
             <p className="text-sm sm:text-base font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.80)" }}>
-              RESONANCE analyzes your content through up to 21 independent stages — each one validating, refining, and building on the last.
-              Where a standard AI gives you one take, RESONANCE gives you depth that a single prompt can't reach.
+              RESONANCE delivers insights that surface-level AI consistently misses — hidden patterns, verified findings, and depth you can trust.
+              Where standard tools stop at the obvious, RESONANCE keeps going until the full picture emerges.
             </p>
             <p className="text-sm font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.55)" }}>
               Works with songs, essays, legal documents, journal entries, messages, social media posts, creative writing, and more.
@@ -2758,20 +2758,20 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             </div>
             <div className="px-4 py-3 space-y-3">
               <p className="text-[13px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.58)" }}>
-                Standard AI gives you one pass. RESONANCE runs multiple independent analysis stages — each with its own validation and quality gate. The result is depth and accuracy no single prompt can achieve.
+                Standard AI skims the surface. RESONANCE goes deeper — uncovering meaning, context, and connections that other tools consistently miss. The result is insight you can verify and trust.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-2.5">
                 <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.06)" }}>
-                  <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>Hidden Patterns</div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.48)" }}>Detects subtext, contradictions, and layered meaning that surface-level tools miss entirely.</div>
+                  <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>Deeper Understanding</div>
+                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.48)" }}>See what others miss — subtext, contradictions, and layered meaning that change how you understand your content.</div>
                 </div>
                 <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.06)" }}>
-                  <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>Verified & Traceable</div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.48)" }}>Every finding is grounded and sealed with a tamper-proof verification report you can independently check.</div>
+                  <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>Proof You Can Check</div>
+                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.48)" }}>Every finding comes with a tamper-proof verification report — so you never have to take AI at its word.</div>
                 </div>
                 <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.06)" }}>
-                  <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>Private & Secure</div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.48)" }}>Your content is never stored, shared, or used for training. Results belong to you alone.</div>
+                  <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>Your Content Stays Yours</div>
+                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.48)" }}>Nothing is stored, shared, or used for training. Your results belong to you alone.</div>
                 </div>
               </div>
             </div>
@@ -2784,16 +2784,15 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               <span className="font-mono text-[12px] tracking-[0.18em] uppercase shrink-0 hidden sm:inline"
                 style={{ color: "rgba(0,229,255,0.92)" }}>MODES</span>
               {[
-                { label: "Psychology", phases: 10, time: `${tierTimes.analysis.min}–${tierTimes.analysis.max}m`, color: "rgba(74,222,128,0.7)", tip: "Core interpretation, emotional defense, and delivery phases" },
-                { label: "Creative", phases: 13, time: `${tierTimes.creative.min}–${tierTimes.creative.max}m`, color: "rgba(251,191,36,0.8)", tip: "Analysis plus marketing voice, suppression risk, and identity protection" },
-                { label: "Full", phases: 21, time: `${tierTimes.full.min}–${tierTimes.full.max}m`, color: "rgba(0,229,255,0.9)", tip: "Complete 21-phase analysis — all review and analysis layers" },
+                { label: "Psychology", depth: "Focused", time: `${tierTimes.analysis.min}–${tierTimes.analysis.max}m`, color: "rgba(74,222,128,0.7)", tip: "Core interpretation, emotional depth, and personal insight" },
+                { label: "Creative", depth: "Expanded", time: `${tierTimes.creative.min}–${tierTimes.creative.max}m`, color: "rgba(251,191,36,0.8)", tip: "Creative analysis with voice, identity, and artistic depth" },
+                { label: "Full", depth: "Comprehensive", time: `${tierTimes.full.min}–${tierTimes.full.max}m`, color: "rgba(0,229,255,0.9)", tip: "Maximum depth — the most comprehensive analysis available" },
               ].map((tier, i) => (
                 <Tooltip key={tier.label}>
                   <TooltipTrigger asChild>
                     <span className="inline-flex items-center gap-1.5 cursor-default font-mono text-[12px]">
                       {i > 0 && <span className="text-[12px] mr-0.5 hidden sm:inline" style={{ color: "rgba(0,229,255,0.38)" }}>●</span>}
                       <span className="text-white/65">{tier.label}</span>
-                      <span className="text-white/45 text-[12px]">({tier.phases})</span>
                       <span className="font-bold text-[12px]" style={{ color: tier.color }}>{tier.time}</span>
                     </span>
                   </TooltipTrigger>
@@ -3495,7 +3494,7 @@ function TraceStream({ runState, completedCount, phaseTimeline, tickerMessages, 
       return;
     }
     if (runState === "running" && prevCountRef.current === 0 && completedCount === 0) {
-      setEvents([{ id: ++eventIdRef.current, time: nowStr(), type: "system", message: "Analysis initiated — 21-stage sequence armed" }]);
+      setEvents([{ id: ++eventIdRef.current, time: nowStr(), type: "system", message: "Analysis initiated — deep scan sequence armed" }]);
     }
   }, [runState]);
 
@@ -3769,7 +3768,7 @@ function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, 
   }
 
   const featureHighlights = [
-    { icon: <Layers className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Deep Analysis", desc: "Your content passes through up to 21 independent analysis stages — each one building on the last" },
+    { icon: <Layers className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Deep Analysis", desc: "Surface the hidden meaning, patterns, and connections that standard AI tools consistently miss" },
     { icon: <Shield className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Verified Results", desc: "Every result includes a tamper-proof verification report" },
     { icon: <Zap className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Compare AI Models", desc: "Compare results across different AI models side by side" },
     { icon: <Activity className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Live Progress", desc: "Watch your analysis happen in real time with live progress tracking" },
@@ -3822,10 +3821,10 @@ function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, 
               RESONANCE
             </h1>
             <p className="text-base sm:text-lg font-mono tracking-wide" style={{ color: "rgba(0,229,255,0.85)" }}>
-              Multi-Phase AI Content Intelligence Engine
+              AI Content Intelligence Engine
             </p>
             <p className="text-base sm:text-lg font-mono mt-2 max-w-lg mx-auto leading-relaxed" style={{ color: "rgba(229,233,240,0.55)" }}>
-              An AI analysis engine that goes deeper than a single prompt — your content passes through multiple independent stages before results are delivered.
+              An AI analysis engine built to find what others miss — deeper insights, verified findings, and meaning you can trust.
             </p>
           </div>
 
@@ -3966,11 +3965,11 @@ function TermsModal({ onAccept }: { onAccept: () => void }) {
         </div>
         <div className="px-4 py-3 sm:px-6 sm:py-5 space-y-3 sm:space-y-4 overflow-y-auto min-h-0 flex-1">
           <p className="text-[12px] sm:text-xs text-white/60 leading-relaxed">
-            This tool uses an automated multi-stage review process to analyse and structure your content. All submissions are processed, logged, and reviewed for quality and compliance.
+            This tool uses an automated review process to analyse and structure your content. All submissions are processed, logged, and reviewed for quality and compliance.
           </p>
           <div className="rounded-lg px-2.5 py-2 sm:px-3 sm:py-2.5 space-y-2 sm:space-y-2.5" style={{ border: "1px solid rgba(0,229,255,0.10)", background: "rgba(0,229,255,0.03)" }}>
             <p className="text-[12px] sm:text-xs text-white/70 leading-relaxed">
-              Each submission runs through sequential analysis stages before output is released. Expected runtime depends on which analysis type you select:
+              Each submission is thoroughly analyzed before output is released. Expected runtime depends on which analysis type you select:
             </p>
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[12px] font-mono">
