@@ -466,7 +466,7 @@ export default function SessionRunner() {
         <div className="flex items-center gap-2 text-xs font-mono">
           <div className="flex items-center gap-2 bg-black/40 px-3 py-1.5 rounded-lg border border-border/50">
             <Shield className="w-3 h-3 text-primary" />
-            <span className="text-primary">S0: ENFORCED</span>
+            <span className="text-primary">SYSTEM ACTIVE</span>
           </div>
           <div className="flex items-center gap-2 bg-black/40 px-3 py-1.5 rounded-lg border border-border/50">
             <Activity className="w-3 h-3 text-blue-400" />
@@ -787,7 +787,7 @@ export default function SessionRunner() {
                         <AlertTriangle className="w-8 h-8 text-amber-400" />
                         <div>
                           <p className="text-amber-400 font-bold text-lg" data-testid="text-knowledge-gap-title">Subject Not Found in Model Knowledge</p>
-                          <p className="text-xs text-muted-foreground font-mono mt-0.5">STATUS: KNOWLEDGE_GAP_DETECTED</p>
+                          <p className="text-xs text-muted-foreground font-mono mt-0.5">STATUS: INCOMPLETE</p>
                         </div>
                       </div>
                       <div className="p-4 bg-amber-500/5 border border-amber-500/20 rounded space-y-3">

@@ -8,11 +8,11 @@ export function StatusBadge({ status }: { status: string }) {
   switch (status.toLowerCase()) {
     case "completed":
       variant = "default";
-      displayText = "Approved";
+      displayText = "Completed";
       break;
     case "in_progress":
       variant = "secondary";
-      displayText = "In Progress";
+      displayText = "Running";
       break;
     case "interrupted":
       variant = "outline";
@@ -20,7 +20,7 @@ export function StatusBadge({ status }: { status: string }) {
       break;
     case "knowledge_gap":
       variant = "outline";
-      displayText = "Needs More Info";
+      displayText = "Incomplete";
       extraClass = "text-amber-400 border-amber-500/40 bg-amber-500/10";
       break;
     case "hardlocked":
@@ -29,7 +29,7 @@ export function StatusBadge({ status }: { status: string }) {
       break;
     case "hardlocked_reviewable":
       variant = "destructive";
-      displayText = "Needs Review";
+      displayText = "Under Review";
       extraClass = "text-orange-400 border-orange-500/40 bg-orange-500/10";
       break;
     case "failed":
