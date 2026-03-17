@@ -380,7 +380,7 @@ function InviteShareGraphic({
       if (!blob) { downloadPng(); return; }
       const file = new File([blob], `resonance-invite-${code}.png`, { type: "image/png" });
       if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: "Urban Wolf Protocol Invite", text: `Your invite code: ${code}` });
+        await navigator.share({ files: [file], title: "Urban Wolf Protocol Invite", text: `You've been invited to Urban Wolf Protocol: RESONANCE. Your invite code: ${code} — Visit ${window.location.origin} to get started. ${maxUses === 1 ? "Your code is single-use." : `Your code allows ${maxUses} uses.`}` });
       } else {
         downloadPng();
       }
@@ -389,7 +389,7 @@ function InviteShareGraphic({
         downloadPng();
       }
     }
-  }, [code, downloadPng]);
+  }, [code, maxUses, downloadPng]);
 
   return (
     <div className="mt-4 rounded-xl overflow-hidden"
