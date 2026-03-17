@@ -1162,7 +1162,7 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
                   <div className="p-4 space-y-2 bg-emerald-950/10 border-b sm:border-b-0 border-border/20" data-testid="section-user-output">
                     <div className="flex items-center gap-2 mb-1">
                       <UserCheck className="w-3.5 h-3.5 text-emerald-400/60" />
-                      <span className="text-xs font-mono uppercase tracking-widest text-emerald-400/60">Public Output</span>
+                      <span className="text-xs font-mono uppercase tracking-widest text-emerald-400/60">Public Output <span className="normal-case tracking-normal text-emerald-400/40">(sanitized)</span></span>
                       {sessionContent?.sanitizedOutput && (
                         <span className="text-xs font-mono text-muted-foreground/25">
                           {sessionContent.sanitizedOutput.length.toLocaleString()} chars
@@ -1189,7 +1189,7 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
                   <div className="p-4 space-y-2 bg-amber-950/10" data-testid="section-admin-output">
                     <div className="flex items-center gap-2 mb-1">
                       <ShieldCheck className="w-3.5 h-3.5 text-amber-400/60" />
-                      <span className="text-xs font-mono uppercase tracking-widest text-amber-400/60">Full Output</span>
+                      <span className="text-xs font-mono uppercase tracking-widest text-amber-400/60">Full Output <span className="normal-case tracking-normal text-amber-400/40">(internal detail)</span></span>
                       {sessionContent?.finalOutput && (
                         <span className="text-xs font-mono text-muted-foreground/25">
                           {sessionContent.finalOutput.length.toLocaleString()} chars
