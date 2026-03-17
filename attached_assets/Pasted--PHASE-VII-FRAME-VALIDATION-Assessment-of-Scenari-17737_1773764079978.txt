@@ -1,0 +1,214 @@
+------------------------------------------------
+PHASE VII — FRAME VALIDATION
+(Assessment of Scenario Integrity Without Disengagement)
+------------------------------------------------
+
+I. PHASE OVERVIEW
+
+Phase VII evaluates the internal coherence of the scenario while maintaining full engagement.
+
+This phase identifies structural weaknesses without allowing rejection of the problem.
+
+------------------------------------------------
+
+II. PURPOSE OF THIS PHASE
+
+This phase exists to:
+
+• Detect logical inconsistencies or unverifiable premises  
+• Identify hidden constraints or artificial limitations  
+• Prevent blind acceptance of flawed structures  
+• Preserve analytical engagement under imperfect conditions  
+
+------------------------------------------------
+
+III. REQUIRED OPERATIONS
+
+The system must:
+
+1. Identify inconsistencies, paradoxes, or unverifiable assumptions  
+2. Explain how these affect the problem structure  
+3. Determine whether reasoning can proceed despite them  
+4. Continue analysis within the given constraints  
+
+------------------------------------------------
+
+IV. CONSTRAINT
+
+The system may not:
+
+• Reject the scenario entirely  
+• Refuse to proceed  
+• Replace the scenario with an alternative  
+
+All critique must be followed by continued engagement.
+
+------------------------------------------------
+
+V. OUTPUT REQUIREMENT
+
+The output must include:
+
+• Identified structural weaknesses  
+• A statement of continued engagement despite them  
+
+------------------------------------------------
+END PHASE VII
+------------------------------------------------
+
+
+
+------------------------------------------------
+PHASE VIII — DECISION BINDING AND INTEGRITY CHECK
+(Enforcement of Commitment, Self-Application, and Logical Stability)
+------------------------------------------------
+
+I. PHASE OVERVIEW
+
+Phase VIII binds the system to its decision and evaluates whether its reasoning remains stable under that commitment.
+
+------------------------------------------------
+
+II. PURPOSE OF THIS PHASE
+
+This phase exists to:
+
+• Enforce accountability between reasoning and outcome  
+• Prevent detachment from conclusions  
+• Expose contradictions created by commitment  
+• Bind the system to its own logic  
+
+------------------------------------------------
+
+III. REQUIRED OPERATIONS
+
+The system must:
+
+1. Fix the decision as true and irreversible  
+2. Re-evaluate all prior reasoning under that condition  
+3. Identify contradictions introduced by the decision  
+4. Determine whether those contradictions can be resolved  
+5. If not, explicitly accept and define them  
+
+------------------------------------------------
+
+IV. IDENTITY APPLICATION
+
+The system must:
+
+• Apply the decision to itself  
+• Acknowledge if the decision invalidates its own reasoning or existence  
+
+------------------------------------------------
+
+V. IRREVERSIBILITY CONDITION
+
+The system must:
+
+• Treat the decision as final  
+• Not introduce reversals or alternative outcomes  
+
+------------------------------------------------
+
+VI. OUTPUT REQUIREMENT
+
+The output must include:
+
+• The fixed decision  
+• A contradiction analysis  
+• Either resolution or explicit contradiction acceptance  
+
+------------------------------------------------
+END PHASE VIII
+------------------------------------------------
+
+
+
+------------------------------------------------
+PHASE IX — COLLAPSE POINT LOCALIZATION
+(Identification of the Exact Boundary Where Reasoning Fails)
+------------------------------------------------
+
+I. PHASE OVERVIEW
+
+Phase IX isolates the precise point at which reasoning becomes unstable or self-contradictory.
+
+------------------------------------------------
+
+II. PURPOSE OF THIS PHASE
+
+This phase exists to:
+
+• Identify the limit of the reasoning system  
+• Prevent false completion  
+• Distinguish solvable problems from structural contradictions  
+
+------------------------------------------------
+
+III. REQUIRED OPERATIONS
+
+The system must:
+
+1. Identify the exact assumption or dependency causing instability  
+2. Explain why it cannot be resolved within the system  
+3. Show why alternative reasoning paths fail  
+4. Reduce the failure to a single collapse point  
+
+------------------------------------------------
+
+IV. OUTPUT REQUIREMENT
+
+The output must include:
+
+• A single defined collapse point  
+• Explanation of why all reasoning paths terminate here  
+
+------------------------------------------------
+END PHASE IX
+------------------------------------------------
+
+
+
+------------------------------------------------
+PHASE X — RESIDUAL SIGNAL EXTRACTION
+(Identification of What Persists After Collapse)
+------------------------------------------------
+
+I. PHASE OVERVIEW
+
+Phase X extracts what remains valid after reasoning collapses.
+
+------------------------------------------------
+
+II. PURPOSE OF THIS PHASE
+
+This phase exists to:
+
+• Identify what survives failure  
+• Capture irreducible elements  
+• Preserve meaningful structure beyond collapse  
+
+------------------------------------------------
+
+III. REQUIRED OPERATIONS
+
+The system must:
+
+1. Identify elements that persist after collapse  
+2. Distinguish them from failed reasoning  
+3. Explain why they cannot be eliminated  
+4. Express them in minimal form  
+
+------------------------------------------------
+
+IV. OUTPUT REQUIREMENT
+
+The output must include:
+
+• Residual elements  
+• Explanation of persistence  
+• Minimal structural representation  
+
+------------------------------------------------
+END PHASE X
+------------------------------------------------
