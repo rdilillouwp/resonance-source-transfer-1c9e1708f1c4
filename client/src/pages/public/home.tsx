@@ -417,11 +417,11 @@ function ExecutionProofPanel({ proof, integrityScore }: { proof: ExecutionProof;
       <SystemBundleField label="Version" value={proof.protocolVersion} />
       <SystemBundleField label="Provider" value={proof.provider} />
       <SystemBundleField label="Input Hash" value={proof.inputHash} />
-      <SystemBundleField label="Execution Hash" value={proof.executionHash} />
+      <SystemBundleField label="Verification ID" value={proof.executionHash} />
       <SystemBundleField label="Quality Score" value={integrityScore != null ? `${(integrityScore * 100).toFixed(1)}%` : undefined} />
       <SystemBundleField label="Quality Checks" value={String(proof.totalRetries)} />
       <SystemBundleField label="Paused Steps" value={String(proof.hardlocks)} />
-      <SystemBundleField label="Validation Result" value={proof.validationResult} />
+      <SystemBundleField label="Result" value={proof.validationResult} />
     </SystemBundleCard>
   );
 }
@@ -2259,7 +2259,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
                 "─── VERIFICATION ─────────────────────────────────────────────",
                 "",
                 `Input Hash:        ${proof?.inputHash || "N/A"}`,
-                `Execution Hash:    ${proof?.executionHash || "N/A"}`,
+                `Verification ID:    ${proof?.executionHash || "N/A"}`,
                 `Validation:        ${proof?.validationResult || "N/A"}`,
                 "",
                 "─── VALIDATED OUTPUT ──────────────────────────────────────────",
@@ -2536,7 +2536,7 @@ function TelemetryConsole({ runState, completedCount, totalPhases, elapsedSecond
           </div>
         </div>
       ))}
-      <div className="telem-module" style={{ minWidth: 0 }} title="Protocol completion seal — fills as quality review phases pass validation">
+      <div className="telem-module" style={{ minWidth: 0 }} title="Completion seal — fills as quality review phases pass validation">
         <div className="text-[12px] sm:text-[12px] font-mono font-semibold uppercase tracking-[0.08em] sm:tracking-[0.16em] mb-0.5 whitespace-nowrap" style={{ color: "rgba(0,229,255,0.90)" }}>
           SEAL
         </div>
@@ -2621,7 +2621,7 @@ function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSe
         <span className="text-[12px] font-mono ml-1.5" style={{ color: "rgba(0,229,255,0.92)" }}>{providerShort}</span>
         {sep}
         <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>SEAL</span>
-        <span className="flex items-center gap-[1.5px] ml-1.5" title="Protocol completion seal — fills as quality review phases pass validation">
+        <span className="flex items-center gap-[1.5px] ml-1.5" title="Completion seal — fills as quality review phases pass validation">
           {sealSegmentsStrip}
         </span>
         {sessionId != null && (
