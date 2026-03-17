@@ -825,7 +825,8 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
   const fileConfig = ACCEPTED_FILE_TYPES[selectedProvider];
   const suggestions = useSmartSuggestions();
-  const showSuggestionOverlay = !input.trim() && !isRunning;
+  const [isInputFocused, setIsInputFocused] = useState(false);
+  const showSuggestionOverlay = !input.trim() && !isRunning && !isInputFocused;
   const { tierTimes } = useRuntimeStats();
   const { toast } = useToast();
 
@@ -946,9 +947,9 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
           </span>
         )}
       </div>
-      <div className="relative m-3 sm:m-4 rounded-lg" style={{ background: "rgba(0, 229, 255, 0.03)", border: "1px solid rgba(0, 229, 255, 0.12)", boxShadow: "inset 0 1px 0 rgba(0, 229, 255, 0.05), inset 0 2px 8px rgba(0, 0, 0, 0.3)" }}>
+      <div className="m-3 sm:m-4 rounded-lg" style={{ background: "rgba(0, 229, 255, 0.03)", border: "1px solid rgba(0, 229, 255, 0.12)", boxShadow: "inset 0 1px 0 rgba(0, 229, 255, 0.05), inset 0 2px 8px rgba(0, 0, 0, 0.3)" }}>
         {showSuggestionOverlay && (
-          <div className="absolute inset-0 pointer-events-none px-4 py-3 flex flex-col gap-1" data-testid="suggestion-overlay">
+          <div className="px-4 pt-3 pb-1 pointer-events-none flex flex-col gap-1" data-testid="suggestion-overlay">
             <span
               className="text-base transition-opacity duration-500 ease-in-out"
               style={{ opacity: suggestions.visible ? 0.50 : 0, color: "rgba(0,229,255,0.90)" }}
@@ -975,15 +976,19 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
             suggestions.onInputChange(e.target.value);
           }}
           onFocus={e => {
+            setIsInputFocused(true);
             suggestions.onFocus();
             e.target.style.transform = 'translateZ(0)';
             setTimeout(() => {
               e.target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             }, 300);
           }}
-          onBlur={() => suggestions.onBlur(input)}
+          onBlur={() => {
+            setIsInputFocused(false);
+            suggestions.onBlur(input);
+          }}
           disabled={isRunning}
-          className="resize-none h-32 border-0 bg-transparent text-base focus-visible:ring-0 rounded-none text-white/80 placeholder:text-white/35 relative z-10"
+          className="resize-none h-32 border-0 bg-transparent text-base focus-visible:ring-0 rounded-none text-white/80 placeholder:text-white/35"
           style={{ fontSize: "16px" }}
         />
       </div>
