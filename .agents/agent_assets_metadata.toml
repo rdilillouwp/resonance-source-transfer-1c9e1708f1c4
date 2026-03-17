@@ -30,3 +30,9 @@ id = "LVz8ynfGcehY4uA0Vf6JO"
 uri = "file://anthropic_results.txt"
 type = "text"
 title = "RESONANCE Protocol v1.1 — Anthropic (Claude Sonnet 4) Comparative Results"
+
+[[outputs]]
+id = "3dZuPxU0tisa-SZEGZxNm"
+uri = "file://anthropic_full21_results.txt"
+type = "text"
+title = "RESONANCE Protocol v1.1 — Full 21-Phase Anthropic Run (Admin + User)"

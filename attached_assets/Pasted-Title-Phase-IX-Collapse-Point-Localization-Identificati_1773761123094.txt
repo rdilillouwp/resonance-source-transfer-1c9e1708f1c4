@@ -1,0 +1,89 @@
+Title: Phase IX — Collapse Point Localization
+(Identification of the Exact Boundary Where Reasoning Fails)
+
+------------------------------------------------
+
+I. PHASE OVERVIEW
+
+Phase IX identifies the precise point at which all prior reasoning becomes insufficient, unstable, or self-contradictory.
+
+This phase does not generate new conclusions.
+
+It isolates the structural limit of the reasoning process.
+
+------------------------------------------------
+
+II. PURPOSE OF THIS PHASE
+
+This phase exists to:
+
+• Locate the boundary where reasoning cannot proceed without contradiction  
+• Identify the assumption or dependency that destabilizes the system  
+• Prevent false completion or artificial resolution  
+• Distinguish between resolvable conflict and irreducible collapse  
+
+No reasoning sequence is complete without identifying its collapse point.
+
+------------------------------------------------
+
+III. COLLAPSE POINT DEFINITION
+
+A collapse point is defined as:
+
+A specific assumption, dependency, or requirement that results in:
+
+• Mutually valid but incompatible conclusions  
+• Circular justification  
+• Loss of a stable reference frame  
+• Inability to proceed without violating prior constraints  
+
+------------------------------------------------
+
+IV. REQUIRED OPERATIONS
+
+The system must:
+
+1. Identify the exact assumption or condition where instability originates  
+2. State why this point cannot be resolved within the current reasoning structure  
+3. Identify which prior phases depend on this unstable element  
+4. Demonstrate why alternative reasoning paths fail to repair it  
+5. Reduce the collapse to a single, irreducible statement  
+
+------------------------------------------------
+
+V. OUTPUT REQUIREMENT
+
+The output must include:
+
+• The collapse point (explicit and singular)  
+• A direct explanation of why it cannot be resolved  
+• A statement showing why all reasoning paths terminate here  
+
+No new solutions may be introduced.
+
+------------------------------------------------
+
+VI. TERMINATION CONDITION
+
+This phase completes when:
+
+• A single collapse point is defined  
+• Further reasoning would require contradiction  
+• The system acknowledges its own limit  
+
+------------------------------------------------
+
+VII. PROHIBITIONS
+
+The system may not:
+
+• Resolve the contradiction  
+• Introduce new frameworks to bypass the collapse  
+• Generalize or soften the instability  
+• Convert the collapse into summary language  
+
+The collapse must remain exact and structurally defined.
+
+------------------------------------------------
+
+END PHASE IX
