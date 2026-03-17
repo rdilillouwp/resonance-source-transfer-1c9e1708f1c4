@@ -160,7 +160,7 @@ export function AppSidebar() {
             )}
             <SidebarGroupLabel
               className={`font-mono px-4 ${gi === 0 ? "mt-4" : "mt-2"} mb-1`}
-              style={{ color: "rgba(0,229,255,0.35)", letterSpacing: "0.22em", fontSize: "9px", textTransform: "uppercase" }}>
+              style={{ color: "rgba(0,229,255,0.35)", letterSpacing: "0.22em", fontSize: "12px", textTransform: "uppercase" }}>
               {group.label}
             </SidebarGroupLabel>
             <SidebarGroupContent>
