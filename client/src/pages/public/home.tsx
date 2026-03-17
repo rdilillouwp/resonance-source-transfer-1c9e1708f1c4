@@ -3769,9 +3769,9 @@ function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, 
   }
 
   const featureHighlights = [
-    { icon: <Layers className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Multi-Phase Analysis", desc: "Your content passes through up to 21 independent analysis stages — each one building on the last" },
-    { icon: <Shield className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Certified Output", desc: "Every result includes a tamper-proof verification report" },
-    { icon: <Zap className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Multi-Model Comparison", desc: "Cross-reference outputs from GPT-4o, Claude, and Gemini simultaneously" },
+    { icon: <Layers className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Deep Analysis", desc: "Your content passes through up to 21 independent analysis stages — each one building on the last" },
+    { icon: <Shield className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Verified Results", desc: "Every result includes a tamper-proof verification report" },
+    { icon: <Zap className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Compare AI Models", desc: "Cross-reference outputs from GPT-4o, Claude, and Gemini simultaneously" },
     { icon: <Activity className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Live Progress", desc: "Watch your analysis happen in real time with live progress tracking" },
   ];
 

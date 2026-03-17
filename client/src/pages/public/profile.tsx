@@ -49,7 +49,7 @@ function StatusBadge({ status }: { status: string }) {
   const Icon = c.icon;
   return (
     <span
-      className="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full"
+      className="inline-flex items-center gap-1 text-[12px] font-mono font-bold px-2 py-0.5 rounded-full"
       style={{ background: c.bg, border: `1px solid ${c.border}`, color: c.color }}
       data-testid={`badge-status-${status}`}
     >
@@ -195,21 +195,21 @@ export default function ProfilePage() {
           <SectionPanel title="Code Information" icon={CreditCard}>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
               <div>
-                <div className="text-[10px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Code</div>
+                <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Code</div>
                 <div className="text-sm font-mono font-bold" style={{ color: "rgba(0,229,255,0.9)" }} data-testid="text-invite-code">{profile.code}</div>
               </div>
               <div>
-                <div className="text-[10px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Label</div>
+                <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Label</div>
                 <div className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="text-code-label">{profile.label || "—"}</div>
               </div>
               <div>
-                <div className="text-[10px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Remaining Uses</div>
+                <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Remaining Uses</div>
                 <div className="text-sm font-mono font-bold" style={{ color: profile.remainingUses > 0 ? "#4ade80" : "#ef4444" }} data-testid="text-remaining-uses">
                   {profile.remainingUses} / {profile.maxUses}
                 </div>
               </div>
               <div>
-                <div className="text-[10px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Sessions Run</div>
+                <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Sessions Run</div>
                 <div className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="text-session-count">{profile.sessions.length}</div>
               </div>
             </div>
@@ -248,7 +248,7 @@ export default function ProfilePage() {
                         </span>
                         <StatusBadge status={session.status} />
                       </div>
-                      <div className="flex items-center gap-3 text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.4)" }}>
+                      <div className="flex items-center gap-3 text-[12px] font-mono" style={{ color: "rgba(255,255,255,0.4)" }}>
                         <span>{session.provider}</span>
                         <span>·</span>
                         <span>{new Date(session.createdAt).toLocaleDateString()}</span>
@@ -271,7 +271,7 @@ export default function ProfilePage() {
             <form onSubmit={handleRequestSubmit} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="text-[10px] font-mono uppercase tracking-widest mb-1 block" style={{ color: "rgba(255,255,255,0.4)" }}>
+                  <label className="text-[12px] font-mono uppercase tracking-widest mb-1 block" style={{ color: "rgba(255,255,255,0.4)" }}>
                     Full Name
                   </label>
                   <Input
@@ -283,7 +283,7 @@ export default function ProfilePage() {
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] font-mono uppercase tracking-widest mb-1 block" style={{ color: "rgba(255,255,255,0.4)" }}>
+                  <label className="text-[12px] font-mono uppercase tracking-widest mb-1 block" style={{ color: "rgba(255,255,255,0.4)" }}>
                     Email
                   </label>
                   <Input
@@ -297,7 +297,7 @@ export default function ProfilePage() {
                 </div>
               </div>
               <div>
-                <label className="text-[10px] font-mono uppercase tracking-widest mb-1 block" style={{ color: "rgba(255,255,255,0.4)" }}>
+                <label className="text-[12px] font-mono uppercase tracking-widest mb-1 block" style={{ color: "rgba(255,255,255,0.4)" }}>
                   Reason
                 </label>
                 <Textarea
@@ -346,14 +346,14 @@ export default function ProfilePage() {
                         ${tier.price}
                       </span>
                     </div>
-                    <div className="flex items-center gap-1.5 text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.4)" }}>
+                    <div className="flex items-center gap-1.5 text-[12px] font-mono" style={{ color: "rgba(255,255,255,0.4)" }}>
                       <Package className="w-3 h-3" />
                       {tier.credits} credit{tier.credits > 1 ? "s" : ""} · {tier.description}
                     </div>
                     <Button
                       onClick={() => purchaseMutation.mutate(tier.slug)}
                       disabled={purchaseMutation.isPending}
-                      className="mt-1 font-mono text-[10px] uppercase tracking-wider h-8"
+                      className="mt-1 font-mono text-[12px] uppercase tracking-wider h-8"
                       style={{
                         background: purchasingTier === tier.slug ? "rgba(0,229,255,0.25)" : "rgba(0,229,255,0.1)",
                         border: "1px solid rgba(0,229,255,0.25)",

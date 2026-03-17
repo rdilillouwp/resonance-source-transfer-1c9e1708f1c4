@@ -122,13 +122,13 @@ function CurrentPlanBanner({ status }: { status: OrgSubscriptionStatus }) {
             {!org.termsAcceptedAt && (
               <div className="flex items-center gap-1 mt-2">
                 <AlertCircle className="w-3 h-3 text-yellow-400" />
-                <span className="text-[9px] font-mono text-yellow-400">Terms not accepted</span>
+                <span className="text-[12px] font-mono text-yellow-400">Terms not accepted</span>
               </div>
             )}
           </div>
 
           <div className="bg-black/30 rounded-lg p-4 border border-white/5">
-            <span className="text-[9px] font-mono text-white/40 uppercase tracking-wider">Credits Used</span>
+            <span className="text-[12px] font-mono text-white/40 uppercase tracking-wider">Credits Used</span>
             <div className="mt-1">
               <span className="text-2xl font-mono font-bold text-white/85" data-testid="text-credits-used">{monthlyCreditsUsed}</span>
               <span className="text-xs font-mono text-white/35"> / {plan.monthlyCredits}</span>
@@ -146,7 +146,7 @@ function CurrentPlanBanner({ status }: { status: OrgSubscriptionStatus }) {
           </div>
 
           <div className="bg-black/30 rounded-lg p-4 border border-white/5">
-            <span className="text-[9px] font-mono text-white/40 uppercase tracking-wider">Credits Remaining</span>
+            <span className="text-[12px] font-mono text-white/40 uppercase tracking-wider">Credits Remaining</span>
             <div className="mt-1">
               <span className="text-2xl font-mono font-bold" data-testid="text-credits-remaining"
                 style={{ color: creditsRemaining > 0 ? "rgba(74,222,128,0.85)" : "rgba(239,68,68,0.85)" }}
@@ -154,11 +154,11 @@ function CurrentPlanBanner({ status }: { status: OrgSubscriptionStatus }) {
                 {creditsRemaining}
               </span>
             </div>
-            <span className="text-[9px] font-mono text-white/30">Balance: {creditsBalance}</span>
+            <span className="text-[12px] font-mono text-white/30">Balance: {creditsBalance}</span>
           </div>
 
           <div className="bg-black/30 rounded-lg p-4 border border-white/5">
-            <span className="text-[9px] font-mono text-white/40 uppercase tracking-wider">Overage Charges</span>
+            <span className="text-[12px] font-mono text-white/40 uppercase tracking-wider">Overage Charges</span>
             <div className="mt-1">
               <span className="text-2xl font-mono font-bold" data-testid="text-overage-charges"
                 style={{ color: overageAmount > 0 ? "rgba(234,179,8,0.85)" : "rgba(255,255,255,0.6)" }}
@@ -169,14 +169,14 @@ function CurrentPlanBanner({ status }: { status: OrgSubscriptionStatus }) {
             {overageAmount > 0 && (
               <div className="flex items-center gap-1 mt-1">
                 <TrendingUp className="w-3 h-3 text-yellow-400/60" />
-                <span className="text-[9px] font-mono text-yellow-400/60">At ${parseFloat(plan.overageRate).toFixed(2)}/credit</span>
+                <span className="text-[12px] font-mono text-yellow-400/60">At ${parseFloat(plan.overageRate).toFixed(2)}/credit</span>
               </div>
             )}
           </div>
         </div>
 
         {org.currentPeriodStart && (
-          <p className="text-[9px] font-mono text-white/25 mt-3">
+          <p className="text-[12px] font-mono text-white/25 mt-3">
             Current billing period started: {new Date(org.currentPeriodStart).toLocaleDateString()}
           </p>
         )}
@@ -199,7 +199,7 @@ function PlanCard({ plan, currentPlanSlug, onSubscribe, isSubscribing }: { plan:
       {isCurrentPlan && (
         <div className="absolute top-3 left-3">
           <Badge
-            className="text-[9px] font-mono font-bold px-2 py-0.5 border-0"
+            className="text-[12px] font-mono font-bold px-2 py-0.5 border-0"
             style={{ background: "rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.85)" }}
             data-testid={`badge-current-${plan.slug}`}
           >
@@ -210,7 +210,7 @@ function PlanCard({ plan, currentPlanSlug, onSubscribe, isSubscribing }: { plan:
       {style.badge && !isCurrentPlan && (
         <div className="absolute top-3 right-3">
           <Badge
-            className="text-[9px] font-mono font-bold px-2 py-0.5 border-0"
+            className="text-[12px] font-mono font-bold px-2 py-0.5 border-0"
             style={{
               background: plan.slug === "resonance" ? "rgba(0,229,255,0.15)" : "rgba(139,92,246,0.15)",
               color: plan.slug === "resonance" ? "rgba(0,229,255,0.85)" : "rgba(139,92,246,0.85)",
@@ -243,38 +243,38 @@ function PlanCard({ plan, currentPlanSlug, onSubscribe, isSubscribing }: { plan:
             <span className="text-xs font-mono text-white/35">/month</span>
           </div>
           {plan.description && (
-            <p className="text-[11px] font-mono text-white/45 mt-1.5" data-testid={`text-plan-desc-${plan.slug}`}>{plan.description}</p>
+            <p className="text-[12px] font-mono text-white/45 mt-1.5" data-testid={`text-plan-desc-${plan.slug}`}>{plan.description}</p>
           )}
         </div>
 
         <div className="space-y-3 mb-5 flex-1">
           <div className="bg-black/20 rounded-lg border border-white/5 p-3">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-[9px] font-mono text-white/40 uppercase tracking-wider">Monthly Credits</span>
+              <span className="text-[12px] font-mono text-white/40 uppercase tracking-wider">Monthly Credits</span>
               <span className="text-sm font-mono font-bold text-white/80" data-testid={`text-plan-credits-${plan.slug}`}>{plan.monthlyCredits}</span>
             </div>
             <div className="flex items-center justify-between mb-2">
-              <span className="text-[9px] font-mono text-white/40 uppercase tracking-wider">Rate Limit</span>
+              <span className="text-[12px] font-mono text-white/40 uppercase tracking-wider">Rate Limit</span>
               <span className="text-sm font-mono font-bold text-white/80" data-testid={`text-plan-rate-${plan.slug}`}>{plan.rateLimitPerMinute} req/min</span>
             </div>
             <div className="flex items-center justify-between mb-2">
-              <span className="text-[9px] font-mono text-white/40 uppercase tracking-wider">Concurrency</span>
+              <span className="text-[12px] font-mono text-white/40 uppercase tracking-wider">Concurrency</span>
               <span className="text-sm font-mono font-bold text-white/80" data-testid={`text-plan-concurrency-${plan.slug}`}>{plan.maxConcurrency}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-[9px] font-mono text-white/40 uppercase tracking-wider">Overage Rate</span>
+              <span className="text-[12px] font-mono text-white/40 uppercase tracking-wider">Overage Rate</span>
               <span className="text-sm font-mono font-bold text-white/80" data-testid={`text-plan-overage-${plan.slug}`}>${parseFloat(plan.overageRate).toFixed(2)}/credit</span>
             </div>
           </div>
 
           <div>
-            <span className="text-[9px] font-mono text-white/40 uppercase tracking-wider">Protocol Tiers</span>
+            <span className="text-[12px] font-mono text-white/40 uppercase tracking-wider">Protocol Tiers</span>
             <div className="flex flex-wrap gap-1.5 mt-1.5">
               {plan.allowedTiers.map(tier => (
                 <Badge
                   key={tier}
                   variant="outline"
-                  className="text-[9px] font-mono px-2 py-0.5 border-white/10 text-white/60"
+                  className="text-[12px] font-mono px-2 py-0.5 border-white/10 text-white/60"
                   data-testid={`badge-tier-${plan.slug}-${tier}`}
                 >
                   {TIER_LABELS[tier] || tier} ({TIER_CREDITS[tier] || "?"} cr)
@@ -287,7 +287,7 @@ function PlanCard({ plan, currentPlanSlug, onSubscribe, isSubscribing }: { plan:
             {plan.features.map((feature, i) => (
               <div key={i} className="flex items-start gap-2">
                 <Check className={`w-3.5 h-3.5 mt-0.5 shrink-0 ${style.accent}`} />
-                <span className="text-[11px] font-mono text-white/55">{feature}</span>
+                <span className="text-[12px] font-mono text-white/55">{feature}</span>
               </div>
             ))}
           </div>
@@ -340,9 +340,9 @@ function ComparisonTable({ plans }: { plans: SubscriptionPlan[] }) {
         <table className="w-full min-w-[600px]">
           <thead>
             <tr className="border-b border-white/5 bg-black/20">
-              <th className="text-left px-4 py-3 text-[9px] font-mono text-white/40 uppercase tracking-wider">Feature</th>
+              <th className="text-left px-4 py-3 text-[12px] font-mono text-white/40 uppercase tracking-wider">Feature</th>
               {plans.map(plan => (
-                <th key={plan.slug} className="text-center px-4 py-3 text-[9px] font-mono text-white/60 uppercase tracking-wider">
+                <th key={plan.slug} className="text-center px-4 py-3 text-[12px] font-mono text-white/60 uppercase tracking-wider">
                   {plan.name}
                 </th>
               ))}
@@ -518,7 +518,7 @@ export default function PricingPage() {
       <div className="max-w-6xl mx-auto px-4 py-12">
         <button
           onClick={() => setLocation("/")}
-          className="flex items-center gap-1.5 text-[11px] font-mono text-white/40 hover:text-white/65 transition-colors mb-8"
+          className="flex items-center gap-1.5 text-[12px] font-mono text-white/40 hover:text-white/65 transition-colors mb-8"
           data-testid="button-back-home"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
@@ -528,7 +528,7 @@ export default function PricingPage() {
         <div className="text-center mb-12">
           <div className="flex items-center justify-center gap-2 mb-3">
             <Shield className="w-5 h-5" style={{ color: "rgba(0,229,255,0.6)" }} />
-            <span className="text-[10px] font-mono uppercase tracking-[0.2em]" style={{ color: "rgba(0,229,255,0.5)" }}>
+            <span className="text-[12px] font-mono uppercase tracking-[0.2em]" style={{ color: "rgba(0,229,255,0.5)" }}>
               Pricing Plans
             </span>
           </div>
@@ -574,13 +574,13 @@ export default function PricingPage() {
             <ComparisonTable plans={plans} />
 
             <div className="mt-8 text-center space-y-3">
-              <p className="text-[11px] font-mono text-white/35">
+              <p className="text-[12px] font-mono text-white/35">
                 All plans include automatic overage billing via PayPal.
                 Credits reset monthly. Overages are auto-charged at your plan's rate.
               </p>
               <button
                 onClick={() => setLocation("/terms")}
-                className="text-[11px] font-mono hover:underline transition-colors"
+                className="text-[12px] font-mono hover:underline transition-colors"
                 style={{ color: "rgba(0,229,255,0.5)" }}
                 data-testid="link-terms"
               >

@@ -216,7 +216,7 @@ function generateCertificationDoc(data: PublicSessionViewData): string {
     `Quality Score:     ${data.integrityScore}%`,
     `Steps Completed:   ${data.completedCount} / ${data.routePhaseCount}`,
     `Quality Checks:    ${data.totalRetries}${(data.externalConstraintRetries ?? 0) > 0 ? ` (${data.externalConstraintRetries} external constraint, not penalized)` : ""}`,
-    `Validation Result: ${data.proof?.validationResult || "N/A"}`,
+    `Result: ${data.proof?.validationResult || "N/A"}`,
     "",
     "─── VERIFICATION ─────────────────────────────────────────────",
     "",
@@ -629,7 +629,7 @@ export default function SessionView() {
                 ["Input Hash", data.proof.inputHash],
                 ["Verification ID", data.proof.executionHash],
                 ["Version", data.proof.protocolVersion],
-                ["Validation", data.proof.validationResult],
+                ["Result", data.proof.validationResult],
               ].map(([label, value]) => (
                 <div key={label as string} className="space-y-0.5">
                   <div className="text-sm uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.3)" }}>{label}</div>
