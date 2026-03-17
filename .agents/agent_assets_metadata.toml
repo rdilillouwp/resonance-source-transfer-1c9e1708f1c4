@@ -18,3 +18,9 @@ id = "N5_aNERApCTFFm9Szmgw7"
 uri = "file://session_154_full_output.txt"
 type = "text"
 title = "Session 154 - Full RESONANCE Protocol Analysis (21 Phases)"
+
+[[outputs]]
+id = "sYC59smP-YzHaGRLkZkpD"
+uri = "file://protocol_results_full.txt"
+type = "text"
+title = "RESONANCE Protocol v1.1 — Comparative Run Results"
