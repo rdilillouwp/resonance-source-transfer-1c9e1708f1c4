@@ -3647,9 +3647,7 @@ function getRandomSuggestion(): { main: string; category: string } | null {
 }
 
 function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, code: string, isAdmin?: boolean, remainingUses?: number) => void; initialError?: string | null }) {
-  const [code, setCode]       = useState(() => {
-    try { return localStorage.getItem("resonance_original_code") || ""; } catch { return ""; }
-  });
+  const [code, setCode]       = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState<string | null>(initialError ?? null);
   useEffect(() => { if (initialError) setError(initialError); }, [initialError]);
