@@ -48,3 +48,21 @@ id = "gxcZ62ylZ_U5vXAoIAylG"
 uri = "file://comparative_gpt_anthropic_results.txt"
 type = "text"
 title = "RESONANCE Protocol v1.1 — Comparative Run: GPT vs Anthropic (New Phases)"
+
+[[outputs]]
+id = "ZRgWBtNro22zL7j7LaLid"
+uri = "file://session_178_admin_gpt.txt"
+type = "text"
+title = "Session 178 — Admin + GPT-5.1 (5.7x depth)"
+
+[[outputs]]
+id = "Ws9tgVrIo0TUQ9A8SM-bV"
+uri = "file://session_179_user_gpt.txt"
+type = "text"
+title = "Session 179 — User + GPT-5.1 (8.8x depth)"
+
+[[outputs]]
+id = "2yUMuZjME3xuYNFUCp_ua"
+uri = "file://session_180_admin_anthropic.txt"
+type = "text"
+title = "Session 180 — Admin + Claude Sonnet 4 (4.6x depth)"
