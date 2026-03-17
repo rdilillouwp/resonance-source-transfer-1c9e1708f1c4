@@ -99,7 +99,7 @@ export async function executePhase15B(input: Phase15BInput): Promise<Phase15BRes
       provider: "openai",
       messages: [{ role: "system", content: "You are a behavioral resonance analyst synthesizing symbolic structure, user behavioral data, and academic research into a brief resonance assessment." }, { role: "user", content: synthesisPrompt }],
       maxTokens: 500,
-      skipInspection: true,
+      skipInspection: false,
     });
     aiSynthesis = result.output || null;
   } catch (err: any) {

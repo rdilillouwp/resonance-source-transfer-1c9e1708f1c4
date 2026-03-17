@@ -152,11 +152,11 @@ function buildUserPrompt(
     ];
     const priorKeys = Object.keys(priorOutputs).filter(k => !k.startsWith("__"));
     if (priorKeys.length > 0) {
-      lines.push("PRIOR PHASE OUTPUTS (use as context — do not repeat, build upon):");
-      for (const key of priorKeys) {
-        const sanitized = sanitizePriorOutput(priorOutputs[key]);
+      lines.push("PRIOR ANALYSIS OUTPUTS (use as context — do not repeat, build upon):");
+      for (let idx = 0; idx < priorKeys.length; idx++) {
+        const sanitized = sanitizePriorOutput(priorOutputs[priorKeys[idx]]);
         if (sanitized.trim()) {
-          lines.push(`--- ${key} ---`);
+          lines.push(`--- Stage ${idx + 1} ---`);
           lines.push(sanitized);
           lines.push("");
         }

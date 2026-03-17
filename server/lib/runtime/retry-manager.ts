@@ -43,35 +43,66 @@ export interface RetryResult {
 function buildRepairPrompt(validationErrors: string[], previousOutput: string): string {
   const errorList = validationErrors.map(e => `- ${e}`).join("\n");
 
-  // Extract the exact forbidden phrases that triggered this repair so the model
-  // gets a direct behavioral anchor — not just the generic error message.
   const detectedPhrases: string[] = [];
+  const missingHeadings: string[] = [];
+  let classifiedErrorCount = 0;
   for (const err of validationErrors) {
-    const match = err.match(/detected:\s*([^.]+)\./i);
-    if (match) {
-      match[1]
+    const phraseMatch = err.match(/detected:\s*([^.]+)\./i);
+    if (phraseMatch) {
+      phraseMatch[1]
         .split(/[;,]/)
         .map(p => p.replace(/\[Section 0 Global\]/gi, "").trim())
         .filter(Boolean)
         .forEach(p => detectedPhrases.push(p));
+      classifiedErrorCount++;
+    }
+    const headingMatch = err.match(/missing required heading[s]?:\s*(.+)/i);
+    if (headingMatch) {
+      headingMatch[1].split(/[;,]/).map(h => h.trim()).filter(Boolean).forEach(h => missingHeadings.push(h));
+      classifiedErrorCount++;
     }
   }
 
+  const isPhraseOnlyFix = detectedPhrases.length > 0 && classifiedErrorCount === validationErrors.length;
+
   const lines = [
-    "REPAIR MODE",
-    "",
-    "Your previous output failed validation. Return ONLY corrected output matching all task requirements.",
-    "Do not add commentary, preamble, or apologies. Do not change the structure — only fix the specific errors below.",
+    "TARGETED REPAIR",
     "",
   ];
 
-  if (detectedPhrases.length > 0) {
+  if (isPhraseOnlyFix) {
     lines.push(
-      `SPECIFIC PHRASES TO REMOVE: ${detectedPhrases.map(p => `'${p}'`).join(", ")}`,
-      "Do not substitute these with any synonym. This prohibition covers the entire class of closing/summary language:",
-      "'overall', 'ultimately', 'to sum up', 'in closing', 'all in all', 'to put it simply', 'in other words' — or any phrase that signals the analysis is ending.",
+      "Your previous output contains forbidden phrases. Return your COMPLETE previous output with ONLY these phrases removed.",
+      "Do NOT rewrite, reorganize, or regenerate the response. Keep all content, structure, and analysis identical.",
+      "The ONLY change should be deleting the specific phrases listed below.",
+      "",
+      `PHRASES TO DELETE: ${detectedPhrases.map(p => `'${p}'`).join(", ")}`,
+      "Do not substitute these with synonyms or rephrase surrounding sentences. Simply remove them.",
       "",
     );
+  } else {
+    lines.push(
+      "Your previous output failed validation. Fix ONLY the specific errors listed below.",
+      "Keep all existing content and structure intact. Do not rewrite sections that passed validation.",
+      "Do not add commentary, preamble, or apologies.",
+      "",
+    );
+
+    if (detectedPhrases.length > 0) {
+      lines.push(
+        `PHRASES TO REMOVE: ${detectedPhrases.map(p => `'${p}'`).join(", ")}`,
+        "Do not substitute these with any synonym or closing/summary language.",
+        "",
+      );
+    }
+
+    if (missingHeadings.length > 0) {
+      lines.push(
+        `MISSING SECTIONS TO ADD: ${missingHeadings.join(", ")}`,
+        "Add these sections with substantive content. Do not remove or rewrite existing sections.",
+        "",
+      );
+    }
   }
 
   lines.push(
@@ -220,7 +251,7 @@ export async function executeWithRetry(
         messages: currentMessages,
         maxTokens: 25000,
         userApiKey: ctx.userApiKey,
-        skipInspection: ctx.isAdminRun,
+        skipInspection: false,
       });
       output = callResult.output;
       promptTokens += callResult.promptTokens;
@@ -254,7 +285,7 @@ export async function executeWithRetry(
           messages: continuationMessages,
           maxTokens: CONTINUATION_TOKENS,
           userApiKey: ctx.userApiKey,
-          skipInspection: ctx.isAdminRun,
+          skipInspection: false,
         });
         output += cont.output;
         promptTokens += cont.promptTokens;

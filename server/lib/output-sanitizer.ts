@@ -56,6 +56,7 @@ const INTERNAL_SECTION_PATTERNS = [
   /^[-\s]*STRUCTURAL CORRUPTION\b/i,
   /^[-\s]*PHASE.MIXING\b/i,
   /^[-\s]*SIGNALS:/i,
+  /^[-\s]*FINAL\s+OUTPUT\s+PACKAGE\b/i,
 ];
 
 const FINAL_OUTPUT_MARKERS = [
@@ -73,13 +74,12 @@ const RUNTIME_TERMINATION_MARKERS = [
   /^\*\*runtime_termination_log\*\*$/i,
 ];
 
-function hasFinalOutputPackage(raw: string): boolean {
-  const lines = raw.split("\n");
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (FINAL_OUTPUT_MARKERS.some(p => p.test(trimmed))) return true;
+function findFinalOutputLine(lines: string[]): number {
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (FINAL_OUTPUT_MARKERS.some(p => p.test(trimmed))) return i;
   }
-  return false;
+  return -1;
 }
 
 function isInternalSectionHeader(line: string): boolean {
@@ -93,21 +93,19 @@ function isSectionBreak(line: string): boolean {
     RUNTIME_TERMINATION_MARKERS.some(p => p.test(trimmed));
 }
 
+function findSectionBreakAfter(lines: string[], startIdx: number): number {
+  for (let i = startIdx; i < lines.length; i++) {
+    if (isSectionBreak(lines[i].trim())) return i;
+  }
+  return lines.length;
+}
+
 function extractFinalOutputContent(raw: string): string | null {
   const lines = raw.split("\n");
+  const fopLine = findFinalOutputLine(lines);
+  if (fopLine === -1) return null;
 
-  let finalOutputStart = -1;
-  for (let i = 0; i < lines.length; i++) {
-    const trimmed = lines[i].trim();
-    if (FINAL_OUTPUT_MARKERS.some(p => p.test(trimmed))) {
-      finalOutputStart = i;
-      break;
-    }
-  }
-
-  if (finalOutputStart === -1) return null;
-
-  let contentStart = finalOutputStart + 1;
+  let contentStart = fopLine + 1;
   while (contentStart < lines.length && lines[contentStart].trim() === "") {
     contentStart++;
   }
@@ -115,25 +113,34 @@ function extractFinalOutputContent(raw: string): string | null {
     contentStart++;
   }
 
-  let contentEnd = lines.length;
-  for (let i = contentStart; i < lines.length; i++) {
-    const trimmed = lines[i].trim();
-    if (isSectionBreak(trimmed)) {
-      let breakPoint = i;
-      while (breakPoint > contentStart && lines[breakPoint - 1].trim() === "") {
-        breakPoint--;
-      }
-      if (breakPoint > contentStart && lines[breakPoint - 1].trim() === "---") {
-        breakPoint--;
-      }
-      contentEnd = breakPoint;
-      break;
-    }
+  const contentEnd = findSectionBreakAfter(lines, contentStart);
+  let breakPoint = contentEnd;
+  while (breakPoint > contentStart && lines[breakPoint - 1].trim() === "") {
+    breakPoint--;
+  }
+  if (breakPoint > contentStart && lines[breakPoint - 1].trim() === "---") {
+    breakPoint--;
   }
 
-  if (contentEnd <= contentStart) return null;
+  if (breakPoint <= contentStart) return null;
+  return lines.slice(contentStart, breakPoint).join("\n").trim();
+}
 
-  return lines.slice(contentStart, contentEnd).join("\n").trim();
+function extractPreFopContent(raw: string): string | null {
+  const lines = raw.split("\n");
+  const fopLine = findFinalOutputLine(lines);
+  if (fopLine <= 0) return null;
+
+  let endIdx = fopLine;
+  while (endIdx > 0 && lines[endIdx - 1].trim() === "") {
+    endIdx--;
+  }
+  if (endIdx > 0 && lines[endIdx - 1].trim() === "---") {
+    endIdx--;
+  }
+
+  if (endIdx <= 0) return null;
+  return lines.slice(0, endIdx).join("\n").trim();
 }
 
 function stripInternalSections(text: string): string {
@@ -175,21 +182,47 @@ function stripInternalSections(text: string): string {
   return result.join("\n").trim();
 }
 
+const MIN_FOP_RATIO = 0.4;
+
 export function sanitizeProtocolOutput(raw: string | null): string | null {
   if (!raw) return null;
 
-  if (!hasFinalOutputPackage(raw)) {
+  const lines = raw.split("\n");
+  const fopLine = findFinalOutputLine(lines);
+
+  if (fopLine === -1) {
+    const endIdx = findSectionBreakAfter(lines, 0);
+    const content = lines.slice(0, endIdx).join("\n").trim();
+    if (!content || content.length < 20) return null;
+    let cleaned = stripInternalSections(content);
+    cleaned = cleaned.replace(/\n{3,}/g, "\n\n");
+    return cleaned && cleaned.length >= 20 ? cleaned : null;
+  }
+
+  const fopContent = extractFinalOutputContent(raw);
+  const preFopContent = extractPreFopContent(raw);
+
+  const fopLen = fopContent?.length || 0;
+  const preFopLen = preFopContent?.length || 0;
+  const totalSubstantive = fopLen + preFopLen;
+
+  let combined: string;
+
+  if (fopLen >= 20 && (preFopLen === 0 || fopLen / totalSubstantive >= MIN_FOP_RATIO)) {
+    combined = fopContent!;
+  } else if (preFopLen >= 20 && fopLen >= 20) {
+    const cleanedPre = stripInternalSections(preFopContent!);
+    const cleanedFop = stripInternalSections(fopContent!);
+    combined = cleanedPre + "\n\n" + cleanedFop;
+  } else if (preFopLen >= 20) {
+    combined = preFopContent!;
+  } else if (fopLen >= 20) {
+    combined = fopContent!;
+  } else {
     return null;
   }
 
-  const extracted = extractFinalOutputContent(raw);
-  if (extracted && extracted.length >= 20) {
-    let cleaned = stripInternalSections(extracted);
-    cleaned = cleaned.replace(/\n{3,}/g, "\n\n");
-    if (cleaned && cleaned.length >= 20) {
-      return cleaned;
-    }
-  }
-
-  return null;
+  let cleaned = stripInternalSections(combined);
+  cleaned = cleaned.replace(/\n{3,}/g, "\n\n");
+  return cleaned && cleaned.length >= 20 ? cleaned : null;
 }
