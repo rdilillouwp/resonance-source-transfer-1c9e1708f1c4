@@ -217,7 +217,6 @@ export async function executeWithRetry(
     try {
       const callResult = await callModel({
         provider: ctx.provider as any,
-        model: "gpt-5.1",
         messages: currentMessages,
         maxTokens: 25000,
         userApiKey: ctx.userApiKey,
@@ -252,7 +251,6 @@ export async function executeWithRetry(
         ];
         const cont = await callModel({
           provider: ctx.provider as any,
-          model: "gpt-5.1",
           messages: continuationMessages,
           maxTokens: CONTINUATION_TOKENS,
           userApiKey: ctx.userApiKey,

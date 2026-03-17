@@ -18,7 +18,7 @@ function toAnthropicContent(content: string | ContentBlock[]) {
 export async function callAnthropic(
   messages: ModelMessage[],
   userApiKey: string,
-  model: string = "claude-3-5-sonnet-20241022"
+  model: string = "claude-sonnet-4-20250514"
 ): Promise<ModelCallResult> {
   const systemMessages = messages.filter(m => m.role === "system");
   const conversationMessages = messages.filter(m => m.role !== "system");
