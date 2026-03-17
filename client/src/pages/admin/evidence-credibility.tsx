@@ -184,13 +184,13 @@ function ClaimCard({ claim }: { claim: ClaimWithScores }) {
               <Badge variant="outline" className="text-xs">{claim.claimType}</Badge>
               {rw?.eliminationEligible && (
                 <Badge variant="outline" className="text-xs text-emerald-400 border-emerald-500/30 bg-emerald-500/10">
-                  Elimination Eligible {rw.eliminationCondition ? `(${rw.eliminationCondition})` : ""}
+                  Can Be Removed {rw.eliminationCondition ? `(${rw.eliminationCondition})` : ""}
                 </Badge>
               )}
               {claim.isMemoryEligible ? (
                 <Badge variant="outline" className="text-xs text-blue-400 border-blue-500/30 bg-blue-500/10">Memory Eligible</Badge>
               ) : (
-                <Badge variant="outline" className="text-xs text-red-400 border-red-500/30 bg-red-500/10">Memory Ineligible</Badge>
+                <Badge variant="outline" className="text-xs text-red-400 border-red-500/30 bg-red-500/10">Not Stored</Badge>
               )}
             </div>
             <p className="text-sm text-zinc-300 line-clamp-2">{claim.claimText}</p>
@@ -262,12 +262,12 @@ function ClaimCard({ claim }: { claim: ClaimWithScores }) {
             )}
             {claim.memoryIneligibleReason && (
               <div className="mt-2 text-xs text-red-400 bg-red-500/5 p-2 rounded">
-                Memory Ineligible: {claim.memoryIneligibleReason}
+                Not stored: {claim.memoryIneligibleReason}
               </div>
             )}
             {claim.provenanceChain != null && (
               <div className="mt-2">
-                <h4 className="text-xs font-semibold text-zinc-400 mb-1">Provenance Chain</h4>
+                <h4 className="text-xs font-semibold text-zinc-400 mb-1">Source History</h4>
                 <pre className="text-xs text-zinc-500 bg-zinc-900/50 p-2 rounded overflow-auto max-h-32">
                   {JSON.stringify(claim.provenanceChain, null, 2)}
                 </pre>
@@ -280,7 +280,7 @@ function ClaimCard({ claim }: { claim: ClaimWithScores }) {
       <Dialog open={showOverrideDialog} onOpenChange={setShowOverrideDialog}>
         <DialogContent className="bg-zinc-900 border-zinc-700">
           <DialogHeader>
-            <DialogTitle>Override Credibility Score — Claim #{claim.id}</DialogTitle>
+            <DialogTitle>Adjust Credibility Score — Claim #{claim.id}</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
             <div>

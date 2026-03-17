@@ -329,7 +329,7 @@ function PerspectiveDiagnosticsTab() {
     <div className="space-y-4">
       <div className="glass-panel rounded-xl overflow-hidden">
         <div className="px-4 py-3 border-b border-white/5">
-          <span className="text-xs font-mono font-bold text-white/75">Perspective Scope Governor & Multi-Perspective Analysis</span>
+          <span className="text-xs font-mono font-bold text-white/75">Scope Control & Multi-Perspective Analysis</span>
           <p className="text-sm text-white/40 font-mono mt-0.5">Diagnostic flags, coverage metrics, and execution metadata for analysis runs</p>
         </div>
 
@@ -423,7 +423,7 @@ function PerspectiveDiagnosticsTab() {
                   {isExpanded && d && (
                     <div className="px-4 pb-4 space-y-3">
                       <div className="bg-black/30 rounded-lg border border-white/5 p-3">
-                        <div className="text-xs font-mono font-bold text-white/55 uppercase mb-2">Diagnostic Flags</div>
+                        <div className="text-xs font-mono font-bold text-white/55 uppercase mb-2">Status Flags</div>
                         <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
                           {flags && Object.entries(flags).map(([key, value]) => (
                             <div key={key} className={`rounded px-2 py-1.5 text-center ${value ? "bg-green-500/10 border border-green-500/20" : "bg-zinc-800/50 border border-white/5"}`} data-testid={`flag-${key}`}>
@@ -1174,7 +1174,7 @@ export default function EmergenceControl() {
         <TabsContent value="canon-index" className="mt-4">
           <div className="glass-panel rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-white/5">
-              <span className="text-xs font-mono font-bold text-white/75">M54 — Canon Formation Index</span>
+              <span className="text-xs font-mono font-bold text-white/75">M54 — Reference Index</span>
               <p className="text-sm text-white/40 font-mono mt-0.5">Registry Bucket J7 — recurring motifs and pattern formation</p>
             </div>
             <div className="p-5">
