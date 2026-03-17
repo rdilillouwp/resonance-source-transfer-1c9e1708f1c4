@@ -32,7 +32,6 @@
         "evokes",
         "metaphor",
         "in conclusion",
-        "summary",
         "blood moon of anger",
         "emotional resonance"
       ],
@@ -1071,7 +1070,7 @@
       "requiredInputs": ["subject_matter"],
       "requiredOutputs": ["literal_catalogue"],
       "requiredHeadings": ["LITERAL OBSERVATION LOCK"],
-      "forbiddenPatterns": ["symbolize", "connotes", "evokes", "metaphor", "in conclusion", "summary"],
+      "forbiddenPatterns": ["symbolize", "connotes", "evokes", "metaphor", "in conclusion"],
       "repassTriggers": ["missing_heading", "symbolic_interpretation_detected", "compressed_output"],
       "retryLimit": 4,
       "hardlockTriggers": ["symbolic_interpretation_before_phase_2", "section_0_violation", "output_compression"],
