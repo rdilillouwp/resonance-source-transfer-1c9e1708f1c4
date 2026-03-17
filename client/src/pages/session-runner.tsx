@@ -535,7 +535,7 @@ export default function SessionRunner() {
                       }`}
                       data-testid="badge-certification-status"
                     >
-                      {isLocked ? "BLOCKED" : "CERTIFIED"}
+                      {isLocked ? "BLOCKED" : "VERIFIED"}
                     </Badge>
                   )}
                   {execSummary?.riskLevel && (
@@ -616,7 +616,7 @@ export default function SessionRunner() {
                           <div>
                             <div className="flex items-center gap-2 mb-2">
                               <AlertOctagon className="w-3 h-3 text-orange-400/60" />
-                              <span className="text-xs font-mono text-orange-400/60 uppercase tracking-wider">Emergent Flags</span>
+                              <span className="text-xs font-mono text-orange-400/60 uppercase tracking-wider">AI-Detected Patterns</span>
                             </div>
                             <ul className="space-y-1.5">
                               {(execSummary.emergentFlags || []).map((flag: string, i: number) => (
@@ -1327,7 +1327,7 @@ export default function SessionRunner() {
                       <div className="flex items-center gap-3 flex-wrap">
                         <Badge variant="outline" className={`h-6 px-2.5 text-xs font-mono font-bold border ${
                           isLocked ? "text-red-400 border-red-500/30 bg-red-500/10" : "text-amber-400 border-amber-500/30 bg-amber-500/10"
-                        }`}>{isLocked ? "HARDLOCKED" : "CERTIFIED"}</Badge>
+                        }`}>{isLocked ? "BLOCKED" : "VERIFIED"}</Badge>
                         {execSummary.riskLevel && (
                           <Badge variant="outline" className={`h-6 px-2.5 text-xs font-mono font-bold border ${
                             execSummary.riskLevel === "LOW" ? "text-green-400 border-green-500/30 bg-green-500/10" :
@@ -1377,7 +1377,7 @@ export default function SessionRunner() {
                             <div>
                               <div className="flex items-center gap-2 mb-2">
                                 <AlertOctagon className="w-3 h-3 text-orange-400/60" />
-                                <span className="text-xs font-mono text-orange-400/60 uppercase tracking-wider">Emergent Flags</span>
+                                <span className="text-xs font-mono text-orange-400/60 uppercase tracking-wider">AI-Detected Patterns</span>
                               </div>
                               <ul className="space-y-1.5">
                                 {execSummary.emergentFlags.map((flag: string, i: number) => (

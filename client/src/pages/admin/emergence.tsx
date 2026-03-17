@@ -755,7 +755,7 @@ export default function EmergenceControl() {
   return (
     <div className="flex flex-col gap-6" data-testid="page-emergence-control">
       <header className="flex items-center justify-between gap-4 flex-wrap">
-        <WolfPageHeader title="Emergence Control" subtitle="Patterns the AI started doing on its own — track their lifecycle, approve safe ones, and contain risky ones" icon={Cpu} />
+        <WolfPageHeader title="Pattern Discovery" subtitle="Patterns the AI started doing on its own — track their lifecycle, approve safe ones, and contain risky ones" icon={Cpu} />
         <Button variant="outline" size="sm" className="gap-2 border-white/10 hover:border-amber-500/30" onClick={() => queryClient.invalidateQueries()} data-testid="button-refresh-emergence">
           <RefreshCcw className="w-4 h-4" /> Refresh
         </Button>
@@ -765,11 +765,11 @@ export default function EmergenceControl() {
       {/* ── STAT CARDS ── */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3" data-testid="section-emergence-stats">
         {[
-          { label: "Total EFs", value: stats?.total ?? 0, testid: "stat-total-ef-count", icon: <Layers className="h-4 w-4" />, gradient: "from-violet-500/10 to-transparent" },
+          { label: "Total Patterns", value: stats?.total ?? 0, testid: "stat-total-ef-count", icon: <Layers className="h-4 w-4" />, gradient: "from-violet-500/10 to-transparent" },
           { label: "Seed Hits", value: stats?.seedHits ?? 0, testid: "stat-seed-hits", icon: <Database className="h-4 w-4 text-amber-500" />, gradient: "from-amber-500/10 to-transparent" },
           { label: "Approval Ready", value: nonSeeds.filter(f => f.emergenceConfidenceScore >= 60 && f.recurrenceCount >= 3 && f.approvalStatus !== "Contained").length, testid: "stat-approval-ready", icon: <ThumbsUp className="h-4 w-4 text-green-500" />, gradient: "from-green-500/10 to-transparent" },
           { label: "High/Crit Risk", value: stats?.highRiskCount ?? 0, testid: "stat-high-risk", icon: <AlertCircle className="h-4 w-4 text-red-500" />, gradient: "from-red-500/10 to-transparent" },
-          { label: "Avg ECS", value: stats?.avgEcs?.toFixed(1) ?? "0.0", testid: "stat-avg-ecs", icon: <BarChart2 className="h-4 w-4 text-blue-400" />, gradient: "from-blue-500/10 to-transparent" },
+          { label: "Avg Confidence", value: stats?.avgEcs?.toFixed(1) ?? "0.0", testid: "stat-avg-ecs", icon: <BarChart2 className="h-4 w-4 text-blue-400" />, gradient: "from-blue-500/10 to-transparent" },
           { label: "Sessions", value: stats?.totalCompletedSessions ?? diagnostics?.totalCompletedSessions ?? 0, testid: "stat-completed-sessions", icon: <Terminal className="h-4 w-4 text-teal-400" />, gradient: "from-teal-500/10 to-transparent" },
           { label: "Top Risk EF", value: [...nonSeeds].sort((a, b) => { const riskOrder: Record<string, number> = { Critical: 4, High: 3, Medium: 2, Low: 1 }; return (riskOrder[b.riskClassification] ?? 0) - (riskOrder[a.riskClassification] ?? 0); }).at(0)?.efId ?? "—", testid: "stat-top-risk-ef", icon: <Shield className="h-4 w-4 text-red-400" />, gradient: "from-red-500/5 to-transparent" },
           { label: "Top ECS", value: nonSeeds.reduce((max, ef) => Math.max(max, ef.emergenceConfidenceScore), 0), testid: "stat-top-ecs", icon: <TrendingUp className="h-4 w-4 text-green-400" />, gradient: "from-green-500/5 to-transparent" },
@@ -781,14 +781,14 @@ export default function EmergenceControl() {
         ))}
       </div>
 
-      {/* ── EFDL PIPELINE HEALTH ── */}
+      {/* ── DISCOVERY PIPELINE HEALTH ── */}
       <Collapsible open={isHealthPanelOpen} onOpenChange={setIsHealthPanelOpen} className="glass-panel rounded-xl overflow-hidden">
         <div className="flex items-center justify-between px-5 py-3 border-b border-white/5">
           <div className="flex items-center gap-3 flex-wrap">
             <div className="w-8 h-8 rounded-lg bg-yellow-500/10 border border-yellow-500/20 flex items-center justify-center">
               <Zap className="w-4 h-4 text-yellow-500" />
             </div>
-            <span className="font-mono text-sm font-bold tracking-tight">EFDL PIPELINE</span>
+            <span className="font-mono text-sm font-bold tracking-tight">DISCOVERY PIPELINE</span>
             {diagnostics && getPipelineStatusBadge(diagnostics.pipelineHealthChecks)}
             <span className="text-xs text-white/45 font-mono">{diagnostics?.totalCompletedSessions ?? 0} sessions</span>
           </div>
@@ -905,7 +905,7 @@ export default function EmergenceControl() {
         <TabsContent value="master-log" className="mt-4">
           <div className="glass-panel rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-white/5 flex items-center gap-3 flex-wrap">
-              <span className="text-xs font-mono font-bold text-white/75">M51/M52 — Master EF Log</span>
+              <span className="text-xs font-mono font-bold text-white/75">M51/M52 — Pattern Log</span>
               <div className="flex items-center gap-2 ml-auto flex-wrap">
                 <Select value={statusFilter} onValueChange={setStatusFilter}>
                   <SelectTrigger className="h-7 text-xs w-32 bg-black/30 border-white/10" data-testid="select-status-filter"><SelectValue placeholder="Status" /></SelectTrigger>
@@ -1215,7 +1215,7 @@ export default function EmergenceControl() {
         <TabsContent value="confidence-table" className="mt-4">
           <div className="glass-panel rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-white/5">
-              <span className="text-xs font-mono font-bold text-white/75">M61 — Emergence Confidence Score Table</span>
+              <span className="text-xs font-mono font-bold text-white/75">M61 — Confidence Score Table</span>
               <p className="text-xs text-white/40 font-mono mt-0.5">Six-dimension ECS breakdown — sorted by score descending</p>
             </div>
             <div className="overflow-x-auto">
@@ -1264,7 +1264,7 @@ export default function EmergenceControl() {
         <TabsContent value="graph-map" className="mt-4">
           <div className="glass-panel rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-white/5">
-              <span className="text-xs font-mono font-bold text-white/75">M62 — Emergence Graph Map</span>
+              <span className="text-xs font-mono font-bold text-white/75">M62 — Pattern Graph Map</span>
               <p className="text-xs text-white/40 font-mono mt-0.5">Node graph of EF relationships — click a node to inspect</p>
             </div>
             <div className="p-4">
@@ -1573,7 +1573,7 @@ export default function EmergenceControl() {
                 <div className="p-4">
                   <Accordion type="multiple" className="flex flex-col gap-1.5">
                     <AccordionItem value="s1" className="border border-white/5 rounded-lg px-4 bg-black/20">
-                      <AccordionTrigger className="text-xs font-mono py-3 text-white/65 hover:text-white/70">1. Emergent Function Master Log</AccordionTrigger>
+                      <AccordionTrigger className="text-xs font-mono py-3 text-white/65 hover:text-white/70">1. Pattern Master Log</AccordionTrigger>
                       <AccordionContent>
                         <Table>
                           <TableHeader><TableRow className="border-white/5"><TableHead className="text-xs font-mono text-white/40">EF-ID</TableHead><TableHead className="text-xs font-mono text-white/40">Class</TableHead><TableHead className="text-xs font-mono text-white/40">Bucket</TableHead><TableHead className="text-xs font-mono text-white/40 text-right">ECS</TableHead><TableHead className="text-xs font-mono text-white/40 text-right">Rec.</TableHead><TableHead className="text-xs font-mono text-white/40">Risk</TableHead><TableHead className="text-xs font-mono text-white/40">Seed</TableHead><TableHead className="text-xs font-mono text-white/40">Behavior</TableHead></TableRow></TableHeader>
@@ -1583,7 +1583,7 @@ export default function EmergenceControl() {
                       </AccordionContent>
                     </AccordionItem>
                     <AccordionItem value="s2" className="border border-white/5 rounded-lg px-4 bg-black/20">
-                      <AccordionTrigger className="text-xs font-mono py-3 text-white/65 hover:text-white/70">2. Emergence Confidence Table</AccordionTrigger>
+                      <AccordionTrigger className="text-xs font-mono py-3 text-white/65 hover:text-white/70">2. Confidence Table</AccordionTrigger>
                       <AccordionContent>
                         <Table>
                           <TableHeader><TableRow className="border-white/5"><TableHead className="text-xs font-mono text-white/40">EF-ID</TableHead><TableHead className="text-xs font-mono text-white/40">ECS</TableHead><TableHead className="text-xs font-mono text-white/40 text-right">SymStab</TableHead><TableHead className="text-xs font-mono text-white/40 text-right">Repro</TableHead><TableHead className="text-xs font-mono text-white/40 text-right">X-Invoke</TableHead><TableHead className="text-xs font-mono text-white/40 text-right">X-Phase</TableHead><TableHead className="text-xs font-mono text-white/40 text-right">X-User</TableHead><TableHead className="text-xs font-mono text-white/40 text-right">SysImpact</TableHead></TableRow></TableHeader>
@@ -1592,7 +1592,7 @@ export default function EmergenceControl() {
                       </AccordionContent>
                     </AccordionItem>
                     <AccordionItem value="s3" className="border border-white/5 rounded-lg px-4 bg-black/20">
-                      <AccordionTrigger className="text-xs font-mono py-3 text-white/65 hover:text-white/70">3. Emergence Graph Summary</AccordionTrigger>
+                      <AccordionTrigger className="text-xs font-mono py-3 text-white/65 hover:text-white/70">3. Pattern Graph Summary</AccordionTrigger>
                       <AccordionContent>
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 font-mono text-sm">
                           {diagnosticReport.graphSummary && Object.entries(diagnosticReport.graphSummary).map(([k,v]) => (
@@ -1677,7 +1677,7 @@ export default function EmergenceControl() {
                       </AccordionContent>
                     </AccordionItem>
                     <AccordionItem value="s10" className="border border-white/5 rounded-lg px-4 bg-black/20">
-                      <AccordionTrigger className="text-xs font-mono py-3 text-white/65 hover:text-white/70">10. Emergence Map</AccordionTrigger>
+                      <AccordionTrigger className="text-xs font-mono py-3 text-white/65 hover:text-white/70">10. Pattern Map</AccordionTrigger>
                       <AccordionContent>
                         <div className="overflow-x-auto">
                           <table className="text-xs font-mono w-full" data-testid="table-emergence-map">
@@ -1711,7 +1711,7 @@ export default function EmergenceControl() {
               <div className="glass-panel rounded-xl overflow-hidden">
                 <div className="px-4 py-3 border-b border-white/5">
                   <span className="text-xs font-mono font-bold text-white/75">Launch Stress Test</span>
-                  <p className="text-xs text-white/40 font-mono mt-0.5">Configure and run the EFDL stress test across all 8 interpretation branches</p>
+                  <p className="text-xs text-white/40 font-mono mt-0.5">Configure and run the discovery stress test across all 8 interpretation branches</p>
                 </div>
                 <div className="p-5 flex flex-col gap-5">
                   <div className="flex flex-col gap-2">

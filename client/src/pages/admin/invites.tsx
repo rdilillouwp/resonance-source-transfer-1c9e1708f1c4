@@ -197,7 +197,7 @@ function InviteShareGraphic({
     const featY = titleY + 75;
     const features = [
       "21-PHASE AI ANALYSIS",
-      "CERTIFIED OUTPUT",
+      "VERIFIED OUTPUT",
       "MULTI-MODEL COMPARISON",
       "BEHAVIORAL INTELLIGENCE",
     ];
@@ -879,7 +879,7 @@ export default function AdminInvites() {
           ctx.fillText("AI  INTELLIGENCE  ENGINE", cxPos, ringY + ringR + 80);
 
           const featStartY = ringY + ringR + 130;
-          const feats = ["21-PHASE AI ANALYSIS", "CERTIFIED OUTPUT", "MULTI-MODEL COMPARISON", "BEHAVIORAL INTELLIGENCE"];
+          const feats = ["21-PHASE AI ANALYSIS", "VERIFIED OUTPUT", "MULTI-MODEL COMPARISON", "BEHAVIORAL INTELLIGENCE"];
           feats.forEach((feat, i) => {
             const fy = featStartY + i * 38;
             ctx.fillStyle = "rgba(0,229,255,0.5)";
