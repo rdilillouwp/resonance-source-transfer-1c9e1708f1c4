@@ -601,7 +601,8 @@ function RawTrace({ logs }: { logs: AuditLog[] }) {
     }
     if (log.action === "phase_started") return `${phase}Phase started`;
     if (log.action === "security_violation") return `Security issue: ${(d?.reason || "").slice(0, 80)}`;
-    return log.action;
+    if (log.action === "knowledge_gap_detected") return `${phase}Information gap — subject not found in model knowledge`;
+    return log.action.replace(/_/g, " ");
   };
 
   return (

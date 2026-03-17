@@ -264,8 +264,8 @@ const PRIMARY_TABS = [
 const SECONDARY_TABS = [
   { value: "candidate-registry", label: "Candidates" },
   { value: "mutation-timeline", label: "Timeline" },
-  { value: "canon-index", label: "Canon Index" },
-  { value: "confidence-table", label: "ECS Table" },
+  { value: "canon-index", label: "Reference Index" },
+  { value: "confidence-table", label: "Confidence Table" },
   { value: "approval-queue", label: "Approvals" },
   { value: "containment-queue", label: "Containment" },
   { value: "seed-monitor", label: "Seed Monitor" },
@@ -330,7 +330,7 @@ function PerspectiveDiagnosticsTab() {
       <div className="glass-panel rounded-xl overflow-hidden">
         <div className="px-4 py-3 border-b border-white/5">
           <span className="text-xs font-mono font-bold text-white/75">Perspective Scope Governor & Multi-Perspective Analysis</span>
-          <p className="text-xs text-white/40 font-mono mt-0.5">Diagnostic flags, coverage metrics, and execution metadata for perspective analysis runs</p>
+          <p className="text-sm text-white/40 font-mono mt-0.5">Diagnostic flags, coverage metrics, and execution metadata for analysis runs</p>
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-4">
@@ -659,7 +659,7 @@ export default function EmergenceControl() {
         <div className="flex flex-col items-center justify-center py-16 gap-3">
           <Network className="w-10 h-10 text-white/25" />
           <p className="text-sm text-muted-foreground font-mono">No emergence relationships mapped yet.</p>
-          <p className="text-xs text-white/45">Relationships appear when EFs share module or phase patterns.</p>
+          <p className="text-sm text-white/45">Relationships appear when patterns share module or phase connections.</p>
         </div>
       );
     }
@@ -1065,7 +1065,7 @@ export default function EmergenceControl() {
           <div className="glass-panel rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-white/5">
               <span className="text-xs font-mono font-bold text-white/75">M52 — Candidate Registry</span>
-              <p className="text-xs text-white/40 font-mono mt-0.5">EFs promoted past Observed; manage advancement toward protocol formalization</p>
+              <p className="text-sm text-white/40 font-mono mt-0.5">Patterns promoted past Observed status — manage their advancement</p>
             </div>
             <div className="overflow-x-auto">
               <Table>
@@ -1086,7 +1086,7 @@ export default function EmergenceControl() {
                       <div className="flex flex-col items-center gap-2">
                         <Archive className="w-8 h-8 text-white/8" />
                         <p className="text-sm text-muted-foreground">No candidates yet.</p>
-                        <p className="text-xs text-white/35">EFs are promoted from Observed → Candidate when recurrence ≥ 3.</p>
+                        <p className="text-sm text-white/35">Patterns are promoted from Observed to Candidate when they recur 3 or more times.</p>
                       </div>
                     </TableCell></TableRow>
                   ) : nonSeeds.filter(ef => ["Candidate","Stabilized","Approved"].includes(ef.approvalStatus)).map(ef => {
@@ -1134,7 +1134,7 @@ export default function EmergenceControl() {
           <div className="glass-panel rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-white/5">
               <span className="text-xs font-mono font-bold text-white/75">M53 — Structural Mutation Timeline</span>
-              <p className="text-xs text-white/40 font-mono mt-0.5">Chronological emergence record — oldest first</p>
+              <p className="text-sm text-white/40 font-mono mt-0.5">Chronological pattern record — oldest first</p>
             </div>
             <div className="p-5">
               {nonSeeds.length === 0 ? (
@@ -1175,7 +1175,7 @@ export default function EmergenceControl() {
           <div className="glass-panel rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-white/5">
               <span className="text-xs font-mono font-bold text-white/75">M54 — Canon Formation Index</span>
-              <p className="text-xs text-white/40 font-mono mt-0.5">Registry Bucket J7 — recurring motifs and myth formation patterns</p>
+              <p className="text-sm text-white/40 font-mono mt-0.5">Registry Bucket J7 — recurring motifs and pattern formation</p>
             </div>
             <div className="p-5">
               {nonSeeds.filter(ef => ef.registryBucket === "J7").length === 0 ? (
@@ -1216,7 +1216,7 @@ export default function EmergenceControl() {
           <div className="glass-panel rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-white/5">
               <span className="text-xs font-mono font-bold text-white/75">M61 — Confidence Score Table</span>
-              <p className="text-xs text-white/40 font-mono mt-0.5">Six-dimension ECS breakdown — sorted by score descending</p>
+              <p className="text-sm text-white/40 font-mono mt-0.5">Six-dimension confidence breakdown — sorted by score descending</p>
             </div>
             <div className="overflow-x-auto">
               <Table>
@@ -1265,7 +1265,7 @@ export default function EmergenceControl() {
           <div className="glass-panel rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-white/5">
               <span className="text-xs font-mono font-bold text-white/75">M62 — Pattern Graph Map</span>
-              <p className="text-xs text-white/40 font-mono mt-0.5">Node graph of EF relationships — click a node to inspect</p>
+              <p className="text-sm text-white/40 font-mono mt-0.5">Node graph of pattern relationships — click a node to inspect</p>
             </div>
             <div className="p-4">
               <GraphTab />
@@ -1283,7 +1283,7 @@ export default function EmergenceControl() {
           <div className="glass-panel rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-white/5">
               <span className="text-xs font-mono font-bold text-white/75">M60 — Approval Queue</span>
-              <p className="text-xs text-white/40 font-mono mt-0.5">Observed and Candidate EFs awaiting disposition — ECS ≥ 60 required for Approve</p>
+              <p className="text-sm text-white/40 font-mono mt-0.5">Observed and Candidate patterns awaiting review — confidence score 60+ required to approve</p>
             </div>
             <div className="overflow-x-auto">
               <Table>
@@ -1361,7 +1361,7 @@ export default function EmergenceControl() {
           <div className="glass-panel rounded-xl overflow-hidden">
             <div className="px-4 py-3 border-b border-white/5">
               <span className="text-xs font-mono font-bold text-white/75">Containment Queue</span>
-              <p className="text-xs text-white/40 font-mono mt-0.5">EFs flagged for behavioral isolation</p>
+              <p className="text-sm text-white/40 font-mono mt-0.5">Patterns flagged for behavioral isolation</p>
             </div>
             <div className="overflow-x-auto">
               <Table>
@@ -1413,7 +1413,7 @@ export default function EmergenceControl() {
                     </div>
                     <div>
                       <h2 className="text-sm font-mono font-bold">7 Expected Emergent Patterns</h2>
-                      <p className="text-xs text-white/40 font-mono">Seed pattern detection coverage</p>
+                      <p className="text-sm text-white/40 font-mono">Seed pattern detection coverage</p>
                     </div>
                   </div>
                   <Badge className={`${matchedCount >= 5 ? 'bg-green-500/80' : matchedCount >= 2 ? 'bg-yellow-500/80' : 'bg-red-500/80'} text-xs font-mono`}>
