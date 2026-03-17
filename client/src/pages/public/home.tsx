@@ -1092,7 +1092,7 @@ const PHASE_STATE_INFO: Record<string, { label: string; desc: string }> = {
   pending:    { label: "Queued",              desc: "This analysis stage is queued and waiting to begin." },
   processing: { label: "In Progress",         desc: "This stage is actively being processed right now." },
   complete:   { label: "Complete",            desc: "This stage completed successfully with no issues." },
-  retry:      { label: "Correction Applied",  desc: "An output quality check required a correction. This stage re-ran to meet enforcement standards." },
+  retry:      { label: "Correction Applied",  desc: "An output quality check required a correction. This stage re-ran to meet quality standards." },
   hardlock:   { label: "Review Required",     desc: "This stage required additional review. Output was held for compliance assessment." },
   skipped:    { label: "Not Run",             desc: "This stage was not required for the selected analysis type." },
 };
@@ -2536,7 +2536,7 @@ function TelemetryConsole({ runState, completedCount, totalPhases, elapsedSecond
           </div>
         </div>
       ))}
-      <div className="telem-module" style={{ minWidth: 0 }} title="Protocol completion seal — fills as enforcement phases pass validation">
+      <div className="telem-module" style={{ minWidth: 0 }} title="Protocol completion seal — fills as quality review phases pass validation">
         <div className="text-[12px] sm:text-[12px] font-mono font-semibold uppercase tracking-[0.08em] sm:tracking-[0.16em] mb-0.5 whitespace-nowrap" style={{ color: "rgba(0,229,255,0.90)" }}>
           SEAL
         </div>
@@ -2621,7 +2621,7 @@ function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSe
         <span className="text-[12px] font-mono ml-1.5" style={{ color: "rgba(0,229,255,0.92)" }}>{providerShort}</span>
         {sep}
         <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>SEAL</span>
-        <span className="flex items-center gap-[1.5px] ml-1.5" title="Protocol completion seal — fills as enforcement phases pass validation">
+        <span className="flex items-center gap-[1.5px] ml-1.5" title="Protocol completion seal — fills as quality review phases pass validation">
           {sealSegmentsStrip}
         </span>
         {sessionId != null && (
@@ -2648,124 +2648,145 @@ function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSe
 function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => void }) {
   const { tierTimes } = useRuntimeStats();
 
-  const computeEngineSize = () => {
-    const w = typeof window !== "undefined" ? window.innerWidth : 1024;
-    const h = typeof window !== "undefined" ? window.innerHeight : 800;
-    const heightBudget = h - 220;
-    let widthBased: number;
-    if (w < 640) widthBased = Math.min(w - 40, 320);
-    else if (w < 1024) widthBased = 380;
-    else widthBased = 440;
-    return Math.max(200, Math.min(widthBased, heightBudget));
-  };
-
-  const [engineSize, setEngineSize] = useState<number>(computeEngineSize);
-
-  useEffect(() => {
-    const handler = () => setEngineSize(computeEngineSize());
-    window.addEventListener("resize", handler);
-    return () => window.removeEventListener("resize", handler);
-  }, []);
-
   return (
     <div className="h-full flex flex-col animate-fade-up" style={{ background: "#0b0f14" }}>
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6 sm:space-y-8">
 
-      {/* ── R.E.S.O.N.A.N.C.E Header Plaque ── */}
-      <div className="metal-plate relative shrink-0 text-center mx-2 mt-1 rounded px-3 sm:px-4 py-1.5 sm:py-2" data-testid="resonance-header-plaque">
-        {([
-          { top: "5px", left: "5px" },
-          { top: "5px", right: "5px" },
-          { bottom: "5px", left: "5px" },
-          { bottom: "5px", right: "5px" },
-        ] as {top?:string;bottom?:string;left?:string;right?:string}[]).map((pos, i) => (
-          <div key={i} className="absolute w-2 h-2 rounded-full flex items-center justify-center"
-            style={{
-              ...pos,
-              background: "radial-gradient(circle at 32% 32%, rgba(0,229,255,0.92), rgba(0,229,255,0.88))",
-              border: "1px solid rgba(0,229,255,0.92)",
-              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.10), inset 0 -1px 0 rgba(0,0,0,0.50), 0 0 6px rgba(0,229,255,0.92), 0 1px 4px rgba(0,0,0,0.60)"
-            }}>
-            <div className="w-0.5 h-0.5 rounded-full" style={{ background: "rgba(0,229,255,0.70)" }} />
-          </div>
-        ))}
-        <div className="text-sm tracking-[0.32em] uppercase mb-0.5"
-          style={{ color: "rgba(0,229,255,0.82)" }} data-testid="text-urban-wolf-protocol">
-          CONTENT INTELLIGENCE
-        </div>
-        <div className="ornate-divider mx-6 mt-0.5 mb-1" />
-        <div className="flex items-center justify-center gap-[6px] sm:gap-[10px] md:gap-[14px]">
-          {["R","E","S","O","N","A","N","C","E"].map((letter, i) => (
-            <div key={i} className="flex items-center gap-[6px] sm:gap-[10px] md:gap-[14px]">
-              <span className="font-orbitron font-bold text-[16px] sm:text-[18px] md:text-[20px] leading-none"
-                style={{ color: "rgba(0,229,255,0.97)", textShadow: "0 0 22px rgba(0,229,255,0.88), 0 0 8px rgba(0,229,255,0.16)" }}>
-                {letter}
-              </span>
-              {i < 8 && (
-                <span className="text-[12px] sm:text-[12px] leading-none" style={{ color: "rgba(0,229,255,0.88)" }}>●</span>
-              )}
+          {/* ── R.E.S.O.N.A.N.C.E Header Plaque ── */}
+          <div className="metal-plate relative shrink-0 text-center rounded px-3 sm:px-4 py-1.5 sm:py-2" data-testid="resonance-header-plaque">
+            {([
+              { top: "5px", left: "5px" },
+              { top: "5px", right: "5px" },
+              { bottom: "5px", left: "5px" },
+              { bottom: "5px", right: "5px" },
+            ] as {top?:string;bottom?:string;left?:string;right?:string}[]).map((pos, i) => (
+              <div key={i} className="absolute w-2 h-2 rounded-full flex items-center justify-center"
+                style={{
+                  ...pos,
+                  background: "radial-gradient(circle at 32% 32%, rgba(0,229,255,0.92), rgba(0,229,255,0.88))",
+                  border: "1px solid rgba(0,229,255,0.92)",
+                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.10), inset 0 -1px 0 rgba(0,0,0,0.50), 0 0 6px rgba(0,229,255,0.92), 0 1px 4px rgba(0,0,0,0.60)"
+                }}>
+                <div className="w-0.5 h-0.5 rounded-full" style={{ background: "rgba(0,229,255,0.70)" }} />
+              </div>
+            ))}
+            <div className="text-sm tracking-[0.32em] uppercase mb-0.5"
+              style={{ color: "rgba(0,229,255,0.82)" }} data-testid="text-urban-wolf-protocol">
+              URBAN WOLF PROTOCOL
             </div>
-          ))}
-        </div>
-        <div className="mx-4 sm:mx-8 mt-1 mb-1" style={{ borderTop: "1px solid rgba(0,229,255,0.88)" }} />
-        <div className="text-center px-2 sm:px-4 leading-snug flex flex-col sm:flex-row sm:flex-wrap justify-center items-center gap-y-0.5">
-          <span className="whitespace-nowrap text-sm tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.88)" }}>
-            Deep Content Analysis
-          </span>
-          <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] align-middle" style={{ color: "rgba(0,229,255,0.92)" }}>◆</span>
-          <span className="whitespace-nowrap text-sm tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.88)" }}>
-            Multi-Phase Intelligence
-          </span>
-          <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] align-middle" style={{ color: "rgba(0,229,255,0.92)" }}>◆</span>
-          <span className="whitespace-nowrap text-sm tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.88)" }}>
-            Verified Results
-          </span>
-        </div>
-      </div>
-
-      {/* ── Engine Chamber ── */}
-      <div className="flex flex-1 min-h-0 overflow-hidden">
-        <div className="flex-1 min-w-0 flex flex-col items-center justify-center overflow-y-auto"
-          style={{ background: "radial-gradient(ellipse 55% 50% at 50% 45%, rgba(225,29,72,0.07) 0%, rgba(0,229,255,0.05) 22%, rgba(0,229,255,0.02) 45%, transparent 65%)" }}>
-
-          <div className="flex justify-center p-4">
-            <CircularProtocolEngine phaseTimeline={[]} runState="idle" completedCount={0} size={engineSize} />
+            <div className="ornate-divider mx-6 mt-0.5 mb-1" />
+            <div className="flex items-center justify-center gap-[6px] sm:gap-[10px] md:gap-[14px]">
+              {["R","E","S","O","N","A","N","C","E"].map((letter, i) => (
+                <div key={i} className="flex items-center gap-[6px] sm:gap-[10px] md:gap-[14px]">
+                  <span className="font-orbitron font-bold text-[16px] sm:text-[18px] md:text-[20px] leading-none"
+                    style={{ color: "rgba(0,229,255,0.97)", textShadow: "0 0 22px rgba(0,229,255,0.88), 0 0 8px rgba(0,229,255,0.16)" }}>
+                    {letter}
+                  </span>
+                  {i < 8 && (
+                    <span className="text-[12px] sm:text-[12px] leading-none" style={{ color: "rgba(0,229,255,0.88)" }}>●</span>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div className="mx-4 sm:mx-8 mt-1 mb-1" style={{ borderTop: "1px solid rgba(0,229,255,0.88)" }} />
+            <div className="text-center px-2 sm:px-4 leading-snug flex flex-col sm:flex-row sm:flex-wrap justify-center items-center gap-y-0.5">
+              <span className="whitespace-nowrap text-sm tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.88)" }}>
+                Recursive Emotional Symbolism
+              </span>
+              <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] align-middle" style={{ color: "rgba(0,229,255,0.92)" }}>◆</span>
+              <span className="whitespace-nowrap text-sm tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.88)" }}>
+                Output Navigation Architecture
+              </span>
+              <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] align-middle" style={{ color: "rgba(0,229,255,0.92)" }}>◆</span>
+              <span className="whitespace-nowrap text-sm tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.88)" }}>
+                Neural Cognition Expression
+              </span>
+            </div>
           </div>
 
-          {/* Execute button — below engine */}
-          <div className="flex justify-center mt-3">
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    onClick={onGoToExecution}
-                    data-testid="button-begin-execution"
-                    className="font-orbitron tracking-[0.2em] text-[12px] sm:text-[12px] px-7 sm:px-10 font-bold h-10 sm:h-11 transition-all duration-200 hover:scale-[1.03]"
-                    style={{
-                      background: "linear-gradient(135deg, #00e5ff 0%, #e5c070 50%, #00e5ff 100%)",
-                      color: "#0b0f14",
-                      boxShadow: "0 0 28px rgba(0,229,255,0.88), 0 0 56px rgba(0,229,255,0.12), inset 0 1px 0 rgba(255,255,255,0.20)",
-                      border: "1px solid rgba(102,240,255,0.50)",
-                    }}>
-                    <Zap className="w-4 h-4 mr-2" />START ANALYSIS
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom" className="text-sm border-amber-500/20 bg-[#0b1018] text-amber-200/70">
-                  Submit your content for deep AI analysis
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
+          {/* ── Small Engine Accent ── */}
+          <div className="flex justify-center">
+            <CircularProtocolEngine phaseTimeline={[]} runState="idle" completedCount={0} size={200} />
           </div>
 
-          {/* Analysis categories — compact inline */}
+          {/* ── What is RESONANCE ── */}
+          <div className="space-y-3 text-center" data-testid="section-what-is-resonance">
+            <h2 className="font-orbitron text-[12px] tracking-[0.18em] uppercase" style={{ color: "rgba(0,229,255,0.90)" }}>What is RESONANCE</h2>
+            <p className="text-sm sm:text-base font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.80)" }}>
+              RESONANCE analyzes your content through up to 21 independent stages — each one validating, refining, and building on the last.
+              Where a standard AI gives you one take, RESONANCE gives you depth that a single prompt can't reach.
+            </p>
+            <p className="text-sm font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.55)" }}>
+              Works with songs, essays, legal documents, journal entries, messages, social media posts, creative writing, and more.
+            </p>
+          </div>
+
+          {/* ── How It Works ── */}
+          <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.10)" }} data-testid="section-how-it-works">
+            <div className="px-4 py-2.5 border-b flex items-center gap-2" style={{ borderColor: "rgba(0,229,255,0.08)", background: "rgba(0,229,255,0.03)" }}>
+              <Terminal className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.90)" }} />
+              <span className="font-orbitron text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(0,229,255,0.92)" }}>How It Works</span>
+            </div>
+            <div className="px-4 py-3 space-y-2.5">
+              <div className="space-y-1.5">
+                <div className="flex items-start gap-2">
+                  <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
+                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Paste any text, upload a document, or describe something personal</span>
+                </div>
+                <div className="flex items-start gap-2">
+                  <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
+                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Choose an <span style={{ color: "rgba(0,229,255,0.92)" }}>Analysis Type</span> for targeted depth, or leave it on Auto</span>
+                </div>
+                <div className="flex items-start gap-2">
+                  <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
+                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Select a <span style={{ color: "rgba(0,229,255,0.92)" }}>Content Type</span> so the engine knows what it's reading</span>
+                </div>
+                <div className="flex items-start gap-2">
+                  <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
+                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Hit <span style={{ color: "rgba(0,229,255,0.92)" }}>Analyze</span> and results arrive in <span style={{ color: "rgba(0,229,255,0.92)" }}>3–12 minutes</span> depending on depth</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* ── What Makes This Different ── */}
+          <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.08)" }} data-testid="section-what-makes-different">
+            <div className="px-4 py-2.5 border-b flex items-center gap-2" style={{ borderColor: "rgba(0,229,255,0.06)", background: "rgba(0,229,255,0.02)" }}>
+              <Zap className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.95)" }} />
+              <span className="font-orbitron text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(0,229,255,0.90)" }}>What Makes This Different</span>
+            </div>
+            <div className="px-4 py-3 space-y-3">
+              <p className="text-[13px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.58)" }}>
+                Standard AI gives you one pass. RESONANCE runs multiple independent analysis stages — each with its own validation and quality gate. The result is depth and accuracy no single prompt can achieve.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-2.5">
+                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.06)" }}>
+                  <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>Hidden Patterns</div>
+                  <div className="text-[11px] sm:text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.48)" }}>Detects subtext, contradictions, and layered meaning that surface-level tools miss entirely.</div>
+                </div>
+                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.06)" }}>
+                  <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>Verified & Traceable</div>
+                  <div className="text-[11px] sm:text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.48)" }}>Every finding is grounded and sealed with a tamper-proof verification report you can independently check.</div>
+                </div>
+                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.06)" }}>
+                  <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>Private & Secure</div>
+                  <div className="text-[11px] sm:text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.48)" }}>Your content is never stored, shared, or used for training. Results belong to you alone.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* ── Analysis Modes ── */}
           <TooltipProvider>
-            <div className="mx-2 mt-2 rounded flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 px-3 sm:px-4 py-1.5 sm:py-2" data-testid="analysis-categories-overview"
+            <div className="rounded flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 px-3 sm:px-4 py-1.5 sm:py-2" data-testid="analysis-categories-overview"
               style={{ border: "1px solid rgba(0,229,255,0.10)", background: "rgba(0,229,255,0.03)" }}>
               <span className="font-mono text-[12px] tracking-[0.18em] uppercase shrink-0 hidden sm:inline"
                 style={{ color: "rgba(0,229,255,0.92)" }}>MODES</span>
               {[
                 { label: "Psychology", phases: 10, time: `${tierTimes.analysis.min}–${tierTimes.analysis.max}m`, color: "rgba(74,222,128,0.7)", tip: "Core interpretation, emotional defense, and delivery phases" },
                 { label: "Creative", phases: 13, time: `${tierTimes.creative.min}–${tierTimes.creative.max}m`, color: "rgba(251,191,36,0.8)", tip: "Analysis plus marketing voice, suppression risk, and identity protection" },
-                { label: "Full", phases: 21, time: `${tierTimes.full.min}–${tierTimes.full.max}m`, color: "rgba(0,229,255,0.9)", tip: "Complete 21-phase protocol — all enforcement and analysis layers" },
+                { label: "Full", phases: 21, time: `${tierTimes.full.min}–${tierTimes.full.max}m`, color: "rgba(0,229,255,0.9)", tip: "Complete 21-phase analysis — all review and analysis layers" },
               ].map((tier, i) => (
                 <Tooltip key={tier.label}>
                   <TooltipTrigger asChild>
@@ -2783,19 +2804,24 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               ))}
             </div>
           </TooltipProvider>
+
+          {/* ── CTA Button ── */}
+          <div className="flex justify-center pt-2 pb-4">
+            <Button
+              onClick={onGoToExecution}
+              data-testid="button-begin-execution"
+              className="font-orbitron tracking-[0.2em] text-[12px] sm:text-[12px] px-7 sm:px-10 font-bold h-10 sm:h-11 transition-all duration-200 hover:scale-[1.03]"
+              style={{
+                background: "linear-gradient(135deg, #00e5ff 0%, #e5c070 50%, #00e5ff 100%)",
+                color: "#0b0f14",
+                boxShadow: "0 0 28px rgba(0,229,255,0.88), 0 0 56px rgba(0,229,255,0.12), inset 0 1px 0 rgba(255,255,255,0.20)",
+                border: "1px solid rgba(102,240,255,0.50)",
+              }}>
+              <Zap className="w-4 h-4 mr-2" />START ANALYZING
+            </Button>
+          </div>
+
         </div>
-
-      </div>
-
-      {/* ── Bottom Telemetry Console ── */}
-      <TelemetryConsole runState="idle" completedCount={0} totalPhases={21} />
-
-      {/* ── CTA Strip ── */}
-      <div className="shrink-0 px-4 py-1.5 flex items-center justify-center"
-        style={{ borderTop: "1px solid rgba(0,229,255,0.12)", background: "rgba(6,8,12,0.80)" }}>
-        <p className="text-sm font-medium text-center" style={{ color: "rgba(229,233,240,0.90)" }}>
-          See what AI <span style={{ color: "rgba(0,229,255,0.88)" }}>really</span> finds in your content — deeper than any other tool.
-        </p>
       </div>
     </div>
   );
@@ -3154,7 +3180,7 @@ function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId: number
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-[12px] font-mono text-white/55 uppercase tracking-widest">Compared to standard AI (no enforcement)? *</label>
+          <label className="text-[12px] font-mono text-white/55 uppercase tracking-widest">Compared to standard AI (no quality checks)? *</label>
           <select data-testid="select-comparison" value={comparison} onChange={e => setComparison(e.target.value)} className={selectClass} style={{ background: "rgba(255,255,255,0.03)" }}>
             <option value="" disabled>Select...</option>
             {COMPARISON_OPTIONS.map(o => <option key={o} value={o} style={{ background: "#0a0f1a" }}>{o}</option>)}
@@ -3469,7 +3495,7 @@ function TraceStream({ runState, completedCount, phaseTimeline, tickerMessages, 
       return;
     }
     if (runState === "running" && prevCountRef.current === 0 && completedCount === 0) {
-      setEvents([{ id: ++eventIdRef.current, time: nowStr(), type: "system", message: "Protocol execution initiated — 21-phase sequence armed" }]);
+      setEvents([{ id: ++eventIdRef.current, time: nowStr(), type: "system", message: "Analysis initiated — 21-stage sequence armed" }]);
     }
   }, [runState]);
 
@@ -3570,7 +3596,7 @@ function HardlockPanel({ hardlockReason, isAdmin }: { hardlockReason: string | n
           <div className="flex-1 min-w-0">
             <div className="text-sm font-bold text-destructive font-mono mb-1">Analysis Terminated — Output Withheld</div>
             <div className="text-xs text-white/55 leading-relaxed">
-              {hardlockReason ?? "The enforcement protocol determined that this content cannot be processed to completion. The analysis has concluded without output release."}
+              {hardlockReason ?? "The quality review determined that this content cannot be processed to completion. The analysis has concluded without output release."}
             </div>
           </div>
         </div>
@@ -3594,7 +3620,7 @@ function HardlockPanel({ hardlockReason, isAdmin }: { hardlockReason: string | n
       {expanded && (
         <div className="px-3 pb-3 space-y-2 border-t" style={{ borderColor: "rgba(239,68,68,0.06)" }}>
           <p className="text-[12px] text-white/45 leading-relaxed pt-2">
-            {hardlockReason ?? "The enforcement protocol could not certify this output. The standard AI response is shown above instead."}
+            {hardlockReason ?? "The quality review could not certify this output. The standard AI response is shown above instead."}
           </p>
           <p className="text-[12px] text-white/40 leading-relaxed">
             <span className="text-white/55 font-medium">What does this mean?</span> The multi-layer review could not clear this content for certified output. The response above comes directly from the AI model without protocol validation.
@@ -3743,10 +3769,10 @@ function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, 
   }
 
   const featureHighlights = [
-    { icon: <Layers className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Multi-Phase Analysis", desc: "21-phase deep content intelligence pipeline with iterative refinement" },
-    { icon: <Shield className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Certified Output", desc: "Cryptographically signed execution proofs for every analysis run" },
+    { icon: <Layers className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Multi-Phase Analysis", desc: "Your content passes through up to 21 independent analysis stages — each one building on the last" },
+    { icon: <Shield className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Certified Output", desc: "Every result includes a tamper-proof verification report" },
     { icon: <Zap className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Multi-Model Comparison", desc: "Cross-reference outputs from GPT-4o, Claude, and Gemini simultaneously" },
-    { icon: <Activity className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Behavioral Intelligence", desc: "Real-time telemetry, drift detection, and adaptive phase orchestration" },
+    { icon: <Activity className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Live Progress", desc: "Watch your analysis happen in real time with live progress tracking" },
   ];
 
   return (
@@ -3799,7 +3825,7 @@ function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, 
               Multi-Phase AI Content Intelligence Engine
             </p>
             <p className="text-base sm:text-lg font-mono mt-2 max-w-lg mx-auto leading-relaxed" style={{ color: "rgba(229,233,240,0.55)" }}>
-              A protocol-grade analysis platform that processes content through 21 certified phases of AI-driven intelligence.
+              An AI analysis engine that goes deeper than a single prompt — your content passes through multiple independent stages before results are delivered.
             </p>
           </div>
 
@@ -4505,7 +4531,7 @@ export default function PublicHome() {
     "Analysis in progress — reviewing structure",
     "Checking output integrity",
     "Verifying content patterns",
-    "Running enforcement checks",
+    "Running quality checks",
     "Evaluating response quality",
     "Validating output standards",
   ];
@@ -5110,63 +5136,6 @@ export default function PublicHome() {
                         </div>
                       )}
                       <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} />
-                      {!viewOnly && runState === "idle" && !input.trim() && (
-                        <div data-testid="panel-value-pitch" className="space-y-3">
-                          <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.10)" }}>
-                            <div className="px-4 py-2.5 border-b flex items-center gap-2" style={{ borderColor: "rgba(0,229,255,0.08)", background: "rgba(0,229,255,0.03)" }}>
-                              <Terminal className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.90)" }} />
-                              <span className="font-orbitron text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(0,229,255,0.92)" }}>Getting Started</span>
-                            </div>
-                            <div className="px-4 py-3 space-y-2.5">
-                              <p className="text-[13px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.90)" }}>
-                                Paste any text, upload a document, or describe something personal in the input above. Then hit <span style={{ color: "rgba(0,229,255,0.70)" }}>Execute Protocol</span> to begin.
-                              </p>
-                              <div className="space-y-1.5">
-                                <div className="flex items-start gap-2">
-                                  <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
-                                  <span className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.52)" }}>Choose an <span style={{ color: "rgba(0,229,255,0.92)" }}>Analysis Type</span> for targeted depth, or leave it on Auto</span>
-                                </div>
-                                <div className="flex items-start gap-2">
-                                  <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
-                                  <span className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.52)" }}>Select a <span style={{ color: "rgba(0,229,255,0.92)" }}>Content Type</span> so the engine knows what it is reading</span>
-                                </div>
-                                <div className="flex items-start gap-2">
-                                  <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
-                                  <span className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.52)" }}>Results take <span style={{ color: "rgba(0,229,255,0.92)" }}>3-12 minutes</span> depending on depth — do not refresh the page</span>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                          <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.08)" }}>
-                            <div className="px-4 py-2.5 border-b flex items-center gap-2" style={{ borderColor: "rgba(0,229,255,0.06)", background: "rgba(0,229,255,0.02)" }}>
-                              <Zap className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.95)" }} />
-                              <span className="font-orbitron text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(0,229,255,0.90)" }}>What Makes This Different</span>
-                            </div>
-                            <div className="px-4 py-3 space-y-3">
-                              <p className="text-[13px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.58)" }}>
-                                Standard AI gives you one pass. RESONANCE enforces multiple independent analysis stages — each with its own validation and quality gate. The result is depth and accuracy no single prompt can achieve.
-                              </p>
-                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-2.5">
-                                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.06)" }}>
-                                  <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>Hidden Patterns</div>
-                                  <div className="text-[11px] sm:text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.48)" }}>Detects subtext, contradictions, and layered meaning that surface-level tools miss entirely.</div>
-                                </div>
-                                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.06)" }}>
-                                  <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>Verified & Traceable</div>
-                                  <div className="text-[11px] sm:text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.48)" }}>Every finding is grounded and sealed with a tamper-proof execution proof you can independently verify.</div>
-                                </div>
-                                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.06)" }}>
-                                  <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>Private & Secure</div>
-                                  <div className="text-[11px] sm:text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.48)" }}>Your content is never stored, shared, or used for training. Results belong to you alone.</div>
-                                </div>
-                              </div>
-                              <p className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.42)" }}>
-                                Works with songs, journal entries, legal documents, essays, messages, social media posts, creative writing, and more.
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      )}
                       {viewOnly && !isAdmin && runState === "idle" && (
                         <div data-testid="view-only-new-run" className="glass-panel rounded-xl p-4 space-y-3" style={{ borderColor: "rgba(0,229,255,0.15)" }}>
                           <div className="flex items-center gap-2">

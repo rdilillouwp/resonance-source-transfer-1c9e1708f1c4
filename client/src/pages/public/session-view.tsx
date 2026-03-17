@@ -221,7 +221,7 @@ function generateCertificationDoc(data: PublicSessionViewData): string {
     "─── VERIFICATION ─────────────────────────────────────────────",
     "",
     `Input Hash:        ${data.proof?.inputHash || "N/A"}`,
-    `Execution Hash:    ${data.proof?.executionHash || "N/A"}`,
+    `Verification ID:    ${data.proof?.executionHash || "N/A"}`,
     "",
     "─── STEP SUMMARY ─────────────────────────────────────────────",
     "",
@@ -627,7 +627,7 @@ export default function SessionView() {
             <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
               {[
                 ["Input Hash", data.proof.inputHash],
-                ["Execution Hash", data.proof.executionHash],
+                ["Verification ID", data.proof.executionHash],
                 ["Version", data.proof.protocolVersion],
                 ["Validation", data.proof.validationResult],
               ].map(([label, value]) => (
