@@ -14,7 +14,7 @@ import {
   Loader2, Search, Shield, ChevronDown, ChevronRight, Lock,
   Check, RefreshCw, X, Activity, ArrowLeft, AlertTriangle,
   Cpu, Zap, Terminal, FileText, Layers, Package, Hash, Scale,
-  Type, Eye, Bot, DollarSign, Droplets
+  Type, Eye, Bot, DollarSign, Droplets, ShieldCheck, UserCheck
 } from "lucide-react";
 import { format } from "date-fns";
 import { Link, useSearch, useLocation } from "wouter";
@@ -832,11 +832,12 @@ function SymbolLensCard({ lens, symbols, rawSections }: { lens: string; symbols:
 
 // ─── Session Output Section (collapsible with state-aware chevron) ────────────
 
-function SessionOutputSection({ testId, icon: Icon, iconColor, label, badge, children }: {
+function SessionOutputSection({ testId, icon: Icon, iconColor, label, description, badge, children }: {
   testId: string;
   icon: React.ElementType;
   iconColor: string;
   label: string;
+  description?: string;
   badge: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -845,8 +846,15 @@ function SessionOutputSection({ testId, icon: Icon, iconColor, label, badge, chi
     <Collapsible open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger className="w-full flex items-center gap-3 px-4 py-3 bg-black/15 border-b border-border/20 hover:bg-black/25 transition-colors" data-testid={testId}>
         <Icon className={`w-3.5 h-3.5 ${iconColor}`} />
-        <span className="text-xs font-mono text-muted-foreground/50 uppercase tracking-widest">{label}</span>
-        {badge}
+        <div className="flex flex-col items-start gap-0.5">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-mono text-muted-foreground/50 uppercase tracking-widest">{label}</span>
+            {badge}
+          </div>
+          {description && (
+            <span className="text-[10px] text-muted-foreground/35 text-left">{description}</span>
+          )}
+        </div>
         <div className="flex-1" />
         {open ? <ChevronDown className="w-3.5 h-3.5 text-muted-foreground/30" /> : <ChevronRight className="w-3.5 h-3.5 text-muted-foreground/30" />}
       </CollapsibleTrigger>
@@ -1127,7 +1135,7 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
         {selectedSessionId !== null && (
           <>
             {/* Input / Output panels */}
-            {(sessionContent?.userInput || sessionContent?.finalOutput || sessionContent?.sanitizedOutput) && (
+            {selectedSession && (
               <div className="border-b border-border/20">
                 {/* User Input */}
                 <div className="p-4 space-y-2 bg-black/10 border-b border-border/20">
@@ -1151,8 +1159,9 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
                 {/* Dual Output: User Output + Admin Output */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 sm:divide-x divide-border/20">
                   {/* User Output (sanitized) */}
-                  <div className="p-4 space-y-2 bg-black/10" data-testid="section-user-output">
-                    <div className="flex items-center gap-2 mb-2">
+                  <div className="p-4 space-y-2 bg-emerald-950/10 border-b sm:border-b-0 border-border/20" data-testid="section-user-output">
+                    <div className="flex items-center gap-2 mb-1">
+                      <UserCheck className="w-3.5 h-3.5 text-emerald-400/60" />
                       <span className="text-xs font-mono uppercase tracking-widest text-emerald-400/60">User Output</span>
                       {sessionContent?.sanitizedOutput && (
                         <span className="text-xs font-mono text-muted-foreground/25">
@@ -1160,18 +1169,26 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
                         </span>
                       )}
                     </div>
+                    <p className="text-[10px] text-muted-foreground/35 mb-2">Sanitized content delivered to the end user after all safety filters</p>
                     {sessionContent?.sanitizedOutput ? (
                       <pre className="text-xs font-mono text-foreground/70 whitespace-pre-wrap bg-black/20 rounded p-3 border border-emerald-500/20 max-h-48 overflow-auto leading-relaxed">
                         {sessionContent.sanitizedOutput}
                       </pre>
                     ) : (
-                      <p className="text-xs text-muted-foreground/30 italic">Not available — no FINAL OUTPUT PACKAGE marker found in protocol output</p>
+                      <p className="text-xs text-muted-foreground/30 italic" data-testid="text-user-output-fallback">
+                        {selectedSession?.status === "hardlocked"
+                          ? "Not available — session was blocked before reaching output delivery"
+                          : selectedSession?.status === "in_progress"
+                          ? "Not available yet — session is still running"
+                          : "Not available — no sanitized output was produced for this session"}
+                      </p>
                     )}
                   </div>
 
                   {/* Admin Output (raw final phase) */}
-                  <div className="p-4 space-y-2 bg-black/10" data-testid="section-admin-output">
-                    <div className="flex items-center gap-2 mb-2">
+                  <div className="p-4 space-y-2 bg-amber-950/10" data-testid="section-admin-output">
+                    <div className="flex items-center gap-2 mb-1">
+                      <ShieldCheck className="w-3.5 h-3.5 text-amber-400/60" />
                       <span className="text-xs font-mono uppercase tracking-widest text-amber-400/60">Admin Output</span>
                       {sessionContent?.finalOutput && (
                         <span className="text-xs font-mono text-muted-foreground/25">
@@ -1179,12 +1196,21 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
                         </span>
                       )}
                     </div>
+                    <p className="text-[10px] text-muted-foreground/35 mb-2">Raw final-phase response before sanitization — for admin review only</p>
                     {sessionContent?.finalOutput ? (
                       <pre className="text-xs font-mono text-foreground/70 whitespace-pre-wrap bg-black/20 rounded p-3 border border-amber-500/20 max-h-48 overflow-auto leading-relaxed">
                         {sessionContent.finalOutput}
                       </pre>
                     ) : (
-                      <p className="text-xs text-muted-foreground/30 italic">No output recorded — session may still be running or was blocked before completion</p>
+                      <p className="text-xs text-muted-foreground/30 italic" data-testid="text-admin-output-fallback">
+                        {selectedSession?.status === "hardlocked"
+                          ? "Not available — session was blocked before producing final output"
+                          : selectedSession?.status === "in_progress"
+                          ? "Not available yet — session is still running"
+                          : selectedSession?.status === "failed"
+                          ? "Not available — session failed before completing output generation"
+                          : "Not available — no final output was recorded for this session"}
+                      </p>
                     )}
                   </div>
                 </div>
@@ -1197,6 +1223,7 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
               icon={Terminal}
               iconColor="text-cyan-400/50"
               label="Standard Output"
+              description="Direct model response before protocol processing"
               badge={sessionContent?.standardOutput
                 ? <span className="text-xs font-mono text-muted-foreground/25">{sessionContent.standardOutput.length.toLocaleString()} chars</span>
                 : <span className="text-xs font-mono text-muted-foreground/20">not available</span>
@@ -1207,7 +1234,13 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
                   {sessionContent.standardOutput}
                 </pre>
               ) : (
-                <p className="text-xs text-muted-foreground/30 italic">No standard output recorded for this session.</p>
+                <p className="text-xs text-muted-foreground/30 italic" data-testid="text-standard-output-fallback">
+                  {selectedSession?.status === "hardlocked"
+                    ? "Not available — session was blocked before standard output was captured"
+                    : selectedSession?.status === "in_progress"
+                    ? "Not available yet — session is still running"
+                    : "No standard output was recorded for this session"}
+                </p>
               )}
             </SessionOutputSection>
 
@@ -1226,6 +1259,7 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
               icon={Package}
               iconColor="text-purple-400/50"
               label="Output Bundle"
+              description="Structured metadata and extracted fields from the session run"
               badge={sessionContent?.outputBundle
                 ? <span className="text-xs font-mono text-green-400/40">available</span>
                 : <span className="text-xs font-mono text-muted-foreground/20">not available</span>
@@ -1234,7 +1268,13 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
               {sessionContent?.outputBundle ? (
                 <OutputBundleInline bundle={sessionContent.outputBundle} />
               ) : (
-                <p className="text-xs text-muted-foreground/30 italic">No output bundle recorded for this session.</p>
+                <p className="text-xs text-muted-foreground/30 italic" data-testid="text-output-bundle-fallback">
+                  {selectedSession?.status === "hardlocked"
+                    ? "Not available — session was blocked before an output bundle could be generated"
+                    : selectedSession?.status === "in_progress"
+                    ? "Not available yet — session is still running"
+                    : "No output bundle was produced for this session"}
+                </p>
               )}
             </SessionOutputSection>
 
@@ -1244,6 +1284,7 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
               icon={Eye}
               iconColor="text-amber-400/50"
               label="Symbol Extractions"
+              description="Symbols and entities identified by analysis lenses during processing"
               badge={sessionContent?.symbolExtractions
                 ? <span className="text-xs font-mono text-amber-400/40">{sessionContent.symbolExtractions.length} lens{sessionContent.symbolExtractions.length !== 1 ? "es" : ""}</span>
                 : <span className="text-xs font-mono text-muted-foreground/20">not available</span>
