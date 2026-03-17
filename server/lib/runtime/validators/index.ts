@@ -64,9 +64,7 @@ function validateHeadings(
   };
 }
 
-// Words that are too generic to be useful forbidden-pattern signals.
-// Even in factual analysis, these appear constantly in valid sentences.
-const GENERIC_WORDS_SKIP = new Set(["means", "represents", "suggests", "implies"]);
+const GENERIC_WORDS_SKIP = new Set(["means", "represents", "suggests", "implies", "summary"]);
 
 // Words that only carry symbolic meaning in an interpretive context — skip when content is interpretive.
 const SYMBOLIC_TERMS_IN_PATTERNS = new Set([
@@ -94,24 +92,31 @@ function validateForbiddenPatterns(
     }
   }
 
-  // Always check universal Section 0 violations (structural, not symbolic)
-  // Phrase patterns: catch anywhere in text
   const section0PhrasePatterns = [
     "to summarize", "in summary", "in brief", "in short",
     "in conclusion", "to wrap up", "tldr",
   ];
-  // Heading patterns: only catch when appearing at the start of a line (standalone headings)
   const section0HeadingPatterns = ["summary:"];
 
   for (const pattern of section0PhrasePatterns) {
-    if (outputLower.includes(pattern.toLowerCase()) && !phase.forbiddenPatterns.includes(pattern)) {
+    if (phase.forbiddenPatterns.includes(pattern)) continue;
+    const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const sentenceOpenerRegex = new RegExp(`(?:^|[.!?]\\s*)${escaped}`, "im");
+    if (sentenceOpenerRegex.test(outputLower)) {
       detected.push(`[Section 0 Global] ${pattern}`);
     }
   }
 
   for (const pattern of section0HeadingPatterns) {
-    const lineStartRegex = new RegExp(`^${pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, "im");
-    if (lineStartRegex.test(outputLower) && !phase.forbiddenPatterns.includes(pattern)) {
+    if (phase.forbiddenPatterns.includes(pattern)) continue;
+    const headingWord = pattern.replace(/:$/, "");
+    const phaseAllowsHeading = (phase.requiredHeadings || []).some(
+      (h: string) => h.toLowerCase().includes(headingWord)
+    );
+    if (phaseAllowsHeading) continue;
+    const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const standaloneHeadingRegex = new RegExp(`^(?:#*\\s*)?${escaped}`, "im");
+    if (standaloneHeadingRegex.test(outputLower)) {
       detected.push(`[Section 0 Global] ${pattern}`);
     }
   }
