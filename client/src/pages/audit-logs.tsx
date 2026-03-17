@@ -366,7 +366,7 @@ function PhaseItem({ group }: { group: PhaseGroup }) {
                 Model Calls ({group.modelCalls.length})
               </p>
               {group.modelCalls.map((call, idx) => {
-                const actionLabel = call.action === "phase_passed" ? "passed" : call.action === "hardlock_triggered" ? "blocked" : call.action === "phase_failed" ? "failed" : call.action;
+                const actionLabel = call.action === "phase_passed" ? "passed" : call.action === "hardlock_triggered" ? "blocked" : call.action === "phase_failed" ? "failed" : call.action === "knowledge_gap_detected" ? "info gap" : call.action === "security_violation" ? "security issue" : call.action.replace(/_/g, " ");
                 const actionColor = call.action === "phase_passed" ? "text-green-400/60" : "text-red-400/60";
                 return (
                   <div key={idx} className="bg-black/20 border border-white/5 rounded p-2.5 space-y-2" data-testid={`model-call-${group.phaseId}-${idx}`}>
@@ -522,7 +522,7 @@ function SessionRow({
         Run #{session.id}
       </span>
       <span className={`text-xs font-mono uppercase w-20 shrink-0 ${statusColor(session.status)}`}>
-        {session.status === "hardlocked" ? "blocked" : session.status === "in_progress" ? "running" : session.status.replace("_", " ")}
+        {session.status === "hardlocked" ? "blocked" : session.status === "in_progress" ? "running" : session.status === "knowledge_gap" ? "incomplete" : session.status.replace(/_/g, " ")}
       </span>
       <span className="text-xs font-mono text-muted-foreground/40 w-24 shrink-0">
         {session.routeProfile ?? "—"}

@@ -768,7 +768,7 @@ export default function EvidenceCredibility() {
           <CardContent className="p-8 text-center">
             <FileSearch className="w-10 h-10 text-zinc-600 mx-auto mb-3" />
             <p className="text-zinc-400">No evidence objects found</p>
-            <p className="text-xs text-zinc-500 mt-1">Evidence is created automatically during protocol runs or via the intake API</p>
+            <p className="text-sm text-zinc-500 mt-1">Evidence is created automatically during analysis runs or via the intake API</p>
           </CardContent>
         </Card>
       ) : (
