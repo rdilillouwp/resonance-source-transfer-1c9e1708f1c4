@@ -1,5 +1,5 @@
 import type { PhaseDefinition, PhaseExecutionContext, PhaseExecutionResult } from "./types";
-import { validatePhaseOutput, generateCorrectiveInstructions } from "./validators";
+import { validatePhaseOutput } from "./validators";
 import { checkHardlockConditions } from "./hardlock-manager";
 import { logRetry, logSecurityViolation, logTelemetryEvent } from "./audit-logger";
 import { callModel } from "./providers";
@@ -186,8 +186,6 @@ export async function executeWithRetry(
       if (ecResult.isExternalConstraint) {
         externalConstraintRetries++;
       }
-      const rawCorrective = generateCorrectiveInstructions(lastValidation!, phase);
-      const corrective = ctx.shielded ? sanitizeShieldedText(rawCorrective) : rawCorrective;
       await logRetry(ctx.sessionId, phaseExecutionId, phase.id, attempt, lastValidation!.corrections, ecResult.isExternalConstraint ? "external_constraint" : "content_failure");
 
       const isFinalAttempt = attempt >= phase.retryLimit;
@@ -206,21 +204,15 @@ export async function executeWithRetry(
 
       const sanitizedLastOutput = ctx.shielded ? sanitizeShieldedText(sanitizePriorOutput(lastOutput)) : sanitizePriorOutput(lastOutput);
 
-      if (isFinalAttempt) {
-        const rawRepairContent = buildRepairPrompt(lastValidation!.corrections, sanitizedLastOutput);
-        const repairContent = ctx.shielded ? sanitizeShieldedText(rawRepairContent) : rawRepairContent;
-        currentMessages = [
-          ...currentMessages,
-          { role: "assistant" as const, content: sanitizedLastOutput },
-          { role: "user" as const, content: repairContent },
-        ];
-      } else {
-        currentMessages = [
-          ...currentMessages,
-          { role: "assistant" as const, content: sanitizedLastOutput },
-          { role: "user" as const, content: corrective },
-        ];
-        // Emit retry_scheduled telemetry
+      const rawRepairContent = buildRepairPrompt(lastValidation!.corrections, sanitizedLastOutput);
+      const repairContent = ctx.shielded ? sanitizeShieldedText(rawRepairContent) : rawRepairContent;
+      currentMessages = [
+        ...currentMessages,
+        { role: "assistant" as const, content: sanitizedLastOutput },
+        { role: "user" as const, content: repairContent },
+      ];
+
+      if (!isFinalAttempt) {
         logTelemetryEvent(ctx.sessionId, {
           event: "retry_scheduled",
           timestamp_ms: Date.now(),

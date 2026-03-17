@@ -1361,7 +1361,7 @@ export async function registerRoutes(
           provider: resolvedProvider,
           messages: stdMessages,
           maxTokens: 16000,
-          skipInspection: true,
+          skipInspection: false,
         });
 
         const shldMessages = buildShieldedPhasePrompt(phase, userInput, shieldedPriorOutputs, undefined, parsedAnalysisType);
@@ -1369,7 +1369,7 @@ export async function registerRoutes(
           provider: resolvedProvider,
           messages: shldMessages,
           maxTokens: 16000,
-          skipInspection: true,
+          skipInspection: false,
         });
 
         standardPriorOutputs[phase.id] = stdResult.output;
@@ -7252,7 +7252,7 @@ Write like you're a friend explaining it over coffee. Keep it casual, clear, and
           { role: "user", content: prompt },
         ],
         maxTokens: 1500,
-        skipInspection: true,
+        skipInspection: false,
       });
 
       res.json({ explanation: result.output });
@@ -7331,7 +7331,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
           { role: "user", content: prompt },
         ],
         maxTokens: 1500,
-        skipInspection: true,
+        skipInspection: false,
       });
 
       res.json({ explanation: result.output });
