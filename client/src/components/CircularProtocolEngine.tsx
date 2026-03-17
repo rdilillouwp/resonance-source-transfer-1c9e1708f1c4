@@ -1,7 +1,7 @@
 import wolfSigilPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 
-type RunState = "idle" | "running" | "completed" | "hardlocked" | "error";
+type RunState = "idle" | "running" | "completed" | "hardlocked" | "hardlocked_reviewable" | "knowledge_gap" | "error";
 type PhaseState = "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped";
 
 interface PhaseTimelineEntry {

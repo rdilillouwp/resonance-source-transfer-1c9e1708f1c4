@@ -585,7 +585,7 @@ export default function SessionRunner() {
                         if (typeof parsed === "object" && parsed !== null) {
                           displayText = parsed.overallAssessment || parsed.summary || parsed.assessment || Object.values(parsed).find((v: any) => typeof v === "string" && v.length > 40) as string || execSummary.summaryText;
                         }
-                      } catch {}
+                      } catch (err) { console.error("Failed to parse summary text:", err); }
                       if (displayText.startsWith("{") || displayText.startsWith("[")) {
                         const { riskLevel, keyFindings } = execSummary;
                         displayText = `Session assessed at ${riskLevel} risk level. ${(keyFindings || []).slice(0, 2).join(". ")}.`;
@@ -1352,7 +1352,7 @@ export default function SessionRunner() {
                           if (typeof parsed === "object" && parsed !== null) {
                             displayText = parsed.overallAssessment || parsed.summary || parsed.assessment || Object.values(parsed).find((v: any) => typeof v === "string" && v.length > 40) as string || execSummary.summaryText;
                           }
-                        } catch {}
+                        } catch (err) { console.error("Failed to parse summary text:", err); }
                         if (displayText.startsWith("{") || displayText.startsWith("[")) {
                           displayText = `Session assessed at ${execSummary.riskLevel} risk level. ${(execSummary.keyFindings || []).slice(0, 2).join(". ")}.`;
                         }

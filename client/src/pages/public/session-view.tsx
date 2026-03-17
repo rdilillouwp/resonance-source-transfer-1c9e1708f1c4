@@ -89,7 +89,7 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
-function PhaseBreakdownAccordion({ phaseTimeline }: { phaseTimeline: { phaseNumber: number | string; state: string; retries: number }[] }) {
+function PhaseBreakdownAccordion({ phaseTimeline }: { phaseTimeline: { phaseNumber: number | string; state: string; retries: number; externalConstraintRetries?: number }[] }) {
   const [expandedPhases, setExpandedPhases] = useState<Set<number | string>>(new Set());
 
   const togglePhase = (num: number | string) => {

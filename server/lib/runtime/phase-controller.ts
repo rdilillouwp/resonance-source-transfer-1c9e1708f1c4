@@ -650,7 +650,7 @@ async function advanceSessionInner(
   classifySessionLayers(sessionId).then(async (layerSummary) => {
     try {
       await storage.updateSessionRuntimeLayers(sessionId, layerSummary);
-    } catch {}
+    } catch (err) { console.error("Failed to update session runtime layers:", err); }
   }).catch(() => {});
 
   let ecpeSummary: Record<string, unknown> | null = null;

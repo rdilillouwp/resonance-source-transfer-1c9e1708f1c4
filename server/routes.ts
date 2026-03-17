@@ -1055,7 +1055,7 @@ export async function registerRoutes(
               ? inputLog.prompt.slice(0, 120) + "..."
               : inputLog.prompt;
           }
-        } catch {}
+        } catch (err) { console.error("Failed to fetch audit logs for session subject:", err); }
         return {
           id: s.id,
           status: s.status,
@@ -1330,7 +1330,7 @@ export async function registerRoutes(
 
       const protocolData = await storage.getProtocol(1);
       if (!protocolData) return res.status(500).json({ message: "No protocol loaded" });
-      const phases: PhaseDefinition[] = protocolData.definition.phases;
+      const phases: PhaseDefinition[] = (protocolData.definition as { phases: any[] }).phases;
       const targetPhase = phaseId ? phases.find((p) => p.id === phaseId) : phases[0];
       if (!targetPhase) return res.status(400).json({ message: `Phase ${phaseId || "phase_1"} not found` });
 
@@ -2276,7 +2276,7 @@ export async function registerRoutes(
         company: string | null; status: string; created_at: string;
       }
 
-      const sessionData = sessionRows.rows as IpSessionRow[];
+      const sessionData = sessionRows.rows as unknown as IpSessionRow[];
       const accessCodes = [...new Set(sessionData.filter(r => r.invite_code).map(r => r.invite_code))];
       const accessLabels = [...new Set(sessionData.filter(r => r.invite_label).map(r => r.invite_label))];
 
@@ -2292,8 +2292,8 @@ export async function registerRoutes(
       const outputRate = Number.isFinite(rawOutputRate) ? rawOutputRate : 10.00;
       const estimatedCostUsd = Math.round(((totalPromptTokens / 1_000_000) * inputRate + (totalCompletionTokens / 1_000_000) * outputRate) * 10000) / 10000;
 
-      const intel = ipIntelRow.rows[0] as IpIntelRow | undefined;
-      const ban = banRow.rows[0] as IpBanRow | undefined;
+      const intel = ipIntelRow.rows[0] as unknown as IpIntelRow | undefined;
+      const ban = banRow.rows[0] as unknown as IpBanRow | undefined;
 
       res.json({
         ip,
@@ -2328,7 +2328,7 @@ export async function registerRoutes(
           offenseCount: ban.offense_count, isPermanent: ban.is_permanent,
           bannedAt: ban.banned_at, updatedAt: ban.updated_at,
         } : null,
-        accessRequests: (accessRequestRows.rows as AccessRequestRow[]).map(r => ({
+        accessRequests: (accessRequestRows.rows as unknown as AccessRequestRow[]).map(r => ({
           id: r.id, fullName: r.full_name, email: r.email,
           company: r.company, status: r.status, createdAt: r.created_at,
         })),
@@ -5026,10 +5026,11 @@ Rules:
         const sessionPhaseRoute = (session.phaseRoute as string[] | null) || ALL_PHASE_IDS;
         const totalPhases = sessionPhaseRoute.length;
 
-        let status: "running" | "completed" | "hardlocked" | "failed" | "knowledge_gap" = "running";
+        let status: "running" | "completed" | "hardlocked" | "hardlocked_reviewable" | "failed" | "knowledge_gap" = "running";
         if (session.status === "completed") status = "completed";
         else if (session.status === "knowledge_gap") status = "knowledge_gap";
-        else if (session.status === "hardlocked" || session.status === "hardlocked_reviewable") status = "hardlocked";
+        else if (session.status === "hardlocked_reviewable") status = "hardlocked_reviewable";
+        else if (session.status === "hardlocked") status = "hardlocked";
         else if (session.status === "failed") status = "failed";
 
         const cached = sessionStore.get(session.id);
@@ -5039,7 +5040,7 @@ Rules:
 
         let protocolOutput: string | null = null;
         const isAdmin = !!userSession?.isAdmin;
-        const logs = (isAdmin || status === "completed" || status === "hardlocked")
+        const logs = (isAdmin || status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable")
           ? await storage.getAuditLogs(session.id)
           : [];
 
@@ -5055,7 +5056,7 @@ Rules:
         }
 
         let hardlockReason: string | null = null;
-        if (status === "hardlocked") {
+        if (status === "hardlocked" || status === "hardlocked_reviewable") {
           const hardlockLog = logs.find(l => l.action === "hardlock_triggered");
           hardlockReason = "The enforcement protocol determined that this content cannot be processed to completion.";
         }
@@ -5210,10 +5211,11 @@ Be specific about content differences, not process details. Do not mention inter
       const sessionRouteProfile = (session.routeProfile as string) || "full";
       const totalPhases = sessionPhaseRoute.length;
 
-      let status: "running" | "completed" | "hardlocked" | "knowledge_gap" = "running";
+      let status: "running" | "completed" | "hardlocked" | "hardlocked_reviewable" | "knowledge_gap" = "running";
       if (session.status === "completed") status = "completed";
       else if (session.status === "knowledge_gap") status = "knowledge_gap";
-      else if (session.status === "hardlocked" || session.status === "hardlocked_reviewable") status = "hardlocked";
+      else if (session.status === "hardlocked_reviewable") status = "hardlocked_reviewable";
+      else if (session.status === "hardlocked") status = "hardlocked";
 
       const phaseExecMap = new Map(phaseExecutions.map(pe => [pe.phaseId, pe]));
       const isPsychRoute = sessionPhaseRoute.some(id => id.startsWith("psych_"));
@@ -5334,7 +5336,7 @@ Be specific about content differences, not process details. Do not mention inter
         || "";
 
       // Compute integrity score and execution proof
-      const proofStatus: "running" | "completed" | "hardlocked" = status === "knowledge_gap" ? "completed" : status;
+      const proofStatus: "running" | "completed" | "hardlocked" = status === "knowledge_gap" || status === "hardlocked_reviewable" ? "completed" : status;
       const integrityScore = computeIntegrityScore(proofStatus, totalRetries, completedCount, totalPhases, totalExternalConstraintRetries);
       const proof = buildProof(sessionId, session.provider, proofStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, totalPhases);
 
