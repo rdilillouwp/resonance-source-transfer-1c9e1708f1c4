@@ -199,7 +199,7 @@ function ScoreBadge({ score, label }: { score: number; label: string }) {
     <div className="flex items-center gap-2" data-testid={`score-${label.toLowerCase().replace(/\s+/g, "-")}`}>
       <span className="text-xs font-mono uppercase tracking-wider text-white/40">{label}</span>
       <span
-        className="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full border"
+        className="text-[12px] font-mono font-bold px-2 py-0.5 rounded-full border"
         style={{ color, backgroundColor: bgColor, borderColor }}
       >
         {score}/10
@@ -463,7 +463,7 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
           ) : aiSummary ? (
             <div className="space-y-2">
               <div className="text-xs font-mono uppercase tracking-[0.2em]" style={{ color: "rgba(0,229,255,0.4)" }}>Analysis Summary</div>
-              <div className="text-[11px] font-mono text-white/70 leading-relaxed whitespace-pre-wrap">{aiSummary}</div>
+              <div className="text-[12px] font-mono text-white/70 leading-relaxed whitespace-pre-wrap">{aiSummary}</div>
             </div>
           ) : aiSummaryMutation.isError ? (
             <div className="text-xs font-mono text-white/45">Analysis summary unavailable.</div>
@@ -524,7 +524,7 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
       <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-white/5">
         <div className="p-4">
           <div className="text-xs font-mono text-white/35 uppercase tracking-widest mb-2">Standard AI</div>
-          <p className="text-[11px] font-mono leading-relaxed break-words whitespace-pre-wrap">
+          <p className="text-[12px] font-mono leading-relaxed break-words whitespace-pre-wrap">
             {isAdmin
               ? (expanded
                   ? renderHighlighted(baseline, baselineOnly, "bg-red-900/30 text-red-300/80")
@@ -534,7 +534,7 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
         </div>
         <div className="p-4">
           <div className="text-xs font-mono text-white/35 uppercase tracking-widest mb-2">Resonance Protocol</div>
-          <p className="text-[11px] font-mono leading-relaxed break-words whitespace-pre-wrap">
+          <p className="text-[12px] font-mono leading-relaxed break-words whitespace-pre-wrap">
             {isAdmin
               ? (expanded
                   ? renderHighlighted(protocol, protocolOnly, "bg-blue-900/30 text-blue-300/80")

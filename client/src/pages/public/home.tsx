@@ -1056,7 +1056,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
             <Shield className="w-3 h-3 shrink-0" />
             <span>Running server-side — you can safely close this tab and return later to view results.</span>
           </div>
-          <div className="flex items-center justify-center gap-2 text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.40)" }}>
+          <div className="flex items-center justify-center gap-2 text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.40)" }}>
             <span data-testid="text-email-notification-info">Email notification will be sent when your analysis completes (if configured).</span>
           </div>
         </div>
@@ -2081,7 +2081,7 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
               <pre className="text-[12px] font-mono text-white/70 whitespace-pre-wrap break-words leading-relaxed flex-1">{status.standardOutput}</pre>
               <div className="rounded-lg px-2.5 py-1.5 flex items-center gap-2 mt-1" style={{ background: "rgba(239,68,68,0.04)", border: "1px solid rgba(239,68,68,0.10)" }}>
                 <AlertTriangle className="w-3 h-3 shrink-0" style={{ color: "rgba(239,68,68,0.4)" }} />
-                <span className="text-[12px] font-mono" style={{ color: "rgba(239,68,68,0.45)" }}>Unvalidated — protocol review did not complete</span>
+                <span className="text-[12px] font-mono" style={{ color: "rgba(239,68,68,0.45)" }}>Unvalidated — review did not complete</span>
               </div>
             </div>
           ) : runState === "hardlocked" && !status?.protocolOutput ? (
@@ -2448,7 +2448,7 @@ const USE_CASES = [
     color: "text-[#00e5ff]",
     border: "border-[#00e5ff]/10",
     bg: "bg-[#00e5ff]/[0.03]",
-    desc: "Compare raw model output against protocol-enforced output side by side. Spot drift, hallucination, and bias in real time with an immutable audit trail for every run.",
+    desc: "Compare raw model output against the reviewed output side by side. Spot drift, hallucination, and bias in real time with an immutable audit trail for every run.",
   },
   {
     icon: ArrowLeftRight,
@@ -2475,7 +2475,7 @@ const HOW_IT_WORKS = [
   {
     step: "03",
     title: "Certified Output Delivered",
-    desc: "You receive the original baseline response alongside the protocol-validated version. A cryptographic execution proof records exactly what happened, which phases ran, and what the integrity score was.",
+    desc: "You receive the original baseline response alongside the verified version. An execution proof records exactly what happened, which stages ran, and what the integrity score was.",
   },
 ];
 
@@ -2763,15 +2763,15 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-2.5">
                 <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.06)" }}>
                   <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>Hidden Patterns</div>
-                  <div className="text-[11px] sm:text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.48)" }}>Detects subtext, contradictions, and layered meaning that surface-level tools miss entirely.</div>
+                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.48)" }}>Detects subtext, contradictions, and layered meaning that surface-level tools miss entirely.</div>
                 </div>
                 <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.06)" }}>
                   <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>Verified & Traceable</div>
-                  <div className="text-[11px] sm:text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.48)" }}>Every finding is grounded and sealed with a tamper-proof verification report you can independently check.</div>
+                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.48)" }}>Every finding is grounded and sealed with a tamper-proof verification report you can independently check.</div>
                 </div>
                 <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.06)" }}>
                   <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>Private & Secure</div>
-                  <div className="text-[11px] sm:text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.48)" }}>Your content is never stored, shared, or used for training. Results belong to you alone.</div>
+                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.48)" }}>Your content is never stored, shared, or used for training. Results belong to you alone.</div>
                 </div>
               </div>
             </div>
@@ -3142,7 +3142,7 @@ function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId: number
         {RATING_CATEGORIES.map(cat => (
           <div key={cat.key} className="space-y-1.5">
             <label className="text-[12px] font-mono text-white/55 uppercase tracking-widest">{cat.label} *</label>
-            <div className="text-[11px] font-mono text-white/40 -mt-0.5">{cat.question}</div>
+            <div className="text-[12px] font-mono text-white/40 -mt-0.5">{cat.question}</div>
             <div className="flex items-center gap-2">
               {[1, 2, 3, 4, 5].map(n => (
                 <button
@@ -3160,7 +3160,7 @@ function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId: number
                 </button>
               ))}
             </div>
-            <div className="flex justify-between text-[11px] font-mono text-white/35 px-0.5">
+            <div className="flex justify-between text-[12px] font-mono text-white/35 px-0.5">
               <span>{cat.low}</span><span>{cat.high}</span>
             </div>
           </div>
@@ -3195,7 +3195,7 @@ function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId: number
                 key={o}
                 data-testid={`review-recommend-${o.toLowerCase().replace(/\s+/g, "-")}`}
                 onClick={() => setRecommend(o)}
-                className={`flex-1 py-1.5 rounded-md border text-[11px] font-mono font-bold transition-all duration-150 ${
+                className={`flex-1 py-1.5 rounded-md border text-[12px] font-mono font-bold transition-all duration-150 ${
                   recommend === o
                     ? "border"
                     : "border-white/8 bg-white/[0.02] text-white/40 hover:border-white/20 hover:text-white/65"
@@ -3314,7 +3314,7 @@ function ReviewsSection({ estimatedCostUsd, estimatedWaterMl }: { estimatedCostU
         </div>
         <div>
           <div className="text-sm font-mono font-bold text-white/70">User Reviews</div>
-          <div className="text-[12px] font-mono text-white/40">What people are actually finding when they run the protocol</div>
+          <div className="text-[12px] font-mono text-white/40">What people are actually finding when they use RESONANCE</div>
         </div>
       </div>
 
@@ -3327,7 +3327,7 @@ function ReviewsSection({ estimatedCostUsd, estimatedWaterMl }: { estimatedCostU
       {!isLoading && parsed.length === 0 && (
         <div className="glass-panel rounded-xl p-6 text-center space-y-2">
           <Star className="w-6 h-6 text-white/30 mx-auto" />
-          <div className="text-xs font-mono text-white/40">No reviews yet. Be the first to run the protocol and leave a review.</div>
+          <div className="text-xs font-mono text-white/40">No reviews yet. Be the first to run an analysis and leave a review.</div>
         </div>
       )}
 
@@ -3365,7 +3365,7 @@ function ReviewsSection({ estimatedCostUsd, estimatedWaterMl }: { estimatedCostU
                   )}
                 </div>
                 {r.answers.ratings && (
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-mono" data-testid={`ratings-breakdown-${r.id}`}>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] font-mono" data-testid={`ratings-breakdown-${r.id}`}>
                     {RATING_CATEGORIES.map(cat => {
                       const val = r.answers.ratings[cat.key];
                       if (val == null) return null;
@@ -3443,7 +3443,7 @@ function ReviewsSection({ estimatedCostUsd, estimatedWaterMl }: { estimatedCostU
           </div>
         )}
         <div className="text-xs font-mono text-white/55 leading-relaxed">
-          If this protocol revealed something valuable, consider supporting its development.
+          If this analysis revealed something valuable, consider supporting its development.
         </div>
         <a
           href="https://www.paypal.com/donate/?hosted_button_id=6E2S22X7S7QZY"
@@ -3551,7 +3551,7 @@ function TraceStream({ runState, completedCount, phaseTimeline, tickerMessages, 
         <Activity className="w-3 h-3" style={{ color: "rgba(0,229,255,0.95)" }} />
         <span className="font-orbitron text-[12px] uppercase tracking-[0.22em]" style={{ color: "rgba(0,229,255,0.95)" }}>Trace Stream</span>
         {sessionId != null && (
-          <span className="font-mono text-[11px] font-bold tracking-wider px-1.5 py-0.5 rounded" data-testid="trace-session-id" style={{ color: "rgba(0,229,255,0.95)", background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)" }}>SID {sessionId}</span>
+          <span className="font-mono text-[12px] font-bold tracking-wider px-1.5 py-0.5 rounded" data-testid="trace-session-id" style={{ color: "rgba(0,229,255,0.95)", background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)" }}>SID {sessionId}</span>
         )}
         {runState === "running" && (
           <div className="w-1.5 h-1.5 rounded-full animate-pulse ml-1" style={{ background: "#00e5ff", boxShadow: "0 0 4px rgba(0,229,255,0.88)" }} />
@@ -3559,7 +3559,7 @@ function TraceStream({ runState, completedCount, phaseTimeline, tickerMessages, 
       </div>
       <div ref={traceRef} className="overflow-y-auto overflow-x-hidden px-4 py-2 space-y-0.5 font-mono" style={{ minHeight: 36, maxHeight: 72, scrollbarWidth: "none" }}>
         {events.length === 0 ? (
-          <div className="text-[12px] py-2" style={{ color: "rgba(229,233,240,0.52)" }}>Awaiting protocol activation...</div>
+          <div className="text-[12px] py-2" style={{ color: "rgba(229,233,240,0.52)" }}>Awaiting analysis activation...</div>
         ) : events.map(ev => (
           <div key={ev.id} className="flex items-baseline gap-2 trace-row">
             <span className="shrink-0 text-[12px]" style={{ color: "rgba(0,229,255,0.38)" }}>[{ev.time}]</span>
@@ -3623,7 +3623,7 @@ function HardlockPanel({ hardlockReason, isAdmin }: { hardlockReason: string | n
             {hardlockReason ?? "The quality review could not certify this output. The standard AI response is shown above instead."}
           </p>
           <p className="text-[12px] text-white/40 leading-relaxed">
-            <span className="text-white/55 font-medium">What does this mean?</span> The multi-layer review could not clear this content for certified output. The response above comes directly from the AI model without protocol validation.
+            <span className="text-white/55 font-medium">What does this mean?</span> The multi-layer review could not clear this content for certified output. The response above comes directly from the AI model without multi-layer validation.
           </p>
           <p className="text-[12px] text-white/40 leading-relaxed">
             <span className="text-white/55 font-medium">What to do next:</span> You may rephrase, reduce ambiguity, or narrow the scope of your request and try again.
@@ -3719,7 +3719,7 @@ function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, 
               </div>
             </div>
             <div>
-              <div className="font-orbitron text-[11px] tracking-[0.25em] uppercase leading-none mb-1.5" style={{ color: "rgba(0,229,255,0.95)" }}>urbanwolfprotocol.com</div>
+              <div className="font-orbitron text-[12px] tracking-[0.25em] uppercase leading-none mb-1.5" style={{ color: "rgba(0,229,255,0.95)" }}>urbanwolfprotocol.com</div>
               <div className="font-orbitron text-base sm:text-lg tracking-[0.12em] leading-tight mb-1" style={{ color: "rgba(229,233,240,0.90)" }}>ACCESS GRANTED</div>
               <div className="text-[12px] font-mono mt-2" style={{ color: "rgba(229,233,240,0.58)" }}>
                 Welcome to the RESONANCE Engine.
@@ -3759,7 +3759,7 @@ function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, 
             </Button>
           </div>
           <div className="px-4 pb-3 sm:px-6 sm:pb-4 text-center">
-            <div className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.30)" }}>
+            <div className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.30)" }}>
               Urban Wolf Protocol: Resonance v1.1
             </div>
           </div>
@@ -3970,7 +3970,7 @@ function TermsModal({ onAccept }: { onAccept: () => void }) {
           </p>
           <div className="rounded-lg px-2.5 py-2 sm:px-3 sm:py-2.5 space-y-2 sm:space-y-2.5" style={{ border: "1px solid rgba(0,229,255,0.10)", background: "rgba(0,229,255,0.03)" }}>
             <p className="text-[12px] sm:text-xs text-white/70 leading-relaxed">
-              Each submission runs through sequential protocol stages before output is released. Expected runtime depends on which analysis type you select:
+              Each submission runs through sequential analysis stages before output is released. Expected runtime depends on which analysis type you select:
             </p>
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[12px] font-mono">
@@ -4076,7 +4076,7 @@ function RequestAccessDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           </DialogTitle>
           {!submitted && (
             <DialogDescription className="text-[12px] sm:text-xs font-mono" style={{ color: "rgba(229,233,240,0.68)" }}>
-              Request an invite code to access the RESONANCE protocol runtime.
+              Request an invite code to access RESONANCE.
             </DialogDescription>
           )}
         </DialogHeader>
