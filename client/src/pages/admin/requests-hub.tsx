@@ -9,9 +9,9 @@ import AccessRequests from "@/pages/admin/access-requests";
 import AdminInvites from "@/pages/admin/invites";
 
 const TABS = [
+  { value: "invites", label: "Invites", icon: Key, description: "Create and manage invite codes" },
   { value: "api", label: "API Requests", icon: FileText, description: "Organizations requesting API access" },
   { value: "access", label: "Access Requests", icon: Shield, description: "People requesting platform access" },
-  { value: "invites", label: "Invites", icon: Key, description: "Create and manage invite codes" },
 ] as const;
 
 type TabValue = (typeof TABS)[number]["value"];
@@ -20,7 +20,7 @@ const TAB_HASH_MAP: Record<string, TabValue> = { api: "api", access: "access", i
 
 function getInitialTab(): TabValue {
   const hash = window.location.hash.replace("#", "");
-  return TAB_HASH_MAP[hash] ?? "api";
+  return TAB_HASH_MAP[hash] ?? "invites";
 }
 
 export default function RequestsHub() {
