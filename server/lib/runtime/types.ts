@@ -109,5 +109,5 @@ export const CORE_PHASE_IDS = [
 ];
 
 export const PACKAGING_PHASE_IDS = [
-  "phase_17","phase_18","phase_19","phase_20","phase_21",
+  "phase_17","phase_18","phase_19","phase_20","phase_21","phase_22","phase_23","phase_24",
 ];

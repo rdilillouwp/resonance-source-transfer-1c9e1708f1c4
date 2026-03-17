@@ -22,17 +22,18 @@ const PHASE_LABELS: Record<number, string> = {
   5: "DEEP SCAN", 6: "PATTERNS", 7: "PERSPECTIVE", 8: "FACT CHECK",
   9: "CONSISTENCY", 10: "CONTEXT", 11: "ANALYSIS", 12: "FLOW",
   13: "SOURCES", 14: "REVIEW", 15: "BENCHMARK", 16: "VALIDATE",
-  17: "FINAL", 18: "QUALITY", 19: "VERIFY", 20: "ASSEMBLE", 21: "DELIVER",
+  17: "FINAL", 18: "QUALITY", 19: "VERIFY", 20: "ASSEMBLE",
+  21: "BIND", 22: "COLLAPSE", 23: "RESIDUAL", 24: "DELIVER",
 };
 
 const ROMAN: Record<number, string> = {
   1: "I", 2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI", 7: "VII",
   8: "VIII", 9: "IX", 10: "X", 11: "XI", 12: "XII", 13: "XIII",
   14: "XIV", 15: "XV", 16: "XVI", 17: "XVII", 18: "XVIII", 19: "XIX",
-  20: "XX", 21: "XXI",
+  20: "XX", 21: "XXI", 22: "XXII", 23: "XXIII", 24: "XXIV",
 };
 
-const TOTAL = 21;
+const TOTAL = 24;
 const CX = 240;
 const CY = 240;
 const SIGIL_RADIUS = 72;
@@ -52,7 +53,7 @@ const PHASE_CATEGORIES = [
   { name: "ANALYSIS", phases: [5, 6, 7, 8] },
   { name: "STRUCTURE", phases: [9, 10, 11, 12] },
   { name: "REVIEW", phases: [13, 14, 15, 16] },
-  { name: "QUALITY", phases: [17, 18, 19, 20, 21] },
+  { name: "QUALITY", phases: [17, 18, 19, 20, 21, 22, 23, 24] },
 ];
 
 const ACTIVITY_RING_COLORS = [
@@ -979,8 +980,8 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
               {(() => {
                 const showName = isActive || (activePhaseNum !== null && Math.abs(num - activePhaseNum) <= 2)
-                  || (activePhaseNum === 1 && num >= 20) || (activePhaseNum === 21 && num <= 2)
-                  || (activePhaseNum === 2 && num === 21) || (activePhaseNum === 20 && num === 1);
+                  || (activePhaseNum === 1 && num >= 23) || (activePhaseNum === 24 && num <= 2)
+                  || (activePhaseNum === 2 && num === 24) || (activePhaseNum === 23 && num === 1);
                 return showName ? (
                   <text x={sx} y={sy} textAnchor="middle" dominantBaseline="middle"
                     fontSize="3.2" fontFamily="'JetBrains Mono', monospace"

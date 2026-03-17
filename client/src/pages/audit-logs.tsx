@@ -43,7 +43,10 @@ const PHASE_NAMES: Record<string, string> = {
   phase_18: "Cross-Platform Mapping",
   phase_19: "Integrity Pre-Compilation",
   phase_20: "Final Integrity Audit",
-  phase_21: "Final Output Delivery",
+  phase_21: "Decision Binding",
+  phase_22: "Collapse Point Localization",
+  phase_23: "Residual Signal Extraction",
+  phase_24: "Final Output Delivery",
 };
 
 // ─── Session classification ──────────────────────────────────────────────────
@@ -74,6 +77,14 @@ function phaseGridColor(status: string | undefined, sessionDone: boolean, inRout
   }
 }
 
+function getPhaseDisplayName(phaseId: string, phaseRoute?: string[] | null): string {
+  const isLegacySession = phaseRoute && !phaseRoute.includes("phase_24");
+  if (isLegacySession && phaseId === "phase_21") {
+    return "Final Output Delivery";
+  }
+  return PHASE_NAMES[phaseId] ?? phaseId;
+}
+
 function PhaseGrid({
   sessionId,
   sessionDone,
@@ -87,7 +98,9 @@ function PhaseGrid({
   const getExec = (n: number) => executions?.find(pe => pe.phaseId === `phase_${n}`);
 
   const routeSet = phaseRoute ? new Set(phaseRoute) : null;
-  const routeCount = phaseRoute?.length ?? 21;
+  const isLegacySession = phaseRoute && !phaseRoute.includes("phase_24");
+  const maxPhase = isLegacySession ? 21 : 24;
+  const routeCount = phaseRoute?.length ?? 24;
 
   const completedInRoute = executions
     ? executions.filter(pe => pe.status === "passed" && (!routeSet || routeSet.has(pe.phaseId))).length
@@ -119,16 +132,17 @@ function PhaseGrid({
           style={{ width: `${pct}%` }}
         />
       </div>
-      <div className="grid gap-1" style={{ gridTemplateColumns: "repeat(21, minmax(0, 1fr))" }}>
-        {Array.from({ length: 21 }, (_, i) => {
+      <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${maxPhase}, minmax(0, 1fr))` }}>
+        {Array.from({ length: maxPhase }, (_, i) => {
           const phaseId = `phase_${i + 1}`;
           const inRoute = !routeSet || routeSet.has(phaseId);
           const exec = getExec(i + 1);
           const displayStatus = sessionDone && (exec?.status === "retrying" || exec?.status === "executing")
             ? "failed" : exec?.status;
+          const phaseName = getPhaseDisplayName(phaseId, phaseRoute);
           const tooltip = inRoute
-            ? `${i + 1}: ${PHASE_NAMES[phaseId]}${exec ? ` — ${displayStatus}${exec.retries > 0 ? ` (${exec.retries}r)` : ""}` : " — pending"}`
-            : `${i + 1}: ${PHASE_NAMES[phaseId]} — not used in this route`;
+            ? `${i + 1}: ${phaseName}${exec ? ` — ${displayStatus}${exec.retries > 0 ? ` (${exec.retries}r)` : ""}` : " — pending"}`
+            : `${i + 1}: ${phaseName} — not used in this route`;
           const isPassedWithRetries = inRoute && displayStatus === "passed" && !!exec && exec.retries > 0;
           return (
             <div
@@ -190,7 +204,7 @@ type PhaseGroup = {
   modelCalls: { modelName?: string; prompt?: string; response?: string; action: string; timestamp: string; attempt?: number }[];
 };
 
-function buildPhaseGroups(logs: AuditLog[]): PhaseGroup[] {
+function buildPhaseGroups(logs: AuditLog[], phaseRoute?: string[] | null): PhaseGroup[] {
   const phaseMap = new Map<string, PhaseGroup>();
 
   for (const log of logs) {
@@ -203,7 +217,7 @@ function buildPhaseGroups(logs: AuditLog[]): PhaseGroup[] {
       phaseMap.set(phaseId, {
         phaseId,
         phaseNum,
-        phaseName: PHASE_NAMES[phaseId] || phaseId,
+        phaseName: getPhaseDisplayName(phaseId, phaseRoute),
         retries: [],
         outcome: "pending",
         retryCount: 0,
@@ -968,8 +982,9 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
   // ── Phase incident groups (session view) ──
   const phaseGroups = useMemo(() => {
     if (!sessionLogs) return [];
-    return buildPhaseGroups(sessionLogs as unknown as AuditLog[]);
-  }, [sessionLogs]);
+    const sessionPhaseRoute = sessions?.find(s => s.id === selectedSessionId)?.phaseRoute as string[] | null | undefined;
+    return buildPhaseGroups(sessionLogs as unknown as AuditLog[], sessionPhaseRoute);
+  }, [sessionLogs, selectedSessionId, sessions]);
 
   const selectedSession = sessions?.find(s => s.id === selectedSessionId);
   const sessionDone = selectedSession ? selectedSession.status !== "in_progress" : false;

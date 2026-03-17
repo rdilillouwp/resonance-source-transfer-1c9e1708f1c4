@@ -180,7 +180,7 @@ export default function TestRun() {
   const agg = testResult?.aggregated;
   const modules = testResult?.modules ?? [];
   const completedCount = testResult?.completedCount ?? 0;
-  const totalModules = testResult?.totalModules ?? 21;
+  const totalModules = testResult?.totalModules ?? 24;
   const completedModules = modules.filter(m => m.status !== "PENDING" && m.durationMs !== null);
   const sortedByDuration = [...completedModules].sort((a, b) => (b.durationMs ?? 0) - (a.durationMs ?? 0));
 
@@ -206,7 +206,7 @@ export default function TestRun() {
           </h1>
         </div>
         <p className="text-muted-foreground mt-1 text-sm">
-          Executes all 21 protocol modules simultaneously to measure real execution timing. Use results to calibrate user-facing ETA estimates.
+          Executes all 24 protocol modules simultaneously to measure real execution timing. Use results to calibrate user-facing ETA estimates.
         </p>
       </div>
 

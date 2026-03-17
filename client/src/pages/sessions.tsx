@@ -42,7 +42,7 @@ function countryCodeToFlag(code: string | null | undefined): string {
   );
 }
 
-const ROMAN_NUMERALS = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV","XVI","XVII","XVIII","XIX","XX","XXI"];
+const ROMAN_NUMERALS = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV","XVI","XVII","XVIII","XIX","XX","XXI","XXII","XXIII","XXIV"];
 
 const PROVIDERS = [
   { value: "openai", label: "OpenAI (GPT-5.1)", status: "ACTIVE" },

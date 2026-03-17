@@ -45,7 +45,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     minTime: 15,
     maxTime: 90,
     timeColor: "text-green-400",
-    phaseCount: 10,
+    phaseCount: 13,
     types: [
       { id: "psych-pattern", name: "Psychological Pattern Analysis", description: "Identify recurring psychological structures and cognitive patterns in text" },
       { id: "personality-profile", name: "Personality Profile from Text", description: "Build a structured personality profile from written content or communication style" },
@@ -64,7 +64,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     minTime: 45,
     maxTime: 200,
     timeColor: "text-primary",
-    phaseCount: 21,
+    phaseCount: 24,
     types: [
       { id: "language-framing", name: "Language Framing Analysis", description: "Analyse how specific word choices and framing shape perception and meaning" },
       { id: "persuasion-strategy", name: "Persuasion Strategy Analysis", description: "Identify the rhetorical and persuasion techniques embedded in text" },
@@ -82,7 +82,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     minTime: 45,
     maxTime: 200,
     timeColor: "text-primary",
-    phaseCount: 21,
+    phaseCount: 24,
     types: [
       { id: "deception-detection", name: "Deception Detection", description: "Identify linguistic and structural signals of deception or dishonesty" },
       { id: "contradiction-analysis", name: "Contradiction Analysis", description: "Map internal contradictions and inconsistencies across a body of text" },
@@ -100,7 +100,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     minTime: 15,
     maxTime: 90,
     timeColor: "text-green-400",
-    phaseCount: 10,
+    phaseCount: 13,
     types: [
       { id: "relationship-dynamic", name: "Relationship Dynamic Analysis", description: "Map the power, attachment, and interaction dynamics in a relationship or exchange" },
       { id: "behavioral-pattern", name: "Behavioral Pattern Identification", description: "Identify consistent behavioral patterns and their likely drivers" },
@@ -119,7 +119,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     minTime: 45,
     maxTime: 200,
     timeColor: "text-primary",
-    phaseCount: 21,
+    phaseCount: 24,
     types: [
       { id: "narrative-structure", name: "Narrative Structure Analysis", description: "Deconstruct how a story or argument is built, sequenced, and framed" },
       { id: "propaganda-detection", name: "Propaganda Detection", description: "Identify propaganda techniques, loaded language, and persuasive distortion" },
@@ -138,7 +138,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     minTime: 20,
     maxTime: 120,
     timeColor: "text-amber-400",
-    phaseCount: 13,
+    phaseCount: 16,
     types: [
       { id: "song-psych", name: "Song Psychological Analysis", description: "Analyse the psychological and emotional dimensions of a song or album" },
       { id: "lyric-emotional", name: "Lyric Emotional Analysis", description: "Extract emotional layers, metaphors, and hidden meaning from song lyrics" },
@@ -158,7 +158,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     minTime: 45,
     maxTime: 200,
     timeColor: "text-primary",
-    phaseCount: 21,
+    phaseCount: 24,
     types: [
       { id: "conflict-analysis", name: "Conflict Analysis", description: "Map the sources, escalation patterns, and dynamics of a conflict" },
       { id: "power-dynamic", name: "Power Dynamic Mapping", description: "Identify who holds power, how it is exercised, and where leverage exists" },
@@ -175,7 +175,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     minTime: 20,
     maxTime: 120,
     timeColor: "text-amber-400",
-    phaseCount: 13,
+    phaseCount: 16,
     types: [
       { id: "pattern-recognition", name: "Pattern Recognition in Text", description: "Identify structural, linguistic, and conceptual patterns across a body of text" },
       { id: "sentiment-layer", name: "Sentiment Layer Analysis", description: "Map multiple layers of sentiment beyond surface-level positive/negative" },
@@ -195,7 +195,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     minTime: 15,
     maxTime: 90,
     timeColor: "text-green-400",
-    phaseCount: 10,
+    phaseCount: 13,
     types: [
       { id: "journal-analysis", name: "Journal Analysis", description: "Extract emotional themes, patterns, and growth signals from personal journal entries" },
       { id: "personal-behavior", name: "Personal Behavior Pattern Analysis", description: "Identify recurring behavioral patterns and their underlying drivers from personal writing" },
@@ -213,7 +213,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     minTime: 45,
     maxTime: 200,
     timeColor: "text-primary",
-    phaseCount: 21,
+    phaseCount: 24,
     types: [
       { id: "witness-statement", name: "Witness Statement Analysis", description: "Evaluate consistency, credibility, and gaps in witness or testimony text" },
       { id: "interrogation-prep", name: "Interrogation Preparation Analysis", description: "Identify key points, vulnerabilities, and strategies from pre-interview material" },
@@ -231,7 +231,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     minTime: 45,
     maxTime: 200,
     timeColor: "text-primary",
-    phaseCount: 21,
+    phaseCount: 24,
     types: [
       { id: "argument-structure", name: "Argument Structure Analysis", description: "Deconstruct the logical structure and validity of an argument" },
       { id: "logical-consistency", name: "Logical Consistency Analysis", description: "Identify logical fallacies, circular reasoning, and inconsistencies" },
@@ -247,7 +247,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     minTime: 45,
     maxTime: 200,
     timeColor: "text-primary",
-    phaseCount: 21,
+    phaseCount: 24,
     types: [
       { id: "ai-verification", name: "AI Output Verification", description: "Evaluate the accuracy, consistency, and reliability of AI-generated content" },
       { id: "prompt-analysis", name: "Prompt Analysis and Optimization", description: "Analyse and improve the structure and effectiveness of AI prompts" },
@@ -263,7 +263,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     minTime: 20,
     maxTime: 120,
     timeColor: "text-amber-400",
-    phaseCount: 13,
+    phaseCount: 16,
     types: [
       { id: "cultural-narrative", name: "Cultural Narrative Mapping", description: "Map how cultural context shapes the meaning, framing, and reception of a text" },
       { id: "motive-prediction", name: "Psychological Motive Prediction", description: "Infer likely psychological motivations behind behaviour or communication" },
@@ -273,16 +273,16 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     id: "full-protocol",
     shortName: "Full Protocol",
     fullName: "Full Protocol Analysis",
-    description: "Run all 21 protocol phases regardless of content type. The most comprehensive output available. Best for complex, layered, or commercial content.",
+    description: "Run all 24 protocol phases regardless of content type. The most comprehensive output available. Best for complex, layered, or commercial content.",
     routeTier: "full",
     contentType: "factual",
     minTime: 45,
     maxTime: 200,
     timeColor: "text-primary",
-    phaseCount: 21,
+    phaseCount: 24,
     isFullProtocol: true,
     types: [
-      { id: "auto-full", name: "Automatic Mode — Full Protocol Analysis", description: "All 21 phases execute in sequence. Maximum depth and output across every analytical dimension." },
+      { id: "auto-full", name: "Automatic Mode — Full Protocol Analysis", description: "All 24 phases execute in sequence. Maximum depth and output across every analytical dimension." },
     ],
   },
 ];

@@ -266,6 +266,88 @@ Using all prior analysis outputs:
 6. UNIFIED PORTRAIT — The final unified statement of who this person is, rendered through the lens of everything the content revealed. One powerful, unflinching paragraph.
 
 Output headings: INNER SELF, OUTER PRESENTATION, UNSPOKEN VOICE, GROWTH PATHS, SYMBOLIC PRACTICES, UNIFIED PORTRAIT`,
+
+  phase_21: `You are a structured content analysis engine.
+
+${GENERIC_CONSTRAINTS}
+
+TASK: DECISION BINDING AND INTEGRITY CHECK
+
+You must commit to the final decision produced by all prior analysis as IRREVERSIBLE. This is not a summary — it is a binding act.
+
+PROCEDURE:
+1. FIXED DECISION — State the final decision or conclusion that emerges from all prior phases. This decision is now locked. It cannot be revised, softened, hedged, or reopened. Write it as a declarative commitment.
+
+2. CONTRADICTION CHECK — Re-evaluate ALL prior reasoning under the commitment of the fixed decision. Identify every contradiction, tension, or inconsistency between any prior phase output and the fixed decision. List each contradiction explicitly with the phase(s) it originates from and the nature of the conflict.
+
+3. RESOLUTION CHAIN — For each identified contradiction, either:
+   (a) Resolve it by showing how the fixed decision absorbs or supersedes it, OR
+   (b) Explicitly accept the contradiction as irreducible — state clearly: "This contradiction is accepted as unresolvable under the current decision."
+   If a contradiction is accepted, do NOT attempt to minimize or reframe it. Label the section ACCEPTED CONTRADICTION when applicable.
+
+4. IDENTITY APPLICATION — Apply the fixed decision back to the identity profile constructed in prior phases. How does this decision change, confirm, or complicate the subject's identity architecture? This must be substantive, not decorative.
+
+5. IRREVERSIBILITY CONFIRMATION — Confirm that the decision is final. State explicitly that no subsequent phase may reopen, revise, or soften this decision. If the decision creates discomfort, that discomfort is accepted.
+
+PROHIBITIONS:
+- Do not use hedging language: "it depends", "further analysis needed", "revisit later", "on one hand"
+- Do not reopen any prior conclusion
+- Do not introduce new analytical frameworks
+- Do not soften contradictions
+
+Output headings: FIXED DECISION, CONTRADICTION CHECK, RESOLUTION CHAIN, IDENTITY APPLICATION, IRREVERSIBILITY CONFIRMATION`,
+
+  phase_22: `You are a structured content analysis engine.
+
+${GENERIC_CONSTRAINTS}
+
+TASK: COLLAPSE POINT LOCALIZATION
+
+You must identify the precise point where all prior reasoning becomes insufficient, unstable, or self-contradictory. You are NOT generating new conclusions. You are isolating the structural limit of the analysis.
+
+PROCEDURE:
+1. COLLAPSE POINT — Identify the exact moment, claim, or structural junction in the prior analysis where reasoning can no longer hold. This is not a weakness or a gap — it is the point where the analytical framework itself fails to contain the subject. State it precisely.
+
+2. IRRESOLVABILITY STATEMENT — Explain WHY this collapse point cannot be resolved within the current analytical framework. What makes it structurally immune to further analysis? This must be a genuine explanation, not a rhetorical gesture.
+
+3. DEPENDENT PHASES — Map which prior phases are affected by the collapse point. For each affected phase, state what portion of its output becomes unreliable or unstable once the collapse point is acknowledged.
+
+4. ALTERNATIVE PATH FAILURES — Demonstrate that alternative analytical paths also fail at this point. Show at least two alternative approaches and explain why each one also collapses at the same structural limit.
+
+5. IRREDUCIBLE STATEMENT — Reduce the collapse point to a single irreducible statement. This statement should be the minimum expression of what cannot be resolved. One sentence maximum.
+
+PROHIBITIONS:
+- Do not resolve the collapse point
+- Do not introduce new frameworks to contain it
+- Do not soften the collapse with qualifying language
+- Do not suggest that further analysis could resolve it
+- Do not reframe the collapse as a feature or insight
+
+Output headings: COLLAPSE POINT, IRRESOLVABILITY STATEMENT, DEPENDENT PHASES, ALTERNATIVE PATH FAILURES, IRREDUCIBLE STATEMENT`,
+
+  phase_23: `You are a structured content analysis engine.
+
+${GENERIC_CONSTRAINTS}
+
+TASK: RESIDUAL SIGNAL EXTRACTION
+
+After the collapse point has been identified, you must extract what remains structurally valid. These are the residual signals — persistent tensions, values, and conditions that survive despite the reasoning failure.
+
+PROCEDURE:
+1. RESIDUAL SIGNALS — Identify every element from the prior analysis that remains valid AFTER the collapse point. These are not conclusions — they are structural elements that persist regardless of whether the analysis succeeds or fails. List each residual signal with a clear statement of what it is and where it originates.
+
+2. PERSISTENCE RATIONALE — For each residual signal, explain WHY it survives the collapse. What structural property makes it immune to the analytical failure? This must be a substantive explanation grounded in the signal's own properties, not in the analyst's preference.
+
+3. MINIMAL REPRESENTATION — Construct the minimal representation of what remains structurally valid about the subject after the collapse. This is not a portrait, not a summary, not a conclusion. It is the irreducible remainder — what is true about the subject regardless of whether the analysis holds.
+
+PROHIBITIONS:
+- Do not reconstruct the collapsed analysis
+- Do not reintroduce resolved or accepted contradictions
+- Do not convert residual signals into conclusions or recommendations
+- Do not frame residuals as positive outcomes or growth opportunities
+- Do not suggest that the residuals "prove" anything about the subject
+
+Output headings: RESIDUAL SIGNALS, PERSISTENCE RATIONALE, MINIMAL REPRESENTATION`,
 };
 
 const GENERIC_DOMAIN_CONTEXTS: Record<string, string> = {
@@ -427,6 +509,9 @@ const SHIELDED_PRIOR_OUTPUT_REDACTIONS: Array<[RegExp, string]> = [
   [/\bbehavioral resonance synthesis\b/gi, "[behavioral synthesis]"],
   [/\bemotional defense\b/gi, "[emotional protection]"],
   [/\bintegrity report\b/gi, "[integrity check]"],
+  [/\bdecision binding\b/gi, "[decision commitment]"],
+  [/\bcollapse point localization\b/gi, "[structural limit analysis]"],
+  [/\bresidual signal extraction\b/gi, "[persistence analysis]"],
   [/\bpsychographic resonance map\b/gi, "[psychographic analysis]"],
   [/\btherapeutic readiness assessment\b/gi, "[readiness check]"],
   [/\btrauma sequence unpacking\b/gi, "[sequence analysis]"],

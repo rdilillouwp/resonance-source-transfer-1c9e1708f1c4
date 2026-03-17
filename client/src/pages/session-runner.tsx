@@ -46,7 +46,7 @@ function parseDeviceInfo(raw: unknown): DeviceInfo | null {
   };
 }
 
-const ROMAN_NUMERALS = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV","XVI","XVII","XVIII","XIX","XX","XXI"];
+const ROMAN_NUMERALS = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV","XVI","XVII","XVIII","XIX","XX","XXI","XXII","XXIII","XXIV"];
 
 const PHASE_NAMES = [
   "Literal Observation",
@@ -69,6 +69,9 @@ const PHASE_NAMES = [
   "Cross-Platform Mapping",
   "Integrity Pre-Compilation",
   "Final Integrity Audit",
+  "Decision Binding",
+  "Collapse Point Localization",
+  "Residual Signal Extraction",
   "Final Output Delivery",
 ];
 
@@ -777,7 +780,7 @@ export default function SessionRunner() {
                     <CardContent className="p-6 text-center">
                       <Check className="w-12 h-12 text-green-500 mx-auto mb-3" />
                       <p className="text-green-500 font-bold text-lg">Session Completed</p>
-                      <p className="text-sm text-muted-foreground mt-1">All 21 phases completed successfully. Final output delivered.</p>
+                      <p className="text-sm text-muted-foreground mt-1">All phases completed successfully. Final output delivered.</p>
                     </CardContent>
                   </Card>
                 ) : isKnowledgeGap ? (
@@ -1061,7 +1064,7 @@ export default function SessionRunner() {
                     .find(l => {
                       const d = l.details as any;
                       const num = d?.phaseId ? parseInt(d.phaseId.replace("phase_", "")) : 0;
-                      return num === 21;
+                      return num === 24 || num === 21;
                     });
                   if (!finalLog || !finalLog.output?.trim()) return null;
                   return (
@@ -1069,7 +1072,7 @@ export default function SessionRunner() {
                       <CardHeader className="py-3 px-4 border-b border-green-500/20 bg-green-950/20">
                         <CardTitle className="text-xs font-mono uppercase tracking-wider flex items-center gap-2 text-green-400">
                           <Award className="w-3.5 h-3.5" />
-                          Final Delivered Output — Phase XXI
+                          Final Delivered Output — Phase XXIV
                         </CardTitle>
                       </CardHeader>
                       <CardContent className="p-0">

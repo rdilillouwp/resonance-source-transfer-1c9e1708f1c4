@@ -86,8 +86,8 @@ export async function logPhaseExecution(
     extractSymbolsFromPhase2Output(result.output, sessionId).catch(() => {});
   }
 
-  // Fire-and-forget: assemble output bundle after Phase 21 passes
-  if (result.phaseId === "phase_21" && result.status === "passed") {
+  // Fire-and-forget: assemble output bundle after Phase 24 passes
+  if (result.phaseId === "phase_24" && result.status === "passed") {
     assembleOutputBundle(sessionId).catch(async (err: any) => {
       try {
         await storage.createAuditLog({ sessionId, action: "bundle_assembly_failed", details: { error: err?.message ?? String(err) } });

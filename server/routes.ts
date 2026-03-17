@@ -156,7 +156,7 @@ function detectInputContentType(input: string): "interpretive" | "factual" {
 const ALL_PHASE_IDS = [
   "phase_1","phase_2","phase_3","phase_4","phase_5","phase_6","phase_7",
   "phase_8","phase_9","phase_10","phase_11","phase_12","phase_13","phase_14",
-  "phase_15","phase_15b","phase_16","phase_17","phase_18","phase_19","phase_20","phase_21",
+  "phase_15","phase_15b","phase_16","phase_17","phase_18","phase_19","phase_20","phase_21","phase_22","phase_23","phase_24",
 ];
 
 const PHASE_DISPLAY_NUMBERS: Record<string, string> = {};
@@ -188,7 +188,7 @@ async function runSequentialLoop(
   const phaseCount = routePhases ? routePhases.length : ALL_PHASE_IDS.length;
 
   const corePhaseIds = new Set(["phase_1","phase_2","phase_3","phase_4","phase_5","phase_6","phase_7","phase_8","phase_9","phase_10","phase_11","phase_12","phase_13","phase_14","phase_15","phase_16"]);
-  const packagingPhaseIds = new Set(["phase_17","phase_18","phase_19","phase_20","phase_21"]);
+  const packagingPhaseIds = new Set(["phase_17","phase_18","phase_19","phase_20","phase_21","phase_22","phase_23","phase_24"]);
 
   try {
     let coreFailed = false;
@@ -291,16 +291,16 @@ async function runSequentialLoop(
   }
 }
 
-// Analysis profile: core interpretation + emotional defense + final delivery (10 phases)
+// Analysis profile: core interpretation + emotional defense + final delivery (13 phases)
 const ANALYSIS_ROUTE = [
   "phase_1","phase_2","phase_3","phase_4","phase_5","phase_6",
-  "phase_17","phase_19","phase_20","phase_21",
+  "phase_17","phase_19","phase_20","phase_21","phase_22","phase_23","phase_24",
 ];
 
-// Creative profile: analysis + marketing voice + suppression risk + identity protection (13 phases)
+// Creative profile: analysis + marketing voice + suppression risk + identity protection (16 phases)
 const CREATIVE_ROUTE = [
   "phase_1","phase_2","phase_3","phase_4","phase_5","phase_6","phase_7",
-  "phase_12","phase_15","phase_17","phase_19","phase_20","phase_21",
+  "phase_12","phase_15","phase_17","phase_19","phase_20","phase_21","phase_22","phase_23","phase_24",
 ];
 
 // Psychological profile: 10 dedicated psych-specific phases for deep layered analysis
@@ -320,7 +320,23 @@ function detectPhaseRoute(input: string, inputContentType: "interpretive" | "fac
 
   const text = input.toLowerCase();
 
-  // Commercial keywords → always run all 21 phases
+  // Psychology keywords → auto-detect psych route from prompt content
+  const psychKeywords = [
+    "trauma", "therapy", "therapist", "emotional profile", "personality",
+    "attachment", "psyche", "mental health", "psychological", "psych profile",
+    "anxiety", "depression", "coping", "defense mechanism", "inner child",
+    "shadow work", "attachment style", "emotional pattern", "cognitive distortion",
+    "self sabotage", "self-sabotage", "narcissist", "borderline", "ptsd",
+    "dissociation", "psychological repression", "psychological projection", "transference", "countertransference",
+    "emotional regulation", "emotional dysregulation", "abandonment", "codependency",
+    "enmeshment", "parentification", "hypervigilance", "emotional armor",
+  ];
+
+  if (psychKeywords.some(k => text.includes(k))) {
+    return { profile: "psych", phaseIds: PSYCH_ROUTE };
+  }
+
+  // Commercial keywords → always run all 24 phases
   const commercialKeywords = [
     "product", "sell", "selling", "price", "pricing", "listing", "store", "shop",
     "print-on-demand", "print on demand", "merch", "merchandise", "t-shirt", "tshirt",
@@ -2396,10 +2412,10 @@ export async function registerRoutes(
           await runTestMode(session.id, input, provider, protocolDef, resolvedApiKey);
         } catch (err) {
           console.error("[ADMIN TEST RUN] Execution error:", err);
-          await storage.updateSessionStatus(session.id, "completed", 21).catch(() => {});
+          await storage.updateSessionStatus(session.id, "completed", ALL_PHASE_IDS.length).catch(() => {});
         }
-        // T005: Standard AI response — called AFTER the 21-phase run completes
-        // so it doesn't compete with 21 concurrent OpenAI calls for API throughput
+        // T005: Standard AI response — called AFTER the 24-phase run completes
+        // so it doesn't compete with concurrent OpenAI calls for API throughput
         try {
           const callResult = await callModel({
             provider: "openai",
@@ -2949,9 +2965,12 @@ export async function registerRoutes(
         : null;
 
       const criticalPhaseOutputs: string[] = [];
-      const criticalPhaseIds = ["phase_1", "phase_4", "phase_5", "phase_6", "phase_8", "phase_20", "phase_21"];
+      const criticalPhaseIds = ["phase_1", "phase_4", "phase_5", "phase_6", "phase_8", "phase_20", "phase_24"];
       for (const phaseId of criticalPhaseIds) {
-        const log = passedLogs.find(l => (l.details as any)?.phaseId === phaseId);
+        let log = passedLogs.find(l => (l.details as any)?.phaseId === phaseId);
+        if (!log && phaseId === "phase_24") {
+          log = passedLogs.find(l => (l.details as any)?.phaseId === "phase_21");
+        }
         if (log?.output) {
           const stageNum = phaseId.replace("phase_", "");
           criticalPhaseOutputs.push(`[Stage ${stageNum}]: ${log.output.slice(0, 1500)}`);

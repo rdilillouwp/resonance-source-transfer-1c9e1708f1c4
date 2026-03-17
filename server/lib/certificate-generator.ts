@@ -13,8 +13,10 @@ export async function generateCertificate(sessionId: number): Promise<Certificat
 
   const logs = await storage.getAuditLogs(sessionId);
 
-  const phase21Log = logs.find(l => l.action === "phase_passed" && (l.details as any)?.phaseId === "phase_21");
-  const certifiedOutput = phase21Log?.output?.slice(0, 3000) ?? "[Certified output not yet available — session may still be processing]";
+  const phase24Log = logs.find(l => l.action === "phase_passed" && (l.details as any)?.phaseId === "phase_24");
+  const phase21LegacyLog = !phase24Log ? logs.find(l => l.action === "phase_passed" && (l.details as any)?.phaseId === "phase_21") : null;
+  const finalPhaseLog = phase24Log || phase21LegacyLog;
+  const certifiedOutput = finalPhaseLog?.output?.slice(0, 3000) ?? "[Certified output not yet available — session may still be processing]";
 
   const extractions = await storage.getSymbolExtractionsBySession(sessionId);
 

@@ -233,8 +233,8 @@ Run: `npx tsx scripts/audit/run-all.ts`
 | Area | Status | Evidence |
 |------|--------|----------|
 | Route selection (commercial/creative/personal) | Verified by code inspection | `server/routes.ts:2070-2255` — route profile assignment from input classification |
-| Phase count (21 phases) | Verified | `server/lib/runtime/phase-controller.ts:52-57` — `ALL_PHASE_IDS` array of 21 phases |
-| Phase 21 presence | Verified | Output bundle assembly triggers on `phase_21` pass — `server/lib/runtime/audit-logger.ts:88` |
+| Phase count (24 phases) | Verified | `server/lib/runtime/phase-controller.ts:52-57` — `ALL_PHASE_IDS` array of 24 phases |
+| Phase 24 presence | Verified | Output bundle assembly triggers on `phase_24` pass — `server/lib/runtime/audit-logger.ts:88` |
 | Prompt injection resistance | Verified | `server/lib/runtime/prompt-inspector.ts` — blocks protocol leakage patterns before model call |
 | Prompt-leak detection | Verified | `ProtocolLeakageError` thrown on match → session hardlocked — `server/lib/runtime/retry-manager.ts:242-278` |
 | Validators + retry logic | Verified | `server/lib/runtime/retry-manager.ts:105-423` — max 3 retries with rehydrate_then_repair strategy |

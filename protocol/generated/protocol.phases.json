@@ -926,11 +926,154 @@
     },
     {
       "id": "phase_21",
-      "name": "Final Output Delivery and Runtime Termination",
+      "name": "Decision Binding and Integrity Check",
       "order": 21,
-      "description": "Assembles and delivers all protocol outputs. Marks session as complete. Archives all phase data. Terminates runtime cleanly.",
+      "description": "Forces the system to commit to its final decision as irreversible, re-evaluate all prior reasoning under that commitment, detect contradictions, and either resolve them or explicitly accept them.",
       "requiredInputs": [
         "phase_20_output"
+      ],
+      "requiredOutputs": [
+        "fixed_decision",
+        "contradiction_check",
+        "resolution_chain",
+        "identity_application",
+        "irreversibility_confirmation"
+      ],
+      "requiredHeadings": [
+        "FIXED DECISION",
+        "CONTRADICTION CHECK",
+        "RESOLUTION CHAIN",
+        "IDENTITY APPLICATION",
+        "IRREVERSIBILITY CONFIRMATION"
+      ],
+      "forbiddenPatterns": [
+        "in conclusion",
+        "to summarize",
+        "it depends",
+        "further analysis needed",
+        "revisit later"
+      ],
+      "repassTriggers": [
+        "unresolved_contradiction",
+        "missing_heading",
+        "non_committal_language"
+      ],
+      "retryLimit": 2,
+      "hardlockTriggers": [
+        "section_0_violation",
+        "decision_reversal"
+      ],
+      "validators": [
+        "heading_validator"
+      ],
+      "nextPhaseIds": [
+        "phase_22"
+      ],
+      "retryStrategy": "repair_only",
+      "moduleType": "cognition",
+      "moduleOwner": "model"
+    },
+    {
+      "id": "phase_22",
+      "name": "Collapse Point Localization",
+      "order": 22,
+      "description": "Identifies the precise point where all prior reasoning becomes insufficient, unstable, or self-contradictory. Does NOT generate new conclusions — it isolates the structural limit.",
+      "requiredInputs": [
+        "phase_21_output"
+      ],
+      "requiredOutputs": [
+        "collapse_point",
+        "irresolvability_statement",
+        "dependent_phases",
+        "alternative_path_failures",
+        "irreducible_statement"
+      ],
+      "requiredHeadings": [
+        "COLLAPSE POINT",
+        "IRRESOLVABILITY STATEMENT",
+        "DEPENDENT PHASES",
+        "ALTERNATIVE PATH FAILURES",
+        "IRREDUCIBLE STATEMENT"
+      ],
+      "forbiddenPatterns": [
+        "in conclusion",
+        "to summarize",
+        "this can be resolved by",
+        "a new framework",
+        "on the other hand"
+      ],
+      "repassTriggers": [
+        "resolution_attempted",
+        "missing_heading",
+        "new_framework_introduced"
+      ],
+      "retryLimit": 2,
+      "hardlockTriggers": [
+        "section_0_violation",
+        "collapse_point_resolution"
+      ],
+      "validators": [
+        "heading_validator"
+      ],
+      "nextPhaseIds": [
+        "phase_23"
+      ],
+      "retryStrategy": "repair_only",
+      "moduleType": "cognition",
+      "moduleOwner": "model"
+    },
+    {
+      "id": "phase_23",
+      "name": "Residual Signal Extraction",
+      "order": 23,
+      "description": "Identifies what remains structurally valid after the collapse point. Extracts persistent tensions, values, and conditions that survive despite reasoning failure.",
+      "requiredInputs": [
+        "phase_22_output"
+      ],
+      "requiredOutputs": [
+        "residual_signals",
+        "persistence_rationale",
+        "minimal_representation"
+      ],
+      "requiredHeadings": [
+        "RESIDUAL SIGNALS",
+        "PERSISTENCE RATIONALE",
+        "MINIMAL REPRESENTATION"
+      ],
+      "forbiddenPatterns": [
+        "in conclusion",
+        "to summarize",
+        "this proves that",
+        "therefore we can conclude",
+        "rebuilding from"
+      ],
+      "repassTriggers": [
+        "reconstruction_attempted",
+        "missing_heading",
+        "residual_converted_to_conclusion"
+      ],
+      "retryLimit": 2,
+      "hardlockTriggers": [
+        "section_0_violation",
+        "residual_reconstruction"
+      ],
+      "validators": [
+        "heading_validator"
+      ],
+      "nextPhaseIds": [
+        "phase_24"
+      ],
+      "retryStrategy": "repair_only",
+      "moduleType": "cognition",
+      "moduleOwner": "model"
+    },
+    {
+      "id": "phase_24",
+      "name": "Final Output Delivery and Runtime Termination",
+      "order": 24,
+      "description": "Assembles and delivers all protocol outputs. Marks session as complete. Archives all phase data. Terminates runtime cleanly.",
+      "requiredInputs": [
+        "phase_23_output"
       ],
       "requiredOutputs": [
         "final_output_package",

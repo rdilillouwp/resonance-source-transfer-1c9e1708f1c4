@@ -23,7 +23,10 @@ const PHASE_MODULE_MAP: Record<string, string> = {
   "phase_18": "M40",
   "phase_19": "M45",
   "phase_20": "M48",
-  "phase_21": "M50",
+  "phase_21": "M49",
+  "phase_22": "M50",
+  "phase_23": "M51",
+  "phase_24": "M52",
 };
 
 interface SessionData {
@@ -101,8 +104,8 @@ export function autoClassify(data: SessionData, conditions: string[]): { detecti
 
   // J4 User-Bound (simplified here, will be refined in computeScores)
   // J7 Canon Formation
-  const isPhase21Recurring = auditLogs.some(l => l.details && (l.details as any).phaseId === "phase_21");
-  if (isPhase21Recurring) {
+  const isTerminalPhaseRecurring = auditLogs.some(l => l.details && ((l.details as any).phaseId === "phase_24" || (l.details as any).phaseId === "phase_21"));
+  if (isTerminalPhaseRecurring) {
     return { detectionClass: "E1", registryBucket: "J7" };
   }
 
