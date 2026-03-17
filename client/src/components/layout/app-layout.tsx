@@ -347,8 +347,8 @@ function MobileBottomNav() {
                   background: isActive ? "rgba(0,229,255,0.06)" : "transparent",
                 }}>
                 <item.icon className="w-3.5 h-3.5" />
-                <span className="text-[10px] font-mono tracking-wide uppercase leading-tight mt-0.5">{item.title}</span>
-                <span className="text-[9px] font-mono leading-tight"
+                <span className="text-[12px] font-mono tracking-wide uppercase leading-tight mt-0.5">{item.title}</span>
+                <span className="text-[10px] font-mono leading-tight"
                   style={{ color: isActive ? "rgba(0,229,255,0.45)" : "rgba(229,233,240,0.22)" }}>
                   {item.subtitle}
                 </span>

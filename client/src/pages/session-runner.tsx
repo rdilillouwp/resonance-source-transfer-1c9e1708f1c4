@@ -966,7 +966,7 @@ export default function SessionRunner() {
                           show={showSuggestions}
                         />
                         <p className="text-xs text-muted-foreground font-mono">
-                          Section 0 enforced. Output will be validated against {currentPhase?.requiredHeadings?.length || 0} required headings and {currentPhase?.forbiddenPatterns?.length || 0} forbidden patterns.
+                          Quality checks active. Output will be validated against {currentPhase?.requiredHeadings?.length || 0} required headings and {currentPhase?.forbiddenPatterns?.length || 0} forbidden patterns.
                         </p>
                       </div>
                       <div className="flex gap-2">

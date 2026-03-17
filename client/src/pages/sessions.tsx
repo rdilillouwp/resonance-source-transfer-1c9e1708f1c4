@@ -270,7 +270,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                 <div className="flex justify-end pt-3 border-t border-border">
                   <Button type="submit" disabled={createSession.isPending || !formData.protocolId} className="w-full sm:w-auto" data-testid="button-initialize-session">
                     {createSession.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Play className="w-4 h-4 mr-2" />}
-                    Initialize Session
+                    Start Session
                   </Button>
                 </div>
               </form>
