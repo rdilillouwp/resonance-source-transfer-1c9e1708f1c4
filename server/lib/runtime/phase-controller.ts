@@ -8,7 +8,6 @@ import { incrementActiveSessions, decrementActiveSessions } from "./session-trac
 import { runObservationAdapter } from "./observation-schema-adapter";
 import type { ProviderName } from "./providers";
 import { classifySessionLayers } from "./runtime-layer-classifier";
-import { preRunPatternMatching } from "./resonance-pattern-registry";
 import { runEcpeInterception, type EcpeInterceptionResult } from "./ecpe/pipeline-hook";
 
 
@@ -244,41 +243,7 @@ async function advanceSessionInner(
 
   const priorOutputs = await gatherPriorSpines(sessionId, phases, currentPhaseIndex, quarantinedEvidenceItemIds);
 
-  let resonanceAugmentation: string | null = null;
-  if (currentPhase.id === "phase_15") {
-    try {
-      const augmentation = await preRunPatternMatching(sessionId);
-      if (augmentation && augmentation.matchedPatterns.length > 0) {
-        const augLines: string[] = [
-          "HISTORICAL PATTERN INTELLIGENCE (from Resonance Pattern Registry):",
-          `Matched ${augmentation.matchedPatterns.length} historical pattern(s) from ${augmentation.totalPatternsChecked} total.`,
-          "",
-        ];
-        for (const match of augmentation.matchedPatterns) {
-          augLines.push(
-            `- Pattern #${match.patternId} (confidence: ${(match.confidence * 100).toFixed(1)}%, ${match.occurrenceCount} prior runs, similarity: ${(match.similarity * 100).toFixed(0)}%):`
-          );
-          for (const adj of match.predictionAdjustments) {
-            augLines.push(`  → ${adj.direction} predicted ${adj.metric}: ${adj.reason}`);
-          }
-        }
-        augLines.push("");
-        augLines.push("Note: These predictions augment but do not override symbolic reasoning.");
-        resonanceAugmentation = augLines.join("\n");
-
-        await logSessionEvent(sessionId, "resonance_pattern_augmentation", {
-          phaseId: "phase_15",
-          matchedPatterns: augmentation.matchedPatterns.length,
-          predictionSummary: augmentation.predictionSummary,
-          totalPatternsChecked: augmentation.totalPatternsChecked,
-          matchTimestamp: augmentation.matchTimestamp,
-          augmentationBlock: augmentation,
-        });
-      }
-    } catch (err) {
-      console.error("[RPR] Pre-run pattern matching error:", err);
-    }
-  }
+  const resonanceAugmentation: string | null = null;
 
   let processedInput = userInput;
   let adapterTranslated = false;

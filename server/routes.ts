@@ -23,7 +23,6 @@ import { sanitizeProtocolOutput } from "./lib/output-sanitizer";
 import { computeObjectiveScores } from "./objective-scoring";
 import { isMetaInput, META_RESPONSE } from "./lib/runtime/meta-detector";
 import { isDrainingMode } from "./lib/runtime/session-tracker";
-import { buildFollowUpContext } from "./lib/followup-context";
 import { generateCertificate } from "./lib/certificate-generator";
 import { sendCompletionNotification, sendRunCompletionEmail, isEmailConfigured } from "./lib/email-service";
 import { lookupIpIntelligence, getIpIntelligence } from "./lib/intelligence/ip-lookup";
@@ -4430,7 +4429,7 @@ Rules:
 
       if (!(await requireSessionToken(req, res))) return;
 
-      const { input, provider = "openai", userApiKey, inputContentType: userContentType, imageData, analysisType: rawAnalysisType, priorSessionId: rawPriorSessionId, deviceInfo: rawDeviceInfo } = req.body;
+      const { input, provider = "openai", userApiKey, inputContentType: userContentType, imageData, analysisType: rawAnalysisType, deviceInfo: rawDeviceInfo } = req.body;
 
       const analysisType = rawAnalysisType && typeof rawAnalysisType === "object"
         && typeof rawAnalysisType.categoryId === "string" && typeof rawAnalysisType.typeId === "string"
@@ -4526,44 +4525,6 @@ Rules:
         }
       }
 
-      let resumeFromPhase = 0;
-      let resumedFromSessionId: number | null = null;
-
-      if (runUserSession && !isAdminSession) {
-        let interruptedSession = await storage.findRecentInterruptedSession(runUserSession.id);
-        if (!interruptedSession && runUserSession.inviteCodeId) {
-          interruptedSession = await storage.findRecentInterruptedSessionByInviteCode(runUserSession.inviteCodeId);
-        }
-        if (interruptedSession) {
-          const hasProgress = interruptedSession.currentPhaseIndex > 0;
-          if (hasProgress) {
-            const interruptedRoute = interruptedSession.phaseRoute as string[] | null;
-            const routesMatch = JSON.stringify(interruptedRoute) === JSON.stringify(phaseRoute);
-            if (routesMatch && interruptedSession.currentPhaseIndex < phaseRoute.length) {
-              resumeFromPhase = interruptedSession.currentPhaseIndex;
-              resumedFromSessionId = interruptedSession.id;
-            }
-          }
-        }
-      }
-
-      let priorSessionId: number | null = null;
-      let priorContext: string | null = null;
-
-      if (rawPriorSessionId && typeof rawPriorSessionId === "number") {
-        const priorSession = await storage.getSession(rawPriorSessionId);
-        const inviteMatch = runUserSession?.inviteCodeId && priorSession?.inviteCodeId === runUserSession.inviteCodeId;
-        const ipMatch = clientIp && clientIp !== "unknown" && priorSession?.clientIp === clientIp;
-        if (priorSession && priorSession.status === "completed" && (inviteMatch || ipMatch)) {
-          priorSessionId = priorSession.id;
-          try {
-            priorContext = await buildFollowUpContext(priorSession.id);
-          } catch (err) {
-            console.error("[run] Failed to build follow-up context:", err);
-          }
-        }
-      }
-
       const deviceInfo = rawDeviceInfo && typeof rawDeviceInfo === "object"
         ? {
             browser: typeof rawDeviceInfo.browser === "string" ? rawDeviceInfo.browser.slice(0, 200) : null,
@@ -4584,38 +4545,11 @@ Rules:
         inviteCodeId: runUserSession?.inviteCodeId ?? null,
         userSessionId: runUserSession?.id ?? null,
         analysisType: analysisType ?? null,
-        priorSessionId,
-        priorContext,
+        priorSessionId: null,
+        priorContext: null,
         deviceInfo,
         executionMode: isAdminSession ? "admin" : "user",
       });
-
-      if (resumedFromSessionId !== null && resumeFromPhase > 0) {
-        await storage.updateSessionStatus(session.id, "in_progress", resumeFromPhase);
-
-        const priorAuditLogs = await storage.getAuditLogs(resumedFromSessionId);
-        const spineLogs = priorAuditLogs.filter(l => l.action === "runtime_spine");
-        const passedLogs = priorAuditLogs.filter(l => l.action === "phase_passed");
-        for (const log of [...spineLogs, ...passedLogs]) {
-          await storage.createAuditLog({
-            sessionId: session.id,
-            action: log.action,
-            prompt: log.prompt,
-            output: log.output,
-            details: log.details as Record<string, unknown>,
-          });
-        }
-
-        await storage.createAuditLog({
-          sessionId: session.id,
-          action: "session_resumed",
-          details: {
-            resumedFromSessionId,
-            resumeFromPhase,
-            priorPhasesCarried: spineLogs.length + passedLogs.length,
-          },
-        });
-      }
 
       lookupIpIntelligence(clientIp).catch(() => {});
 
@@ -4631,12 +4565,10 @@ Rules:
         sessionId: session.id,
         action: "session_input",
         prompt: input,
-        details: { inputLength: input.length, contentType: inputContentType, routeProfile, provider, ...(priorSessionId ? { priorSessionId, hasFollowUpContext: !!priorContext } : {}), ...(resumedFromSessionId ? { resumed: true, resumedFromSessionId, resumeFromPhase } : {}) },
+        details: { inputLength: input.length, contentType: inputContentType, routeProfile, provider },
       });
 
-      const enrichedInput = priorContext
-        ? `[FOLLOW-UP CONTEXT FROM PRIOR SESSION #${priorSessionId}]\n${priorContext}\n\n[NEW INPUT — BUILD ON THE ABOVE]\n${input}`
-        : input;
+      const enrichedInput = input;
 
       // Mark standard output as loading, store input for proof hashing
       sessionStore.set(session.id, { output: "", loading: true, input });
@@ -4684,9 +4616,6 @@ Rules:
         }
       })();
 
-      const effectiveStartPhase = resumeFromPhase;
-      const effectivePhaseCount = phaseRoute.length - effectiveStartPhase;
-
       let notifyEmail: string | null = null;
       if (!isAdminSession) {
         try {
@@ -4709,9 +4638,9 @@ Rules:
             console.log(`[PUBLIC RUN] Restored quota on zero-success run, session ${session.id}`);
           }
         };
-        let lastPhaseIndex = effectiveStartPhase;
+        let lastPhaseIndex = 0;
         try {
-          for (let i = effectiveStartPhase; i < phaseRoute.length; i++) {
+          for (let i = 0; i < phaseRoute.length; i++) {
             lastPhaseIndex = i;
             const currentSession = await storage.getSession(session.id);
             if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "hardlocked_reviewable" || currentSession.status === "completed" || currentSession.status === "knowledge_gap") {
@@ -4757,8 +4686,6 @@ Rules:
         sessionId: session.id,
         inputContentType,
         routePhaseCount: phaseRoute.length,
-        ...(priorSessionId ? { priorSessionId, hasFollowUpContext: !!priorContext } : {}),
-        ...(resumedFromSessionId ? { resumed: true, resumedFromSessionId, resumeFromPhase, effectivePhaseCount } : {}),
       });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
