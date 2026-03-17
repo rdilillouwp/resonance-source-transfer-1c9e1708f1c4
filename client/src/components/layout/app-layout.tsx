@@ -35,15 +35,25 @@ interface NavGroup {
 
 const navGroups: NavGroup[] = [
   {
-    label: "MAIN",
+    label: "OVERVIEW",
     items: [
       { title: "Dashboard", subtitle: "System health and recent activity", url: "/", icon: Activity, exact: true },
+    ],
+  },
+  {
+    label: "OPERATIONS",
+    items: [
       { title: "Sessions", subtitle: "All runs and activity log", url: "/sessions", icon: Terminal },
+    ],
+  },
+  {
+    label: "ANALYSIS",
+    items: [
       { title: "Insights", subtitle: "Trends, patterns, and comparisons", url: "/insights", icon: TrendingUp },
     ],
   },
   {
-    label: "MANAGE",
+    label: "ADMIN",
     items: [
       { title: "People & Access", subtitle: "Who has access and who's requesting it", url: "/requests", icon: Inbox },
       { title: "Billing", subtitle: "Credits, API keys, and costs", url: "/billing", icon: CreditCard },
@@ -127,7 +137,7 @@ export function AppSidebar() {
               style={{ color: "rgba(0,229,255,0.96)", textShadow: "0 0 14px rgba(0,229,255,0.28)" }}>
               URBAN WOLF
             </span>
-            <span className="font-mono text-[7.5px] tracking-[0.22em] uppercase leading-tight mt-0.5"
+            <span className="font-mono text-[10px] tracking-[0.22em] uppercase leading-tight mt-0.5"
               style={{ color: "rgba(0,229,255,0.42)" }}>
               PROTOCOL · RESONANCE
             </span>
@@ -348,7 +358,7 @@ function MobileBottomNav() {
                 }}>
                 <item.icon className="w-3.5 h-3.5" />
                 <span className="text-[12px] font-mono tracking-wide uppercase leading-tight mt-0.5">{item.title}</span>
-                <span className="text-[10px] font-mono leading-tight"
+                <span className="text-xs font-mono leading-tight"
                   style={{ color: isActive ? "rgba(0,229,255,0.45)" : "rgba(229,233,240,0.22)" }}>
                   {item.subtitle}
                 </span>

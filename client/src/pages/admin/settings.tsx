@@ -291,7 +291,7 @@ export default function AdminSettings({ embedded }: { embedded?: boolean } = {})
           </div>
           <div>
             <h3 className="text-sm font-mono font-bold text-white/70">Protocol Shield</h3>
-            <p className="text-[10px] font-mono text-white/40">IP protection — send generic prompts to AI, apply proprietary framework server-side</p>
+            <p className="text-xs font-mono text-white/40">IP protection — send generic prompts to AI, apply proprietary framework server-side</p>
           </div>
         </div>
         <div className="p-5">
@@ -299,7 +299,7 @@ export default function AdminSettings({ embedded }: { embedded?: boolean } = {})
             <ShieldCheck className="w-3.5 h-3.5" />
             Open Protocol Shield
           </a>
-          <p className="text-[10px] font-mono text-white/35 mt-2">Configure shielded mode and run A/B comparisons between standard and shielded execution modes.</p>
+          <p className="text-xs font-mono text-white/35 mt-2">Configure shielded mode and run A/B comparisons between standard and shielded execution modes.</p>
         </div>
       </div>
 

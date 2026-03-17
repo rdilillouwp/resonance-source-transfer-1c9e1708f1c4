@@ -153,7 +153,7 @@ function OrgDetailPanel({ orgId, onClose }: { orgId: number; onClose: () => void
               {events.slice(0, 10).map((e: any) => (
                 <div key={e.id} className="flex items-center justify-between bg-black/20 rounded px-3 py-1.5 border border-white/5 text-xs font-mono" data-testid={`row-org-event-${e.id}`}>
                   <div className="flex items-center gap-2">
-                    <Badge variant="outline" className="h-4 px-1 text-[7px] text-white/45 border-white/10">charge</Badge>
+                    <Badge variant="outline" className="h-4 px-1 text-xs text-white/45 border-white/10">charge</Badge>
                     <span className="text-white/50">{e.creditsCharged} credits</span>
                   </div>
                   <span className="text-white/35">{format(new Date(e.createdAt), "MMM d HH:mm")}</span>

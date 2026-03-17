@@ -685,7 +685,7 @@ function BundleField({ label, value }: { label: string; value: string | number |
   return (
     <div className="flex flex-col gap-0.5">
       <span className="text-xs font-mono text-muted-foreground/30 uppercase tracking-widest">{label}</span>
-      <p className={`text-[11px] font-mono leading-relaxed ${display === "—" ? "text-muted-foreground/15 italic" : "text-foreground/50"}`}>{display}</p>
+      <p className={`text-xs font-mono leading-relaxed ${display === "—" ? "text-muted-foreground/15 italic" : "text-foreground/50"}`}>{display}</p>
     </div>
   );
 }
@@ -695,7 +695,7 @@ function BundleTagList({ label, items }: { label: string; items?: string[] }) {
     <div className="flex flex-col gap-1">
       <span className="text-xs font-mono text-muted-foreground/30 uppercase tracking-widest">{label}</span>
       {!items?.length ? (
-        <span className="text-[11px] font-mono text-muted-foreground/15 italic">—</span>
+        <span className="text-xs font-mono text-muted-foreground/15 italic">—</span>
       ) : (
         <div className="flex flex-wrap gap-1">
           {items.map((item, i) => (
@@ -818,7 +818,7 @@ function SymbolLensCard({ lens, symbols, rawSections }: { lens: string; symbols:
           </CollapsibleTrigger>
           <CollapsibleContent>
             {rawSections.map((raw, i) => (
-              <pre key={i} className="mt-1 text-[11px] font-mono text-foreground/40 whitespace-pre-wrap bg-black/20 rounded p-2 border border-white/5 max-h-32 overflow-auto">
+              <pre key={i} className="mt-1 text-xs font-mono text-foreground/40 whitespace-pre-wrap bg-black/20 rounded p-2 border border-white/5 max-h-32 overflow-auto">
                 {raw}
               </pre>
             ))}

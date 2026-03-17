@@ -115,7 +115,7 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
           </div>
           <div className="flex-1">
             <h3 className="text-sm font-mono font-bold text-white/70">Shielded Mode</h3>
-            <p className="text-[10px] font-mono text-white/40">When enabled, all new sessions use generic AI prompts with server-side protocol mapping</p>
+            <p className="text-xs font-mono text-white/40">When enabled, all new sessions use generic AI prompts with server-side protocol mapping</p>
           </div>
           <div className="flex items-center gap-3">
             <span className={`text-xs font-mono ${isLoadingStatus ? "text-white/25" : shieldedStatus?.enabled ? "text-amber-400" : "text-white/40"}`} data-testid="text-shield-status">
@@ -132,10 +132,10 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
           </div>
         </div>
         <div className="p-5">
-          <div className="grid grid-cols-2 gap-4 text-[11px] font-mono">
+          <div className="grid grid-cols-2 gap-4 text-xs font-mono">
             <div className="bg-black/20 rounded-lg border border-white/5 p-3">
               <div className="text-white/45 uppercase tracking-wider mb-1">Standard Mode</div>
-              <div className="text-white/60">Full proprietary framework sent to AI in system prompts. Phase names, tier codes, tone codes, archetype labels, and Section 0 constraints are visible to the model.</div>
+              <div className="text-white/60">Full proprietary framework sent to AI in system prompts. Phase names, style settings, quality tiers, category labels, and quality constraints are visible to the model.</div>
             </div>
             <div className="bg-black/20 rounded-lg border border-amber-500/10 p-3">
               <div className="text-amber-400/70 uppercase tracking-wider mb-1">Shielded Mode</div>
@@ -152,12 +152,12 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
           </div>
           <div>
             <h3 className="text-sm font-mono font-bold text-white/70">A/B Comparison</h3>
-            <p className="text-[10px] font-mono text-white/40">Run the same input through both modes and compare output quality side by side</p>
+            <p className="text-xs font-mono text-white/40">Run the same input through both modes and compare output quality side by side</p>
           </div>
         </div>
         <div className="p-5 space-y-4">
           <div className="space-y-1.5">
-            <label className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Target Phase</label>
+            <label className="text-xs font-mono text-white/45 uppercase tracking-wider">Target Phase</label>
             <select
               value={phaseId}
               onChange={(e) => setPhaseId(e.target.value)}
@@ -179,13 +179,13 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
               className="rounded border-white/20 bg-white/5 text-amber-500 focus:ring-amber-500/30"
               data-testid="checkbox-chain-phases"
             />
-            <label htmlFor="chain-phases" className="text-[10px] font-mono text-white/45 cursor-pointer">
+            <label htmlFor="chain-phases" className="text-xs font-mono text-white/45 cursor-pointer">
               Chain prior phases (runs up to 2 preceding phases with context propagation for realistic comparison)
             </label>
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-[10px] font-mono text-white/45 uppercase tracking-wider">Content for Analysis</label>
+            <label className="text-xs font-mono text-white/45 uppercase tracking-wider">Content for Analysis</label>
             <textarea
               value={userInput}
               onChange={(e) => setUserInput(e.target.value)}
@@ -223,16 +223,16 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
             <ArrowLeftRight className="w-4 h-4 text-violet-400" />
             <span>Results for <span className="text-white/80">{result.phaseName}</span></span>
             {result.inspectionBypassed && (
-              <span className="ml-auto text-[9px] text-white/25 bg-white/5 px-2 py-0.5 rounded" data-testid="text-inspection-bypass">Admin-only: content inspection bypassed</span>
+              <span className="ml-auto text-xs text-white/25 bg-white/5 px-2 py-0.5 rounded" data-testid="text-inspection-bypass">Admin-only: content inspection bypassed</span>
             )}
           </div>
 
           {result.chainedPhases && result.chainedPhases.length > 0 && (
             <div className="bg-black/20 rounded-lg border border-violet-500/10 p-3" data-testid="panel-chained-phases">
-              <div className="text-[10px] font-mono text-violet-400/60 uppercase tracking-wider mb-2">Chained Prior Phases ({result.chainedPhases.length} phases executed for context)</div>
+              <div className="text-xs font-mono text-violet-400/60 uppercase tracking-wider mb-2">Chained Prior Phases ({result.chainedPhases.length} phases executed for context)</div>
               <div className="space-y-2">
                 {result.chainedPhases.map((cp: { phaseId: string; standardPreview: string; shieldedPreview: string }) => (
-                  <div key={cp.phaseId} className="grid grid-cols-2 gap-2 text-[10px] font-mono">
+                  <div key={cp.phaseId} className="grid grid-cols-2 gap-2 text-xs font-mono">
                     <div className="bg-black/20 rounded p-2 border border-white/5">
                       <div className="text-blue-400/50 mb-1">{cp.phaseId} (standard)</div>
                       <div className="text-white/30 line-clamp-3">{cp.standardPreview}...</div>
@@ -248,7 +248,7 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
           )}
 
           <div className="grid grid-cols-2 gap-4">
-            <div className="bg-black/20 rounded-lg border border-white/5 p-3 text-[10px] font-mono text-white/45">
+            <div className="bg-black/20 rounded-lg border border-white/5 p-3 text-xs font-mono text-white/45">
               <div className="flex items-center justify-between mb-2">
                 <span className="uppercase tracking-wider text-blue-400/70">Standard Mode</span>
                 <span>{result.standard.promptTokens + result.standard.completionTokens} tokens</span>
@@ -258,7 +258,7 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
               </div>
             </div>
 
-            <div className="bg-black/20 rounded-lg border border-amber-500/10 p-3 text-[10px] font-mono text-white/45">
+            <div className="bg-black/20 rounded-lg border border-amber-500/10 p-3 text-xs font-mono text-white/45">
               <div className="flex items-center justify-between mb-2">
                 <span className="uppercase tracking-wider text-amber-400/70">Shielded Mode</span>
                 <span>{result.shielded.promptTokens + result.shielded.completionTokens} tokens</span>
@@ -274,40 +274,40 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
 
           {result.diffMetrics && (
             <div className="glass-panel rounded-xl p-4" data-testid="panel-diff-metrics">
-              <div className="text-[10px] font-mono text-white/45 uppercase tracking-wider mb-3">Quality Diff Metrics</div>
-              <div className="grid grid-cols-5 gap-3 text-[10px] font-mono">
+              <div className="text-xs font-mono text-white/45 uppercase tracking-wider mb-3">Quality Diff Metrics</div>
+              <div className="grid grid-cols-5 gap-3 text-xs font-mono">
                 <div className="bg-black/20 rounded-lg border border-white/5 p-2.5 text-center">
                   <div className="text-white/35 uppercase mb-1">Words</div>
                   <div className="text-white/70 text-sm">{result.diffMetrics.wordCount.standard} / {result.diffMetrics.wordCount.shielded}</div>
-                  <div className={`text-[9px] mt-0.5 ${result.diffMetrics.wordCount.delta >= 0 ? "text-green-400/60" : "text-red-400/60"}`}>
+                  <div className={`text-xs mt-0.5 ${result.diffMetrics.wordCount.delta >= 0 ? "text-green-400/60" : "text-red-400/60"}`}>
                     {result.diffMetrics.wordCount.delta >= 0 ? "+" : ""}{result.diffMetrics.wordCount.deltaPercent}%
                   </div>
                 </div>
                 <div className="bg-black/20 rounded-lg border border-white/5 p-2.5 text-center">
                   <div className="text-white/35 uppercase mb-1">Headings</div>
                   <div className="text-white/70 text-sm">{result.diffMetrics.headingCount.standard} / {result.diffMetrics.headingCount.shielded}</div>
-                  <div className={`text-[9px] mt-0.5 ${result.diffMetrics.headingCount.delta >= 0 ? "text-green-400/60" : "text-red-400/60"}`}>
+                  <div className={`text-xs mt-0.5 ${result.diffMetrics.headingCount.delta >= 0 ? "text-green-400/60" : "text-red-400/60"}`}>
                     {result.diffMetrics.headingCount.delta >= 0 ? "+" : ""}{result.diffMetrics.headingCount.delta}
                   </div>
                 </div>
                 <div className="bg-black/20 rounded-lg border border-white/5 p-2.5 text-center">
                   <div className="text-white/35 uppercase mb-1">Sections</div>
                   <div className="text-white/70 text-sm">{result.diffMetrics.paragraphCount.standard} / {result.diffMetrics.paragraphCount.shielded}</div>
-                  <div className={`text-[9px] mt-0.5 ${result.diffMetrics.paragraphCount.delta >= 0 ? "text-green-400/60" : "text-red-400/60"}`}>
+                  <div className={`text-xs mt-0.5 ${result.diffMetrics.paragraphCount.delta >= 0 ? "text-green-400/60" : "text-red-400/60"}`}>
                     {result.diffMetrics.paragraphCount.delta >= 0 ? "+" : ""}{result.diffMetrics.paragraphCount.delta}
                   </div>
                 </div>
                 <div className="bg-black/20 rounded-lg border border-white/5 p-2.5 text-center">
                   <div className="text-white/35 uppercase mb-1">Prompt Tokens</div>
                   <div className="text-white/70 text-sm">{result.diffMetrics.tokenEfficiency.standard.promptTokens} / {result.diffMetrics.tokenEfficiency.shielded.promptTokens}</div>
-                  <div className={`text-[9px] mt-0.5 ${result.diffMetrics.tokenEfficiency.promptSavings > 0 ? "text-green-400/60" : "text-amber-400/60"}`}>
+                  <div className={`text-xs mt-0.5 ${result.diffMetrics.tokenEfficiency.promptSavings > 0 ? "text-green-400/60" : "text-amber-400/60"}`}>
                     {result.diffMetrics.tokenEfficiency.promptSavings > 0 ? `${result.diffMetrics.tokenEfficiency.promptSavings} saved` : "no savings"}
                   </div>
                 </div>
                 <div className="bg-black/20 rounded-lg border border-amber-500/10 p-2.5 text-center">
                   <div className="text-white/35 uppercase mb-1">Codes Mapped</div>
                   <div className="text-amber-400/70 text-sm">{result.diffMetrics.codesExtracted.tones + result.diffMetrics.codesExtracted.tiers + result.diffMetrics.codesExtracted.archetypes}</div>
-                  <div className="text-[9px] mt-0.5 text-white/30">
+                  <div className="text-xs mt-0.5 text-white/30">
                     T:{result.diffMetrics.codesExtracted.tones} Ti:{result.diffMetrics.codesExtracted.tiers} A:{result.diffMetrics.codesExtracted.archetypes}
                   </div>
                 </div>
@@ -319,19 +319,19 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
             <div>
               <button
                 onClick={() => setShowStandardPrompt(!showStandardPrompt)}
-                className="flex items-center gap-1 text-[10px] font-mono text-white/35 hover:text-white/55 transition-colors mb-2"
+                className="flex items-center gap-1 text-xs font-mono text-white/35 hover:text-white/55 transition-colors mb-2"
                 data-testid="button-toggle-standard-prompt"
               >
                 {showStandardPrompt ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                 System Prompt Preview
               </button>
               {showStandardPrompt && (
-                <div className="bg-black/30 rounded-lg border border-white/5 p-3 text-[10px] font-mono text-white/40 max-h-48 overflow-y-auto whitespace-pre-wrap mb-3" data-testid="text-standard-prompt">
+                <div className="bg-black/30 rounded-lg border border-white/5 p-3 text-xs font-mono text-white/40 max-h-48 overflow-y-auto whitespace-pre-wrap mb-3" data-testid="text-standard-prompt">
                   {result.standard.systemPrompt}
                 </div>
               )}
               <div className="glass-panel rounded-xl p-4 max-h-[600px] overflow-y-auto" data-testid="text-standard-output">
-                <div className="prose prose-invert prose-sm max-w-none whitespace-pre-wrap text-[11px] font-mono text-white/60 leading-relaxed">
+                <div className="prose prose-invert prose-sm max-w-none whitespace-pre-wrap text-xs font-mono text-white/60 leading-relaxed">
                   {result.standard.output}
                 </div>
               </div>
@@ -341,7 +341,7 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
               <div className="flex items-center gap-3 mb-2">
                 <button
                   onClick={() => setShowShieldedPrompt(!showShieldedPrompt)}
-                  className="flex items-center gap-1 text-[10px] font-mono text-white/35 hover:text-white/55 transition-colors"
+                  className="flex items-center gap-1 text-xs font-mono text-white/35 hover:text-white/55 transition-colors"
                   data-testid="button-toggle-shielded-prompt"
                 >
                   {showShieldedPrompt ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
@@ -349,7 +349,7 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
                 </button>
                 <button
                   onClick={() => setShowRawShielded(!showRawShielded)}
-                  className="flex items-center gap-1 text-[10px] font-mono text-amber-400/40 hover:text-amber-400/70 transition-colors"
+                  className="flex items-center gap-1 text-xs font-mono text-amber-400/40 hover:text-amber-400/70 transition-colors"
                   data-testid="button-toggle-raw-shielded"
                 >
                   {showRawShielded ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
@@ -358,7 +358,7 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
                 {result.shielded.mappingNotes.length > 0 && (
                   <button
                     onClick={() => setShowMappingNotes(!showMappingNotes)}
-                    className="flex items-center gap-1 text-[10px] font-mono text-green-400/40 hover:text-green-400/70 transition-colors"
+                    className="flex items-center gap-1 text-xs font-mono text-green-400/40 hover:text-green-400/70 transition-colors"
                     data-testid="button-toggle-mapping-notes"
                   >
                     {showMappingNotes ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
@@ -367,19 +367,19 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
                 )}
               </div>
               {showShieldedPrompt && (
-                <div className="bg-black/30 rounded-lg border border-amber-500/10 p-3 text-[10px] font-mono text-white/40 max-h-48 overflow-y-auto whitespace-pre-wrap mb-3" data-testid="text-shielded-prompt">
+                <div className="bg-black/30 rounded-lg border border-amber-500/10 p-3 text-xs font-mono text-white/40 max-h-48 overflow-y-auto whitespace-pre-wrap mb-3" data-testid="text-shielded-prompt">
                   {result.shielded.systemPrompt}
                 </div>
               )}
               {showMappingNotes && (
-                <div className="bg-black/30 rounded-lg border border-green-500/10 p-3 text-[10px] font-mono text-green-400/50 max-h-32 overflow-y-auto mb-3" data-testid="text-mapping-notes">
+                <div className="bg-black/30 rounded-lg border border-green-500/10 p-3 text-xs font-mono text-green-400/50 max-h-32 overflow-y-auto mb-3" data-testid="text-mapping-notes">
                   {result.shielded.mappingNotes.map((n, i) => (
                     <div key={i}>{n}</div>
                   ))}
                 </div>
               )}
               <div className="glass-panel rounded-xl p-4 max-h-[600px] overflow-y-auto border border-amber-500/5" data-testid="text-shielded-output">
-                <div className="prose prose-invert prose-sm max-w-none whitespace-pre-wrap text-[11px] font-mono text-white/60 leading-relaxed">
+                <div className="prose prose-invert prose-sm max-w-none whitespace-pre-wrap text-xs font-mono text-white/60 leading-relaxed">
                   {showRawShielded ? result.shielded.rawOutput : result.shielded.mappedOutput}
                 </div>
               </div>
@@ -388,11 +388,11 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
 
           {(result.shielded.toneCodes.length > 0 || result.shielded.tierCodes.length > 0 || result.shielded.archetypeCodes.length > 0) && (
             <div className="glass-panel rounded-xl p-4" data-testid="panel-mapping-summary">
-              <div className="text-[10px] font-mono text-white/45 uppercase tracking-wider mb-3">Server-Side Mapping Summary</div>
-              <div className="grid grid-cols-3 gap-4 text-[11px] font-mono">
+              <div className="text-xs font-mono text-white/45 uppercase tracking-wider mb-3">Server-Side Mapping Summary</div>
+              <div className="grid grid-cols-3 gap-4 text-xs font-mono">
                 {result.shielded.toneCodes.length > 0 && (
                   <div>
-                    <div className="text-amber-400/60 mb-1">Tone Codes</div>
+                    <div className="text-amber-400/60 mb-1">Style Settings</div>
                     <div className="flex flex-wrap gap-1">
                       {result.shielded.toneCodes.map((c, i) => (
                         <span key={i} className="px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 text-amber-400/70">{c}</span>
@@ -402,7 +402,7 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
                 )}
                 {result.shielded.tierCodes.length > 0 && (
                   <div>
-                    <div className="text-blue-400/60 mb-1">Tier Codes</div>
+                    <div className="text-blue-400/60 mb-1">Quality Tiers</div>
                     <div className="flex flex-wrap gap-1">
                       {result.shielded.tierCodes.map((c, i) => (
                         <span key={i} className="px-2 py-0.5 rounded bg-blue-500/10 border border-blue-500/20 text-blue-400/70">{c}</span>
@@ -412,7 +412,7 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
                 )}
                 {result.shielded.archetypeCodes.length > 0 && (
                   <div>
-                    <div className="text-violet-400/60 mb-1">Archetype Codes</div>
+                    <div className="text-violet-400/60 mb-1">Category Labels</div>
                     <div className="flex flex-wrap gap-1">
                       {result.shielded.archetypeCodes.map((c, i) => (
                         <span key={i} className="px-2 py-0.5 rounded bg-violet-500/10 border border-violet-500/20 text-violet-400/70">{c}</span>
