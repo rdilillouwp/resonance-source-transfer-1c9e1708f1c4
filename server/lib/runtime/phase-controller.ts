@@ -243,8 +243,6 @@ async function advanceSessionInner(
 
   const priorOutputs = await gatherPriorSpines(sessionId, phases, currentPhaseIndex, quarantinedEvidenceItemIds);
 
-  const resonanceAugmentation: string | null = null;
-
   let processedInput = userInput;
   let adapterTranslated = false;
   const adapterResult = await runObservationAdapter(sessionId, currentPhase.id, userInput);
@@ -281,9 +279,6 @@ async function advanceSessionInner(
   adapterTranslated = adapterResult.wasTranslated;
 
   const augmentedPriorOutputs = { ...priorOutputs };
-  if (resonanceAugmentation) {
-    augmentedPriorOutputs["__resonance_augmentation"] = resonanceAugmentation;
-  }
   if (evidenceCredibilityContext) {
     augmentedPriorOutputs["__evidence_credibility_gate"] = evidenceCredibilityContext;
   }
