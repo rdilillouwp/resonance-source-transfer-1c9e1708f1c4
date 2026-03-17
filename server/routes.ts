@@ -4545,8 +4545,6 @@ Rules:
         inviteCodeId: runUserSession?.inviteCodeId ?? null,
         userSessionId: runUserSession?.id ?? null,
         analysisType: analysisType ?? null,
-        priorSessionId: null,
-        priorContext: null,
         deviceInfo,
         executionMode: isAdminSession ? "admin" : "user",
       });
