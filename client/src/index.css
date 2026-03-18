@@ -118,7 +118,7 @@
 
 @supports (height: 100dvh) {
   .h-screen-safe {
-    min-height: 100dvh !important;
+    height: 100dvh !important;
   }
 }
 

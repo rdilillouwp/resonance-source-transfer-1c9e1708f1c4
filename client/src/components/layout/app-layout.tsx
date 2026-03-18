@@ -393,7 +393,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <TooltipProvider>
       <SidebarProvider style={style} defaultOpen={true}>
-        <div className="flex min-h-screen h-screen-safe w-full selection:bg-primary/30"
+        <div className="flex h-screen min-h-screen h-screen-safe w-full selection:bg-primary/30"
           style={{ background: "#060d14" }}>
           <AppSidebar />
           <div className="flex flex-col flex-1 w-full min-w-0">
