@@ -5132,10 +5132,7 @@ Rules:
           const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
           const lastPassedLog = passedLogs[0];
           if (lastPassedLog?.output) {
-            protocolOutput = lastPassedLog.output.slice(0, 50000);
-            if (!isAdmin) {
-              protocolOutput = sanitizeProtocolOutput(protocolOutput);
-            }
+            protocolOutput = sanitizeProtocolOutput(lastPassedLog.output.slice(0, 50000));
           }
         }
 
@@ -5392,10 +5389,7 @@ Be specific about content differences, not process details. Do not mention inter
         const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
         const lastPassedLog = passedLogs[0];
         if (lastPassedLog?.output) {
-          protocolOutput = lastPassedLog.output.slice(0, 50000);
-          if (!isAdmin) {
-            protocolOutput = sanitizeProtocolOutput(protocolOutput);
-          }
+          protocolOutput = sanitizeProtocolOutput(lastPassedLog.output.slice(0, 50000));
         }
       }
       const protocolComplete = status === "completed";
@@ -5518,13 +5512,13 @@ Be specific about content differences, not process details. Do not mention inter
         protocolOutput = passedLogs[0].output.slice(0, 50000);
       }
 
-      if (!isAdminViewer && protocolOutput) {
+      if (protocolOutput) {
         protocolOutput = sanitizeProtocolOutput(protocolOutput);
       }
 
       const storedInput = logs.find(l => l.action === "session_input")?.prompt || "";
       let userInput: string | null = storedInput || null;
-      if (!isAdminViewer && userInput) {
+      if (userInput) {
         userInput = sanitizeProtocolOutput(userInput);
       }
       const normalizedStatus = (session.status === "hardlocked_reviewable" ? "hardlocked" : session.status) as "completed" | "hardlocked";
