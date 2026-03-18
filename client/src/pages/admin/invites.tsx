@@ -1204,7 +1204,7 @@ export default function AdminInvites() {
                           {code.label || <span className="text-white/55 italic">No label</span>}
                         </div>
                         <div className="space-y-1 min-w-[100px]" onClick={(e) => e.stopPropagation()}>
-                          <div className="flex items-center justify-between text-xs font-mono">
+                          <div className="flex items-center justify-between gap-2 text-xs font-mono">
                             {editingId === code.id ? (
                               <div className="flex items-center gap-1">
                                 <span className="text-white/65">{code.useCount}/</span>
@@ -1225,12 +1225,12 @@ export default function AdminInvites() {
                                 />
                               </div>
                             ) : (
-                              <span className={`${exhausted ? "text-amber-400/70" : "text-white/65"} flex items-center gap-1`}>
-                                {code.useCount}/{code.maxUses}
+                              <span className={`${exhausted ? "text-amber-400/70" : "text-white/65"} flex items-center gap-1 min-w-0`}>
+                                <span className="flex-1 min-w-0 truncate block">{code.useCount}/{code.maxUses}</span>
                                 <button
                                   data-testid={`button-edit-uses-${code.id}`}
                                   onClick={(e) => { e.stopPropagation(); startEditing(code); }}
-                                  className="p-0.5 rounded text-white/55 hover:text-amber-400 hover:bg-amber-500/10 transition-colors"
+                                  className="p-0.5 rounded text-white/55 hover:text-amber-400 hover:bg-amber-500/10 transition-colors shrink-0"
                                   aria-label={`Edit max uses for ${code.code}`}
                                   title="Edit max uses"
                                 >
@@ -1238,7 +1238,7 @@ export default function AdminInvites() {
                                 </button>
                               </span>
                             )}
-                            <Badge variant="outline" className={`h-4 px-1.5 text-xs font-mono font-bold ${
+                            <Badge variant="outline" className={`h-4 px-1.5 text-xs font-mono font-bold shrink-0 ${
                               exhausted
                                 ? "bg-amber-950/30 border-amber-500/25 text-amber-400/70"
                                 : "bg-green-950/30 border-green-500/25 text-green-400/70"
@@ -1319,7 +1319,7 @@ export default function AdminInvites() {
 
                       <div className="pl-6 space-y-1.5" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center gap-3">
-                          <div className="flex items-center gap-1.5 text-xs font-mono">
+                          <div className="flex items-center gap-1.5 text-xs font-mono flex-1 min-w-0">
                             {editingId === code.id ? (
                               <div className="flex items-center gap-1">
                                 <span className="text-white/65">{code.useCount}/</span>
@@ -1340,12 +1340,12 @@ export default function AdminInvites() {
                                 />
                               </div>
                             ) : (
-                              <span className={`${exhausted ? "text-amber-400/70" : "text-white/65"} flex items-center gap-1`}>
-                                {code.useCount}/{code.maxUses}
+                              <span className={`${exhausted ? "text-amber-400/70" : "text-white/65"} flex items-center gap-1 min-w-0`}>
+                                <span className="flex-1 min-w-0 truncate block">{code.useCount}/{code.maxUses}</span>
                                 <button
                                   data-testid={`button-edit-uses-${code.id}-mobile`}
                                   onClick={(e) => { e.stopPropagation(); startEditing(code); }}
-                                  className="p-0.5 rounded text-white/55 hover:text-amber-400 hover:bg-amber-500/10 transition-colors"
+                                  className="p-0.5 rounded text-white/55 hover:text-amber-400 hover:bg-amber-500/10 transition-colors shrink-0"
                                   aria-label={`Edit max uses for ${code.code}`}
                                   title="Edit max uses"
                                 >
@@ -1354,7 +1354,7 @@ export default function AdminInvites() {
                               </span>
                             )}
                           </div>
-                          <Badge variant="outline" className={`h-4 px-1.5 text-xs font-mono font-bold ${
+                          <Badge variant="outline" className={`h-4 px-1.5 text-xs font-mono font-bold shrink-0 ${
                             exhausted
                               ? "bg-amber-950/30 border-amber-500/25 text-amber-400/70"
                               : "bg-green-950/30 border-green-500/25 text-green-400/70"

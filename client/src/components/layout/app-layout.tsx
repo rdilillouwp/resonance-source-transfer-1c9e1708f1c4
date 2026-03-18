@@ -183,7 +183,7 @@ export function AppSidebar() {
                             style={{ color: isActive ? "rgba(0,229,255,0.88)" : "rgba(0,229,255,0.40)" }} />
                           <div className="flex flex-col min-w-0">
                             <span className="font-medium text-sm">{item.title}</span>
-                            {item.subtitle && <span className="text-xs font-mono text-white/55 leading-tight">{item.subtitle}</span>}
+                            {item.subtitle && <span className="block text-xs font-mono text-white/55 leading-tight truncate">{item.subtitle}</span>}
                           </div>
                           {isActive && (
                             <div style={{
