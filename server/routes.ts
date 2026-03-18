@@ -4814,7 +4814,10 @@ Rules:
       })().catch(err => console.error(`[PUBLIC RUN] Unhandled error in standard output IIFE for session ${session.id}:`, err));
 
       let notifyEmail: string | null = null;
-      if (!isAdminSession) {
+      const reqNotifyEmail = typeof req.body.notifyEmail === "string" ? req.body.notifyEmail.trim() : null;
+      if (reqNotifyEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reqNotifyEmail)) {
+        notifyEmail = reqNotifyEmail;
+      } else if (!isAdminSession) {
         try {
           notifyEmail = await storage.getEmailForSession(session.id);
         } catch (e) {

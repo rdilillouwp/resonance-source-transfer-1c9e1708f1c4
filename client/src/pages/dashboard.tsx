@@ -171,8 +171,8 @@ export default function Dashboard() {
     staleTime: 60000,
   });
   const { data: pendingApiRequests } = useQuery<{ id: number; orgName: string; contactEmail: string; status: string; createdAt: string }[]>({
-    queryKey: ["/api/admin/api-requests", "pending"],
-    queryFn: () => adminFetch("/api/admin/api-requests?status=pending").then(r => r.json()),
+    queryKey: ["/api/admin/api-access-requests", "pending"],
+    queryFn: () => adminFetch("/api/admin/api-access-requests?status=pending").then(r => r.json()),
     staleTime: 30000,
   });
   const { data: pendingAccessRequests } = useQuery<{ id: number; email: string; status: string; createdAt: string }[]>({
@@ -201,7 +201,7 @@ export default function Dashboard() {
 
   const activeSessions = useMemo(() => sessions?.filter(s => s.status === "in_progress") || [], [sessions]);
   const blockedSessions = useMemo(() => sessions?.filter(s => s.status === "hardlocked") || [], [sessions]);
-  const completedSessions = useMemo(() => sessions?.filter(s => s.status === "completed") || [], [sessions]);
+  const completedSessions = useMemo(() => sessions?.filter(s => s.status === "completed" || s.status === "completed_with_errors") || [], [sessions]);
 
   const sessionSparkline = useMemo(() => {
     if (!sessions?.length) return [];

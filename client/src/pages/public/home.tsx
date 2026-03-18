@@ -22,7 +22,7 @@ import {
   Key, Settings2, CheckCheck, Trash2, KeyRound, ArrowLeftRight, Clock,
   Upload, XCircle, ChevronLeft, Star, ChevronUp, Square, StopCircle,
   ImageIcon, Database, Hash, Scale, Layers, Package, Type, Heart, HelpCircle, History,
-  LogOut,
+  LogOut, Mail,
 } from "lucide-react";
 import { ANALYSIS_CATEGORIES, type AnalysisCategory, type SelectedAnalysisType } from "@/lib/analysis-types";
 import { useRuntimeStats } from "@/hooks/use-runtime-stats";
@@ -806,7 +806,7 @@ function AnalysisTypeSelector({
 
 // ── CommandInput ──────────────────────────────────────────────────────────────
 
-function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData, viewOnly, isAdmin, analysisType, setAnalysisType }: {
+function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData, viewOnly, isAdmin, analysisType, setAnalysisType, notifyEmail, setNotifyEmail }: {
   input: string; setInput: (v: string) => void;
   onRun: () => void; runState: RunState;
   selectedProvider: ProviderName;
@@ -818,6 +818,8 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
   isAdmin?: boolean;
   analysisType: SelectedAnalysisType | null;
   setAnalysisType: (v: SelectedAnalysisType | null) => void;
+  notifyEmail: string;
+  setNotifyEmail: (v: string) => void;
 }) {
   const isRunning = runState === "running";
   const selectedOption = CONTENT_TYPE_OPTIONS.find(o => o.value === contentType)!;
@@ -1005,6 +1007,23 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
         </div>
         <span className="text-[12px] font-mono text-white/50 ml-1 hidden sm:inline">{selectedOption.desc}</span>
       </div>
+      {!isRunning && !viewOnly && (
+        <div className="px-3 sm:px-5 py-2 border-t border-white/5 flex items-center gap-2">
+          <Mail className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(0,229,255,0.45)" }} />
+          <input
+            type="email"
+            data-testid="input-notify-email"
+            placeholder="Email for notification when done (optional)"
+            value={notifyEmail}
+            onChange={e => setNotifyEmail(e.target.value)}
+            className="flex-1 bg-transparent text-xs font-mono text-white/70 placeholder:text-white/30 outline-none border-none"
+            style={{ fontSize: "16px", lineHeight: "1.5" }}
+          />
+          {notifyEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()) && (
+            <span className="text-[10px] font-mono text-red-400/60 shrink-0">Invalid email</span>
+          )}
+        </div>
+      )}
       <div className="px-3 sm:px-5 py-1.5 border-t border-white/5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <span className={`text-[12px] font-mono tabular-nums transition-colors ${!isAdmin && input.length >= INPUT_LIMIT ? "text-red-400/70" : !isAdmin && input.length > INPUT_LIMIT * 0.9 ? "text-yellow-400/60" : "text-white/55"}`}>
@@ -1051,7 +1070,11 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
             <span>Running server-side — you can safely close this tab and return later to view results.</span>
           </div>
           <div className="flex items-center justify-center gap-2 text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.65)" }}>
-            <span data-testid="text-email-notification-info">Email notification will be sent when your analysis completes (if configured).</span>
+            <span data-testid="text-email-notification-info">
+            {notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim())
+              ? `Notification will be sent to ${notifyEmail.trim()} when complete.`
+              : "Email notification will be sent when your analysis completes (if configured)."}
+          </span>
           </div>
         </div>
       )}
@@ -4152,6 +4175,7 @@ export default function PublicHome() {
   });
   const [remainingUses, setRemainingUses] = useState<number | null>(null);
   const [newRunLoading, setNewRunLoading] = useState(false);
+  const [notifyEmail, setNotifyEmail] = useState("");
   const [codeExhaustedMsg, setCodeExhaustedMsg] = useState<string | null>(null);
   const [apiAccessDialogOpen, setApiAccessDialogOpen] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState<boolean>(() => {
@@ -4317,6 +4341,7 @@ export default function PublicHome() {
           ...(effectiveContentType ? { inputContentType: effectiveContentType } : {}),
           ...(imageData ? { imageData } : {}),
           ...(analysisType ? { analysisType: { categoryId: analysisType.categoryId, typeId: analysisType.typeId } } : {}),
+          ...(notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()) ? { notifyEmail: notifyEmail.trim() } : {}),
           deviceInfo: getDeviceInfo(),
         }),
       });
@@ -4454,6 +4479,7 @@ export default function PublicHome() {
           ...(effectiveContentType ? { inputContentType: effectiveContentType } : {}),
           ...(imageData ? { imageData } : {}),
           ...(analysisType ? { analysisType: { categoryId: analysisType.categoryId, typeId: analysisType.typeId } } : {}),
+          ...(notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()) ? { notifyEmail: notifyEmail.trim() } : {}),
           deviceInfo: getDeviceInfo(),
         }),
       });
@@ -4487,7 +4513,7 @@ export default function PublicHome() {
   const handleReset = () => {
     stopPolling(); stopComparisonPolling();
     setRunState("idle"); setStatus(null); setSessionId(null);
-    setError(null); setInput("");
+    setError(null); setInput(""); setNotifyEmail("");
     setReviewSubmitted(false);
     outputSeenRef.current = false;
     setComparisonGroupId(null); setComparisonGroupStatus(null);
@@ -4506,6 +4532,7 @@ export default function PublicHome() {
       setStatus(null);
       setError(null);
       setInput("");
+      setNotifyEmail("");
       setImageData(null);
       setReviewSubmitted(false);
       outputSeenRef.current = false;
@@ -4944,7 +4971,7 @@ export default function PublicHome() {
                           </div>}
                         </div>
                       )}
-                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} />
+                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail} />
                       {viewOnly && !isAdmin && runState === "idle" && (
                         <div data-testid="view-only-new-run" className="glass-panel rounded-xl p-4 space-y-3" style={{ borderColor: "rgba(0,229,255,0.15)" }}>
                           <div className="flex items-center gap-2">
