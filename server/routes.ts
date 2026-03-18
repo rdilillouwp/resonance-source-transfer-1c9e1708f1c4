@@ -3,6 +3,7 @@ import type { Server } from "http";
 import cookieParser from "cookie-parser";
 import { storage } from "./storage";
 import type { CrossRunPattern, PhaseExecution, AuditLog } from "@shared/schema";
+import type { OutputBundle } from "@shared/canonical-types";
 import { sessions } from "@shared/schema";
 import { db } from "./db";
 import { sql, eq, and, or, desc } from "drizzle-orm";
@@ -1271,6 +1272,77 @@ export async function registerRoutes(
       res.json({ request: updated });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- ADMIN FULL SESSION REPORT EXPORT ---
+  app.get("/api/admin/sessions/:id/full-export", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const sessionId = Number(req.params.id);
+      if (isNaN(sessionId)) return res.status(404).json({ message: "Session not found" });
+
+      const [session, logs, executions, bundleRecord, symbolRows, execSummary] = await Promise.all([
+        storage.getSession(sessionId),
+        storage.getAuditLogs(sessionId),
+        storage.getPhaseExecutions(sessionId),
+        storage.getOutputBundleBySession(sessionId),
+        storage.getSymbolExtractionsBySession(sessionId),
+        storage.getExecutiveSummary(sessionId),
+      ]);
+
+      if (!session) return res.status(404).json({ message: "Session not found" });
+      if (session.status !== "completed") {
+        return res.status(400).json({ message: "Export is only available for completed sessions" });
+      }
+
+      const protocol = await storage.getProtocol(session.protocolId);
+
+      let finalBundleRecord = bundleRecord;
+      if (!finalBundleRecord && session.status === "completed") {
+        const { assembleOutputBundle } = await import("./lib/runtime/output-bundle-assembler");
+        await assembleOutputBundle(sessionId);
+        finalBundleRecord = await storage.getOutputBundleBySession(sessionId);
+      }
+
+      const inputLog = logs.find(l => l.action === "session_input");
+      const userInput = inputLog?.prompt ?? null;
+
+      const firstLogTime = logs.length > 0
+        ? Math.min(...logs.map(l => new Date(l.createdAt).getTime()))
+        : null;
+      const lastLogTime = logs.length > 0
+        ? Math.max(...logs.map(l => new Date(l.createdAt).getTime()))
+        : null;
+      const runtimeDurationMs = firstLogTime && lastLogTime ? lastLogTime - firstLogTime : null;
+
+      const { buildStructuredReport, generateFullReportHtml } = await import("./lib/full-report-generator");
+      const reportInput = {
+        session,
+        protocolName: protocol?.name ?? "Unknown",
+        protocolVersion: protocol?.version ?? "unknown",
+        auditLogs: logs,
+        phaseExecutions: executions,
+        outputBundle: (finalBundleRecord?.bundle as OutputBundle | null) ?? null,
+        symbolExtractions: symbolRows,
+        executiveSummary: execSummary ?? null,
+        userInput,
+        runtimeDurationMs,
+      };
+
+      const format = (req.query.format as string) ?? "html";
+      if (format === "json") {
+        const structured = buildStructuredReport(reportInput);
+        res.json(structured);
+      } else {
+        const html = generateFullReportHtml(reportInput);
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        res.setHeader("Content-Disposition", `attachment; filename="session-${sessionId}-full-report.html"`);
+        res.send(html);
+      }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Internal server error";
+      res.status(500).json({ message });
     }
   });
 

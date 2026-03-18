@@ -40,6 +40,7 @@ The application features distinct Public User Interface and Admin Control Panel 
 - **Execution Integrity**: Enforces strict sequential dependencies and separates core (1-16) from packaging (17-21) phases.
 - **Output Bundle System**: Stores structured JSON bundles of completed sessions.
 - **Forensic Audit Tool**: Admin-only tool for comparing two runs, analyzing divergence, and phase-by-phase execution maps.
+- **Full Session Report Export**: Admin-only feature to export a comprehensive, investor-ready HTML report for completed sessions. Accessible via "Export Full Report" button in the Activity Log session detail view. The self-contained HTML document includes cover page, executive summary, user input, phase-by-phase thinking steps, symbol extractions, output bundle, scoring, audit trail, and behavioral signals. Endpoint: `GET /api/admin/sessions/:id/full-export`.
 - **Protocol Shield**: Admin-only feature for shielded execution mode to protect proprietary information by sending generic prompts to AI providers and applying the framework server-side.
 
 **Execution Mode & Permission System:**

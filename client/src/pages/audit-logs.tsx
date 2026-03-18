@@ -14,7 +14,8 @@ import {
   Loader2, Search, Shield, ChevronDown, ChevronRight, Lock,
   Check, RefreshCw, X, Activity, ArrowLeft, AlertTriangle,
   Cpu, Zap, Terminal, FileText, Layers, Package, Hash, Scale,
-  Type, Eye, Bot, DollarSign, Droplets, ShieldCheck, UserCheck
+  Type, Eye, Bot, DollarSign, Droplets, ShieldCheck, UserCheck,
+  Download
 } from "lucide-react";
 import { format } from "date-fns";
 import { Link, useSearch, useLocation } from "wouter";
@@ -897,6 +898,7 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
   const [selectedSessionId, setSelectedSessionId] = useState<number | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("");
+  const [exportLoading, setExportLoading] = useState(false);
   useEffect(() => {
     const params = new URLSearchParams(searchStr);
     const s = params.get("status") ?? "";
@@ -1111,6 +1113,40 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
               <Link href={`/sessions/${selectedSessionId}`} className="text-xs font-mono text-primary/60 hover:text-primary">
                 Open runner →
               </Link>
+              {selectedSession.status === "completed" && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={exportLoading}
+                  data-testid="button-export-full-report"
+                  className="h-7 px-2.5 text-xs font-mono text-emerald-400/70 hover:text-emerald-400 hover:bg-emerald-950/30"
+                  onClick={async (e) => {
+                    e.stopPropagation();
+                    setExportLoading(true);
+                    try {
+                      const res = await adminFetch(`/api/admin/sessions/${selectedSessionId}/full-export`);
+                      if (!res.ok) throw new Error("Export failed");
+                      const blob = await res.blob();
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement("a");
+                      a.href = url;
+                      a.download = `session-${selectedSessionId}-full-report.html`;
+                      document.body.appendChild(a);
+                      a.click();
+                      document.body.removeChild(a);
+                      URL.revokeObjectURL(url);
+                    } catch (err: unknown) {
+                      const msg = err instanceof Error ? err.message : "Export failed";
+                      alert(`Export error: ${msg}`);
+                    } finally {
+                      setExportLoading(false);
+                    }
+                  }}
+                >
+                  {exportLoading ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Download className="w-3 h-3 mr-1" />}
+                  Export Full Report
+                </Button>
+              )}
             </div>
           )}
         </div>
