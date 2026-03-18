@@ -6625,9 +6625,10 @@ Be specific about content differences, not process details. Do not mention inter
       const allEngines = ["emergence_detection", "cross_run_pattern_detection", "resonance_pattern_extraction"];
       const sessionEngineMap = new Map<number, Set<string>>();
       for (const log of existingAuditLogs) {
-        if (log.action === "analysis_pipeline_completed" && log.sessionId && log.details?.engine) {
+        const details = log.details as Record<string, unknown> | null;
+        if (log.action === "analysis_pipeline_completed" && log.sessionId && details?.engine) {
           if (!sessionEngineMap.has(log.sessionId)) sessionEngineMap.set(log.sessionId, new Set());
-          sessionEngineMap.get(log.sessionId)!.add(log.details.engine as string);
+          sessionEngineMap.get(log.sessionId)!.add(details.engine as string);
         }
       }
 

@@ -392,7 +392,7 @@ function ReviewsContent() {
 export default function ReviewsPage() {
   return (
     <SidebarProvider style={{ "--sidebar-width": "13rem" } as CSSProperties}>
-      <div className="flex min-h-screen h-screen-safe w-full relative">
+      <div className="flex h-screen min-h-screen h-screen-safe w-full relative">
         <AnimatedBackground />
         <ReviewsSidebar />
 

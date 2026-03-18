@@ -125,7 +125,7 @@ function ProtocolPulse({ activeSessions, totalSessions }: { activeSessions: numb
   );
 }
 
-function RuntimeTicker({ sessions }: { sessions: { id: number; status: string; createdAt: string; currentPhaseIndex?: number }[] }) {
+function RuntimeTicker({ sessions }: { sessions: { id: number; status: string; createdAt: string | Date; currentPhaseIndex?: number }[] }) {
   const recentEvents = useMemo(() => {
     if (!sessions?.length) return [];
     const sorted = [...sessions]
