@@ -709,6 +709,36 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
                     className="analysis-ring-glow" />
                 );
               })()}
+
+              {ring.catIndices.map((ci, labelIdx) => {
+                const catLabel = PHASE_CATEGORIES[ci].name;
+                const catColor = CATEGORY_RING_COLORS[ci] || ringColor;
+                const catPhases = PHASE_CATEGORIES[ci].phases;
+                const catMidPhaseIdx = (catPhases[0] - 1 + (catPhases.length - 1) / 2);
+                const catMidAngle = -Math.PI / 2 + (catMidPhaseIdx / TOTAL) * 2 * Math.PI;
+                const offsetAngle = ring.catIndices.length > 1 ? (labelIdx === 0 ? -0.12 : 0.12) : 0;
+                const finalAngle = catMidAngle + offsetAngle;
+                const labelDist = r + t / 2 + 5;
+                const lxR = CX + labelDist * Math.cos(finalAngle);
+                const lyR = CY + labelDist * Math.sin(finalAngle);
+                const degR = (finalAngle * 180) / Math.PI;
+                const flipR = degR > 90 || degR < -90;
+                const rotR = flipR ? degR + 180 : degR;
+                const isRingCatActive = categoryCompletion[ci].active && runState === "running";
+                return (
+                  <text key={`ringlabel-${ri}-${ci}`} x={lxR} y={lyR}
+                    textAnchor="middle" dominantBaseline="middle"
+                    fontSize="3.5" fontFamily="'JetBrains Mono', monospace"
+                    fontWeight="600"
+                    fill={catColor.color}
+                    fillOpacity={isRingCatActive ? 0.8 : 0.4}
+                    letterSpacing="0.5"
+                    transform={`rotate(${rotR}, ${lxR}, ${lyR})`}
+                    style={{ paintOrder: "stroke", stroke: "rgba(0,0,0,0.6)", strokeWidth: 1 }}>
+                    {catLabel}
+                  </text>
+                );
+              })}
             </g>
           );
         })}
@@ -978,23 +1008,16 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
                 {ROMAN[num]}
               </text>
 
-              {(() => {
-                const showName = isActive || (activePhaseNum !== null && Math.abs(num - activePhaseNum) <= 2)
-                  || (activePhaseNum === 1 && num >= 23) || (activePhaseNum === 24 && num <= 2)
-                  || (activePhaseNum === 2 && num === 24) || (activePhaseNum === 23 && num === 1);
-                return showName ? (
-                  <text x={sx} y={sy} textAnchor="middle" dominantBaseline="middle"
-                    fontSize="3.2" fontFamily="'JetBrains Mono', monospace"
-                    fontWeight={isActive ? "700" : isComplete ? "500" : "400"}
-                    fill={isActive ? "#00e5ff" : isComplete ? "#00b8d4" : "#4a7a8a"}
-                    fillOpacity={isActive ? 0.8 : isComplete ? 0.55 : 0.3}
-                    letterSpacing="0.2"
-                    transform={`rotate(${textRot}, ${sx}, ${sy})`}
-                    style={isActive ? { paintOrder: "stroke", stroke: "rgba(0,0,0,0.4)", strokeWidth: 1 } : undefined}>
-                    {PHASE_LABELS[num]}
-                  </text>
-                ) : null;
-              })()}
+              <text x={sx} y={sy} textAnchor="middle" dominantBaseline="middle"
+                fontSize={isActive ? "5.5" : "4.5"} fontFamily="'JetBrains Mono', monospace"
+                fontWeight={isActive ? "700" : isComplete ? "600" : "500"}
+                fill={isActive ? "#00e5ff" : isComplete ? "#00b8d4" : isSkipped ? "#3d3d3d" : "#6a9aaa"}
+                fillOpacity={isActive ? 0.95 : isComplete ? 0.75 : isSkipped ? 0.3 : 0.5}
+                letterSpacing="0.3"
+                transform={`rotate(${textRot}, ${sx}, ${sy})`}
+                style={{ paintOrder: "stroke", stroke: "rgba(0,0,0,0.5)", strokeWidth: 1.5 }}>
+                {PHASE_LABELS[num]}
+              </text>
 
               {isComplete && (
                 <DiamondIndicator cx={ix} cy={iy} size={3.5}
@@ -1264,11 +1287,13 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
               <text x={x} y={y}
                 textAnchor="middle" dominantBaseline="middle"
-                fontSize="6.5" fontFamily="'Orbitron', monospace"
-                fill={isActive ? activeColor : cc.ratio >= 1 ? doneColor : "#8B7355"}
-                fillOpacity={isActive ? 0.7 : cc.ratio >= 1 ? 0.55 : 0.25}
-                letterSpacing="1.2"
+                fontSize="9" fontFamily="'Orbitron', monospace"
+                fontWeight="700"
+                fill={isActive ? activeColor : cc.ratio >= 1 ? doneColor : "#a09080"}
+                fillOpacity={isActive ? 0.95 : cc.ratio >= 1 ? 0.8 : 0.55}
+                letterSpacing="1.5"
                 filter={isActive ? "url(#subtleGlow)" : undefined}
+                style={{ paintOrder: "stroke", stroke: "rgba(0,0,0,0.7)", strokeWidth: 2.5 }}
                 data-testid={`quadrant-label-${label.toLowerCase()}`}>
                 {label}
               </text>
