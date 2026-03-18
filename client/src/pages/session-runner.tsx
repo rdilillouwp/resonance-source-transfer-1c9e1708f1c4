@@ -871,10 +871,11 @@ export default function SessionRunner() {
                                 });
                                 const data = await res.json();
                                 if (res.ok) {
-                                  toast({ title: "Override authorized", description: data.message });
+                                  toast({ title: "Override authorized", description: "Resuming execution..." });
                                   setOverrideJustification("");
-                                  queryClient.invalidateQueries({ queryKey: ["/api/sessions", sessionId] });
-                                  queryClient.invalidateQueries({ queryKey: ["/api/sessions"] });
+                                  await queryClient.invalidateQueries({ queryKey: ["/api/sessions", sessionId] });
+                                  await queryClient.invalidateQueries({ queryKey: ["/api/sessions"] });
+                                  setTimeout(() => handleAutoRun(), 500);
                                 } else {
                                   toast({ title: "Override failed", description: data.message, variant: "destructive" });
                                 }

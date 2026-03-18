@@ -89,6 +89,73 @@ const SEVERITY_COLORS = {
 };
 
 
+function ProtocolPulse({ activeSessions, totalSessions }: { activeSessions: number; totalSessions: number }) {
+  const r = 52;
+  const circ = 2 * Math.PI * r;
+  const loadPct = totalSessions > 0 ? Math.min(1, activeSessions / Math.max(totalSessions, 1)) : 0;
+  const offset = circ * (1 - loadPct);
+  return (
+    <div className="relative flex items-center justify-center" style={{ width: 140, height: 140 }}>
+      <svg width={140} height={140} viewBox="0 0 140 140" className="absolute inset-0">
+        <circle cx="70" cy="70" r={r} fill="none" stroke="rgba(0,229,255,0.06)" strokeWidth="4" />
+        <circle cx="70" cy="70" r={r} fill="none" stroke="rgba(0,229,255,0.35)" strokeWidth="4"
+          strokeDasharray={circ} strokeDashoffset={offset}
+          strokeLinecap="round" transform="rotate(-90 70 70)"
+          className="transition-all duration-1000" />
+        <circle cx="70" cy="70" r={r + 8} fill="none" stroke="rgba(0,229,255,0.04)" strokeWidth="1" strokeDasharray="4 8" />
+        <circle cx="70" cy="70" r={r - 12} fill="none" stroke="rgba(0,229,255,0.08)" strokeWidth="1" />
+      </svg>
+      <div className="relative text-center select-none">
+        <div className="font-orbitron text-2xl font-bold leading-none"
+          style={{ color: activeSessions > 0 ? "rgba(0,229,255,0.95)" : "rgba(255,255,255,0.25)" }}>
+          {activeSessions}
+        </div>
+        <div className="text-[10px] font-mono uppercase tracking-[0.22em] mt-1"
+          style={{ color: "rgba(0,229,255,0.40)" }}>
+          {activeSessions === 1 ? "ACTIVE" : "ACTIVE"}
+        </div>
+      </div>
+      {activeSessions > 0 && (
+        <div className="absolute inset-0 rounded-full animate-pulse" style={{
+          boxShadow: "0 0 30px rgba(0,229,255,0.08), inset 0 0 20px rgba(0,229,255,0.03)",
+          pointerEvents: "none",
+        }} />
+      )}
+    </div>
+  );
+}
+
+function RuntimeTicker({ sessions }: { sessions: { id: number; status: string; createdAt: string; currentPhaseIndex?: number }[] }) {
+  const recentEvents = useMemo(() => {
+    if (!sessions?.length) return [];
+    const sorted = [...sessions]
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, 6);
+    return sorted.map(s => {
+      const label = s.status === "in_progress" ? "RUNNING" : s.status === "completed" ? "DONE" : s.status === "hardlocked" ? "BLOCKED" : s.status.toUpperCase();
+      const color = s.status === "in_progress" ? "rgba(59,130,246,0.70)" : s.status === "completed" ? "rgba(34,197,94,0.60)" : s.status === "hardlocked" ? "rgba(239,68,68,0.60)" : "rgba(255,255,255,0.30)";
+      return { id: s.id, label, color, time: formatDistanceToNow(new Date(s.createdAt), { addSuffix: true }), phase: s.currentPhaseIndex ?? 0 };
+    });
+  }, [sessions]);
+
+  if (recentEvents.length === 0) return null;
+
+  return (
+    <div className="flex items-center gap-3 overflow-x-auto pb-1 scrollbar-hide">
+      {recentEvents.map((e) => (
+        <Link key={e.id} href={`/sessions/${e.id}`}>
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg shrink-0 cursor-pointer transition-all hover:scale-105"
+            style={{ background: "rgba(0,0,0,0.30)", border: "1px solid rgba(0,229,255,0.08)" }}>
+            <div className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: e.color }} />
+            <span className="text-[10px] font-mono tracking-wide" style={{ color: e.color }}>{e.label}</span>
+            <span className="text-[10px] font-mono text-white/25">#{e.id}</span>
+          </div>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
 export default function Dashboard() {
   const { data: protocols, isLoading: isLoadingProtocols } = useProtocols();
   const { data: sessions, isLoading: isLoadingSessions } = useSessions();
@@ -224,6 +291,30 @@ export default function Dashboard() {
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <WolfPageHeader title="Dashboard" subtitle="See what's happening at a glance" icon={Activity} />
+
+      <div className="rounded-xl overflow-hidden" data-testid="panel-command-center"
+        style={{
+          background: "linear-gradient(135deg, rgba(0,229,255,0.03) 0%, rgba(6,10,15,0.95) 40%, rgba(0,229,255,0.02) 100%)",
+          border: "1px solid rgba(0,229,255,0.10)",
+        }}>
+        <div className="p-6 flex flex-col md:flex-row items-center gap-6">
+          <ProtocolPulse activeSessions={activeSessions.length} totalSessions={totalSessions} />
+          <div className="flex-1 min-w-0 space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{
+                background: statusColor,
+                boxShadow: `0 0 10px ${statusColor}80`,
+              }} />
+              <span className="text-sm font-medium text-white/80">{statusMessage}</span>
+            </div>
+            <div className="flex items-center gap-4 text-xs font-mono text-white/40">
+              {activeSessions.length > 0 && <span>{activeSessions.length} running now</span>}
+              <span>{completionRate}% completion rate ({completedSessions.length} of {totalSessions})</span>
+            </div>
+            <RuntimeTicker sessions={sessions || []} />
+          </div>
+        </div>
+      </div>
 
       <div className="rounded-xl p-4 flex items-center gap-4"
         data-testid="panel-system-health"
