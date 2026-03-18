@@ -413,15 +413,18 @@ export default function Dashboard() {
                 </Link>
               )}
               {hasBans && (
-                <div className="flex items-center gap-3 p-3 rounded-lg"
-                  data-testid="attention-bans"
-                  style={{ background: "rgba(239,68,68,0.04)", border: "1px solid rgba(239,68,68,0.10)" }}>
-                  <Ban className="w-4 h-4 shrink-0" style={{ color: "rgba(239,68,68,0.50)" }} />
-                  <div className="flex-1 min-w-0">
-                    <span className="text-sm font-medium text-white/60">{bans!.length} banned IP{bans!.length !== 1 ? "s" : ""}</span>
-                    <p className="text-xs font-mono text-white/30 mt-0.5">These IPs are banned from using the system due to violations</p>
+                <Link href="/settings#protection">
+                  <div className="flex items-center gap-3 p-3 rounded-lg cursor-pointer transition-all hover:bg-white/[0.03]"
+                    data-testid="attention-bans"
+                    style={{ background: "rgba(239,68,68,0.04)", border: "1px solid rgba(239,68,68,0.10)" }}>
+                    <Ban className="w-4 h-4 shrink-0" style={{ color: "rgba(239,68,68,0.50)" }} />
+                    <div className="flex-1 min-w-0">
+                      <span className="text-sm font-medium text-white/60">{bans!.length} banned IP{bans!.length !== 1 ? "s" : ""}</span>
+                      <p className="text-xs font-mono text-white/30 mt-0.5">These IPs are banned from using the system due to violations</p>
+                    </div>
+                    <ChevronDown className="w-3.5 h-3.5 -rotate-90 text-white/20" />
                   </div>
-                </div>
+                </Link>
               )}
             </div>
           </div>
@@ -490,7 +493,7 @@ export default function Dashboard() {
           </div>
         </Link>
 
-        <Link href="/sessions#activity">
+        <Link href={lastBlocked ? `/sessions/${lastBlocked.id}` : "/sessions#activity"}>
           <div className="glass-panel rounded-xl p-4 cursor-pointer hover:border-red-500/30 transition-all group"
             data-testid="card-stat-hardlocked"
             style={{ background: "linear-gradient(135deg, rgba(239,68,68,0.04) 0%, rgba(6,10,15,0.6) 100%)", borderLeft: "3px solid rgba(239,68,68,0.35)" }}>

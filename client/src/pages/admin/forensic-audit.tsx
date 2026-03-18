@@ -7,6 +7,7 @@ import { Loader2, Search, AlertTriangle, CheckCircle, XCircle, ArrowRight, FileS
 import { SectionHelper } from "@/components/section-helper";
 import { useState } from "react";
 import { apiRequest } from "@/lib/queryClient";
+import { Link } from "wouter";
 
 type PhaseEntry = {
   phaseId: string;
@@ -219,11 +220,23 @@ export default function ForensicAudit({ embedded }: { embedded?: boolean } = {})
                           <tr key={phaseId} className="border-b border-zinc-800/50" data-testid={`row-phase-${phaseId}`}>
                             <td className="py-2 px-3 font-mono text-zinc-300">{phaseId}</td>
                             <td className="py-2 px-3 text-center">
-                              <Badge variant="outline" className={statusColor(a?.status || "n/a")}>{a?.status || "n/a"}</Badge>
+                              {a?.status === "hardlocked" ? (
+                                <Link href={`/sessions/${result.runA.sessionId}`} className="inline-block" data-testid={`link-phase-status-a-${phaseId}`}>
+                                  <Badge variant="outline" className={`${statusColor(a.status)} cursor-pointer hover:brightness-125 transition-all`}>{a.status}</Badge>
+                                </Link>
+                              ) : (
+                                <Badge variant="outline" className={statusColor(a?.status || "n/a")}>{a?.status || "n/a"}</Badge>
+                              )}
                             </td>
                             <td className="py-2 px-3 text-center text-zinc-400">{a?.retries ?? "-"}</td>
                             <td className="py-2 px-3 text-center">
-                              <Badge variant="outline" className={statusColor(b?.status || "n/a")}>{b?.status || "n/a"}</Badge>
+                              {b?.status === "hardlocked" ? (
+                                <Link href={`/sessions/${result.runB.sessionId}`} className="inline-block" data-testid={`link-phase-status-b-${phaseId}`}>
+                                  <Badge variant="outline" className={`${statusColor(b.status)} cursor-pointer hover:brightness-125 transition-all`}>{b.status}</Badge>
+                                </Link>
+                              ) : (
+                                <Badge variant="outline" className={statusColor(b?.status || "n/a")}>{b?.status || "n/a"}</Badge>
+                              )}
                             </td>
                             <td className="py-2 px-3 text-center text-zinc-400">{b?.retries ?? "-"}</td>
                             <td className="py-2 px-3 text-center">

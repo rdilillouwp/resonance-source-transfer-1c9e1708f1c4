@@ -7,8 +7,8 @@ import { Loader2, Zap, DollarSign, Server, Wifi, Search, BarChart3, Database, Dr
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { format } from "date-fns";
 import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
-import { useState, useMemo } from "react";
-import { Link } from "wouter";
+import { useState, useMemo, useEffect } from "react";
+import { Link, useSearch } from "wouter";
 import { DetailPanel, DetailSection, DetailField } from "@/components/detail-panel";
 import { EnrichedIpPanel } from "@/components/enriched-ip-panel";
 import { SectionHelper } from "@/components/section-helper";
@@ -114,16 +114,28 @@ const sessionComparators: Record<SessionSortKey, (a: SessionUsage, b: SessionUsa
 const sortBtnClass = "text-xs font-mono text-white/40 uppercase cursor-pointer select-none hover:text-white/65 transition-colors whitespace-nowrap inline-flex items-center gap-1";
 
 export default function AdminUsage() {
-  const [ipFilter, setIpFilter] = useState("");
+  const searchStr = useSearch();
+  const urlIp = new URLSearchParams(searchStr).get("ip");
+  const [ipFilter, setIpFilter] = useState(urlIp || "");
   const [showAllIps, setShowAllIps] = useState(false);
   const [showAllSessions, setShowAllSessions] = useState(false);
   const ROW_LIMIT = 10;
-  const [ipSectionOpen, setIpSectionOpen] = useState(false);
-  const [sessionSectionOpen, setSessionSectionOpen] = useState(false);
-  const [sessionFilter, setSessionFilter] = useState("");
+  const [ipSectionOpen, setIpSectionOpen] = useState(!!urlIp);
+  const [sessionSectionOpen, setSessionSectionOpen] = useState(!!urlIp);
+  const [sessionFilter, setSessionFilter] = useState(urlIp || "");
   const [selectedIpAddr, setSelectedIpAddr] = useState<string | null>(null);
   const [selectedIpName, setSelectedIpName] = useState<string | undefined>(undefined);
   const [selectedSession, setSelectedSession] = useState<SessionUsage | null>(null);
+
+  useEffect(() => {
+    const ip = new URLSearchParams(searchStr).get("ip");
+    if (ip) {
+      setIpFilter(ip);
+      setSessionFilter(ip);
+      setIpSectionOpen(true);
+      setSessionSectionOpen(true);
+    }
+  }, [searchStr]);
 
   const { data, isLoading, error } = useQuery<UsageData>({
     queryKey: ["/api/admin/usage"],
@@ -496,7 +508,13 @@ export default function AdminUsage() {
                         <span className="text-white/45 truncate">—</span>
                       )}
                       <span className="text-white/45 truncate">{row.routeProfile ?? "—"}</span>
-                      <span>{statusBadge(row.status)}</span>
+                      <span>
+                        {(row.status === "hardlocked" || row.status === "hardlocked_reviewable") ? (
+                          <Link href={`/sessions/${row.sessionId}`} onClick={(e) => e.stopPropagation()} data-testid={`link-status-${row.sessionId}`}>
+                            <span className="cursor-pointer hover:brightness-125 transition-all">{statusBadge(row.status)}</span>
+                          </Link>
+                        ) : statusBadge(row.status)}
+                      </span>
                       <span className="text-white/50 text-right">{fmt(row.promptTokens)}</span>
                       <span className="text-white/50 text-right">{fmt(row.completionTokens)}</span>
                       <span className="text-white/75 text-right">{fmt(row.totalTokens)}</span>

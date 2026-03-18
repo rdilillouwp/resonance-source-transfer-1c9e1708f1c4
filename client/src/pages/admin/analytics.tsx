@@ -11,6 +11,7 @@ import { DetailPanel, DetailSection, DetailField } from "@/components/detail-pan
 import { EnrichedIpPanel } from "@/components/enriched-ip-panel";
 import { SectionHelper } from "@/components/section-helper";
 import { formatDistanceToNow } from "date-fns";
+import { Link } from "wouter";
 import {
   AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, Legend, Cell,
@@ -420,7 +421,18 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
                           {user.isVpn && <span className="text-amber-400/60 ml-1 text-xs">VPN</span>}
                         </span>
                         <span className="text-white/55 text-right">{user.sessionCount}</span>
-                        <span className={`text-right ${user.hardlocks > 0 ? "text-red-400/80" : "text-white/45"}`}>{user.hardlocks}</span>
+                        <span className={`text-right ${user.hardlocks > 0 ? "text-red-400/80" : "text-white/45"}`}>
+                          {user.hardlocks > 0 ? (
+                            <Link
+                              href={`/usage?ip=${encodeURIComponent(user.ip)}`}
+                              className="hover:underline hover:text-red-300 transition-colors"
+                              data-testid={`link-hardlocks-${user.ip}`}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {user.hardlocks}
+                            </Link>
+                          ) : user.hardlocks}
+                        </span>
                         <span className={`text-right ${user.totalRetries > 5 ? "text-amber-400/80" : "text-white/45"}`}>{user.totalRetries}</span>
                         <span className="text-right">
                           {user.riskFlag ? (
