@@ -934,7 +934,7 @@ export const claimObjects = pgTable("claim_objects", {
 
 export const credibilityScores = pgTable("credibility_scores", {
   id: serial("id").primaryKey(),
-  claimId: integer("claim_id").references(() => claimObjects.id).notNull(),
+  claimId: integer("claim_id").references(() => claimObjects.id).notNull().unique(),
   traceability: real("traceability").notNull().default(0),
   verification: real("verification").notNull().default(0),
   methodologicalQuality: real("methodological_quality").notNull().default(0),

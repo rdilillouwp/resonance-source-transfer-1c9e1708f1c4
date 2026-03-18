@@ -252,11 +252,16 @@ async function runSequentialLoop(
     }
     const finalSession = await storage.getSession(sessionId);
     if (finalSession && finalSession.status === "in_progress") {
-      await storage.updateSessionStatus(sessionId, "completed", phaseCount);
+      if (coreFailed) {
+        console.log(`[SEQ] Session ${sessionId} completed with core phase failures — marking as completed_with_errors`);
+        await storage.updateSessionStatus(sessionId, "completed_with_errors", phaseCount);
+      } else {
+        await storage.updateSessionStatus(sessionId, "completed", phaseCount);
+      }
     }
-    const allPhaseExecs = await storage.getPhaseExecutions(sessionId).catch(() => []);
+    const allPhaseExecs = await storage.getPhaseExecutions(sessionId).catch(err => { console.error(`[SEQ] Failed to get phase executions for session ${sessionId}:`, err); return []; });
     const totalRetries = allPhaseExecs.reduce((sum: number, p: any) => sum + (p.retries ?? 0), 0);
-    const efRows = await storage.getEmergentFunctions().catch(() => []);
+    const efRows = await storage.getEmergentFunctions().catch(err => { console.error(`[SEQ] Failed to get emergent functions:`, err); return []; });
     const efCount = efRows.filter((e: any) => e.firstSeenSessionId === sessionId || e.lastSeenSessionId === sessionId).length;
     logTelemetryEvent(sessionId, {
       event: "run_completed",
@@ -265,11 +270,11 @@ async function runSequentialLoop(
       module_id: "RUNNER",
       module_type: "runtime",
       attempt: 0,
-      status: "completed",
+      status: coreFailed ? "completed_with_errors" : "completed",
       retries: totalRetries,
       phase_count: allPhaseExecs.length,
       ef_count: efCount,
-    }).catch(() => {});
+    }).catch(err => console.error(`[TELEMETRY] Failed to log run_completed for session ${sessionId}:`, err));
     console.log(`[SEQ] Session ${sessionId} loop completed`);
 
     const finalSess = await storage.getSession(sessionId);
@@ -283,7 +288,7 @@ async function runSequentialLoop(
           await storage.createAuditLog({ sessionId, action: "analysis_pipeline_completed", details: { engine: "emergence_detection", trigger: "sequencer_completion" } });
         } catch (err: any) {
           console.error(`[SEQ] Emergence detection error for session ${sessionId}:`, err);
-          await storage.createAuditLog({ sessionId, action: "emergence_detection_failed", details: { error: err?.message ?? String(err), trigger: "sequencer_completion" } }).catch(() => {});
+          await storage.createAuditLog({ sessionId, action: "emergence_detection_failed", details: { error: err?.message ?? String(err), trigger: "sequencer_completion" } }).catch(logErr => console.error(`[SEQ] Failed to log emergence_detection_failed for session ${sessionId}:`, logErr));
         }
         try {
           const { runCrossRunPatternDetection } = await import("./lib/runtime/cross-run-pattern-engine");
@@ -291,7 +296,7 @@ async function runSequentialLoop(
           await storage.createAuditLog({ sessionId, action: "analysis_pipeline_completed", details: { engine: "cross_run_pattern_detection", trigger: "sequencer_completion" } });
         } catch (err: any) {
           console.error(`[SEQ] Cross-run pattern detection error for session ${sessionId}:`, err);
-          await storage.createAuditLog({ sessionId, action: "cross_run_pattern_detection_failed", details: { error: err?.message ?? String(err), trigger: "sequencer_completion" } }).catch(() => {});
+          await storage.createAuditLog({ sessionId, action: "cross_run_pattern_detection_failed", details: { error: err?.message ?? String(err), trigger: "sequencer_completion" } }).catch(logErr => console.error(`[SEQ] Failed to log cross_run_pattern_detection_failed for session ${sessionId}:`, logErr));
         }
         try {
           const { postRunPatternExtraction } = await import("./lib/runtime/resonance-pattern-registry");
@@ -299,7 +304,7 @@ async function runSequentialLoop(
           await storage.createAuditLog({ sessionId, action: "analysis_pipeline_completed", details: { engine: "resonance_pattern_extraction", trigger: "sequencer_completion" } });
         } catch (err: any) {
           console.error(`[SEQ] Resonance pattern extraction error for session ${sessionId}:`, err);
-          await storage.createAuditLog({ sessionId, action: "resonance_pattern_extraction_failed", details: { error: err?.message ?? String(err), trigger: "sequencer_completion" } }).catch(() => {});
+          await storage.createAuditLog({ sessionId, action: "resonance_pattern_extraction_failed", details: { error: err?.message ?? String(err), trigger: "sequencer_completion" } }).catch(logErr => console.error(`[SEQ] Failed to log resonance_pattern_extraction_failed for session ${sessionId}:`, logErr));
         }
         console.log(`[SEQ] Analysis pipeline completed for session ${sessionId}`);
       })().catch(e => console.error(`[SEQ] Analysis pipeline error for session ${sessionId}:`, e));
@@ -310,9 +315,9 @@ async function runSequentialLoop(
     });
   } catch (err) {
     console.error(`[SEQ] Session ${sessionId} execution error:`, err);
-    const errSession = await storage.getSession(sessionId).catch(() => null);
+    const errSession = await storage.getSession(sessionId).catch(getErr => { console.error(`[SEQ] Failed to get session ${sessionId} during error handling:`, getErr); return null; });
     const errPhaseIndex = errSession?.currentPhaseIndex ?? 0;
-    await storage.updateSessionStatus(sessionId, "failed", errPhaseIndex).catch(() => {});
+    await storage.updateSessionStatus(sessionId, "failed", errPhaseIndex).catch(statusErr => console.error(`[SEQ] Failed to update session ${sessionId} status to failed:`, statusErr));
 
     sendCompletionNotification(sessionId, "failed", notifyEmail).catch(e => {
       console.error(`[SEQ] Email notification error for session ${sessionId}:`, e);
@@ -449,12 +454,21 @@ export async function registerRoutes(
   // --- STARTUP: ensure sessions.user_session_id column exists ---
   await db.execute(sql`
     ALTER TABLE sessions ADD COLUMN IF NOT EXISTS user_session_id integer
-  `).catch(() => {});
+  `).catch(err => console.error("[STARTUP] Failed to ensure user_session_id column:", err));
 
-  // --- STARTUP: ensure sessions.objective_scores column exists ---
   await db.execute(sql`
     ALTER TABLE sessions ADD COLUMN IF NOT EXISTS objective_scores jsonb
-  `).catch(() => {});
+  `).catch(err => console.error("[STARTUP] Failed to ensure objective_scores column:", err));
+
+  await db.execute(sql`
+    DELETE FROM credibility_scores WHERE id NOT IN (
+      SELECT DISTINCT ON (claim_id) id FROM credibility_scores ORDER BY claim_id, updated_at DESC
+    )
+  `).catch(err => console.error("[STARTUP] Failed to deduplicate credibility_scores:", err));
+
+  await db.execute(sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS credibility_scores_claim_id_unique ON credibility_scores (claim_id)
+  `).catch(err => console.error("[STARTUP] Failed to ensure credibility_scores unique index:", err));
 
   // --- STARTUP: detect restart-interrupted sessions & restore tokens ---
   (async () => {
@@ -557,7 +571,7 @@ export async function registerRoutes(
   })().then(() => {
     storage.cleanupStaleSessions().then(n => {
       if (n > 0) console.log(`[startup] Marked ${n} stale in-progress session(s) as failed.`);
-    }).catch(() => {});
+    }).catch(err => console.error("[STARTUP] Stale session cleanup error:", err));
   });
 
   // --- STARTUP: resume any orphaned sequential_test sessions ---
@@ -597,7 +611,7 @@ export async function registerRoutes(
                 messages: [{ role: "user", content: input }],
                 maxTokens: 4096,
               });
-              storage.updateSessionStandardOutput(s.id, callResult.output).catch(() => {});
+              storage.updateSessionStandardOutput(s.id, callResult.output).catch(err2 => console.error(`[standard-output] Failed to save standard output for session ${s.id}:`, err2));
             } catch (err: any) {
               console.error(`[standard-output] Standard AI call failed for resumed session ${s.id}:`, err?.message || err);
             }
@@ -614,7 +628,7 @@ export async function registerRoutes(
 
   // --- PERIODIC: re-run cleanup every 5 minutes for sessions orphaned after startup ---
   setInterval(() => {
-    storage.cleanupStaleSessions().catch(() => {});
+    storage.cleanupStaleSessions().catch(err => console.error("[STARTUP] Stale session cleanup error:", err));
   }, 5 * 60 * 1000);
 
   // --- PROTOCOLS ---
@@ -724,11 +738,17 @@ export async function registerRoutes(
   app.post(api.sessions.create.path, async (req, res) => {
     try {
       const input = api.sessions.create.input.parse(req.body);
+
+      const protocol = await storage.getProtocol(input.protocolId);
+      if (!protocol) {
+        return res.status(400).json({ message: `Invalid protocolId: no protocol found with id ${input.protocolId}` });
+      }
+
       const session = await storage.createSession({ ...input, executionMode: "admin" });
 
       const clientIp = getClientIp(req);
       if (clientIp && clientIp !== "unknown") {
-        lookupIpIntelligence(clientIp).catch(() => {});
+        lookupIpIntelligence(clientIp).catch(err => console.error(`[IP] IP intelligence lookup failed for ${clientIp}:`, err));
       }
 
       await logSessionEvent(session.id, "session_created", {
@@ -797,7 +817,7 @@ export async function registerRoutes(
       }
 
       const userInput = req.body.input || "Proceed with phase execution. Apply all protocol requirements.";
-      const provider = "openai";
+      const provider = req.body.provider || "openai";
 
       const protocolDef = {
         id: protocol.id,
@@ -871,6 +891,41 @@ export async function registerRoutes(
 
       res.json(result);
     } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/sessions/:id/unstick", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+
+      const sessionId = Number(req.params.id);
+      const session = await storage.getSession(sessionId);
+      if (!session) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      if (session.status !== "running") {
+        return res.status(400).json({
+          message: `Session is not stuck — current status is "${session.status}". Only "running" sessions can be unstuck.`,
+        });
+      }
+
+      await storage.updateSessionStatus(sessionId, "in_progress", session.currentPhaseIndex ?? 0);
+      await storage.createAuditLog({
+        sessionId,
+        action: "admin_unstick",
+        details: {
+          previousStatus: "running",
+          newStatus: "in_progress",
+          timestamp: Date.now(),
+        },
+      });
+
+      console.log(`[ADMIN] Session ${sessionId} unstuck from "running" to "in_progress"`);
+      res.json({ unstuck: true, sessionId, previousStatus: "running", newStatus: "in_progress" });
+    } catch (err: any) {
+      console.error(`[ADMIN] Failed to unstick session ${req.params.id}:`, err);
       res.status(500).json({ message: err.message });
     }
   });
@@ -1983,7 +2038,7 @@ export async function registerRoutes(
         ORDER BY (COALESCE(SUM((al.details->>'promptTokens')::int),0) + COALESCE(SUM((al.details->>'completionTokens')::int),0)) DESC
       `);
 
-      const sessions = (rows.rows as any[]).map(r => {
+      const sessions = (rows.rows as Record<string, unknown>[]).map(r => {
         const promptTokens = Number(r.prompt_tokens);
         const completionTokens = Number(r.completion_tokens);
         const totalTokens = promptTokens + completionTokens;
@@ -1991,13 +2046,13 @@ export async function registerRoutes(
         const estimatedWaterLiters = (totalTokens / 1_000_000) * waterRate;
         return {
           sessionId: Number(r.session_id),
-          clientIp: r.client_ip ?? "unknown",
-          status: r.status,
-          routeProfile: r.route_profile,
-          provider: r.provider,
+          clientIp: String(r.client_ip ?? "unknown"),
+          status: r.status as string,
+          routeProfile: r.route_profile as string,
+          provider: r.provider as string,
           createdAt: r.created_at,
-          accessCode: r.invite_code ?? null,
-          accessLabel: r.invite_label ?? null,
+          accessCode: (r.invite_code as string) ?? null,
+          accessLabel: (r.invite_label as string) ?? null,
           promptTokens,
           completionTokens,
           totalTokens,
@@ -2084,7 +2139,7 @@ export async function registerRoutes(
       `);
 
       const usage: Record<number, { promptTokens: number; completionTokens: number; totalTokens: number; estimatedCostUsd: number; estimatedWaterMl: number }> = {};
-      for (const r of rows.rows as any[]) {
+      for (const r of rows.rows as Record<string, unknown>[]) {
         const promptTokens = Number(r.prompt_tokens);
         const completionTokens = Number(r.completion_tokens);
         const totalTokens = promptTokens + completionTokens;
@@ -2481,7 +2536,7 @@ export async function registerRoutes(
         executionMode: "admin",
       });
 
-      lookupIpIntelligence(getClientIp(req)).catch(() => {});
+      lookupIpIntelligence(getClientIp(req)).catch(err => console.error("[IP] IP intelligence lookup failed:", err));
 
       await storage.createAuditLog({
         sessionId: session.id,
@@ -2495,7 +2550,7 @@ export async function registerRoutes(
           await runTestMode(session.id, input, provider, protocolDef, resolvedApiKey);
         } catch (err) {
           console.error("[ADMIN TEST RUN] Execution error:", err);
-          await storage.updateSessionStatus(session.id, "completed", ALL_PHASE_IDS.length).catch(() => {});
+          await storage.updateSessionStatus(session.id, "completed", ALL_PHASE_IDS.length).catch(statusErr => console.error(`[ADMIN TEST RUN] Failed to update session ${session.id} status:`, statusErr));
         }
         // T005: Standard AI response — called AFTER the 24-phase run completes
         // so it doesn't compete with concurrent OpenAI calls for API throughput
@@ -2508,7 +2563,7 @@ export async function registerRoutes(
             ],
             maxTokens: 4096,
           });
-          storage.updateSessionStandardOutput(session.id, callResult.output).catch(() => {});
+          storage.updateSessionStandardOutput(session.id, callResult.output).catch(err2 => console.error(`[standard-output] Failed to save standard output for session ${session.id}:`, err2));
         } catch {
           // Non-fatal
         }
@@ -2681,9 +2736,9 @@ export async function registerRoutes(
         const phaseExecs = await storage.getPhaseExecutions(sessionId);
         const anyPassed = phaseExecs.some(e => e.status === "passed");
         if (!anyPassed) {
-          const wasMarked = await storage.tryUnmarkSessionTokenUsed(stopToken).catch(() => false);
+          const wasMarked = await storage.tryUnmarkSessionTokenUsed(stopToken).catch(err => { console.error(`[SPINE] Failed to unmark session token:`, err); return false; });
           if (wasMarked && stopUserSession?.inviteCodeId) {
-            await storage.decrementInviteCodeUseCount(stopUserSession.inviteCodeId).catch(() => {});
+            await storage.decrementInviteCodeUseCount(stopUserSession.inviteCodeId).catch(err => console.error(`[SPINE] Failed to decrement invite code use count:`, err));
           }
         }
       }
@@ -2892,7 +2947,7 @@ export async function registerRoutes(
         clientIp: getClientIp(req),
       });
 
-      lookupIpIntelligence(getClientIp(req)).catch(() => {});
+      lookupIpIntelligence(getClientIp(req)).catch(err => console.error("[IP] IP intelligence lookup failed:", err));
 
       await storage.createAuditLog({
         sessionId: session.id,
@@ -2941,12 +2996,12 @@ export async function registerRoutes(
         if (!pe) {
           return { phaseId: phase.id, moduleId, status: "pending", retries: 0, durationMs: null, outputExcerpt: null };
         }
-        const peAny = pe as any;
-        const durationMs = peAny.completedAt && peAny.startedAt
-          ? new Date(peAny.completedAt).getTime() - new Date(peAny.startedAt).getTime()
+        const peRecord = pe as Record<string, unknown>;
+        const durationMs = peRecord.completedAt && peRecord.startedAt
+          ? new Date(peRecord.completedAt as string).getTime() - new Date(peRecord.startedAt as string).getTime()
           : null;
-        const outputExcerpt = peAny.canonicalOutput
-          ? (peAny.canonicalOutput as string).slice(0, 300)
+        const outputExcerpt = typeof peRecord.canonicalOutput === "string"
+          ? peRecord.canonicalOutput.slice(0, 300)
           : null;
         return {
           phaseId: phase.id,
@@ -3034,7 +3089,7 @@ export async function registerRoutes(
       const phaseExecs = await storage.getPhaseExecutions(sessionId);
       const totalRetries = phaseExecs.reduce((sum, p) => sum + (p.retries ?? 0), 0);
 
-      const efRows = await storage.getEmergentFunctions().catch(() => []);
+      const efRows = await storage.getEmergentFunctions().catch(err => { console.error(`[SPINE] Failed to get emergent functions:`, err); return []; });
       const sessionEfs = efRows.filter(e => e.firstSeenSessionId === sessionId || e.lastSeenSessionId === sessionId || (e.seenInSessionIds && e.seenInSessionIds.includes(sessionId)));
 
       const firstSignal = completionSignals.length > 0
@@ -3254,11 +3309,11 @@ Respond with valid JSON only. Be concise and specific.`,
         db.execute(sql`SELECT COUNT(DISTINCT session_id) as total FROM symbol_extractions`),
       ]);
 
-      const totalSessions = Number((totalSessionsRow as any).rows?.[0]?.total ?? 0);
+      const totalSessions = Number((totalSessionsRow as { rows?: { total?: unknown }[] }).rows?.[0]?.total ?? 0);
 
       res.json({
         symbolFrequency: symbolFrequency.slice(0, 100),
-        lensBreakdown: (lensRows as any).rows || [],
+        lensBreakdown: (lensRows as { rows?: unknown[] }).rows || [],
         creatorInsights,
         totalSessions,
       });
@@ -4651,7 +4706,7 @@ Rules:
         executionMode: isAdminSession ? "admin" : "user",
       });
 
-      lookupIpIntelligence(clientIp).catch(() => {});
+      lookupIpIntelligence(clientIp).catch(err => console.error(`[IP] IP intelligence lookup failed for ${clientIp}:`, err));
 
       const protocolDef = {
         id: protocol.id,
@@ -4660,7 +4715,6 @@ Rules:
         definition: protocol.definition as { phases: any[] },
       };
 
-      // Persist user input to audit_logs for admin visibility
       await storage.createAuditLog({
         sessionId: session.id,
         action: "session_input",
@@ -4670,20 +4724,18 @@ Rules:
 
       const enrichedInput = input;
 
-      // Mark standard output as loading, store input for proof hashing
       sessionStore.set(session.id, { output: "", loading: true, input });
 
-      // T004: Detect meta/self-referential inputs — short-circuit before protocol execution
       if (isMetaInput(input)) {
         sessionStore.set(session.id, { output: META_RESPONSE, loading: false, input });
-        storage.updateSessionStandardOutput(session.id, META_RESPONSE).catch(() => {});
-        storage.updateSessionStatus(session.id, "completed", 0).catch(() => {});
+        storage.updateSessionStandardOutput(session.id, META_RESPONSE).catch(err => console.error(`[SPINE] Failed to save meta output for session ${session.id}:`, err));
+        storage.updateSessionStatus(session.id, "completed", 0).catch(err => console.error(`[SPINE] Failed to mark session ${session.id} completed:`, err));
         storage.createAuditLog({
           sessionId: session.id,
           action: "meta_input_detected",
           prompt: input,
           details: { inputLength: input.length, routeProfile, provider },
-        }).catch(() => {});
+        }).catch(err => console.error(`[SPINE] Failed to log meta_input_detected for session ${session.id}:`, err));
         res.json({ sessionId: session.id, inputContentType, routePhaseCount: phaseRoute.length });
         return;
       }
@@ -4712,7 +4764,7 @@ Rules:
         } catch (err: any) {
           console.error(`[standard-output] Standard AI call failed for session ${session.id}:`, err?.message || err);
           sessionStore.set(session.id, { output: "", loading: false, error: "Standard AI response unavailable.", input });
-          storage.updateSessionStandardError(session.id, "Standard AI response unavailable.").catch(() => {});
+          storage.updateSessionStandardError(session.id, "Standard AI response unavailable.").catch(err2 => console.error(`[standard-output] Failed to save error for session ${session.id}:`, err2));
         }
       })();
 
@@ -4728,12 +4780,12 @@ Rules:
       (async () => {
         const tryRefundStandardRun = async () => {
           if (isAdminSession) return;
-          const execs: PhaseExecution[] = await storage.getPhaseExecutions(session.id).catch(() => []);
+          const execs: PhaseExecution[] = await storage.getPhaseExecutions(session.id).catch(err => { console.error(`[SPINE] Failed to get phase executions for session ${session.id}:`, err); return []; });
           const anyPassed = execs.some(e => e.status === "passed");
           if (!anyPassed) {
-            const wasMarked = await storage.tryUnmarkSessionTokenUsed(runToken!).catch(() => false);
+            const wasMarked = await storage.tryUnmarkSessionTokenUsed(runToken!).catch(err => { console.error(`[SPINE] Failed to unmark session token:`, err); return false; });
             if (wasMarked && runUserSession?.inviteCodeId) {
-              await storage.decrementInviteCodeUseCount(runUserSession.inviteCodeId).catch(() => {});
+              await storage.decrementInviteCodeUseCount(runUserSession.inviteCodeId).catch(err => console.error(`[SPINE] Failed to decrement invite code use count:`, err));
             }
             console.log(`[PUBLIC RUN] Restored quota on zero-success run, session ${session.id}`);
           }
@@ -4748,10 +4800,10 @@ Rules:
             }
             await advanceSession(session.id, protocolDef, enrichedInput, provider, resolvedUserApiKey, inputContentType, imageData, analysisType);
           }
-          await tryRefundStandardRun().catch(() => {});
+          await tryRefundStandardRun().catch(err => console.error(`[SPINE] tryRefundStandardRun failed for session ${session.id}:`, err));
 
           if (notifyEmail) {
-            const finalSess = await storage.getSession(session.id).catch(() => null);
+            const finalSess = await storage.getSession(session.id).catch(err => { console.error(`[PUBLIC RUN] Failed to get session ${session.id} for email notification:`, err); return null; });
             const terminalStatus = finalSess?.status as "completed" | "hardlocked" | "hardlocked_reviewable" | "failed" | "knowledge_gap" | undefined;
             const statusForEmail: "completed" | "hardlocked" | "hardlocked_reviewable" | "failed" | "knowledge_gap" =
               terminalStatus && ["completed", "hardlocked", "hardlocked_reviewable", "failed", "knowledge_gap"].includes(terminalStatus)
@@ -4767,8 +4819,8 @@ Rules:
           }
         } catch (err) {
           console.error("[PUBLIC RUN] Background execution error:", err);
-          await storage.updateSessionStatus(session.id, "failed", lastPhaseIndex).catch(() => {});
-          await tryRefundStandardRun().catch(() => {});
+          await storage.updateSessionStatus(session.id, "failed", lastPhaseIndex).catch(statusErr => console.error(`[PUBLIC RUN] Failed to update session ${session.id} status to failed:`, statusErr));
+          await tryRefundStandardRun().catch(refundErr => console.error(`[SPINE] tryRefundStandardRun failed for session ${session.id}:`, refundErr));
 
           if (notifyEmail) {
             sendRunCompletionEmail({
@@ -4939,8 +4991,8 @@ Rules:
 
         if (isMetaInput(input)) {
           sessionStore.set(session.id, { output: META_RESPONSE, loading: false, input });
-          storage.updateSessionStandardOutput(session.id, META_RESPONSE).catch(() => {});
-          storage.updateSessionStatus(session.id, "completed", 0).catch(() => {});
+          storage.updateSessionStandardOutput(session.id, META_RESPONSE).catch(err => console.error(`[SPINE] Failed to save meta output for session ${session.id}:`, err));
+          storage.updateSessionStatus(session.id, "completed", 0).catch(err => console.error(`[SPINE] Failed to mark session ${session.id} completed:`, err));
           continue;
         }
 
@@ -4966,7 +5018,7 @@ Rules:
           } catch (err: any) {
             console.error(`[standard-output] Standard AI call failed for session ${sid}:`, err?.message || err);
             sessionStore.set(sid, { output: "", loading: false, error: "Standard AI response unavailable.", input });
-            storage.updateSessionStandardError(sid, "Standard AI response unavailable.").catch(() => {});
+            storage.updateSessionStandardError(sid, "Standard AI response unavailable.").catch(err2 => console.error(`[standard-output] Failed to save error for session ${sid}:`, err2));
           }
         })();
 
@@ -4986,9 +5038,9 @@ Rules:
               }
             }
             if (!groupHasAnyPassed) {
-              const wasMarked = await storage.tryUnmarkSessionTokenUsed(runToken!).catch(() => false);
+              const wasMarked = await storage.tryUnmarkSessionTokenUsed(runToken!).catch(err => { console.error(`[SPINE] Failed to unmark session token:`, err); return false; });
               if (wasMarked && runUserSession?.inviteCodeId) {
-                await storage.decrementInviteCodeUseCount(runUserSession.inviteCodeId).catch(() => {});
+                await storage.decrementInviteCodeUseCount(runUserSession.inviteCodeId).catch(err => console.error(`[SPINE] Failed to decrement invite code use count:`, err));
               }
               console.log(`[COMPARISON RUN] Restored quota on zero-execution group failure, group ${comparisonGroupId}`);
             }
@@ -5002,11 +5054,11 @@ Rules:
                 if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "hardlocked_reviewable" || currentSession.status === "completed" || currentSession.status === "knowledge_gap") break;
                 await advanceSession(currentSid, protocolDef, input, providerName, userApiKey, inputContentType, imageData, analysisType);
               }
-              await tryRefundComparisonGroup().catch(() => {});
+              await tryRefundComparisonGroup().catch(err => console.error(`[SPINE] tryRefundComparisonGroup failed for session ${currentSid}:`, err));
             } catch (err) {
               console.error(`[COMPARISON RUN] Background execution error for session ${currentSid}:`, err);
               await storage.updateSessionStatus(currentSid, "failed", lastPhaseIndex);
-              await tryRefundComparisonGroup().catch(() => {});
+              await tryRefundComparisonGroup().catch(refundErr => console.error(`[SPINE] tryRefundComparisonGroup failed for session ${currentSid}:`, refundErr));
             }
           })();
         })(sid);
@@ -5956,7 +6008,7 @@ Be specific about content differences, not process details. Do not mention inter
         ORDER BY tier
       `);
 
-      const tierCosts = (rows.rows as any[]).map(r => {
+      const tierCosts = (rows.rows as Record<string, unknown>[]).map(r => {
         const totalPrompt = Number(r.total_prompt_tokens);
         const totalCompletion = Number(r.total_completion_tokens);
         const sessionCount = Number(r.session_count);
@@ -6551,7 +6603,7 @@ Be specific about content differences, not process details. Do not mention inter
       let errors = 0;
       const results: { sessionId: number; status: string; enginesRun: string[]; enginesFailed: string[] }[] = [];
 
-      const allEFs = await storage.getEmergentFunctions().catch(() => []);
+      const allEFs = await storage.getEmergentFunctions().catch(err => { console.error(`[SPINE] Failed to get emergent functions:`, err); return []; });
       const efSessionIds = new Set<number>();
       for (const ef of allEFs) {
         if (!ef.isSeed) {
@@ -6561,13 +6613,13 @@ Be specific about content differences, not process details. Do not mention inter
         }
       }
 
-      const allResonance = await storage.getResonancePatterns().catch(() => []);
+      const allResonance = await storage.getResonancePatterns().catch(err => { console.error(`[SPINE] Failed to get resonance patterns:`, err); return []; });
       const resonanceSessionIds = new Set<number>();
       for (const rp of allResonance) {
         for (const sid of (rp.sessionIds || [])) resonanceSessionIds.add(sid);
       }
 
-      const allCrossRun = await storage.getCrossRunPatterns().catch(() => []);
+      const allCrossRun = await storage.getCrossRunPatterns().catch(err => { console.error(`[SPINE] Failed to get cross-run patterns:`, err); return []; });
       const crossRunSessionIds = new Set<number>();
       for (const crp of allCrossRun) {
         for (const rid of (crp.matchedRunIds || [])) crossRunSessionIds.add(rid);
@@ -7339,9 +7391,9 @@ Be specific about content differences, not process details. Do not mention inter
       const session = await storage.getSession(sessionId);
       if (!session) return res.status(404).json({ message: "Session not found" });
 
-      const phaseExecs = await storage.getPhaseExecutions(sessionId).catch(() => []);
-      const auditLogs = await storage.getAuditLogs(sessionId, 100).catch(() => []);
-      const emergentFns = await storage.getEmergentFunctions().catch(() => []);
+      const phaseExecs = await storage.getPhaseExecutions(sessionId).catch(err => { console.error(`[SPINE] Failed to get phase executions:`, err); return []; });
+      const auditLogs = await storage.getAuditLogs(sessionId, 100).catch(err => { console.error(`[SPINE] Failed to get audit logs:`, err); return []; });
+      const emergentFns = await storage.getEmergentFunctions().catch(err => { console.error(`[SPINE] Failed to get emergent functions:`, err); return []; });
       const sessionEfs = emergentFns.filter((e: any) => e.firstSeenSessionId === sessionId || e.lastSeenSessionId === sessionId);
 
       const dataForAI = {
@@ -7423,9 +7475,9 @@ Write like you're a friend explaining it over coffee. Keep it casual, clear, and
         statusCounts[s.status] = (statusCounts[s.status] || 0) + 1;
       }
 
-      const emergentFns = await storage.getEmergentFunctions().catch(() => []);
-      const crossRunPatterns = await storage.getCrossRunPatterns().catch(() => []);
-      const recentLogs = await storage.getAuditLogs(undefined, 50).catch(() => []);
+      const emergentFns = await storage.getEmergentFunctions().catch(err => { console.error(`[SPINE] Failed to get emergent functions:`, err); return []; });
+      const crossRunPatterns = await storage.getCrossRunPatterns().catch(err => { console.error(`[SPINE] Failed to get cross-run patterns:`, err); return []; });
+      const recentLogs = await storage.getAuditLogs(undefined, 50).catch(err => { console.error(`[SPINE] Failed to get recent audit logs:`, err); return []; });
 
       const dataForAI = {
         totalSessions: allSessions.length,

@@ -115,7 +115,7 @@ async function apiKeyAuth(req: Request, res: Response, next: NextFunction) {
     return res.status(429).json({ error: "Rate limit exceeded. Try again later." });
   }
 
-  storage.touchApiKey(apiKey.id).catch(() => {});
+  storage.touchApiKey(apiKey.id).catch(err => console.error("[V1] Failed to touch API key:", err));
 
   (req as any).apiKey = apiKey;
   (req as any).org = org;
@@ -375,7 +375,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
           createdAt: parseRun.created_at,
         });
       } catch (txErr: any) {
-        await client.query("ROLLBACK").catch(() => {});
+        await client.query("ROLLBACK").catch(rbErr => console.error("[V1] Rollback failed:", rbErr));
         if (txErr.code === "23505" && txErr.constraint?.includes("idempotency")) {
           const existing = await storage.getParseRunByIdempotencyKey(org.id, idempotencyKey);
           if (existing) {
@@ -615,7 +615,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
           monthlyCredits: resolvedCredits,
         });
       } catch (txErr: any) {
-        await client.query("ROLLBACK").catch(() => {});
+        await client.query("ROLLBACK").catch(rbErr => console.error("[V1] Rollback failed:", rbErr));
         throw txErr;
       } finally {
         client.release();
@@ -683,15 +683,19 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any): P
     const phasesData = JSON.parse(readFileSync(phasesPath, "utf-8"));
     const metadata = JSON.parse(readFileSync(metadataPath, "utf-8"));
 
-    const phaseRangeStr = tier.phaseRange as string;
     let phaseIds: string[];
-    if (phaseRangeStr.includes("+verify")) {
-      const base = phaseRangeStr.replace("+verify", "");
-      const [start, end] = base.split("-").map(Number);
-      phaseIds = Array.from({ length: end - start + 1 }, (_, i) => `phase_${start + i}`);
+    if (tier.phaseRoute && Array.isArray(tier.phaseRoute)) {
+      phaseIds = tier.phaseRoute as string[];
     } else {
-      const [start, end] = phaseRangeStr.split("-").map(Number);
-      phaseIds = Array.from({ length: end - start + 1 }, (_, i) => `phase_${start + i}`);
+      const phaseRangeStr = tier.phaseRange as string;
+      if (phaseRangeStr.includes("+verify")) {
+        const base = phaseRangeStr.replace("+verify", "");
+        const [start, end] = base.split("-").map(Number);
+        phaseIds = Array.from({ length: end - start + 1 }, (_, i) => `phase_${start + i}`);
+      } else {
+        const [start, end] = phaseRangeStr.split("-").map(Number);
+        phaseIds = Array.from({ length: end - start + 1 }, (_, i) => `phase_${start + i}`);
+      }
     }
 
     const session = await storage.createSession({
@@ -702,6 +706,8 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any): P
       clientIp: "api",
       inviteCodeId: null,
     });
+
+    const sessionRoute = (session.phaseRoute as string[] | null) ?? phaseIds;
 
     await storage.updateParseRun(parseRunId, { sessionId: session.id });
 
@@ -714,7 +720,7 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any): P
 
     const { advanceSession } = await import("./lib/runtime/phase-controller");
 
-    for (let i = 0; i < phaseIds.length; i++) {
+    for (let i = 0; i < sessionRoute.length; i++) {
       const currentSession = await storage.getSession(session.id);
       if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed") {
         break;
@@ -725,13 +731,13 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any): P
 
       await storage.createParsePhaseEvent({
         parseRunId,
-        phaseId: phaseIds[i],
+        phaseId: sessionRoute[i],
         status: result.success ? "passed" : result.hardlocked ? "hardlocked" : "failed",
         durationMs: Date.now() - startTs,
       });
 
       if (result.hardlocked) {
-        await finalizeParseRun(parseRunId, "failed", undefined, `Hardlocked at ${phaseIds[i]}: ${result.hardlockReason}`);
+        await finalizeParseRun(parseRunId, "failed", undefined, `Hardlocked at ${sessionRoute[i]}: ${result.hardlockReason}`);
         return;
       }
 
@@ -740,7 +746,7 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any): P
 
     const finalSession = await storage.getSession(session.id);
     if (finalSession && finalSession.status === "in_progress") {
-      await storage.updateSessionStatus(session.id, "completed", phaseIds.length);
+      await storage.updateSessionStatus(session.id, "completed", sessionRoute.length);
     }
 
     const bundleRecord = await storage.getOutputBundleBySession(session.id);

@@ -2110,19 +2110,28 @@ export class DatabaseStorage implements IStorage {
   }
 
   async upsertCredibilityScore(data: InsertCredibilityScore & { claimId: number }): Promise<CredibilityScore> {
-    const existing = await this.getCredibilityScore(data.claimId);
-    if (existing) {
-      const existingHistory = Array.isArray(existing.scoringHistory) ? existing.scoringHistory : [];
-      const newHistory = Array.isArray(data.scoringHistory) ? data.scoringHistory : [data.scoringHistory];
-      const mergedHistory = [...existingHistory, ...newHistory];
-      const [updated] = await db.update(credibilityScores)
-        .set({ ...data, scoringHistory: mergedHistory, updatedAt: new Date() })
-        .where(eq(credibilityScores.claimId, data.claimId))
-        .returning();
-      return updated;
-    }
-    const [created] = await db.insert(credibilityScores).values(data).returning();
-    return created;
+    const newHistory = Array.isArray(data.scoringHistory) ? data.scoringHistory : [data.scoringHistory];
+    const [row] = await db.insert(credibilityScores)
+      .values(data)
+      .onConflictDoUpdate({
+        target: credibilityScores.claimId,
+        set: {
+          ...data,
+          scoringHistory: sql`(
+            SELECT jsonb_agg(elem)
+            FROM (
+              SELECT jsonb_array_elements(
+                COALESCE(${credibilityScores.scoringHistory}::jsonb, '[]'::jsonb)
+              ) AS elem
+              UNION ALL
+              SELECT jsonb_array_elements(${JSON.stringify(newHistory)}::jsonb) AS elem
+            ) sub
+          )`,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return row;
   }
 
   async getCredibilityScore(claimId: number): Promise<CredibilityScore | undefined> {
@@ -2375,6 +2384,11 @@ export class DatabaseStorage implements IStorage {
       `);
       await tx.execute(sql`
         DELETE FROM billing_events WHERE parse_run_id IN (
+          SELECT id FROM parse_runs WHERE session_id = ${sid}
+        )
+      `);
+      await tx.execute(sql`
+        DELETE FROM credits_ledger WHERE parse_run_id IN (
           SELECT id FROM parse_runs WHERE session_id = ${sid}
         )
       `);
