@@ -4799,8 +4799,26 @@ export default function PublicHome() {
                       <div data-testid="banner-returning-user" className="flex items-center gap-3 px-4 py-3 rounded-xl glass-panel"
                         style={{ border: "1px solid rgba(0,229,255,0.20)", background: "rgba(0,229,255,0.04)" }}>
                         <CheckCheck className="w-4 h-4 shrink-0" style={{ color: "#00e5ff" }} />
-                        <span className="text-xs font-mono text-white/75">You're viewing your previous analysis. Your results are permanent.</span>
+                        <div className="flex-1 min-w-0">
+                          <span className="text-xs font-mono text-white/75">You're viewing your previous analysis. Your results are permanent.</span>
+                        </div>
+                        <Button
+                          onClick={handleNewRun}
+                          variant="outline"
+                          size="sm"
+                          data-testid="button-new-run-returning"
+                          disabled={newRunLoading}
+                          className="shrink-0 border-[#00e5ff]/20 text-[#00e5ff]/80 hover:text-[#00e5ff] hover:border-[#00e5ff]/40 font-mono text-xs"
+                        >
+                          {newRunLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3 mr-1.5" />}
+                          {newRunLoading ? "Preparing…" : "New Run"}
+                        </Button>
                       </div>
+                      {remainingUses !== null && remainingUses > 0 && !isAdmin && (
+                        <div className="text-[11px] font-mono text-white/40 text-center">
+                          {remainingUses} run{remainingUses === 1 ? "" : "s"} remaining on your invite code
+                        </div>
+                      )}
                     </div>
                   )}
 
