@@ -48,7 +48,7 @@ export function DetailPanel({ open, onClose, title, subtitle, children }: Detail
           style={{ borderColor: "rgba(0,229,255,0.12)" }}>
           <div className="min-w-0">
             <h2 className="text-sm font-semibold text-white/85 truncate" data-testid="detail-panel-title">{title}</h2>
-            {subtitle && <p className="text-xs font-mono text-white/40 mt-0.5 truncate">{subtitle}</p>}
+            {subtitle && <p className="text-xs font-mono text-white/55 mt-0.5 truncate">{subtitle}</p>}
           </div>
           <button
             onClick={onClose}
@@ -82,7 +82,7 @@ export function DetailField({ label, value, color }: { label: string; value: str
   const display = value === null || value === undefined || value === "" ? "—" : String(value);
   return (
     <div className="flex items-center justify-between gap-3">
-      <span className="text-xs font-mono text-white/40 uppercase shrink-0">{label}</span>
+      <span className="text-xs font-mono text-white/55 uppercase shrink-0">{label}</span>
       <span className={`text-sm font-mono text-right truncate ${color || (display === "—" ? "text-white/15" : "text-white/70")}`}>{display}</span>
     </div>
   );

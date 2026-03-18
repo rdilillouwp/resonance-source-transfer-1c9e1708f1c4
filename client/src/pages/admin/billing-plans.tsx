@@ -26,7 +26,7 @@ type Plan = {
   updatedAt: string;
 };
 
-const inputCls = "bg-white/[0.04] border border-white/10 rounded-md px-3 py-2 text-sm font-mono text-white/70 placeholder:text-white/35 focus:outline-none focus:border-amber-500/30 transition-colors w-full";
+const inputCls = "bg-white/[0.04] border border-white/10 rounded-md px-3 py-2 text-sm font-mono text-white/70 placeholder:text-white/50 focus:outline-none focus:border-amber-500/30 transition-colors w-full";
 
 const TIER_OPTIONS = ["lite", "standard", "full", "verification"];
 
@@ -98,14 +98,14 @@ function PlanEditor({ plan, onClose }: { plan?: Plan; onClose: () => void }) {
         <span className="text-sm font-mono text-white/70 font-bold">
           {isEdit ? `Edit: ${plan!.name}` : "New Plan"}
         </span>
-        <button onClick={onClose} className="p-1 rounded text-white/45 hover:text-white/75" data-testid="button-close-editor">
+        <button onClick={onClose} className="p-1 rounded text-white/55 hover:text-white/75" data-testid="button-close-editor">
           <X className="w-4 h-4" />
         </button>
       </div>
       <CardContent className="p-5 space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="space-y-1.5">
-            <label className="text-xs font-mono text-white/45">Name</label>
+            <label className="text-xs font-mono text-white/55">Name</label>
             <input
               data-testid="input-plan-name"
               value={name}
@@ -118,7 +118,7 @@ function PlanEditor({ plan, onClose }: { plan?: Plan; onClose: () => void }) {
             />
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs font-mono text-white/45">Slug</label>
+            <label className="text-xs font-mono text-white/55">Slug</label>
             <input
               data-testid="input-plan-slug"
               value={slug}
@@ -129,7 +129,7 @@ function PlanEditor({ plan, onClose }: { plan?: Plan; onClose: () => void }) {
             />
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs font-mono text-white/45">Display Order</label>
+            <label className="text-xs font-mono text-white/55">Display Order</label>
             <input
               data-testid="input-plan-display-order"
               type="number"
@@ -142,7 +142,7 @@ function PlanEditor({ plan, onClose }: { plan?: Plan; onClose: () => void }) {
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div className="space-y-1.5">
-            <label className="text-xs font-mono text-white/45">Monthly Credits</label>
+            <label className="text-xs font-mono text-white/55">Monthly Credits</label>
             <input
               data-testid="input-plan-credits"
               type="number"
@@ -152,7 +152,7 @@ function PlanEditor({ plan, onClose }: { plan?: Plan; onClose: () => void }) {
             />
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs font-mono text-white/45">Monthly Price ($)</label>
+            <label className="text-xs font-mono text-white/55">Monthly Price ($)</label>
             <input
               data-testid="input-plan-price"
               value={monthlyPrice}
@@ -161,7 +161,7 @@ function PlanEditor({ plan, onClose }: { plan?: Plan; onClose: () => void }) {
             />
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs font-mono text-white/45">Rate Limit (req/min)</label>
+            <label className="text-xs font-mono text-white/55">Rate Limit (req/min)</label>
             <input
               data-testid="input-plan-rate"
               type="number"
@@ -171,7 +171,7 @@ function PlanEditor({ plan, onClose }: { plan?: Plan; onClose: () => void }) {
             />
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs font-mono text-white/45">Max Concurrency</label>
+            <label className="text-xs font-mono text-white/55">Max Concurrency</label>
             <input
               data-testid="input-plan-concurrency"
               type="number"
@@ -184,7 +184,7 @@ function PlanEditor({ plan, onClose }: { plan?: Plan; onClose: () => void }) {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="space-y-1.5">
-            <label className="text-xs font-mono text-white/45">Overage Rate ($/credit)</label>
+            <label className="text-xs font-mono text-white/55">Overage Rate ($/credit)</label>
             <input
               data-testid="input-plan-overage"
               value={overageRate}
@@ -193,7 +193,7 @@ function PlanEditor({ plan, onClose }: { plan?: Plan; onClose: () => void }) {
             />
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs font-mono text-white/45">Description</label>
+            <label className="text-xs font-mono text-white/55">Description</label>
             <input
               data-testid="input-plan-description"
               value={description}
@@ -205,7 +205,7 @@ function PlanEditor({ plan, onClose }: { plan?: Plan; onClose: () => void }) {
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-xs font-mono text-white/45">Allowed Protocol Tiers</label>
+          <label className="text-xs font-mono text-white/55">Allowed Protocol Tiers</label>
           <div className="flex flex-wrap gap-2">
             {TIER_OPTIONS.map(tier => (
               <button
@@ -215,7 +215,7 @@ function PlanEditor({ plan, onClose }: { plan?: Plan; onClose: () => void }) {
                 className={`px-3 py-1.5 rounded-md text-xs font-mono font-bold transition-colors border ${
                   allowedTiers.includes(tier)
                     ? "bg-green-500/15 border-green-500/30 text-green-400"
-                    : "bg-white/[0.03] border-white/10 text-white/35 hover:text-white/55"
+                    : "bg-white/[0.03] border-white/10 text-white/50 hover:text-white/55"
                 }`}
                 data-testid={`toggle-tier-${tier}`}
               >
@@ -226,7 +226,7 @@ function PlanEditor({ plan, onClose }: { plan?: Plan; onClose: () => void }) {
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-xs font-mono text-white/45">Features (one per line)</label>
+          <label className="text-xs font-mono text-white/55">Features (one per line)</label>
           <textarea
             data-testid="input-plan-features"
             value={featuresText}
@@ -334,11 +334,11 @@ function SubscribeOrgForm({ plans, onClose }: { plans: Plan[]; onClose: () => vo
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="text-xs font-mono text-white/40 uppercase tracking-wider">Organization ID</label>
+            <label className="text-xs font-mono text-white/55 uppercase tracking-wider">Organization ID</label>
             <input type="number" className={inputCls} value={orgId} onChange={e => setOrgId(e.target.value)} placeholder="e.g. 1" data-testid="input-subscribe-org-id" />
           </div>
           <div>
-            <label className="text-xs font-mono text-white/40 uppercase tracking-wider">Plan</label>
+            <label className="text-xs font-mono text-white/55 uppercase tracking-wider">Plan</label>
             <select className={inputCls} value={planSlug} onChange={e => setPlanSlug(e.target.value)} data-testid="select-subscribe-plan">
               {plans.filter(p => p.isActive).map(p => (
                 <option key={p.slug} value={p.slug}>{p.name} (${parseFloat(p.monthlyPrice).toFixed(2)}/mo)</option>
@@ -411,19 +411,19 @@ export default function BillingPlans() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="glass-panel bg-gradient-to-br from-violet-500/10 to-transparent" data-testid="stat-total-plans">
           <CardContent className="p-4">
-            <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Total Plans</p>
+            <p className="text-xs font-mono text-white/55 uppercase tracking-wider">Total Plans</p>
             <p className="text-2xl font-mono font-bold mt-1 text-white/90">{plans.length}</p>
           </CardContent>
         </Card>
         <Card className="glass-panel bg-gradient-to-br from-green-500/10 to-transparent" data-testid="stat-active-plans">
           <CardContent className="p-4">
-            <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Active</p>
+            <p className="text-xs font-mono text-white/55 uppercase tracking-wider">Active</p>
             <p className="text-2xl font-mono font-bold mt-1 text-green-400">{plans.filter(p => p.isActive).length}</p>
           </CardContent>
         </Card>
         <Card className="glass-panel bg-gradient-to-br from-amber-500/10 to-transparent" data-testid="stat-max-credits">
           <CardContent className="p-4">
-            <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Max Credits</p>
+            <p className="text-xs font-mono text-white/55 uppercase tracking-wider">Max Credits</p>
             <p className="text-2xl font-mono font-bold mt-1 text-amber-400">
               {plans.length > 0 ? Math.max(...plans.map(p => p.monthlyCredits)) : 0}
             </p>
@@ -431,7 +431,7 @@ export default function BillingPlans() {
         </Card>
         <Card className="glass-panel bg-gradient-to-br from-cyan-500/10 to-transparent" data-testid="stat-price-range">
           <CardContent className="p-4">
-            <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Price Range</p>
+            <p className="text-xs font-mono text-white/55 uppercase tracking-wider">Price Range</p>
             <p className="text-lg font-mono font-bold mt-1 text-cyan-400">
               {plans.length > 0
                 ? `$${Math.min(...plans.map(p => parseFloat(p.monthlyPrice))).toFixed(0)} – $${Math.max(...plans.map(p => parseFloat(p.monthlyPrice))).toFixed(0)}`
@@ -462,23 +462,23 @@ export default function BillingPlans() {
                       </Badge>
                     )}
                   </div>
-                  <span className="text-xs font-mono text-white/30">Org #{sub.orgId}</span>
+                  <span className="text-xs font-mono text-white/55">Org #{sub.orgId}</span>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div>
-                    <span className="text-xs font-mono text-white/35 uppercase">Credits Used</span>
+                    <span className="text-xs font-mono text-white/50 uppercase">Credits Used</span>
                     <p className="text-sm font-mono font-bold text-white/70">{sub.monthlyCreditsUsed} / {sub.monthlyCreditsAllowed}</p>
                   </div>
                   <div>
-                    <span className="text-xs font-mono text-white/35 uppercase">Balance</span>
+                    <span className="text-xs font-mono text-white/50 uppercase">Balance</span>
                     <p className="text-sm font-mono font-bold text-green-400/80">{sub.creditsBalance}</p>
                   </div>
                   <div>
-                    <span className="text-xs font-mono text-white/35 uppercase">Overage Accrued</span>
+                    <span className="text-xs font-mono text-white/50 uppercase">Overage Accrued</span>
                     <p className="text-sm font-mono font-bold text-amber-400/70">${parseFloat(sub.overageChargesAccrued).toFixed(2)}</p>
                   </div>
                   <div>
-                    <span className="text-xs font-mono text-white/35 uppercase">Period Start</span>
+                    <span className="text-xs font-mono text-white/50 uppercase">Period Start</span>
                     <p className="text-xs font-mono text-white/50">{sub.currentPeriodStart ? new Date(sub.currentPeriodStart).toLocaleDateString() : "—"}</p>
                   </div>
                 </div>
@@ -489,7 +489,7 @@ export default function BillingPlans() {
       )}
 
       <div className="flex items-center justify-between">
-        <span className="text-xs font-mono text-white/45 uppercase tracking-widest">
+        <span className="text-xs font-mono text-white/55 uppercase tracking-widest">
           {plans.length} plan{plans.length !== 1 ? "s" : ""}
         </span>
         <div className="flex items-center gap-2">
@@ -520,7 +520,7 @@ export default function BillingPlans() {
         <Card className="glass-panel">
           <CardContent className="p-8 text-center">
             <Package className="w-8 h-8 text-white/10 mx-auto mb-3" />
-            <p className="text-sm font-mono text-white/35">No subscription plans yet. Create one to get started.</p>
+            <p className="text-sm font-mono text-white/50">No subscription plans yet. Create one to get started.</p>
           </CardContent>
         </Card>
       ) : (
@@ -532,7 +532,7 @@ export default function BillingPlans() {
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1.5">
                       <span className="font-mono text-sm font-bold text-white/80">{plan.name}</span>
-                      <Badge variant="outline" className="h-4 px-1.5 text-xs font-mono text-white/45 border-white/10">
+                      <Badge variant="outline" className="h-4 px-1.5 text-xs font-mono text-white/55 border-white/10">
                         {plan.slug}
                       </Badge>
                       <Badge
@@ -547,27 +547,27 @@ export default function BillingPlans() {
                       </Badge>
                     </div>
                     {plan.description && (
-                      <p className="text-xs font-mono text-white/40 mb-2">{plan.description}</p>
+                      <p className="text-xs font-mono text-white/55 mb-2">{plan.description}</p>
                     )}
                     <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                       <div>
-                        <span className="text-xs font-mono text-white/35 uppercase">Price</span>
+                        <span className="text-xs font-mono text-white/50 uppercase">Price</span>
                         <p className="text-sm font-mono font-bold text-white/70">${parseFloat(plan.monthlyPrice).toFixed(2)}/mo</p>
                       </div>
                       <div>
-                        <span className="text-xs font-mono text-white/35 uppercase">Credits</span>
+                        <span className="text-xs font-mono text-white/50 uppercase">Credits</span>
                         <p className="text-sm font-mono font-bold text-green-400/80">{plan.monthlyCredits}</p>
                       </div>
                       <div>
-                        <span className="text-xs font-mono text-white/35 uppercase">Rate Limit</span>
+                        <span className="text-xs font-mono text-white/50 uppercase">Rate Limit</span>
                         <p className="text-sm font-mono font-bold text-white/70">{plan.rateLimitPerMinute}/min</p>
                       </div>
                       <div>
-                        <span className="text-xs font-mono text-white/35 uppercase">Concurrency</span>
+                        <span className="text-xs font-mono text-white/50 uppercase">Concurrency</span>
                         <p className="text-sm font-mono font-bold text-white/70">{plan.maxConcurrency}</p>
                       </div>
                       <div>
-                        <span className="text-xs font-mono text-white/35 uppercase">Overage</span>
+                        <span className="text-xs font-mono text-white/50 uppercase">Overage</span>
                         <p className="text-sm font-mono font-bold text-amber-400/70">${parseFloat(plan.overageRate).toFixed(2)}/cr</p>
                       </div>
                     </div>

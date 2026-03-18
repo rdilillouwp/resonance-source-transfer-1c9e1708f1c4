@@ -200,7 +200,7 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
               className="px-2 py-1 rounded text-xs font-mono bg-transparent border"
               style={{ color: "#00e5ff", borderColor: `${CYAN}0.15)` }}
             />
-            <span className="text-white/45 text-xs">to</span>
+            <span className="text-white/55 text-xs">to</span>
             <input
               type="date"
               value={customTo}
@@ -256,8 +256,8 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
 
           <Collapsible open={chartsOpen} onOpenChange={setChartsOpen}>
             <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2 mb-2">
-              <span className="text-xs font-mono text-white/45 uppercase tracking-widest">Charts & Trends ({data.timeSeries.length} data points)</span>
-              {chartsOpen ? <ChevronDown className="w-4 h-4 text-white/35" /> : <ChevronRight className="w-4 h-4 text-white/35" />}
+              <span className="text-xs font-mono text-white/55 uppercase tracking-widest">Charts & Trends ({data.timeSeries.length} data points)</span>
+              {chartsOpen ? <ChevronDown className="w-4 h-4 text-white/50" /> : <ChevronRight className="w-4 h-4 text-white/50" />}
             </CollapsibleTrigger>
             <CollapsibleContent>
           <Card className="glass-panel overflow-hidden" data-testid="chart-time-series">
@@ -269,7 +269,7 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
                 </span>
               </div>
               {data.timeSeries.length === 0 ? (
-                <div className="flex items-center justify-center py-12 text-white/35 text-sm font-mono">No data for this period</div>
+                <div className="flex items-center justify-center py-12 text-white/50 text-sm font-mono">No data for this period</div>
               ) : (
                 <ResponsiveContainer width="100%" height={280}>
                   <AreaChart data={data.timeSeries} margin={{ top: 5, right: 10, left: -15, bottom: 0 }}>
@@ -306,7 +306,7 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
                   </span>
                 </div>
                 {data.modelPerformance.length === 0 ? (
-                  <div className="flex items-center justify-center py-12 text-white/35 text-sm font-mono">No model data</div>
+                  <div className="flex items-center justify-center py-12 text-white/50 text-sm font-mono">No model data</div>
                 ) : (
                   <>
                     <ResponsiveContainer width="100%" height={220}>
@@ -349,7 +349,7 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
                   </span>
                 </div>
                 {data.riskDistribution.every(b => b.count === 0) ? (
-                  <div className="flex items-center justify-center py-12 text-white/35 text-sm font-mono">No data</div>
+                  <div className="flex items-center justify-center py-12 text-white/50 text-sm font-mono">No data</div>
                 ) : (
                   <ResponsiveContainer width="100%" height={220}>
                     <BarChart data={data.riskDistribution} margin={{ top: 5, right: 10, left: -15, bottom: 0 }}>
@@ -373,29 +373,29 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
 
           <Collapsible open={usersOpen} onOpenChange={setUsersOpen}>
             <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2 mb-2">
-              <span className="text-xs font-mono text-white/45 uppercase tracking-widest">Top Users ({data.topUsers.length} entries)</span>
-              {usersOpen ? <ChevronDown className="w-4 h-4 text-white/35" /> : <ChevronRight className="w-4 h-4 text-white/35" />}
+              <span className="text-xs font-mono text-white/55 uppercase tracking-widest">Top Users ({data.topUsers.length} entries)</span>
+              {usersOpen ? <ChevronDown className="w-4 h-4 text-white/50" /> : <ChevronRight className="w-4 h-4 text-white/50" />}
             </CollapsibleTrigger>
             <CollapsibleContent>
           <Card className="glass-panel overflow-hidden" data-testid="table-top-users">
             <CardContent className="p-0">
               <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center gap-2">
-                <Users className="w-4 h-4 text-white/35" />
+                <Users className="w-4 h-4 text-white/50" />
                 <span className="text-sm font-mono text-white/75">Top Users</span>
-                <span className="text-xs font-mono text-white/35 ml-auto">{data.topUsers.length} entries</span>
+                <span className="text-xs font-mono text-white/50 ml-auto">{data.topUsers.length} entries</span>
               </div>
               <div className="overflow-x-auto">
                 <div className="min-w-[600px]">
                   <div className="grid grid-cols-6 px-4 py-2 bg-black/30 border-b border-white/5">
-                    <span className="text-xs font-mono text-white/40 uppercase">Identity</span>
-                    <span className="text-xs font-mono text-white/40 uppercase">IP Address</span>
-                    <span className="text-xs font-mono text-white/40 uppercase text-right">Runs</span>
-                    <span className="text-xs font-mono text-white/40 uppercase text-right">Blocked</span>
-                    <span className="text-xs font-mono text-white/40 uppercase text-right">Retries</span>
-                    <span className="text-xs font-mono text-white/40 uppercase text-right">Status</span>
+                    <span className="text-xs font-mono text-white/55 uppercase">Identity</span>
+                    <span className="text-xs font-mono text-white/55 uppercase">IP Address</span>
+                    <span className="text-xs font-mono text-white/55 uppercase text-right">Runs</span>
+                    <span className="text-xs font-mono text-white/55 uppercase text-right">Blocked</span>
+                    <span className="text-xs font-mono text-white/55 uppercase text-right">Retries</span>
+                    <span className="text-xs font-mono text-white/55 uppercase text-right">Status</span>
                   </div>
                   {data.topUsers.length === 0 ? (
-                    <div className="flex items-center justify-center py-10 text-white/35 text-sm font-mono">No user data</div>
+                    <div className="flex items-center justify-center py-10 text-white/50 text-sm font-mono">No user data</div>
                   ) : (
                     (showAllUsers ? data.topUsers : data.topUsers.slice(0, TOP_USER_LIMIT)).map((user, i) => (
                       <div
@@ -410,18 +410,18 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
                           {user.accessCode ? (
                             <span className="text-cyan-400/80">{user.accessLabel || user.accessCode}</span>
                           ) : (
-                            <span className="text-white/40 italic">No code</span>
+                            <span className="text-white/55 italic">No code</span>
                           )}
                           {user.city && (
-                            <span className="text-xs text-white/25 ml-1.5">{user.city}, {user.countryCode || user.country}</span>
+                            <span className="text-xs text-white/55 ml-1.5">{user.city}, {user.countryCode || user.country}</span>
                           )}
                         </span>
-                        <span className="text-white/45 truncate font-mono text-xs">
+                        <span className="text-white/55 truncate font-mono text-xs">
                           {user.ip}
                           {user.isVpn && <span className="text-amber-400/60 ml-1 text-xs">VPN</span>}
                         </span>
                         <span className="text-white/55 text-right">{user.sessionCount}</span>
-                        <span className={`text-right ${user.hardlocks > 0 ? "text-red-400/80" : "text-white/45"}`}>
+                        <span className={`text-right ${user.hardlocks > 0 ? "text-red-400/80" : "text-white/55"}`}>
                           {user.hardlocks > 0 ? (
                             <Link
                               href={`/usage?ip=${encodeURIComponent(user.ip)}`}
@@ -433,7 +433,7 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
                             </Link>
                           ) : user.hardlocks}
                         </span>
-                        <span className={`text-right ${user.totalRetries > 5 ? "text-amber-400/80" : "text-white/45"}`}>{user.totalRetries}</span>
+                        <span className={`text-right ${user.totalRetries > 5 ? "text-amber-400/80" : "text-white/55"}`}>{user.totalRetries}</span>
                         <span className="text-right">
                           {user.riskFlag ? (
                             <Badge variant="outline" className="h-4 px-1.5 text-xs font-mono text-red-400 border-red-500/25 bg-red-500/10">
@@ -450,14 +450,14 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
                   )}
                   {data.topUsers.length > TOP_USER_LIMIT && !showAllUsers && (
                     <div className="flex justify-center py-3 border-t border-white/5">
-                      <button className="text-xs font-mono text-white/45 hover:text-white/75 transition-colors" onClick={() => setShowAllUsers(true)} data-testid="button-show-all-users">
+                      <button className="text-xs font-mono text-white/55 hover:text-white/75 transition-colors" onClick={() => setShowAllUsers(true)} data-testid="button-show-all-users">
                         Show all {data.topUsers.length} users
                       </button>
                     </div>
                   )}
                   {showAllUsers && data.topUsers.length > TOP_USER_LIMIT && (
                     <div className="flex justify-center py-3 border-t border-white/5">
-                      <button className="text-xs font-mono text-white/45 hover:text-white/75 transition-colors" onClick={() => setShowAllUsers(false)} data-testid="button-collapse-users">
+                      <button className="text-xs font-mono text-white/55 hover:text-white/75 transition-colors" onClick={() => setShowAllUsers(false)} data-testid="button-collapse-users">
                         Show fewer
                       </button>
                     </div>
@@ -498,9 +498,9 @@ function StatCard({ icon: Icon, label, value, sub, color }: {
           <Icon className={`w-4 h-4 ${c.iconColor}`} />
         </div>
         <div>
-          <p className="text-xs font-mono text-white/45 uppercase tracking-wider">{label}</p>
+          <p className="text-xs font-mono text-white/55 uppercase tracking-wider">{label}</p>
           <p className={`text-2xl font-mono font-bold mt-0.5 ${c.valueColor}`}>{value.toLocaleString()}</p>
-          {sub && <p className="text-xs font-mono text-white/40 mt-1">{sub}</p>}
+          {sub && <p className="text-xs font-mono text-white/55 mt-1">{sub}</p>}
         </div>
       </CardContent>
     </Card>

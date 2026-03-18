@@ -264,7 +264,7 @@ export default function EvidenceConflicts() {
             </CardHeader>
             <CardContent>
               {conflicts.length === 0 ? (
-                <div className="text-center py-8 font-mono text-sm" data-testid="text-no-conflicts" style={{ color: "rgba(229,233,240,0.52)" }}>
+                <div className="text-center py-8 font-mono text-sm" data-testid="text-no-conflicts" style={{ color: "rgba(229,233,240,0.62)" }}>
                   No conflicts detected. Enter a session ID and load or batch resolve.
                 </div>
               ) : (
@@ -302,7 +302,7 @@ export default function EvidenceConflicts() {
             </CardHeader>
             <CardContent className="space-y-3">
               {conflicts.length === 0 ? (
-                <div className="text-center py-8 font-mono text-sm" style={{ color: "rgba(229,233,240,0.52)" }}>
+                <div className="text-center py-8 font-mono text-sm" style={{ color: "rgba(229,233,240,0.62)" }}>
                   No resolution data available.
                 </div>
               ) : (
@@ -327,7 +327,7 @@ export default function EvidenceConflicts() {
             </CardHeader>
             <CardContent>
               {quarantined.length === 0 ? (
-                <div className="text-center py-8 font-mono text-sm" style={{ color: "rgba(229,233,240,0.52)" }}>
+                <div className="text-center py-8 font-mono text-sm" style={{ color: "rgba(229,233,240,0.62)" }}>
                   No quarantined claims.
                 </div>
               ) : (
@@ -381,7 +381,7 @@ export default function EvidenceConflicts() {
             </CardHeader>
             <CardContent>
               {patternSafety.length === 0 ? (
-                <div className="text-center py-8 font-mono text-sm" style={{ color: "rgba(229,233,240,0.52)" }}>
+                <div className="text-center py-8 font-mono text-sm" style={{ color: "rgba(229,233,240,0.62)" }}>
                   No patterns affected by conflicts.
                 </div>
               ) : (

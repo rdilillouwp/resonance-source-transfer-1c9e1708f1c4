@@ -33,7 +33,7 @@ function MetricBar({ name, baselineValue, protocolValue, weight }: {
     <div className="space-y-1" data-testid={`metric-${name.toLowerCase().replace(/\s+/g, "-")}`}>
       <div className="flex items-center justify-between">
         <span className="text-xs font-mono text-white/55 truncate">{name}</span>
-        <span className="text-xs font-mono text-white/25 shrink-0 ml-2">{Math.round(weight * 100)}%</span>
+        <span className="text-xs font-mono text-white/55 shrink-0 ml-2">{Math.round(weight * 100)}%</span>
       </div>
       <div className="grid grid-cols-2 gap-1.5">
         <div className="flex items-center gap-1.5">
@@ -95,7 +95,7 @@ function CompositeGauge({ score, label, color }: { score: number; label: string;
           <span className="text-sm font-mono font-bold" style={{ color }}>{score}</span>
         </div>
       </div>
-      <span className="text-xs font-mono uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.35)" }}>{label}</span>
+      <span className="text-xs font-mono uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.50)" }}>{label}</span>
     </div>
   );
 }
@@ -122,7 +122,7 @@ export function ObjectiveScorecard({ sessionId }: { sessionId: number | null }) 
       <div className="glass-panel rounded-xl overflow-hidden animate-fade-up" data-testid="panel-objective-scorecard">
         <div className="px-4 py-3 border-b border-white/5">
           <div className="flex items-center gap-2">
-            <BarChart3 className="w-3.5 h-3.5 text-white/45" />
+            <BarChart3 className="w-3.5 h-3.5 text-white/55" />
             <span className="text-xs font-mono font-bold text-white/75 uppercase tracking-widest">Objective Scorecard</span>
           </div>
         </div>
@@ -139,11 +139,11 @@ export function ObjectiveScorecard({ sessionId }: { sessionId: number | null }) 
       <div className="glass-panel rounded-xl overflow-hidden animate-fade-up" data-testid="panel-objective-scorecard">
         <div className="px-4 py-3 border-b border-white/5">
           <div className="flex items-center gap-2">
-            <BarChart3 className="w-3.5 h-3.5 text-white/45" />
+            <BarChart3 className="w-3.5 h-3.5 text-white/55" />
             <span className="text-xs font-mono font-bold text-white/75 uppercase tracking-widest">Objective Scorecard</span>
           </div>
         </div>
-        <div className="px-4 py-4 text-xs font-mono text-white/30">
+        <div className="px-4 py-4 text-xs font-mono text-white/55">
           Scoring unavailable for this session.
         </div>
       </div>
@@ -165,7 +165,7 @@ export function ObjectiveScorecard({ sessionId }: { sessionId: number | null }) 
       <div className="px-4 py-3 border-b border-white/5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <BarChart3 className="w-3.5 h-3.5 text-white/45" />
+            <BarChart3 className="w-3.5 h-3.5 text-white/55" />
             <span className="text-xs font-mono font-bold text-white/75 uppercase tracking-widest">Objective Scorecard</span>
           </div>
           <div className="flex items-center gap-2">
@@ -186,7 +186,7 @@ export function ObjectiveScorecard({ sessionId }: { sessionId: number | null }) 
         <div className="flex items-center justify-center gap-8">
           <CompositeGauge score={scores.baseline.composite} label="Baseline" color="rgba(239,68,68,0.75)" />
           <div className="flex flex-col items-center gap-1">
-            <span className="text-xs font-mono uppercase tracking-widest text-white/20">VS</span>
+            <span className="text-xs font-mono uppercase tracking-widest text-white/55">VS</span>
           </div>
           <CompositeGauge score={scores.protocol.composite} label="Protocol" color="rgba(0,229,255,0.85)" />
         </div>

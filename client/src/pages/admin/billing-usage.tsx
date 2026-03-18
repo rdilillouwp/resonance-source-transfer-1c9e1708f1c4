@@ -42,7 +42,7 @@ const eventComparators: Record<EventSortKey, (a: BillingEvent, b: BillingEvent) 
   createdAt: (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
 };
 
-const sortBtnClass = "text-xs font-mono text-white/40 uppercase cursor-pointer select-none hover:text-white/65 transition-colors whitespace-nowrap inline-flex items-center gap-1";
+const sortBtnClass = "text-xs font-mono text-white/55 uppercase cursor-pointer select-none hover:text-white/65 transition-colors whitespace-nowrap inline-flex items-center gap-1";
 
 export default function BillingUsage() {
   const [selectedOrgId, setSelectedOrgId] = useState<number | null>(null);
@@ -106,7 +106,7 @@ export default function BillingUsage() {
                   <CreditCard className="w-4 h-4 text-green-400" />
                 </div>
                 <div>
-                  <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Total Credits</p>
+                  <p className="text-xs font-mono text-white/55 uppercase tracking-wider">Total Credits</p>
                   <p className="text-2xl font-mono font-bold mt-0.5 text-green-400">{totalCredits.toFixed(2)}</p>
                 </div>
               </CardContent>
@@ -117,7 +117,7 @@ export default function BillingUsage() {
                   <Building2 className="w-4 h-4 text-violet-400" />
                 </div>
                 <div>
-                  <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Organizations</p>
+                  <p className="text-xs font-mono text-white/55 uppercase tracking-wider">Organizations</p>
                   <p className="text-2xl font-mono font-bold mt-0.5 text-white/90">{orgs.length}</p>
                 </div>
               </CardContent>
@@ -128,7 +128,7 @@ export default function BillingUsage() {
                   <TrendingUp className="w-4 h-4 text-amber-400" />
                 </div>
                 <div>
-                  <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Billing Events</p>
+                  <p className="text-xs font-mono text-white/55 uppercase tracking-wider">Billing Events</p>
                   <p className="text-2xl font-mono font-bold mt-0.5 text-amber-400">{totalEvents}</p>
                 </div>
               </CardContent>
@@ -139,7 +139,7 @@ export default function BillingUsage() {
                   <Clock className="w-4 h-4 text-blue-400" />
                 </div>
                 <div>
-                  <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Active Orgs</p>
+                  <p className="text-xs font-mono text-white/55 uppercase tracking-wider">Active Orgs</p>
                   <p className="text-2xl font-mono font-bold mt-0.5 text-blue-400">{orgs.filter(o => o.status === "active").length}</p>
                 </div>
               </CardContent>
@@ -148,7 +148,7 @@ export default function BillingUsage() {
 
           <Card className="glass-panel overflow-hidden" data-testid="table-org-balances">
             <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center gap-2">
-              <Building2 className="w-4 h-4 text-white/35" />
+              <Building2 className="w-4 h-4 text-white/50" />
               <span className="text-sm font-mono text-white/75">Credit Balances by Organization</span>
             </div>
             <div className="overflow-x-auto">
@@ -162,7 +162,7 @@ export default function BillingUsage() {
                 {sortedOrgs.length === 0 ? (
                   <div className="flex flex-col items-center py-10 gap-2">
                     <Building2 className="w-6 h-6 text-white/8" />
-                    <p className="text-sm text-white/35 font-mono">No organizations yet.</p>
+                    <p className="text-sm text-white/50 font-mono">No organizations yet.</p>
                   </div>
                 ) : sortedOrgs.map((org, i) => (
                   <div
@@ -174,7 +174,7 @@ export default function BillingUsage() {
                     data-testid={`row-balance-${org.id}`}
                   >
                     <span className="text-white/70 font-bold">{org.name}</span>
-                    <span className="text-white/45">{org.planName}</span>
+                    <span className="text-white/55">{org.planName}</span>
                     <span>
                       <Badge variant="outline" className={`h-4 px-1.5 text-xs font-mono ${org.status === "active" ? "text-green-400 border-green-500/25" : "text-red-400 border-red-500/25"}`}>
                         {org.status.toUpperCase()}
@@ -190,27 +190,27 @@ export default function BillingUsage() {
           {selectedOrgId !== null && orgDetail && (
             <Card className="glass-panel overflow-hidden" data-testid="panel-org-ledger">
               <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center gap-2">
-                <CreditCard className="w-4 h-4 text-white/35" />
+                <CreditCard className="w-4 h-4 text-white/50" />
                 <span className="text-sm font-mono text-white/75">Credits Ledger — {orgDetail.org.name}</span>
               </div>
               <CardContent className="p-0">
                 {orgDetail.ledger.length === 0 ? (
                   <div className="flex flex-col items-center py-8 gap-2">
-                    <p className="text-sm text-white/35 font-mono">No ledger entries yet.</p>
+                    <p className="text-sm text-white/50 font-mono">No ledger entries yet.</p>
                   </div>
                 ) : (
                   <div className="divide-y divide-white/5">
                     {orgDetail.ledger.map((e: any) => (
                       <div key={e.id} className="flex items-center justify-between px-4 py-2.5 text-xs font-mono hover:bg-white/[0.03]" data-testid={`row-ledger-${e.id}`}>
                         <div className="flex items-center gap-3">
-                          <span className="text-white/35">{format(new Date(e.createdAt), "MMM d HH:mm")}</span>
+                          <span className="text-white/50">{format(new Date(e.createdAt), "MMM d HH:mm")}</span>
                           <span className="text-white/65">{e.description || e.type}</span>
                         </div>
                         <div className="flex items-center gap-3">
                           <span className={Number(e.amount) >= 0 ? "text-green-400/70" : "text-red-400/70"}>
                             {Number(e.amount) >= 0 ? "+" : ""}{Number(e.amount).toFixed(0)}
                           </span>
-                          <span className="text-white/35">{e.type}</span>
+                          <span className="text-white/50">{e.type}</span>
                         </div>
                       </div>
                     ))}
@@ -222,7 +222,7 @@ export default function BillingUsage() {
 
           <Card className="glass-panel overflow-hidden" data-testid="table-billing-events">
             <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-white/35" />
+              <TrendingUp className="w-4 h-4 text-white/50" />
               <span className="text-sm font-mono text-white/75">
                 Billing Events Timeline{selectedOrgId !== null ? ` — ${orgNameMap.get(selectedOrgId) || ""}` : ""}
               </span>
@@ -238,7 +238,7 @@ export default function BillingUsage() {
                 {sortedEvents.length === 0 ? (
                   <div className="flex flex-col items-center py-10 gap-2">
                     <TrendingUp className="w-6 h-6 text-white/8" />
-                    <p className="text-sm text-white/35 font-mono">No billing events yet.</p>
+                    <p className="text-sm text-white/50 font-mono">No billing events yet.</p>
                   </div>
                 ) : sortedEvents.map((ev, i) => (
                   <div
@@ -246,9 +246,9 @@ export default function BillingUsage() {
                     className={`grid grid-cols-4 px-4 py-2.5 border-b border-white/5 text-xs font-mono transition-colors ${i % 2 === 0 ? "bg-transparent" : "bg-white/[0.015]"} hover:bg-white/[0.04]`}
                     data-testid={`row-event-${ev.id}`}
                   >
-                    <span className="text-white/45">{format(new Date(ev.createdAt), "MMM d HH:mm")}</span>
+                    <span className="text-white/55">{format(new Date(ev.createdAt), "MMM d HH:mm")}</span>
                     <span className="text-white/55">{orgNameMap.get(ev.orgId) || `#${ev.orgId}`}</span>
-                    <span className="text-white/45">Run #{ev.parseRunId}</span>
+                    <span className="text-white/55">Run #{ev.parseRunId}</span>
                     <span className="text-right text-amber-400/70">{ev.creditsCharged}</span>
                   </div>
                 ))}

@@ -183,7 +183,7 @@ export function AppSidebar() {
                             style={{ color: isActive ? "rgba(0,229,255,0.88)" : "rgba(0,229,255,0.40)" }} />
                           <div className="flex flex-col min-w-0">
                             <span className="font-medium text-sm">{item.title}</span>
-                            {item.subtitle && <span className="text-xs font-mono text-white/30 leading-tight">{item.subtitle}</span>}
+                            {item.subtitle && <span className="text-xs font-mono text-white/55 leading-tight">{item.subtitle}</span>}
                           </div>
                           {isActive && (
                             <div style={{
@@ -320,7 +320,7 @@ function MobileBottomNav() {
                   className="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors"
                   data-testid={`mobile-more-${item.title.toLowerCase().replace(/\s+/g, "-")}`}
                   style={{
-                    color: isActive ? "rgba(0,229,255,0.92)" : "rgba(229,233,240,0.55)",
+                    color: isActive ? "rgba(0,229,255,0.92)" : "rgba(229,233,240,0.65)",
                     background: isActive ? "rgba(0,229,255,0.08)" : "transparent",
                   }}>
                   <item.icon className="w-4 h-4" style={{ color: isActive ? "rgba(0,229,255,0.80)" : "rgba(0,229,255,0.35)" }} />
@@ -353,7 +353,7 @@ function MobileBottomNav() {
               <Link key={item.url} href={item.url}
                 className="flex flex-col items-center justify-center gap-0 px-1.5 py-1 rounded-md transition-colors"
                 style={{
-                  color: isActive ? "rgba(0,229,255,0.92)" : "rgba(229,233,240,0.40)",
+                  color: isActive ? "rgba(0,229,255,0.92)" : "rgba(229,233,240,0.65)",
                   background: isActive ? "rgba(0,229,255,0.06)" : "transparent",
                 }}>
                 <item.icon className="w-3.5 h-3.5" />
@@ -370,7 +370,7 @@ function MobileBottomNav() {
             className="flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-md transition-colors"
             data-testid="button-mobile-more"
             style={{
-              color: moreOpen ? "rgba(0,229,255,0.92)" : "rgba(229,233,240,0.40)",
+              color: moreOpen ? "rgba(0,229,255,0.92)" : "rgba(229,233,240,0.65)",
               background: moreOpen ? "rgba(0,229,255,0.06)" : "transparent",
             }}>
             <MoreHorizontal className="w-4 h-4" />

@@ -110,7 +110,7 @@ export function CrossRunPatternNotes({ sessionId, sessionStatus }: { sessionId: 
               >
                 {scanMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
               </Button>
-              {collapsed ? <ChevronRight className="w-4 h-4 text-white/45" /> : <ChevronDown className="w-4 h-4 text-white/45" />}
+              {collapsed ? <ChevronRight className="w-4 h-4 text-white/55" /> : <ChevronDown className="w-4 h-4 text-white/55" />}
             </div>
           </div>
         </CollapsibleTrigger>
@@ -119,13 +119,13 @@ export function CrossRunPatternNotes({ sessionId, sessionStatus }: { sessionId: 
             {isLoading ? (
               <div className="flex items-center justify-center py-6 gap-3">
                 <Loader2 className="w-4 h-4 animate-spin text-violet-400/40" />
-                <span className="text-xs font-mono text-white/45">Loading cross-run analysis...</span>
+                <span className="text-xs font-mono text-white/55">Loading cross-run analysis...</span>
               </div>
             ) : !hasContent ? (
               <div className="flex flex-col items-center py-6 gap-2">
-                <GitMerge className="w-5 h-5 text-white/25" />
-                <p className="text-xs font-mono text-white/40">No cross-run patterns detected for this session yet.</p>
-                <p className="text-xs font-mono text-white/30">Patterns emerge after multiple completed runs with overlapping symbols.</p>
+                <GitMerge className="w-5 h-5 text-white/55" />
+                <p className="text-xs font-mono text-white/55">No cross-run patterns detected for this session yet.</p>
+                <p className="text-xs font-mono text-white/55">Patterns emerge after multiple completed runs with overlapping symbols.</p>
               </div>
             ) : (
               <div className="space-y-4">
@@ -139,7 +139,7 @@ export function CrossRunPatternNotes({ sessionId, sessionStatus }: { sessionId: 
                       <div key={p.id} className="flex items-center gap-2 text-xs font-mono text-emerald-300/60 bg-emerald-500/5 border border-emerald-500/10 rounded px-3 py-2 mb-1" data-testid={`text-canon-rec-${p.id}`}>
                         <Award className="w-3 h-3 shrink-0" />
                         <span className="font-bold">{p.suggestedCanonName || "Unnamed"}</span>
-                        <span className="text-white/45">·</span>
+                        <span className="text-white/55">·</span>
                         <span className="text-white/55">{p.occurrenceCount} runs, {p.confidenceScore}% confidence</span>
                         <Link href="/intelligence#cross-run" className="ml-auto text-xs text-emerald-400/40 hover:text-emerald-400/80">
                           View in registry

@@ -34,8 +34,8 @@ const comparators: Record<KeySortKey, (a: ApiKey, b: ApiKey) => number> = {
   createdAt: (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
 };
 
-const sortBtnClass = "text-xs font-mono text-white/40 uppercase cursor-pointer select-none hover:text-white/65 transition-colors whitespace-nowrap inline-flex items-center gap-1";
-const inputCls = "bg-white/[0.04] border border-white/10 rounded-md px-3 py-2.5 text-sm font-mono text-white/70 placeholder:text-white/35 focus:outline-none focus:border-amber-500/30 transition-colors w-full";
+const sortBtnClass = "text-xs font-mono text-white/55 uppercase cursor-pointer select-none hover:text-white/65 transition-colors whitespace-nowrap inline-flex items-center gap-1";
+const inputCls = "bg-white/[0.04] border border-white/10 rounded-md px-3 py-2.5 text-sm font-mono text-white/70 placeholder:text-white/50 focus:outline-none focus:border-amber-500/30 transition-colors w-full";
 
 export default function BillingKeys() {
   const { toast } = useToast();
@@ -124,7 +124,7 @@ export default function BillingKeys() {
               <KeyRound className="w-4 h-4 text-violet-400" />
             </div>
             <div>
-              <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Total Keys</p>
+              <p className="text-xs font-mono text-white/55 uppercase tracking-wider">Total Keys</p>
               <p className="text-2xl font-mono font-bold mt-0.5 text-white/90">{keys.length}</p>
             </div>
           </CardContent>
@@ -135,7 +135,7 @@ export default function BillingKeys() {
               <Shield className="w-4 h-4 text-green-400" />
             </div>
             <div>
-              <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Active</p>
+              <p className="text-xs font-mono text-white/55 uppercase tracking-wider">Active</p>
               <p className="text-2xl font-mono font-bold mt-0.5 text-green-400">{keys.filter(k => k.status === "active").length}</p>
             </div>
           </CardContent>
@@ -146,7 +146,7 @@ export default function BillingKeys() {
               <Ban className="w-4 h-4 text-red-400" />
             </div>
             <div>
-              <p className="text-xs font-mono text-white/45 uppercase tracking-wider">Revoked</p>
+              <p className="text-xs font-mono text-white/55 uppercase tracking-wider">Revoked</p>
               <p className="text-2xl font-mono font-bold mt-0.5 text-red-400">{keys.filter(k => k.status === "revoked").length}</p>
             </div>
           </CardContent>
@@ -154,7 +154,7 @@ export default function BillingKeys() {
       </div>
 
       <div className="flex items-center justify-between">
-        <span className="text-xs font-mono text-white/45 uppercase tracking-widest">{keys.length} key{keys.length !== 1 ? "s" : ""}</span>
+        <span className="text-xs font-mono text-white/55 uppercase tracking-widest">{keys.length} key{keys.length !== 1 ? "s" : ""}</span>
         <Button size="sm" className="font-mono text-xs gap-1.5" onClick={() => { setShowCreate(!showCreate); setNewKeyPlaintext(null); }} data-testid="button-toggle-create-key">
           <Plus className="w-3.5 h-3.5" />{showCreate ? "Cancel" : "New Key"}
         </Button>
@@ -170,7 +170,7 @@ export default function BillingKeys() {
                 </div>
                 <div className="flex items-center gap-2 bg-black/30 rounded-lg border border-amber-500/25 px-4 py-3">
                   <code className="font-mono text-sm text-amber-400 flex-1 break-all" data-testid="text-new-key">{newKeyPlaintext}</code>
-                  <button onClick={handleCopy} className="p-1.5 rounded text-white/45 hover:text-white/75" data-testid="button-copy-new-key">
+                  <button onClick={handleCopy} className="p-1.5 rounded text-white/55 hover:text-white/75" data-testid="button-copy-new-key">
                     {copied ? <Check className="w-4 h-4 text-green-400" /> : <Copy className="w-4 h-4" />}
                   </button>
                 </div>
@@ -182,7 +182,7 @@ export default function BillingKeys() {
               <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-mono text-white/45">Organization</label>
+                    <label className="text-xs font-mono text-white/55">Organization</label>
                     <select
                       data-testid="select-key-org"
                       value={selectedOrg}
@@ -194,7 +194,7 @@ export default function BillingKeys() {
                     </select>
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-xs font-mono text-white/45">Label <span className="text-white/30">(optional)</span></label>
+                    <label className="text-xs font-mono text-white/55">Label <span className="text-white/55">(optional)</span></label>
                     <input data-testid="input-key-label" value={label} onChange={e => setLabel(e.target.value)} placeholder="e.g. Production key" className={inputCls} />
                   </div>
                 </div>
@@ -244,7 +244,7 @@ export default function BillingKeys() {
               {sortedData.length === 0 ? (
                 <div className="flex flex-col items-center py-10 gap-2">
                   <KeyRound className="w-6 h-6 text-white/8" />
-                  <p className="text-sm text-white/35 font-mono">No API keys yet.</p>
+                  <p className="text-sm text-white/50 font-mono">No API keys yet.</p>
                 </div>
               ) : sortedData.map((key, i) => (
                 <div
@@ -254,8 +254,8 @@ export default function BillingKeys() {
                 >
                   <span className="text-white/75">{key.keyPrefix}...****</span>
                   <span className="text-white/55 truncate">{orgNameMap.get(key.orgId) || `Org #${key.orgId}`}</span>
-                  <span className="text-white/45 truncate">{key.label || "—"}</span>
-                  <span className="text-white/40 text-xs">{key.scopes.join(", ")}</span>
+                  <span className="text-white/55 truncate">{key.label || "—"}</span>
+                  <span className="text-white/55 text-xs">{key.scopes.join(", ")}</span>
                   <div className="flex items-center gap-2">
                     <Badge variant="outline" className={`h-4 px-1.5 text-xs font-mono font-bold ${key.status === "active" ? "text-green-400 border-green-500/25 bg-green-950/30" : "text-red-400 border-red-500/25 bg-red-950/30"}`}>
                       {key.status.toUpperCase()}
@@ -271,7 +271,7 @@ export default function BillingKeys() {
                       </button>
                     )}
                   </div>
-                  <span className="text-white/35 text-right">{format(new Date(key.createdAt), "MMM d, yyyy")}</span>
+                  <span className="text-white/50 text-right">{format(new Date(key.createdAt), "MMM d, yyyy")}</span>
                 </div>
               ))}
             </div>

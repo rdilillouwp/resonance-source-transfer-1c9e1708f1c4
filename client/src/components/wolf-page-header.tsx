@@ -42,7 +42,7 @@ export function WolfPageHeader({ title, subtitle, icon: Icon }: WolfPageHeaderPr
           <h1 className="wolf-header text-lg">{title}</h1>
           {subtitle && (
             <p className="text-sm leading-relaxed mt-1"
-              style={{ color: "rgba(229,233,240,0.50)" }}>
+              style={{ color: "rgba(229,233,240,0.62)" }}>
               {subtitle}
             </p>
           )}

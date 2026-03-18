@@ -84,7 +84,7 @@ export default function IntelligenceHub({ embedded }: { embedded?: boolean } = {
                 data-testid={`tab-intel-${value}`}
                 className="px-3 py-2 rounded-lg text-xs font-mono tracking-wide uppercase transition-all data-[state=active]:shadow-none whitespace-nowrap flex items-center gap-1.5"
                 style={{
-                  color: activeTab === value ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.35)",
+                  color: activeTab === value ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.50)",
                   background: activeTab === value ? "rgba(0,229,255,0.12)" : "transparent",
                   borderColor: activeTab === value ? "rgba(0,229,255,0.20)" : "transparent",
                 }}

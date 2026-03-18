@@ -92,7 +92,7 @@ export function EnrichedIpPanel({ ip, onClose, displayName }: EnrichedIpPanelPro
     <DetailPanel open={!!ip} onClose={onClose} title={title} subtitle={subtitle}>
       {isLoading && (
         <div className="flex items-center justify-center py-12">
-          <Loader2 className="w-5 h-5 animate-spin text-white/30" />
+          <Loader2 className="w-5 h-5 animate-spin text-white/55" />
         </div>
       )}
 
@@ -125,7 +125,7 @@ export function EnrichedIpPanel({ ip, onClose, displayName }: EnrichedIpPanelPro
               />
               {data.geo.countryCode && (
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-xs font-mono text-white/35 uppercase shrink-0">Country</span>
+                  <span className="text-xs font-mono text-white/50 uppercase shrink-0">Country</span>
                   <span className="text-xs font-mono text-white/70 flex items-center gap-1.5">
                     <span className="text-base leading-none">{countryFlag(data.geo.countryCode)}</span>
                     {data.geo.country} ({data.geo.countryCode})
@@ -178,14 +178,14 @@ export function EnrichedIpPanel({ ip, onClose, displayName }: EnrichedIpPanelPro
                         <span className="text-xs font-mono text-white/50">Run #{s.id}</span>
                         <StatusBadge status={s.status} />
                       </div>
-                      <span className="text-xs font-mono text-white/30">
+                      <span className="text-xs font-mono text-white/55">
                         {format(new Date(s.createdAt), "MMM d, HH:mm")}
                       </span>
                     </div>
                   </Link>
                 ))}
                 {data.sessions.length > 10 && (
-                  <p className="text-xs font-mono text-white/25 text-center pt-1">
+                  <p className="text-xs font-mono text-white/55 text-center pt-1">
                     +{data.sessions.length - 10} more runs
                   </p>
                 )}

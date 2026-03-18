@@ -73,7 +73,7 @@ export default function ExplainIt() {
             data-testid="tab-explain-session"
             className="px-4 py-2.5 rounded-lg text-xs font-mono tracking-wide uppercase transition-all data-[state=active]:shadow-none flex items-center gap-2"
             style={{
-              color: activeTab === "session" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.35)",
+              color: activeTab === "session" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.50)",
               background: activeTab === "session" ? "rgba(0,229,255,0.12)" : "transparent",
             }}
           >
@@ -85,7 +85,7 @@ export default function ExplainIt() {
             data-testid="tab-explain-system"
             className="px-4 py-2.5 rounded-lg text-xs font-mono tracking-wide uppercase transition-all data-[state=active]:shadow-none flex items-center gap-2"
             style={{
-              color: activeTab === "system" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.35)",
+              color: activeTab === "system" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.50)",
               background: activeTab === "system" ? "rgba(0,229,255,0.12)" : "transparent",
             }}
           >
@@ -149,7 +149,7 @@ export default function ExplainIt() {
               {sessionExplainMutation.isPending && (
                 <div className="flex items-center justify-center py-12 gap-3" data-testid="loading-session-explanation">
                   <Loader2 className="w-6 h-6 animate-spin" style={{ color: "rgba(0,229,255,0.88)" }} />
-                  <span className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.40)" }}>
+                  <span className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.55)" }}>
                     Reading through the session data and writing your explanation...
                   </span>
                 </div>
@@ -197,7 +197,7 @@ export default function ExplainIt() {
               {!sessionExplainMutation.isPending && !sessionExplainMutation.isSuccess && !sessionExplainMutation.isError && (
                 <div className="flex flex-col items-center justify-center py-12 text-center gap-3" data-testid="empty-session-explanation">
                   <Sparkles className="w-8 h-8" style={{ color: "rgba(255,255,255,0.10)" }} />
-                  <p className="text-sm" style={{ color: "rgba(255,255,255,0.30)" }}>
+                  <p className="text-sm" style={{ color: "rgba(255,255,255,0.50)" }}>
                     Pick a session above and hit "Explain" to get a plain-English breakdown of what the system did.
                   </p>
                 </div>
@@ -220,7 +220,7 @@ export default function ExplainIt() {
                   <h3 className="text-sm font-medium" style={{ color: "rgba(255,255,255,0.70)" }}>
                     Big Picture Summary
                   </h3>
-                  <p className="text-xs mt-1" style={{ color: "rgba(255,255,255,0.30)" }}>
+                  <p className="text-xs mt-1" style={{ color: "rgba(255,255,255,0.50)" }}>
                     A plain-English overview of everything happening in your system right now.
                   </p>
                 </div>
@@ -256,7 +256,7 @@ export default function ExplainIt() {
               {systemExplainMutation.isPending && (
                 <div className="flex items-center justify-center py-12 gap-3" data-testid="loading-system-explanation">
                   <Loader2 className="w-6 h-6 animate-spin" style={{ color: "rgba(96,165,250,0.60)" }} />
-                  <span className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.40)" }}>
+                  <span className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.55)" }}>
                     Looking at your whole system and putting together the big picture...
                   </span>
                 </div>
@@ -304,7 +304,7 @@ export default function ExplainIt() {
               {!systemExplainMutation.isPending && !systemExplainMutation.isSuccess && !systemExplainMutation.isError && (
                 <div className="flex flex-col items-center justify-center py-12 text-center gap-3" data-testid="empty-system-explanation">
                   <Globe className="w-8 h-8" style={{ color: "rgba(255,255,255,0.10)" }} />
-                  <p className="text-sm" style={{ color: "rgba(255,255,255,0.30)" }}>
+                  <p className="text-sm" style={{ color: "rgba(255,255,255,0.50)" }}>
                     Hit "Generate Summary" to get a friendly overview of your system's current state — no jargon, just what's going on.
                   </p>
                 </div>
