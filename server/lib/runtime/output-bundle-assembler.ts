@@ -277,6 +277,22 @@ function assemblePsychologicalProfile(
   };
 }
 
+function safeParse<T>(fn: () => T, fallback: T): T {
+  try {
+    return fn();
+  } catch {
+    return fallback;
+  }
+}
+
+const EMPTY_LITERAL: LiteralObservation = { surfaceLayer: "", structuralLayer: "", contextualLayer: "", compositionalAnalysis: "", detailInventory: "" };
+const EMPTY_SYMBOLIC: SymbolicInterpretation = { ironyAndContradiction: "", nostalgiaAndMemory: "", identitySubtext: "", protestAndDefiance: "", metaphoricalContent: "", emotionalProjection: "", symbolicThesis: "", uncertaintyFlags: [] };
+const EMPTY_COPY: CopyVariants = { variantA: "", variantB: "", variantC: "" };
+const EMPTY_TITLES: TitleSuggestions = { titles: [] };
+const EMPTY_TAGS: TagBlocks = { uwpTags: [], stealthTags: [], wixTags: [], instagramHashtags: [] };
+const EMPTY_IDENTITY: IdentityStatus = { tier: 0, confidence: "", rationale: "", overrideStatus: null };
+const EMPTY_LEGAL: LegalTier = { tier: 0, rationale: "", warnings: [], routingFlags: [] };
+
 export async function assembleOutputBundle(sessionId: number): Promise<void> {
   const existing = await storage.getOutputBundleBySession(sessionId);
   if (existing) return;
@@ -285,7 +301,6 @@ export async function assembleOutputBundle(sessionId: number): Promise<void> {
   if (!session) return;
 
   const protocol = await storage.getProtocol(session.protocolId);
-  const logs = await storage.getAuditLogs(sessionId);
   const allLogs = await storage.getAuditLogs(sessionId);
 
   const allPassed = allLogs.filter(l => l.action === "phase_passed");
@@ -296,7 +311,8 @@ export async function assembleOutputBundle(sessionId: number): Promise<void> {
 
   const getPhaseOutput = (phaseId: string): string => {
     const log = passedLogs.find(l => getPhaseIdFromDetails(l.details) === phaseId);
-    return log?.output ?? "";
+    const raw = log?.output ?? "";
+    return raw.replace(/```json\n?|```/g, "").trim();
   };
 
   const phaseRoute: string[] = (session.phaseRoute as string[] | null) ?? [];
@@ -356,7 +372,7 @@ export async function assembleOutputBundle(sessionId: number): Promise<void> {
 
   let psychologicalProfile: PsychologicalProfile | undefined;
   if (isPsychRoute) {
-    psychologicalProfile = assemblePsychologicalProfile(passedLogs);
+    psychologicalProfile = safeParse(() => assemblePsychologicalProfile(passedLogs), undefined);
   }
 
   const routeProfile = session.routeProfile ?? "full";
@@ -370,13 +386,13 @@ export async function assembleOutputBundle(sessionId: number): Promise<void> {
     generatedAt: new Date().toISOString(),
     asset,
     analysisProfile,
-    literalObservation: isPsychRoute ? { surfaceLayer: "", structuralLayer: "", contextualLayer: "", compositionalAnalysis: "", detailInventory: "" } : parseLiteralObservation(phase1),
-    symbolicInterpretation: isPsychRoute ? { ironyAndContradiction: "", nostalgiaAndMemory: "", identitySubtext: "", protestAndDefiance: "", metaphoricalContent: "", emotionalProjection: "", symbolicThesis: "", uncertaintyFlags: [] } : parseSymbolicInterpretation(phase2),
-    copyVariants: isPsychRoute ? { variantA: "", variantB: "", variantC: "" } : parseCopyVariants(phase7),
-    titleSuggestions: isPsychRoute ? { titles: [] } : parseTitleSuggestions(phase7),
-    tagBlocks: isPsychRoute ? { uwpTags: [], stealthTags: [], wixTags: [], instagramHashtags: [] } : parseTagBlocks(phase8),
-    identityStatus: isPsychRoute ? { tier: 0, confidence: "", rationale: "", overrideStatus: null } : parseIdentityStatus(phase6),
-    legalTier: isPsychRoute ? { tier: 0, rationale: "", warnings: [], routingFlags: [] } : parseLegalTier(phase4),
+    literalObservation: isPsychRoute ? EMPTY_LITERAL : safeParse(() => parseLiteralObservation(phase1), EMPTY_LITERAL),
+    symbolicInterpretation: isPsychRoute ? EMPTY_SYMBOLIC : safeParse(() => parseSymbolicInterpretation(phase2), EMPTY_SYMBOLIC),
+    copyVariants: isPsychRoute ? EMPTY_COPY : safeParse(() => parseCopyVariants(phase7), EMPTY_COPY),
+    titleSuggestions: isPsychRoute ? EMPTY_TITLES : safeParse(() => parseTitleSuggestions(phase7), EMPTY_TITLES),
+    tagBlocks: isPsychRoute ? EMPTY_TAGS : safeParse(() => parseTagBlocks(phase8), EMPTY_TAGS),
+    identityStatus: isPsychRoute ? EMPTY_IDENTITY : safeParse(() => parseIdentityStatus(phase6), EMPTY_IDENTITY),
+    legalTier: isPsychRoute ? EMPTY_LEGAL : safeParse(() => parseLegalTier(phase4), EMPTY_LEGAL),
     psychologicalProfile,
     validationResult,
     auditLog,

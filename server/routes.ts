@@ -2030,15 +2030,15 @@ export async function registerRoutes(
           s.created_at,
           ic.code AS invite_code,
           ic.label AS invite_label,
-          COALESCE(SUM((al.details->>'promptTokens')::int), 0)::int AS prompt_tokens,
-          COALESCE(SUM((al.details->>'completionTokens')::int), 0)::int AS completion_tokens
+          COALESCE(SUM(CASE WHEN (al.details->>'promptTokens') ~ '^\d+$' THEN (al.details->>'promptTokens')::int ELSE 0 END), 0)::int AS prompt_tokens,
+          COALESCE(SUM(CASE WHEN (al.details->>'completionTokens') ~ '^\d+$' THEN (al.details->>'completionTokens')::int ELSE 0 END), 0)::int AS completion_tokens
         FROM audit_logs al
         JOIN sessions s ON s.id = al.session_id
         LEFT JOIN invite_codes ic ON ic.id = s.invite_code_id
         WHERE al.action IN ('phase_passed', 'phase_failed')
           AND al.details->>'promptTokens' IS NOT NULL
         GROUP BY al.session_id, s.client_ip, s.status, s.route_profile, s.provider, s.created_at, ic.code, ic.label
-        ORDER BY (COALESCE(SUM((al.details->>'promptTokens')::int),0) + COALESCE(SUM((al.details->>'completionTokens')::int),0)) DESC
+        ORDER BY (COALESCE(SUM(CASE WHEN (al.details->>'promptTokens') ~ '^\d+$' THEN (al.details->>'promptTokens')::int ELSE 0 END),0) + COALESCE(SUM(CASE WHEN (al.details->>'completionTokens') ~ '^\d+$' THEN (al.details->>'completionTokens')::int ELSE 0 END),0)) DESC
       `);
 
       const sessions = (rows.rows as Record<string, unknown>[]).map(r => {
@@ -2199,8 +2199,8 @@ export async function registerRoutes(
         ) pe_agg ON pe_agg.session_id = s.id
         LEFT JOIN (
           SELECT session_id,
-            SUM((details->>'promptTokens')::int)::int AS prompt_tokens,
-            SUM((details->>'completionTokens')::int)::int AS completion_tokens
+            COALESCE(SUM(CASE WHEN (details->>'promptTokens') ~ '^\d+$' THEN (details->>'promptTokens')::int ELSE 0 END), 0)::int AS prompt_tokens,
+            COALESCE(SUM(CASE WHEN (details->>'completionTokens') ~ '^\d+$' THEN (details->>'completionTokens')::int ELSE 0 END), 0)::int AS completion_tokens
           FROM audit_logs
           WHERE action IN ('phase_passed','phase_failed')
             AND details->>'promptTokens' IS NOT NULL
@@ -3199,7 +3199,7 @@ Respond with valid JSON only. Be concise and specific.`,
         });
 
         try {
-          parsed = JSON.parse(summaryResult.output);
+          parsed = JSON.parse(summaryResult.output.replace(/```json\n?|```/g, "").trim());
         } catch {
           parsed = {
             riskLevel: session.status === "hardlocked" ? "CRITICAL" : totalRetries > 5 ? "HIGH" : totalRetries > 0 ? "MEDIUM" : "LOW",
@@ -5236,7 +5236,7 @@ Be specific about content differences, not process details. Do not mention inter
       });
 
       try {
-        const parsed = JSON.parse(summaryResult.output);
+        const parsed = JSON.parse(summaryResult.output.replace(/```json\n?|```/g, "").trim());
         res.json(parsed);
       } catch {
         res.json({

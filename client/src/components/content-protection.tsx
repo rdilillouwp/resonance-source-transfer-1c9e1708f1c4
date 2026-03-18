@@ -150,6 +150,8 @@ function VisibilityShield({ children, isAdmin }: { children: ReactNode; isAdmin:
 
 function useDevToolsDetection(isAdmin: boolean) {
   const [devToolsOpen, setDevToolsOpen] = useState(false);
+  const consecutiveHitsRef = useRef(0);
+  const REQUIRED_CONSECUTIVE_HITS = 3;
 
   useEffect(() => {
     if (isAdmin) {
@@ -166,9 +168,21 @@ function useDevToolsDetection(isAdmin: boolean) {
     let threshold = 160;
 
     const checkDevTools = () => {
+      if (window.outerWidth === 0 || window.outerHeight === 0) {
+        consecutiveHitsRef.current = 0;
+        return;
+      }
       const widthDiff = window.outerWidth - window.innerWidth > threshold;
       const heightDiff = window.outerHeight - window.innerHeight > threshold;
-      setDevToolsOpen(widthDiff || heightDiff);
+      if (widthDiff || heightDiff) {
+        consecutiveHitsRef.current++;
+        if (consecutiveHitsRef.current >= REQUIRED_CONSECUTIVE_HITS) {
+          setDevToolsOpen(true);
+        }
+      } else {
+        consecutiveHitsRef.current = 0;
+        setDevToolsOpen(false);
+      }
     };
 
     const checkDebugger = () => {
@@ -177,6 +191,7 @@ function useDevToolsDetection(isAdmin: boolean) {
         .constructor("debugger")();
       const duration = performance.now() - start;
       if (duration > 100) {
+        consecutiveHitsRef.current = REQUIRED_CONSECUTIVE_HITS;
         setDevToolsOpen(true);
       }
     };
@@ -356,6 +371,7 @@ export function ContentProtectionProvider({ children }: { children: ReactNode })
       style={{
         filter: showDevToolsWarning ? "blur(30px)" : "none",
         transition: "filter 0.15s ease",
+        pointerEvents: showDevToolsWarning ? "none" : "auto",
       }}
     >
       <VisibilityShield isAdmin={isAdmin}>
@@ -373,6 +389,7 @@ export function ContentProtectionProvider({ children }: { children: ReactNode })
             alignItems: "center",
             justifyContent: "center",
             backgroundColor: "rgba(0, 0, 0, 0.95)",
+            pointerEvents: "auto",
           }}
         >
           <p style={{ color: "#00e5ff", fontFamily: "monospace", fontSize: "18px" }}>
