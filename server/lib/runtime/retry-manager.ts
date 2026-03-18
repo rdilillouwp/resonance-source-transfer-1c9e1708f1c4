@@ -1,10 +1,11 @@
 import type { PhaseDefinition, PhaseExecutionContext, PhaseExecutionResult } from "./types";
 import { validatePhaseOutput } from "./validators";
 import { checkHardlockConditions } from "./hardlock-manager";
-import { logRetry, logSecurityViolation, logTelemetryEvent } from "./audit-logger";
+import { logRetry, logSecurityViolation, logTelemetryEvent, logSessionEvent } from "./audit-logger";
 import { callModel } from "./providers";
 import { hashPrompt } from "./validators";
 import { buildPhasePrompt, sanitizePriorOutput } from "./executors/phase-executor";
+import { FRDR_REQUIRED_HEADINGS } from "./frdr-prompt-injector";
 import { buildShieldedPhasePrompt, sanitizeShieldedText } from "./shielded-prompts";
 import { mapShieldedResponse } from "./shielded-mapper";
 import { storage } from "../../storage";
@@ -387,8 +388,27 @@ export async function executeWithRetry(
       }
     }
 
-    const validation = validatePhaseOutput(output, phase, ctx.inputContentType ?? "factual", ctx.analysisType, { shielded: ctx.shielded });
+    const validation = validatePhaseOutput(output, phase, ctx.inputContentType ?? "factual", ctx.analysisType, { shielded: ctx.shielded, userInput: ctx.userInput });
     lastValidation = validation;
+
+    const frdrRule = validation.rules.find(r => r.ruleId === "frdr_section_validator");
+    if (frdrRule) {
+      const outputUpper = output.toUpperCase();
+      let declaredFrame: string | null = null;
+      const frameMatch = output.match(/DECLARED\s+REASONING\s+FRAME[:\s]*\n+([\s\S]*?)(?=\n\s*(?:FRAME\s+JUSTIFICATION|RESOLUTION\s+WITHIN|INTERNAL\s+CONSISTENCY|ALTERNATIVE\s+FRAME|$))/i);
+      if (frameMatch) {
+        declaredFrame = frameMatch[1].trim().substring(0, 200);
+      }
+      logSessionEvent(ctx.sessionId, "frdr_outcome", {
+        phaseId: phase.id,
+        attempt,
+        ambiguousInput: true,
+        validationPassed: frdrRule.passed,
+        missingSections: frdrRule.evidence || null,
+        declaredFrame,
+        presentSections: FRDR_REQUIRED_HEADINGS.filter(h => outputUpper.includes(h.toUpperCase())),
+      }).catch(() => {});
+    }
 
     // Check hardlock conditions
     const hardlockCheck = checkHardlockConditions(output, phase.id, validation);

@@ -5,6 +5,8 @@ import { triggerHardlock } from "../hardlock-manager";
 import { logPhaseExecution, logSessionEvent } from "../audit-logger";
 import { storage } from "../../../storage";
 import { getSpecializedSystemPrompt, getDomainContext, getDomainHeadings } from "../specialized-prompts";
+import { detectAmbiguity, type AmbiguityDetectionResult } from "../ambiguity-detector";
+import { buildFrdrSystemConstraint, buildFrdrUserConstraint } from "../frdr-prompt-injector";
 
 export function buildPhasePrompt(
   phase: PhaseDefinition,
@@ -13,8 +15,9 @@ export function buildPhasePrompt(
   imageData?: string,
   analysisType?: AnalysisTypeSelection
 ): ModelMessage[] {
-  const systemPrompt = buildSystemPrompt(phase, analysisType);
-  const userText = buildUserPrompt(phase, userInput, priorOutputs, analysisType);
+  const ambiguityResult = detectAmbiguity(userInput);
+  const systemPrompt = buildSystemPrompt(phase, analysisType, ambiguityResult);
+  const userText = buildUserPrompt(phase, userInput, priorOutputs, analysisType, ambiguityResult);
 
   const userContent: string | ContentBlock[] = imageData
     ? [
@@ -29,12 +32,20 @@ export function buildPhasePrompt(
   ];
 }
 
+export function getAmbiguityDetectionForInput(userInput: string): AmbiguityDetectionResult {
+  return detectAmbiguity(userInput);
+}
+
 function buildSystemPrompt(
   phase: PhaseDefinition,
   analysisType?: AnalysisTypeSelection,
+  ambiguityResult?: AmbiguityDetectionResult,
 ): string {
   const specializedPrompt = getSpecializedSystemPrompt(analysisType, phase.id);
   if (specializedPrompt) {
+    if (ambiguityResult?.detected) {
+      return specializedPrompt + buildFrdrSystemConstraint(ambiguityResult);
+    }
     return specializedPrompt;
   }
 
@@ -61,6 +72,10 @@ function buildSystemPrompt(
     "",
     `TASK SCOPE: ${phase.description}`,
   );
+
+  if (ambiguityResult?.detected) {
+    lines.push(buildFrdrSystemConstraint(ambiguityResult));
+  }
 
   return lines.join("\n");
 }
@@ -138,7 +153,8 @@ function buildUserPrompt(
   phase: PhaseDefinition,
   userInput: string,
   priorOutputs: Record<string, string>,
-  analysisType?: AnalysisTypeSelection
+  analysisType?: AnalysisTypeSelection,
+  ambiguityResult?: AmbiguityDetectionResult
 ): string {
   const cleanInput = sanitizeUserInput(userInput);
 
@@ -161,6 +177,9 @@ function buildUserPrompt(
           lines.push("");
         }
       }
+    }
+    if (ambiguityResult?.detected) {
+      lines.push(buildFrdrUserConstraint(ambiguityResult));
     }
     return lines.join("\n");
   }
@@ -224,6 +243,10 @@ function buildUserPrompt(
     "Do not compress or abbreviate."
   );
 
+  if (ambiguityResult?.detected) {
+    lines.push(buildFrdrUserConstraint(ambiguityResult));
+  }
+
   return lines.join("\n");
 }
 
@@ -231,6 +254,19 @@ export async function executePhase(
   ctx: PhaseExecutionContext
 ): Promise<PhaseExecutionResult> {
   const phase = ctx.phaseDefinition;
+
+  const ambiguityResult = detectAmbiguity(ctx.userInput);
+  if (ambiguityResult.detected) {
+    await logSessionEvent(ctx.sessionId, "frdr_detection", {
+      phaseId: phase.id,
+      detected: true,
+      signalTypes: ambiguityResult.signalTypes,
+      signals: ambiguityResult.signals.map(s => ({
+        type: s.type,
+        matchedPattern: s.matchedPattern,
+      })),
+    });
+  }
 
   await logSessionEvent(ctx.sessionId, "phase_started", {
     phaseId: phase.id,

@@ -1,6 +1,8 @@
 import type { PhaseDefinition, AnalysisTypeSelection } from "../types";
 import { getSpecializedSystemPrompt, getDomainHeadings } from "../specialized-prompts";
 import * as crypto from "crypto";
+import { detectAmbiguity } from "../ambiguity-detector";
+import { FRDR_REQUIRED_HEADINGS } from "../frdr-prompt-injector";
 
 export type InputContentType = "interpretive" | "factual";
 
@@ -358,13 +360,48 @@ function sanitizeCorrection(message: string): string {
     .trim();
 }
 
-// Main validation function
+function isFrdrHeadingPresent(output: string, heading: string): boolean {
+  const escaped = heading.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const headingRegex = new RegExp(
+    `(?:^|\\n)\\s*(?:#{1,6}\\s*)?(?:\\d+\\.?\\s*)?${escaped}\\s*[:—\\-]?\\s*(?:\\n|$)`,
+    "im"
+  );
+  return headingRegex.test(output);
+}
+
+function validateFrdrSections(
+  output: string,
+  userInput: string
+): ValidationRuleResult | null {
+  const ambiguityResult = detectAmbiguity(userInput);
+  if (!ambiguityResult.detected) return null;
+
+  const missingSections: string[] = [];
+
+  for (const heading of FRDR_REQUIRED_HEADINGS) {
+    if (!isFrdrHeadingPresent(output, heading)) {
+      missingSections.push(heading);
+    }
+  }
+
+  return {
+    ruleId: "frdr_section_validator",
+    ruleName: "FRDR Frame Declaration Validator",
+    passed: missingSections.length === 0,
+    severity: "repass",
+    message: missingSections.length > 0
+      ? `FRDR violation — ambiguous input detected but response is missing required frame declaration sections: ${missingSections.join(", ")}. You must declare your reasoning frame before resolving ambiguous input.`
+      : undefined,
+    evidence: missingSections.length > 0 ? missingSections.join(", ") : undefined,
+  };
+}
+
 export function validatePhaseOutput(
   output: string,
   phase: PhaseDefinition,
   inputContentType: InputContentType = "factual",
   analysisType?: AnalysisTypeSelection,
-  options?: { shielded?: boolean }
+  options?: { shielded?: boolean; userInput?: string }
 ): ValidationResult {
   const rules: ValidationRuleResult[] = [];
 
@@ -390,6 +427,11 @@ export function validatePhaseOutput(
 
     const copyComplete = validateCopyCompleteness(output, phase, analysisType);
     if (copyComplete) rules.push(copyComplete);
+  }
+
+  if (options?.userInput) {
+    const frdrResult = validateFrdrSections(output, options.userInput);
+    if (frdrResult) rules.push(frdrResult);
   }
 
   const failedRules = rules.filter(r => !r.passed);
