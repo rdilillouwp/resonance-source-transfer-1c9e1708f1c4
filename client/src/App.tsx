@@ -16,6 +16,7 @@ const SessionView = lazy(() => import("@/pages/public/session-view"));
 const ProfilePage = lazy(() => import("@/pages/public/profile"));
 const PricingPage = lazy(() => import("@/pages/public/pricing"));
 const TermsPage = lazy(() => import("@/pages/public/terms"));
+const ReviewsPage = lazy(() => import("@/pages/public/reviews"));
 
 const Dashboard = lazy(() => import("@/pages/dashboard"));
 const Sessions = lazy(() => import("@/pages/sessions"));
@@ -204,6 +205,7 @@ function AppRouter() {
       <Suspense fallback={<PageLoadingFallback />}>
         <Switch>
           <Route path="/" component={PublicHome} />
+          <Route path="/reviews" component={ReviewsPage} />
           <Route path="/pricing" component={PricingPage} />
           <Route path="/terms" component={TermsPage} />
           <Route path="/profile" component={ProfilePage} />
