@@ -632,6 +632,7 @@ export async function registerRoutes(
   // --- PERIODIC: re-run cleanup every 5 minutes for sessions orphaned after startup ---
   setInterval(() => {
     storage.cleanupStaleSessions().catch(err => console.error("[STARTUP] Stale session cleanup error:", err));
+    storage.cleanupStaleInviteCodes().catch(err => console.error("[STARTUP] Stale invite code cleanup error:", err));
   }, 5 * 60 * 1000);
 
   // --- PROTOCOLS ---

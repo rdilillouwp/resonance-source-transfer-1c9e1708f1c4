@@ -76,6 +76,7 @@ export interface IStorage {
   deleteLogSession(id: number): Promise<void>;
 
   cleanupStaleSessions(): Promise<number>;
+  cleanupStaleInviteCodes(): Promise<number>;
   detectAndMarkInterruptedSessions(): Promise<Session[]>;
   findRecentInterruptedSession(userSessionId: number): Promise<Session | undefined>;
   findRecentInterruptedSessionByInviteCode(inviteCodeId: number): Promise<Session | undefined>;
@@ -681,6 +682,47 @@ export class DatabaseStorage implements IStorage {
       )`);
 
     return staleSessions.length;
+  }
+
+  async cleanupStaleInviteCodes(): Promise<number> {
+    const fiveDaysAgo = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000);
+    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+    const allCodes = await db.select().from(inviteCodes);
+    let deletedCount = 0;
+
+    for (const code of allCodes) {
+      if (code.code === "__ADMIN__") continue;
+
+      const linkedSessions = await db.select({ updatedAt: sessions.updatedAt })
+        .from(sessions)
+        .where(eq(sessions.inviteCodeId, code.id))
+        .orderBy(sql`updated_at DESC`)
+        .limit(1);
+
+      const lastActivity = linkedSessions.length > 0
+        ? linkedSessions[0].updatedAt
+        : code.createdAt;
+
+      const lastActivityTime = lastActivity ? lastActivity.getTime() : 0;
+
+      const isSingleUseFullyConsumed = code.maxUses === 1 && code.useCount >= code.maxUses;
+
+      if (isSingleUseFullyConsumed && lastActivityTime < oneDayAgo.getTime()) {
+        await this.deleteInviteCode(code.id);
+        deletedCount++;
+        console.log(`[invite-cleanup] Deleted fully-used single-use code ${code.id} (${code.code}) — last activity ${new Date(lastActivityTime).toISOString()}`);
+        continue;
+      }
+
+      if (!isSingleUseFullyConsumed && lastActivityTime < fiveDaysAgo.getTime()) {
+        await this.deleteInviteCode(code.id);
+        deletedCount++;
+        console.log(`[invite-cleanup] Deleted inactive code ${code.id} (${code.code}) — no activity since ${new Date(lastActivityTime).toISOString()}`);
+      }
+    }
+
+    return deletedCount;
   }
 
   async detectAndMarkInterruptedSessions(): Promise<Session[]> {

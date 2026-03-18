@@ -3740,6 +3740,9 @@ function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, 
               >
                 Don't have a code? Request Access
               </button>
+              <div className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.40)" }} data-testid="text-invite-expiry-note">
+                Codes expire after 5 days of inactivity. Single-use codes are removed 24 hours after use.
+              </div>
               <div className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.62)" }}>
                 Urban Wolf Protocol: Resonance v1.1
               </div>
