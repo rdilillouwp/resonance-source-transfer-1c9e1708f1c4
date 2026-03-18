@@ -677,6 +677,7 @@ export async function registerRoutes(
 
   // --- SESSIONS ---
   app.get(api.sessions.list.path, async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
     try {
       const sessions = await storage.getSessions();
       res.json(sessions);
@@ -727,6 +728,7 @@ export async function registerRoutes(
   });
 
   app.get(api.sessions.get.path, async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
     try {
       const session = await storage.getSession(Number(req.params.id));
       if (!session) {

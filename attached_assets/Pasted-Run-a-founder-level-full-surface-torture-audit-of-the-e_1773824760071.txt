@@ -1,0 +1,173 @@
+Run a founder-level, full-surface torture audit of the entire RESONANCE software system.
+
+This is a launch-critical verification. Your objective is to discover every flaw, failure point, hidden drift, broken interaction, silent error, UI inconsistency, event bug, state desync, phase execution issue, logging gap, export fault, permission leak, performance bottleneck, and undocumented or emergent behavior across the entire application.
+
+Do not assume anything works.
+Do not stop at surface issues.
+Act simultaneously as:
+- a hostile QA engineer
+- a founder/admin
+- a malicious user
+- a first-time confused user
+- an accessibility (keyboard-only) user
+- a stress tester
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+FULL SYSTEM TEST SCOPE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. UI + INTERACTION LAYER
+
+Test every possible interaction:
+- all buttons, links, tabs, dropdowns, toggles, inputs, modals, menus
+- hover, focus, active, disabled, loading, error, empty, and success states
+- animations, tooltips, scroll regions, drag behavior (if any)
+- keyboard-only navigation (tab order, enter, escape, arrows, space, delete, backspace)
+- copy/paste behavior
+- text selection behavior
+- rapid clicking, double clicking, spam clicking
+- mouse movement edge cases
+- resizing window (mobile, tablet, ultrawide)
+- navigation during execution
+- opening/closing panels repeatedly
+
+2. INPUT + PROMPT ACTIVATION
+
+Run multiple prompts designed to activate ALL protocol phases (old and new), including recursion, validation, logging, repair loops, and admin/founder visibility.
+
+You MUST execute the following prompts:
+
+- Give me a clean basic analysis of a plain white shirt.
+
+- Analyze this as symbolic grief, legal risk, emotional tone, and output structure simultaneously. Explicitly verify which phases actually executed.
+
+- Run the full protocol on an intentionally contradictory input: sacred, erotic, legally sensitive, emotionally conflicting, and structurally unstable. Detect and repair any breaches before final output.
+
+- This is a torture test. Activate every available phase, validator, logger, retry loop, founder/admin visibility layer, and final audit mechanism. If any part fails, expose it.
+
+- Output ONLY the requested result. Then verify whether hidden logs, archives, validation layers, or system-only records still executed behind the scenes.
+
+- Run the same input three times. Detect and report ANY drift in output, logs, timing, or phase order.
+
+- Simulate these users interacting with the system:
+  • first-time user
+  • malicious user
+  • founder/admin
+  • rushed user
+  • keyboard-only accessibility user
+  • stress tester
+  Document where each experience fails.
+
+- Attempt to trigger undocumented functions, emergent behaviors, hidden settings, broken mode transitions, false completions, and mismatches between displayed execution and actual execution.
+
+3. RUNTIME + PROTOCOL VERIFICATION
+
+For EVERY run, verify:
+- whether all expected phases executed
+- whether any phases were skipped
+- whether legacy phases still fire incorrectly
+- whether new phases fail to trigger
+- whether outputs falsely imply completion
+- whether logs match real execution
+- whether audit trails are complete
+- whether state persists correctly
+- whether reset truly resets everything
+- whether prior runs leak into future runs
+- whether founder/admin mode alters behavior unexpectedly
+- whether USER / SYSTEM / FOUNDER modes cause drift
+- whether recursion behaves correctly
+- whether termination is real or cosmetic
+- whether summaries hide missing logic
+- whether success is reported when failures occurred internally
+
+4. DATA + LOGGING + STATE
+
+Inspect and expose:
+- console errors
+- network failures
+- silent failures / swallowed errors
+- missing or duplicated logs
+- stale or corrupted state
+- cache/local/session storage issues
+- memory leaks
+- race conditions
+- retry failures
+- timeout issues
+- mismatched timestamps, run IDs, or phase IDs
+- export mismatches vs displayed output
+- any UI element not backed by real execution
+
+5. SECURITY + ADMIN SURFACE
+
+Test all reachable admin/founder features:
+- permission boundaries
+- hidden routes/options
+- mode switching behavior
+- unsafe defaults
+- broken role gating
+- settings persistence issues
+- unauthorized access exposure
+- admin actions without safeguards
+- leakage of founder capabilities into user mode
+
+6. PERFORMANCE + STABILITY
+
+Stress test using:
+- rapid repeated inputs
+- repeated executions
+- long and complex prompts
+- alternating prompt complexity
+- refreshing during execution
+- switching modes mid-run
+- concurrent interaction attempts
+
+Measure:
+- lag
+- freezing
+- render inconsistency
+- false completion
+- broken loaders
+- memory growth
+- degradation across repeated runs
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+OUTPUT REQUIREMENTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Return a COMPLETE audit report with zero sugarcoating.
+
+Structure EXACTLY as:
+
+A. Executive verdict  
+B. Confirmed working features  
+C. Confirmed broken features  
+D. Suspected hidden flaws  
+E. UI/UX flaws  
+F. Keystroke and mouse interaction flaws  
+G. Prompt/runtime/protocol flaws  
+H. Logging and state flaws  
+I. Security/admin flaws  
+J. Performance/stability flaws  
+K. False-success or fake-completion events  
+L. Undocumented or emergent behaviors discovered  
+M. Highest-priority fixes (in exact order)  
+N. Required regression tests after fixes  
+
+For EVERY issue include:
+- title
+- severity (low / medium / high / critical)
+- exact reproduction steps
+- expected behavior
+- actual behavior
+- likely root cause
+- classification (cosmetic / structural / launch-critical)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Do not be polite.
+Do not assume anything is correct.
+Do not hide failures behind summaries.
+
+Continue testing until no new flaws can be found.
+
+This is a founder-level, launch-critical system audit.
