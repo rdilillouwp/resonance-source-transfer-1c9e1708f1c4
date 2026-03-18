@@ -1748,6 +1748,58 @@ export async function registerRoutes(
     }
   });
 
+  // --- INTELLIGENCE BACKFILL ---
+  app.post("/api/admin/intelligence/backfill", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const { runBackfillForSession } = await import("./lib/runtime/intelligence-pipeline-trigger");
+      const allSessions = await storage.getSessions();
+      const completedSessions = allSessions.filter((s: any) => s.status === "completed");
+      const limit = Math.min(completedSessions.length, parseInt(req.query.limit as string) || completedSessions.length);
+      const sessionsToBackfill = completedSessions.slice(0, limit);
+
+      res.json({ status: "started", totalSessions: sessionsToBackfill.length });
+
+      (async () => {
+        let successCount = 0;
+        let errorCount = 0;
+        for (const session of sessionsToBackfill) {
+          try {
+            await runBackfillForSession(session.id);
+            successCount++;
+          } catch (err: any) {
+            errorCount++;
+            console.error(`[backfill] Session ${session.id} failed:`, err?.message || String(err));
+          }
+        }
+        console.log(`[backfill] Complete: ${successCount} succeeded, ${errorCount} failed out of ${sessionsToBackfill.length} sessions`);
+        await storage.createAuditLog({
+          sessionId: null,
+          action: "intelligence_backfill_complete",
+          details: { totalSessions: sessionsToBackfill.length, successCount, errorCount },
+        });
+      })();
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/intelligence/backfill/:sessionId", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const { runBackfillForSession } = await import("./lib/runtime/intelligence-pipeline-trigger");
+      const sessionId = parseInt(req.params.sessionId);
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+      if (session.status !== "completed") return res.status(400).json({ message: "Session is not completed" });
+
+      const result = await runBackfillForSession(sessionId);
+      res.json({ sessionId, ...result });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   // --- PERSPECTIVE ANALYSIS ---
   const perspectiveRunStore = new Map<number, { running: boolean; result?: PerspectiveAnalysisResult; error?: string; createdAt: number }>();
 

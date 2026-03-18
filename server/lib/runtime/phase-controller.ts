@@ -9,6 +9,7 @@ import { runObservationAdapter } from "./observation-schema-adapter";
 import type { ProviderName } from "./providers";
 import { classifySessionLayers } from "./runtime-layer-classifier";
 import { runEcpeInterception, type EcpeInterceptionResult } from "./ecpe/pipeline-hook";
+import { runPostSessionIntelligencePipelines } from "./intelligence-pipeline-trigger";
 
 
 export interface PhaseControllerResult {
@@ -125,6 +126,10 @@ async function advanceSessionInner(
       console.error("[ECPE] Session summary generation error:", err);
     }
     await storage.updateSessionStatus(sessionId, "completed", currentPhaseIndex);
+
+    runPostSessionIntelligencePipelines(sessionId).catch((err: any) => {
+      console.error(`[intelligence-pipeline] Post-session pipelines failed for session ${sessionId}:`, err?.message || String(err));
+    });
 
     try {
       const { computeObjectiveScores } = await import("../../objective-scoring");

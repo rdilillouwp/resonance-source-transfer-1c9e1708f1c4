@@ -1,10 +1,6 @@
 import { storage } from "../../storage";
 import type { PhaseExecutionResult } from "./types";
 import { extractSymbolsFromPhase2Output } from "./symbol-extractor";
-import { assembleOutputBundle } from "./output-bundle-assembler";
-import { runCrossRunPatternDetection } from "./cross-run-pattern-engine";
-import { runEmergenceDetection } from "./emergence-detector";
-import { postRunPatternExtraction } from "./resonance-pattern-registry";
 
 export type TelemetryEventType =
   | "module_started"
@@ -86,45 +82,6 @@ export async function logPhaseExecution(
     extractSymbolsFromPhase2Output(result.output, sessionId).catch(() => {});
   }
 
-  // Fire-and-forget: assemble output bundle after Phase 24 passes
-  if (result.phaseId === "phase_24" && result.status === "passed") {
-    assembleOutputBundle(sessionId).catch(async (err: any) => {
-      try {
-        await storage.createAuditLog({ sessionId, action: "bundle_assembly_failed", details: { error: err?.message ?? String(err) } });
-      } catch { }
-    });
-
-    runEmergenceDetection(sessionId).catch(async (err: any) => {
-      try {
-        await storage.createAuditLog({ sessionId: null, action: "emergence_detection_failed", details: { sessionId, error: err?.message ?? String(err) } });
-      } catch { }
-    });
-
-    const attemptCrossRunScan = async (attempt: number = 0) => {
-      const maxAttempts = 8;
-      const delayMs = Math.min(5000 * Math.pow(1.5, attempt), 30000);
-      try {
-        const sess = await storage.getSession(sessionId);
-        if (sess && sess.status === "completed") {
-          await runCrossRunPatternDetection(sessionId);
-          postRunPatternExtraction(sessionId).catch(async (err: any) => {
-            try {
-              await storage.createAuditLog({ sessionId, action: "resonance_pattern_extraction_failed", details: { error: err?.message ?? String(err) } });
-            } catch { }
-          });
-        } else if (attempt < maxAttempts) {
-          setTimeout(() => attemptCrossRunScan(attempt + 1), delayMs);
-        } else {
-          await storage.createAuditLog({ sessionId, action: "cross_run_pattern_detection_skipped", details: { reason: "Session not completed after max retries", attempts: maxAttempts } });
-        }
-      } catch (err: any) {
-        try {
-          await storage.createAuditLog({ sessionId, action: "cross_run_pattern_detection_failed", details: { error: err?.message ?? String(err), attempt } });
-        } catch { }
-      }
-    };
-    setTimeout(() => attemptCrossRunScan(0), 3000);
-  }
 }
 
 export async function logHardlock(

@@ -133,46 +133,59 @@ export function autoClassify(data: SessionData, conditions: string[]): { detecti
 }
 
 export function computeScores(data: SessionData, ef: Partial<EmergentFunction>): { userDependencyScore: number, generalizationScore: number, riskClassification: string } {
-  const { session } = data;
   const sessionIds = ef.seenInSessionIds || [];
-  
-  // In a real scenario, we'd query the sessions for these IDs to check inviteCodes.
-  // For now, we'll use the current session's inviteCode as a proxy for the trend.
-  const userDependencyScore = 50; // Placeholder
-  const generalizationScore = 50; // Placeholder
-  
-  let riskClassification = "Low";
   const recurrence = ef.recurrenceCount || 1;
-  
-  if (recurrence >= 5 || userDependencyScore >= 85) riskClassification = "High";
-  else if (recurrence >= 3) riskClassification = "Medium";
-  
-  // Check containment triggers
+  const modules = ef.modulesInvolved || [];
+  const phases = ef.observedPhases || [];
+
+  const uniqueSessionCount = new Set(sessionIds).size;
+  const userDependencyScore = uniqueSessionCount <= 1 ? 90
+    : uniqueSessionCount <= 3 ? 70
+    : uniqueSessionCount <= 6 ? 50
+    : 30;
+
+  const phaseSpread = new Set(phases).size;
+  const moduleSpread = new Set(modules).size;
+  const phaseRatio = Math.min(1, phaseSpread / 10);
+  const moduleRatio = Math.min(1, moduleSpread / 5);
+  const recurrenceRatio = Math.min(1, recurrence / 5);
+  const generalizationScore = Math.round((phaseRatio * 40) + (moduleRatio * 30) + (recurrenceRatio * 30));
+
+  let riskClassification = "Low";
   if (userDependencyScore >= 85) riskClassification = "Critical";
+  else if (recurrence >= 5 || userDependencyScore >= 70) riskClassification = "High";
+  else if (recurrence >= 3) riskClassification = "Medium";
 
   return { userDependencyScore, generalizationScore, riskClassification };
 }
 
 export function computeConfidenceScore(data: SessionData, ef: Partial<EmergentFunction>): { total: number, breakdown: any } {
   const recurrence = ef.recurrenceCount || 1;
-  
-  const symbolicStability = 15; // Placeholder
+
+  const symbolCount = data.symbolExtractions.length;
+  const symbolDiversity = new Set(data.symbolExtractions.flatMap(s => s.symbols)).size;
+  const symbolicStability = Math.min(20, symbolCount > 0 ? Math.round((Math.min(symbolDiversity, 10) / 10) * 15 + 5) : 5);
+
   const reproducibility = Math.min(20, (recurrence / 5) * 20);
   const crossInvocation = recurrence >= 5 ? 15 : (recurrence >= 3 ? 10 : 5);
-  
+
   const distinctPhases = new Set(ef.observedPhases || []).size;
-  const crossPhase = (distinctPhases / 21) * 15;
-  
-  const crossUser = ((ef.generalizationScore || 0) / 100) * 15;
-  
+  const crossPhase = Math.round((distinctPhases / 21) * 15);
+
+  const genScore = ef.generalizationScore || 0;
+  const crossUser = Math.round((genScore / 100) * 15);
+
   let systemImpact = 0;
   if (data.session.status === "hardlocked") systemImpact += 8;
   if (data.session.phaseRoute && (data.session.phaseRoute as any).profile !== "full") systemImpact += 4;
   if (data.auditLogs.some(l => l.action === "security_violation")) systemImpact += 3;
-  systemImpact = Math.min(15, systemImpact);
+  const passedPhaseCount = data.phaseExecutions.filter(p => p.status === "passed").length;
+  if (passedPhaseCount >= 15) systemImpact += 2;
+  if (data.phaseExecutions.some(p => p.retries > 0)) systemImpact += 1;
+  systemImpact = Math.min(20, systemImpact);
 
   const total = Math.round(symbolicStability + reproducibility + crossInvocation + crossPhase + crossUser + systemImpact);
-  
+
   return {
     total,
     breakdown: { symbolicStability, reproducibility, crossInvocation, crossPhase, crossUser, systemImpact }

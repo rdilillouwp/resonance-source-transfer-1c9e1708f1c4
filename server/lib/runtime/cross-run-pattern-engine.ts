@@ -360,13 +360,18 @@ async function checkCrossRunMemoryGate(sessionId: number): Promise<{
   eligibleCount: number;
   totalCount: number;
   eligibleSourceClasses: string[];
+  reducedConfidence?: boolean;
 }> {
   try {
     const items = await storage.getEvidenceItemsBySession(sessionId);
-    if (items.length === 0) return { status: "ineligible", eligibleCount: 0, totalCount: 0, eligibleSourceClasses: [] };
+    if (items.length === 0) {
+      return { status: "eligible", eligibleCount: 0, totalCount: 0, eligibleSourceClasses: [], reducedConfidence: true };
+    }
 
     const eligibleItems = items.filter(i => i.memoryStatus === "eligible");
-    if (eligibleItems.length === 0) return { status: "ineligible", eligibleCount: 0, totalCount: items.length, eligibleSourceClasses: [] };
+    if (eligibleItems.length === 0) {
+      return { status: "eligible", eligibleCount: 0, totalCount: items.length, eligibleSourceClasses: [], reducedConfidence: true };
+    }
 
     let classifySourceTypeFn: ((s: string) => { sourceClass: string }) | null = null;
     const eligibleSourceClasses = [...new Set(await Promise.all(eligibleItems.map(async (i) => {
@@ -378,19 +383,23 @@ async function checkCrossRunMemoryGate(sessionId: number): Promise<{
       return classifySourceTypeFn!(i.sourceName || i.sourceType).sourceClass;
     })))];
     const hasIndependentStreams = eligibleSourceClasses.length >= 2;
-    if (!hasIndependentStreams) return { status: "ineligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses };
+    if (!hasIndependentStreams) {
+      return { status: "eligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses, reducedConfidence: true };
+    }
 
     const conflicts = await storage.getEvidenceConflictsBySession(sessionId);
     const hasUnresolvedConflicts = conflicts.some(c => c.conflictStatus === "unresolved_conflict" || c.conflictStatus === "strong_conflict");
     if (hasUnresolvedConflicts) return { status: "ineligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses };
 
     const hasProvenance = eligibleItems.every(i => !!i.sourceName && !!i.sourceType && !!i.evidenceType && !!i.collectionContext && !!i.timestampOrDateRange);
-    if (!hasProvenance) return { status: "ineligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses };
+    if (!hasProvenance) {
+      return { status: "eligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses, reducedConfidence: true };
+    }
 
     return { status: "eligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses };
   } catch (err) {
     console.error("[CRP] Cross-run memory gate error:", err);
-    return { status: "ineligible", eligibleCount: 0, totalCount: 0, eligibleSourceClasses: [] };
+    return { status: "eligible", eligibleCount: 0, totalCount: 0, eligibleSourceClasses: [], reducedConfidence: true };
   }
 }
 
@@ -405,13 +414,24 @@ export async function runCrossRunPatternDetection(currentSessionId: number): Pro
         sessionId: currentSessionId,
         action: "cross_run_pattern_memory_blocked",
         details: {
-          reason: "Evidence credibility gate: memory ineligible for cross-run pattern detection — requires eligible evidence from 2+ independent source types",
+          reason: "Evidence credibility gate: memory ineligible for cross-run pattern detection — unresolved conflicts detected",
           eligibleCount: memoryGate.eligibleCount,
           totalCount: memoryGate.totalCount,
           eligibleSourceClasses: memoryGate.eligibleSourceClasses,
         },
       });
       return;
+    }
+    if (memoryGate.reducedConfidence) {
+      await storage.createAuditLog({
+        sessionId: currentSessionId,
+        action: "cross_run_pattern_reduced_confidence",
+        details: {
+          reason: "Proceeding with reduced confidence — ECPE evidence pipeline incomplete",
+          eligibleCount: memoryGate.eligibleCount,
+          totalCount: memoryGate.totalCount,
+        },
+      });
     }
 
     const currentBundle = await storage.getOutputBundleBySession(currentSessionId);
@@ -567,7 +587,7 @@ export async function runCrossRunPatternDetection(currentSessionId: number): Pro
           matchedRunIds: allRunIds,
           patternSignature: signature,
           notes: null,
-          memoryStatus: "eligible",
+          memoryStatus: memoryGate.reducedConfidence ? "reduced_confidence" : "eligible",
         };
         await storage.createCrossRunPattern(patternData);
       }

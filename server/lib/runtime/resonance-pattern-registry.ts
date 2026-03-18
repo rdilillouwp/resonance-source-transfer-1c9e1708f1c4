@@ -221,13 +221,18 @@ async function checkEvidenceMemoryGate(sessionId: number): Promise<{
   eligibleCount: number;
   totalCount: number;
   eligibleSourceClasses: string[];
+  reducedConfidence?: boolean;
 }> {
   try {
     const items = await storage.getEvidenceItemsBySession(sessionId);
-    if (items.length === 0) return { status: "ineligible", eligibleCount: 0, totalCount: 0, eligibleSourceClasses: [] };
+    if (items.length === 0) {
+      return { status: "eligible", eligibleCount: 0, totalCount: 0, eligibleSourceClasses: [], reducedConfidence: true };
+    }
 
     const eligibleItems = items.filter(i => i.memoryStatus === "eligible");
-    if (eligibleItems.length === 0) return { status: "ineligible", eligibleCount: 0, totalCount: items.length, eligibleSourceClasses: [] };
+    if (eligibleItems.length === 0) {
+      return { status: "eligible", eligibleCount: 0, totalCount: items.length, eligibleSourceClasses: [], reducedConfidence: true };
+    }
 
     let classifySourceTypeFn: ((s: string) => { sourceClass: string }) | null = null;
     const eligibleSourceClasses = [...new Set(await Promise.all(eligibleItems.map(async (i) => {
@@ -239,19 +244,23 @@ async function checkEvidenceMemoryGate(sessionId: number): Promise<{
       return classifySourceTypeFn!(i.sourceName || i.sourceType).sourceClass;
     })))];
     const hasIndependentStreams = eligibleSourceClasses.length >= 2;
-    if (!hasIndependentStreams) return { status: "ineligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses };
+    if (!hasIndependentStreams) {
+      return { status: "eligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses, reducedConfidence: true };
+    }
 
     const conflicts = await storage.getEvidenceConflictsBySession(sessionId);
     const hasUnresolvedConflicts = conflicts.some(c => c.conflictStatus === "unresolved_conflict" || c.conflictStatus === "strong_conflict");
     if (hasUnresolvedConflicts) return { status: "ineligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses };
 
     const hasProvenance = eligibleItems.every(i => !!i.sourceName && !!i.sourceType && !!i.evidenceType && !!i.collectionContext && !!i.timestampOrDateRange);
-    if (!hasProvenance) return { status: "ineligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses };
+    if (!hasProvenance) {
+      return { status: "eligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses, reducedConfidence: true };
+    }
 
     return { status: "eligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses };
   } catch (err) {
     console.error("[RPR] Evidence memory gate error:", err);
-    return { status: "ineligible", eligibleCount: 0, totalCount: 0, eligibleSourceClasses: [] };
+    return { status: "eligible", eligibleCount: 0, totalCount: 0, eligibleSourceClasses: [], reducedConfidence: true };
   }
 }
 
@@ -261,6 +270,19 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
     if (!record) return;
 
     const memoryGate = await checkEvidenceMemoryGate(sessionId);
+
+    if (memoryGate.reducedConfidence) {
+      await storage.createAuditLog({
+        sessionId,
+        action: "resonance_pattern_reduced_confidence",
+        details: {
+          reason: "Proceeding with reduced confidence — ECPE evidence pipeline incomplete",
+          eligibleCount: memoryGate.eligibleCount,
+          totalCount: memoryGate.totalCount,
+          eligibleSourceClasses: memoryGate.eligibleSourceClasses,
+        },
+      });
+    }
 
     const allPatterns = await storage.getResonancePatterns();
 
@@ -286,7 +308,7 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
           action: "resonance_pattern_memory_blocked",
           details: {
             patternId: bestMatch.id,
-            reason: "Evidence credibility gate: memory ineligible — requires eligible evidence from 2+ independent source types",
+            reason: "Evidence credibility gate: memory ineligible — unresolved conflicts detected",
             eligibleCount: memoryGate.eligibleCount,
             totalCount: memoryGate.totalCount,
             eligibleSourceClasses: memoryGate.eligibleSourceClasses,
@@ -295,7 +317,7 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
         return;
       }
 
-      const patternMemoryStatus = "eligible";
+      const patternMemoryStatus = memoryGate.reducedConfidence ? "reduced_confidence" : "eligible";
 
       const previousValues = {
         occurrenceCount: bestMatch.occurrenceCount,
@@ -412,7 +434,7 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
           sessionId,
           action: "resonance_pattern_creation_blocked",
           details: {
-            reason: "Evidence credibility gate: memory ineligible for new pattern creation — requires eligible evidence from 2+ independent source types",
+            reason: "Evidence credibility gate: memory ineligible for new pattern creation — unresolved conflicts detected",
             eligibleCount: memoryGate.eligibleCount,
             totalCount: memoryGate.totalCount,
             eligibleSourceClasses: memoryGate.eligibleSourceClasses,
@@ -443,7 +465,7 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
         confidence: "0.15",
         occurrenceCount: 1,
         status: "active",
-        memoryStatus: "eligible",
+        memoryStatus: memoryGate.reducedConfidence ? "reduced_confidence" : "eligible",
         sessionIds: [sessionId],
         firstSeen: new Date(),
         lastSeen: new Date(),
@@ -466,7 +488,7 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
       let newPatternProvenance: { memoryStatus: string; evidenceCount: number; eligibleSourceClasses: string[] } | null = null;
       try {
         newPatternProvenance = {
-          memoryStatus: "eligible",
+          memoryStatus: memoryGate.reducedConfidence ? "reduced_confidence" : "eligible",
           evidenceCount: memoryGate.totalCount,
           eligibleSourceClasses: memoryGate.eligibleSourceClasses,
         };
