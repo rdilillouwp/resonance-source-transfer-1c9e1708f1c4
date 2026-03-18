@@ -1,68 +1,48 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-function useIsAdmin(): boolean {
-  const [isAdmin, setIsAdmin] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    async function check() {
-      try {
-        const res = await fetch("/api/admin/check", { credentials: "include" });
-        if (cancelled) return;
-        if (res.ok) {
-          const data = await res.json();
-          setIsAdmin(!!data.authenticated);
-        }
-      } catch { }
-    }
-    check();
-    const interval = setInterval(check, 5000);
-    return () => { cancelled = true; clearInterval(interval); };
-  }, []);
-
-  return isAdmin;
-}
-
-function useUserIdentity(enabled: boolean): { inviteLabel: string | null; inviteCode: string | null } {
-  const [identity, setIdentity] = useState<{ inviteLabel: string | null; inviteCode: string | null }>({
+function useSessionAdmin(): { isAdmin: boolean; inviteLabel: string | null; inviteCode: string | null } {
+  const [state, setState] = useState<{ isAdmin: boolean; inviteLabel: string | null; inviteCode: string | null }>({
+    isAdmin: false,
     inviteLabel: null,
     inviteCode: null,
   });
 
   useEffect(() => {
-    if (!enabled) return;
     let cancelled = false;
-    let retryTimeout: ReturnType<typeof setTimeout>;
-    let attempts = 0;
-    const maxAttempts = 10;
 
-    async function fetchIdentity() {
+    async function check() {
       try {
-        const res = await fetch("/api/public/token-info", {
-          credentials: "include",
-        });
+        const adminRes = await fetch("/api/admin/check", { credentials: "include" });
         if (cancelled) return;
-        if (res.ok) {
-          const data = await res.json();
-          const inviteCode = data.inviteCode || null;
-          const inviteLabel = data.inviteLabel || null;
-          setIdentity({ inviteLabel, inviteCode });
-        } else if (attempts < maxAttempts) {
-          attempts++;
-          retryTimeout = setTimeout(fetchIdentity, 2000);
+        let adminCookieAuth = false;
+        if (adminRes.ok) {
+          const data = await adminRes.json();
+          adminCookieAuth = !!data.authenticated;
         }
-      } catch {
-        if (!cancelled && attempts < maxAttempts) {
-          attempts++;
-          retryTimeout = setTimeout(fetchIdentity, 2000);
-        }
-      }
-    }
-    fetchIdentity();
-    return () => { cancelled = true; clearTimeout(retryTimeout); };
-  }, [enabled]);
 
-  return identity;
+        const tokenRes = await fetch("/api/public/token-info", { credentials: "include" });
+        if (cancelled) return;
+        if (tokenRes.ok) {
+          const tokenData = await tokenRes.json();
+          const sessionIsAdmin = !!tokenData.isAdmin;
+          const isAdmin = adminCookieAuth || sessionIsAdmin;
+          const rawCode = tokenData.inviteCode || null;
+          const rawLabel = tokenData.inviteLabel || null;
+          const inviteCode = (rawCode === "__ADMIN__" || isAdmin) ? null : rawCode;
+          const inviteLabel = (rawLabel && /admin/i.test(rawLabel)) || isAdmin ? null : rawLabel;
+          setState({ isAdmin, inviteLabel, inviteCode });
+        } else {
+          setState(prev => ({ ...prev, isAdmin: adminCookieAuth }));
+        }
+      } catch { }
+    }
+
+    check();
+    const interval = setInterval(check, 5000);
+    return () => { cancelled = true; clearInterval(interval); };
+  }, []);
+
+  return state;
 }
 
 function formatWatermarkDate(): string {
@@ -213,8 +193,7 @@ function useDevToolsDetection(isAdmin: boolean) {
 }
 
 export function ContentProtectionProvider({ children }: { children: ReactNode }) {
-  const isAdmin = useIsAdmin();
-  const { inviteLabel, inviteCode } = useUserIdentity(!isAdmin);
+  const { isAdmin, inviteLabel, inviteCode } = useSessionAdmin();
   const devToolsOpen = useDevToolsDetection(isAdmin);
   const isAdminRef = useRef(isAdmin);
   isAdminRef.current = isAdmin;

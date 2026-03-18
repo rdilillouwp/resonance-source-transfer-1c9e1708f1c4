@@ -4561,15 +4561,20 @@ Rules:
       let inviteLabel: string | null = null;
       let inviteCode: string | null = null;
       let remainingUses: number | null = null;
+      const isAdmin = !!userSession?.isAdmin;
       if (userSession) {
         const invite = await storage.getInviteCodeById(userSession.inviteCodeId);
         if (invite) {
-          inviteLabel = invite.label ?? null;
-          inviteCode = invite.code;
+          if (invite.code === "__ADMIN__" || isAdmin) {
+            inviteLabel = null;
+            inviteCode = null;
+          } else {
+            inviteLabel = invite.label ?? null;
+            inviteCode = invite.code;
+          }
           remainingUses = invite.maxUses - invite.useCount;
         }
       }
-      const isAdmin = !!userSession?.isAdmin;
       res.json({
         isAdmin,
         inviteLabel,

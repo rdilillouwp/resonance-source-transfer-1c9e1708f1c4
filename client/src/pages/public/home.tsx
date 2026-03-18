@@ -4169,8 +4169,10 @@ export default function PublicHome() {
             setIsAdmin(false);
             setAdminIntegratedProviders([]);
           }
-          setUserLabel(data.inviteLabel || null);
-          setUserCode(data.inviteCode || null);
+          const rawLabel = data.inviteLabel || null;
+          const rawCode = data.inviteCode || null;
+          setUserLabel(rawLabel === "__ADMIN__" || (rawLabel && /admin/i.test(rawLabel)) ? null : rawLabel);
+          setUserCode(rawCode === "__ADMIN__" ? (data.isAdmin ? "ADMIN" : null) : rawCode);
           if (data.remainingUses !== undefined && data.remainingUses !== null) setRemainingUses(data.remainingUses);
         }
       } catch { }
@@ -4529,7 +4531,7 @@ export default function PublicHome() {
 
   const handleUnlocked = async (token: string, code: string, adminFlag?: boolean, usesRemaining?: number) => {
     setAccessToken(token);
-    setUserCode(code);
+    setUserCode(adminFlag ? "ADMIN" : code);
     setInput("");
     setImageData(null);
     if (!adminFlag) {
