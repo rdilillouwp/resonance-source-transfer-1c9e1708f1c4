@@ -4668,28 +4668,15 @@ export default function PublicHome() {
   const handleNewRun = async () => {
     setNewRunLoading(true);
     try {
-      if (originalCode) {
-        try { localStorage.setItem("resonance_original_code", originalCode); } catch { }
-      }
       stopPolling();
       stopComparisonPolling();
-      try {
-        await fetch("/api/public/logout", { method: "POST", credentials: "include" });
-      } catch { }
-      try { localStorage.removeItem("resonance_access"); } catch { }
-      try { localStorage.removeItem(`resonance_ran_${accessToken}`); } catch { }
-      setAccessToken(null);
-      setOriginalCode(null);
-      setRemainingUses(null);
-      isAdminRef.current = false;
-      setIsAdmin(false);
-      setAdminIntegratedProviders([]);
       setViewOnly(false);
       setRunState("idle");
       setSessionId(null);
       setStatus(null);
       setError(null);
       setInput("");
+      setImageData(null);
       setReviewSubmitted(false);
       outputSeenRef.current = false;
       setComparisonGroupId(null);
@@ -4699,6 +4686,18 @@ export default function PublicHome() {
       setReturningPhases(null);
       setPriorSessions([]);
       setShowPromptRecall(false);
+      if (accessToken) {
+        try {
+          const res = await fetch("/api/public/token-info", {
+            credentials: "include",
+            headers: { "X-Session-Token": accessToken },
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.remainingUses !== undefined && data.remainingUses !== null) setRemainingUses(data.remainingUses);
+          }
+        } catch { }
+      }
     } finally {
       setNewRunLoading(false);
     }
@@ -4825,22 +4824,6 @@ export default function PublicHome() {
     setShowPromptRecall(false);
   }, []);
 
-  useEffect(() => {
-    const handlePageHide = () => {
-      let hasToken = false;
-      try { hasToken = !!localStorage.getItem("resonance_access"); } catch { return; }
-      if (!hasToken) return;
-      try { localStorage.removeItem("resonance_access"); } catch { }
-      const blob = new Blob([], { type: "application/json" });
-      navigator.sendBeacon("/api/public/logout", blob);
-    };
-    window.addEventListener("pagehide", handlePageHide);
-    window.addEventListener("beforeunload", handlePageHide);
-    return () => {
-      window.removeEventListener("pagehide", handlePageHide);
-      window.removeEventListener("beforeunload", handlePageHide);
-    };
-  }, []);
 
   const isRunActive = runState === "running" || runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap";
   const isFinished  = runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap";
