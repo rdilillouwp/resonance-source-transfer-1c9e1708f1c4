@@ -36,56 +36,25 @@ function useUserIdentity(enabled: boolean): { inviteLabel: string | null; invite
     let attempts = 0;
     const maxAttempts = 10;
 
-    function applyTokenFallback() {
-      const token = localStorage.getItem("resonance_access");
-      if (token && !cancelled) {
-        setIdentity((prev) => {
-          if (prev.inviteCode) return prev;
-          return { inviteLabel: prev.inviteLabel, inviteCode: token };
-        });
-      }
-    }
-
-    const initialToken = localStorage.getItem("resonance_access");
-    if (initialToken) {
-      setIdentity({ inviteLabel: null, inviteCode: initialToken });
-    }
-
     async function fetchIdentity() {
       try {
-        const token = localStorage.getItem("resonance_access");
-        if (!token) {
-          if (!cancelled && attempts < maxAttempts) {
-            attempts++;
-            retryTimeout = setTimeout(fetchIdentity, 2000);
-          }
-          return;
-        }
         const res = await fetch("/api/public/token-info", {
           credentials: "include",
-          headers: { "X-Session-Token": token },
         });
         if (cancelled) return;
         if (res.ok) {
           const data = await res.json();
           const inviteCode = data.inviteCode || null;
           const inviteLabel = data.inviteLabel || null;
-          setIdentity({
-            inviteLabel,
-            inviteCode: inviteCode || token,
-          });
+          setIdentity({ inviteLabel, inviteCode });
         } else if (attempts < maxAttempts) {
           attempts++;
           retryTimeout = setTimeout(fetchIdentity, 2000);
-        } else {
-          applyTokenFallback();
         }
       } catch {
         if (!cancelled && attempts < maxAttempts) {
           attempts++;
           retryTimeout = setTimeout(fetchIdentity, 2000);
-        } else {
-          applyTokenFallback();
         }
       }
     }

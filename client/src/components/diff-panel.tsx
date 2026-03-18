@@ -294,11 +294,10 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
 
   const aiMutation = useMutation({
     mutationFn: async () => {
-      const sessionToken = localStorage.getItem("resonance_access") ?? "";
       const res = await fetch(`/api/sessions/${sessionId}/comparative-analysis`, {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json", "X-Session-Token": sessionToken },
+        headers: { "Content-Type": "application/json" },
       });
       if (!res.ok) throw new Error("Analysis failed");
       return res.json();
@@ -316,11 +315,10 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
 
   const aiSummaryMutation = useMutation({
     mutationFn: async () => {
-      const sessionToken = localStorage.getItem("resonance_access") ?? "";
       const res = await fetch(`/api/sessions/${sessionId}/ai-summary`, {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json", ...(sessionToken ? { "X-Session-Token": sessionToken } : {}) },
+        headers: { "Content-Type": "application/json" },
       });
       if (!res.ok) throw new Error("Summary failed");
       return res.json();

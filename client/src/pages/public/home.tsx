@@ -957,31 +957,20 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
             >
               {suggestions.current.main}
             </span>
-            <span
-              className="text-sm transition-opacity duration-500 ease-in-out"
-              style={{ opacity: suggestions.visible ? 0.35 : 0, color: "rgba(0,229,255,0.95)" }}
-              data-testid="text-suggestion-helper"
-            >
-              {suggestions.current.helper}
-            </span>
           </div>
         )}
         <Textarea
           data-testid="input-subject"
-          placeholder="Paste or type your text here..."
+          placeholder={suggestions.visible ? suggestions.current.helper : "Paste or type your text here..."}
           value={input}
           autoComplete="off"
           onChange={e => {
             setInput(e.target.value);
             suggestions.onInputChange(e.target.value);
           }}
-          onFocus={e => {
+          onFocus={() => {
             setIsInputFocused(true);
             suggestions.onFocus();
-            e.target.style.transform = 'translateZ(0)';
-            setTimeout(() => {
-              e.target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-            }, 300);
           }}
           onBlur={() => {
             setIsInputFocused(false);
@@ -1228,7 +1217,6 @@ function RawPhaseOutputs({ sessionId, accessToken }: { sessionId: number; access
     queryFn: async () => {
       const res = await fetch(`/api/public/sessions/${sessionId}/phases`, {
         credentials: "include",
-        headers: accessToken ? { "X-Session-Token": accessToken } : {},
       });
       if (!res.ok) throw new Error("Phases not available");
       return res.json();
@@ -1286,7 +1274,6 @@ function SystemModeArtifacts({ sessionId, accessToken }: { sessionId: number; ac
     queryFn: async () => {
       const res = await fetch(`/api/sessions/${sessionId}/output-bundle`, {
         credentials: "include",
-        headers: accessToken ? { "X-Session-Token": accessToken } : {},
       });
       if (!res.ok) throw new Error("Bundle not available");
       return res.json();
@@ -1830,10 +1817,8 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
 
   const ipProtectionMutation = useMutation({
     mutationFn: async () => {
-      const sessionToken = localStorage.getItem("resonance_access") ?? "";
       const res = await fetch(`/api/sessions/${sessionId}/ip-protection`, {
         credentials: "include",
-        headers: { "X-Session-Token": sessionToken },
       });
       if (!res.ok) throw new Error("Failed to fetch IP document");
       return res.json();
@@ -3118,10 +3103,7 @@ function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId: number
       await fetch("/api/public/feedback", {
         method: "POST",
         credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-          ...(accessToken ? { "X-Session-Token": accessToken } : {}),
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId, rating: ratings.overall, comment: JSON.stringify(answers) }),
       });
       setSubmitted(true);
@@ -3512,9 +3494,7 @@ function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, 
         setError("Invalid invite code. Please check and try again.");
       } else {
         const data = await res.json();
-        try {
-          localStorage.setItem("resonance_access", data.token);
-        } catch { }
+        
         if (data.isAdmin) {
           onUnlocked(data.token, trimmed, true, data.remainingUses);
         } else {
@@ -4128,17 +4108,10 @@ export default function PublicHome() {
   const isAdminRef = useRef(isAdmin);
   useEffect(() => { isAdminRef.current = isAdmin; }, [isAdmin]);
   const outputMode: OutputMode = isAdmin ? "system" : "user";
-  const [viewOnly, setViewOnly] = useState<boolean>(() => {
-    try {
-      const token = localStorage.getItem("resonance_access");
-      return token ? !!localStorage.getItem(`resonance_ran_${token}`) : false;
-    } catch { return false; }
-  });
+  const [viewOnly, setViewOnly] = useState<boolean>(false);
   const [userLabel, setUserLabel] = useState<string | null>(null);
   const [userCode, setUserCode] = useState<string | null>(null);
-  const [accessToken, setAccessToken] = useState<string | null>(() => {
-    try { return localStorage.getItem("resonance_access"); } catch { return null; }
-  });
+  const [accessToken, setAccessToken] = useState<string | null>(null);
   const [returningPhases, setReturningPhases] = useState<{ phaseId: string | null; output: string | null }[] | null>(null);
   const [returningChecking, setReturningChecking] = useState(false);
   const [priorSessions, setPriorSessions] = useState<{ id: number; topic: string; prompt: string; date: string }[]>([]);
@@ -4181,7 +4154,6 @@ export default function PublicHome() {
       try {
         const res = await fetch("/api/public/token-info", {
           credentials: "include",
-          headers: { "X-Session-Token": accessToken },
         });
         if (res.ok) {
           const data = await res.json();
@@ -4254,7 +4226,6 @@ export default function PublicHome() {
       try {
         const res = await fetch(`/api/public/comparison-group/${groupId}/status`, {
           credentials: "include",
-          headers: token ? { "X-Session-Token": token } : {},
         });
         if (!res.ok) return;
         const data: ComparisonGroupStatus = await res.json();
@@ -4265,7 +4236,6 @@ export default function PublicHome() {
           outputSeenRef.current = true;
           if (!isAdminRef.current) {
             setViewOnly(true);
-            try { if (token) localStorage.setItem(`resonance_ran_${token}`, "1"); } catch { }
           }
         }
 
@@ -4301,10 +4271,7 @@ export default function PublicHome() {
       const res = await fetch("/api/public/run-comparison", {
         method: "POST",
         credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-          ...(accessToken ? { "X-Session-Token": accessToken } : {}),
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           input: input.trim(),
           providers: selectedProviders,
@@ -4317,7 +4284,6 @@ export default function PublicHome() {
       });
 
       if (res.status === 401) {
-        try { localStorage.removeItem("resonance_access"); } catch { }
         setAccessToken(null); isAdminRef.current = false; setIsAdmin(false); setAdminIntegratedProviders([]);
         throw new Error("Access token invalid. Please re-enter your invite code.");
       }
@@ -4326,7 +4292,6 @@ export default function PublicHome() {
         if (body.viewOnly) {
           if (!isAdminRef.current) {
             setViewOnly(true);
-            try { if (accessToken) localStorage.setItem(`resonance_ran_${accessToken}`, "1"); } catch { }
           }
           setRunState("idle"); return;
         }
@@ -4348,10 +4313,7 @@ export default function PublicHome() {
       const res = await fetch(`/api/public/comparison-group/${comparisonGroupId}/cross-model-summary`, {
         method: "POST",
         credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-          ...(accessToken ? { "X-Session-Token": accessToken } : {}),
-        },
+        headers: { "Content-Type": "application/json" },
       });
       if (res.ok) {
         const data = await res.json();
@@ -4385,7 +4347,6 @@ export default function PublicHome() {
       try {
         const res = await fetch(`/api/public/status/${sid}`, {
           credentials: "include",
-          headers: token ? { "X-Session-Token": token } : {},
         });
         if (!res.ok) return;
         const data: PublicStatus = await res.json();
@@ -4396,7 +4357,6 @@ export default function PublicHome() {
           outputSeenRef.current = true;
           if (!isAdminRef.current) {
             setViewOnly(true);
-            try { if (token) localStorage.setItem(`resonance_ran_${token}`, "1"); } catch { }
           }
         }
 
@@ -4423,7 +4383,6 @@ export default function PublicHome() {
           stopPolling();
           if (!outputSeenRef.current) {
             setViewOnly(false);
-            try { if (token) localStorage.removeItem(`resonance_ran_${token}`); } catch { }
           }
           setRunState("idle");
         }
@@ -4449,10 +4408,7 @@ export default function PublicHome() {
       const res = await fetch("/api/public/run", {
         method: "POST",
         credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-          ...(accessToken ? { "X-Session-Token": accessToken } : {}),
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           input: input.trim(),
           provider,
@@ -4464,7 +4420,6 @@ export default function PublicHome() {
         }),
       });
       if (res.status === 401) {
-        try { localStorage.removeItem("resonance_access"); } catch { }
         setAccessToken(null);
         isAdminRef.current = false;
         setIsAdmin(false);
@@ -4476,7 +4431,6 @@ export default function PublicHome() {
         if (body.viewOnly) {
           if (!isAdminRef.current) {
             setViewOnly(true);
-            try { if (accessToken) localStorage.setItem(`resonance_ran_${accessToken}`, "1"); } catch { }
           }
           setRunState("idle");
           return;
@@ -4485,7 +4439,6 @@ export default function PublicHome() {
       }
       if (!res.ok) throw new Error((await res.json()).message || "Failed");
       const data = await res.json();
-      // viewOnly is set by startPolling the moment output text appears — not on run start
       setSessionId(data.sessionId);
       startPolling(data.sessionId, accessToken ?? undefined);
     } catch (err: any) {
@@ -4529,7 +4482,6 @@ export default function PublicHome() {
         try {
           const res = await fetch("/api/public/token-info", {
             credentials: "include",
-            headers: { "X-Session-Token": accessToken },
           });
           if (res.ok) {
             const data = await res.json();
@@ -4550,14 +4502,12 @@ export default function PublicHome() {
       await fetch(`/api/public/sessions/${sessionId}/stop`, {
         method: "POST",
         credentials: "include",
-        headers: accessToken ? { "X-Session-Token": accessToken } : {},
       });
     } catch { }
     stopPolling();
     // If nothing was displayed at stop time, restore the run quota
     if (!hadOutput) {
       setViewOnly(false);
-      try { if (accessToken) localStorage.removeItem(`resonance_ran_${accessToken}`); } catch { }
     }
     setRunState("idle");
     setStopping(false);
@@ -4603,7 +4553,6 @@ export default function PublicHome() {
         }),
         fetch("/api/public/session-history", {
           credentials: "include",
-          headers: { "X-Session-Token": token },
         }),
       ]);
       if (checkRes.ok) {
@@ -4611,7 +4560,6 @@ export default function PublicHome() {
         if (data.hasResults && data.sessionId) {
           const statusRes = await fetch(`/api/public/status/${data.sessionId}`, {
             credentials: "include",
-            headers: { "X-Session-Token": token },
           });
           if (statusRes.ok) {
             const statusData = await statusRes.json();
@@ -4645,7 +4593,6 @@ export default function PublicHome() {
     try {
       await fetch("/api/public/logout", { method: "POST", credentials: "include" });
     } catch { }
-    try { localStorage.removeItem("resonance_access"); } catch { }
     try { localStorage.removeItem("resonance_original_code"); } catch { }
     setAccessToken(null);
     setOriginalCode(null);

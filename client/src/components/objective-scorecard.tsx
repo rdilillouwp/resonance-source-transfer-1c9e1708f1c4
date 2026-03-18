@@ -104,10 +104,8 @@ export function ObjectiveScorecard({ sessionId }: { sessionId: number | null }) 
   const { data: scores, isLoading, isError } = useQuery<ObjectiveScoreResult>({
     queryKey: ["/api/sessions", sessionId, "objective-scores"],
     queryFn: async () => {
-      const sessionToken = localStorage.getItem("resonance_access") ?? "";
       const res = await fetch(`/api/sessions/${sessionId}/objective-scores`, {
         credentials: "include",
-        headers: { "X-Session-Token": sessionToken },
       });
       if (!res.ok) throw new Error("Failed to fetch scores");
       return res.json();

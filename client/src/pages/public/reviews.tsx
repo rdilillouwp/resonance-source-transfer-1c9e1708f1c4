@@ -1,4 +1,4 @@
-import { useState, useMemo, type CSSProperties } from "react";
+import { useState, useEffect, useMemo, type CSSProperties } from "react";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -46,12 +46,19 @@ function AnimatedBackground() {
 
 function ReviewsSidebar() {
   const [, setLocation] = useLocation();
-  const accessToken = typeof window !== "undefined" ? localStorage.getItem("resonance_access_token") : null;
-  const [isAuthenticated, setIsAuthenticated] = useState(() => !!accessToken);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
 
-  const handleLogout = () => {
-    localStorage.removeItem("resonance_access_token");
-    localStorage.removeItem("resonance_original_code");
+  useEffect(() => {
+    fetch("/api/public/token-info", { credentials: "include" })
+      .then(res => { if (res.ok) setIsAuthenticated(true); })
+      .catch(() => {});
+  }, []);
+
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/public/logout", { method: "POST", credentials: "include" });
+    } catch {}
+    try { localStorage.removeItem("resonance_original_code"); } catch {}
     setIsAuthenticated(false);
     setLocation("/");
   };
