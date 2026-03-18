@@ -109,7 +109,7 @@ function InviteShareGraphic({
     ctx.fillStyle = "rgba(0,229,255,0.4)";
     ctx.fillText("— PRIVATE INTELLIGENCE PLATFORM —", cx, 80);
 
-    const ringY = 370;
+    const ringY = 400;
     const ringR = 250;
 
     const outerGlow = ctx.createRadialGradient(cx, ringY, ringR - 40, cx, ringY, ringR + 80);
@@ -796,7 +796,7 @@ export default function AdminInvites() {
           ctx.textAlign = "center";
           ctx.fillText("U R B A N   W O L F   P R O T O C O L", cxPos, 55);
 
-          const ringY = 370;
+          const ringY = 400;
           const ringR = 250;
 
           const outerGlowShare = ctx.createRadialGradient(cxPos, ringY, ringR - 40, cxPos, ringY, ringR + 80);
