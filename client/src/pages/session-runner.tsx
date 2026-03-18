@@ -46,7 +46,15 @@ function parseDeviceInfo(raw: unknown): DeviceInfo | null {
   };
 }
 
-const ROMAN_NUMERALS = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV","XVI","XVII","XVIII","XIX","XX","XXI","XXII","XXIII","XXIV"];
+const ALL_PHASE_IDS = [
+  "phase_1","phase_2","phase_3","phase_4","phase_5","phase_6","phase_7",
+  "phase_8","phase_9","phase_9b","phase_10","phase_11","phase_12","phase_13","phase_14",
+  "phase_15","phase_15b","phase_16","phase_17","phase_18","phase_19","phase_20","phase_21","phase_22","phase_23","phase_24",
+  "psych_1","psych_2","psych_3","psych_4","psych_5",
+  "psych_6","psych_7","psych_8","psych_9","psych_10",
+];
+
+const ROMAN_NUMERALS = ["I","II","III","IV","V","VI","VII","VIII","IX","IX-B","X","XI","XII","XIII","XIV","XV","XV-B","XVI","XVII","XVIII","XIX","XX","XXI","XXII","XXIII","XXIV","P-I","P-II","P-III","P-IV","P-V","P-VI","P-VII","P-VIII","P-IX","P-X"];
 
 const PHASE_NAMES = [
   "Literal Observation",
@@ -58,12 +66,14 @@ const PHASE_NAMES = [
   "Output Construction",
   "Platform Risk Mitigation",
   "Tag Reporting",
+  "Evidence Credibility",
   "Affiliate Prompts",
   "Bundle Construction",
   "Marketing Voice",
   "Placeholder Handling",
   "SEO Construction",
   "Suppression Risk",
+  "Resonance Synthesis",
   "Symbolic Variants",
   "Emotional Defense",
   "Cross-Platform Mapping",
@@ -73,6 +83,16 @@ const PHASE_NAMES = [
   "Collapse Point Localization",
   "Residual Signal Extraction",
   "Final Output Delivery",
+  "Psych: Literal Observation Lock",
+  "Psych: Symbolic Parsing",
+  "Psych: Emotional Tone Mapping",
+  "Psych: Trauma Signal Reconstruction",
+  "Psych: Identity Tiering",
+  "Psych: Psychographic Resonance",
+  "Psych: Therapeutic Readiness",
+  "Psych: Trauma Sequence Unpacking",
+  "Psych: Integration & Synthesis",
+  "Psych: Final Psychological Profile",
 ];
 
 function PhaseStatusIcon({ status }: { status: string }) {
@@ -409,7 +429,9 @@ export default function SessionRunner() {
   }
 
   const phases = (protocol.definition as any).phases || [];
-  const totalPhases = phases.length;
+  const sessionRoute = (session as any).phaseRoute as string[] | null;
+  const displayPhaseIds = sessionRoute ?? ALL_PHASE_IDS;
+  const totalPhases = displayPhaseIds.length;
   const currentPhaseIndex = session.currentPhaseIndex;
   const currentPhase = phases[currentPhaseIndex];
   const isComplete = session.status === "completed";
@@ -690,8 +712,10 @@ export default function SessionRunner() {
               <CardTitle className="text-xs font-mono text-muted-foreground uppercase tracking-wider">Phase Sequence</CardTitle>
             </CardHeader>
             <CardContent className="p-0 max-h-[500px] overflow-auto">
-              {PHASE_NAMES.map((phaseName, idx) => {
-                const phaseExec = phaseExecutions?.find(pe => pe.phaseId === `phase_${idx + 1}`);
+              {displayPhaseIds.map((phaseId, idx) => {
+                const globalIdx = ALL_PHASE_IDS.indexOf(phaseId);
+                const phaseName = globalIdx >= 0 ? PHASE_NAMES[globalIdx] : phaseId;
+                const phaseExec = phaseExecutions?.find(pe => pe.phaseId === phaseId);
                 const isCurrent = idx === currentPhaseIndex && !isComplete && !isLocked;
                 const isPast = idx < currentPhaseIndex;
                 const isSelected = selectedPhaseIndex === idx;
@@ -712,7 +736,7 @@ export default function SessionRunner() {
                       ${!isCurrent && !phaseExec && !isSelected ? "text-muted-foreground/50" : ""}
                     `}
                   >
-                    <span className="font-mono w-7 shrink-0 text-muted-foreground/60">{ROMAN_NUMERALS[idx]}</span>
+                    <span className="font-mono w-7 shrink-0 text-muted-foreground/60">{globalIdx >= 0 ? ROMAN_NUMERALS[globalIdx] : (idx + 1)}</span>
                     <span className={`flex-1 break-words ${isSelected ? "text-primary font-medium" : isCurrent ? "text-primary font-medium" : isPast ? "text-foreground/70" : ""}`}>
                       {phaseName}
                     </span>
@@ -743,7 +767,7 @@ export default function SessionRunner() {
                     <CardHeader className="pb-2 pt-4 px-4">
                       <div className="flex items-center gap-3">
                         <div className="px-2 py-1 bg-primary/20 rounded text-primary text-xs font-mono font-bold">
-                          PHASE {ROMAN_NUMERALS[currentPhaseIndex]}
+                          PHASE {ROMAN_NUMERALS[ALL_PHASE_IDS.indexOf(displayPhaseIds[currentPhaseIndex])] || (currentPhaseIndex + 1)}
                         </div>
                         <CardTitle className="text-base">{currentPhase.name}</CardTitle>
                       </div>
@@ -837,7 +861,7 @@ export default function SessionRunner() {
                       </div>
                       <div className={`p-3 ${isReviewableGate ? "bg-orange-500/10 border-orange-500/20" : "bg-destructive/10 border-destructive/20"} border rounded text-xs font-mono ${isReviewableGate ? "text-orange-400/80" : "text-destructive/80"} space-y-1`}>
                         <p className={`font-bold ${isReviewableGate ? "text-orange-400" : "text-destructive"}`}>SYSTEM OUTPUT:</p>
-                        <p>Run blocked at Phase {ROMAN_NUMERALS[currentPhaseIndex - 1] || "I"}</p>
+                        <p>Run blocked at Phase {ROMAN_NUMERALS[ALL_PHASE_IDS.indexOf(displayPhaseIds[Math.max(0, currentPhaseIndex - 1)])] || "I"}</p>
                         {isReviewableGate ? (
                           <p>Admin override available. Provide justification to resume execution.</p>
                         ) : (
@@ -936,7 +960,7 @@ export default function SessionRunner() {
                     </CardHeader>
                     <CardContent className="p-4 space-y-4">
                       <div className="space-y-2">
-                        <label className="text-xs font-mono text-muted-foreground uppercase">Subject Input for Phase {ROMAN_NUMERALS[currentPhaseIndex]}</label>
+                        <label className="text-xs font-mono text-muted-foreground uppercase">Subject Input for Phase {ROMAN_NUMERALS[ALL_PHASE_IDS.indexOf(displayPhaseIds[currentPhaseIndex])] || (currentPhaseIndex + 1)}</label>
                         <div className="relative">
                           <SuggestionOverlay
                             current={smartSuggestions.current}
@@ -983,12 +1007,12 @@ export default function SessionRunner() {
                           {executeSession.isPending ? (
                             <>
                               <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                              Executing Phase {ROMAN_NUMERALS[currentPhaseIndex]}...
+                              Executing Phase {ROMAN_NUMERALS[ALL_PHASE_IDS.indexOf(displayPhaseIds[currentPhaseIndex])] || (currentPhaseIndex + 1)}...
                             </>
                           ) : (
                             <>
                               <PlayCircle className="w-4 h-4 mr-2" />
-                              Execute Phase {ROMAN_NUMERALS[currentPhaseIndex]}
+                              Execute Phase {ROMAN_NUMERALS[ALL_PHASE_IDS.indexOf(displayPhaseIds[currentPhaseIndex])] || (currentPhaseIndex + 1)}
                             </>
                           )}
                         </Button>
@@ -1059,13 +1083,13 @@ export default function SessionRunner() {
                   </Card>
                 )}
                 {isComplete && selectedPhaseIndex === null && logs && (() => {
+                  const finalPhaseIds = new Set(["phase_24", "phase_21", "psych_10"]);
                   const finalLog = [...(logs || [])]
                     .filter(l => l.action === "phase_passed")
                     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
                     .find(l => {
                       const d = l.details as any;
-                      const num = d?.phaseId ? parseInt(d.phaseId.replace("phase_", "")) : 0;
-                      return num === 24 || num === 21;
+                      return d?.phaseId && finalPhaseIds.has(d.phaseId);
                     });
                   if (!finalLog || !finalLog.output?.trim()) return null;
                   return (
@@ -1088,7 +1112,7 @@ export default function SessionRunner() {
                 {selectedPhaseIndex !== null && (
                   <div className="flex items-center gap-2 mb-1">
                     <Badge variant="outline" className="text-xs font-mono">
-                      Viewing Phase {ROMAN_NUMERALS[selectedPhaseIndex]} — {PHASE_NAMES[selectedPhaseIndex]}
+                      Viewing Phase {ROMAN_NUMERALS[ALL_PHASE_IDS.indexOf(displayPhaseIds[selectedPhaseIndex])] || (selectedPhaseIndex + 1)} — {PHASE_NAMES[ALL_PHASE_IDS.indexOf(displayPhaseIds[selectedPhaseIndex])] || displayPhaseIds[selectedPhaseIndex]}
                     </Badge>
                     <Button variant="ghost" size="sm" className="h-6 px-2 text-xs text-muted-foreground" onClick={() => setSelectedPhaseIndex(null)} data-testid="button-clear-phase-filter">
                       <X className="w-3 h-3 mr-1" /> Show All
@@ -1100,7 +1124,7 @@ export default function SessionRunner() {
                   <CardHeader className="py-3 px-4 border-b border-border/50">
                     <CardTitle className="text-xs font-mono text-muted-foreground uppercase tracking-wider flex items-center gap-2">
                       <FileText className="w-3 h-3" />
-                      {selectedPhaseIndex !== null ? `Phase ${ROMAN_NUMERALS[selectedPhaseIndex]} Output` : isKnowledgeGap ? "Model Response" : isComplete ? "Session Output — All Phases" : "Last Phase Output"}
+                      {selectedPhaseIndex !== null ? `Phase ${ROMAN_NUMERALS[ALL_PHASE_IDS.indexOf(displayPhaseIds[selectedPhaseIndex])] || (selectedPhaseIndex + 1)} Output` : isKnowledgeGap ? "Model Response" : isComplete ? "Session Output — All Phases" : "Last Phase Output"}
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="p-0">
@@ -1139,13 +1163,13 @@ export default function SessionRunner() {
                           .filter(l => {
                             if (selectedPhaseIndex === null) return true;
                             const d = l.details as any;
-                            const num = d?.phaseId ? parseInt(d.phaseId.replace("phase_", "")) : 0;
-                            return num === selectedPhaseIndex + 1;
+                            const expectedId = displayPhaseIds[selectedPhaseIndex];
+                            return d?.phaseId === expectedId;
                           });
                         if (!phaseLogs.length) {
                           return (
                             <div className="p-8 text-center text-muted-foreground text-sm">
-                              {selectedPhaseIndex !== null ? `No output recorded for Phase ${ROMAN_NUMERALS[selectedPhaseIndex]}.` : "No phase outputs recorded for this session."}
+                              {selectedPhaseIndex !== null ? `No output recorded for Phase ${ROMAN_NUMERALS[ALL_PHASE_IDS.indexOf(displayPhaseIds[selectedPhaseIndex])] || (selectedPhaseIndex + 1)}.` : "No phase outputs recorded for this session."}
                             </div>
                           );
                         }
@@ -1153,15 +1177,15 @@ export default function SessionRunner() {
                           <div className="divide-y divide-border/20 max-h-[800px] overflow-auto" data-testid="completed-phase-outputs">
                             {phaseLogs.map((log, i) => {
                               const details = log.details as any;
-                              const phaseNum = details?.phaseId ? parseInt(details.phaseId.replace("phase_", "")) : i + 1;
-                              const phaseName = PHASE_NAMES[phaseNum - 1] || `Phase ${phaseNum}`;
+                              const phaseIdx = details?.phaseId ? ALL_PHASE_IDS.indexOf(details.phaseId) : i;
+                              const phaseName = phaseIdx >= 0 ? (PHASE_NAMES[phaseIdx] || details?.phaseId || `Phase ${i + 1}`) : (details?.phaseId || `Phase ${i + 1}`);
                               const hasOutput = log.output && log.output.trim().length > 0;
                               return (
                                 <div key={log.id} className={`border-l-2 ${hasOutput ? "border-l-green-500/30" : "border-l-white/10"}`}>
                                   <div className="flex items-center gap-2 px-4 py-2 bg-green-950/10 border-b border-border/20 sticky top-0">
                                     <Check className="w-3 h-3 text-green-500 shrink-0" />
                                     <span className="text-xs font-mono font-bold text-green-400/80">
-                                      PHASE {ROMAN_NUMERALS[phaseNum - 1]} — {phaseName}
+                                      PHASE {phaseIdx >= 0 ? ROMAN_NUMERALS[phaseIdx] : (i + 1)} — {phaseName}
                                     </span>
                                     <span className="text-xs font-mono text-muted-foreground/40 ml-auto">
                                       {format(new Date(log.createdAt), "HH:mm:ss")}
@@ -1578,8 +1602,8 @@ export default function SessionRunner() {
                                 ? "text-red-400 bg-red-500/10 border-red-500/20"
                                 : "text-zinc-400 bg-zinc-500/10 border-zinc-500/20";
                               const observedPhaseNames = (ef.observedPhases ?? []).map(phId => {
-                                const num = parseInt(phId.replace("phase_", ""));
-                                return isNaN(num) ? phId : (PHASE_NAMES[num - 1] || phId);
+                                const gIdx = ALL_PHASE_IDS.indexOf(phId);
+                                return gIdx >= 0 ? (PHASE_NAMES[gIdx] || phId) : phId;
                               });
 
                               return (

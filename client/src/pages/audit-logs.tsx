@@ -33,12 +33,14 @@ const PHASE_NAMES: Record<string, string> = {
   phase_7: "Output Construction",
   phase_8: "Platform Risk Mitigation",
   phase_9: "Tag Reporting",
+  phase_9b: "Evidence Credibility",
   phase_10: "Affiliate Prompts",
   phase_11: "Bundle Construction",
   phase_12: "Marketing Voice",
   phase_13: "Placeholder Handling",
   phase_14: "SEO Construction",
   phase_15: "Suppression Risk",
+  phase_15b: "Resonance Synthesis",
   phase_16: "Symbolic Variants",
   phase_17: "Emotional Defense",
   phase_18: "Cross-Platform Mapping",
@@ -48,6 +50,16 @@ const PHASE_NAMES: Record<string, string> = {
   phase_22: "Collapse Point Localization",
   phase_23: "Residual Signal Extraction",
   phase_24: "Final Output Delivery",
+  psych_1: "Psych: Literal Observation Lock",
+  psych_2: "Psych: Symbolic Parsing",
+  psych_3: "Psych: Emotional Tone Mapping",
+  psych_4: "Psych: Trauma Signal Reconstruction",
+  psych_5: "Psych: Identity Tiering",
+  psych_6: "Psych: Psychographic Resonance",
+  psych_7: "Psych: Therapeutic Readiness",
+  psych_8: "Psych: Trauma Sequence Unpacking",
+  psych_9: "Psych: Integration & Synthesis",
+  psych_10: "Psych: Final Psychological Profile",
 };
 
 // ─── Session classification ──────────────────────────────────────────────────
@@ -78,6 +90,27 @@ function phaseGridColor(status: string | undefined, sessionDone: boolean, inRout
   }
 }
 
+function formatPhaseLabel(phaseId: string): string {
+  if (phaseId.startsWith("psych_")) {
+    return `P${phaseId.replace("psych_", "").padStart(2, "0")}`;
+  }
+  const suffix = phaseId.replace("phase_", "");
+  return `PH-${suffix.padStart(2, "0")}`;
+}
+
+const ALL_PHASE_ORDER = [
+  "phase_1","phase_2","phase_3","phase_4","phase_5","phase_6","phase_7",
+  "phase_8","phase_9","phase_9b","phase_10","phase_11","phase_12","phase_13","phase_14",
+  "phase_15","phase_15b","phase_16","phase_17","phase_18","phase_19","phase_20","phase_21","phase_22","phase_23","phase_24",
+  "psych_1","psych_2","psych_3","psych_4","psych_5",
+  "psych_6","psych_7","psych_8","psych_9","psych_10",
+];
+
+function phaseOrderIndex(phaseId: string): number {
+  const idx = ALL_PHASE_ORDER.indexOf(phaseId);
+  return idx >= 0 ? idx : 999;
+}
+
 function getPhaseDisplayName(phaseId: string, phaseRoute?: string[] | null): string {
   const isLegacySession = phaseRoute && !phaseRoute.includes("phase_24");
   if (isLegacySession && phaseId === "phase_21") {
@@ -96,18 +129,26 @@ function PhaseGrid({
   phaseRoute?: string[] | null;
 }) {
   const { data: executions, isLoading } = usePhaseExecutions(sessionId);
-  const getExec = (n: number) => executions?.find(pe => pe.phaseId === `phase_${n}`);
+  const ALL_GRID_PHASE_IDS = [
+    "phase_1","phase_2","phase_3","phase_4","phase_5","phase_6","phase_7",
+    "phase_8","phase_9","phase_9b","phase_10","phase_11","phase_12","phase_13","phase_14",
+    "phase_15","phase_15b","phase_16","phase_17","phase_18","phase_19","phase_20","phase_21","phase_22","phase_23","phase_24",
+    "psych_1","psych_2","psych_3","psych_4","psych_5",
+    "psych_6","psych_7","psych_8","psych_9","psych_10",
+  ];
+  const getExec = (phaseId: string) => executions?.find(pe => pe.phaseId === phaseId);
 
   const routeSet = phaseRoute ? new Set(phaseRoute) : null;
-  const isLegacySession = phaseRoute && !phaseRoute.includes("phase_24");
-  const maxPhase = isLegacySession ? 21 : 24;
-  const routeCount = phaseRoute?.length ?? 24;
+  const gridPhases = phaseRoute ?? ALL_GRID_PHASE_IDS;
+  const routeCount = gridPhases.length;
 
   const completedInRoute = executions
     ? executions.filter(pe => pe.status === "passed" && (!routeSet || routeSet.has(pe.phaseId))).length
     : 0;
   const pct = routeCount > 0 ? Math.round((completedInRoute / routeCount) * 100) : 0;
   const pctColor = pct === 100 ? "bg-green-500" : pct >= 50 ? "bg-yellow-500" : "bg-red-500";
+
+  const gridCols = Math.min(routeCount, 18);
 
   return (
     <div className="space-y-2.5">
@@ -133,17 +174,17 @@ function PhaseGrid({
           style={{ width: `${pct}%` }}
         />
       </div>
-      <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${maxPhase}, minmax(0, 1fr))` }}>
-        {Array.from({ length: maxPhase }, (_, i) => {
-          const phaseId = `phase_${i + 1}`;
+      <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${gridCols}, minmax(0, 1fr))` }}>
+        {gridPhases.map((phaseId, i) => {
           const inRoute = !routeSet || routeSet.has(phaseId);
-          const exec = getExec(i + 1);
+          const exec = getExec(phaseId);
           const displayStatus = sessionDone && (exec?.status === "retrying" || exec?.status === "executing")
             ? "failed" : exec?.status;
           const phaseName = getPhaseDisplayName(phaseId, phaseRoute);
+          const displayLabel = phaseId.startsWith("psych_") ? `P${phaseId.replace("psych_", "")}` : phaseId.replace("phase_", "");
           const tooltip = inRoute
-            ? `${i + 1}: ${phaseName}${exec ? ` — ${displayStatus}${exec.retries > 0 ? ` (${exec.retries}r)` : ""}` : " — pending"}`
-            : `${i + 1}: ${phaseName} — not used in this route`;
+            ? `${displayLabel}: ${phaseName}${exec ? ` — ${displayStatus}${exec.retries > 0 ? ` (${exec.retries}r)` : ""}` : " — pending"}`
+            : `${displayLabel}: ${phaseName} — not used in this route`;
           const isPassedWithRetries = inRoute && displayStatus === "passed" && !!exec && exec.retries > 0;
           return (
             <div
@@ -212,7 +253,7 @@ function buildPhaseGroups(logs: AuditLog[], phaseRoute?: string[] | null): Phase
     const d = log.details as any;
     const phaseId = d?.phaseId as string | undefined;
     if (!phaseId) continue;
-    const phaseNum = parseInt(phaseId.replace("phase_", ""), 10);
+    const phaseNum = phaseOrderIndex(phaseId) + 1;
 
     if (!phaseMap.has(phaseId)) {
       phaseMap.set(phaseId, {
@@ -600,7 +641,7 @@ function RawTrace({ logs }: { logs: AuditLog[] }) {
 
   const summary = (log: AuditLog) => {
     const d = log.details as any;
-    const phase = d?.phaseId ? `PH-${String(parseInt(d.phaseId.replace("phase_", ""))).padStart(2, "0")} ` : "";
+    const phase = d?.phaseId ? `${formatPhaseLabel(d.phaseId)} ` : "";
     if (log.action === "retry_triggered") {
       const c = Array.isArray(d?.corrections) && d.corrections[0] ? d.corrections[0] : "";
       return `${phase}Attempt #${d?.attemptNumber ?? "?"}: ${c.slice(0, 90)}${c.length > 90 ? "…" : ""}`;
@@ -657,12 +698,12 @@ function RawTrace({ logs }: { logs: AuditLog[] }) {
                       <div className="text-xs font-mono text-foreground/70 whitespace-pre-wrap">
                         {isRetry && (() => {
                           const c = Array.isArray(d?.corrections) && d.corrections[0] ? d.corrections[0] : "";
-                          const phase = d?.phaseId ? `PH-${String(parseInt(d.phaseId.replace("phase_", ""))).padStart(2, "0")} ` : "";
+                          const phase = d?.phaseId ? `${formatPhaseLabel(d.phaseId)} ` : "";
                           return `${phase}Attempt #${d?.attemptNumber ?? "?"}: ${c}`;
                         })()}
                         {isHardlock && (() => {
                           const reason = d?.hardlockReason || d?.reason || "";
-                          const phase = d?.phaseId ? `PH-${String(parseInt(d.phaseId.replace("phase_", ""))).padStart(2, "0")} ` : "";
+                          const phase = d?.phaseId ? `${formatPhaseLabel(d.phaseId)} ` : "";
                           return `${phase}BLOCKED: ${reason}`;
                         })()}
                         {log.action === "security_violation" && `Security issue: ${d?.reason || ""}`}

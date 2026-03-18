@@ -34,7 +34,7 @@ interface InsightFeedProps {
   totalRetries?: number;
 }
 
-type PhaseKey = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11" | "12" | "13" | "14" | "15" | "15b" | "16" | "17" | "18" | "19" | "20" | "21";
+type PhaseKey = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "9b" | "10" | "11" | "12" | "13" | "14" | "15" | "15b" | "16" | "17" | "18" | "19" | "20" | "21" | "22" | "23" | "24" | "P1" | "P2" | "P3" | "P4" | "P5" | "P6" | "P7" | "P8" | "P9" | "P10";
 
 const PHASE_DESCRIPTIONS: Record<PhaseKey, string> = {
   "1": "Reading and understanding your content...",
@@ -46,6 +46,7 @@ const PHASE_DESCRIPTIONS: Record<PhaseKey, string> = {
   "7": "Analyzing different perspectives...",
   "8": "Cross-checking facts for accuracy...",
   "9": "Reviewing for internal consistency...",
+  "9b": "Verifying evidence credibility and memory safety...",
   "10": "Connecting contextual references...",
   "11": "Performing in-depth analysis...",
   "12": "Tracing the flow of ideas...",
@@ -59,6 +60,19 @@ const PHASE_DESCRIPTIONS: Record<PhaseKey, string> = {
   "19": "Generating verification results...",
   "20": "Assembling your results...",
   "21": "Final quality check before delivery...",
+  "22": "Localizing collapse points...",
+  "23": "Extracting residual signals...",
+  "24": "Preparing final output delivery...",
+  "P1": "Cataloguing literal observations...",
+  "P2": "Parsing symbolic structures...",
+  "P3": "Mapping emotional tone codes...",
+  "P4": "Reconstructing trauma signals...",
+  "P5": "Identifying identity tiers...",
+  "P6": "Building psychographic resonance map...",
+  "P7": "Assessing therapeutic readiness...",
+  "P8": "Unpacking trauma sequences...",
+  "P9": "Integrating psychological synthesis...",
+  "P10": "Compiling final psychological profile...",
 };
 
 const DID_YOU_KNOW: string[] = [

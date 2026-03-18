@@ -156,14 +156,21 @@ function detectInputContentType(input: string): "interpretive" | "factual" {
 
 const ALL_PHASE_IDS = [
   "phase_1","phase_2","phase_3","phase_4","phase_5","phase_6","phase_7",
-  "phase_8","phase_9","phase_10","phase_11","phase_12","phase_13","phase_14",
+  "phase_8","phase_9","phase_9b","phase_10","phase_11","phase_12","phase_13","phase_14",
   "phase_15","phase_15b","phase_16","phase_17","phase_18","phase_19","phase_20","phase_21","phase_22","phase_23","phase_24",
+  "psych_1","psych_2","psych_3","psych_4","psych_5",
+  "psych_6","psych_7","psych_8","psych_9","psych_10",
 ];
 
 const PHASE_DISPLAY_NUMBERS: Record<string, string> = {};
 ALL_PHASE_IDS.forEach((id) => {
-  const suffix = id.replace("phase_", "");
-  PHASE_DISPLAY_NUMBERS[id] = suffix;
+  if (id.startsWith("psych_")) {
+    const num = id.replace("psych_", "");
+    PHASE_DISPLAY_NUMBERS[id] = `P${num}`;
+  } else {
+    const suffix = id.replace("phase_", "");
+    PHASE_DISPLAY_NUMBERS[id] = suffix;
+  }
 });
 
 const activeSequentialLoops = new Set<number>();
@@ -188,7 +195,7 @@ async function runSequentialLoop(
   const routePhases = session?.phaseRoute as string[] | null;
   const phaseCount = routePhases ? routePhases.length : ALL_PHASE_IDS.length;
 
-  const corePhaseIds = new Set(["phase_1","phase_2","phase_3","phase_4","phase_5","phase_6","phase_7","phase_8","phase_9","phase_10","phase_11","phase_12","phase_13","phase_14","phase_15","phase_16"]);
+  const corePhaseIds = new Set(["phase_1","phase_2","phase_3","phase_4","phase_5","phase_6","phase_7","phase_8","phase_9","phase_9b","phase_10","phase_11","phase_12","phase_13","phase_14","phase_15","phase_15b","phase_16"]);
   const packagingPhaseIds = new Set(["phase_17","phase_18","phase_19","phase_20","phase_21","phase_22","phase_23","phase_24"]);
 
   try {
@@ -347,57 +354,12 @@ const PSYCH_ROUTE = [
 ];
 
 // Determine which phase profile to run based on input content and analysis type
+// All sessions now run the unified 36-phase route regardless of input content
 function detectPhaseRoute(input: string, inputContentType: "interpretive" | "factual", analysisType?: { categoryId: string; typeId: string } | null): {
   profile: "full" | "creative" | "analysis" | "psych";
   phaseIds: string[];
 } {
-  if (analysisType?.categoryId === "psychology" && analysisType?.typeId === "music-psych") {
-    return { profile: "psych", phaseIds: PSYCH_ROUTE };
-  }
-
-  const text = input.toLowerCase();
-
-  // Psychology keywords → auto-detect psych route from prompt content
-  const psychKeywords = [
-    "trauma", "therapy", "therapist", "emotional profile", "personality",
-    "attachment", "psyche", "mental health", "psychological", "psych profile",
-    "anxiety", "depression", "coping", "defense mechanism", "inner child",
-    "shadow work", "attachment style", "emotional pattern", "cognitive distortion",
-    "self sabotage", "self-sabotage", "narcissist", "borderline", "ptsd",
-    "dissociation", "psychological repression", "psychological projection", "transference", "countertransference",
-    "emotional regulation", "emotional dysregulation", "abandonment", "codependency",
-    "enmeshment", "parentification", "hypervigilance", "emotional armor",
-  ];
-
-  if (psychKeywords.some(k => text.includes(k))) {
-    return { profile: "psych", phaseIds: PSYCH_ROUTE };
-  }
-
-  // Commercial keywords → always run all 24 phases
-  const commercialKeywords = [
-    "product", "sell", "selling", "price", "pricing", "listing", "store", "shop",
-    "print-on-demand", "print on demand", "merch", "merchandise", "t-shirt", "tshirt",
-    "art print", "commission", "download", "purchase", "buy", "etsy", "redbubble",
-    "shopify", "marketplace", "bundle", "affiliate", "revenue", "income", "profit",
-    "brand", "branding", "marketing", "campaign", "audience", "customers",
-  ];
-
-  if (inputContentType === "factual" || commercialKeywords.some(k => text.includes(k))) {
-    return { profile: "full", phaseIds: ALL_PHASE_IDS };
-  }
-
-  // Public-facing artistic content → creative route (13 phases)
-  const publicKeywords = [
-    "artwork", "illustration", "portfolio", "gallery", "exhibition",
-    "display", "collection", "series", "post", "share", "publish",
-  ];
-
-  if (publicKeywords.some(k => text.includes(k))) {
-    return { profile: "creative", phaseIds: CREATIVE_ROUTE };
-  }
-
-  // Personal/interpretive/journaling → analysis route (11 phases)
-  return { profile: "analysis", phaseIds: ANALYSIS_ROUTE };
+  return { profile: "full", phaseIds: ALL_PHASE_IDS };
 }
 
 async function seedDatabase() {

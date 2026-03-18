@@ -20,10 +20,13 @@ interface CircularProtocolEngineProps {
 const PHASE_LABELS: Record<number, string> = {
   1: "READ", 2: "STRUCTURE", 3: "VOICE", 4: "TONE",
   5: "DEEP SCAN", 6: "PATTERNS", 7: "PERSPECTIVE", 8: "FACT CHECK",
-  9: "CONSISTENCY", 10: "CONTEXT", 11: "ANALYSIS", 12: "FLOW",
-  13: "SOURCES", 14: "REVIEW", 15: "BENCHMARK", 16: "VALIDATE",
-  17: "FINAL", 18: "QUALITY", 19: "VERIFY", 20: "ASSEMBLE",
-  21: "BIND", 22: "COLLAPSE", 23: "RESIDUAL", 24: "DELIVER",
+  9: "CONSISTENCY", 10: "EVIDENCE", 11: "CONTEXT", 12: "ANALYSIS",
+  13: "FLOW", 14: "SOURCES", 15: "REVIEW", 16: "BENCHMARK",
+  17: "RESONANCE", 18: "VALIDATE", 19: "FINAL", 20: "QUALITY",
+  21: "VERIFY", 22: "ASSEMBLE", 23: "BIND", 24: "COLLAPSE",
+  25: "RESIDUAL", 26: "DELIVER", 27: "P-OBSERVE", 28: "P-SYMBOL",
+  29: "P-EMOTION", 30: "P-TRAUMA", 31: "P-IDENTITY", 32: "P-RESON",
+  33: "P-READY", 34: "P-UNPACK", 35: "P-SYNTH", 36: "P-PROFILE",
 };
 
 const ROMAN: Record<number, string> = {
@@ -31,9 +34,12 @@ const ROMAN: Record<number, string> = {
   8: "VIII", 9: "IX", 10: "X", 11: "XI", 12: "XII", 13: "XIII",
   14: "XIV", 15: "XV", 16: "XVI", 17: "XVII", 18: "XVIII", 19: "XIX",
   20: "XX", 21: "XXI", 22: "XXII", 23: "XXIII", 24: "XXIV",
+  25: "XXV", 26: "XXVI", 27: "XXVII", 28: "XXVIII", 29: "XXIX",
+  30: "XXX", 31: "XXXI", 32: "XXXII", 33: "XXXIII", 34: "XXXIV",
+  35: "XXXV", 36: "XXXVI",
 };
 
-const TOTAL = 24;
+const TOTAL = 36;
 const CX = 240;
 const CY = 240;
 const SIGIL_RADIUS = 72;
@@ -53,7 +59,8 @@ const PHASE_CATEGORIES = [
   { name: "ANALYSIS", phases: [5, 6, 7, 8] },
   { name: "STRUCTURE", phases: [9, 10, 11, 12] },
   { name: "REVIEW", phases: [13, 14, 15, 16] },
-  { name: "QUALITY", phases: [17, 18, 19, 20, 21, 22, 23, 24] },
+  { name: "QUALITY", phases: [17, 18, 19, 20, 21, 22, 23, 24, 25, 26] },
+  { name: "PSYCH", phases: [27, 28, 29, 30, 31, 32, 33, 34, 35, 36] },
 ];
 
 const ACTIVITY_RING_COLORS = [
@@ -61,6 +68,7 @@ const ACTIVITY_RING_COLORS = [
   { color: "#00b8d4", glow: "rgba(0,184,212,0.6)" },
   { color: "#0097a7", glow: "rgba(0,151,167,0.6)" },
   { color: "#e11d48", glow: "rgba(225,29,72,0.6)" },
+  { color: "#a855f7", glow: "rgba(168,85,247,0.6)" },
 ];
 
 const CATEGORY_RING_COLORS = [
@@ -69,6 +77,7 @@ const CATEGORY_RING_COLORS = [
   { color: "#0097a7", glow: "rgba(0,151,167,0.5)" },
   { color: "#4dd0e1", glow: "rgba(77,208,225,0.5)" },
   { color: "#e11d48", glow: "rgba(225,29,72,0.5)" },
+  { color: "#a855f7", glow: "rgba(168,85,247,0.5)" },
 ];
 
 const ANALYSIS_RINGS = [
@@ -76,6 +85,7 @@ const ANALYSIS_RINGS = [
   { catIndices: [1], radius: 228, thickness: 12, baseSpeed: 0.065, dir: -1 },
   { catIndices: [2], radius: 244, thickness: 12, baseSpeed: 0.055, dir: 1 },
   { catIndices: [3, 4], radius: 260, thickness: 14, baseSpeed: 0.095, dir: -1 },
+  { catIndices: [5], radius: 276, thickness: 12, baseSpeed: 0.075, dir: 1 },
 ];
 
 interface GearSpec {

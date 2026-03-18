@@ -55,7 +55,7 @@ function HelpIcon({ text, side = "bottom", testId }: { text: string; side?: "top
 
 // ── Constants & Types ─────────────────────────────────────────────────────────
 
-const TOTAL_PHASES = 21;
+const TOTAL_PHASES = 36;
 const DEFAULT_SECS_PER_PHASE = 15;
 
 type RunState = "idle" | "running" | "completed" | "hardlocked" | "hardlocked_reviewable" | "knowledge_gap" | "error";
@@ -1672,6 +1672,7 @@ const PHASE_INFO: Record<string, { name: string; desc: string }> = {
   "7": { name: "Perspective Analysis", desc: "Analyzes viewpoint and framing" },
   "8": { name: "Fact Verification", desc: "Cross-checks claims for accuracy" },
   "9": { name: "Consistency Check", desc: "Reviews content for internal consistency" },
+  "9b": { name: "Evidence Credibility", desc: "Evidence credibility and memory safety analysis" },
   "10": { name: "Context Linking", desc: "Connects contextual references and background" },
   "11": { name: "Deep Analysis", desc: "In-depth analytical processing" },
   "12": { name: "Flow Tracing", desc: "Traces progression and narrative flow" },
@@ -1685,6 +1686,19 @@ const PHASE_INFO: Record<string, { name: string; desc: string }> = {
   "19": { name: "Verification", desc: "Generates verification artifacts" },
   "20": { name: "Assembly", desc: "Assembles final output" },
   "21": { name: "Delivery", desc: "Final quality check and delivery" },
+  "22": { name: "Collapse Point", desc: "Collapse point localization" },
+  "23": { name: "Residual Signal", desc: "Residual signal extraction" },
+  "24": { name: "Final Output", desc: "Final output delivery" },
+  "P1": { name: "Psych: Observation", desc: "Literal observation lock for psychological analysis" },
+  "P2": { name: "Psych: Symbolic", desc: "Symbolic parsing of psychological signals" },
+  "P3": { name: "Psych: Emotion Map", desc: "Emotional tone mapping and coding" },
+  "P4": { name: "Psych: Trauma Signal", desc: "Trauma signal reconstruction" },
+  "P5": { name: "Psych: Identity", desc: "Identity tiering and mapping" },
+  "P6": { name: "Psych: Resonance", desc: "Psychographic resonance mapping" },
+  "P7": { name: "Psych: Readiness", desc: "Therapeutic readiness assessment" },
+  "P8": { name: "Psych: Unpacking", desc: "Trauma sequence unpacking" },
+  "P9": { name: "Psych: Integration", desc: "Integration and synthesis" },
+  "P10": { name: "Psych: Profile", desc: "Final psychological profile" },
 };
 
 function PhaseBreakdownSection({ phaseTimeline }: { phaseTimeline: PhaseTimelineEntry[] }) {
@@ -4660,15 +4674,16 @@ export default function PublicHome() {
 
   const enginePhaseTimeline = useMemo(() => {
     const visualCompleted = status?.phaseTimeline
-      ? status.phaseTimeline.filter((p: PhaseTimelineEntry) => String(p.phaseNumber) !== "15b" && (p.state === "complete" || p.state === "retry")).length
+      ? status.phaseTimeline.filter((p: PhaseTimelineEntry) => (p.state === "complete" || p.state === "retry")).length
       : completedCount;
     const visualProcessing = status?.phaseTimeline
       ? (() => {
-          const active = status.phaseTimeline.find((p: PhaseTimelineEntry) => p.state === "processing" || (p.state === "retry" && String(p.phaseNumber) !== "15b"));
-          return active ? Number(active.phaseNumber) : null;
+          const activeIdx = status.phaseTimeline.findIndex((p: PhaseTimelineEntry) => p.state === "processing" || p.state === "retry");
+          return activeIdx >= 0 ? activeIdx + 1 : null;
         })()
       : (runState === "running" ? completedCount + 1 : null);
-    return Array.from({ length: TOTAL_PHASES }, (_, i) => {
+    const engineTotal = mainRoutePhaseCount > 0 ? mainRoutePhaseCount : TOTAL_PHASES;
+    return Array.from({ length: engineTotal }, (_, i) => {
       const num = i + 1;
       let state: "complete" | "processing" | "pending" | "hardlock" = "pending";
       if (num <= visualCompleted) state = "complete";
@@ -4676,7 +4691,7 @@ export default function PublicHome() {
       else if (runState === "hardlocked" && num === visualCompleted + 1) state = "hardlock";
       return { phaseNumber: num, state, retries: 0 };
     });
-  }, [completedCount, runState, status?.phaseTimeline]);
+  }, [completedCount, runState, status?.phaseTimeline, mainRoutePhaseCount]);
 
   const inlineEngineRef = useRef<HTMLDivElement>(null);
   const [engineOutOfView, setEngineOutOfView] = useState(false);
