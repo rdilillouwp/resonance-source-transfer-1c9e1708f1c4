@@ -144,6 +144,7 @@ export default function InsightFeed({ phaseTimeline, completedCount, runState, t
   const phaseChangeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const factIndexRef = useRef(Math.floor(Math.random() * DID_YOU_KNOW.length));
   const mountedRef = useRef(true);
+  const lastMessageTimeRef = useRef<number>(0);
 
   const activePhase = useMemo(() => {
     const active = phaseTimeline.find(p => p.state === "processing" || p.state === "retry");
@@ -203,11 +204,12 @@ export default function InsightFeed({ phaseTimeline, completedCount, runState, t
         const msg = getNextMessage();
         setCurrentMessage(msg);
         setVisible(true);
-      }, 600);
+        lastMessageTimeRef.current = Date.now();
+      }, 1000);
     };
 
     const scheduleNext = () => {
-      const interval = 8000 + Math.random() * 7000;
+      const interval = 12000 + Math.random() * 6000;
       rotationTimerRef.current = setTimeout(() => {
         showNext();
         scheduleNext();
@@ -225,14 +227,21 @@ export default function InsightFeed({ phaseTimeline, completedCount, runState, t
   useEffect(() => {
     if (runState === "running" && activePhase && (activePhase as PhaseKey) in PHASE_DESCRIPTIONS) {
       if (phaseChangeTimerRef.current) { clearTimeout(phaseChangeTimerRef.current); phaseChangeTimerRef.current = null; }
-      setVisible(false);
+      const timeSinceLastMessage = Date.now() - lastMessageTimeRef.current;
+      const minVisibleTime = 4000;
+      const deferDelay = Math.max(0, minVisibleTime - timeSinceLastMessage);
       phaseChangeTimerRef.current = setTimeout(() => {
         if (!mountedRef.current) return;
-        setCurrentMessage({ text: PHASE_DESCRIPTIONS[activePhase as PhaseKey], category: "phase" });
-        categoryRef.current = "phase";
-        setVisible(true);
+        setVisible(false);
+        fadeTimerRef.current = setTimeout(() => {
+          if (!mountedRef.current) return;
+          setCurrentMessage({ text: PHASE_DESCRIPTIONS[activePhase as PhaseKey], category: "phase" });
+          categoryRef.current = "phase";
+          setVisible(true);
+          lastMessageTimeRef.current = Date.now();
+        }, 1500);
         phaseChangeTimerRef.current = null;
-      }, 400);
+      }, deferDelay);
     }
     return () => {
       if (phaseChangeTimerRef.current) { clearTimeout(phaseChangeTimerRef.current); phaseChangeTimerRef.current = null; }

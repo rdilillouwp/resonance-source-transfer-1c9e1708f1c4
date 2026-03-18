@@ -1203,11 +1203,11 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
         {/* Category labels with integrated arc indicators */}
         {([
-          { label: "OBSERVATION", angle: -144, catIdx: 0 },
-          { label: "SYMBOLIC", angle: -72, catIdx: 1 },
-          { label: "STRUCTURAL", angle: 0, catIdx: 2 },
-          { label: "IDENTITY", angle: 72, catIdx: 3 },
-          { label: "AUDIT", angle: 144, catIdx: 4 },
+          { label: "READING", angle: -144, catIdx: 0 },
+          { label: "ANALYSIS", angle: -72, catIdx: 1 },
+          { label: "STRUCTURE", angle: 0, catIdx: 2 },
+          { label: "REVIEW", angle: 72, catIdx: 3 },
+          { label: "QUALITY", angle: 144, catIdx: 4 },
         ]).map(({ label, angle, catIdx }) => {
           const rad = (angle - 90) * (Math.PI / 180);
           const labelR = 286;
