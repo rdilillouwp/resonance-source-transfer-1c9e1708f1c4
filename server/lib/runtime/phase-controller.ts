@@ -568,7 +568,7 @@ async function advanceSessionInner(
       validatorFailures,
       priorPhaseIds
     );
-    logRuntimeSpine(sessionId, currentPhase.id, spine as unknown as Record<string, unknown>).catch(() => {});
+    logRuntimeSpine(sessionId, currentPhase.id, spine as unknown as Record<string, unknown>).catch(err => console.error(`[runtime-spine] Failed to log runtime spine for session ${sessionId}:`, err));
   }
 
   const finishTs = Date.now();
@@ -616,7 +616,7 @@ async function advanceSessionInner(
     try {
       await storage.updateSessionRuntimeLayers(sessionId, layerSummary);
     } catch (err) { console.error("Failed to update session runtime layers:", err); }
-  }).catch(() => {});
+  }).catch(err => console.error(`[session-layers] Failed to classify session layers for session ${sessionId}:`, err));
 
   let ecpeSummary: Record<string, unknown> | null = null;
   if (isComplete) {

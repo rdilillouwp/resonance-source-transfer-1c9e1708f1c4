@@ -80,7 +80,7 @@ export async function logPhaseExecution(
 
   // Fire-and-forget: extract symbols from Phase 2 output after it passes
   if (result.phaseId === "phase_2" && result.status === "passed" && result.output) {
-    extractSymbolsFromPhase2Output(result.output, sessionId).catch(() => {});
+    extractSymbolsFromPhase2Output(result.output, sessionId).catch(err => console.error(`[audit-logger] Symbol extraction from Phase 2 failed for session ${sessionId}:`, err));
   }
 
   // Fire-and-forget: assemble output bundle after Phase 24 passes
@@ -88,7 +88,7 @@ export async function logPhaseExecution(
     assembleOutputBundle(sessionId).catch(async (err: any) => {
       try {
         await storage.createAuditLog({ sessionId, action: "bundle_assembly_failed", details: { error: err?.message ?? String(err) } });
-      } catch { }
+      } catch (innerErr) { console.error(`[audit-logger] Failed to log bundle assembly failure for session ${sessionId}:`, innerErr); }
     });
     // Analysis pipeline (emergence, cross-run, resonance) is now triggered by the sequencer
     // completion path in routes.ts to ensure it runs for ALL completed sessions, not just

@@ -11,19 +11,19 @@ export async function runPostSessionIntelligencePipelines(sessionId: number): Pr
   } catch (err: any) {
     try {
       await storage.createAuditLog({ sessionId, action: "bundle_assembly_failed", details: { error: err?.message ?? String(err) } });
-    } catch { }
+    } catch (innerErr) { console.error(`[intelligence-pipeline] Failed to log bundle assembly failure for session ${sessionId}:`, innerErr); }
   }
 
   emitBehavioralEventsForSession(sessionId).catch(async (err: any) => {
     try {
       await storage.createAuditLog({ sessionId, action: "behavioral_event_emission_failed", details: { error: err?.message ?? String(err) } });
-    } catch { }
+    } catch (innerErr) { console.error(`[intelligence-pipeline] Failed to log behavioral event emission failure for session ${sessionId}:`, innerErr); }
   });
 
   runEmergenceDetection(sessionId).catch(async (err: any) => {
     try {
       await storage.createAuditLog({ sessionId: null, action: "emergence_detection_failed", details: { sessionId, error: err?.message ?? String(err) } });
-    } catch { }
+    } catch (innerErr) { console.error(`[intelligence-pipeline] Failed to log emergence detection failure for session ${sessionId}:`, innerErr); }
   });
 
   const attemptCrossRunScan = async (attempt: number = 0) => {
@@ -41,7 +41,7 @@ export async function runPostSessionIntelligencePipelines(sessionId: number): Pr
         postRunPatternExtraction(sessionId).catch(async (err: any) => {
           try {
             await storage.createAuditLog({ sessionId, action: "resonance_pattern_extraction_failed", details: { error: err?.message ?? String(err) } });
-          } catch { }
+          } catch (innerErr) { console.error(`[intelligence-pipeline] Failed to log resonance pattern extraction failure for session ${sessionId}:`, innerErr); }
         });
       } else if (attempt < maxAttempts) {
         setTimeout(() => attemptCrossRunScan(attempt + 1), delayMs);
@@ -51,7 +51,7 @@ export async function runPostSessionIntelligencePipelines(sessionId: number): Pr
     } catch (err: any) {
       try {
         await storage.createAuditLog({ sessionId, action: "cross_run_pattern_detection_failed", details: { error: err?.message ?? String(err), attempt } });
-      } catch { }
+      } catch (innerErr) { console.error(`[intelligence-pipeline] Failed to log cross-run pattern detection failure for session ${sessionId}:`, innerErr); }
     }
   };
   setTimeout(() => attemptCrossRunScan(0), 3000);
@@ -63,7 +63,8 @@ export async function runBackfillForSession(sessionId: number): Promise<{ emerge
 
   try {
     await assembleOutputBundle(sessionId);
-  } catch {
+  } catch (err: any) {
+    console.error(`[intelligence-pipeline] Bundle assembly failed during backfill for session ${sessionId}:`, err?.message || err);
   }
 
   try {

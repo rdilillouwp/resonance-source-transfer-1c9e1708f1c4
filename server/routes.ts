@@ -43,7 +43,7 @@ const adminTokens = new Set<string>();
 async function persistAdminTokens(): Promise<void> {
   try {
     await storage.setSetting("admin_tokens", JSON.stringify(Array.from(adminTokens)));
-  } catch { }
+  } catch (err) { console.error("[admin-tokens] Failed to persist admin tokens:", err); }
 }
 
 // --- ADMIN TOKEN VALIDATION HELPER ---
@@ -568,11 +568,14 @@ export async function registerRoutes(
     } catch (err) {
       console.error("[startup] Interrupted session detection error:", err);
     }
-  })().then(() => {
-    storage.cleanupStaleSessions().then(n => {
+  })().then(async () => {
+    try {
+      const n = await storage.cleanupStaleSessions();
       if (n > 0) console.log(`[startup] Marked ${n} stale in-progress session(s) as failed.`);
-    }).catch(err => console.error("[STARTUP] Stale session cleanup error:", err));
-  });
+    } catch (err) {
+      console.error("[STARTUP] Stale session cleanup error:", err);
+    }
+  }).catch(err => console.error("[STARTUP] Startup IIFE error:", err));
 
   // --- STARTUP: resume any orphaned sequential_test sessions ---
   (async () => {
@@ -615,7 +618,7 @@ export async function registerRoutes(
             } catch (err: any) {
               console.error(`[standard-output] Standard AI call failed for resumed session ${s.id}:`, err?.message || err);
             }
-          })();
+          })().catch(err => console.error(`[standard-output] Unhandled error in standard output IIFE for session ${s.id}:`, err));
         }
         runSequentialLoop(s.id, input, provider, undefined, protocolDef, "interpretive").catch(err => {
           console.error(`[SEQ] Resume error for session ${s.id}:`, err);
@@ -624,7 +627,7 @@ export async function registerRoutes(
     } catch (err) {
       console.error("[SEQ] Startup recovery error:", err);
     }
-  })();
+  })().catch(err => console.error("[SEQ] Unhandled error in startup recovery IIFE:", err));
 
   // --- PERIODIC: re-run cleanup every 5 minutes for sessions orphaned after startup ---
   setInterval(() => {
@@ -1864,7 +1867,7 @@ export async function registerRoutes(
           action: "intelligence_backfill_complete",
           details: { totalSessions: sessionsToBackfill.length, successCount, errorCount },
         });
-      })();
+      })().catch(err => console.error("[backfill] Unhandled error in backfill IIFE:", err));
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
@@ -2564,10 +2567,10 @@ export async function registerRoutes(
             maxTokens: 4096,
           });
           storage.updateSessionStandardOutput(session.id, callResult.output).catch(err2 => console.error(`[standard-output] Failed to save standard output for session ${session.id}:`, err2));
-        } catch {
-          // Non-fatal
+        } catch (err: any) {
+          console.error(`[standard-output] Standard AI call failed for test-run session ${session.id}:`, err?.message || err);
         }
-      })();
+      })().catch(err => console.error(`[ADMIN TEST RUN] Unhandled error in background IIFE for session ${session.id}:`, err));
 
       res.json({ runId: session.id, totalModules: ALL_PHASE_IDS.length, status: "running" });
     } catch (err: any) {
@@ -4218,7 +4221,7 @@ Rules:
             await executePhase15B({ sessionId, symbolStack: symbols, toneCodes, archetypes });
             await storage.createAuditLog({ sessionId, action: "phase_15b_recomputed", details: { eventCount: allEvents.length, trigger: "behavioral_data_threshold" } });
           } catch (err: any) {
-            try { await storage.createAuditLog({ sessionId, action: "phase_15b_recompute_failed", details: { error: err?.message || String(err) } }); } catch {}
+            try { await storage.createAuditLog({ sessionId, action: "phase_15b_recompute_failed", details: { error: err?.message || String(err) } }); } catch (innerErr) { console.error(`[phase-15b] Failed to log phase 15b recompute failure for session ${sessionId}:`, innerErr); }
           }
         }, 30_000);
         pendingPhase15bRecompute.set(sessionId, timer);
@@ -4766,7 +4769,7 @@ Rules:
           sessionStore.set(session.id, { output: "", loading: false, error: "Standard AI response unavailable.", input });
           storage.updateSessionStandardError(session.id, "Standard AI response unavailable.").catch(err2 => console.error(`[standard-output] Failed to save error for session ${session.id}:`, err2));
         }
-      })();
+      })().catch(err => console.error(`[PUBLIC RUN] Unhandled error in standard output IIFE for session ${session.id}:`, err));
 
       let notifyEmail: string | null = null;
       if (!isAdminSession) {
@@ -4832,7 +4835,7 @@ Rules:
             }).catch(e => console.error(`[PUBLIC RUN] Email notification error for session ${session.id}:`, e));
           }
         }
-      })();
+      })().catch(err => console.error(`[PUBLIC RUN] Unhandled error in background IIFE for session ${session.id}:`, err));
 
       res.json({
         sessionId: session.id,
@@ -5020,7 +5023,7 @@ Rules:
             sessionStore.set(sid, { output: "", loading: false, error: "Standard AI response unavailable.", input });
             storage.updateSessionStandardError(sid, "Standard AI response unavailable.").catch(err2 => console.error(`[standard-output] Failed to save error for session ${sid}:`, err2));
           }
-        })();
+        })().catch(err => console.error(`[COMPARISON RUN] Unhandled error in standard output IIFE for session ${sid}:`, err));
 
         ((currentSid: number) => {
           const tryRefundComparisonGroup = async () => {
@@ -5060,7 +5063,7 @@ Rules:
               await storage.updateSessionStatus(currentSid, "failed", lastPhaseIndex);
               await tryRefundComparisonGroup().catch(refundErr => console.error(`[SPINE] tryRefundComparisonGroup failed for session ${currentSid}:`, refundErr));
             }
-          })();
+          })().catch(err => console.error(`[COMPARISON RUN] Unhandled error in background IIFE for session ${currentSid}:`, err));
         })(sid);
       }
 
@@ -7374,7 +7377,7 @@ Be specific about content differences, not process details. Do not mention inter
     } catch (err) {
       console.warn("[startup] Could not load admin tokens from DB:", err);
     }
-  })();
+  })().catch(err => console.error("[startup] Unhandled error in admin token loader IIFE:", err));
 
   seedEfRegistry().catch(err => console.error("[EFDL] Seed init failed:", err));
   seedProtocolTiers().catch(err => console.error("[BILLING] Protocol tier seed failed:", err));
