@@ -4566,8 +4566,8 @@ Rules:
         const invite = await storage.getInviteCodeById(userSession.inviteCodeId);
         if (invite) {
           if (invite.code === "__ADMIN__" || isAdmin) {
-            inviteLabel = null;
-            inviteCode = null;
+            inviteLabel = "Admin";
+            inviteCode = "ADMIN";
           } else {
             inviteLabel = invite.label ?? null;
             inviteCode = invite.code;

@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+function getCookieValue(name: string): string | null {
+  const match = document.cookie.match(new RegExp("(?:^|;\\s*)" + name + "=([^;]*)"));
+  return match ? match[1] : null;
+}
+
 function useSessionAdmin(): { isAdmin: boolean; inviteLabel: string | null; inviteCode: string | null } {
   const [state, setState] = useState<{ isAdmin: boolean; inviteLabel: string | null; inviteCode: string | null }>({
     isAdmin: false,
     inviteLabel: null,
     inviteCode: null,
   });
+  const lastTokenRef = useRef<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -28,7 +34,7 @@ function useSessionAdmin(): { isAdmin: boolean; inviteLabel: string | null; invi
           const isAdmin = adminCookieAuth || sessionIsAdmin;
           const rawCode = tokenData.inviteCode || null;
           const rawLabel = tokenData.inviteLabel || null;
-          const inviteCode = (rawCode === "__ADMIN__" || isAdmin) ? null : rawCode;
+          const inviteCode = (rawCode === "__ADMIN__" || rawCode === "ADMIN" || isAdmin) ? null : rawCode;
           const inviteLabel = (rawLabel && /admin/i.test(rawLabel)) || isAdmin ? null : rawLabel;
           setState({ isAdmin, inviteLabel, inviteCode });
         } else {
@@ -38,8 +44,15 @@ function useSessionAdmin(): { isAdmin: boolean; inviteLabel: string | null; invi
     }
 
     check();
-    const interval = setInterval(check, 5000);
-    return () => { cancelled = true; clearInterval(interval); };
+    const interval = setInterval(() => {
+      const currentToken = getCookieValue("resonance_session");
+      if (currentToken !== lastTokenRef.current) {
+        lastTokenRef.current = currentToken;
+        check();
+      }
+    }, 500);
+    const pollInterval = setInterval(check, 5000);
+    return () => { cancelled = true; clearInterval(interval); clearInterval(pollInterval); };
   }, []);
 
   return state;

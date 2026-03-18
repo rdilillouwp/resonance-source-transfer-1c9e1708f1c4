@@ -4171,8 +4171,13 @@ export default function PublicHome() {
           }
           const rawLabel = data.inviteLabel || null;
           const rawCode = data.inviteCode || null;
-          setUserLabel(rawLabel === "__ADMIN__" || (rawLabel && /admin/i.test(rawLabel)) ? null : rawLabel);
-          setUserCode(rawCode === "__ADMIN__" ? (data.isAdmin ? "ADMIN" : null) : rawCode);
+          if (data.isAdmin) {
+            setUserLabel(null);
+            setUserCode("ADMIN");
+          } else {
+            setUserLabel(rawLabel === "__ADMIN__" || (rawLabel && /admin/i.test(rawLabel)) ? null : rawLabel);
+            setUserCode(rawCode === "__ADMIN__" ? null : rawCode);
+          }
           if (data.remainingUses !== undefined && data.remainingUses !== null) setRemainingUses(data.remainingUses);
         }
       } catch { }
