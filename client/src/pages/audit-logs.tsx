@@ -928,6 +928,16 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
     refetchInterval: 30000,
   });
 
+  const { data: pricingRates } = useQuery<{ inputPer1m: number; outputPer1m: number; waterLitersPer1m: number }>({
+    queryKey: ["/api/admin/settings/pricing"],
+    queryFn: async () => {
+      const res = await adminFetch("/api/admin/settings/pricing");
+      if (!res.ok) return { inputPer1m: 2.50, outputPer1m: 10.00, waterLitersPer1m: 0.5 };
+      return res.json();
+    },
+    staleTime: 60000,
+  });
+
   const { data: sessionContent } = useQuery<{
     userInput: string | null;
     finalOutput: string | null;
@@ -988,6 +998,32 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
 
   const selectedSession = sessions?.find(s => s.id === selectedSessionId);
   const sessionDone = selectedSession ? selectedSession.status !== "in_progress" : false;
+
+  const sessionCostSummary = useMemo(() => {
+    if (!sessionLogs || !pricingRates) return null;
+    const tokenActions = new Set(["phase_passed", "phase_failed", "hardlock_triggered", "knowledge_gap_detected"]);
+    let totalPrompt = 0;
+    let totalCompletion = 0;
+    for (const log of sessionLogs as unknown as AuditLog[]) {
+      if (!tokenActions.has(log.action)) continue;
+      const d = log.details as any;
+      const pt = Number(d?.promptTokens);
+      const ct = Number(d?.completionTokens);
+      if (Number.isFinite(pt)) totalPrompt += pt;
+      if (Number.isFinite(ct)) totalCompletion += ct;
+    }
+    const totalTokens = totalPrompt + totalCompletion;
+    if (totalTokens === 0) return null;
+    const estimatedCostUsd = (totalPrompt / 1_000_000) * pricingRates.inputPer1m + (totalCompletion / 1_000_000) * pricingRates.outputPer1m;
+    const estimatedWaterMl = ((totalTokens / 1_000_000) * pricingRates.waterLitersPer1m) * 1000;
+    return {
+      promptTokens: totalPrompt,
+      completionTokens: totalCompletion,
+      totalTokens,
+      estimatedCostUsd: Math.round(estimatedCostUsd * 10000) / 10000,
+      estimatedWaterMl: Math.round(estimatedWaterMl * 100) / 100,
+    };
+  }, [sessionLogs, pricingRates]);
 
   return (
     <div className="space-y-5 animate-in fade-in duration-500">
@@ -1079,24 +1115,28 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
           )}
         </div>
 
-        {selectedSessionId !== null && sessionUsageMap?.[selectedSessionId] && sessionUsageMap[selectedSessionId].totalTokens > 0 && (
-          <div className="px-4 py-2 border-b border-border/20 bg-black/10 flex items-center gap-4 text-xs font-mono" data-testid="session-detail-usage">
-            <span className="text-muted-foreground/40 uppercase tracking-wider">Usage</span>
-            <span className="text-muted-foreground/50">{sessionUsageMap[selectedSessionId].totalTokens.toLocaleString()} tokens</span>
-            <span className="text-muted-foreground/30">({sessionUsageMap[selectedSessionId].promptTokens.toLocaleString()} in / {sessionUsageMap[selectedSessionId].completionTokens.toLocaleString()} out)</span>
-            <span className="text-emerald-400/60" data-testid="session-detail-cost">
-              <DollarSign className="w-3 h-3 inline -mt-px mr-0.5" />
-              {formatCost(sessionUsageMap[selectedSessionId].estimatedCostUsd)}
-            </span>
-            <span className="text-cyan-400/50" data-testid="session-detail-water">
-              <Droplets className="w-3 h-3 inline -mt-px mr-0.5" />
-              {formatWater(sessionUsageMap[selectedSessionId].estimatedWaterMl)}
-            </span>
-            {selectedSession?.status === "in_progress" && (
-              <span className="text-yellow-400/40 italic">partial — session still running</span>
-            )}
-          </div>
-        )}
+        {selectedSessionId !== null && (() => {
+          const usage = sessionUsageMap?.[selectedSessionId] ?? sessionCostSummary ?? null;
+          if (!usage || usage.totalTokens === 0) return null;
+          return (
+            <div className="px-4 py-2.5 border-b border-border/20 bg-black/10 flex items-center gap-4 text-xs font-mono flex-wrap" data-testid="session-detail-usage">
+              <span className="text-muted-foreground/40 uppercase tracking-wider">Cost Summary</span>
+              <span className="text-muted-foreground/50">{usage.totalTokens.toLocaleString()} tokens</span>
+              <span className="text-muted-foreground/30">({usage.promptTokens.toLocaleString()} in / {usage.completionTokens.toLocaleString()} out)</span>
+              <span className="text-emerald-400/60" data-testid="session-detail-cost">
+                <DollarSign className="w-3 h-3 inline -mt-px mr-0.5" />
+                {formatCost(usage.estimatedCostUsd)}
+              </span>
+              <span className="text-cyan-400/50" data-testid="session-detail-water">
+                <Droplets className="w-3 h-3 inline -mt-px mr-0.5" />
+                {formatWater(usage.estimatedWaterMl)}
+              </span>
+              {selectedSession?.status === "in_progress" && (
+                <span className="text-yellow-400/40 italic">partial — session still running</span>
+              )}
+            </div>
+          );
+        })()}
 
         {/* ── ALL SESSIONS VIEW ── */}
         {selectedSessionId === null && (
