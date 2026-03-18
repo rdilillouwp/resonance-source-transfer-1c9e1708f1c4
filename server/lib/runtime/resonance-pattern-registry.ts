@@ -217,21 +217,23 @@ export async function extractRunRecord(sessionId: number): Promise<RunRecord | n
 }
 
 async function checkEvidenceMemoryGate(sessionId: number): Promise<{
-  status: "eligible" | "ineligible";
+  status: "eligible" | "degraded" | "ineligible";
   eligibleCount: number;
   totalCount: number;
   eligibleSourceClasses: string[];
-  reducedConfidence?: boolean;
+  confidencePenalty: number;
 }> {
   try {
     const items = await storage.getEvidenceItemsBySession(sessionId);
     if (items.length === 0) {
-      return { status: "eligible", eligibleCount: 0, totalCount: 0, eligibleSourceClasses: [], reducedConfidence: true };
+      console.warn(`[RPR] Evidence memory gate: no evidence items for session ${sessionId} — degraded mode (penalty 0.6)`);
+      return { status: "degraded", eligibleCount: 0, totalCount: 0, eligibleSourceClasses: [], confidencePenalty: 0.6 };
     }
 
     const eligibleItems = items.filter(i => i.memoryStatus === "eligible");
     if (eligibleItems.length === 0) {
-      return { status: "eligible", eligibleCount: 0, totalCount: items.length, eligibleSourceClasses: [], reducedConfidence: true };
+      console.warn(`[RPR] Evidence memory gate: no eligible items for session ${sessionId} — degraded mode (penalty 0.5)`);
+      return { status: "degraded", eligibleCount: 0, totalCount: items.length, eligibleSourceClasses: [], confidencePenalty: 0.5 };
     }
 
     let classifySourceTypeFn: ((s: string) => { sourceClass: string }) | null = null;
@@ -245,22 +247,24 @@ async function checkEvidenceMemoryGate(sessionId: number): Promise<{
     })))];
     const hasIndependentStreams = eligibleSourceClasses.length >= 2;
     if (!hasIndependentStreams) {
-      return { status: "eligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses, reducedConfidence: true };
+      console.warn(`[RPR] Evidence memory gate: <2 independent source types for session ${sessionId} — degraded mode (penalty 0.3)`);
+      return { status: "degraded", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses, confidencePenalty: 0.3 };
     }
 
     const conflicts = await storage.getEvidenceConflictsBySession(sessionId);
     const hasUnresolvedConflicts = conflicts.some(c => c.conflictStatus === "unresolved_conflict" || c.conflictStatus === "strong_conflict");
-    if (hasUnresolvedConflicts) return { status: "ineligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses };
+    if (hasUnresolvedConflicts) return { status: "ineligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses, confidencePenalty: 1.0 };
 
     const hasProvenance = eligibleItems.every(i => !!i.sourceName && !!i.sourceType && !!i.evidenceType && !!i.collectionContext && !!i.timestampOrDateRange);
     if (!hasProvenance) {
-      return { status: "eligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses, reducedConfidence: true };
+      console.warn(`[RPR] Evidence memory gate: incomplete provenance for session ${sessionId} — degraded mode (penalty 0.2)`);
+      return { status: "degraded", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses, confidencePenalty: 0.2 };
     }
 
-    return { status: "eligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses };
+    return { status: "eligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses, confidencePenalty: 0 };
   } catch (err) {
     console.error("[RPR] Evidence memory gate error:", err);
-    return { status: "eligible", eligibleCount: 0, totalCount: 0, eligibleSourceClasses: [], reducedConfidence: true };
+    return { status: "degraded", eligibleCount: 0, totalCount: 0, eligibleSourceClasses: [], confidencePenalty: 0.7 };
   }
 }
 
@@ -270,19 +274,6 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
     if (!record) return;
 
     const memoryGate = await checkEvidenceMemoryGate(sessionId);
-
-    if (memoryGate.reducedConfidence) {
-      await storage.createAuditLog({
-        sessionId,
-        action: "resonance_pattern_reduced_confidence",
-        details: {
-          reason: "Proceeding with reduced confidence — ECPE evidence pipeline incomplete",
-          eligibleCount: memoryGate.eligibleCount,
-          totalCount: memoryGate.totalCount,
-          eligibleSourceClasses: memoryGate.eligibleSourceClasses,
-        },
-      });
-    }
 
     const allPatterns = await storage.getResonancePatterns();
 
@@ -317,7 +308,7 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
         return;
       }
 
-      const patternMemoryStatus = memoryGate.reducedConfidence ? "reduced_confidence" : "eligible";
+      const patternMemoryStatus = memoryGate.status === "degraded" ? "degraded" : "eligible";
 
       const previousValues = {
         occurrenceCount: bestMatch.occurrenceCount,
@@ -329,7 +320,8 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
       const newOccurrence = bestMatch.occurrenceCount + 1;
       const oldAvg = parseFloat(bestMatch.averageResonanceScore);
       const newAvg = ((oldAvg * bestMatch.occurrenceCount) + record.resonanceRating) / newOccurrence;
-      const newConfidence = Math.min(1, parseFloat(bestMatch.confidence) + (bestSimilarity * 0.1));
+      const confidenceIncrement = (bestSimilarity * 0.1) * (1 - memoryGate.confidencePenalty);
+      const newConfidence = Math.min(1, parseFloat(bestMatch.confidence) + confidenceIncrement);
       const newSessionIds = [...bestMatch.sessionIds, sessionId];
 
       const mergedSymbols = Array.from(new Set([...bestMatch.symbolCluster, ...record.symbolStack])).slice(0, 100);
@@ -434,7 +426,7 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
           sessionId,
           action: "resonance_pattern_creation_blocked",
           details: {
-            reason: "Evidence credibility gate: memory ineligible for new pattern creation — unresolved conflicts detected",
+          reason: "Evidence credibility gate: memory ineligible — unresolved conflicts detected",
             eligibleCount: memoryGate.eligibleCount,
             totalCount: memoryGate.totalCount,
             eligibleSourceClasses: memoryGate.eligibleSourceClasses,
@@ -456,16 +448,18 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
         return;
       }
 
+      const newPatternConfidence = Math.max(0.05, 0.15 * (1 - memoryGate.confidencePenalty));
+      const newPatternMemoryStatus = memoryGate.status === "degraded" ? "degraded" : "eligible";
       const newPattern = await storage.createResonancePattern({
         symbolCluster: record.symbolStack.slice(0, 100),
         toneCluster: record.toneCodes,
         archetypeCluster: record.archetypePrediction,
         behaviorSignature: deriveBehaviorSignature(record.behavioralSignals),
         averageResonanceScore: String(record.resonanceRating),
-        confidence: "0.15",
+        confidence: String(newPatternConfidence),
         occurrenceCount: 1,
         status: "active",
-        memoryStatus: memoryGate.reducedConfidence ? "reduced_confidence" : "eligible",
+        memoryStatus: newPatternMemoryStatus,
         sessionIds: [sessionId],
         firstSeen: new Date(),
         lastSeen: new Date(),
@@ -488,7 +482,7 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
       let newPatternProvenance: { memoryStatus: string; evidenceCount: number; eligibleSourceClasses: string[] } | null = null;
       try {
         newPatternProvenance = {
-          memoryStatus: memoryGate.reducedConfidence ? "reduced_confidence" : "eligible",
+          memoryStatus: newPatternMemoryStatus,
           evidenceCount: memoryGate.totalCount,
           eligibleSourceClasses: memoryGate.eligibleSourceClasses,
         };
@@ -509,6 +503,7 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
     }
   } catch (err) {
     console.error("[RPR] Post-run pattern extraction error:", err);
+    throw err;
   }
 }
 

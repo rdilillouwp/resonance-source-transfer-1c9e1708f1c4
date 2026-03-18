@@ -356,21 +356,23 @@ function detectDrift(runs: RunFeatures[]): DriftWarning[] {
 }
 
 async function checkCrossRunMemoryGate(sessionId: number): Promise<{
-  status: "eligible" | "ineligible";
+  status: "eligible" | "degraded" | "ineligible";
   eligibleCount: number;
   totalCount: number;
   eligibleSourceClasses: string[];
-  reducedConfidence?: boolean;
+  confidencePenalty: number;
 }> {
   try {
     const items = await storage.getEvidenceItemsBySession(sessionId);
     if (items.length === 0) {
-      return { status: "eligible", eligibleCount: 0, totalCount: 0, eligibleSourceClasses: [], reducedConfidence: true };
+      console.warn(`[CRP] Cross-run memory gate: no evidence items for session ${sessionId} — degraded mode (penalty 0.6)`);
+      return { status: "degraded", eligibleCount: 0, totalCount: 0, eligibleSourceClasses: [], confidencePenalty: 0.6 };
     }
 
     const eligibleItems = items.filter(i => i.memoryStatus === "eligible");
     if (eligibleItems.length === 0) {
-      return { status: "eligible", eligibleCount: 0, totalCount: items.length, eligibleSourceClasses: [], reducedConfidence: true };
+      console.warn(`[CRP] Cross-run memory gate: no eligible items for session ${sessionId} — degraded mode (penalty 0.5)`);
+      return { status: "degraded", eligibleCount: 0, totalCount: items.length, eligibleSourceClasses: [], confidencePenalty: 0.5 };
     }
 
     let classifySourceTypeFn: ((s: string) => { sourceClass: string }) | null = null;
@@ -384,22 +386,24 @@ async function checkCrossRunMemoryGate(sessionId: number): Promise<{
     })))];
     const hasIndependentStreams = eligibleSourceClasses.length >= 2;
     if (!hasIndependentStreams) {
-      return { status: "eligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses, reducedConfidence: true };
+      console.warn(`[CRP] Cross-run memory gate: <2 independent source types for session ${sessionId} — degraded mode (penalty 0.3)`);
+      return { status: "degraded", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses, confidencePenalty: 0.3 };
     }
 
     const conflicts = await storage.getEvidenceConflictsBySession(sessionId);
     const hasUnresolvedConflicts = conflicts.some(c => c.conflictStatus === "unresolved_conflict" || c.conflictStatus === "strong_conflict");
-    if (hasUnresolvedConflicts) return { status: "ineligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses };
+    if (hasUnresolvedConflicts) return { status: "ineligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses, confidencePenalty: 1.0 };
 
     const hasProvenance = eligibleItems.every(i => !!i.sourceName && !!i.sourceType && !!i.evidenceType && !!i.collectionContext && !!i.timestampOrDateRange);
     if (!hasProvenance) {
-      return { status: "eligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses, reducedConfidence: true };
+      console.warn(`[CRP] Cross-run memory gate: incomplete provenance for session ${sessionId} — degraded mode (penalty 0.2)`);
+      return { status: "degraded", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses, confidencePenalty: 0.2 };
     }
 
-    return { status: "eligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses };
+    return { status: "eligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses, confidencePenalty: 0 };
   } catch (err) {
     console.error("[CRP] Cross-run memory gate error:", err);
-    return { status: "eligible", eligibleCount: 0, totalCount: 0, eligibleSourceClasses: [], reducedConfidence: true };
+    return { status: "degraded", eligibleCount: 0, totalCount: 0, eligibleSourceClasses: [], confidencePenalty: 0.7 };
   }
 }
 
@@ -414,7 +418,7 @@ export async function runCrossRunPatternDetection(currentSessionId: number): Pro
         sessionId: currentSessionId,
         action: "cross_run_pattern_memory_blocked",
         details: {
-          reason: "Evidence credibility gate: memory ineligible for cross-run pattern detection — unresolved conflicts detected",
+          reason: "Evidence credibility gate: memory ineligible — unresolved conflicts detected",
           eligibleCount: memoryGate.eligibleCount,
           totalCount: memoryGate.totalCount,
           eligibleSourceClasses: memoryGate.eligibleSourceClasses,
@@ -422,17 +426,7 @@ export async function runCrossRunPatternDetection(currentSessionId: number): Pro
       });
       return;
     }
-    if (memoryGate.reducedConfidence) {
-      await storage.createAuditLog({
-        sessionId: currentSessionId,
-        action: "cross_run_pattern_reduced_confidence",
-        details: {
-          reason: "Proceeding with reduced confidence — ECPE evidence pipeline incomplete",
-          eligibleCount: memoryGate.eligibleCount,
-          totalCount: memoryGate.totalCount,
-        },
-      });
-    }
+
 
     const currentBundle = await storage.getOutputBundleBySession(currentSessionId);
     if (!currentBundle) return;
@@ -506,7 +500,8 @@ export async function runCrossRunPatternDetection(currentSessionId: number): Pro
       const driftWarnings = detectDrift(group);
       const occurrenceCount = allRunIds.length;
       const status = classifyPattern(occurrenceCount);
-      const confidence = computeConfidence(avgSymOverlap, avgTierSim, avgTagOverlap, avgPhaseOverlap, avgEmotGeoSim, avgMythSim, avgToneSim, avgAudResSim, occurrenceCount);
+      const rawConfidence = computeConfidence(avgSymOverlap, avgTierSim, avgTagOverlap, avgPhaseOverlap, avgEmotGeoSim, avgMythSim, avgToneSim, avgAudResSim, occurrenceCount);
+      const confidence = Math.max(0, Math.round(rawConfidence * (1 - memoryGate.confidencePenalty)));
       const canonName = status === "canon_grade_motif" ? generateCanonName(allSymbols) : null;
       const useCase = deriveUseCase(allSymbols, allTags);
 
@@ -544,7 +539,7 @@ export async function runCrossRunPatternDetection(currentSessionId: number): Pro
         await storage.updateCrossRunPattern(existing.id, {
           occurrenceCount: newOccurrenceCount,
           canonizationStatus: existing.canonizationStatus === "deprecated_pattern" ? "deprecated_pattern" : newStatus,
-          confidenceScore: computeConfidence(avgSymOverlap, avgTierSim, avgTagOverlap, avgPhaseOverlap, avgEmotGeoSim, avgMythSim, avgToneSim, avgAudResSim, newOccurrenceCount),
+          confidenceScore: Math.max(0, Math.round(computeConfidence(avgSymOverlap, avgTierSim, avgTagOverlap, avgPhaseOverlap, avgEmotGeoSim, avgMythSim, avgToneSim, avgAudResSim, newOccurrenceCount) * (1 - memoryGate.confidencePenalty))),
           latestSeenRunId: currentSessionId,
           matchedRunIds: mergedRunIds,
           linkedSymbols: allSymbols.slice(0, 50),
@@ -587,7 +582,7 @@ export async function runCrossRunPatternDetection(currentSessionId: number): Pro
           matchedRunIds: allRunIds,
           patternSignature: signature,
           notes: null,
-          memoryStatus: memoryGate.reducedConfidence ? "reduced_confidence" : "eligible",
+          memoryStatus: memoryGate.status === "degraded" ? "reduced_confidence" : "eligible",
         };
         await storage.createCrossRunPattern(patternData);
       }
@@ -646,5 +641,6 @@ export async function runCrossRunPatternDetection(currentSessionId: number): Pro
     console.log(`[CROSS-RUN] Pattern detection completed for session ${currentSessionId}: ${symbolGroups.size} pattern group(s), ${allDrift.length} drift warning(s)`);
   } catch (err) {
     console.error(`[CROSS-RUN] Pattern detection failed for session ${currentSessionId}:`, err);
+    throw err;
   }
 }

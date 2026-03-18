@@ -274,6 +274,37 @@ async function runSequentialLoop(
 
     const finalSess = await storage.getSession(sessionId);
     const finalStatus = finalSess?.status || "completed";
+
+    if (finalStatus === "completed") {
+      (async () => {
+        try {
+          const { runEmergenceDetection } = await import("./lib/runtime/emergence-detector");
+          await runEmergenceDetection(sessionId);
+          await storage.createAuditLog({ sessionId, action: "analysis_pipeline_completed", details: { engine: "emergence_detection", trigger: "sequencer_completion" } });
+        } catch (err: any) {
+          console.error(`[SEQ] Emergence detection error for session ${sessionId}:`, err);
+          await storage.createAuditLog({ sessionId, action: "emergence_detection_failed", details: { error: err?.message ?? String(err), trigger: "sequencer_completion" } }).catch(() => {});
+        }
+        try {
+          const { runCrossRunPatternDetection } = await import("./lib/runtime/cross-run-pattern-engine");
+          await runCrossRunPatternDetection(sessionId);
+          await storage.createAuditLog({ sessionId, action: "analysis_pipeline_completed", details: { engine: "cross_run_pattern_detection", trigger: "sequencer_completion" } });
+        } catch (err: any) {
+          console.error(`[SEQ] Cross-run pattern detection error for session ${sessionId}:`, err);
+          await storage.createAuditLog({ sessionId, action: "cross_run_pattern_detection_failed", details: { error: err?.message ?? String(err), trigger: "sequencer_completion" } }).catch(() => {});
+        }
+        try {
+          const { postRunPatternExtraction } = await import("./lib/runtime/resonance-pattern-registry");
+          await postRunPatternExtraction(sessionId);
+          await storage.createAuditLog({ sessionId, action: "analysis_pipeline_completed", details: { engine: "resonance_pattern_extraction", trigger: "sequencer_completion" } });
+        } catch (err: any) {
+          console.error(`[SEQ] Resonance pattern extraction error for session ${sessionId}:`, err);
+          await storage.createAuditLog({ sessionId, action: "resonance_pattern_extraction_failed", details: { error: err?.message ?? String(err), trigger: "sequencer_completion" } }).catch(() => {});
+        }
+        console.log(`[SEQ] Analysis pipeline completed for session ${sessionId}`);
+      })().catch(e => console.error(`[SEQ] Analysis pipeline error for session ${sessionId}:`, e));
+    }
+
     sendCompletionNotification(sessionId, finalStatus, notifyEmail).catch(e => {
       console.error(`[SEQ] Email notification error for session ${sessionId}:`, e);
     });
@@ -6488,6 +6519,126 @@ Be specific about content differences, not process details. Do not mention inter
       await runCrossRunPatternDetection(sessionId);
       const patterns = await storage.getCrossRunPatternsBySession(sessionId);
       res.json({ message: "Pattern scan complete", patternsFound: patterns.length });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/analysis/backfill", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const allSessions = await storage.getSessions();
+      const completedSessions = allSessions.filter((s: any) => s.status === "completed");
+
+      const existingAuditLogs = await storage.getAuditLogs();
+      const allEngines = ["emergence_detection", "cross_run_pattern_detection", "resonance_pattern_extraction"];
+      const sessionEngineMap = new Map<number, Set<string>>();
+      for (const log of existingAuditLogs) {
+        if (log.action === "analysis_pipeline_completed" && log.sessionId && log.details?.engine) {
+          if (!sessionEngineMap.has(log.sessionId)) sessionEngineMap.set(log.sessionId, new Set());
+          sessionEngineMap.get(log.sessionId)!.add(log.details.engine as string);
+        }
+      }
+
+      const needsWork = completedSessions.filter((s: any) => {
+        const done = sessionEngineMap.get(s.id);
+        return !done || allEngines.some(e => !done.has(e));
+      });
+      const limit = Math.min(needsWork.length, Number(req.body?.limit) || 200);
+      const toProcess = needsWork.slice(0, limit);
+
+      let processed = 0;
+      let errors = 0;
+      const results: { sessionId: number; status: string; enginesRun: string[]; enginesFailed: string[] }[] = [];
+
+      const allEFs = await storage.getEmergentFunctions().catch(() => []);
+      const efSessionIds = new Set<number>();
+      for (const ef of allEFs) {
+        if (!ef.isSeed) {
+          if (ef.firstSeenSessionId) efSessionIds.add(ef.firstSeenSessionId);
+          if (ef.lastSeenSessionId) efSessionIds.add(ef.lastSeenSessionId);
+          for (const sid of (ef.seenInSessionIds || [])) efSessionIds.add(sid);
+        }
+      }
+
+      const allResonance = await storage.getResonancePatterns().catch(() => []);
+      const resonanceSessionIds = new Set<number>();
+      for (const rp of allResonance) {
+        for (const sid of (rp.sessionIds || [])) resonanceSessionIds.add(sid);
+      }
+
+      const allCrossRun = await storage.getCrossRunPatterns().catch(() => []);
+      const crossRunSessionIds = new Set<number>();
+      for (const crp of allCrossRun) {
+        for (const rid of (crp.matchedRunIds || [])) crossRunSessionIds.add(rid);
+      }
+
+      for (const session of toProcess) {
+        const doneEngines = sessionEngineMap.get(session.id) || new Set<string>();
+        if (efSessionIds.has(session.id)) doneEngines.add("emergence_detection");
+        if (crossRunSessionIds.has(session.id)) doneEngines.add("cross_run_pattern_detection");
+        if (resonanceSessionIds.has(session.id)) doneEngines.add("resonance_pattern_extraction");
+        const enginesRun: string[] = [];
+        const enginesFailed: string[] = [];
+
+        if (!doneEngines.has("emergence_detection")) {
+          try {
+            const { runEmergenceDetection } = await import("./lib/runtime/emergence-detector");
+            await runEmergenceDetection(session.id);
+            await storage.createAuditLog({ sessionId: session.id, action: "analysis_pipeline_completed", details: { engine: "emergence_detection", trigger: "backfill" } });
+            enginesRun.push("emergence_detection");
+          } catch (err: any) {
+            console.error(`[BACKFILL] Emergence detection error for session ${session.id}:`, err?.message);
+            enginesFailed.push("emergence_detection");
+          }
+        }
+        if (!doneEngines.has("cross_run_pattern_detection")) {
+          try {
+            const { runCrossRunPatternDetection } = await import("./lib/runtime/cross-run-pattern-engine");
+            await runCrossRunPatternDetection(session.id);
+            await storage.createAuditLog({ sessionId: session.id, action: "analysis_pipeline_completed", details: { engine: "cross_run_pattern_detection", trigger: "backfill" } });
+            enginesRun.push("cross_run_pattern_detection");
+          } catch (err: any) {
+            console.error(`[BACKFILL] Cross-run pattern detection error for session ${session.id}:`, err?.message);
+            enginesFailed.push("cross_run_pattern_detection");
+          }
+        }
+        if (!doneEngines.has("resonance_pattern_extraction")) {
+          try {
+            const { postRunPatternExtraction } = await import("./lib/runtime/resonance-pattern-registry");
+            await postRunPatternExtraction(session.id);
+            await storage.createAuditLog({ sessionId: session.id, action: "analysis_pipeline_completed", details: { engine: "resonance_pattern_extraction", trigger: "backfill" } });
+            enginesRun.push("resonance_pattern_extraction");
+          } catch (err: any) {
+            console.error(`[BACKFILL] Resonance pattern extraction error for session ${session.id}:`, err?.message);
+            enginesFailed.push("resonance_pattern_extraction");
+          }
+        }
+
+        processed++;
+        if (enginesFailed.length > 0) errors++;
+        results.push({ sessionId: session.id, status: enginesFailed.length > 0 ? "partial" : "complete", enginesRun, enginesFailed });
+      }
+
+      await storage.createAuditLog({
+        sessionId: null,
+        action: "analysis_backfill_completed",
+        details: {
+          totalCompleted: completedSessions.length,
+          sessionsNeedingWork: needsWork.length,
+          processed,
+          errors,
+        },
+      });
+
+      res.json({
+        message: "Backfill complete",
+        totalCompleted: completedSessions.length,
+        sessionsNeedingWork: needsWork.length,
+        processed,
+        errors,
+        results,
+      });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }

@@ -361,6 +361,42 @@ export async function runEmergenceDetection(sessionId: number): Promise<void> {
       prompt: null,
       details: { efId: ef.efId, detectionClass: ef.detectionClass, recurrenceCount: recurrence, ecs: confidence.total }
     });
+
+    const modulesInvolved = phaseExecutions.map(p => PHASE_MODULE_MAP[p.phaseId]).filter(Boolean);
+    const seeds = await storage.getSeededEFs();
+    let bestSeedMatch: string | null = null;
+    let bestSeedRef: typeof seeds[0] | null = null;
+    let maxSeedOverlap = 0;
+    for (const seed of seeds) {
+      const overlap = modulesInvolved.filter(m => seed.modulesInvolved.includes(m)).length;
+      if (overlap >= 1 && overlap > maxSeedOverlap) {
+        maxSeedOverlap = overlap;
+        bestSeedMatch = seed.efId;
+        bestSeedRef = seed;
+      }
+    }
+    if (bestSeedMatch && bestSeedRef && !bestSeedRef.seenInSessionIds.includes(sessionId)) {
+      const seedSessionIds = [...new Set([...bestSeedRef.seenInSessionIds, sessionId])];
+      const seedConfidence = Math.min(100, (bestSeedRef.emergenceConfidenceScore || 0) + Math.round(maxSeedOverlap * 8));
+      await storage.updateEmergentFunction(bestSeedRef.efId, {
+        recurrenceCount: bestSeedRef.recurrenceCount + 1,
+        lastSeenSessionId: sessionId,
+        seenInSessionIds: seedSessionIds,
+        emergenceConfidenceScore: seedConfidence,
+      });
+      await storage.createAuditLog({
+        sessionId,
+        action: "seed_ef_activated",
+        details: {
+          seedEfId: bestSeedRef.efId,
+          candidateModule: bestSeedRef.candidateModuleName,
+          moduleOverlap: maxSeedOverlap,
+          newRecurrenceCount: bestSeedRef.recurrenceCount + 1,
+          newConfidence: seedConfidence,
+          trigger: "existing_ef_reinforcement",
+        },
+      });
+    }
   } else {
     const { detectionClass, registryBucket } = autoClassify(data, conditions);
     const efId = await storage.getNextEfId();
@@ -398,19 +434,39 @@ export async function runEmergenceDetection(sessionId: number): Promise<void> {
       parentNodes: graph.parentNodes
     });
     
-    // Seed matching — require only 1 shared module (was 2); higher overlap takes priority
     const seeds = await storage.getSeededEFs();
     let bestMatch: string | null = null;
+    let bestSeed: typeof seeds[0] | null = null;
     let maxOverlap = 0;
     for (const seed of seeds) {
       const overlap = modulesInvolved.filter(m => seed.modulesInvolved.includes(m)).length;
       if (overlap >= 1 && overlap > maxOverlap) {
         maxOverlap = overlap;
         bestMatch = seed.efId;
+        bestSeed = seed;
       }
     }
-    if (bestMatch) {
+    if (bestMatch && bestSeed) {
       await storage.updateEmergentFunction(created.efId, { seedMatch: bestMatch });
+      const seedSessionIds = [...new Set([...bestSeed.seenInSessionIds, sessionId])];
+      const seedConfidence = Math.min(100, (bestSeed.emergenceConfidenceScore || 0) + Math.round(maxOverlap * 8));
+      await storage.updateEmergentFunction(bestSeed.efId, {
+        recurrenceCount: bestSeed.recurrenceCount + 1,
+        lastSeenSessionId: sessionId,
+        seenInSessionIds: seedSessionIds,
+        emergenceConfidenceScore: seedConfidence,
+      });
+      await storage.createAuditLog({
+        sessionId,
+        action: "seed_ef_activated",
+        details: {
+          seedEfId: bestSeed.efId,
+          candidateModule: bestSeed.candidateModuleName,
+          moduleOverlap: maxOverlap,
+          newRecurrenceCount: bestSeed.recurrenceCount + 1,
+          newConfidence: seedConfidence,
+        },
+      });
     }
 
     await storage.createAuditLog({

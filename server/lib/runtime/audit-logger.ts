@@ -1,6 +1,7 @@
 import { storage } from "../../storage";
 import type { PhaseExecutionResult } from "./types";
 import { extractSymbolsFromPhase2Output } from "./symbol-extractor";
+import { assembleOutputBundle } from "./output-bundle-assembler";
 
 export type TelemetryEventType =
   | "module_started"
@@ -82,6 +83,17 @@ export async function logPhaseExecution(
     extractSymbolsFromPhase2Output(result.output, sessionId).catch(() => {});
   }
 
+  // Fire-and-forget: assemble output bundle after Phase 24 passes
+  if (result.phaseId === "phase_24" && result.status === "passed") {
+    assembleOutputBundle(sessionId).catch(async (err: any) => {
+      try {
+        await storage.createAuditLog({ sessionId, action: "bundle_assembly_failed", details: { error: err?.message ?? String(err) } });
+      } catch { }
+    });
+    // Analysis pipeline (emergence, cross-run, resonance) is now triggered by the sequencer
+    // completion path in routes.ts to ensure it runs for ALL completed sessions, not just
+    // those where phase_24 specifically passes.
+  }
 }
 
 export async function logHardlock(
