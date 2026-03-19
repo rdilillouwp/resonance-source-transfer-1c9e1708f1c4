@@ -1,7 +1,7 @@
 import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import { Link, useLocation } from "wouter";
 import { useState, useEffect, useRef } from "react";
-import { Activity, Terminal, LogOut, Settings, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, CreditCard, Inbox, Info } from "lucide-react";
+import { Activity, Terminal, LogOut, Settings, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, CreditCard, Inbox, Info, Brain, Download } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -49,7 +49,9 @@ const navGroups: NavGroup[] = [
   {
     label: "ANALYSIS",
     items: [
-      { title: "Insights", subtitle: "Trends, patterns, and comparisons", url: "/insights", icon: TrendingUp },
+      { title: "Analytics", subtitle: "Usage trends and comparisons", url: "/insights", icon: TrendingUp },
+      { title: "Intelligence", subtitle: "Patterns, symbols, and evidence", url: "/intelligence", icon: Brain },
+      { title: "Downloads", subtitle: "Reports and exports", url: "/downloads", icon: Download },
     ],
   },
   {
@@ -244,8 +246,8 @@ export function AppSidebar() {
 const mobileNavItems = [
   { title: "Home", subtitle: "Dashboard", url: "/", icon: Activity, exact: true },
   { title: "Sessions", subtitle: "All runs", url: "/sessions", icon: Terminal },
-  { title: "Insights", subtitle: "Trends", url: "/insights", icon: TrendingUp },
-  { title: "Billing", subtitle: "Costs & keys", url: "/billing", icon: CreditCard },
+  { title: "Analytics", subtitle: "Trends", url: "/insights", icon: TrendingUp },
+  { title: "Intel", subtitle: "Patterns", url: "/intelligence", icon: Brain },
 ];
 
 const moreNavItems = allNavItemsWithHidden.filter(

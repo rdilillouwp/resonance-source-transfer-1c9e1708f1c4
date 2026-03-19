@@ -204,16 +204,19 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
   const prevRunStateRef = useRef<RunState>(runState);
   const wheelGroup1Ref = useRef<SVGGElement>(null);
   const wheelGroup2Ref = useRef<SVGGElement>(null);
-  const frameCountRef = useRef(0);
-  const [transitionBurst, setTransitionBurst] = useState(false);
-  const transitionBurstTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const [sigilPulse, setSigilPulse] = useState(false);
-  const sigilPulseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const [validationIntensity, setValidationIntensity] = useState(0);
   const activePhaseNumRef = useRef<number | null>(null);
   const completedCountRef = useRef(0);
+
+  useEffect(() => {
+    completedCountRef.current = completedCount;
+  }, [completedCount]);
+
+  useEffect(() => {
+    const active = phaseTimeline.find(p => p.state === "processing" || p.state === "retry");
+    activePhaseNumRef.current = active ? active.phaseNumber : null;
+  }, [phaseTimeline]);
+
+  const [transitionBurst, setTransitionBurst] = useState(false);
 
   useEffect(() => {
     if (runState === "hardlocked" && prevRunStateRef.current !== "hardlocked") {

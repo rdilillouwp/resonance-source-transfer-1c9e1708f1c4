@@ -13,3 +13,4 @@ export { default as Protocols } from "../protocols";
 export { default as SessionsHub } from "./sessions-hub";
 export { default as InsightsHub } from "./insights-hub";
 export { default as SettingsHub } from "./settings-hub";
+export { default as DownloadsHub } from "./downloads-hub";

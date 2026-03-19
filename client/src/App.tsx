@@ -39,6 +39,7 @@ const ProtocolShield = lazy(() => adminChunk().then(m => ({ default: m.ProtocolS
 const SessionsHub = lazy(() => adminChunk().then(m => ({ default: m.SessionsHub })));
 const InsightsHub = lazy(() => adminChunk().then(m => ({ default: m.InsightsHub })));
 const SettingsHub = lazy(() => adminChunk().then(m => ({ default: m.SettingsHub })));
+const DownloadsHub = lazy(() => adminChunk().then(m => ({ default: m.DownloadsHub })));
 
 function PageLoadingFallback() {
   return (
@@ -78,6 +79,8 @@ function AdminPanel() {
               <Route path="/sessions/:id" component={SessionRunner} />
               <Route path="/sessions" component={SessionsHub} />
               <Route path="/insights" component={InsightsHub} />
+              <Route path="/intelligence" component={IntelligenceHub} />
+              <Route path="/downloads" component={DownloadsHub} />
               <Route path="/requests" component={RequestsHub} />
               <Route path="/billing" component={BillingHub} />
               <Route path="/settings" component={SettingsHub} />
@@ -87,7 +90,6 @@ function AdminPanel() {
 
               <Route path="/audit-logs">{() => <Redirect to="/sessions#activity" />}</Route>
               <Route path="/analytics">{() => <Redirect to="/insights#analytics" />}</Route>
-              <Route path="/intelligence">{() => <Redirect to="/insights#patterns" />}</Route>
               <Route path="/forensic-audit">{() => <Redirect to="/insights#compare" />}</Route>
               <Route path="/protocols">{() => <Redirect to="/settings#rules" />}</Route>
               <Route path="/protocol-shield">{() => <Redirect to="/settings#protection" />}</Route>

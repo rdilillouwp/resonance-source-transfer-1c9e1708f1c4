@@ -1,15 +1,14 @@
 import { useState, useEffect } from "react";
+import { useLocation } from "wouter";
 import { WolfPageHeader } from "@/components/wolf-page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { TrendingUp, Brain, Search } from "lucide-react";
+import { TrendingUp, Search } from "lucide-react";
 
 import AdminAnalytics from "@/pages/admin/analytics";
-import IntelligenceHub from "@/pages/admin/intelligence-hub";
 import ForensicAudit from "@/pages/admin/forensic-audit";
 
 const TABS = [
   { value: "analytics", label: "Analytics", icon: TrendingUp },
-  { value: "patterns", label: "Patterns", icon: Brain },
   { value: "compare", label: "Compare", icon: Search },
 ] as const;
 
@@ -17,7 +16,6 @@ type TabValue = (typeof TABS)[number]["value"];
 
 const TAB_HASH_MAP: Record<string, TabValue> = {
   analytics: "analytics",
-  patterns: "patterns",
   compare: "compare",
 };
 
@@ -27,17 +25,30 @@ function getInitialTab(): TabValue {
 }
 
 export default function InsightsHub() {
+  const [, setLocation] = useLocation();
   const [activeTab, setActiveTab] = useState<TabValue>(getInitialTab);
+
+  useEffect(() => {
+    const hash = window.location.hash.replace("#", "");
+    if (hash === "patterns") {
+      setLocation("/intelligence", { replace: true });
+      return;
+    }
+  }, [setLocation]);
 
   useEffect(() => {
     const onHash = () => {
       const hash = window.location.hash.replace("#", "");
+      if (hash === "patterns") {
+        setLocation("/intelligence", { replace: true });
+        return;
+      }
       if (TAB_HASH_MAP[hash]) setActiveTab(TAB_HASH_MAP[hash]);
     };
     window.addEventListener("hashchange", onHash);
     onHash();
     return () => window.removeEventListener("hashchange", onHash);
-  }, []);
+  }, [setLocation]);
 
   const handleTabChange = (value: string) => {
     setActiveTab(value as TabValue);
@@ -47,8 +58,8 @@ export default function InsightsHub() {
   return (
     <div className="space-y-8 animate-in fade-in duration-500" data-testid="page-insights-hub">
       <WolfPageHeader
-        title="Insights"
-        subtitle="Trends, patterns, and comparisons"
+        title="Analytics"
+        subtitle="Usage trends, model performance, and session comparisons"
         icon={TrendingUp}
       />
 
@@ -77,9 +88,6 @@ export default function InsightsHub() {
 
         <TabsContent value="analytics" className="mt-6">
           <AdminAnalytics embedded />
-        </TabsContent>
-        <TabsContent value="patterns" className="mt-6">
-          <IntelligenceHub embedded />
         </TabsContent>
         <TabsContent value="compare" className="mt-6">
           <ForensicAudit embedded />
