@@ -619,10 +619,44 @@ function renderHtml(report: StructuredReportJson): string {
     </div>
   `);
 
+  const tocItems: { id: string; label: string }[] = [];
+  if (report.executiveSummary) tocItems.push({ id: "sec-executive-summary", label: "Executive Summary" });
+  tocItems.push({ id: "sec-user-input", label: "User Input" });
+  if (report.phases.length > 0) tocItems.push({ id: "sec-phases", label: "Phase-by-Phase Thinking Steps" });
+  if (report.symbolExtractions.length > 0) tocItems.push({ id: "sec-symbols", label: "Symbol Extractions" });
+  if (report.outputBundle) tocItems.push({ id: "sec-bundle", label: "Output Bundle" });
+  const hasScoresForToc = report.scoring.engagement != null || report.scoring.conversion != null || report.scoring.resonance != null || report.scoring.objectiveScores;
+  if (hasScoresForToc) tocItems.push({ id: "sec-scoring", label: "Scoring Summary" });
+  if (report.auditTrail.length > 0) tocItems.push({ id: "sec-audit", label: "Audit Trail" });
+  if (report.behavioralSignals && report.behavioralSignals.length > 0) tocItems.push({ id: "sec-behavioral", label: "Behavioral Signals" });
+
+  sections.push(`
+    <div class="toc">
+      <h2 class="toc-title">Table of Contents</h2>
+      <ul class="toc-list">
+        ${tocItems.map(item => `<li><a href="#${item.id}"><span class="toc-bullet"></span>${esc(item.label)}</a></li>`).join("")}
+      </ul>
+    </div>
+  `);
+
+  sections.push(`
+    <nav class="mini-nav">
+      <span class="mini-nav-logo">RESONANCE</span>
+      ${report.executiveSummary ? '<a href="#sec-executive-summary">Summary</a>' : ''}
+      <a href="#sec-user-input">Input</a>
+      ${report.phases.length > 0 ? '<a href="#sec-phases">Phases</a>' : ''}
+      ${report.symbolExtractions.length > 0 ? '<a href="#sec-symbols">Symbols</a>' : ''}
+      ${report.outputBundle ? '<a href="#sec-bundle">Bundle</a>' : ''}
+      ${hasScoresForToc ? '<a href="#sec-scoring">Scoring</a>' : ''}
+      ${report.auditTrail.length > 0 ? '<a href="#sec-audit">Audit</a>' : ''}
+      ${(report.behavioralSignals && report.behavioralSignals.length > 0) ? '<a href="#sec-behavioral">Signals</a>' : ''}
+    </nav>
+  `);
+
   if (report.executiveSummary) {
     const es = report.executiveSummary;
     sections.push(`
-      <div class="section page-break-before">
+      <div class="section page-break-before" id="sec-executive-summary">
         <h2 class="section-title">Executive Summary</h2>
         <div class="summary-risk">Risk Level: <span class="risk-${es.riskLevel}">${esc(es.riskLevel.toUpperCase())}</span></div>
         <div class="summary-text">${esc(es.summaryText)}</div>
@@ -643,7 +677,7 @@ function renderHtml(report: StructuredReportJson): string {
   }
 
   sections.push(`
-    <div class="section page-break-before">
+    <div class="section page-break-before" id="sec-user-input">
       <h2 class="section-title">User Input</h2>
       ${report.userInput
         ? `<pre class="content-block">${esc(report.userInput)}</pre>`
@@ -686,11 +720,25 @@ function renderHtml(report: StructuredReportJson): string {
       `;
     }).join("");
 
+    const passedCount = report.phases.filter(p => p.status === "passed").length;
+    const failedCount = report.phases.filter(p => p.status === "failed" || p.status === "hardlocked").length;
+
     sections.push(`
-      <div class="section page-break-before">
+      <div class="section page-break-before" id="sec-phases">
         <h2 class="section-title">Phase-by-Phase Thinking Steps</h2>
         <p class="section-desc">${report.phases.length} phases executed in order. Each shows the sanitized prompt sent (with system instructions redacted), the raw LLM output returned, retry count, and validation status.</p>
-        ${phaseHtml}
+        <details class="group-toggle">
+          <summary>
+            <span class="summary-bar-text">${report.phases.length} phases executed</span>
+            <span class="summary-bar-stats">
+              <span class="stat-badge" style="background:#052e16;color:#4ade80;">${passedCount} passed</span>
+              ${failedCount > 0 ? `<span class="stat-badge" style="background:#450a0a;color:#f87171;">${failedCount} failed</span>` : ""}
+            </span>
+          </summary>
+          <div class="group-toggle-content">
+            ${phaseHtml}
+          </div>
+        </details>
       </div>
     `);
   }
@@ -703,7 +751,7 @@ function renderHtml(report: StructuredReportJson): string {
       </div>
     `).join("");
     sections.push(`
-      <div class="section page-break-before">
+      <div class="section page-break-before" id="sec-symbols">
         <h2 class="section-title">Symbol Extractions</h2>
         ${lensHtml}
       </div>
@@ -713,7 +761,7 @@ function renderHtml(report: StructuredReportJson): string {
   const b = report.outputBundle;
   if (b) {
     sections.push(`
-      <div class="section page-break-before">
+      <div class="section page-break-before" id="sec-bundle">
         <h2 class="section-title">Output Bundle</h2>
 
         <div class="bundle-group">
@@ -812,7 +860,7 @@ function renderHtml(report: StructuredReportJson): string {
   const hasScores = scoring.engagement != null || scoring.conversion != null || scoring.resonance != null;
   if (hasScores || scoring.objectiveScores) {
     sections.push(`
-      <div class="section page-break-before">
+      <div class="section page-break-before" id="sec-scoring">
         <h2 class="section-title">Scoring Summary</h2>
         <div class="score-grid">
           ${scoreCard("Engagement", scoring.engagement)}
@@ -831,39 +879,52 @@ function renderHtml(report: StructuredReportJson): string {
 
   if (report.auditTrail.length > 0) {
     sections.push(`
-      <div class="section page-break-before">
+      <div class="section page-break-before" id="sec-audit">
         <h2 class="section-title">Audit Trail</h2>
-        <p class="section-desc">${report.auditTrail.length} events recorded</p>
-        <table class="audit-table">
-          <thead>
-            <tr>
-              <th>Timestamp</th>
-              <th>Action</th>
-              <th>Phase</th>
-              <th>Tokens</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${report.auditTrail.map(entry => {
-              const rowClass = entry.action.includes("hardlock") || entry.action.includes("failed") ? "row-error" : entry.action.includes("passed") ? "row-success" : entry.action.includes("retry") ? "row-warn" : "";
-              return `<tr class="${rowClass}">
-                <td class="mono">${esc(entry.timestamp)}</td>
-                <td>${esc(entry.action)}</td>
-                <td class="mono">${esc(entry.phaseId)}</td>
-                <td class="mono">${entry.tokens > 0 ? entry.tokens.toLocaleString() : "—"}</td>
-              </tr>`;
-            }).join("")}
-          </tbody>
-        </table>
+        <details class="group-toggle">
+          <summary>
+            <span class="summary-bar-text">${report.auditTrail.length} events recorded</span>
+          </summary>
+          <div class="group-toggle-content">
+            <table class="audit-table">
+              <thead>
+                <tr>
+                  <th>Timestamp</th>
+                  <th>Action</th>
+                  <th>Phase</th>
+                  <th>Tokens</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${report.auditTrail.map(entry => {
+                  const rowClass = entry.action.includes("hardlock") || entry.action.includes("failed") ? "row-error" : entry.action.includes("passed") ? "row-success" : entry.action.includes("retry") ? "row-warn" : "";
+                  return `<tr class="${rowClass}">
+                    <td class="mono">${esc(entry.timestamp)}</td>
+                    <td>${esc(entry.action)}</td>
+                    <td class="mono">${esc(entry.phaseId)}</td>
+                    <td class="mono">${entry.tokens > 0 ? entry.tokens.toLocaleString() : "—"}</td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </details>
       </div>
     `);
   }
 
   if (report.behavioralSignals && report.behavioralSignals.length > 0) {
     sections.push(`
-      <div class="section page-break-before">
+      <div class="section page-break-before" id="sec-behavioral">
         <h2 class="section-title">Behavioral Signals</h2>
-        <pre class="content-block">${esc(JSON.stringify(report.behavioralSignals, null, 2))}</pre>
+        <details class="group-toggle">
+          <summary>
+            <span class="summary-bar-text">${report.behavioralSignals.length} signal(s) recorded</span>
+          </summary>
+          <div class="group-toggle-content">
+            <pre class="content-block">${esc(JSON.stringify(report.behavioralSignals, null, 2))}</pre>
+          </div>
+        </details>
       </div>
     `);
   }
@@ -889,7 +950,18 @@ function renderHtml(report: StructuredReportJson): string {
     .status-hardlocked { color: #f87171; }
     .status-failed { color: #f87171; }
     .status-in_progress { color: #60a5fa; }
-    .section { padding: 40px 48px; border-bottom: 1px solid #1a1a2e; }
+    .toc { padding: 40px 48px; border-bottom: 1px solid #1a1a2e; }
+    .toc-title { font-size: 18px; font-weight: 600; color: #f0f0f8; margin-bottom: 16px; border-left: 3px solid #6366f1; padding-left: 16px; }
+    .toc-list { list-style: none; padding: 0; }
+    .toc-list li { margin-bottom: 6px; }
+    .toc-list a { color: #818cf8; text-decoration: none; font-size: 14px; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 6px; transition: background 0.15s; }
+    .toc-list a:hover { background: rgba(99,102,241,0.08); color: #a5b4fc; }
+    .toc-list .toc-bullet { width: 6px; height: 6px; border-radius: 50%; background: #6366f1; flex-shrink: 0; }
+    .mini-nav { position: sticky; top: 0; z-index: 100; background: rgba(10,10,15,0.95); backdrop-filter: blur(8px); border-bottom: 1px solid #1a1a2e; padding: 0 24px; display: flex; align-items: center; gap: 4px; height: 40px; overflow-x: auto; white-space: nowrap; }
+    .mini-nav a { color: #888; text-decoration: none; font-size: 11px; padding: 6px 10px; border-radius: 4px; transition: color 0.15s, background 0.15s; text-transform: uppercase; letter-spacing: 0.5px; flex-shrink: 0; }
+    .mini-nav a:hover { color: #c0c0f0; background: rgba(99,102,241,0.1); }
+    .mini-nav-logo { color: #6366f1; font-size: 11px; letter-spacing: 4px; font-weight: 700; margin-right: 12px; flex-shrink: 0; }
+    .section { padding: 40px 48px; border-bottom: 1px solid #1a1a2e; scroll-margin-top: 48px; }
     .section-title { font-size: 22px; font-weight: 600; margin-bottom: 16px; color: #f0f0f8; border-left: 3px solid #6366f1; padding-left: 16px; }
     .section-desc { font-size: 13px; color: #888; margin-bottom: 20px; }
     .subsection-title { font-size: 15px; font-weight: 600; margin: 20px 0 8px; color: #c0c0d0; text-transform: uppercase; letter-spacing: 1px; }
@@ -920,6 +992,15 @@ function renderHtml(report: StructuredReportJson): string {
     .phase-details summary { padding: 8px 16px; cursor: pointer; font-size: 12px; color: #888; border-top: 1px solid #1a1a2e; user-select: none; }
     .phase-details summary:hover { color: #b0b0c0; background: #0d0d14; }
     .phase-output { padding: 16px; font-family: 'SF Mono', 'Cascadia Code', monospace; font-size: 11px; white-space: pre-wrap; word-break: break-word; line-height: 1.7; color: #a0a0b0; background: #08080e; border-top: 1px solid #1a1a2e; max-height: none; }
+    .group-toggle { margin: 0; border: 1px solid #222; border-radius: 8px; overflow: hidden; }
+    .group-toggle > summary { display: flex; align-items: center; gap: 12px; padding: 14px 20px; cursor: pointer; font-size: 14px; font-weight: 600; color: #d0d0d8; background: #111118; user-select: none; list-style: none; }
+    .group-toggle > summary::-webkit-details-marker { display: none; }
+    .group-toggle > summary::before { content: "▶"; font-size: 10px; color: #6366f1; transition: transform 0.15s; }
+    .group-toggle[open] > summary::before { transform: rotate(90deg); }
+    .group-toggle > summary .summary-bar-text { flex: 1; }
+    .group-toggle > summary .summary-bar-stats { display: flex; gap: 8px; }
+    .group-toggle > summary .stat-badge { font-size: 11px; font-family: monospace; padding: 2px 8px; border-radius: 4px; }
+    .group-toggle > .group-toggle-content { padding: 16px 20px; }
     .lens-card { background: #111118; border: 1px solid #222; border-radius: 6px; padding: 16px; margin-bottom: 12px; }
     .lens-name { font-size: 14px; font-weight: 600; color: #fbbf24; text-transform: capitalize; margin-bottom: 8px; }
     .symbol-list { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -953,6 +1034,7 @@ function renderHtml(report: StructuredReportJson): string {
     .flag-list li { font-size: 13px; color: #fbbf24; margin-bottom: 4px; }
     .page-break-before { page-break-before: always; }
     @media print {
+      .mini-nav { display: none !important; }
       body { background: white; color: #111; }
       .cover-page { border-bottom-color: #ddd; }
       .cover-logo { color: #4338ca; }
@@ -982,6 +1064,9 @@ function renderHtml(report: StructuredReportJson): string {
       .summary-text { color: #333; }
       .finding-list li { color: #333; }
       .muted { color: #999; }
+      .group-toggle { border-color: #ddd; }
+      .group-toggle > summary { background: #f5f5f5; color: #111; }
+      .toc-list a { color: #4338ca; }
     }
   </style>
 </head>

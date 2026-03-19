@@ -107,49 +107,81 @@ function parseOutputText(text: string): ParsedBlock[] {
 function FormattedOutput({ text, testId, textColor = "text-white/75" }: { text: string; testId: string; textColor?: string }) {
   const blocks = useMemo(() => parseOutputText(text), [text]);
 
-  return (
-    <div className="space-y-3" data-testid={testId}>
-      {blocks.map((block, i) => {
-        switch (block.type) {
-          case "heading":
-            return (
-              <div key={i} className="pt-5 pb-2 first:pt-0">
-                <h3
-                  className="font-orbitron text-sm tracking-[0.2em] font-bold uppercase"
-                  style={{ color: "rgba(0,229,255,0.85)" }}
-                  data-testid={`heading-section-${i}`}
-                >
-                  {block.content}
-                </h3>
-                <div className="mt-1.5 h-px" style={{ background: "linear-gradient(to right, rgba(0,229,255,0.3), transparent)" }} />
-              </div>
-            );
-          case "bullet":
-            return (
-              <div key={i} className="flex gap-2 pl-2">
-                <span className="shrink-0 mt-1.5 w-1.5 h-1.5 rounded-full" style={{ background: "rgba(0,229,255,0.4)" }} />
-                <p className={`text-sm leading-relaxed ${textColor}`}>{block.content}</p>
-              </div>
-            );
-          case "numbered":
-            return (
-              <div key={i} className="flex gap-2.5 pl-2">
-                <span className="shrink-0 text-sm font-bold" style={{ color: "rgba(0,229,255,0.5)", minWidth: "1.25rem" }}>
-                  {block.level}.
-                </span>
-                <p className={`text-sm leading-relaxed ${textColor}`}>{block.content}</p>
-              </div>
-            );
-          case "paragraph":
-            return (
-              <p key={i} className={`text-sm leading-relaxed ${textColor}`}>
-                {block.content}
-              </p>
-            );
-          default:
-            return null;
+  const groupedSections = useMemo(() => {
+    const sections: { heading: ParsedBlock | null; items: { block: ParsedBlock; idx: number }[] }[] = [];
+    let current: { heading: ParsedBlock | null; items: { block: ParsedBlock; idx: number }[] } = { heading: null, items: [] };
+    blocks.forEach((block, i) => {
+      if (block.type === "heading") {
+        if (current.heading !== null || current.items.length > 0) {
+          sections.push(current);
         }
-      })}
+        current = { heading: block, items: [] };
+      } else {
+        current.items.push({ block, idx: i });
+      }
+    });
+    if (current.heading !== null || current.items.length > 0) {
+      sections.push(current);
+    }
+    return sections;
+  }, [blocks]);
+
+  const renderBlock = (block: ParsedBlock, i: number) => {
+    switch (block.type) {
+      case "bullet":
+        return (
+          <div key={i} className="flex gap-2 pl-2">
+            <span className="shrink-0 mt-1.5 w-1.5 h-1.5 rounded-full" style={{ background: "rgba(0,229,255,0.4)" }} />
+            <p className={`text-sm leading-relaxed ${textColor}`}>{block.content}</p>
+          </div>
+        );
+      case "numbered":
+        return (
+          <div key={i} className="flex gap-2.5 pl-2">
+            <span className="shrink-0 text-sm font-bold" style={{ color: "rgba(0,229,255,0.5)", minWidth: "1.25rem" }}>
+              {block.level}.
+            </span>
+            <p className={`text-sm leading-relaxed ${textColor}`}>{block.content}</p>
+          </div>
+        );
+      case "paragraph":
+        return (
+          <p key={i} className={`text-sm leading-relaxed ${textColor}`}>
+            {block.content}
+          </p>
+        );
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <div className="space-y-1" data-testid={testId}>
+      {groupedSections.map((section, sIdx) => (
+        <div
+          key={sIdx}
+          className={section.heading ? "pl-3 py-3 mt-4 first:mt-0" : "py-1"}
+          style={section.heading ? {
+            borderLeft: "2px solid rgba(0,229,255,0.18)",
+          } : undefined}
+          data-testid={section.heading ? `output-section-${sIdx}` : undefined}
+        >
+          {section.heading && (
+            <div className="pb-2.5 mb-3" style={{ borderBottom: "1px solid rgba(0,229,255,0.10)" }}>
+              <h3
+                className="font-orbitron text-sm tracking-[0.2em] font-bold uppercase"
+                style={{ color: "rgba(0,229,255,0.85)" }}
+                data-testid={`heading-section-${sIdx}`}
+              >
+                {section.heading.content}
+              </h3>
+            </div>
+          )}
+          <div className="space-y-2.5">
+            {section.items.map(({ block, idx }) => renderBlock(block, idx))}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -206,6 +238,34 @@ function CompactHeader({ data }: { data: PublicSessionViewData }) {
         </div>
       </div>
       <StatusBadge status={data.status} />
+    </div>
+  );
+}
+
+function AtAGlanceSummary({ data }: { data: PublicSessionViewData }) {
+  const items = [
+    { label: "Quality", value: `${data.integrityScore}%` },
+    { label: "Phases", value: `${data.completedCount}/${data.routePhaseCount}` },
+    { label: "Route", value: data.routeProfile },
+    { label: "Provider", value: data.provider },
+    ...(data.totalRetries > 0 ? [{ label: "Retries", value: String(data.totalRetries) }] : []),
+  ];
+
+  return (
+    <div
+      className="flex flex-wrap gap-x-6 gap-y-2 rounded-lg px-4 py-2.5 mb-6"
+      style={{
+        background: "rgba(0,229,255,0.02)",
+        border: "1px solid rgba(0,229,255,0.08)",
+      }}
+      data-testid="at-a-glance-summary"
+    >
+      {items.map(({ label, value }) => (
+        <div key={label} className="flex items-center gap-1.5" data-testid={`glance-${label.toLowerCase()}`}>
+          <span className="text-[11px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>{label}</span>
+          <span className="text-sm font-bold font-mono" style={{ color: "rgba(0,229,255,0.7)" }}>{value}</span>
+        </div>
+      ))}
     </div>
   );
 }
@@ -500,6 +560,7 @@ export default function SessionView() {
         </div>
 
         <CompactHeader data={data} />
+        <AtAGlanceSummary data={data} />
 
         {data.userInput && (
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.2)", border: "1px solid rgba(255,255,255,0.10)" }}>
