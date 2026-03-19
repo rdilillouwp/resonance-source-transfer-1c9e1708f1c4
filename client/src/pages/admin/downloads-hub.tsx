@@ -25,12 +25,12 @@ function formatDate(d: string) {
 
 function SessionDownloadRow({ session }: { session: SessionSummary }) {
   const { toast } = useToast();
-  const [downloadingHtml, setDownloadingHtml] = useState(false);
+  const [downloadingTxt, setDownloadingTxt] = useState(false);
   const [downloadingJson, setDownloadingJson] = useState(false);
   const isCompleted = session.status === "completed";
 
-  const handleDownloadHtml = async () => {
-    setDownloadingHtml(true);
+  const handleDownloadTxt = async () => {
+    setDownloadingTxt(true);
     try {
       const res = await fetch(`/api/admin/sessions/${session.id}/full-export`, { credentials: "include" });
       if (!res.ok) throw new Error("Export failed");
@@ -38,13 +38,13 @@ function SessionDownloadRow({ session }: { session: SessionSummary }) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `session-${session.id}-full-report.html`;
+      a.download = `session-${session.id}-full-report.txt`;
       a.click();
       URL.revokeObjectURL(url);
     } catch {
-      toast({ title: "Download failed", description: "Could not generate the HTML report.", variant: "destructive" });
+      toast({ title: "Download failed", description: "Could not generate the text report.", variant: "destructive" });
     } finally {
-      setDownloadingHtml(false);
+      setDownloadingTxt(false);
     }
   };
 
@@ -95,12 +95,12 @@ function SessionDownloadRow({ session }: { session: SessionSummary }) {
               size="sm"
               variant="outline"
               className="gap-1.5 h-7 text-xs border-white/10"
-              onClick={handleDownloadHtml}
-              disabled={downloadingHtml}
-              data-testid={`button-download-html-${session.id}`}
+              onClick={handleDownloadTxt}
+              disabled={downloadingTxt}
+              data-testid={`button-download-txt-${session.id}`}
             >
-              {downloadingHtml ? <Loader2 className="w-3 h-3 animate-spin" /> : <FileText className="w-3 h-3" />}
-              HTML Report
+              {downloadingTxt ? <Loader2 className="w-3 h-3 animate-spin" /> : <FileText className="w-3 h-3" />}
+              Text Report
             </Button>
             <Button
               size="sm"

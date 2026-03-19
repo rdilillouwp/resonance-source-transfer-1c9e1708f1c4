@@ -1696,7 +1696,7 @@ export async function registerRoutes(
         : null;
       const runtimeDurationMs = firstLogTime && lastLogTime ? lastLogTime - firstLogTime : null;
 
-      const { buildStructuredReport, generateFullReportHtml } = await import("./lib/full-report-generator");
+      const { buildStructuredReport, generateFullReportHtml, generateFullReportText } = await import("./lib/full-report-generator");
       const reportInput = {
         session,
         protocolName: protocol?.name ?? "Unknown",
@@ -1710,15 +1710,20 @@ export async function registerRoutes(
         runtimeDurationMs,
       };
 
-      const format = (req.query.format as string) ?? "html";
+      const format = (req.query.format as string) ?? "txt";
       if (format === "json") {
         const structured = buildStructuredReport(reportInput);
         res.json(structured);
-      } else {
+      } else if (format === "html") {
         const html = generateFullReportHtml(reportInput);
         res.setHeader("Content-Type", "text/html; charset=utf-8");
         res.setHeader("Content-Disposition", `attachment; filename="session-${sessionId}-full-report.html"`);
         res.send(html);
+      } else {
+        const txt = generateFullReportText(reportInput);
+        res.setHeader("Content-Type", "text/plain; charset=utf-8");
+        res.setHeader("Content-Disposition", `attachment; filename="session-${sessionId}-full-report.txt"`);
+        res.send(txt);
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Internal server error";

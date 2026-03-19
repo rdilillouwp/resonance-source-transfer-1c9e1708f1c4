@@ -406,7 +406,7 @@ export default function SessionRunner() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `session-${sessionId}-full-report.html`;
+      a.download = `session-${sessionId}-full-report.txt`;
       a.style.display = "none";
       document.body.appendChild(a);
       a.click();

@@ -1186,7 +1186,7 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
                       const url = URL.createObjectURL(blob);
                       const a = document.createElement("a");
                       a.href = url;
-                      a.download = `session-${selectedSessionId}-full-report.html`;
+                      a.download = `session-${selectedSessionId}-full-report.txt`;
                       document.body.appendChild(a);
                       a.click();
                       document.body.removeChild(a);

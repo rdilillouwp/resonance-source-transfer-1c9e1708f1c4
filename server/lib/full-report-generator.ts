@@ -316,6 +316,271 @@ export function buildStructuredReport(data: ReportData): StructuredReportJson {
   };
 }
 
+export function generateFullReportText(data: ReportData): string {
+  const report = buildStructuredReport(data);
+  return renderText(report);
+}
+
+function renderText(report: StructuredReportJson): string {
+  const { header } = report;
+  const lines: string[] = [];
+  const divider = "═".repeat(72);
+  const thinDivider = "─".repeat(72);
+
+  lines.push(divider);
+  lines.push("  RESONANCE — Full Session Report");
+  lines.push(divider);
+  lines.push("");
+  lines.push(`  Session ID:      #${header.sessionId}`);
+  lines.push(`  Date:            ${header.date}`);
+  lines.push(`  Protocol:        ${header.protocolName} v${header.protocolVersion}`);
+  lines.push(`  Provider:        ${header.provider}`);
+  lines.push(`  Execution Mode:  ${header.executionMode}`);
+  lines.push(`  Status:          ${header.status.toUpperCase()}`);
+  lines.push(`  Runtime:         ${header.runtimeDuration}`);
+  lines.push(`  Total Tokens:    ${header.totalTokens.toLocaleString()}`);
+  lines.push(`  Route Profile:   ${header.routeProfile}`);
+  lines.push(`  Phases Executed: ${header.phaseCount}`);
+  lines.push("");
+  lines.push(`  Generated ${formatDate(new Date())}`);
+  lines.push("");
+
+  if (report.executiveSummary) {
+    const es = report.executiveSummary;
+    lines.push(divider);
+    lines.push("  EXECUTIVE SUMMARY");
+    lines.push(divider);
+    lines.push("");
+    lines.push(`  Risk Level: ${es.riskLevel.toUpperCase()}`);
+    lines.push("");
+    lines.push(wrapText(es.summaryText, 72, "  "));
+    lines.push("");
+    if (es.keyFindings.length > 0) {
+      lines.push("  Key Findings:");
+      es.keyFindings.forEach(f => lines.push(`    • ${f}`));
+      lines.push("");
+    }
+    if (es.emergentFlags.length > 0) {
+      lines.push("  Emergent Flags:");
+      es.emergentFlags.forEach(f => lines.push(`    ▸ ${f}`));
+      lines.push("");
+    }
+    if (es.recommendations.length > 0) {
+      lines.push("  Recommendations:");
+      es.recommendations.forEach(r => lines.push(`    • ${r}`));
+      lines.push("");
+    }
+  }
+
+  lines.push(divider);
+  lines.push("  USER INPUT");
+  lines.push(divider);
+  lines.push("");
+  if (report.userInput) {
+    lines.push(report.userInput);
+  } else {
+    lines.push("  (No user input recorded)");
+  }
+  lines.push("");
+
+  if (report.phases.length > 0) {
+    lines.push(divider);
+    lines.push("  PHASE-BY-PHASE THINKING STEPS");
+    lines.push(divider);
+    lines.push(`  ${report.phases.length} phases executed in order.`);
+    lines.push("");
+
+    for (const p of report.phases) {
+      const statusLabel = p.status === "passed" ? "PASSED" : p.status === "hardlocked" ? "BLOCKED" : p.status === "failed" ? "FAILED" : p.status.toUpperCase();
+      lines.push(thinDivider);
+      lines.push(`  Phase ${p.order}: ${p.name} [${p.phaseId}] — ${statusLabel}`);
+      const meta: string[] = [];
+      if (p.retries > 0) meta.push(`${p.retries} retries`);
+      if (p.externalConstraintRetries > 0) meta.push(`${p.externalConstraintRetries} ext retries`);
+      if (p.promptTokens + p.completionTokens > 0) meta.push(`${(p.promptTokens + p.completionTokens).toLocaleString()} tokens`);
+      meta.push(p.validationPassed ? "✓ Validated" : "✗ Not validated");
+      lines.push(`  ${meta.join(" | ")}`);
+      lines.push("");
+      if (p.sanitizedPrompt) {
+        lines.push("  ── Prompt Sent (system instructions redacted) ──");
+        lines.push(p.sanitizedPrompt);
+        lines.push("");
+      }
+      if (p.output) {
+        lines.push("  ── LLM Output ──");
+        lines.push(p.output);
+        lines.push("");
+      } else {
+        lines.push("  (No output recorded)");
+        lines.push("");
+      }
+    }
+  }
+
+  if (report.symbolExtractions.length > 0) {
+    lines.push(divider);
+    lines.push("  SYMBOL EXTRACTIONS");
+    lines.push(divider);
+    lines.push("");
+    for (const { lens, symbols } of report.symbolExtractions) {
+      lines.push(`  ${lens}:`);
+      lines.push(`    ${symbols.join(", ")}`);
+      lines.push("");
+    }
+  }
+
+  const b = report.outputBundle;
+  if (b) {
+    lines.push(divider);
+    lines.push("  OUTPUT BUNDLE");
+    lines.push(divider);
+    lines.push("");
+
+    const textField = (label: string, value: string | number | boolean | null | undefined) => {
+      const display = value === null || value === undefined || value === "" ? "—" : String(value);
+      lines.push(`  ${label}: ${display}`);
+    };
+
+    const textTagList = (label: string, items: string[] | undefined) => {
+      if (!items || items.length === 0) return;
+      lines.push(`  ${label}: ${items.join(", ")}`);
+    };
+
+    lines.push("  ── Literal Observation ──");
+    textField("Surface Layer", b.literalObservation?.surfaceLayer);
+    textField("Structural Layer", b.literalObservation?.structuralLayer);
+    textField("Contextual Layer", b.literalObservation?.contextualLayer);
+    textField("Compositional Analysis", b.literalObservation?.compositionalAnalysis);
+    textField("Detail Inventory", b.literalObservation?.detailInventory);
+    lines.push("");
+
+    lines.push("  ── Symbolic Interpretation ──");
+    textField("Irony & Contradiction", b.symbolicInterpretation?.ironyAndContradiction);
+    textField("Nostalgia & Memory", b.symbolicInterpretation?.nostalgiaAndMemory);
+    textField("Identity Subtext", b.symbolicInterpretation?.identitySubtext);
+    textField("Protest & Defiance", b.symbolicInterpretation?.protestAndDefiance);
+    textField("Metaphorical Content", b.symbolicInterpretation?.metaphoricalContent);
+    textField("Emotional Projection", b.symbolicInterpretation?.emotionalProjection);
+    textField("Symbolic Thesis", b.symbolicInterpretation?.symbolicThesis);
+    lines.push("");
+
+    lines.push("  ── Copy Variants ──");
+    textField("Variant A", b.copyVariants?.variantA);
+    textField("Variant B", b.copyVariants?.variantB);
+    textField("Variant C", b.copyVariants?.variantC);
+    lines.push("");
+
+    lines.push("  ── Title Suggestions ──");
+    const titles = b.titleSuggestions?.titles ?? [];
+    if (titles.length > 0) {
+      titles.forEach((t: string, i: number) => lines.push(`    ${i + 1}. ${t}`));
+    } else {
+      lines.push("  (None)");
+    }
+    lines.push("");
+
+    lines.push("  ── Tag Blocks ──");
+    textTagList("UWP Tags", b.tagBlocks?.uwpTags);
+    textTagList("Stealth Tags", b.tagBlocks?.stealthTags);
+    textTagList("Wix Tags", b.tagBlocks?.wixTags);
+    textTagList("Instagram Hashtags", b.tagBlocks?.instagramHashtags);
+    lines.push("");
+
+    lines.push("  ── Identity Status ──");
+    textField("Tier", b.identityStatus?.tier);
+    textField("Confidence", b.identityStatus?.confidence);
+    textField("Rationale", b.identityStatus?.rationale);
+    lines.push("");
+
+    lines.push("  ── Legal Tier ──");
+    textField("Tier", b.legalTier?.tier);
+    textField("Rationale", b.legalTier?.rationale);
+    textTagList("Warnings", b.legalTier?.warnings);
+    textTagList("Routing Flags", b.legalTier?.routingFlags);
+    lines.push("");
+
+    lines.push("  ── Isolation Check ──");
+    textField("Contamination Detected", b.isolationCheck?.contaminationDetected);
+    textField("Memory Reference Used", b.isolationCheck?.memoryReferenceUsed);
+    textField("Execution Integrity", b.isolationCheck?.executionIntegrity);
+    lines.push("");
+
+    lines.push("  ── Validation Record ──");
+    textField("Passed", b.validationResult?.passed);
+    textField("Corrections Applied", b.validationResult?.correctionsApplied);
+    const errors = b.validationResult?.errors ?? [];
+    if (errors.length > 0) {
+      lines.push(`  Errors: ${errors.join(", ")}`);
+    }
+    lines.push("");
+  }
+
+  const { scoring } = report;
+  const hasScores = scoring.engagement != null || scoring.conversion != null || scoring.resonance != null;
+  if (hasScores || scoring.objectiveScores) {
+    lines.push(divider);
+    lines.push("  SCORING SUMMARY");
+    lines.push(divider);
+    lines.push("");
+    const fmt = (v: number | null) => v != null ? v.toFixed(2) : "—";
+    lines.push(`  Engagement: ${fmt(scoring.engagement)}    Conversion: ${fmt(scoring.conversion)}    Resonance: ${fmt(scoring.resonance)}`);
+    if (scoring.objectiveScores) {
+      lines.push("");
+      lines.push("  Objective Scores:");
+      for (const [k, v] of Object.entries(scoring.objectiveScores)) {
+        lines.push(`    ${k}: ${typeof v === "number" ? v.toFixed(2) : String(v)}`);
+      }
+    }
+    lines.push("");
+  }
+
+  if (report.auditTrail.length > 0) {
+    lines.push(divider);
+    lines.push("  AUDIT TRAIL");
+    lines.push(divider);
+    lines.push(`  ${report.auditTrail.length} events recorded`);
+    lines.push("");
+    lines.push("  " + "Timestamp".padEnd(26) + "Action".padEnd(24) + "Phase".padEnd(14) + "Tokens");
+    lines.push("  " + "─".repeat(26) + "─".repeat(24) + "─".repeat(14) + "─".repeat(8));
+    for (const entry of report.auditTrail) {
+      const tokens = entry.tokens > 0 ? entry.tokens.toLocaleString() : "—";
+      lines.push("  " + entry.timestamp.padEnd(26) + entry.action.padEnd(24) + entry.phaseId.padEnd(14) + tokens);
+    }
+    lines.push("");
+  }
+
+  if (report.behavioralSignals && report.behavioralSignals.length > 0) {
+    lines.push(divider);
+    lines.push("  BEHAVIORAL SIGNALS");
+    lines.push(divider);
+    lines.push("");
+    lines.push(JSON.stringify(report.behavioralSignals, null, 2));
+    lines.push("");
+  }
+
+  lines.push(divider);
+  lines.push("  END OF REPORT");
+  lines.push(divider);
+
+  return lines.join("\n");
+}
+
+function wrapText(text: string, width: number, indent: string): string {
+  const words = text.split(/\s+/);
+  const result: string[] = [];
+  let line = indent;
+  for (const word of words) {
+    if (line.length + word.length + 1 > width && line.length > indent.length) {
+      result.push(line);
+      line = indent + word;
+    } else {
+      line += (line.length > indent.length ? " " : "") + word;
+    }
+  }
+  if (line.length > indent.length) result.push(line);
+  return result.join("\n");
+}
+
 function esc(text: string | null | undefined): string {
   if (!text) return "";
   return text
