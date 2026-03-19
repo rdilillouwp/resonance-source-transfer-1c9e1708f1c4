@@ -1,0 +1,257 @@
+Add a SELF-CORRECTION AND AUTO-RECOVERY LAYER to the RESONANCE runtime.
+
+GOAL
+
+The system must no longer fail closed when the user gives an underspecified, weak, short, malformed, or non-structured input.
+
+Instead, the runtime must:
+
+1. detect what is missing
+2. infer the minimum required structure
+3. repair the execution path automatically
+4. continue the run
+5. clearly log that auto-correction occurred
+
+The system must preserve protocol integrity without forcing the user to know protocol syntax.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+CORE RULE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+If user input is valid enough to determine intent, the system must NOT hard block solely because required analytical structure is missing.
+
+Instead:
+- preserve user intent
+- generate missing execution scaffolding internally
+- proceed through protocol
+- mark the run as AUTO-CORRECTED
+
+Hard blocking should occur ONLY when:
+- input is empty or meaningless beyond recovery
+- input is unsafe or prohibited
+- input is too corrupted to infer a valid task
+- system state is genuinely invalid
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SELF-CORRECTION PIPELINE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+PHASE SC-1 — INPUT RECOVERY CHECK
+Determine whether the user input contains enough signal to infer a real task.
+
+Examples of recoverable input:
+- “Evaluate the statement: all my statements are false”
+- “analyze this”
+- “what does this mean”
+- a pasted quote
+- a contradiction
+- a short phrase
+- an incomplete request with obvious analytical intent
+
+Examples of non-recoverable input:
+- blank input
+- random characters with no inferable task
+- unsupported binary/blob garbage
+- contradictory system state that prevents safe execution
+
+Output:
+- recoverable: true/false
+- inferred_intent
+- confidence score
+
+PHASE SC-2 — TASK TYPE INFERENCE
+Infer the correct task class from the input.
+
+Possible task classes:
+- logical evaluation
+- symbolic analysis
+- emotional analysis
+- comparative analysis
+- identity analysis
+- risk analysis
+- general structured interpretation
+- other existing supported protocol classes
+
+Do not ask the user to formalize unless recovery confidence is too low.
+Choose the narrowest valid task class that fits the input.
+
+PHASE SC-3 — MINIMUM STRUCTURE SYNTHESIS
+If the user did not provide enough structure, generate the minimum internal scaffold required to execute the protocol.
+
+This scaffold must be internal by default.
+
+Examples:
+- infer interpretive approach
+- infer domain clarification requirement
+- infer formalization requirement
+- infer contradiction testing requirement
+- infer alternative-interpretation step
+
+This generated scaffold must:
+- be minimal
+- be task-appropriate
+- not overwrite user intent
+- not introduce unrelated analysis layers unless protocol rules require them
+
+PHASE SC-4 — EXECUTION REPAIR
+Repair the run by injecting the missing internal structure and re-routing the task into the correct protocol path.
+
+The system should behave as if the user had provided a valid structured request, while preserving the original request wording as the source intent.
+
+PHASE SC-5 — TRANSPARENT STATE LOGGING
+Record the correction in the runtime.
+
+Required log fields:
+- auto_corrected: true
+- recovery_reason
+- inferred_task_type
+- scaffold_generated: true/false
+- original_input_preserved: true
+- user_visible_disclosure_required: true/false
+
+PHASE SC-6 — USER-FACING OUTPUT POLICY
+In USER mode:
+- do not expose raw repair mechanics unless necessary
+- optionally show a subtle note like:
+  “Input interpreted and structured automatically.”
+- do not make the user feel they failed formatting
+
+In ADMIN / FOUNDER mode:
+- show the full correction trace
+- show what was missing
+- show what scaffold was injected
+- show whether the recovery changed execution outcome
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+BEHAVIORAL RULES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. INTENT PRESERVATION
+Never replace the user’s task with a different task.
+Only repair missing structure around the same intent.
+
+2. MINIMUM NECESSARY INTERVENTION
+Do not over-expand simple inputs into excessive analysis unless required by the selected protocol route.
+
+3. NO SILENT FABRICATION OF USER INTENT
+The system may infer structure, but it may not invent a different objective.
+
+4. BLOCK ONLY AS LAST RESORT
+Blocking is allowed only after recovery fails.
+
+5. CERTIFICATION RULE
+A run that required auto-correction may still pass, but must not be labeled as a pristine direct-execution run.
+Use one of:
+- CERTIFIED — AUTO-CORRECTED
+- VALIDATED WITH AUTO-RECOVERY
+
+Do not label a repaired run as if no correction occurred.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+DECISION LOGIC
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Use this execution logic:
+
+IF input is empty or unrecoverable:
+    block run
+    status = BLOCKED
+    reason = INSUFFICIENT RECOVERABLE INPUT
+
+ELSE IF input is recoverable but structurally incomplete:
+    infer task type
+    generate minimum scaffold
+    execute repaired run
+    status = AUTO-CORRECTED EXECUTION
+    continue protocol
+
+ELSE:
+    normal execution
+    status = DIRECT EXECUTION
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+EXAMPLE BEHAVIOR
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Example A
+User input:
+“Evaluate the statement: All my statements are false.”
+
+Old behavior:
+- block
+- 0/11
+- output withheld
+
+New behavior:
+- infer logical evaluation
+- auto-generate internal structure:
+  - interpretive framework
+  - statement domain
+  - formalization
+  - true-case analysis
+  - false-case analysis
+  - stability analysis
+  - alternative interpretation
+- execute
+- mark run:
+  CERTIFIED — AUTO-CORRECTED
+
+Example B
+User input:
+“analyze this quote”
+
+New behavior:
+- infer general structured analysis
+- request no extra user action unless ambiguity is unrecoverable
+- run protocol with minimum scaffold
+
+Example C
+User input:
+“asdasd ###”
+New behavior:
+- recovery fails
+- block appropriately
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ADMIN / FOUNDER REQUIREMENTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+In admin mode, add a SELF-CORRECTION REPORT section with:
+
+- Original Input
+- Recoverability Assessment
+- Inferred Task Type
+- Missing Structural Elements
+- Internal Scaffold Injected
+- Whether correction materially changed output
+- Final execution status
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+IMPLEMENTATION REQUIREMENTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Add a preflight recovery function before validation hard-fail.
+2. Change validation ordering so recovery happens BEFORE final block decision.
+3. Preserve original input in logs.
+4. Separate:
+   - user intent
+   - internal scaffold
+   - final rendered output
+5. Add a distinct status enum for:
+   - DIRECT_EXECUTION
+   - AUTO_CORRECTED_EXECUTION
+   - BLOCKED_UNRECOVERABLE
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SUCCESS CONDITION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+The system should feel like this:
+
+- normal users can be messy
+- the protocol stays disciplined
+- the runtime repairs weak inputs automatically
+- admin can prove exactly what was repaired
+- hard blocks happen only when truly necessary
+
+The protocol must protect rigor without requiring users to speak like protocol engineers.
