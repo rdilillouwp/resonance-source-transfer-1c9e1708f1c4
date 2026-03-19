@@ -46,44 +46,6 @@ interface PublicSessionViewData {
   hardlockReason: string | null;
 }
 
-const PHASE_DESCRIPTIONS: Record<string, { name: string; desc: string }> = {
-  "1": { name: "Step 1", desc: "Analysis phase" },
-  "2": { name: "Step 2", desc: "Analysis phase" },
-  "3": { name: "Step 3", desc: "Analysis phase" },
-  "4": { name: "Step 4", desc: "Analysis phase" },
-  "5": { name: "Step 5", desc: "Analysis phase" },
-  "6": { name: "Step 6", desc: "Analysis phase" },
-  "7": { name: "Step 7", desc: "Analysis phase" },
-  "8": { name: "Step 8", desc: "Analysis phase" },
-  "9": { name: "Step 9", desc: "Analysis phase" },
-  "9b": { name: "Step 9b", desc: "Evidence credibility" },
-  "10": { name: "Step 10", desc: "Analysis phase" },
-  "11": { name: "Step 11", desc: "Analysis phase" },
-  "12": { name: "Step 12", desc: "Analysis phase" },
-  "13": { name: "Step 13", desc: "Analysis phase" },
-  "14": { name: "Step 14", desc: "Analysis phase" },
-  "15": { name: "Step 15", desc: "Analysis phase" },
-  "15b": { name: "Step 15b", desc: "Resonance synthesis" },
-  "16": { name: "Step 16", desc: "Analysis phase" },
-  "17": { name: "Step 17", desc: "Quality assurance" },
-  "18": { name: "Step 18", desc: "Quality assurance" },
-  "19": { name: "Step 19", desc: "Quality assurance" },
-  "20": { name: "Step 20", desc: "Quality assurance" },
-  "21": { name: "Step 21", desc: "Quality assurance" },
-  "22": { name: "Step 22", desc: "Quality assurance" },
-  "23": { name: "Step 23", desc: "Quality assurance" },
-  "24": { name: "Step 24", desc: "Quality assurance" },
-  "P1": { name: "Psych 1", desc: "Psychological analysis" },
-  "P2": { name: "Psych 2", desc: "Psychological analysis" },
-  "P3": { name: "Psych 3", desc: "Psychological analysis" },
-  "P4": { name: "Psych 4", desc: "Psychological analysis" },
-  "P5": { name: "Psych 5", desc: "Psychological analysis" },
-  "P6": { name: "Psych 6", desc: "Psychological analysis" },
-  "P7": { name: "Psych 7", desc: "Psychological analysis" },
-  "P8": { name: "Psych 8", desc: "Psychological analysis" },
-  "P9": { name: "Psych 9", desc: "Psychological analysis" },
-  "P10": { name: "Psych 10", desc: "Psychological analysis" },
-};
 
 function StatusBadge({ status }: { status: string }) {
   if (status === "completed") {
@@ -103,85 +65,6 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
-function PhaseBreakdownAccordion({ phaseTimeline }: { phaseTimeline: { phaseNumber: number | string; state: string; retries: number; externalConstraintRetries?: number }[] }) {
-  const [expandedPhases, setExpandedPhases] = useState<Set<number | string>>(new Set());
-
-  const togglePhase = (num: number | string) => {
-    setExpandedPhases(prev => {
-      const next = new Set(prev);
-      if (next.has(num)) next.delete(num); else next.add(num);
-      return next;
-    });
-  };
-
-  const stateConfig: Record<string, { color: string; bg: string; label: string }> = {
-    complete: { color: "rgba(0,229,255,0.85)", bg: "rgba(0,229,255,0.08)", label: "Done" },
-    hardlock: { color: "rgba(255,92,92,0.8)", bg: "rgba(255,92,92,0.08)", label: "Blocked" },
-    retry: { color: "rgba(225,29,72,0.8)", bg: "rgba(225,29,72,0.08)", label: "Rechecked" },
-    skipped: { color: "rgba(255,255,255,0.2)", bg: "rgba(255,255,255,0.02)", label: "Skipped" },
-    pending: { color: "rgba(255,255,255,0.15)", bg: "rgba(255,255,255,0.02)", label: "Waiting" },
-  };
-
-  return (
-    <div className="space-y-1" data-testid="phase-breakdown-accordion">
-      {phaseTimeline.map(p => {
-        const info = PHASE_DESCRIPTIONS[p.phaseNumber];
-        const cfg = stateConfig[p.state] || stateConfig.pending;
-        const isExpanded = expandedPhases.has(p.phaseNumber);
-
-        return (
-          <div key={p.phaseNumber} className="rounded-lg overflow-hidden transition-all"
-            style={{ background: cfg.bg, border: `1px solid ${cfg.color}20` }}
-            data-testid={`phase-row-${p.phaseNumber}`}>
-            <button
-              onClick={() => togglePhase(p.phaseNumber)}
-              className="w-full flex items-center gap-3 px-3 py-2 text-left hover:opacity-80 transition-opacity"
-              data-testid={`button-phase-toggle-${p.phaseNumber}`}
-            >
-              <div className="w-6 h-6 rounded flex items-center justify-center text-sm font-bold shrink-0"
-                style={{ background: cfg.color, color: p.state === "skipped" || p.state === "pending" ? "rgba(255,255,255,0.4)" : "#0a0e14" }}>
-                {p.phaseNumber}
-              </div>
-              <div className="flex-1 min-w-0">
-                <span className="text-sm font-semibold" style={{ color: cfg.color }}>
-                  {info?.name || `Step ${p.phaseNumber}`}
-                </span>
-              </div>
-              <span className="text-sm font-bold px-2 py-0.5 rounded shrink-0"
-                style={{ color: cfg.color, background: `${cfg.color}15` }}>
-                {cfg.label}
-              </span>
-              {p.retries > 0 && (
-                <span className="text-sm shrink-0" style={{ color: (p.externalConstraintRetries ?? 0) >= p.retries ? "rgba(96,165,250,0.7)" : "rgba(225,29,72,0.7)" }}>
-                  x{p.retries}{(p.externalConstraintRetries ?? 0) > 0 ? "†" : ""}
-                </span>
-              )}
-              {isExpanded
-                ? <ChevronDown className="w-3.5 h-3.5 shrink-0" style={{ color: cfg.color }} />
-                : <ChevronRight className="w-3.5 h-3.5 shrink-0" style={{ color: cfg.color }} />}
-            </button>
-            {isExpanded && info && (
-              <div className="px-3 pb-2 pl-12">
-                <p className="text-sm" style={{ color: "rgba(255,255,255,0.35)" }}>
-                  {info.desc}
-                </p>
-                {p.retries > 0 && (
-                  <p className="text-sm mt-1" style={{ color: (p.externalConstraintRetries ?? 0) >= p.retries ? "rgba(96,165,250,0.5)" : "rgba(225,29,72,0.5)" }}>
-                    {(p.externalConstraintRetries ?? 0) >= p.retries
-                      ? `${p.retries} quality check${p.retries === 1 ? "" : "s"} (external constraint — not penalized)`
-                      : (p.externalConstraintRetries ?? 0) > 0
-                        ? `${p.retries} quality check${p.retries === 1 ? "" : "s"} (${p.externalConstraintRetries} external constraint)`
-                        : `Required ${p.retries} quality check${p.retries === 1 ? "" : "s"} to pass`}
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
 
 function CertificationSeal({ status, integrityScore }: { status: string; integrityScore: number }) {
   const isCertified = status === "completed";
@@ -229,7 +112,7 @@ function generateCertificationDoc(data: PublicSessionViewData): string {
     "",
     `Quality Score:     ${data.integrityScore}%`,
     `Steps Completed:   ${data.completedCount} / ${data.routePhaseCount}`,
-    `Quality Checks:    ${data.totalRetries}${(data.externalConstraintRetries ?? 0) > 0 ? ` (${data.externalConstraintRetries} external constraint, not penalized)` : ""}`,
+    `Validation Pass:   ${data.status === "completed" ? "Complete" : "Incomplete — review required"}`,
     `Result: ${data.proof?.validationResult || "N/A"}`,
     "",
     "─── VERIFICATION ─────────────────────────────────────────────",
@@ -239,16 +122,10 @@ function generateCertificationDoc(data: PublicSessionViewData): string {
     "",
     "─── STEP SUMMARY ─────────────────────────────────────────────",
     "",
+    data.status === "completed"
+      ? "  Full protocol execution: Complete — all validation stages passed"
+      : "  Protocol execution: Incomplete — not all validation stages passed",
   ];
-
-  if (data.phaseTimeline) {
-    data.phaseTimeline.forEach((p: PhaseTimelineEntry) => {
-      const info = PHASE_DESCRIPTIONS[p.phaseNumber];
-      const status = p.state === "retry" ? "CHECK" : p.state === "complete" ? "PASS" : p.state === "skipped" ? "SKIP" : p.state === "hardlock" ? "PAUSE" : p.state.toUpperCase();
-      const retryInfo = p.retries > 0 ? ` (${p.retries} checks)` : "";
-      lines.push(`  Step ${String(p.phaseNumber).padStart(2, "0")}: [${status.padEnd(5)}] ${info?.name || `Step ${p.phaseNumber}`}${retryInfo}`);
-    });
-  }
 
   if (data.userInput) {
     lines.push("");
@@ -391,7 +268,6 @@ export default function SessionView() {
   const params = useParams<{ id: string }>();
   const sessionId = Number(params.id);
   const { toast } = useToast();
-  const [phaseBreakdownOpen, setPhaseBreakdownOpen] = useState(false);
   const [requestAccessOpen, setRequestAccessOpen] = useState(false);
   const [hardlockNoticeOpen, setHardlockNoticeOpen] = useState(false);
 
@@ -465,8 +341,6 @@ export default function SessionView() {
     );
   }
 
-  const passedCount = data.phaseTimeline?.filter((p: PhaseTimelineEntry) => p.state === "complete" || p.state === "retry").length || 0;
-  const skippedCount = data.phaseTimeline?.filter((p: PhaseTimelineEntry) => p.state === "skipped").length || 0;
 
   return (
     <div className="min-h-screen" style={{ background: "#060d14" }}>
@@ -493,7 +367,7 @@ export default function SessionView() {
           {[
             { label: "RUN ID", value: data.proof?.runId, icon: Hash },
             { label: "QUALITY", value: `${data.integrityScore}%`, icon: Shield },
-            { label: "STEPS", value: `${data.completedCount}/${data.routePhaseCount}`, icon: CheckCircle2 },
+            { label: "VALIDATION", value: data.status === "completed" ? "Complete" : "Incomplete", icon: CheckCircle2 },
             { label: "TIMESTAMP", value: new Date(data.createdAt).toLocaleDateString(), icon: Clock },
           ].map(({ label, value, icon: Icon }) => (
             <div key={label} className="rounded-lg p-3 text-center" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.10)" }}>
@@ -543,7 +417,8 @@ export default function SessionView() {
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.2)", border: "1px solid rgba(0,229,255,0.15)" }}>
             <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.10)", background: "rgba(0,229,255,0.04)" }}>
               <Shield className="w-3.5 h-3.5" style={{ color: "#00e5ff" }} />
-              <span className="font-orbitron text-sm tracking-wider" style={{ color: "rgba(0,229,255,0.85)" }}>Verified Analysis Output</span>
+              <span className="font-orbitron text-sm tracking-wider" style={{ color: "rgba(0,229,255,0.85)" }}>Structured Analysis Output</span>
+              <span className="text-sm" style={{ color: "rgba(0,229,255,0.35)" }}>— verified by multi-stage protocol</span>
             </div>
             <div className="p-4">
               <pre className="text-sm font-mono text-white/75 whitespace-pre-wrap break-words leading-relaxed" data-testid="text-protocol-output">
@@ -611,28 +486,29 @@ export default function SessionView() {
 
         {data.phaseTimeline && (
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }}>
-            <button
-              onClick={() => setPhaseBreakdownOpen(!phaseBreakdownOpen)}
-              className="w-full px-4 py-3 flex items-center justify-between hover:opacity-80 transition-opacity"
-              data-testid="button-toggle-phase-breakdown"
-            >
-              <div className="flex items-center gap-2">
-                <span className="font-orbitron text-sm tracking-wider" style={{ color: "rgba(0,229,255,0.6)" }}>
-                  Step Breakdown
-                </span>
-                <span className="text-sm px-2 py-0.5 rounded" style={{ color: "rgba(0,229,255,0.4)", background: "rgba(0,229,255,0.06)" }}>
-                  {passedCount} passed · {skippedCount} skipped · {data.totalRetries} checks{(data.externalConstraintRetries ?? 0) > 0 ? ` (${data.externalConstraintRetries} exempt)` : ""}
-                </span>
-              </div>
-              {phaseBreakdownOpen
-                ? <ChevronDown className="w-4 h-4" style={{ color: "rgba(0,229,255,0.4)" }} />
-                : <ChevronRight className="w-4 h-4" style={{ color: "rgba(0,229,255,0.4)" }} />}
-            </button>
-            {phaseBreakdownOpen && (
-              <div className="px-4 pb-4">
-                <PhaseBreakdownAccordion phaseTimeline={data.phaseTimeline} />
-              </div>
-            )}
+            <div className="px-4 py-3 flex items-center gap-2" data-testid="protocol-execution-summary">
+              {data.status === "completed" ? (
+                <>
+                  <CheckCircle2 className="w-4 h-4" style={{ color: "rgba(0,229,255,0.6)" }} />
+                  <span className="text-sm font-semibold" style={{ color: "rgba(0,229,255,0.7)" }}>
+                    Full protocol execution: Complete
+                  </span>
+                  <span className="text-sm" style={{ color: "rgba(0,229,255,0.35)" }}>
+                    — all validation stages passed
+                  </span>
+                </>
+              ) : (
+                <>
+                  <AlertCircle className="w-4 h-4" style={{ color: "rgba(239,68,68,0.6)" }} />
+                  <span className="text-sm font-semibold" style={{ color: "rgba(239,68,68,0.7)" }}>
+                    Protocol execution: Incomplete
+                  </span>
+                  <span className="text-sm" style={{ color: "rgba(239,68,68,0.35)" }}>
+                    — review required
+                  </span>
+                </>
+              )}
+            </div>
           </div>
         )}
 

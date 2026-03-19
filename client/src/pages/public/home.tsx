@@ -2051,7 +2051,9 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
           }}>
           <div className="flex items-center gap-2">
             <Shield className="w-3 h-3" style={{ color: runState === "hardlocked" ? "rgba(239,68,68,0.65)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.65)" : "rgba(0,229,255,0.88)" }} />
-            <span className="font-orbitron text-sm tracking-wider" style={{ color: runState === "hardlocked" ? "rgba(239,68,68,0.7)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.7)" : "rgba(0,229,255,0.88)" }}>Analysis</span>
+            <span className="font-orbitron text-sm tracking-wider" style={{ color: runState === "hardlocked" ? "rgba(239,68,68,0.7)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.7)" : "rgba(0,229,255,0.88)" }}>
+              {!isAdmin && status?.protocolComplete ? "Structured Analysis Output" : "Analysis"}
+            </span>
           </div>
           <div className="flex items-center gap-1.5">
             {runState === "hardlocked" && (
@@ -2283,11 +2285,17 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
                 "",
                 `Quality Score:     ${status?.integrityScore ?? "N/A"}%`,
                 `Steps Completed:   ${status?.completedCount ?? "?"}/${status?.routePhaseCount ?? "?"}`,
-                `Quality Checks:    ${status?.totalRetries ?? 0}${(status?.externalConstraintRetries ?? 0) > 0 ? ` (${status?.externalConstraintRetries} external constraint, not penalized)` : ""}`,
+                ...(isAdmin
+                  ? [`Quality Checks:    ${status?.totalRetries ?? 0}${(status?.externalConstraintRetries ?? 0) > 0 ? ` (${status?.externalConstraintRetries} external constraint, not penalized)` : ""}`]
+                  : [`Validation Pass:   ${runState === "completed" ? "Complete" : "Incomplete — review required"}`]),
                 "",
                 "─── STEP SUMMARY ─────────────────────────────────────────────",
                 "",
-                ...(phaseLines.length > 0 ? phaseLines : ["  [Step data unavailable]"]),
+                ...(isAdmin
+                  ? (phaseLines.length > 0 ? phaseLines : ["  [Step data unavailable]"])
+                  : [runState === "completed"
+                    ? "  Full protocol execution: Complete — all validation stages passed"
+                    : "  Protocol execution: Incomplete — not all validation stages passed"]),
                 "",
                 "─── VERIFICATION ─────────────────────────────────────────────",
                 "",

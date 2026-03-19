@@ -5600,11 +5600,11 @@ Rules:
       const results = await Promise.all(groupSessions.map(async (session) => {
         const phaseExecs = await storage.getPhaseExecutions(session.id);
         const passedPhases = phaseExecs.filter(pe => pe.status === "passed");
-        const completedCount = passedPhases.length;
         const totalRetries = phaseExecs.reduce((sum, pe) => sum + pe.retries, 0);
 
         const sessionPhaseRoute = (session.phaseRoute as string[] | null) || ALL_PHASE_IDS;
         const totalPhases = sessionPhaseRoute.length;
+        const completedCount = Math.min(passedPhases.length, totalPhases);
 
         let status: "running" | "completed" | "hardlocked" | "hardlocked_reviewable" | "failed" | "knowledge_gap" = "running";
         if (session.status === "completed") status = "completed";
@@ -5780,13 +5780,13 @@ Be specific about content differences, not process details. Do not mention inter
         .filter(n => n > 0)
         .sort((a, b) => a - b);
 
-      const completedCount = completedPhases.length;
       const currentPhase = session.currentPhaseIndex;
 
       // Get route info from session (null = full 21)
       const sessionPhaseRoute = (session.phaseRoute as string[] | null) || ALL_PHASE_IDS;
       const sessionRouteProfile = (session.routeProfile as string) || "full";
       const totalPhases = sessionPhaseRoute.length;
+      const completedCount = Math.min(completedPhases.length, totalPhases);
 
       let status: "running" | "completed" | "hardlocked" | "hardlocked_reviewable" | "knowledge_gap" = "running";
       if (session.status === "completed") status = "completed";
@@ -6020,7 +6020,7 @@ Be specific about content differences, not process details. Do not mention inter
       }
       const normalizedStatus = (session.status === "hardlocked_reviewable" ? "hardlocked" : session.status) as "completed" | "hardlocked";
       const routePhaseCount = (session.phaseRoute as string[] || ALL_PHASE_IDS).length;
-      const integrityScore = computeIntegrityScore(normalizedStatus, totalRetries, completedPhases.length, routePhaseCount, totalExternalConstraintRetries);
+      const integrityScore = computeIntegrityScore(normalizedStatus, totalRetries, Math.min(completedPhases.length, routePhaseCount), routePhaseCount, totalExternalConstraintRetries);
       const proof = buildProof(sessionId, session.provider, normalizedStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, routePhaseCount);
 
       const sessionPhaseRoute = (session.phaseRoute as string[] | null) || ALL_PHASE_IDS;
@@ -6058,7 +6058,7 @@ Be specific about content differences, not process details. Do not mention inter
         totalRetries,
         externalConstraintRetries: totalExternalConstraintRetries,
         contentRetries: Math.max(0, totalRetries - totalExternalConstraintRetries),
-        completedCount: completedPhases.length,
+        completedCount: Math.min(completedPhases.length, sessionPhaseRoute.length),
         routePhaseCount: sessionPhaseRoute.length,
         hardlockReason: session.status === "hardlocked"
           ? "The enforcement protocol determined that this content cannot be processed to completion."
