@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useParams, Link } from "wouter";
 import { useSession, usePhaseExecutions } from "@/hooks/use-sessions";
 import { useProtocol } from "@/hooks/use-protocols";
@@ -15,6 +15,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Loader2, Terminal, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw, ChevronDown, ChevronRight, Lock, Activity, FileText, AlertTriangle, Radio, Sparkles, Eye, Award, Clock, Cpu, AlertOctagon, Layers, RotateCw, Rocket, Lightbulb, ScrollText, Monitor, Zap, Mail } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DiffPanel } from "@/components/diff-panel";
+import CircularProtocolEngine from "@/components/CircularProtocolEngine";
 import { UserIntelligencePanel } from "@/components/user-intelligence-panel";
 import { EvidenceCredibilityPanel } from "@/components/evidence-credibility-panel";
 import { CrossRunPatternNotes } from "@/components/cross-run-pattern-notes";
@@ -297,7 +298,7 @@ export default function SessionRunner() {
   const [overrideJustification, setOverrideJustification] = useState("");
   const [overrideLoading, setOverrideLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<string>(
-    session?.status === "completed" || session?.status === "hardlocked" || session?.status === "hardlocked_reviewable" ? "summary" : "io"
+    session?.status === "completed" || session?.status === "hardlocked" || session?.status === "hardlocked_reviewable" || session?.status === "knowledge_gap" ? "results" : "engine"
   );
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [expandedEfs, setExpandedEfs] = useState<Set<string>>(new Set());
@@ -331,6 +332,23 @@ export default function SessionRunner() {
       queryClient.invalidateQueries({ queryKey: ["/api/sessions/:id", sessionId] });
     }
   }, [autoRunStatus, sessionId]);
+
+  const prevSessionStatus = useRef<string | undefined>(undefined);
+  const hasInitializedTab = useRef(false);
+  useEffect(() => {
+    const doneStatuses = ["completed", "hardlocked", "hardlocked_reviewable", "knowledge_gap"];
+    if (!hasInitializedTab.current && session?.status) {
+      hasInitializedTab.current = true;
+      if (doneStatuses.includes(session.status)) {
+        setActiveTab("results");
+      }
+    }
+    const prev = prevSessionStatus.current;
+    prevSessionStatus.current = session?.status;
+    if (prev && prev !== session?.status && session?.status && doneStatuses.includes(session.status)) {
+      setActiveTab("results");
+    }
+  }, [session?.status]);
 
   const handleAutoRun = useCallback(async () => {
     setAutoRunStarting(true);
@@ -428,6 +446,64 @@ export default function SessionRunner() {
   const isKnowledgeGap = session.status === "knowledge_gap";
   const progressPct = isComplete ? 100 : totalPhases > 0 ? Math.round((currentPhaseIndex / totalPhases) * 100) : 0;
 
+  const phaseTimeline = useMemo(() => {
+    return displayPhaseIds.map((phaseId, idx) => {
+      const pe = phaseExecutions?.find(p => p.phaseId === phaseId);
+      let state: "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped" = "pending";
+      if (pe) {
+        switch (pe.status) {
+          case "passed": state = "complete"; break;
+          case "executing": state = "processing"; break;
+          case "retrying": state = "retry"; break;
+          case "hardlocked": state = "hardlock"; break;
+          case "failed": state = "hardlock"; break;
+          case "knowledge_gap": state = "skipped"; break;
+          default: state = "pending";
+        }
+      } else if (idx === currentPhaseIndex && !isComplete && !isLocked && !isKnowledgeGap) {
+        state = "processing";
+      }
+      return {
+        phaseNumber: idx + 1,
+        state,
+        retries: pe?.retries ?? 0,
+      };
+    });
+  }, [displayPhaseIds, phaseExecutions, currentPhaseIndex, isComplete, isLocked, isKnowledgeGap]);
+
+  const engineCompletedCount = useMemo(() => {
+    return phaseTimeline.filter(p => p.state === "complete").length;
+  }, [phaseTimeline]);
+
+  const engineRunState = useMemo(() => {
+    if (isComplete) return "completed" as const;
+    if (session.status === "hardlocked") return "hardlocked" as const;
+    if (session.status === "hardlocked_reviewable") return "hardlocked_reviewable" as const;
+    if (isKnowledgeGap) return "knowledge_gap" as const;
+    if (session.status === "in_progress") return "running" as const;
+    return "idle" as const;
+  }, [isComplete, isLocked, isKnowledgeGap, session.status]);
+
+  const sessionStartTime = useMemo(() => new Date(session.createdAt).getTime(), [session.createdAt]);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  useEffect(() => {
+    if (isComplete || isLocked || isKnowledgeGap) {
+      if (execSummary?.executionTimeMs) {
+        setElapsedSeconds(Math.round(execSummary.executionTimeMs / 1000));
+      }
+      return;
+    }
+    const tick = () => setElapsedSeconds(Math.round((Date.now() - sessionStartTime) / 1000));
+    tick();
+    const interval = setInterval(tick, 1000);
+    return () => clearInterval(interval);
+  }, [sessionStartTime, isComplete, isLocked, isKnowledgeGap, execSummary?.executionTimeMs]);
+
+  const formatElapsed = (s: number) => {
+    const m = Math.floor(s / 60);
+    const sec = s % 60;
+    return m > 0 ? `${m}m ${sec}s` : `${sec}s`;
+  };
 
   const toggleLog = (id: number) => {
     setExpandedLogs(prev => {
@@ -693,7 +769,7 @@ export default function SessionRunner() {
                     data-testid={`row-phase-${idx + 1}`}
                     onClick={() => {
                       setSelectedPhaseIndex(idx);
-                      setActiveTab("io");
+                      setActiveTab("results");
                     }}
                     className={`w-full flex items-center gap-2 px-3 py-2 border-b border-border/20 text-xs transition-colors text-left cursor-pointer hover:bg-white/[0.04]
                       ${isSelected ? "bg-primary/15 ring-1 ring-primary/30" : ""}
@@ -720,15 +796,69 @@ export default function SessionRunner() {
         <div className="min-w-0 flex flex-col gap-4">
           <Tabs value={activeTab} onValueChange={setActiveTab}>
             <TabsList className="bg-black/40 border border-border/50 h-9">
-              <TabsTrigger value="io" className="text-xs" data-testid="tab-io">Input / Output</TabsTrigger>
+              <TabsTrigger value="engine" className="text-xs" data-testid="tab-engine">Engine</TabsTrigger>
+              <TabsTrigger value="results" className="text-xs" data-testid="tab-results">Results</TabsTrigger>
               <TabsTrigger value="logs" className="text-xs" data-testid="tab-logs">Audit Log</TabsTrigger>
-              <TabsTrigger value="summary" className="text-xs" data-testid="tab-summary">Summary</TabsTrigger>
             </TabsList>
 
-            {/* Input / Output Tab */}
-            <TabsContent value="io">
+            {/* Engine Tab */}
+            <TabsContent value="engine">
               <div className="space-y-4">
-                {/* Current Phase Info */}
+                <div className="flex flex-col items-center justify-center py-6">
+                  <CircularProtocolEngine
+                    phaseTimeline={phaseTimeline}
+                    runState={engineRunState}
+                    completedCount={engineCompletedCount}
+                    size={380}
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  <Card className="glass-panel" data-testid="stat-phase-progress">
+                    <CardContent className="p-4 text-center">
+                      <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-1">Phase Progress</p>
+                      <p className="text-2xl font-bold font-mono text-primary" data-testid="text-engine-phase-progress">
+                        {isComplete ? totalPhases : currentPhaseIndex + 1}<span className="text-muted-foreground text-lg">/{totalPhases}</span>
+                      </p>
+                    </CardContent>
+                  </Card>
+                  <Card className="glass-panel" data-testid="stat-elapsed-time">
+                    <CardContent className="p-4 text-center">
+                      <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-1">Elapsed Time</p>
+                      <p className="text-2xl font-bold font-mono text-blue-400" data-testid="text-engine-elapsed">
+                        {formatElapsed(elapsedSeconds)}
+                      </p>
+                    </CardContent>
+                  </Card>
+                  <Card className="glass-panel" data-testid="stat-completed-phases">
+                    <CardContent className="p-4 text-center">
+                      <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-1">Completed</p>
+                      <p className="text-2xl font-bold font-mono text-green-400" data-testid="text-engine-completed">
+                        {engineCompletedCount}
+                      </p>
+                    </CardContent>
+                  </Card>
+                  <Card className="glass-panel" data-testid="stat-run-status">
+                    <CardContent className="p-4 text-center">
+                      <p className="text-xs font-mono text-muted-foreground uppercase tracking-wider mb-1">Status</p>
+                      <p className={`text-lg font-bold font-mono ${
+                        engineRunState === "running" ? "text-blue-400" :
+                        engineRunState === "completed" ? "text-green-400" :
+                        engineRunState === "hardlocked" || engineRunState === "hardlocked_reviewable" ? "text-red-400" :
+                        engineRunState === "knowledge_gap" ? "text-amber-400" :
+                        "text-muted-foreground"
+                      }`} data-testid="text-engine-status">
+                        {engineRunState === "running" ? "RUNNING" :
+                         engineRunState === "completed" ? "COMPLETE" :
+                         engineRunState === "hardlocked" ? "BLOCKED" :
+                         engineRunState === "hardlocked_reviewable" ? "REVIEW" :
+                         engineRunState === "knowledge_gap" ? "GAP" :
+                         "IDLE"}
+                      </p>
+                    </CardContent>
+                  </Card>
+                </div>
+
                 {currentPhase && !isComplete && !isLocked && !isKnowledgeGap && (
                   <Card className="glass-panel border-l-4 border-l-primary" data-testid="card-current-phase">
                     <CardHeader className="pb-2 pt-4 px-4">
@@ -740,32 +870,65 @@ export default function SessionRunner() {
                       </div>
                       <CardDescription className="text-xs mt-1">{currentPhase.description}</CardDescription>
                     </CardHeader>
-                    <CardContent className="px-4 pb-4">
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                        <div>
-                          <p className="font-mono text-muted-foreground mb-1 uppercase text-xs">Required Headings</p>
-                          <div className="flex flex-wrap gap-1">
-                            {currentPhase.requiredHeadings?.map((h: string) => (
-                              <span key={h} className="px-1.5 py-0.5 bg-blue-950/30 border border-blue-900/30 rounded text-blue-300/80 font-mono text-xs">{h}</span>
-                            ))}
-                          </div>
-                        </div>
-                        <div>
-                          <p className="font-mono text-muted-foreground mb-1 uppercase text-xs">Forbidden Patterns</p>
-                          <div className="flex flex-wrap gap-1">
-                            {currentPhase.forbiddenPatterns?.slice(0, 5).map((p: string) => (
-                              <span key={p} className="px-1.5 py-0.5 bg-red-950/30 border border-red-900/30 rounded text-red-300/80 font-mono text-xs">{p}</span>
-                            ))}
-                            {(currentPhase.forbiddenPatterns?.length || 0) > 5 && (
-                              <span className="text-muted-foreground/60 text-xs">+{currentPhase.forbiddenPatterns.length - 5} more</span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </CardContent>
                   </Card>
                 )}
 
+                {isAutoRunning && (
+                  <Card className="glass-panel border-blue-500/40" data-testid="card-auto-run-active">
+                    <CardContent className="p-4">
+                      <div className="flex items-center gap-3 mb-3">
+                        <div className="relative">
+                          <Zap className="w-6 h-6 text-blue-400" />
+                          <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-blue-400 rounded-full animate-pulse" />
+                        </div>
+                        <div>
+                          <p className="text-blue-400 font-bold text-sm" data-testid="text-auto-run-title">Running in Background</p>
+                          <p className="text-xs text-muted-foreground font-mono mt-0.5">You can close this tab — your run will continue server-side</p>
+                        </div>
+                      </div>
+                      {!(notifyEmailSubmitted || session?.notifyEmail) && (
+                        <div className="space-y-2">
+                          <div className="flex items-center gap-2 text-xs text-blue-300/60">
+                            <Mail className="w-3 h-3" />
+                            <span>Want to leave? Enter your email to get notified when your run finishes.</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="email"
+                              data-testid="input-notify-email-midrun"
+                              placeholder="your@email.com"
+                              value={notifyEmail}
+                              onChange={e => setNotifyEmail(e.target.value)}
+                              className="flex-1 bg-black/30 border border-blue-500/20 rounded px-3 py-1.5 text-xs font-mono text-white/80 placeholder:text-white/30 outline-none focus:border-blue-400/50"
+                            />
+                            <Button
+                              data-testid="button-submit-notify-email"
+                              size="sm"
+                              disabled={!notifyEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()) || notifyEmailMutation.isPending}
+                              onClick={() => notifyEmailMutation.mutate(notifyEmail.trim())}
+                              className="text-xs font-mono shrink-0"
+                              style={{ background: "rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.9)", border: "1px solid rgba(0,229,255,0.3)" }}
+                            >
+                              {notifyEmailMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : "Notify Me"}
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                      {(notifyEmailSubmitted || session?.notifyEmail) && (
+                        <div className="flex items-center gap-2 text-xs text-green-400/80" data-testid="text-notify-email-confirmed">
+                          <Check className="w-3 h-3" />
+                          <span>You'll be notified at <strong>{session?.notifyEmail || notifyEmail}</strong> when this run completes.</span>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                )}
+              </div>
+            </TabsContent>
+
+            {/* Results Tab */}
+            <TabsContent value="results">
+              <div className="space-y-4">
                 {isComplete ? (
                   <Card className="glass-panel border-green-500/30">
                     <CardContent className="p-6 text-center">
@@ -882,68 +1045,6 @@ export default function SessionRunner() {
                           </Button>
                         </div>
                       )}
-                    </CardContent>
-                  </Card>
-                ) : isAutoRunning ? (
-                  <Card className="glass-panel border-blue-500/40" data-testid="card-auto-run-active">
-                    <CardContent className="p-6">
-                      <div className="flex items-center gap-3 mb-3">
-                        <div className="relative">
-                          <Zap className="w-8 h-8 text-blue-400" />
-                          <span className="absolute -top-0.5 -right-0.5 w-3 h-3 bg-blue-400 rounded-full animate-pulse" />
-                        </div>
-                        <div>
-                          <p className="text-blue-400 font-bold text-lg" data-testid="text-auto-run-title">Running in Background</p>
-                          <p className="text-xs text-muted-foreground font-mono mt-0.5">You can close this tab — your run will continue server-side</p>
-                        </div>
-                      </div>
-                      <div className="p-4 bg-blue-500/5 border border-blue-500/20 rounded space-y-3">
-                        <div className="flex items-center justify-between text-sm">
-                          <span className="text-blue-200/80 font-mono">Progress</span>
-                          <span className="text-blue-400 font-mono font-bold" data-testid="text-auto-run-progress">
-                            Phase {(autoRunStatus?.currentPhaseIndex ?? currentPhaseIndex) + 1} / {autoRunStatus?.totalPhases ?? totalPhases}
-                          </span>
-                        </div>
-                        <div className="h-2 bg-black/40 rounded-full border border-blue-500/20 overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-blue-500 transition-all duration-700"
-                            style={{ width: `${Math.round(((autoRunStatus?.currentPhaseIndex ?? currentPhaseIndex) / (autoRunStatus?.totalPhases ?? totalPhases)) * 100)}%` }}
-                          />
-                        </div>
-                        {notifyEmailSubmitted || session?.notifyEmail ? (
-                          <div className="flex items-center gap-2 text-xs text-green-400/80" data-testid="text-notify-email-confirmed">
-                            <Check className="w-3 h-3" />
-                            <span>You'll be notified at <strong>{session?.notifyEmail || notifyEmail}</strong> when this run completes.</span>
-                          </div>
-                        ) : (
-                          <div className="space-y-2">
-                            <div className="flex items-center gap-2 text-xs text-blue-300/60">
-                              <Mail className="w-3 h-3" />
-                              <span>Want to leave? Enter your email to get notified when your run finishes.</span>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <input
-                                type="email"
-                                data-testid="input-notify-email-midrun"
-                                placeholder="your@email.com"
-                                value={notifyEmail}
-                                onChange={e => setNotifyEmail(e.target.value)}
-                                className="flex-1 bg-black/30 border border-blue-500/20 rounded px-3 py-1.5 text-xs font-mono text-white/80 placeholder:text-white/30 outline-none focus:border-blue-400/50"
-                              />
-                              <Button
-                                data-testid="button-submit-notify-email"
-                                size="sm"
-                                disabled={!notifyEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()) || notifyEmailMutation.isPending}
-                                onClick={() => notifyEmailMutation.mutate(notifyEmail.trim())}
-                                className="text-xs font-mono shrink-0"
-                                style={{ background: "rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.9)", border: "1px solid rgba(0,229,255,0.3)" }}
-                              >
-                                {notifyEmailMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : "Notify Me"}
-                              </Button>
-                            </div>
-                          </div>
-                        )}
-                      </div>
                     </CardContent>
                   </Card>
                 ) : null}
@@ -1139,6 +1240,117 @@ export default function SessionRunner() {
                     isAdmin={true}
                   />
                 )}
+
+                {(isComplete || isLocked || isKnowledgeGap) && (
+                  <Card className="glass-panel" data-testid="card-summary">
+                    <CardHeader className="py-3 px-4 border-b border-amber-500/20 bg-amber-950/10">
+                      <CardTitle className="text-xs font-mono text-amber-400/80 uppercase tracking-wider flex items-center gap-2">
+                        <Award className="w-3.5 h-3.5 text-amber-400" />
+                        Executive Summary
+                      </CardTitle>
+                      <CardDescription className="text-xs mt-1">
+                        High-level session assessment, risk analysis, and key findings
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="p-5">
+                      {isExecSummaryLoading ? (
+                        <div className="flex items-center justify-center py-8 gap-3" data-testid="summary-tab-loading">
+                          <Loader2 className="w-5 h-5 animate-spin text-amber-400/60" />
+                          <span className="text-sm font-mono text-white/40">Generating executive summary...</span>
+                        </div>
+                      ) : !execSummary ? (
+                        <div className="flex flex-col items-center py-8 gap-2" data-testid="summary-tab-empty">
+                          <Award className="w-6 h-6 text-white/15" />
+                          <p className="text-sm text-white/30 font-mono">Summary will be available after session completes.</p>
+                        </div>
+                      ) : (
+                        <div className="space-y-5">
+                          <div className="flex items-center gap-3 flex-wrap">
+                            <Badge variant="outline" className={`h-6 px-2.5 text-xs font-mono font-bold border ${
+                              isLocked ? "text-red-400 border-red-500/30 bg-red-500/10" : "text-amber-400 border-amber-500/30 bg-amber-500/10"
+                            }`}>{isLocked ? "BLOCKED" : "VERIFIED"}</Badge>
+                            {execSummary.riskLevel && (
+                              <Badge variant="outline" className={`h-6 px-2.5 text-xs font-mono font-bold border ${
+                                execSummary.riskLevel === "LOW" ? "text-green-400 border-green-500/30 bg-green-500/10" :
+                                execSummary.riskLevel === "MEDIUM" ? "text-yellow-400 border-yellow-500/30 bg-yellow-500/10" :
+                                execSummary.riskLevel === "HIGH" ? "text-orange-400 border-orange-500/30 bg-orange-500/10" :
+                                "text-red-400 border-red-500/30 bg-red-500/10"
+                              }`}>RISK: {execSummary.riskLevel}</Badge>
+                            )}
+                            {execSummary.executionTimeMs && (
+                              <span className="text-xs font-mono text-white/35 flex items-center gap-1">
+                                <Clock className="w-3 h-3" />{(execSummary.executionTimeMs / 1000).toFixed(1)}s
+                              </span>
+                            )}
+                            {execSummary.modelUsed && (
+                              <span className="text-xs font-mono text-white/25">{execSummary.modelUsed}</span>
+                            )}
+                          </div>
+                          {execSummary.summaryText && (() => {
+                            let displayText = execSummary.summaryText;
+                            try {
+                              const parsed = JSON.parse(execSummary.summaryText);
+                              if (typeof parsed === "object" && parsed !== null) {
+                                displayText = parsed.overallAssessment || parsed.summary || parsed.assessment || Object.values(parsed).find((v: any) => typeof v === "string" && v.length > 40) as string || execSummary.summaryText;
+                              }
+                            } catch (err) { console.error("Failed to parse summary text:", err); }
+                            if (displayText.startsWith("{") || displayText.startsWith("[")) {
+                              displayText = `Session assessed at ${execSummary.riskLevel} risk level. ${(execSummary.keyFindings || []).slice(0, 2).join(". ")}.`;
+                            }
+                            return <p className="text-sm text-white/70 leading-relaxed" data-testid="text-summary-tab-assessment">{displayText}</p>;
+                          })()}
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                            <div>
+                              <div className="flex items-center gap-2 mb-2">
+                                <FileText className="w-3 h-3 text-amber-400/60" />
+                                <span className="text-xs font-mono text-amber-400/60 uppercase tracking-wider">Key Findings</span>
+                              </div>
+                              <ul className="space-y-1.5">
+                                {(execSummary.keyFindings || []).map((finding: string, i: number) => (
+                                  <li key={i} className="flex items-start gap-2 text-xs text-white/60" data-testid={`text-summary-finding-${i}`}>
+                                    <span className="text-amber-400/50 mt-0.5 shrink-0">&#x25B8;</span>{finding}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                            <div className="space-y-4">
+                              {(execSummary.emergentFlags || []).length > 0 && (
+                                <div>
+                                  <div className="flex items-center gap-2 mb-2">
+                                    <AlertOctagon className="w-3 h-3 text-orange-400/60" />
+                                    <span className="text-xs font-mono text-orange-400/60 uppercase tracking-wider">AI-Detected Patterns</span>
+                                  </div>
+                                  <ul className="space-y-1.5">
+                                    {execSummary.emergentFlags.map((flag: string, i: number) => (
+                                      <li key={i} className="flex items-start gap-2 text-xs text-orange-300/60">
+                                        <Sparkles className="w-3 h-3 mt-0.5 shrink-0 text-orange-400/40" />{flag}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+                              {(execSummary.recommendations || []).length > 0 && (
+                                <div>
+                                  <div className="flex items-center gap-2 mb-2">
+                                    <Cpu className="w-3 h-3 text-blue-400/60" />
+                                    <span className="text-xs font-mono text-blue-400/60 uppercase tracking-wider">Recommendations</span>
+                                  </div>
+                                  <ul className="space-y-1.5">
+                                    {execSummary.recommendations!.map((rec: string, i: number) => (
+                                      <li key={i} className="flex items-start gap-2 text-xs text-blue-300/50">
+                                        <span className="text-blue-400/40 mt-0.5 shrink-0">&#x25B8;</span>{rec}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                )}
               </div>
             </TabsContent>
 
@@ -1225,117 +1437,6 @@ export default function SessionRunner() {
               </Card>
             </TabsContent>
 
-            {/* Summary Tab */}
-            <TabsContent value="summary">
-              <Card className="glass-panel" data-testid="card-summary">
-                <CardHeader className="py-3 px-4 border-b border-amber-500/20 bg-amber-950/10">
-                  <CardTitle className="text-xs font-mono text-amber-400/80 uppercase tracking-wider flex items-center gap-2">
-                    <Award className="w-3.5 h-3.5 text-amber-400" />
-                    Executive Summary
-                  </CardTitle>
-                  <CardDescription className="text-xs mt-1">
-                    High-level session assessment, risk analysis, and key findings
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="p-5">
-                  {isExecSummaryLoading ? (
-                    <div className="flex items-center justify-center py-8 gap-3" data-testid="summary-tab-loading">
-                      <Loader2 className="w-5 h-5 animate-spin text-amber-400/60" />
-                      <span className="text-sm font-mono text-white/40">Generating executive summary...</span>
-                    </div>
-                  ) : !execSummary ? (
-                    <div className="flex flex-col items-center py-8 gap-2" data-testid="summary-tab-empty">
-                      <Award className="w-6 h-6 text-white/15" />
-                      <p className="text-sm text-white/30 font-mono">Summary will be available after session completes.</p>
-                    </div>
-                  ) : (
-                    <div className="space-y-5">
-                      <div className="flex items-center gap-3 flex-wrap">
-                        <Badge variant="outline" className={`h-6 px-2.5 text-xs font-mono font-bold border ${
-                          isLocked ? "text-red-400 border-red-500/30 bg-red-500/10" : "text-amber-400 border-amber-500/30 bg-amber-500/10"
-                        }`}>{isLocked ? "BLOCKED" : "VERIFIED"}</Badge>
-                        {execSummary.riskLevel && (
-                          <Badge variant="outline" className={`h-6 px-2.5 text-xs font-mono font-bold border ${
-                            execSummary.riskLevel === "LOW" ? "text-green-400 border-green-500/30 bg-green-500/10" :
-                            execSummary.riskLevel === "MEDIUM" ? "text-yellow-400 border-yellow-500/30 bg-yellow-500/10" :
-                            execSummary.riskLevel === "HIGH" ? "text-orange-400 border-orange-500/30 bg-orange-500/10" :
-                            "text-red-400 border-red-500/30 bg-red-500/10"
-                          }`}>RISK: {execSummary.riskLevel}</Badge>
-                        )}
-                        {execSummary.executionTimeMs && (
-                          <span className="text-xs font-mono text-white/35 flex items-center gap-1">
-                            <Clock className="w-3 h-3" />{(execSummary.executionTimeMs / 1000).toFixed(1)}s
-                          </span>
-                        )}
-                        {execSummary.modelUsed && (
-                          <span className="text-xs font-mono text-white/25">{execSummary.modelUsed}</span>
-                        )}
-                      </div>
-                      {execSummary.summaryText && (() => {
-                        let displayText = execSummary.summaryText;
-                        try {
-                          const parsed = JSON.parse(execSummary.summaryText);
-                          if (typeof parsed === "object" && parsed !== null) {
-                            displayText = parsed.overallAssessment || parsed.summary || parsed.assessment || Object.values(parsed).find((v: any) => typeof v === "string" && v.length > 40) as string || execSummary.summaryText;
-                          }
-                        } catch (err) { console.error("Failed to parse summary text:", err); }
-                        if (displayText.startsWith("{") || displayText.startsWith("[")) {
-                          displayText = `Session assessed at ${execSummary.riskLevel} risk level. ${(execSummary.keyFindings || []).slice(0, 2).join(". ")}.`;
-                        }
-                        return <p className="text-sm text-white/70 leading-relaxed" data-testid="text-summary-tab-assessment">{displayText}</p>;
-                      })()}
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                        <div>
-                          <div className="flex items-center gap-2 mb-2">
-                            <FileText className="w-3 h-3 text-amber-400/60" />
-                            <span className="text-xs font-mono text-amber-400/60 uppercase tracking-wider">Key Findings</span>
-                          </div>
-                          <ul className="space-y-1.5">
-                            {(execSummary.keyFindings || []).map((finding: string, i: number) => (
-                              <li key={i} className="flex items-start gap-2 text-xs text-white/60" data-testid={`text-summary-finding-${i}`}>
-                                <span className="text-amber-400/50 mt-0.5 shrink-0">&#x25B8;</span>{finding}
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                        <div className="space-y-4">
-                          {(execSummary.emergentFlags || []).length > 0 && (
-                            <div>
-                              <div className="flex items-center gap-2 mb-2">
-                                <AlertOctagon className="w-3 h-3 text-orange-400/60" />
-                                <span className="text-xs font-mono text-orange-400/60 uppercase tracking-wider">AI-Detected Patterns</span>
-                              </div>
-                              <ul className="space-y-1.5">
-                                {execSummary.emergentFlags.map((flag: string, i: number) => (
-                                  <li key={i} className="flex items-start gap-2 text-xs text-orange-300/60">
-                                    <Sparkles className="w-3 h-3 mt-0.5 shrink-0 text-orange-400/40" />{flag}
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
-                          {(execSummary.recommendations || []).length > 0 && (
-                            <div>
-                              <div className="flex items-center gap-2 mb-2">
-                                <Cpu className="w-3 h-3 text-blue-400/60" />
-                                <span className="text-xs font-mono text-blue-400/60 uppercase tracking-wider">Recommendations</span>
-                              </div>
-                              <ul className="space-y-1.5">
-                                {execSummary.recommendations!.map((rec: string, i: number) => (
-                                  <li key={i} className="flex items-start gap-2 text-xs text-blue-300/50">
-                                    <span className="text-blue-400/40 mt-0.5 shrink-0">&#x25B8;</span>{rec}
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            </TabsContent>
           </Tabs>
 
           <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
