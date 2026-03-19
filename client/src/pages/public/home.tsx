@@ -2849,7 +2849,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
                     {letter}
                   </span>
                   {i < 8 && (
-                    <span className="text-[12px] sm:text-[12px] leading-none" style={{ color: "rgba(0,229,255,0.88)" }}>●</span>
+                    <span className="text-[7px] sm:text-[8px] leading-none align-middle" style={{ color: "rgba(0,229,255,0.92)" }}>◆</span>
                   )}
                 </div>
               ))}
@@ -2857,7 +2857,7 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             <div className="mx-4 sm:mx-8 mt-1 mb-1" style={{ borderTop: "1px solid rgba(0,229,255,0.88)" }} />
             <div className="text-center px-2 sm:px-4 leading-snug flex flex-col sm:flex-row sm:flex-wrap justify-center items-center gap-y-0.5">
               <span className="inline-flex items-center whitespace-nowrap">
-                <span className="text-[12px] leading-none mr-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>●</span>
+                <span className="text-[7px] leading-none mr-1.5 align-middle" style={{ color: "rgba(0,229,255,0.92)" }}>◆</span>
                 <span className="text-sm tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.88)" }}>
                   Recursive Emotional Symbolism
                 </span>
@@ -3150,6 +3150,17 @@ function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick, 
           >
             <Terminal className="w-3 h-3" />
             <span>API Access</span>
+          </button>
+          <button
+            data-testid="link-admin-access"
+            onClick={() => setLocation("/admin")}
+            className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-1.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(0,229,255,0.05)]"
+            style={{ color: "rgba(0,229,255,0.55)" }}
+            onMouseEnter={e => (e.currentTarget.style.color = "rgba(0,229,255,0.85)")}
+            onMouseLeave={e => (e.currentTarget.style.color = "rgba(0,229,255,0.55)")}
+          >
+            <KeyRound className="w-3 h-3" />
+            <span>Admin Access</span>
           </button>
           {isAuthenticated && (
             <>
