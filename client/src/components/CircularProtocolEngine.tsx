@@ -751,7 +751,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
               })}
 
               {isRingActive && runState === "running" && (() => {
-                const activeCatIdx = ring.catIndices.find(ci => categoryCompletion[ci].active);
+                const activeCatIdx = ring.catIndices.find(ci => ci < categoryCompletion.length && categoryCompletion[ci]?.active);
                 const activeGlowColor = activeCatIdx !== undefined ? CATEGORY_RING_COLORS[activeCatIdx] : ringColor;
                 return (
                   <circle cx={CX} cy={CY} r={r}
@@ -1286,13 +1286,13 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           { label: "STRUCTURE", angle: 0, catIdx: 2 },
           { label: "REVIEW", angle: 72, catIdx: 3 },
           { label: "QUALITY", angle: 144, catIdx: 4 },
-        ]).map(({ label, angle, catIdx }) => {
+        ]).filter(({ catIdx }) => catIdx < PHASE_CATEGORIES.length && catIdx < categoryCompletion.length).map(({ label, angle, catIdx }) => {
           const rad = (angle - 90) * (Math.PI / 180);
           const labelR = 286;
           const x = CX + labelR * Math.cos(rad);
           const y = CY + labelR * Math.sin(rad);
           const cc = categoryCompletion[catIdx];
-          const isActive = cc.active && runState === "running";
+          const isActive = cc?.active && runState === "running";
           const catColor = CATEGORY_RING_COLORS[catIdx];
           const activeColor = catColor ? catColor.color : "#00e5ff";
           const doneColor = catColor ? catColor.color : "#00b8d4";
