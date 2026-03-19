@@ -1,0 +1,97 @@
+Upgrade the phase clock into a fully dynamic, state-driven visualization system.
+
+Do not redesign layout. Enhance motion, layering, and responsiveness to real protocol state.
+
+CRITICAL:
+The system must NOT assume a fixed number of phases.
+All visual segmentation must be generated dynamically from the current protocol structure.
+
+---
+
+CORE PRINCIPLE
+
+Every visual element must represent real system state:
+- phase execution
+- transitions
+- validation
+- mode
+- anomalies
+
+No decorative-only animation.
+
+---
+
+LAYERS TO IMPLEMENT
+
+1. PHASE EXECUTION RING
+- dynamically generate segments based on total number of phases
+- label segments using provided phase identifiers (do not hardcode Roman numerals)
+- active phase is highlighted and animated
+- completed phases remain dimly visible as a trail
+- current phase shows progress or charge effect
+
+2. COG TRANSITION RING
+- activates ONLY during phase transitions
+- rotates briefly when moving between phases
+- direction and intensity can vary based on transition type
+- stops completely once phase stabilizes
+
+3. VALIDATION / CONSTRAINT RING
+- counter-rotates relative to execution ring
+- activates during checks, retries, or constraint evaluation
+- shows increased intensity if retries or conflicts occur
+
+4. DATA FLOW LAYER
+- subtle particle or light flow around the system
+- speed and density scale with system activity
+- must remain minimal and non-distracting
+
+5. MODE INDICATOR
+- reflect current mode (USER / SYSTEM / FOUNDER or equivalent)
+- use color, texture, or subtle pattern shifts only
+- do not change layout
+
+6. ANOMALY / ERROR STATE
+- only visible when triggered by system events
+- may include flicker, desync, or color shift
+- must clearly indicate non-standard behavior without overwhelming UI
+
+---
+
+MOTION RULES
+
+- No constant high-speed spinning
+- Motion must be tied to actual system events
+- Idle state = minimal movement
+- Active state = controlled motion
+- Transition state = short mechanical bursts
+- Validation state = tension (counter-motion or pulse)
+
+All animations must use performant transform-based techniques.
+
+---
+
+SYNC REQUIREMENT
+
+- Central core (wolf eye) acts as synchronization signal
+- phase transitions and confirmations should align with core pulse
+- visual response must feel coordinated, not random
+
+---
+
+SCALABILITY REQUIREMENT
+
+- Must support:
+  - variable phase counts
+  - additional phases in future updates
+  - new protocol modules without UI rewrite
+
+- All rings must derive structure from runtime data, not static design
+
+---
+
+GOAL
+
+The interface must feel like a real-time cognitive engine:
+a living system that reflects actual protocol execution,
+not a pre-scripted animation.
