@@ -7,6 +7,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { Skeleton } from "@/components/ui/skeleton";
 import NotFound from "@/pages/not-found";
+import { subscribeAdminStatus } from "@/lib/admin-status";
 
 import { AppLayout } from "@/components/layout/app-layout";
 import { AdminGuard } from "@/components/admin-guard";
@@ -109,20 +110,9 @@ function AdminFloatingNav() {
   const [profileInfo, setProfileInfo] = useState<{ code: string; remainingUses: number; maxUses: number } | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
-    async function check() {
-      try {
-        const res = await fetch("/api/admin/check", { credentials: "include" });
-        if (cancelled) return;
-        if (res.ok) {
-          const data = await res.json();
-          setIsAdmin(!!data.authenticated);
-        }
-      } catch { }
-    }
-    check();
-    const interval = setInterval(check, 5000);
-    return () => { cancelled = true; clearInterval(interval); };
+    return subscribeAdminStatus((authenticated) => {
+      setIsAdmin(authenticated);
+    });
   }, []);
 
   const isPublicPage = !location.startsWith("/admin");

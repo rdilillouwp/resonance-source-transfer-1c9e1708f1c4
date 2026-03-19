@@ -1,3 +1,5 @@
+import { subscribeAdminStatus, getAdminStatus } from "@/lib/admin-status";
+
 type SignalType =
   | "view_duration"
   | "hover_time"
@@ -42,20 +44,9 @@ function isAdminAuthenticated(): boolean {
   return cachedAdminStatus === true;
 }
 
-async function refreshAdminStatus() {
-  try {
-    const res = await fetch("/api/admin/check", { credentials: "include" });
-    if (res.ok) {
-      const data = await res.json();
-      cachedAdminStatus = !!data.authenticated;
-    }
-  } catch {
-    cachedAdminStatus = false;
-  }
-}
-
-refreshAdminStatus();
-setInterval(refreshAdminStatus, 10000);
+subscribeAdminStatus((authenticated) => {
+  cachedAdminStatus = authenticated;
+});
 
 function addSignal(signal: BehavioralSignal) {
   signalBuffer.push(signal);

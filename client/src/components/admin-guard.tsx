@@ -3,6 +3,7 @@ import { Shield, Lock, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { refreshAdminStatus } from "@/lib/admin-status";
 
 async function verifyAdminPassword(password: string): Promise<{ ok: boolean }> {
   try {
@@ -21,14 +22,7 @@ async function verifyAdminPassword(password: string): Promise<{ ok: boolean }> {
 }
 
 async function checkAdminCookie(): Promise<boolean> {
-  try {
-    const res = await fetch("/api/admin/check", { credentials: "include" });
-    if (!res.ok) return false;
-    const data = await res.json();
-    return !!data.authenticated;
-  } catch {
-    return false;
-  }
+  return refreshAdminStatus();
 }
 
 export function AdminGuard({ children }: { children: React.ReactNode }) {

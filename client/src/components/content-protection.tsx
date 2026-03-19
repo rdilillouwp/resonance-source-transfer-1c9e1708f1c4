@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { subscribeAdminStatus, getAdminStatus } from "@/lib/admin-status";
 
 function getCookieValue(name: string): string | null {
   const match = document.cookie.match(new RegExp("(?:^|;\\s*)" + name + "=([^;]*)"));
@@ -16,16 +17,8 @@ function useSessionAdmin(): { isAdmin: boolean; inviteLabel: string | null; invi
   useEffect(() => {
     let cancelled = false;
 
-    async function check() {
+    async function check(adminCookieAuth: boolean) {
       try {
-        const adminRes = await fetch("/api/admin/check", { credentials: "include" });
-        if (cancelled) return;
-        let adminCookieAuth = false;
-        if (adminRes.ok) {
-          const data = await adminRes.json();
-          adminCookieAuth = !!data.authenticated;
-        }
-
         const tokenRes = await fetch("/api/public/token-info", { credentials: "include" });
         if (cancelled) return;
         if (tokenRes.ok) {
@@ -43,16 +36,20 @@ function useSessionAdmin(): { isAdmin: boolean; inviteLabel: string | null; invi
       } catch { }
     }
 
-    check();
+    check(getAdminStatus());
+
+    const unsubscribe = subscribeAdminStatus((authenticated) => {
+      check(authenticated);
+    });
+
     const interval = setInterval(() => {
       const currentToken = getCookieValue("resonance_session");
       if (currentToken !== lastTokenRef.current) {
         lastTokenRef.current = currentToken;
-        check();
+        check(getAdminStatus());
       }
     }, 500);
-    const pollInterval = setInterval(check, 5000);
-    return () => { cancelled = true; clearInterval(interval); clearInterval(pollInterval); };
+    return () => { cancelled = true; unsubscribe(); clearInterval(interval); };
   }, []);
 
   return state;
