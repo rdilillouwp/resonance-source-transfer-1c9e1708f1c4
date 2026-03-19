@@ -111,36 +111,6 @@ function WatermarkOverlay({ inviteLabel, inviteCode }: { inviteLabel: string | n
   );
 }
 
-function VisibilityShield({ children, isAdmin }: { children: ReactNode; isAdmin: boolean }) {
-  const [isHidden, setIsHidden] = useState(false);
-
-  useEffect(() => {
-    if (isAdmin) return;
-
-    const handleVisibilityChange = () => {
-      setIsHidden(document.hidden);
-    };
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-
-    return () => {
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-    };
-  }, [isAdmin]);
-
-  return (
-    <div
-      data-testid="visibility-shield"
-      style={{
-        filter: !isAdmin && isHidden ? "blur(30px)" : "none",
-        transition: "filter 0.15s ease",
-      }}
-    >
-      {children}
-    </div>
-  );
-}
-
 function useDevToolsDetection(isAdmin: boolean) {
   const [devToolsOpen, setDevToolsOpen] = useState(false);
   const consecutiveHitsRef = useRef(0);
@@ -317,11 +287,6 @@ export function ContentProtectionProvider({ children }: { children: ReactNode })
         return false;
       }
 
-      if (e.key === "PrintScreen") {
-        e.preventDefault();
-        return false;
-      }
-
       if (ctrlOrCmd && (e.key === "a" || e.key === "A")) {
         e.preventDefault();
         return false;
@@ -366,9 +331,7 @@ export function ContentProtectionProvider({ children }: { children: ReactNode })
         pointerEvents: showDevToolsWarning ? "none" : "auto",
       }}
     >
-      <VisibilityShield isAdmin={isAdmin}>
-        {children}
-      </VisibilityShield>
+      {children}
       {!isAdmin && <WatermarkOverlay inviteLabel={inviteLabel} inviteCode={inviteCode} />}
       {showDevToolsWarning && (
         <div

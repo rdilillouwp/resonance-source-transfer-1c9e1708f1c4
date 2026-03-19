@@ -1,6 +1,6 @@
 import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import { Link, useLocation } from "wouter";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Activity, Terminal, LogOut, Settings, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, CreditCard, Inbox, Info } from "lucide-react";
 import {
   Sidebar,
@@ -382,9 +382,47 @@ function MobileBottomNav() {
   );
 }
 
+function useIOSScrollToTop(mainRef: React.RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (!isIOS) return;
+
+    const spacer = document.createElement("div");
+    spacer.style.height = "1px";
+    spacer.style.width = "1px";
+    spacer.style.position = "absolute";
+    spacer.style.top = "100vh";
+    spacer.style.pointerEvents = "none";
+    spacer.style.visibility = "hidden";
+    document.body.appendChild(spacer);
+
+    const prevHtmlOverflow = document.documentElement.style.overflowY;
+    const prevBodyOverflow = document.body.style.overflowY;
+    document.documentElement.style.overflowY = "auto";
+    document.body.style.overflowY = "auto";
+
+    const handleScroll = () => {
+      if (window.scrollY === 0 && mainRef.current && mainRef.current.scrollTop > 0) {
+        mainRef.current.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      spacer.remove();
+      document.documentElement.style.overflowY = prevHtmlOverflow;
+      document.body.style.overflowY = prevBodyOverflow;
+    };
+  }, [mainRef]);
+}
+
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   const breadcrumbs = getBreadcrumb(location);
+  const mainRef = useRef<HTMLElement>(null);
+  useIOSScrollToTop(mainRef);
   const style = {
     "--sidebar-width": "17rem",
     "--sidebar-width-icon": "4rem",
@@ -444,7 +482,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 </Tooltip>
               </div>
             </header>
-            <main className="flex-1 overflow-auto p-4 md:p-6 lg:p-8 pb-20 md:pb-8 relative">
+            <main ref={mainRef} className="flex-1 overflow-auto p-4 md:p-6 lg:p-8 pb-20 md:pb-8 relative">
               <div className="absolute inset-0 scrollwork-bg pointer-events-none" style={{ opacity: 0.55 }} />
               <div className="max-w-7xl mx-auto relative z-10">
                 {children}
