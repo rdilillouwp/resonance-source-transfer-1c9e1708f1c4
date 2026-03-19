@@ -1210,7 +1210,8 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         data-testid="engine-sigil">
         <img src={wolfSigilPath} alt="Resonance Engine Core"
           style={{
-            width: "100%", height: "100%", objectFit: "cover", objectPosition: "center 25%",
+            width: "100%", height: "100%", objectFit: "contain", objectPosition: "center center",
+            background: "#060a0f",
             ...sigilStyle, transition: "filter 0.3s ease",
           }} />
         <div style={{
