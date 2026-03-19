@@ -205,9 +205,9 @@ export default function ProfilePage() {
                 <div className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="text-code-label">{profile.label || "—"}</div>
               </div>
               <div>
-                <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Remaining Uses</div>
-                <div className="text-sm font-mono font-bold" style={{ color: profile.remainingUses > 0 ? "#4ade80" : "#ef4444" }} data-testid="text-remaining-uses">
-                  {profile.remainingUses} / {profile.maxUses}
+                <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Sessions Used</div>
+                <div className="text-sm font-mono font-bold" style={{ color: profile.remainingUses > 0 ? "#4ade80" : "#ef4444" }} data-testid="text-session-fraction">
+                  {profile.useCount}/{profile.maxUses}
                 </div>
               </div>
               <div>

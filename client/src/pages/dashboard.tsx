@@ -310,6 +310,7 @@ export default function Dashboard() {
             <div className="flex items-center gap-4 text-xs font-mono text-white/40">
               {activeSessions.length > 0 && <span>{activeSessions.length} running now</span>}
               <span>{completionRate}% completion rate ({completedSessions.length} of {totalSessions})</span>
+              <span data-testid="text-system-total-sessions">{totalSessions.toLocaleString()} total system runs</span>
             </div>
             <RuntimeTicker sessions={sessions || []} />
           </div>

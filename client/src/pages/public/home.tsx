@@ -4306,6 +4306,9 @@ export default function PublicHome() {
     try { return localStorage.getItem("resonance_original_code"); } catch { return null; }
   });
   const [remainingUses, setRemainingUses] = useState<number | null>(null);
+  const [useCount, setUseCount] = useState<number | null>(null);
+  const [maxUses, setMaxUses] = useState<number | null>(null);
+  const [systemTotalSessions, setSystemTotalSessions] = useState<number | null>(null);
   const [newRunLoading, setNewRunLoading] = useState(false);
   const [notifyEmail, setNotifyEmail] = useState("");
   const [codeExhaustedMsg, setCodeExhaustedMsg] = useState<string | null>(null);
@@ -4366,10 +4369,27 @@ export default function PublicHome() {
             setUserCode(rawCode === "__ADMIN__" ? null : rawCode);
           }
           if (data.remainingUses !== undefined && data.remainingUses !== null) setRemainingUses(data.remainingUses);
+          if (data.useCount !== undefined && data.useCount !== null) setUseCount(data.useCount);
+          if (data.maxUses !== undefined && data.maxUses !== null) setMaxUses(data.maxUses);
         }
       } catch { }
     })();
   }, [accessToken]);
+
+  useEffect(() => {
+    const fetchSystemStats = async () => {
+      try {
+        const res = await fetch("/api/public/system-stats");
+        if (res.ok) {
+          const data = await res.json();
+          if (data.totalSessions !== undefined) setSystemTotalSessions(data.totalSessions);
+        }
+      } catch { }
+    };
+    fetchSystemStats();
+    const interval = setInterval(fetchSystemStats, 5000);
+    return () => clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     if (runState === "running") {
@@ -4532,6 +4552,29 @@ export default function PublicHome() {
     "Validating output standards",
   ];
 
+  const refreshTokenInfo = useCallback(async () => {
+    if (!accessToken) return;
+    try {
+      const res = await fetch("/api/public/token-info", { credentials: "include" });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.remainingUses !== undefined && data.remainingUses !== null) setRemainingUses(data.remainingUses);
+        if (data.useCount !== undefined && data.useCount !== null) setUseCount(data.useCount);
+        if (data.maxUses !== undefined && data.maxUses !== null) setMaxUses(data.maxUses);
+      }
+    } catch { }
+  }, [accessToken]);
+
+  const refreshSystemStats = useCallback(async () => {
+    try {
+      const res = await fetch("/api/public/system-stats");
+      if (res.ok) {
+        const data = await res.json();
+        if (data.totalSessions !== undefined) setSystemTotalSessions(data.totalSessions);
+      }
+    } catch { }
+  }, []);
+
   const pollInFlightRef = useRef(false);
   const startPolling = (sid: number, token?: string) => {
     prevCompletedRef.current = 0;
@@ -4583,16 +4626,20 @@ export default function PublicHome() {
         if (data.status === "completed") {
           setRunState("completed");
           stopPolling();
+          refreshTokenInfo();
+          refreshSystemStats();
         }
-        else if (data.status === "knowledge_gap") { setRunState("knowledge_gap"); stopPolling(); }
-        else if (data.status === "hardlocked") { setRunState("hardlocked"); stopPolling(); }
-        else if (data.status === "hardlocked_reviewable") { setRunState("hardlocked_reviewable"); stopPolling(); }
+        else if (data.status === "knowledge_gap") { setRunState("knowledge_gap"); stopPolling(); refreshTokenInfo(); refreshSystemStats(); }
+        else if (data.status === "hardlocked") { setRunState("hardlocked"); stopPolling(); refreshTokenInfo(); refreshSystemStats(); }
+        else if (data.status === "hardlocked_reviewable") { setRunState("hardlocked_reviewable"); stopPolling(); refreshTokenInfo(); refreshSystemStats(); }
         else if (data.status === "cancelled") {
           stopPolling();
           if (!outputSeenRef.current) {
             setViewOnly(false);
           }
           setRunState("idle");
+          refreshTokenInfo();
+          refreshSystemStats();
         }
       } catch { } finally { pollInFlightRef.current = false; }
     };
@@ -4650,6 +4697,8 @@ export default function PublicHome() {
       const data = await res.json();
       setSessionId(data.sessionId);
       startPolling(data.sessionId, accessToken ?? undefined);
+      refreshTokenInfo();
+      refreshSystemStats();
     } catch (err: any) {
       setRunState("error"); setError(err.message);
     }
@@ -4688,17 +4737,8 @@ export default function PublicHome() {
       setReturningPhases(null);
       setPriorSessions([]);
       setShowPromptRecall(false);
-      if (accessToken) {
-        try {
-          const res = await fetch("/api/public/token-info", {
-            credentials: "include",
-          });
-          if (res.ok) {
-            const data = await res.json();
-            if (data.remainingUses !== undefined && data.remainingUses !== null) setRemainingUses(data.remainingUses);
-          }
-        } catch { }
-      }
+      refreshTokenInfo();
+      refreshSystemStats();
     } finally {
       setNewRunLoading(false);
     }
@@ -4807,6 +4847,10 @@ export default function PublicHome() {
     setAccessToken(null);
     setOriginalCode(null);
     setRemainingUses(null);
+    setUseCount(null);
+    setMaxUses(null);
+    setUserLabel(null);
+    setUserCode(null);
     isAdminRef.current = false;
     setIsAdmin(false);
     setAdminIntegratedProviders([]);
@@ -4921,11 +4965,18 @@ export default function PublicHome() {
             </div>
             <div className="hidden md:block" aria-hidden="true" />
             <div className="flex items-center gap-3 justify-end min-w-0 col-start-3">
-              {remainingUses !== null && remainingUses > 0 && !isAdmin && (
-                <span data-testid="header-remaining-uses"
+              {useCount !== null && maxUses !== null && !isAdmin && (
+                <span data-testid="header-session-fraction"
                   className="hidden sm:inline-block font-mono text-[10px] tracking-wider px-2 py-0.5 rounded-sm truncate"
                   style={{ background: "rgba(0,229,255,0.06)", color: "rgba(0,229,255,0.6)", border: "1px solid rgba(0,229,255,0.10)" }}>
-                  {remainingUses} RUN{remainingUses !== 1 ? "S" : ""}
+                  SESSION {useCount}/{maxUses}
+                </span>
+              )}
+              {systemTotalSessions !== null && (
+                <span data-testid="header-system-total"
+                  className="hidden md:inline-block font-mono text-[10px] tracking-wider px-2 py-0.5 rounded-sm truncate"
+                  style={{ background: "rgba(0,229,255,0.04)", color: "rgba(0,229,255,0.45)", border: "1px solid rgba(0,229,255,0.08)" }}>
+                  {systemTotalSessions.toLocaleString()} RUNS
                 </span>
               )}
               <div className="flex items-center gap-1.5 shrink-0">
@@ -4970,9 +5021,9 @@ export default function PublicHome() {
                           {newRunLoading ? "Preparing…" : "New Run"}
                         </Button>
                       </div>
-                      {remainingUses !== null && remainingUses > 0 && !isAdmin && (
-                        <div className="text-[11px] font-mono text-white/40 text-center">
-                          {remainingUses} run{remainingUses === 1 ? "" : "s"} remaining on your invite code
+                      {useCount !== null && maxUses !== null && !isAdmin && (
+                        <div className="text-[11px] font-mono text-white/40 text-center" data-testid="text-returning-session-fraction">
+                          Session {useCount}/{maxUses} on your invite code
                         </div>
                       )}
                     </div>
@@ -5106,8 +5157,8 @@ export default function PublicHome() {
                           <div className="flex items-center gap-2">
                             <RefreshCw className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.88)" }} />
                             <span className="text-xs font-mono" style={{ color: "rgba(255,255,255,0.5)" }}>
-                              Your previous run is complete. {originalCode && remainingUses !== null && remainingUses > 0
-                                ? `You have ${remainingUses} run${remainingUses === 1 ? "" : "s"} remaining.`
+                              Your previous run is complete. {originalCode && useCount !== null && maxUses !== null
+                                ? `Session ${useCount}/${maxUses}.`
                                 : ""}
                             </span>
                           </div>

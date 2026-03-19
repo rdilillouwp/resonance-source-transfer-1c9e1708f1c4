@@ -331,6 +331,20 @@ export default function SessionRunner() {
 
   const isAutoRunning = autoRunStatus?.loopActive === true;
 
+  interface InviteCodeInfo { id: number; code: string; label: string | null; useCount: number; maxUses: number }
+  const { data: inviteCodeData } = useQuery<InviteCodeInfo | null>({
+    queryKey: ["/api/admin/invites", session?.inviteCodeId],
+    queryFn: async () => {
+      if (!session?.inviteCodeId) return null;
+      const res = await adminFetch("/api/admin/invites");
+      if (!res.ok) return null;
+      const codes: InviteCodeInfo[] = await res.json();
+      return codes.find((c) => c.id === session.inviteCodeId) ?? null;
+    },
+    enabled: !!session?.inviteCodeId,
+    staleTime: 30000,
+  });
+
   useEffect(() => {
     if (autoRunStatus && !autoRunStatus.loopActive && autoRunStatus.status !== "in_progress") {
       queryClient.invalidateQueries({ queryKey: ["/api/sessions/:id", sessionId] });
@@ -555,6 +569,12 @@ export default function SessionRunner() {
             <span className="text-muted-foreground">Engine:</span>
             <span className="text-foreground">{session.provider}</span>
           </div>
+          {inviteCodeData && (
+            <div className="flex items-center gap-2 bg-black/40 px-3 py-1.5 rounded-lg border border-border/50" data-testid="badge-user-session-fraction">
+              <Shield className="w-3 h-3 text-cyan-400" />
+              <span className="text-cyan-400">{inviteCodeData.label || inviteCodeData.code} · {inviteCodeData.useCount}/{inviteCodeData.maxUses}</span>
+            </div>
+          )}
           {session.priorSessionId && (
             <div className="flex items-center gap-2 bg-amber-950/30 px-3 py-1.5 rounded-lg border border-amber-500/30" data-testid="prior-session-badge">
               <Clock className="w-3 h-3 text-amber-400" />

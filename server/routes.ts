@@ -5005,6 +5005,8 @@ Rules:
       let inviteLabel: string | null = null;
       let inviteCode: string | null = null;
       let remainingUses: number | null = null;
+      let useCount: number | null = null;
+      let maxUses: number | null = null;
       const isAdmin = !!userSession?.isAdmin;
       if (userSession) {
         const invite = await storage.getInviteCodeById(userSession.inviteCodeId);
@@ -5015,6 +5017,8 @@ Rules:
           } else {
             inviteLabel = invite.label ?? null;
             inviteCode = invite.code;
+            useCount = invite.useCount;
+            maxUses = invite.maxUses;
           }
           remainingUses = invite.maxUses - invite.useCount;
         }
@@ -5024,8 +5028,19 @@ Rules:
         inviteLabel,
         inviteCode,
         remainingUses,
+        useCount,
+        maxUses,
         ...(isAdmin ? { adminIntegratedProviders: getAdminIntegratedProviders() } : {}),
       });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/public/system-stats", async (_req, res) => {
+    try {
+      const totalSessions = await storage.getTotalSessionCount();
+      res.json({ totalSessions });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }

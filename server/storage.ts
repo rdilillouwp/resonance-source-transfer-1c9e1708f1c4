@@ -122,6 +122,7 @@ export interface IStorage {
   getSessionsByProfile(routeProfile: string): Promise<Session[]>;
   getInviteCodeByCode(code: string): Promise<InviteCode | undefined>;
   getInviteCodeById(id: number): Promise<InviteCode | undefined>;
+  getTotalSessionCount(): Promise<number>;
 
   createOutputBundle(data: InsertOutputBundle): Promise<OutputBundleRecord>;
   getOutputBundleBySession(sessionId: number): Promise<OutputBundleRecord | undefined>;
@@ -1091,6 +1092,11 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(sessions)
       .where(eq(sessions.inviteCodeId, inviteCodeId))
       .orderBy(desc(sessions.createdAt));
+  }
+
+  async getTotalSessionCount(): Promise<number> {
+    const [result] = await db.select({ total: count() }).from(sessions);
+    return result?.total ?? 0;
   }
 
   async getSessionsByProfile(routeProfile: string): Promise<Session[]> {
