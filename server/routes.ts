@@ -344,7 +344,9 @@ async function runSequentialLoop(
       })().catch(e => console.error(`[SEQ] Analysis pipeline error for session ${sessionId}:`, e));
     }
 
-    sendCompletionNotification(sessionId, finalStatus, notifyEmail).catch(e => {
+    const freshSession = await storage.getSession(sessionId);
+    const resolvedEmail = freshSession?.notifyEmail || notifyEmail || undefined;
+    sendCompletionNotification(sessionId, finalStatus, resolvedEmail).catch(e => {
       console.error(`[SEQ] Email notification error for session ${sessionId}:`, e);
     });
   } catch (err) {
@@ -353,7 +355,8 @@ async function runSequentialLoop(
     const errPhaseIndex = errSession?.currentPhaseIndex ?? 0;
     await storage.updateSessionStatus(sessionId, "failed", errPhaseIndex).catch(statusErr => console.error(`[SEQ] Failed to update session ${sessionId} status to failed:`, statusErr));
 
-    sendCompletionNotification(sessionId, "failed", notifyEmail).catch(e => {
+    const resolvedErrEmail = errSession?.notifyEmail || notifyEmail || undefined;
+    sendCompletionNotification(sessionId, "failed", resolvedErrEmail).catch(e => {
       console.error(`[SEQ] Email notification error for session ${sessionId}:`, e);
     });
   } finally {
@@ -737,6 +740,10 @@ export async function registerRoutes(
   await db.execute(sql`
     ALTER TABLE sessions ADD COLUMN IF NOT EXISTS objective_scores jsonb
   `).catch(err => console.error("[STARTUP] Failed to ensure objective_scores column:", err));
+
+  await db.execute(sql`
+    ALTER TABLE sessions ADD COLUMN IF NOT EXISTS notify_email text
+  `).catch(err => console.error("[STARTUP] Failed to ensure notify_email column:", err));
 
   await db.execute(sql`
     DELETE FROM credibility_scores WHERE id NOT IN (
@@ -1256,6 +1263,47 @@ export async function registerRoutes(
       const sessionId = Number(req.params.id);
       const phases = await storage.getPhaseExecutions(sessionId);
       res.json(phases);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.patch("/api/sessions/:id/notify-email", async (req, res) => {
+    try {
+      const sessionId = Number(req.params.id);
+      const { email } = req.body;
+      if (!email || typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+        return res.status(400).json({ message: "A valid email address is required" });
+      }
+      const session = await storage.getSession(sessionId);
+      if (!session) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      const token = getSessionToken(req);
+      const adminToken = getAdminTokenFromReq(req);
+      let authorized = false;
+      if (adminToken && adminTokens.has(adminToken)) {
+        authorized = true;
+      }
+      if (!authorized && token) {
+        const userSession = await storage.getUserSessionByToken(token);
+        if (userSession && session.inviteCodeId && userSession.inviteCodeId === session.inviteCodeId) {
+          authorized = true;
+        }
+        if (userSession && session.userSessionId && userSession.id === session.userSessionId) {
+          authorized = true;
+        }
+      }
+      if (!authorized) {
+        return res.status(403).json({ message: "Not authorized to modify this session" });
+      }
+
+      if (session.status !== "in_progress") {
+        return res.status(400).json({ message: "Session is not currently in progress" });
+      }
+      const updated = await storage.updateSessionNotifyEmail(sessionId, email.trim());
+      res.json({ success: true, email: updated.notifyEmail });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }

@@ -3,8 +3,8 @@ import { useParams, Link } from "wouter";
 import { useSession, usePhaseExecutions } from "@/hooks/use-sessions";
 import { useProtocol } from "@/hooks/use-protocols";
 import { useLogs } from "@/hooks/use-logs";
-import { useQuery } from "@tanstack/react-query";
-import { adminFetch, queryClient } from "@/lib/queryClient";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { adminFetch, queryClient, apiRequest } from "@/lib/queryClient";
 import { startBehavioralTracking, stopBehavioralTracking } from "@/lib/behavioral-tracker";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -278,6 +278,21 @@ export default function SessionRunner() {
   });
 
   const { toast } = useToast();
+  const [notifyEmail, setNotifyEmail] = useState("");
+  const [notifyEmailSubmitted, setNotifyEmailSubmitted] = useState(false);
+  const notifyEmailMutation = useMutation({
+    mutationFn: async (email: string) => {
+      const res = await apiRequest("PATCH", `/api/sessions/${sessionId}/notify-email`, { email });
+      return res.json();
+    },
+    onSuccess: () => {
+      setNotifyEmailSubmitted(true);
+      toast({ title: "Email saved", description: "You'll be notified when your run completes." });
+    },
+    onError: (err: any) => {
+      toast({ title: "Failed to save email", description: err.message, variant: "destructive" });
+    },
+  });
   const [expandedLogs, setExpandedLogs] = useState<Set<number>>(new Set());
   const [overrideJustification, setOverrideJustification] = useState("");
   const [overrideLoading, setOverrideLoading] = useState(false);
@@ -895,10 +910,39 @@ export default function SessionRunner() {
                             style={{ width: `${Math.round(((autoRunStatus?.currentPhaseIndex ?? currentPhaseIndex) / (autoRunStatus?.totalPhases ?? totalPhases)) * 100)}%` }}
                           />
                         </div>
-                        <div className="flex items-center gap-2 text-xs text-blue-300/60">
-                          <Mail className="w-3 h-3" />
-                          <span>Check back later to see your results. Email notifications are sent when SMTP is configured.</span>
-                        </div>
+                        {notifyEmailSubmitted || session?.notifyEmail ? (
+                          <div className="flex items-center gap-2 text-xs text-green-400/80" data-testid="text-notify-email-confirmed">
+                            <Check className="w-3 h-3" />
+                            <span>You'll be notified at <strong>{session?.notifyEmail || notifyEmail}</strong> when this run completes.</span>
+                          </div>
+                        ) : (
+                          <div className="space-y-2">
+                            <div className="flex items-center gap-2 text-xs text-blue-300/60">
+                              <Mail className="w-3 h-3" />
+                              <span>Want to leave? Enter your email to get notified when your run finishes.</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="email"
+                                data-testid="input-notify-email-midrun"
+                                placeholder="your@email.com"
+                                value={notifyEmail}
+                                onChange={e => setNotifyEmail(e.target.value)}
+                                className="flex-1 bg-black/30 border border-blue-500/20 rounded px-3 py-1.5 text-xs font-mono text-white/80 placeholder:text-white/30 outline-none focus:border-blue-400/50"
+                              />
+                              <Button
+                                data-testid="button-submit-notify-email"
+                                size="sm"
+                                disabled={!notifyEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()) || notifyEmailMutation.isPending}
+                                onClick={() => notifyEmailMutation.mutate(notifyEmail.trim())}
+                                className="text-xs font-mono shrink-0"
+                                style={{ background: "rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.9)", border: "1px solid rgba(0,229,255,0.3)" }}
+                              >
+                                {notifyEmailMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : "Notify Me"}
+                              </Button>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     </CardContent>
                   </Card>

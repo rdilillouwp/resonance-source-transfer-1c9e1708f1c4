@@ -163,6 +163,13 @@ async function advanceSessionInner(
   const pipeline: "core" | "packaging" = isPackagingPhase ? "packaging" : "core";
   const startTs = Date.now();
 
+  const heartbeatInterval = setInterval(() => {
+    storage.touchSessionHeartbeat(sessionId).catch(err =>
+      console.error(`[HEARTBEAT] Failed to touch session ${sessionId}:`, err)
+    );
+  }, 60_000);
+
+  try {
   const priorLogs = await storage.getAuditLogs(sessionId);
   const passedPhaseIds = new Set(
     priorLogs
@@ -655,6 +662,9 @@ async function advanceSessionInner(
     adapterNote: adapterTranslated ? "External observation schema detected and translated to Phase I structure." : undefined,
     ecpeSummary,
   };
+  } finally {
+    clearInterval(heartbeatInterval);
+  }
 }
 
 function buildEcpeSummary(ecpeReports: Array<{ evidenceId: number; sourceType: string; claims: Array<{ baseCredibilityScore: number; reasoningWeight: number; eliminationEligible: boolean; memoryEligible: boolean }>; isQuarantined: boolean; isFlaggedAdversarial: boolean }>): Record<string, unknown> {

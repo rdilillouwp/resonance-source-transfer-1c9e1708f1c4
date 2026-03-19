@@ -39,6 +39,8 @@ async function resolveSessionEmail(sessionId: number): Promise<string | null> {
   const session = await storage.getSession(sessionId);
   if (!session) return null;
 
+  if (session.notifyEmail) return session.notifyEmail;
+
   if (session.inviteCodeId) {
     const accessRequests = await storage.getAccessRequests();
     const match = accessRequests.find(r => r.inviteCodeId === session.inviteCodeId);

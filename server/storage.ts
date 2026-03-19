@@ -49,6 +49,8 @@ export interface IStorage {
   createSession(session: InsertSession & { executionMode?: string }): Promise<Session>;
   updateSessionStatus(id: number, status: string, phaseIndex: number): Promise<Session>;
   updateSessionPhaseRoute(id: number, phaseRoute: string[]): Promise<Session>;
+  updateSessionNotifyEmail(id: number, email: string): Promise<Session>;
+  touchSessionHeartbeat(id: number): Promise<void>;
 
   createPhaseExecution(execution: Omit<PhaseExecution, "id" | "createdAt" | "updatedAt">): Promise<PhaseExecution>;
   updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number): Promise<PhaseExecution>;
@@ -408,6 +410,20 @@ export class DatabaseStorage implements IStorage {
       .where(eq(sessions.id, id))
       .returning();
     return updated;
+  }
+
+  async updateSessionNotifyEmail(id: number, email: string): Promise<Session> {
+    const [updated] = await db.update(sessions)
+      .set({ notifyEmail: email, updatedAt: new Date() })
+      .where(eq(sessions.id, id))
+      .returning();
+    return updated;
+  }
+
+  async touchSessionHeartbeat(id: number): Promise<void> {
+    await db.update(sessions)
+      .set({ updatedAt: new Date() })
+      .where(eq(sessions.id, id));
   }
 
   async createPhaseExecution(execution: Omit<PhaseExecution, "id" | "createdAt" | "updatedAt">): Promise<PhaseExecution> {
