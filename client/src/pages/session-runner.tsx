@@ -217,7 +217,11 @@ export default function SessionRunner() {
   const { data: phaseExecutions } = usePhaseExecutions(sessionId);
   const { data: telemetryData, isLoading: isTelemetryLoading } = useQuery<{ sessionId: number; events: TelemetryEvent[] }>({
     queryKey: ["/api/admin/sequential-run", sessionId, "telemetry"],
-    queryFn: () => adminFetch(`/api/admin/sequential-run/${sessionId}/telemetry`).then(r => r.json()),
+    queryFn: async () => {
+      const r = await adminFetch(`/api/admin/sequential-run/${sessionId}/telemetry`);
+      if (!r.ok) return { sessionId, events: [] };
+      return r.json();
+    },
     enabled: !!sessionId,
     refetchInterval: session?.status === "completed" ? false : 6000,
   });
@@ -273,7 +277,11 @@ export default function SessionRunner() {
 
   const { data: runtimeLayers, isLoading: isLayersLoading } = useQuery<RuntimeLayerSummary>({
     queryKey: ["/api/admin/sessions", sessionId, "runtime-layers"],
-    queryFn: () => adminFetch(`/api/admin/sessions/${sessionId}/runtime-layers`).then(r => r.json()),
+    queryFn: async () => {
+      const r = await adminFetch(`/api/admin/sessions/${sessionId}/runtime-layers`);
+      if (!r.ok) throw new Error("Failed to load runtime layers");
+      return r.json();
+    },
     enabled: !!sessionId,
     refetchInterval: session?.status === "completed" ? false : 6000,
   });
@@ -819,13 +827,19 @@ export default function SessionRunner() {
                   </div>
 
                   {execSummary.summaryText && (() => {
-                    let displayText = execSummary.summaryText;
+                    let displayText: string = execSummary.summaryText;
                     try {
-                      const parsed = JSON.parse(execSummary.summaryText);
-                      if (typeof parsed === "object" && parsed !== null) {
-                        displayText = parsed.overallAssessment || parsed.summary || parsed.assessment || Object.values(parsed).find((v: any) => typeof v === "string" && v.length > 40) as string || execSummary.summaryText;
+                      let jsonStr = execSummary.summaryText.trim();
+                      if (jsonStr.startsWith("```")) {
+                        jsonStr = jsonStr.replace(/^```(?:json)?\s*\n?/, "").replace(/\n?```\s*$/, "");
                       }
-                    } catch (err) { console.error("Failed to parse summary text:", err); }
+                      const parsed = JSON.parse(jsonStr);
+                      if (typeof parsed === "object" && parsed !== null) {
+                        const candidate = [parsed.overallAssessment, parsed.summary, parsed.assessment, ...Object.values(parsed)].find((v: unknown) => typeof v === "string" && v.length > 40);
+                        displayText = typeof candidate === "string" ? candidate : execSummary.summaryText;
+                      }
+                    } catch { }
+                    if (typeof displayText !== "string") displayText = execSummary.summaryText;
                     if (displayText.startsWith("{") || displayText.startsWith("[")) {
                       const { riskLevel, keyFindings } = execSummary;
                       displayText = `Session assessed at ${riskLevel} risk level. ${(keyFindings || []).slice(0, 2).join(". ")}.`;
