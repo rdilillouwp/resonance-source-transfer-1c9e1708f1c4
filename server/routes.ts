@@ -2543,7 +2543,7 @@ export async function registerRoutes(
       const usageIps = byIpRaw.map(r => r.clientIp).filter((ip): ip is string => !!ip && ip !== "unknown");
       interface UsageGeoRow { ip: string; city: string | null; country: string | null; country_code: string | null; is_vpn: boolean; }
       const usageGeoRows = usageIps.length > 0
-        ? await db.execute(sql`SELECT ip, city, country, country_code, is_vpn FROM ip_intelligence WHERE ip = ANY(${usageIps})`)
+        ? await db.execute(sql`SELECT ip, city, country, country_code, is_vpn FROM ip_intelligence WHERE ip IN (${sql.join(usageIps.map(ip => sql`${ip}`), sql`, `)})`)
         : { rows: [] };
       const usageGeoMap = new Map((usageGeoRows.rows as UsageGeoRow[]).map(r => [r.ip, r]));
 
@@ -2779,7 +2779,7 @@ export async function registerRoutes(
 
       const topIps = topUsersRaw.map(u => u.ip).filter(ip => ip !== "unknown");
       const geoRows = topIps.length > 0
-        ? await db.execute(sql`SELECT ip, city, country, country_code, is_vpn FROM ip_intelligence WHERE ip = ANY(${topIps})`)
+        ? await db.execute(sql`SELECT ip, city, country, country_code, is_vpn FROM ip_intelligence WHERE ip IN (${sql.join(topIps.map(ip => sql`${ip}`), sql`, `)})`)
         : { rows: [] };
       interface GeoRow { ip: string; city: string | null; country: string | null; country_code: string | null; is_vpn: boolean; }
       const geoMap = new Map((geoRows.rows as GeoRow[]).map(r => [r.ip, r]));

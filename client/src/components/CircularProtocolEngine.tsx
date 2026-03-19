@@ -194,8 +194,12 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
   const [activeRadialTicks, setActiveRadialTicks] = useState(false);
   const [retryStutter, setRetryStutter] = useState(false);
   const [hardlockSeize, setHardlockSeize] = useState(false);
+  const [sigilPulse, setSigilPulse] = useState(false);
   const torqueTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeTickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sigilPulseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const transitionBurstTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const frameCountRef = useRef(0);
   const burstDebounceRef = useRef(0);
 
   const [heartbeat, setHeartbeat] = useState(0);
@@ -206,6 +210,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
   const wheelGroup2Ref = useRef<SVGGElement>(null);
   const activePhaseNumRef = useRef<number | null>(null);
   const completedCountRef = useRef(0);
+  const [validationIntensity, setValidationIntensity] = useState(0);
 
   useEffect(() => {
     completedCountRef.current = completedCount;
