@@ -46,6 +46,114 @@ interface PublicSessionViewData {
   hardlockReason: string | null;
 }
 
+interface ParsedBlock {
+  type: "heading" | "bullet" | "numbered" | "paragraph" | "blank";
+  content: string;
+  level?: number;
+}
+
+function parseOutputText(text: string): ParsedBlock[] {
+  const lines = text.split("\n");
+  const blocks: ParsedBlock[] = [];
+  let paragraphBuffer: string[] = [];
+
+  const flushParagraph = () => {
+    if (paragraphBuffer.length > 0) {
+      blocks.push({ type: "paragraph", content: paragraphBuffer.join("\n") });
+      paragraphBuffer = [];
+    }
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const trimmed = line.trim();
+
+    if (trimmed === "") {
+      flushParagraph();
+      continue;
+    }
+
+    const stripped = trimmed.replace(/^[#*\-—─═]+\s*/, "").replace(/\s*[#*\-—─═]+$/, "");
+    const isAllCaps = /^[A-Z][A-Z\s,.:&\-—/()]{3,}$/.test(stripped) && stripped.length >= 4;
+    if (isAllCaps) {
+      flushParagraph();
+      const level = trimmed.startsWith("##") ? 2 : trimmed.startsWith("#") ? 1 : 1;
+      blocks.push({ type: "heading", content: stripped, level });
+      continue;
+    }
+
+    if (/^\s*[-•–]\s+/.test(line)) {
+      flushParagraph();
+      blocks.push({ type: "bullet", content: trimmed.replace(/^[-•–]\s+/, "") });
+      continue;
+    }
+
+    if (/^\s*\d+[.)]\s+/.test(line)) {
+      flushParagraph();
+      const match = trimmed.match(/^(\d+)[.)]\s+(.*)/);
+      if (match) {
+        blocks.push({ type: "numbered", content: match[2], level: parseInt(match[1]) });
+      }
+      continue;
+    }
+
+    paragraphBuffer.push(trimmed);
+  }
+
+  flushParagraph();
+  return blocks;
+}
+
+function FormattedOutput({ text, testId, textColor = "text-white/75" }: { text: string; testId: string; textColor?: string }) {
+  const blocks = useMemo(() => parseOutputText(text), [text]);
+
+  return (
+    <div className="space-y-3" data-testid={testId}>
+      {blocks.map((block, i) => {
+        switch (block.type) {
+          case "heading":
+            return (
+              <div key={i} className="pt-5 pb-2 first:pt-0">
+                <h3
+                  className="font-orbitron text-sm tracking-[0.2em] font-bold uppercase"
+                  style={{ color: "rgba(0,229,255,0.85)" }}
+                  data-testid={`heading-section-${i}`}
+                >
+                  {block.content}
+                </h3>
+                <div className="mt-1.5 h-px" style={{ background: "linear-gradient(to right, rgba(0,229,255,0.3), transparent)" }} />
+              </div>
+            );
+          case "bullet":
+            return (
+              <div key={i} className="flex gap-2 pl-2">
+                <span className="shrink-0 mt-1.5 w-1.5 h-1.5 rounded-full" style={{ background: "rgba(0,229,255,0.4)" }} />
+                <p className={`text-sm leading-relaxed ${textColor}`}>{block.content}</p>
+              </div>
+            );
+          case "numbered":
+            return (
+              <div key={i} className="flex gap-2.5 pl-2">
+                <span className="shrink-0 text-sm font-bold" style={{ color: "rgba(0,229,255,0.5)", minWidth: "1.25rem" }}>
+                  {block.level}.
+                </span>
+                <p className={`text-sm leading-relaxed ${textColor}`}>{block.content}</p>
+              </div>
+            );
+          case "paragraph":
+            return (
+              <p key={i} className={`text-sm leading-relaxed ${textColor}`}>
+                {block.content}
+              </p>
+            );
+          default:
+            return null;
+        }
+      })}
+    </div>
+  );
+}
+
 
 function StatusBadge({ status }: { status: string }) {
   if (status === "completed") {
@@ -66,29 +174,38 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 
-function CertificationSeal({ status, integrityScore }: { status: string; integrityScore: number }) {
-  const isCertified = status === "completed";
+function CompactHeader({ data }: { data: PublicSessionViewData }) {
+  const isCertified = data.status === "completed";
   return (
-    <div className="flex flex-col items-center gap-3 py-6" data-testid="certification-seal">
-      <div className={`w-24 h-24 rounded-full border-2 flex items-center justify-center ${
+    <div className="flex items-center gap-4 rounded-xl px-4 py-3 mb-6" style={{
+      background: isCertified ? "rgba(0,229,255,0.04)" : "rgba(239,68,68,0.04)",
+      border: `1px solid ${isCertified ? "rgba(0,229,255,0.15)" : "rgba(239,68,68,0.15)"}`,
+    }} data-testid="certification-seal">
+      <div className={`w-12 h-12 rounded-full border-2 flex items-center justify-center shrink-0 ${
         isCertified ? "border-[#00e5ff]/40" : "border-destructive/40"
       }`} style={{
         background: isCertified ? "rgba(0,229,255,0.06)" : "rgba(239,68,68,0.06)",
-        boxShadow: isCertified ? "0 0 40px rgba(0,229,255,0.15), inset 0 0 20px rgba(0,229,255,0.05)" : "0 0 40px rgba(239,68,68,0.1)"
+        boxShadow: isCertified ? "0 0 20px rgba(0,229,255,0.12)" : "0 0 20px rgba(239,68,68,0.08)",
       }}>
         {isCertified
-          ? <Shield className="w-10 h-10" style={{ color: "#00e5ff" }} />
-          : <Lock className="w-10 h-10 text-destructive/70" />}
+          ? <Shield className="w-5 h-5" style={{ color: "#00e5ff" }} />
+          : <Lock className="w-5 h-5 text-destructive/70" />}
       </div>
-      <div className="text-center">
-        <div className="font-orbitron text-sm tracking-[0.3em] font-bold"
-          style={{ color: isCertified ? "#00e5ff" : "hsl(var(--destructive))" }}>
-          {isCertified ? "APPROVED" : "NEEDS REVIEW"}
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="font-orbitron text-sm tracking-[0.2em] font-bold"
+            style={{ color: isCertified ? "#00e5ff" : "hsl(var(--destructive))" }}>
+            {isCertified ? "APPROVED" : "NEEDS REVIEW"}
+          </span>
+          <span className="text-sm" style={{ color: "rgba(255,255,255,0.3)" }}>
+            Quality: {data.integrityScore}%
+          </span>
         </div>
-        <div className="text-sm mt-1" style={{ color: "rgba(255,255,255,0.3)" }}>
-          Quality Score: {integrityScore}%
+        <div className="text-sm mt-0.5" style={{ color: "rgba(255,255,255,0.25)" }}>
+          {new Date(data.createdAt).toLocaleDateString()} · {data.proof?.runId || `Session #${data.sessionId}`}
         </div>
       </div>
+      <StatusBadge status={data.status} />
     </div>
   );
 }
@@ -270,6 +387,7 @@ export default function SessionView() {
   const { toast } = useToast();
   const [requestAccessOpen, setRequestAccessOpen] = useState(false);
   const [hardlockNoticeOpen, setHardlockNoticeOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   useEffect(() => {
     if (sessionId > 0) {
@@ -341,6 +459,7 @@ export default function SessionView() {
     );
   }
 
+  const hasDetails = Boolean(data.proof || (data.phaseTimeline?.length ?? 0) > 0);
 
   return (
     <div className="min-h-screen" style={{ background: "#060d14" }}>
@@ -358,46 +477,29 @@ export default function SessionView() {
               RESONANCE
             </span>
           </div>
-          <StatusBadge status={data.status} />
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleCopyLink}
+              className="gap-1.5 text-sm border-[#00e5ff]/20 text-[#00e5ff]/70 hover:bg-[#00e5ff]/10 hover:text-[#00e5ff]"
+              data-testid="button-copy-link"
+            >
+              <Copy className="w-3.5 h-3.5" /> Share
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleDownloadCert}
+              className="gap-1.5 text-sm border-[#00e5ff]/20 text-[#00e5ff]/70 hover:bg-[#00e5ff]/10 hover:text-[#00e5ff]"
+              data-testid="button-download-cert"
+            >
+              <Download className="w-3.5 h-3.5" /> Report
+            </Button>
+          </div>
         </div>
 
-        <CertificationSeal status={data.status} integrityScore={data.integrityScore} />
-
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
-          {[
-            { label: "RUN ID", value: data.proof?.runId, icon: Hash },
-            { label: "QUALITY", value: `${data.integrityScore}%`, icon: Shield },
-            { label: "VALIDATION", value: data.status === "completed" ? "Complete" : "Incomplete", icon: CheckCircle2 },
-            { label: "TIMESTAMP", value: new Date(data.createdAt).toLocaleDateString(), icon: Clock },
-          ].map(({ label, value, icon: Icon }) => (
-            <div key={label} className="rounded-lg p-3 text-center" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.10)" }}>
-              <Icon className="w-3.5 h-3.5 mx-auto mb-1" style={{ color: "rgba(0,229,255,0.4)" }} />
-              <div className="text-sm uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>{label}</div>
-              <div className="text-sm font-bold mt-0.5" style={{ color: "rgba(0,229,255,0.75)" }}>{value || "—"}</div>
-            </div>
-          ))}
-        </div>
-
-        <div className="flex gap-2 mb-6">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleCopyLink}
-            className="flex-1 gap-2 text-sm border-[#00e5ff]/20 text-[#00e5ff]/70 hover:bg-[#00e5ff]/10 hover:text-[#00e5ff]"
-            data-testid="button-copy-link"
-          >
-            <Copy className="w-3.5 h-3.5" /> Copy Share Link
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleDownloadCert}
-            className="flex-1 gap-2 text-sm border-[#00e5ff]/20 text-[#00e5ff]/70 hover:bg-[#00e5ff]/10 hover:text-[#00e5ff]"
-            data-testid="button-download-cert"
-          >
-            <Download className="w-3.5 h-3.5" /> Download Report
-          </Button>
-        </div>
+        <CompactHeader data={data} />
 
         {data.userInput && (
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.2)", border: "1px solid rgba(255,255,255,0.10)" }}>
@@ -406,9 +508,7 @@ export default function SessionView() {
               <span className="font-orbitron text-sm tracking-wider" style={{ color: "rgba(255,255,255,0.5)" }}>Your Input</span>
             </div>
             <div className="p-4">
-              <pre className="text-sm font-mono text-white/60 whitespace-pre-wrap break-words leading-relaxed" data-testid="text-user-input">
-                {data.userInput}
-              </pre>
+              <FormattedOutput text={data.userInput} testId="text-user-input" textColor="text-white/60" />
             </div>
           </div>
         )}
@@ -420,24 +520,20 @@ export default function SessionView() {
               <span className="font-orbitron text-sm tracking-wider" style={{ color: "rgba(0,229,255,0.85)" }}>Structured Analysis Output</span>
               <span className="text-sm" style={{ color: "rgba(0,229,255,0.35)" }}>— verified by multi-stage protocol</span>
             </div>
-            <div className="p-4">
-              <pre className="text-sm font-mono text-white/75 whitespace-pre-wrap break-words leading-relaxed" data-testid="text-protocol-output">
-                {data.protocolOutput}
-              </pre>
+            <div className="p-5">
+              <FormattedOutput text={data.protocolOutput} testId="text-protocol-output" textColor="text-white/75" />
             </div>
           </div>
         )}
 
         {data.standardOutput && !(data.status === "hardlocked" && !data.protocolOutput) && (
-          <div className="rounded-xl overflow-hidden mb-6 glass-panel">
-            <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
-              <span className="text-sm font-bold text-white/45">Standard AI Response</span>
-              <span className="text-sm text-white/20 border border-white/8 px-2 py-0.5 rounded">Unverified</span>
+          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.015)", border: "1px solid rgba(255,255,255,0.06)" }}>
+            <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+              <span className="text-sm font-bold text-white/35">Standard AI Response</span>
+              <span className="text-[11px] text-white/20 border border-white/8 px-1.5 py-0.5 rounded">Unverified</span>
             </div>
             <div className="p-4">
-              <pre className="text-sm font-mono text-white/50 whitespace-pre-wrap break-words leading-relaxed" data-testid="text-baseline-output">
-                {data.standardOutput}
-              </pre>
+              <FormattedOutput text={data.standardOutput} testId="text-baseline-output" textColor="text-white/40" />
             </div>
           </div>
         )}
@@ -449,9 +545,7 @@ export default function SessionView() {
               <span className="text-sm text-white/20 border border-white/8 px-2 py-0.5 rounded">Unverified</span>
             </div>
             <div className="p-4">
-              <pre className="text-sm font-mono text-white/65 whitespace-pre-wrap break-words leading-relaxed" data-testid="text-standard-output-fallback">
-                {data.standardOutput}
-              </pre>
+              <FormattedOutput text={data.standardOutput} testId="text-standard-output-fallback" textColor="text-white/55" />
             </div>
           </div>
         )}
@@ -484,56 +578,98 @@ export default function SessionView() {
           </div>
         )}
 
-        {data.phaseTimeline && (
+        {hasDetails && (
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }}>
-            <div className="px-4 py-3 flex items-center gap-2" data-testid="protocol-execution-summary">
+            <button
+              onClick={() => setDetailsOpen(!detailsOpen)}
+              className="w-full flex items-center gap-2.5 px-4 py-3 text-left hover:opacity-80 transition-opacity"
+              data-testid="button-details-toggle"
+            >
               {data.status === "completed" ? (
-                <>
-                  <CheckCircle2 className="w-4 h-4" style={{ color: "rgba(0,229,255,0.6)" }} />
-                  <span className="text-sm font-semibold" style={{ color: "rgba(0,229,255,0.7)" }}>
-                    Full protocol execution: Complete
-                  </span>
-                  <span className="text-sm" style={{ color: "rgba(0,229,255,0.35)" }}>
-                    — all validation stages passed
-                  </span>
-                </>
+                <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: "rgba(0,229,255,0.6)" }} />
               ) : (
-                <>
-                  <AlertCircle className="w-4 h-4" style={{ color: "rgba(239,68,68,0.6)" }} />
-                  <span className="text-sm font-semibold" style={{ color: "rgba(239,68,68,0.7)" }}>
-                    Protocol execution: Incomplete
-                  </span>
-                  <span className="text-sm" style={{ color: "rgba(239,68,68,0.35)" }}>
-                    — review required
-                  </span>
-                </>
+                <AlertCircle className="w-4 h-4 shrink-0" style={{ color: "rgba(239,68,68,0.6)" }} />
               )}
-            </div>
-          </div>
-        )}
-
-        {data.proof && (
-          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }}>
-            <div className="px-4 py-2.5" style={{ borderBottom: "1px solid rgba(0,229,255,0.06)" }}>
-              <span className="font-orbitron text-sm tracking-wider" style={{ color: "rgba(0,229,255,0.6)" }}>
-                Verification Details
+              <span className="text-sm font-semibold flex-1" style={{ color: data.status === "completed" ? "rgba(0,229,255,0.7)" : "rgba(239,68,68,0.7)" }}>
+                {data.status === "completed"
+                  ? "Full protocol execution: Complete — all validation stages passed"
+                  : "Protocol execution: Incomplete — review required"}
               </span>
-            </div>
-            <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {[
-                ["Input Hash", data.proof.inputHash],
-                ["Verification ID", data.proof.executionHash],
-                ["Version", data.proof.protocolVersion],
-                ["Result", data.proof.validationResult],
-              ].map(([label, value]) => (
-                <div key={label as string} className="space-y-0.5">
-                  <div className="text-sm uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.3)" }}>{label}</div>
-                  <div className="text-sm font-mono font-bold" style={{ color: "rgba(0,229,255,0.65)" }} data-testid={`text-proof-${(label as string).toLowerCase().replace(/\s/g, "-")}`}>
-                    {value || "—"}
-                  </div>
+              <span className="text-sm" style={{ color: "rgba(255,255,255,0.25)" }}>Details</span>
+              {detailsOpen
+                ? <ChevronDown className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.3)" }} />
+                : <ChevronRight className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.3)" }} />}
+            </button>
+
+            {detailsOpen && (
+              <div className="border-t" style={{ borderColor: "rgba(0,229,255,0.06)" }}>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-4">
+                  {[
+                    { label: "RUN ID", value: data.proof?.runId },
+                    { label: "VALIDATION", value: data.status === "completed" ? "Complete" : "Incomplete" },
+                    { label: "TIMESTAMP", value: new Date(data.createdAt).toLocaleDateString() },
+                  ].map(({ label, value }) => (
+                    <div key={label} className="space-y-0.5">
+                      <div className="text-sm uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.3)" }}>{label}</div>
+                      <div className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.65)" }}>{value || "—"}</div>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+
+                {data.proof && (
+                  <div className="border-t p-4" style={{ borderColor: "rgba(0,229,255,0.06)" }}>
+                    <div className="text-sm uppercase tracking-wider mb-3" style={{ color: "rgba(0,229,255,0.4)" }}>Verification Details</div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {[
+                        ["Input Hash", data.proof.inputHash],
+                        ["Verification ID", data.proof.executionHash],
+                        ["Version", data.proof.protocolVersion],
+                        ["Result", data.proof.validationResult],
+                      ].map(([label, value]) => (
+                        <div key={label as string} className="space-y-0.5">
+                          <div className="text-sm uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.3)" }}>{label}</div>
+                          <div className="text-sm font-mono font-bold" style={{ color: "rgba(0,229,255,0.65)" }} data-testid={`text-proof-${(label as string).toLowerCase().replace(/\s/g, "-")}`}>
+                            {value || "—"}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {data.phaseTimeline && data.phaseTimeline.length > 0 && (
+                  <div className="border-t p-4" style={{ borderColor: "rgba(0,229,255,0.06)" }}>
+                    <div className="text-sm uppercase tracking-wider mb-3" style={{ color: "rgba(0,229,255,0.4)" }}>Phase Timeline</div>
+                    <div className="flex flex-wrap gap-2" data-testid="phase-timeline">
+                      {data.phaseTimeline.map((phase, idx) => {
+                        const stateColors: Record<string, string> = {
+                          complete: "rgba(0,229,255,0.6)",
+                          retry: "rgba(255,193,7,0.6)",
+                          hardlock: "rgba(239,68,68,0.6)",
+                          skipped: "rgba(255,255,255,0.2)",
+                          pending: "rgba(255,255,255,0.15)",
+                          processing: "rgba(0,229,255,0.4)",
+                        };
+                        const color = stateColors[phase.state] || "rgba(255,255,255,0.2)";
+                        return (
+                          <div key={idx} className="flex items-center gap-1.5 rounded px-2 py-1" style={{ background: "rgba(255,255,255,0.03)", border: `1px solid ${color}` }} data-testid={`phase-entry-${idx}`}>
+                            <div className="w-2 h-2 rounded-full" style={{ background: color }} />
+                            <span className="text-sm font-mono" style={{ color }}>
+                              P{phase.phaseNumber}
+                            </span>
+                            {phase.retries > 0 && (
+                              <span className="text-[10px]" style={{ color: "rgba(255,255,255,0.3)" }}>
+                                ×{phase.retries}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 

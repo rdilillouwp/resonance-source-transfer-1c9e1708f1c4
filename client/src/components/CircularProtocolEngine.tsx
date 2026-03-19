@@ -90,15 +90,15 @@ function buildDynamicCategories(activePhaseNums: number[], labels: Record<number
 }
 
 const CATEGORY_RING_COLORS = [
-  { color: "#00e5ff", glow: "rgba(0,229,255,0.5)" },
-  { color: "#00b8d4", glow: "rgba(0,184,212,0.5)" },
-  { color: "#0097a7", glow: "rgba(0,151,167,0.5)" },
-  { color: "#4dd0e1", glow: "rgba(77,208,225,0.5)" },
-  { color: "#e11d48", glow: "rgba(225,29,72,0.5)" },
-  { color: "#a855f7", glow: "rgba(168,85,247,0.5)" },
+  { color: "#00e5ff", glow: "rgba(0,229,255,0.5)", dim: "rgba(0,229,255,0.15)" },
+  { color: "#00b8d4", glow: "rgba(0,184,212,0.5)", dim: "rgba(0,184,212,0.15)" },
+  { color: "#0097a7", glow: "rgba(0,151,167,0.5)", dim: "rgba(0,151,167,0.15)" },
+  { color: "#4dd0e1", glow: "rgba(77,208,225,0.5)", dim: "rgba(77,208,225,0.15)" },
+  { color: "#e11d48", glow: "rgba(225,29,72,0.5)", dim: "rgba(225,29,72,0.15)" },
+  { color: "#a855f7", glow: "rgba(168,85,247,0.5)", dim: "rgba(168,85,247,0.15)" },
 ];
 
-const VALIDATION_RING_COLOR = "#f59e0b";
+const VALIDATION_RING_COLOR = { color: "#f59e0b", glow: "rgba(245,158,11,0.5)" };
 
 function getPhaseAngle(index: number, total: number): number {
   return (index / total) * 2 * Math.PI - Math.PI / 2;
@@ -205,7 +205,6 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
   const wheelGroup1Ref = useRef<SVGGElement>(null);
   const wheelGroup2Ref = useRef<SVGGElement>(null);
   const frameCountRef = useRef(0);
-
   const [transitionBurst, setTransitionBurst] = useState(false);
   const transitionBurstTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -213,6 +212,8 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
   const sigilPulseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [validationIntensity, setValidationIntensity] = useState(0);
+  const activePhaseNumRef = useRef<number | null>(null);
+  const completedCountRef = useRef(0);
 
   useEffect(() => {
     if (runState === "hardlocked" && prevRunStateRef.current !== "hardlocked") {
@@ -542,6 +543,15 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
             <feGaussianBlur stdDeviation="4" result="b" />
             <feComposite in="SourceGraphic" in2="b" operator="over" />
           </filter>
+          <filter id="validationGlow" x="-100%" y="-100%" width="300%" height="300%">
+            <feGaussianBlur stdDeviation="4" result="b" />
+            <feComposite in="SourceGraphic" in2="b" operator="over" />
+          </filter>
+          <filter id="desyncFlicker" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="2" result="b" />
+            <feTurbulence type="turbulence" baseFrequency="0.05" numOctaves="2" result="turb" />
+            <feDisplacementMap in="SourceGraphic" in2="turb" scale="3" />
+          </filter>
           <radialGradient id="pulseOutwardGrad" cx="50%" cy="50%" r="50%">
             <stop offset="0%" stopColor="#00e5ff" stopOpacity="1" />
             <stop offset="30%" stopColor="#00e5ff" stopOpacity="0.5" />
@@ -604,15 +614,15 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
                 const state = getState(phaseNum);
                 const isComplete = state === "complete";
+                const isProcessing = state === "processing" || state === "retry";
                 const isRetry = state === "retry";
-                const isProcessing = state === "processing" || isRetry;
                 const isError = state === "hardlock";
 
                 let fillColor = catColor.color;
                 let fillOp = 0.04;
                 if (isComplete) { fillOp = 0.55 + energyLevel * 0.2; }
-                else if (isRetry) { fillColor = VALIDATION_RING_COLOR; fillOp = 0.4; }
                 else if (isProcessing) { fillOp = 0.35 + energyLevel * 0.15; }
+                else if (isRetry) { fillColor = VALIDATION_RING_COLOR.color; fillOp = 0.4; }
                 else if (isError) { fillColor = "#8B0000"; fillOp = 0.45; }
 
                 const midA = (sa1 + sa2) / 2;
@@ -761,7 +771,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
                   <path key={`val-${i}`}
                     d={`M ${CX + valR * Math.cos(a1)} ${CY + valR * Math.sin(a1)} A ${valR} ${valR} 0 0 1 ${CX + valR * Math.cos(a2)} ${CY + valR * Math.sin(a2)}`}
                     fill="none"
-                    stroke={VALIDATION_RING_COLOR}
+                    stroke={VALIDATION_RING_COLOR.color}
                     strokeWidth={active ? 2.5 : 1}
                     strokeOpacity={active ? validationIntensity * 0.7 : validationIntensity * 0.25}
                     className={active ? "validation-ring-pulse" : ""}
