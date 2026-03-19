@@ -106,6 +106,7 @@ export interface IStorage {
 
   updateSessionStandardOutput(sessionId: number, output: string): Promise<void>;
   updateSessionStandardError(sessionId: number, error: string): Promise<void>;
+  updateSessionExecutionPath(sessionId: number, executionPath: string): Promise<void>;
   updateSessionRuntimeLayers(sessionId: number, layers: any): Promise<void>;
   updateSessionObjectiveScores(sessionId: number, scores: any): Promise<void>;
 
@@ -1036,6 +1037,12 @@ export class DatabaseStorage implements IStorage {
   async updateSessionStandardError(sessionId: number, error: string): Promise<void> {
     await db.update(sessions)
       .set({ standardError: error })
+      .where(eq(sessions.id, sessionId));
+  }
+
+  async updateSessionExecutionPath(sessionId: number, executionPath: string): Promise<void> {
+    await db.update(sessions)
+      .set({ executionPath })
       .where(eq(sessions.id, sessionId));
   }
 

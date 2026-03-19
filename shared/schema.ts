@@ -41,6 +41,7 @@ export const sessions = pgTable("sessions", {
   resonanceRating: real("resonance_rating"),
   objectiveScores: json("objective_scores"),
   executionMode: text("execution_mode").notNull().default("user"),
+  executionPath: text("execution_path"),
   notifyEmail: text("notify_email"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),

@@ -26,6 +26,19 @@ interface SessionProof {
   validationResult: string;
 }
 
+interface SelfCorrectionReport {
+  autoCorrected: boolean;
+  recoveryReason: string | null;
+  inferredTaskType: { categoryId: string; typeId: string } | null;
+  recoverabilityScore: number | null;
+  missingElements: string[];
+  scaffoldGenerated: boolean;
+  scaffoldContent: string | null;
+  originalInputPreserved: string | null;
+  correctionChangedOutcome: boolean;
+  executionPath: string | null;
+}
+
 interface PublicSessionViewData {
   sessionId: number;
   status: "completed" | "hardlocked";
@@ -44,6 +57,9 @@ interface PublicSessionViewData {
   completedCount: number;
   routePhaseCount: number;
   hardlockReason: string | null;
+  autoCorrected?: boolean;
+  autoCorrectionNote?: string | null;
+  selfCorrectionReport?: SelfCorrectionReport | null;
 }
 
 interface ParsedBlock {
@@ -227,11 +243,20 @@ function CompactHeader({ data }: { data: PublicSessionViewData }) {
         <div className="flex items-center gap-2 flex-wrap">
           <span className="font-orbitron text-sm tracking-[0.2em] font-bold"
             style={{ color: isCertified ? "#00e5ff" : "hsl(var(--destructive))" }}>
-            {isCertified ? "APPROVED" : "NEEDS REVIEW"}
+            {isCertified ? (data.autoCorrected ? "VALIDATED WITH AUTO-RECOVERY" : "APPROVED") : "NEEDS REVIEW"}
           </span>
           <span className="text-sm" style={{ color: "rgba(255,255,255,0.3)" }}>
             Quality: {data.integrityScore}%
           </span>
+          {data.autoCorrected && data.autoCorrectionNote && (
+            <span className="text-xs px-2 py-0.5 rounded-full" style={{
+              background: "rgba(255,191,0,0.08)",
+              color: "rgba(255,191,0,0.7)",
+              border: "1px solid rgba(255,191,0,0.15)",
+            }} data-testid="auto-correction-badge">
+              {data.autoCorrectionNote}
+            </span>
+          )}
         </div>
         <div className="text-sm mt-0.5" style={{ color: "rgba(255,255,255,0.25)" }}>
           {new Date(data.createdAt).toLocaleDateString()} · {data.proof?.runId || `Session #${data.sessionId}`}
@@ -266,6 +291,104 @@ function AtAGlanceSummary({ data }: { data: PublicSessionViewData }) {
           <span className="text-sm font-bold font-mono" style={{ color: "rgba(0,229,255,0.7)" }}>{value}</span>
         </div>
       ))}
+    </div>
+  );
+}
+
+function SelfCorrectionReportPanel({ report }: { report: SelfCorrectionReport }) {
+  return (
+    <div
+      className="rounded-lg px-5 py-4 mb-6"
+      style={{
+        background: "rgba(255,191,0,0.03)",
+        border: "1px solid rgba(255,191,0,0.12)",
+      }}
+      data-testid="self-correction-report"
+    >
+      <div className="flex items-center gap-2 mb-3">
+        <AlertCircle size={14} style={{ color: "rgba(255,191,0,0.7)" }} />
+        <span className="font-orbitron text-xs tracking-[0.15em] uppercase font-bold" style={{ color: "rgba(255,191,0,0.8)" }}>
+          Self-Correction Report
+        </span>
+        {report.executionPath && (
+          <span className="text-[10px] px-2 py-0.5 rounded-full font-mono" style={{
+            background: "rgba(255,191,0,0.06)",
+            color: "rgba(255,191,0,0.5)",
+            border: "1px solid rgba(255,191,0,0.1)",
+          }} data-testid="execution-path-badge">
+            {report.executionPath}
+          </span>
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm" data-testid="sc-report-details">
+        <div>
+          <span style={{ color: "rgba(255,255,255,0.35)" }}>Recovery Reason</span>
+          <div className="font-mono text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="sc-recovery-reason">
+            {report.recoveryReason || "—"}
+          </div>
+        </div>
+        <div>
+          <span style={{ color: "rgba(255,255,255,0.35)" }}>Inferred Task Type</span>
+          <div className="font-mono text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="sc-inferred-task-type">
+            {report.inferredTaskType ? `${report.inferredTaskType.categoryId} / ${report.inferredTaskType.typeId}` : "—"}
+          </div>
+        </div>
+        <div>
+          <span style={{ color: "rgba(255,255,255,0.35)" }}>Recoverability Score</span>
+          <div className="font-mono text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="sc-recoverability-score">
+            {report.recoverabilityScore !== null ? `${report.recoverabilityScore}/100` : "—"}
+          </div>
+        </div>
+        <div>
+          <span style={{ color: "rgba(255,255,255,0.35)" }}>Scaffold Injected</span>
+          <div className="font-mono text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="sc-scaffold-generated">
+            {report.scaffoldGenerated ? "Yes" : "No"}
+          </div>
+        </div>
+        <div>
+          <span style={{ color: "rgba(255,255,255,0.35)" }}>Correction Changed Outcome</span>
+          <div className="font-mono text-xs mt-0.5" style={{ color: report.correctionChangedOutcome ? "rgba(255,191,0,0.9)" : "rgba(255,255,255,0.7)" }} data-testid="sc-changed-outcome">
+            {report.correctionChangedOutcome ? "Yes — task type was reclassified from original selection" : "No — original task type preserved"}
+          </div>
+        </div>
+        {report.missingElements.length > 0 && (
+          <div>
+            <span style={{ color: "rgba(255,255,255,0.35)" }}>Missing Elements</span>
+            <div className="font-mono text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="sc-missing-elements">
+              {report.missingElements.join(", ")}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {report.scaffoldContent && (
+        <div className="mt-3 pt-3" style={{ borderTop: "1px solid rgba(255,191,0,0.08)" }}>
+          <span className="text-xs" style={{ color: "rgba(255,255,255,0.35)" }}>Injected Scaffold</span>
+          <div className="font-mono text-xs mt-1 px-3 py-2 rounded" style={{
+            background: "rgba(0,0,0,0.3)",
+            color: "rgba(255,191,0,0.5)",
+            maxHeight: "120px",
+            overflow: "auto",
+          }} data-testid="sc-scaffold-content">
+            {report.scaffoldContent}
+          </div>
+        </div>
+      )}
+
+      {report.originalInputPreserved && (
+        <div className="mt-3 pt-3" style={{ borderTop: "1px solid rgba(255,191,0,0.08)" }}>
+          <span className="text-xs" style={{ color: "rgba(255,255,255,0.35)" }}>Original Input (Preserved)</span>
+          <div className="font-mono text-xs mt-1 px-3 py-2 rounded" style={{
+            background: "rgba(0,0,0,0.3)",
+            color: "rgba(255,255,255,0.5)",
+            maxHeight: "120px",
+            overflow: "auto",
+          }} data-testid="sc-original-input">
+            {report.originalInputPreserved}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -561,6 +684,10 @@ export default function SessionView() {
 
         <CompactHeader data={data} />
         <AtAGlanceSummary data={data} />
+
+        {data.selfCorrectionReport && (
+          <SelfCorrectionReportPanel report={data.selfCorrectionReport} />
+        )}
 
         {data.userInput && (
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.2)", border: "1px solid rgba(255,255,255,0.10)" }}>

@@ -23,6 +23,7 @@ import { createHash, randomUUID } from "crypto";
 import { sanitizeProtocolOutput } from "./lib/output-sanitizer";
 import { computeObjectiveScores } from "./objective-scoring";
 import { isMetaInput, META_RESPONSE } from "./lib/runtime/meta-detector";
+import { runSelfCorrection, logSelfCorrectionEvent, type SelfCorrectionResult } from "./lib/runtime/self-correction-engine";
 import { isDrainingMode } from "./lib/runtime/session-tracker";
 import { generateCertificate } from "./lib/certificate-generator";
 import { sendCompletionNotification, sendRunCompletionEmail, isEmailConfigured } from "./lib/email-service";
@@ -32,6 +33,19 @@ import { generateRiskAnalysis, saveUserProfile, getUserProfile } from "./lib/int
 import { runMultiPerspectiveAnalysis, getPerspectivePool, type PerspectiveAnalysisResult } from "./lib/runtime/perspective-engine";
 import type { ProviderName } from "./lib/runtime/providers";
 import { verifyWebhookSignature, isPaypalConfigured, verifyPaypalConfiguration, createOrder, captureOrder } from "./lib/paypal-service";
+
+interface SelfCorrectionAuditDetails {
+  auto_corrected?: boolean;
+  execution_path?: string;
+  recovery_reason?: string | null;
+  inferred_task_type?: { categoryId: string; typeId: string } | null;
+  recoverability_score?: number | null;
+  missing_elements?: string[];
+  scaffold_generated?: boolean;
+  scaffold_content?: string | null;
+  original_input_preserved?: string | null;
+  block_reason?: string | null;
+}
 
 // In-memory session store: standard AI output + input for proof hashing (fast access)
 // Standard output is ALSO persisted to sessions.standardOutput so it survives server restarts.
@@ -104,13 +118,17 @@ function buildProof(
   completedPhases: number[],
   input: string,
   externalConstraintRetries: number = 0,
-  routePhaseCount: number = ALL_PHASE_IDS.length
+  routePhaseCount: number = ALL_PHASE_IDS.length,
+  autoCorrected: boolean = false
 ) {
   const integrityScore = computeIntegrityScore(status, totalRetries, completedPhases.length, routePhaseCount, externalConstraintRetries);
   const inputHash = createHash("sha256").update(input || "").digest("hex").slice(0, 16);
   const execData = `${sessionId}:${completedPhases.join(",")}:${totalRetries}:${status}`;
   const executionHash = createHash("sha256").update(execData).digest("hex").slice(0, 16);
   const allRouteCompleted = status === "completed" && completedPhases.length >= routePhaseCount;
+  const validationResult = allRouteCompleted
+    ? (autoCorrected ? ("CERTIFIED — AUTO-CORRECTED" as const) : ("CERTIFIED" as const))
+    : ("BLOCKED" as const);
   return {
     runId: `RUN-${sessionId.toString().padStart(5, "0")}`,
     protocolVersion: "1.1",
@@ -124,7 +142,8 @@ function buildProof(
     executionHash,
     phasesCompleted: completedPhases.length,
     phasesInRoute: routePhaseCount,
-    validationResult: allRouteCompleted ? ("CERTIFIED" as const) : ("BLOCKED" as const),
+    validationResult,
+    autoCorrected,
   };
 }
 
@@ -5325,7 +5344,44 @@ Rules:
         },
       });
 
-      const enrichedInput = input;
+      const selfCorrectionResult = runSelfCorrection(input, analysisType);
+
+      await logSelfCorrectionEvent(session.id, selfCorrectionResult);
+
+      if (selfCorrectionResult.executionPath === "BLOCKED_UNRECOVERABLE") {
+        const blockMsg = selfCorrectionResult.blockReason || "Input could not be recovered for analysis.";
+        sessionStore.set(session.id, { output: "", loading: false, input, error: blockMsg });
+        await storage.updateSessionExecutionPath(session.id, "BLOCKED_UNRECOVERABLE");
+        storage.updateSessionStatus(session.id, "hardlocked", 0).catch(err => console.error(`[SC] Failed to mark session ${session.id} hardlocked:`, err));
+        storage.updateSessionStandardError(session.id, blockMsg).catch(err => console.error(`[SC] Failed to save error for session ${session.id}:`, err));
+        await storage.createAuditLog({
+          sessionId: session.id,
+          action: "self_correction_block",
+          prompt: input,
+          details: {
+            execution_path: selfCorrectionResult.executionPath,
+            block_reason: selfCorrectionResult.blockReason,
+            recoverability_score: selfCorrectionResult.recoverabilityScore,
+          },
+        });
+        res.json({ sessionId: session.id, inputContentType, routePhaseCount: phaseRoute.length });
+        return;
+      }
+
+      const enrichedInput = selfCorrectionResult.executionPath === "AUTO_CORRECTED_EXECUTION"
+        ? selfCorrectionResult.correctedInput
+        : input;
+
+      const effectiveAnalysisType = selfCorrectionResult.inferredTaskType || analysisType;
+
+      await storage.updateSessionExecutionPath(session.id, selfCorrectionResult.executionPath);
+
+      let activePhaseRoute = phaseRoute;
+      if (selfCorrectionResult.executionPath === "AUTO_CORRECTED_EXECUTION" && effectiveAnalysisType && !isAdminSession) {
+        const correctedRoute = detectPhaseRoute(enrichedInput, inputContentType, effectiveAnalysisType);
+        activePhaseRoute = correctedRoute.phaseIds;
+        await storage.updateSessionPhaseRoute(session.id, activePhaseRoute);
+      }
 
       sessionStore.set(session.id, { output: "", loading: true, input });
 
@@ -5339,7 +5395,7 @@ Rules:
           prompt: input,
           details: { inputLength: input.length, routeProfile, provider },
         }).catch(err => console.error(`[SPINE] Failed to log meta_input_detected for session ${session.id}:`, err));
-        res.json({ sessionId: session.id, inputContentType, routePhaseCount: phaseRoute.length });
+        res.json({ sessionId: session.id, inputContentType, routePhaseCount: activePhaseRoute.length });
         return;
       }
 
@@ -5397,7 +5453,7 @@ Rules:
           }
         };
         let lastPhaseIndex = 0;
-        let liveRoute = phaseRoute.slice();
+        let liveRoute = activePhaseRoute.slice();
         const completedIds = new Set<string>();
         try {
           for (let i = 0; i < liveRoute.length; i++) {
@@ -5406,7 +5462,7 @@ Rules:
             if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "hardlocked_reviewable" || currentSession.status === "completed" || currentSession.status === "knowledge_gap") {
               break;
             }
-            const advResult = await advanceSession(session.id, protocolDef, enrichedInput, provider, resolvedUserApiKey, inputContentType, imageData, analysisType);
+            const advResult = await advanceSession(session.id, protocolDef, enrichedInput, provider, resolvedUserApiKey, inputContentType, imageData, effectiveAnalysisType);
             const currentPhaseId = liveRoute[i];
             if (advResult.success && currentPhaseId) {
               completedIds.add(currentPhaseId);
@@ -5464,7 +5520,7 @@ Rules:
       res.json({
         sessionId: session.id,
         inputContentType,
-        routePhaseCount: phaseRoute.length,
+        routePhaseCount: activePhaseRoute.length,
       });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
@@ -5623,6 +5679,32 @@ Rules:
           details: { routeProfile, phaseCount: phaseRoute.length, rationale: compRouteRationale ?? [], provider: providerName },
         });
 
+        const compScResult = runSelfCorrection(input, analysisType);
+        await logSelfCorrectionEvent(session.id, compScResult);
+
+        if (compScResult.executionPath === "BLOCKED_UNRECOVERABLE") {
+          const compBlockMsg = compScResult.blockReason || "Input could not be recovered for analysis.";
+          sessionStore.set(session.id, { output: "", loading: false, input, error: compBlockMsg });
+          await storage.updateSessionExecutionPath(session.id, "BLOCKED_UNRECOVERABLE");
+          storage.updateSessionStatus(session.id, "hardlocked", 0).catch(err => console.error(`[SC] Failed to mark comparison session ${session.id} hardlocked:`, err));
+          storage.updateSessionStandardError(session.id, compBlockMsg).catch(err => console.error(`[SC] Failed to save error for comparison session ${session.id}:`, err));
+          continue;
+        }
+
+        const compEnrichedInput = compScResult.executionPath === "AUTO_CORRECTED_EXECUTION"
+          ? compScResult.correctedInput
+          : input;
+
+        const compEffectiveAnalysisType = compScResult.inferredTaskType || analysisType;
+        await storage.updateSessionExecutionPath(session.id, compScResult.executionPath);
+
+        let compActivePhaseRoute = phaseRoute;
+        if (compScResult.executionPath === "AUTO_CORRECTED_EXECUTION" && compEffectiveAnalysisType && !isAdminSession) {
+          const correctedCompRoute = detectPhaseRoute(compEnrichedInput, inputContentType, compEffectiveAnalysisType);
+          compActivePhaseRoute = correctedCompRoute.phaseIds;
+          await storage.updateSessionPhaseRoute(session.id, compActivePhaseRoute);
+        }
+
         sessionStore.set(session.id, { output: "", loading: true, input });
 
         const userApiKey = resolvedByokKeys[providerName] || undefined;
@@ -5638,8 +5720,8 @@ Rules:
         (async () => {
           try {
             const userContent = imageData
-              ? [{ type: "image_url" as const, image_url: { url: imageData } }, { type: "text" as const, text: input }]
-              : input;
+              ? [{ type: "image_url" as const, image_url: { url: imageData } }, { type: "text" as const, text: compEnrichedInput }]
+              : compEnrichedInput;
             const callResult = await callModel({
               provider: providerName as any,
               ...(providerName === "openai" ? { model: "gpt-4o-mini" } : {}),
@@ -5685,7 +5767,7 @@ Rules:
           };
           (async () => {
             let lastPhaseIndex = 0;
-            let liveRoute = [...phaseRoute];
+            let liveRoute = [...compActivePhaseRoute];
             const completedIds = new Set<string>();
             try {
               for (let i = 0; i < liveRoute.length; i++) {
@@ -5693,7 +5775,7 @@ Rules:
                 const currentSession = await storage.getSession(currentSid);
                 if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "hardlocked_reviewable" || currentSession.status === "completed" || currentSession.status === "knowledge_gap") break;
                 const currentPhaseId = liveRoute[i];
-                const advResult = await advanceSession(currentSid, protocolDef, input, providerName, userApiKey, inputContentType, imageData, analysisType);
+                const advResult = await advanceSession(currentSid, protocolDef, compEnrichedInput, providerName, userApiKey, inputContentType, imageData, compEffectiveAnalysisType);
                 if (advResult?.success && currentPhaseId) {
                   completedIds.add(currentPhaseId);
                 }
@@ -6066,10 +6148,32 @@ Be specific about content differences, not process details. Do not mention inter
         || logs.find(l => l.action === "session_input")?.prompt
         || "";
 
-      // Compute integrity score and execution proof
+      const selfCorrectionLog = logs.find(l => l.action === "self_correction");
+      const scDetails = selfCorrectionLog?.details as SelfCorrectionAuditDetails | undefined;
+      const wasAutoCorrected = scDetails?.auto_corrected === true;
+      const sessionAnalysisType = session.analysisType as Record<string, unknown> | null;
+      const inferredType = scDetails?.inferred_task_type ?? null;
+      const originalType = sessionAnalysisType as { categoryId?: string; typeId?: string } | null;
+      const didCorrectionChangeOutcome = inferredType !== null && (
+        inferredType.categoryId !== originalType?.categoryId ||
+        inferredType.typeId !== originalType?.typeId
+      );
+      const selfCorrectionInfo = wasAutoCorrected ? {
+        autoCorrected: true,
+        recoveryReason: scDetails?.recovery_reason ?? null,
+        inferredTaskType: inferredType,
+        recoverabilityScore: scDetails?.recoverability_score ?? null,
+        missingElements: scDetails?.missing_elements ?? [],
+        scaffoldGenerated: scDetails?.scaffold_generated ?? false,
+        scaffoldContent: scDetails?.scaffold_content ?? null,
+        originalInputPreserved: scDetails?.original_input_preserved ?? null,
+        correctionChangedOutcome: didCorrectionChangeOutcome,
+        executionPath: session.executionPath ?? scDetails?.execution_path ?? null,
+      } : null;
+
       const proofStatus: "running" | "completed" | "hardlocked" = status === "knowledge_gap" || status === "hardlocked_reviewable" ? "completed" : status === "cancelled" ? "running" : status;
       const integrityScore = computeIntegrityScore(proofStatus, totalRetries, completedCount, totalPhases, totalExternalConstraintRetries);
-      const proof = buildProof(sessionId, session.provider, proofStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, totalPhases);
+      const proof = buildProof(sessionId, session.provider, proofStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, totalPhases, wasAutoCorrected);
 
       // Build sanitized hardlock reason if hardlocked
       let hardlockReason: string | null = null;
@@ -6138,6 +6242,9 @@ Be specific about content differences, not process details. Do not mention inter
         isAdmin,
         serverStartedAt,
         serverCompletedAt,
+        autoCorrected: wasAutoCorrected,
+        autoCorrectionNote: wasAutoCorrected && !isAdmin ? "Input interpreted and structured automatically" : null,
+        selfCorrectionReport: wasAutoCorrected && isAdmin ? selfCorrectionInfo : null,
       });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
@@ -6185,8 +6292,13 @@ Be specific about content differences, not process details. Do not mention inter
       }
       const normalizedStatus = (session.status === "hardlocked_reviewable" ? "hardlocked" : session.status) as "completed" | "hardlocked";
       const routePhaseCount = (session.phaseRoute as string[] || ALL_PHASE_IDS).length;
+
+      const publicScLog = logs.find(l => l.action === "self_correction");
+      const publicScDetails = publicScLog?.details as SelfCorrectionAuditDetails | undefined;
+      const publicWasAutoCorrected = publicScDetails?.auto_corrected === true;
+
       const integrityScore = computeIntegrityScore(normalizedStatus, totalRetries, Math.min(completedPhases.length, routePhaseCount), routePhaseCount, totalExternalConstraintRetries);
-      const proof = buildProof(sessionId, session.provider, normalizedStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, routePhaseCount);
+      const proof = buildProof(sessionId, session.provider, normalizedStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, routePhaseCount, publicWasAutoCorrected);
 
       const sessionPhaseRoute = (session.phaseRoute as string[] | null) || ALL_PHASE_IDS;
       const sessionRouteProfile = (session.routeProfile as string) || "full";
@@ -6229,6 +6341,28 @@ Be specific about content differences, not process details. Do not mention inter
           ? "The enforcement protocol determined that this content cannot be processed to completion."
           : null,
         ...(session.priorSessionId ? { priorSessionId: session.priorSessionId } : {}),
+        autoCorrected: publicWasAutoCorrected,
+        autoCorrectionNote: publicWasAutoCorrected ? "Input interpreted and structured automatically" : null,
+        selfCorrectionReport: publicWasAutoCorrected && isAdminViewer ? (() => {
+          const pubInferredType = publicScDetails?.inferred_task_type ?? null;
+          const pubOriginalType = session.analysisType as { categoryId?: string; typeId?: string } | null;
+          const pubDidChange = pubInferredType !== null && (
+            pubInferredType.categoryId !== pubOriginalType?.categoryId ||
+            pubInferredType.typeId !== pubOriginalType?.typeId
+          );
+          return {
+            autoCorrected: true,
+            recoveryReason: publicScDetails?.recovery_reason ?? null,
+            inferredTaskType: pubInferredType,
+            recoverabilityScore: publicScDetails?.recoverability_score ?? null,
+            missingElements: publicScDetails?.missing_elements ?? [],
+            scaffoldGenerated: publicScDetails?.scaffold_generated ?? false,
+            scaffoldContent: publicScDetails?.scaffold_content ?? null,
+            originalInputPreserved: publicScDetails?.original_input_preserved ?? null,
+            correctionChangedOutcome: pubDidChange,
+            executionPath: session.executionPath ?? publicScDetails?.execution_path ?? null,
+          };
+        })() : null,
       });
     } catch (err: any) {
       res.status(500).json({ message: err.message });

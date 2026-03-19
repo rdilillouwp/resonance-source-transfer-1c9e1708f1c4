@@ -13,8 +13,9 @@ export async function generateCertificate(sessionId: number): Promise<Certificat
 
   const logs = await storage.getAuditLogs(sessionId);
 
-  const phase24Log = logs.find(l => l.action === "phase_passed" && (l.details as any)?.phaseId === "phase_24");
-  const phase21LegacyLog = !phase24Log ? logs.find(l => l.action === "phase_passed" && (l.details as any)?.phaseId === "phase_21") : null;
+  interface PhaseAuditDetails { phaseId?: string; [key: string]: unknown; }
+  const phase24Log = logs.find(l => l.action === "phase_passed" && (l.details as PhaseAuditDetails | undefined)?.phaseId === "phase_24");
+  const phase21LegacyLog = !phase24Log ? logs.find(l => l.action === "phase_passed" && (l.details as PhaseAuditDetails | undefined)?.phaseId === "phase_21") : null;
   const finalPhaseLog = phase24Log || phase21LegacyLog;
   const certifiedOutput = finalPhaseLog?.output?.slice(0, 3000) ?? "[Certified output not yet available — session may still be processing]";
 
@@ -22,6 +23,21 @@ export async function generateCertificate(sessionId: number): Promise<Certificat
 
   const inputLog = logs.find(l => l.action === "phase_started");
   const inputRef = inputLog ? createHash("sha256").update(inputLog.prompt ?? session.id.toString()).digest("hex").slice(0, 16).toUpperCase() : "UNAVAILABLE";
+
+  interface SelfCorrectionAuditDetails {
+    auto_corrected?: boolean;
+    execution_path?: string;
+    recovery_reason?: string | null;
+    inferred_task_type?: { categoryId: string; typeId: string } | null;
+    recoverability_score?: number | null;
+    missing_elements?: string[];
+    scaffold_generated?: boolean;
+    scaffold_content?: string | null;
+    original_input_preserved?: string | null;
+  }
+  const selfCorrectionLog = logs.find(l => l.action === "self_correction");
+  const scDetails = selfCorrectionLog?.details as SelfCorrectionAuditDetails | undefined;
+  const wasAutoCorrected = scDetails?.auto_corrected === true;
 
   const generatedAt = new Date().toISOString();
   const sessionDate = session.createdAt.toISOString().split("T")[0];
@@ -32,9 +48,13 @@ export async function generateCertificate(sessionId: number): Promise<Certificat
       ).join("\n")
     : "  No symbol data available. Run a full analysis session to populate.";
 
+  const certLabel = wasAutoCorrected
+    ? "CERTIFIED — AUTO-CORRECTED"
+    : "CERTIFIED IP RECORD";
+
   const document = [
     "═══════════════════════════════════════════════════════════",
-    "            CERTIFIED IP RECORD",
+    `            ${certLabel}`,
     "            RESONANCE PROTOCOL · EXECUTION CERTIFICATE",
     "═══════════════════════════════════════════════════════════",
     "",
@@ -97,8 +117,20 @@ export async function generateCertificate(sessionId: number): Promise<Certificat
     "   Signature: _______________________",
     "   Date: " + sessionDate,
     "",
+    ...(wasAutoCorrected ? [
+      "",
+      "6. AUTO-CORRECTION NOTICE",
+      "───────────────────────────────────────────────────────────",
+      "   This session's input was automatically interpreted and",
+      "   structured by the RESONANCE self-correction engine.",
+      `   Recovery reason: ${scDetails?.recovery_reason || "Automatic structure synthesis"}`,
+      `   Recoverability score: ${scDetails?.recoverability_score ?? "N/A"}`,
+      "   Original input was preserved and is available in the",
+      "   audit trail for verification.",
+    ] : []),
+    "",
     "═══════════════════════════════════════════════════════════",
-    "   RESONANCE CERTIFIED RECORD · DO NOT ALTER THIS DOCUMENT",
+    `   RESONANCE ${certLabel} · DO NOT ALTER THIS DOCUMENT`,
     "═══════════════════════════════════════════════════════════",
   ].join("\n");
 
