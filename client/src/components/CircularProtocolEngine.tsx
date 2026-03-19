@@ -50,24 +50,42 @@ const PHASE_RING_INNER_R = 150;
 const INNER_CORE_R = 144;
 const INNER_IRIS_R = 100;
 
-const DEFAULT_PHASE_CATEGORIES = [
-  { name: "READING", phases: [1, 2, 3, 4] },
-  { name: "ANALYSIS", phases: [5, 6, 7, 8, 9, 10] },
-  { name: "STRUCTURE", phases: [11, 12, 13, 14, 15] },
-  { name: "REVIEW", phases: [16, 17, 18, 19, 20] },
-  { name: "QUALITY", phases: [21, 22, 23, 24, 25, 26] },
-  { name: "PSYCH", phases: [27, 28, 29, 30, 31, 32, 33, 34, 35, 36] },
-];
+interface CategoryDef { name: string; phases: number[]; }
 
-function buildDynamicCategories(activePhaseNums: number[]): { name: string; phases: number[] }[] {
-  const activeSet = new Set(activePhaseNums);
-  const result: { name: string; phases: number[] }[] = [];
-  for (const cat of DEFAULT_PHASE_CATEGORIES) {
-    const filtered = cat.phases.filter(p => activeSet.has(p));
-    if (filtered.length > 0) {
-      result.push({ name: cat.name, phases: filtered });
-    }
+const PHASE_CATEGORY_MAP: Record<number, string> = {
+  1: "READING", 2: "READING", 3: "READING", 4: "READING",
+  5: "ANALYSIS", 6: "ANALYSIS", 7: "ANALYSIS", 8: "ANALYSIS", 9: "ANALYSIS", 10: "ANALYSIS",
+  11: "STRUCTURE", 12: "STRUCTURE", 13: "STRUCTURE", 14: "STRUCTURE", 15: "STRUCTURE",
+  16: "REVIEW", 17: "REVIEW", 18: "REVIEW", 19: "REVIEW", 20: "REVIEW",
+  21: "QUALITY", 22: "QUALITY", 23: "QUALITY", 24: "QUALITY", 25: "QUALITY", 26: "QUALITY",
+  27: "PSYCH", 28: "PSYCH", 29: "PSYCH", 30: "PSYCH", 31: "PSYCH", 32: "PSYCH",
+  33: "PSYCH", 34: "PSYCH", 35: "PSYCH", 36: "PSYCH",
+};
+
+const CATEGORY_ORDER = ["READING", "ANALYSIS", "STRUCTURE", "REVIEW", "QUALITY", "PSYCH"];
+
+function classifyPhase(phaseNum: number, label: string): string {
+  if (PHASE_CATEGORY_MAP[phaseNum]) return PHASE_CATEGORY_MAP[phaseNum];
+  if (label.startsWith("P-")) return "PSYCH";
+  if (label.startsWith("READ") || label === "VOICE" || label === "TONE") return "READING";
+  return "UNCATEGORIZED";
+}
+
+function buildDynamicCategories(activePhaseNums: number[], labels: Record<number, string>): CategoryDef[] {
+  const buckets = new Map<string, number[]>();
+  for (const num of activePhaseNums) {
+    const label = labels[num] ?? `P${num}`;
+    const cat = classifyPhase(num, label);
+    if (!buckets.has(cat)) buckets.set(cat, []);
+    buckets.get(cat)!.push(num);
   }
+  const result: CategoryDef[] = [];
+  for (const name of CATEGORY_ORDER) {
+    const phases = buckets.get(name);
+    if (phases && phases.length > 0) result.push({ name, phases });
+  }
+  const uncategorized = buckets.get("UNCATEGORIZED");
+  if (uncategorized && uncategorized.length > 0) result.push({ name: "OTHER", phases: uncategorized });
   return result;
 }
 
@@ -143,7 +161,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
     activePhaseNums.forEach((num, i) => { map[num] = toRoman(i + 1); });
     return map;
   }, [activePhaseNums]);
-  const PHASE_CATEGORIES = useMemo(() => buildDynamicCategories(activePhaseNums), [activePhaseNums]);
+  const PHASE_CATEGORIES = useMemo(() => buildDynamicCategories(activePhaseNums, PHASE_LABELS), [activePhaseNums, PHASE_LABELS]);
   const phaseToIdx = useMemo(() => {
     const m: Record<number, number> = {};
     activePhaseNums.forEach((num, i) => { m[num] = i; });
@@ -185,9 +203,6 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
   const [wheelRotation, setWheelRotation] = useState(0);
   const targetWheelRotation = useRef(0);
   const prevRunStateRef = useRef<RunState>(runState);
-  const gear1Ref = useRef<SVGGElement>(null);
-  const gear2Ref = useRef<SVGGElement>(null);
-  const gear3Ref = useRef<SVGGElement>(null);
   const wheelGroup1Ref = useRef<SVGGElement>(null);
   const wheelGroup2Ref = useRef<SVGGElement>(null);
   const frameCountRef = useRef(0);
@@ -230,10 +245,6 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
       cogSpeedRef.current += (targetSpeed - cogSpeedRef.current) * Math.min(1, dt * easeFactor);
       const effectiveSpeed = retryStutter ? cogSpeedRef.current * 0.1 : cogSpeedRef.current;
       cogAngleRef.current += dt * effectiveSpeed;
-
-      if (gear1Ref.current) gear1Ref.current.style.transform = `rotate(${(cogAngleRef.current * 0.3) % 360}deg)`;
-      if (gear2Ref.current) gear2Ref.current.style.transform = `rotate(${(cogAngleRef.current * 0.5) % 360}deg)`;
-      if (gear3Ref.current) gear3Ref.current.style.transform = `rotate(${(-cogAngleRef.current * 0.35) % 360}deg)`;
 
       heartbeatRef.current = (heartbeatRef.current + dt * 0.00001) % 1;
 
@@ -333,10 +344,12 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
     if (newly.length > 0) {
       triggerBurst();
       if (!transferParticle) {
-        setTransferParticle({ fromIdx: newly[0] - 1, toIdx: newly[0] % TOTAL, startTime: performance.now() });
+        const completedIdx = phaseToIdx[newly[0]] ?? 0;
+        const nextIdx = Math.min(completedIdx + 1, TOTAL - 1);
+        setTransferParticle({ fromIdx: completedIdx, toIdx: nextIdx, startTime: performance.now() });
         setParticleProgress(0);
       }
-      setHandoffBurstIdx(newly[0] - 1);
+      setHandoffBurstIdx(phaseToIdx[newly[0]] ?? 0);
       if (handoffTimerRef.current) clearTimeout(handoffTimerRef.current);
       handoffTimerRef.current = setTimeout(() => setHandoffBurstIdx(null), 700);
     }
@@ -787,60 +800,42 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         <circle cx={CX} cy={CY} r={OUTER_RING_R - 4} fill="none"
           stroke="#6B5B45" strokeWidth="0.3" strokeOpacity="0.12" />
 
-        {/* Outer tick ring */}
-        <g ref={gear1Ref} style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${(cogRotation * 0.3) % 360}deg)`, willChange: "transform" }}>
-        <g className={hardlockSeize ? "cog-seized" : retryStutter ? "cog-retry-stutter" : ""}
-          style={{ transformOrigin: `${CX}px ${CY}px` }}>
-          {Array.from({ length: 84 }, (_, i) => {
-            const a = (i / 84) * 2 * Math.PI - Math.PI / 2;
-            const major = i % 4 === 0;
-            const r1 = OUTER_RING_R;
-            const r2 = major ? OUTER_RING_R - 8 : OUTER_RING_R - 4;
-            return (
-              <line key={`ot${i}`}
-                x1={CX + r1 * Math.cos(a)} y1={CY + r1 * Math.sin(a)}
-                x2={CX + r2 * Math.cos(a)} y2={CY + r2 * Math.sin(a)}
-                stroke="#8B7355" strokeWidth={major ? 0.6 : 0.25}
-                strokeOpacity={major ? 0.3 : 0.15} />
-            );
-          })}
-        </g>
-        </g>
+        {/* Outer static tick marks — non-rotating reference marks */}
+        {Array.from({ length: 4 }, (_, i) => {
+          const a = (i / 4) * 2 * Math.PI - Math.PI / 2;
+          return (
+            <line key={`ot${i}`}
+              x1={CX + OUTER_RING_R * Math.cos(a)} y1={CY + OUTER_RING_R * Math.sin(a)}
+              x2={CX + (OUTER_RING_R - 6) * Math.cos(a)} y2={CY + (OUTER_RING_R - 6) * Math.sin(a)}
+              stroke="#8B7355" strokeWidth={0.6} strokeOpacity={0.3} />
+          );
+        })}
 
-        {/* HUD arc fragments */}
-        <g ref={gear2Ref} style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${(cogRotation * 0.5) % 360}deg)`, willChange: "transform" }}>
-        <g className={hardlockSeize ? "cog-seized" : ""}
-          style={{ transformOrigin: `${CX}px ${CY}px` }}>
-          {[0, 90, 180, 270].map((deg, i) => {
-            const startA = (deg - 90) * Math.PI / 180;
-            const arcLen = 20 * Math.PI / 180;
-            const r = OUTER_RING_R + 4;
-            return (
-              <path key={`ha${i}`}
-                d={`M ${CX + r * Math.cos(startA)} ${CY + r * Math.sin(startA)} A ${r} ${r} 0 0 1 ${CX + r * Math.cos(startA + arcLen)} ${CY + r * Math.sin(startA + arcLen)}`}
-                fill="none" stroke="#8B7355" strokeWidth="0.5" strokeOpacity="0.15" />
-            );
-          })}
-        </g>
-        </g>
-
-        {/* Counter-rotating arcs */}
-        <g ref={gear3Ref} style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${(-cogRotation * 0.35) % 360}deg)`, willChange: "transform" }}>
-        <g className={hardlockSeize ? "cog-seized" : ""}
-          style={{ transformOrigin: `${CX}px ${CY}px` }}>
-          {[45, 135, 225, 315].map((deg, i) => {
-            const startA = (deg - 90) * Math.PI / 180;
-            const arcLen = 12 * Math.PI / 180;
-            const r = OUTER_RING_R + 8;
-            return (
-              <path key={`hb${i}`}
-                d={`M ${CX + r * Math.cos(startA)} ${CY + r * Math.sin(startA)} A ${r} ${r} 0 0 1 ${CX + r * Math.cos(startA + arcLen)} ${CY + r * Math.sin(startA + arcLen)}`}
-                fill="none" stroke="#6B5B45" strokeWidth="0.35" strokeOpacity="0.1"
-                strokeDasharray="1.5 2" />
-            );
-          })}
-        </g>
-        </g>
+        {/* Transition ring — only visible during phase transitions or retries */}
+        {(transitionBurst || retryStutter || hardlockSeize) && (() => {
+          const trR = OUTER_RING_R + 3;
+          const segments = 8;
+          const segAngle = (2 * Math.PI) / segments;
+          return (
+            <g className={hardlockSeize ? "cog-seized engine-desync-flicker" : retryStutter ? "cog-retry-stutter" : ""}
+              style={{ transformOrigin: `${CX}px ${CY}px` }}>
+              {Array.from({ length: segments }, (_, i) => {
+                const a1 = -Math.PI / 2 + i * segAngle + 0.03;
+                const a2 = -Math.PI / 2 + (i + 1) * segAngle - 0.03;
+                const active = transitionBurst || (retryStutter && i % 2 === 0);
+                return (
+                  <path key={`tr${i}`}
+                    d={`M ${CX + trR * Math.cos(a1)} ${CY + trR * Math.sin(a1)} A ${trR} ${trR} 0 0 1 ${CX + trR * Math.cos(a2)} ${CY + trR * Math.sin(a2)}`}
+                    fill="none"
+                    stroke={hardlockSeize ? "#8B0000" : retryStutter ? VALIDATION_RING_COLOR : "#00e5ff"}
+                    strokeWidth={active ? 2 : 1}
+                    strokeOpacity={active ? 0.6 : 0.2}
+                    filter={active ? "url(#subtleGlow)" : undefined} />
+                );
+              })}
+            </g>
+          );
+        })()}
 
         {/* === OUTER SMOKE EFFECT === */}
         {(runState === "running" || runState === "completed") && (() => {
