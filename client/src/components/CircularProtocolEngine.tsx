@@ -196,7 +196,6 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
   const [hardlockSeize, setHardlockSeize] = useState(false);
   const torqueTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeTickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const burstDebounceRef = useRef(0);
 
   const [heartbeat, setHeartbeat] = useState(0);
@@ -323,15 +322,11 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
     if (num !== null && num !== prevActiveRef.current) {
       triggerBurst();
     }
-    if (isRetry && !retryStutter) {
+    if (isRetry) {
       setRetryStutter(true);
       setValidationIntensity(Math.min(1, 0.4 + retryCount * 0.2));
-      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
-      retryTimerRef.current = setTimeout(() => setRetryStutter(false), 500);
-    } else if (!isRetry && retryStutter) {
-      setRetryStutter(false);
-      setValidationIntensity(0);
-    } else if (!isRetry) {
+    } else {
+      if (retryStutter) setRetryStutter(false);
       setValidationIntensity(0);
     }
     prevActiveRef.current = num;
@@ -379,7 +374,6 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
     if (torqueTimerRef.current) clearTimeout(torqueTimerRef.current);
     if (activeTickTimerRef.current) clearTimeout(activeTickTimerRef.current);
     if (handoffTimerRef.current) clearTimeout(handoffTimerRef.current);
-    if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
     if (transitionBurstTimerRef.current) clearTimeout(transitionBurstTimerRef.current);
     if (sigilPulseTimerRef.current) clearTimeout(sigilPulseTimerRef.current);
   }, []);
