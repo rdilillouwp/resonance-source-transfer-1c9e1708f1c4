@@ -207,7 +207,7 @@ export default function AdminSettings({ embedded }: { embedded?: boolean } = {})
         <div className="p-5 space-y-4">
           <div className="bg-black/20 rounded-lg border border-white/5 p-3" data-testid="panel-current-rates">
             <div className="text-xs font-mono text-white/50 uppercase tracking-wider mb-2">Current Rates</div>
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <span className="text-xs font-mono text-white/55">Input tokens</span>
                 <p className="text-lg font-mono font-bold text-green-400/80">${currentInput.toFixed(2)} <span className="text-xs text-white/50 font-normal">/1M</span></p>
@@ -226,7 +226,7 @@ export default function AdminSettings({ embedded }: { embedded?: boolean } = {})
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="space-y-1.5">
               <label htmlFor="input-rate" className="text-xs font-mono text-white/55 uppercase tracking-wider">New Input $/1M</label>
               <input

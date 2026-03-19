@@ -359,8 +359,8 @@ function MobileBottomNav() {
                   background: isActive ? "rgba(0,229,255,0.06)" : "transparent",
                 }}>
                 <item.icon className="w-3.5 h-3.5" />
-                <span className="text-[12px] font-mono tracking-wide uppercase leading-tight mt-0.5">{item.title}</span>
-                <span className="text-xs font-mono leading-tight"
+                <span className="text-[10px] sm:text-[12px] font-mono tracking-wide uppercase leading-tight mt-0.5 truncate max-w-[60px] sm:max-w-none text-center">{item.title}</span>
+                <span className="text-[9px] sm:text-xs font-mono leading-tight truncate max-w-[60px] sm:max-w-none text-center"
                   style={{ color: isActive ? "rgba(0,229,255,0.45)" : "rgba(229,233,240,0.22)" }}>
                   {item.subtitle}
                 </span>
@@ -477,7 +477,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                       <Info className="w-3 h-3" style={{ color: "rgba(0,229,255,0.30)" }} />
                     </div>
                   </TooltipTrigger>
-                  <TooltipContent side="bottom" className="max-w-[280px] text-xs" style={{ background: "#1a1a2e", border: "1px solid rgba(0,229,255,0.20)", color: "rgba(229,233,240,0.85)" }}>
+                  <TooltipContent side="bottom" className="max-w-[min(280px,90vw)] text-xs" style={{ background: "#1a1a2e", border: "1px solid rgba(0,229,255,0.20)", color: "rgba(229,233,240,0.85)" }}>
                     <p className="font-medium mb-1" style={{ color: "rgba(0,229,255,0.90)" }}>All Checks Running</p>
                     <p style={{ color: "rgba(229,233,240,0.65)" }}>All quality checks are running at the highest level. Sessions are actively monitored and will be stopped automatically if rules are violated.</p>
                   </TooltipContent>

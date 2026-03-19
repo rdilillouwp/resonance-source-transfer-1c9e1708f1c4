@@ -65,8 +65,11 @@ export function registerAudioRoutes(app: Express): void {
       const conversationId = parseInt(String(req.params.id));
       const { audio, voice = "alloy" } = req.body;
 
-      if (!audio) {
+      if (!audio || typeof audio !== "string") {
         return res.status(400).json({ error: "Audio data (base64) is required" });
+      }
+      if (audio.length > 50_000_000) {
+        return res.status(400).json({ error: "Audio data exceeds maximum size" });
       }
 
       // 1. Auto-detect format and convert to OpenAI-compatible format

@@ -317,6 +317,7 @@ export default function SessionRunner() {
   const [selectedPhaseIndex, setSelectedPhaseIndex] = useState<number | null>(null);
   const [expandedLayerSections, setExpandedLayerSections] = useState<Set<string>>(new Set(["phase_output"]));
   const [autoRunStarting, setAutoRunStarting] = useState(false);
+  const [purgeLoading, setPurgeLoading] = useState(false);
   const [phaseSidebarOpen, setPhaseSidebarOpen] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [auditLogOpen, setAuditLogOpen] = useState(false);
@@ -421,6 +422,7 @@ export default function SessionRunner() {
 
   const handlePurge = useCallback(async () => {
     if (!confirm("Are you sure you want to purge this session? This action is irreversible.")) return;
+    setPurgeLoading(true);
     try {
       const res = await adminFetch(`/api/admin/sessions/${sessionId}/purge`, { method: "POST" });
       const data = await res.json();
@@ -432,6 +434,8 @@ export default function SessionRunner() {
       }
     } catch (err: any) {
       toast({ title: "Purge error", description: err.message, variant: "destructive" });
+    } finally {
+      setPurgeLoading(false);
     }
   }, [sessionId, toast]);
 
@@ -641,21 +645,23 @@ export default function SessionRunner() {
                     )}
                     {!isDone && !isAutoRunning && (
                       <button
-                        className="w-full flex items-center gap-2 px-3 py-2 text-xs font-mono rounded hover:bg-white/[0.05] text-blue-400 transition-colors text-left"
+                        className="w-full flex items-center gap-2 px-3 py-2 text-xs font-mono rounded hover:bg-white/[0.05] text-blue-400 transition-colors text-left disabled:opacity-50 disabled:cursor-not-allowed"
                         onClick={() => { setActionsOpen(false); handleAutoRun(); }}
+                        disabled={autoRunStarting}
                         data-testid="action-rerun"
                       >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        Start Auto-Run
+                        {autoRunStarting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
+                        {autoRunStarting ? "Starting..." : "Start Auto-Run"}
                       </button>
                     )}
                     <button
-                      className="w-full flex items-center gap-2 px-3 py-2 text-xs font-mono rounded hover:bg-white/[0.05] text-red-400 transition-colors text-left"
+                      className="w-full flex items-center gap-2 px-3 py-2 text-xs font-mono rounded hover:bg-white/[0.05] text-red-400 transition-colors text-left disabled:opacity-50 disabled:cursor-not-allowed"
                       onClick={() => { setActionsOpen(false); handlePurge(); }}
+                      disabled={purgeLoading}
                       data-testid="action-purge"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      Purge Session
+                      {purgeLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Trash2 className="w-3.5 h-3.5" />}
+                      {purgeLoading ? "Purging..." : "Purge Session"}
                     </button>
                     <Link href={`/admin/output-bundle/${sessionId}`}>
                       <button

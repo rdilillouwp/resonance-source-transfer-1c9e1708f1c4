@@ -275,7 +275,7 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
           {result.diffMetrics && (
             <div className="glass-panel rounded-xl p-4" data-testid="panel-diff-metrics">
               <div className="text-xs font-mono text-white/55 uppercase tracking-wider mb-3">Quality Diff Metrics</div>
-              <div className="grid grid-cols-5 gap-3 text-xs font-mono">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 text-xs font-mono">
                 <div className="bg-black/20 rounded-lg border border-white/5 p-2.5 text-center">
                   <div className="text-white/50 uppercase mb-1">Words</div>
                   <div className="text-white/70 text-sm">{result.diffMetrics.wordCount.standard} / {result.diffMetrics.wordCount.shielded}</div>
@@ -315,7 +315,7 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div>
               <button
                 onClick={() => setShowStandardPrompt(!showStandardPrompt)}
@@ -389,7 +389,7 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
           {(result.shielded.toneCodes.length > 0 || result.shielded.tierCodes.length > 0 || result.shielded.archetypeCodes.length > 0) && (
             <div className="glass-panel rounded-xl p-4" data-testid="panel-mapping-summary">
               <div className="text-xs font-mono text-white/55 uppercase tracking-wider mb-3">Server-Side Mapping Summary</div>
-              <div className="grid grid-cols-3 gap-4 text-xs font-mono">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs font-mono">
                 {result.shielded.toneCodes.length > 0 && (
                   <div>
                     <div className="text-amber-400/60 mb-1">Style Settings</div>

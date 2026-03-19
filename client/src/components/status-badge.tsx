@@ -10,6 +10,16 @@ export function StatusBadge({ status }: { status: string }) {
       variant = "default";
       displayText = "Completed";
       break;
+    case "completed_with_errors":
+      variant = "outline";
+      displayText = "Completed (Errors)";
+      extraClass = "text-amber-400 border-amber-500/40 bg-amber-500/10";
+      break;
+    case "finalizing":
+      variant = "secondary";
+      displayText = "Finalizing";
+      extraClass = "text-blue-400 border-blue-500/40 bg-blue-500/10";
+      break;
     case "in_progress":
       variant = "secondary";
       displayText = "Running";

@@ -65,6 +65,13 @@ export function registerChatRoutes(app: Express): void {
       const conversationId = parseInt(String(req.params.id));
       const { content } = req.body;
 
+      if (!content || typeof content !== "string") {
+        return res.status(400).json({ error: "Message content is required and must be a string" });
+      }
+      if (content.length > 50000) {
+        return res.status(400).json({ error: "Message content exceeds maximum length of 50,000 characters" });
+      }
+
       // Save user message
       await chatStorage.createMessage(conversationId, "user", content);
 

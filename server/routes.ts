@@ -212,6 +212,29 @@ async function runSequentialLoop(
       const isPackaging = currentPhaseId ? packagingPhaseIds.has(currentPhaseId) : false;
 
       if (isPackaging && coreFailed) {
+        const remainingPhases = routePhases.slice(i);
+        const allRemainingBlocked = remainingPhases.every(pid => pid ? packagingPhaseIds.has(pid) : false);
+        if (allRemainingBlocked) {
+          console.log(`[SEQ] Session ${sessionId} all remaining phases are blocked packaging — terminating early at phase ${i}`);
+          await storage.createAuditLog({
+            sessionId,
+            action: "phase_completion_signal",
+            details: {
+              phase: i + 1,
+              phaseId: currentPhaseId,
+              phaseName: currentPhaseId,
+              pipeline: "packaging",
+              status: "BLOCKED",
+              started: Date.now(),
+              finished: Date.now(),
+              inputSize: input.length,
+              outputSize: 0,
+              dependenciesVerified: false,
+              blockReason: "Core pipeline incomplete — all remaining packaging phases blocked, terminating early",
+            },
+          });
+          break;
+        }
         console.log(`[SEQ] Session ${sessionId} skipping packaging phase ${currentPhaseId} — core pipeline incomplete`);
         await storage.createAuditLog({
           sessionId,
@@ -290,7 +313,7 @@ async function runSequentialLoop(
         console.log(`[SEQ] Session ${sessionId} completed with core phase failures — marking as completed_with_errors`);
         await storage.updateSessionStatus(sessionId, "completed_with_errors", routePhases.length);
       } else {
-        await storage.updateSessionStatus(sessionId, "completed", routePhases.length);
+        await storage.updateSessionStatus(sessionId, "finalizing", routePhases.length);
       }
     }
     const allPhaseExecs = await storage.getPhaseExecutions(sessionId).catch(err => { console.error(`[SEQ] Failed to get phase executions for session ${sessionId}:`, err); return []; });
@@ -314,8 +337,8 @@ async function runSequentialLoop(
     const finalSess = await storage.getSession(sessionId);
     const finalStatus = finalSess?.status || "completed";
 
-    if (finalStatus === "completed") {
-      (async () => {
+    if (finalStatus === "finalizing" || finalStatus === "completed") {
+      try {
         try {
           const { runEmergenceDetection } = await import("./lib/runtime/emergence-detector");
           await runEmergenceDetection(sessionId);
@@ -341,12 +364,21 @@ async function runSequentialLoop(
           await storage.createAuditLog({ sessionId, action: "resonance_pattern_extraction_failed", details: { error: err?.message ?? String(err), trigger: "sequencer_completion" } }).catch(logErr => console.error(`[SEQ] Failed to log resonance_pattern_extraction_failed for session ${sessionId}:`, logErr));
         }
         console.log(`[SEQ] Analysis pipeline completed for session ${sessionId}`);
-      })().catch(e => console.error(`[SEQ] Analysis pipeline error for session ${sessionId}:`, e));
+      } catch (e) {
+        console.error(`[SEQ] Analysis pipeline error for session ${sessionId}:`, e);
+      } finally {
+        if (finalStatus === "finalizing") {
+          await storage.updateSessionStatus(sessionId, "completed", routePhases.length).catch(err =>
+            console.error(`[SEQ] Failed to update session ${sessionId} from finalizing to completed:`, err)
+          );
+        }
+      }
     }
 
     const freshSession = await storage.getSession(sessionId);
     const resolvedEmail = freshSession?.notifyEmail || notifyEmail || undefined;
-    sendCompletionNotification(sessionId, finalStatus, resolvedEmail).catch(e => {
+    const emailStatus = freshSession?.status || "completed";
+    sendCompletionNotification(sessionId, emailStatus, resolvedEmail).catch(e => {
       console.error(`[SEQ] Email notification error for session ${sessionId}:`, e);
     });
   } catch (err) {
@@ -4308,6 +4340,12 @@ Rules:
   // --- PUBLIC ACCESS REQUEST ---
   app.post("/api/public/access-request", async (req, res) => {
     try {
+      const arIp = getClientIp(req);
+      const arRl = await storage.checkAndIncrementRateLimit(`access-req:${arIp}`, 5, 300_000);
+      if (!arRl.allowed) {
+        return res.status(429).json({ error: "Too many requests. Please wait before trying again." });
+      }
+
       const schema = z.object({
         fullName: z.string().min(1).max(200),
         email: z.string().email().max(300),
@@ -4580,6 +4618,13 @@ Rules:
   app.post("/api/public/feedback", async (req, res) => {
     try {
       if (!(await requireSessionToken(req, res))) return;
+
+      const feedbackIp = getClientIp(req);
+      const fbRl = await storage.checkAndIncrementRateLimit(`feedback:${feedbackIp}`, 10, 60_000);
+      if (!fbRl.allowed) {
+        return res.status(429).json({ message: "Too many feedback submissions. Please wait before trying again." });
+      }
+
       const { sessionId, rating, comment } = req.body;
       if (!rating || typeof rating !== "number" || rating < 1 || rating > 5) {
         return res.status(400).json({ message: "Rating must be a number between 1 and 5" });
@@ -6226,9 +6271,19 @@ Be specific about content differences, not process details. Do not mention inter
         }
 
         case "PAYMENT.SALE.COMPLETED": {
-          // Intentionally no-op: subscription status is managed by BILLING.SUBSCRIPTION.* events.
-          // This event is logged for audit visibility but does not update DB records.
-          console.log(`[paypal-webhook] Payment completed: $${resource.amount?.total || "unknown"} ${resource.amount?.currency || ""}`);
+          const billingAgreementIdSale = resource.billing_agreement_id;
+          if (billingAgreementIdSale) {
+            const customers = await storage.listPaypalCustomers();
+            const customer = customers.find(c => c.paypalSubscriptionId === billingAgreementIdSale);
+            if (customer) {
+              await storage.updatePaypalCustomer(customer.id, { status: "active" });
+              console.log(`[paypal-webhook] Payment completed and status confirmed for subscription ${billingAgreementIdSale}: $${resource.amount?.total || "unknown"} ${resource.amount?.currency || ""}`);
+            } else {
+              console.log(`[paypal-webhook] Payment completed but no matching customer for billing agreement ${billingAgreementIdSale}: $${resource.amount?.total || "unknown"} ${resource.amount?.currency || ""}`);
+            }
+          } else {
+            console.log(`[paypal-webhook] Payment completed (no billing agreement): $${resource.amount?.total || "unknown"} ${resource.amount?.currency || ""}`);
+          }
           break;
         }
 

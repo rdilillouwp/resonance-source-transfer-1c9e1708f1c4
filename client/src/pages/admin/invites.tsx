@@ -1051,7 +1051,7 @@ export default function AdminInvites() {
       <WolfPageHeader title="Invite Codes" subtitle="Create shareable codes that let people access the platform — set usage limits and track who joins" icon={Key} />
       <SectionHelper text="Create and manage invite codes that grant users access to run sessions. Each code can have a usage limit. Codes are auto-deleted after 5 days of inactivity. Fully-used single-use codes are removed after 24 hours." />
 
-      <div className="grid grid-cols-3 gap-4" data-testid="panel-invite-summary">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4" data-testid="panel-invite-summary">
         <div className="glass-panel rounded-xl p-4 bg-gradient-to-br from-violet-500/10 to-transparent">
           <div className="flex items-center gap-2 mb-1">
             <TicketCheck className="w-4 h-4 text-violet-400/70" />

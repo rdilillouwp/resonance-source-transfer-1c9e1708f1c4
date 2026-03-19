@@ -263,9 +263,14 @@ export default function EvidenceConflicts() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              {conflicts.length === 0 ? (
+              {reportQuery.isLoading && sessionId ? (
+                <div className="flex items-center justify-center py-8 gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(0,229,255,0.6)" }} />
+                  <span className="font-mono text-sm" style={{ color: "rgba(229,233,240,0.62)" }}>Loading conflicts...</span>
+                </div>
+              ) : conflicts.length === 0 ? (
                 <div className="text-center py-8 font-mono text-sm" data-testid="text-no-conflicts" style={{ color: "rgba(229,233,240,0.62)" }}>
-                  No conflicts detected. Enter a session ID and load or batch resolve.
+                  {sessionId ? "No conflicts detected for this session." : "Enter a session ID and load or batch resolve."}
                 </div>
               ) : (
                 <div className="overflow-x-auto">

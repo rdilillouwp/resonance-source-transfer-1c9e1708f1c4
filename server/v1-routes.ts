@@ -360,8 +360,25 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
         await client.query("COMMIT");
 
         if (isOverageRun && isPaypalConfigured() && parseFloat(overageCharge) > 0) {
-          chargeOverageViaPaypal(org.id, org.name, overageCharge, org.subscriptionPlanSlug || "unknown").catch(err => {
+          chargeOverageViaPaypal(org.id, org.name, overageCharge, org.subscriptionPlanSlug || "unknown").catch(async (err) => {
             console.error(`[BILLING] PayPal overage charge failed for org ${org.id}:`, err);
+            try {
+              const { storage } = await import("./storage");
+              await storage.createAuditLog({
+                sessionId: null,
+                action: "overage_charge_failed",
+                details: {
+                  orgId: org.id,
+                  orgName: org.name,
+                  overageCharge,
+                  plan: org.subscriptionPlanSlug || "unknown",
+                  error: err?.message || String(err),
+                  timestamp: new Date().toISOString(),
+                },
+              });
+            } catch (logErr) {
+              console.error(`[BILLING] Failed to log overage charge failure for org ${org.id}:`, logErr);
+            }
           });
         }
 

@@ -53,8 +53,9 @@ export default function RequestsHub() {
       <SectionHelper text="Review and approve API key requests and user access requests. Switch tabs to see each category." />
 
       <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
+        <div className="overflow-x-auto -mx-1 px-1 pb-1">
         <TabsList
-          className="inline-flex h-auto p-1 gap-0.5 rounded-xl"
+          className="inline-flex h-auto p-1 gap-0.5 rounded-xl w-auto min-w-full md:min-w-0"
           style={{
             background: "rgba(255,255,255,0.03)",
             border: "1px solid rgba(0,229,255,0.12)",
@@ -65,7 +66,7 @@ export default function RequestsHub() {
               key={value}
               value={value}
               data-testid={`tab-requests-${value}`}
-              className="px-4 py-2 rounded-lg text-xs font-mono tracking-wide uppercase transition-all data-[state=active]:shadow-none whitespace-nowrap flex items-center gap-1.5"
+              className="px-3 py-2 rounded-lg text-xs font-mono tracking-wide uppercase transition-all data-[state=active]:shadow-none flex items-center gap-1.5 min-w-0 shrink-0"
               style={{
                 color: activeTab === value ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.50)",
                 background: activeTab === value ? "rgba(0,229,255,0.12)" : "transparent",
@@ -77,6 +78,7 @@ export default function RequestsHub() {
             </TabsTrigger>
           ))}
         </TabsList>
+        </div>
 
         {activeTabInfo && (
           <p className="text-sm font-mono mt-3 ml-1" style={{ color: "rgba(229,233,240,0.45)" }} data-testid="text-tab-description">

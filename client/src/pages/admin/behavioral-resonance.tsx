@@ -243,8 +243,9 @@ export default function BehavioralResonance() {
                   No behavioral data collected yet. Heatmap will populate as users interact with session results.
                 </div>
               ) : (
-                <div className="space-y-3">
-                  <div className="grid grid-cols-[120px_repeat(5,1fr)] gap-2 text-xs font-mono uppercase tracking-wider text-zinc-500">
+                <div className="space-y-3 overflow-x-auto">
+                  <div className="min-w-[500px]">
+                  <div className="grid grid-cols-[100px_repeat(5,1fr)] gap-2 text-xs font-mono uppercase tracking-wider text-zinc-500">
                     <div>Symbol</div>
                     <div className="text-center">Hovers</div>
                     <div className="text-center">Clicks</div>
@@ -253,7 +254,7 @@ export default function BehavioralResonance() {
                     <div className="text-center">Hesitations</div>
                   </div>
                   {symbolHeatmap.map((row, i) => (
-                    <div key={i} className="grid grid-cols-[120px_repeat(5,1fr)] gap-2 items-center" data-testid={`heatmap-row-${i}`}>
+                    <div key={i} className="grid grid-cols-[100px_repeat(5,1fr)] gap-2 items-center" data-testid={`heatmap-row-${i}`}>
                       <div className="text-xs font-mono font-bold text-amber-400/90 truncate">{row.symbol}</div>
                       <HeatmapCell value={row.hovers} max={row.maxVal} />
                       <HeatmapCell value={row.clicks} max={row.maxVal} />
@@ -262,6 +263,7 @@ export default function BehavioralResonance() {
                       <HeatmapCell value={row.hesitations} max={row.maxVal} />
                     </div>
                   ))}
+                  </div>
                 </div>
               )}
             </CardContent>

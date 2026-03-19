@@ -412,7 +412,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                                   <span className="text-xs text-muted-foreground truncate">{failureReasons[session.id]}</span>
                                 </div>
                               </TooltipTrigger>
-                              <TooltipContent side="top" className="max-w-[400px] text-xs">
+                              <TooltipContent side="top" className="max-w-[min(400px,90vw)] text-xs">
                                 {failureReasons[session.id]}
                               </TooltipContent>
                             </Tooltip>
