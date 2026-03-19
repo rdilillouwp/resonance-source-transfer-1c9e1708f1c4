@@ -602,7 +602,7 @@ function scoreDomainRelevance(claimText: string, prior: number): number {
 
 function scoreTemporalRelevance(claimText: string, prior: number): number {
   const lower = claimText.toLowerCase();
-  if (lower.includes("current") || lower.includes("recent") || lower.includes("2024") || lower.includes("2025") || lower.includes("2026")) {
+  if (lower.includes("current") || lower.includes("recent") || lower.includes("2024") || lower.includes("2025") || lower.includes("2026") || lower.includes("2027")) {
     return clamp(Math.max(prior, 0.80));
   }
   return clamp(prior * 0.85);

@@ -1112,7 +1112,7 @@ export default function AdminInvites() {
           <input
             data-testid="input-invite-custom-code"
             type="text"
-            placeholder="e.g. WOLF2024, VIP-ACCESS..."
+            placeholder="e.g. WOLF2026, VIP-ACCESS..."
             value={customCode}
             onChange={e => setCustomCode(e.target.value.toUpperCase())}
             className={`w-full ${inputClass}`}
