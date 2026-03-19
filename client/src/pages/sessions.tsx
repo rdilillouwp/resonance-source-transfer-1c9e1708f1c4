@@ -8,6 +8,7 @@ import { adminFetch, apiRequest, queryClient } from "@/lib/queryClient";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
@@ -142,6 +143,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
   const [formData, setFormData] = useState({
     protocolId: "",
     provider: "openai",
+    subjectInput: "",
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -150,14 +152,19 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
       toast({ title: "Validation Error", description: "Please select a run rule", variant: "destructive" });
       return;
     }
+    if (!formData.subjectInput.trim()) {
+      toast({ title: "Validation Error", description: "Please enter the subject to analyze", variant: "destructive" });
+      return;
+    }
     createSession.mutate({
       protocolId: parseInt(formData.protocolId),
       provider: formData.provider,
+      subjectInput: formData.subjectInput.trim(),
     }, {
       onSuccess: (session) => {
-        toast({ title: "Run started", description: `Run #${session.id} ready for execution.` });
+        toast({ title: "Run started", description: `Run #${session.id} is now auto-running all phases.` });
         setOpen(false);
-        setFormData({ protocolId: "", provider: "openai" });
+        setFormData({ protocolId: "", provider: "openai", subjectInput: "" });
         navigate(`/sessions/${session.id}`);
       },
       onError: (err) => {
@@ -257,10 +264,21 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                     </SelectContent>
                   </Select>
                 </div>
+                <div className="space-y-2">
+                  <Label className="text-xs font-mono uppercase text-muted-foreground">Subject Input</Label>
+                  <Textarea
+                    data-testid="input-session-subject"
+                    value={formData.subjectInput}
+                    onChange={(e) => setFormData(p => ({ ...p, subjectInput: e.target.value }))}
+                    placeholder="Enter the subject matter to analyze..."
+                    className="resize-none h-28 bg-black/50 font-mono text-sm"
+                  />
+                  <p className="text-xs text-muted-foreground">The subject will be analyzed through all protocol phases automatically.</p>
+                </div>
                 <div className="p-3 bg-primary/5 border border-primary/20 rounded-lg text-xs font-mono text-muted-foreground space-y-1">
                   <div className="flex items-center gap-2 text-primary font-bold">
                     <Shield className="w-3 h-3" />
-                    QUALITY CHECKS WILL RUN AUTOMATICALLY
+                    ALL PHASES WILL AUTO-RUN
                   </div>
                   <div>• Structural deviation tolerance: ZERO</div>
                   <div>• Retry limit per phase: 3</div>
@@ -268,7 +286,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                   <div>• Audit logging: FULL</div>
                 </div>
                 <div className="flex justify-end pt-3 border-t border-border">
-                  <Button type="submit" disabled={createSession.isPending || !formData.protocolId} className="w-full sm:w-auto" data-testid="button-initialize-session">
+                  <Button type="submit" disabled={createSession.isPending || !formData.protocolId || !formData.subjectInput.trim()} className="w-full sm:w-auto" data-testid="button-initialize-session">
                     {createSession.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Play className="w-4 h-4 mr-2" />}
                     Start Session
                   </Button>

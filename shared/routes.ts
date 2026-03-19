@@ -54,7 +54,9 @@ export const api = {
     create: {
       method: 'POST' as const,
       path: '/api/sessions' as const,
-      input: insertSessionSchema,
+      input: insertSessionSchema.extend({
+        subjectInput: z.string().min(1, "Subject input is required"),
+      }),
       responses: {
         201: z.custom<typeof sessions.$inferSelect>(),
         400: errorSchemas.validation,

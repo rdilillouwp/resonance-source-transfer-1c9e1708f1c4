@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useParams, Link } from "wouter";
-import { useSession, useExecuteSession, usePhaseExecutions } from "@/hooks/use-sessions";
+import { useSession, usePhaseExecutions } from "@/hooks/use-sessions";
 import { useProtocol } from "@/hooks/use-protocols";
 import { useLogs } from "@/hooks/use-logs";
 import { useQuery } from "@tanstack/react-query";
@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Loader2, Terminal, PlayCircle, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw, ChevronDown, ChevronRight, Lock, Activity, FileText, AlertTriangle, Radio, Sparkles, Eye, Award, Clock, Cpu, AlertOctagon, Layers, RotateCw, Rocket, Lightbulb, ScrollText, Monitor, Zap, Mail } from "lucide-react";
+import { Loader2, Terminal, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw, ChevronDown, ChevronRight, Lock, Activity, FileText, AlertTriangle, Radio, Sparkles, Eye, Award, Clock, Cpu, AlertOctagon, Layers, RotateCw, Rocket, Lightbulb, ScrollText, Monitor, Zap, Mail } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DiffPanel } from "@/components/diff-panel";
 import { UserIntelligencePanel } from "@/components/user-intelligence-panel";
@@ -21,8 +21,6 @@ import { CrossRunPatternNotes } from "@/components/cross-run-pattern-notes";
 import { useToast } from "@/hooks/use-toast";
 import { StatusBadge } from "@/components/status-badge";
 import { format, formatDistanceToNow } from "date-fns";
-import { useSmartSuggestions } from "@/hooks/use-smart-suggestions";
-import { SuggestionOverlay, SuggestionHelper, SuggestionChips, MoreIdeasButton } from "@/components/smart-suggestions";
 
 interface DeviceInfo {
   browser?: string | null;
@@ -289,32 +287,11 @@ export default function SessionRunner() {
       if (!res.ok) return { userInput: null, finalOutput: null, standardOutput: null };
       return res.json();
     },
-    enabled: !!sessionId && (session?.status === "completed" || session?.status === "hardlocked" || session?.status === "hardlocked_reviewable" || session?.status === "knowledge_gap"),
-    staleTime: Infinity,
+    enabled: !!sessionId,
+    staleTime: session?.status === "completed" || session?.status === "hardlocked" || session?.status === "hardlocked_reviewable" || session?.status === "knowledge_gap" ? Infinity : 10000,
   });
 
-  const executeSession = useExecuteSession();
   const { toast } = useToast();
-  const [input, setInput] = useState("");
-  const smartSuggestions = useSmartSuggestions();
-  const showSuggestions = !input.trim();
-  const handleInputChange = useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setInput(e.target.value);
-    smartSuggestions.onInputChange(e.target.value);
-  }, [smartSuggestions]);
-  const handleInputFocus = useCallback(() => {
-    smartSuggestions.onFocus();
-  }, [smartSuggestions]);
-  const handleInputBlur = useCallback(() => {
-    smartSuggestions.onBlur(input);
-  }, [smartSuggestions, input]);
-  const handleChipClick = useCallback((suggestion: { id: string; main: string }) => {
-    setInput(suggestion.main);
-    smartSuggestions.trackChipClick(suggestion.id);
-    smartSuggestions.trackPrefill();
-    smartSuggestions.onInputChange(suggestion.main);
-  }, [smartSuggestions]);
-  const [lastResult, setLastResult] = useState<any>(null);
   const [expandedLogs, setExpandedLogs] = useState<Set<number>>(new Set());
   const [overrideJustification, setOverrideJustification] = useState("");
   const [overrideLoading, setOverrideLoading] = useState(false);
@@ -440,26 +417,6 @@ export default function SessionRunner() {
   const isKnowledgeGap = session.status === "knowledge_gap";
   const progressPct = isComplete ? 100 : totalPhases > 0 ? Math.round((currentPhaseIndex / totalPhases) * 100) : 0;
 
-  const handleExecute = () => {
-    executeSession.mutate({ id: sessionId, input }, {
-      onSuccess: (data) => {
-        setLastResult(data?.controllerResult);
-        const result = data?.controllerResult;
-        if (result?.hardlocked) {
-          toast({ title: "RUN BLOCKED", description: result.hardlockReason, variant: "destructive" });
-        } else if (result?.success) {
-          toast({ title: "Phase passed validation", description: result.message });
-        } else {
-          toast({ title: "Phase failed", description: result?.message, variant: "destructive" });
-        }
-        setInput("");
-        smartSuggestions.onInputChange("");
-      },
-      onError: (err) => {
-        toast({ title: "Execution error", description: err.message, variant: "destructive" });
-      }
-    });
-  };
 
   const toggleLog = (id: number) => {
     setExpandedLogs(prev => {
@@ -950,123 +907,29 @@ export default function SessionRunner() {
                       </div>
                     </CardContent>
                   </Card>
-                ) : (
-                  <Card className="glass-panel" data-testid="card-execute-control">
+                ) : null}
+
+                {sessionContent?.userInput && (
+                  <Card className="glass-panel" data-testid="card-session-input">
                     <CardHeader className="py-3 px-4 border-b border-border/50">
                       <CardTitle className="text-sm font-medium flex items-center gap-2">
-                        <Terminal className="w-4 h-4 text-primary" />
-                        Execution Input
+                        <FileText className="w-4 h-4 text-primary" />
+                        Session Input
                       </CardTitle>
                     </CardHeader>
-                    <CardContent className="p-4 space-y-4">
-                      <div className="space-y-2">
-                        <label className="text-xs font-mono text-muted-foreground uppercase">Subject Input for Phase {ROMAN_NUMERALS[ALL_PHASE_IDS.indexOf(displayPhaseIds[currentPhaseIndex])] || (currentPhaseIndex + 1)}</label>
-                        <div className="relative">
-                          <SuggestionOverlay
-                            current={smartSuggestions.current}
-                            visible={smartSuggestions.visible}
-                            show={showSuggestions}
-                          />
-                          <Textarea
-                            data-testid="input-subject-matter"
-                            value={input}
-                            onChange={handleInputChange}
-                            onFocus={handleInputFocus}
-                            onBlur={handleInputBlur}
-                            className="resize-none h-28 bg-black/50 font-mono text-sm focus-visible:ring-primary relative z-10"
-                            style={{ background: input.trim() ? undefined : "transparent" }}
-                          />
-                        </div>
-                        <div className="flex items-center justify-between">
-                          <SuggestionHelper
-                            current={smartSuggestions.current}
-                            visible={smartSuggestions.visible}
-                            show={showSuggestions}
-                          />
-                          <MoreIdeasButton
-                            onClick={smartSuggestions.cycleNext}
-                            show={showSuggestions}
-                          />
-                        </div>
-                        <SuggestionChips
-                          chips={smartSuggestions.getChipSuggestions()}
-                          onChipClick={handleChipClick}
-                          show={showSuggestions}
-                        />
-                        <p className="text-xs text-muted-foreground font-mono">
-                          Quality checks active. Output will be validated against {currentPhase?.requiredHeadings?.length || 0} required headings and {currentPhase?.forbiddenPatterns?.length || 0} forbidden patterns.
+                    <CardContent className="p-4">
+                      <div className="p-3 bg-black/30 border border-border/30 rounded-lg">
+                        <p className="text-sm font-mono text-foreground/80 whitespace-pre-wrap" data-testid="text-session-input">
+                          {sessionContent.userInput}
                         </p>
                       </div>
-                      <div className="flex gap-2">
-                        <Button
-                          data-testid="button-execute-phase"
-                          onClick={handleExecute}
-                          disabled={executeSession.isPending || autoRunStarting}
-                          className="flex-1 hover-elevate active-elevate shadow-lg shadow-primary/20"
-                        >
-                          {executeSession.isPending ? (
-                            <>
-                              <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                              Executing Phase {ROMAN_NUMERALS[ALL_PHASE_IDS.indexOf(displayPhaseIds[currentPhaseIndex])] || (currentPhaseIndex + 1)}...
-                            </>
-                          ) : (
-                            <>
-                              <PlayCircle className="w-4 h-4 mr-2" />
-                              Execute Phase {ROMAN_NUMERALS[ALL_PHASE_IDS.indexOf(displayPhaseIds[currentPhaseIndex])] || (currentPhaseIndex + 1)}
-                            </>
-                          )}
-                        </Button>
-                        <Button
-                          data-testid="button-auto-run"
-                          onClick={handleAutoRun}
-                          disabled={executeSession.isPending || autoRunStarting}
-                          variant="outline"
-                          className="border-blue-500/40 text-blue-400 hover:bg-blue-500/10 hover:text-blue-300"
-                        >
-                          {autoRunStarting ? (
-                            <>
-                              <Loader2 className="w-4 h-4 animate-spin mr-2" />
-                              Starting...
-                            </>
-                          ) : (
-                            <>
-                              <Zap className="w-4 h-4 mr-2" />
-                              Auto-Run All
-                            </>
-                          )}
-                        </Button>
-                      </div>
+                      <p className="text-xs text-muted-foreground font-mono mt-2">
+                        Submitted at session start. All phases auto-run with this input.
+                      </p>
                     </CardContent>
                   </Card>
                 )}
 
-                {/* Last Result Summary */}
-                {lastResult && (
-                  <Card className={`glass-panel border-l-4 ${lastResult.hardlocked ? "border-l-destructive" : lastResult.success ? "border-l-green-500" : "border-l-yellow-500"}`} data-testid="card-last-result">
-                    <CardHeader className="py-3 px-4 border-b border-border/50">
-                      <CardTitle className="text-xs font-mono uppercase flex items-center gap-2">
-                        {lastResult.hardlocked ? <Lock className="w-3 h-3 text-destructive" /> : lastResult.success ? <Check className="w-3 h-3 text-green-500" /> : <AlertTriangle className="w-3 h-3 text-yellow-500" />}
-                        Last Execution Result
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent className="p-4 space-y-3">
-                      <p className={`text-sm font-mono ${lastResult.hardlocked ? "text-destructive" : lastResult.success ? "text-green-400" : "text-yellow-400"}`}>
-                        {lastResult.message}
-                      </p>
-                      {lastResult.phaseResult?.validatorResults && (
-                        <div>
-                          <p className="text-xs font-mono text-muted-foreground uppercase mb-1">Validator Results</p>
-                          <ValidatorResultBlock validatorResults={lastResult.phaseResult.validatorResults} />
-                        </div>
-                      )}
-                      {lastResult.phaseResult?.retries > 0 && (
-                        <p className="text-xs text-muted-foreground font-mono">
-                          Retries used: {lastResult.phaseResult.retries} / {phases[currentPhaseIndex - 1]?.retryLimit || 3}
-                        </p>
-                      )}
-                    </CardContent>
-                  </Card>
-                )}
                 {session.priorSessionId && session.priorContext && (
                   <Card className="bg-amber-950/20 border-amber-500/20">
                     <CardHeader className="pb-2">
@@ -1206,13 +1069,9 @@ export default function SessionRunner() {
                           </div>
                         );
                       })()
-                    ) : lastResult?.phaseResult?.output ? (
-                      <pre className="p-4 text-xs font-mono text-foreground/80 whitespace-pre-wrap break-words max-h-[600px] overflow-auto">
-                        {lastResult.phaseResult.output}
-                      </pre>
                     ) : (
                       <div className="p-8 text-center text-muted-foreground text-sm">
-                        No output yet. Execute a phase to see results.
+                        No output yet. Phases are running automatically.
                       </div>
                     )}
                   </CardContent>

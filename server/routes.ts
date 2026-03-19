@@ -706,14 +706,17 @@ export async function registerRoutes(
 
   app.post(api.sessions.create.path, async (req, res) => {
     try {
-      const input = api.sessions.create.input.parse(req.body);
+      if (!(await requireAdminToken(req, res))) return;
 
-      const protocol = await storage.getProtocol(input.protocolId);
+      const input = api.sessions.create.input.parse(req.body);
+      const { subjectInput, ...sessionInput } = input;
+
+      const protocol = await storage.getProtocol(sessionInput.protocolId);
       if (!protocol) {
-        return res.status(400).json({ message: `Invalid protocolId: no protocol found with id ${input.protocolId}` });
+        return res.status(400).json({ message: `Invalid protocolId: no protocol found with id ${sessionInput.protocolId}` });
       }
 
-      const session = await storage.createSession({ ...input, executionMode: "admin" });
+      const session = await storage.createSession({ ...sessionInput, executionMode: "admin" });
 
       const clientIp = getClientIp(req);
       if (clientIp && clientIp !== "unknown") {
@@ -725,6 +728,26 @@ export async function registerRoutes(
         provider: session.provider,
         section0: "ACTIVE",
         protocol: "Urban Wolf / RESONANCE v1.1",
+      });
+
+      const trimmedInput = subjectInput.trim();
+
+      await storage.createAuditLog({
+        sessionId: session.id,
+        action: "session_input",
+        prompt: trimmedInput,
+        details: { inputLength: trimmedInput.length, provider: session.provider, source: "admin_dialog" },
+      });
+
+      const protocolDef = {
+        id: protocol.id,
+        name: protocol.name,
+        version: protocol.version,
+        definition: protocol.definition as { phases: any[] },
+      };
+
+      runSequentialLoop(session.id, trimmedInput, session.provider, undefined, protocolDef).catch(err => {
+        console.error(`[ADMIN AUTO-RUN] Unhandled error from runSequentialLoop for session ${session.id}:`, err);
       });
 
       res.status(201).json(session);

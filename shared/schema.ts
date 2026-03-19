@@ -1045,4 +1045,4 @@ export const rateLimits = pgTable("rate_limits", {
 
 export type RateLimit = typeof rateLimits.$inferSelect;
 
-export type CreateSessionRequest = InsertSession;
+export type CreateSessionRequest = InsertSession & { subjectInput: string };
