@@ -5259,28 +5259,83 @@ export default function PublicHome() {
                           ...(hasCertContent ? [{ key: "certification" as ResultTab, label: "Certification" }] : []),
                           { key: "actions", label: "Actions" },
                         ];
+
+                        const progressColor = (progress: number, active: boolean) => {
+                          const p = Math.max(0, Math.min(1, progress));
+                          if (p < 0.01) {
+                            return {
+                              bg: active ? "rgba(120,120,120,0.12)" : "transparent",
+                              color: active ? "rgba(180,180,180,0.85)" : "rgba(255,255,255,0.35)",
+                              border: active ? "rgba(120,120,120,0.25)" : "transparent",
+                              glow: "none",
+                            };
+                          }
+                          if (p < 0.35) {
+                            const t = p / 0.35;
+                            const r = Math.round(180 + t * 65);
+                            const g = Math.round(140 + t * 40);
+                            const b = Math.round(60 + t * 10);
+                            return {
+                              bg: active ? `rgba(${r},${g},${b},0.12)` : `rgba(${r},${g},${b},0.04)`,
+                              color: active ? `rgba(${r},${g},${b},0.95)` : `rgba(${r},${g},${b},0.55)`,
+                              border: active ? `rgba(${r},${g},${b},0.30)` : `rgba(${r},${g},${b},0.10)`,
+                              glow: active ? `0 0 8px rgba(${r},${g},${b},0.15)` : "none",
+                            };
+                          }
+                          if (p < 0.7) {
+                            const t = (p - 0.35) / 0.35;
+                            const r = Math.round(245 - t * 200);
+                            const g = Math.round(180 + t * 49);
+                            const b = Math.round(70 + t * 185);
+                            return {
+                              bg: active ? `rgba(${r},${g},${b},0.12)` : `rgba(${r},${g},${b},0.04)`,
+                              color: active ? `rgba(${r},${g},${b},0.95)` : `rgba(${r},${g},${b},0.55)`,
+                              border: active ? `rgba(${r},${g},${b},0.30)` : `rgba(${r},${g},${b},0.10)`,
+                              glow: active ? `0 0 10px rgba(${r},${g},${b},0.18)` : "none",
+                            };
+                          }
+                          const t = (p - 0.7) / 0.3;
+                          const r = Math.round(45 - t * 45);
+                          const g = Math.round(229);
+                          const b = Math.round(255);
+                          const intensity = 0.8 + t * 0.2;
+                          return {
+                            bg: active ? `rgba(${r},${g},${b},${(0.10 + t * 0.05).toFixed(2)})` : `rgba(${r},${g},${b},0.04)`,
+                            color: active ? `rgba(${r},${g},${b},${intensity.toFixed(2)})` : `rgba(${r},${g},${b},0.55)`,
+                            border: active ? `rgba(${r},${g},${b},${(0.25 + t * 0.15).toFixed(2)})` : `rgba(${r},${g},${b},0.10)`,
+                            glow: active ? `0 0 12px rgba(${r},${g},${b},${(0.15 + t * 0.12).toFixed(2)})` : "none",
+                          };
+                        };
+
+                        const isDone = isFinished && smoothProgress >= 1;
+
                         return (
                           <div
                             className="flex items-center gap-0.5 overflow-x-auto scrollbar-hide rounded-lg p-0.5"
-                            style={{ background: "rgba(0,0,0,0.25)", border: "1px solid rgba(0,229,255,0.08)" }}
+                            style={{ background: "rgba(0,0,0,0.25)", border: `1px solid ${isDone ? "rgba(0,229,255,0.15)" : "rgba(0,229,255,0.08)"}` }}
                             data-testid="result-tabs"
                           >
                             {tabs.map(tab => {
-                              const isActive = resultTab === tab.key;
+                              const isActiveTab = resultTab === tab.key;
                               const isDisabled = runState === "running" && tab.key !== "results";
+                              const tabDone = isFinished && tab.key !== "actions";
+                              const colors = progressColor(smoothProgress, isActiveTab);
                               return (
                                 <button
                                   key={tab.key}
                                   data-testid={`tab-${tab.key}`}
                                   onClick={() => !isDisabled && setResultTab(tab.key)}
                                   disabled={isDisabled}
-                                  className={`shrink-0 px-4 py-1.5 rounded-md text-xs font-mono tracking-wide transition-all duration-200 ${isDisabled ? "cursor-not-allowed opacity-30" : "cursor-pointer"}`}
+                                  className={`shrink-0 px-4 py-1.5 rounded-md text-xs font-mono tracking-wide ${isDisabled ? "cursor-not-allowed opacity-30" : "cursor-pointer"}`}
                                   style={{
-                                    background: isActive ? "rgba(0,229,255,0.10)" : "transparent",
-                                    color: isActive ? "rgba(0,229,255,0.95)" : "rgba(255,255,255,0.50)",
-                                    border: isActive ? "1px solid rgba(0,229,255,0.25)" : "1px solid transparent",
+                                    background: colors.bg,
+                                    color: colors.color,
+                                    border: `1px solid ${colors.border}`,
+                                    boxShadow: colors.glow,
+                                    transition: "background 0.6s ease, color 0.6s ease, border-color 0.6s ease, box-shadow 0.6s ease",
                                   }}
                                 >
+                                  {tabDone && <span style={{ marginRight: 4, fontSize: 10, opacity: isActiveTab ? 1 : 0.6 }}>✓</span>}
                                   {tab.label}
                                 </button>
                               );

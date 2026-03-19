@@ -156,11 +156,6 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
     });
     return labels;
   }, [activePhaseNums]);
-  const ROMAN = useMemo(() => {
-    const map: Record<number, string> = {};
-    activePhaseNums.forEach((num, i) => { map[num] = toRoman(i + 1); });
-    return map;
-  }, [activePhaseNums]);
   const PHASE_CATEGORIES = useMemo(() => buildDynamicCategories(activePhaseNums, PHASE_LABELS), [activePhaseNums, PHASE_LABELS]);
   const phaseToIdx = useMemo(() => {
     const m: Record<number, number> = {};
@@ -630,24 +625,24 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
                 else if (isError) { fillColor = "#8B0000"; fillOp = 0.45; }
 
                 const midA = (sa1 + sa2) / 2;
-                const labelR = ring.midR;
-                const lx = CX + labelR * Math.cos(midA);
-                const ly = CY + labelR * Math.sin(midA);
-                const deg = (midA * 180) / Math.PI;
-                const flip = deg > 90 || deg < -90;
-                const textRot = flip ? deg + 180 : deg;
 
                 const phaseName = PHASE_LABELS[phaseNum] ?? `P${phaseNum}`;
-                const arcLength = arcSpan * ring.midR;
-                const maxFontSize = Math.min(8, arcLength / (phaseName.length * 0.65));
-                const fontSize = Math.max(3.5, Math.min(maxFontSize, 7));
+                const arcR = ring.midR;
+                const arcLength = arcSpan * arcR;
+                const maxFontSize = Math.min(9, arcLength / (phaseName.length * 0.55));
+                const fontSize = Math.max(4, Math.min(maxFontSize, 8));
 
-                const romanR = ring.midR - 9;
-                const rx = CX + romanR * Math.cos(midA);
-                const ry = CY + romanR * Math.sin(midA);
+                const catArcId = `catArc-${catIdx}-${pi}`;
+                const needsFlip = midA > 0 && midA < Math.PI;
+                const catArcPath = needsFlip
+                  ? `M ${CX + arcR * Math.cos(sa2)} ${CY + arcR * Math.sin(sa2)} A ${arcR} ${arcR} 0 0 0 ${CX + arcR * Math.cos(sa1)} ${CY + arcR * Math.sin(sa1)}`
+                  : `M ${CX + arcR * Math.cos(sa1)} ${CY + arcR * Math.sin(sa1)} A ${arcR} ${arcR} 0 0 1 ${CX + arcR * Math.cos(sa2)} ${CY + arcR * Math.sin(sa2)}`;
 
                 return (
                   <g key={`catseg-${catIdx}-${pi}`}>
+                    <defs>
+                      <path id={catArcId} d={catArcPath} fill="none" />
+                    </defs>
                     <path d={segPath}
                       fill={fillColor} fillOpacity={fillOp}
                       stroke={isProcessing ? catColor.color : "rgba(255,255,255,0.06)"}
@@ -660,30 +655,17 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
                       <path d={segPath} fill="url(#sealedHatch)" fillOpacity={0.3} />
                     )}
 
-                    <text x={lx} y={ly}
-                      textAnchor="middle" dominantBaseline="middle"
+                    <text
                       fontSize={fontSize}
                       fontFamily="'JetBrains Mono', monospace"
                       fontWeight={isProcessing ? "700" : isComplete ? "600" : "500"}
                       fill={isProcessing ? "#fff" : isComplete ? catColor.color : isError ? "#CC2020" : catColor.color}
                       fillOpacity={isProcessing ? 0.95 : isComplete ? 0.8 : 0.4}
-                      letterSpacing="0.3"
-                      transform={`rotate(${textRot}, ${lx}, ${ly})`}
+                      letterSpacing="0.5"
                       style={{ paintOrder: "stroke", stroke: "rgba(0,0,0,0.7)", strokeWidth: 1.5 }}>
-                      {phaseName}
-                    </text>
-
-                    <text x={rx} y={ry}
-                      textAnchor="middle" dominantBaseline="middle"
-                      fontSize={Math.max(2.5, fontSize * 0.5)}
-                      fontFamily="'Orbitron', monospace"
-                      fontWeight="400"
-                      fill={isProcessing ? "#00e5ff" : isComplete ? catColor.color : "#6a8a9a"}
-                      fillOpacity={isProcessing ? 0.7 : isComplete ? 0.5 : 0.25}
-                      letterSpacing="0.3"
-                      transform={`rotate(${textRot}, ${rx}, ${ry})`}
-                      style={{ paintOrder: "stroke", stroke: "rgba(0,0,0,0.6)", strokeWidth: 1 }}>
-                      {ROMAN[phaseNum]}
+                      <textPath href={`#${catArcId}`} startOffset="50%" textAnchor="middle" dominantBaseline="central">
+                        {phaseName}
+                      </textPath>
                     </text>
 
                     {isComplete && (
@@ -928,18 +910,16 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           const segPath = `M ${CX + oR * Math.cos(sa1)} ${CY + oR * Math.sin(sa1)} A ${oR} ${oR} 0 0 1 ${CX + oR * Math.cos(sa2)} ${CY + oR * Math.sin(sa2)} L ${CX + iR * Math.cos(sa2)} ${CY + iR * Math.sin(sa2)} A ${iR} ${iR} 0 0 0 ${CX + iR * Math.cos(sa1)} ${CY + iR * Math.sin(sa1)} Z`;
 
           const phaseName = PHASE_LABELS[num] ?? `P${num}`;
-          const arcLength = (a2 - a1) * ((oR + iR) / 2);
-          const maxLabelFont = Math.min(9, arcLength / (phaseName.length * 0.6));
-          const labelFont = Math.max(4, Math.min(maxLabelFont, isActive ? 8 : 7));
+          const phaseArcR = (oR + iR) / 2;
+          const arcLength = (a2 - a1) * phaseArcR;
+          const maxLabelFont = Math.min(10, arcLength / (phaseName.length * 0.55));
+          const labelFont = Math.max(5, Math.min(maxLabelFont, isActive ? 9 : 8));
 
-          const labelR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2 + 4;
-          const lx = CX + labelR * Math.cos(midA), ly = CY + labelR * Math.sin(midA);
-          const deg = (midA * 180) / Math.PI;
-          const flip = deg > 90 || deg < -90;
-          const textRot = flip ? deg + 180 : deg;
-
-          const subR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2 - 10;
-          const sx = CX + subR * Math.cos(midA), sy = CY + subR * Math.sin(midA);
+          const phArcId = `phArc-${num}`;
+          const phNeedsFlip = midA > 0 && midA < Math.PI;
+          const phArcPath = phNeedsFlip
+            ? `M ${CX + phaseArcR * Math.cos(sa2)} ${CY + phaseArcR * Math.sin(sa2)} A ${phaseArcR} ${phaseArcR} 0 0 0 ${CX + phaseArcR * Math.cos(sa1)} ${CY + phaseArcR * Math.sin(sa1)}`
+            : `M ${CX + phaseArcR * Math.cos(sa1)} ${CY + phaseArcR * Math.sin(sa1)} A ${phaseArcR} ${phaseArcR} 0 0 1 ${CX + phaseArcR * Math.cos(sa2)} ${CY + phaseArcR * Math.sin(sa2)}`;
 
           const indR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2 - 20;
           const ix = CX + indR * Math.cos(midA), iy = CY + indR * Math.sin(midA);
@@ -997,27 +977,20 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
                   className="cog-handoff-ripple" />
               )}
 
-              <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle"
+              <defs>
+                <path id={phArcId} d={phArcPath} fill="none" />
+              </defs>
+              <text
                 fontSize={labelFont} fontFamily="'JetBrains Mono', monospace"
                 fontWeight={isActive ? "800" : isComplete ? "700" : "600"}
                 fill={isActive ? "#00e5ff" : isComplete ? "#00b8d4" : isError ? "#CC2020" : isSkipped ? "#3d3d3d" : "#4a7a8a"}
                 fillOpacity={isActive ? 1.0 : isComplete ? 0.9 : isSkipped ? 0.3 : 0.7}
-                letterSpacing="0.3"
-                transform={`rotate(${textRot}, ${lx}, ${ly})`}
+                letterSpacing="0.5"
                 filter={isActive ? "url(#amberGlow)" : undefined}
                 style={isActive ? { paintOrder: "stroke", stroke: "rgba(0,0,0,0.6)", strokeWidth: 2.5 } : isComplete ? { paintOrder: "stroke", stroke: "rgba(0,0,0,0.4)", strokeWidth: 2 } : { paintOrder: "stroke", stroke: "rgba(0,0,0,0.3)", strokeWidth: 1.5 }}>
-                {phaseName}
-              </text>
-
-              <text x={sx} y={sy} textAnchor="middle" dominantBaseline="middle"
-                fontSize={Math.max(3, labelFont * 0.5)} fontFamily="'Orbitron', monospace"
-                fontWeight={isActive ? "600" : "400"}
-                fill={isActive ? "#00e5ff" : isComplete ? "#00b8d4" : isSkipped ? "#3d3d3d" : "#6a9aaa"}
-                fillOpacity={isActive ? 0.7 : isComplete ? 0.55 : isSkipped ? 0.2 : 0.35}
-                letterSpacing="0.3"
-                transform={`rotate(${textRot}, ${sx}, ${sy})`}
-                style={{ paintOrder: "stroke", stroke: "rgba(0,0,0,0.5)", strokeWidth: 1 }}>
-                {ROMAN[num]}
+                <textPath href={`#${phArcId}`} startOffset="50%" textAnchor="middle" dominantBaseline="central">
+                  {phaseName}
+                </textPath>
               </text>
 
               {isComplete && (
