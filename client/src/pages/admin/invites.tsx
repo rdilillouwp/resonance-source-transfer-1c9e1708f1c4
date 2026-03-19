@@ -710,7 +710,6 @@ export default function AdminInvites() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/invites"] });
-      toast({ title: "Uses updated" });
     },
     onError: () => toast({ title: "Error", description: "Failed to update uses", variant: "destructive" }),
   });
@@ -719,6 +718,10 @@ export default function AdminInvites() {
   const [editValue, setEditValue] = useState("");
   const editInputRef = useRef<HTMLInputElement>(null);
 
+  const [addRunsId, setAddRunsId] = useState<number | null>(null);
+  const [addRunsValue, setAddRunsValue] = useState("");
+  const addRunsInputRef = useRef<HTMLInputElement>(null);
+
   useEffect(() => {
     if (editingId !== null && editInputRef.current) {
       editInputRef.current.focus();
@@ -726,12 +729,45 @@ export default function AdminInvites() {
     }
   }, [editingId]);
 
+  useEffect(() => {
+    if (addRunsId !== null && addRunsInputRef.current) {
+      addRunsInputRef.current.focus();
+    }
+  }, [addRunsId]);
+
   const startEditing = (code: InviteCode) => {
     setEditingId(code.id);
     setEditValue(String(code.maxUses));
+    setAddRunsId(null);
+  };
+
+  const startAddRuns = (code: InviteCode) => {
+    setAddRunsId(code.id);
+    setAddRunsValue("");
+    setEditingId(null);
+  };
+
+  const commitAddRuns = (code: InviteCode) => {
+    if (addRunsId === null) return;
+    const runsToAdd = parseInt(addRunsValue, 10);
+    if (isNaN(runsToAdd) || runsToAdd < 1) {
+      if (addRunsValue.trim() !== "") {
+        toast({ title: "Invalid", description: "Enter a positive number of runs to add", variant: "destructive" });
+      }
+      setAddRunsId(null);
+      return;
+    }
+    const newMax = code.maxUses + runsToAdd;
+    setAddRunsId(null);
+    updateMaxUsesMutation.mutate({ id: code.id, maxUses: newMax }, {
+      onSuccess: () => {
+        toast({ title: "Runs added", description: `Added ${runsToAdd} runs to ${code.code} (new max: ${newMax})` });
+      },
+    });
   };
 
   const commitEdit = (code: InviteCode) => {
+    if (editingId === null) return;
     const newMax = parseInt(editValue, 10);
     if (isNaN(newMax) || newMax < 1) {
       if (editValue.trim() !== "" && editValue.trim() !== String(code.maxUses)) {
@@ -747,7 +783,13 @@ export default function AdminInvites() {
     if (newMax < code.useCount) {
       toast({ title: "Invalid", description: `Cannot set below current uses (${code.useCount})`, variant: "destructive" });
     } else {
-      updateMaxUsesMutation.mutate({ id: code.id, maxUses: newMax });
+      setEditingId(null);
+      updateMaxUsesMutation.mutate({ id: code.id, maxUses: newMax }, {
+        onSuccess: () => {
+          toast({ title: "Uses updated" });
+        },
+      });
+      return;
     }
     setEditingId(null);
   };
@@ -1224,6 +1266,27 @@ export default function AdminInvites() {
                                   style={{ fontSize: "16px" }}
                                 />
                               </div>
+                            ) : addRunsId === code.id ? (
+                              <div className="flex items-center gap-1">
+                                <span className="text-white/50 text-xs">+</span>
+                                <input
+                                  ref={addRunsInputRef}
+                                  data-testid={`input-add-runs-${code.id}`}
+                                  type="number"
+                                  min={1}
+                                  placeholder="0"
+                                  value={addRunsValue}
+                                  onChange={(e) => setAddRunsValue(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") commitAddRuns(code);
+                                    if (e.key === "Escape") setAddRunsId(null);
+                                  }}
+                                  onBlur={() => commitAddRuns(code)}
+                                  className="w-10 bg-white/10 border border-green-500/40 rounded px-1 py-0.5 text-xs font-mono text-green-300 text-center outline-none focus:border-green-400"
+                                  style={{ fontSize: "16px" }}
+                                />
+                                <span className="text-white/40 text-xs">runs</span>
+                              </div>
                             ) : (
                               <span className={`${exhausted ? "text-amber-400/70" : "text-white/65"} flex items-center gap-1 min-w-0`}>
                                 <span className="flex-1 min-w-0 truncate block">{code.useCount}/{code.maxUses}</span>
@@ -1258,6 +1321,16 @@ export default function AdminInvites() {
                           </span>
                         </div>
                       </div>
+                      <button
+                        data-testid={`button-add-runs-${code.id}`}
+                        onClick={(e) => { e.stopPropagation(); startAddRuns(code); }}
+                        className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-mono font-bold text-green-400 bg-green-500/10 border border-green-500/20 hover:bg-green-500/20 hover:border-green-500/30 transition-colors shrink-0"
+                        aria-label={`Add runs to ${code.code}`}
+                        title="Add runs"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Add Runs</span>
+                      </button>
                       <button
                         data-testid={`button-share-code-${code.id}`}
                         onClick={(e) => { e.stopPropagation(); handleNativeShare(code); }}
@@ -1339,6 +1412,27 @@ export default function AdminInvites() {
                                   style={{ fontSize: "16px" }}
                                 />
                               </div>
+                            ) : addRunsId === code.id ? (
+                              <div className="flex items-center gap-1">
+                                <span className="text-white/50 text-xs">+</span>
+                                <input
+                                  ref={addRunsInputRef}
+                                  data-testid={`input-add-runs-${code.id}-mobile`}
+                                  type="number"
+                                  min={1}
+                                  placeholder="0"
+                                  value={addRunsValue}
+                                  onChange={(e) => setAddRunsValue(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter") commitAddRuns(code);
+                                    if (e.key === "Escape") setAddRunsId(null);
+                                  }}
+                                  onBlur={() => commitAddRuns(code)}
+                                  className="w-10 bg-white/10 border border-green-500/40 rounded px-1 py-0.5 text-xs font-mono text-green-300 text-center outline-none focus:border-green-400"
+                                  style={{ fontSize: "16px" }}
+                                />
+                                <span className="text-white/40 text-xs">runs</span>
+                              </div>
                             ) : (
                               <span className={`${exhausted ? "text-amber-400/70" : "text-white/65"} flex items-center gap-1 min-w-0`}>
                                 <span className="flex-1 min-w-0 truncate block">{code.useCount}/{code.maxUses}</span>
@@ -1373,6 +1467,16 @@ export default function AdminInvites() {
                       </div>
 
                       <div className="flex items-center gap-1 pl-6" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          data-testid={`button-add-runs-${code.id}-mobile`}
+                          onClick={(e) => { e.stopPropagation(); startAddRuns(code); }}
+                          className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-mono font-bold text-green-400 bg-green-500/10 border border-green-500/20 hover:bg-green-500/20 hover:border-green-500/30 transition-colors"
+                          aria-label={`Add runs to ${code.code}`}
+                          title="Add runs"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>Add Runs</span>
+                        </button>
                         <button
                           data-testid={`button-share-code-${code.id}-mobile`}
                           onClick={(e) => { e.stopPropagation(); handleNativeShare(code); }}
