@@ -1415,7 +1415,7 @@ export class DatabaseStorage implements IStorage {
   async addCredits(orgId: number, amount: string, reason: string): Promise<CreditsLedgerEntry> {
     const [entry] = await db.insert(creditsLedger).values({
       orgId,
-      amount: parseInt(amount, 10) || 0,
+      amount: String(parseFloat(amount) || 0),
       type: "credit",
       description: reason,
     }).returning();

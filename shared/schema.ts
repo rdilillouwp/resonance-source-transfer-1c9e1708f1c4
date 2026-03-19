@@ -284,7 +284,7 @@ export const billingEvents = pgTable("billing_events", {
 export const creditsLedger = pgTable("credits_ledger", {
   id: serial("id").primaryKey(),
   orgId: integer("org_id").references(() => organizations.id).notNull(),
-  amount: integer("amount").notNull(),
+  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
   type: text("type").notNull(),
   description: text("description"),
   parseRunId: integer("parse_run_id"),

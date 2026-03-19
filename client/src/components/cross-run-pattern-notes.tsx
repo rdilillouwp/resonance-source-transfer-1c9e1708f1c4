@@ -141,7 +141,7 @@ export function CrossRunPatternNotes({ sessionId, sessionStatus }: { sessionId: 
                         <span className="font-bold">{p.suggestedCanonName || "Unnamed"}</span>
                         <span className="text-white/55">·</span>
                         <span className="text-white/55">{p.occurrenceCount} runs, {p.confidenceScore}% confidence</span>
-                        <Link href="/intelligence#cross-run" className="ml-auto text-xs text-emerald-400/40 hover:text-emerald-400/80">
+                        <Link href="/insights#patterns" className="ml-auto text-xs text-emerald-400/40 hover:text-emerald-400/80">
                           View in registry
                         </Link>
                       </div>

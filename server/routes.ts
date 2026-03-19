@@ -6226,7 +6226,22 @@ Be specific about content differences, not process details. Do not mention inter
         }
 
         case "PAYMENT.SALE.COMPLETED": {
+          // Intentionally no-op: subscription status is managed by BILLING.SUBSCRIPTION.* events.
+          // This event is logged for audit visibility but does not update DB records.
           console.log(`[paypal-webhook] Payment completed: $${resource.amount?.total || "unknown"} ${resource.amount?.currency || ""}`);
+          break;
+        }
+
+        case "BILLING.SUBSCRIPTION.PAYMENT.FAILED": {
+          const subId = resource.id;
+          if (subId) {
+            const customers = await storage.listPaypalCustomers();
+            const customer = customers.find(c => c.paypalSubscriptionId === subId);
+            if (customer) {
+              await storage.updatePaypalCustomer(customer.id, { status: "payment_failed" });
+              console.log(`[paypal-webhook] Subscription payment failed: ${subId}`);
+            }
+          }
           break;
         }
 

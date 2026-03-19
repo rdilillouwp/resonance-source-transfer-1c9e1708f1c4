@@ -185,7 +185,7 @@ export default function TermsPage() {
               We reserve the right to suspend or terminate your subscription for violations
               of these terms, non-payment, or abuse of the service. In the event of
               suspension, any outstanding overage charges remain due. You may cancel your
-              subscription at any time through your account settings; cancellation takes
+              subscription at any time by contacting our support team; cancellation takes
               effect at the end of the current billing period.
             </p>
           </section>

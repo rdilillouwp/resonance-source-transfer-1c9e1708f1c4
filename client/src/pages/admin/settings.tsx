@@ -295,7 +295,7 @@ export default function AdminSettings({ embedded }: { embedded?: boolean } = {})
           </div>
         </div>
         <div className="p-5">
-          <a href="/admin/protocol-shield" className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-mono hover:bg-amber-500/15 transition-colors" data-testid="link-protocol-shield">
+          <a href="/admin/settings#protection" className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-mono hover:bg-amber-500/15 transition-colors" data-testid="link-protocol-shield">
             <ShieldCheck className="w-3.5 h-3.5" />
             Open Protocol Shield
           </a>
@@ -357,7 +357,7 @@ export default function AdminSettings({ embedded }: { embedded?: boolean } = {})
           </div>
         </div>
         <div className="p-5">
-          <a href="/test-run" className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs font-mono hover:bg-blue-500/15 transition-colors" data-testid="link-runtime-test">
+          <a href="/admin/test-run" className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs font-mono hover:bg-blue-500/15 transition-colors" data-testid="link-runtime-test">
             <Server className="w-3.5 h-3.5" />
             Runtime Test
           </a>
