@@ -16,6 +16,7 @@ import { Loader2, Terminal, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw,
 import { Skeleton } from "@/components/ui/skeleton";
 import { DiffPanel } from "@/components/diff-panel";
 import CircularProtocolEngine from "@/components/CircularProtocolEngine";
+import { SessionTimestamps } from "@/components/session-timestamps";
 import { UserIntelligencePanel } from "@/components/user-intelligence-panel";
 import { EvidenceCredibilityPanel } from "@/components/evidence-credibility-panel";
 import { CrossRunPatternNotes } from "@/components/cross-run-pattern-notes";
@@ -734,9 +735,12 @@ export default function SessionRunner() {
                           <Clock className="w-2.5 h-2.5" /> {(execSummary.executionTimeMs / 1000).toFixed(1)}s total
                         </span>
                       )}
-                      <span className="text-xs font-mono text-white/25">
-                        Session {sessionId} · {format(new Date(session.createdAt), "MMM d, yyyy HH:mm")}
-                      </span>
+                      <SessionTimestamps
+                        startTime={session.createdAt}
+                        endTime={session.updatedAt}
+                        isRunning={session.status === "in_progress"}
+                        className="text-white/25"
+                      />
                       <Link href={`/sessions#activity`} className="ml-auto">
                         <span className="text-xs font-mono flex items-center gap-1 text-amber-400/60 hover:text-amber-400/90 transition-colors" data-testid="link-view-full-audit-log">
                           <FileText className="w-3 h-3" /> View Full Audit Log

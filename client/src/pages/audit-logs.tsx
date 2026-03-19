@@ -1,6 +1,7 @@
 import { DiffPanel } from "@/components/diff-panel";
 import { WolfPageHeader } from "@/components/wolf-page-header";
 import { SectionHelper } from "@/components/section-helper";
+import { SessionTimestamps, PhaseTimestamps } from "@/components/session-timestamps";
 import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { adminFetch } from "@/lib/queryClient";
@@ -405,6 +406,9 @@ function PhaseItem({ group }: { group: PhaseGroup }) {
                 <RefreshCw className="w-2.5 h-2.5" />{group.retryCount}r
               </span>
             )}
+            {group.rawLogs.length > 0 && (
+              <PhaseTimestamps logs={group.rawLogs} />
+            )}
             {(group.promptTokens || group.completionTokens) && (
               <span className="text-xs font-mono text-muted-foreground/40">
                 {((group.promptTokens ?? 0) + (group.completionTokens ?? 0)).toLocaleString()}t
@@ -523,6 +527,7 @@ type SessionRowData = {
   routeProfile?: string | null;
   clientIp?: string | null;
   createdAt: string;
+  updatedAt: string;
 };
 
 type AuditSortKey = "id" | "status" | "createdAt";
@@ -617,8 +622,13 @@ function SessionRow({
         )}
         <span className="text-green-400/60">{logCounts.passed} passed</span>
       </div>
-      <span className="text-xs font-mono text-muted-foreground/30 shrink-0 w-28 text-right">
-        {format(new Date(session.createdAt), "MMM d HH:mm")}
+      <span className="shrink-0 text-right">
+        <SessionTimestamps
+          startTime={session.createdAt}
+          endTime={session.updatedAt}
+          isRunning={session.status === "in_progress"}
+          compact
+        />
       </span>
       <ChevronRight className="w-3.5 h-3.5 text-muted-foreground/30 group-hover:text-muted-foreground shrink-0 transition-colors" />
     </button>
@@ -1151,6 +1161,11 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
                 {classifySession(selectedSession) === "user" ? "LIVE" :
                  classifySession(selectedSession) === "admin_test" ? "ADMIN TEST" : "INTERNAL"}
               </span>
+              <SessionTimestamps
+                startTime={selectedSession.createdAt}
+                endTime={selectedSession.updatedAt}
+                isRunning={selectedSession.status === "in_progress"}
+              />
               <Link href={`/sessions/${selectedSessionId}`} className="text-xs font-mono text-primary/60 hover:text-primary">
                 Open runner →
               </Link>

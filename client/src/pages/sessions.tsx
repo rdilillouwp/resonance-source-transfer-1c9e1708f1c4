@@ -22,6 +22,7 @@ import { SectionHelper } from "@/components/section-helper";
 import { useToast } from "@/hooks/use-toast";
 import { format, formatDistanceToNow } from "date-fns";
 import { StatusBadge } from "@/components/status-badge";
+import { SessionTimestamps } from "@/components/session-timestamps";
 import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
 import type { Session } from "@shared/schema";
 
@@ -350,7 +351,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                     Provider{sortIndicator("provider", sortConfig)}
                   </TableHead>
                   <TableHead className={`hidden lg:table-cell ${sortHeaderClass}`} onClick={() => toggleSort("createdAt")} data-testid="sort-session-createdAt">
-                    Started{sortIndicator("createdAt", sortConfig)}
+                    Timing{sortIndicator("createdAt", sortConfig)}
                   </TableHead>
                   <TableHead className="text-right">Action</TableHead>
                 </TableRow>
@@ -484,7 +485,12 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                         )}
                       </TableCell>
                       <TableCell className="hidden lg:table-cell text-muted-foreground text-xs">
-                        {formatDistanceToNow(new Date(session.createdAt), { addSuffix: true })}
+                        <SessionTimestamps
+                          startTime={session.createdAt}
+                          endTime={session.updatedAt}
+                          isRunning={session.status === "in_progress"}
+                          compact
+                        />
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex items-center justify-end gap-2">
@@ -575,7 +581,13 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                 <DetailField label="Run Rule" value={protocol?.name || "Unknown"} />
                 <DetailField label="Provider" value={selectedRow.provider.toUpperCase()} />
                 <DetailField label="Progress" value={`${selectedRow.currentPhaseIndex}/${totalPhases} phases (${phasePct}%)`} />
-                <DetailField label="Started" value={formatDistanceToNow(new Date(selectedRow.createdAt), { addSuffix: true })} />
+                <DetailField label="Timing" value={
+                  <SessionTimestamps
+                    startTime={selectedRow.createdAt}
+                    endTime={selectedRow.updatedAt}
+                    isRunning={selectedRow.status === "in_progress"}
+                  />
+                } />
               </DetailSection>
               <DetailSection title="Origin">
                 <DetailField label="IP Address" value={selectedRow.clientIp} />

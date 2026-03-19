@@ -4358,6 +4358,7 @@ Rules:
         provider: s.provider,
         routeProfile: s.routeProfile,
         createdAt: s.createdAt,
+        updatedAt: s.updatedAt,
         completedCount: s.currentPhaseIndex,
       }));
 

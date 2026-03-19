@@ -78,12 +78,17 @@ export function DetailSection({ title, children }: { title: string; children: Re
   );
 }
 
-export function DetailField({ label, value, color }: { label: string; value: string | number | null | undefined; color?: string }) {
-  const display = value === null || value === undefined || value === "" ? "—" : String(value);
+export function DetailField({ label, value, color }: { label: string; value: React.ReactNode; color?: string }) {
+  const isEmptyPrimitive = value === null || value === undefined || value === "";
+  const display = isEmptyPrimitive ? "—" : typeof value === "string" || typeof value === "number" ? String(value) : value;
   return (
     <div className="flex items-center justify-between gap-3">
       <span className="text-xs font-mono text-white/55 uppercase shrink-0">{label}</span>
-      <span className={`text-sm font-mono text-right truncate ${color || (display === "—" ? "text-white/15" : "text-white/70")}`}>{display}</span>
+      {typeof display === "string" ? (
+        <span className={`text-sm font-mono text-right truncate ${color || (display === "—" ? "text-white/15" : "text-white/70")}`}>{display}</span>
+      ) : (
+        <div className={`text-sm font-mono text-right ${color || "text-white/70"}`}>{display}</div>
+      )}
     </div>
   );
 }

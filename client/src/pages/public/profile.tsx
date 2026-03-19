@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
+import { SessionTimestamps } from "@/components/session-timestamps";
 import {
   User, ArrowLeft, Clock, CheckCircle2, Lock, AlertCircle,
   Loader2, Send, ShoppingCart, Eye, CreditCard, Package,
@@ -17,6 +18,7 @@ interface ProfileSession {
   provider: string;
   routeProfile: string | null;
   createdAt: string;
+  updatedAt: string;
   completedCount: number;
 }
 
@@ -251,7 +253,12 @@ export default function ProfilePage() {
                       <div className="flex items-center gap-3 text-[12px] font-mono" style={{ color: "rgba(255,255,255,0.4)" }}>
                         <span>{session.provider}</span>
                         <span>·</span>
-                        <span>{new Date(session.createdAt).toLocaleDateString()}</span>
+                        <SessionTimestamps
+                          startTime={session.createdAt}
+                          endTime={session.updatedAt}
+                          isRunning={session.status === "in_progress"}
+                          compact
+                        />
                         {session.routeProfile && (
                           <>
                             <span>·</span>
