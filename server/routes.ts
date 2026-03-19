@@ -3116,12 +3116,20 @@ export async function registerRoutes(
           ? `${(estimatedSequentialMs / wallClockMs).toFixed(1)}x`
           : null;
 
+      const testIsTerminal = ["completed", "hardlocked", "cancelled"].includes(runStatus);
+      const testLastExec = testIsTerminal && phaseExecutions.length > 0
+        ? phaseExecutions.reduce((latest, pe) => new Date(pe.updatedAt).getTime() > new Date(latest.updatedAt).getTime() ? pe : latest)
+        : null;
+      const testServerCompletedAt = testIsTerminal ? (testLastExec ? new Date(testLastExec.updatedAt).getTime() : sessionCreatedAt) : null;
+
       res.json({
         runId: sessionId,
         status: runStatus,
         totalModules: allPhases.length,
         completedCount,
         modules,
+        serverStartedAt: sessionCreatedAt,
+        serverCompletedAt: testServerCompletedAt,
         aggregated: {
           passCount,
           failCount,
@@ -3292,12 +3300,26 @@ export async function registerRoutes(
         return res.status(404).json({ message: "Session not found" });
       }
 
+      const phaseExecutions = await storage.getPhaseExecutions(sessionId);
+      const passedCount = phaseExecutions.filter(pe => pe.status === "passed").length;
+      const totalPhases = (session.phaseRoute as string[] | null)?.length ?? ALL_PHASE_IDS.length;
+
+      const serverStartedAt = new Date(session.createdAt).getTime();
+      const isTerminal = ["completed", "hardlocked", "hardlocked_reviewable", "knowledge_gap", "cancelled"].includes(session.status);
+      const lastExec = isTerminal && phaseExecutions.length > 0
+        ? phaseExecutions.reduce((latest, pe) => new Date(pe.updatedAt).getTime() > new Date(latest.updatedAt).getTime() ? pe : latest)
+        : null;
+      const serverCompletedAt = isTerminal ? (lastExec ? new Date(lastExec.updatedAt).getTime() : serverStartedAt) : null;
+
       res.json({
         sessionId,
         loopActive: activeSequentialLoops.has(sessionId),
         status: session.status,
         currentPhaseIndex: session.currentPhaseIndex,
-        totalPhases: (session.phaseRoute as string[] | null)?.length ?? ALL_PHASE_IDS.length,
+        totalPhases,
+        completedCount: Math.min(passedCount, totalPhases),
+        serverStartedAt,
+        serverCompletedAt,
       });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
@@ -5788,11 +5810,12 @@ Be specific about content differences, not process details. Do not mention inter
       const totalPhases = sessionPhaseRoute.length;
       const completedCount = Math.min(completedPhases.length, totalPhases);
 
-      let status: "running" | "completed" | "hardlocked" | "hardlocked_reviewable" | "knowledge_gap" = "running";
+      let status: "running" | "completed" | "hardlocked" | "hardlocked_reviewable" | "knowledge_gap" | "cancelled" = "running";
       if (session.status === "completed") status = "completed";
       else if (session.status === "knowledge_gap") status = "knowledge_gap";
       else if (session.status === "hardlocked_reviewable") status = "hardlocked_reviewable";
       else if (session.status === "hardlocked") status = "hardlocked";
+      else if (session.status === "cancelled") status = "cancelled";
 
       const phaseExecMap = new Map(phaseExecutions.map(pe => [pe.phaseId, pe]));
       const isPsychRoute = sessionPhaseRoute.some(id => id.startsWith("psych_"));
@@ -5911,7 +5934,7 @@ Be specific about content differences, not process details. Do not mention inter
         || "";
 
       // Compute integrity score and execution proof
-      const proofStatus: "running" | "completed" | "hardlocked" = status === "knowledge_gap" || status === "hardlocked_reviewable" ? "completed" : status;
+      const proofStatus: "running" | "completed" | "hardlocked" = status === "knowledge_gap" || status === "hardlocked_reviewable" ? "completed" : status === "cancelled" ? "running" : status;
       const integrityScore = computeIntegrityScore(proofStatus, totalRetries, completedCount, totalPhases, totalExternalConstraintRetries);
       const proof = buildProof(sessionId, session.provider, proofStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, totalPhases);
 
@@ -5949,6 +5972,13 @@ Be specific about content differences, not process details. Do not mention inter
             .map(l => l.details)
         : null;
 
+      const serverStartedAt = new Date(session.createdAt).getTime();
+      const statusIsTerminal = ["completed", "hardlocked", "hardlocked_reviewable", "knowledge_gap", "cancelled"].includes(status);
+      const lastPhaseExec = statusIsTerminal && phaseExecutions.length > 0
+        ? phaseExecutions.reduce((latest, pe) => new Date(pe.updatedAt).getTime() > new Date(latest.updatedAt).getTime() ? pe : latest)
+        : null;
+      const serverCompletedAt = statusIsTerminal ? (lastPhaseExec ? new Date(lastPhaseExec.updatedAt).getTime() : serverStartedAt) : null;
+
       res.json({
         status,
         provider: session.provider,
@@ -5973,6 +6003,8 @@ Be specific about content differences, not process details. Do not mention inter
         estimatedWaterMl: (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? estimatedWaterMl : null,
         executionTrace,
         isAdmin,
+        serverStartedAt,
+        serverCompletedAt,
       });
     } catch (err: any) {
       res.status(500).json({ message: err.message });

@@ -110,7 +110,7 @@ interface ExecutionTraceSignal {
 }
 
 interface PublicStatus {
-  status: "running" | "completed" | "hardlocked" | "cancelled" | "knowledge_gap";
+  status: "running" | "completed" | "hardlocked" | "hardlocked_reviewable" | "cancelled" | "knowledge_gap";
   provider?: string;
   completedCount: number;
   currentPhaseIndex?: number;
@@ -128,6 +128,8 @@ interface PublicStatus {
   estimatedCostUsd?: number | null;
   estimatedWaterMl?: number | null;
   executionTrace?: ExecutionTraceSignal[] | null;
+  serverStartedAt?: number;
+  serverCompletedAt?: number | null;
 }
 
 interface ComparisonSessionResult {
@@ -1881,9 +1883,8 @@ function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin
   const smoothProgress = useMemo(() => {
     if (routePhaseCount <= 0) return 0;
     if (runState !== "running") return completedCount / routePhaseCount;
-    const currentPhaseIdx = status?.currentPhaseIndex ?? completedCount;
-    return Math.min((currentPhaseIdx + 0.5) / routePhaseCount, (completedCount + 1) / routePhaseCount);
-  }, [completedCount, routePhaseCount, runState, status?.currentPhaseIndex]);
+    return Math.min((completedCount + 0.5) / routePhaseCount, 1);
+  }, [completedCount, routePhaseCount, runState]);
 
   const displayedRevealRef = useRef(0);
   const revealAnimRef = useRef<number | null>(null);
@@ -4427,6 +4428,10 @@ export default function PublicHome() {
         const data: PublicStatus = await res.json();
         setStatus(data);
 
+        if (data.serverStartedAt) {
+          runStartRef.current = data.serverStartedAt;
+        }
+
         const hasOutput = !!(data.standardOutput?.length || data.protocolOutput?.length);
         if (hasOutput && !outputSeenRef.current) {
           outputSeenRef.current = true;
@@ -4448,12 +4453,21 @@ export default function PublicHome() {
           prevCompletedRef.current = newCount;
         }
 
+        const isTerminal = data.status === "completed" || data.status === "hardlocked" || data.status === "hardlocked_reviewable" || data.status === "knowledge_gap" || data.status === "cancelled";
+        if (isTerminal) {
+          if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
+          if (data.serverStartedAt && data.serverCompletedAt) {
+            setElapsedSeconds(Math.floor((data.serverCompletedAt - data.serverStartedAt) / 1000));
+          }
+        }
+
         if (data.status === "completed") {
           setRunState("completed");
           stopPolling();
         }
         else if (data.status === "knowledge_gap") { setRunState("knowledge_gap"); stopPolling(); }
-        else if (data.status === "hardlocked") { setRunState("hardlocked");  stopPolling(); }
+        else if (data.status === "hardlocked") { setRunState("hardlocked"); stopPolling(); }
+        else if (data.status === "hardlocked_reviewable") { setRunState("hardlocked_reviewable"); stopPolling(); }
         else if (data.status === "cancelled") {
           stopPolling();
           if (!outputSeenRef.current) {
@@ -4688,8 +4702,8 @@ export default function PublicHome() {
   }, []);
 
 
-  const isRunActive = runState === "running" || runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap";
-  const isFinished  = runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap";
+  const isRunActive = runState === "running" || runState === "completed" || runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "knowledge_gap";
+  const isFinished  = runState === "completed" || runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "knowledge_gap";
   const completedCount = status?.completedCount ?? 0;
   const mainRoutePhaseCount = status?.routePhaseCount ?? TOTAL_PHASES;
 
@@ -4698,9 +4712,8 @@ export default function PublicHome() {
   const smoothProgress = useMemo(() => {
     if (mainRoutePhaseCount <= 0) return 0;
     if (runState !== "running") return completedCount / mainRoutePhaseCount;
-    const currentPhaseIdx = status?.currentPhaseIndex ?? completedCount;
-    return Math.min((currentPhaseIdx + 0.5) / mainRoutePhaseCount, (completedCount + 1) / mainRoutePhaseCount);
-  }, [completedCount, mainRoutePhaseCount, runState, status?.currentPhaseIndex]);
+    return Math.min((completedCount + 0.5) / mainRoutePhaseCount, 1);
+  }, [completedCount, mainRoutePhaseCount, runState]);
 
   const [execEngineSize, setExecEngineSize] = useState(() => {
     const w = typeof window !== "undefined" ? window.innerWidth : 1024;

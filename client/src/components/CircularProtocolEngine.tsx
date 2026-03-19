@@ -1070,8 +1070,11 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         {completedCount > 0 && (() => {
           const r = PHASE_RING_OUTER_R + 3;
           const startA = -Math.PI / 2;
-          const endA = startA + (completedCount / TOTAL) * 2 * Math.PI;
-          const large = completedCount / TOTAL > 0.5 ? 1 : 0;
+          const progressFraction = runState === "running"
+            ? Math.min((completedCount + 0.5) / TOTAL, 1)
+            : completedCount / TOTAL;
+          const endA = startA + progressFraction * 2 * Math.PI;
+          const large = progressFraction > 0.5 ? 1 : 0;
           return (
             <path
               d={`M ${CX + r * Math.cos(startA)} ${CY + r * Math.sin(startA)} A ${r} ${r} 0 ${large} 1 ${CX + r * Math.cos(endA)} ${CY + r * Math.sin(endA)}`}

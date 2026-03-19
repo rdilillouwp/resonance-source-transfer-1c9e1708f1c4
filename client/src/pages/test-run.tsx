@@ -24,6 +24,8 @@ interface TestRunResult {
   totalModules: number;
   completedCount: number;
   modules: TestModule[];
+  serverStartedAt?: number;
+  serverCompletedAt?: number | null;
   aggregated: {
     passCount: number;
     failCount: number;
@@ -94,6 +96,7 @@ export default function TestRun() {
   const wallClockRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const wallClockStartRef = useRef<number | null>(null);
   const prevCompletedRef = useRef<number>(0);
+  const serverStartRef = useRef<number | null>(null);
 
   const clearWallClock = () => {
     if (wallClockRef.current) { clearInterval(wallClockRef.current); wallClockRef.current = null; }
@@ -102,10 +105,12 @@ export default function TestRun() {
   const startWallClock = () => {
     clearWallClock();
     wallClockStartRef.current = Date.now();
+    serverStartRef.current = null;
     setLiveWallClockMs(0);
     wallClockRef.current = setInterval(() => {
-      if (wallClockStartRef.current !== null) {
-        setLiveWallClockMs(Date.now() - wallClockStartRef.current);
+      const anchor = serverStartRef.current ?? wallClockStartRef.current;
+      if (anchor !== null) {
+        setLiveWallClockMs(Date.now() - anchor);
       }
     }, 100);
   };
@@ -137,9 +142,15 @@ export default function TestRun() {
     enabled: runId !== null && !runComplete,
     refetchInterval: (query) => {
       const data = query.state.data as TestRunResult | undefined;
+      if (data?.serverStartedAt && serverStartRef.current === null) {
+        serverStartRef.current = data.serverStartedAt;
+      }
       if (data?.status === "completed" || data?.status === "hardlocked" || data?.status === "cancelled") {
         setRunComplete(true);
         clearWallClock();
+        if (data?.serverStartedAt && data?.serverCompletedAt) {
+          setLiveWallClockMs(data.serverCompletedAt - data.serverStartedAt);
+        }
         return false;
       }
       if (data?.completedCount !== undefined) {

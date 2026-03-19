@@ -196,7 +196,7 @@ export default function SessionRunner() {
     }
   }, [sessionId]);
 
-  const { data: session, isLoading: isSessionLoading } = useSession(sessionId);
+  const { data: session, isLoading: isSessionLoading, dataUpdatedAt: sessionUpdatedAt } = useSession(sessionId);
   const { data: protocol, isLoading: isProtocolLoading } = useProtocol(session?.protocolId || 0);
   const { data: logs, isLoading: isLogsLoading } = useLogs(sessionId);
   const { data: phaseExecutions } = usePhaseExecutions(sessionId);
@@ -307,12 +307,15 @@ export default function SessionRunner() {
   const [expandedLayerSections, setExpandedLayerSections] = useState<Set<string>>(new Set(["phase_output"]));
   const [autoRunStarting, setAutoRunStarting] = useState(false);
 
-  const { data: autoRunStatus } = useQuery<{
+  const { data: autoRunStatus, dataUpdatedAt: autoRunUpdatedAt } = useQuery<{
     sessionId: number;
     loopActive: boolean;
     status: string;
     currentPhaseIndex: number;
     totalPhases: number;
+    completedCount: number;
+    serverStartedAt?: number;
+    serverCompletedAt?: number | null;
   } | null>({
     queryKey: ["/api/public/sessions", sessionId, "auto-run-status"],
     queryFn: async () => {
@@ -433,7 +436,9 @@ export default function SessionRunner() {
     return routeIdx >= 0 ? toRoman(routeIdx + 1) : String(fallbackIdx + 1);
   };
   const phaseLabel = (phaseId: string) => PHASE_NAME_MAP[phaseId] ?? phaseId;
-  const currentPhaseIndex = session.currentPhaseIndex;
+  const isSessionInProgress = session.status === "in_progress";
+  const autoRunIsFresher = isSessionInProgress && autoRunStatus != null && autoRunUpdatedAt > sessionUpdatedAt;
+  const currentPhaseIndex = autoRunIsFresher ? autoRunStatus.currentPhaseIndex : session.currentPhaseIndex;
   const currentPhaseId = displayPhaseIds[currentPhaseIndex];
   const currentPhaseFromRoute = currentPhaseId ? {
     name: PHASE_NAME_MAP[currentPhaseId] ?? phases[currentPhaseIndex]?.name ?? currentPhaseId,
@@ -444,7 +449,10 @@ export default function SessionRunner() {
   const isLocked = session.status === "hardlocked" || session.status === "hardlocked_reviewable";
   const isReviewableGate = session.status === "hardlocked_reviewable";
   const isKnowledgeGap = session.status === "knowledge_gap";
-  const progressPct = isComplete ? 100 : totalPhases > 0 ? Math.round((currentPhaseIndex / totalPhases) * 100) : 0;
+  const autoCompletedCount = autoRunStatus?.completedCount ?? 0;
+  const sessionCompletedCount = phaseExecutions?.filter(pe => pe.status === "passed").length ?? 0;
+  const effectiveCompletedCount = Math.max(autoCompletedCount, sessionCompletedCount);
+  const progressPct = isComplete ? 100 : totalPhases > 0 ? Math.round((effectiveCompletedCount / totalPhases) * 100) : 0;
 
   const phaseTimeline = useMemo(() => {
     return displayPhaseIds.map((phaseId, idx) => {
@@ -1045,6 +1053,68 @@ export default function SessionRunner() {
                           </Button>
                         </div>
                       )}
+                    </CardContent>
+                  </Card>
+                ) : isAutoRunning ? (
+                  <Card className="glass-panel border-blue-500/40" data-testid="card-auto-run-active">
+                    <CardContent className="p-6">
+                      <div className="flex items-center gap-3 mb-3">
+                        <div className="relative">
+                          <Zap className="w-8 h-8 text-blue-400" />
+                          <span className="absolute -top-0.5 -right-0.5 w-3 h-3 bg-blue-400 rounded-full animate-pulse" />
+                        </div>
+                        <div>
+                          <p className="text-blue-400 font-bold text-lg" data-testid="text-auto-run-title">Running in Background</p>
+                          <p className="text-xs text-muted-foreground font-mono mt-0.5">You can close this tab — your run will continue server-side</p>
+                        </div>
+                      </div>
+                      <div className="p-4 bg-blue-500/5 border border-blue-500/20 rounded space-y-3">
+                        <div className="flex items-center justify-between text-sm">
+                          <span className="text-blue-200/80 font-mono">Progress</span>
+                          <span className="text-blue-400 font-mono font-bold" data-testid="text-auto-run-progress">
+                            Phase {currentPhaseIndex + 1} / {autoRunStatus?.totalPhases ?? totalPhases} ({effectiveCompletedCount} done)
+                          </span>
+                        </div>
+                        <div className="h-2 bg-black/40 rounded-full border border-blue-500/20 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-blue-500 transition-all duration-700"
+                            style={{ width: `${progressPct}%` }}
+                          />
+                        </div>
+                        {notifyEmailSubmitted || session?.notifyEmail ? (
+                          <div className="flex items-center gap-2 text-xs text-green-400/80" data-testid="text-notify-email-confirmed">
+                            <Check className="w-3 h-3" />
+                            <span>You'll be notified at <strong>{session?.notifyEmail || notifyEmail}</strong> when this run completes.</span>
+                          </div>
+                        ) : (
+                          <div className="space-y-2">
+                            <div className="flex items-center gap-2 text-xs text-blue-300/60">
+                              <Mail className="w-3 h-3" />
+                              <span>Want to leave? Enter your email to get notified when your run finishes.</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="email"
+                                data-testid="input-notify-email-midrun"
+                                placeholder="your@email.com"
+                                value={notifyEmail}
+                                onChange={e => setNotifyEmail(e.target.value)}
+                                className="flex-1 bg-black/30 border border-blue-500/20 rounded px-3 py-1.5 text-xs font-mono text-white/80 placeholder:text-white/30 outline-none focus:border-blue-400/50"
+                              />
+                              <Button
+                                data-testid="button-submit-notify-email"
+                                size="sm"
+                                disabled={!notifyEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()) || notifyEmailMutation.isPending}
+                                onClick={() => notifyEmailMutation.mutate(notifyEmail.trim())}
+                                className="text-xs font-mono shrink-0"
+                                style={{ background: "rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.9)", border: "1px solid rgba(0,229,255,0.3)" }}
+                              >
+                                {notifyEmailMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : "Notify Me"}
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     </CardContent>
                   </Card>
                 ) : null}
