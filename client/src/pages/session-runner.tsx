@@ -813,6 +813,25 @@ export default function SessionRunner() {
               <TabsTrigger value="logs" className="text-xs" data-testid="tab-logs">Audit Log</TabsTrigger>
             </TabsList>
 
+            {(activeTab === "results" || activeTab === "logs") && engineRunState === "running" && (
+              <button
+                type="button"
+                className="fixed bottom-6 right-6 z-50 cursor-pointer rounded-full bg-black/60 backdrop-blur-sm border border-primary/30 shadow-lg shadow-primary/20 hover:border-primary/60 hover:shadow-primary/40 transition-all duration-300 overflow-hidden"
+                style={{ width: 72, height: 72, display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}
+                onClick={() => setActiveTab("engine")}
+                title="View Engine"
+                aria-label="Switch to Engine tab"
+                data-testid="thumbnail-engine-cog"
+              >
+                <CircularProtocolEngine
+                  phaseTimeline={phaseTimeline}
+                  runState={engineRunState}
+                  completedCount={engineCompletedCount}
+                  size={60}
+                />
+              </button>
+            )}
+
             {/* Engine Tab */}
             <TabsContent value="engine">
               <div className="space-y-4">
