@@ -883,7 +883,7 @@ function AnalysisTypeSelector({
               </div>
             </>
           ) : (
-            <div className="grid grid-cols-2 gap-1.5 p-2">
+            <div className="grid grid-cols-2 gap-1.5 p-2 max-h-[70vh] overflow-y-auto">
               {dynamicCategories.map(cat => (
                 <button
                   key={cat.id}
