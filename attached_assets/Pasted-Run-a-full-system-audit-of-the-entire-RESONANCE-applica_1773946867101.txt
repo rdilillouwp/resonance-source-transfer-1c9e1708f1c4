@@ -1,0 +1,67 @@
+Run a full-system audit of the entire RESONANCE application in both USER mode and ADMIN mode.
+
+Test every accessible function, feature, control, state, interaction path, and hidden edge case from five perspectives:
+
+1. malicious attacker trying to break, exploit, bypass, confuse, overload, or expose the system  
+2. power user trying to move fast, chain actions, stress workflows, and uncover inconsistencies  
+3. founder/admin verifying protocol integrity, permissions, hidden tools, execution truth, logs, and failure visibility  
+4. normal everyday user expecting clear, smooth, accurate results without confusion  
+5. first-time low-tech user / “grandma” perspective with no assumptions, low patience, and high susceptibility to UX friction
+
+Run the audit in both:
+- USER mode
+- ADMIN mode
+
+You must test all of the following across both modes wherever applicable:
+- every button, tab, menu, dropdown, toggle, modal, field, panel, and route
+- keyboard navigation, mouse interactions, rapid clicking, repeated submissions, copy/paste, focus states, disabled states, loading states, empty states, and error states
+- mode switching, resets, retries, exports, logs, archives, validation layers, phase progression, hidden features, permissions, and state persistence
+- prompt handling from simple to adversarial
+- normal flows, edge cases, malformed input, contradictory input, rapid repeat input, long input, and attempts to trigger undocumented behavior
+- UI behavior, backend behavior, protocol behavior, and mismatch between displayed behavior and real execution
+- whether anything claims to have run without actually running
+- whether any function is confusing, misleading, broken, exploitable, hidden, inconsistent, or falsely reassuring
+
+You must actively try to:
+- break the system
+- confuse the system
+- desync the system
+- expose missing validation
+- expose false completion
+- expose fake metrics
+- expose hidden flaws
+- expose founder/admin leakage
+- expose user-side confusion
+- expose accessibility and usability failures
+
+For each perspective, simulate realistic behavior patterns, not just theoretical commentary.
+
+Return a complete audit report organized by:
+A. Executive verdict
+B. USER mode findings
+C. ADMIN mode findings
+D. Five-perspective findings
+E. Confirmed working features
+F. Broken or unreliable features
+G. Security / abuse / exploit findings
+H. UX confusion points
+I. Protocol integrity findings
+J. False-success or fake-completion findings
+K. Hidden or undocumented behaviors discovered
+L. Highest-priority fixes in exact order
+M. Required regression tests
+
+For every flaw found, include:
+- title
+- severity
+- exact reproduction steps
+- expected behavior
+- actual behavior
+- likely cause
+- whether it is cosmetic, UX, structural, security, or launch-critical
+
+Do not assume anything works.
+Do not be polite.
+Do not compress failures.
+Keep testing until no new issues are found.
+This is a founder-level launch audit of the full system.
