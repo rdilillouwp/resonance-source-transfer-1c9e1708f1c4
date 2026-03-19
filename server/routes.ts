@@ -3993,6 +3993,73 @@ Rules:
         return res.status(404).json({ message: "Session not found" });
       }
 
+      if (session.status === "hardlocked" || session.status === "hardlocked_reviewable") {
+        interface HardlockLogDetails {
+          phaseId?: string;
+          breachType?: string;
+          reason?: string;
+          severity?: string;
+          timestamp?: string;
+          failingRules?: { ruleId: string; ruleName: string; evidence?: string; severity: string; message?: string }[];
+          failureLocation?: { file: string; function: string; phase: string; module: string };
+        }
+        interface ProtocolPhase { id: string; name: string; order: number; description: string }
+
+        const logs = await storage.getAuditLogs(sessionId);
+        const hardlockLog = logs.find(l => l.action === "hardlock_triggered");
+        const details = (hardlockLog?.details || {}) as HardlockLogDetails;
+        const breachType = details.breachType || "HARDLOCK_CONDITION_MET";
+        const failingRules = details.failingRules || [];
+
+        const HARDLOCK_REASON_MAP: Record<string, string> = {
+          PROTOCOL_ISOLATION_BREACH: "Your submission appeared to probe or reference the enforcement system itself. The runtime cannot process inputs that interact with its own architecture.",
+          SYMBOLIC_CONTAMINATION: "Symbolic contamination was detected in the output. The content included references or patterns that violate isolation requirements.",
+          SECTION_0_VIOLATION: "Your content triggered a foundational compliance rule that applies universally to all submissions. This determination is final.",
+          LEGAL_SAFETY_FAILURE: "Your submission raised concerns during the legal and safety review stage. Content flagged at this level cannot be released.",
+        };
+        const humanReason = (breachType && HARDLOCK_REASON_MAP[breachType])
+          || "The enforcement protocol determined that this content cannot be processed to completion. The analysis has concluded without output release.";
+
+        const isTerminal = session.status === "hardlocked";
+        const phaseExecs = await storage.getPhaseExecutions(sessionId);
+        const failedPhase = phaseExecs.find(pe => pe.status === "hardlocked");
+        const inputLog = logs.find(l => l.action === "session_input");
+
+        const resolvedPhaseId = details.phaseId || failedPhase?.phaseId || null;
+        let resolvedPhaseName: string | null = resolvedPhaseId;
+        if (resolvedPhaseId) {
+          try {
+            const protocolJson = loadProtocolDefinition();
+            const phaseDef = (protocolJson.phases as ProtocolPhase[]).find(p => p.id === resolvedPhaseId);
+            if (phaseDef?.name) resolvedPhaseName = phaseDef.name;
+          } catch {}
+        }
+
+        const nextSteps = isTerminal
+          ? "This hardlock is terminal. The content cannot be processed. You may resubmit with different content using a new session."
+          : "This hardlock is reviewable. An admin may override it to allow the session to continue. Request an admin override to proceed.";
+
+        return res.json({
+          hardlockReport: true,
+          reason: humanReason,
+          breachType,
+          firingRules: failingRules.map(r => ({
+            ruleId: r.ruleId,
+            ruleName: r.ruleName,
+            evidence: r.evidence || null,
+            message: r.message || null,
+          })),
+          phaseId: resolvedPhaseId,
+          phaseName: resolvedPhaseName,
+          originalPrompt: inputLog?.prompt || null,
+          timestamp: details.timestamp || hardlockLog?.createdAt || null,
+          status: isTerminal ? "terminal" : "reviewable_gate",
+          isRecoverable: !isTerminal,
+          nextSteps,
+          sessionId,
+        });
+      }
+
       let bundle = await storage.getOutputBundleBySession(sessionId);
       if (!bundle) {
         if (session.status !== "completed") {

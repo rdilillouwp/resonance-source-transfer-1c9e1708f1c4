@@ -28,7 +28,8 @@ export async function triggerHardlock(
   reason: string,
   breachType: string,
   prompt?: string,
-  executionMode?: ExecutionMode
+  executionMode?: ExecutionMode,
+  failingRules?: HardlockRuleDetail[]
 ): Promise<HardlockResult | ReviewableGateResult> {
   const mode = executionMode || "user";
 
@@ -38,9 +39,10 @@ export async function triggerHardlock(
       const session = await storage.getSession(sessionId);
       if (session) {
         await storage.updateSessionStatus(sessionId, "hardlocked_reviewable", session.currentPhaseIndex);
+        await restoreTokenUsage(session);
       }
 
-      await logHardlock(sessionId, phaseId, reason, breachType, prompt);
+      await logHardlock(sessionId, phaseId, reason, breachType, prompt, failingRules);
       await logSessionEvent(sessionId, "reviewable_gate_triggered", {
         phaseId,
         breachType,
@@ -65,9 +67,10 @@ export async function triggerHardlock(
   const session = await storage.getSession(sessionId);
   if (session) {
     await storage.updateSessionStatus(sessionId, "hardlocked", session.currentPhaseIndex);
+    await restoreTokenUsage(session);
   }
 
-  await logHardlock(sessionId, phaseId, reason, breachType, prompt);
+  await logHardlock(sessionId, phaseId, reason, breachType, prompt, failingRules);
 
   return {
     triggered: true,
@@ -77,6 +80,47 @@ export async function triggerHardlock(
     phaseId,
     status: "terminal",
   };
+}
+
+async function restoreTokenUsage(session: { id: number; inviteCodeId: number | null; userSessionId: number | null }): Promise<void> {
+  try {
+    const existingLogs = await storage.getAuditLogs(session.id);
+    const alreadyRestored = existingLogs.some(l => l.action === "token_restored");
+    if (alreadyRestored) return;
+
+    let inviteDecremented = false;
+    let tokenUnmarked = false;
+
+    if (session.userSessionId) {
+      const userSession = await storage.getUserSessionById(session.userSessionId);
+      if (userSession && userSession.hasRun) {
+        tokenUnmarked = await storage.tryUnmarkSessionTokenUsed(userSession.sessionToken);
+        if (tokenUnmarked && session.inviteCodeId) {
+          inviteDecremented = await storage.decrementInviteCodeUseCount(session.inviteCodeId);
+        }
+      }
+    }
+
+    if (inviteDecremented || tokenUnmarked) {
+      await logSessionEvent(session.id, "token_restored", {
+        inviteCodeId: session.inviteCodeId,
+        userSessionId: session.userSessionId,
+        inviteDecremented,
+        tokenUnmarked,
+        reason: "hardlock_triggered",
+        timestamp: new Date().toISOString(),
+      });
+    } else {
+      await logSessionEvent(session.id, "token_restore_skipped", {
+        inviteCodeId: session.inviteCodeId,
+        userSessionId: session.userSessionId,
+        reason: "token_not_marked_used",
+        timestamp: new Date().toISOString(),
+      });
+    }
+  } catch (err) {
+    console.error(`[hardlock-manager] Failed to restore token usage for session ${session.id}:`, err);
+  }
 }
 
 export async function overrideHardlock(
@@ -117,11 +161,19 @@ export async function overrideHardlock(
   };
 }
 
+export interface HardlockRuleDetail {
+  ruleId: string;
+  ruleName: string;
+  evidence?: string;
+  severity: string;
+  message?: string;
+}
+
 export function checkHardlockConditions(
   output: string,
   phaseId: string,
   validatorResults: import("./validators").ValidationResult
-): { shouldHardlock: boolean; reason: string; breachType: string } {
+): { shouldHardlock: boolean; reason: string; breachType: string; failingRules: HardlockRuleDetail[] } {
   if (validatorResults.hardlocked) {
     const hardlockedRules = validatorResults.rules.filter(r => !r.passed && r.severity === "hardlock");
     const reason = hardlockedRules.map(r => r.message).join("; ");
@@ -133,8 +185,16 @@ export function checkHardlockConditions(
           ? "LEGAL_SAFETY_FAILURE"
           : "HARDLOCK_CONDITION_MET";
 
-    return { shouldHardlock: true, reason: reason || "Hardlock condition triggered", breachType };
+    const failingRules: HardlockRuleDetail[] = hardlockedRules.map(r => ({
+      ruleId: r.ruleId,
+      ruleName: r.ruleName,
+      evidence: r.evidence,
+      severity: r.severity,
+      message: r.message,
+    }));
+
+    return { shouldHardlock: true, reason: reason || "Hardlock condition triggered", breachType, failingRules };
   }
 
-  return { shouldHardlock: false, reason: "", breachType: "" };
+  return { shouldHardlock: false, reason: "", breachType: "", failingRules: [] };
 }

@@ -118,6 +118,7 @@ export interface IStorage {
   deleteGeneratedAsset(sessionId: number): Promise<void>;
 
   getUserSessionByToken(token: string): Promise<UserSession | undefined>;
+  getUserSessionById(id: number): Promise<UserSession | undefined>;
   getSessionsByInviteCode(inviteCodeId: number): Promise<Session[]>;
   getSessionsByProfile(routeProfile: string): Promise<Session[]>;
   getInviteCodeByCode(code: string): Promise<InviteCode | undefined>;
@@ -904,7 +905,7 @@ export class DatabaseStorage implements IStorage {
   async decrementInviteCodeUseCount(inviteCodeId: number): Promise<boolean> {
     const result = await db.update(inviteCodes)
       .set({ useCount: sql`GREATEST(${inviteCodes.useCount} - 1, 0)` })
-      .where(and(eq(inviteCodes.id, inviteCodeId), gt(inviteCodes.maxUses, 1), gt(inviteCodes.useCount, 0)))
+      .where(and(eq(inviteCodes.id, inviteCodeId), gt(inviteCodes.useCount, 0)))
       .returning({ id: inviteCodes.id });
     return result.length > 0;
   }
@@ -1085,6 +1086,12 @@ export class DatabaseStorage implements IStorage {
   async getUserSessionByToken(token: string): Promise<UserSession | undefined> {
     const [row] = await db.select().from(userSessions)
       .where(eq(userSessions.sessionToken, token));
+    return row;
+  }
+
+  async getUserSessionById(id: number): Promise<UserSession | undefined> {
+    const [row] = await db.select().from(userSessions)
+      .where(eq(userSessions.id, id));
     return row;
   }
 

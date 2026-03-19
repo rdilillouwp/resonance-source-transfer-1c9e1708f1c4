@@ -304,9 +304,10 @@ export async function executePhase(
       ctx.sessionId,
       phase.id,
       retryResult.hardlockReason || "Hardlock condition triggered",
-      "HARDLOCK_CONDITION_MET",
+      retryResult.breachType || "HARDLOCK_CONDITION_MET",
       result.prompt,
-      ctx.executionMode
+      ctx.executionMode,
+      retryResult.failingRules
     );
   }
 

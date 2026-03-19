@@ -39,6 +39,8 @@ export interface RetryResult {
   result: PhaseExecutionResult;
   hardlocked: boolean;
   hardlockReason?: string;
+  breachType?: string;
+  failingRules?: { ruleId: string; ruleName: string; evidence?: string; severity: string; message?: string }[];
 }
 
 function buildRepairPrompt(validationErrors: string[], previousOutput: string): string {
@@ -325,6 +327,7 @@ export async function executeWithRetry(
           },
           hardlocked: true,
           hardlockReason: reason,
+          breachType: "PROTOCOL_ISOLATION_BREACH",
         };
       }
       callError = error.message;
@@ -452,6 +455,8 @@ export async function executeWithRetry(
         },
         hardlocked: true,
         hardlockReason: hardlockCheck.reason,
+        breachType: hardlockCheck.breachType,
+        failingRules: hardlockCheck.failingRules,
       };
     }
 

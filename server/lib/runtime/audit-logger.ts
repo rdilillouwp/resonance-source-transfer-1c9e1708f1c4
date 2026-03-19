@@ -101,7 +101,8 @@ export async function logHardlock(
   phaseId: string,
   reason: string,
   breachType: string,
-  prompt?: string
+  prompt?: string,
+  failingRules?: { ruleId: string; ruleName: string; evidence?: string; severity: string; message?: string }[]
 ): Promise<void> {
   await storage.createAuditLog({
     sessionId,
@@ -115,6 +116,7 @@ export async function logHardlock(
       reason,
       severity: "HARDLOCK",
       timestamp: new Date().toISOString(),
+      failingRules: failingRules || [],
       failureLocation: {
         file: "server/lib/runtime/hardlock-manager.ts",
         function: "triggerHardlock",
