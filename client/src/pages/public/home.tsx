@@ -2889,25 +2889,28 @@ const REVIEWS_NAV = { icon: Star, label: "Reviews", tip: "What others are saying
 function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick, isAuthenticated, onLogout }: { activeSection: Section; onSelect: (s: Section) => void; onCogClick: () => void; onApiAccessClick: () => void; isAuthenticated: boolean; onLogout: () => void }) {
   const [, setLocation] = useLocation();
   return (
-    <Sidebar style={{ background: "#060910", borderRight: "1px solid rgba(0,229,255,0.10)" }}>
-      {/* Header — chamber designation plate */}
+    <Sidebar style={{ background: "#060910", borderRight: "1px solid rgba(0,229,255,0.08)" }}>
       <SidebarHeader style={{
-        borderBottom: "1px solid rgba(0,229,255,0.92)",
+        borderBottom: "1px solid rgba(0,229,255,0.15)",
         padding: 0,
-        background: "linear-gradient(180deg, #0c1219 0%, #080e16 100%)",
-        boxShadow: "inset 0 1px 0 rgba(0,229,255,0.07), 0 2px 12px rgba(0,0,0,0.5)"
+        background: "linear-gradient(180deg, #0a1018 0%, #070c14 100%)",
       }}>
         <button
           onClick={onCogClick}
-          className="w-full flex flex-col gap-1.5 transition-opacity hover:opacity-80"
-          style={{ padding: "10px 14px" }}
+          className="w-full group transition-all duration-300"
+          style={{ padding: "16px 16px 14px" }}
           data-testid="button-cog-home"
           title="Return to home"
         >
-          <div className="flex items-center gap-2 w-full">
-            <svg width="14" height="14" viewBox="0 0 22 22" fill="none" className="shrink-0">
-              <g className="ring-cw-idle">
-                <circle cx="11" cy="11" r="6" fill="rgba(7,10,16,0.90)" stroke="#00e5ff" strokeOpacity="0.32" strokeWidth="0.8" />
+          <div className="flex items-center gap-3 w-full">
+            <div className="shrink-0 w-8 h-8 rounded-md flex items-center justify-center"
+              style={{
+                background: "rgba(0,229,255,0.06)",
+                border: "1px solid rgba(0,229,255,0.15)",
+                boxShadow: "0 0 12px rgba(0,229,255,0.05)",
+              }}>
+              <svg width="16" height="16" viewBox="0 0 22 22" fill="none">
+                <circle cx="11" cy="11" r="6" fill="rgba(7,10,16,0.90)" stroke="#00e5ff" strokeOpacity="0.4" strokeWidth="0.8" />
                 {Array.from({ length: 8 }, (_, i) => {
                   const ba = (i / 8) * 2 * Math.PI;
                   const rh = 12 * (Math.PI / 180); const th = 8 * (Math.PI / 180);
@@ -2916,34 +2919,35 @@ function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick, 
                   const p2x = 11 + tR * Math.cos(ba - th), p2y = 11 + tR * Math.sin(ba - th);
                   const p3x = 11 + tR * Math.cos(ba + th), p3y = 11 + tR * Math.sin(ba + th);
                   const p4x = 11 + rR * Math.cos(ba + rh), p4y = 11 + rR * Math.sin(ba + rh);
-                  return <polygon key={i} points={`${p1x},${p1y} ${p2x},${p2y} ${p3x},${p3y} ${p4x},${p4y}`} fill="#00e5ff" fillOpacity="0.65" />;
+                  return <polygon key={i} points={`${p1x},${p1y} ${p2x},${p2y} ${p3x},${p3y} ${p4x},${p4y}`} fill="#00e5ff" fillOpacity="0.55" />;
                 })}
-                <circle cx="11" cy="11" r="2.5" fill="rgba(7,10,16,0.95)" stroke="#00e5ff" strokeOpacity="0.45" strokeWidth="0.7" />
-              </g>
-            </svg>
-            <div style={{ borderTop: "1px solid rgba(0,229,255,0.26)", borderBottom: "1px solid rgba(0,229,255,0.26)", padding: "3px 8px" }}>
-              <span data-testid="text-sidebar-branding" className="font-orbitron text-sm font-bold tracking-[0.12em] uppercase" style={{ color: "rgba(0,229,255,0.95)" }}>
+                <circle cx="11" cy="11" r="2.5" fill="rgba(7,10,16,0.95)" stroke="#00e5ff" strokeOpacity="0.5" strokeWidth="0.7" />
+              </svg>
+            </div>
+            <div className="flex flex-col min-w-0">
+              <span data-testid="text-sidebar-branding" className="font-orbitron text-[13px] font-bold tracking-[0.14em] uppercase leading-tight" style={{ color: "#00e5ff" }}>
                 RESONANCE
               </span>
-              <div className="text-sm tracking-wide mt-0.5" style={{ color: "rgba(0,229,255,0.95)" }}>AI Content Analysis</div>
+              <span className="text-[10px] font-mono tracking-[0.15em] uppercase mt-0.5" style={{ color: "rgba(0,229,255,0.45)" }}>
+                AI Content Analysis
+              </span>
             </div>
           </div>
-          <div data-testid="status-sidebar-online" className="flex items-center gap-1.5 pl-[22px]">
-            <div className="w-2 h-2 rounded-full animate-pulse" style={{ background: "#e8a832", boxShadow: "0 0 6px rgba(232,168,50,0.9)" }} />
-            <span className="font-mono text-[12px] font-bold uppercase tracking-widest" style={{ color: "rgba(232,168,50,0.85)" }}>ONLINE</span>
+          <div data-testid="status-sidebar-online" className="flex items-center gap-1.5 mt-3 ml-0.5">
+            <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "#00e5ff", boxShadow: "0 0 8px rgba(0,229,255,0.7)" }} />
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.2em]" style={{ color: "rgba(0,229,255,0.6)" }}>ONLINE</span>
           </div>
         </button>
       </SidebarHeader>
 
-      <SidebarContent style={{ paddingTop: "6px" }}>
-        {/* Engraved separator */}
-        <div className="mx-4 mb-3" style={{ borderTop: "1px solid rgba(0,229,255,0.14)" }}>
-          <span className="block text-sm font-semibold tracking-wider uppercase pt-2 px-0.5" style={{ color: "rgba(0,229,255,0.90)" }}>
+      <SidebarContent style={{ paddingTop: "12px" }}>
+        <div className="mx-4 mb-2">
+          <span className="block text-[10px] font-mono font-medium tracking-[0.2em] uppercase" style={{ color: "rgba(0,229,255,0.4)" }}>
             NAVIGATION
           </span>
         </div>
 
-        <SidebarGroup style={{ padding: "0 6px" }}>
+        <SidebarGroup style={{ padding: "0 8px" }}>
           <SidebarGroupContent>
             <SidebarMenu>
               <TooltipProvider delayDuration={400}>
@@ -2957,24 +2961,23 @@ function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick, 
                             isActive={isActive}
                             onClick={() => onSelect(item.key)}
                             data-testid={`nav-${item.key}`}
-                            className="font-mono text-[12px] tracking-wider transition-all duration-200 rounded-none"
+                            className="font-mono text-[11px] tracking-wider transition-all duration-250 rounded-sm my-0.5"
                             style={isActive ? {
                               borderLeft: "2px solid #00e5ff",
-                              background: "linear-gradient(90deg, rgba(0,229,255,0.14) 0%, rgba(0,229,255,0.04) 100%)",
+                              background: "linear-gradient(90deg, rgba(0,229,255,0.10) 0%, rgba(0,229,255,0.02) 100%)",
                               color: "#00e5ff",
-                              boxShadow: "inset 0 0 24px rgba(0,229,255,0.06)",
                               paddingLeft: "10px",
                             } : {
-                              borderLeft: "2px solid rgba(0,229,255,0.18)",
-                              color: "rgba(229,233,240,0.72)",
+                              borderLeft: "2px solid transparent",
+                              color: "rgba(229,233,240,0.55)",
                               paddingLeft: "10px",
                             }}
                           >
-                            <item.icon className="w-3.5 h-3.5 shrink-0" style={isActive ? { color: "#00e5ff" } : { color: "rgba(0,229,255,0.92)" }} />
-                            <span className="uppercase tracking-wider text-sm font-semibold">{item.label}</span>
+                            <item.icon className="w-3.5 h-3.5 shrink-0" style={isActive ? { color: "#00e5ff" } : { color: "rgba(0,229,255,0.45)" }} />
+                            <span className="uppercase tracking-[0.1em] text-[11px] font-semibold">{item.label}</span>
                           </SidebarMenuButton>
                         </TooltipTrigger>
-                        <TooltipContent side="right" className="font-mono text-[12px] border-amber-500/20 bg-[#0b1018] text-amber-200/70">
+                        <TooltipContent side="right" className="font-mono text-[11px] border-cyan-500/10 bg-[#0a0f18] text-cyan-200/60">
                           {item.tip}
                         </TooltipContent>
                       </Tooltip>
@@ -2988,18 +2991,18 @@ function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick, 
                         isActive={false}
                         onClick={() => setLocation(REVIEWS_NAV.path)}
                         data-testid="nav-reviews"
-                        className="font-mono text-[12px] tracking-wider transition-all duration-200 rounded-none"
+                        className="font-mono text-[11px] tracking-wider transition-all duration-250 rounded-sm my-0.5"
                         style={{
-                          borderLeft: "2px solid rgba(0,229,255,0.18)",
-                          color: "rgba(229,233,240,0.72)",
+                          borderLeft: "2px solid transparent",
+                          color: "rgba(229,233,240,0.55)",
                           paddingLeft: "10px",
                         }}
                       >
-                        <REVIEWS_NAV.icon className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(0,229,255,0.92)" }} />
-                        <span className="uppercase tracking-wider text-sm font-semibold">{REVIEWS_NAV.label}</span>
+                        <REVIEWS_NAV.icon className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(0,229,255,0.45)" }} />
+                        <span className="uppercase tracking-[0.1em] text-[11px] font-semibold">{REVIEWS_NAV.label}</span>
                       </SidebarMenuButton>
                     </TooltipTrigger>
-                    <TooltipContent side="right" className="font-mono text-[12px] border-amber-500/20 bg-[#0b1018] text-amber-200/70">
+                    <TooltipContent side="right" className="font-mono text-[11px] border-cyan-500/10 bg-[#0a0f18] text-cyan-200/60">
                       {REVIEWS_NAV.tip}
                     </TooltipContent>
                   </Tooltip>
@@ -3010,62 +3013,61 @@ function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick, 
         </SidebarGroup>
       </SidebarContent>
 
-      {/* Footer — system status readout */}
-      <SidebarFooter style={{ borderTop: "1px solid rgba(0,229,255,0.20)", padding: "10px 16px 12px" }}>
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-semibold uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.88)" }}>Status</span>
-            <div className="flex items-center gap-1">
-              <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "#00e5ff", boxShadow: "0 0 6px rgba(0,229,255,0.9)" }} />
-              <span className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.95)" }}>Ready</span>
+      <SidebarFooter style={{ borderTop: "1px solid rgba(0,229,255,0.10)", padding: "12px 14px 14px" }}>
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-[10px] font-mono font-medium uppercase tracking-[0.2em]" style={{ color: "rgba(0,229,255,0.4)" }}>Status</span>
+            <div className="flex items-center gap-1.5">
+              <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "#00e5ff", boxShadow: "0 0 6px rgba(0,229,255,0.7)" }} />
+              <span className="text-[10px] font-mono font-semibold" style={{ color: "rgba(0,229,255,0.7)" }}>Ready</span>
             </div>
           </div>
-          <div className="h-px" style={{ background: "rgba(0,229,255,0.06)", margin: "4px 0" }} />
+          <div className="h-px" style={{ background: "rgba(0,229,255,0.08)" }} />
           <button
             data-testid="button-request-api-access"
             onClick={onApiAccessClick}
-            className="w-full flex items-center gap-1.5 text-[12px] font-mono tracking-widest uppercase transition-colors"
-            style={{ color: "rgba(0,229,255,0.92)" }}
-            onMouseEnter={e => (e.currentTarget.style.color = "rgba(0,229,255,0.95)")}
-            onMouseLeave={e => (e.currentTarget.style.color = "rgba(0,229,255,0.92)")}
+            className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-1.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(0,229,255,0.05)]"
+            style={{ color: "rgba(0,229,255,0.55)" }}
+            onMouseEnter={e => (e.currentTarget.style.color = "rgba(0,229,255,0.85)")}
+            onMouseLeave={e => (e.currentTarget.style.color = "rgba(0,229,255,0.55)")}
           >
-            <Terminal className="w-2.5 h-2.5" />
-            <span>Request API Access</span>
+            <Terminal className="w-3 h-3" />
+            <span>API Access</span>
           </button>
           <button
             data-testid="link-admin-access"
             onClick={() => setLocation("/admin")}
-            className="w-full flex items-center gap-1.5 text-[12px] font-mono tracking-widest uppercase transition-colors"
-            style={{ color: "rgba(0,229,255,0.92)" }}
-            onMouseEnter={e => (e.currentTarget.style.color = "rgba(0,229,255,0.95)")}
-            onMouseLeave={e => (e.currentTarget.style.color = "rgba(0,229,255,0.92)")}
+            className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-1.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(0,229,255,0.05)]"
+            style={{ color: "rgba(0,229,255,0.55)" }}
+            onMouseEnter={e => (e.currentTarget.style.color = "rgba(0,229,255,0.85)")}
+            onMouseLeave={e => (e.currentTarget.style.color = "rgba(0,229,255,0.55)")}
           >
-            <KeyRound className="w-2.5 h-2.5" />
+            <KeyRound className="w-3 h-3" />
             <span>Admin Access</span>
           </button>
           {isAuthenticated && (
             <>
-              <div className="h-px" style={{ background: "rgba(0,229,255,0.06)", margin: "4px 0" }} />
+              <div className="h-px" style={{ background: "rgba(0,229,255,0.08)" }} />
               <button
                 data-testid="link-my-profile"
                 onClick={() => setLocation("/profile")}
-                className="w-full flex items-center gap-1.5 text-[12px] font-mono tracking-widest uppercase transition-colors"
-                style={{ color: "rgba(0,229,255,0.92)" }}
-                onMouseEnter={e => (e.currentTarget.style.color = "rgba(0,229,255,0.95)")}
-                onMouseLeave={e => (e.currentTarget.style.color = "rgba(0,229,255,0.92)")}
+                className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-1.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(0,229,255,0.05)]"
+                style={{ color: "rgba(0,229,255,0.55)" }}
+                onMouseEnter={e => (e.currentTarget.style.color = "rgba(0,229,255,0.85)")}
+                onMouseLeave={e => (e.currentTarget.style.color = "rgba(0,229,255,0.55)")}
               >
-                <History className="w-2.5 h-2.5" />
-                <span>My Profile</span>
+                <History className="w-3 h-3" />
+                <span>Profile</span>
               </button>
               <button
                 data-testid="button-logout"
                 onClick={onLogout}
-                className="w-full flex items-center gap-1.5 text-[12px] font-mono tracking-widest uppercase transition-colors"
-                style={{ color: "rgba(220,80,80,0.65)" }}
-                onMouseEnter={e => (e.currentTarget.style.color = "rgba(220,80,80,0.95)")}
-                onMouseLeave={e => (e.currentTarget.style.color = "rgba(220,80,80,0.65)")}
+                className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-1.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(220,80,80,0.05)]"
+                style={{ color: "rgba(220,80,80,0.45)" }}
+                onMouseEnter={e => (e.currentTarget.style.color = "rgba(220,80,80,0.85)")}
+                onMouseLeave={e => (e.currentTarget.style.color = "rgba(220,80,80,0.45)")}
               >
-                <LogOut className="w-2.5 h-2.5" />
+                <LogOut className="w-3 h-3" />
                 <span>Logout</span>
               </button>
             </>
@@ -4786,46 +4788,33 @@ export default function PublicHome() {
         <PublicSidebar activeSection={activeSection} onSelect={setActiveSection} onCogClick={handleCogClick} onApiAccessClick={() => setApiAccessDialogOpen(true)} isAuthenticated={!!accessToken} onLogout={handleLogout} />
 
         <SidebarInset className="flex flex-col flex-1 min-h-0 overflow-hidden relative z-10">
-          {/* Top bar */}
-          <header className="flex items-center justify-between px-4 pr-[6.5rem] sm:pr-4 py-2.5 shrink-0 backdrop-blur-sm"
-            style={{ background: "rgba(8,11,16,0.90)", borderBottom: "1px solid rgba(0,229,255,0.10)" }}>
-            <div className="flex items-center gap-3">
-              <SidebarTrigger style={{ color: "rgba(0,229,255,0.3)" }} className="hover:text-[#00e5ff]/60 transition-colors" data-testid="button-sidebar-toggle" />
-              <div className="h-4 w-px" style={{ background: "rgba(0,229,255,0.12)" }} />
-              <div className="font-orbitron text-[12px] uppercase tracking-[0.2em] hidden sm:block" style={{ color: "rgba(0,229,255,0.95)" }}>
+          <header className="grid grid-cols-[1fr_auto_1fr] items-center px-4 py-2.5 shrink-0 backdrop-blur-sm"
+            style={{ background: "rgba(8,11,16,0.92)", borderBottom: "1px solid rgba(0,229,255,0.08)" }}>
+            <div className="flex items-center gap-3 min-w-0">
+              <SidebarTrigger style={{ color: "rgba(0,229,255,0.3)" }} className="shrink-0 hover:text-[#00e5ff]/50 transition-colors duration-200" data-testid="button-sidebar-toggle" />
+              <div className="h-4 w-px shrink-0" style={{ background: "rgba(0,229,255,0.10)" }} />
+              <span className="font-orbitron text-[11px] uppercase tracking-[0.2em] hidden sm:block truncate" style={{ color: "rgba(0,229,255,0.7)" }}>
                 {NAV_ITEMS.find(n => n.key === activeSection)?.label ?? "Overview"}
-              </div>
-            </div>
-            <div className="hidden md:block absolute left-1/2 -translate-x-1/2">
-              <span className="font-orbitron text-sm tracking-[0.2em] uppercase" style={{ color: "rgba(0,229,255,0.88)" }}>
-                RESONANCE  <span style={{ color: "rgba(0,229,255,0.18)" }}>|</span>  AI CONTENT ANALYSIS
               </span>
             </div>
-            <div className="flex items-center gap-3 text-[12px] font-mono">
-              <div className="hidden md:flex items-center gap-1.5 px-2 py-1 rounded"
-                data-testid="header-user-badge"
-                style={{ border: "1px solid rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.92)" }}>
-                <Shield className="w-3 h-3" />
-                <span data-testid="header-user-label">{userLabel || userCode || ""}</span>
-                {remainingUses !== null && remainingUses > 0 && !isAdmin && (
-                  <span data-testid="header-remaining-uses"
-                    className="font-mono text-[12px] tracking-wider px-1.5 py-0.5 rounded"
-                    style={{ background: "rgba(0,229,255,0.10)", color: "rgba(0,229,255,0.88)", border: "1px solid rgba(0,229,255,0.12)" }}>
-                    {remainingUses} RUN{remainingUses !== 1 ? "S" : ""} LEFT
-                  </span>
-                )}
-              </div>
-              {sessionId != null && runState !== "idle" && (
-                <div className="flex items-center gap-1.5 px-2 py-1 rounded"
-                  data-testid="header-session-id"
-                  style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.18)", color: "rgba(0,229,255,1)" }}>
-                  <span className="font-mono text-[12px] font-bold tracking-wider">SID {sessionId}</span>
-                </div>
+            <div className="hidden md:flex items-center justify-center px-4">
+              <span className="font-orbitron text-[12px] tracking-[0.22em] uppercase whitespace-nowrap" style={{ color: "rgba(0,229,255,0.55)" }}>
+                RESONANCE
+              </span>
+            </div>
+            <div className="hidden md:block" aria-hidden="true" />
+            <div className="flex items-center gap-3 justify-end min-w-0 col-start-3">
+              {remainingUses !== null && remainingUses > 0 && !isAdmin && (
+                <span data-testid="header-remaining-uses"
+                  className="hidden sm:inline-block font-mono text-[10px] tracking-wider px-2 py-0.5 rounded-sm truncate"
+                  style={{ background: "rgba(0,229,255,0.06)", color: "rgba(0,229,255,0.6)", border: "1px solid rgba(0,229,255,0.10)" }}>
+                  {remainingUses} RUN{remainingUses !== 1 ? "S" : ""}
+                </span>
               )}
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <div className="w-1.5 h-1.5 rounded-full animate-pulse"
-                  style={{ background: "#00e5ff", boxShadow: "0 0 5px rgba(0,229,255,0.90)" }} />
-                <span style={{ color: "rgba(0,229,255,0.92)" }}>OPERATIONAL</span>
+                  style={{ background: "#00e5ff", boxShadow: "0 0 5px rgba(0,229,255,0.7)" }} />
+                <span className="font-mono text-[10px] tracking-wider uppercase" style={{ color: "rgba(0,229,255,0.5)" }}>SYS OK</span>
               </div>
             </div>
           </header>
