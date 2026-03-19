@@ -231,27 +231,28 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
   useEffect(() => {
     const targetSpeed = runState === "running"
-      ? (transitionBurst ? 0.04 : 0.006)
+      ? (transitionBurst ? 0.8 : 0.015)
       : runState === "completed" ? 0.002
       : runState === "hardlocked" ? 0
       : 0.002;
     let prevTime: number | null = null;
     const animate = (now: number) => {
       if (prevTime === null) { prevTime = now; cogRafRef.current = requestAnimationFrame(animate); return; }
-      const dt = now - prevTime;
+      const dtMs = now - prevTime;
       prevTime = now;
+      const dt = dtMs / 1000;
 
-      const easeFactor = runState === "hardlocked" ? 0.15 : 0.008;
+      const easeFactor = runState === "hardlocked" ? 8 : 3;
       cogSpeedRef.current += (targetSpeed - cogSpeedRef.current) * Math.min(1, dt * easeFactor);
       const effectiveSpeed = retryStutter ? cogSpeedRef.current * 0.1 : cogSpeedRef.current;
-      cogAngleRef.current += dt * effectiveSpeed;
+      cogAngleRef.current += dt * effectiveSpeed * (180 / Math.PI);
 
-      heartbeatRef.current = (heartbeatRef.current + dt * 0.00001) % 1;
+      heartbeatRef.current = (heartbeatRef.current + dt * 0.01) % 1;
 
       const target = targetWheelRotation.current;
       const diff = target - wheelRotationRef.current;
       if (Math.abs(diff) >= 0.002) {
-        wheelRotationRef.current += diff * 0.08;
+        wheelRotationRef.current += diff * Math.min(1, dt * 5);
       } else {
         wheelRotationRef.current = target;
       }
@@ -781,7 +782,8 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         {runState === "running" && energyLevel > 0.05 && (
           <g>
             {dataFlowParticles.slice(0, particleCount).map((p, i) => {
-              const driftAngle = p.baseAngle + cogRotation * p.speed * 50;
+              const speedScale = 0.3 + energyLevel * 0.7;
+              const driftAngle = p.baseAngle + cogRotation * p.speed * 50 * speedScale;
               const a = (driftAngle - 90) * Math.PI / 180;
               const px = CX + p.radius * Math.cos(a);
               const py = CY + p.radius * Math.sin(a);
