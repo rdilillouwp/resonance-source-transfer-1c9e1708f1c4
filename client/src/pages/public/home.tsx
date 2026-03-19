@@ -3151,17 +3151,6 @@ function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick, 
             <Terminal className="w-3 h-3" />
             <span>API Access</span>
           </button>
-          <button
-            data-testid="link-admin-access"
-            onClick={() => setLocation("/admin")}
-            className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-1.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(0,229,255,0.05)]"
-            style={{ color: "rgba(0,229,255,0.55)" }}
-            onMouseEnter={e => (e.currentTarget.style.color = "rgba(0,229,255,0.85)")}
-            onMouseLeave={e => (e.currentTarget.style.color = "rgba(0,229,255,0.55)")}
-          >
-            <KeyRound className="w-3 h-3" />
-            <span>Admin Access</span>
-          </button>
           {isAuthenticated && (
             <>
               <div className="h-px" style={{ background: "rgba(0,229,255,0.08)" }} />
