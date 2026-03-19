@@ -192,24 +192,23 @@ async function runSequentialLoop(
   console.log(`[SEQ] Starting sequential loop for session ${sessionId}`);
 
   const session = await storage.getSession(sessionId);
-  const routePhases = session?.phaseRoute as string[] | null;
-  const phaseCount = routePhases ? routePhases.length : ALL_PHASE_IDS.length;
+  let routePhases = (session?.phaseRoute as string[] | null) ?? ALL_PHASE_IDS.slice();
 
   const corePhaseIds = new Set(["phase_1","phase_2","phase_3","phase_4","phase_5","phase_6","phase_7","phase_8","phase_9","phase_9b","phase_10","phase_11","phase_12","phase_13","phase_14","phase_15","phase_15b","phase_16"]);
   const packagingPhaseIds = new Set(["phase_17","phase_18","phase_19","phase_20","phase_21","phase_22","phase_23","phase_24"]);
+  const completedPhaseIds = new Set<string>();
 
   try {
     let coreFailed = false;
 
-    for (let i = 0; i < phaseCount; i++) {
+    for (let i = 0; i < routePhases.length; i++) {
       const current = await storage.getSession(sessionId);
       if (!current || current.status === "hardlocked" || current.status === "hardlocked_reviewable" || current.status === "completed" || current.status === "failed" || current.status === "knowledge_gap") {
         console.log(`[SEQ] Session ${sessionId} stopping at phase ${i} — status: ${current?.status}`);
         break;
       }
 
-      const currentRoutePhases = routePhases ?? ALL_PHASE_IDS;
-      const currentPhaseId = currentRoutePhases[i];
+      const currentPhaseId = routePhases[i];
       const isPackaging = currentPhaseId ? packagingPhaseIds.has(currentPhaseId) : false;
 
       if (isPackaging && coreFailed) {
@@ -250,9 +249,36 @@ async function runSequentialLoop(
         break;
       }
 
+      if (advResult.success && currentPhaseId) {
+        completedPhaseIds.add(currentPhaseId);
+      }
+
       if (!advResult.success && !advResult.sessionComplete) {
         if (currentPhaseId && corePhaseIds.has(currentPhaseId)) {
           coreFailed = true;
+        }
+      }
+
+      if (advResult.success && advResult.result?.output && currentPhaseId) {
+        const adaptation = evaluateRouteAdaptation(currentPhaseId, advResult.result.output, routePhases, completedPhaseIds);
+        if (adaptation.added.length > 0 || adaptation.removed.length > 0) {
+          routePhases = applyRouteAdaptation(routePhases, adaptation, completedPhaseIds);
+          await storage.updateSessionPhaseRoute(sessionId, routePhases);
+          for (const reason of adaptation.reasons) {
+            console.log(`[SEQ] Session ${sessionId} route adaptation: ${reason}`);
+          }
+          await storage.createAuditLog({
+            sessionId,
+            action: "route_adaptation",
+            details: {
+              trigger: currentPhaseId,
+              added: adaptation.added,
+              removed: adaptation.removed,
+              reasons: adaptation.reasons,
+              newRouteLength: routePhases.length,
+              newRoute: routePhases,
+            },
+          });
         }
       }
 
@@ -262,9 +288,9 @@ async function runSequentialLoop(
     if (finalSession && finalSession.status === "in_progress") {
       if (coreFailed) {
         console.log(`[SEQ] Session ${sessionId} completed with core phase failures — marking as completed_with_errors`);
-        await storage.updateSessionStatus(sessionId, "completed_with_errors", phaseCount);
+        await storage.updateSessionStatus(sessionId, "completed_with_errors", routePhases.length);
       } else {
-        await storage.updateSessionStatus(sessionId, "completed", phaseCount);
+        await storage.updateSessionStatus(sessionId, "completed", routePhases.length);
       }
     }
     const allPhaseExecs = await storage.getPhaseExecutions(sessionId).catch(err => { console.error(`[SEQ] Failed to get phase executions for session ${sessionId}:`, err); return []; });
@@ -353,13 +379,302 @@ const PSYCH_ROUTE = [
   "psych_6","psych_7","psych_8","psych_9","psych_10",
 ];
 
-// Determine which phase profile to run based on input content and analysis type
-// All sessions now run the unified 36-phase route regardless of input content
+const UNIVERSAL_PHASES = ["phase_1","phase_2","phase_3","phase_5","phase_6"];
+const CLOSING_SEQUENCE = ["phase_19","phase_20","phase_21","phase_22","phase_23","phase_24"];
+
+const PHASE_RELEVANCE: Record<string, { signals: RegExp[]; categories: string[]; typeIds: string[]; tiers: string[] }> = {
+  phase_4: {
+    signals: [/\bcopyright\b/i,/\btrademark\b/i,/\bIP\b/,/\bintellectual\s+property\b/i,/\bparody\b/i,/\bfair\s+use\b/i,/\blicens/i,/\bcommercial\s+use\b/i,/\bbrand\b/i,/\blogo\b/i,/\bregistered\b/i,/\bpatent\b/i,/\blegal\b/i],
+    categories: ["investigation","logic"],
+    typeIds: [],
+    tiers: [],
+  },
+  phase_7: {
+    signals: [/\blyric/i,/\bsong\b/i,/\bstory\b/i,/\bpoem\b/i,/\bcreative\b/i,/\bwriting\b/i,/\bartist/i,/\balbum\b/i,/\bmusic\b/i,/\bdescription/i,/\btitle/i,/\bcopy\b/i],
+    categories: ["creativity","patterns","advanced"],
+    typeIds: ["song-psych","lyric-emotional","story-theme","character-profile","audience-targeting","symbolic-meaning"],
+    tiers: ["creative"],
+  },
+  phase_8: {
+    signals: [/\bplatform\b/i,/\bsocial\s+media\b/i,/\byoutube\b/i,/\btiktok\b/i,/\binstagram\b/i,/\btwitter\b/i,/\breddit\b/i,/\bpost\b/i,/\bpublish/i,/\bcontent\s+modera/i,/\bcommunity\s+guideline/i],
+    categories: ["communication"],
+    typeIds: [],
+    tiers: [],
+  },
+  phase_9: {
+    signals: [/\btraffic\b/i,/\bforecast/i,/\bcommercial\b/i,/\bmarket/i,/\bdistribut/i,/\bsales\b/i,/\brevenue\b/i,/\bmonetiz/i],
+    categories: ["strategy"],
+    typeIds: [],
+    tiers: [],
+  },
+  phase_9b: {
+    signals: [/\bclaim\b/i,/\bfact\b/i,/\bevidence\b/i,/\bsource\b/i,/\bverif/i,/\bcredib/i,/\bproof\b/i,/\baccuracy\b/i,/\breliab/i],
+    categories: ["investigation","logic","research","deception"],
+    typeIds: ["witness-statement","info-reliability","ai-verification","contradiction-analysis"],
+    tiers: ["analysis"],
+  },
+  phase_10: {
+    signals: [/\baffiliate\b/i,/\bfeedback\b/i,/\bpartner/i,/\bsponsored\b/i,/\bad\b/i,/\badvertis/i],
+    categories: ["strategy"],
+    typeIds: [],
+    tiers: [],
+  },
+  phase_11: {
+    signals: [/\bbundle\b/i,/\bpackag/i,/\bdeliver/i,/\bdistribut/i],
+    categories: ["strategy"],
+    typeIds: [],
+    tiers: [],
+  },
+  phase_12: {
+    signals: [/\bmarketing\b/i,/\bbrand/i,/\bcampaign\b/i,/\bcopy\b/i,/\bvoice\b/i,/\btone\b/i,/\bmessag/i,/\bpitch\b/i,/\blyric/i,/\bsong\b/i,/\bcreative\b/i],
+    categories: ["creativity","communication"],
+    typeIds: ["song-psych","lyric-emotional","audience-targeting","persuasion-strategy"],
+    tiers: ["creative"],
+  },
+  phase_13: {
+    signals: [/\bplaceholder\b/i,/\btemplate\b/i,/\bdraft\b/i],
+    categories: [],
+    typeIds: [],
+    tiers: [],
+  },
+  phase_14: {
+    signals: [/\bSEO\b/i,/\bsearch\s+engine\b/i,/\bmeta\s+data\b/i,/\bmetadata\b/i,/\bkeyword/i,/\branking\b/i],
+    categories: [],
+    typeIds: [],
+    tiers: [],
+  },
+  phase_15: {
+    signals: [/\bsuppress/i,/\bcensor/i,/\bban\b/i,/\bblock/i,/\bflag/i,/\bremov/i,/\bviolat/i,/\bmoderat/i,/\bplatform\b/i],
+    categories: [],
+    typeIds: [],
+    tiers: ["creative"],
+  },
+  phase_15b: {
+    signals: [/\bbehavior/i,/\bpattern\b/i,/\bresonan/i,/\bpsych/i,/\bcognit/i,/\bsubconscious\b/i,/\barchetype\b/i],
+    categories: ["psychology","patterns","advanced","self-reflection"],
+    typeIds: ["psych-pattern","behavioral-pattern","archetype-detection","symbolic-resonance"],
+    tiers: ["creative"],
+  },
+  phase_16: {
+    signals: [/\bvariant/i,/\balternative\b/i,/\bsymboli/i,/\buse.?case\b/i],
+    categories: ["creativity","patterns"],
+    typeIds: [],
+    tiers: ["creative"],
+  },
+  phase_17: {
+    signals: [/\bpersonal\b/i,/\bjournal\b/i,/\bdiary\b/i,/\btrauma\b/i,/\bemotion/i,/\bvulnerab/i,/\bgrief\b/i,/\banxi/i,/\bdepress/i,/\bfear\b/i,/\banger\b/i,/\bloss\b/i,/\bsensitive\b/i,/\bintimate\b/i],
+    categories: ["psychology","self-reflection","relationships"],
+    typeIds: ["emotional-state","trauma-pattern","journal-analysis","emotional-growth","self-narrative","identity-conflict","defense-mechanism"],
+    tiers: ["analysis","creative"],
+  },
+  phase_18: {
+    signals: [/\bcross.?platform\b/i,/\bmulti.?channel\b/i,/\bdistribut/i,/\bsyndica/i],
+    categories: ["communication"],
+    typeIds: [],
+    tiers: [],
+  },
+};
+
+const PSYCH_ELIGIBLE_TYPE_IDS = new Set([
+  "music-psych","personality-profile","emotional-state","dream-interpretation",
+  "trauma-pattern","defense-mechanism","identity-conflict","journal-analysis",
+  "emotional-growth","self-narrative","psych-pattern",
+]);
+
+const PSYCH_ELIGIBLE_CATEGORY_IDS = new Set([
+  "psychology","self-reflection","relationships",
+]);
+
+const PSYCH_CONTENT_SIGNALS = [
+  /\bpsych/i,/\bpersonality\b/i,/\bemotion/i,/\btrauma\b/i,/\bdefense\s+mechanism/i,
+  /\battachment\b/i,/\bidentity\b/i,/\bself.?reflect/i,/\bjournal\b/i,/\bdream\b/i,
+  /\btherapy\b/i,/\bmental\s+health\b/i,/\bcognitive\b/i,/\bbehavior/i,
+];
+
 function detectPhaseRoute(input: string, inputContentType: "interpretive" | "factual", analysisType?: { categoryId: string; typeId: string } | null): {
   profile: "full" | "creative" | "analysis" | "psych";
   phaseIds: string[];
+  rationale: string[];
 } {
-  return { profile: "full", phaseIds: ALL_PHASE_IDS };
+  const rationale: string[] = [];
+  const categoryId = analysisType?.categoryId ?? "";
+  const typeId = analysisType?.typeId ?? "";
+
+  if (typeId === "auto-full" || categoryId === "full-protocol") {
+    rationale.push("Full protocol explicitly selected");
+    return { profile: "full", phaseIds: [...ALL_PHASE_IDS], rationale };
+  }
+
+  const needsPsych = PSYCH_ELIGIBLE_TYPE_IDS.has(typeId)
+    || PSYCH_ELIGIBLE_CATEGORY_IDS.has(categoryId)
+    || PSYCH_CONTENT_SIGNALS.some(rx => rx.test(input));
+
+  if (needsPsych) {
+    if (typeId === "music-psych") {
+      rationale.push("Music psych type selected — pure psych route");
+      return { profile: "psych", phaseIds: [...PSYCH_ROUTE], rationale };
+    }
+    rationale.push(`Psych phases included (trigger: ${PSYCH_ELIGIBLE_TYPE_IDS.has(typeId) ? "typeId" : PSYCH_ELIGIBLE_CATEGORY_IDS.has(categoryId) ? "category" : "content signals"})`);
+  }
+
+  const activated = new Set<string>(UNIVERSAL_PHASES);
+  rationale.push("Universal phases activated: 1, 2, 3, 5, 6");
+
+  CLOSING_SEQUENCE.forEach(p => activated.add(p));
+  rationale.push("Closing sequence activated: 19-24");
+
+  for (const [phaseId, criteria] of Object.entries(PHASE_RELEVANCE)) {
+    let reason = "";
+
+    if (criteria.typeIds.length > 0 && criteria.typeIds.includes(typeId)) {
+      reason = `typeId=${typeId}`;
+    } else if (criteria.categories.length > 0 && criteria.categories.includes(categoryId)) {
+      reason = `category=${categoryId}`;
+    } else if (criteria.signals.some(rx => rx.test(input))) {
+      reason = "content signal match";
+    } else {
+      const tierForCategory = getTierForCategory(categoryId);
+      if (criteria.tiers.includes(tierForCategory)) {
+        reason = `tier=${tierForCategory}`;
+      }
+    }
+
+    if (reason) {
+      activated.add(phaseId);
+      rationale.push(`${phaseId} activated: ${reason}`);
+    }
+  }
+
+  if (needsPsych) {
+    PSYCH_ROUTE.forEach(p => activated.add(p));
+    rationale.push("Psych pipeline activated (psych_1-10)");
+  }
+
+  const ordered = ALL_PHASE_IDS.filter(id => activated.has(id));
+
+  const profile: "full" | "creative" | "analysis" | "psych" =
+    ordered.length >= ALL_PHASE_IDS.length ? "full"
+    : needsPsych && ordered.filter(id => id.startsWith("phase_")).length <= UNIVERSAL_PHASES.length + CLOSING_SEQUENCE.length ? "psych"
+    : ordered.length >= 20 ? "full"
+    : ordered.length >= 14 ? "creative"
+    : "analysis";
+
+  rationale.push(`Profile: ${profile}, ${ordered.length} phases`);
+  return { profile, phaseIds: ordered, rationale };
+}
+
+function getTierForCategory(categoryId: string): string {
+  const tierMap: Record<string, string> = {
+    psychology: "analysis", communication: "full", deception: "full", relationships: "analysis",
+    narratives: "full", creativity: "creative", strategy: "full", patterns: "creative",
+    "self-reflection": "analysis", investigation: "full", logic: "full", research: "full",
+    advanced: "creative", "full-protocol": "full",
+  };
+  return tierMap[categoryId] ?? "full";
+}
+
+interface RouteAdaptation {
+  added: string[];
+  removed: string[];
+  reasons: string[];
+}
+
+function evaluateRouteAdaptation(
+  completedPhaseId: string,
+  spineOutput: string,
+  currentRoute: string[],
+  completedPhaseIds: Set<string>,
+): RouteAdaptation {
+  const result: RouteAdaptation = { added: [], removed: [], reasons: [] };
+  const remaining = new Set(currentRoute.filter(id => !completedPhaseIds.has(id)));
+  const lowerOutput = spineOutput.toLowerCase();
+
+  if (completedPhaseId === "phase_2") {
+    if (/\b(trademark|copyright|intellectual\s+property|registered\s+mark|brand\s+infringement|legal\s+risk)\b/i.test(spineOutput)) {
+      if (!remaining.has("phase_4") && !completedPhaseIds.has("phase_4")) {
+        result.added.push("phase_4");
+        result.reasons.push("phase_2 detected potential legal/trademark references → reactivating phase_4 (Legal Risk)");
+      }
+    }
+    if (/\bmetaphor\b/i.test(spineOutput) && /\bbrand\b/i.test(spineOutput) && remaining.has("phase_4")) {
+      result.removed.push("phase_4");
+      result.reasons.push("phase_2 confirms brand name used as metaphor, not trademark → deactivating phase_4 (Legal Risk)");
+    }
+  }
+
+  if (completedPhaseId === "phase_3") {
+    if (/\b(marketing\s+copy|persuasive\s+marketing|promotional\s+language|advertising\s+copy|sales\s+pitch)\b/i.test(spineOutput)) {
+      if (!remaining.has("phase_12") && !completedPhaseIds.has("phase_12")) {
+        result.added.push("phase_12");
+        result.reasons.push("phase_3 detected persuasive marketing language → reactivating phase_12 (Marketing Voice)");
+      }
+    }
+    if (/\b(factual|clinical|neutral|objective|no\s+emotional\s+vulnerability|dispassionate)\b/i.test(spineOutput)
+        && !/\b(emotional|vulnerable|personal|sensitive|intimate)\b/i.test(spineOutput)) {
+      if (remaining.has("phase_17") && !completedPhaseIds.has("phase_17")) {
+        result.removed.push("phase_17");
+        result.reasons.push("phase_3 determines content is factual/clinical with no emotional vulnerability → deactivating phase_17 (Emotional Defense)");
+      }
+    }
+    if (/\b(identity\s+conflict|self.?concept\s+tension|role\s+confusion|identity\s+crisis)\b/i.test(spineOutput)) {
+      if (!remaining.has("phase_6") && !completedPhaseIds.has("phase_6")) {
+        result.added.push("phase_6");
+        result.reasons.push("phase_3 detected identity conflict signals → reactivating phase_6 (Identity Tiering)");
+      }
+    }
+  }
+
+  if (completedPhaseId === "phase_8") {
+    if (/\b(no\s+suppression\s+risk|no\s+platform\s+risk|content\s+safe|low\s+risk|compliant)\b/i.test(spineOutput)) {
+      if (remaining.has("phase_15") && !completedPhaseIds.has("phase_15")) {
+        result.removed.push("phase_15");
+        result.reasons.push("phase_8 concludes no suppression risk factors → deactivating phase_15 (Suppression Risk)");
+      }
+    }
+  }
+
+  if (completedPhaseId.startsWith("psych_4") || completedPhaseId === "psych_4") {
+    if (/\b(identity\s+conflict|self.?concept|identity\s+crisis|identity\s+fragmentation)\b/i.test(spineOutput)) {
+      if (!remaining.has("phase_6") && !completedPhaseIds.has("phase_6")) {
+        result.added.push("phase_6");
+        result.reasons.push("psych_4 (Trauma Signal) surfaced identity conflict → reactivating phase_6 (Identity Tiering)");
+      }
+    }
+  }
+
+  if (/\b(potential\s+contradiction|conflicts?\s+with|inconsistent\s+with)\b/i.test(spineOutput)) {
+    if (!remaining.has("phase_9b") && !completedPhaseIds.has("phase_9b")) {
+      result.added.push("phase_9b");
+      result.reasons.push(`${completedPhaseId} flagged potential contradiction → reactivating phase_9b (Evidence Credibility)`);
+    }
+  }
+
+  if (/\b(symbolic|archetype|archetypal|deep\s+symbol)\b/i.test(spineOutput) && !completedPhaseId.startsWith("psych_")) {
+    if (!remaining.has("phase_15b") && !completedPhaseIds.has("phase_15b")) {
+      result.added.push("phase_15b");
+      result.reasons.push(`${completedPhaseId} detected deep symbolic/archetypal content → reactivating phase_15b (Behavioral Resonance)`);
+    }
+  }
+
+  return result;
+}
+
+function applyRouteAdaptation(currentRoute: string[], adaptation: RouteAdaptation, completedPhaseIds: Set<string>): string[] {
+  const executedPrefix = currentRoute.filter(id => completedPhaseIds.has(id));
+  const remainingTail = currentRoute.filter(id => !completedPhaseIds.has(id));
+
+  const removedSet = new Set(adaptation.removed);
+  const filteredTail = remainingTail.filter(id => !removedSet.has(id));
+
+  const tailSet = new Set(filteredTail);
+  const prefixSet = new Set(executedPrefix);
+  const toInsert = adaptation.added.filter(id => !tailSet.has(id) && !prefixSet.has(id));
+
+  const canonicalOrder = ALL_PHASE_IDS;
+  const newTailSet = new Set([...filteredTail, ...toInsert]);
+  const orderedTail = canonicalOrder.filter(id => newTailSet.has(id));
+
+  return [...executedPrefix, ...orderedTail];
 }
 
 async function seedDatabase() {
@@ -4728,7 +5043,12 @@ Rules:
       }
       const protocol = protocols[0];
 
-      const { profile: routeProfile, phaseIds: phaseRoute } = detectPhaseRoute(input, inputContentType, analysisType);
+      const detected = detectPhaseRoute(input, inputContentType, analysisType);
+      const routeProfile = isAdminSession ? "full" : detected.profile;
+      const phaseRoute = isAdminSession ? [...ALL_PHASE_IDS] : detected.phaseIds;
+      const routeRationale = isAdminSession
+        ? ["Admin session — forced full 36-phase route"]
+        : detected.rationale;
 
       if (runToken && !isAdminSession) {
         const claimed = await storage.tryMarkSessionTokenUsed(runToken);
@@ -4788,6 +5108,18 @@ Rules:
         action: "session_input",
         prompt: input,
         details: { inputLength: input.length, contentType: inputContentType, routeProfile, provider },
+      });
+
+      await storage.createAuditLog({
+        sessionId: session.id,
+        action: "route_selection",
+        details: {
+          profile: routeProfile,
+          phaseCount: phaseRoute.length,
+          phases: phaseRoute,
+          rationale: routeRationale,
+          analysisType: analysisType ?? null,
+        },
       });
 
       const enrichedInput = input;
@@ -4862,14 +5194,35 @@ Rules:
           }
         };
         let lastPhaseIndex = 0;
+        let liveRoute = phaseRoute.slice();
+        const completedIds = new Set<string>();
         try {
-          for (let i = 0; i < phaseRoute.length; i++) {
+          for (let i = 0; i < liveRoute.length; i++) {
             lastPhaseIndex = i;
             const currentSession = await storage.getSession(session.id);
             if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "hardlocked_reviewable" || currentSession.status === "completed" || currentSession.status === "knowledge_gap") {
               break;
             }
-            await advanceSession(session.id, protocolDef, enrichedInput, provider, resolvedUserApiKey, inputContentType, imageData, analysisType);
+            const advResult = await advanceSession(session.id, protocolDef, enrichedInput, provider, resolvedUserApiKey, inputContentType, imageData, analysisType);
+            const currentPhaseId = liveRoute[i];
+            if (advResult.success && currentPhaseId) {
+              completedIds.add(currentPhaseId);
+            }
+            if (advResult.success && advResult.result?.output && currentPhaseId) {
+              const adaptation = evaluateRouteAdaptation(currentPhaseId, advResult.result.output, liveRoute, completedIds);
+              if (adaptation.added.length > 0 || adaptation.removed.length > 0) {
+                liveRoute = applyRouteAdaptation(liveRoute, adaptation, completedIds);
+                await storage.updateSessionPhaseRoute(session.id, liveRoute);
+                for (const reason of adaptation.reasons) {
+                  console.log(`[PUBLIC RUN] Session ${session.id} route adaptation: ${reason}`);
+                }
+                await storage.createAuditLog({
+                  sessionId: session.id,
+                  action: "route_adaptation",
+                  details: { trigger: currentPhaseId, added: adaptation.added, removed: adaptation.removed, reasons: adaptation.reasons, newRouteLength: liveRoute.length, newRoute: liveRoute },
+                });
+              }
+            }
           }
           await tryRefundStandardRun().catch(err => console.error(`[SPINE] tryRefundStandardRun failed for session ${session.id}:`, err));
 
@@ -4884,8 +5237,8 @@ Rules:
               to: notifyEmail,
               sessionId: session.id,
               status: statusForEmail,
-              phasesCompleted: finalSess?.currentPhaseIndex ?? phaseRoute.length,
-              totalPhases: phaseRoute.length,
+              phasesCompleted: finalSess?.currentPhaseIndex ?? liveRoute.length,
+              totalPhases: liveRoute.length,
             }).catch(e => console.error(`[PUBLIC RUN] Email notification error for session ${session.id}:`, e));
           }
         } catch (err) {
@@ -4899,7 +5252,7 @@ Rules:
               sessionId: session.id,
               status: "failed",
               phasesCompleted: lastPhaseIndex,
-              totalPhases: phaseRoute.length,
+              totalPhases: liveRoute.length,
             }).catch(e => console.error(`[PUBLIC RUN] Email notification error for session ${session.id}:`, e));
           }
         }
@@ -4991,7 +5344,12 @@ Rules:
         return res.status(503).json({ message: "No protocol available" });
       }
       const protocol = protocols[0];
-      const { profile: routeProfile, phaseIds: phaseRoute } = detectPhaseRoute(input, inputContentType, analysisType);
+      const detected = detectPhaseRoute(input, inputContentType, analysisType);
+      const routeProfile = isAdminSession ? "full" : detected.profile;
+      const phaseRoute = isAdminSession ? [...ALL_PHASE_IDS] : detected.phaseIds;
+      const compRouteRationale = isAdminSession
+        ? ["Admin session — forced full 36-phase route"]
+        : detected.rationale;
 
       if (runToken && !isAdminSession) {
         const claimed = await storage.tryMarkSessionTokenUsed(runToken);
@@ -5056,6 +5414,12 @@ Rules:
           details: { inputLength: input.length, contentType: inputContentType, routeProfile, provider: providerName, comparisonGroupId },
         });
 
+        await storage.createAuditLog({
+          sessionId: session.id,
+          action: "route_selection",
+          details: { routeProfile, phaseCount: phaseRoute.length, rationale: compRouteRationale ?? [], provider: providerName },
+        });
+
         sessionStore.set(session.id, { output: "", loading: true, input });
 
         const userApiKey = resolvedByokKeys[providerName] || undefined;
@@ -5118,12 +5482,30 @@ Rules:
           };
           (async () => {
             let lastPhaseIndex = 0;
+            let liveRoute = [...phaseRoute];
+            const completedIds = new Set<string>();
             try {
-              for (let i = 0; i < phaseRoute.length; i++) {
+              for (let i = 0; i < liveRoute.length; i++) {
                 lastPhaseIndex = i;
                 const currentSession = await storage.getSession(currentSid);
                 if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "hardlocked_reviewable" || currentSession.status === "completed" || currentSession.status === "knowledge_gap") break;
-                await advanceSession(currentSid, protocolDef, input, providerName, userApiKey, inputContentType, imageData, analysisType);
+                const currentPhaseId = liveRoute[i];
+                const advResult = await advanceSession(currentSid, protocolDef, input, providerName, userApiKey, inputContentType, imageData, analysisType);
+                if (advResult?.success && currentPhaseId) {
+                  completedIds.add(currentPhaseId);
+                }
+                if (advResult?.success && advResult?.result?.output && currentPhaseId) {
+                  const adaptation = evaluateRouteAdaptation(currentPhaseId, advResult.result.output, liveRoute, completedIds);
+                  if (adaptation.added.length > 0 || adaptation.removed.length > 0) {
+                    liveRoute = applyRouteAdaptation(liveRoute, adaptation, completedIds);
+                    await storage.updateSessionPhaseRoute(currentSid, liveRoute);
+                    await storage.createAuditLog({
+                      sessionId: currentSid,
+                      action: "route_adaptation",
+                      details: { trigger: currentPhaseId, added: adaptation.added, removed: adaptation.removed, reasons: adaptation.reasons, newRouteLength: liveRoute.length },
+                    });
+                  }
+                }
               }
               await tryRefundComparisonGroup().catch(err => console.error(`[SPINE] tryRefundComparisonGroup failed for session ${currentSid}:`, err));
             } catch (err) {
@@ -5371,7 +5753,8 @@ Be specific about content differences, not process details. Do not mention inter
       const phaseTimeline = timelinePhaseIds.map((phaseId) => {
         const inRoute = sessionPhaseRoute.includes(phaseId);
         const exec = phaseExecMap.get(phaseId);
-        const phaseNumber = PHASE_DISPLAY_NUMBERS[phaseId] || phaseId.replace("phase_", "").replace("psych_", "P");
+        const canonicalOrdinal = ALL_PHASE_IDS.indexOf(phaseId) + 1;
+        const phaseNumber = canonicalOrdinal > 0 ? canonicalOrdinal : 0;
 
         if (!inRoute) {
           return { phaseNumber, state: "skipped" as const, retries: 0, externalConstraintRetries: 0 };
@@ -5601,7 +5984,8 @@ Be specific about content differences, not process details. Do not mention inter
       const phaseTimeline = timelinePhaseIds.map((phaseId) => {
         const inRoute = sessionPhaseRoute.includes(phaseId);
         const exec = phaseExecMap.get(phaseId);
-        const phaseNumber = PHASE_DISPLAY_NUMBERS[phaseId] || phaseId.replace("phase_", "").replace("psych_", "P");
+        const canonicalOrdinal = ALL_PHASE_IDS.indexOf(phaseId) + 1;
+        const phaseNumber = canonicalOrdinal > 0 ? canonicalOrdinal : 0;
         if (!inRoute) return { phaseNumber, state: "skipped" as const, retries: 0, externalConstraintRetries: 0 };
         if (!exec) return { phaseNumber, state: "pending" as const, retries: 0, externalConstraintRetries: 0 };
         const phaseState = exec.status === "passed" && exec.retries > 0 ? "retry" as const

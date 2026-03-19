@@ -4714,22 +4714,20 @@ export default function PublicHome() {
   }, []);
 
   const enginePhaseTimeline = useMemo(() => {
-    const visualCompleted = status?.phaseTimeline
-      ? status.phaseTimeline.filter((p: PhaseTimelineEntry) => (p.state === "complete" || p.state === "retry")).length
-      : completedCount;
-    const visualProcessing = status?.phaseTimeline
-      ? (() => {
-          const activeIdx = status.phaseTimeline.findIndex((p: PhaseTimelineEntry) => p.state === "processing" || p.state === "retry");
-          return activeIdx >= 0 ? activeIdx + 1 : null;
-        })()
-      : (runState === "running" ? completedCount + 1 : null);
+    if (status?.phaseTimeline && Array.isArray(status.phaseTimeline) && status.phaseTimeline.length > 0) {
+      return status.phaseTimeline.map((p: PhaseTimelineEntry) => ({
+        phaseNumber: typeof p.phaseNumber === "number" ? p.phaseNumber : (parseInt(String(p.phaseNumber), 10) || 0),
+        state: p.state as "complete" | "processing" | "pending" | "hardlock" | "retry" | "skipped",
+        retries: p.retries ?? 0,
+      }));
+    }
     const engineTotal = mainRoutePhaseCount > 0 ? mainRoutePhaseCount : TOTAL_PHASES;
     return Array.from({ length: engineTotal }, (_, i) => {
       const num = i + 1;
       let state: "complete" | "processing" | "pending" | "hardlock" = "pending";
-      if (num <= visualCompleted) state = "complete";
-      else if (visualProcessing === num) state = "processing";
-      else if (runState === "hardlocked" && num === visualCompleted + 1) state = "hardlock";
+      if (num <= completedCount) state = "complete";
+      else if (runState === "running" && num === completedCount + 1) state = "processing";
+      else if (runState === "hardlocked" && num === completedCount + 1) state = "hardlock";
       return { phaseNumber: num, state, retries: 0 };
     });
   }, [completedCount, runState, status?.phaseTimeline, mainRoutePhaseCount]);

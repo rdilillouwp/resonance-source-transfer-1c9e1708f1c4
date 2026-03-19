@@ -34,7 +34,8 @@ The application features distinct Public User Interface and Admin Control Panel 
 
 **Backend:**
 - **Technology Stack**: Express.js, TypeScript, PostgreSQL (Drizzle ORM).
-- **Core Engine**: Manages 21 commercial and 10 psychological protocol phases with validation, retry logic, hardlock management, and audit logging. Enforces global Section 0 and supports various route profiles ("full", "creative", "analysis", "psych").
+- **Core Engine**: Manages 24 commercial phases (phase_1–24, including 9b and 15b) and 10 psychological phases (psych_1–10) with validation, retry logic, hardlock management, and audit logging. Enforces global Section 0 and supports various route profiles ("full", "creative", "analysis", "psych").
+- **Adaptive Phase Routing**: Content-aware initial phase activation (`detectPhaseRoute`) selects relevant phases from the 36-phase pool based on prompt content keywords and analysis type. Mid-run route adaptation (`evaluateRouteAdaptation`/`applyRouteAdaptation`) reactivates skipped phases or deactivates upcoming phases based on Spine outputs. Both public runs and comparison runs support adaptive routing with full audit trail logging (`route_selection` and `route_adaptation` events). Admin test runs always force full 36-phase execution.
 - **Integrity Score System**: Calculates a score based on route completion and retry penalties.
 - **Emergent Function Detection Layer (EFDL)**: Detects, logs, scores, and manages novel AI behaviors.
 - **Execution Integrity**: Enforces strict sequential dependencies and separates core (1-16) from packaging (17-21) phases.

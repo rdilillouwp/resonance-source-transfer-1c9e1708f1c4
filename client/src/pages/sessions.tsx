@@ -43,7 +43,15 @@ function countryCodeToFlag(code: string | null | undefined): string {
   );
 }
 
-const ROMAN_NUMERALS = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV","XVI","XVII","XVIII","XIX","XX","XXI","XXII","XXIII","XXIV"];
+function toRoman(n: number): string {
+  const vals = [1000,900,500,400,100,90,50,40,10,9,5,4,1];
+  const syms = ["M","CM","D","CD","C","XC","L","XL","X","IX","V","IV","I"];
+  let result = "";
+  for (let i = 0; i < vals.length; i++) {
+    while (n >= vals[i]) { result += syms[i]; n -= vals[i]; }
+  }
+  return result;
+}
 
 const PROVIDERS = [
   { value: "openai", label: "OpenAI (GPT-5.1)", status: "ACTIVE" },
@@ -352,9 +360,13 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                   const protocol = protocols?.find(p => p.id === session.protocolId);
                   const def = protocol?.definition as { phases?: Array<{ name?: string }> } | undefined;
                   const phases = def?.phases || [];
-                  const totalPhases = phases.length;
+                  const sessionRoute = (session as any).phaseRoute as string[] | null;
+                  const totalPhases = sessionRoute ? sessionRoute.length : phases.length;
                   const phasePct = totalPhases > 0 ? Math.round((session.currentPhaseIndex / totalPhases) * 100) : 0;
-                  const currentPhaseName = phases[session.currentPhaseIndex]?.name;
+                  const currentPhaseId = sessionRoute?.[session.currentPhaseIndex];
+                  const currentPhaseName = currentPhaseId
+                    ? (currentPhaseId.replace(/^phase_/, "Phase ").replace(/^psych_/, "Psych "))
+                    : phases[session.currentPhaseIndex]?.name;
 
                   return (
                     <TableRow key={session.id} className="border-border/50 hover:bg-black/40 transition-colors cursor-pointer" data-testid={`row-session-${session.id}`} onClick={() => setSelectedRow(session)}>
@@ -374,7 +386,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                           <span className="font-medium text-sm">{protocol?.name || ((session as any).routeProfile ? (session as any).routeProfile.charAt(0).toUpperCase() + (session as any).routeProfile.slice(1) : "Unknown")}</span>
                           {currentPhaseName && (
                             <div className="text-xs text-muted-foreground truncate max-w-[160px]">
-                              {ROMAN_NUMERALS[session.currentPhaseIndex]}: {currentPhaseName}
+                              {toRoman(session.currentPhaseIndex + 1)}: {currentPhaseName}
                             </div>
                           )}
                         </div>
@@ -551,7 +563,8 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
           const protocol = protocols?.find(p => p.id === selectedRow.protocolId);
           const def = protocol?.definition as { phases?: Array<{ name?: string }> } | undefined;
           const phases = def?.phases || [];
-          const totalPhases = phases.length;
+          const selRoute = (selectedRow as any).phaseRoute as string[] | null;
+          const totalPhases = selRoute ? selRoute.length : phases.length;
           const phasePct = totalPhases > 0 ? Math.round((selectedRow.currentPhaseIndex / totalPhases) * 100) : 0;
           const intel = ipIntelMap?.[selectedRow.clientIp ?? ""];
           return (

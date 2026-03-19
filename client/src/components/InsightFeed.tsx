@@ -119,10 +119,10 @@ function extractMicroStats(
   if (retrying > 0) {
     stats.push("The engine is working especially hard on this section");
   }
-  if (completed >= 10) {
+  if (totalPhases > 0 && completed >= Math.ceil(totalPhases * 0.5)) {
     stats.push("Analysis is more than halfway complete");
   }
-  if (completed >= 16) {
+  if (totalPhases > 0 && completed >= Math.floor(totalPhases * 0.75)) {
     stats.push("Almost done — final quality checks in progress");
   }
   if (hardlocked > 0) {

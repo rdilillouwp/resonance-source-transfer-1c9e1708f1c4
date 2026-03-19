@@ -52,46 +52,32 @@ const ALL_PHASE_IDS = [
   "psych_6","psych_7","psych_8","psych_9","psych_10",
 ];
 
-const ROMAN_NUMERALS = ["I","II","III","IV","V","VI","VII","VIII","IX","IX-B","X","XI","XII","XIII","XIV","XV","XV-B","XVI","XVII","XVIII","XIX","XX","XXI","XXII","XXIII","XXIV","P-I","P-II","P-III","P-IV","P-V","P-VI","P-VII","P-VIII","P-IX","P-X"];
+function toRoman(n: number): string {
+  const vals = [1000,900,500,400,100,90,50,40,10,9,5,4,1];
+  const syms = ["M","CM","D","CD","C","XC","L","XL","X","IX","V","IV","I"];
+  let result = "";
+  for (let i = 0; i < vals.length; i++) {
+    while (n >= vals[i]) { result += syms[i]; n -= vals[i]; }
+  }
+  return result;
+}
 
-const PHASE_NAMES = [
-  "Literal Observation",
-  "Symbolic Parsing",
-  "Emotional Tone Mapping",
-  "Legal Risk Tiering",
-  "Output Correction Layer",
-  "Identity Tiering",
-  "Output Construction",
-  "Platform Risk Mitigation",
-  "Tag Reporting",
-  "Evidence Credibility",
-  "Affiliate Prompts",
-  "Bundle Construction",
-  "Marketing Voice",
-  "Placeholder Handling",
-  "SEO Construction",
-  "Suppression Risk",
-  "Resonance Synthesis",
-  "Symbolic Variants",
-  "Emotional Defense",
-  "Cross-Platform Mapping",
-  "Integrity Pre-Compilation",
-  "Final Integrity Audit",
-  "Decision Binding",
-  "Collapse Point Localization",
-  "Residual Signal Extraction",
-  "Final Output Delivery",
-  "Psych: Literal Observation Lock",
-  "Psych: Symbolic Parsing",
-  "Psych: Emotional Tone Mapping",
-  "Psych: Trauma Signal Reconstruction",
-  "Psych: Identity Tiering",
-  "Psych: Psychographic Resonance",
-  "Psych: Therapeutic Readiness",
-  "Psych: Trauma Sequence Unpacking",
-  "Psych: Integration & Synthesis",
-  "Psych: Final Psychological Profile",
-];
+const PHASE_NAME_MAP: Record<string, string> = {
+  phase_1: "Literal Observation", phase_2: "Symbolic Parsing", phase_3: "Emotional Tone Mapping",
+  phase_4: "Legal Risk Tiering", phase_5: "Output Correction Layer", phase_6: "Identity Tiering",
+  phase_7: "Output Construction", phase_8: "Platform Risk Mitigation", phase_9: "Tag Reporting",
+  phase_9b: "Evidence Credibility", phase_10: "Affiliate Prompts", phase_11: "Bundle Construction",
+  phase_12: "Marketing Voice", phase_13: "Placeholder Handling", phase_14: "SEO Construction",
+  phase_15: "Suppression Risk", phase_15b: "Resonance Synthesis", phase_16: "Symbolic Variants",
+  phase_17: "Emotional Defense", phase_18: "Cross-Platform Mapping", phase_19: "Integrity Pre-Compilation",
+  phase_20: "Final Integrity Audit", phase_21: "Decision Binding", phase_22: "Collapse Point Localization",
+  phase_23: "Residual Signal Extraction", phase_24: "Final Output Delivery",
+  psych_1: "Psych: Literal Observation Lock", psych_2: "Psych: Symbolic Parsing",
+  psych_3: "Psych: Emotional Tone Mapping", psych_4: "Psych: Trauma Signal Reconstruction",
+  psych_5: "Psych: Identity Tiering", psych_6: "Psych: Psychographic Resonance",
+  psych_7: "Psych: Therapeutic Readiness", psych_8: "Psych: Trauma Sequence Unpacking",
+  psych_9: "Psych: Integration & Synthesis", psych_10: "Psych: Final Psychological Profile",
+};
 
 function PhaseStatusIcon({ status }: { status: string }) {
   switch (status) {
@@ -409,8 +395,18 @@ export default function SessionRunner() {
   const sessionRoute = (session as any).phaseRoute as string[] | null;
   const displayPhaseIds = sessionRoute ?? ALL_PHASE_IDS;
   const totalPhases = displayPhaseIds.length;
+  const phaseRoman = (phaseId: string, fallbackIdx: number) => {
+    const routeIdx = displayPhaseIds.indexOf(phaseId);
+    return routeIdx >= 0 ? toRoman(routeIdx + 1) : String(fallbackIdx + 1);
+  };
+  const phaseLabel = (phaseId: string) => PHASE_NAME_MAP[phaseId] ?? phaseId;
   const currentPhaseIndex = session.currentPhaseIndex;
-  const currentPhase = phases[currentPhaseIndex];
+  const currentPhaseId = displayPhaseIds[currentPhaseIndex];
+  const currentPhaseFromRoute = currentPhaseId ? {
+    name: PHASE_NAME_MAP[currentPhaseId] ?? phases[currentPhaseIndex]?.name ?? currentPhaseId,
+    description: phases[currentPhaseIndex]?.description ?? "",
+  } : phases[currentPhaseIndex];
+  const currentPhase = currentPhaseFromRoute;
   const isComplete = session.status === "completed";
   const isLocked = session.status === "hardlocked" || session.status === "hardlocked_reviewable";
   const isReviewableGate = session.status === "hardlocked_reviewable";
@@ -670,8 +666,7 @@ export default function SessionRunner() {
             </CardHeader>
             <CardContent className="p-0 max-h-[500px] overflow-auto">
               {displayPhaseIds.map((phaseId, idx) => {
-                const globalIdx = ALL_PHASE_IDS.indexOf(phaseId);
-                const phaseName = globalIdx >= 0 ? PHASE_NAMES[globalIdx] : phaseId;
+                const phaseName = phaseLabel(phaseId);
                 const phaseExec = phaseExecutions?.find(pe => pe.phaseId === phaseId);
                 const isCurrent = idx === currentPhaseIndex && !isComplete && !isLocked;
                 const isPast = idx < currentPhaseIndex;
@@ -693,7 +688,7 @@ export default function SessionRunner() {
                       ${!isCurrent && !phaseExec && !isSelected ? "text-muted-foreground/50" : ""}
                     `}
                   >
-                    <span className="font-mono w-7 shrink-0 text-muted-foreground/60">{globalIdx >= 0 ? ROMAN_NUMERALS[globalIdx] : (idx + 1)}</span>
+                    <span className="font-mono w-7 shrink-0 text-muted-foreground/60">{phaseRoman(phaseId, idx)}</span>
                     <span className={`flex-1 break-words ${isSelected ? "text-primary font-medium" : isCurrent ? "text-primary font-medium" : isPast ? "text-foreground/70" : ""}`}>
                       {phaseName}
                     </span>
@@ -724,7 +719,7 @@ export default function SessionRunner() {
                     <CardHeader className="pb-2 pt-4 px-4">
                       <div className="flex items-center gap-3">
                         <div className="px-2 py-1 bg-primary/20 rounded text-primary text-xs font-mono font-bold">
-                          PHASE {ROMAN_NUMERALS[ALL_PHASE_IDS.indexOf(displayPhaseIds[currentPhaseIndex])] || (currentPhaseIndex + 1)}
+                          PHASE {phaseRoman(displayPhaseIds[currentPhaseIndex], currentPhaseIndex)}
                         </div>
                         <CardTitle className="text-base">{currentPhase.name}</CardTitle>
                       </div>
@@ -818,7 +813,7 @@ export default function SessionRunner() {
                       </div>
                       <div className={`p-3 ${isReviewableGate ? "bg-orange-500/10 border-orange-500/20" : "bg-destructive/10 border-destructive/20"} border rounded text-xs font-mono ${isReviewableGate ? "text-orange-400/80" : "text-destructive/80"} space-y-1`}>
                         <p className={`font-bold ${isReviewableGate ? "text-orange-400" : "text-destructive"}`}>SYSTEM OUTPUT:</p>
-                        <p>Run blocked at Phase {ROMAN_NUMERALS[ALL_PHASE_IDS.indexOf(displayPhaseIds[Math.max(0, currentPhaseIndex - 1)])] || "I"}</p>
+                        <p>Run blocked at Phase {phaseRoman(displayPhaseIds[Math.max(0, currentPhaseIndex - 1)], Math.max(0, currentPhaseIndex - 1))}</p>
                         {isReviewableGate ? (
                           <p>Admin override available. Provide justification to resume execution.</p>
                         ) : (
@@ -975,7 +970,7 @@ export default function SessionRunner() {
                 {selectedPhaseIndex !== null && (
                   <div className="flex items-center gap-2 mb-1">
                     <Badge variant="outline" className="text-xs font-mono">
-                      Viewing Phase {ROMAN_NUMERALS[ALL_PHASE_IDS.indexOf(displayPhaseIds[selectedPhaseIndex])] || (selectedPhaseIndex + 1)} — {PHASE_NAMES[ALL_PHASE_IDS.indexOf(displayPhaseIds[selectedPhaseIndex])] || displayPhaseIds[selectedPhaseIndex]}
+                      Viewing Phase {phaseRoman(displayPhaseIds[selectedPhaseIndex], selectedPhaseIndex)} — {phaseLabel(displayPhaseIds[selectedPhaseIndex])}
                     </Badge>
                     <Button variant="ghost" size="sm" className="h-6 px-2 text-xs text-muted-foreground" onClick={() => setSelectedPhaseIndex(null)} data-testid="button-clear-phase-filter">
                       <X className="w-3 h-3 mr-1" /> Show All
@@ -987,7 +982,7 @@ export default function SessionRunner() {
                   <CardHeader className="py-3 px-4 border-b border-border/50">
                     <CardTitle className="text-xs font-mono text-muted-foreground uppercase tracking-wider flex items-center gap-2">
                       <FileText className="w-3 h-3" />
-                      {selectedPhaseIndex !== null ? `Phase ${ROMAN_NUMERALS[ALL_PHASE_IDS.indexOf(displayPhaseIds[selectedPhaseIndex])] || (selectedPhaseIndex + 1)} Output` : isKnowledgeGap ? "Model Response" : isComplete ? "Session Output — All Phases" : "Last Phase Output"}
+                      {selectedPhaseIndex !== null ? `Phase ${phaseRoman(displayPhaseIds[selectedPhaseIndex], selectedPhaseIndex)} Output` : isKnowledgeGap ? "Model Response" : isComplete ? "Session Output — All Phases" : "Last Phase Output"}
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="p-0">
@@ -1032,7 +1027,7 @@ export default function SessionRunner() {
                         if (!phaseLogs.length) {
                           return (
                             <div className="p-8 text-center text-muted-foreground text-sm">
-                              {selectedPhaseIndex !== null ? `No output recorded for Phase ${ROMAN_NUMERALS[ALL_PHASE_IDS.indexOf(displayPhaseIds[selectedPhaseIndex])] || (selectedPhaseIndex + 1)}.` : "No phase outputs recorded for this session."}
+                              {selectedPhaseIndex !== null ? `No output recorded for Phase ${phaseRoman(displayPhaseIds[selectedPhaseIndex], selectedPhaseIndex)}.` : "No phase outputs recorded for this session."}
                             </div>
                           );
                         }
@@ -1040,15 +1035,15 @@ export default function SessionRunner() {
                           <div className="divide-y divide-border/20 max-h-[800px] overflow-auto" data-testid="completed-phase-outputs">
                             {phaseLogs.map((log, i) => {
                               const details = log.details as any;
-                              const phaseIdx = details?.phaseId ? ALL_PHASE_IDS.indexOf(details.phaseId) : i;
-                              const phaseName = phaseIdx >= 0 ? (PHASE_NAMES[phaseIdx] || details?.phaseId || `Phase ${i + 1}`) : (details?.phaseId || `Phase ${i + 1}`);
+                              const phaseId = details?.phaseId as string | undefined;
+                              const phaseName = phaseId ? phaseLabel(phaseId) : `Phase ${i + 1}`;
                               const hasOutput = log.output && log.output.trim().length > 0;
                               return (
                                 <div key={log.id} className={`border-l-2 ${hasOutput ? "border-l-green-500/30" : "border-l-white/10"}`}>
                                   <div className="flex items-center gap-2 px-4 py-2 bg-green-950/10 border-b border-border/20 sticky top-0">
                                     <Check className="w-3 h-3 text-green-500 shrink-0" />
                                     <span className="text-xs font-mono font-bold text-green-400/80">
-                                      PHASE {phaseIdx >= 0 ? ROMAN_NUMERALS[phaseIdx] : (i + 1)} — {phaseName}
+                                      PHASE {phaseId ? phaseRoman(phaseId, i) : (i + 1)} — {phaseName}
                                     </span>
                                     <span className="text-xs font-mono text-muted-foreground/40 ml-auto">
                                       {format(new Date(log.createdAt), "HH:mm:ss")}
@@ -1460,10 +1455,7 @@ export default function SessionRunner() {
                                 : ef.approvalStatus === "Contained"
                                 ? "text-red-400 bg-red-500/10 border-red-500/20"
                                 : "text-zinc-400 bg-zinc-500/10 border-zinc-500/20";
-                              const observedPhaseNames = (ef.observedPhases ?? []).map(phId => {
-                                const gIdx = ALL_PHASE_IDS.indexOf(phId);
-                                return gIdx >= 0 ? (PHASE_NAMES[gIdx] || phId) : phId;
-                              });
+                              const observedPhaseNames = (ef.observedPhases ?? []).map((phId: string) => phaseLabel(phId));
 
                               return (
                                 <div key={ef.efId} className="rounded-lg border border-border/40 bg-black/20 overflow-hidden" data-testid={`card-ef-${ef.efId}`}>

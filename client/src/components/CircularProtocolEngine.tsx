@@ -17,29 +17,27 @@ interface CircularProtocolEngineProps {
   size?: number;
 }
 
-const PHASE_LABELS: Record<number, string> = {
+const DEFAULT_PHASE_LABELS: Record<number, string> = {
   1: "READ", 2: "STRUCTURE", 3: "VOICE", 4: "TONE",
-  5: "DEEP SCAN", 6: "PATTERNS", 7: "PERSPECTIVE", 8: "FACT CHECK",
-  9: "CONSISTENCY", 10: "EVIDENCE", 11: "CONTEXT", 12: "ANALYSIS",
-  13: "FLOW", 14: "SOURCES", 15: "REVIEW", 16: "BENCHMARK",
-  17: "RESONANCE", 18: "VALIDATE", 19: "FINAL", 20: "QUALITY",
-  21: "VERIFY", 22: "ASSEMBLE", 23: "BIND", 24: "COLLAPSE",
-  25: "RESIDUAL", 26: "DELIVER", 27: "P-OBSERVE", 28: "P-SYMBOL",
+  5: "DEEP SCAN", 6: "PATTERNS", 7: "PERSPECTIVE", 8: "PLATFORM",
+  9: "FORECAST", 10: "VERIFY", 11: "AFFILIATE", 12: "BUNDLE",
+  13: "MARKETING", 14: "PLACEHOLDER", 15: "SEO", 16: "SUPPRESS",
+  17: "BEHAVIOR", 18: "VARIANTS", 19: "SENSITIVE", 20: "DISTRIBUTE",
+  21: "FINAL", 22: "QUALITY", 23: "ASSEMBLE", 24: "BIND",
+  25: "COLLAPSE", 26: "DELIVER", 27: "P-OBSERVE", 28: "P-SYMBOL",
   29: "P-EMOTION", 30: "P-TRAUMA", 31: "P-IDENTITY", 32: "P-RESON",
   33: "P-READY", 34: "P-UNPACK", 35: "P-SYNTH", 36: "P-PROFILE",
 };
 
-const ROMAN: Record<number, string> = {
-  1: "I", 2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI", 7: "VII",
-  8: "VIII", 9: "IX", 10: "X", 11: "XI", 12: "XII", 13: "XIII",
-  14: "XIV", 15: "XV", 16: "XVI", 17: "XVII", 18: "XVIII", 19: "XIX",
-  20: "XX", 21: "XXI", 22: "XXII", 23: "XXIII", 24: "XXIV",
-  25: "XXV", 26: "XXVI", 27: "XXVII", 28: "XXVIII", 29: "XXIX",
-  30: "XXX", 31: "XXXI", 32: "XXXII", 33: "XXXIII", 34: "XXXIV",
-  35: "XXXV", 36: "XXXVI",
-};
-
-const TOTAL = 36;
+function toRoman(n: number): string {
+  const vals = [1000,900,500,400,100,90,50,40,10,9,5,4,1];
+  const syms = ["M","CM","D","CD","C","XC","L","XL","X","IX","V","IV","I"];
+  let result = "";
+  for (let i = 0; i < vals.length; i++) {
+    while (n >= vals[i]) { result += syms[i]; n -= vals[i]; }
+  }
+  return result;
+}
 const CX = 240;
 const CY = 240;
 const SIGIL_RADIUS = 72;
@@ -54,14 +52,26 @@ const PHASE_RING_INNER_R = 150;
 const INNER_CORE_R = 144;
 const INNER_IRIS_R = 100;
 
-const PHASE_CATEGORIES = [
+const DEFAULT_PHASE_CATEGORIES = [
   { name: "READING", phases: [1, 2, 3, 4] },
-  { name: "ANALYSIS", phases: [5, 6, 7, 8] },
-  { name: "STRUCTURE", phases: [9, 10, 11, 12] },
-  { name: "REVIEW", phases: [13, 14, 15, 16] },
-  { name: "QUALITY", phases: [17, 18, 19, 20, 21, 22, 23, 24, 25, 26] },
+  { name: "ANALYSIS", phases: [5, 6, 7, 8, 9, 10] },
+  { name: "STRUCTURE", phases: [11, 12, 13, 14, 15] },
+  { name: "REVIEW", phases: [16, 17, 18, 19, 20] },
+  { name: "QUALITY", phases: [21, 22, 23, 24, 25, 26] },
   { name: "PSYCH", phases: [27, 28, 29, 30, 31, 32, 33, 34, 35, 36] },
 ];
+
+function buildDynamicCategories(activePhaseNums: number[]): { name: string; phases: number[] }[] {
+  const activeSet = new Set(activePhaseNums);
+  const result: { name: string; phases: number[] }[] = [];
+  for (const cat of DEFAULT_PHASE_CATEGORIES) {
+    const filtered = cat.phases.filter(p => activeSet.has(p));
+    if (filtered.length > 0) {
+      result.push({ name: cat.name, phases: filtered });
+    }
+  }
+  return result;
+}
 
 const ACTIVITY_RING_COLORS = [
   { color: "#00e5ff", glow: "rgba(0,229,255,0.6)" },
@@ -180,12 +190,12 @@ function buildGearPath(cx: number, cy: number, innerR: number, outerR: number, t
   return parts.join(" ");
 }
 
-function getPhaseAngle(index: number): number {
-  return (index / TOTAL) * 2 * Math.PI - Math.PI / 2;
+function getPhaseAngle(index: number, total: number): number {
+  return (index / total) * 2 * Math.PI - Math.PI / 2;
 }
 
-function getPhaseMidAngle(phaseNum: number): number {
-  return getPhaseAngle(phaseNum - 1) + (Math.PI / TOTAL);
+function getPhaseMidAngle(phaseNum: number, total: number): number {
+  return getPhaseAngle(phaseNum - 1, total) + (Math.PI / total);
 }
 
 function easeInOut(t: number): number {
@@ -211,6 +221,34 @@ function DiamondIndicator({ cx, cy, size, fill, fillOpacity, stroke, strokeOpaci
 
 export default function CircularProtocolEngine({ phaseTimeline, runState, completedCount, size = 480 }: CircularProtocolEngineProps) {
   const scale = size / 480;
+
+  const activePhaseNums = useMemo(() =>
+    phaseTimeline.filter(p => p.state !== "skipped").map(p => p.phaseNumber),
+    [phaseTimeline]
+  );
+  const TOTAL = activePhaseNums.length || 36;
+  const PHASE_LABELS = useMemo(() => {
+    const labels: Record<number, string> = {};
+    activePhaseNums.forEach((num, i) => {
+      labels[num] = DEFAULT_PHASE_LABELS[num] ?? `P${i + 1}`;
+    });
+    return labels;
+  }, [activePhaseNums]);
+  const ROMAN = useMemo(() => {
+    const map: Record<number, string> = {};
+    activePhaseNums.forEach((num, i) => { map[num] = toRoman(i + 1); });
+    return map;
+  }, [activePhaseNums]);
+  const PHASE_CATEGORIES = useMemo(() => buildDynamicCategories(activePhaseNums), [activePhaseNums]);
+  const phaseToIdx = useMemo(() => {
+    const m: Record<number, number> = {};
+    activePhaseNums.forEach((num, i) => { m[num] = i; });
+    return m;
+  }, [activePhaseNums]);
+  const midAngle = useCallback((phaseNum: number) => {
+    const idx = phaseToIdx[phaseNum] ?? (phaseNum - 1);
+    return getPhaseAngle(idx, TOTAL) + (Math.PI / TOTAL);
+  }, [phaseToIdx, TOTAL]);
 
   const [transferParticle, setTransferParticle] = useState<TransferParticle | null>(null);
   const [particleProgress, setParticleProgress] = useState(0);
@@ -325,7 +363,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
     if (runState === "completed") {
       const lastCompleted = phaseTimeline.filter(p => p.state === "complete").map(p => p.phaseNumber);
       const maxPhase = lastCompleted.length > 0 ? Math.max(...lastCompleted) : TOTAL;
-      let target = -Math.PI / 2 - getPhaseMidAngle(maxPhase);
+      let target = -Math.PI / 2 - midAngle(maxPhase);
       while (target > targetWheelRotation.current + Math.PI) target -= 2 * Math.PI;
       while (target < targetWheelRotation.current - Math.PI) target += 2 * Math.PI;
       if (target > targetWheelRotation.current + 0.01) target -= 2 * Math.PI;
@@ -336,7 +374,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
     const active = phaseTimeline.find(p => p.state === "processing" || p.state === "retry");
     if (active) {
-      let target = -Math.PI / 2 - getPhaseMidAngle(active.phaseNumber);
+      let target = -Math.PI / 2 - midAngle(active.phaseNumber);
       while (target > targetWheelRotation.current + Math.PI) target -= 2 * Math.PI;
       while (target < targetWheelRotation.current - Math.PI) target += 2 * Math.PI;
       if (target > targetWheelRotation.current + 0.01) target -= 2 * Math.PI;
@@ -488,8 +526,8 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
   let particleX = 0, particleY = 0;
   if (transferParticle) {
     const midR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2;
-    const a1 = getPhaseAngle(transferParticle.fromIdx);
-    let a2 = getPhaseAngle(transferParticle.toIdx);
+    const a1 = getPhaseAngle(transferParticle.fromIdx, TOTAL);
+    let a2 = getPhaseAngle(transferParticle.toIdx, TOTAL);
     if (a2 <= a1) a2 += (2 * Math.PI) / TOTAL;
     const a = a1 + (a2 - a1) * easeInOut(particleProgress);
     particleX = CX + midR * Math.cos(a);
@@ -639,15 +677,18 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
           const allPhases: { phaseNum: number; catIdx: number }[] = [];
           ring.catIndices.forEach(ci => {
-            PHASE_CATEGORIES[ci].phases.forEach(p => {
-              allPhases.push({ phaseNum: p, catIdx: ci });
-            });
+            if (ci < PHASE_CATEGORIES.length) {
+              PHASE_CATEGORIES[ci].phases.forEach(p => {
+                allPhases.push({ phaseNum: p, catIdx: ci });
+              });
+            }
           });
+          if (allPhases.length === 0) return null;
           const totalSegments = allPhases.length;
           const segmentAngle = (2 * Math.PI) / totalSegments;
           const segGap = 0.02;
 
-          const isRingActive = ring.catIndices.some(ci => categoryCompletion[ci].active);
+          const isRingActive = ring.catIndices.some(ci => ci < categoryCompletion.length && categoryCompletion[ci].active);
 
           return (
             <g key={`aring-${ri}`}>
@@ -720,13 +761,15 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
                 );
               })()}
 
-              {ring.catIndices.map((ci, labelIdx) => {
+              {ring.catIndices.filter(ci => ci < PHASE_CATEGORIES.length).map((ci, labelIdx) => {
                 const catLabel = PHASE_CATEGORIES[ci].name;
                 const catColor = CATEGORY_RING_COLORS[ci] || ringColor;
                 const catPhases = PHASE_CATEGORIES[ci].phases;
-                const catMidPhaseIdx = (catPhases[0] - 1 + (catPhases.length - 1) / 2);
-                const catMidAngle = -Math.PI / 2 + (catMidPhaseIdx / TOTAL) * 2 * Math.PI;
-                const offsetAngle = ring.catIndices.length > 1 ? (labelIdx === 0 ? -0.12 : 0.12) : 0;
+                const firstActiveIdx = phaseToIdx[catPhases[0]] ?? 0;
+                const lastActiveIdx = phaseToIdx[catPhases[catPhases.length - 1]] ?? firstActiveIdx;
+                const catMidActiveIdx = (firstActiveIdx + lastActiveIdx) / 2;
+                const catMidAngle = -Math.PI / 2 + (catMidActiveIdx / TOTAL) * 2 * Math.PI;
+                const offsetAngle = ring.catIndices.filter(c => c < PHASE_CATEGORIES.length).length > 1 ? (labelIdx === 0 ? -0.12 : 0.12) : 0;
                 const finalAngle = catMidAngle + offsetAngle;
                 const labelDist = r + t / 2 + 5;
                 const lxR = CX + labelDist * Math.cos(finalAngle);
@@ -734,7 +777,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
                 const degR = (finalAngle * 180) / Math.PI;
                 const flipR = degR > 90 || degR < -90;
                 const rotR = flipR ? degR + 180 : degR;
-                const isRingCatActive = categoryCompletion[ci].active && runState === "running";
+                const isRingCatActive = ci < categoryCompletion.length && categoryCompletion[ci].active && runState === "running";
                 return (
                   <text key={`ringlabel-${ri}-${ci}`} x={lxR} y={lyR}
                     textAnchor="middle" dominantBaseline="middle"
@@ -906,10 +949,10 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
         {/* Phase segments */}
         {Array.from({ length: TOTAL }, (_, i) => {
-          const a1 = getPhaseAngle(i);
-          const a2 = getPhaseAngle(i + 1);
+          const a1 = getPhaseAngle(i, TOTAL);
+          const a2 = getPhaseAngle(i + 1, TOTAL);
           const midA = (a1 + a2) / 2;
-          const num = i + 1;
+          const num = activePhaseNums[i] ?? (i + 1);
           const state = getState(num);
           const isActive = state === "processing" || state === "retry";
           const isRetry = state === "retry";
@@ -1059,10 +1102,10 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
         {/* Active radial ticks */}
         {activePhaseNum !== null && activeRadialTicks && (() => {
-          const midAngle = getPhaseMidAngle(activePhaseNum);
+          const phMidAngle = midAngle(activePhaseNum);
           return Array.from({ length: 5 }, (_, i) => {
             const spread = ((i - 2) / 4) * 0.06;
-            const a = midAngle + spread;
+            const a = phMidAngle + spread;
             const r1 = PHASE_RING_OUTER_R + 2;
             const r2 = PHASE_RING_OUTER_R + 8 + i * 2;
             return (
@@ -1175,7 +1218,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
         {/* Active phase connector */}
         {activePhaseNum !== null && (() => {
-          const midA = getPhaseMidAngle(activePhaseNum);
+          const midA = midAngle(activePhaseNum);
           return (
             <line
               x1={CX + PHASE_RING_INNER_R * Math.cos(midA)} y1={CY + PHASE_RING_INNER_R * Math.sin(midA)}
@@ -1199,11 +1242,13 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
         {/* Completed phase arcs */}
         {phaseTimeline.filter(p => p.state === "complete").map(p => {
-          const next = p.phaseNumber + 1;
-          if (!phaseTimeline.find(e => e.phaseNumber === next)) return null;
+          const curIdx = phaseToIdx[p.phaseNumber];
+          if (curIdx == null || curIdx >= activePhaseNums.length - 1) return null;
+          const nextNum = activePhaseNums[curIdx + 1];
+          if (!phaseTimeline.find(e => e.phaseNumber === nextNum)) return null;
           const midR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2;
-          const a1 = getPhaseMidAngle(p.phaseNumber);
-          const a2 = getPhaseMidAngle(next);
+          const a1 = midAngle(p.phaseNumber);
+          const a2 = midAngle(nextNum);
           return (
             <path key={`ca${p.phaseNumber}`}
               d={`M ${CX + midR * Math.cos(a1)} ${CY + midR * Math.sin(a1)} A ${midR} ${midR} 0 0 1 ${CX + midR * Math.cos(a2)} ${CY + midR * Math.sin(a2)}`}
