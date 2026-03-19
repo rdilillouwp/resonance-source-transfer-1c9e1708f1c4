@@ -543,10 +543,6 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
             <feGaussianBlur stdDeviation="4" result="b" />
             <feComposite in="SourceGraphic" in2="b" operator="over" />
           </filter>
-          <filter id="validationGlow" x="-100%" y="-100%" width="300%" height="300%">
-            <feGaussianBlur stdDeviation="4" result="b" />
-            <feComposite in="SourceGraphic" in2="b" operator="over" />
-          </filter>
           <filter id="desyncFlicker" x="-50%" y="-50%" width="200%" height="200%">
             <feGaussianBlur stdDeviation="2" result="b" />
             <feTurbulence type="turbulence" baseFrequency="0.05" numOctaves="2" result="turb" />
