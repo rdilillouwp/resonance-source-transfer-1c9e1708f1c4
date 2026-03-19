@@ -2738,8 +2738,11 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             </div>
             <div className="mx-4 sm:mx-8 mt-1 mb-1" style={{ borderTop: "1px solid rgba(0,229,255,0.88)" }} />
             <div className="text-center px-2 sm:px-4 leading-snug flex flex-col sm:flex-row sm:flex-wrap justify-center items-center gap-y-0.5">
-              <span className="whitespace-nowrap text-sm tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.88)" }}>
-                Recursive Emotional Symbolism
+              <span className="inline-flex items-center whitespace-nowrap">
+                <span className="text-[12px] leading-none mr-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>●</span>
+                <span className="text-sm tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.88)" }}>
+                  Recursive Emotional Symbolism
+                </span>
               </span>
               <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] align-middle" style={{ color: "rgba(0,229,255,0.92)" }}>◆</span>
               <span className="whitespace-nowrap text-sm tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.88)" }}>
