@@ -49,6 +49,7 @@ export const sessions = pgTable("sessions", {
   hasExpandableDeepView: boolean("has_expandable_deep_view"),
   decisiveReasoningElements: json("decisive_reasoning_elements"),
   compressionIntegrityPass: boolean("compression_integrity_pass"),
+  adaptiveIntelligence: json("adaptive_intelligence"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
@@ -1053,5 +1054,63 @@ export const rateLimits = pgTable("rate_limits", {
 ]);
 
 export type RateLimit = typeof rateLimits.$inferSelect;
+
+// ── Adaptive Intelligence Layer ──────────────────────────────────────────────
+
+export const GOAL_CLASSIFICATIONS = [
+  "VALID",
+  "INCOMPLETE",
+  "AMBIGUOUS",
+  "CONFLICTED",
+  "MISALIGNED",
+  "FALSE_PREMISE",
+] as const;
+export type GoalClassification = typeof GOAL_CLASSIFICATIONS[number];
+
+export const ADAPTIVE_MEMORY_PATTERN_TYPES = [
+  "correction",
+  "error",
+  "stable_path",
+  "behavioral_signal",
+  "recurring_structure",
+  "near_failure",
+] as const;
+export type AdaptiveMemoryPatternType = typeof ADAPTIVE_MEMORY_PATTERN_TYPES[number];
+
+export const goalValidationResults = pgTable("goal_validation_results", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id).notNull(),
+  originalGoal: text("original_goal").notNull(),
+  goalClassification: text("goal_classification").notNull(),
+  issuesDetected: json("issues_detected"),
+  refinedGoal: text("refined_goal"),
+  mutationType: text("mutation_type"),
+  mutationReasoning: text("mutation_reasoning"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const adaptiveMemoryEntries = pgTable("adaptive_memory_entries", {
+  id: serial("id").primaryKey(),
+  userSessionId: integer("user_session_id").notNull(),
+  patternType: text("pattern_type").notNull(),
+  description: text("description").notNull(),
+  triggeringConditions: text("triggering_conditions"),
+  resolution: text("resolution"),
+  confidenceScore: real("confidence_score").notNull().default(0.5),
+  recurrenceCount: integer("recurrence_count").notNull().default(1),
+  impactWeight: real("impact_weight").notNull().default(0.5),
+  decayScore: real("decay_score").notNull().default(1.0),
+  sourceSessionId: integer("source_session_id").references(() => sessions.id),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertGoalValidationResultSchema = createInsertSchema(goalValidationResults).omit({ id: true, createdAt: true });
+export const insertAdaptiveMemoryEntrySchema = createInsertSchema(adaptiveMemoryEntries).omit({ id: true, createdAt: true, updatedAt: true });
+
+export type GoalValidationResult = typeof goalValidationResults.$inferSelect;
+export type InsertGoalValidationResult = z.infer<typeof insertGoalValidationResultSchema>;
+export type AdaptiveMemoryEntry = typeof adaptiveMemoryEntries.$inferSelect;
+export type InsertAdaptiveMemoryEntry = z.infer<typeof insertAdaptiveMemoryEntrySchema>;
 
 export type CreateSessionRequest = InsertSession & { subjectInput: string };

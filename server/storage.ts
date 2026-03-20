@@ -30,6 +30,9 @@ import {
   type EcpePatternMemory, type InsertEcpePatternMemory,
   type ClaimWeightAdjustment, type InsertClaimWeightAdjustment,
   type EvidenceQuarantineEntry, type InsertEvidenceQuarantine,
+  goalValidationResults, adaptiveMemoryEntries,
+  type GoalValidationResult, type InsertGoalValidationResult,
+  type AdaptiveMemoryEntry, type InsertAdaptiveMemoryEntry,
 } from "@shared/schema";
 import { eq, desc, asc, and, gte, gt, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -364,6 +367,19 @@ export interface IStorage {
 
   checkAndIncrementRateLimit(key: string, limit: number, windowMs: number): Promise<{ allowed: boolean; current: number; resetAt: Date }>;
   cleanupExpiredRateLimits(): Promise<number>;
+
+  createGoalValidationResult(data: InsertGoalValidationResult): Promise<GoalValidationResult>;
+  getGoalValidationResult(sessionId: number): Promise<GoalValidationResult | undefined>;
+  updateGoalValidationResult(id: number, updates: Partial<InsertGoalValidationResult>): Promise<GoalValidationResult>;
+  deleteGoalValidationResult(id: number): Promise<void>;
+
+  createAdaptiveMemoryEntry(data: InsertAdaptiveMemoryEntry): Promise<AdaptiveMemoryEntry>;
+  getAdaptiveMemoryEntries(userSessionId: number): Promise<AdaptiveMemoryEntry[]>;
+  getAdaptiveMemoryEntry(id: number): Promise<AdaptiveMemoryEntry | undefined>;
+  updateAdaptiveMemoryEntry(id: number, updates: Partial<AdaptiveMemoryEntry>): Promise<AdaptiveMemoryEntry>;
+  deleteAdaptiveMemoryEntry(id: number): Promise<void>;
+
+  updateSessionAdaptiveIntelligence(sessionId: number, data: Record<string, unknown>): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2621,6 +2637,63 @@ export class DatabaseStorage implements IStorage {
     const now = new Date();
     const result = await db.delete(rateLimits).where(lt(rateLimits.expiresAt, now)).returning();
     return result.length;
+  }
+
+  async createGoalValidationResult(data: InsertGoalValidationResult): Promise<GoalValidationResult> {
+    const [created] = await db.insert(goalValidationResults).values(data).returning();
+    return created;
+  }
+
+  async getGoalValidationResult(sessionId: number): Promise<GoalValidationResult | undefined> {
+    const [result] = await db.select().from(goalValidationResults).where(eq(goalValidationResults.sessionId, sessionId));
+    return result;
+  }
+
+  async updateGoalValidationResult(id: number, updates: Partial<InsertGoalValidationResult>): Promise<GoalValidationResult> {
+    const [updated] = await db.update(goalValidationResults).set(updates).where(eq(goalValidationResults.id, id)).returning();
+    return updated;
+  }
+
+  async deleteGoalValidationResult(id: number): Promise<void> {
+    await db.delete(goalValidationResults).where(eq(goalValidationResults.id, id));
+  }
+
+  async createAdaptiveMemoryEntry(data: InsertAdaptiveMemoryEntry): Promise<AdaptiveMemoryEntry> {
+    const [created] = await db.insert(adaptiveMemoryEntries).values(data).returning();
+    return created;
+  }
+
+  async getAdaptiveMemoryEntries(userSessionId: number): Promise<AdaptiveMemoryEntry[]> {
+    return await db.select().from(adaptiveMemoryEntries)
+      .where(eq(adaptiveMemoryEntries.userSessionId, userSessionId))
+      .orderBy(desc(adaptiveMemoryEntries.impactWeight));
+  }
+
+  async getAdaptiveMemoryEntry(id: number): Promise<AdaptiveMemoryEntry | undefined> {
+    const [entry] = await db.select().from(adaptiveMemoryEntries).where(eq(adaptiveMemoryEntries.id, id));
+    return entry;
+  }
+
+  async updateAdaptiveMemoryEntry(id: number, updates: Partial<AdaptiveMemoryEntry>): Promise<AdaptiveMemoryEntry> {
+    const [updated] = await db.update(adaptiveMemoryEntries)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(adaptiveMemoryEntries.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteAdaptiveMemoryEntry(id: number): Promise<void> {
+    await db.delete(adaptiveMemoryEntries).where(eq(adaptiveMemoryEntries.id, id));
+  }
+
+  async updateSessionAdaptiveIntelligence(sessionId: number, data: Record<string, unknown>): Promise<void> {
+    const [session] = await db.select().from(sessions).where(eq(sessions.id, sessionId));
+    if (!session) return;
+    const existing = (session.adaptiveIntelligence && typeof session.adaptiveIntelligence === "object")
+      ? session.adaptiveIntelligence as Record<string, unknown>
+      : {};
+    const merged = { ...existing, ...data };
+    await db.update(sessions).set({ adaptiveIntelligence: merged, updatedAt: new Date() }).where(eq(sessions.id, sessionId));
   }
 }
 

@@ -10,6 +10,7 @@ import type { ProviderName } from "./providers";
 import { classifySessionLayers } from "./runtime-layer-classifier";
 import { runEcpeInterception, type EcpeInterceptionResult } from "./ecpe/pipeline-hook";
 import { runPostSessionIntelligencePipelines } from "./intelligence-pipeline-trigger";
+import { runGoalValidation } from "./goal-validation-engine";
 
 
 export interface PhaseControllerResult {
@@ -101,6 +102,23 @@ async function advanceSessionInner(
       nextPhaseIndex: session.currentPhaseIndex,
       message: "Session already completed.",
     };
+  }
+
+  if (session.currentPhaseIndex === 0) {
+    try {
+      const existingValidation = await storage.getGoalValidationResult(sessionId);
+      if (!existingValidation) {
+        const validation = await runGoalValidation(sessionId, userInput);
+        if (validation.mutationTriggered && validation.refinedGoal) {
+          userInput = validation.refinedGoal;
+          console.log(`[phase-controller] Session ${sessionId}: Phase 0 mutation applied (${validation.mutationType})`);
+        }
+      } else if (existingValidation.refinedGoal && existingValidation.goalClassification !== "VALID") {
+        userInput = existingValidation.refinedGoal;
+      }
+    } catch (err) {
+      console.error(`[phase-controller] Phase 0 goal validation failed for session ${sessionId}:`, err);
+    }
   }
 
   // Filter phases to only those in the session's route (null = run all)

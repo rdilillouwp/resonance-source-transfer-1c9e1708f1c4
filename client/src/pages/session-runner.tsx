@@ -19,6 +19,8 @@ import InsightFeed from "@/components/InsightFeed";
 import { UserIntelligencePanel } from "@/components/user-intelligence-panel";
 import { EvidenceCredibilityPanel } from "@/components/evidence-credibility-panel";
 import { CrossRunPatternNotes } from "@/components/cross-run-pattern-notes";
+import { AdaptiveMemoryPanel } from "@/components/adaptive-memory-panel";
+import { AdaptiveIntelligenceTelemetry } from "@/components/adaptive-intelligence-telemetry";
 import { useToast } from "@/hooks/use-toast";
 import { StatusBadge } from "@/components/status-badge";
 import { CertificationSeal, PhaseTimelineStrip, AtAGlanceBar } from "@/components/shared/session-result-components";
@@ -990,6 +992,7 @@ export default function SessionRunner() {
           </Card>
 
           {isDone && <CrossRunPatternNotes sessionId={sessionId} sessionStatus={session.status} />}
+          <AdaptiveMemoryPanel />
         </section>
       )}
 
@@ -2034,6 +2037,27 @@ export default function SessionRunner() {
                   <CollapsibleContent>
                     <div className="p-4">
                       <UserIntelligencePanel sessionId={sessionId} />
+                    </div>
+                  </CollapsibleContent>
+                </Card>
+              </Collapsible>
+
+              {/* Adaptive Intelligence Telemetry */}
+              <Collapsible>
+                <Card className="glass-panel overflow-hidden" data-testid="card-adaptive-intelligence-section">
+                  <CollapsibleTrigger className="w-full">
+                    <div className="flex items-center justify-between px-4 py-3 border-b border-border/30 bg-cyan-950/10">
+                      <div className="flex items-center gap-2">
+                        <Sparkles className="w-4 h-4 text-cyan-400" />
+                        <span className="text-xs font-mono font-bold uppercase tracking-wider">Adaptive Intelligence</span>
+                        <span className="text-xs text-muted-foreground hidden sm:inline">— Goal validation, memory & mutation telemetry</span>
+                      </div>
+                      <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                    </div>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <div className="p-4">
+                      <AdaptiveIntelligenceTelemetry sessionId={sessionId} />
                     </div>
                   </CollapsibleContent>
                 </Card>

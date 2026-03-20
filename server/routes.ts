@@ -25,6 +25,8 @@ import { compressOutput, detectDisplayMode, isValidDisplayMode, type DisplayMode
 import { computeObjectiveScores } from "./objective-scoring";
 import { isMetaInput, META_RESPONSE } from "./lib/runtime/meta-detector";
 import { runSelfCorrection, logSelfCorrectionEvent, type SelfCorrectionResult } from "./lib/runtime/self-correction-engine";
+import { runGoalValidation } from "./lib/runtime/goal-validation-engine";
+import { retrieveMemoryForSession, writePostRunMemory } from "./lib/runtime/adaptive-memory-engine";
 import { isDrainingMode } from "./lib/runtime/session-tracker";
 import { generateCertificate } from "./lib/certificate-generator";
 import { sendCompletionNotification, sendRunCompletionEmail, isEmailConfigured } from "./lib/email-service";
@@ -5513,7 +5515,7 @@ Rules:
         return;
       }
 
-      const enrichedInput = selfCorrectionResult.executionPath === "AUTO_CORRECTED_EXECUTION"
+      let enrichedInput = selfCorrectionResult.executionPath === "AUTO_CORRECTED_EXECUTION"
         ? selfCorrectionResult.correctedInput
         : input;
 
@@ -5529,6 +5531,85 @@ Rules:
       }
 
       sessionStore.set(session.id, { output: "", loading: true, input });
+
+      const originalInput = enrichedInput;
+      const goalValidation = await runGoalValidation(session.id, enrichedInput);
+
+      if (goalValidation.mutationTriggered && goalValidation.refinedGoal) {
+        enrichedInput = goalValidation.refinedGoal;
+        console.log(`[Phase0] Session ${session.id}: Goal mutated (${goalValidation.mutationType}) — using refined goal`);
+
+        const shadowSessionId = session.id;
+        const shadowOrigInput = originalInput;
+        const shadowRefinedInput = goalValidation.refinedGoal;
+        const shadowProvider = provider;
+        const shadowApiKey = resolvedUserApiKey;
+
+        (async () => {
+          try {
+            const shadowSession = await storage.createSession({
+              protocolId: session.protocolId,
+              provider: shadowProvider,
+              status: "in_progress",
+              currentPhaseIndex: 0,
+              phaseRoute: activePhaseRoute.slice(0, 3),
+              executionMode: "shadow",
+              clientIp: session.clientIp,
+            });
+            const shadowRoute = activePhaseRoute.slice(0, 3);
+            let shadowOutput = "";
+            for (let si = 0; si < shadowRoute.length; si++) {
+              const shadowAdv = await advanceSession(shadowSession.id, protocolDef, shadowOrigInput, shadowProvider, shadowApiKey, inputContentType, imageData, effectiveAnalysisType);
+              if (shadowAdv.success && shadowAdv.result?.output) {
+                shadowOutput += shadowAdv.result.output + "\n";
+              }
+              if (!shadowAdv.success) break;
+            }
+
+            const refinedPhaseExecs = await storage.getPhaseExecutions(shadowSessionId);
+            const refinedOutputs = refinedPhaseExecs
+              .filter(e => e.status === "passed" && e.output)
+              .slice(0, 3)
+              .map(e => e.output!)
+              .join("\n");
+
+            const shadowWords = new Set(shadowOutput.toLowerCase().split(/\s+/).filter(Boolean));
+            const refinedWords = new Set(refinedOutputs.toLowerCase().split(/\s+/).filter(Boolean));
+            const union = new Set([...shadowWords, ...refinedWords]);
+            const intersection = new Set([...shadowWords].filter(w => refinedWords.has(w)));
+            const outputDivergence = union.size > 0 ? Math.round((1 - intersection.size / union.size) * 1000) / 1000 : 0;
+
+            await storage.updateSessionAdaptiveIntelligence(shadowSessionId, {
+              outputDivergenceScore: outputDivergence,
+              dualProbeOriginal: shadowOutput.slice(0, 300),
+              dualProbeRefined: refinedOutputs.slice(0, 300),
+              dualProbeComplete: true,
+              shadowSessionId: shadowSession.id,
+            });
+
+            await storage.updateSessionStatus(shadowSession.id, "completed", shadowRoute.length);
+            console.log(`[Phase0] Session ${shadowSessionId}: Dual execution divergence = ${outputDivergence} (shadow=${shadowSession.id})`);
+          } catch (err) {
+            console.error(`[Phase0] Dual execution failed for session ${shadowSessionId}:`, err);
+          }
+        })();
+      }
+
+      let memoryContextBlock: string | null = null;
+      const disableMemory = req.body.disableMemory === true;
+      if (runUserSession?.id) {
+        const memoryResult = await retrieveMemoryForSession(
+          runUserSession.id,
+          session.id,
+          disableMemory
+        );
+        memoryContextBlock = memoryResult.contextBlock;
+      }
+
+      if (memoryContextBlock) {
+        enrichedInput = `${memoryContextBlock}\n\n---\n\n${enrichedInput}`;
+        console.log(`[adaptive-memory] Session ${session.id}: Memory context injected into execution input`);
+      }
 
       if (isMetaInput(input)) {
         sessionStore.set(session.id, { output: META_RESPONSE, loading: false, input });
@@ -5629,6 +5710,12 @@ Rules:
             }
           }
           await tryRefundStandardRun().catch(err => console.error(`[SPINE] tryRefundStandardRun failed for session ${session.id}:`, err));
+
+          if (runUserSession?.id) {
+            writePostRunMemory(session.id, runUserSession.id).catch(err =>
+              console.error(`[adaptive-memory] Post-run memory write failed for session ${session.id}:`, err)
+            );
+          }
 
           if (notifyEmail) {
             const finalSess = await storage.getSession(session.id).catch(err => { console.error(`[PUBLIC RUN] Failed to get session ${session.id} for email notification:`, err); return null; });
@@ -5844,7 +5931,7 @@ Rules:
           continue;
         }
 
-        const compEnrichedInput = compScResult.executionPath === "AUTO_CORRECTED_EXECUTION"
+        let compEnrichedInput = compScResult.executionPath === "AUTO_CORRECTED_EXECUTION"
           ? compScResult.correctedInput
           : input;
 
@@ -5856,6 +5943,18 @@ Rules:
           const correctedCompRoute = detectPhaseRoute(compEnrichedInput, inputContentType, compEffectiveAnalysisType);
           compActivePhaseRoute = correctedCompRoute.phaseIds;
           await storage.updateSessionPhaseRoute(session.id, compActivePhaseRoute);
+        }
+
+        const compGoalValidation = await runGoalValidation(session.id, compEnrichedInput);
+        if (compGoalValidation.mutationTriggered && compGoalValidation.refinedGoal) {
+          compEnrichedInput = compGoalValidation.refinedGoal;
+        }
+
+        if (runUserSession?.id) {
+          const compMemory = await retrieveMemoryForSession(runUserSession.id, session.id, req.body.disableMemory === true);
+          if (compMemory.contextBlock) {
+            compEnrichedInput = `${compMemory.contextBlock}\n\n---\n\n${compEnrichedInput}`;
+          }
         }
 
         sessionStore.set(session.id, { output: "", loading: true, input });
@@ -5944,6 +6043,11 @@ Rules:
                     });
                   }
                 }
+              }
+              if (runUserSession?.id) {
+                writePostRunMemory(currentSid, runUserSession.id).catch(err =>
+                  console.error(`[adaptive-memory] Post-run memory write failed for comparison session ${currentSid}:`, err)
+                );
               }
               await tryRefundComparisonGroup().catch(err => console.error(`[SPINE] tryRefundComparisonGroup failed for session ${currentSid}:`, err));
             } catch (err) {
@@ -8422,6 +8526,51 @@ Be specific about content differences, not process details. Do not mention inter
     }
   })().catch(err => console.error("[startup] Unhandled error in admin token loader IIFE:", err));
 
+  (async () => {
+    try {
+      const { pool } = await import("./db");
+      await pool.query(`
+        ALTER TABLE sessions ADD COLUMN IF NOT EXISTS adaptive_intelligence jsonb;
+      `);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS goal_validation_results (
+          id SERIAL PRIMARY KEY,
+          session_id INTEGER NOT NULL,
+          original_goal TEXT NOT NULL,
+          goal_classification TEXT NOT NULL DEFAULT 'VALID',
+          issues_detected JSONB,
+          refined_goal TEXT,
+          mutation_type TEXT,
+          mutation_reasoning TEXT,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+        );
+      `);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS adaptive_memory_entries (
+          id SERIAL PRIMARY KEY,
+          user_session_id INTEGER NOT NULL,
+          pattern_type TEXT NOT NULL,
+          description TEXT NOT NULL,
+          triggering_conditions TEXT,
+          resolution TEXT,
+          confidence_score NUMERIC(5,3) NOT NULL DEFAULT '0.5',
+          impact_weight NUMERIC(5,3) NOT NULL DEFAULT '0.5',
+          decay_score NUMERIC(5,3) NOT NULL DEFAULT '1.0',
+          recurrence_count INTEGER NOT NULL DEFAULT 1,
+          source_session_id INTEGER,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+        );
+      `);
+      await pool.query(`
+        ALTER TABLE adaptive_memory_entries ADD COLUMN IF NOT EXISTS recurrence_count INTEGER NOT NULL DEFAULT 1;
+      `);
+      console.log("[adaptive-intelligence] Schema migration check complete.");
+    } catch (err) {
+      console.error("[adaptive-intelligence] Schema migration failed:", err);
+    }
+  })();
+
   seedEfRegistry().catch(err => console.error("[EFDL] Seed init failed:", err));
   seedProtocolTiers().catch(err => console.error("[BILLING] Protocol tier seed failed:", err));
   seedSubscriptionPlans().catch(err => console.error("[BILLING] Subscription plan seed failed:", err));
@@ -8903,6 +9052,96 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       });
     } catch (err: any) {
       console.error("[forensic-audit] Error:", err);
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // ── Adaptive Intelligence API Routes ──────────────────────────────────────
+
+  app.get("/api/admin/sessions/:id/goal-validation", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const sessionId = parseInt(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+      const result = await storage.getGoalValidationResult(sessionId);
+      res.json(result || null);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/sessions/:id/adaptive-intelligence", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const sessionId = parseInt(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+      const goalValidation = await storage.getGoalValidationResult(sessionId);
+      res.json({
+        telemetry: session.adaptiveIntelligence || {},
+        goalValidation: goalValidation || null,
+      });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/memory/entries", async (req, res) => {
+    try {
+      const token = getSessionToken(req);
+      if (!token) return res.status(401).json({ message: "Unauthorized" });
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) return res.status(401).json({ message: "Invalid session" });
+      const { checkMembershipStatus } = await import("./lib/runtime/adaptive-memory-engine");
+      const isMember = await checkMembershipStatus(userSession.id);
+      if (!isMember) return res.status(403).json({ message: "Memory features require an active membership" });
+      const entries = await storage.getAdaptiveMemoryEntries(userSession.id);
+      res.json(entries);
+    } catch (err: unknown) {
+      res.status(500).json({ message: err instanceof Error ? err.message : "Internal error" });
+    }
+  });
+
+  app.delete("/api/memory/entries/:id", async (req, res) => {
+    try {
+      const token = getSessionToken(req);
+      if (!token) return res.status(401).json({ message: "Unauthorized" });
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) return res.status(401).json({ message: "Invalid session" });
+      const { checkMembershipStatus } = await import("./lib/runtime/adaptive-memory-engine");
+      const isMember = await checkMembershipStatus(userSession.id);
+      if (!isMember) return res.status(403).json({ message: "Memory features require an active membership" });
+      const entryId = parseInt(req.params.id);
+      if (isNaN(entryId)) return res.status(400).json({ message: "Invalid entry ID" });
+      const entry = await storage.getAdaptiveMemoryEntry(entryId);
+      if (!entry || entry.userSessionId !== userSession.id) {
+        return res.status(404).json({ message: "Memory entry not found" });
+      }
+      await storage.deleteAdaptiveMemoryEntry(entryId);
+      res.json({ success: true });
+    } catch (err: unknown) {
+      res.status(500).json({ message: err instanceof Error ? err.message : "Internal error" });
+    }
+  });
+
+  app.get("/api/memory/status", async (req, res) => {
+    try {
+      const token = getSessionToken(req);
+      if (!token) return res.status(401).json({ message: "Unauthorized" });
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) return res.status(401).json({ message: "Invalid session" });
+
+      const { checkMembershipStatus } = await import("./lib/runtime/adaptive-memory-engine");
+      const isMember = await checkMembershipStatus(userSession.id);
+      const entries = isMember ? await storage.getAdaptiveMemoryEntries(userSession.id) : [];
+
+      res.json({
+        isMember,
+        memoryEnabled: isMember,
+        entryCount: entries.length,
+      });
+    } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
   });

@@ -600,6 +600,20 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                   <p className="text-xs font-mono text-red-400/80">{failureReasons[selectedRow.id]}</p>
                 </DetailSection>
               )}
+              {selectedRow.adaptiveIntelligence && (() => {
+                const ai = selectedRow.adaptiveIntelligence as Record<string, unknown>;
+                return (
+                  <DetailSection title="Adaptive Intelligence">
+                    {ai.goalClassification && <DetailField label="Goal" value={String(ai.goalClassification)} />}
+                    {ai.mutationTriggered !== undefined && <DetailField label="Mutation" value={ai.mutationTriggered ? `Yes (${String(ai.mutationType) || "—"})` : "No"} />}
+                    {typeof ai.divergenceScore === "number" && <DetailField label="Lexical Div." value={(ai.divergenceScore as number).toFixed(3)} />}
+                    {typeof ai.outputDivergenceScore === "number" && <DetailField label="Output Div." value={(ai.outputDivergenceScore as number).toFixed(3)} />}
+                    {typeof ai.memoryEntriesUsed === "number" && <DetailField label="Memory Used" value={`${ai.memoryEntriesUsed} entries`} />}
+                    {typeof ai.memoryInfluenceScore === "number" && <DetailField label="Memory Influence" value={`${(Number(ai.memoryInfluenceScore) * 100).toFixed(1)}%`} />}
+                    {ai.memoryIntegrityPass !== undefined && <DetailField label="Integrity" value={ai.memoryIntegrityPass ? "Pass" : "Fail"} color={ai.memoryIntegrityPass ? "text-green-400" : "text-red-400"} />}
+                  </DetailSection>
+                );
+              })()}
               <div className="pt-2 space-y-2">
                 <Link href={`/sessions/${selectedRow.id}`}>
                   <button className="w-full text-left text-xs font-mono px-3 py-2 rounded border border-white/10 text-white/50 hover:text-white/80 hover:border-white/20 transition-colors" data-testid="button-open-run">

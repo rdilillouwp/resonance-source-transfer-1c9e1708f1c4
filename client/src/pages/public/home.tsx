@@ -926,7 +926,7 @@ function AnalysisTypeSelector({
 
 // ── CommandInput ──────────────────────────────────────────────────────────────
 
-function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData, viewOnly, isAdmin, analysisType, setAnalysisType, notifyEmail, setNotifyEmail }: {
+function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData, viewOnly, isAdmin, analysisType, setAnalysisType, notifyEmail, setNotifyEmail, disableMemory, setDisableMemory }: {
   input: string; setInput: (v: string) => void;
   onRun: () => void; runState: RunState;
   selectedProvider: ProviderName;
@@ -940,6 +940,8 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
   setAnalysisType: (v: SelectedAnalysisType | null) => void;
   notifyEmail: string;
   setNotifyEmail: (v: string) => void;
+  disableMemory: boolean;
+  setDisableMemory: (v: boolean) => void;
 }) {
   const isRunning = runState === "running";
   const selectedOption = CONTENT_TYPE_OPTIONS.find(o => o.value === contentType)!;
@@ -1165,6 +1167,17 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
           )}
         </div>
       )}
+      <div className="px-3 sm:px-5 py-1.5 border-t border-white/5 flex items-center gap-3">
+        <label className="flex items-center gap-2 cursor-pointer select-none" data-testid="toggle-disable-memory">
+          <input
+            type="checkbox"
+            checked={disableMemory}
+            onChange={e => setDisableMemory(e.target.checked)}
+            className="w-3.5 h-3.5 accent-cyan-500 rounded"
+          />
+          <span className="text-[11px] font-mono text-white/50">Run without memory</span>
+        </label>
+      </div>
       <div className="px-3 sm:px-5 py-1.5 border-t border-white/5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <span className={`text-[12px] font-mono tabular-nums transition-colors ${!isAdmin && input.length >= INPUT_LIMIT ? "text-red-400/70" : !isAdmin && input.length > INPUT_LIMIT * 0.9 ? "text-yellow-400/60" : "text-white/55"}`}>
@@ -4467,6 +4480,7 @@ export default function PublicHome() {
   const [systemTotalSessions, setSystemTotalSessions] = useState<number | null>(null);
   const [newRunLoading, setNewRunLoading] = useState(false);
   const [notifyEmail, setNotifyEmail] = useState("");
+  const [disableMemory, setDisableMemory] = useState(false);
   const [codeExhaustedMsg, setCodeExhaustedMsg] = useState<string | null>(null);
   const [apiAccessDialogOpen, setApiAccessDialogOpen] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState<boolean>(() => {
@@ -4661,6 +4675,7 @@ export default function PublicHome() {
           ...(imageData ? { imageData } : {}),
           ...(analysisType ? { analysisType: { categoryId: analysisType.categoryId, typeId: analysisType.typeId } } : {}),
           ...(notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()) ? { notifyEmail: notifyEmail.trim() } : {}),
+          ...(disableMemory ? { disableMemory: true } : {}),
           deviceInfo: getDeviceInfo(),
         }),
       });
@@ -4839,6 +4854,7 @@ export default function PublicHome() {
           ...(imageData ? { imageData } : {}),
           ...(analysisType ? { analysisType: { categoryId: analysisType.categoryId, typeId: analysisType.typeId } } : {}),
           ...(notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()) ? { notifyEmail: notifyEmail.trim() } : {}),
+          ...(disableMemory ? { disableMemory: true } : {}),
           deviceInfo: getDeviceInfo(),
         }),
       });
@@ -5263,7 +5279,7 @@ export default function PublicHome() {
                           </div>}
                         </div>
                       )}
-                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail} />
+                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail} disableMemory={disableMemory} setDisableMemory={setDisableMemory} />
                       {viewOnly && !isAdmin && runState === "idle" && (
                         <div data-testid="view-only-new-run" className="glass-panel rounded-xl p-4 space-y-3" style={{ borderColor: "rgba(0,229,255,0.15)" }}>
                           <div className="flex items-center gap-2">

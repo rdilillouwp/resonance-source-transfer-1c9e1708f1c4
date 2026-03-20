@@ -82,6 +82,13 @@ The application features distinct Public User Interface and Admin Control Panel 
 **Evidence Credibility & Provenance Engine (ECPE):**
 - Intercepts and transforms evidence into structured objects, scoring credibility across 12 dimensions to gate influence on model behavior and provide prompt-injection defense.
 
+**Adaptive Intelligence Layer:**
+- **Goal Validation Engine (Phase 0)** (`server/lib/runtime/goal-validation-engine.ts`): Runs before Phase 1, classifies user goals (VALID/INCOMPLETE/AMBIGUOUS/CONFLICTED/MISALIGNED/FALSE_PREMISE). Invalid goals generate refined alternatives preserving original intent. Results stored in `goal_validation_results` table and session `adaptive_intelligence` JSON telemetry.
+- **Adaptive Memory System** (`server/lib/runtime/adaptive-memory-engine.ts`): Persistent cross-run memory for member users. Stores structured memory entries (corrections, errors, stable paths, recurring structures) after validated runs. Retrieves top relevant entries at run start as "historical signals" injected into execution context. Memory is read-only during execution; writes happen post-validation. Automatic decay, merge, and pruning of low-value entries. Stored in `adaptive_memory_entries` table.
+- **Membership Gating**: Memory features gated behind organization subscription status. Free users get full protocol quality with no degradation. Members can view/delete memory entries and disable memory per-run via `disableMemory` flag.
+- **Admin Telemetry**: Session detail view shows goal classification, mutation indicators, memory entries used, memory influence score, and integrity pass flags via `AdaptiveIntelligenceTelemetry` component. Session list shows adaptive intelligence fields in detail panel.
+- **API Endpoints**: `GET /api/memory/entries`, `DELETE /api/memory/entries/:id`, `GET /api/memory/status` (user), `GET /api/admin/sessions/:id/adaptive-intelligence`, `GET /api/admin/sessions/:id/goal-validation` (admin).
+
 **App Resilience & Quality:**
 - Includes React Error Boundaries, route-level code splitting, loading skeletons, persistent rate limiting, and a Vitest test suite.
 
