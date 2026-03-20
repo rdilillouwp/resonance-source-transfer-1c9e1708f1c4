@@ -6244,7 +6244,7 @@ Rules:
         },
       });
 
-      const selfCorrectionResult = runSelfCorrection(input, analysisType);
+      const selfCorrectionResult = runSelfCorrection(input, analysisType, detected.complexityTier);
 
       await logSelfCorrectionEvent(session.id, selfCorrectionResult);
 
@@ -6506,6 +6506,35 @@ Rules:
           }
           await tryRefundStandardRun().catch(err => console.error(`[SPINE] tryRefundStandardRun failed for session ${session.id}:`, err));
 
+          try {
+            const postLoopSession = await storage.getSession(session.id);
+            if (postLoopSession?.status === "completed" && !postLoopSession.objectiveScores) {
+              let stdOut = postLoopSession.standardOutput;
+              if (!stdOut) {
+                for (let wait = 0; wait < 6; wait++) {
+                  await new Promise(r => setTimeout(r, 2000));
+                  const refreshed = await storage.getSession(session.id);
+                  if (refreshed?.standardOutput) { stdOut = refreshed.standardOutput; break; }
+                }
+              }
+              if (stdOut) {
+                const { computeObjectiveScores } = await import("./objective-scoring");
+                const scoringLogs = await storage.getAuditLogs(session.id);
+                const inputLog = scoringLogs.find(l => l.action === "session_input");
+                const scoringInput = inputLog?.prompt || "";
+                const passedLogs = scoringLogs.filter(l => l.action === "phase_passed" && l.output);
+                const scoringProtocolOutput = passedLogs[0]?.output || "";
+                if (scoringInput && scoringProtocolOutput) {
+                  const scores = await computeObjectiveScores(scoringInput, stdOut, scoringProtocolOutput);
+                  await storage.updateSessionObjectiveScores(session.id, scores);
+                  console.log(`[objective-scoring] Deferred scoring completed for session ${session.id}`);
+                }
+              }
+            }
+          } catch (err) {
+            console.error(`[objective-scoring] Deferred scoring failed for session ${session.id}:`, err);
+          }
+
           if (runUserSession?.id) {
             writePostRunMemory(session.id, runUserSession.id).catch(err =>
               console.error(`[adaptive-memory] Post-run memory write failed for session ${session.id}:`, err)
@@ -6715,7 +6744,7 @@ Rules:
           details: { routeProfile, phaseCount: phaseRoute.length, rationale: compRouteRationale ?? [], provider: providerName },
         });
 
-        const compScResult = runSelfCorrection(input, analysisType);
+        const compScResult = runSelfCorrection(input, analysisType, detected.complexityTier);
         await logSelfCorrectionEvent(session.id, compScResult);
 
         if (compScResult.executionPath === "BLOCKED_UNRECOVERABLE") {
@@ -6868,6 +6897,32 @@ Rules:
                     });
                   }
                 }
+              }
+              try {
+                const postLoopSess = await storage.getSession(currentSid);
+                if (postLoopSess?.status === "completed" && !postLoopSess.objectiveScores) {
+                  let stdOut = postLoopSess.standardOutput;
+                  if (!stdOut) {
+                    for (let w = 0; w < 6; w++) {
+                      await new Promise(r => setTimeout(r, 2000));
+                      const ref = await storage.getSession(currentSid);
+                      if (ref?.standardOutput) { stdOut = ref.standardOutput; break; }
+                    }
+                  }
+                  if (stdOut) {
+                    const { computeObjectiveScores } = await import("./objective-scoring");
+                    const sLogs = await storage.getAuditLogs(currentSid);
+                    const sInput = sLogs.find(l => l.action === "session_input")?.prompt || "";
+                    const sProto = sLogs.filter(l => l.action === "phase_passed" && l.output)[0]?.output || "";
+                    if (sInput && sProto) {
+                      const scores = await computeObjectiveScores(sInput, stdOut, sProto);
+                      await storage.updateSessionObjectiveScores(currentSid, scores);
+                      console.log(`[objective-scoring] Deferred scoring completed for comparison session ${currentSid}`);
+                    }
+                  }
+                }
+              } catch (err) {
+                console.error(`[objective-scoring] Deferred scoring failed for comparison session ${currentSid}:`, err);
               }
               if (runUserSession?.id) {
                 writePostRunMemory(currentSid, runUserSession.id).catch(err =>

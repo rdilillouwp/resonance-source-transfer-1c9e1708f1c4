@@ -246,7 +246,8 @@ function synthesizeScaffold(input: string, inferred: { categoryId: string; typeI
 
 export function runSelfCorrection(
   input: string,
-  existingAnalysisType?: AnalysisTypeSelection | null
+  existingAnalysisType?: AnalysisTypeSelection | null,
+  complexityTier?: string
 ): SelfCorrectionResult {
   const trimmed = input.trim();
 
@@ -280,7 +281,8 @@ export function runSelfCorrection(
 
   const recoverabilityScore = computeRecoverabilityScore(trimmed);
 
-  if (recoverabilityScore < 20) {
+  const isExpressRoute = complexityTier === "express";
+  if (recoverabilityScore < 20 && !isExpressRoute) {
     return {
       executionPath: "BLOCKED_UNRECOVERABLE",
       correctedInput: input,
