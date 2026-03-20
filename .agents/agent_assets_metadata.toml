@@ -78,3 +78,9 @@ id = "uXzFtzyRbnXx0nVXVE6kN"
 uri = "file://FORENSIC_AUDIT_REPORT.md"
 type = "text"
 title = "Forensic Audit Report — RESONANCE Runtime Engine"
+
+[[outputs]]
+id = "r5712UY14-KDMwPmB7YuI"
+uri = "file://.local/audit-report.md"
+type = "text"
+title = "RESONANCE Full-Coverage System Audit Report"

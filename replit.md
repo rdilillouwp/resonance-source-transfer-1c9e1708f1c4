@@ -1,6 +1,17 @@
 # RESONANCE Runtime Engine
 
-## Recent Changes (Launch Hardening - March 20, 2026)
+## Recent Changes (Routing Bug Fixes - March 20, 2026)
+- Full system audit completed: 24-test routing regression suite, 100% accuracy achieved.
+- BUG-001 (MAJOR) fixed: Express routes no longer escalated from 2 to 13+ phases. Self-correction route inflation guard added; `evaluateRouteAdaptation` skips escalation for express tier (except protected content).
+- BUG-002 fixed: EXPRESS_SIGNALS widened — `capital of X`, `one sentence definition of X` patterns added.
+- BUG-003 fixed: DEEP_SIGNALS widened — `map`, `trace`, `unpack`, `multi-layer` added.
+- BUG-004 fixed: `DEPTH_CONTENT_SIGNALS` array added; post-colon/quote content checked for emotional/existential depth before allowing express classification.
+- BUG-005 fixed: `\bidentity\b` in PSYCH_CONTENT_SIGNALS now requires companion psych word (crisis, conflict, etc.) to prevent false-positive psych routing on "define identity".
+- BUG-006 fixed: Explicit `goal_validation_result` audit log added after goal validation runs.
+- BUG-007: WON'T FIX — emotional content routing to deep is by design.
+- **IMPORTANT**: The workflow runs `npm run start` (compiled `dist/index.cjs`). Source changes to `server/routes.ts` require `npm run build` before they take effect.
+
+## Previous Changes (Launch Hardening - March 20, 2026)
 - Schema safety: `server/lib/schema-health.ts` validates required tables/columns at startup, hard-fails on drift. `scripts/post-merge.sh` uses `--force` for drizzle-kit push.
 - Admin endpoint `GET /api/admin/schema-health` exposes last schema validation result.
 - Public payload sanitization: `shared/public-mappings.ts` provides sanitizeRouteProfile, sanitizeRecoveryReason, sanitizeSelfCorrectionReport, sanitizeSessionForPublic. Applied to public session view endpoint — non-admin viewers get sanitized route profiles and stripped internal fields.

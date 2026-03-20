@@ -618,7 +618,7 @@ const PSYCH_ELIGIBLE_CATEGORY_IDS = new Set([
 
 const PSYCH_CONTENT_SIGNALS = [
   /\bpsych/i,/\bpersonality\b/i,/\bemotion/i,/\btrauma\b/i,/\bdefense\s+mechanism/i,
-  /\battachment\b/i,/\bidentity\b/i,/\bself.?reflect/i,/\bjournal\b/i,/\bdream\b/i,
+  /\battachment\b/i,/\bidentity\s+(conflict|crisis|fragmentation|pattern|tension|shift|loss|confusion|struggle)\b/i,/\bself.?reflect/i,/\bjournal\b/i,/\bdream\b/i,
   /\btherapy\b/i,/\bmental\s+health\b/i,/\bcognitive\b/i,/\bbehavior/i,
 ];
 
@@ -632,15 +632,24 @@ const EXPRESS_SIGNALS: RegExp[] = [
   /^(list|name|give me)\s+(the\s+)?\d+\s+/i,
   /^(spell|capitalize|abbreviat|acronym)\b/i,
   /^(what('s| is) the (capital|population|currency|president|ceo) of)\b/i,
+  /^(capital|population|currency|president|ceo|founder|author|inventor|creator)\s+of\s+/i,
+  /^(one\s+)?(sentence|word|line|brief|short)\s+(definition|summary|description|explanation)\s+(of|for)\s+/i,
+];
+
+const DEPTH_CONTENT_SIGNALS: RegExp[] = [
+  /\b(feel|felt|feeling|emotion|emotional|fear|love|loss|grief|pain|joy|despair|hope)\b/i,
+  /\b(disappear\w*|vanish\w*|lose\s+myself|don't\s+recognize|empty|hollow|numb|trapped|chosen)\b/i,
+  /\b(meaning|purpose|existence|soul|consciousness|awareness|reality|illusion|truth)\b/i,
+  /\b(contradiction|paradox|tension|conflict|struggle|crisis|transformation)\b/i,
 ];
 
 const DEEP_SIGNALS: RegExp[] = [
-  /\b(compare|contrast|analyze|evaluate|assess|critique|investigate|examine|dissect|deconstruct)\b/i,
+  /\b(compare|contrast|analyze|evaluate|assess|critique|investigate|examine|dissect|deconstruct|map|trace|unpack)\b/i,
   /\b(multiple|several|various|different|conflicting|contradictory)\s+(perspectives?|viewpoints?|angles?|dimensions?|layers?|interpretations?)\b/i,
   /\b(recursive|meta-?analysis|self-?referential|structural|systemic)\b/i,
   /\b(argument for and against|pros? and cons?|strengths? and weaknesses?|advantages? and disadvantages?)\b/i,
   /\b(emotional|psychological|symbolic|archetypal|subconscious|identity)\s+(pattern|tension|conflict|resonance|layer|dynamic)\b/i,
-  /\b(multi-?domain|cross-?disciplinary|interdisciplinary)\b/i,
+  /\b(multi-?domain|multi-?layer|cross-?disciplinary|interdisciplinary)\b/i,
 ];
 
 const MULTI_PART_SIGNALS: RegExp[] = [
@@ -698,6 +707,18 @@ function classifyComplexity(
   if (wordCount <= 3 && /^[^a-z]*\d/i.test(trimmed)) return applyFloor("express");
 
   if (EXPRESS_SIGNALS.some(rx => rx.test(trimmed))) {
+    const colonIdx = trimmed.indexOf(":");
+    const quoteIdx = trimmed.indexOf('"');
+    const payloadStart = Math.min(
+      colonIdx >= 0 ? colonIdx : trimmed.length,
+      quoteIdx >= 0 ? quoteIdx : trimmed.length,
+    );
+    const payload = payloadStart < trimmed.length ? trimmed.slice(payloadStart) : "";
+    const payloadHasDepth = payload.length > 0 && DEPTH_CONTENT_SIGNALS.some(rx => rx.test(payload));
+
+    if (payloadHasDepth) {
+      return applyFloor("standard");
+    }
     if (wordCount <= 20) return applyFloor("express");
     if (wordCount <= 40) return applyFloor("standard");
   }
@@ -911,56 +932,79 @@ function evaluateRouteAdaptation(
   spineOutput: string,
   currentRoute: string[],
   completedPhaseIds: Set<string>,
+  initialTier?: ComplexityTier,
 ): RouteAdaptation {
   const result: RouteAdaptation = { added: [], removed: [], reasons: [] };
   const remaining = new Set(currentRoute.filter(id => !completedPhaseIds.has(id)));
   const lowerOutput = spineOutput.toLowerCase();
 
+  const isExpressRoute = initialTier === "express" || currentRoute.length <= 3;
+
   if (completedPhaseId === "phase_1") {
-    const escalationHits = COMPLEXITY_ESCALATION_SIGNALS.filter(rx => rx.test(spineOutput)).length;
-    const routeHasAllUniversals = UNIVERSAL_PHASES.every(id => currentRoute.includes(id));
-    const routeHasFullClosing = CLOSING_SEQUENCE.every(id => currentRoute.includes(id));
-    const addedSet = new Set<string>();
-
-    if (escalationHits >= 2 && !routeHasAllUniversals) {
-      for (const uid of UNIVERSAL_PHASES) {
-        if (!remaining.has(uid) && !completedPhaseIds.has(uid) && !addedSet.has(uid)) {
-          result.added.push(uid);
-          addedSet.add(uid);
-        }
-      }
-      for (const cid of STANDARD_CLOSING) {
-        if (!remaining.has(cid) && !completedPhaseIds.has(cid) && !addedSet.has(cid)) {
-          result.added.push(cid);
-          addedSet.add(cid);
-        }
-      }
-      if (addedSet.size > 0) {
-        result.reasons.push(`phase_1 revealed unexpected complexity (${escalationHits} escalation signals) → escalating to standard route`);
-      }
-    }
-
-    if (escalationHits >= 3) {
-      if (!routeHasFullClosing) {
-        let deepAdded = false;
-        for (const closingId of CLOSING_SEQUENCE) {
-          if (!remaining.has(closingId) && !completedPhaseIds.has(closingId) && !addedSet.has(closingId)) {
-            result.added.push(closingId);
-            addedSet.add(closingId);
-            deepAdded = true;
+    if (isExpressRoute) {
+      const hasProtectedContent = PROTECTED_CATEGORY_SIGNALS.some(rx => rx.test(spineOutput));
+      if (hasProtectedContent) {
+        const addedSet = new Set<string>();
+        for (const uid of UNIVERSAL_PHASES) {
+          if (!remaining.has(uid) && !completedPhaseIds.has(uid) && !addedSet.has(uid)) {
+            result.added.push(uid);
+            addedSet.add(uid);
           }
         }
-        if (deepAdded) {
-          result.reasons.push(`phase_1 revealed high complexity (${escalationHits} escalation signals) → deep escalation with full closing sequence`);
+        for (const cid of STANDARD_CLOSING) {
+          if (!remaining.has(cid) && !completedPhaseIds.has(cid) && !addedSet.has(cid)) {
+            result.added.push(cid);
+            addedSet.add(cid);
+          }
+        }
+        result.reasons.push("phase_1 output revealed protected-category content on express route → escalating to standard");
+      }
+    } else {
+      const escalationHits = COMPLEXITY_ESCALATION_SIGNALS.filter(rx => rx.test(spineOutput)).length;
+      const routeHasAllUniversals = UNIVERSAL_PHASES.every(id => currentRoute.includes(id));
+      const routeHasFullClosing = CLOSING_SEQUENCE.every(id => currentRoute.includes(id));
+      const addedSet = new Set<string>();
+
+      if (escalationHits >= 2 && !routeHasAllUniversals) {
+        for (const uid of UNIVERSAL_PHASES) {
+          if (!remaining.has(uid) && !completedPhaseIds.has(uid) && !addedSet.has(uid)) {
+            result.added.push(uid);
+            addedSet.add(uid);
+          }
+        }
+        for (const cid of STANDARD_CLOSING) {
+          if (!remaining.has(cid) && !completedPhaseIds.has(cid) && !addedSet.has(cid)) {
+            result.added.push(cid);
+            addedSet.add(cid);
+          }
+        }
+        if (addedSet.size > 0) {
+          result.reasons.push(`phase_1 revealed unexpected complexity (${escalationHits} escalation signals) → escalating to standard route`);
         }
       }
 
-      for (const [phaseId, criteria] of Object.entries(PHASE_RELEVANCE)) {
-        if (remaining.has(phaseId) || completedPhaseIds.has(phaseId) || addedSet.has(phaseId)) continue;
-        if (criteria.signals.some(rx => rx.test(spineOutput))) {
-          result.added.push(phaseId);
-          addedSet.add(phaseId);
-          result.reasons.push(`phase_1 deep escalation: ${phaseId} reactivated via content signal in phase_1 output`);
+      if (escalationHits >= 3) {
+        if (!routeHasFullClosing) {
+          let deepAdded = false;
+          for (const closingId of CLOSING_SEQUENCE) {
+            if (!remaining.has(closingId) && !completedPhaseIds.has(closingId) && !addedSet.has(closingId)) {
+              result.added.push(closingId);
+              addedSet.add(closingId);
+              deepAdded = true;
+            }
+          }
+          if (deepAdded) {
+            result.reasons.push(`phase_1 revealed high complexity (${escalationHits} escalation signals) → deep escalation with full closing sequence`);
+          }
+        }
+
+        for (const [phaseId, criteria] of Object.entries(PHASE_RELEVANCE)) {
+          if (remaining.has(phaseId) || completedPhaseIds.has(phaseId) || addedSet.has(phaseId)) continue;
+          if (criteria.signals.some(rx => rx.test(spineOutput))) {
+            result.added.push(phaseId);
+            addedSet.add(phaseId);
+            result.reasons.push(`phase_1 deep escalation: ${phaseId} reactivated via content signal in phase_1 output`);
+          }
         }
       }
     }
@@ -1019,14 +1063,14 @@ function evaluateRouteAdaptation(
     }
   }
 
-  if (/\b(potential\s+contradiction|conflicts?\s+with|inconsistent\s+with)\b/i.test(spineOutput)) {
+  if (!isExpressRoute && /\b(potential\s+contradiction|conflicts?\s+with|inconsistent\s+with)\b/i.test(spineOutput)) {
     if (!remaining.has("phase_9b") && !completedPhaseIds.has("phase_9b")) {
       result.added.push("phase_9b");
       result.reasons.push(`${completedPhaseId} flagged potential contradiction → reactivating phase_9b (Evidence Credibility)`);
     }
   }
 
-  if (/\b(symbolic|archetype|archetypal|deep\s+symbol)\b/i.test(spineOutput) && !completedPhaseId.startsWith("psych_")) {
+  if (!isExpressRoute && /\b(symbolic|archetype|archetypal|deep\s+symbol)\b/i.test(spineOutput) && !completedPhaseId.startsWith("psych_")) {
     if (!remaining.has("phase_15b") && !completedPhaseIds.has("phase_15b")) {
       result.added.push("phase_15b");
       result.reasons.push(`${completedPhaseId} detected deep symbolic/archetypal content → reactivating phase_15b (Behavioral Resonance)`);
@@ -6146,8 +6190,12 @@ Rules:
       let activePhaseRoute = phaseRoute;
       if (selfCorrectionResult.executionPath === "AUTO_CORRECTED_EXECUTION" && effectiveAnalysisType && !isAdminSession) {
         const correctedRoute = detectPhaseRoute(enrichedInput, inputContentType, effectiveAnalysisType);
-        activePhaseRoute = correctedRoute.phaseIds;
-        await storage.updateSessionPhaseRoute(session.id, activePhaseRoute);
+        if (detected.complexityTier !== "express" || correctedRoute.phaseIds.length <= phaseRoute.length) {
+          activePhaseRoute = correctedRoute.phaseIds;
+          await storage.updateSessionPhaseRoute(session.id, activePhaseRoute);
+        } else {
+          console.log(`[EXPRESS-GUARD] Session ${session.id}: Blocked self-correction route inflation (${phaseRoute.length} → ${correctedRoute.phaseIds.length}), keeping express route`);
+        }
       }
 
       sessionStore.set(session.id, { output: "", loading: true, input });
@@ -6163,6 +6211,17 @@ Rules:
           console.log(`[Phase0] Session ${session.id}: Route adjusted by goal classification (${goalValidation.classification}) — ${reRouted.complexityTier}, ${reRouted.phaseIds.length} phases`);
         }
       }
+
+      await storage.createAuditLog({
+        sessionId: session.id,
+        action: "goal_validation_result",
+        details: {
+          classification: goalValidation.classification,
+          mutationTriggered: goalValidation.mutationTriggered,
+          mutationType: goalValidation.mutationType,
+          issuesDetected: goalValidation.issuesDetected,
+        },
+      });
 
       if (goalValidation.mutationTriggered && goalValidation.refinedGoal) {
         enrichedInput = goalValidation.refinedGoal;
@@ -6570,8 +6629,10 @@ Rules:
         let compActivePhaseRoute = phaseRoute;
         if (compScResult.executionPath === "AUTO_CORRECTED_EXECUTION" && compEffectiveAnalysisType && !isAdminSession) {
           const correctedCompRoute = detectPhaseRoute(compEnrichedInput, inputContentType, compEffectiveAnalysisType);
-          compActivePhaseRoute = correctedCompRoute.phaseIds;
-          await storage.updateSessionPhaseRoute(session.id, compActivePhaseRoute);
+          if (detected.complexityTier !== "express" || correctedCompRoute.phaseIds.length <= phaseRoute.length) {
+            compActivePhaseRoute = correctedCompRoute.phaseIds;
+            await storage.updateSessionPhaseRoute(session.id, compActivePhaseRoute);
+          }
         }
 
         const compGoalValidation = await runGoalValidation(session.id, compEnrichedInput);
