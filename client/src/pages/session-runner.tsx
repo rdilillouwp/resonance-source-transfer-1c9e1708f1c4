@@ -23,6 +23,7 @@ import { AdaptiveMemoryPanel } from "@/components/adaptive-memory-panel";
 import { AdaptiveIntelligenceTelemetry } from "@/components/adaptive-intelligence-telemetry";
 import { useToast } from "@/hooks/use-toast";
 import { StatusBadge } from "@/components/status-badge";
+import { ForensicPanel, isHardlockReport, type HardlockReport } from "@/components/forensic-panel";
 import { CertificationSeal, PhaseTimelineStrip, AtAGlanceBar } from "@/components/shared/session-result-components";
 import { format, formatDistanceToNow } from "date-fns";
 
@@ -254,7 +255,20 @@ export default function SessionRunner() {
       if (!res.ok) throw new Error("Failed to load executive summary");
       return res.json();
     },
-    enabled: !!sessionId && (session?.status === "completed" || session?.status === "hardlocked" || session?.status === "hardlocked_reviewable" || session?.status === "knowledge_gap"),
+    enabled: !!sessionId && (session?.status === "completed" || session?.status === "knowledge_gap"),
+    retry: 1,
+    staleTime: Infinity,
+  });
+
+  const { data: hardlockReport, isLoading: isHardlockReportLoading } = useQuery<HardlockReport | null>({
+    queryKey: ["/api/sessions", sessionId, "hardlock-report"],
+    queryFn: async () => {
+      const res = await adminFetch(`/api/sessions/${sessionId}/output-bundle`);
+      if (!res.ok) return null;
+      const data = await res.json();
+      return isHardlockReport(data) ? data : null;
+    },
+    enabled: !!sessionId && (session?.status === "hardlocked" || session?.status === "hardlocked_reviewable"),
     retry: 1,
     staleTime: Infinity,
   });
@@ -833,20 +847,33 @@ export default function SessionRunner() {
             </div>
           )}
           {isLocked && (
-            <div className={`p-4 rounded-lg border mb-4 ${isReviewableGate ? "border-orange-500/40 bg-orange-950/10" : "border-red-500/40 bg-red-950/10"}`} data-testid="card-hardlocked">
-              <div className="flex items-center gap-3 mb-2">
-                <Lock className={`w-6 h-6 shrink-0 ${isReviewableGate ? "text-orange-400" : "text-red-500"}`} />
-                <div>
-                  <p className={`font-semibold text-sm ${isReviewableGate ? "text-orange-400" : "text-red-500"}`}>
-                    {isReviewableGate ? "Needs Review — Admin Override Available" : "Run Blocked — Quality Check Failed"}
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Blocked at Phase {phaseRoman(displayPhaseIds[Math.max(0, currentPhaseIndex - 1)], Math.max(0, currentPhaseIndex - 1))}.
-                    {isReviewableGate ? " Provide justification below to resume." : " Manual review required."}
-                  </p>
+            hardlockReport ? (
+              <div className="mb-4" data-testid="card-hardlocked">
+                <ForensicPanel report={hardlockReport} />
+              </div>
+            ) : isHardlockReportLoading ? (
+              <div className={`p-4 rounded-lg border mb-4 ${isReviewableGate ? "border-orange-500/40 bg-orange-950/10" : "border-red-500/40 bg-red-950/10"}`} data-testid="card-hardlocked">
+                <div className="flex items-center gap-3">
+                  <Loader2 className={`w-5 h-5 animate-spin ${isReviewableGate ? "text-orange-400" : "text-red-500"}`} />
+                  <span className="text-sm font-mono text-white/40">Loading forensic report...</span>
                 </div>
               </div>
-            </div>
+            ) : (
+              <div className={`p-4 rounded-lg border mb-4 ${isReviewableGate ? "border-orange-500/40 bg-orange-950/10" : "border-red-500/40 bg-red-950/10"}`} data-testid="card-hardlocked">
+                <div className="flex items-center gap-3 mb-2">
+                  <Lock className={`w-6 h-6 shrink-0 ${isReviewableGate ? "text-orange-400" : "text-red-500"}`} />
+                  <div>
+                    <p className={`font-semibold text-sm ${isReviewableGate ? "text-orange-400" : "text-red-500"}`}>
+                      {isReviewableGate ? "Needs Review — Admin Override Available" : "Run Blocked — Quality Check Failed"}
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Blocked at Phase {phaseRoman(displayPhaseIds[Math.max(0, currentPhaseIndex - 1)], Math.max(0, currentPhaseIndex - 1))}.
+                      {isReviewableGate ? " Provide justification below to resume." : " Manual review required."}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )
           )}
 
           {isDone && session && (
@@ -877,6 +904,29 @@ export default function SessionRunner() {
           )}
 
           {/* Executive summary content */}
+          {isLocked && hardlockReport ? (
+            <Card className="glass-panel" data-testid="card-executive-summary">
+              <CardContent className="p-5">
+                <div className="space-y-3">
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <Badge variant="outline" className="h-6 px-2.5 text-xs font-mono font-bold border text-red-400 border-red-500/30 bg-red-500/10" data-testid="badge-certification-status">BLOCKED</Badge>
+                    <Badge variant="outline" className="h-6 px-2.5 text-xs font-mono font-bold border border-white/10 text-white/60" data-testid="badge-breach-type-summary">{hardlockReport.breachType}</Badge>
+                    {execSummary?.executionTimeMs && (
+                      <span className="text-xs font-mono text-white/30 flex items-center gap-1">
+                        <Clock className="w-3 h-3" />{(execSummary.executionTimeMs / 1000).toFixed(1)}s
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-sm text-white/70 leading-relaxed" data-testid="text-summary-assessment">
+                    {hardlockReport.reason}
+                  </p>
+                  <p className="text-xs text-white/40 font-mono" data-testid="text-forensic-reference">
+                    Full forensic details are shown in the panel above. {hardlockReport.isRecoverable ? "An admin override is available for this block." : "This block is terminal and cannot be overridden."}
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          ) : (
           <Card className="glass-panel" data-testid="card-executive-summary">
             <CardContent className="p-5">
               {isExecSummaryLoading ? (
@@ -990,6 +1040,7 @@ export default function SessionRunner() {
               )}
             </CardContent>
           </Card>
+          )}
 
           {isDone && <CrossRunPatternNotes sessionId={sessionId} sessionStatus={session.status} />}
           <AdaptiveMemoryPanel />
