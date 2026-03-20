@@ -19,7 +19,7 @@ export const PROTECTED_CATEGORIES: readonly string[] = [
 ] as const;
 
 export const PROTECTED_CATEGORY_SIGNALS: readonly RegExp[] = [
-  /\b(identity|self[- ]?concept|who\s+am\s+i|sense\s+of\s+self)\b/i,
+  /\b(identity\s+(conflict|crisis|fragmentation|pattern|tension|shift|loss|confusion|struggle|contradiction)|self[- ]?concept|who\s+am\s+i|sense\s+of\s+self)\b/i,
   /\b(trauma|ptsd|abuse|assault|neglect|grief|loss|death\s+of)\b/i,
   /\b(symbolic|symbol|archetype|archetypal|myth|mytholog|metaphor|allegory)\s+(meaning|interpretation|analysis|resonance|layer)\b/i,
   /\b(emotional\s+contradiction|conflicting\s+emotions?|mixed\s+feelings?|emotional\s+tension)\b/i,
@@ -48,6 +48,10 @@ export const EXPLICIT_DEEP_SIGNALS: readonly RegExp[] = [
   /\b(deep\s+analysis|full\s+protocol|comprehensive\s+analysis|thorough\s+examination)\b/i,
   /\b(analyze\s+the\s+symbolic|analyze\s+the\s+emotional|analyze\s+the\s+structural)\b/i,
   /\b(contradictions?\s+in|tensions?\s+between|conflicts?\s+between)\b/i,
+  /\b(map\s+contradictions?|rank\s+contradictions?|trace\s+contradictions?)\b/i,
+  /\b(self[- ]?concept\s+fracture|identity\s+contradiction|symbolic\s+pattern|emotional\s+contradiction)\b/i,
+  /\b(structural\s+meaning|symbolic\s+meaning|layered\s+analysis)\b/i,
+  /\b(multi[- ]?layer)\b/i,
 ];
 
 export function isProtectedCategory(
@@ -232,13 +236,16 @@ export interface AdminRouteTelemetry {
   protectedCategorySignal: string | null;
   goalValidationState: string | null;
   initialRoute: string;
+  initialPhaseCount: number;
   selectionReason: string;
   fallbackUsed: boolean;
   escalationHappened: boolean;
   escalationTrigger: string | null;
+  escalationReason: string | null;
   phasesInjected: string[];
   finalRoute: string;
   finalPhaseCount: number;
+  finalTier: ComplexityTier;
 }
 
 export function buildAdminTelemetry(log: RouteMutationLog, phraseClass: string): AdminRouteTelemetry {
@@ -249,13 +256,16 @@ export function buildAdminTelemetry(log: RouteMutationLog, phraseClass: string):
     protectedCategorySignal: log.protectedCategorySignal,
     goalValidationState: log.goalValidationState,
     initialRoute: log.initialTier,
+    initialPhaseCount: log.initialPhases.length,
     selectionReason: log.selectionReason,
     fallbackUsed: log.fallbackUsed,
     escalationHappened: log.escalationTriggered,
     escalationTrigger: log.escalationTrigger,
+    escalationReason: log.escalationTrigger,
     phasesInjected: log.phasesInjected,
     finalRoute: log.finalTier,
     finalPhaseCount: log.finalPhaseCount,
+    finalTier: log.finalTier,
   };
 }
 

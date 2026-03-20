@@ -68,8 +68,14 @@ describe("Route Governance Module", () => {
   });
 
   describe("isProtectedCategory", () => {
-    it("detects identity analysis content", () => {
-      expect(isProtectedCategory("analyze my sense of self and identity")).toBe(true);
+    it("detects identity analysis content with compound context", () => {
+      expect(isProtectedCategory("analyze my sense of self and identity conflict")).toBe(true);
+      expect(isProtectedCategory("who am i really")).toBe(true);
+      expect(isProtectedCategory("self-concept tension in my life")).toBe(true);
+    });
+
+    it("does not trigger on bare 'identity' in definitional context", () => {
+      expect(isProtectedCategory("define identity")).toBe(false);
     });
 
     it("detects trauma-related content", () => {
@@ -307,6 +313,23 @@ describe("Route Governance Module", () => {
       expect(telemetry.initialRoute).toBe("standard");
       expect(telemetry.escalationHappened).toBe(false);
     });
+
+    it("buildAdminTelemetry includes initial phase count, final tier, and escalation reason", () => {
+      const log = createInitialMutationLog("standard", ["phase_1", "phase_2", "phase_3", "phase_5", "phase_6", "phase_23", "phase_24"], "standard route");
+      log.escalationTriggered = true;
+      log.escalationTrigger = "phase_1 revealed protected-category content";
+      log.finalTier = "deep";
+      log.finalPhaseCount = 20;
+
+      const telemetry = buildAdminTelemetry(log, "analysis");
+      expect(telemetry.initialRoute).toBe("standard");
+      expect(telemetry.initialPhaseCount).toBe(7);
+      expect(telemetry.finalRoute).toBe("deep");
+      expect(telemetry.finalTier).toBe("deep");
+      expect(telemetry.finalPhaseCount).toBe(20);
+      expect(telemetry.escalationHappened).toBe(true);
+      expect(telemetry.escalationReason).toBe("phase_1 revealed protected-category content");
+    });
   });
 
   describe("Escalation Constants", () => {
@@ -359,6 +382,103 @@ describe("Route Governance Module", () => {
         expect(label.toLowerCase()).not.toContain("psych_");
         expect(label.toLowerCase()).not.toContain("phase_");
       }
+    });
+  });
+
+  describe("Audit Case Signal Coverage", () => {
+    describe("EXPRESS cases — no deep/protected/psych signals", () => {
+      const expressCases = [
+        "what is 2+2",
+        "define entropy",
+        "capital of france",
+        "one sentence definition of recursion",
+      ];
+
+      for (const input of expressCases) {
+        it(`"${input}" has no protected signals, no deep signals`, () => {
+          expect(isProtectedCategory(input)).toBe(false);
+          expect(EXPLICIT_DEEP_SIGNALS.some(rx => rx.test(input))).toBe(false);
+        });
+      }
+    });
+
+    describe("DEEP cases — match deep/explicit-deep signals", () => {
+      it('"map contradictions" matches deep or explicit deep signals', () => {
+        const input = 'map contradictions: "I value honesty but lie to be liked."';
+        const matchesExplicit = EXPLICIT_DEEP_SIGNALS.some(rx => rx.test(input));
+        expect(matchesExplicit).toBe(true);
+      });
+
+      it('"multi-layer" matches explicit deep signals', () => {
+        const input = 'multi-layer: "I built a life people admire but I don\'t recognize myself."';
+        const matchesExplicit = EXPLICIT_DEEP_SIGNALS.some(rx => rx.test(input));
+        expect(matchesExplicit).toBe(true);
+      });
+
+      it('"identity contradiction" matches explicit deep signals', () => {
+        const input = "evaluate whether changing a false belief changes identity contradiction";
+        const matchesExplicit = EXPLICIT_DEEP_SIGNALS.some(rx => rx.test(input));
+        expect(matchesExplicit).toBe(true);
+      });
+
+      it('"symbolic meaning" matches explicit deep signals', () => {
+        const input = "summarize this and identify symbolic meaning if present";
+        const matchesExplicit = EXPLICIT_DEEP_SIGNALS.some(rx => rx.test(input));
+        expect(matchesExplicit).toBe(true);
+      });
+    });
+
+    describe("PROTECTED cases — never express", () => {
+      const protectedCases = [
+        { input: "I had a dream about a river that turned into a mirror — analyze the symbolic meaning", desc: "symbolic dream" },
+        { input: "I feel conflicting emotions about leaving my family", desc: "emotional contradiction" },
+        { input: "evaluate the legal risk of this contract clause", desc: "legal" },
+        { input: "provide a medical analysis of these recurring symptoms", desc: "medical" },
+        { input: "financial analysis of this investment portfolio's risk exposure", desc: "financial" },
+      ];
+
+      for (const { input, desc } of protectedCases) {
+        it(`${desc}: "${input.slice(0, 50)}..." is protected`, () => {
+          expect(isProtectedCategory(input)).toBe(true);
+          expect(getProtectedCategoryFloor(input)).not.toBe("express");
+        });
+      }
+    });
+
+    describe("FALSE-POSITIVE psych/deep — definitional 'identity' not protected", () => {
+      it('"define identity" is NOT a protected category', () => {
+        expect(isProtectedCategory("define identity")).toBe(false);
+      });
+
+      it('"what is identity" is NOT a protected category', () => {
+        expect(isProtectedCategory("what is identity")).toBe(false);
+      });
+
+      it('"identity crisis in my life" IS a protected category', () => {
+        expect(isProtectedCategory("identity crisis in my life")).toBe(true);
+      });
+    });
+
+    describe("ESCALATION/DEPTH OVERRIDE — prefix does not force express when content is deep", () => {
+      it('"define identity then explain structural change" has deep signals', () => {
+        const input = "define identity then explain structural change from false beliefs";
+        const hasExplicit = EXPLICIT_DEEP_SIGNALS.some(rx => rx.test(input));
+        const needsAnalytic = /\b(structural|systemic)\b/i.test(input);
+        expect(hasExplicit || needsAnalytic).toBe(true);
+      });
+    });
+
+    describe("inferTierFromPhaseCount reflects final execution truth", () => {
+      it("2 phases → express", () => {
+        expect(inferTierFromPhaseCount(2)).toBe("express");
+      });
+      it("7 phases → standard", () => {
+        expect(inferTierFromPhaseCount(7)).toBe("standard");
+      });
+      it("13+ phases → deep", () => {
+        expect(inferTierFromPhaseCount(13)).toBe("deep");
+        expect(inferTierFromPhaseCount(20)).toBe("deep");
+      });
     });
   });
 

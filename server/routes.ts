@@ -617,9 +617,10 @@ const PSYCH_ELIGIBLE_CATEGORY_IDS = new Set([
 ]);
 
 const PSYCH_CONTENT_SIGNALS = [
-  /\bpsych/i,/\bpersonality\b/i,/\bemotion/i,/\btrauma\b/i,/\bdefense\s+mechanism/i,
-  /\battachment\b/i,/\bidentity\s+(conflict|crisis|fragmentation|pattern|tension|shift|loss|confusion|struggle)\b/i,/\bself.?reflect/i,/\bjournal\b/i,/\bdream\b/i,
-  /\btherapy\b/i,/\bmental\s+health\b/i,/\bcognitive\b/i,/\bbehavior/i,
+  /\bpsych/i,/\bpersonality\b/i,/\bemotion\s*(al)?\s+(contradiction|pattern|tension|conflict|resonance|depth|layer|dynamic|defense|vulnerability)\b/i,/\btrauma\b/i,/\bdefense\s+mechanism/i,
+  /\battachment\s+(style|pattern|theory|issue|wound)\b/i,/\bidentity\s+(conflict|crisis|fragmentation|pattern|tension|shift|loss|confusion|struggle|contradiction)\b/i,/\bself.?reflect/i,/\bjournal\s+(entry|analysis|prompt)\b/i,/\bdream\s+(interpretation|analysis|symbol|meaning)\b/i,
+  /\btherapy\b/i,/\bmental\s+health\b/i,/\bcognitive\s+(distortion|bias|dissonance|behavioral)\b/i,/\bbehavior(al)?\s+(pattern|signal|dynamic|resonance)\b/i,
+  /\bself[- ]?concept\s+(tension|fracture|contradiction|shift)\b/i,
 ];
 
 const EXPRESS_SIGNALS: RegExp[] = [
@@ -641,15 +642,19 @@ const DEPTH_CONTENT_SIGNALS: RegExp[] = [
   /\b(disappear\w*|vanish\w*|lose\s+myself|don't\s+recognize|empty|hollow|numb|trapped|chosen)\b/i,
   /\b(meaning|purpose|existence|soul|consciousness|awareness|reality|illusion|truth)\b/i,
   /\b(contradiction|paradox|tension|conflict|struggle|crisis|transformation)\b/i,
+  /\b(symbolic|symbol|archetype|archetypal|metaphor)\b/i,
 ];
 
 const DEEP_SIGNALS: RegExp[] = [
-  /\b(compare|contrast|analyze|evaluate|assess|critique|investigate|examine|dissect|deconstruct|map|trace|unpack)\b/i,
+  /\b(compare|contrast|analyze|evaluate|assess|critique|investigate|examine|dissect|deconstruct)\b/i,
   /\b(multiple|several|various|different|conflicting|contradictory)\s+(perspectives?|viewpoints?|angles?|dimensions?|layers?|interpretations?)\b/i,
   /\b(recursive|meta-?analysis|self-?referential|structural|systemic)\b/i,
   /\b(argument for and against|pros? and cons?|strengths? and weaknesses?|advantages? and disadvantages?)\b/i,
   /\b(emotional|psychological|symbolic|archetypal|subconscious|identity)\s+(pattern|tension|conflict|resonance|layer|dynamic)\b/i,
   /\b(multi-?domain|multi-?layer|cross-?disciplinary|interdisciplinary)\b/i,
+  /\b(map|trace|unpack|rank)\s+(contradictions?|tensions?|patterns?|layers?|signals?|dynamics?)\b/i,
+  /\b(structural\s+meaning|self[- ]?concept\s+fracture|identity\s+contradiction|symbolic\s+pattern|emotional\s+contradiction)\b/i,
+  /\b(layered\s+analysis|multi[- ]?layer\s+analysis)\b/i,
 ];
 
 const MULTI_PART_SIGNALS: RegExp[] = [
@@ -667,6 +672,42 @@ function countComplexVocabulary(input: string): number {
     if (w.length >= 10) count++;
   }
   return count;
+}
+
+function hasPostColonDepthContent(trimmed: string): boolean {
+  const colonIdx = trimmed.indexOf(":");
+  const quoteIdx = trimmed.indexOf('"');
+  const payloadStart = Math.min(
+    colonIdx >= 0 ? colonIdx : trimmed.length,
+    quoteIdx >= 0 ? quoteIdx : trimmed.length,
+  );
+  if (payloadStart >= trimmed.length) return false;
+  const payload = trimmed.slice(payloadStart);
+  if (payload.length === 0) return false;
+
+  if (DEPTH_CONTENT_SIGNALS.some(rx => rx.test(payload))) return true;
+  if (PROTECTED_CATEGORY_SIGNALS.some(rx => rx.test(payload))) return true;
+  if (EXPLICIT_DEEP_SIGNALS.some(rx => rx.test(payload))) return true;
+  return false;
+}
+
+function isShortFactualExpress(trimmed: string, wordCount: number): boolean {
+  if (wordCount > 12) return false;
+  if (wordCount < 1) return false;
+
+  const hasQuestion = /\?$/.test(trimmed);
+  const isSingleTask = !/\b(and\s+then|also|additionally|furthermore|first.*then)\b/i.test(trimmed);
+  const noDeepSignal = !DEEP_SIGNALS.some(rx => rx.test(trimmed)) && !EXPLICIT_DEEP_SIGNALS.some(rx => rx.test(trimmed));
+  const noDepthContent = !DEPTH_CONTENT_SIGNALS.some(rx => rx.test(trimmed));
+  const noMultiPart = !MULTI_PART_SIGNALS.some(rx => rx.test(trimmed));
+
+  if (!isSingleTask || !noDeepSignal || !noDepthContent || !noMultiPart) return false;
+
+  const isFactualForm = EXPRESS_SIGNALS.some(rx => rx.test(trimmed))
+    || (hasQuestion && wordCount <= 8 && !/\b(why|how|explain|analyze)\b/i.test(trimmed))
+    || (wordCount <= 6 && /^(define|explain|what is|what are|describe)\s+/i.test(trimmed));
+
+  return isFactualForm;
 }
 
 function classifyComplexity(
@@ -706,30 +747,31 @@ function classifyComplexity(
 
   if (wordCount <= 3 && /^[^a-z]*\d/i.test(trimmed)) return applyFloor("express");
 
-  if (EXPRESS_SIGNALS.some(rx => rx.test(trimmed))) {
-    const colonIdx = trimmed.indexOf(":");
-    const quoteIdx = trimmed.indexOf('"');
-    const payloadStart = Math.min(
-      colonIdx >= 0 ? colonIdx : trimmed.length,
-      quoteIdx >= 0 ? quoteIdx : trimmed.length,
-    );
-    const payload = payloadStart < trimmed.length ? trimmed.slice(payloadStart) : "";
-    const payloadHasDepth = payload.length > 0 && DEPTH_CONTENT_SIGNALS.some(rx => rx.test(payload));
+  if (EXPLICIT_DEEP_SIGNALS.some(rx => rx.test(trimmed))) return applyFloor("deep");
 
-    if (payloadHasDepth) {
+  if (DEEP_SIGNALS.some(rx => rx.test(trimmed))) {
+    if (hasPostColonDepthContent(trimmed) || wordCount > 6) return applyFloor("deep");
+    return applyFloor("standard");
+  }
+
+  if (EXPRESS_SIGNALS.some(rx => rx.test(trimmed))) {
+    if (hasPostColonDepthContent(trimmed)) {
+      return applyFloor("standard");
+    }
+    if (hasProtection) {
       return applyFloor("standard");
     }
     if (wordCount <= 20) return applyFloor("express");
     if (wordCount <= 40) return applyFloor("standard");
   }
 
-  if (wordCount <= 8 && /\?$/.test(trimmed) && !/\b(why|how|explain|analyze)\b/i.test(trimmed)) {
+  if (!hasProtection && isShortFactualExpress(trimmed, wordCount)) {
     return applyFloor("express");
   }
 
-  if (DEEP_SIGNALS.some(rx => rx.test(trimmed))) return "deep";
-
-  if (EXPLICIT_DEEP_SIGNALS.some(rx => rx.test(trimmed))) return "deep";
+  if (wordCount <= 8 && /\?$/.test(trimmed) && !/\b(why|how|explain|analyze)\b/i.test(trimmed)) {
+    return applyFloor("express");
+  }
 
   const hasMultiPart = MULTI_PART_SIGNALS.some(rx => rx.test(trimmed));
   if (hasMultiPart && wordCount > 30) return "deep";
@@ -960,12 +1002,18 @@ function evaluateRouteAdaptation(
         result.reasons.push("phase_1 output revealed protected-category content on express route → escalating to standard");
       }
     } else {
-      const escalationHits = COMPLEXITY_ESCALATION_SIGNALS.filter(rx => rx.test(spineOutput)).length;
       const routeHasAllUniversals = UNIVERSAL_PHASES.every(id => currentRoute.includes(id));
       const routeHasFullClosing = CLOSING_SEQUENCE.every(id => currentRoute.includes(id));
       const addedSet = new Set<string>();
 
-      if (escalationHits >= 2 && !routeHasAllUniversals) {
+      const hasHardSafetySignal = PROTECTED_CATEGORY_SIGNALS.some(rx => rx.test(spineOutput));
+      const hasExplicitDeepIntent = EXPLICIT_DEEP_SIGNALS.some(rx => rx.test(spineOutput));
+      const hasMultiPartStructure = MULTI_PART_SIGNALS.some(rx => rx.test(spineOutput));
+
+      const hardEscalationNeeded = hasHardSafetySignal || hasExplicitDeepIntent;
+      const moderateEscalationNeeded = hasMultiPartStructure;
+
+      if (hardEscalationNeeded && !routeHasAllUniversals) {
         for (const uid of UNIVERSAL_PHASES) {
           if (!remaining.has(uid) && !completedPhaseIds.has(uid) && !addedSet.has(uid)) {
             result.added.push(uid);
@@ -979,11 +1027,12 @@ function evaluateRouteAdaptation(
           }
         }
         if (addedSet.size > 0) {
-          result.reasons.push(`phase_1 revealed unexpected complexity (${escalationHits} escalation signals) → escalating to standard route`);
+          const trigger = hasHardSafetySignal ? "protected-category content" : "explicit deep intent";
+          result.reasons.push(`phase_1 revealed ${trigger} → escalating to standard route`);
         }
       }
 
-      if (escalationHits >= 3) {
+      if (hardEscalationNeeded && hasExplicitDeepIntent) {
         if (!routeHasFullClosing) {
           let deepAdded = false;
           for (const closingId of CLOSING_SEQUENCE) {
@@ -994,7 +1043,7 @@ function evaluateRouteAdaptation(
             }
           }
           if (deepAdded) {
-            result.reasons.push(`phase_1 revealed high complexity (${escalationHits} escalation signals) → deep escalation with full closing sequence`);
+            result.reasons.push(`phase_1 revealed explicit deep intent → deep escalation with full closing sequence`);
           }
         }
 
@@ -1003,8 +1052,26 @@ function evaluateRouteAdaptation(
           if (criteria.signals.some(rx => rx.test(spineOutput))) {
             result.added.push(phaseId);
             addedSet.add(phaseId);
-            result.reasons.push(`phase_1 deep escalation: ${phaseId} reactivated via content signal in phase_1 output`);
+            result.reasons.push(`phase_1 deep escalation: ${phaseId} reactivated via content signal`);
           }
+        }
+      }
+
+      if (!hardEscalationNeeded && moderateEscalationNeeded && !routeHasAllUniversals) {
+        for (const uid of UNIVERSAL_PHASES) {
+          if (!remaining.has(uid) && !completedPhaseIds.has(uid) && !addedSet.has(uid)) {
+            result.added.push(uid);
+            addedSet.add(uid);
+          }
+        }
+        for (const cid of STANDARD_CLOSING) {
+          if (!remaining.has(cid) && !completedPhaseIds.has(cid) && !addedSet.has(cid)) {
+            result.added.push(cid);
+            addedSet.add(cid);
+          }
+        }
+        if (addedSet.size > 0) {
+          result.reasons.push(`phase_1 revealed multi-part structure → escalating to standard route`);
         }
       }
     }
@@ -5864,7 +5931,13 @@ Rules:
       const goalState = (goalValidationLog?.details as Record<string, unknown>)?.classification as string || mutLog?.goalValidationState || null;
 
       const sessionPhaseRoute = (session.phaseRoute as string[] | null) || [];
-      const finalTier = mutLog?.finalTier || inferTierFromPhaseCount(sessionPhaseRoute.length);
+      const finalTier = inferTierFromPhaseCount(sessionPhaseRoute.length);
+
+      const initialPhaseCount = mutLog?.initialPhases?.length || 0;
+      const escalationReason = escalationEvents.length > 0
+        ? escalationEvents.map(e => (e.reasons as string[]).join("; ")).join(" | ")
+        : (mutLog?.escalationTrigger || null);
+      const initialTier = mutLog?.initialTier || (routeDetails?.complexityTier as string) || phraseClass;
 
       res.json({
         sessionId,
@@ -5873,15 +5946,18 @@ Rules:
         protectedCategoryMatch: mutLog?.protectedCategoryMatch || false,
         protectedCategorySignal: mutLog?.protectedCategorySignal || null,
         goalValidationState: goalState,
-        initialRoute: mutLog?.initialTier || phraseClass,
+        initialRoute: initialTier,
+        initialPhaseCount,
         selectionReason: mutLog?.selectionReason || (routeDetails?.rationale as string[])?.join("; ") || "unknown",
         fallbackUsed: mutLog?.fallbackUsed || false,
         escalationHappened: escalationEvents.length > 0 || (mutLog?.escalationTriggered || false),
         escalationTrigger: mutLog?.escalationTrigger || (escalationEvents.length > 0 ? "runtime_adaptation" : null),
+        escalationReason,
         phasesInjected: mutLog?.phasesInjected || escalationEvents.flatMap(e => e.phasesAdded as string[]),
         finalRoute: finalTier,
+        finalTier,
         finalPhaseCount: sessionPhaseRoute.length,
-        routeDepthLabel: (routeDetails?.routeDepthLabel as string) || getPublicProfileLabel(phraseClass),
+        routeDepthLabel: getPublicRouteLabel(finalTier),
         calibrationFlags: mutLog?.calibrationFlags || [],
         escalationEvents,
         routeMutationLog: mutLog,
@@ -6382,7 +6458,7 @@ Rules:
               completedIds.add(currentPhaseId);
             }
             if (advResult.success && advResult.result?.output && currentPhaseId) {
-              const adaptation = evaluateRouteAdaptation(currentPhaseId, advResult.result.output, liveRoute, completedIds);
+              const adaptation = evaluateRouteAdaptation(currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier);
               if (adaptation.added.length > 0 || adaptation.removed.length > 0) {
                 liveRoute = applyRouteAdaptation(liveRoute, adaptation, completedIds);
                 await storage.updateSessionPhaseRoute(session.id, liveRoute);
@@ -6437,6 +6513,7 @@ Rules:
         }
       })().catch(err => console.error(`[PUBLIC RUN] Unhandled error in background IIFE for session ${session.id}:`, err));
 
+      console.log(`[ROUTE-DEBUG] Session ${session.id}: activePhaseRoute.length=${activePhaseRoute.length}, phaseRoute.length=${phaseRoute.length}, tier=${detected.complexityTier}, scPath=${selfCorrectionResult.executionPath}`);
       res.json({
         sessionId: session.id,
         inputContentType,
@@ -6731,7 +6808,7 @@ Rules:
                   completedIds.add(currentPhaseId);
                 }
                 if (advResult?.success && advResult?.result?.output && currentPhaseId) {
-                  const adaptation = evaluateRouteAdaptation(currentPhaseId, advResult.result.output, liveRoute, completedIds);
+                  const adaptation = evaluateRouteAdaptation(currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier);
                   if (adaptation.added.length > 0 || adaptation.removed.length > 0) {
                     liveRoute = applyRouteAdaptation(liveRoute, adaptation, completedIds);
                     await storage.updateSessionPhaseRoute(currentSid, liveRoute);
@@ -7329,7 +7406,8 @@ Be specific about content differences, not process details. Do not mention inter
         ? compressOutput(sanitizeProtocolOutput(session.standardOutput) || session.standardOutput, null, effectiveDisplayMode).renderedOutput
         : null;
 
-      const routeDepthLabel = getPublicProfileLabel(sessionRouteProfile);
+      const sessionFinalTier = inferTierFromPhaseCount(sessionPhaseRoute.length);
+      const routeDepthLabel = getPublicRouteLabel(sessionFinalTier);
 
       const responsePayload: Record<string, any> = {
         sessionId,

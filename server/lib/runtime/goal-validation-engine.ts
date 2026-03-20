@@ -26,6 +26,7 @@ const INCOMPLETE_SIGNALS: RegExp[] = [
   /^.{1,15}$/,
   /^(analyze|check|do|run|help|look at|review)\s*$/i,
   /^(this|that|it)\s*$/i,
+  /^(write|make|create|do)\s+(something|it|this|that)\b/i,
 ];
 
 const AMBIGUOUS_SIGNALS: RegExp[] = [
@@ -129,6 +130,18 @@ export function classifyGoal(input: string): GoalValidationOutput {
       mutationReasoning: refined.mutationReasoning,
       mutationTriggered: refined.refinedGoal !== null,
       divergenceScore: divergence,
+    };
+  }
+
+  if (topMatch.score > 0) {
+    return {
+      classification: topMatch.classification,
+      issuesDetected: topMatch.issues,
+      refinedGoal: null,
+      mutationType: null,
+      mutationReasoning: null,
+      mutationTriggered: false,
+      divergenceScore: null,
     };
   }
 
