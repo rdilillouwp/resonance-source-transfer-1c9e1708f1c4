@@ -1,0 +1,123 @@
+Add a MEMBERSHIP-GATED PERSISTENT MEMORY LAYER to the RESONANCE system.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+GOAL
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Enable optional user-specific cross-run memory that enhances:
+
+- reasoning continuity
+- pattern recognition
+- personalization
+
+WITHOUT degrading the base system for non-members.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+TIER STRUCTURE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+FREE USERS:
+- full protocol execution
+- no persistent memory storage
+- no cross-run learning
+- stateless execution
+
+MEMBER USERS:
+- persistent structured memory enabled
+- cross-run pattern recognition
+- adaptive reasoning support
+- memory-based insights
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+MEMORY ACCESS CONTROL
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+IF user.membership == ACTIVE:
+    enable memory_read
+    enable memory_write
+
+ELSE:
+    disable memory_read
+    disable memory_write
+
+IMPORTANT:
+The protocol must function fully in both modes.
+Memory must enhance, not replace reasoning.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+MEMORY STORAGE MODEL
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Memory is:
+
+- user-scoped
+- structured (no raw logs)
+- privacy-safe
+- queryable
+
+Each user has:
+
+user_memory_profile {
+    patterns_detected
+    recurring_errors
+    reasoning_preferences
+    past corrections
+    project continuity markers
+}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+MEMORY BENEFITS (ENFORCED)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+When memory is enabled:
+
+1. Inject relevant historical signals into reasoning
+2. Highlight repeated patterns
+3. Warn on known failure paths
+4. Improve efficiency and consistency
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+USER EXPERIENCE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+For members:
+
+- show “memory-assisted insights”
+- show when memory influenced output
+- optional toggle:
+  - memory ON / OFF per run
+
+For free users:
+
+- no mention of missing memory
+- no degraded experience
+- no artificial limitations
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ADMIN CONTROLS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Admin must track:
+
+- memory_used
+- memory_impact_score
+- performance_improvement_from_memory
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PRIVACY + CONTROL
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Users must be able to:
+
+- view stored memory
+- delete memory
+- disable memory at any time
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SUCCESS CONDITION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+- free system remains strong and credible
+- paid system becomes progressively smarter per user
+- clear, visible improvement over time for members
+- no loss of trust or perceived manipulation

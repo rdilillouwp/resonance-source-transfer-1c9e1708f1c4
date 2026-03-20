@@ -66,3 +66,9 @@ id = "2yUMuZjME3xuYNFUCp_ua"
 uri = "file://session_180_admin_anthropic.txt"
 type = "text"
 title = "Session 180 — Admin + Claude Sonnet 4 (4.6x depth)"
+
+[[outputs]]
+id = "yC_keenNYKoJgdpZA4wbS"
+uri = "file://.local/tasks/waste-audit-report.md"
+type = "text"
+title = "Agent Waste & Rework Audit Report"
