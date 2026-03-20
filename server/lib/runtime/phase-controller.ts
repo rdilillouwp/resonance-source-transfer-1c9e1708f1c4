@@ -141,7 +141,7 @@ async function advanceSessionInner(
       const scoringProtocolOutput = passedLogs[0]?.output || "";
       const scoringStandardOutput = completedSession?.standardOutput || "";
       if (scoringInput && scoringProtocolOutput && scoringStandardOutput) {
-        const scores = computeObjectiveScores(scoringInput, scoringStandardOutput, scoringProtocolOutput);
+        const scores = await computeObjectiveScores(scoringInput, scoringStandardOutput, scoringProtocolOutput);
         await storage.updateSessionObjectiveScores(sessionId, scores);
       }
     } catch (err) {

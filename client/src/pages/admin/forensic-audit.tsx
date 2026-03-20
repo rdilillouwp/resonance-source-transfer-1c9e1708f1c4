@@ -3,11 +3,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Search, AlertTriangle, CheckCircle, XCircle, ArrowRight, FileSearch } from "lucide-react";
+import { Loader2, Search, AlertTriangle, CheckCircle, XCircle, ArrowRight, FileSearch, Zap, Trophy, Minus } from "lucide-react";
 import { SectionHelper } from "@/components/section-helper";
 import { useState } from "react";
 import { apiRequest } from "@/lib/queryClient";
 import { Link } from "wouter";
+import { useQuery } from "@tanstack/react-query";
 
 type PhaseEntry = {
   phaseId: string;
@@ -68,6 +69,113 @@ type AuditResult = {
     };
   };
 };
+
+type VerdictClass = "PROTOCOL_WIN" | "BASELINE_WIN" | "TIE_OUTCOME_PROTOCOL_WIN_PROCESS" | "TRUE_TIE" | "INCONCLUSIVE";
+
+const VERDICT_DISPLAY: Record<string, { label: string; color: string; bg: string; border: string }> = {
+  PROTOCOL_WIN: { label: "PROTOCOL WIN", color: "text-cyan-400", bg: "bg-cyan-500/10", border: "border-cyan-500/30" },
+  BASELINE_WIN: { label: "BASELINE WIN", color: "text-red-400", bg: "bg-red-500/10", border: "border-red-500/30" },
+  TIE_OUTCOME_PROTOCOL_WIN_PROCESS: { label: "TIE · PROCESS WIN", color: "text-violet-400", bg: "bg-violet-500/10", border: "border-violet-500/30" },
+  TRUE_TIE: { label: "TRUE TIE", color: "text-zinc-400", bg: "bg-zinc-500/10", border: "border-zinc-500/30" },
+  INCONCLUSIVE: { label: "INCONCLUSIVE", color: "text-amber-400", bg: "bg-amber-500/10", border: "border-amber-500/30" },
+  baseline: { label: "BASELINE WIN", color: "text-red-400", bg: "bg-red-500/10", border: "border-red-500/30" },
+  protocol: { label: "PROTOCOL WIN", color: "text-cyan-400", bg: "bg-cyan-500/10", border: "border-cyan-500/30" },
+  tie: { label: "TIE", color: "text-zinc-400", bg: "bg-zinc-500/10", border: "border-zinc-500/30" },
+};
+
+function ComparisonVerdictBadge({ verdict }: { verdict: string }) {
+  const display = VERDICT_DISPLAY[verdict] || VERDICT_DISPLAY["INCONCLUSIVE"];
+  return (
+    <Badge variant="outline" className={`${display.bg} ${display.color} ${display.border}`} data-testid={`badge-verdict-${verdict}`}>
+      {display.label}
+    </Badge>
+  );
+}
+
+function ObjectiveScoresCard({ sessionIdA, sessionIdB }: { sessionIdA: number; sessionIdB: number }) {
+  const { data: scoresA } = useQuery<any>({
+    queryKey: ["/api/sessions", sessionIdA, "objective-scores"],
+    queryFn: async () => {
+      const res = await fetch(`/api/sessions/${sessionIdA}/objective-scores`, { credentials: "include" });
+      if (!res.ok) return null;
+      return res.json();
+    },
+    retry: false,
+  });
+  const { data: scoresB } = useQuery<any>({
+    queryKey: ["/api/sessions", sessionIdB, "objective-scores"],
+    queryFn: async () => {
+      const res = await fetch(`/api/sessions/${sessionIdB}/objective-scores`, { credentials: "include" });
+      if (!res.ok) return null;
+      return res.json();
+    },
+    retry: false,
+  });
+
+  if (!scoresA && !scoresB) return null;
+
+  return (
+    <Card className="bg-zinc-900 border-zinc-800" data-testid="card-objective-scores-comparison">
+      <CardHeader>
+        <CardTitle className="text-zinc-200 text-base">Objective Scoring Verdicts</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <p className="text-xs text-zinc-500 mb-2">Run A — Session #{sessionIdA}</p>
+            {scoresA ? (
+              <div className="space-y-2">
+                <ComparisonVerdictBadge verdict={scoresA.verdict} />
+                {scoresA.outcomeMargin != null && (
+                  <div className="grid grid-cols-3 gap-2 text-xs font-mono mt-2">
+                    <Stat label="Outcome Δ" value={`${scoresA.outcomeMargin > 0 ? "+" : ""}${scoresA.outcomeMargin}`} />
+                    <Stat label="Process Δ" value={`${scoresA.processMargin > 0 ? "+" : ""}${scoresA.processMargin}`} />
+                    <Stat label="Composite Δ" value={`${scoresA.compositeMargin > 0 ? "+" : ""}${scoresA.compositeMargin}`} />
+                  </div>
+                )}
+                {scoresA.decisiveFactors?.length > 0 && (
+                  <div className="mt-2">
+                    <p className="text-[10px] text-zinc-500 uppercase mb-1">Decisive Factors</p>
+                    {scoresA.decisiveFactors.map((f: string, i: number) => (
+                      <p key={i} className="text-xs text-zinc-400">• {f}</p>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p className="text-xs text-zinc-500">No objective scores</p>
+            )}
+          </div>
+          <div>
+            <p className="text-xs text-zinc-500 mb-2">Run B — Session #{sessionIdB}</p>
+            {scoresB ? (
+              <div className="space-y-2">
+                <ComparisonVerdictBadge verdict={scoresB.verdict} />
+                {scoresB.outcomeMargin != null && (
+                  <div className="grid grid-cols-3 gap-2 text-xs font-mono mt-2">
+                    <Stat label="Outcome Δ" value={`${scoresB.outcomeMargin > 0 ? "+" : ""}${scoresB.outcomeMargin}`} />
+                    <Stat label="Process Δ" value={`${scoresB.processMargin > 0 ? "+" : ""}${scoresB.processMargin}`} />
+                    <Stat label="Composite Δ" value={`${scoresB.compositeMargin > 0 ? "+" : ""}${scoresB.compositeMargin}`} />
+                  </div>
+                )}
+                {scoresB.decisiveFactors?.length > 0 && (
+                  <div className="mt-2">
+                    <p className="text-[10px] text-zinc-500 uppercase mb-1">Decisive Factors</p>
+                    {scoresB.decisiveFactors.map((f: string, i: number) => (
+                      <p key={i} className="text-xs text-zinc-400">• {f}</p>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p className="text-xs text-zinc-500">No objective scores</p>
+            )}
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
 
 function statusColor(status: string) {
   if (status === "passed") return "bg-emerald-500/20 text-emerald-400 border-emerald-500/30";
@@ -299,6 +407,8 @@ export default function ForensicAudit({ embedded }: { embedded?: boolean } = {})
               </CardContent>
             </Card>
           </div>
+
+          <ObjectiveScoresCard sessionIdA={result.runA.sessionId} sessionIdB={result.runB.sessionId} />
 
           <Card className="bg-zinc-900 border-zinc-800">
             <CardHeader>

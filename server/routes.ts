@@ -1982,6 +1982,15 @@ export async function registerRoutes(
       const stdParagraphs = stdOutput.split(/\n\n+/).filter(s => s.trim().length > 0).length;
       const shldParagraphs = shldOutput.split(/\n\n+/).filter(s => s.trim().length > 0).length;
 
+      let comparisonVerdict: string | undefined;
+      try {
+        const { computeObjectiveScores } = await import("./objective-scoring");
+        const scores = await computeObjectiveScores(userInput, stdOutput, shldOutput);
+        comparisonVerdict = scores.verdict;
+      } catch {
+        comparisonVerdict = undefined;
+      }
+
       const diffMetrics = {
         wordCount: { standard: stdWordCount, shielded: shldWordCount, delta: shldWordCount - stdWordCount, deltaPercent: stdWordCount > 0 ? Math.round(((shldWordCount - stdWordCount) / stdWordCount) * 100) : 0 },
         headingCount: { standard: stdHeadings, shielded: shldHeadings, delta: shldHeadings - stdHeadings },
@@ -1994,6 +2003,7 @@ export async function registerRoutes(
         codesExtracted: { tones: finalMapped.toneCodes.length, tiers: finalMapped.tierCodes.length, archetypes: finalMapped.archetypeCodes.length },
         chainDepth: phasesToRun.length,
         chainPhaseIds: phasesToRun.map(p => p.id),
+        verdict: comparisonVerdict,
       };
 
       res.json({
@@ -4136,28 +4146,35 @@ Rules:
 
       const analysisResult = await callModel({
         provider: "openai",
-        model: "gpt-5.1",
+        model: "gpt-4.1",
         messages: [
           {
             role: "system",
-            content: `You are a concise, balanced analytical assistant. Compare two AI outputs for the same input. Return ONLY valid JSON with this exact structure:
+            content: `You are a concise, balanced analytical assistant. Compare two AI outputs for the same input. Evaluate BOTH outcome quality (conclusion, relevance, clarity) AND process quality (reasoning depth, causal chains, self-correction, traceability, formalization, assumption handling). Return ONLY valid JSON with this exact structure:
 {
   "standard": {
     "pros": ["strength 1", "strength 2", ...],
     "cons": ["weakness 1", "weakness 2", ...],
-    "score": <number 1-10>
+    "score": <number 1-10>,
+    "outcomeScore": <number 1-10>,
+    "processScore": <number 1-10>
   },
   "protocol": {
     "pros": ["strength 1", "strength 2", ...],
     "cons": ["weakness 1", "weakness 2", ...],
-    "score": <number 1-10>
+    "score": <number 1-10>,
+    "outcomeScore": <number 1-10>,
+    "processScore": <number 1-10>
   },
-  "verdict": "A brief sentence explaining the overall comparison and trade-offs."
+  "verdict": "A brief sentence explaining the overall comparison and trade-offs.",
+  "processInsights": "A brief sentence specifically comparing reasoning process quality between the two outputs."
 }
 Rules:
 - Each pros/cons array should have 2-4 items (each under 120 chars)
 - Be genuinely balanced — acknowledge real strengths and weaknesses of both
-- Scores should reflect actual quality across depth, emotional intelligence, structure, vocabulary, unique perspectives, and practical utility
+- outcomeScore reflects conclusion quality, relevance, clarity, usefulness
+- processScore reflects reasoning depth, causal modeling, self-correction, traceability, formalization
+- Overall score should weight process quality (60%) higher than outcome quality (40%)
 - No markdown, no explanation — just the JSON object`,
           },
           {
@@ -4220,7 +4237,10 @@ Rules:
       }
 
       if (session.objectiveScores) {
-        return res.json(session.objectiveScores);
+        const cached = session.objectiveScores as any;
+        if (cached.verdict && cached.baseline?.outcome && cached.protocol?.outcome && cached.decisiveFactors) {
+          return res.json(cached);
+        }
       }
 
       const logs = await storage.getAuditLogs(sessionId);
@@ -4234,7 +4254,7 @@ Rules:
         return res.status(400).json({ message: "Both outputs required for scoring" });
       }
 
-      const scores = computeObjectiveScores(input, standardOutput, protocolOutput);
+      const scores = await computeObjectiveScores(input, standardOutput, protocolOutput);
       await storage.updateSessionObjectiveScores(sessionId, scores);
       res.json(scores);
     } catch (err: any) {

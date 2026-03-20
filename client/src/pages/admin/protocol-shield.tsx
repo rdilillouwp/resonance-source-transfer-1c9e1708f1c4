@@ -7,6 +7,30 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { Shield, Play, Loader2, ArrowLeftRight, Eye, EyeOff, ChevronDown, ChevronUp } from "lucide-react";
 
+type VerdictClass = "PROTOCOL_WIN" | "BASELINE_WIN" | "TIE_OUTCOME_PROTOCOL_WIN_PROCESS" | "TRUE_TIE" | "INCONCLUSIVE";
+
+const VERDICT_COLORS: Record<string, string> = {
+  PROTOCOL_WIN: "text-cyan-400 bg-cyan-500/10 border-cyan-500/30",
+  BASELINE_WIN: "text-red-400 bg-red-500/10 border-red-500/30",
+  TIE_OUTCOME_PROTOCOL_WIN_PROCESS: "text-violet-400 bg-violet-500/10 border-violet-500/30",
+  TRUE_TIE: "text-zinc-400 bg-zinc-500/10 border-zinc-500/30",
+  INCONCLUSIVE: "text-amber-400 bg-amber-500/10 border-amber-500/30",
+  baseline: "text-red-400 bg-red-500/10 border-red-500/30",
+  protocol: "text-cyan-400 bg-cyan-500/10 border-cyan-500/30",
+  tie: "text-zinc-400 bg-zinc-500/10 border-zinc-500/30",
+};
+
+const VERDICT_LABELS: Record<string, string> = {
+  PROTOCOL_WIN: "PROTOCOL WIN",
+  BASELINE_WIN: "BASELINE WIN",
+  TIE_OUTCOME_PROTOCOL_WIN_PROCESS: "TIE · PROCESS WIN",
+  TRUE_TIE: "TRUE TIE",
+  INCONCLUSIVE: "INCONCLUSIVE",
+  baseline: "BASELINE WIN",
+  protocol: "PROTOCOL WIN",
+  tie: "TIE",
+};
+
 interface DiffMetrics {
   wordCount: { standard: number; shielded: number; delta: number; deltaPercent: number };
   headingCount: { standard: number; shielded: number; delta: number };
@@ -17,6 +41,7 @@ interface DiffMetrics {
     promptSavings: number;
   };
   codesExtracted: { tones: number; tiers: number; archetypes: number };
+  verdict?: string;
 }
 
 interface ComparisonResult {
@@ -274,7 +299,15 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
 
           {result.diffMetrics && (
             <div className="glass-panel rounded-xl p-4" data-testid="panel-diff-metrics">
-              <div className="text-xs font-mono text-white/55 uppercase tracking-wider mb-3">Quality Diff Metrics</div>
+              <div className="flex items-center justify-between mb-3">
+                <div className="text-xs font-mono text-white/55 uppercase tracking-wider">Quality Diff Metrics</div>
+                {result.diffMetrics.verdict && (
+                  <span className={`text-xs font-mono font-bold px-2 py-0.5 rounded border ${VERDICT_COLORS[result.diffMetrics.verdict] || VERDICT_COLORS["INCONCLUSIVE"]}`}
+                    data-testid="badge-diff-verdict">
+                    {VERDICT_LABELS[result.diffMetrics.verdict] || result.diffMetrics.verdict}
+                  </span>
+                )}
+              </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 text-xs font-mono">
                 <div className="bg-black/20 rounded-lg border border-white/5 p-2.5 text-center">
                   <div className="text-white/50 uppercase mb-1">Words</div>

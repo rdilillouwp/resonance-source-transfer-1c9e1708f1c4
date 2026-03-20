@@ -4,9 +4,10 @@ import { ArrowLeftRight, ChevronDown, ChevronUp, Database, Star, Loader2, Thumbs
 import { ObjectiveScorecard } from "./objective-scorecard";
 
 interface StructuredAnalysis {
-  standard: { pros: string[]; cons: string[]; score: number };
-  protocol: { pros: string[]; cons: string[]; score: number };
+  standard: { pros: string[]; cons: string[]; score: number; outcomeScore?: number; processScore?: number };
+  protocol: { pros: string[]; cons: string[]; score: number; outcomeScore?: number; processScore?: number };
   verdict: string;
+  processInsights?: string;
 }
 
 function isValidStructuredAnalysis(data: any): data is StructuredAnalysis {
@@ -25,10 +26,22 @@ function isValidStructuredAnalysis(data: any): data is StructuredAnalysis {
 
 function sanitizeStructuredAnalysis(data: StructuredAnalysis): StructuredAnalysis {
   const cap = (arr: string[]) => arr.slice(0, 6);
+  const clampScore = (s: any) => Math.round(Math.min(10, Math.max(1, typeof s === "number" ? s : 5)));
   return {
-    standard: { pros: cap(data.standard.pros), cons: cap(data.standard.cons), score: Math.round(Math.min(10, Math.max(1, data.standard.score))) },
-    protocol: { pros: cap(data.protocol.pros), cons: cap(data.protocol.cons), score: Math.round(Math.min(10, Math.max(1, data.protocol.score))) },
+    standard: {
+      pros: cap(data.standard.pros), cons: cap(data.standard.cons),
+      score: clampScore(data.standard.score),
+      outcomeScore: data.standard.outcomeScore ? clampScore(data.standard.outcomeScore) : undefined,
+      processScore: data.standard.processScore ? clampScore(data.standard.processScore) : undefined,
+    },
+    protocol: {
+      pros: cap(data.protocol.pros), cons: cap(data.protocol.cons),
+      score: clampScore(data.protocol.score),
+      outcomeScore: data.protocol.outcomeScore ? clampScore(data.protocol.outcomeScore) : undefined,
+      processScore: data.protocol.processScore ? clampScore(data.protocol.processScore) : undefined,
+    },
     verdict: data.verdict.slice(0, 500),
+    processInsights: data.processInsights?.slice(0, 500),
   };
 }
 
@@ -231,6 +244,13 @@ function StructuredAnalysisView({ analysis, compact }: { analysis: StructuredAna
       <div className="flex items-center gap-4 flex-wrap">
         <ScoreBadge score={analysis.standard.score} label="Standard AI" />
         <ScoreBadge score={analysis.protocol.score} label="Protocol" />
+        {analysis.standard.outcomeScore != null && analysis.standard.processScore != null &&
+         analysis.protocol.outcomeScore != null && analysis.protocol.processScore != null && (
+          <div className="flex items-center gap-2 text-[10px] font-mono text-white/35">
+            <span>Std: O{analysis.standard.outcomeScore}/P{analysis.standard.processScore}</span>
+            <span>Proto: O{analysis.protocol.outcomeScore}/P{analysis.protocol.processScore}</span>
+          </div>
+        )}
       </div>
 
       <div className={`grid ${compact ? "grid-cols-1 gap-3" : "grid-cols-1 sm:grid-cols-2 gap-3"}`}>
@@ -262,6 +282,13 @@ function StructuredAnalysisView({ analysis, compact }: { analysis: StructuredAna
       <div className="text-xs font-mono text-white/55 leading-relaxed border-t border-white/5 pt-2" data-testid="text-verdict">
         {analysis.verdict}
       </div>
+
+      {analysis.processInsights && (
+        <div className="text-xs font-mono leading-relaxed pt-1" style={{ color: "rgba(139,92,246,0.55)" }} data-testid="text-process-insights">
+          <span className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(139,92,246,0.4)" }}>Process Quality: </span>
+          {analysis.processInsights}
+        </div>
+      )}
     </div>
   );
 }
@@ -349,19 +376,22 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
 
   const formatStructuredAnalysis = (analysis: StructuredAnalysis): string[] => {
     const lines: string[] = [];
-    lines.push(`Standard AI — Score: ${analysis.standard.score}/10`);
+    lines.push(`Standard AI — Score: ${analysis.standard.score}/10${analysis.standard.outcomeScore ? ` (Outcome: ${analysis.standard.outcomeScore}, Process: ${analysis.standard.processScore})` : ""}`);
     lines.push("  Strengths:");
     analysis.standard.pros.forEach(p => lines.push(`    + ${p}`));
     lines.push("  Weaknesses:");
     analysis.standard.cons.forEach(c => lines.push(`    - ${c}`));
     lines.push("");
-    lines.push(`Verified Analysis — Score: ${analysis.protocol.score}/10`);
+    lines.push(`Verified Analysis — Score: ${analysis.protocol.score}/10${analysis.protocol.outcomeScore ? ` (Outcome: ${analysis.protocol.outcomeScore}, Process: ${analysis.protocol.processScore})` : ""}`);
     lines.push("  Strengths:");
     analysis.protocol.pros.forEach(p => lines.push(`    + ${p}`));
     lines.push("  Weaknesses:");
     analysis.protocol.cons.forEach(c => lines.push(`    - ${c}`));
     lines.push("");
     lines.push(`Verdict: ${analysis.verdict}`);
+    if (analysis.processInsights) {
+      lines.push(`Process Quality: ${analysis.processInsights}`);
+    }
     return lines;
   };
 
