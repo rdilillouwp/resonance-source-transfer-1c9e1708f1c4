@@ -5122,6 +5122,7 @@ Rules:
         fullName: z.string().min(1).max(200),
         email: z.string().email().max(300),
         reason: z.string().min(10).max(2000),
+        requestedUses: z.number().int().min(1).max(100).optional().default(1),
       });
 
       const parsed = schema.safeParse(req.body);
@@ -5135,7 +5136,7 @@ Rules:
         fullName: parsed.data.fullName,
         email: parsed.data.email,
         company: `Code: ${inviteCode.code} (${inviteCode.label || "no label"})`,
-        reason: `[Request More Uses] ${parsed.data.reason}`,
+        reason: `[Request More Uses – ${parsed.data.requestedUses} additional] ${parsed.data.reason}`,
         ip,
       });
 

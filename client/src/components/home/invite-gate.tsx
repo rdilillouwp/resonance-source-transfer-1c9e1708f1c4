@@ -101,7 +101,7 @@ function CertificateOnlyView({ data }: { data: CertificateOnlyData }) {
                   {data.certificate.document}
                 </pre>
               </div>
-              <div className="flex justify-center">
+              <div className="flex justify-center gap-3">
                 <Button
                   onClick={handleDownload}
                   className="font-orbitron text-[12px] tracking-widest px-8"
@@ -111,6 +111,17 @@ function CertificateOnlyView({ data }: { data: CertificateOnlyData }) {
                   <FileText className="w-4 h-4 mr-2" />
                   DOWNLOAD CERTIFICATE
                 </Button>
+                <Button
+                  onClick={() => { window.history.pushState({}, "", "/profile"); window.dispatchEvent(new PopStateEvent("popstate")); }}
+                  className="font-orbitron text-[12px] tracking-widest px-6"
+                  style={{ background: "rgba(0,229,255,0.12)", border: "1px solid rgba(0,229,255,0.3)", color: "#00e5ff" }}
+                  data-testid="button-view-profile"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="mr-2">
+                    <circle cx="12" cy="7" r="4"/><path d="M5.5 21a6.5 6.5 0 0 1 13 0"/>
+                  </svg>
+                  VIEW PROFILE
+                </Button>
               </div>
             </>
           ) : (
@@ -119,6 +130,17 @@ function CertificateOnlyView({ data }: { data: CertificateOnlyData }) {
               <div className="text-sm font-mono" style={{ color: "rgba(229,233,240,0.65)" }} data-testid="text-certificate-unavailable">
                 No completed session found for this invite code. The certificate is not available.
               </div>
+              <Button
+                onClick={() => { window.history.pushState({}, "", "/profile"); window.dispatchEvent(new PopStateEvent("popstate")); }}
+                className="font-orbitron text-[12px] tracking-widest px-6 mt-4"
+                style={{ background: "rgba(0,229,255,0.12)", border: "1px solid rgba(0,229,255,0.3)", color: "#00e5ff" }}
+                data-testid="button-view-profile-no-cert"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="mr-2">
+                  <circle cx="12" cy="7" r="4"/><path d="M5.5 21a6.5 6.5 0 0 1 13 0"/>
+                </svg>
+                VIEW PROFILE
+              </Button>
             </div>
           )}
 

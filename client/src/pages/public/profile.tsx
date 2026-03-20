@@ -89,7 +89,7 @@ function SectionPanel({ title, icon: Icon, children }: { title: string; icon: ty
 export default function ProfilePage() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
-  const [requestForm, setRequestForm] = useState({ fullName: "", email: "", reason: "" });
+  const [requestForm, setRequestForm] = useState({ fullName: "", email: "", reason: "", requestedUses: 1 });
   const [purchasingTier, setPurchasingTier] = useState<string | null>(null);
 
   const profileQuery = useQuery<ProfileData>({
@@ -98,13 +98,13 @@ export default function ProfilePage() {
   });
 
   const requestMutation = useMutation({
-    mutationFn: async (data: { fullName: string; email: string; reason: string }) => {
+    mutationFn: async (data: { fullName: string; email: string; reason: string; requestedUses: number }) => {
       const res = await apiRequest("POST", "/api/public/request-uses", data);
       return res.json();
     },
     onSuccess: () => {
       toast({ title: "Request Submitted", description: "Your request for additional uses has been submitted for review." });
-      setRequestForm({ fullName: "", email: "", reason: "" });
+      setRequestForm({ fullName: "", email: "", reason: "", requestedUses: 1 });
     },
     onError: (err: Error) => {
       toast({ title: "Error", description: err.message, variant: "destructive" });
@@ -328,6 +328,20 @@ export default function ProfilePage() {
                     data-testid="input-request-email"
                   />
                 </div>
+              </div>
+              <div>
+                <label className="text-[12px] font-mono uppercase tracking-widest mb-1 block" style={{ color: "rgba(255,255,255,0.4)" }}>
+                  How Many Additional Uses
+                </label>
+                <Input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={requestForm.requestedUses}
+                  onChange={e => setRequestForm(f => ({ ...f, requestedUses: Math.max(1, Math.min(100, parseInt(e.target.value) || 1)) }))}
+                  className="font-mono text-xs bg-transparent border-white/10 text-white/80 placeholder:text-white/20 w-32"
+                  data-testid="input-request-uses-count"
+                />
               </div>
               <div>
                 <label className="text-[12px] font-mono uppercase tracking-widest mb-1 block" style={{ color: "rgba(255,255,255,0.4)" }}>

@@ -747,7 +747,19 @@ export default function PublicHome() {
                 RESONANCE
               </span>
             </div>
-            <div className="col-start-3" />
+            <div className="flex items-center justify-end col-start-3">
+              {!isAdmin && (userLabel || userCode) && remainingUses !== null && maxUses !== null && (
+                <a href="/profile" data-testid="badge-header-user"
+                  className="hidden sm:flex items-center gap-1.5 font-mono text-[10px] tracking-wider px-2.5 py-1 rounded-md cursor-pointer transition-all duration-200 truncate hover:brightness-125"
+                  style={{ background: "rgba(0,229,255,0.10)", color: "rgba(0,229,255,0.75)", border: "1px solid rgba(0,229,255,0.22)", boxShadow: "0 0 10px rgba(0,229,255,0.06)", backdropFilter: "blur(6px)" }}
+                  onClick={(e) => { e.preventDefault(); window.history.pushState({}, "", "/profile"); window.dispatchEvent(new PopStateEvent("popstate")); }}>
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="7" r="4"/><path d="M5.5 21a6.5 6.5 0 0 1 13 0"/>
+                  </svg>
+                  {userLabel || userCode} · {remainingUses}/{maxUses}
+                </a>
+              )}
+            </div>
           </header>
 
           {/* Content + right panel */}

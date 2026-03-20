@@ -7,7 +7,6 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { Skeleton } from "@/components/ui/skeleton";
 import NotFound from "@/pages/not-found";
-import { subscribeAdminStatus } from "@/lib/admin-status";
 
 import { AppLayout } from "@/components/layout/app-layout";
 import { AdminGuard } from "@/components/admin-guard";
@@ -97,81 +96,10 @@ function AdminPanel() {
   );
 }
 
-function AdminFloatingNav() {
-  const [location, setLocation] = useLocation();
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [profileInfo, setProfileInfo] = useState<{ code: string; remainingUses: number; maxUses: number } | null>(null);
-
-  useEffect(() => {
-    return subscribeAdminStatus((authenticated) => {
-      setIsAdmin(authenticated);
-    });
-  }, []);
-
-  const isPublicPage = !location.startsWith("/admin");
-
-  useEffect(() => {
-    if (isAdmin || !isPublicPage) return;
-    const code = localStorage.getItem("resonance_original_code");
-    if (!code) {
-      setProfileInfo(null);
-      return;
-    }
-    let cancelled = false;
-    async function fetchProfile() {
-      if (document.hidden) return;
-      const currentCode = localStorage.getItem("resonance_original_code");
-      if (!currentCode) {
-        setProfileInfo(null);
-        return;
-      }
-      try {
-        const res = await fetch("/api/public/profile", { credentials: "include" });
-        if (cancelled) return;
-        if (!res.ok) {
-          setProfileInfo(null);
-          return;
-        }
-        const data = await res.json();
-        if (!cancelled) {
-          setProfileInfo({ code: data.code, remainingUses: data.remainingUses, maxUses: data.maxUses });
-        }
-      } catch { }
-    }
-    fetchProfile();
-    const interval = setInterval(fetchProfile, 30000);
-    return () => { cancelled = true; clearInterval(interval); };
-  }, [isAdmin, isPublicPage, location]);
-  if (!isPublicPage) return null;
-
-  if (profileInfo) {
-    return (
-      <div
-        data-testid="badge-profile-info"
-        className="fixed top-3 right-3 z-50 flex items-center gap-1.5 px-3 py-1.5 rounded-md font-mono text-[10px] tracking-wider uppercase"
-        style={{
-          background: "rgba(0,229,255,0.12)",
-          border: "1px solid rgba(0,229,255,0.25)",
-          color: "rgba(0,229,255,0.75)",
-          boxShadow: "0 0 12px rgba(0,229,255,0.08)",
-          backdropFilter: "blur(8px)",
-        }}>
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="12" cy="7" r="4"/>
-          <path d="M5.5 21a6.5 6.5 0 0 1 13 0"/>
-        </svg>
-        {profileInfo.code} · {profileInfo.remainingUses}/{profileInfo.maxUses}
-      </div>
-    );
-  }
-
-  return null;
-}
 
 function AppRouter() {
   return (
     <>
-      <AdminFloatingNav />
       <Suspense fallback={<PageLoadingFallback />}>
         <Switch>
           <Route path="/" component={PublicHome} />
