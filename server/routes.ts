@@ -7009,7 +7009,7 @@ Rules:
         }
 
         const compGroupDisplayMode = (session.displayMode as DisplayMode) || "STANDARD";
-        const compGroupEffectiveMode = isAdmin ? "ADMIN" as DisplayMode : compGroupDisplayMode;
+        const compGroupEffectiveMode = compGroupDisplayMode;
 
         let compressedProtocolOutput = protocolOutput;
         let compressedStdOutput = standardOutput;
@@ -7483,14 +7483,14 @@ Be specific about content differences, not process details. Do not mention inter
       });
 
       const storedDisplayMode = (session.displayMode as DisplayMode) || "STANDARD";
-      const safeDisplayMode = (!isAdminViewer && storedDisplayMode === "ADMIN") ? "STANDARD" : storedDisplayMode;
+      const safeDisplayMode = storedDisplayMode === "ADMIN" ? "STANDARD" : storedDisplayMode;
       const requestedMode = (req.query.displayMode as string) || undefined;
       const effectiveDisplayMode = (() => {
         if (requestedMode && isValidDisplayMode(requestedMode)) {
-          if (requestedMode === "ADMIN" && !isAdminViewer) return safeDisplayMode;
+          if (requestedMode === "ADMIN") return safeDisplayMode;
           return requestedMode as DisplayMode;
         }
-        return isAdminViewer ? "ADMIN" : safeDisplayMode;
+        return safeDisplayMode;
       })();
 
       const compressionResult = compressOutput(
@@ -7584,8 +7584,8 @@ Be specific about content differences, not process details. Do not mention inter
         return res.status(400).json({ message: "Invalid display mode. Must be one of: QUICK, STANDARD, DEEP" });
       }
 
-      if (displayMode === "ADMIN" && !userSession.isAdmin) {
-        return res.status(403).json({ message: "ADMIN mode is only available for admin sessions" });
+      if (displayMode === "ADMIN") {
+        return res.status(400).json({ message: "ADMIN display mode is not available. Use QUICK, STANDARD, or DEEP." });
       }
 
       await storage.updateUserSessionDisplayModePreference(userSession.id, displayMode);

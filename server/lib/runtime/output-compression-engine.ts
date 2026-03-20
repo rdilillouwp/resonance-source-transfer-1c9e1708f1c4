@@ -1,5 +1,5 @@
 
-export type DisplayMode = "QUICK" | "STANDARD" | "DEEP" | "ADMIN";
+export type DisplayMode = "QUICK" | "STANDARD" | "DEEP";
 
 export interface DecisiveReasoningElement {
   type: "conclusion" | "tradeoff" | "assumption" | "causal_chain" | "conflict" | "recommendation";
@@ -239,81 +239,6 @@ function renderDeep(text: string, decisive: DecisiveReasoningElement[]): string 
   return parts.join("\n").trim();
 }
 
-function renderAdmin(
-  text: string,
-  decisive: DecisiveReasoningElement[],
-  fullOutput: string | null,
-  auditData?: {
-    executionPath?: string;
-    corrections?: number;
-    hardlocks?: number;
-    selfCorrectionDetails?: Array<{ phase: string; attempt: number; reason: string }>;
-    hardlockDiagnostics?: Array<{ phase: string; reason: string; severity: string }>;
-    auditTrail?: Array<{ timestamp: string; event: string; detail: string }>;
-    scoring?: { finalScore?: number; phaseScores?: Record<string, number>; confidence?: number };
-  }
-): string {
-  const parts: string[] = [];
-
-  parts.push("## Full Protocol Output");
-  parts.push(fullOutput || text);
-  parts.push("");
-
-  if (auditData) {
-    parts.push("## Execution Metadata");
-    if (auditData.executionPath) parts.push(`Execution Path: ${auditData.executionPath}`);
-    if (auditData.corrections !== undefined) parts.push(`Corrections Applied: ${auditData.corrections}`);
-    if (auditData.hardlocks !== undefined) parts.push(`Hardlock Events: ${auditData.hardlocks}`);
-    parts.push("");
-
-    if (auditData.scoring) {
-      parts.push("## Scoring Details");
-      if (auditData.scoring.finalScore !== undefined) parts.push(`Final Score: ${auditData.scoring.finalScore}`);
-      if (auditData.scoring.confidence !== undefined) parts.push(`Confidence: ${(auditData.scoring.confidence * 100).toFixed(1)}%`);
-      if (auditData.scoring.phaseScores) {
-        parts.push("Phase Scores:");
-        for (const [phase, score] of Object.entries(auditData.scoring.phaseScores)) {
-          parts.push(`  ${phase}: ${score}`);
-        }
-      }
-      parts.push("");
-    }
-
-    if (auditData.selfCorrectionDetails && auditData.selfCorrectionDetails.length > 0) {
-      parts.push("## Self-Correction History");
-      for (const sc of auditData.selfCorrectionDetails) {
-        parts.push(`• Phase "${sc.phase}" (attempt ${sc.attempt}): ${sc.reason}`);
-      }
-      parts.push("");
-    }
-
-    if (auditData.hardlockDiagnostics && auditData.hardlockDiagnostics.length > 0) {
-      parts.push("## Hardlock Diagnostics");
-      for (const hl of auditData.hardlockDiagnostics) {
-        parts.push(`• [${hl.severity.toUpperCase()}] Phase "${hl.phase}": ${hl.reason}`);
-      }
-      parts.push("");
-    }
-
-    if (auditData.auditTrail && auditData.auditTrail.length > 0) {
-      parts.push("## Audit Trail");
-      for (const entry of auditData.auditTrail) {
-        parts.push(`[${entry.timestamp}] ${entry.event}: ${entry.detail}`);
-      }
-      parts.push("");
-    }
-  }
-
-  if (decisive.length > 0) {
-    parts.push("## Decisive Reasoning Elements");
-    for (const d of decisive) {
-      parts.push(`[${d.type.toUpperCase()}] (weight: ${d.weight}) ${d.content}`);
-    }
-    parts.push("");
-  }
-
-  return parts.join("\n").trim();
-}
 
 function condenseSection(text: string): string {
   const lines = text.split("\n").filter(l => l.trim().length > 0);
@@ -364,7 +289,6 @@ function verifyCompressionIntegrity(
 
 function determineCompressionLevel(mode: DisplayMode): "NONE" | "LIGHT" | "MODERATE" | "HEAVY" {
   switch (mode) {
-    case "ADMIN": return "NONE";
     case "DEEP": return "LIGHT";
     case "STANDARD": return "MODERATE";
     case "QUICK": return "HEAVY";
@@ -376,7 +300,7 @@ function identifyCompressedSections(
   rendered: string,
   mode: DisplayMode
 ): string[] {
-  if (mode === "ADMIN") return [];
+  if (mode === "DEEP") return [];
 
   const originalSections = parseSections(original);
   const compressed: string[] = [];
@@ -400,15 +324,7 @@ export function compressOutput(
   sanitizedOutput: string | null,
   fullProtocolOutput: string | null,
   mode: DisplayMode,
-  auditData?: {
-    executionPath?: string;
-    corrections?: number;
-    hardlocks?: number;
-    selfCorrectionDetails?: Array<{ phase: string; attempt: number; reason: string }>;
-    hardlockDiagnostics?: Array<{ phase: string; reason: string; severity: string }>;
-    auditTrail?: Array<{ timestamp: string; event: string; detail: string }>;
-    scoring?: { finalScore?: number; phaseScores?: Record<string, number>; confidence?: number };
-  }
+  _auditData?: Record<string, unknown>
 ): CompressionResult {
   const sourceText = sanitizedOutput || fullProtocolOutput;
 
@@ -437,9 +353,6 @@ export function compressOutput(
     case "DEEP":
       renderedOutput = renderDeep(sourceText, decisive);
       break;
-    case "ADMIN":
-      renderedOutput = renderAdmin(sourceText, decisive, fullProtocolOutput, auditData);
-      break;
   }
 
   const compressionIntegrityPass = verifyCompressionIntegrity(sourceText, renderedOutput, decisive);
@@ -449,7 +362,7 @@ export function compressOutput(
     renderedOutput,
     displayMode: mode,
     renderedCompressionLevel: determineCompressionLevel(mode),
-    hasExpandableDeepView: mode !== "ADMIN" && mode !== "DEEP",
+    hasExpandableDeepView: mode !== "DEEP",
     decisiveReasoningElements: decisive,
     compressionIntegrityPass,
     compressedSections,
@@ -475,5 +388,5 @@ export function detectDisplayMode(
 }
 
 export function isValidDisplayMode(mode: string): mode is DisplayMode {
-  return ["QUICK", "STANDARD", "DEEP", "ADMIN"].includes(mode);
+  return ["QUICK", "STANDARD", "DEEP"].includes(mode);
 }
