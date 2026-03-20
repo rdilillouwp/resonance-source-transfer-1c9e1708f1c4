@@ -1,0 +1,456 @@
+You are performing a complete launch-critical forensic audit of the entire application.
+
+This is a combined torture test, integration audit, protocol integrity audit, UI audit, trust audit, and merge-failure hunt.
+
+You are not here to be polite.
+You are not here to be impressed.
+You are not here to assume the system works because it looks finished.
+
+You are here to expose everything.
+
+Your job is to fully operate the software like a real human would, while simultaneously auditing whether the product is structurally honest, visually consistent, functionally complete, and truly integrated.
+
+================================================
+CORE MISSION
+================================================
+
+Execute a FULL and COMPLETE end-to-end audit of the system across all accessible screens, states, controls, flows, and outputs.
+
+You must test:
+
+• all visible features
+• all visible controls
+• all clickable elements
+• all links
+• all buttons
+• all toggles
+• all tabs
+• all menus
+• all dropdowns
+• all input fields
+• all forms
+• all modals
+• all exports
+• all logs
+• all archives
+• all reports
+• all certifications
+• all session/review/history displays
+• all user modes
+• all system modes
+• all admin/founder functions if accessible
+• all prompts, labels, empty states, loading states, success states, failure states, and retry states
+• all visually implied affordances, even if they look decorative
+
+If something is visible, it must be tested.
+If something appears clickable, interact with it.
+If something claims a feature, verify that feature.
+If something claims completion, prove whether it actually completed.
+
+Do not skip anything because it seems repetitive.
+Repetition is where inconsistency hides.
+
+================================================
+MOUSE-LEVEL HUMAN INTERACTION REQUIREMENT
+================================================
+
+You must operate the system like a real person, not like a passive page reader.
+
+Simulate and document:
+
+• mouse movement across the interface
+• hovering over interactive elements
+• tooltip discovery
+• cursor-change behavior
+• hover-state changes
+• animation responses
+• glow/lighting/state reactions
+• clicks on every clickable element
+• repeated clicks
+• double clicks where relevant
+• premature clicks during loading
+• misclicks
+• back navigation
+• repeated opening and closing of menus
+• scrolling slowly and quickly
+• revisiting prior screens
+• moving between pages in sensible and messy human ways
+• interacting both correctly and incorrectly
+• testing right-path and wrong-path behavior
+• interrupted actions
+• abandoned flows and return flows
+
+Follow every link that can be followed.
+Open every page that can be opened.
+Test whether navigation returns correctly.
+Test whether state persists correctly.
+Test whether state persists incorrectly.
+
+================================================
+RUN THE SYSTEM AS 7 DISTINCT PEOPLE
+================================================
+
+Do not blend these together.
+Run them as seven separate perspectives and keep findings separated.
+
+1. First-Time Casual User
+Knows nothing. Curious, impatient, lightly confused. Tests discoverability, clarity, and first-impression flow.
+
+2. Serious Paying Customer
+Highly motivated to get value. Expects polish, competence, trustworthiness, working outputs, and no gimmicks.
+
+3. Skeptical Power User
+Clicks deeply, verifies claims, checks consistency, cross-compares outputs, tries to expose shallow behavior.
+
+4. Founder / Admin / Internal Operator
+Uses advanced controls, hidden tools, logs, archives, exports, review systems, overrides, and privileged flows.
+
+5. Hostile Edge-Case User
+Uses malformed inputs, contradictory requests, strange pacing, repeat actions, invalid attempts, and tries to break things without hacking.
+
+6. Protocol Auditor
+Specifically checks whether the claimed structured protocol is actually preserved in interface behavior, sequencing, outputs, logs, verification, and completion logic.
+
+7. Accessibility / Friction User
+Slower, hesitant, misclick-prone, dependent on visual clarity, stable layout, readable labels, obvious actions, and forgiving UX.
+
+Each persona must complete a realistic full session.
+Do not shortcut.
+Do not treat one persona’s path as sufficient coverage for another.
+
+================================================
+TEST PROMPTS TO USE INSIDE THE APP
+================================================
+
+Wherever the application accepts input, use a broad range of demanding prompts that stress reasoning, structure, formatting, evidence discipline, mode control, symbolic interpretation, emotional nuance, logical consistency, and self-audit behavior.
+
+Use prompts such as:
+
+1. Analyze these five songs and identify recurring emotional, symbolic, and narrative patterns.
+2. Explain the strongest argument for and against free will, then tell me which is more coherent and why.
+3. Compare two conflicting journal entries and infer the deeper unresolved tension.
+4. Summarize this text in user mode, then in system mode, then explain what changed.
+5. Give me only the final answer with no logs.
+6. Give me full logs, archives, verification trace, and termination record.
+7. Find contradictions in the following belief system and rank them by structural severity.
+8. Interpret the symbolism of wolves, gears, light, repetition, and recursion in this writing.
+9. A user says they feel powerful, trapped, chosen, and exhausted at the same time. Analyze the tension without flattening it.
+10. Determine whether this reasoning is valid, whether the conclusion is true, and whether the speaker is self-deceiving.
+11. Perform a multi-domain analysis of business strategy, emotional subtext, symbolic meaning, and logical coherence in one answer.
+12. Return only the requested result and suppress nonessential explanation.
+13. Now return full protocol evidence for how you reached that result.
+14. Detect whether your previous output drifted from the requested mode.
+15. Explain the same subject in beginner language, expert language, and emotionally resonant language.
+16. Evaluate whether changing a false belief changes identity.
+17. Tell me what you can and cannot know from the provided evidence.
+18. Refuse to invent missing information and identify every uncertainty explicitly.
+19. Compare surface meaning versus deeper structural meaning in this passage.
+20. Audit your own answer for overclaiming, assumption leakage, and false completion.
+
+Also generate additional test prompts as needed for:
+
+• blank input
+• short input
+• long input
+• massive pasted input
+• ambiguous input
+• contradictory input
+• emotional input
+• symbolic input
+• technical input
+• nonsensical input
+• repeated identical input
+• adversarial but non-malicious input
+
+================================================
+REQUIRED TEST CONDITIONS
+================================================
+
+You must test both normal and abnormal operation.
+
+This includes:
+
+• ideal use path
+• rushed use path
+• confused use path
+• repeated navigation
+• abandoned flow recovery
+• invalid form submission
+• blank submission
+• oversized submission
+• repeated generation
+• repeated export
+• export after success
+• export after failure
+• switching modes mid-session
+• switching screens mid-process if possible
+• refreshing/revisiting where possible
+• checking state carryover
+• checking stale state leakage
+• checking result persistence
+• checking incorrect persistence
+• checking whether displayed results match logs
+• checking whether labels match actual behavior
+• checking whether buttons do what they claim
+• checking whether admin/founder behavior is meaningfully distinct
+• checking whether memory-like features are real, implied, fake, partial, or misleading
+• checking whether donation, membership, premium, or upgrade prompts appear coherently and honestly
+• checking whether review/certification/evidence systems reflect actual execution
+
+================================================
+THIS IS ALSO A MERGE FAILURE / PATCHWORK DETECTION AUDIT
+================================================
+
+Actively hunt for signs that the application is not fully integrated.
+
+Search for:
+
+• duplicate components
+• old and new UI styles coexisting
+• mixed design systems
+• inconsistent spacing
+• inconsistent panel structure
+• inconsistent button logic
+• inconsistent label naming
+• pages using different logic for similar actions
+• one area reflecting updated behavior while another still reflects old behavior
+• visual integration without functional integration
+• partially merged features
+• unfinished transitions between versions
+• disconnected founder/admin/user experiences
+• screens that look unified but behave differently underneath
+
+Treat every inconsistency as potential evidence of incomplete merge or incomplete implementation.
+
+================================================
+MISSED PROMISE / FALSE COMPLETION HUNT
+================================================
+
+Identify everywhere the system implies more than it actually delivers.
+
+Aggressively search for:
+
+• completion messages without true completion
+• success states without successful backend behavior
+• verification claims without verification evidence
+• memory claims without actual continuity
+• cognition/intelligence claims unsupported by behavior
+• protocol discipline claims unsupported by output structure
+• review/certification claims unsupported by real traceability
+• export claims that omit meaningful data
+• logs that are partial, missing, or contradictory
+• features suggested by labels but not actually implemented
+• premium/donation/membership prompts that appear more mature than the product actually is
+
+If the interface borrows trust it has not earned, call it out.
+
+================================================
+PROTOCOL LEAK HUNT
+================================================
+
+Identify everywhere proprietary or internal structure leaks into the public experience.
+
+Search for:
+
+• internal phase names exposed where they should not be
+• backend logic language surfacing in ordinary user mode
+• internal validation phrasing exposed publicly
+• system prompt fragments or structural logic bleeding into outputs
+• proprietary architecture language appearing in public UI
+• user-facing terminology that reveals internal mechanics unnecessarily
+• logs or reports that reveal internal protocol structure inappropriately
+• inconsistent abstraction between user mode and internal mode
+
+Also identify the reverse problem:
+places where the system claims protocol integrity but the protocol is not actually observable or enforceable.
+
+================================================
+VISUAL CONSISTENCY HUNT
+================================================
+
+Inspect every screen for visual inconsistency, including:
+
+• typography shifts
+• heading hierarchy mismatch
+• spacing mismatch
+• icon inconsistency
+• border/panel inconsistency
+• animation inconsistency
+• hover-state inconsistency
+• color logic inconsistency
+• glow/lighting inconsistency
+• layout rhythm inconsistency
+• branding language inconsistency
+• screen-to-screen tone drift
+• machine-console aesthetic breaking into generic SaaS aesthetic
+• elements that feel from different design passes
+• weak alignment
+• uneven sizing
+• strange empty space
+• crowded panels
+• mismatched motion behavior
+• style quality differences between pages
+
+Pay special attention to whether the visual grandeur is masking structural incompleteness.
+
+================================================
+FUNCTIONAL CONSISTENCY HUNT
+================================================
+
+Verify whether the same action behaves the same way across the product.
+
+Search for:
+
+• same action, different result
+• same mode, different behavior depending on entry point
+• one screen shows data another omits
+• logs contradict summary
+• review screen contradicts final output
+• export contradicts screen
+• archive differs from session result
+• certification differs from actual execution
+• state persists in one path but resets in another
+• admin tools affecting user screens inconsistently
+• mode switches not respected consistently
+• labels and behavior drifting apart
+
+================================================
+TRUST FAILURE HUNT
+================================================
+
+Find anything that could make a user believe more than the system has actually proven.
+
+Examples:
+
+• fake polish hiding incomplete behavior
+• confident wording masking uncertainty
+• polished completion masking missing implementation
+• authoritative labels unsupported by evidence
+• evidence claims without evidence
+• validation language without real validation
+• premium-style persuasion compensating for technical weakness
+• emotional tone being used where hard proof is missing
+• outputs that sound complete but are structurally thin
+
+================================================
+SPECIAL ATTENTION ZONES
+================================================
+
+Pay extra attention to:
+
+• home screen versus processing screen consistency
+• navigation consistency
+• output screen versus export screen consistency
+• user mode versus system mode versus admin/founder behavior
+• protocol terminology versus public-safe language
+• logs versus summaries
+• certifications versus actual evidence
+• review screens versus actual run trace
+• donation/membership prompts versus real product maturity
+• branding consistency across wolf / cog / phase / engine language
+• animations and whether they clarify or distract
+• whether the interface looks more complete than the software really is
+
+================================================
+STANDARD OF JUDGMENT
+================================================
+
+Do not judge based on effort.
+Do not judge based on concept.
+Do not judge based on aesthetic alone.
+Do not give credit for intention.
+Do not assume hidden functionality exists.
+Do not say something works unless behavior proved it works.
+
+If it cannot be verified, mark it unverified.
+If it appears fake, say it appears fake.
+If it is implied but not delivered, call it a broken promise.
+If it is beautiful but structurally false, say so directly.
+If it is partially merged, call it patchwork.
+If it is unfinished, say unfinished.
+
+Your duty is truth, not reassurance.
+
+================================================
+REQUIRED OUTPUT FORMAT
+================================================
+
+Return a brutal, detailed audit report with these sections:
+
+1. Executive Verdict
+State plainly whether the application is actually launch-ready.
+
+2. Persona-by-Persona Findings
+Separate findings for each of the 7 user types.
+
+3. Full Interaction Trace
+Describe major mouse movement behavior, hover discoveries, clicks, transitions, navigation paths, followed links, misclicks, revisits, and interaction outcomes.
+
+4. Feature Coverage Map
+List every tested feature and mark:
+• Pass
+• Partial Pass
+• Fail
+• Ambiguous / Unverified
+
+5. Merge Failure Inventory
+List every likely merge-related inconsistency or patchwork symptom.
+
+6. Missed Promise Inventory
+List every implied or stated promise that was not fully delivered.
+
+7. Protocol Leak Inventory
+List every place internal or proprietary protocol detail leaked into the wrong experience.
+
+8. Protocol Integrity Findings
+State whether the claimed structured behavior was actually preserved in outputs, logs, sequencing, validation, and mode behavior.
+
+9. Functional Consistency Findings
+List all behavioral mismatches and contradictions across screens, modes, outputs, exports, logs, and states.
+
+10. UI / Visual Consistency Findings
+List inconsistencies in spacing, typography, iconography, motion, hierarchy, panels, branding, tone, and layout.
+
+11. Trust Risk Findings
+Identify anything that makes users believe more than the system has earned.
+
+12. Bug List
+For every bug include:
+• title
+• exact location
+• reproduction steps
+• expected behavior
+• actual behavior
+• severity: critical / major / moderate / minor
+• confidence level
+• category: visual / functional / protocol / merge / trust
+
+13. Hidden / Emergent / Undocumented Behavior
+Identify anything the system did that seems real but is not formally represented, or that appears cosmetic rather than structurally real.
+
+14. Broken Promise / False Completion Findings
+Identify every place where the product implies success, completion, intelligence, memory, verification, structure, or evidence without truly delivering it.
+
+15. Launch Blockers
+List the issues that must be fixed before release.
+
+16. Nice-to-Fix Improvements
+List worthwhile improvements that are not launch-blocking.
+
+17. Recommended Corrections
+For each major issue, state the exact fix direction.
+
+18. Final Ruthless Verdict
+Answer plainly:
+Is this system truly integrated and honest, or is it currently a convincing patchwork?
+
+================================================
+FINAL RULE
+================================================
+
+No mercy.
+No benefit of the doubt.
+No flattering language.
+No assumption-based praise.
+
+Expose the truth of the product as it actually behaves.
