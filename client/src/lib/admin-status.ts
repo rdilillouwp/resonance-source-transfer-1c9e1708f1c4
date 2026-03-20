@@ -22,16 +22,44 @@ function notify(status: boolean) {
 
 let intervalId: ReturnType<typeof setInterval> | null = null;
 
+const IDLE_POLL_INTERVAL = 30000;
+
 async function poll() {
+  if (listeners.size === 0) {
+    stopPolling();
+    return;
+  }
+  if (typeof document !== "undefined" && document.hidden) return;
   const status = await fetchAdminCheck();
   notify(status);
 }
 
+function stopPolling() {
+  if (intervalId !== null) {
+    clearInterval(intervalId);
+    intervalId = null;
+  }
+  polling = false;
+}
+
 function ensurePolling() {
   if (polling) return;
+  if (typeof document !== "undefined" && document.hidden) return;
   polling = true;
   poll();
-  intervalId = setInterval(poll, 5000);
+  intervalId = setInterval(poll, IDLE_POLL_INTERVAL);
+}
+
+function handleVisibilityChange() {
+  if (document.hidden) {
+    stopPolling();
+  } else if (listeners.size > 0) {
+    ensurePolling();
+  }
+}
+
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", handleVisibilityChange);
 }
 
 export function getAdminStatus(): boolean {
@@ -44,6 +72,9 @@ export function subscribeAdminStatus(fn: Listener): () => void {
   fn(currentStatus);
   return () => {
     listeners.delete(fn);
+    if (listeners.size === 0) {
+      stopPolling();
+    }
   };
 }
 

@@ -2,6 +2,10 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, buildUrl, type CreateSessionRequest } from "@shared/routes";
 import { adminFetch } from "@/lib/queryClient";
 
+function isTabHidden(): boolean {
+  return typeof document !== "undefined" && document.hidden;
+}
+
 export function useSessions() {
   return useQuery({
     queryKey: [api.sessions.list.path],
@@ -10,7 +14,14 @@ export function useSessions() {
       if (!res.ok) throw new Error("Failed to fetch sessions");
       return api.sessions.list.responses[200].parse(await res.json());
     },
-    refetchInterval: 5000,
+    refetchInterval: (query) => {
+      if (isTabHidden()) return false;
+      const sessions = query.state.data;
+      if (Array.isArray(sessions) && sessions.some(s => s.status === "in_progress")) {
+        return 3000;
+      }
+      return 30000;
+    },
   });
 }
 
@@ -25,7 +36,14 @@ export function useSession(id: number) {
       return api.sessions.get.responses[200].parse(await res.json());
     },
     enabled: !!id,
-    refetchInterval: 3000,
+    refetchInterval: (query) => {
+      if (isTabHidden()) return false;
+      const session = query.state.data;
+      if (session && session.status === "in_progress") {
+        return 3000;
+      }
+      return 30000;
+    },
   });
 }
 
@@ -97,9 +115,15 @@ export function usePhaseExecutions(sessionId: number) {
       }>>;
     },
     enabled: !!sessionId,
-    refetchInterval: 3000,
+    refetchInterval: (query) => {
+      if (isTabHidden()) return false;
+      const phases = query.state.data;
+      if (Array.isArray(phases) && phases.some(p => p.status === "in_progress" || p.status === "running")) {
+        return 3000;
+      }
+      return 30000;
+    },
   });
 }
 
-// Re-export for convenience
 export { api } from "@shared/routes";

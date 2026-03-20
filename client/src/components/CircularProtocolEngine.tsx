@@ -239,41 +239,59 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
       : runState === "hardlocked" ? 0
       : 0.002;
     let prevTime: number | null = null;
+    let cancelled = false;
     const animate = (now: number) => {
-      if (prevTime === null) { prevTime = now; cogRafRef.current = requestAnimationFrame(animate); return; }
-      const dtMs = now - prevTime;
-      prevTime = now;
-      const dt = dtMs / 1000;
+      if (cancelled) return;
+      try {
+        if (prevTime === null) { prevTime = now; cogRafRef.current = requestAnimationFrame(animate); return; }
+        const dtMs = now - prevTime;
+        prevTime = now;
+        const dt = Math.min(dtMs / 1000, 0.1);
 
-      const easeFactor = runState === "hardlocked" ? 8 : 3;
-      cogSpeedRef.current += (targetSpeed - cogSpeedRef.current) * Math.min(1, dt * easeFactor);
-      const effectiveSpeed = retryStutter ? cogSpeedRef.current * 0.1 : cogSpeedRef.current;
-      cogAngleRef.current += dt * effectiveSpeed * (180 / Math.PI);
+        const easeFactor = runState === "hardlocked" ? 8 : 3;
+        cogSpeedRef.current += (targetSpeed - cogSpeedRef.current) * Math.min(1, dt * easeFactor);
+        const effectiveSpeed = retryStutter ? cogSpeedRef.current * 0.1 : cogSpeedRef.current;
+        cogAngleRef.current += dt * effectiveSpeed * (180 / Math.PI);
 
-      heartbeatRef.current = (heartbeatRef.current + dt * 0.01) % 1;
+        if (!isFinite(cogAngleRef.current)) cogAngleRef.current = 0;
 
-      const target = targetWheelRotation.current;
-      const diff = target - wheelRotationRef.current;
-      if (Math.abs(diff) >= 0.002) {
-        wheelRotationRef.current += diff * Math.min(1, dt * 5);
-      } else {
-        wheelRotationRef.current = target;
+        heartbeatRef.current = (heartbeatRef.current + dt * 0.01) % 1;
+
+        const target = targetWheelRotation.current;
+        const diff = target - wheelRotationRef.current;
+        if (Math.abs(diff) >= 0.002) {
+          wheelRotationRef.current += diff * Math.min(1, dt * 5);
+        } else {
+          wheelRotationRef.current = target;
+        }
+        const wDeg = wheelRotationRef.current * 180 / Math.PI;
+        if (wheelGroup1Ref.current) wheelGroup1Ref.current.style.transform = `rotate(${wDeg}deg)`;
+        if (wheelGroup2Ref.current) wheelGroup2Ref.current.style.transform = `rotate(${wDeg}deg)`;
+
+        frameCountRef.current++;
+        if (frameCountRef.current % 10 === 0) {
+          if (!cancelled) {
+            setCogRotation(cogAngleRef.current);
+            setHeartbeat(heartbeatRef.current);
+            setWheelRotation(wheelRotationRef.current);
+          }
+        }
+
+        if (!cancelled) {
+          cogRafRef.current = requestAnimationFrame(animate);
+        }
+      } catch {
+        cancelled = true;
       }
-      const wDeg = wheelRotationRef.current * 180 / Math.PI;
-      if (wheelGroup1Ref.current) wheelGroup1Ref.current.style.transform = `rotate(${wDeg}deg)`;
-      if (wheelGroup2Ref.current) wheelGroup2Ref.current.style.transform = `rotate(${wDeg}deg)`;
-
-      frameCountRef.current++;
-      if (frameCountRef.current % 10 === 0) {
-        setCogRotation(cogAngleRef.current);
-        setHeartbeat(heartbeatRef.current);
-        setWheelRotation(wheelRotationRef.current);
-      }
-
-      cogRafRef.current = requestAnimationFrame(animate);
     };
     cogRafRef.current = requestAnimationFrame(animate);
-    return () => { if (cogRafRef.current) cancelAnimationFrame(cogRafRef.current); };
+    return () => {
+      cancelled = true;
+      if (cogRafRef.current !== null) {
+        cancelAnimationFrame(cogRafRef.current);
+        cogRafRef.current = null;
+      }
+    };
   }, [runState, retryStutter, transitionBurst]);
 
   useEffect(() => {
@@ -357,20 +375,34 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
   useEffect(() => {
     if (!transferParticle) return;
+    let cancelled = false;
     const animate = (now: number) => {
-      const raw = Math.min((now - transferParticle.startTime) / 500, 1);
-      setParticleProgress(raw);
-      if (raw < 1) { rafRef.current = requestAnimationFrame(animate); }
-      else {
-        rafRef.current = null;
-        const idx = transferParticle.toIdx;
-        setTransferParticle(null);
-        setIgnitingIdx(idx);
-        igniteTimerRef.current = setTimeout(() => setIgnitingIdx(null), 400);
+      if (cancelled) return;
+      try {
+        const raw = Math.min((now - transferParticle.startTime) / 500, 1);
+        if (!cancelled) setParticleProgress(raw);
+        if (raw < 1) { rafRef.current = requestAnimationFrame(animate); }
+        else {
+          rafRef.current = null;
+          if (!cancelled) {
+            const idx = transferParticle.toIdx;
+            setTransferParticle(null);
+            setIgnitingIdx(idx);
+            igniteTimerRef.current = setTimeout(() => setIgnitingIdx(null), 400);
+          }
+        }
+      } catch {
+        cancelled = true;
       }
     };
     rafRef.current = requestAnimationFrame(animate);
-    return () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); };
+    return () => {
+      cancelled = true;
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
   }, [transferParticle]);
 
   useEffect(() => () => {
@@ -380,6 +412,8 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
     if (handoffTimerRef.current) clearTimeout(handoffTimerRef.current);
     if (transitionBurstTimerRef.current) clearTimeout(transitionBurstTimerRef.current);
     if (sigilPulseTimerRef.current) clearTimeout(sigilPulseTimerRef.current);
+    if (rafRef.current !== null) { cancelAnimationFrame(rafRef.current); rafRef.current = null; }
+    if (cogRafRef.current !== null) { cancelAnimationFrame(cogRafRef.current); cogRafRef.current = null; }
   }, []);
 
   const phaseStateMap = useMemo(() => {

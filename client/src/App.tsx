@@ -119,14 +119,20 @@ function AdminFloatingNav() {
 
   useEffect(() => {
     if (isAdmin || !isPublicPage) return;
+    const code = localStorage.getItem("resonance_original_code");
+    if (!code) {
+      setProfileInfo(null);
+      return;
+    }
     let cancelled = false;
     async function fetchProfile() {
+      if (document.hidden) return;
+      const currentCode = localStorage.getItem("resonance_original_code");
+      if (!currentCode) {
+        setProfileInfo(null);
+        return;
+      }
       try {
-        const code = localStorage.getItem("resonance_original_code");
-        if (!code) {
-          setProfileInfo(null);
-          return;
-        }
         const res = await fetch("/api/public/profile", { credentials: "include" });
         if (cancelled) return;
         if (!res.ok) {
@@ -140,7 +146,7 @@ function AdminFloatingNav() {
       } catch { }
     }
     fetchProfile();
-    const interval = setInterval(fetchProfile, 5000);
+    const interval = setInterval(fetchProfile, 30000);
     return () => { cancelled = true; clearInterval(interval); };
   }, [isAdmin, isPublicPage, location]);
   if (!isPublicPage) return null;

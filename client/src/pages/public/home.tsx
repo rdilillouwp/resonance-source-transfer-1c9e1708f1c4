@@ -4533,7 +4533,9 @@ export default function PublicHome() {
   }, [accessToken]);
 
   useEffect(() => {
+    let interval: ReturnType<typeof setInterval> | null = null;
     const fetchSystemStats = async () => {
+      if (document.hidden) return;
       try {
         const res = await fetch("/api/public/system-stats");
         if (res.ok) {
@@ -4543,8 +4545,17 @@ export default function PublicHome() {
       } catch { }
     };
     fetchSystemStats();
-    const interval = setInterval(fetchSystemStats, 5000);
-    return () => clearInterval(interval);
+    interval = setInterval(fetchSystemStats, 30000);
+    const onVisChange = () => {
+      if (!document.hidden) {
+        fetchSystemStats();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisChange);
+    return () => {
+      if (interval) clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisChange);
+    };
   }, []);
 
   useEffect(() => {
