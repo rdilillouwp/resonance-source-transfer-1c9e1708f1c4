@@ -44,9 +44,10 @@ The application features distinct Public User Interface and Admin Control Panel 
 **Backend:**
 - **Technology Stack**: Express.js, TypeScript, PostgreSQL (Drizzle ORM).
 - **Core Engine**: Manages 24 commercial and 10 psychological phases with validation, retry logic, hardlock management, audit logging, and global Section 0 enforcement. Supports various route profiles.
-- **Adaptive Phase Routing**: Content-aware initial phase activation and mid-run route adaptation based on Spine outputs.
+- **Adaptive Phase Routing**: Content-aware initial phase activation and mid-run route adaptation based on Spine outputs. Includes deterministic complexity tiering (express/standard/deep) with protected category floors, goal validation safety gates, and safe escalation.
+- **Route Governance Module** (`server/lib/route-governance.ts`): Canonical source for all route governance constants — complexity tiers, protected categories (12 types), route-to-phase mappings, public labels, scoring profiles per tier, escalation constants, calibration metric keys, and mutation logging types/helpers.
 - **Self-Correction & Auto-Recovery Engine**: Detects recoverable inputs, infers task type, synthesizes minimum required structure, and routes repaired input through normal execution.
-- **Integrity Score System**: Calculates a score based on route completion and retry penalties.
+- **Integrity Score System**: Route-aware scoring that adjusts retry penalties and certification labels per complexity tier (express/standard/deep). Admin telemetry endpoint exposes full routing decision chain.
 - **Emergent Function Detection Layer (EFDL)**: Detects, logs, scores, and manages novel AI behaviors.
 - **Execution Integrity**: Enforces strict sequential dependencies.
 - **Output Bundle System**: Stores structured JSON bundles of completed sessions.

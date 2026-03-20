@@ -30,6 +30,31 @@ import { runSelfCorrection, logSelfCorrectionEvent, type SelfCorrectionResult } 
 import { runGoalValidation } from "./lib/runtime/goal-validation-engine";
 import { retrieveMemoryForSession, writePostRunMemory } from "./lib/runtime/adaptive-memory-engine";
 import { isDrainingMode } from "./lib/runtime/session-tracker";
+import {
+  type ComplexityTier,
+  type RouteMutationLog,
+  type CalibrationMetricKey,
+  PROTECTED_CATEGORY_SIGNALS,
+  PROTECTED_TYPE_IDS,
+  PROTECTED_CATEGORY_IDS,
+  EXPLICIT_DEEP_SIGNALS,
+  isProtectedCategory,
+  getProtectedCategoryFloor,
+  ROUTE_PHASE_MAPPINGS,
+  PUBLIC_ROUTE_LABELS,
+  PUBLIC_ROUTE_PROFILE_LABELS,
+  getPublicRouteLabel,
+  getPublicProfileLabel,
+  SCORING_PROFILES,
+  ESCALATION_CONSTANTS,
+  ESCALATION_SIGNALS,
+  CALIBRATION_METRIC_KEYS,
+  createInitialMutationLog,
+  inferTierFromPhaseCount,
+  buildAdminTelemetry,
+  computeRouteAwareIntegrityScore,
+  getRouteAwareCertificationLabel,
+} from "./lib/route-governance";
 import { generateCertificate } from "./lib/certificate-generator";
 import { sendCompletionNotification, sendRunCompletionEmail, isEmailConfigured } from "./lib/email-service";
 import { lookupIpIntelligence, getIpIntelligence } from "./lib/intelligence/ip-lookup";
@@ -98,8 +123,12 @@ function computeIntegrityScore(
   totalRetries: number,
   completedCount: number,
   routePhaseCount: number,
-  externalConstraintRetries: number = 0
+  externalConstraintRetries: number = 0,
+  tier?: ComplexityTier
 ): number {
+  if (tier) {
+    return computeRouteAwareIntegrityScore(status, totalRetries, completedCount, routePhaseCount, externalConstraintRetries, tier);
+  }
   const totalPhases = routePhaseCount > 0 ? routePhaseCount : ALL_PHASE_IDS.length;
   if (status === "hardlocked") return 0;
   if (status === "running") return Math.floor((completedCount / totalPhases) * 70);
@@ -107,10 +136,11 @@ function computeIntegrityScore(
   const baseScore = Math.round(completionRatio * 100);
   const penalizedRetries = Math.max(0, totalRetries - externalConstraintRetries);
   let retryPenalty = 0;
-  if (penalizedRetries === 1) retryPenalty = 6;
+  if (penalizedRetries <= 0) retryPenalty = 0;
+  else if (penalizedRetries === 1) retryPenalty = 6;
   else if (penalizedRetries === 2) retryPenalty = 12;
   else if (penalizedRetries <= 4) retryPenalty = 20;
-  else if (penalizedRetries > 4) retryPenalty = Math.min(30, penalizedRetries * 4);
+  else retryPenalty = Math.min(30, penalizedRetries * 4);
   return Math.max(0, baseScore - retryPenalty);
 }
 
@@ -124,16 +154,24 @@ function buildProof(
   input: string,
   externalConstraintRetries: number = 0,
   routePhaseCount: number = ALL_PHASE_IDS.length,
-  autoCorrected: boolean = false
+  autoCorrected: boolean = false,
+  tier?: ComplexityTier
 ) {
-  const integrityScore = computeIntegrityScore(status, totalRetries, completedPhases.length, routePhaseCount, externalConstraintRetries);
+  const integrityScore = computeIntegrityScore(status, totalRetries, completedPhases.length, routePhaseCount, externalConstraintRetries, tier);
   const inputHash = createHash("sha256").update(input || "").digest("hex").slice(0, 16);
   const execData = `${sessionId}:${completedPhases.join(",")}:${totalRetries}:${status}`;
   const executionHash = createHash("sha256").update(execData).digest("hex").slice(0, 16);
   const allRouteCompleted = status === "completed" && completedPhases.length >= routePhaseCount;
-  const validationResult = allRouteCompleted
-    ? (autoCorrected ? ("CERTIFIED — AUTO-CORRECTED" as const) : ("CERTIFIED" as const))
-    : ("BLOCKED" as const);
+
+  let validationResult: string;
+  if (tier && (status === "completed" || status === "hardlocked")) {
+    validationResult = getRouteAwareCertificationLabel(tier, status, autoCorrected);
+  } else {
+    validationResult = allRouteCompleted
+      ? (autoCorrected ? "CERTIFIED — AUTO-CORRECTED" : "CERTIFIED")
+      : "BLOCKED";
+  }
+
   return {
     runId: `RUN-${sessionId.toString().padStart(5, "0")}`,
     protocolVersion: "1.1",
@@ -584,8 +622,6 @@ const PSYCH_CONTENT_SIGNALS = [
   /\btherapy\b/i,/\bmental\s+health\b/i,/\bcognitive\b/i,/\bbehavior/i,
 ];
 
-type ComplexityTier = "express" | "standard" | "deep";
-
 const EXPRESS_SIGNALS: RegExp[] = [
   /^(what|who|when|where|how much|how many|how old|how far|how long|how tall)\s+(is|are|was|were|did|does|do)\b/i,
   /^(define|meaning of|definition of|what does .+ mean)\b/i,
@@ -624,48 +660,116 @@ function countComplexVocabulary(input: string): number {
   return count;
 }
 
-function classifyComplexity(input: string, goalClassification?: string | null): ComplexityTier {
+function classifyComplexity(
+  input: string,
+  goalClassification?: string | null,
+  analysisType?: { categoryId: string; typeId: string } | null,
+): ComplexityTier {
   const trimmed = input.trim();
   const wordCount = trimmed.split(/\s+/).filter(Boolean).length;
 
-  if (goalClassification === "MISALIGNED" || goalClassification === "INCOMPLETE") {
+  const typeId = analysisType?.typeId ?? "";
+  const categoryId = analysisType?.categoryId ?? "";
+  const protectedFloor = getProtectedCategoryFloor(trimmed, typeId || undefined, categoryId || undefined);
+  const hasProtection = isProtectedCategory(trimmed, typeId || undefined, categoryId || undefined);
+
+  function applyFloor(tier: ComplexityTier): ComplexityTier {
+    if (!hasProtection) return tier;
+    const tierRank: Record<ComplexityTier, number> = { express: 0, standard: 1, deep: 2 };
+    return tierRank[tier] >= tierRank[protectedFloor] ? tier : protectedFloor;
+  }
+
+  if (goalClassification === "INCOMPLETE") {
+    return applyFloor(wordCount <= 30 ? "standard" : "deep");
+  }
+
+  if (goalClassification === "MISALIGNED") {
+    if (hasProtection) {
+      return applyFloor("standard");
+    }
     if (wordCount <= 15) return "express";
     if (wordCount <= 30) return "standard";
   }
 
   if (goalClassification === "AMBIGUOUS") {
-    if (wordCount <= 10) return "express";
+    if (wordCount <= 10 && !hasProtection) return "express";
   }
 
-  if (wordCount <= 3 && /^[^a-z]*\d/i.test(trimmed)) return "express";
+  if (wordCount <= 3 && /^[^a-z]*\d/i.test(trimmed)) return applyFloor("express");
 
   if (EXPRESS_SIGNALS.some(rx => rx.test(trimmed))) {
-    if (wordCount <= 20) return "express";
-    if (wordCount <= 40) return "standard";
+    if (wordCount <= 20) return applyFloor("express");
+    if (wordCount <= 40) return applyFloor("standard");
   }
 
   if (wordCount <= 8 && /\?$/.test(trimmed) && !/\b(why|how|explain|analyze)\b/i.test(trimmed)) {
-    return "express";
+    return applyFloor("express");
   }
 
   if (DEEP_SIGNALS.some(rx => rx.test(trimmed))) return "deep";
 
+  if (EXPLICIT_DEEP_SIGNALS.some(rx => rx.test(trimmed))) return "deep";
+
   const hasMultiPart = MULTI_PART_SIGNALS.some(rx => rx.test(trimmed));
   if (hasMultiPart && wordCount > 30) return "deep";
-  if (hasMultiPart) return "standard";
+  if (hasMultiPart) return applyFloor("standard");
 
   const complexWordRatio = wordCount > 0 ? countComplexVocabulary(trimmed) / wordCount : 0;
   if (complexWordRatio > 0.25 && wordCount > 20) return "deep";
 
+  const constraintDensity = countConstraints(trimmed, wordCount);
+  if (constraintDensity > 0.15 && wordCount > 15) return "deep";
+
+  const transformationBurden = countTransformationSignals(trimmed);
+  if (transformationBurden >= 3) return "deep";
+  if (transformationBurden >= 2) return applyFloor("standard");
+
+  const ambiguityLevel = countAmbiguitySignals(trimmed);
+  if (ambiguityLevel >= 2) return applyFloor("standard");
+
   if (wordCount > 100) return "deep";
-  if (wordCount > 50) return "standard";
+  if (wordCount > 50) return applyFloor("standard");
 
   const sentenceCount = trimmed.split(/[.!?]+/).filter(s => s.trim().length > 5).length;
   if (sentenceCount >= 3) return "deep";
 
   if (trimmed.includes("\n") && trimmed.split("\n").filter(l => l.trim()).length >= 3) return "deep";
 
-  return "standard";
+  return applyFloor("standard");
+}
+
+function countConstraints(input: string, wordCount: number): number {
+  const constraintPatterns = [
+    /\b(must|should|require|need to|has to|have to|cannot|must not|should not)\b/gi,
+    /\b(at least|at most|no more than|no less than|exactly|precisely|within)\b/gi,
+    /\b(ensure|guarantee|verify|confirm|validate)\b/gi,
+  ];
+  let count = 0;
+  for (const rx of constraintPatterns) {
+    const matches = input.match(rx);
+    if (matches) count += matches.length;
+  }
+  return wordCount > 0 ? count / wordCount : 0;
+}
+
+function countTransformationSignals(input: string): number {
+  const signals = [
+    /\b(rewrite|rephrase|restructure|reorganize|transform|convert|translate|adapt|reformulate)\b/i,
+    /\b(compare|contrast|differentiate|distinguish)\b/i,
+    /\b(synthesize|integrate|combine|merge|unify)\b/i,
+    /\b(extract|isolate|separate|decompose|break\s+down)\b/i,
+    /\b(evaluate|assess|judge|rate|score|rank)\b/i,
+  ];
+  return signals.filter(rx => rx.test(input)).length;
+}
+
+function countAmbiguitySignals(input: string): number {
+  const signals = [
+    /\b(might|could|perhaps|possibly|maybe|unclear|uncertain|ambiguous)\b/i,
+    /\b(it depends|on one hand|on the other|some say|others argue)\b/i,
+    /\b(interpret|interpretation|reading|perspective)\b/i,
+  ];
+  return signals.filter(rx => rx.test(input)).length;
 }
 
 const EXPRESS_CLOSING = ["phase_24"];
@@ -677,6 +781,8 @@ function detectPhaseRoute(input: string, inputContentType: "interpretive" | "fac
   phaseIds: string[];
   rationale: string[];
   complexityTier: ComplexityTier;
+  routeMutationLog: RouteMutationLog;
+  routeDepthLabel: string;
 } {
   const rationale: string[] = [];
   const categoryId = analysisType?.categoryId ?? "";
@@ -684,7 +790,8 @@ function detectPhaseRoute(input: string, inputContentType: "interpretive" | "fac
 
   if (typeId === "auto-full" || categoryId === "full-protocol") {
     rationale.push("Full protocol explicitly selected");
-    return { profile: "full", phaseIds: [...ALL_PHASE_IDS], rationale, complexityTier: "deep" };
+    const mutLog = createInitialMutationLog("deep", [...ALL_PHASE_IDS], "Full protocol explicitly selected");
+    return { profile: "full", phaseIds: [...ALL_PHASE_IDS], rationale, complexityTier: "deep", routeMutationLog: mutLog, routeDepthLabel: getPublicRouteLabel("deep") };
   }
 
   const needsPsych = PSYCH_ELIGIBLE_TYPE_IDS.has(typeId)
@@ -694,17 +801,25 @@ function detectPhaseRoute(input: string, inputContentType: "interpretive" | "fac
   if (needsPsych) {
     if (typeId === "music-psych") {
       rationale.push("Music psych type selected — pure psych route");
-      return { profile: "psych", phaseIds: [...PSYCH_ROUTE], rationale, complexityTier: "deep" };
+      const mutLog = createInitialMutationLog("deep", [...PSYCH_ROUTE], "Music psych type — pure psych route");
+      return { profile: "psych", phaseIds: [...PSYCH_ROUTE], rationale, complexityTier: "deep", routeMutationLog: mutLog, routeDepthLabel: getPublicRouteLabel("deep") };
     }
     rationale.push(`Psych phases included (trigger: ${PSYCH_ELIGIBLE_TYPE_IDS.has(typeId) ? "typeId" : PSYCH_ELIGIBLE_CATEGORY_IDS.has(categoryId) ? "category" : "content signals"})`);
   }
 
-  const complexity = needsPsych ? "deep" : classifyComplexity(input, goalClassification);
-  rationale.push(`Complexity tier: ${complexity} (${input.split(/\s+/).length} words)`);
+  const complexity = needsPsych ? "deep" : classifyComplexity(input, goalClassification, analysisType);
+  const hasProtection = isProtectedCategory(input, typeId || undefined, categoryId || undefined);
+  rationale.push(`Complexity tier: ${complexity} (${input.split(/\s+/).length} words${hasProtection ? ", protected category floor applied" : ""})`);
 
   if (complexity === "express" && !needsPsych) {
     rationale.push("Express route: phase_1 (intake) + phase_24 (output packaging)");
-    return { profile: "express", phaseIds: [...EXPRESS_ROUTE], rationale, complexityTier: "express" };
+    const mutLog = createInitialMutationLog("express", [...EXPRESS_ROUTE], "Express classification — minimal route");
+    if (hasProtection) {
+      mutLog.protectedCategoryMatch = true;
+      mutLog.protectedCategorySignal = "protected but floor allowed express";
+    }
+    if (goalClassification) mutLog.goalValidationState = goalClassification;
+    return { profile: "express", phaseIds: [...EXPRESS_ROUTE], rationale, complexityTier: "express", routeMutationLog: mutLog, routeDepthLabel: getPublicRouteLabel("express") };
   }
 
   const activated = new Set<string>(UNIVERSAL_PHASES);
@@ -755,7 +870,22 @@ function detectPhaseRoute(input: string, inputContentType: "interpretive" | "fac
     : "analysis";
 
   rationale.push(`Profile: ${profile}, ${ordered.length} phases`);
-  return { profile, phaseIds: ordered, rationale, complexityTier: complexity };
+
+  const mutLog = createInitialMutationLog(complexity, ordered, rationale.join("; "));
+  mutLog.protectedCategoryMatch = hasProtection;
+  if (hasProtection) {
+    const matchedSignal = PROTECTED_CATEGORY_SIGNALS.find(rx => rx.test(input));
+    mutLog.protectedCategorySignal = matchedSignal ? matchedSignal.source.slice(0, 80) : (typeId || categoryId || "content signal");
+    mutLog.calibrationFlags.push("protected_category_blocked_express");
+  }
+  if (goalClassification) {
+    mutLog.goalValidationState = goalClassification;
+    if (goalClassification === "INCOMPLETE" || (goalClassification === "MISALIGNED" && complexity !== "express")) {
+      mutLog.calibrationFlags.push("goal_validation_prevented_fast_track");
+    }
+  }
+
+  return { profile, phaseIds: ordered, rationale, complexityTier: complexity, routeMutationLog: mutLog, routeDepthLabel: getPublicRouteLabel(complexity) };
 }
 
 function getTierForCategory(categoryId: string): string {
@@ -774,13 +904,7 @@ interface RouteAdaptation {
   reasons: string[];
 }
 
-const COMPLEXITY_ESCALATION_SIGNALS: RegExp[] = [
-  /\b(requires?\s+deeper|warrants?\s+further|needs?\s+additional|complex\s+interplay|multi-?faceted|layered\s+analysis)\b/i,
-  /\b(multiple\s+dimensions?|conflicting\s+signals?|contradictory|nuanced|ambiguous\s+intent)\b/i,
-  /\b(psychological|emotional\s+depth|identity|trauma|defense\s+mechanism|subconscious)\b/i,
-  /\b(strategic|market\s+analysis|competitive\s+landscape|revenue\s+model)\b/i,
-  /\b(legal\s+risk|copyright|trademark|intellectual\s+property)\b/i,
-];
+const COMPLEXITY_ESCALATION_SIGNALS: RegExp[] = [...ESCALATION_SIGNALS];
 
 function evaluateRouteAdaptation(
   completedPhaseId: string,
@@ -906,6 +1030,28 @@ function evaluateRouteAdaptation(
     if (!remaining.has("phase_15b") && !completedPhaseIds.has("phase_15b")) {
       result.added.push("phase_15b");
       result.reasons.push(`${completedPhaseId} detected deep symbolic/archetypal content → reactivating phase_15b (Behavioral Resonance)`);
+    }
+  }
+
+  if (PROTECTED_CATEGORY_SIGNALS.some(rx => rx.test(spineOutput))) {
+    const isMinimalRoute = currentRoute.length <= 3;
+    if (isMinimalRoute) {
+      const addedSet = new Set(result.added);
+      for (const uid of UNIVERSAL_PHASES) {
+        if (!remaining.has(uid) && !completedPhaseIds.has(uid) && !addedSet.has(uid)) {
+          result.added.push(uid);
+          addedSet.add(uid);
+        }
+      }
+      for (const cid of STANDARD_CLOSING) {
+        if (!remaining.has(cid) && !completedPhaseIds.has(cid) && !addedSet.has(cid)) {
+          result.added.push(cid);
+          addedSet.add(cid);
+        }
+      }
+      if (addedSet.size > 0) {
+        result.reasons.push(`${completedPhaseId} revealed protected-category content → escalating to standard route`);
+      }
     }
   }
 
@@ -5643,6 +5789,64 @@ Rules:
     }
   });
 
+  app.get("/api/admin/sessions/:id/route-telemetry", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const sessionId = parseInt(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session id" });
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+
+      const logs = await storage.getAuditLogs(sessionId);
+      const routeSelectionLog = logs.find(l => l.action === "route_selection");
+      const routeDetails = routeSelectionLog?.details as Record<string, unknown> | null;
+      const mutLog = routeDetails?.routeMutationLog as RouteMutationLog | null;
+
+      const escalationLogs = logs.filter(l => l.action === "route_adaptation");
+      const escalationEvents = escalationLogs.map(l => {
+        const d = l.details as Record<string, unknown>;
+        return {
+          trigger: d?.trigger || null,
+          phasesAdded: d?.added || [],
+          phasesRemoved: d?.removed || [],
+          reasons: d?.reasons || [],
+        };
+      });
+
+      const inputLog = logs.find(l => l.action === "session_input");
+      const phraseClass = (routeDetails?.profile as string) || session.routeProfile || "unknown";
+
+      const goalValidationLog = logs.find(l => l.action === "goal_validation_result" || l.action === "goal_validation");
+      const goalState = (goalValidationLog?.details as Record<string, unknown>)?.classification as string || mutLog?.goalValidationState || null;
+
+      const sessionPhaseRoute = (session.phaseRoute as string[] | null) || [];
+      const finalTier = mutLog?.finalTier || inferTierFromPhaseCount(sessionPhaseRoute.length);
+
+      res.json({
+        sessionId,
+        phraseClass,
+        complexityTier: (routeDetails?.complexityTier as string) || finalTier,
+        protectedCategoryMatch: mutLog?.protectedCategoryMatch || false,
+        protectedCategorySignal: mutLog?.protectedCategorySignal || null,
+        goalValidationState: goalState,
+        initialRoute: mutLog?.initialTier || phraseClass,
+        selectionReason: mutLog?.selectionReason || (routeDetails?.rationale as string[])?.join("; ") || "unknown",
+        fallbackUsed: mutLog?.fallbackUsed || false,
+        escalationHappened: escalationEvents.length > 0 || (mutLog?.escalationTriggered || false),
+        escalationTrigger: mutLog?.escalationTrigger || (escalationEvents.length > 0 ? "runtime_adaptation" : null),
+        phasesInjected: mutLog?.phasesInjected || escalationEvents.flatMap(e => e.phasesAdded as string[]),
+        finalRoute: finalTier,
+        finalPhaseCount: sessionPhaseRoute.length,
+        routeDepthLabel: (routeDetails?.routeDepthLabel as string) || getPublicProfileLabel(phraseClass),
+        calibrationFlags: mutLog?.calibrationFlags || [],
+        escalationEvents,
+        routeMutationLog: mutLog,
+      });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   app.get("/api/admin/sessions/:id/execution-trace", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;
@@ -5901,6 +6105,9 @@ Rules:
           phases: phaseRoute,
           rationale: routeRationale,
           analysisType: analysisType ?? null,
+          complexityTier: detected.complexityTier,
+          routeDepthLabel: detected.routeDepthLabel,
+          routeMutationLog: detected.routeMutationLog,
         },
       });
 
@@ -6883,8 +7090,11 @@ Be specific about content differences, not process details. Do not mention inter
       } : null;
 
       const proofStatus: "running" | "completed" | "hardlocked" = status === "knowledge_gap" || status === "hardlocked_reviewable" ? "completed" : status === "cancelled" ? "running" : status;
-      const integrityScore = computeIntegrityScore(proofStatus, totalRetries, completedCount, totalPhases, totalExternalConstraintRetries);
-      const proof = buildProof(sessionId, session.provider, proofStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, totalPhases, wasAutoCorrected);
+      const routeSelectionLog = logs.find(l => l.action === "route_selection");
+      const routeSelectionTier = (routeSelectionLog?.details as Record<string, unknown> | null)?.complexityTier as ComplexityTier | undefined;
+      const sessionTier: ComplexityTier = routeSelectionTier || inferTierFromPhaseCount(sessionPhaseRoute.length);
+      const integrityScore = computeIntegrityScore(proofStatus, totalRetries, completedCount, totalPhases, totalExternalConstraintRetries, sessionTier);
+      const proof = buildProof(sessionId, session.provider, proofStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, totalPhases, wasAutoCorrected, sessionTier);
 
       // Build sanitized hardlock reason if hardlocked
       let hardlockReason: string | null = null;
@@ -7010,11 +7220,14 @@ Be specific about content differences, not process details. Do not mention inter
       const publicScDetails = publicScLog?.details as SelfCorrectionAuditDetails | undefined;
       const publicWasAutoCorrected = publicScDetails?.auto_corrected === true;
 
-      const integrityScore = computeIntegrityScore(normalizedStatus, totalRetries, Math.min(completedPhases.length, routePhaseCount), routePhaseCount, totalExternalConstraintRetries);
-      const proof = buildProof(sessionId, session.provider, normalizedStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, routePhaseCount, publicWasAutoCorrected);
-
       const sessionPhaseRoute = (session.phaseRoute as string[] | null) || ALL_PHASE_IDS;
       const sessionRouteProfile = (session.routeProfile as string) || "full";
+
+      const routeSelectionLog = logs.find(l => l.action === "route_selection");
+      const routeSelectionDetails = routeSelectionLog?.details as Record<string, unknown> | null;
+      const publicSessionTier: ComplexityTier = (routeSelectionDetails?.complexityTier as ComplexityTier) || inferTierFromPhaseCount(sessionPhaseRoute.length);
+      const integrityScore = computeIntegrityScore(normalizedStatus, totalRetries, Math.min(completedPhases.length, routePhaseCount), routePhaseCount, totalExternalConstraintRetries, publicSessionTier);
+      const proof = buildProof(sessionId, session.provider, normalizedStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, routePhaseCount, publicWasAutoCorrected, publicSessionTier);
       const phaseExecMap = new Map(phaseExecutions.map(pe => [pe.phaseId, pe]));
       const isPsychRoute = sessionPhaseRoute.some(id => id.startsWith("psych_"));
       const isSubRoute = sessionRouteProfile !== "full" || isPsychRoute;
@@ -7055,12 +7268,15 @@ Be specific about content differences, not process details. Do not mention inter
         ? compressOutput(sanitizeProtocolOutput(session.standardOutput) || session.standardOutput, null, effectiveDisplayMode).renderedOutput
         : null;
 
+      const routeDepthLabel = getPublicProfileLabel(sessionRouteProfile);
+
       const responsePayload: Record<string, any> = {
         sessionId,
         status: session.status,
         provider: session.provider,
         createdAt: session.createdAt,
-        routeProfile: isAdminViewer ? (session.routeProfile || "full") : sanitizeRouteProfile(session.routeProfile as string),
+        routeProfile: isAdminViewer ? (session.routeProfile || "full") : routeDepthLabel,
+        routeDepthLabel,
         standardOutput: compressedStandardOutput || session.standardOutput || null,
         userInput,
         protocolOutput: compressionResult.renderedOutput ?? protocolOutput,
