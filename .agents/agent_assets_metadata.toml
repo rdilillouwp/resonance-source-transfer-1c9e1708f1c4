@@ -72,3 +72,9 @@ id = "yC_keenNYKoJgdpZA4wbS"
 uri = "file://.local/tasks/waste-audit-report.md"
 type = "text"
 title = "Complete Agent Waste Audit Report — All 276 Tasks (Final)"
+
+[[outputs]]
+id = "uXzFtzyRbnXx0nVXVE6kN"
+uri = "file://FORENSIC_AUDIT_REPORT.md"
+type = "text"
+title = "Forensic Audit Report — RESONANCE Runtime Engine"
