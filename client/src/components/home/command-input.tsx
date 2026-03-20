@@ -1,0 +1,334 @@
+import { useState, useRef } from "react";
+import { useSmartSuggestions } from "@/hooks/use-smart-suggestions";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Loader2, Zap, Shield, FileText, Terminal, Clock,
+  Upload, XCircle, Mail,
+} from "lucide-react";
+import { useRuntimeStats } from "@/hooks/use-runtime-stats";
+import { useToast } from "@/hooks/use-toast";
+import { type SelectedAnalysisType } from "@/lib/analysis-types";
+import {
+  type RunState, type ProviderName,
+  CONTENT_TYPE_OPTIONS, ACCEPTED_FILE_TYPES, PROVIDER_LIST, INPUT_LIMIT,
+} from "./types";
+import { HelpIcon } from "./shared-ui";
+import { AnalysisTypeSelector } from "./analysis-type-selector";
+
+export function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData, viewOnly, isAdmin, analysisType, setAnalysisType, notifyEmail, setNotifyEmail, disableMemory, setDisableMemory }: {
+  input: string; setInput: (v: string) => void;
+  onRun: () => void; runState: RunState;
+  selectedProvider: ProviderName;
+  contentType: "auto" | "interpretive" | "factual";
+  setContentType: (v: "auto" | "interpretive" | "factual") => void;
+  imageData: string | null;
+  setImageData: (v: string | null) => void;
+  viewOnly?: boolean;
+  isAdmin?: boolean;
+  analysisType: SelectedAnalysisType | null;
+  setAnalysisType: (v: SelectedAnalysisType | null) => void;
+  notifyEmail: string;
+  setNotifyEmail: (v: string) => void;
+  disableMemory?: boolean;
+  setDisableMemory?: (v: boolean) => void;
+}) {
+  const isRunning = runState === "running";
+  const selectedOption = CONTENT_TYPE_OPTIONS.find(o => o.value === contentType)!;
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const fileConfig = ACCEPTED_FILE_TYPES[selectedProvider];
+  const suggestions = useSmartSuggestions();
+  const [isInputFocused, setIsInputFocused] = useState(false);
+  const showSuggestionOverlay = !input.trim() && !isRunning && !isInputFocused;
+  const { tierTimes } = useRuntimeStats();
+  const { toast } = useToast();
+
+  const isImageFile = (file: File) => file.type.startsWith("image/");
+
+  function handleSetAnalysisType(v: SelectedAnalysisType | null) {
+    setAnalysisType(v);
+    if (v) setContentType(v.contentType);
+  }
+
+  const MAX_FILE_SIZE_MB = 10;
+  const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
+
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      toast({
+        title: "File too large",
+        description: `The selected file exceeds the ${MAX_FILE_SIZE_MB}MB limit. Please choose a smaller file.`,
+        variant: "destructive",
+      });
+      e.target.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    if (isImageFile(file)) {
+      reader.onload = (ev) => {
+        const dataUrl = (ev.target?.result as string) ?? "";
+        setImageData(dataUrl);
+        setInput("");
+        setUploadedFileName(file.name);
+      };
+      reader.readAsDataURL(file);
+    } else {
+      reader.onload = (ev) => {
+        const text = (ev.target?.result as string) ?? "";
+        setInput(isAdmin ? text : text.slice(0, INPUT_LIMIT));
+        setImageData(null);
+        setUploadedFileName(file.name);
+      };
+      reader.readAsText(file);
+    }
+    e.target.value = "";
+  }
+
+  function clearUpload() {
+    setInput("");
+    setImageData(null);
+    setUploadedFileName(null);
+  }
+
+  return (
+    <div className="glass-panel rounded-xl overflow-hidden command-input" style={{ border: "1px solid rgba(74,222,128,0.10)" }}>
+      <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-b flex flex-wrap items-center gap-x-2 gap-y-1 justify-between" style={{ borderColor: "rgba(74,222,128,0.08)", background: "rgba(74,222,128,0.02)" }}>
+        <div className="flex items-center gap-2 min-w-0">
+          <Terminal className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.88)" }} />
+          <span className="text-sm font-semibold uppercase tracking-wider shrink-0" style={{ color: "rgba(229,233,240,0.60)" }}>Your Content</span>
+          <span className="hidden sm:inline text-sm" style={{ color: "rgba(74,222,128,0.38)" }} data-testid="text-runtime-tagline">— Paste text or upload a file to analyze</span>
+          <HelpIcon testId="help-submit-input" text="Paste or type the content you want analyzed, or upload a file" />
+        </div>
+        <div className="flex items-center gap-2 text-[12px] font-mono border px-2 sm:px-3 py-1 rounded-md shrink-0" style={{ borderColor: "rgba(74,222,128,0.12)", color: "rgba(229,233,240,0.65)" }}>
+          <div className="w-1.5 h-1.5 rounded-full" style={{ background: "rgba(74,222,128,0.90)", boxShadow: "0 0 4px rgba(74,222,128,0.80)" }} />
+          {PROVIDER_LIST.find(p => p.id === selectedProvider)?.label ?? "OpenAI"}
+        </div>
+      </div>
+      {!input.trim() && !isRunning && (
+        <div className="px-3 sm:px-5 py-2.5 border-b border-white/5" data-testid="section-getting-started">
+          <p className="text-[13px] font-mono leading-relaxed mb-2" style={{ color: "rgba(229,233,240,0.72)" }}>
+            Paste any text, upload a document, or describe something personal. Choose an analysis type and content type, then hit Analyze.
+          </p>
+          <div className="space-y-1.5">
+            <div className="flex items-start gap-2">
+              <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
+              <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.65)" }}>Select a provider below or bring your own API key</span>
+            </div>
+            <div className="flex items-start gap-2">
+              <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
+              <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.65)" }}>Enter your content in the command input area</span>
+            </div>
+            <div className="flex items-start gap-2">
+              <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
+              <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.65)" }}>Results arrive in 3–12 minutes depending on depth</span>
+            </div>
+          </div>
+        </div>
+      )}
+      <div className="px-3 sm:px-5 py-2.5 border-b border-white/5 flex items-center gap-2 sm:gap-3 min-w-0">
+        <span className="text-sm font-semibold uppercase tracking-wider shrink-0" style={{ color: "rgba(74,222,128,0.65)" }}>Focus Area</span>
+        <HelpIcon testId="help-analysis" text="Choose a specific focus area for targeted analysis depth, or leave on Auto for general analysis. Deeper modes take longer but uncover more." />
+        <AnalysisTypeSelector
+          analysisType={analysisType}
+          setAnalysisType={handleSetAnalysisType}
+          disabled={isRunning}
+        />
+      </div>
+      <div className="px-3 sm:px-5 py-2 border-b border-white/5 flex items-center gap-2 flex-wrap">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept={fileConfig.accept}
+          className="hidden"
+          data-testid="input-file-upload"
+          onChange={handleFileChange}
+          disabled={isRunning}
+        />
+        <button
+          data-testid="button-upload-file"
+          onClick={() => !isRunning && fileInputRef.current?.click()}
+          disabled={isRunning}
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded text-[12px] font-mono tracking-wide border border-white/10 text-white/55 hover:text-white/75 hover:border-white/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+        >
+          <Upload className="w-3 h-3" />
+          Upload File
+        </button>
+        <HelpIcon testId="help-upload" text="Upload text files (.txt, .md, .csv, .json) or images (.jpg, .png, .webp, .gif) for analysis. You can also paste content directly." />
+        {uploadedFileName ? (
+          <div className="flex items-center gap-2 text-[12px] font-mono min-w-0" style={{ color: "rgba(74,222,128,0.88)" }}>
+            {imageData ? (
+              <img src={imageData} alt="preview" className="w-6 h-6 rounded object-cover border border-white/10 shrink-0" data-testid="img-upload-preview" />
+            ) : (
+              <FileText className="w-3 h-3 shrink-0" />
+            )}
+            <span className="truncate max-w-[180px]">{uploadedFileName}</span>
+            <button
+              data-testid="button-clear-upload"
+              onClick={clearUpload}
+              disabled={isRunning}
+              className="text-white/55 hover:text-white/75 transition-colors ml-0.5 shrink-0"
+            >
+              <XCircle className="w-3 h-3" />
+            </button>
+          </div>
+        ) : (
+          <span className="text-[12px] font-mono text-white/55">
+            Text (.txt .md .csv .json) or image (.jpg .png .webp .gif)
+          </span>
+        )}
+      </div>
+      <div className="m-3 sm:m-4 rounded-lg" style={{ background: "rgba(74,222,128,0.03)", border: "1px solid rgba(74,222,128,0.12)", boxShadow: "inset 0 1px 0 rgba(74,222,128,0.05), inset 0 2px 8px rgba(0, 0, 0, 0.3)" }}>
+        {showSuggestionOverlay && (
+          <div className="px-4 pt-3 pb-1 pointer-events-none flex flex-col gap-1" data-testid="suggestion-overlay">
+            <span
+              className="text-base transition-opacity duration-500 ease-in-out"
+              style={{ opacity: suggestions.visible ? 0.50 : 0, color: "rgba(74,222,128,0.90)" }}
+              data-testid="text-suggestion-main"
+            >
+              {suggestions.current.main}
+            </span>
+          </div>
+        )}
+        <Textarea
+          data-testid="input-subject"
+          placeholder={suggestions.visible ? suggestions.current.helper : "Paste or type your text here..."}
+          value={input}
+          autoComplete="off"
+          onChange={e => {
+            setInput(e.target.value);
+            suggestions.onInputChange(e.target.value);
+          }}
+          onFocus={() => {
+            setIsInputFocused(true);
+            suggestions.onFocus();
+          }}
+          onBlur={() => {
+            setIsInputFocused(false);
+            suggestions.onBlur(input);
+          }}
+          disabled={isRunning}
+          className="resize-none h-32 border-0 bg-transparent text-base focus-visible:ring-0 rounded-none text-white/80 placeholder:text-white/50"
+          style={{ fontSize: "16px" }}
+        />
+      </div>
+      <div className="px-3 sm:px-5 py-2.5 border-t border-white/5 flex items-center gap-2 sm:gap-3 flex-wrap">
+        <span className="text-sm text-white/55 uppercase tracking-wider shrink-0">Content Type</span>
+        <HelpIcon testId="help-content-type" text="Auto-Detect figures out your content type automatically. Factual is for news, research, and documents. Interpretive/Art is for poetry, fiction, dreams, and creative writing." />
+        <div className="flex items-center gap-1 flex-wrap" data-testid="toggle-content-type">
+          {CONTENT_TYPE_OPTIONS.map(opt => (
+            <button
+              key={opt.value}
+              data-testid={`content-type-${opt.value}`}
+              onClick={() => !isRunning && setContentType(opt.value)}
+              disabled={isRunning}
+              className={`px-2 sm:px-2.5 py-1 rounded text-[12px] sm:text-[12px] font-mono tracking-wide transition-all ${
+                contentType === opt.value
+                  ? "border"
+                  : "text-white/55 border border-white/8 hover:text-white/65 hover:border-white/15"
+              }`}
+          style={contentType === opt.value ? { background: "rgba(74,222,128,0.15)", color: "rgba(74,222,128,0.95)", borderColor: "rgba(74,222,128,0.88)" } : undefined}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+        <span className="text-[12px] font-mono text-white/50 ml-1 hidden sm:inline">{selectedOption.desc}</span>
+      </div>
+      {!isRunning && !viewOnly && (
+        <div className="px-3 sm:px-5 py-2 border-t border-white/5 flex items-center gap-2">
+          <Mail className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.45)" }} />
+          <input
+            type="email"
+            data-testid="input-notify-email"
+            placeholder="Email for notification when done (optional)"
+            value={notifyEmail}
+            onChange={e => setNotifyEmail(e.target.value)}
+            className="flex-1 bg-transparent text-xs font-mono text-white/70 placeholder:text-white/30 outline-none border-none"
+            style={{ fontSize: "16px", lineHeight: "1.5" }}
+          />
+          {notifyEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()) && (
+            <span className="text-[10px] font-mono text-red-400/60 shrink-0">Invalid email</span>
+          )}
+        </div>
+      )}
+      <div className="px-3 sm:px-5 py-1.5 border-t border-white/5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <span className={`text-[12px] font-mono tabular-nums transition-colors ${!isAdmin && input.length >= INPUT_LIMIT ? "text-red-400/70" : !isAdmin && input.length > INPUT_LIMIT * 0.9 ? "text-yellow-400/60" : "text-white/55"}`}>
+            {input.length.toLocaleString()}{!isAdmin ? ` / ${INPUT_LIMIT.toLocaleString()}` : ""}
+          </span>
+          {!isAdmin && <HelpIcon testId="help-char-limit" text="Maximum input length is 10,000 characters. Longer content can be uploaded as a file." />}
+        </div>
+        {!isAdmin && input.length >= INPUT_LIMIT && (
+          <span className="text-[12px] font-mono text-red-400/60">Input limit reached</span>
+        )}
+      </div>
+      <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-t border-white/5 flex items-center justify-between gap-2 sm:gap-3">
+        {viewOnly ? (
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-[12px] sm:text-[12px] font-mono font-bold px-2 py-0.5 rounded border tracking-widest shrink-0"
+              style={{ background: "rgba(74,222,128,0.08)", borderColor: "rgba(74,222,128,0.38)", color: "rgba(74,222,128,0.90)" }}
+              data-testid="badge-view-only">VIEW ONLY</span>
+            <span className="text-[12px] sm:text-[12px] font-mono hidden sm:inline" style={{ color: "rgba(229,233,240,0.68)" }}>Results from your run are displayed below.</span>
+          </div>
+        ) : (
+          <div className="text-[12px] sm:text-[12px] font-mono text-white/50 flex items-center gap-2">
+            <div className="w-1 h-1 rounded-full" style={isRunning ? { background: "rgba(74,222,128,0.95)", boxShadow: "0 0 4px rgba(74,222,128,0.88)" } : { background: "rgba(255,255,255,0.20)" }} />
+            {isRunning ? "EXECUTING..." : "READY"}
+          </div>
+        )}
+        <Button
+          data-testid="button-run-protocol"
+          onClick={viewOnly ? undefined : onRun}
+          disabled={viewOnly || (!input.trim() && !imageData) || isRunning || (!isAdmin && input.length > INPUT_LIMIT)}
+          size="sm"
+          className="font-orbitron tracking-widest text-sm min-w-[120px] sm:min-w-[160px] shrink-0"
+          style={viewOnly
+            ? { background: "rgba(74,222,128,0.08)", color: "rgba(74,222,128,0.92)", cursor: "not-allowed", boxShadow: "none" }
+            : { background: "rgba(74,222,128,0.95)", color: "#0b0f14", boxShadow: isRunning ? "none" : "0 0 20px rgba(74,222,128,0.38)" }}>
+          {isRunning
+            ? <><Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" />ANALYZING...</>
+            : <><Zap className="w-3.5 h-3.5 mr-2" />ANALYZE</>}
+        </Button>
+      </div>
+      {isRunning && (
+        <div className="px-3 sm:px-5 py-2 border-t border-white/[0.03] space-y-1" data-testid="background-run-notice">
+          <div className="flex items-center justify-center gap-2 text-[12px] font-mono" style={{ color: "rgba(74,222,128,0.65)" }}>
+            <Shield className="w-3 h-3 shrink-0" />
+            <span>Running server-side — you can safely close this tab and return later to view results.</span>
+          </div>
+          <div className="flex items-center justify-center gap-2 text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.65)" }}>
+            <span data-testid="text-email-notification-info">
+            {notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim())
+              ? `Notification will be sent to ${notifyEmail.trim()} when complete.`
+              : "Email notification will be sent when your analysis completes (if configured)."}
+          </span>
+          </div>
+        </div>
+      )}
+      {!isRunning && (
+        <div className="px-3 sm:px-5 py-2 border-t border-white/[0.03] space-y-1.5">
+          <div className="flex items-center justify-center gap-1.5 text-[12px] sm:text-[12px] font-mono text-white/50">
+            <Clock className="w-3 h-3 shrink-0" />
+            {analysisType ? (
+              <>
+                <span className="hidden sm:inline">{analysisType.typeName}</span>
+                <span className="hidden sm:inline text-white/55">·</span>
+                <span className={`font-bold ${analysisType.timeColor}`}>{analysisType.minTime}–{analysisType.maxTime} min</span>
+                <span className="text-white/55">·</span>
+                <span>Do not refresh</span>
+              </>
+            ) : (
+              <span>Select an analysis type above · {tierTimes.analysis.min}–{tierTimes.full.max} min range · Do not refresh</span>
+            )}
+          </div>
+          <div className="text-[12px] sm:text-[12px] font-mono text-center" style={{ color: "rgba(229,233,240,0.62)" }}>
+            Uncover insights other AI tools miss — verified, traceable, and uniquely yours
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

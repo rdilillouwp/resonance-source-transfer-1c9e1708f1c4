@@ -1,0 +1,434 @@
+import { useState, useEffect } from "react";
+import { Button } from "@/components/ui/button";
+import { AnimatedBackground } from "./shared-ui";
+import { suggestions as welcomeSuggestions } from "@/lib/suggestion-config";
+import { RequestAccessDialog } from "./modals";
+import { Loader2, CheckCircle2, AlertCircle, Shield, Zap, Activity, Layers, FileText } from "lucide-react";
+
+function getRandomSuggestion(): { main: string; category: string } | null {
+  try {
+    const active = welcomeSuggestions.filter(s => s.active);
+    if (active.length === 0) return null;
+    const pick = active[Math.floor(Math.random() * active.length)];
+    return { main: pick.main, category: pick.category };
+  } catch {
+    return null;
+  }
+}
+
+interface CertificateOnlyData {
+  certificate: { sessionId: number; document: string; generatedAt: string; sessionStatus: string } | null;
+  sessionStatus: string | null;
+}
+
+function CertificateOnlyView({ data }: { data: CertificateOnlyData }) {
+  const handleDownload = () => {
+    if (!data.certificate) return;
+    const blob = new Blob([data.certificate.document], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `resonance-certificate-${data.certificate.sessionId}.txt`;
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const isPending = !data.certificate && data.sessionStatus && ["running", "pending", "queued"].includes(data.sessionStatus);
+
+  return (
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4"
+      style={{ background: "rgba(4,8,14,0.97)" }}
+      data-testid="view-certificate-only"
+    >
+      <div
+        className="relative w-full max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl animate-fade-up"
+        style={{
+          background: "linear-gradient(160deg, #141b24 0%, #0e1520 60%, #0a1018 100%)",
+          border: "1px solid rgba(0,229,255,0.26)",
+          boxShadow: "0 0 60px rgba(0,229,255,0.10), 0 0 0 1px rgba(0,229,255,0.06), inset 0 1px 0 rgba(0,229,255,0.08), inset 0 -1px 0 rgba(0,0,0,0.40)",
+        }}
+      >
+        <div className="px-5 py-6 sm:px-8 sm:py-8">
+          <div className="text-center mb-6">
+            <div className="flex justify-center mb-4">
+              <div
+                className="w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center"
+                style={{
+                  border: "2px solid rgba(0,229,255,0.45)",
+                  boxShadow: "0 0 24px rgba(0,229,255,0.20), inset 0 0 12px rgba(0,229,255,0.06)",
+                  background: "rgba(0,229,255,0.06)",
+                }}
+              >
+                <FileText className="w-7 h-7 sm:w-8 sm:h-8" style={{ color: "rgba(0,229,255,0.80)" }} />
+              </div>
+            </div>
+            <div className="font-orbitron text-[12px] tracking-[0.25em] uppercase leading-none mb-1.5" style={{ color: "rgba(0,229,255,0.95)" }}>
+              urbanwolfprotocol.com
+            </div>
+            <div className="font-orbitron text-base sm:text-lg tracking-[0.12em] leading-tight mb-1" style={{ color: "rgba(229,233,240,0.90)" }}>
+              EXECUTION CERTIFICATE
+            </div>
+            <div className="text-[12px] font-mono mt-2" style={{ color: "rgba(229,233,240,0.55)" }}>
+              Your invite code has been fully used. Your certificate is below.
+            </div>
+          </div>
+
+          {isPending ? (
+            <div className="rounded-lg px-4 py-6 text-center" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.15)" }}>
+              <Loader2 className="w-8 h-8 mx-auto mb-3 animate-spin" style={{ color: "rgba(0,229,255,0.70)" }} />
+              <div className="text-sm font-mono" style={{ color: "rgba(229,233,240,0.75)" }} data-testid="text-certificate-pending">
+                Your session is still processing. The certificate will be available once the analysis is complete.
+              </div>
+              <div className="text-[11px] font-mono mt-2" style={{ color: "rgba(229,233,240,0.45)" }}>
+                Status: {data.sessionStatus?.toUpperCase()}
+              </div>
+            </div>
+          ) : data.certificate ? (
+            <>
+              <div
+                className="rounded-lg overflow-hidden mb-5"
+                style={{ border: "1px solid rgba(0,229,255,0.15)", background: "rgba(6,8,12,0.80)" }}
+              >
+                <pre
+                  className="text-[11px] sm:text-xs font-mono leading-relaxed p-4 sm:p-5 overflow-x-auto whitespace-pre-wrap break-words"
+                  style={{ color: "rgba(229,233,240,0.82)" }}
+                  data-testid="text-certificate-content"
+                >
+                  {data.certificate.document}
+                </pre>
+              </div>
+              <div className="flex justify-center">
+                <Button
+                  onClick={handleDownload}
+                  className="font-orbitron text-[12px] tracking-widest px-8"
+                  style={{ background: "#00e5ff", color: "#0b0f14" }}
+                  data-testid="button-download-certificate"
+                >
+                  <FileText className="w-4 h-4 mr-2" />
+                  DOWNLOAD CERTIFICATE
+                </Button>
+              </div>
+            </>
+          ) : (
+            <div className="rounded-lg px-4 py-6 text-center" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.15)" }}>
+              <AlertCircle className="w-8 h-8 mx-auto mb-3" style={{ color: "rgba(229,233,240,0.45)" }} />
+              <div className="text-sm font-mono" style={{ color: "rgba(229,233,240,0.65)" }} data-testid="text-certificate-unavailable">
+                No completed session found for this invite code. The certificate is not available.
+              </div>
+            </div>
+          )}
+
+          <div className="mt-6 text-center">
+            <div className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.40)" }}>
+              Urban Wolf Protocol: Resonance v1.1
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, code: string, isAdmin?: boolean, remainingUses?: number) => void; initialError?: string | null }) {
+  const [code, setCode]       = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError]     = useState<string | null>(initialError ?? null);
+  useEffect(() => { if (initialError) setError(initialError); }, [initialError]);
+  const [requestAccessOpen, setRequestAccessOpen] = useState(false);
+  const [welcomeData, setWelcomeData] = useState<{ token: string; code: string; isAdmin: boolean; remainingUses: number; suggestion: { main: string; category: string } | null } | null>(null);
+  const [certificateOnlyData, setCertificateOnlyData] = useState<CertificateOnlyData | null>(null);
+
+  const handleRedeem = async () => {
+    const trimmed = code.trim();
+    if (!trimmed) return;
+    setLoading(true); setError(null);
+    try {
+      const res = await fetch("/api/public/invite/redeem", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: trimmed, termsAccepted: true }),
+      });
+      if (res.status === 410) {
+        const data = await res.json().catch(() => ({}));
+        if (data.certificateOnly) {
+          setCertificateOnlyData({
+            certificate: data.certificate || null,
+            sessionStatus: data.sessionStatus || null,
+          });
+        } else {
+          setError("This code has already been used the maximum number of times.");
+        }
+      } else if (!res.ok) {
+        setError("Invalid invite code. Please check and try again.");
+      } else {
+        const data = await res.json();
+        
+        if (data.isAdmin) {
+          onUnlocked(data.token, trimmed, true, data.remainingUses);
+        } else {
+          setWelcomeData({
+            token: data.token,
+            code: trimmed,
+            isAdmin: false,
+            remainingUses: data.remainingUses ?? 0,
+            suggestion: getRandomSuggestion(),
+          });
+        }
+      }
+    } catch {
+      setError("Connection error. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (certificateOnlyData) {
+    return <CertificateOnlyView data={certificateOnlyData} />;
+  }
+
+  if (welcomeData) {
+    return (
+      <div
+        className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4"
+        style={{ background: "rgba(4,8,14,0.96)" }}
+        data-testid="modal-invite-welcome"
+      >
+        <div
+          className="relative w-full max-w-[min(22rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-xl animate-fade-up"
+          style={{
+            background: "linear-gradient(160deg, #141b24 0%, #0e1520 60%, #0a1018 100%)",
+            border: "1px solid rgba(0,229,255,0.26)",
+            boxShadow: "0 0 60px rgba(0,229,255,0.10), 0 0 0 1px rgba(0,229,255,0.06), inset 0 1px 0 rgba(0,229,255,0.08), inset 0 -1px 0 rgba(0,0,0,0.40)"
+          }}
+        >
+          <div className="px-4 py-5 sm:px-6 sm:py-7 text-center space-y-4 sm:space-y-5">
+            <div className="flex justify-center">
+              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center"
+                style={{ border: "2px solid rgba(34,197,94,0.45)", boxShadow: "0 0 24px rgba(34,197,94,0.20), inset 0 0 12px rgba(34,197,94,0.06)", background: "rgba(34,197,94,0.06)" }}>
+                <CheckCircle2 className="w-7 h-7 sm:w-8 sm:h-8" style={{ color: "rgba(34,197,94,0.80)" }} />
+              </div>
+            </div>
+            <div>
+              <div className="font-orbitron text-[12px] tracking-[0.25em] uppercase leading-none mb-1.5" style={{ color: "rgba(0,229,255,0.95)" }}>urbanwolfprotocol.com</div>
+              <div className="font-orbitron text-base sm:text-lg tracking-[0.12em] leading-tight mb-1" style={{ color: "rgba(229,233,240,0.90)" }}>ACCESS GRANTED</div>
+              <div className="text-[12px] font-mono mt-2" style={{ color: "rgba(229,233,240,0.68)" }}>
+                Welcome to the RESONANCE Engine.
+              </div>
+            </div>
+            <div className="rounded-lg px-3.5 py-2.5"
+              style={{ background: "rgba(0,229,255,0.05)", border: "1px solid rgba(0,229,255,0.15)" }}>
+              <div className="text-[9px] font-mono uppercase tracking-[0.18em] mb-1" style={{ color: "rgba(0,229,255,0.92)" }}>Code Status</div>
+              <div className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.92)" }} data-testid="text-welcome-remaining">
+                {welcomeData.remainingUses > 0
+                  ? <>{welcomeData.remainingUses} use{welcomeData.remainingUses !== 1 ? "s" : ""} remaining on your code</>
+                  : welcomeData.remainingUses === 0
+                    ? <>This was the last use of your code</>
+                    : <>Code redeemed successfully</>
+                }
+              </div>
+            </div>
+            {welcomeData.suggestion && (
+              <div className="rounded-lg px-3.5 py-3"
+                style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.12)" }}>
+                <div className="text-[9px] font-mono uppercase tracking-[0.18em] mb-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>Try This</div>
+                <div className="text-[13px] font-mono leading-relaxed italic" style={{ color: "rgba(0,229,255,0.70)" }} data-testid="text-welcome-suggestion">
+                  "{welcomeData.suggestion.main}"
+                </div>
+                <div className="text-[10px] font-mono mt-1.5" style={{ color: "rgba(229,233,240,0.72)" }}>
+                  {welcomeData.suggestion.category}
+                </div>
+              </div>
+            )}
+            <Button
+              data-testid="button-welcome-begin"
+              onClick={() => onUnlocked(welcomeData.token, welcomeData.code, welcomeData.isAdmin, welcomeData.remainingUses)}
+              className="w-full font-orbitron text-[12px] tracking-widest"
+              style={{ background: "#00e5ff", color: "#0b0f14" }}
+            >
+              BEGIN
+            </Button>
+          </div>
+          <div className="px-4 pb-3 sm:px-6 sm:pb-4 text-center">
+            <div className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.62)" }}>
+              Urban Wolf Protocol: Resonance v1.1
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const featureHighlights = [
+    { icon: <Layers className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Deep Analysis", desc: "Surface the hidden meaning, patterns, and connections that standard AI tools consistently miss" },
+    { icon: <Shield className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Verified Results", desc: "Every result includes a tamper-proof verification report" },
+    { icon: <Zap className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Compare AI Models", desc: "Compare results across different AI models side by side" },
+    { icon: <Activity className="w-5 h-5 sm:w-6 sm:h-6" />, title: "Live Progress", desc: "Watch your analysis happen in real time with live progress tracking" },
+  ];
+
+  return (
+    <div
+      className="fixed inset-0 z-[60] overflow-y-auto"
+      style={{ background: "rgba(4,8,14,0.97)" }}
+      data-testid="modal-invite-gate"
+    >
+      <AnimatedBackground />
+
+      <div className="relative z-10 min-h-[100dvh] flex flex-col items-center justify-center px-5 py-6 sm:px-8 sm:py-10 lg:py-14">
+        <div className="w-full max-w-2xl lg:max-w-3xl animate-fade-up">
+
+          <div className="flex justify-center mb-4 sm:mb-5">
+            <div
+              className="w-[80px] h-[80px] sm:w-[100px] sm:h-[100px] lg:w-[110px] lg:h-[110px] rounded-full flex items-center justify-center sigil-running"
+              style={{
+                border: "2px solid rgba(0,229,255,0.38)",
+                boxShadow: "0 0 40px rgba(0,229,255,0.22), 0 0 80px rgba(0,229,255,0.08), inset 0 0 20px rgba(0,229,255,0.06)",
+                background: "rgba(0,229,255,0.04)"
+              }}
+            >
+              <svg className="w-[48px] h-[48px] sm:w-[60px] sm:h-[60px] lg:w-[68px] lg:h-[68px]" viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <g className="ring-cw-idle">
+                  <circle cx="11" cy="11" r="6" fill="rgba(7,10,16,0.90)" stroke="#00e5ff" strokeOpacity="0.38" strokeWidth="0.9" />
+                  {Array.from({ length: 8 }, (_, i) => {
+                    const ba = (i / 8) * 2 * Math.PI;
+                    const rh = 12 * (Math.PI / 180); const th = 8 * (Math.PI / 180);
+                    const rR = 6; const tR = 9.5;
+                    const p1x = 11 + rR * Math.cos(ba - rh), p1y = 11 + rR * Math.sin(ba - rh);
+                    const p2x = 11 + tR * Math.cos(ba - th), p2y = 11 + tR * Math.sin(ba - th);
+                    const p3x = 11 + tR * Math.cos(ba + th), p3y = 11 + tR * Math.sin(ba + th);
+                    const p4x = 11 + rR * Math.cos(ba + rh), p4y = 11 + rR * Math.sin(ba + rh);
+                    return <polygon key={i} points={`${p1x},${p1y} ${p2x},${p2y} ${p3x},${p3y} ${p4x},${p4y}`} fill="#00e5ff" fillOpacity="0.70" />;
+                  })}
+                  <circle cx="11" cy="11" r="2.5" fill="rgba(7,10,16,0.95)" stroke="#00e5ff" strokeOpacity="0.52" strokeWidth="0.8" />
+                </g>
+              </svg>
+            </div>
+          </div>
+
+          <div className="text-center mb-5 sm:mb-6">
+            <div className="font-orbitron text-sm sm:text-base tracking-[0.3em] uppercase leading-none mb-2 sm:mb-3" style={{ color: "rgba(0,229,255,0.90)" }}>
+              Urban Wolf Protocol
+            </div>
+            <h1 className="font-orbitron text-[28px] sm:text-[36px] lg:text-[42px] tracking-[0.14em] leading-tight mb-2 sm:mb-3" style={{ color: "rgba(229,233,240,0.97)", textShadow: "0 0 30px rgba(0,229,255,0.15)" }}>
+              RESONANCE
+            </h1>
+            <p className="text-base sm:text-lg font-mono tracking-wide" style={{ color: "rgba(0,229,255,0.85)" }}>
+              AI Content Intelligence Engine
+            </p>
+            <p className="text-sm sm:text-base font-mono mt-1.5 max-w-lg mx-auto leading-relaxed" style={{ color: "rgba(229,233,240,0.65)" }}>
+              An AI analysis engine built to find what others miss — deeper insights, verified findings, and meaning you can trust.
+            </p>
+          </div>
+
+          <div className="w-full max-w-md mx-auto mb-8 sm:mb-10">
+            <div
+              className="rounded-xl px-5 py-6 sm:px-8 sm:py-8"
+              style={{
+                background: "linear-gradient(160deg, rgba(20,27,36,0.85) 0%, rgba(14,21,32,0.90) 60%, rgba(10,16,24,0.95) 100%)",
+                border: "1px solid rgba(0,229,255,0.22)",
+                boxShadow: "0 0 60px rgba(0,229,255,0.08), inset 0 1px 0 rgba(0,229,255,0.08)"
+              }}
+            >
+              <div className="text-center mb-5">
+                <div className="font-orbitron text-base sm:text-lg tracking-wider mb-1.5" style={{ color: "rgba(229,233,240,0.90)" }}>
+                  Invite Only Access
+                </div>
+                <div className="text-base font-mono" style={{ color: "rgba(229,233,240,0.65)" }}>
+                  Enter your invite code to continue
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <input
+                  data-testid="input-invite-code"
+                  type="text"
+                  value={code}
+                  onChange={e => setCode(e.target.value)}
+                  onKeyDown={e => e.key === "Enter" && handleRedeem()}
+                  placeholder="Enter invite code"
+                  maxLength={64}
+                  className="w-full rounded-lg px-5 py-3.5 text-center font-mono tracking-wider focus:outline-none transition-colors text-base"
+                  style={{ background: "rgba(11,15,20,0.8)", border: "1px solid rgba(0,229,255,0.18)", color: "rgba(229,233,240,0.92)", fontSize: "16px" }}
+                  onFocus={e => e.currentTarget.style.borderColor = "rgba(0,229,255,0.88)"}
+                  onBlur={e => e.currentTarget.style.borderColor = "rgba(0,229,255,0.18)"}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                {error && (
+                  <div className="flex items-center gap-2.5 text-sm font-mono bg-red-950/20 border border-destructive/20 rounded-lg px-4 py-3 text-destructive/80" data-testid="text-invite-error">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    {error}
+                  </div>
+                )}
+                <Button
+                  data-testid="button-unlock-access"
+                  onClick={handleRedeem}
+                  disabled={loading || code.trim().length < 4}
+                  className="w-full font-orbitron text-sm tracking-widest py-3 h-auto"
+                  style={{ background: "#00e5ff", color: "#0b0f14" }}
+                >
+                  {loading ? <><Loader2 className="w-4 h-4 mr-2.5 animate-spin" />Verifying...</> : "UNLOCK ACCESS"}
+                </Button>
+              </div>
+            </div>
+
+            <div className="text-center mt-5 space-y-2.5">
+              <button
+                data-testid="button-request-access-gate"
+                onClick={() => setRequestAccessOpen(true)}
+                className="text-sm font-mono transition-colors hover:underline"
+                style={{ color: "rgba(0,229,255,0.90)" }}
+              >
+                Don't have a code? Request Access
+              </button>
+              <div className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.40)" }} data-testid="text-invite-expiry-note">
+                Codes expire after 5 days of inactivity. Single-use codes are removed 24 hours after use.
+              </div>
+              <div className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.62)" }}>
+                Urban Wolf Protocol: Resonance v1.1
+              </div>
+            </div>
+          </div>
+
+          <div className="text-center mb-4 sm:mb-5">
+            <div className="font-orbitron text-xs sm:text-sm tracking-[0.25em] uppercase" style={{ color: "rgba(0,229,255,0.60)" }}>
+              What is RESONANCE
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+            {featureHighlights.map((f, i) => (
+              <div
+                key={i}
+                className="rounded-lg px-4 py-3.5 sm:px-5 sm:py-4 flex items-start gap-3 sm:gap-4"
+                style={{
+                  background: "rgba(0,229,255,0.03)",
+                  border: "1px solid rgba(0,229,255,0.12)",
+                  boxShadow: "inset 0 1px 0 rgba(0,229,255,0.05)"
+                }}
+                data-testid={`feature-highlight-${i}`}
+              >
+                <div className="shrink-0 mt-0.5" style={{ color: "rgba(0,229,255,0.80)" }}>
+                  {f.icon}
+                </div>
+                <div>
+                  <div className="font-orbitron text-[13px] sm:text-sm tracking-wider mb-1" style={{ color: "rgba(229,233,240,0.92)" }}>
+                    {f.title}
+                  </div>
+                  <div className="text-[13px] sm:text-sm font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.62)" }}>
+                    {f.desc}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+        </div>
+      </div>
+      <RequestAccessDialog open={requestAccessOpen} onOpenChange={setRequestAccessOpen} />
+    </div>
+  );
+}
