@@ -122,13 +122,10 @@ export function AppSidebar() {
               src={wolfMaskPath}
               alt="Urban Wolf Protocol"
               style={{
-                width: "200%",
-                height: "200%",
+                width: "100%",
+                height: "100%",
                 objectFit: "cover",
-                objectPosition: "center 22%",
-                position: "absolute",
-                top: "-20%",
-                left: "-50%",
+                objectPosition: "center 18%",
                 filter: "brightness(0.80) saturate(0.90)",
               }}
             />
