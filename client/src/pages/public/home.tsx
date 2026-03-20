@@ -1150,7 +1150,7 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
       </div>
       {!isRunning && !viewOnly && (
         <div className="px-3 sm:px-5 py-2 border-t border-white/5 flex items-center gap-2">
-          <Mail className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(0,229,255,0.45)" }} />
+          <Mail className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.45)" }} />
           <input
             type="email"
             data-testid="input-notify-email"

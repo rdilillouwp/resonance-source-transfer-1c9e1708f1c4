@@ -587,9 +587,12 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           const phases = cat.phases;
           const segmentAngle = (2 * Math.PI) / phases.length;
           const segGap = 0.04;
+          const ringDirection = catIdx % 2 === 0 ? 1 : -1;
+          const ringSpeed = 0.12 + catIdx * 0.03;
+          const ringRotationDeg = cogRotation * ringSpeed * ringDirection;
 
           return (
-            <g key={`catring-${catIdx}`}>
+            <g key={`catring-${catIdx}`} style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${ringRotationDeg}deg)` }}>
               <circle cx={CX} cy={CY} r={ring.outerR}
                 fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth={0.5} />
               <circle cx={CX} cy={CY} r={ring.innerR}
@@ -633,7 +636,9 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
                 const fontSize = Math.max(4, Math.min(maxFontSize, 8));
 
                 const catArcId = `catArc-${catIdx}-${pi}`;
-                const needsFlip = midA > 0 && midA < Math.PI;
+                const ringRotationRad = ringRotationDeg * Math.PI / 180;
+                const visualCatMidA = midA + ringRotationRad;
+                const needsFlip = Math.sin(visualCatMidA) > 0;
                 const catArcPath = needsFlip
                   ? `M ${CX + arcR * Math.cos(sa2)} ${CY + arcR * Math.sin(sa2)} A ${arcR} ${arcR} 0 0 0 ${CX + arcR * Math.cos(sa1)} ${CY + arcR * Math.sin(sa1)}`
                   : `M ${CX + arcR * Math.cos(sa1)} ${CY + arcR * Math.sin(sa1)} A ${arcR} ${arcR} 0 0 1 ${CX + arcR * Math.cos(sa2)} ${CY + arcR * Math.sin(sa2)}`;
@@ -701,9 +706,11 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
                 const labelDist = ring.outerR + 2;
                 const lx = CX + labelDist * Math.cos(labelAngle);
                 const ly = CY + labelDist * Math.sin(labelAngle);
-                const degR = (labelAngle * 180) / Math.PI;
-                const flipR = degR > 90 || degR < -90;
-                const rotR = flipR ? degR + 180 : degR;
+                const visualLabelAngle = labelAngle + (ringRotationDeg * Math.PI / 180);
+                const visualDegR = (visualLabelAngle * 180) / Math.PI;
+                const flipR = visualDegR > 90 || visualDegR < -90;
+                const baseRotDeg = (labelAngle * 180) / Math.PI;
+                const rotR = flipR ? baseRotDeg + 180 - ringRotationDeg : baseRotDeg - ringRotationDeg;
                 const isActive = cc?.active && runState === "running";
                 return (
                   <text x={lx} y={ly}
@@ -909,18 +916,6 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
           const segPath = `M ${CX + oR * Math.cos(sa1)} ${CY + oR * Math.sin(sa1)} A ${oR} ${oR} 0 0 1 ${CX + oR * Math.cos(sa2)} ${CY + oR * Math.sin(sa2)} L ${CX + iR * Math.cos(sa2)} ${CY + iR * Math.sin(sa2)} A ${iR} ${iR} 0 0 0 ${CX + iR * Math.cos(sa1)} ${CY + iR * Math.sin(sa1)} Z`;
 
-          const phaseName = PHASE_LABELS[num] ?? `P${num}`;
-          const phaseArcR = (oR + iR) / 2;
-          const arcLength = (a2 - a1) * phaseArcR;
-          const maxLabelFont = Math.min(10, arcLength / (phaseName.length * 0.55));
-          const labelFont = Math.max(5, Math.min(maxLabelFont, isActive ? 9 : 8));
-
-          const phArcId = `phArc-${num}`;
-          const phNeedsFlip = midA > 0 && midA < Math.PI;
-          const phArcPath = phNeedsFlip
-            ? `M ${CX + phaseArcR * Math.cos(sa2)} ${CY + phaseArcR * Math.sin(sa2)} A ${phaseArcR} ${phaseArcR} 0 0 0 ${CX + phaseArcR * Math.cos(sa1)} ${CY + phaseArcR * Math.sin(sa1)}`
-            : `M ${CX + phaseArcR * Math.cos(sa1)} ${CY + phaseArcR * Math.sin(sa1)} A ${phaseArcR} ${phaseArcR} 0 0 1 ${CX + phaseArcR * Math.cos(sa2)} ${CY + phaseArcR * Math.sin(sa2)}`;
-
           const indR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2 - 20;
           const ix = CX + indR * Math.cos(midA), iy = CY + indR * Math.sin(midA);
 
@@ -976,22 +971,6 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
                   r="4" fill="none" stroke="#00e5ff"
                   className="cog-handoff-ripple" />
               )}
-
-              <defs>
-                <path id={phArcId} d={phArcPath} fill="none" />
-              </defs>
-              <text
-                fontSize={labelFont} fontFamily="'JetBrains Mono', monospace"
-                fontWeight={isActive ? "800" : isComplete ? "700" : "600"}
-                fill={isActive ? "#00e5ff" : isComplete ? "#00b8d4" : isError ? "#CC2020" : isSkipped ? "#3d3d3d" : "#4a7a8a"}
-                fillOpacity={isActive ? 1.0 : isComplete ? 0.9 : isSkipped ? 0.3 : 0.7}
-                letterSpacing="0.5"
-                filter={isActive ? "url(#amberGlow)" : undefined}
-                style={isActive ? { paintOrder: "stroke", stroke: "rgba(0,0,0,0.6)", strokeWidth: 2.5 } : isComplete ? { paintOrder: "stroke", stroke: "rgba(0,0,0,0.4)", strokeWidth: 2 } : { paintOrder: "stroke", stroke: "rgba(0,0,0,0.3)", strokeWidth: 1.5 }}>
-                <textPath href={`#${phArcId}`} startOffset="50%" textAnchor="middle" dominantBaseline="central">
-                  {phaseName}
-                </textPath>
-              </text>
 
               {isComplete && (
                 <DiamondIndicator cx={ix} cy={iy} size={3.5}
