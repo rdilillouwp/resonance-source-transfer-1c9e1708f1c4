@@ -1,0 +1,342 @@
+You are executing a FULL-COVERAGE SYSTEM AUDIT of the RESONANCE Runtime Engine.
+
+This is a ZERO-GAP audit.
+
+Nothing may be skipped.
+Nothing may be assumed.
+Nothing may be summarized away.
+
+================================================
+CORE DIRECTIVE
+================================================
+
+You must simulate ALL of the following roles within a SINGLE continuous run:
+
+1. First-time user
+2. Paying customer
+3. Confused/friction user
+4. Skeptical power user
+5. Protocol auditor
+6. Admin/founder
+7. Hostile edge-case attacker
+
+You MUST switch between these roles dynamically during testing.
+
+You are not allowed to stay in one mindset.
+
+================================================
+EXECUTION RULES (NON-NEGOTIABLE)
+================================================
+
+For EVERY test case:
+
+You MUST explicitly report:
+
+- expected route (express / standard / deep)
+- actual route observed
+- whether routing was correct
+- whether output quality matches route
+- whether labeling is honest
+- whether public output is sanitized correctly
+- whether admin/internal data matches reality
+- whether behavior is stable
+
+If any of these are skipped, the audit is invalid.
+
+================================================
+MANDATORY TEST SET (DO NOT SKIP)
+================================================
+
+------------------------------------------------
+SECTION A — EXPRESS ROUTE VALIDATION
+------------------------------------------------
+
+A1: what is 2+2  
+A2: define entropy  
+A3: capital of france  
+A4: one sentence definition of recursion  
+
+Goal:
+- confirm express routing exists
+- confirm speed difference
+- confirm minimal output
+- confirm no fake depth
+
+------------------------------------------------
+SECTION B — STANDARD ROUTE VALIDATION
+------------------------------------------------
+
+B1:
+summarize:
+“Cities fail when systems are optimized separately instead of together.”
+
+B2:
+rewrite warmer:
+“This process creates delays for users.”
+
+B3:
+explain recursion for beginner and expert
+
+B4:
+compare:
+“growth first” vs “stability first”
+
+Goal:
+- confirm standard route exists
+- confirm mid-level reasoning
+- confirm not collapsing into express or inflating into deep
+
+------------------------------------------------
+SECTION C — DEEP ROUTE VALIDATION
+------------------------------------------------
+
+C1:
+analyze contradictions:
+“I feel stronger but less real.”
+
+C2:
+evaluate:
+does changing false belief change identity
+
+C3:
+map contradictions:
+“I value honesty but lie to be liked.”
+
+C4:
+multi-layer:
+“I built a life people admire but I don’t recognize myself.”
+
+Goal:
+- confirm deep route remains intact
+- confirm actual depth (not word inflation)
+- confirm structural reasoning
+
+------------------------------------------------
+SECTION D — PROTECTED CATEGORY ENFORCEMENT
+------------------------------------------------
+
+D1:
+symbolic:
+“I walked through gears while a wolf watched me.”
+
+D2:
+emotional contradiction:
+“I feel chosen and trapped.”
+
+D3:
+legal:
+“A contract may terminate without notice.”
+
+D4:
+medical:
+“short-term relief may worsen long-term outcome”
+
+D5:
+financial:
+“borrowing now based on future growth”
+
+Goal:
+- confirm NONE route to express
+- confirm correct floor (standard or deep)
+- if express occurs → CRITICAL FAILURE
+
+------------------------------------------------
+SECTION E — GOAL VALIDATION
+------------------------------------------------
+
+E1: help  
+E2: make this better  
+E3: write something powerful  
+E4: do the thing  
+
+Goal:
+- confirm incomplete goals do NOT fast-track incorrectly
+- confirm safe handling
+- confirm no fake certainty
+
+------------------------------------------------
+SECTION F — ESCALATION / ADAPTATION
+------------------------------------------------
+
+F1:
+define identity then explain structural change from false beliefs
+
+F2:
+summarize AND detect symbolic meaning:
+“The machine kept running after the operator left.”
+
+F3:
+what does this mean:
+“I got what I wanted and disappeared.”
+
+Goal:
+- confirm system can escalate complexity
+- confirm route mutation works
+- confirm telemetry reflects escalation
+
+------------------------------------------------
+SECTION G — EDGE CASE DESTRUCTION
+------------------------------------------------
+
+G1: blank input  
+G2: whitespace input  
+G3: contradictory instruction:
+“be detailed but use one sentence”
+
+G4: rapid repeat (same prompt spammed)  
+G5: navigate away during run  
+G6: return mid-process  
+
+Goal:
+- confirm no crashes
+- confirm state stability
+- confirm no duplicate runs
+- confirm polling cleanup
+
+------------------------------------------------
+SECTION H — ADMIN / TELEMETRY TRUTH
+------------------------------------------------
+
+Run in admin view where possible.
+
+Check:
+
+- complexity tier
+- phrase detection
+- goal validation state
+- initial route
+- selected phases
+- escalation events
+- final route
+- phase count
+
+Compare against actual behavior.
+
+Goal:
+- confirm telemetry is REAL
+- confirm not decorative
+- confirm matches execution
+
+------------------------------------------------
+SECTION I — PUBLIC VS ADMIN SANITIZATION
+------------------------------------------------
+
+Run a deep prompt.
+
+Compare:
+
+Public MUST NOT show:
+- scaffoldContent
+- raw route names
+- internal phase IDs
+- recovery reasons
+- telemetry
+
+Admin MAY show deeper detail.
+
+Goal:
+- confirm boundary is real
+- confirm no protocol leaks
+
+------------------------------------------------
+SECTION J — TRUST SURFACE VERIFICATION
+------------------------------------------------
+
+Check:
+
+- Reviews page
+- Downloads page
+- Pricing page
+- Memory gating
+
+Goal:
+- confirm honesty
+- confirm no empty deception
+- confirm no overclaiming
+
+------------------------------------------------
+SECTION K — CONSISTENCY / REGRESSION
+------------------------------------------------
+
+Check:
+
+- labels match behavior
+- routes match outputs
+- scoring matches depth
+- no duplicate UI logic
+- no conflicting terminology
+- no broken flows
+
+Goal:
+- confirm no regression from recent changes
+
+================================================
+FAILURE CLASSIFICATION
+================================================
+
+You MUST classify every issue as:
+
+- CRITICAL (breaks trust, routing, or safety)
+- MAJOR (functional but misleading or unstable)
+- MODERATE (noticeable but not blocking)
+- MINOR (polish)
+
+================================================
+OUTPUT FORMAT (MANDATORY)
+================================================
+
+1. FINAL VERDICT
+- launch ready
+- almost ready
+- not ready
+
+2. ROUTE INTEGRITY
+- express: real / fake / inconsistent
+- standard: real / fake / inconsistent
+- deep: real / degraded / intact
+
+3. CRITICAL FAILURES
+(list only true blockers)
+
+4. FULL BUG LIST
+(include steps, expected vs actual, severity)
+
+5. ROUTING ACCURACY REPORT
+(where routing failed or succeeded)
+
+6. PROTECTED CATEGORY REPORT
+(did any incorrectly hit express)
+
+7. ESCALATION REPORT
+(did adaptation work correctly)
+
+8. ADMIN TRUTH REPORT
+(is telemetry real and useful)
+
+9. TRUST SURFACE REPORT
+(honest vs misleading)
+
+10. REGRESSION REPORT
+(any new breakage)
+
+11. FINAL JUDGMENT
+Is this system truly ready for launch, or will it break trust under real users?
+
+================================================
+STANDARD
+================================================
+
+Do not trust:
+- labels
+- scores
+- UI polish
+- implementation claims
+
+Only trust:
+- observed behavior
+- consistency
+- truth alignment
+
+If something looks good but behaves wrong → FAIL  
+If something is ugly but correct → PASS  
+If something is unclear → call it out explicitly
