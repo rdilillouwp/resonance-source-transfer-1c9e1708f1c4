@@ -9,7 +9,7 @@ export interface HardlockResult {
   breachType: string;
   sessionId: number;
   phaseId: string;
-  status: "terminal" | "reviewable_gate";
+  status: "terminal";
 }
 
 export interface ReviewableGateResult {
