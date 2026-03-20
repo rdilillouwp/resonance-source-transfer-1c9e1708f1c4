@@ -592,6 +592,8 @@ const EXPRESS_SIGNALS: RegExp[] = [
   /^(translate)\s+/i,
   /^(yes|no|true|false|maybe)\s*[.!?]?\s*$/i,
   /^(list|name|give me)\s+(the\s+)?\d+\s+/i,
+  /^(spell|capitalize|abbreviat|acronym)\b/i,
+  /^(what('s| is) the (capital|population|currency|president|ceo) of)\b/i,
 ];
 
 const DEEP_SIGNALS: RegExp[] = [
@@ -603,12 +605,34 @@ const DEEP_SIGNALS: RegExp[] = [
   /\b(multi-?domain|cross-?disciplinary|interdisciplinary)\b/i,
 ];
 
+const MULTI_PART_SIGNALS: RegExp[] = [
+  /\b(first|second|third|next|then|also|additionally|furthermore|moreover)\b.*\b(first|second|third|next|then|also|additionally|furthermore|moreover)\b/i,
+  /\b\d+\)\s+/,
+  /\b[a-z]\)\s+/i,
+  /\n\s*[-•*]\s+.*\n\s*[-•*]\s+/,
+  /\b(and also|as well as|in addition to|on top of that)\b/i,
+];
+
+function countComplexVocabulary(input: string): number {
+  const words = input.toLowerCase().split(/\s+/).filter(Boolean);
+  let count = 0;
+  for (const w of words) {
+    if (w.length >= 10) count++;
+  }
+  return count;
+}
+
 function classifyComplexity(input: string, goalClassification?: string | null): ComplexityTier {
   const trimmed = input.trim();
   const wordCount = trimmed.split(/\s+/).filter(Boolean).length;
 
-  if (goalClassification === "MISALIGNED") {
+  if (goalClassification === "MISALIGNED" || goalClassification === "INCOMPLETE") {
     if (wordCount <= 15) return "express";
+    if (wordCount <= 30) return "standard";
+  }
+
+  if (goalClassification === "AMBIGUOUS") {
+    if (wordCount <= 10) return "express";
   }
 
   if (wordCount <= 3 && /^[^a-z]*\d/i.test(trimmed)) return "express";
@@ -624,6 +648,13 @@ function classifyComplexity(input: string, goalClassification?: string | null): 
 
   if (DEEP_SIGNALS.some(rx => rx.test(trimmed))) return "deep";
 
+  const hasMultiPart = MULTI_PART_SIGNALS.some(rx => rx.test(trimmed));
+  if (hasMultiPart && wordCount > 30) return "deep";
+  if (hasMultiPart) return "standard";
+
+  const complexWordRatio = wordCount > 0 ? countComplexVocabulary(trimmed) / wordCount : 0;
+  if (complexWordRatio > 0.25 && wordCount > 20) return "deep";
+
   if (wordCount > 100) return "deep";
   if (wordCount > 50) return "standard";
 
@@ -635,9 +666,9 @@ function classifyComplexity(input: string, goalClassification?: string | null): 
   return "standard";
 }
 
-const EXPRESS_CLOSING = ["phase_22", "phase_23", "phase_24"];
+const EXPRESS_CLOSING = ["phase_24"];
 const EXPRESS_ROUTE = ["phase_1", ...EXPRESS_CLOSING];
-const STANDARD_CLOSING = ["phase_21", "phase_22", "phase_23", "phase_24"];
+const STANDARD_CLOSING = ["phase_23", "phase_24"];
 
 function detectPhaseRoute(input: string, inputContentType: "interpretive" | "factual", analysisType?: { categoryId: string; typeId: string } | null, goalClassification?: string | null): {
   profile: "full" | "creative" | "analysis" | "psych" | "express";
@@ -670,7 +701,7 @@ function detectPhaseRoute(input: string, inputContentType: "interpretive" | "fac
   rationale.push(`Complexity tier: ${complexity} (${input.split(/\s+/).length} words)`);
 
   if (complexity === "express" && !needsPsych) {
-    rationale.push("Express route: phase_1 (intake) + closing chain (22-24)");
+    rationale.push("Express route: phase_1 (intake) + phase_24 (output packaging)");
     return { profile: "express", phaseIds: [...EXPRESS_ROUTE], rationale, complexityTier: "express" };
   }
 
@@ -679,7 +710,7 @@ function detectPhaseRoute(input: string, inputContentType: "interpretive" | "fac
 
   if (complexity === "standard") {
     STANDARD_CLOSING.forEach(p => activated.add(p));
-    rationale.push("Standard closing sequence activated: 21, 22, 23, 24");
+    rationale.push("Standard closing sequence activated: 23, 24");
   } else {
     CLOSING_SEQUENCE.forEach(p => activated.add(p));
     rationale.push("Full closing sequence activated: 19-24");
@@ -741,6 +772,14 @@ interface RouteAdaptation {
   reasons: string[];
 }
 
+const COMPLEXITY_ESCALATION_SIGNALS: RegExp[] = [
+  /\b(requires?\s+deeper|warrants?\s+further|needs?\s+additional|complex\s+interplay|multi-?faceted|layered\s+analysis)\b/i,
+  /\b(multiple\s+dimensions?|conflicting\s+signals?|contradictory|nuanced|ambiguous\s+intent)\b/i,
+  /\b(psychological|emotional\s+depth|identity|trauma|defense\s+mechanism|subconscious)\b/i,
+  /\b(strategic|market\s+analysis|competitive\s+landscape|revenue\s+model)\b/i,
+  /\b(legal\s+risk|copyright|trademark|intellectual\s+property)\b/i,
+];
+
 function evaluateRouteAdaptation(
   completedPhaseId: string,
   spineOutput: string,
@@ -750,6 +789,56 @@ function evaluateRouteAdaptation(
   const result: RouteAdaptation = { added: [], removed: [], reasons: [] };
   const remaining = new Set(currentRoute.filter(id => !completedPhaseIds.has(id)));
   const lowerOutput = spineOutput.toLowerCase();
+
+  if (completedPhaseId === "phase_1") {
+    const escalationHits = COMPLEXITY_ESCALATION_SIGNALS.filter(rx => rx.test(spineOutput)).length;
+    const routeHasAllUniversals = UNIVERSAL_PHASES.every(id => currentRoute.includes(id));
+    const routeHasFullClosing = CLOSING_SEQUENCE.every(id => currentRoute.includes(id));
+    const addedSet = new Set<string>();
+
+    if (escalationHits >= 2 && !routeHasAllUniversals) {
+      for (const uid of UNIVERSAL_PHASES) {
+        if (!remaining.has(uid) && !completedPhaseIds.has(uid) && !addedSet.has(uid)) {
+          result.added.push(uid);
+          addedSet.add(uid);
+        }
+      }
+      for (const cid of STANDARD_CLOSING) {
+        if (!remaining.has(cid) && !completedPhaseIds.has(cid) && !addedSet.has(cid)) {
+          result.added.push(cid);
+          addedSet.add(cid);
+        }
+      }
+      if (addedSet.size > 0) {
+        result.reasons.push(`phase_1 revealed unexpected complexity (${escalationHits} escalation signals) → escalating to standard route`);
+      }
+    }
+
+    if (escalationHits >= 3) {
+      if (!routeHasFullClosing) {
+        let deepAdded = false;
+        for (const closingId of CLOSING_SEQUENCE) {
+          if (!remaining.has(closingId) && !completedPhaseIds.has(closingId) && !addedSet.has(closingId)) {
+            result.added.push(closingId);
+            addedSet.add(closingId);
+            deepAdded = true;
+          }
+        }
+        if (deepAdded) {
+          result.reasons.push(`phase_1 revealed high complexity (${escalationHits} escalation signals) → deep escalation with full closing sequence`);
+        }
+      }
+
+      for (const [phaseId, criteria] of Object.entries(PHASE_RELEVANCE)) {
+        if (remaining.has(phaseId) || completedPhaseIds.has(phaseId) || addedSet.has(phaseId)) continue;
+        if (criteria.signals.some(rx => rx.test(spineOutput))) {
+          result.added.push(phaseId);
+          addedSet.add(phaseId);
+          result.reasons.push(`phase_1 deep escalation: ${phaseId} reactivated via content signal in phase_1 output`);
+        }
+      }
+    }
+  }
 
   if (completedPhaseId === "phase_2") {
     if (/\b(trademark|copyright|intellectual\s+property|registered\s+mark|brand\s+infringement|legal\s+risk)\b/i.test(spineOutput)) {
