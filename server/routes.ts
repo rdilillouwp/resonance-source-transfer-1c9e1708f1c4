@@ -4961,6 +4961,13 @@ Rules:
       }
 
       const result = await storage.redeemInviteCode(code.trim());
+      if (result?.expired) {
+        return res.status(410).json({
+          message: "This invite code has expired. Codes are valid for 5 days after creation.",
+          expired: true,
+          remainingUses: 0,
+        });
+      }
       if (!result) {
         const exhaustedSessions = await storage.getSessionsByInviteCode(invite.id);
         const completedSession = exhaustedSessions.find(
@@ -6003,6 +6010,7 @@ Rules:
       let useCount: number | null = null;
       let maxUses: number | null = null;
       const isAdmin = !!userSession?.isAdmin;
+      let expiresAt: string | null = null;
       if (userSession) {
         const invite = await storage.getInviteCodeById(userSession.inviteCodeId);
         if (invite) {
@@ -6014,6 +6022,9 @@ Rules:
             inviteCode = invite.code;
             useCount = invite.useCount;
             maxUses = invite.maxUses;
+            if (invite.expiresAt) {
+              expiresAt = invite.expiresAt.toISOString();
+            }
           }
           remainingUses = invite.maxUses - invite.useCount;
         }
@@ -6025,6 +6036,7 @@ Rules:
         remainingUses,
         useCount,
         maxUses,
+        expiresAt,
         ...(isAdmin ? { adminIntegratedProviders: getAdminIntegratedProviders() } : {}),
       });
     } catch (err: any) {

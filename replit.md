@@ -1,6 +1,14 @@
 # RESONANCE Runtime Engine
 
-## Recent Changes (Migration Tracking Fix - March 20, 2026)
+## Recent Changes (Invite Code 5-Day Expiration - March 20, 2026)
+- **Invite codes now expire 5 days after creation**. `expiresAt` column added to `invite_codes` table. All existing non-admin codes backfilled with `created_at + 5 days`. The `__ADMIN__` code has null expiration (never expires).
+- Backend: `createInviteCode` auto-sets `expiresAt = now + 5 days`. `redeemInviteCode` rejects expired codes with a clear error. `/api/public/token-info` returns `expiresAt` field.
+- Admin UI: Invite list shows "Expired" (red), "Exhausted" (amber), or "Active" (green) badges. Expired rows are greyed out. Active count excludes expired codes. Expiration date shown per row.
+- Public UI: Invite gate shows specific "code expired" error. Expiry note updated to reference 5-day creation window.
+- Templates: Email, SMS, and share graphic all include expiration date.
+- Migration `0004_hesitant_black_tom.sql` generated and seeded into `drizzle.__drizzle_migrations`.
+
+## Previous Changes (Migration Tracking Fix - March 20, 2026)
 - **Publish blocker fixed**: The project used `drizzle-kit push` throughout development (not `drizzle-kit migrate`), so the `drizzle.__drizzle_migrations` tracking table never existed. Deploy pipeline's `drizzle-kit migrate` would try to replay all 4 migrations from scratch, failing on already-existing tables. Fix: created `drizzle.__drizzle_migrations` and seeded all 4 existing migrations (0000–0003) with correct content hashes and timestamps. Both `drizzle-kit push` and `drizzle-kit migrate` now pass cleanly.
 
 ## Previous Changes (Routing Bug Fixes - March 20, 2026)

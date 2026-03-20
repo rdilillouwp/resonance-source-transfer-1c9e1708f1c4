@@ -155,7 +155,9 @@ export function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: s
       });
       if (res.status === 410) {
         const data = await res.json().catch(() => ({}));
-        if (data.certificateOnly) {
+        if (data.expired) {
+          setError("This invite code has expired. Codes are valid for 5 days after creation.");
+        } else if (data.certificateOnly) {
           setCertificateOnlyData({
             certificate: data.certificate || null,
             sessionStatus: data.sessionStatus || null,
@@ -386,7 +388,7 @@ export function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: s
                 Don't have a code? Request Access
               </button>
               <div className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.40)" }} data-testid="text-invite-expiry-note">
-                Codes expire after 5 days of inactivity. Single-use codes are removed 24 hours after use.
+                Invite codes expire 5 days after creation. Single-use codes are removed 24 hours after use.
               </div>
               <div className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.62)" }}>
                 Urban Wolf Protocol: Resonance v1.1

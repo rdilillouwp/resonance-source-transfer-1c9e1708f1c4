@@ -92,7 +92,7 @@ export interface IStorage {
 
   createInviteCode(label?: string, maxUses?: number, customCode?: string): Promise<InviteCode>;
   listInviteCodes(): Promise<InviteCode[]>;
-  redeemInviteCode(code: string): Promise<{ token: string; remainingUses: number } | null>;
+  redeemInviteCode(code: string): Promise<{ token: string; remainingUses: number; expired?: boolean } | null>;
   redeemAdminCode(): Promise<{ token: string }>;
   validateSessionToken(token: string): Promise<boolean>;
   invalidateSessionToken(token: string): Promise<void>;
@@ -630,7 +630,8 @@ export class DatabaseStorage implements IStorage {
 
   async createInviteCode(label?: string, maxUses: number = 1, customCode?: string): Promise<InviteCode> {
     const code = customCode?.trim() || generateCode();
-    const [created] = await db.insert(inviteCodes).values({ code, label: label || null, maxUses }).returning();
+    const expiresAt = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+    const [created] = await db.insert(inviteCodes).values({ code, label: label || null, maxUses, expiresAt }).returning();
     return created;
   }
 
@@ -876,11 +877,15 @@ export class DatabaseStorage implements IStorage {
     return { token };
   }
 
-  async redeemInviteCode(code: string): Promise<{ token: string; remainingUses: number } | null> {
+  async redeemInviteCode(code: string): Promise<{ token: string; remainingUses: number; expired?: boolean } | null> {
     return await db.transaction(async (tx) => {
       const [invite] = await tx.select().from(inviteCodes)
         .where(eq(inviteCodes.code, code.toUpperCase()));
       if (!invite) return null;
+
+      if (invite.expiresAt && new Date(invite.expiresAt) < new Date()) {
+        return { token: "", remainingUses: 0, expired: true };
+      }
 
       const [existingUnused] = await tx.select().from(userSessions)
         .where(and(eq(userSessions.inviteCodeId, invite.id), eq(userSessions.hasRun, false), eq(userSessions.isAdmin, false)));
