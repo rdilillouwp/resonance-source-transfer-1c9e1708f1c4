@@ -46,7 +46,7 @@ export interface IStorage {
 
   getSessions(): Promise<Session[]>;
   getSession(id: number): Promise<Session | undefined>;
-  createSession(session: InsertSession & { executionMode?: string }): Promise<Session>;
+  createSession(session: InsertSession & { executionMode?: string; displayMode?: string }): Promise<Session>;
   updateSessionStatus(id: number, status: string, phaseIndex: number): Promise<Session>;
   updateSessionPhaseRoute(id: number, phaseRoute: string[]): Promise<Session>;
   updateSessionNotifyEmail(id: number, email: string): Promise<Session>;
@@ -109,6 +109,15 @@ export interface IStorage {
   updateSessionExecutionPath(sessionId: number, executionPath: string): Promise<void>;
   updateSessionRuntimeLayers(sessionId: number, layers: any): Promise<void>;
   updateSessionObjectiveScores(sessionId: number, scores: any): Promise<void>;
+  updateSessionDisplayMode(sessionId: number, displayMode: string): Promise<void>;
+  updateSessionCompressionMetadata(sessionId: number, metadata: {
+    displayMode: string;
+    renderedCompressionLevel: string;
+    hasExpandableDeepView: boolean;
+    decisiveReasoningElements: any;
+    compressionIntegrityPass: boolean;
+  }): Promise<void>;
+  updateUserSessionDisplayModePreference(userSessionId: number, preference: string): Promise<void>;
 
   getAuthAttempt(ip: string): Promise<AdminAuthAttempt | undefined>;
   upsertAuthAttempt(ip: string, count: number, resetAt: Date): Promise<void>;
@@ -389,7 +398,7 @@ export class DatabaseStorage implements IStorage {
     return session;
   }
 
-  async createSession(session: InsertSession & { executionMode?: string }): Promise<Session> {
+  async createSession(session: InsertSession & { executionMode?: string; displayMode?: string }): Promise<Session> {
     const [created] = await db.insert(sessions).values({
       ...session,
       status: "in_progress",
@@ -1056,6 +1065,36 @@ export class DatabaseStorage implements IStorage {
     await db.update(sessions)
       .set({ objectiveScores: scores })
       .where(eq(sessions.id, sessionId));
+  }
+
+  async updateSessionDisplayMode(sessionId: number, displayMode: string): Promise<void> {
+    await db.update(sessions)
+      .set({ displayMode })
+      .where(eq(sessions.id, sessionId));
+  }
+
+  async updateSessionCompressionMetadata(sessionId: number, metadata: {
+    displayMode: string;
+    renderedCompressionLevel: string;
+    hasExpandableDeepView: boolean;
+    decisiveReasoningElements: any;
+    compressionIntegrityPass: boolean;
+  }): Promise<void> {
+    await db.update(sessions)
+      .set({
+        displayMode: metadata.displayMode,
+        renderedCompressionLevel: metadata.renderedCompressionLevel,
+        hasExpandableDeepView: metadata.hasExpandableDeepView,
+        decisiveReasoningElements: metadata.decisiveReasoningElements,
+        compressionIntegrityPass: metadata.compressionIntegrityPass,
+      })
+      .where(eq(sessions.id, sessionId));
+  }
+
+  async updateUserSessionDisplayModePreference(userSessionId: number, preference: string): Promise<void> {
+    await db.update(userSessions)
+      .set({ displayModePreference: preference })
+      .where(eq(userSessions.id, userSessionId));
   }
 
   async getAuthAttempt(ip: string): Promise<AdminAuthAttempt | undefined> {

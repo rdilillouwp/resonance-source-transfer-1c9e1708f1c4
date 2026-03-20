@@ -61,6 +61,8 @@ interface PublicSessionViewData {
   autoCorrected?: boolean;
   autoCorrectionNote?: string | null;
   selfCorrectionReport?: SelfCorrectionReport | null;
+  displayMode?: string;
+  renderedCompressionLevel?: string;
 }
 
 interface ParsedBlock {
@@ -504,6 +506,7 @@ export default function SessionView() {
   const [requestAccessOpen, setRequestAccessOpen] = useState(false);
   const [hardlockNoticeOpen, setHardlockNoticeOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [selectedDisplayMode, setSelectedDisplayMode] = useState<string | null>(null);
 
   useEffect(() => {
     if (sessionId > 0) {
@@ -512,10 +515,12 @@ export default function SessionView() {
     }
   }, [sessionId]);
 
+  const displayModeParam = selectedDisplayMode ? `?displayMode=${selectedDisplayMode}` : "";
+
   const { data, isLoading, error } = useQuery<PublicSessionViewData>({
-    queryKey: ["/api/public/session", sessionId, "view"],
+    queryKey: ["/api/public/session", sessionId, "view", selectedDisplayMode],
     queryFn: async () => {
-      const res = await fetch(`/api/public/session/${sessionId}/view`);
+      const res = await fetch(`/api/public/session/${sessionId}/view${displayModeParam}`);
       if (!res.ok) {
         const err = await res.json().catch(() => ({ message: "Session not available" }));
         throw new Error(err.message);
@@ -593,7 +598,34 @@ export default function SessionView() {
               RESONANCE
             </span>
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-2 items-center">
+            <div className="flex items-center rounded-lg overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.2)" }} data-testid="selector-display-mode">
+              {(["QUICK", "STANDARD", "DEEP"] as const).map((mode) => {
+                const active = (selectedDisplayMode || data?.displayMode || "STANDARD") === mode;
+                return (
+                  <button
+                    key={mode}
+                    onClick={() => {
+                      setSelectedDisplayMode(mode);
+                      const token = localStorage.getItem("session_token") || sessionStorage.getItem("session_token");
+                      fetch("/api/public/display-mode-preference", {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json", ...(token ? { "x-session-token": token } : {}) },
+                        body: JSON.stringify({ displayMode: mode }),
+                      }).catch(() => {});
+                    }}
+                    className="px-2.5 py-1 text-xs font-medium transition-colors"
+                    style={{
+                      background: active ? "rgba(0,229,255,0.15)" : "transparent",
+                      color: active ? "#00e5ff" : "rgba(0,229,255,0.4)",
+                    }}
+                    data-testid={`button-display-mode-${mode.toLowerCase()}`}
+                  >
+                    {mode === "QUICK" ? "Quick" : mode === "STANDARD" ? "Standard" : "Deep"}
+                  </button>
+                );
+              })}
+            </div>
             <Button
               variant="outline"
               size="sm"

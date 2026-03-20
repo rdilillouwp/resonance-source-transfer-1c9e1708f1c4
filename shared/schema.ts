@@ -43,6 +43,12 @@ export const sessions = pgTable("sessions", {
   executionMode: text("execution_mode").notNull().default("user"),
   executionPath: text("execution_path"),
   notifyEmail: text("notify_email"),
+  displayMode: text("display_mode").default("STANDARD"),
+  internalExecutionDepth: text("internal_execution_depth").default("FULL_PROTOCOL"),
+  renderedCompressionLevel: text("rendered_compression_level").default("NONE"),
+  hasExpandableDeepView: boolean("has_expandable_deep_view"),
+  decisiveReasoningElements: json("decisive_reasoning_elements"),
+  compressionIntegrityPass: boolean("compression_integrity_pass"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
@@ -102,6 +108,7 @@ export const userSessions = pgTable("user_sessions", {
   hasRun: boolean("has_run").notNull().default(false),
   isAdmin: boolean("is_admin").notNull().default(false),
   termsAcceptedAt: timestamp("terms_accepted_at"),
+  displayModePreference: text("display_mode_preference"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -394,7 +401,7 @@ export const insertEmergentFunctionSchema = createInsertSchema(emergentFunctions
 export const insertEmergentStressRunSchema = createInsertSchema(emergentStressRuns).omit({ id: true, createdAt: true });
 
 export const insertProtocolSchema = createInsertSchema(protocols).omit({ id: true, createdAt: true });
-export const insertSessionSchema = createInsertSchema(sessions).omit({ id: true, createdAt: true, updatedAt: true, status: true, currentPhaseIndex: true, executionMode: true });
+export const insertSessionSchema = createInsertSchema(sessions).omit({ id: true, createdAt: true, updatedAt: true, status: true, currentPhaseIndex: true, executionMode: true, displayMode: true, internalExecutionDepth: true, renderedCompressionLevel: true, hasExpandableDeepView: true, decisiveReasoningElements: true, compressionIntegrityPass: true });
 export const insertOutputBundleSchema = createInsertSchema(outputBundles).omit({ id: true, createdAt: true });
 export const insertFeedbackSchema = createInsertSchema(feedback).omit({ id: true, createdAt: true });
 export const insertIpBanSchema = createInsertSchema(ipBans).omit({ id: true, bannedAt: true, updatedAt: true });

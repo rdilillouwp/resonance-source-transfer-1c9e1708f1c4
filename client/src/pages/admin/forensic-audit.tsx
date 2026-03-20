@@ -44,6 +44,10 @@ type RunSummary = {
   reasoningTrace: ReasoningTraceAudit;
   unsupportedClaims: ClaimsAudit;
   createdAt: string;
+  displayMode?: string;
+  renderedCompressionLevel?: string;
+  compressionIntegrityPass?: boolean;
+  decisiveReasoningCompressed?: boolean;
 };
 
 type AuditResult = {
@@ -486,7 +490,24 @@ function RunCard({ run, label }: { run: RunSummary; label: string }) {
           <Stat label="Integrity" value={`${run.integrityScore}%`} />
           <Stat label="Phases" value={`${run.completedPhases}/${run.routePhaseCount}`} />
           <Stat label="Retries" value={String(run.totalRetries)} />
+          <Stat label="Display Mode" value={run.displayMode || "N/A"} />
+          <Stat label="Compression" value={run.renderedCompressionLevel || "N/A"} />
         </div>
+        {run.compressionIntegrityPass !== undefined && (
+          <div className="mt-3 flex items-center gap-2" data-testid={`text-compression-integrity-${run.sessionId}`}>
+            {run.compressionIntegrityPass ? (
+              <CheckCircle className="w-3.5 h-3.5 text-emerald-400" />
+            ) : (
+              <XCircle className="w-3.5 h-3.5 text-red-400" />
+            )}
+            <span className={`text-xs font-mono ${run.compressionIntegrityPass ? "text-emerald-400" : "text-red-400"}`}>
+              Compression Integrity {run.compressionIntegrityPass ? "Pass" : "Fail"}
+            </span>
+            {run.decisiveReasoningCompressed && (
+              <Badge variant="outline" className="text-xs text-amber-400 border-amber-500/30">Decisive Elements Compressed</Badge>
+            )}
+          </div>
+        )}
       </CardContent>
     </Card>
   );

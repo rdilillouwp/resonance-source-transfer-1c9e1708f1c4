@@ -292,6 +292,13 @@ export default function SessionRunner() {
     userInput: string | null;
     finalOutput: string | null;
     standardOutput: string | null;
+    compressionAudit?: {
+      displayMode: string;
+      renderedCompressionLevel: string;
+      decisiveReasoningElements: Array<{ type: string; content: string; weight: number }>;
+      compressionIntegrityPass: boolean;
+      compressedSectionsDiff: string[];
+    };
   }>({
     queryKey: ["/api/admin/sessions", sessionId, "content"],
     queryFn: async () => {
@@ -333,6 +340,31 @@ export default function SessionRunner() {
   const [auditLogOpen, setAuditLogOpen] = useState(false);
   const [phaseOutputsOpen, setPhaseOutputsOpen] = useState(false);
   const [exportingReport, setExportingReport] = useState(false);
+  const [selectedDisplayMode, setSelectedDisplayMode] = useState<string | null>(null);
+
+  const displayModeMutation = useMutation({
+    mutationFn: async (mode: string) => {
+      const token = localStorage.getItem("session_token") || sessionStorage.getItem("session_token");
+      const res = await fetch("/api/public/display-mode-preference", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...(token ? { "x-session-token": token } : {}) },
+        body: JSON.stringify({ displayMode: mode }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ message: "Failed to save preference" }));
+        throw new Error(err.message);
+      }
+      return res.json();
+    },
+    onSuccess: (_data, mode) => {
+      setSelectedDisplayMode(mode);
+      toast({ title: "Display mode updated", description: `Preference set to ${mode}` });
+    },
+    onError: (err: unknown) => {
+      const message = err instanceof Error ? err.message : "Unknown error";
+      toast({ title: "Failed to update display mode", description: message, variant: "destructive" });
+    },
+  });
 
   const { data: autoRunStatus, dataUpdatedAt: autoRunUpdatedAt } = useQuery<{
     sessionId: number;
@@ -620,6 +652,27 @@ export default function SessionRunner() {
 
           {/* Actions Toolbar */}
           <div className="flex items-center gap-2 flex-wrap" data-testid="actions-toolbar">
+            <div className="flex items-center rounded-lg overflow-hidden border border-border/50" data-testid="selector-display-mode">
+              {(["QUICK", "STANDARD", "DEEP"] as const).map((mode) => {
+                const sessionDisplayMode = "displayMode" in session ? (session as Record<string, unknown>).displayMode as string : "STANDARD";
+                const active = (selectedDisplayMode || sessionDisplayMode || "STANDARD") === mode;
+                return (
+                  <button
+                    key={mode}
+                    onClick={() => displayModeMutation.mutate(mode)}
+                    disabled={displayModeMutation.isPending}
+                    className="px-2 py-1 text-xs font-mono font-medium transition-colors disabled:opacity-50"
+                    style={{
+                      background: active ? "hsl(var(--primary) / 0.15)" : "transparent",
+                      color: active ? "hsl(var(--primary))" : "hsl(var(--muted-foreground))",
+                    }}
+                    data-testid={`button-display-mode-${mode.toLowerCase()}`}
+                  >
+                    {mode === "QUICK" ? "Quick" : mode === "STANDARD" ? "Standard" : "Deep"}
+                  </button>
+                );
+              })}
+            </div>
             {isComplete && (
               <Button
                 size="sm"
@@ -1789,6 +1842,67 @@ export default function SessionRunner() {
                   </CollapsibleContent>
                 </Card>
               </Collapsible>
+
+              {sessionContent?.compressionAudit && (
+                <Collapsible>
+                  <Card className="glass-panel overflow-hidden" data-testid="card-compression-audit">
+                    <CollapsibleTrigger className="w-full">
+                      <div className="flex items-center justify-between px-4 py-3 border-b border-border/30 bg-teal-950/10">
+                        <div className="flex items-center gap-2">
+                          <Eye className="w-4 h-4 text-teal-400" />
+                          <span className="text-xs font-mono font-bold uppercase tracking-wider">Output Compression</span>
+                          <Badge variant="outline" className={`h-5 px-1.5 text-xs font-mono font-bold ${sessionContent.compressionAudit.compressionIntegrityPass ? "text-green-400 border-green-500/30" : "text-red-400 border-red-500/30"}`} data-testid="badge-compression-integrity">
+                            {sessionContent.compressionAudit.compressionIntegrityPass ? "INTEGRITY PASS" : "INTEGRITY FAIL"}
+                          </Badge>
+                        </div>
+                        <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                      </div>
+                    </CollapsibleTrigger>
+                    <CollapsibleContent>
+                      <div className="p-4 space-y-3">
+                        <div className="grid grid-cols-3 gap-3">
+                          <div className="p-3 rounded-lg border border-border/50 bg-black/40" data-testid="text-display-mode">
+                            <div className="text-xs text-muted-foreground mb-1">Display Mode</div>
+                            <div className="text-sm font-mono font-bold text-teal-400">{sessionContent.compressionAudit.displayMode}</div>
+                          </div>
+                          <div className="p-3 rounded-lg border border-border/50 bg-black/40" data-testid="text-compression-level">
+                            <div className="text-xs text-muted-foreground mb-1">Compression Level</div>
+                            <div className="text-sm font-mono font-bold text-teal-400">{sessionContent.compressionAudit.renderedCompressionLevel}</div>
+                          </div>
+                          <div className="p-3 rounded-lg border border-border/50 bg-black/40" data-testid="text-decisive-count">
+                            <div className="text-xs text-muted-foreground mb-1">Decisive Elements</div>
+                            <div className="text-sm font-mono font-bold text-teal-400">{sessionContent.compressionAudit.decisiveReasoningElements?.length ?? 0}</div>
+                          </div>
+                        </div>
+                        {sessionContent.compressionAudit.compressedSectionsDiff.length > 0 && (
+                          <div className="p-3 rounded-lg border border-amber-500/20 bg-amber-950/10" data-testid="text-compressed-sections">
+                            <div className="text-xs text-amber-400/70 mb-1.5 font-mono uppercase tracking-wider">Sections Hidden from User View</div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {sessionContent.compressionAudit.compressedSectionsDiff.map((s, i) => (
+                                <Badge key={i} variant="outline" className="text-xs text-amber-400 border-amber-500/30">{s}</Badge>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        {sessionContent.compressionAudit.decisiveReasoningElements?.length > 0 && (
+                          <div className="p-3 rounded-lg border border-border/50 bg-black/40" data-testid="text-decisive-elements">
+                            <div className="text-xs text-muted-foreground mb-2 font-mono uppercase tracking-wider">Decisive Reasoning Elements</div>
+                            <div className="space-y-1.5">
+                              {sessionContent.compressionAudit.decisiveReasoningElements.slice(0, 10).map((el, i) => (
+                                <div key={i} className="flex items-start gap-2 text-xs">
+                                  <Badge variant="outline" className="h-4 px-1 text-[10px] font-mono shrink-0 text-teal-400 border-teal-500/30">{el.type}</Badge>
+                                  <span className="text-muted-foreground line-clamp-1">{el.content}</span>
+                                  <span className="ml-auto text-muted-foreground/50 shrink-0">{el.weight.toFixed(1)}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </CollapsibleContent>
+                  </Card>
+                </Collapsible>
+              )}
 
               {/* Runtime Layers */}
               <Collapsible>

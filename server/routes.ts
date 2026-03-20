@@ -21,6 +21,7 @@ import { generateImageBuffer } from "./replit_integrations/image/client";
 import { callModel, resolveAdminApiKey, getAdminIntegratedProviders } from "./lib/runtime/providers";
 import { createHash, randomUUID } from "crypto";
 import { sanitizeProtocolOutput } from "./lib/output-sanitizer";
+import { compressOutput, detectDisplayMode, isValidDisplayMode, type DisplayMode } from "./lib/runtime/output-compression-engine";
 import { computeObjectiveScores } from "./objective-scoring";
 import { isMetaInput, META_RESPONSE } from "./lib/runtime/meta-detector";
 import { runSelfCorrection, logSelfCorrectionEvent, type SelfCorrectionResult } from "./lib/runtime/self-correction-engine";
@@ -395,6 +396,27 @@ async function runSequentialLoop(
     }
 
     const freshSession = await storage.getSession(sessionId);
+
+    if (freshSession && (freshSession.status === "completed" || freshSession.status === "completed_with_errors")) {
+      try {
+        const completedLogs = await storage.getAuditLogs(sessionId);
+        const completedPassedLogs = completedLogs.filter(l => l.action === "phase_passed" && l.output);
+        const rawOutput = completedPassedLogs[0]?.output?.slice(0, 50000) || null;
+        const sanitized = rawOutput ? sanitizeProtocolOutput(rawOutput) : null;
+        const sessionMode = (freshSession.displayMode as DisplayMode) || "STANDARD";
+        const compressionMeta = compressOutput(sanitized, rawOutput, sessionMode);
+        await storage.updateSessionCompressionMetadata(sessionId, {
+          displayMode: sessionMode,
+          renderedCompressionLevel: compressionMeta.renderedCompressionLevel,
+          hasExpandableDeepView: compressionMeta.hasExpandableDeepView,
+          decisiveReasoningElements: compressionMeta.decisiveReasoningElements,
+          compressionIntegrityPass: compressionMeta.compressionIntegrityPass,
+        });
+      } catch (compErr) {
+        console.error(`[SEQ] Failed to persist compression metadata for session ${sessionId}:`, compErr);
+      }
+    }
+
     const resolvedEmail = freshSession?.notifyEmail || notifyEmail || undefined;
     const emailStatus = freshSession?.status || "completed";
     sendCompletionNotification(sessionId, emailStatus, resolvedEmail).catch(e => {
@@ -1791,7 +1813,78 @@ export async function registerRoutes(
       const perspectiveAnalysis = perspectiveResultsLog?.details ?? null;
 
       const sanitizedOutput = sanitizeProtocolOutput(finalOutput);
-      res.json({ userInput, finalOutput, sanitizedOutput, standardOutput, outputBundle, symbolExtractions, perspectiveAnalysis });
+
+      const sessionDisplayMode = (session?.displayMode as DisplayMode) || "STANDARD";
+
+      const logDetail = (l: typeof logs[0]): Record<string, unknown> =>
+        (l.details && typeof l.details === "object" && !Array.isArray(l.details)) ? l.details as Record<string, unknown> : {};
+
+      const retryLogs = logs.filter(l => l.action === "phase_retry" || l.action === "phase_retrying");
+      const selfCorrectionDetails = retryLogs.map(l => {
+        const d = logDetail(l);
+        return {
+          phase: String(d.phaseId || "unknown"),
+          attempt: Number(d.attempt || d.retries || 1),
+          reason: l.output || String(d.reason || "Self-correction triggered"),
+        };
+      });
+
+      const hardlockLogs = logs.filter(l => l.action === "phase_hardlocked" || l.action === "session_hardlocked");
+      const hardlockDiagnostics = hardlockLogs.map(l => {
+        const d = logDetail(l);
+        return {
+          phase: String(d.phaseId || "session-level"),
+          reason: l.output || String(d.reason || "Hardlock triggered"),
+          severity: String(d.severity || "critical"),
+        };
+      });
+
+      const auditTrail = logs.slice(0, 50).map(l => ({
+        timestamp: new Date(l.createdAt).toISOString(),
+        event: l.action,
+        detail: l.output?.substring(0, 200) || JSON.stringify(l.details)?.substring(0, 200) || "",
+      }));
+
+      const phaseScores: Record<string, number> = {};
+      for (const pl of passedLogs) {
+        const d = logDetail(pl);
+        const phaseId = d.phaseId ? String(d.phaseId) : undefined;
+        const score = d.score ?? d.phaseScore;
+        if (phaseId && typeof score === "number") phaseScores[phaseId] = score;
+      }
+
+      const sessionPhaseRoute = session?.phaseRoute as string[] | null;
+      const executionPath = Array.isArray(sessionPhaseRoute) ? sessionPhaseRoute.join(" → ") : (session?.executionPath || "default");
+
+      const adminAuditData = {
+        executionPath,
+        corrections: selfCorrectionDetails.length,
+        hardlocks: hardlockDiagnostics.length,
+        selfCorrectionDetails,
+        hardlockDiagnostics,
+        auditTrail,
+        scoring: {
+          finalScore: typeof session?.engagementScore === "number" ? session.engagementScore : undefined,
+          phaseScores: Object.keys(phaseScores).length > 0 ? phaseScores : undefined,
+          confidence: typeof session?.resonanceRating === "number" ? session.resonanceRating : undefined,
+        },
+      };
+
+      const auditCompression = (sanitizedOutput || finalOutput)
+        ? compressOutput(sanitizedOutput, finalOutput, sessionDisplayMode, adminAuditData)
+        : null;
+      const compressionAudit = {
+        displayMode: sessionDisplayMode,
+        renderedCompressionLevel: session?.renderedCompressionLevel || auditCompression?.renderedCompressionLevel || "NONE",
+        decisiveReasoningElements: session?.decisiveReasoningElements || auditCompression?.decisiveReasoningElements || [],
+        compressionIntegrityPass: session?.compressionIntegrityPass ?? auditCompression?.compressionIntegrityPass ?? true,
+        compressedSectionsDiff: auditCompression?.compressedSections || [],
+        selfCorrectionCount: selfCorrectionDetails.length,
+        hardlockCount: hardlockDiagnostics.length,
+        auditTrailLength: auditTrail.length,
+      };
+
+      res.json({ userInput, finalOutput, sanitizedOutput, standardOutput, outputBundle, symbolExtractions, perspectiveAnalysis, compressionAudit });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
@@ -5358,6 +5451,16 @@ Rules:
         executionMode: isAdminSession ? "admin" : "user",
       });
 
+      const userDisplayPreference = runUserSession?.displayModePreference ?? null;
+      const sessionDisplayMode = detectDisplayMode(
+        isAdminSession ? "admin" : "user",
+        userDisplayPreference,
+        input
+      );
+      storage.updateSessionDisplayMode(session.id, sessionDisplayMode).catch(err =>
+        console.error(`[DISPLAY] Failed to set display mode for session ${session.id}:`, err)
+      );
+
       lookupIpIntelligence(clientIp).catch(err => console.error(`[IP] IP intelligence lookup failed for ${clientIp}:`, err));
 
       const protocolDef = {
@@ -5693,6 +5796,13 @@ Rules:
         definition: protocol.definition as { phases: any[] },
       };
 
+      const compUserPreference = runUserSession?.displayModePreference ?? null;
+      const compInitialDisplayMode = detectDisplayMode(
+        isAdminSession ? "admin" : "user",
+        compUserPreference,
+        input
+      );
+
       for (const providerName of requestedProviders) {
         const session = await storage.createSession({
           protocolId: protocol.id,
@@ -5705,6 +5815,7 @@ Rules:
           analysisType: analysisType ?? null,
           deviceInfo: compDeviceInfo,
           executionMode: isAdminSession ? "admin" : "user",
+          displayMode: compInitialDisplayMode,
         });
         sessionIds.push(session.id);
 
@@ -5917,18 +6028,41 @@ Rules:
           hardlockReason = "The enforcement protocol determined that this content cannot be processed to completion.";
         }
 
+        const compGroupDisplayMode = (session.displayMode as DisplayMode) || "STANDARD";
+        const compGroupEffectiveMode = isAdmin ? "ADMIN" as DisplayMode : compGroupDisplayMode;
+
+        let compressedProtocolOutput = protocolOutput;
+        let compressedStdOutput = standardOutput;
+        let protocolCompressionResult = null as ReturnType<typeof compressOutput> | null;
+        if (protocolOutput && status === "completed") {
+          const sanitizedProto = sanitizeProtocolOutput(protocolOutput) || protocolOutput;
+          protocolCompressionResult = compressOutput(sanitizedProto, protocolOutput, compGroupEffectiveMode);
+          compressedProtocolOutput = protocolCompressionResult.renderedOutput ?? protocolOutput;
+        }
+        if (standardOutput && status === "completed") {
+          const sanitizedStd = sanitizeProtocolOutput(standardOutput) || standardOutput;
+          const sResult = compressOutput(sanitizedStd, null, compGroupEffectiveMode);
+          compressedStdOutput = sResult.renderedOutput ?? standardOutput;
+        }
+
+        const compGroupCompressionLevel = protocolCompressionResult
+          ? protocolCompressionResult.renderedCompressionLevel
+          : session.renderedCompressionLevel || "NONE";
+
         return {
           sessionId: session.id,
           provider: session.provider,
           status,
           completedCount,
           routePhaseCount: totalPhases,
-          standardOutput,
+          standardOutput: compressedStdOutput,
           standardLoading,
           standardError,
-          protocolOutput,
+          protocolOutput: compressedProtocolOutput,
           protocolComplete: status === "completed",
           hardlockReason,
+          displayMode: compGroupEffectiveMode,
+          renderedCompressionLevel: compGroupCompressionLevel,
         };
       }));
 
@@ -6362,15 +6496,39 @@ Be specific about content differences, not process details. Do not mention inter
         return { phaseNumber, state: phaseState, retries: exec.retries, externalConstraintRetries: exec.externalConstraintRetries ?? 0 };
       });
 
+      const storedDisplayMode = (session.displayMode as DisplayMode) || "STANDARD";
+      const safeDisplayMode = (!isAdminViewer && storedDisplayMode === "ADMIN") ? "STANDARD" : storedDisplayMode;
+      const requestedMode = (req.query.displayMode as string) || undefined;
+      const effectiveDisplayMode = (() => {
+        if (requestedMode && isValidDisplayMode(requestedMode)) {
+          if (requestedMode === "ADMIN" && !isAdminViewer) return safeDisplayMode;
+          return requestedMode as DisplayMode;
+        }
+        return isAdminViewer ? "ADMIN" : safeDisplayMode;
+      })();
+
+      const compressionResult = compressOutput(
+        protocolOutput,
+        passedLogs[0]?.output?.slice(0, 50000) || null,
+        effectiveDisplayMode,
+        { executionPath: session.executionPath || undefined }
+      );
+
+      const compressedStandardOutput = session.standardOutput
+        ? compressOutput(sanitizeProtocolOutput(session.standardOutput) || session.standardOutput, null, effectiveDisplayMode).renderedOutput
+        : null;
+
       res.json({
         sessionId,
         status: session.status,
         provider: session.provider,
         createdAt: session.createdAt,
         routeProfile: session.routeProfile || "full",
-        standardOutput: session.standardOutput || null,
+        standardOutput: compressedStandardOutput || session.standardOutput || null,
         userInput,
-        protocolOutput,
+        protocolOutput: compressionResult.renderedOutput ?? protocolOutput,
+        displayMode: effectiveDisplayMode,
+        renderedCompressionLevel: compressionResult.renderedCompressionLevel,
         integrityScore,
         proof,
         phaseTimeline,
@@ -6406,6 +6564,30 @@ Be specific about content differences, not process details. Do not mention inter
           };
         })() : null,
       });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.patch("/api/public/display-mode-preference", async (req, res) => {
+    try {
+      const token = req.headers["x-session-token"] as string;
+      if (!token) return res.status(401).json({ message: "Session token required" });
+
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) return res.status(401).json({ message: "Invalid session token" });
+
+      const { displayMode } = req.body;
+      if (!displayMode || !isValidDisplayMode(displayMode)) {
+        return res.status(400).json({ message: "Invalid display mode. Must be one of: QUICK, STANDARD, DEEP" });
+      }
+
+      if (displayMode === "ADMIN" && !userSession.isAdmin) {
+        return res.status(403).json({ message: "ADMIN mode is only available for admin sessions" });
+      }
+
+      await storage.updateUserSessionDisplayModePreference(userSession.id, displayMode);
+      res.json({ success: true, displayMode });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
@@ -8649,6 +8831,17 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
         environmentDifferences.push(`Different route profiles: ${sessionA.routeProfile || "full"} vs ${sessionB.routeProfile || "full"}`);
       }
 
+      const compressionAuditA = compressOutput(
+        sanitizeProtocolOutput(outputsA.values().next().value?.slice(0, 50000) || null),
+        null,
+        (sessionA.displayMode as DisplayMode) || "STANDARD"
+      );
+      const compressionAuditB = compressOutput(
+        sanitizeProtocolOutput(outputsB.values().next().value?.slice(0, 50000) || null),
+        null,
+        (sessionB.displayMode as DisplayMode) || "STANDARD"
+      );
+
       res.json({
         runA: {
           sessionId: sessionIdA,
@@ -8664,6 +8857,10 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
           reasoningTrace: reasoningAuditA,
           unsupportedClaims: claimsAuditA,
           createdAt: sessionA.createdAt,
+          displayMode: sessionA.displayMode || "STANDARD",
+          renderedCompressionLevel: compressionAuditA.renderedCompressionLevel,
+          compressionIntegrityPass: compressionAuditA.compressionIntegrityPass,
+          decisiveReasoningCompressed: compressionAuditA.compressedSections.length > 0,
         },
         runB: {
           sessionId: sessionIdB,
@@ -8679,6 +8876,10 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
           reasoningTrace: reasoningAuditB,
           unsupportedClaims: claimsAuditB,
           createdAt: sessionB.createdAt,
+          displayMode: sessionB.displayMode || "STANDARD",
+          renderedCompressionLevel: compressionAuditB.renderedCompressionLevel,
+          compressionIntegrityPass: compressionAuditB.compressionIntegrityPass,
+          decisiveReasoningCompressed: compressionAuditB.compressedSections.length > 0,
         },
         divergence: earliestDivergence,
         environmentDifferences,
