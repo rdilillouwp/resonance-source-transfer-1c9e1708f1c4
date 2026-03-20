@@ -24,11 +24,11 @@ interface CertificateOnlyData {
 function CertificateOnlyView({ data }: { data: CertificateOnlyData }) {
   const handleDownload = () => {
     if (!data.certificate) return;
-    const blob = new Blob([data.certificate.document], { type: "text/plain" });
+    const blob = new Blob([data.certificate.document], { type: "text/html" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `resonance-certificate-${data.certificate.sessionId}.txt`;
+    a.download = `resonance-certificate-${data.certificate.sessionId}.html`;
     a.style.display = "none";
     document.body.appendChild(a);
     a.click();
@@ -93,13 +93,14 @@ function CertificateOnlyView({ data }: { data: CertificateOnlyData }) {
                 className="rounded-lg overflow-hidden mb-5"
                 style={{ border: "1px solid rgba(0,229,255,0.15)", background: "rgba(6,8,12,0.80)" }}
               >
-                <pre
-                  className="text-[11px] sm:text-xs font-mono leading-relaxed p-4 sm:p-5 overflow-x-auto whitespace-pre-wrap break-words"
-                  style={{ color: "rgba(229,233,240,0.82)" }}
+                <iframe
+                  srcDoc={data.certificate.document}
+                  className="w-full border-0"
+                  style={{ minHeight: "500px", background: "#080a10" }}
+                  title="Execution Certificate"
                   data-testid="text-certificate-content"
-                >
-                  {data.certificate.document}
-                </pre>
+                  sandbox="allow-same-origin"
+                />
               </div>
               <div className="flex justify-center gap-3">
                 <Button
@@ -128,7 +129,7 @@ function CertificateOnlyView({ data }: { data: CertificateOnlyData }) {
             <div className="rounded-lg px-4 py-6 text-center" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.15)" }}>
               <AlertCircle className="w-8 h-8 mx-auto mb-3" style={{ color: "rgba(229,233,240,0.45)" }} />
               <div className="text-sm font-mono" style={{ color: "rgba(229,233,240,0.65)" }} data-testid="text-certificate-unavailable">
-                No completed session found for this invite code. The certificate is not available.
+                No session record found for this invite code. The execution certificate is not available.
               </div>
               <Button
                 onClick={() => { window.history.pushState({}, "", "/profile"); window.dispatchEvent(new PopStateEvent("popstate")); }}

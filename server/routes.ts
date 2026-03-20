@@ -56,7 +56,7 @@ import {
   getRouteAwareCertificationLabel,
 } from "./lib/route-governance";
 import { generateCertificate } from "./lib/certificate-generator";
-import { sendCompletionNotification, sendRunCompletionEmail, isEmailConfigured } from "./lib/email-service";
+import { sendCompletionNotification, sendRunCompletionEmail, sendRunStartEmail, isEmailConfigured } from "./lib/email-service";
 import { lookupIpIntelligence, getIpIntelligence } from "./lib/intelligence/ip-lookup";
 import { aggregateBehavior } from "./lib/intelligence/behavioral-aggregator";
 import { generateRiskAnalysis, saveUserProfile, getUserProfile } from "./lib/intelligence/risk-scorer";
@@ -3873,6 +3873,12 @@ export async function registerRoutes(
         details: { startedAtPhase: session.currentPhaseIndex, totalPhases: phaseCount, emailNotification: !!notifyEmail, inputContentType },
       });
 
+      if (notifyEmail) {
+        sendRunStartEmail(sessionId, notifyEmail).catch(e =>
+          console.error(`[AUTO-RUN] Start email error for session ${sessionId}:`, e)
+        );
+      }
+
       runSequentialLoop(sessionId, input, "openai", undefined, protocolDef, inputContentType, notifyEmail).catch(err => {
         console.error("[AUTO-RUN] Unhandled error from runSequentialLoop:", err);
       });
@@ -4971,7 +4977,7 @@ Rules:
       if (!result) {
         const exhaustedSessions = await storage.getSessionsByInviteCode(invite.id);
         const completedSession = exhaustedSessions.find(
-          s => s.status === "completed" || s.status === "hardlocked" || s.status === "hardlocked_reviewable" || s.status === "knowledge_gap"
+          s => s.status === "completed" || s.status === "hardlocked" || s.status === "hardlocked_reviewable" || s.status === "knowledge_gap" || s.status === "failed"
         );
         let certificateData: { sessionId: number; document: string; generatedAt: string; sessionStatus: string } | undefined;
         if (completedSession) {
@@ -6456,6 +6462,12 @@ Rules:
         } catch (e) {
           console.error("[PUBLIC RUN] Email lookup error:", e);
         }
+      }
+
+      if (notifyEmail) {
+        sendRunStartEmail(session.id, notifyEmail).catch(e =>
+          console.error(`[PUBLIC RUN] Start email error for session ${session.id}:`, e)
+        );
       }
 
       (async () => {

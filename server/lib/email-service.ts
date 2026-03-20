@@ -70,6 +70,72 @@ export interface NotificationResult {
   reason?: string;
 }
 
+export async function sendRunStartEmail(
+  sessionId: number,
+  recipientEmail: string
+): Promise<NotificationResult> {
+  const mailer = getTransporter();
+  if (!mailer) {
+    console.log(`[EMAIL] SMTP not configured — skipping start email for session ${sessionId}`);
+    return { sent: false, reason: "SMTP not configured" };
+  }
+
+  const sessionUrl = getSessionUrl(sessionId);
+
+  const subject = `Your RESONANCE session #${sessionId} has started`;
+
+  const htmlBody = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+      <div style="background: #0a0c12; color: #e0e0e0; padding: 24px; border-radius: 8px;">
+        <h1 style="font-size: 18px; color: #00e5ff; margin: 0 0 16px 0;">RESONANCE Protocol</h1>
+        <h2 style="font-size: 16px; color: #ffffff; margin: 0 0 12px 0;">Session #${sessionId} — STARTED</h2>
+        <p style="font-size: 14px; line-height: 1.6; color: #b0b0b0;">Your analysis session has been created and is now processing. You can safely close your browser — we'll send you another email when the session finishes.</p>
+        <div style="margin: 20px 0;">
+          <a href="${sessionUrl}" style="display: inline-block; background: #00e5ff; color: #0a0c12; text-decoration: none; padding: 10px 24px; border-radius: 4px; font-weight: 600; font-size: 14px;">Check Session Progress</a>
+        </div>
+        <div style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; padding: 12px 16px; margin: 16px 0;">
+          <p style="font-size: 12px; color: #888888; margin: 0 0 4px 0;">Session ID</p>
+          <p style="font-size: 14px; color: #ffffff; margin: 0; font-family: monospace;">${sessionId}</p>
+        </div>
+        <p style="font-size: 12px; color: #888888;">You'll receive a completion email with your execution certificate once the session reaches a terminal state.</p>
+        <hr style="border: none; border-top: 1px solid #1a1e2e; margin: 20px 0;" />
+        <p style="font-size: 11px; color: #666666;">This is an automated notification from the RESONANCE Protocol engine.</p>
+      </div>
+    </div>
+  `;
+
+  const textBody = [
+    "RESONANCE Protocol",
+    `Session #${sessionId} — STARTED`,
+    "",
+    "Your analysis session has been created and is now processing. You can safely close your browser — we'll send you another email when the session finishes.",
+    "",
+    `Check session progress: ${sessionUrl}`,
+    "",
+    `Session ID: ${sessionId}`,
+    "",
+    "You'll receive a completion email with your execution certificate once the session reaches a terminal state.",
+    "",
+    "This is an automated notification from the RESONANCE Protocol engine.",
+  ].join("\n");
+
+  try {
+    await mailer.sendMail({
+      from: getFromAddress(),
+      to: recipientEmail,
+      subject,
+      text: textBody,
+      html: htmlBody,
+    });
+
+    console.log(`[EMAIL] Start notification sent to ${recipientEmail} for session ${sessionId}`);
+    return { sent: true, email: recipientEmail };
+  } catch (err) {
+    console.error(`[EMAIL] Failed to send start notification for session ${sessionId}:`, err);
+    return { sent: false, reason: `Send failed: ${(err as Error).message}` };
+  }
+}
+
 export async function sendRunCompletionEmail(options: {
   to: string;
   sessionId: number;
@@ -114,43 +180,50 @@ export async function sendCompletionNotification(
   } else if (isHardlock) {
     subject = `RESONANCE session #${sessionId} requires review`;
     statusLabel = "REQUIRES REVIEW";
-    statusMessage = "Your session was paused because a quality gate triggered a review requirement. No certificate was generated. Please visit the session page for more details.";
   } else if (isKnowledgeGap) {
     subject = `RESONANCE session #${sessionId} ended — knowledge gap detected`;
     statusLabel = "KNOWLEDGE GAP";
-    statusMessage = "Your session ended because the model does not have sufficient data on this subject. No certificate was generated.";
   } else {
     subject = `RESONANCE session #${sessionId} encountered an issue`;
     statusLabel = "ERROR";
-    statusMessage = "Your session encountered an error during processing. No certificate was generated. Please try running the session again.";
   }
 
   const attachments: { filename: string; content: string; contentType: string }[] = [];
   let hasCertificate = false;
 
-  if (isSuccess) {
-    try {
-      const cert = await generateCertificate(sessionId);
-      attachments.push({
-        filename: `resonance-certification-${sessionId}.txt`,
-        content: cert.document,
-        contentType: "text/plain",
-      });
-      hasCertificate = true;
-    } catch (err) {
-      console.error(`[EMAIL] Failed to generate certificate for session ${sessionId}:`, err);
-    }
+  try {
+    const cert = await generateCertificate(sessionId, status);
+    attachments.push({
+      filename: `resonance-certification-${sessionId}.html`,
+      content: cert.document,
+      contentType: "text/html",
+    });
+    hasCertificate = true;
+  } catch (err) {
+    console.error(`[EMAIL] Failed to generate certificate for session ${sessionId}:`, err);
   }
 
   if (isSuccess) {
     statusMessage = hasCertificate
       ? "Your analysis has finished successfully. Your certified IP record is attached to this email."
       : "Your analysis has finished successfully. The certificate could not be generated — please download it from the session page.";
+  } else if (isHardlock) {
+    statusMessage = hasCertificate
+      ? "Your session was paused because a quality gate triggered a review requirement. An execution record documenting the session is attached."
+      : "Your session was paused because a quality gate triggered a review requirement. Please visit the session page for more details.";
+  } else if (isKnowledgeGap) {
+    statusMessage = hasCertificate
+      ? "Your session ended because the model does not have sufficient data on this subject. An execution record documenting the session is attached."
+      : "Your session ended because the model does not have sufficient data on this subject.";
+  } else {
+    statusMessage = hasCertificate
+      ? "Your session encountered an error during processing. An execution record documenting the session is attached."
+      : "Your session encountered an error during processing. Please try running the session again.";
   }
 
   const certFooter = hasCertificate
-    ? "Your certification document is attached as a .txt file."
-    : "No certification document was generated for this session.";
+    ? "Your execution record is attached as an HTML file."
+    : "No execution record was generated for this session.";
 
   const htmlBody = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">

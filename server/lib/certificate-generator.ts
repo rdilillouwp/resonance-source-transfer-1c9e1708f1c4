@@ -8,17 +8,67 @@ export interface CertificateData {
   generatedAt: string;
 }
 
-export async function generateCertificate(sessionId: number): Promise<CertificateData> {
+type TerminalStatus = "completed" | "hardlocked" | "hardlocked_reviewable" | "failed" | "knowledge_gap";
+
+function getStatusConfig(status: string, wasAutoCorrected: boolean): { label: string; subtitle: string; accentColor: string; badgeBg: string } {
+  const s = status as TerminalStatus;
+  if (s === "completed") {
+    return {
+      label: wasAutoCorrected ? "CERTIFIED — AUTO-CORRECTED" : "CERTIFIED IP RECORD",
+      subtitle: "Execution completed successfully",
+      accentColor: "#00e5ff",
+      badgeBg: "rgba(0,229,255,0.12)",
+    };
+  }
+  if (s === "hardlocked" || s === "hardlocked_reviewable") {
+    return {
+      label: "EXECUTION RECORD — HARDLOCKED",
+      subtitle: "Session paused — quality gate triggered review",
+      accentColor: "#ffc107",
+      badgeBg: "rgba(255,193,7,0.12)",
+    };
+  }
+  if (s === "knowledge_gap") {
+    return {
+      label: "EXECUTION RECORD — KNOWLEDGE GAP",
+      subtitle: "Session ended — insufficient data coverage",
+      accentColor: "#ff9800",
+      badgeBg: "rgba(255,152,0,0.12)",
+    };
+  }
+  return {
+    label: "EXECUTION RECORD — FAILED",
+    subtitle: "Session encountered an error during processing",
+    accentColor: "#ef5350",
+    badgeBg: "rgba(239,83,80,0.12)",
+  };
+}
+
+const TERMINAL_STATUSES = new Set(["completed", "hardlocked", "hardlocked_reviewable", "failed", "knowledge_gap"]);
+
+export async function generateCertificate(sessionId: number, statusOverride?: string): Promise<CertificateData> {
   const session = await storage.getSession(sessionId);
   if (!session) throw new Error("Session not found");
 
+  const status = statusOverride || session.status;
+  if (!TERMINAL_STATUSES.has(status)) {
+    throw new Error(`Cannot generate certificate for non-terminal status: ${status}`);
+  }
   const logs = await storage.getAuditLogs(sessionId);
 
   interface PhaseAuditDetails { phaseId?: string; [key: string]: unknown; }
   const phase24Log = logs.find(l => l.action === "phase_passed" && (l.details as PhaseAuditDetails | undefined)?.phaseId === "phase_24");
   const phase21LegacyLog = !phase24Log ? logs.find(l => l.action === "phase_passed" && (l.details as PhaseAuditDetails | undefined)?.phaseId === "phase_21") : null;
   const finalPhaseLog = phase24Log || phase21LegacyLog;
-  const certifiedOutput = finalPhaseLog?.output?.slice(0, 3000) ?? "[Certified output not yet available — session may still be processing]";
+
+  const isSuccess = status === "completed";
+  const certifiedOutput = finalPhaseLog?.output?.slice(0, 3000)
+    ?? (isSuccess ? "[Certified output not yet available — session may still be processing]" : "[Partial output — session did not complete successfully]");
+
+  const lastPassedLog = logs.filter(l => l.action === "phase_passed" && l.output).pop();
+  const partialOutput = !isSuccess && !finalPhaseLog && lastPassedLog
+    ? lastPassedLog.output?.slice(0, 2000) ?? null
+    : null;
 
   const extractions = await storage.getSymbolExtractionsBySession(sessionId);
 
@@ -43,101 +93,143 @@ export async function generateCertificate(sessionId: number): Promise<Certificat
   const generatedAt = new Date().toISOString();
   const sessionDate = session.createdAt.toISOString().split("T")[0];
 
-  const symbolSummary = extractions.length > 0
-    ? extractions.map(e =>
-        `  ${e.lens.toUpperCase().padEnd(12)} → ${e.symbols.slice(0, 6).join(", ")}`
-      ).join("\n")
-    : "  No symbol data available. Run a full analysis session to populate.";
+  const config = getStatusConfig(status, wasAutoCorrected);
 
-  const certLabel = wasAutoCorrected
-    ? "CERTIFIED — AUTO-CORRECTED"
-    : "CERTIFIED IP RECORD";
+  const symbolRows = extractions.length > 0
+    ? extractions.map(e => `
+        <tr>
+          <td style="padding:6px 12px;font-weight:600;color:${config.accentColor};text-transform:uppercase;font-size:12px;letter-spacing:0.5px;white-space:nowrap;vertical-align:top;">${escHtml(e.lens)}</td>
+          <td style="padding:6px 12px;color:#b0b8c8;font-size:13px;">${escHtml(e.symbols.slice(0, 6).join(", "))}</td>
+        </tr>`).join("")
+    : `<tr><td colspan="2" style="padding:6px 12px;color:#666;font-size:13px;font-style:italic;">No symbol data available.</td></tr>`;
 
-  const document = [
-    "═══════════════════════════════════════════════════════════",
-    `            ${certLabel}`,
-    "            RESONANCE PROTOCOL · EXECUTION CERTIFICATE",
-    "═══════════════════════════════════════════════════════════",
-    "",
-    "┌─────────────────────────────────────────────────────────┐",
-    ...PATENT_NOTICE_FULL.match(/.{1,53}/g)!.map(l => `│ ${l.padEnd(54)}│`),
-    "└─────────────────────────────────────────────────────────┘",
-    "",
-    "1. OWNERSHIP CERTIFICATE",
-    "───────────────────────────────────────────────────────────",
-    `   Session ID     : ${session.id}`,
-    `   Date           : ${sessionDate}`,
-    `   Analysis Model : ${session.provider.toUpperCase()}`,
-    `   Input Reference: ${inputRef}`,
-    `   Protocol Status: ${session.status.toUpperCase()}`,
-    `   Generated At   : ${generatedAt}`,
-    "",
-    "   This record certifies that the content identified above was",
-    "   processed through the RESONANCE enforcement protocol and",
-    "   that the certified output was produced under the conditions",
-    "   documented in this record.",
-    "",
-    "2. CERTIFIED OUTPUT RECORD",
-    "───────────────────────────────────────────────────────────",
-    certifiedOutput,
-    "",
-    "3. SYMBOLIC TRANSFORMATION RECORD",
-    "───────────────────────────────────────────────────────────",
-    "   The following symbolic elements were identified and processed",
-    "   during the analysis:",
-    "",
-    symbolSummary,
-    "",
-    "4. COPYRIGHT CLAIM STATEMENT",
-    "───────────────────────────────────────────────────────────",
-    `   The creator of the work identified in Session ${session.id},`,
-    `   processed on ${sessionDate}, asserts original authorship of`,
-    "   the symbolic content, compositional arrangements, and creative",
-    "   expression documented in this record.",
-    "",
-    "   Original creation date: " + sessionDate,
-    "   Medium: Digital/conceptual/symbolic composition",
-    "   Registration reference: RESONANCE-" + session.id.toString().padStart(6, "0"),
-    "",
-    "5. DMCA DEFENSE TEMPLATE",
-    "───────────────────────────────────────────────────────────",
-    "   [USE THIS TEMPLATE IF YOUR WORK IS FALSELY CLAIMED]",
-    "",
-    "   To: [Platform DMCA Agent]",
-    "   Re: Counter-notification for content removed from [URL]",
-    "",
-    `   I am the creator of the content identified in this record`,
-    `   (RESONANCE Session ${session.id}, processed ${sessionDate}).`,
-    "   I have a good faith belief that the content was removed as a",
-    "   result of mistake or misidentification.",
-    "",
-    "   My work is original and was created independently. Proof of",
-    "   creation and symbolic originality is documented in the",
-    `   RESONANCE certified execution record attached (Session ${session.id}).`,
-    "",
-    "   I consent to jurisdiction of the federal district court for",
-    "   the judicial district in which my address is located, and I",
-    "   will accept service of process from the complainant.",
-    "",
-    "   Signature: _______________________",
-    "   Date: " + sessionDate,
-    "",
-    ...(wasAutoCorrected ? [
-      "",
-      "6. AUTO-CORRECTION NOTICE",
-      "───────────────────────────────────────────────────────────",
-      "   This session's input was automatically interpreted and",
-      "   structured by the RESONANCE self-correction engine.",
-      `   Recovery reason: ${scDetails?.recovery_reason || "Automatic structure synthesis"}`,
-      `   Recoverability score: ${scDetails?.recoverability_score ?? "N/A"}`,
-      "   Original input was preserved and is available in the",
-      "   audit trail for verification.",
-    ] : []),
-    "",
-    "═══════════════════════════════════════════════════════════",
-    `   RESONANCE ${certLabel} · DO NOT ALTER THIS DOCUMENT`,
-    "═══════════════════════════════════════════════════════════",
-  ].join("\n");
+  const autoCorrectionSection = wasAutoCorrected ? `
+    <div style="margin-top:28px;">
+      <h2 style="font-size:14px;color:${config.accentColor};letter-spacing:2px;text-transform:uppercase;margin:0 0 14px 0;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,0.08);">6. AUTO-CORRECTION NOTICE</h2>
+      <p style="font-size:13px;color:#b0b8c8;line-height:1.7;margin:0 0 6px 0;">This session's input was automatically interpreted and structured by the RESONANCE self-correction engine.</p>
+      <table style="width:100%;border-collapse:collapse;margin-top:8px;">
+        <tr><td style="padding:4px 0;color:#888;font-size:12px;width:160px;">Recovery reason</td><td style="padding:4px 0;color:#b0b8c8;font-size:13px;">${escHtml(scDetails?.recovery_reason || "Automatic structure synthesis")}</td></tr>
+        <tr><td style="padding:4px 0;color:#888;font-size:12px;">Recoverability score</td><td style="padding:4px 0;color:#b0b8c8;font-size:13px;">${scDetails?.recoverability_score ?? "N/A"}</td></tr>
+      </table>
+      <p style="font-size:12px;color:#666;margin-top:8px;">Original input was preserved and is available in the audit trail for verification.</p>
+    </div>` : "";
+
+  const partialOutputSection = partialOutput ? `
+    <div style="margin-top:28px;">
+      <h2 style="font-size:14px;color:${config.accentColor};letter-spacing:2px;text-transform:uppercase;margin:0 0 14px 0;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,0.08);">PARTIAL OUTPUT</h2>
+      <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);border-radius:6px;padding:16px;margin-top:8px;">
+        <pre style="margin:0;white-space:pre-wrap;word-break:break-word;font-size:12px;line-height:1.6;color:#8a93a8;font-family:'SF Mono','Fira Code','Cascadia Code',monospace;">${escHtml(partialOutput)}</pre>
+      </div>
+    </div>` : "";
+
+  const copyrightSection = isSuccess ? `
+    <div style="margin-top:28px;">
+      <h2 style="font-size:14px;color:${config.accentColor};letter-spacing:2px;text-transform:uppercase;margin:0 0 14px 0;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,0.08);">4. COPYRIGHT CLAIM STATEMENT</h2>
+      <p style="font-size:13px;color:#b0b8c8;line-height:1.7;margin:0 0 6px 0;">The creator of the work identified in Session ${session.id}, processed on ${sessionDate}, asserts original authorship of the symbolic content, compositional arrangements, and creative expression documented in this record.</p>
+      <table style="width:100%;border-collapse:collapse;margin-top:8px;">
+        <tr><td style="padding:4px 0;color:#888;font-size:12px;width:160px;">Original creation date</td><td style="padding:4px 0;color:#b0b8c8;font-size:13px;">${sessionDate}</td></tr>
+        <tr><td style="padding:4px 0;color:#888;font-size:12px;">Medium</td><td style="padding:4px 0;color:#b0b8c8;font-size:13px;">Digital/conceptual/symbolic composition</td></tr>
+        <tr><td style="padding:4px 0;color:#888;font-size:12px;">Registration reference</td><td style="padding:4px 0;color:#b0b8c8;font-size:13px;">RESONANCE-${session.id.toString().padStart(6, "0")}</td></tr>
+      </table>
+    </div>
+    <div style="margin-top:28px;">
+      <h2 style="font-size:14px;color:${config.accentColor};letter-spacing:2px;text-transform:uppercase;margin:0 0 14px 0;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,0.08);">5. DMCA DEFENSE TEMPLATE</h2>
+      <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);border-radius:6px;padding:16px;">
+        <p style="font-size:11px;color:${config.accentColor};text-transform:uppercase;letter-spacing:1px;margin:0 0 12px 0;">Use this template if your work is falsely claimed</p>
+        <p style="font-size:13px;color:#b0b8c8;line-height:1.7;margin:0 0 8px 0;">To: [Platform DMCA Agent]<br/>Re: Counter-notification for content removed from [URL]</p>
+        <p style="font-size:13px;color:#b0b8c8;line-height:1.7;margin:0 0 8px 0;">I am the creator of the content identified in this record (RESONANCE Session ${session.id}, processed ${sessionDate}). I have a good faith belief that the content was removed as a result of mistake or misidentification.</p>
+        <p style="font-size:13px;color:#b0b8c8;line-height:1.7;margin:0 0 8px 0;">My work is original and was created independently. Proof of creation and symbolic originality is documented in the RESONANCE certified execution record attached (Session ${session.id}).</p>
+        <p style="font-size:13px;color:#b0b8c8;line-height:1.7;margin:0 0 8px 0;">I consent to jurisdiction of the federal district court for the judicial district in which my address is located, and I will accept service of process from the complainant.</p>
+        <p style="font-size:13px;color:#888;margin:12px 0 0 0;">Signature: _______________________<br/>Date: ${sessionDate}</p>
+      </div>
+    </div>` : "";
+
+  const document = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RESONANCE ${config.label} — Session ${session.id}</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #080a10; color: #c8cdd8; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; }
+  .container { max-width: 700px; margin: 0 auto; padding: 40px 24px; }
+  .mono { font-family: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Header -->
+  <div style="text-align:center;padding:32px 0 24px 0;border-bottom:1px solid rgba(255,255,255,0.06);">
+    <div style="font-size:11px;letter-spacing:4px;color:#555;text-transform:uppercase;margin-bottom:8px;" class="mono">RESONANCE PROTOCOL</div>
+    <h1 style="font-size:22px;font-weight:600;color:#e8ecf2;letter-spacing:1px;margin:0 0 12px 0;">${escHtml(config.label)}</h1>
+    <div style="display:inline-block;background:${config.badgeBg};border:1px solid ${config.accentColor}33;border-radius:4px;padding:4px 14px;">
+      <span style="font-size:11px;color:${config.accentColor};letter-spacing:1.5px;font-weight:500;" class="mono">${escHtml(config.subtitle.toUpperCase())}</span>
+    </div>
+  </div>
+
+  <!-- Patent Notice -->
+  <div style="margin-top:24px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.05);border-radius:6px;padding:14px 16px;">
+    <p style="font-size:10px;color:#555;line-height:1.6;letter-spacing:0.2px;">${escHtml(PATENT_NOTICE_FULL)}</p>
+  </div>
+
+  <!-- Section 1: Session Metadata -->
+  <div style="margin-top:28px;">
+    <h2 style="font-size:14px;color:${config.accentColor};letter-spacing:2px;text-transform:uppercase;margin:0 0 14px 0;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,0.08);">1. ${isSuccess ? "OWNERSHIP CERTIFICATE" : "SESSION RECORD"}</h2>
+    <table style="width:100%;border-collapse:collapse;">
+      <tr><td style="padding:6px 0;color:#888;font-size:12px;width:160px;" class="mono">Session ID</td><td style="padding:6px 0;color:#e8ecf2;font-size:14px;font-weight:500;" class="mono">${session.id}</td></tr>
+      <tr><td style="padding:6px 0;color:#888;font-size:12px;" class="mono">Date</td><td style="padding:6px 0;color:#b0b8c8;font-size:13px;">${sessionDate}</td></tr>
+      <tr><td style="padding:6px 0;color:#888;font-size:12px;" class="mono">Analysis Model</td><td style="padding:6px 0;color:#b0b8c8;font-size:13px;">${escHtml(session.provider.toUpperCase())}</td></tr>
+      <tr><td style="padding:6px 0;color:#888;font-size:12px;" class="mono">Input Reference</td><td style="padding:6px 0;color:#b0b8c8;font-size:13px;" class="mono">${inputRef}</td></tr>
+      <tr><td style="padding:6px 0;color:#888;font-size:12px;" class="mono">Protocol Status</td><td style="padding:6px 0;font-size:13px;font-weight:600;color:${config.accentColor};">${escHtml(status.toUpperCase())}</td></tr>
+      <tr><td style="padding:6px 0;color:#888;font-size:12px;" class="mono">Generated At</td><td style="padding:6px 0;color:#b0b8c8;font-size:13px;">${generatedAt}</td></tr>
+    </table>
+    ${isSuccess ? `<p style="font-size:13px;color:#8a93a8;line-height:1.7;margin-top:14px;">This record certifies that the content identified above was processed through the RESONANCE enforcement protocol and that the certified output was produced under the conditions documented in this record.</p>` : `<p style="font-size:13px;color:#8a93a8;line-height:1.7;margin-top:14px;">This record documents that the content identified above was submitted to the RESONANCE protocol. The session did not complete successfully — see status above for details.</p>`}
+  </div>
+
+  <!-- Section 2: Output Record -->
+  <div style="margin-top:28px;">
+    <h2 style="font-size:14px;color:${config.accentColor};letter-spacing:2px;text-transform:uppercase;margin:0 0 14px 0;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,0.08);">2. ${isSuccess ? "CERTIFIED OUTPUT RECORD" : "OUTPUT RECORD"}</h2>
+    <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);border-radius:6px;padding:16px;margin-top:8px;">
+      <pre style="margin:0;white-space:pre-wrap;word-break:break-word;font-size:12px;line-height:1.6;color:#8a93a8;font-family:'JetBrains Mono','SF Mono','Fira Code',monospace;">${escHtml(certifiedOutput)}</pre>
+    </div>
+  </div>
+
+  ${partialOutputSection}
+
+  <!-- Section 3: Symbolic Transformation Record -->
+  <div style="margin-top:28px;">
+    <h2 style="font-size:14px;color:${config.accentColor};letter-spacing:2px;text-transform:uppercase;margin:0 0 14px 0;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,0.08);">3. SYMBOLIC TRANSFORMATION RECORD</h2>
+    <p style="font-size:13px;color:#8a93a8;margin:0 0 12px 0;">The following symbolic elements were identified and processed during the analysis:</p>
+    <table style="width:100%;border-collapse:collapse;background:rgba(255,255,255,0.02);border-radius:6px;">
+      ${symbolRows}
+    </table>
+  </div>
+
+  ${copyrightSection}
+
+  ${autoCorrectionSection}
+
+  <!-- Footer -->
+  <div style="margin-top:40px;padding-top:20px;border-top:2px solid rgba(255,255,255,0.06);text-align:center;">
+    <div style="font-size:11px;letter-spacing:3px;color:#444;text-transform:uppercase;margin-bottom:6px;" class="mono">RESONANCE ${escHtml(config.label)}</div>
+    <div style="font-size:10px;color:#333;letter-spacing:0.5px;">DO NOT ALTER THIS DOCUMENT</div>
+  </div>
+
+</div>
+</body>
+</html>`;
 
   return { document, sessionId, generatedAt };
+}
+
+function escHtml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
 }
