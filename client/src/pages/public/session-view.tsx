@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
+import { PhaseTimelineStrip, CertificationSeal, AtAGlanceBar } from "@/components/shared/session-result-components";
 
 interface PhaseTimelineEntry {
   phaseNumber: number | string;
@@ -203,66 +204,10 @@ function FormattedOutput({ text, testId, textColor = "text-white/75" }: { text: 
 }
 
 
-function StatusBadge({ status }: { status: string }) {
-  if (status === "completed") {
-    return (
-      <span className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
-        style={{ background: "rgba(0,229,255,0.15)", border: "1px solid rgba(0,229,255,0.3)", color: "#00e5ff" }}
-        data-testid="badge-session-status">
-        <CheckCircle2 className="w-3.5 h-3.5" /> Approved
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full bg-red-950/40 border border-destructive/30 text-destructive"
-      data-testid="badge-session-status">
-      <Lock className="w-3.5 h-3.5" /> Needs Review
-    </span>
-  );
-}
-
-
 function CompactHeader({ data }: { data: PublicSessionViewData }) {
-  const isCertified = data.status === "completed";
   return (
-    <div className="flex items-center gap-4 rounded-xl px-4 py-3 mb-6" style={{
-      background: isCertified ? "rgba(0,229,255,0.04)" : "rgba(239,68,68,0.04)",
-      border: `1px solid ${isCertified ? "rgba(0,229,255,0.15)" : "rgba(239,68,68,0.15)"}`,
-    }} data-testid="certification-seal">
-      <div className={`w-12 h-12 rounded-full border-2 flex items-center justify-center shrink-0 ${
-        isCertified ? "border-[#00e5ff]/40" : "border-destructive/40"
-      }`} style={{
-        background: isCertified ? "rgba(0,229,255,0.06)" : "rgba(239,68,68,0.06)",
-        boxShadow: isCertified ? "0 0 20px rgba(0,229,255,0.12)" : "0 0 20px rgba(239,68,68,0.08)",
-      }}>
-        {isCertified
-          ? <Shield className="w-5 h-5" style={{ color: "#00e5ff" }} />
-          : <Lock className="w-5 h-5 text-destructive/70" />}
-      </div>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="font-orbitron text-sm tracking-[0.2em] font-bold"
-            style={{ color: isCertified ? "#00e5ff" : "hsl(var(--destructive))" }}>
-            {isCertified ? (data.autoCorrected ? "VALIDATED WITH AUTO-RECOVERY" : "APPROVED") : "NEEDS REVIEW"}
-          </span>
-          <span className="text-sm" style={{ color: "rgba(255,255,255,0.3)" }}>
-            Quality: {data.integrityScore}%
-          </span>
-          {data.autoCorrected && data.autoCorrectionNote && (
-            <span className="text-xs px-2 py-0.5 rounded-full" style={{
-              background: "rgba(255,191,0,0.08)",
-              color: "rgba(255,191,0,0.7)",
-              border: "1px solid rgba(255,191,0,0.15)",
-            }} data-testid="auto-correction-badge">
-              {data.autoCorrectionNote}
-            </span>
-          )}
-        </div>
-        <div className="text-sm mt-0.5" style={{ color: "rgba(255,255,255,0.25)" }}>
-          {new Date(data.createdAt).toLocaleDateString()} · {data.proof?.runId || `Session #${data.sessionId}`}
-        </div>
-      </div>
-      <StatusBadge status={data.status} />
+    <div className="mb-6">
+      <CertificationSeal data={data} />
     </div>
   );
 }
@@ -277,20 +222,8 @@ function AtAGlanceSummary({ data }: { data: PublicSessionViewData }) {
   ];
 
   return (
-    <div
-      className="flex flex-wrap gap-x-6 gap-y-2 rounded-lg px-4 py-2.5 mb-6"
-      style={{
-        background: "rgba(0,229,255,0.02)",
-        border: "1px solid rgba(0,229,255,0.08)",
-      }}
-      data-testid="at-a-glance-summary"
-    >
-      {items.map(({ label, value }) => (
-        <div key={label} className="flex items-center gap-1.5" data-testid={`glance-${label.toLowerCase()}`}>
-          <span className="text-[11px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>{label}</span>
-          <span className="text-sm font-bold font-mono" style={{ color: "rgba(0,229,255,0.7)" }}>{value}</span>
-        </div>
-      ))}
+    <div className="mb-6">
+      <AtAGlanceBar items={items} />
     </div>
   );
 }
@@ -828,32 +761,7 @@ export default function SessionView() {
                 {data.phaseTimeline && data.phaseTimeline.length > 0 && (
                   <div className="border-t p-4" style={{ borderColor: "rgba(0,229,255,0.06)" }}>
                     <div className="text-sm uppercase tracking-wider mb-3" style={{ color: "rgba(0,229,255,0.4)" }}>Phase Timeline</div>
-                    <div className="flex flex-wrap gap-2" data-testid="phase-timeline">
-                      {data.phaseTimeline.map((phase, idx) => {
-                        const stateColors: Record<string, string> = {
-                          complete: "rgba(0,229,255,0.6)",
-                          retry: "rgba(255,193,7,0.6)",
-                          hardlock: "rgba(239,68,68,0.6)",
-                          skipped: "rgba(255,255,255,0.2)",
-                          pending: "rgba(255,255,255,0.15)",
-                          processing: "rgba(0,229,255,0.4)",
-                        };
-                        const color = stateColors[phase.state] || "rgba(255,255,255,0.2)";
-                        return (
-                          <div key={idx} className="flex items-center gap-1.5 rounded px-2 py-1" style={{ background: "rgba(255,255,255,0.03)", border: `1px solid ${color}` }} data-testid={`phase-entry-${idx}`}>
-                            <div className="w-2 h-2 rounded-full" style={{ background: color }} />
-                            <span className="text-sm font-mono" style={{ color }}>
-                              P{phase.phaseNumber}
-                            </span>
-                            {phase.retries > 0 && (
-                              <span className="text-[10px]" style={{ color: "rgba(255,255,255,0.3)" }}>
-                                ×{phase.retries}
-                              </span>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
+                    <PhaseTimelineStrip phaseTimeline={data.phaseTimeline} />
                   </div>
                 )}
               </div>

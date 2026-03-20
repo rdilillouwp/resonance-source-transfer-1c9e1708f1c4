@@ -15,11 +15,13 @@ import { Loader2, Terminal, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw,
 import { Skeleton } from "@/components/ui/skeleton";
 import { DiffPanel } from "@/components/diff-panel";
 import CircularProtocolEngine from "@/components/CircularProtocolEngine";
+import InsightFeed from "@/components/InsightFeed";
 import { UserIntelligencePanel } from "@/components/user-intelligence-panel";
 import { EvidenceCredibilityPanel } from "@/components/evidence-credibility-panel";
 import { CrossRunPatternNotes } from "@/components/cross-run-pattern-notes";
 import { useToast } from "@/hooks/use-toast";
 import { StatusBadge } from "@/components/status-badge";
+import { CertificationSeal, PhaseTimelineStrip, AtAGlanceBar } from "@/components/shared/session-result-components";
 import { format, formatDistanceToNow } from "date-fns";
 
 interface DeviceInfo {
@@ -792,6 +794,33 @@ export default function SessionRunner() {
             </div>
           )}
 
+          {isDone && session && (
+            <div className="mb-4 space-y-3">
+              <CertificationSeal
+                data={{
+                  status: session.status,
+                  integrityScore: execSummary?.riskLevel === "LOW" ? 95 : execSummary?.riskLevel === "MEDIUM" ? 75 : execSummary?.riskLevel === "HIGH" ? 50 : 90,
+                  createdAt: typeof session.createdAt === "string" ? session.createdAt : new Date(session.createdAt).toISOString(),
+                  sessionId: session.id,
+                }}
+                testId="admin-certification-seal"
+              />
+              <AtAGlanceBar
+                items={[
+                  { label: "Progress", value: `${progressPct}%` },
+                  { label: "Phases", value: `${engineCompletedCount}/${totalPhases}` },
+                  { label: "Provider", value: session.provider },
+                  { label: "Time", value: formatElapsed(elapsedSeconds) },
+                  ...(phaseTimeline.reduce((s, p) => s + p.retries, 0) > 0
+                    ? [{ label: "Retries", value: String(phaseTimeline.reduce((s, p) => s + p.retries, 0)) }]
+                    : []),
+                ]}
+                testId="admin-at-a-glance"
+              />
+              <PhaseTimelineStrip phaseTimeline={phaseTimeline} testId="admin-phase-timeline" />
+            </div>
+          )}
+
           {/* Executive summary content */}
           <Card className="glass-panel" data-testid="card-executive-summary">
             <CardContent className="p-5">
@@ -1087,13 +1116,22 @@ export default function SessionRunner() {
 
         {/* Engine visualization + stats */}
         <div className="grid grid-cols-1 md:grid-cols-[auto_1fr] gap-4 items-start">
-          <div className="flex justify-center">
+          <div className="flex flex-col items-center">
             <CircularProtocolEngine
               phaseTimeline={phaseTimeline}
               runState={engineRunState}
               completedCount={engineCompletedCount}
               size={280}
             />
+            {engineRunState === "running" && (
+              <InsightFeed
+                phaseTimeline={phaseTimeline}
+                completedCount={engineCompletedCount}
+                runState="running"
+                totalPhases={totalPhases}
+                totalRetries={phaseTimeline.reduce((sum, p) => sum + (p.retries ?? 0), 0)}
+              />
+            )}
           </div>
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
