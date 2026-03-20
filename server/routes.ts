@@ -6418,12 +6418,12 @@ Rules:
         return;
       }
 
-      // Background: standard AI call (simple, no protocol)
+      // Background: standard AI call (simple, no protocol — uses raw user input, not enriched)
       (async () => {
         try {
           const userContent = imageData
-            ? [{ type: "image_url" as const, image_url: { url: imageData } }, { type: "text" as const, text: enrichedInput }]
-            : enrichedInput;
+            ? [{ type: "image_url" as const, image_url: { url: imageData } }, { type: "text" as const, text: input }]
+            : input;
           const callResult = await callModel({
             provider: "openai",
             model: "gpt-4o-mini",
@@ -6822,8 +6822,8 @@ Rules:
         (async () => {
           try {
             const userContent = imageData
-              ? [{ type: "image_url" as const, image_url: { url: imageData } }, { type: "text" as const, text: compEnrichedInput }]
-              : compEnrichedInput;
+              ? [{ type: "image_url" as const, image_url: { url: imageData } }, { type: "text" as const, text: input }]
+              : input;
             const callResult = await callModel({
               provider: providerName as any,
               ...(providerName === "openai" ? { model: "gpt-4o-mini" } : {}),
