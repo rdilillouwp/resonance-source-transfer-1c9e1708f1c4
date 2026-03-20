@@ -6138,11 +6138,9 @@ Rules:
       const protocol = protocols[0];
 
       const detected = detectPhaseRoute(input, inputContentType, analysisType);
-      const routeProfile = isAdminSession ? "full" : detected.profile;
-      const phaseRoute = isAdminSession ? [...ALL_PHASE_IDS] : detected.phaseIds;
-      const routeRationale = isAdminSession
-        ? ["Admin session — forced full 36-phase route"]
-        : detected.rationale;
+      const routeProfile = detected.profile;
+      const phaseRoute = detected.phaseIds;
+      const routeRationale = detected.rationale;
 
       if (runToken && !isAdminSession) {
         const claimed = await storage.tryMarkSessionTokenUsed(runToken);
@@ -6205,7 +6203,7 @@ Rules:
 
       const userDisplayPreference = runUserSession?.displayModePreference ?? null;
       const sessionDisplayMode = detectDisplayMode(
-        isAdminSession ? "admin" : "user",
+        "user",
         userDisplayPreference,
         input
       );
@@ -6295,7 +6293,7 @@ Rules:
       await storage.updateSessionExecutionPath(session.id, selfCorrectionResult.executionPath);
 
       let activePhaseRoute = phaseRoute;
-      if (selfCorrectionResult.executionPath === "AUTO_CORRECTED_EXECUTION" && effectiveAnalysisType && !isAdminSession) {
+      if (selfCorrectionResult.executionPath === "AUTO_CORRECTED_EXECUTION" && effectiveAnalysisType) {
         const correctedRoute = detectPhaseRoute(enrichedInput, inputContentType, effectiveAnalysisType);
         if (detected.complexityTier !== "express" || correctedRoute.phaseIds.length <= phaseRoute.length) {
           activePhaseRoute = correctedRoute.phaseIds;
@@ -6310,7 +6308,7 @@ Rules:
       const originalInput = enrichedInput;
       const goalValidation = await runGoalValidation(session.id, enrichedInput);
 
-      if (!isAdminSession && goalValidation.classification !== "VALID") {
+      if (goalValidation.classification !== "VALID") {
         const reRouted = detectPhaseRoute(enrichedInput, inputContentType, effectiveAnalysisType ?? analysisType, goalValidation.classification);
         if (reRouted.phaseIds.length < activePhaseRoute.length) {
           activePhaseRoute = reRouted.phaseIds;
@@ -6661,11 +6659,9 @@ Rules:
       }
       const protocol = protocols[0];
       const detected = detectPhaseRoute(input, inputContentType, analysisType);
-      const routeProfile = isAdminSession ? "full" : detected.profile;
-      const phaseRoute = isAdminSession ? [...ALL_PHASE_IDS] : detected.phaseIds;
-      const compRouteRationale = isAdminSession
-        ? ["Admin session — forced full 36-phase route"]
-        : detected.rationale;
+      const routeProfile = detected.profile;
+      const phaseRoute = detected.phaseIds;
+      const compRouteRationale = detected.rationale;
 
       if (runToken && !isAdminSession) {
         const claimed = await storage.tryMarkSessionTokenUsed(runToken);
@@ -6710,7 +6706,7 @@ Rules:
 
       const compUserPreference = runUserSession?.displayModePreference ?? null;
       const compInitialDisplayMode = detectDisplayMode(
-        isAdminSession ? "admin" : "user",
+        "user",
         compUserPreference,
         input
       );
@@ -6782,7 +6778,7 @@ Rules:
         await storage.updateSessionExecutionPath(session.id, compScResult.executionPath);
 
         let compActivePhaseRoute = phaseRoute;
-        if (compScResult.executionPath === "AUTO_CORRECTED_EXECUTION" && compEffectiveAnalysisType && !isAdminSession) {
+        if (compScResult.executionPath === "AUTO_CORRECTED_EXECUTION" && compEffectiveAnalysisType) {
           const correctedCompRoute = detectPhaseRoute(compEnrichedInput, inputContentType, compEffectiveAnalysisType);
           if (detected.complexityTier !== "express" || correctedCompRoute.phaseIds.length <= phaseRoute.length) {
             compActivePhaseRoute = correctedCompRoute.phaseIds;
@@ -6792,7 +6788,7 @@ Rules:
 
         const compGoalValidation = await runGoalValidation(session.id, compEnrichedInput);
 
-        if (!isAdminSession && compGoalValidation.classification !== "VALID") {
+        if (compGoalValidation.classification !== "VALID") {
           const compReRouted = detectPhaseRoute(compEnrichedInput, inputContentType, compEffectiveAnalysisType ?? analysisType, compGoalValidation.classification);
           if (compReRouted.phaseIds.length < compActivePhaseRoute.length) {
             compActivePhaseRoute = compReRouted.phaseIds;

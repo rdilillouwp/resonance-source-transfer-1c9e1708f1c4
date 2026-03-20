@@ -1,6 +1,6 @@
 import { storage } from "../../storage";
 import { logHardlock, logSessionEvent } from "./audit-logger";
-import { hasPermission, classifyHardlockBreachType, type ExecutionMode } from "./permission-matrix";
+import { type ExecutionMode } from "./permission-matrix";
 import { createHash } from "crypto";
 
 export interface HardlockResult {
@@ -31,39 +31,6 @@ export async function triggerHardlock(
   executionMode?: ExecutionMode,
   failingRules?: HardlockRuleDetail[]
 ): Promise<HardlockResult | ReviewableGateResult> {
-  const mode = executionMode || "user";
-
-  if (mode === "admin") {
-    const requiredPerm = classifyHardlockBreachType(breachType);
-    if (hasPermission(mode, requiredPerm)) {
-      const session = await storage.getSession(sessionId);
-      if (session) {
-        await storage.updateSessionStatus(sessionId, "hardlocked_reviewable", session.currentPhaseIndex);
-        await restoreTokenUsage(session);
-      }
-
-      await logHardlock(sessionId, phaseId, reason, breachType, prompt, failingRules);
-      await logSessionEvent(sessionId, "reviewable_gate_triggered", {
-        phaseId,
-        breachType,
-        reason,
-        executionMode: mode,
-        requiredPermission: requiredPerm,
-        timestamp: new Date().toISOString(),
-      });
-
-      return {
-        triggered: true,
-        reason,
-        breachType,
-        sessionId,
-        phaseId,
-        status: "reviewable_gate",
-        requiredPermission: requiredPerm,
-      };
-    }
-  }
-
   const session = await storage.getSession(sessionId);
   if (session) {
     await storage.updateSessionStatus(sessionId, "hardlocked", session.currentPhaseIndex);

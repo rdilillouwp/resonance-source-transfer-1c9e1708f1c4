@@ -461,8 +461,6 @@ export function detectDisplayMode(
   userPreference: string | null,
   userInput: string | null
 ): DisplayMode {
-  if (executionMode === "admin") return "ADMIN";
-
   if (userPreference && isValidDisplayMode(userPreference)) {
     return userPreference as DisplayMode;
   }
