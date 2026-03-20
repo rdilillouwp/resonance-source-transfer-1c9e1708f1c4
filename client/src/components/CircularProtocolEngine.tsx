@@ -667,8 +667,10 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
                 const phaseName = `${toRoman(phaseNum)}·${rawLabel}`;
                 const arcR = ring.midR;
                 const arcLength = arcSpan * arcR;
-                const maxFontSize = Math.min(9, arcLength / (phaseName.length * 0.55));
-                const fontSize = Math.max(4, Math.min(maxFontSize, 7.5));
+                const ringThickness = ring.outerR - ring.innerR;
+                const maxByArc = arcLength / (phaseName.length * 0.52);
+                const maxByHeight = ringThickness * 0.65;
+                const fontSize = Math.max(5, Math.min(maxByArc, maxByHeight, 14));
 
                 const catArcId = `catArc-${catIdx}-${pi}`;
                 const ringRotationRad = ringRotationDeg * Math.PI / 180;
