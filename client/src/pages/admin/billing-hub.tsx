@@ -61,30 +61,27 @@ export default function BillingHub() {
       <SectionHelper text="Manage organizations, API keys, view usage reports, and configure pricing plans." />
 
       <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
-        <TabsList
-          className="inline-flex h-auto p-1 gap-0.5 rounded-xl"
-          style={{
-            background: "rgba(255,255,255,0.03)",
-            border: "1px solid rgba(0,229,255,0.12)",
-          }}
-        >
-          {TABS.map(({ value, label, icon: Icon }) => (
-            <TabsTrigger
-              key={value}
-              value={value}
-              data-testid={`tab-billing-${value}`}
-              className="px-4 py-2 rounded-lg text-xs font-mono tracking-wide uppercase transition-all data-[state=active]:shadow-none whitespace-nowrap flex items-center gap-1.5"
-              style={{
-                color: activeTab === value ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.50)",
-                background: activeTab === value ? "rgba(0,229,255,0.12)" : "transparent",
-                borderColor: activeTab === value ? "rgba(0,229,255,0.20)" : "transparent",
-              }}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              {label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+        <div className="overflow-x-auto -mx-1 px-1 pb-1">
+          <TabsList
+            className="inline-flex h-auto p-1 gap-0.5 rounded-xl w-auto min-w-full md:min-w-0"
+            style={{
+              background: "rgba(255,255,255,0.03)",
+              border: "1px solid rgba(0,229,255,0.12)",
+            }}
+          >
+            {TABS.map(({ value, label, icon: Icon }) => (
+              <TabsTrigger
+                key={value}
+                value={value}
+                data-testid={`tab-billing-${value}`}
+                className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all data-[state=active]:bg-[rgba(0,229,255,0.12)] data-[state=active]:text-[rgba(0,229,255,0.95)] data-[state=active]:shadow-[0_0_12px_rgba(0,229,255,0.08)]"
+              >
+                <Icon className="w-4 h-4" />
+                {label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
 
         {(() => {
           const activeTabInfo = TABS.find(t => t.value === activeTab);

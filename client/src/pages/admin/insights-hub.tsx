@@ -1,15 +1,17 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
-import { WolfPageHeader } from "@/components/wolf-page-header";
+import { WolfPageHeader, EmbeddedProvider } from "@/components/wolf-page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { TrendingUp, Search } from "lucide-react";
+import { TrendingUp, Search, MessageCircle } from "lucide-react";
 
 import AdminAnalytics from "@/pages/admin/analytics";
 import ForensicAudit from "@/pages/admin/forensic-audit";
+import ExplainIt from "@/pages/admin/explain-it";
 
 const TABS = [
   { value: "analytics", label: "Analytics", icon: TrendingUp },
   { value: "compare", label: "Compare", icon: Search },
+  { value: "summary", label: "Summary", icon: MessageCircle },
 ] as const;
 
 type TabValue = (typeof TABS)[number]["value"];
@@ -17,6 +19,7 @@ type TabValue = (typeof TABS)[number]["value"];
 const TAB_HASH_MAP: Record<string, TabValue> = {
   analytics: "analytics",
   compare: "compare",
+  summary: "summary",
 };
 
 function getInitialTab(): TabValue {
@@ -86,12 +89,17 @@ export default function InsightsHub() {
           </TabsList>
         </div>
 
-        <TabsContent value="analytics" className="mt-6">
-          <AdminAnalytics embedded />
-        </TabsContent>
-        <TabsContent value="compare" className="mt-6">
-          <ForensicAudit embedded />
-        </TabsContent>
+        <EmbeddedProvider>
+          <TabsContent value="analytics" className="mt-6">
+            <AdminAnalytics embedded />
+          </TabsContent>
+          <TabsContent value="compare" className="mt-6">
+            <ForensicAudit embedded />
+          </TabsContent>
+          <TabsContent value="summary" className="mt-6">
+            <ExplainIt embedded />
+          </TabsContent>
+        </EmbeddedProvider>
       </Tabs>
     </div>
   );

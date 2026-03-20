@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, adminFetch } from "@/lib/queryClient";
+import { WolfPageHeader } from "@/components/wolf-page-header";
+import { SectionHelper } from "@/components/section-helper";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { useToast } from "@/hooks/use-toast";
 import {
   CheckCircle2, XCircle, Clock, User, Mail, Building2,
-  Copy, Eye, Key,
+  Copy, Eye, Key, Shield,
 } from "lucide-react";
 
 type AccessRequest = {
@@ -114,12 +116,10 @@ export default function AccessRequests() {
   const hasMoreCards = requests.length > CARD_LIMIT;
 
   return (
-    <div className="space-y-8 p-6" data-testid="page-access-requests">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold" data-testid="text-page-title">Access Requests</h1>
-          <p className="text-sm text-muted-foreground mt-1">Review and approve user requests for runtime access</p>
-        </div>
+    <div className="space-y-8" data-testid="page-access-requests">
+      <WolfPageHeader title="Access Requests" subtitle="Review and approve user requests for runtime access" icon={Shield} />
+      <SectionHelper text="Review incoming access requests and approve or reject them. Approved requests generate an invite code." />
+      <div className="flex items-center justify-end">
         <Select value={filter} onValueChange={setFilter}>
           <SelectTrigger className="w-[160px]" data-testid="select-filter-status">
             <SelectValue />

@@ -11,7 +11,7 @@ import { MessageCircle, Loader2, Sparkles, Globe, RefreshCw } from "lucide-react
 import { SectionHelper } from "@/components/section-helper";
 import { formatDistanceToNow } from "date-fns";
 
-export default function ExplainIt() {
+export default function ExplainIt({ embedded }: { embedded?: boolean } = {}) {
   const { data: sessions, isLoading: sessionsLoading } = useSessions();
   const [selectedSessionId, setSelectedSessionId] = useState<string>("");
   const [activeTab, setActiveTab] = useState("session");
@@ -53,46 +53,44 @@ export default function ExplainIt() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500" data-testid="page-explain-it">
-      <WolfPageHeader
-        title="Summary"
-        subtitle="Get a plain-English explanation of what's happening"
-        icon={MessageCircle}
-      />
-      <SectionHelper text="Generate a plain-English summary of any run or the overall system status" />
+      {!embedded && (
+        <>
+          <WolfPageHeader
+            title="Summary"
+            subtitle="Get a plain-English explanation of what's happening"
+            icon={MessageCircle}
+          />
+          <SectionHelper text="Generate a plain-English summary of any run or the overall system status" />
+        </>
+      )}
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList
-          className="inline-flex h-auto p-1 gap-0.5 rounded-xl"
-          style={{
-            background: "rgba(255,255,255,0.03)",
-            border: "1px solid rgba(0,229,255,0.12)",
-          }}
-        >
-          <TabsTrigger
-            value="session"
-            data-testid="tab-explain-session"
-            className="px-4 py-2.5 rounded-lg text-xs font-mono tracking-wide uppercase transition-all data-[state=active]:shadow-none flex items-center gap-2"
+        <div className="overflow-x-auto -mx-1 px-1 pb-1">
+          <TabsList
+            className="inline-flex h-auto p-1 gap-0.5 rounded-xl w-auto min-w-full md:min-w-0"
             style={{
-              color: activeTab === "session" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.50)",
-              background: activeTab === "session" ? "rgba(0,229,255,0.12)" : "transparent",
+              background: "rgba(255,255,255,0.03)",
+              border: "1px solid rgba(0,229,255,0.12)",
             }}
           >
-            <Sparkles className="w-3.5 h-3.5" />
-            Session Explainer
-          </TabsTrigger>
-          <TabsTrigger
-            value="system"
-            data-testid="tab-explain-system"
-            className="px-4 py-2.5 rounded-lg text-xs font-mono tracking-wide uppercase transition-all data-[state=active]:shadow-none flex items-center gap-2"
-            style={{
-              color: activeTab === "system" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.50)",
-              background: activeTab === "system" ? "rgba(0,229,255,0.12)" : "transparent",
-            }}
-          >
-            <Globe className="w-3.5 h-3.5" />
-            System Overview
-          </TabsTrigger>
-        </TabsList>
+            <TabsTrigger
+              value="session"
+              data-testid="tab-explain-session"
+              className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all data-[state=active]:bg-[rgba(0,229,255,0.12)] data-[state=active]:text-[rgba(0,229,255,0.95)] data-[state=active]:shadow-[0_0_12px_rgba(0,229,255,0.08)]"
+            >
+              <Sparkles className="w-4 h-4" />
+              Session Explainer
+            </TabsTrigger>
+            <TabsTrigger
+              value="system"
+              data-testid="tab-explain-system"
+              className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all data-[state=active]:bg-[rgba(0,229,255,0.12)] data-[state=active]:text-[rgba(0,229,255,0.95)] data-[state=active]:shadow-[0_0_12px_rgba(0,229,255,0.08)]"
+            >
+              <Globe className="w-4 h-4" />
+              System Overview
+            </TabsTrigger>
+          </TabsList>
+        </div>
 
         <TabsContent value="session" className="mt-6">
           <Card

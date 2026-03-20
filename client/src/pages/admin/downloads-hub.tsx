@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { WolfPageHeader } from "@/components/wolf-page-header";
 import { SectionHelper } from "@/components/section-helper";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -152,6 +153,27 @@ export default function DownloadsHub() {
       />
       <SectionHelper text="Download full HTML reports, structured JSON data, and output bundles for completed sessions. Each row shows a session with its available export options." />
 
+      <Tabs defaultValue="reports" className="w-full">
+        <div className="overflow-x-auto -mx-1 px-1 pb-1">
+          <TabsList
+            className="inline-flex h-auto p-1 gap-0.5 rounded-xl w-auto min-w-full md:min-w-0"
+            style={{
+              background: "rgba(255,255,255,0.03)",
+              border: "1px solid rgba(0,229,255,0.12)",
+            }}
+          >
+            <TabsTrigger
+              value="reports"
+              data-testid="tab-downloads-reports"
+              className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all data-[state=active]:bg-[rgba(0,229,255,0.12)] data-[state=active]:text-[rgba(0,229,255,0.95)] data-[state=active]:shadow-[0_0_12px_rgba(0,229,255,0.08)]"
+            >
+              <FileText className="w-4 h-4" />
+              Reports
+            </TabsTrigger>
+          </TabsList>
+        </div>
+
+        <TabsContent value="reports" className="mt-6">
       <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.10)" }}>
         <div className="px-4 py-3 border-b border-white/5 flex items-center gap-2">
           <FileSearch className="w-4 h-4" style={{ color: "rgba(0,229,255,0.55)" }} />
@@ -199,6 +221,8 @@ export default function DownloadsHub() {
           </div>
         )}
       </div>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

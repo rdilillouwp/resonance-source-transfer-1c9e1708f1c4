@@ -25,18 +25,10 @@ const SessionRunner = lazy(() => import("@/pages/session-runner"));
 const AuditLogs = lazy(() => import("@/pages/audit-logs"));
 const TestRun = lazy(() => import("@/pages/test-run"));
 const adminChunk = () => import("@/pages/admin/chunk");
-const AdminInvites = lazy(() => adminChunk().then(m => ({ default: m.AdminInvites })));
-const AdminSettings = lazy(() => adminChunk().then(m => ({ default: m.AdminSettings })));
-const AdminUsage = lazy(() => adminChunk().then(m => ({ default: m.AdminUsage })));
 const OutputBundle = lazy(() => adminChunk().then(m => ({ default: m.OutputBundle })));
-const AdminAnalytics = lazy(() => adminChunk().then(m => ({ default: m.AdminAnalytics })));
 const IntelligenceHub = lazy(() => adminChunk().then(m => ({ default: m.IntelligenceHub })));
 const BillingHub = lazy(() => adminChunk().then(m => ({ default: m.BillingHub })));
 const RequestsHub = lazy(() => adminChunk().then(m => ({ default: m.RequestsHub })));
-const Protocols = lazy(() => adminChunk().then(m => ({ default: m.Protocols })));
-const ExplainIt = lazy(() => adminChunk().then(m => ({ default: m.ExplainIt })));
-const ForensicAudit = lazy(() => adminChunk().then(m => ({ default: m.ForensicAudit })));
-const ProtocolShield = lazy(() => adminChunk().then(m => ({ default: m.ProtocolShield })));
 const SessionsHub = lazy(() => adminChunk().then(m => ({ default: m.SessionsHub })));
 const InsightsHub = lazy(() => adminChunk().then(m => ({ default: m.InsightsHub })));
 const SettingsHub = lazy(() => adminChunk().then(m => ({ default: m.SettingsHub })));
@@ -85,8 +77,8 @@ function AdminPanel() {
               <Route path="/requests" component={RequestsHub} />
               <Route path="/billing" component={BillingHub} />
               <Route path="/settings" component={SettingsHub} />
-              <Route path="/invites" component={AdminInvites} />
-              <Route path="/usage" component={AdminUsage} />
+              <Route path="/invites">{() => <Redirect to="/requests#invites" />}</Route>
+              <Route path="/usage">{() => <Redirect to="/billing#usage" />}</Route>
               <Route path="/test-run" component={TestRun} />
 
               <Route path="/audit-logs">{() => <Redirect to="/sessions#activity" />}</Route>
@@ -94,7 +86,7 @@ function AdminPanel() {
               <Route path="/forensic-audit">{() => <Redirect to="/insights#compare" />}</Route>
               <Route path="/protocols">{() => <Redirect to="/settings#rules" />}</Route>
               <Route path="/protocol-shield">{() => <Redirect to="/settings#protection" />}</Route>
-              <Route path="/explain">{() => <Redirect to="/sessions" />}</Route>
+              <Route path="/explain">{() => <Redirect to="/insights#summary" />}</Route>
               <Route component={NotFound} />
             </Switch>
           </Suspense>

@@ -82,14 +82,9 @@ export default function IntelligenceHub({ embedded }: { embedded?: boolean } = {
                 key={value}
                 value={value}
                 data-testid={`tab-intel-${value}`}
-                className="px-3 py-2 rounded-lg text-xs font-mono tracking-wide uppercase transition-all data-[state=active]:shadow-none flex items-center gap-1.5 min-w-0 shrink-0"
-                style={{
-                  color: activeTab === value ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.50)",
-                  background: activeTab === value ? "rgba(0,229,255,0.12)" : "transparent",
-                  borderColor: activeTab === value ? "rgba(0,229,255,0.20)" : "transparent",
-                }}
+                className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-lg transition-all data-[state=active]:bg-[rgba(0,229,255,0.12)] data-[state=active]:text-[rgba(0,229,255,0.95)] data-[state=active]:shadow-[0_0_12px_rgba(0,229,255,0.08)]"
               >
-                <Icon className="w-3.5 h-3.5" />
+                <Icon className="w-4 h-4" />
                 {label}
               </TabsTrigger>
             ))}
