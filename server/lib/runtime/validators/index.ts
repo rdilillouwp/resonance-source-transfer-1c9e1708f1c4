@@ -396,6 +396,155 @@ function validateFrdrSections(
   };
 }
 
+function validateTrafficSimulation(
+  output: string,
+  phase: PhaseDefinition,
+  analysisType?: AnalysisTypeSelection
+): ValidationRuleResult | null {
+  if (phase.id !== "phase_9") return null;
+
+  const outputUpper = output.toUpperCase();
+  const missing: string[] = [];
+
+  const numericPattern = /\d+/;
+  const hasNumericData = numericPattern.test(output);
+  if (!hasNumericData) {
+    missing.push("quantitative data (numbers, scores, or percentages)");
+  }
+
+  const forecastTerms = ["PROJECTION", "FORECAST", "ESTIMATE", "PREDICT", "SIMULATION", "SCENARIO"];
+  const hasForecastLanguage = forecastTerms.some(t => outputUpper.includes(t));
+  if (!hasForecastLanguage) {
+    missing.push("forecasting language (projections, estimates, or scenarios)");
+  }
+
+  const platformTerms = ["PLATFORM", "CHANNEL", "SEARCH", "SOCIAL", "ORGANIC", "DISCOVERY"];
+  const hasPlatformContext = platformTerms.some(t => outputUpper.includes(t));
+  if (!hasPlatformContext) {
+    missing.push("platform-specific context");
+  }
+
+  return {
+    ruleId: "traffic_simulation_validator",
+    ruleName: "Traffic Simulation Completeness Validator",
+    passed: missing.length === 0,
+    severity: "repass",
+    message: missing.length > 0
+      ? `Traffic simulation incomplete. Missing: ${missing.join("; ")}`
+      : undefined,
+    evidence: missing.length > 0 ? missing.join("; ") : undefined,
+  };
+}
+
+function validateAffiliateCompleteness(
+  output: string,
+  phase: PhaseDefinition,
+  analysisType?: AnalysisTypeSelection
+): ValidationRuleResult | null {
+  if (phase.id !== "phase_10") return null;
+
+  const outputUpper = output.toUpperCase();
+  const missing: string[] = [];
+
+  const ctaPatterns = ["CTA", "CALL TO ACTION", "CALL-TO-ACTION", "ACTION PROMPT", "CLICK", "ENGAGE", "SUBSCRIBE", "FOLLOW", "EXPLORE", "DISCOVER"];
+  const hasCtaContent = ctaPatterns.some(t => outputUpper.includes(t));
+  if (!hasCtaContent) {
+    missing.push("call-to-action content");
+  }
+
+  const feedbackTerms = ["FEEDBACK", "IMPROVEMENT", "ITERATION", "REFINEMENT", "OPTIMIZATION", "DIRECTIVE"];
+  const hasFeedbackContent = feedbackTerms.some(t => outputUpper.includes(t));
+  if (!hasFeedbackContent) {
+    missing.push("feedback or improvement directives");
+  }
+
+  const promptTerms = ["PROMPT", "SUGGESTION", "RECOMMEND", "NEXT STEP", "FOLLOW-UP", "AFFILIATE"];
+  const hasPromptContent = promptTerms.some(t => outputUpper.includes(t));
+  if (!hasPromptContent) {
+    missing.push("actionable prompts or recommendations");
+  }
+
+  return {
+    ruleId: "affiliate_completeness_validator",
+    ruleName: "Affiliate Prompt Completeness Validator",
+    passed: missing.length === 0,
+    severity: "repass",
+    message: missing.length > 0
+      ? `Affiliate prompt output incomplete. Missing: ${missing.join("; ")}`
+      : undefined,
+    evidence: missing.length > 0 ? missing.join("; ") : undefined,
+  };
+}
+
+function validateSeoCompleteness(
+  output: string,
+  phase: PhaseDefinition,
+  analysisType?: AnalysisTypeSelection
+): ValidationRuleResult | null {
+  if (phase.id !== "phase_14") return null;
+
+  const outputUpper = output.toUpperCase();
+  const outputLower = output.toLowerCase();
+  const missing: string[] = [];
+
+  const keywordPattern = /(?:keyword|tag|term|phrase)/i;
+  const keywordMatches = output.match(keywordPattern);
+  if (!keywordMatches) {
+    missing.push("keyword or term entries");
+  }
+
+  const hasMetaDesc = outputUpper.includes("META DESCRIPTION") || outputUpper.includes("META_DESCRIPTION");
+  if (!hasMetaDesc) {
+    missing.push("META DESCRIPTION section");
+  } else {
+    const metaIdx = outputLower.indexOf("meta description");
+    if (metaIdx >= 0) {
+      const afterMeta = output.substring(metaIdx, Math.min(metaIdx + 500, output.length));
+      const metaWords = afterMeta.split(/\s+/).filter(w => w.length > 0).length;
+      if (metaWords < 15) {
+        missing.push("substantive meta description content (too short)");
+      }
+    }
+  }
+
+  const hasSearchTitle = outputUpper.includes("SEARCH TITLE");
+  if (!hasSearchTitle) {
+    missing.push("SEARCH TITLE section");
+  } else {
+    const titleIdx = outputUpper.indexOf("SEARCH TITLE");
+    if (titleIdx >= 0) {
+      const afterTitle = output.substring(titleIdx, Math.min(titleIdx + 300, output.length));
+      const lines = afterTitle.split("\n").filter(l => l.trim().length > 0);
+      if (lines.length < 2) {
+        missing.push("search title content");
+      }
+    }
+  }
+
+  const culturalTerms = ["CULTURAL", "CONTEXT", "REGIONAL", "DEMOGRAPHIC", "AUDIENCE", "NICHE"];
+  const hasCulturalLayer = culturalTerms.some(t => outputUpper.includes(t));
+  if (!hasCulturalLayer) {
+    missing.push("cultural or contextual keyword layering");
+  }
+
+  const longTailTerms = ["LONG TAIL", "LONG-TAIL", "VARIANT", "SPECIFIC", "NICHE PHRASE", "EXTENDED"];
+  const hasLongTail = longTailTerms.some(t => outputUpper.includes(t));
+  if (!hasLongTail) {
+    missing.push("long-tail keyword variants");
+  }
+
+  return {
+    ruleId: "seo_completeness_validator",
+    ruleName: "SEO Completeness Validator",
+    passed: missing.length === 0,
+    severity: "repass",
+    message: missing.length > 0
+      ? `SEO output incomplete. Missing: ${missing.join("; ")}`
+      : undefined,
+    evidence: missing.length > 0 ? missing.join("; ") : undefined,
+  };
+}
+
 export function validatePhaseOutput(
   output: string,
   phase: PhaseDefinition,
@@ -428,6 +577,15 @@ export function validatePhaseOutput(
     const copyComplete = validateCopyCompleteness(output, phase, analysisType);
     if (copyComplete) rules.push(copyComplete);
   }
+
+  const trafficSim = validateTrafficSimulation(output, phase, analysisType);
+  if (trafficSim) rules.push(trafficSim);
+
+  const affiliateComplete = validateAffiliateCompleteness(output, phase, analysisType);
+  if (affiliateComplete) rules.push(affiliateComplete);
+
+  const seoComplete = validateSeoCompleteness(output, phase, analysisType);
+  if (seoComplete) rules.push(seoComplete);
 
   if (options?.userInput) {
     const frdrResult = validateFrdrSections(output, options.userInput);

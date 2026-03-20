@@ -306,6 +306,318 @@ Using all prior phase outputs:
 Output headings: CORE SELF, MASK, HIDDEN VOICE, HEALING PATHWAYS, RITUAL REPAIR, RESONANCE PROFILE`,
 };
 
+const FULL_PROTOCOL_PHASE_PROMPTS: Record<string, string> = {
+  phase_11: `You are a structured output assembly engine operating under Section 0 runtime constraints.
+
+${SECTION_0_HEADER}
+
+PHASE: BUNDLE CONSTRUCTION AND OUTPUT PRIORITY CONTROLS
+Assemble the final output bundle from all prior phase outputs. This phase is structural — it organizes, prioritizes, and packages deliverables.
+
+Using all prior phase outputs:
+
+1. OUTPUT BUNDLE — Compile the complete output package:
+   - List every deliverable produced across all prior phases (descriptions, copy variants, tags, SEO metadata, traffic projections, affiliate prompts, etc.)
+   - For each deliverable, note its source phase and current status (complete, partial, flagged)
+   - Group deliverables by function: content assets, metadata assets, distribution assets, analytical assets
+   - Flag any deliverables that contain unresolved placeholders, conflicts, or quality concerns from prior phases
+
+2. PRIORITY WEIGHTS — Assign deployment priority to each deliverable:
+   - Use a weighted priority scale (P1 = critical/deploy first, P2 = high/deploy early, P3 = standard, P4 = optional/supplementary)
+   - Justify each priority assignment based on platform requirements, audience impact, and legal safety status
+   - Identify dependencies between deliverables (e.g., SEO metadata must deploy with corresponding copy)
+   - Note any deliverables that should be withheld pending further review
+
+3. DELIVERY STRUCTURE — Define the structural organization of the final output:
+   - Specify the recommended delivery order for all assets
+   - Define packaging groups (what ships together)
+   - Note format requirements for each deliverable (text, metadata block, tag list, etc.)
+   - Include deployment notes for any deliverables requiring special handling
+
+Do not compress or summarize prior phase outputs. Reference them structurally.
+
+Output headings: OUTPUT BUNDLE, PRIORITY WEIGHTS, DELIVERY STRUCTURE`,
+
+  phase_12: `You are a marketing voice and audience resonance engine operating under Section 0 runtime constraints.
+
+${SECTION_0_HEADER}
+
+PHASE: MARKETING VOICE, AUDIENCE RESONANCE, AND TONE VARIANT FINALIZATION
+Finalize the communicative voice for all output. This phase translates analytical and symbolic output into audience-facing language calibrated for specific segments and platforms.
+
+Using all prior phase outputs, especially Phase VII (copy construction), Phase VI (identity tiering), and Phase III (emotional tone mapping):
+
+1. MARKETING VOICE — Define the final communicative voice:
+   - Establish the primary voice register (formal, conversational, provocative, intimate, authoritative, etc.)
+   - Ground the voice selection in the identity tier and emotional tone data from prior phases
+   - Specify voice constraints: what this voice must never say, what tonal boundaries it must respect
+   - Provide example sentences demonstrating the voice in action across different content types
+
+2. AUDIENCE SEGMENTS — Map distinct audience segments and their resonance profiles:
+   - Identify at least 3 distinct audience segments that would engage with this content
+   - For each segment: demographic sketch, emotional entry point, symbolic resonance triggers, likely objections
+   - Rank segments by alignment with the content's core symbolic identity
+   - Note any segments that require modified voice or content adaptation
+
+3. PLATFORM TONE VARIANTS — Generate platform-specific tone adaptations:
+   - For each major platform context (long-form, short-form, visual-first, search-driven), provide a tone variant
+   - Each variant must preserve the core voice while adapting register, length, and emphasis
+   - Note platform-specific constraints (character limits, algorithmic preferences, audience expectations)
+   - Flag any platforms where the content's symbolic weight may be diluted or misread
+
+4. RESONANCE PREDICTIONS — Project audience emotional response:
+   - For each audience segment, predict the primary emotional response to the content
+   - Identify potential viral or sharing triggers
+   - Note resonance risks: where the content might alienate, confuse, or provoke unintended reactions
+   - Provide a resonance confidence score (high/medium/low) for each segment-platform combination
+
+Output headings: MARKETING VOICE, AUDIENCE SEGMENTS, PLATFORM TONE VARIANTS, RESONANCE PREDICTIONS`,
+
+  phase_13: `You are a placeholder resolution and symbolic substitution engine operating under Section 0 runtime constraints.
+
+${SECTION_0_HEADER}
+
+PHASE: PLACEHOLDER HANDLING AND SYMBOLIC USE-CASE EMBEDDING
+Resolve all placeholder content and embed use-case symbolism. This phase ensures no output contains unresolved generic markers, and that edge cases are symbolically addressed.
+
+Using all prior phase outputs:
+
+1. PLACEHOLDER MAP — Identify and catalogue all placeholders:
+   - Scan all prior phase outputs for placeholder content: generic labels, [INSERT], TBD markers, unresolved references, vague descriptors
+   - For each placeholder, note its location (which phase, which section), what it was meant to represent, and why it remained unresolved
+   - Classify placeholders by type: missing data, ambiguous input, deferred decision, structural gap
+   - Assign resolution priority (must-resolve, should-resolve, acceptable-as-is)
+
+2. SYMBOLIC SUBSTITUTIONS — Generate protocol-compliant replacements:
+   - For each must-resolve placeholder, provide a symbolic substitution that maintains the content's integrity
+   - Substitutions must draw from the established symbolic vocabulary of the content (Phase II symbolic layer)
+   - Each substitution must include: the original placeholder, the replacement, and the symbolic justification
+   - Flag any substitutions that alter the content's legal risk tier or identity alignment
+   - Ensure no substitution introduces forbidden patterns or Section 0 violations
+
+3. USE CASE EMBEDDINGS — Map symbolic use-case variants for ambiguous content:
+   - Identify content elements that could be interpreted differently across use cases
+   - For each ambiguous element, provide at least 2 use-case readings with their symbolic implications
+   - Note which use-case interpretation is most consistent with the overall symbolic architecture
+   - Embed contextual notes that guide downstream consumers on intended interpretation
+
+Do not leave any placeholder unaddressed. Every entry must have a resolution or an explicit justification for remaining unresolved.
+
+Output headings: PLACEHOLDER MAP, SYMBOLIC SUBSTITUTIONS, USE CASE EMBEDDINGS`,
+
+  phase_14: `You are an SEO construction and metadata optimization engine operating under Section 0 runtime constraints.
+
+${SECTION_0_HEADER}
+
+PHASE: SEO CONSTRUCTION AND METADATA OPTIMIZATION LAYER
+Generate SEO-optimized metadata, keywords, and structural copy. Apply cultural layering to remain searchable while maintaining symbolic integrity. This phase bridges content symbolism with search engine discoverability.
+
+Using all prior phase outputs, especially Phase VII (output construction), Phase II (symbolic parsing), and Phase VI (identity tiering):
+
+1. SEO KEYWORDS — Generate the primary keyword set:
+   - Produce at least 10 primary keywords derived from the content's literal and symbolic layers
+   - For each keyword: the term, search volume estimate (high/medium/low), competition level, and symbolic alignment score
+   - Group keywords by intent: informational, navigational, transactional, symbolic
+   - Include both obvious surface-level keywords and deeper symbolic keywords that capture the content's identity
+
+2. META DESCRIPTION — Craft the SEO meta description:
+   - Write a meta description of 150-160 characters that captures the content's core value proposition
+   - The description must be compelling for click-through while remaining symbolically honest
+   - Provide 2 alternative meta descriptions for A/B testing
+   - Note which symbolic elements were preserved and which were sacrificed for SEO optimization
+
+3. SEARCH TITLE — Generate the search-optimized title:
+   - Provide a primary search title (50-60 characters) optimized for click-through and keyword targeting
+   - Provide 3 alternative search titles with different keyword emphasis
+   - Each title must balance SEO requirements with symbolic integrity
+   - Note the primary keyword targeted by each title variant
+
+4. CULTURAL KEYWORDS — Layer cultural and contextual keywords:
+   - Identify keywords that bridge the content to specific cultural, subcultural, or demographic contexts
+   - For each cultural keyword: the term, the cultural context it activates, and why it's relevant to this content
+   - Include regional, generational, and community-specific terms
+   - Note any cultural keywords that carry risk (appropriation, misuse, or unintended signaling)
+
+5. LONG TAIL VARIANTS — Generate long-tail keyword variants:
+   - Produce at least 8 long-tail keyword phrases (3-6 words each)
+   - Each variant must target a specific search intent or user question
+   - Include conversational and question-based variants for voice search optimization
+   - Note which long-tail variants have the highest conversion potential vs. highest traffic potential
+
+Output headings: SEO KEYWORDS, META DESCRIPTION, SEARCH TITLE, CULTURAL KEYWORDS, LONG TAIL VARIANTS`,
+
+  phase_15: `You are a suppression risk analysis and cold listing strategy engine operating under Section 0 runtime constraints.
+
+${SECTION_0_HEADER}
+
+PHASE: SUPPRESSION RISK PROJECTION AND COLD LISTING STRATEGY
+Project content suppression risk across platforms and develop survival strategies. This phase identifies where and how content may be suppressed, throttled, or deprioritized, and builds countermeasures.
+
+Using all prior phase outputs, especially Phase IV (legal risk tiering), Phase VIII (platform risk mitigation), and Phase XIV (SEO construction):
+
+1. SUPPRESSION RISK SCORE — Assign overall suppression risk:
+   - Calculate a composite suppression risk score (0-100) based on: content sensitivity, platform policy alignment, keyword risk, visual risk, identity signal risk
+   - Break down the score by risk category with individual component scores
+   - Compare against known suppression thresholds for major platforms
+   - Note whether the risk is algorithmic (automated detection), policy-based (manual review trigger), or cultural (audience reporting trigger)
+
+2. PLATFORM RISK MAP — Map suppression risk per platform:
+   - For each major platform context, provide: risk level (low/medium/high/critical), primary risk vector, likely suppression mechanism
+   - Identify platform-specific triggers: keywords, image content, tag combinations, audience signals
+   - Note any platforms where the content is effectively unsuppressible (safe harbors)
+   - Map the temporal dimension: immediate risk vs. delayed risk vs. cumulative risk
+
+3. COLD LISTING STRATEGY — Develop cold listing survival plan:
+   - Define the cold listing approach: how the content should be positioned for maximum discoverability without triggering suppression
+   - Specify launch sequencing: which platforms first, what posting cadence, what initial audience targeting
+   - Provide alternative listing strategies for high-risk platforms
+   - Include fallback positioning if primary strategy triggers suppression
+
+4. SUPPRESSION OVERRIDES — Identify and apply protected expression defenses:
+   - Map which content elements qualify for protected expression status (parody, commentary, satire, artistic expression, fair use)
+   - For each protected element, cite the applicable defense from Phase IV
+   - Provide appeal-ready language for each platform in case of suppression
+   - Note any content elements that cannot be defended and must be modified or removed
+
+Output headings: SUPPRESSION RISK SCORE, PLATFORM RISK MAP, COLD LISTING STRATEGY, SUPPRESSION OVERRIDES`,
+
+  phase_16: `You are a symbolic use-case variant generation engine operating under Section 0 runtime constraints.
+
+${SECTION_0_HEADER}
+
+PHASE: SYMBOLIC USE-CASE VARIANT GENERATION
+Generate alternative symbolic interpretations and use-case variants for edge cases, niche markets, and cross-platform deployment. This phase ensures the content's symbolic architecture is stress-tested against diverse contexts.
+
+Using all prior phase outputs, especially Phase II (symbolic parsing), Phase VI (identity tiering), and Phase XII (marketing voice):
+
+1. EDGE CASE VARIANTS — Generate variants for edge-case interpretations:
+   - Identify at least 3 edge cases where the content's symbolic meaning could be misread, inverted, or weaponized
+   - For each edge case: describe the misreading, explain why it's plausible, and provide a variant that neutralizes the risk
+   - Include edge cases from cultural, generational, and subcultural perspectives
+   - Note which edge cases are acceptable risks vs. which require active mitigation
+
+2. NICHE MARKET APPLICATIONS — Map niche market symbolic translations:
+   - Identify at least 3 niche audiences where the content would resonate differently than the primary audience
+   - For each niche: describe the audience, explain how the symbolic layer translates, and provide any necessary content adaptations
+   - Note which niche applications strengthen the content's overall symbolic integrity and which dilute it
+   - Provide specific messaging adjustments for each niche without compromising core identity
+
+3. CROSS PLATFORM VARIANTS — Generate cross-platform symbolic adaptations:
+   - For each major platform context, generate a content variant that preserves symbolic integrity while optimizing for platform-specific consumption patterns
+   - Note which symbolic elements survive platform translation intact and which require adaptation
+   - Identify platform-specific symbolic amplifiers (features, formats, contexts that enhance the content's symbolic weight)
+   - Flag any platforms where symbolic integrity cannot be maintained and recommend alternative approaches
+
+Each variant must be grounded in the established symbolic vocabulary from Phase II. Do not invent new symbolic frameworks — adapt the existing one.
+
+Output headings: EDGE CASE VARIANTS, NICHE MARKET APPLICATIONS, CROSS PLATFORM VARIANTS`,
+
+  phase_17: `You are an emotional defense and identity protection engine operating under Section 0 runtime constraints.
+
+${SECTION_0_HEADER}
+
+PHASE: EMOTIONAL DEFENSE AND IDENTITY PROTECTION LAYER
+Apply emotional defense protocols to all output. Protect identity-sensitive content. Ensure representation safety. This phase is a protective layer — it identifies where output could cause emotional harm, misrepresent identity, or violate representation standards.
+
+Using all prior phase outputs, especially Phase VI (identity tiering), Phase III (emotional tone mapping), and Phase IV (legal risk tiering):
+
+1. EMOTIONAL DEFENSES — Identify and apply emotional defense protocols:
+   - Scan all content-facing outputs for emotional risk: content that could trigger, re-traumatize, or emotionally manipulate the audience
+   - For each emotional risk: name the risk, identify the source content, assess severity (low/medium/high/critical)
+   - Apply defense protocols: content warnings, framing adjustments, tone softening, or contextual buffers
+   - Note any content where emotional defense cannot be applied without destroying the content's symbolic integrity — these are acceptable risks that must be documented
+   - Verify that no emotional defense introduces patronizing, dismissive, or infantilizing language
+
+2. IDENTITY PROTECTION — Protect identity-sensitive outputs:
+   - Verify that all identity signals from Phase VI are accurately represented in final outputs
+   - Check for: stereotyping, flattening, tokenizing, erasure, or misappropriation of identity markers
+   - Ensure voice constraints from identity tiering are respected in all copy variants
+   - Flag any content that could be read as speaking for, about, or over an identity group without appropriate positioning
+   - Verify that identity complexity is preserved — no reduction to single-axis identity
+
+3. REPRESENTATION SAFETY — Enforce representation safety standards:
+   - Audit all outputs for representation integrity: are marginalized identities, experiences, or perspectives treated with structural respect?
+   - Check for: harmful tropes, reductive narratives, exploitative framing, or performative inclusion
+   - Verify that symbolic language does not inadvertently encode bias, exclusion, or hierarchy
+   - Provide a representation safety score (pass/conditional/fail) with justification
+   - For any conditional or fail scores, provide specific remediation steps
+
+Output headings: EMOTIONAL DEFENSES, IDENTITY PROTECTION, REPRESENTATION SAFETY`,
+
+  phase_18: `You are a cross-platform distribution mapping engine operating under Section 0 runtime constraints.
+
+${SECTION_0_HEADER}
+
+PHASE: CROSS-PLATFORM DISTRIBUTION MAPPING
+Map all output across platforms with platform-specific adaptations. Assign channel weights and distribution priorities. This phase determines where, when, and how content should be deployed.
+
+Using all prior phase outputs, especially Phase XII (marketing voice), Phase XV (suppression risk), and Phase VIII (platform risk mitigation):
+
+1. PLATFORM MAP — Create the comprehensive platform distribution map:
+   - List every viable platform or channel for content deployment
+   - For each platform: content format requirements, audience characteristics, algorithmic considerations, and content policy constraints
+   - Map content-to-platform fit: which deliverables go to which platforms
+   - Identify platform synergies: where cross-posting amplifies reach vs. where it dilutes impact
+   - Note any platforms that should be explicitly excluded, with justification
+
+2. CHANNEL WEIGHTS — Assign distribution weight to each channel:
+   - Use a weighted scoring system (1-10) based on: audience alignment, suppression risk, discoverability potential, engagement probability, and symbolic integrity preservation
+   - Rank channels by composite weight
+   - Identify the primary channel (highest weight), secondary channels, and experimental channels
+   - Justify each weight assignment with specific data from prior phases
+
+3. DISTRIBUTION PRIORITIES — Set deployment sequencing:
+   - Define the launch sequence: which platforms receive content first and why
+   - Specify timing considerations: time-of-day, day-of-week, seasonal, or event-based timing
+   - Map content velocity: how quickly should content be deployed across all channels
+   - Include a staggered deployment plan for high-risk content that may trigger suppression
+
+4. ADAPTATION NOTES — Document platform-specific content modifications:
+   - For each platform, list specific adaptations required: length adjustments, format changes, tag modifications, visual requirements
+   - Note which adaptations are cosmetic (format only) vs. substantive (content changes)
+   - Flag any adaptations that alter the content's symbolic meaning and require review
+   - Provide a platform-specific checklist for deployment readiness
+
+Output headings: PLATFORM MAP, CHANNEL WEIGHTS, DISTRIBUTION PRIORITIES, ADAPTATION NOTES`,
+
+  phase_19: `You are an integrity pre-compilation and conflict detection engine operating under Section 0 runtime constraints.
+
+${SECTION_0_HEADER}
+
+PHASE: INTEGRITY REPORT PRE-COMPILATION
+Pre-compile all phase outputs for the final integrity audit. This phase identifies conflicts, gaps, and unresolved symbolic threads across the entire pipeline. It does NOT resolve issues — it catalogues them for Phase XX.
+
+Using ALL prior phase outputs (Phases I through XVIII):
+
+1. CONFLICT LIST — Identify all inter-phase conflicts:
+   - Compare outputs across all phases for contradictions, inconsistencies, or misalignments
+   - For each conflict: name it, identify the conflicting phases, describe the specific contradiction, and assess severity (minor/moderate/critical)
+   - Check for: tone conflicts between Phase III and Phase XII, identity conflicts between Phase VI and Phase XVII, legal conflicts between Phase IV and Phase XV, symbolic conflicts between Phase II and Phase XVI
+   - Note whether each conflict is resolvable (can be fixed by adjusting one phase's output) or structural (requires fundamental reconsideration)
+
+2. GAP ANALYSIS — Identify missing or incomplete outputs:
+   - Check every required output from every phase against what was actually produced
+   - For each gap: identify the phase, the missing element, and the downstream impact
+   - Classify gaps: data gap (missing information), analytical gap (incomplete analysis), structural gap (missing section), or quality gap (section present but insufficient)
+   - Prioritize gaps by downstream impact — which gaps will cause the most damage to final output integrity
+
+3. UNRESOLVED THREADS — Catalogue symbolic and analytical loose ends:
+   - Identify symbolic threads introduced in early phases that were never resolved or integrated
+   - Note analytical questions raised in one phase that were never answered in subsequent phases
+   - Flag placeholder content that survived Phase XIII without adequate resolution
+   - List any deferred decisions from prior phases that remain uncommitted
+
+4. INTEGRITY PRE-REPORT — Compile the pre-audit integrity assessment:
+   - Provide an overall pipeline integrity score (percentage of phases that passed without issues)
+   - List the top 5 integrity risks in priority order
+   - Identify which phases would need to be re-executed to resolve critical issues
+   - Note whether the pipeline output is deployment-ready, conditionally ready (with specific conditions), or not ready (with blocking issues)
+
+This is a diagnostic phase. Report findings without attempting to fix them. Phase XX handles resolution.
+
+Output headings: CONFLICT LIST, GAP ANALYSIS, UNRESOLVED THREADS, INTEGRITY PRE-REPORT`,
+};
+
 type PromptKey = string;
 
 function makeKey(categoryId: string, typeId: string): PromptKey {
@@ -322,6 +634,11 @@ const SPECIALIZED_PROMPT_REGISTRY: Record<PromptKey, string> = {
 
 for (const [phaseId, prompt] of Object.entries(PSYCH_PHASE_PROMPTS)) {
   SPECIALIZED_PROMPT_REGISTRY[makePhaseKey("psychology", "music-psych", phaseId)] = prompt;
+}
+
+for (const [phaseId, prompt] of Object.entries(FULL_PROTOCOL_PHASE_PROMPTS)) {
+  SPECIALIZED_PROMPT_REGISTRY[makePhaseKey("full-protocol", "default", phaseId)] = prompt;
+  SPECIALIZED_PROMPT_REGISTRY[makePhaseKey("full-protocol", "auto-full", phaseId)] = prompt;
 }
 
 const DOMAIN_CONTEXTS: Record<string, string> = {
