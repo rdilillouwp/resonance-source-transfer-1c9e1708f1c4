@@ -11,6 +11,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { PhaseTimelineStrip, CertificationSeal, AtAGlanceBar } from "@/components/shared/session-result-components";
+import { PatentNoticeFooter } from "@/components/patent-notice";
+import { PATENT_NOTICE_FULL } from "@shared/constants";
 
 interface PhaseTimelineEntry {
   phaseNumber: number | string;
@@ -342,6 +344,10 @@ function generateCertificationDoc(data: PublicSessionViewData): string {
     "╔══════════════════════════════════════════════════════════════╗",
     "║              RESONANCE — ANALYSIS REPORT                    ║",
     "╚══════════════════════════════════════════════════════════════╝",
+    "",
+    "┌──────────────────────────────────────────────────────────────┐",
+    ...PATENT_NOTICE_FULL.match(/.{1,58}/g)!.map(l => `│ ${l.padEnd(59)}│`),
+    "└──────────────────────────────────────────────────────────────┘",
     "",
     `Run ID:            ${data.proof?.runId || "N/A"}`,
     `Session ID:        ${data.sessionId}`,
@@ -917,6 +923,7 @@ export default function SessionView() {
         </div>
       </div>
       <SessionRequestAccessDialog open={requestAccessOpen} onOpenChange={setRequestAccessOpen} />
+      <PatentNoticeFooter />
     </div>
   );
 }

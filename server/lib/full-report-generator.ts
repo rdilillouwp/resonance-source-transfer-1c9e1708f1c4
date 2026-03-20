@@ -1,5 +1,6 @@
 import type { Session, PhaseExecution, AuditLog, ExecutiveSummary } from "@shared/schema";
 import type { OutputBundle } from "@shared/canonical-types";
+import { PATENT_NOTICE_FULL } from "@shared/constants";
 
 type ReportData = {
   session: Session;
@@ -46,6 +47,7 @@ export type StructuredAuditEntry = {
 };
 
 export type StructuredReportJson = {
+  patentNotice: string;
   header: {
     sessionId: number;
     date: string;
@@ -287,6 +289,7 @@ export function buildStructuredReport(data: ReportData): StructuredReportJson {
   }
 
   return {
+    patentNotice: PATENT_NOTICE_FULL,
     header: {
       sessionId: session.id,
       date: formatDate(session.createdAt),
@@ -330,6 +333,10 @@ function renderText(report: StructuredReportJson): string {
   lines.push(divider);
   lines.push("  RESONANCE — Full Session Report");
   lines.push(divider);
+  lines.push("");
+  lines.push("  ┌" + "─".repeat(68) + "┐");
+  PATENT_NOTICE_FULL.match(/.{1,66}/g)!.forEach(l => lines.push(`  │ ${l.padEnd(67)}│`));
+  lines.push("  └" + "─".repeat(68) + "┘");
   lines.push("");
   lines.push(`  Session ID:      #${header.sessionId}`);
   lines.push(`  Date:            ${header.date}`);
@@ -598,6 +605,12 @@ export function generateFullReportHtml(data: ReportData): string {
 function renderHtml(report: StructuredReportJson): string {
   const { header } = report;
   const sections: string[] = [];
+
+  sections.push(`
+    <div class="patent-notice" style="margin:0 auto 24px;max-width:720px;padding:14px 20px;border:1px solid rgba(0,229,255,0.25);border-radius:6px;background:rgba(0,229,255,0.04);font-family:monospace;font-size:11px;line-height:1.6;color:rgba(0,229,255,0.7);text-align:center;">
+      ${esc(PATENT_NOTICE_FULL)}
+    </div>
+  `);
 
   sections.push(`
     <div class="cover-page">

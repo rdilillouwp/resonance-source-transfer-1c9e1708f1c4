@@ -5,6 +5,8 @@ import { ArrowLeft, CheckCircle2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { PatentNoticeFooter } from "@/components/patent-notice";
+import { PATENT_NOTICE_FULL } from "@shared/constants";
 
 type AuthStatus = {
   authenticated: boolean;
@@ -227,6 +229,39 @@ export default function TermsPage() {
               please contact our support team through the admin interface or via email.
             </p>
           </section>
+
+          <section>
+            <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-ip">12. Intellectual Property</h2>
+            <p className="mb-3">
+              The Urban Wolf Protocol: RESONANCE and all associated systems, architectures,
+              methods, processes, and outputs are the exclusive intellectual property of
+              their creator(s) and are protected under applicable intellectual property laws.
+            </p>
+            <p className="mb-3">
+              This system is the subject of one or more pending patent applications,
+              including Provisional Patent No. 63/804,085. All rights are reserved.
+            </p>
+            <p className="mb-3">
+              You may not, without express written authorization:
+            </p>
+            <ul className="list-disc list-inside space-y-1 text-white/55 ml-2 mb-3">
+              <li>Reproduce, copy, or clone any part of this system or its architecture</li>
+              <li>Reverse engineer, decompile, or attempt to derive the underlying protocol logic</li>
+              <li>Implement or recreate the methods, processes, or workflows described in or performed by this system</li>
+              <li>Use the system's outputs to train, fine-tune, or develop competing systems</li>
+              <li>Redistribute, sublicense, or commercially exploit any component of this system</li>
+            </ul>
+            <p className="text-amber-400/70 mb-4">
+              Violation of these intellectual property protections may result in
+              immediate termination of access, legal action, and claims for damages
+              under applicable patent, copyright, and trade secret laws.
+            </p>
+            <div className="rounded-md px-4 py-3" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.15)" }}>
+              <p className="text-[11px] font-mono leading-relaxed" style={{ color: "rgba(0,229,255,0.55)" }} data-testid="text-patent-canonical">
+                {PATENT_NOTICE_FULL}
+              </p>
+            </div>
+          </section>
         </div>
 
         <div className="mt-12 pt-8 border-t border-white/10">
@@ -299,6 +334,7 @@ export default function TermsPage() {
             )}
           </div>
         </div>
+        <PatentNoticeFooter />
       </div>
     </div>
   );

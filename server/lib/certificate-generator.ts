@@ -1,5 +1,6 @@
 import { createHash } from "crypto";
 import { storage } from "../storage";
+import { PATENT_NOTICE_FULL } from "@shared/constants";
 
 export interface CertificateData {
   sessionId: number;
@@ -57,6 +58,10 @@ export async function generateCertificate(sessionId: number): Promise<Certificat
     `            ${certLabel}`,
     "            RESONANCE PROTOCOL · EXECUTION CERTIFICATE",
     "═══════════════════════════════════════════════════════════",
+    "",
+    "┌─────────────────────────────────────────────────────────┐",
+    ...PATENT_NOTICE_FULL.match(/.{1,53}/g)!.map(l => `│ ${l.padEnd(54)}│`),
+    "└─────────────────────────────────────────────────────────┘",
     "",
     "1. OWNERSHIP CERTIFICATE",
     "───────────────────────────────────────────────────────────",

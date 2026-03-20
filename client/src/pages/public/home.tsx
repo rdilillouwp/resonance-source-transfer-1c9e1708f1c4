@@ -35,6 +35,7 @@ import { ReviewGate } from "@/components/home/review-gate";
 import { InviteGate } from "@/components/home/invite-gate";
 import { TermsModal, ApiAccessRequestDialog } from "@/components/home/modals";
 import { POLLING_INTERVAL_ACTIVE_MS, POLLING_INTERVAL_IDLE_MS } from "@shared/constants";
+import { PatentNoticeFooter } from "@/components/patent-notice";
 
 export default function PublicHome() {
   const [activeSection, setActiveSection] = useState<Section>(() => {
@@ -1242,6 +1243,7 @@ export default function PublicHome() {
                 <RuntimeOverviewSection onGoToExecution={() => setActiveSection("execution")} />
               )}
 
+              <PatentNoticeFooter />
 
             </main>
           </div>

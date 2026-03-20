@@ -11,6 +11,7 @@ import {
   User, ArrowLeft, Clock, CheckCircle2, Lock, AlertCircle,
   Loader2, Send, ShoppingCart, Eye, CreditCard, Package, Brain,
 } from "lucide-react";
+import { PatentNoticeFooter } from "@/components/patent-notice";
 
 interface ProfileSession {
   id: number;
@@ -406,6 +407,8 @@ export default function ProfilePage() {
             </SectionPanel>
           )}
         </div>
+
+        <PatentNoticeFooter />
       </div>
     </div>
   );

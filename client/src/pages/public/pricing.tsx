@@ -7,6 +7,7 @@ import { Loader2, Check, Zap, Layers, Shield, ArrowLeft, Crown, Sparkles, Target
 import { useState } from "react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { PatentNoticeFooter } from "@/components/patent-notice";
 
 type AuthStatus = {
   authenticated: boolean;
@@ -587,6 +588,8 @@ export default function PricingPage() {
                 View Terms of Agreement
               </button>
             </div>
+
+            <PatentNoticeFooter />
           </>
         )}
       </div>

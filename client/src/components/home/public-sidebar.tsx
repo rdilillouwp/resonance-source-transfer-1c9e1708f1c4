@@ -7,6 +7,7 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Activity, Play, Star, Terminal, KeyRound, History, LogOut } from "lucide-react";
 import { NAV_ITEMS_DATA } from "@shared/constants";
+import { PatentNoticeSidebar } from "@/components/patent-notice";
 
 const ICON_MAP: Record<string, typeof Activity> = {
   runtime: Activity,
@@ -212,6 +213,7 @@ export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccess
               </button>
             </>
           )}
+          <PatentNoticeSidebar />
         </div>
       </SidebarFooter>
     </Sidebar>

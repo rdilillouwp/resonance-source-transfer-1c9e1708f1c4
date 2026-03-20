@@ -73,3 +73,7 @@ export const NAV_ITEMS_DATA = [
 
 export const POLLING_INTERVAL_ACTIVE_MS = 3000;
 export const POLLING_INTERVAL_IDLE_MS = 30000;
+
+export const PATENT_NOTICE_FULL = "Patent Pending — All Rights Reserved. The Urban Wolf Protocol: RESONANCE and all associated systems, architectures, and methods are protected under one or more pending patent applications, including Provisional Patent No. 63/804,085. Unauthorized reproduction, reverse engineering, or implementation of this system is strictly prohibited.";
+
+export const PATENT_NOTICE_SHORT = "Patent Pending — All Rights Reserved · Provisional Patent No. 63/804,085";

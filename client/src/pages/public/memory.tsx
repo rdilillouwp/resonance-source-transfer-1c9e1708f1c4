@@ -8,6 +8,7 @@ import {
   Brain, ArrowLeft, Trash2, ToggleLeft, ToggleRight, AlertCircle,
   Loader2, Shield, Zap, Eye, Activity,
 } from "lucide-react";
+import { PatentNoticeFooter } from "@/components/patent-notice";
 
 interface MemoryEntryData {
   id: number;
@@ -283,6 +284,7 @@ export default function MemoryPage() {
             </Button>
           </div>
         )}
+        <PatentNoticeFooter />
       </div>
     </div>
   );

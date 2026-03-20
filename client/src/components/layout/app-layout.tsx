@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { PatentNoticeSidebar } from "@/components/patent-notice";
 import type { LucideIcon } from "lucide-react";
 
 interface NavItem {
@@ -238,6 +239,7 @@ export function AppSidebar() {
             </Button>
           </div>
         </div>
+        <PatentNoticeSidebar />
       </SidebarFooter>
     </Sidebar>
   );
