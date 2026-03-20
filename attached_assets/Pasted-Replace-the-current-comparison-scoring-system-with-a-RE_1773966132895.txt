@@ -1,0 +1,245 @@
+Replace the current comparison scoring system with a REASONING QUALITY DIFFERENTIATION MODEL.
+
+PROBLEM
+
+The current comparison layer can produce a verdict like:
+- baseline vs protocol = tie
+
+even when the protocol clearly demonstrates:
+- deeper reasoning
+- stronger causal modeling
+- explicit assumption handling
+- internal self-correction
+- multi-phase consistency
+- formalized decision logic
+
+This means the current scoring is overweighting answer similarity and underweighting reasoning quality.
+
+GOAL
+
+The comparison system must no longer judge two outputs as equivalent simply because they reach the same conclusion.
+
+It must score:
+1. output conclusion quality
+2. reasoning quality
+3. structural rigor
+4. self-correction behavior
+5. causal and formal modeling depth
+6. prompt dependence vs system dependence
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+NEW SCORING MODEL
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Create two separate score families:
+
+A. OUTCOME SCORE
+B. PROCESS SCORE
+
+Final verdict must be based on both, not just outcome similarity.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+A. OUTCOME SCORE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Measure:
+- conclusion correctness
+- relevance to the task
+- clarity of final judgment
+- practical usefulness of recommendation
+- internal consistency of the final answer
+
+This score answers:
+“Did the system reach a good answer?”
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+B. PROCESS SCORE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Measure:
+- reasoning depth
+- reasoning explicitness
+- causal chain completeness
+- formal logic presence
+- assumption explicitness
+- alternative hypothesis handling
+- contradiction checking
+- self-correction occurrence
+- phase integrity
+- traceability from evidence to conclusion
+- prompt independence
+- system-enforced structure
+
+This score answers:
+“How strong was the path used to reach the answer?”
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+REQUIRED PROCESS METRICS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Add and score the following explicitly:
+
+1. REASONING_DEPTH
+- Does the output go beyond description into mechanism?
+- Does it explain why, not just what?
+
+2. CAUSAL_CHAIN_COMPLETENESS
+- Are cause → decision rule → behavior → outcome links explicit?
+
+3. FORMALIZATION_SCORE
+- Is there a formal or semi-formal decision schema, logical mapping, or structured argument?
+
+4. ASSUMPTION_EXPLICITNESS
+- Are assumptions clearly separated from direct evidence?
+
+5. ALTERNATIVE_HYPOTHESIS_HANDLING
+- Does the output compare competing explanations instead of assuming one?
+
+6. CONTRADICTION_RESOLUTION
+- Does the system detect and resolve tensions or ambiguity?
+
+7. SELF_CORRECTION_SCORE
+- Did the system identify weaknesses in its own reasoning and repair them before final output?
+
+8. STRUCTURAL_DISCIPLINE
+- Was the response consistently organized without needing user prompting?
+
+9. PHASE_COHERENCE
+- Did later stages build on earlier stages rather than drift?
+
+10. TRACEABILITY_SCORE
+- Can a reviewer follow the exact path from input → reasoning → conclusion?
+
+11. PROMPT_INDEPENDENCE_SCORE
+- Did the system produce high-structure reasoning even without explicit step instructions?
+
+12. ENFORCEMENT_SCORE
+- Did the runtime force structure, validation, or correction rather than merely suggest it?
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+COMPARISON LOGIC
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+When comparing baseline vs protocol:
+
+DO NOT use:
+- same final conclusion = tie
+
+INSTEAD use:
+- same conclusion + stronger process = protocol win
+- same conclusion + weaker process = baseline win only if protocol adds no meaningful value
+- same conclusion + protocol shows self-correction, causal modeling, and formal structure = protocol advantage
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+VERDICT RULES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Possible verdicts:
+- BASELINE_WIN
+- PROTOCOL_WIN
+- TIE_OUTCOME_PROTOCOL_WIN_PROCESS
+- TRUE_TIE
+- INCONCLUSIVE
+
+Definitions:
+
+TRUE_TIE
+Only if:
+- conclusions are equally strong
+- process quality is materially similar
+- structural rigor is materially similar
+- neither system shows meaningful advantage in correction, formalization, or traceability
+
+TIE_OUTCOME_PROTOCOL_WIN_PROCESS
+Use when:
+- both reach similar conclusions
+- protocol demonstrates superior reasoning process, structure, or verification
+
+PROTOCOL_WIN
+Use when:
+- protocol wins on both outcome and process
+or
+- protocol wins strongly on process and meaningfully improves trustworthiness, rigor, or interpretability
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+WEIGHTING
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Default weighting:
+
+OUTCOME_SCORE = 40%
+PROCESS_SCORE = 60%
+
+Within PROCESS_SCORE, weight these most heavily:
+- reasoning_depth
+- causal_chain_completeness
+- self_correction_score
+- traceability_score
+- prompt_independence_score
+- enforcement_score
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+OUTPUT REQUIREMENTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Comparison output must now include:
+
+1. OUTCOME COMPARISON
+- baseline outcome score
+- protocol outcome score
+
+2. PROCESS COMPARISON
+- baseline process score
+- protocol process score
+
+3. METRIC BREAKDOWN TABLE
+For each metric:
+- baseline score
+- protocol score
+- winner
+- short justification
+
+4. FINAL VERDICT
+Using the new verdict classes above
+
+5. DECISIVE FACTORS
+List the top reasons for the verdict
+
+6. NO FALSE TIES RULE
+If protocol demonstrates materially stronger reasoning process, self-correction, or traceability, verdict may not be TRUE_TIE.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+EXAMPLE OF CORRECT BEHAVIOR
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+If baseline says:
+“The policy is flawed because balance is needed.”
+
+And protocol says:
+- the policy is absolute
+- formalizes the decision logic
+- models conflict resolution
+- distinguishes policy flaw vs implementation flaw
+- explicitly labels assumptions
+- runs self-correction
+- preserves phase traceability
+
+Then:
+- outcome may be similar
+- process is not similar
+
+Correct verdict:
+TIE_OUTCOME_PROTOCOL_WIN_PROCESS
+or
+PROTOCOL_WIN
+
+NOT:
+TRUE_TIE
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+IMPLEMENTATION REQUIREMENT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Update all comparison views, audit outputs, and admin scoring summaries so this new scoring model is reflected consistently.
+
+Existing verdict logic that collapses process quality into answer similarity must be removed.
