@@ -3937,19 +3937,19 @@ function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, 
     >
       <AnimatedBackground />
 
-      <div className="relative z-10 min-h-[100dvh] flex flex-col items-center justify-center px-5 py-10 sm:px-8 sm:py-16 lg:py-20">
+      <div className="relative z-10 min-h-[100dvh] flex flex-col items-center justify-center px-5 py-6 sm:px-8 sm:py-10 lg:py-14">
         <div className="w-full max-w-2xl lg:max-w-3xl animate-fade-up">
 
-          <div className="flex justify-center mb-6 sm:mb-8">
+          <div className="flex justify-center mb-4 sm:mb-5">
             <div
-              className="w-[120px] h-[120px] sm:w-[160px] sm:h-[160px] lg:w-[180px] lg:h-[180px] rounded-full flex items-center justify-center sigil-running"
+              className="w-[80px] h-[80px] sm:w-[100px] sm:h-[100px] lg:w-[110px] lg:h-[110px] rounded-full flex items-center justify-center sigil-running"
               style={{
                 border: "2px solid rgba(0,229,255,0.38)",
                 boxShadow: "0 0 40px rgba(0,229,255,0.22), 0 0 80px rgba(0,229,255,0.08), inset 0 0 20px rgba(0,229,255,0.06)",
                 background: "rgba(0,229,255,0.04)"
               }}
             >
-              <svg className="w-[72px] h-[72px] sm:w-[100px] sm:h-[100px] lg:w-[112px] lg:h-[112px]" viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <svg className="w-[48px] h-[48px] sm:w-[60px] sm:h-[60px] lg:w-[68px] lg:h-[68px]" viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <g className="ring-cw-idle">
                   <circle cx="11" cy="11" r="6" fill="rgba(7,10,16,0.90)" stroke="#00e5ff" strokeOpacity="0.38" strokeWidth="0.9" />
                   {Array.from({ length: 8 }, (_, i) => {
@@ -3968,54 +3968,22 @@ function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, 
             </div>
           </div>
 
-          <div className="text-center mb-8 sm:mb-10">
+          <div className="text-center mb-5 sm:mb-6">
             <div className="font-orbitron text-sm sm:text-base tracking-[0.3em] uppercase leading-none mb-2 sm:mb-3" style={{ color: "rgba(0,229,255,0.90)" }}>
               Urban Wolf Protocol
             </div>
-            <h1 className="font-orbitron text-[28px] sm:text-[36px] lg:text-[42px] tracking-[0.14em] leading-tight mb-3 sm:mb-4" style={{ color: "rgba(229,233,240,0.97)", textShadow: "0 0 30px rgba(0,229,255,0.15)" }}>
+            <h1 className="font-orbitron text-[28px] sm:text-[36px] lg:text-[42px] tracking-[0.14em] leading-tight mb-2 sm:mb-3" style={{ color: "rgba(229,233,240,0.97)", textShadow: "0 0 30px rgba(0,229,255,0.15)" }}>
               RESONANCE
             </h1>
             <p className="text-base sm:text-lg font-mono tracking-wide" style={{ color: "rgba(0,229,255,0.85)" }}>
               AI Content Intelligence Engine
             </p>
-            <p className="text-base sm:text-lg font-mono mt-2 max-w-lg mx-auto leading-relaxed" style={{ color: "rgba(229,233,240,0.65)" }}>
+            <p className="text-sm sm:text-base font-mono mt-1.5 max-w-lg mx-auto leading-relaxed" style={{ color: "rgba(229,233,240,0.65)" }}>
               An AI analysis engine built to find what others miss — deeper insights, verified findings, and meaning you can trust.
             </p>
           </div>
 
-          <div className="text-center mb-4 sm:mb-5">
-            <div className="font-orbitron text-xs sm:text-sm tracking-[0.25em] uppercase" style={{ color: "rgba(0,229,255,0.60)" }}>
-              What is RESONANCE
-            </div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mb-8 sm:mb-10">
-            {featureHighlights.map((f, i) => (
-              <div
-                key={i}
-                className="rounded-lg px-4 py-3.5 sm:px-5 sm:py-4 flex items-start gap-3 sm:gap-4"
-                style={{
-                  background: "rgba(0,229,255,0.03)",
-                  border: "1px solid rgba(0,229,255,0.12)",
-                  boxShadow: "inset 0 1px 0 rgba(0,229,255,0.05)"
-                }}
-                data-testid={`feature-highlight-${i}`}
-              >
-                <div className="shrink-0 mt-0.5" style={{ color: "rgba(0,229,255,0.80)" }}>
-                  {f.icon}
-                </div>
-                <div>
-                  <div className="font-orbitron text-[13px] sm:text-sm tracking-wider mb-1" style={{ color: "rgba(229,233,240,0.92)" }}>
-                    {f.title}
-                  </div>
-                  <div className="text-[13px] sm:text-sm font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.62)" }}>
-                    {f.desc}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="w-full max-w-md mx-auto">
+          <div className="w-full max-w-md mx-auto mb-8 sm:mb-10">
             <div
               className="rounded-xl px-5 py-6 sm:px-8 sm:py-8"
               style={{
@@ -4083,6 +4051,38 @@ function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, 
                 Urban Wolf Protocol: Resonance v1.1
               </div>
             </div>
+          </div>
+
+          <div className="text-center mb-4 sm:mb-5">
+            <div className="font-orbitron text-xs sm:text-sm tracking-[0.25em] uppercase" style={{ color: "rgba(0,229,255,0.60)" }}>
+              What is RESONANCE
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+            {featureHighlights.map((f, i) => (
+              <div
+                key={i}
+                className="rounded-lg px-4 py-3.5 sm:px-5 sm:py-4 flex items-start gap-3 sm:gap-4"
+                style={{
+                  background: "rgba(0,229,255,0.03)",
+                  border: "1px solid rgba(0,229,255,0.12)",
+                  boxShadow: "inset 0 1px 0 rgba(0,229,255,0.05)"
+                }}
+                data-testid={`feature-highlight-${i}`}
+              >
+                <div className="shrink-0 mt-0.5" style={{ color: "rgba(0,229,255,0.80)" }}>
+                  {f.icon}
+                </div>
+                <div>
+                  <div className="font-orbitron text-[13px] sm:text-sm tracking-wider mb-1" style={{ color: "rgba(229,233,240,0.92)" }}>
+                    {f.title}
+                  </div>
+                  <div className="text-[13px] sm:text-sm font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.62)" }}>
+                    {f.desc}
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
 
         </div>
