@@ -7020,9 +7020,7 @@ Rules:
           compressedProtocolOutput = protocolCompressionResult.renderedOutput ?? protocolOutput;
         }
         if (standardOutput && status === "completed") {
-          const sanitizedStd = sanitizeProtocolOutput(standardOutput) || standardOutput;
-          const sResult = compressOutput(sanitizedStd, null, compGroupEffectiveMode);
-          compressedStdOutput = sResult.renderedOutput ?? standardOutput;
+          compressedStdOutput = standardOutput;
         }
 
         const compGroupCompressionLevel = protocolCompressionResult
@@ -7502,9 +7500,7 @@ Be specific about content differences, not process details. Do not mention inter
         { executionPath: session.executionPath || undefined }
       );
 
-      const compressedStandardOutput = session.standardOutput
-        ? compressOutput(sanitizeProtocolOutput(session.standardOutput) || session.standardOutput, null, effectiveDisplayMode).renderedOutput
-        : null;
+      const compressedStandardOutput = session.standardOutput || null;
 
       const sessionFinalTier = inferTierFromPhaseCount(sessionPhaseRoute.length);
       const routeDepthLabel = getPublicRouteLabel(sessionFinalTier);
