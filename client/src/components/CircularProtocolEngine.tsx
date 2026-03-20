@@ -91,8 +91,8 @@ function buildDynamicCategories(activePhaseNums: number[], labels: Record<number
 
 const CATEGORY_RING_COLORS = [
   { color: "#00e5ff", glow: "rgba(0,229,255,0.5)", dim: "rgba(0,229,255,0.15)" },
-  { color: "#00b8d4", glow: "rgba(0,184,212,0.5)", dim: "rgba(0,184,212,0.15)" },
-  { color: "#0097a7", glow: "rgba(0,151,167,0.5)", dim: "rgba(0,151,167,0.15)" },
+  { color: "#36d7b7", glow: "rgba(54,215,183,0.5)", dim: "rgba(54,215,183,0.15)" },
+  { color: "#f59e0b", glow: "rgba(245,158,11,0.5)", dim: "rgba(245,158,11,0.15)" },
   { color: "#4dd0e1", glow: "rgba(77,208,225,0.5)", dim: "rgba(77,208,225,0.15)" },
   { color: "#e11d48", glow: "rgba(225,29,72,0.5)", dim: "rgba(225,29,72,0.15)" },
   { color: "#a855f7", glow: "rgba(168,85,247,0.5)", dim: "rgba(168,85,247,0.15)" },
@@ -655,19 +655,20 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
                 const isError = state === "hardlock";
 
                 let fillColor = catColor.color;
-                let fillOp = 0.04;
+                let fillOp = 0.08;
                 if (isComplete) { fillOp = 0.55 + energyLevel * 0.2; }
-                else if (isProcessing) { fillOp = 0.35 + energyLevel * 0.15; }
+                else if (isProcessing) { fillOp = 0.4 + energyLevel * 0.15; }
                 else if (isRetry) { fillColor = VALIDATION_RING_COLOR.color; fillOp = 0.4; }
                 else if (isError) { fillColor = "#8B0000"; fillOp = 0.45; }
 
                 const midA = (sa1 + sa2) / 2;
 
-                const phaseName = PHASE_LABELS[phaseNum] ?? `P${phaseNum}`;
+                const rawLabel = PHASE_LABELS[phaseNum] ?? `P${phaseNum}`;
+                const phaseName = `${toRoman(phaseNum)}·${rawLabel}`;
                 const arcR = ring.midR;
                 const arcLength = arcSpan * arcR;
                 const maxFontSize = Math.min(9, arcLength / (phaseName.length * 0.55));
-                const fontSize = Math.max(4, Math.min(maxFontSize, 8));
+                const fontSize = Math.max(4, Math.min(maxFontSize, 7.5));
 
                 const catArcId = `catArc-${catIdx}-${pi}`;
                 const ringRotationRad = ringRotationDeg * Math.PI / 180;
@@ -699,7 +700,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
                       fontFamily="'JetBrains Mono', monospace"
                       fontWeight={isProcessing ? "700" : isComplete ? "600" : "500"}
                       fill={isProcessing ? "#fff" : isComplete ? catColor.color : isError ? "#CC2020" : catColor.color}
-                      fillOpacity={isProcessing ? 0.95 : isComplete ? 0.8 : 0.4}
+                      fillOpacity={isProcessing ? 0.95 : isComplete ? 0.85 : 0.6}
                       letterSpacing="0.5"
                       style={{ paintOrder: "stroke", stroke: "rgba(0,0,0,0.7)", strokeWidth: 1.5 }}>
                       <textPath href={`#${catArcId}`} startOffset="50%" textAnchor="middle" dominantBaseline="central">
