@@ -1,6 +1,9 @@
 # RESONANCE Runtime Engine
 
-## Recent Changes (Routing Bug Fixes - March 20, 2026)
+## Recent Changes (Migration Tracking Fix - March 20, 2026)
+- **Publish blocker fixed**: The project used `drizzle-kit push` throughout development (not `drizzle-kit migrate`), so the `drizzle.__drizzle_migrations` tracking table never existed. Deploy pipeline's `drizzle-kit migrate` would try to replay all 4 migrations from scratch, failing on already-existing tables. Fix: created `drizzle.__drizzle_migrations` and seeded all 4 existing migrations (0000–0003) with correct content hashes and timestamps. Both `drizzle-kit push` and `drizzle-kit migrate` now pass cleanly.
+
+## Previous Changes (Routing Bug Fixes - March 20, 2026)
 - Full system audit completed: 24-test routing regression suite, 100% accuracy achieved.
 - BUG-001 (MAJOR) fixed: Express routes no longer escalated from 2 to 13+ phases. Self-correction route inflation guard added; `evaluateRouteAdaptation` skips escalation for express tier (except protected content).
 - BUG-002 fixed: EXPRESS_SIGNALS widened — `capital of X`, `one sentence definition of X` patterns added.
