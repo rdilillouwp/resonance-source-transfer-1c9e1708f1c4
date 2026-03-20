@@ -50,6 +50,7 @@ export function WolfPageHeader({ title, subtitle, icon: Icon }: WolfPageHeaderPr
 
         <div className="shrink-0 hidden sm:block"
           style={{
+            position: "relative",
             width: 28,
             height: 28,
             borderRadius: "50%",
@@ -61,10 +62,13 @@ export function WolfPageHeader({ title, subtitle, icon: Icon }: WolfPageHeaderPr
             src={wolfMaskPath}
             alt=""
             style={{
-              width: "100%",
-              height: "100%",
+              width: "200%",
+              height: "200%",
               objectFit: "cover",
-              objectPosition: "center 18%",
+              objectPosition: "center 22%",
+              position: "absolute",
+              top: "-20%",
+              left: "-50%",
               filter: "brightness(0.70) saturate(0.80)",
             }}
           />
