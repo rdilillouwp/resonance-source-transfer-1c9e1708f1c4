@@ -139,7 +139,7 @@ export function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: s
   const [error, setError]     = useState<string | null>(initialError ?? null);
   useEffect(() => { if (initialError) setError(initialError); }, [initialError]);
   const [requestAccessOpen, setRequestAccessOpen] = useState(false);
-  const [welcomeData, setWelcomeData] = useState<{ token: string; code: string; isAdmin: boolean; remainingUses: number; suggestion: { main: string; category: string } | null } | null>(null);
+  const [welcomeData, setWelcomeData] = useState<{ token: string; code: string; isAdmin: boolean; remainingUses: number; expiresAt: string | null; suggestion: { main: string; category: string } | null } | null>(null);
   const [certificateOnlyData, setCertificateOnlyData] = useState<CertificateOnlyData | null>(null);
 
   const handleRedeem = async () => {
@@ -173,11 +173,20 @@ export function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: s
         if (data.isAdmin) {
           onUnlocked(data.token, trimmed, true, data.remainingUses);
         } else {
+          let expiresAt: string | null = null;
+          try {
+            const infoRes = await fetch("/api/public/token-info", { credentials: "include" });
+            if (infoRes.ok) {
+              const info = await infoRes.json();
+              expiresAt = info.expiresAt ?? null;
+            }
+          } catch {}
           setWelcomeData({
             token: data.token,
             code: trimmed,
             isAdmin: false,
             remainingUses: data.remainingUses ?? 0,
+            expiresAt,
             suggestion: getRandomSuggestion(),
           });
         }
@@ -233,6 +242,17 @@ export function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: s
                     : <>Code redeemed successfully</>
                 }
               </div>
+              {welcomeData.expiresAt && (() => {
+                const daysLeft = Math.max(0, Math.ceil((new Date(welcomeData.expiresAt!).getTime() - Date.now()) / (1000 * 60 * 60 * 24)));
+                return (
+                  <div className="text-[11px] font-mono mt-1.5" style={{ color: "rgba(229,233,240,0.50)" }} data-testid="text-welcome-expires">
+                    {daysLeft > 0
+                      ? <>Code expires in {daysLeft} day{daysLeft !== 1 ? "s" : ""}</>
+                      : <>Code expires today</>
+                    }
+                  </div>
+                );
+              })()}
             </div>
             {welcomeData.suggestion && (
               <div className="rounded-lg px-3.5 py-3"

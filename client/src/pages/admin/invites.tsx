@@ -58,11 +58,13 @@ function InviteShareGraphic({
   code,
   label,
   maxUses,
+  expiresAt,
   onDismiss,
 }: {
   code: string;
   label: string | null;
   maxUses: number;
+  expiresAt: string | null;
   onDismiss: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -321,7 +323,9 @@ function InviteShareGraphic({
       ctx.fillText(label.toUpperCase(), cx, usesY + 40);
     }
 
-    const validUntil = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+    const validUntil = expiresAt
+      ? new Date(expiresAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })
+      : new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
     const validY = label ? usesY + 70 : usesY + 50;
     ctx.font = "15px 'Courier New', monospace";
     ctx.fillStyle = "rgba(255,255,255,0.35)";
@@ -358,7 +362,7 @@ function InviteShareGraphic({
     ctx.font = "13px 'Courier New', monospace";
     ctx.fillStyle = "rgba(255,255,255,0.20)";
     ctx.fillText("PRIVATE ACCESS  ·  DO NOT SHARE PUBLICLY", cx, footY);
-  }, [code, label, maxUses]);
+  }, [code, label, maxUses, expiresAt]);
 
   const handleGenerate = useCallback(() => {
     setGenerating(true);
@@ -461,18 +465,22 @@ function InviteEmailTemplate({
   code,
   recipient,
   maxUses,
+  expiresAt,
   onDismiss,
 }: {
   code: string;
   recipient: string;
   maxUses: number;
+  expiresAt: string | null;
   onDismiss: () => void;
 }) {
   const [copied, setCopied] = useState(false);
   const appUrl = typeof window !== "undefined" ? window.location.origin : "https://urbanwolfprotocol.com";
   const greeting = recipient.trim() ? `Hello ${recipient.trim()},` : "Hello,";
 
-  const expiresDate = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  const expiresDate = expiresAt
+    ? new Date(expiresAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })
+    : new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 
   const plainText = `URBAN WOLF PROTOCOL: RESONANCE — PRIVATE ACCESS INVITATION
 ══════════════════════════════════════════════════════
@@ -661,9 +669,9 @@ export default function AdminInvites() {
   const [maxUses, setMaxUses] = useState("");
   const [customCode, setCustomCode] = useState("");
   const [recipientEmail, setRecipientEmail] = useState("");
-  const [templateCode, setTemplateCode] = useState<{ code: string; maxUses: number } | null>(null);
+  const [templateCode, setTemplateCode] = useState<{ code: string; maxUses: number; expiresAt: string | null } | null>(null);
   const [templateRecipient, setTemplateRecipient] = useState("");
-  const [graphicCode, setGraphicCode] = useState<{ code: string; label: string | null; maxUses: number } | null>(null);
+  const [graphicCode, setGraphicCode] = useState<{ code: string; label: string | null; maxUses: number; expiresAt: string | null } | null>(null);
 
   const { data: codes = [], isLoading } = useQuery<InviteCode[]>({
     queryKey: ["/api/admin/invites"],
@@ -693,7 +701,7 @@ export default function AdminInvites() {
     },
     onSuccess: (code: InviteCode) => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/invites"] });
-      setTemplateCode({ code: code.code, maxUses: code.maxUses });
+      setTemplateCode({ code: code.code, maxUses: code.maxUses, expiresAt: code.expiresAt ?? null });
       setTemplateRecipient(recipientEmail.trim());
       setLabel("");
       setMaxUses("");
@@ -1166,6 +1174,7 @@ export default function AdminInvites() {
             code={templateCode.code}
             recipient={templateRecipient}
             maxUses={templateCode.maxUses}
+            expiresAt={templateCode.expiresAt}
             onDismiss={() => setTemplateCode(null)}
           />
         )}
@@ -1176,6 +1185,7 @@ export default function AdminInvites() {
           code={graphicCode.code}
           label={graphicCode.label}
           maxUses={graphicCode.maxUses}
+          expiresAt={graphicCode.expiresAt}
           onDismiss={() => setGraphicCode(null)}
         />
       )}
@@ -1378,7 +1388,7 @@ export default function AdminInvites() {
                       </button>
                       <button
                         data-testid={`button-graphic-code-${code.id}`}
-                        onClick={(e) => { e.stopPropagation(); setGraphicCode({ code: code.code, label: code.label, maxUses: code.maxUses }); }}
+                        onClick={(e) => { e.stopPropagation(); setGraphicCode({ code: code.code, label: code.label, maxUses: code.maxUses, expiresAt: code.expiresAt }); }}
                         className="p-1.5 rounded text-white/55 hover:text-amber-400 hover:bg-amber-500/10 transition-colors shrink-0"
                         aria-label={`Generate share graphic for ${code.code}`}
                         title="Generate share graphic"
@@ -1533,7 +1543,7 @@ export default function AdminInvites() {
                         </button>
                         <button
                           data-testid={`button-graphic-code-${code.id}-mobile`}
-                          onClick={(e) => { e.stopPropagation(); setGraphicCode({ code: code.code, label: code.label, maxUses: code.maxUses }); }}
+                          onClick={(e) => { e.stopPropagation(); setGraphicCode({ code: code.code, label: code.label, maxUses: code.maxUses, expiresAt: code.expiresAt }); }}
                           className="p-1.5 rounded text-white/55 hover:text-amber-400 hover:bg-amber-500/10 transition-colors"
                           aria-label={`Generate share graphic for ${code.code}`}
                           title="Generate share graphic"
