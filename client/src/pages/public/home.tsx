@@ -3675,6 +3675,123 @@ function getRandomSuggestion(): { main: string; category: string } | null {
   }
 }
 
+interface CertificateOnlyData {
+  certificate: { sessionId: number; document: string; generatedAt: string; sessionStatus: string } | null;
+  sessionStatus: string | null;
+}
+
+function CertificateOnlyView({ data }: { data: CertificateOnlyData }) {
+  const handleDownload = () => {
+    if (!data.certificate) return;
+    const blob = new Blob([data.certificate.document], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `resonance-certificate-${data.certificate.sessionId}.txt`;
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const isPending = !data.certificate && data.sessionStatus && ["running", "pending", "queued"].includes(data.sessionStatus);
+
+  return (
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4"
+      style={{ background: "rgba(4,8,14,0.97)" }}
+      data-testid="view-certificate-only"
+    >
+      <div
+        className="relative w-full max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl animate-fade-up"
+        style={{
+          background: "linear-gradient(160deg, #141b24 0%, #0e1520 60%, #0a1018 100%)",
+          border: "1px solid rgba(0,229,255,0.26)",
+          boxShadow: "0 0 60px rgba(0,229,255,0.10), 0 0 0 1px rgba(0,229,255,0.06), inset 0 1px 0 rgba(0,229,255,0.08), inset 0 -1px 0 rgba(0,0,0,0.40)",
+        }}
+      >
+        <div className="px-5 py-6 sm:px-8 sm:py-8">
+          <div className="text-center mb-6">
+            <div className="flex justify-center mb-4">
+              <div
+                className="w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center"
+                style={{
+                  border: "2px solid rgba(0,229,255,0.45)",
+                  boxShadow: "0 0 24px rgba(0,229,255,0.20), inset 0 0 12px rgba(0,229,255,0.06)",
+                  background: "rgba(0,229,255,0.06)",
+                }}
+              >
+                <FileText className="w-7 h-7 sm:w-8 sm:h-8" style={{ color: "rgba(0,229,255,0.80)" }} />
+              </div>
+            </div>
+            <div className="font-orbitron text-[12px] tracking-[0.25em] uppercase leading-none mb-1.5" style={{ color: "rgba(0,229,255,0.95)" }}>
+              urbanwolfprotocol.com
+            </div>
+            <div className="font-orbitron text-base sm:text-lg tracking-[0.12em] leading-tight mb-1" style={{ color: "rgba(229,233,240,0.90)" }}>
+              EXECUTION CERTIFICATE
+            </div>
+            <div className="text-[12px] font-mono mt-2" style={{ color: "rgba(229,233,240,0.55)" }}>
+              Your invite code has been fully used. Your certificate is below.
+            </div>
+          </div>
+
+          {isPending ? (
+            <div className="rounded-lg px-4 py-6 text-center" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.15)" }}>
+              <Loader2 className="w-8 h-8 mx-auto mb-3 animate-spin" style={{ color: "rgba(0,229,255,0.70)" }} />
+              <div className="text-sm font-mono" style={{ color: "rgba(229,233,240,0.75)" }} data-testid="text-certificate-pending">
+                Your session is still processing. The certificate will be available once the analysis is complete.
+              </div>
+              <div className="text-[11px] font-mono mt-2" style={{ color: "rgba(229,233,240,0.45)" }}>
+                Status: {data.sessionStatus?.toUpperCase()}
+              </div>
+            </div>
+          ) : data.certificate ? (
+            <>
+              <div
+                className="rounded-lg overflow-hidden mb-5"
+                style={{ border: "1px solid rgba(0,229,255,0.15)", background: "rgba(6,8,12,0.80)" }}
+              >
+                <pre
+                  className="text-[11px] sm:text-xs font-mono leading-relaxed p-4 sm:p-5 overflow-x-auto whitespace-pre-wrap break-words"
+                  style={{ color: "rgba(229,233,240,0.82)" }}
+                  data-testid="text-certificate-content"
+                >
+                  {data.certificate.document}
+                </pre>
+              </div>
+              <div className="flex justify-center">
+                <Button
+                  onClick={handleDownload}
+                  className="font-orbitron text-[12px] tracking-widest px-8"
+                  style={{ background: "#00e5ff", color: "#0b0f14" }}
+                  data-testid="button-download-certificate"
+                >
+                  <FileText className="w-4 h-4 mr-2" />
+                  DOWNLOAD CERTIFICATE
+                </Button>
+              </div>
+            </>
+          ) : (
+            <div className="rounded-lg px-4 py-6 text-center" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.15)" }}>
+              <AlertCircle className="w-8 h-8 mx-auto mb-3" style={{ color: "rgba(229,233,240,0.45)" }} />
+              <div className="text-sm font-mono" style={{ color: "rgba(229,233,240,0.65)" }} data-testid="text-certificate-unavailable">
+                No completed session found for this invite code. The certificate is not available.
+              </div>
+            </div>
+          )}
+
+          <div className="mt-6 text-center">
+            <div className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.40)" }}>
+              Urban Wolf Protocol: Resonance v1.1
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, code: string, isAdmin?: boolean, remainingUses?: number) => void; initialError?: string | null }) {
   const [code, setCode]       = useState("");
   const [loading, setLoading] = useState(false);
@@ -3682,6 +3799,7 @@ function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, 
   useEffect(() => { if (initialError) setError(initialError); }, [initialError]);
   const [requestAccessOpen, setRequestAccessOpen] = useState(false);
   const [welcomeData, setWelcomeData] = useState<{ token: string; code: string; isAdmin: boolean; remainingUses: number; suggestion: { main: string; category: string } | null } | null>(null);
+  const [certificateOnlyData, setCertificateOnlyData] = useState<CertificateOnlyData | null>(null);
 
   const handleRedeem = async () => {
     const trimmed = code.trim();
@@ -3695,7 +3813,15 @@ function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, 
         body: JSON.stringify({ code: trimmed, termsAccepted: true }),
       });
       if (res.status === 410) {
-        setError("This code has already been used the maximum number of times.");
+        const data = await res.json().catch(() => ({}));
+        if (data.certificateOnly) {
+          setCertificateOnlyData({
+            certificate: data.certificate || null,
+            sessionStatus: data.sessionStatus || null,
+          });
+        } else {
+          setError("This code has already been used the maximum number of times.");
+        }
       } else if (!res.ok) {
         setError("Invalid invite code. Please check and try again.");
       } else {
@@ -3719,6 +3845,10 @@ function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: string, 
       setLoading(false);
     }
   };
+
+  if (certificateOnlyData) {
+    return <CertificateOnlyView data={certificateOnlyData} />;
+  }
 
   if (welcomeData) {
     return (

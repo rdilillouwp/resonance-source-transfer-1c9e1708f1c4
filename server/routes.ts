@@ -4402,7 +4402,29 @@ Rules:
 
       const result = await storage.redeemInviteCode(code.trim());
       if (!result) {
-        return res.status(410).json({ message: "This code has already been used the maximum number of times.", remainingUses: 0 });
+        const exhaustedSessions = await storage.getSessionsByInviteCode(invite.id);
+        const completedSession = exhaustedSessions.find(
+          s => s.status === "completed" || s.status === "hardlocked" || s.status === "hardlocked_reviewable" || s.status === "knowledge_gap"
+        );
+        let certificateData: { sessionId: number; document: string; generatedAt: string; sessionStatus: string } | undefined;
+        if (completedSession) {
+          try {
+            const cert = await generateCertificate(completedSession.id);
+            certificateData = { ...cert, sessionStatus: completedSession.status };
+          } catch (certErr: any) {
+            console.error(`[certificate] Failed to generate certificate for session ${completedSession.id}:`, certErr?.message || certErr);
+          }
+        }
+        const pendingSession = !completedSession
+          ? exhaustedSessions.find(s => s.status === "running" || s.status === "pending" || s.status === "queued")
+          : undefined;
+        return res.status(410).json({
+          message: "This code has already been used the maximum number of times.",
+          remainingUses: 0,
+          certificateOnly: true,
+          certificate: certificateData || null,
+          sessionStatus: completedSession?.status || pendingSession?.status || null,
+        });
       }
 
       await storage.clearAuthAttempt(redeemKey);
