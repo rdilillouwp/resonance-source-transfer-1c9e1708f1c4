@@ -6253,6 +6253,24 @@ Rules:
         await storage.updateSessionExecutionPath(session.id, "BLOCKED_UNRECOVERABLE");
         storage.updateSessionStatus(session.id, "hardlocked", 0).catch(err => console.error(`[SC] Failed to mark session ${session.id} hardlocked:`, err));
         storage.updateSessionStandardError(session.id, blockMsg).catch(err => console.error(`[SC] Failed to save error for session ${session.id}:`, err));
+        if (runToken && !isAdminSession) {
+          const wasUnmarked = await storage.tryUnmarkSessionTokenUsed(runToken).catch(err => { console.error(`[SC] Failed to unmark session token:`, err); return false; });
+          let inviteDecremented = false;
+          if (wasUnmarked && runUserSession?.inviteCodeId) {
+            inviteDecremented = await storage.decrementInviteCodeUseCount(runUserSession.inviteCodeId).catch(err => { console.error(`[SC] Failed to decrement invite code use count:`, err); return false; });
+          }
+          if (wasUnmarked) {
+            await logSessionEvent(session.id, "token_restored", {
+              inviteCodeId: runUserSession?.inviteCodeId ?? null,
+              userSessionId: runUserSession?.id ?? null,
+              inviteDecremented,
+              tokenUnmarked: true,
+              reason: "blocked_unrecoverable",
+              timestamp: new Date().toISOString(),
+            });
+            console.log(`[SC] Restored token usage on BLOCKED_UNRECOVERABLE run, session ${session.id}`);
+          }
+        }
         await storage.createAuditLog({
           sessionId: session.id,
           action: "self_correction_block",
@@ -6705,6 +6723,24 @@ Rules:
           await storage.updateSessionExecutionPath(session.id, "BLOCKED_UNRECOVERABLE");
           storage.updateSessionStatus(session.id, "hardlocked", 0).catch(err => console.error(`[SC] Failed to mark comparison session ${session.id} hardlocked:`, err));
           storage.updateSessionStandardError(session.id, compBlockMsg).catch(err => console.error(`[SC] Failed to save error for comparison session ${session.id}:`, err));
+          if (runToken && !isAdminSession) {
+            const wasUnmarked = await storage.tryUnmarkSessionTokenUsed(runToken).catch(err => { console.error(`[SC] Failed to unmark session token:`, err); return false; });
+            let inviteDecremented = false;
+            if (wasUnmarked && runUserSession?.inviteCodeId) {
+              inviteDecremented = await storage.decrementInviteCodeUseCount(runUserSession.inviteCodeId).catch(err => { console.error(`[SC] Failed to decrement invite code use count:`, err); return false; });
+            }
+            if (wasUnmarked) {
+              await logSessionEvent(session.id, "token_restored", {
+                inviteCodeId: runUserSession?.inviteCodeId ?? null,
+                userSessionId: runUserSession?.id ?? null,
+                inviteDecremented,
+                tokenUnmarked: true,
+                reason: "blocked_unrecoverable",
+                timestamp: new Date().toISOString(),
+              });
+              console.log(`[SC] Restored token usage on BLOCKED_UNRECOVERABLE comparison run, session ${session.id}`);
+            }
+          }
           continue;
         }
 
