@@ -98,6 +98,15 @@ The application features distinct Public User Interface and Admin Control Panel 
 **Email Notification Service:**
 - Nodemailer-based service for sending completion emails with certificate attachments for successful sessions.
 
+**Membership-Gated Persistent Memory Layer:**
+- Cross-run persistent memory for members with active PayPal subscriptions. Memory is gated by checking `paypal_customers` for `status = 'ACTIVE'`.
+- Tables: `user_memory_profiles` (keyed by invite_code_id, stores reasoning preferences, pattern history, continuity markers as JSON), `memory_entries` (individual timestamped memory items with category, impact score, active flag).
+- `user_sessions.memoryEnabled` boolean controls whether memory is injected into phase assembly for a given user.
+- Memory write path: after run completion, structured entries are extracted and stored. Memory read path: historical context injected into `augmentedPriorOutputs["__memory_context"]` in phase-controller.
+- Auto-enable: first-time members get memory enabled automatically; subsequent preference changes are respected.
+- Frontend: `/memory` page for members to view/manage their memory entries. Profile page includes "My Memory" link. Session view shows memory-assisted insights for memory-enabled runs.
+- Admin: Memory Analytics tab in Insights Hub (`/admin/insights#memory`) shows total entries, profiles, avg impact scores, top users, and drill-down into individual user memory.
+
 ## External Dependencies
 - **Database**: PostgreSQL
 - **AI Providers**: OpenAI GPT, Anthropic Claude, Google Gemini

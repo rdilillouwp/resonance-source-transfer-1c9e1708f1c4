@@ -2,16 +2,18 @@ import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { WolfPageHeader, EmbeddedProvider } from "@/components/wolf-page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { TrendingUp, Search, MessageCircle } from "lucide-react";
+import { TrendingUp, Search, MessageCircle, Brain } from "lucide-react";
 
 import AdminAnalytics from "@/pages/admin/analytics";
 import ForensicAudit from "@/pages/admin/forensic-audit";
 import ExplainIt from "@/pages/admin/explain-it";
+import MemoryDashboard from "@/pages/admin/memory-dashboard";
 
 const TABS = [
   { value: "analytics", label: "Analytics", icon: TrendingUp },
   { value: "compare", label: "Compare", icon: Search },
   { value: "summary", label: "Summary", icon: MessageCircle },
+  { value: "memory", label: "Memory", icon: Brain },
 ] as const;
 
 type TabValue = (typeof TABS)[number]["value"];
@@ -20,6 +22,7 @@ const TAB_HASH_MAP: Record<string, TabValue> = {
   analytics: "analytics",
   compare: "compare",
   summary: "summary",
+  memory: "memory",
 };
 
 function getInitialTab(): TabValue {
@@ -98,6 +101,9 @@ export default function InsightsHub() {
           </TabsContent>
           <TabsContent value="summary" className="mt-6">
             <ExplainIt embedded />
+          </TabsContent>
+          <TabsContent value="memory" className="mt-6">
+            <MemoryDashboard />
           </TabsContent>
         </EmbeddedProvider>
       </Tabs>

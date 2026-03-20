@@ -108,6 +108,7 @@ export const userSessions = pgTable("user_sessions", {
   sessionToken: text("session_token").notNull().unique(),
   hasRun: boolean("has_run").notNull().default(false),
   isAdmin: boolean("is_admin").notNull().default(false),
+  memoryEnabled: boolean("memory_enabled").notNull().default(false),
   termsAcceptedAt: timestamp("terms_accepted_at"),
   displayModePreference: text("display_mode_preference"),
   createdAt: timestamp("created_at").defaultNow(),
@@ -1041,6 +1042,39 @@ export const ECPE_EVIDENCE_TYPES = [
 
 export type EcpeSourceType = typeof ECPE_SOURCE_TYPES[number];
 export type EcpeEvidenceType = typeof ECPE_EVIDENCE_TYPES[number];
+
+// ── Membership-Gated Persistent Memory Layer ─────────────────────────────────
+
+export const userMemoryProfiles = pgTable("user_memory_profiles", {
+  id: serial("id").primaryKey(),
+  inviteCodeId: integer("invite_code_id").references(() => inviteCodes.id).notNull().unique(),
+  patternsDetected: json("patterns_detected").$type<Record<string, any>[]>().notNull().default([]),
+  recurringErrors: json("recurring_errors").$type<Record<string, any>[]>().notNull().default([]),
+  reasoningPreferences: json("reasoning_preferences").$type<Record<string, any>[]>().notNull().default([]),
+  pastCorrections: json("past_corrections").$type<Record<string, any>[]>().notNull().default([]),
+  projectContinuityMarkers: json("project_continuity_markers").$type<Record<string, any>[]>().notNull().default([]),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const memoryEntries = pgTable("memory_entries", {
+  id: serial("id").primaryKey(),
+  inviteCodeId: integer("invite_code_id").references(() => inviteCodes.id).notNull(),
+  category: text("category").notNull(),
+  content: json("content").notNull(),
+  sourceSessionId: integer("source_session_id").references(() => sessions.id),
+  impactScore: real("impact_score").notNull().default(0),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertUserMemoryProfileSchema = createInsertSchema(userMemoryProfiles).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertMemoryEntrySchema = createInsertSchema(memoryEntries).omit({ id: true, createdAt: true });
+
+export type UserMemoryProfile = typeof userMemoryProfiles.$inferSelect;
+export type InsertUserMemoryProfile = z.infer<typeof insertUserMemoryProfileSchema>;
+export type MemoryEntry = typeof memoryEntries.$inferSelect;
+export type InsertMemoryEntry = z.infer<typeof insertMemoryEntrySchema>;
 
 export const rateLimits = pgTable("rate_limits", {
   id: serial("id").primaryKey(),

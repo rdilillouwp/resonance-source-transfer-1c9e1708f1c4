@@ -385,6 +385,19 @@ async function runSequentialLoop(
           console.error(`[SEQ] Resonance pattern extraction error for session ${sessionId}:`, err);
           await storage.createAuditLog({ sessionId, action: "resonance_pattern_extraction_failed", details: { error: err?.message ?? String(err), trigger: "sequencer_completion" } }).catch(logErr => console.error(`[SEQ] Failed to log resonance_pattern_extraction_failed for session ${sessionId}:`, logErr));
         }
+        try {
+          const memSession = await storage.getSession(sessionId);
+          if (memSession?.inviteCodeId && memSession?.userSessionId) {
+            const memUserSess = await storage.getUserSessionById(memSession.userSessionId);
+            if (memUserSess?.memoryEnabled) {
+              const { extractMemoryEntries } = await import("./lib/memory-gate");
+              await extractMemoryEntries(sessionId, memSession.inviteCodeId);
+              await storage.createAuditLog({ sessionId, action: "memory_entries_extracted", details: { inviteCodeId: memSession.inviteCodeId, trigger: "sequencer_completion" } });
+            }
+          }
+        } catch (err: any) {
+          console.error(`[SEQ] Memory extraction error for session ${sessionId}:`, err);
+        }
         console.log(`[SEQ] Analysis pipeline completed for session ${sessionId}`);
       } catch (e) {
         console.error(`[SEQ] Analysis pipeline error for session ${sessionId}:`, e);
@@ -4628,6 +4641,11 @@ Rules:
         completedCount: s.currentPhaseIndex,
       }));
 
+      let isMember = false;
+      try {
+        isMember = await storage.checkMembershipByInviteCode(inviteCode.id);
+      } catch (e) {}
+
       return res.json({
         code: inviteCode.code,
         label: inviteCode.label,
@@ -4637,6 +4655,8 @@ Rules:
         createdAt: inviteCode.createdAt,
         sessions: sessionHistory,
         paypalConfigured: isPaypalConfigured(),
+        isMember,
+        memoryEnabled: userSession.memoryEnabled,
       });
     } catch (err: any) {
       console.error("GET /api/public/profile error:", err);
@@ -5060,6 +5080,192 @@ Rules:
     }
   });
 
+  // --- MEMBER MEMORY ROUTES ---
+  app.get("/api/public/memory", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) return res.status(401).json({ message: "Invalid session." });
+
+      const isMember = await storage.checkMembershipByInviteCode(userSession.inviteCodeId);
+      if (!isMember) return res.json({ isMember: false, entries: [], profile: null });
+
+      const entries = await storage.getMemoryEntries(userSession.inviteCodeId, false);
+      const profile = await storage.getMemoryProfile(userSession.inviteCodeId);
+
+      return res.json({
+        isMember: true,
+        memoryEnabled: userSession.memoryEnabled,
+        entries: entries.map(e => ({
+          id: e.id,
+          category: e.category,
+          content: e.content,
+          sourceSessionId: e.sourceSessionId,
+          impactScore: e.impactScore,
+          active: e.active,
+          createdAt: e.createdAt,
+        })),
+        profile: profile ? {
+          patternsDetected: profile.patternsDetected,
+          recurringErrors: profile.recurringErrors,
+          reasoningPreferences: profile.reasoningPreferences,
+          pastCorrections: profile.pastCorrections,
+          projectContinuityMarkers: profile.projectContinuityMarkers,
+          updatedAt: profile.updatedAt,
+        } : null,
+      });
+    } catch (err: any) {
+      console.error("GET /api/public/memory error:", err);
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/public/memory/toggle", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) return res.status(401).json({ message: "Invalid session." });
+
+      const isMember = await storage.checkMembershipByInviteCode(userSession.inviteCodeId);
+      if (!isMember) return res.status(403).json({ message: "Memory is available for members only." });
+
+      const { enabled } = req.body;
+      if (typeof enabled !== "boolean") return res.status(400).json({ message: "enabled must be a boolean" });
+
+      await storage.updateUserSessionMemoryEnabled(userSession.id, enabled);
+      return res.json({ memoryEnabled: enabled });
+    } catch (err: any) {
+      console.error("POST /api/public/memory/toggle error:", err);
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.delete("/api/public/memory/entries/:id", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) return res.status(401).json({ message: "Invalid session." });
+
+      const isMember = await storage.checkMembershipByInviteCode(userSession.inviteCodeId);
+      if (!isMember) return res.status(403).json({ message: "Memory is available for members only." });
+
+      const entryId = parseInt(req.params.id);
+      if (isNaN(entryId)) return res.status(400).json({ message: "Invalid entry id" });
+
+      const entry = await storage.getMemoryEntry(entryId);
+      if (!entry || entry.inviteCodeId !== userSession.inviteCodeId) {
+        return res.status(404).json({ message: "Memory entry not found" });
+      }
+
+      await storage.deleteMemoryEntry(entryId);
+      return res.json({ deleted: true });
+    } catch (err: any) {
+      console.error("DELETE /api/public/memory/entries/:id error:", err);
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.delete("/api/public/memory/all", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) return res.status(401).json({ message: "Invalid session." });
+
+      const isMember = await storage.checkMembershipByInviteCode(userSession.inviteCodeId);
+      if (!isMember) return res.status(403).json({ message: "Memory is available for members only." });
+
+      const count = await storage.deleteAllMemoryEntries(userSession.inviteCodeId);
+      return res.json({ deleted: count });
+    } catch (err: any) {
+      console.error("DELETE /api/public/memory/all error:", err);
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/public/memory/session/:id", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) return res.status(401).json({ message: "Invalid session." });
+
+      const isMember = await storage.checkMembershipByInviteCode(userSession.inviteCodeId);
+      if (!isMember) return res.json({ isMember: false, entries: [] });
+
+      const sessionId = parseInt(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session id" });
+
+      const session = await storage.getSession(sessionId);
+      if (!session || session.inviteCodeId !== userSession.inviteCodeId) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      const entries = await storage.getMemoryEntriesBySession(sessionId);
+      return res.json({
+        isMember: true,
+        memoryEnabled: userSession.memoryEnabled,
+        entries: entries.map(e => ({
+          id: e.id,
+          category: e.category,
+          content: e.content,
+          impactScore: e.impactScore,
+          active: e.active,
+          createdAt: e.createdAt,
+        })),
+      });
+    } catch (err: any) {
+      console.error("GET /api/public/memory/session/:id error:", err);
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  // --- ADMIN MEMORY ROUTES ---
+  app.get("/api/admin/memory/stats", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const stats = await storage.getMemoryStats();
+      return res.json(stats);
+    } catch (err: any) {
+      console.error("GET /api/admin/memory/stats error:", err);
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/memory/user/:inviteCodeId", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const inviteCodeId = parseInt(req.params.inviteCodeId);
+      if (isNaN(inviteCodeId)) return res.status(400).json({ message: "Invalid invite code id" });
+
+      const profile = await storage.getMemoryProfile(inviteCodeId);
+      const entries = await storage.getMemoryEntries(inviteCodeId, false);
+      const inviteCode = await storage.getInviteCodeById(inviteCodeId);
+
+      return res.json({
+        inviteCodeId,
+        code: inviteCode?.code || "unknown",
+        label: inviteCode?.label || null,
+        profile: profile || null,
+        entries: entries.map(e => ({
+          id: e.id,
+          category: e.category,
+          content: e.content,
+          sourceSessionId: e.sourceSessionId,
+          impactScore: e.impactScore,
+          active: e.active,
+          createdAt: e.createdAt,
+        })),
+      });
+    } catch (err: any) {
+      console.error("GET /api/admin/memory/user/:inviteCodeId error:", err);
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   // --- PUBLIC SESSION PHASES (read-only returning user view) ---
   app.get("/api/public/sessions/:id/phases", async (req, res) => {
     try {
@@ -5439,6 +5645,21 @@ Rules:
             userAgent: typeof rawDeviceInfo.userAgent === "string" ? rawDeviceInfo.userAgent.slice(0, 500) : null,
           }
         : null;
+
+      if (runUserSession?.inviteCodeId && !isAdminSession) {
+        try {
+          const { checkMembership } = await import("./lib/memory-gate");
+          const isMember = await checkMembership(runUserSession.inviteCodeId);
+          if (isMember && !runUserSession.memoryEnabled) {
+            const existingProfile = await storage.getMemoryProfile(runUserSession.inviteCodeId);
+            if (!existingProfile) {
+              await storage.updateUserSessionMemoryEnabled(runUserSession.id, true);
+            }
+          }
+        } catch (err) {
+          console.error("[MEMORY] Membership check error:", err);
+        }
+      }
 
       const session = await storage.createSession({
         protocolId: protocol.id,

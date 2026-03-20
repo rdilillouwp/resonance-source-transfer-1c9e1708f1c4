@@ -11,6 +11,7 @@ import { classifySessionLayers } from "./runtime-layer-classifier";
 import { runEcpeInterception, type EcpeInterceptionResult } from "./ecpe/pipeline-hook";
 import { runPostSessionIntelligencePipelines } from "./intelligence-pipeline-trigger";
 import { runGoalValidation } from "./goal-validation-engine";
+import { getMemoryContext } from "../memory-gate";
 
 
 export interface PhaseControllerResult {
@@ -311,6 +312,21 @@ async function advanceSessionInner(
   const augmentedPriorOutputs = { ...priorOutputs };
   if (evidenceCredibilityContext) {
     augmentedPriorOutputs["__evidence_credibility_gate"] = evidenceCredibilityContext;
+  }
+
+  try {
+    const sessionForMemory = await storage.getSession(sessionId);
+    if (sessionForMemory?.inviteCodeId && sessionForMemory?.userSessionId) {
+      const userSess = await storage.getUserSessionById(sessionForMemory.userSessionId);
+      if (userSess?.memoryEnabled) {
+        const memoryContext = await getMemoryContext(sessionForMemory.inviteCodeId);
+        if (memoryContext) {
+          augmentedPriorOutputs["__memory_context"] = memoryContext;
+        }
+      }
+    }
+  } catch (err) {
+    console.error(`[MEMORY] Failed to inject memory context for session ${sessionId}:`, err);
   }
 
   let shielded = false;

@@ -9,7 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import { SessionTimestamps } from "@/components/session-timestamps";
 import {
   User, ArrowLeft, Clock, CheckCircle2, Lock, AlertCircle,
-  Loader2, Send, ShoppingCart, Eye, CreditCard, Package,
+  Loader2, Send, ShoppingCart, Eye, CreditCard, Package, Brain,
 } from "lucide-react";
 
 interface ProfileSession {
@@ -216,6 +216,31 @@ export default function ProfilePage() {
               </div>
             </div>
           </SectionPanel>
+
+          <button
+            onClick={() => setLocation("/memory")}
+            className="w-full flex items-center gap-3 rounded-lg px-5 py-4 transition-all text-left"
+            style={{
+              background: "rgba(147,51,234,0.04)",
+              border: "1px solid rgba(147,51,234,0.12)",
+            }}
+            onMouseEnter={e => {
+              e.currentTarget.style.background = "rgba(147,51,234,0.08)";
+              e.currentTarget.style.borderColor = "rgba(147,51,234,0.25)";
+            }}
+            onMouseLeave={e => {
+              e.currentTarget.style.background = "rgba(147,51,234,0.04)";
+              e.currentTarget.style.borderColor = "rgba(147,51,234,0.12)";
+            }}
+            data-testid="link-my-memory"
+          >
+            <Brain className="w-5 h-5" style={{ color: "rgba(147,51,234,0.7)" }} />
+            <div className="flex-1">
+              <div className="text-sm font-bold" style={{ color: "rgba(147,51,234,0.9)" }}>My Memory</div>
+              <div className="text-[11px]" style={{ color: "rgba(255,255,255,0.35)" }}>Cross-run intelligence and pattern recognition</div>
+            </div>
+            <ArrowLeft className="w-4 h-4 rotate-180" style={{ color: "rgba(147,51,234,0.4)" }} />
+          </button>
 
           <SectionPanel title="Session History" icon={Clock}>
             {profile.sessions.length === 0 ? (

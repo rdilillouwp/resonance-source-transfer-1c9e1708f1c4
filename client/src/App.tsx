@@ -18,6 +18,7 @@ const ProfilePage = lazy(() => import("@/pages/public/profile"));
 const PricingPage = lazy(() => import("@/pages/public/pricing"));
 const TermsPage = lazy(() => import("@/pages/public/terms"));
 const ReviewsPage = lazy(() => import("@/pages/public/reviews"));
+const MemoryPage = lazy(() => import("@/pages/public/memory"));
 
 const Dashboard = lazy(() => import("@/pages/dashboard"));
 const Sessions = lazy(() => import("@/pages/sessions"));
@@ -178,6 +179,7 @@ function AppRouter() {
           <Route path="/pricing" component={PricingPage} />
           <Route path="/terms" component={TermsPage} />
           <Route path="/profile" component={ProfilePage} />
+          <Route path="/memory" component={MemoryPage} />
           <Route path="/session/:id/view" component={SessionView} />
           <Route path="/admin" nest component={AdminPanel} />
           <Route component={NotFound} />

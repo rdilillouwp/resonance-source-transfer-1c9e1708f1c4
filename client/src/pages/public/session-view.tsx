@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { startBehavioralTracking, stopBehavioralTracking, trackSaveBookmark, trackShare } from "@/lib/behavioral-tracker";
 import {
   Shield, CheckCircle2, Lock, Copy, Download, ChevronDown, ChevronRight,
-  AlertCircle, Hash, Clock, Loader2, ExternalLink, MessageSquare,
+  AlertCircle, Hash, Clock, Loader2, ExternalLink, MessageSquare, Brain,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -499,6 +499,89 @@ function SessionRequestAccessDialog({ open, onOpenChange }: { open: boolean; onO
   );
 }
 
+interface MemoryEntryData {
+  id: number;
+  category: string;
+  content: any;
+  impactScore: number;
+  active: boolean;
+  createdAt: string;
+}
+
+function MemoryInsightsSection({ sessionId }: { sessionId: number }) {
+  const { data } = useQuery<{ isMember: boolean; memoryEnabled: boolean; entries: MemoryEntryData[] }>({
+    queryKey: ["/api/public/memory/session", sessionId],
+    queryFn: async () => {
+      const res = await fetch(`/api/public/memory/session/${sessionId}`, { credentials: "include" });
+      if (!res.ok) return { isMember: false, memoryEnabled: false, entries: [] };
+      return res.json();
+    },
+  });
+
+  if (!data?.isMember || data.entries.length === 0) return null;
+
+  const categoryLabels: Record<string, string> = {
+    pattern_detected: "Pattern Detected",
+    symbol_extraction: "Symbol Extraction",
+    error_correction: "Error Correction",
+    reasoning_preference: "Reasoning Signal",
+    continuity_marker: "Continuity",
+  };
+
+  return (
+    <div
+      className="rounded-lg px-5 py-4 mb-6"
+      style={{
+        background: "rgba(147,51,234,0.03)",
+        border: "1px solid rgba(147,51,234,0.15)",
+      }}
+      data-testid="memory-insights-section"
+    >
+      <div className="flex items-center gap-2 mb-3">
+        <Brain size={14} style={{ color: "rgba(147,51,234,0.7)" }} />
+        <span className="font-orbitron text-xs tracking-[0.15em] uppercase font-bold" style={{ color: "rgba(147,51,234,0.8)" }}>
+          Memory-Assisted Insights
+        </span>
+        <span className="text-[10px] px-2 py-0.5 rounded-full" style={{
+          background: "rgba(147,51,234,0.08)",
+          color: "rgba(147,51,234,0.6)",
+          border: "1px solid rgba(147,51,234,0.15)",
+        }}>
+          {data.entries.length} entries captured
+        </span>
+      </div>
+      <div className="space-y-2" data-testid="memory-entries-list">
+        {data.entries.slice(0, 8).map((entry) => (
+          <div key={entry.id} className="flex items-start gap-3 text-sm rounded px-3 py-2" style={{
+            background: "rgba(147,51,234,0.02)",
+            border: "1px solid rgba(147,51,234,0.06)",
+          }} data-testid={`memory-entry-${entry.id}`}>
+            <span className="text-[10px] uppercase tracking-wider shrink-0 mt-0.5 px-1.5 py-0.5 rounded" style={{
+              color: "rgba(147,51,234,0.6)",
+              background: "rgba(147,51,234,0.06)",
+            }}>
+              {categoryLabels[entry.category] || entry.category}
+            </span>
+            <span className="flex-1 font-mono text-xs" style={{ color: "rgba(255,255,255,0.6)" }}>
+              {typeof entry.content === "object"
+                ? (entry.content.summary || entry.content.patternId || entry.content.lens || entry.content.phaseId || JSON.stringify(entry.content).slice(0, 80))
+                : String(entry.content).slice(0, 80)}
+            </span>
+            <span className="text-[10px] shrink-0" style={{ color: "rgba(147,51,234,0.4)" }}>
+              {(entry.impactScore * 100).toFixed(0)}%
+            </span>
+          </div>
+        ))}
+      </div>
+      {data.entries.length > 8 && (
+        <div className="text-[11px] text-center mt-2" style={{ color: "rgba(147,51,234,0.4)" }}>
+          +{data.entries.length - 8} more entries stored in memory
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function SessionView() {
   const params = useParams<{ id: string }>();
   const sessionId = Number(params.id);
@@ -800,6 +883,8 @@ export default function SessionView() {
             )}
           </div>
         )}
+
+        <MemoryInsightsSection sessionId={data.sessionId} />
 
         <p className="text-[11px] text-center italic leading-relaxed px-4 pt-4" style={{ color: "rgba(255,255,255,0.35)" }} data-testid="text-ai-disclaimer">
           This system is engineered for structured, high-confidence analysis with built-in validation layers. As with all AI systems, rare imperfections are possible, but safeguards are in place to minimize them.

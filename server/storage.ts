@@ -33,6 +33,9 @@ import {
   goalValidationResults, adaptiveMemoryEntries,
   type GoalValidationResult, type InsertGoalValidationResult,
   type AdaptiveMemoryEntry, type InsertAdaptiveMemoryEntry,
+  userMemoryProfiles, memoryEntries,
+  type UserMemoryProfile, type InsertUserMemoryProfile,
+  type MemoryEntry, type InsertMemoryEntry,
 } from "@shared/schema";
 import { eq, desc, asc, and, gte, gt, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -380,6 +383,21 @@ export interface IStorage {
   deleteAdaptiveMemoryEntry(id: number): Promise<void>;
 
   updateSessionAdaptiveIntelligence(sessionId: number, data: Record<string, unknown>): Promise<void>;
+
+  getMemoryProfile(inviteCodeId: number): Promise<UserMemoryProfile | undefined>;
+  upsertMemoryProfile(inviteCodeId: number, updates: Partial<InsertUserMemoryProfile>): Promise<UserMemoryProfile>;
+
+  createMemoryEntry(data: InsertMemoryEntry): Promise<MemoryEntry>;
+  getMemoryEntries(inviteCodeId: number, activeOnly?: boolean): Promise<MemoryEntry[]>;
+  getMemoryEntry(id: number): Promise<MemoryEntry | undefined>;
+  updateMemoryEntry(id: number, updates: Partial<MemoryEntry>): Promise<MemoryEntry>;
+  deleteMemoryEntry(id: number): Promise<void>;
+  deleteAllMemoryEntries(inviteCodeId: number): Promise<number>;
+  getMemoryEntriesBySession(sessionId: number): Promise<MemoryEntry[]>;
+  getMemoryStats(): Promise<{ totalEntries: number; totalProfiles: number; avgImpactScore: number; topUsers: { inviteCodeId: number; entryCount: number }[] }>;
+
+  checkMembershipByInviteCode(inviteCodeId: number): Promise<boolean>;
+  updateUserSessionMemoryEnabled(userSessionId: number, enabled: boolean): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2694,6 +2712,107 @@ export class DatabaseStorage implements IStorage {
       : {};
     const merged = { ...existing, ...data };
     await db.update(sessions).set({ adaptiveIntelligence: merged, updatedAt: new Date() }).where(eq(sessions.id, sessionId));
+  }
+
+  async getMemoryProfile(inviteCodeId: number): Promise<UserMemoryProfile | undefined> {
+    const [profile] = await db.select().from(userMemoryProfiles).where(eq(userMemoryProfiles.inviteCodeId, inviteCodeId));
+    return profile;
+  }
+
+  async upsertMemoryProfile(inviteCodeId: number, updates: Partial<InsertUserMemoryProfile>): Promise<UserMemoryProfile> {
+    const existing = await this.getMemoryProfile(inviteCodeId);
+    if (existing) {
+      const [updated] = await db.update(userMemoryProfiles)
+        .set({ ...updates, updatedAt: new Date() })
+        .where(eq(userMemoryProfiles.inviteCodeId, inviteCodeId))
+        .returning();
+      return updated;
+    }
+    const [created] = await db.insert(userMemoryProfiles).values({
+      inviteCodeId,
+      ...updates,
+    }).returning();
+    return created;
+  }
+
+  async createMemoryEntry(data: InsertMemoryEntry): Promise<MemoryEntry> {
+    const [created] = await db.insert(memoryEntries).values(data).returning();
+    return created;
+  }
+
+  async getMemoryEntries(inviteCodeId: number, activeOnly = true): Promise<MemoryEntry[]> {
+    const conditions = [eq(memoryEntries.inviteCodeId, inviteCodeId)];
+    if (activeOnly) conditions.push(eq(memoryEntries.active, true));
+    return await db.select().from(memoryEntries)
+      .where(and(...conditions))
+      .orderBy(desc(memoryEntries.createdAt));
+  }
+
+  async getMemoryEntry(id: number): Promise<MemoryEntry | undefined> {
+    const [entry] = await db.select().from(memoryEntries).where(eq(memoryEntries.id, id));
+    return entry;
+  }
+
+  async updateMemoryEntry(id: number, updates: Partial<MemoryEntry>): Promise<MemoryEntry> {
+    const [updated] = await db.update(memoryEntries)
+      .set(updates)
+      .where(eq(memoryEntries.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteMemoryEntry(id: number): Promise<void> {
+    await db.delete(memoryEntries).where(eq(memoryEntries.id, id));
+  }
+
+  async deleteAllMemoryEntries(inviteCodeId: number): Promise<number> {
+    const result = await db.delete(memoryEntries)
+      .where(eq(memoryEntries.inviteCodeId, inviteCodeId))
+      .returning();
+    return result.length;
+  }
+
+  async getMemoryEntriesBySession(sessionId: number): Promise<MemoryEntry[]> {
+    return await db.select().from(memoryEntries)
+      .where(eq(memoryEntries.sourceSessionId, sessionId))
+      .orderBy(desc(memoryEntries.createdAt));
+  }
+
+  async getMemoryStats(): Promise<{ totalEntries: number; totalProfiles: number; avgImpactScore: number; topUsers: { inviteCodeId: number; entryCount: number }[] }> {
+    const [entryCount] = await db.select({ count: count() }).from(memoryEntries).where(eq(memoryEntries.active, true));
+    const [profileCount] = await db.select({ count: count() }).from(userMemoryProfiles);
+    const [avgResult] = await db.select({ avg: sql<string>`COALESCE(AVG(${memoryEntries.impactScore}), 0)` }).from(memoryEntries).where(eq(memoryEntries.active, true));
+
+    const topUsersResult = await db.select({
+      inviteCodeId: memoryEntries.inviteCodeId,
+      entryCount: count(),
+    }).from(memoryEntries)
+      .where(eq(memoryEntries.active, true))
+      .groupBy(memoryEntries.inviteCodeId)
+      .orderBy(desc(count()))
+      .limit(10);
+
+    return {
+      totalEntries: entryCount.count,
+      totalProfiles: profileCount.count,
+      avgImpactScore: parseFloat(avgResult.avg || "0"),
+      topUsers: topUsersResult.map(r => ({ inviteCodeId: r.inviteCodeId, entryCount: Number(r.entryCount) })),
+    };
+  }
+
+  async checkMembershipByInviteCode(inviteCodeId: number): Promise<boolean> {
+    const [customer] = await db.select().from(paypalCustomers)
+      .where(and(
+        eq(paypalCustomers.inviteCodeId, inviteCodeId),
+        eq(paypalCustomers.status, "ACTIVE")
+      ));
+    return !!customer;
+  }
+
+  async updateUserSessionMemoryEnabled(userSessionId: number, enabled: boolean): Promise<void> {
+    await db.update(userSessions)
+      .set({ memoryEnabled: enabled })
+      .where(eq(userSessions.id, userSessionId));
   }
 }
 
