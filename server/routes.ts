@@ -582,10 +582,68 @@ const PSYCH_CONTENT_SIGNALS = [
   /\btherapy\b/i,/\bmental\s+health\b/i,/\bcognitive\b/i,/\bbehavior/i,
 ];
 
-function detectPhaseRoute(input: string, inputContentType: "interpretive" | "factual", analysisType?: { categoryId: string; typeId: string } | null): {
-  profile: "full" | "creative" | "analysis" | "psych";
+type ComplexityTier = "express" | "standard" | "deep";
+
+const EXPRESS_SIGNALS: RegExp[] = [
+  /^(what|who|when|where|how much|how many|how old|how far|how long|how tall)\s+(is|are|was|were|did|does|do)\b/i,
+  /^(define|meaning of|definition of|what does .+ mean)\b/i,
+  /^\d[\d\s+\-*/().^%]*[=?]?\s*$/,
+  /^(calculate|compute|solve|convert)\s+/i,
+  /^(translate)\s+/i,
+  /^(yes|no|true|false|maybe)\s*[.!?]?\s*$/i,
+  /^(list|name|give me)\s+(the\s+)?\d+\s+/i,
+];
+
+const DEEP_SIGNALS: RegExp[] = [
+  /\b(compare|contrast|analyze|evaluate|assess|critique|investigate|examine|dissect|deconstruct)\b/i,
+  /\b(multiple|several|various|different|conflicting|contradictory)\s+(perspectives?|viewpoints?|angles?|dimensions?|layers?|interpretations?)\b/i,
+  /\b(recursive|meta-?analysis|self-?referential|structural|systemic)\b/i,
+  /\b(argument for and against|pros? and cons?|strengths? and weaknesses?|advantages? and disadvantages?)\b/i,
+  /\b(emotional|psychological|symbolic|archetypal|subconscious|identity)\s+(pattern|tension|conflict|resonance|layer|dynamic)\b/i,
+  /\b(multi-?domain|cross-?disciplinary|interdisciplinary)\b/i,
+];
+
+function classifyComplexity(input: string, goalClassification?: string | null): ComplexityTier {
+  const trimmed = input.trim();
+  const wordCount = trimmed.split(/\s+/).filter(Boolean).length;
+
+  if (goalClassification === "MISALIGNED") {
+    if (wordCount <= 15) return "express";
+  }
+
+  if (wordCount <= 3 && /^[^a-z]*\d/i.test(trimmed)) return "express";
+
+  if (EXPRESS_SIGNALS.some(rx => rx.test(trimmed))) {
+    if (wordCount <= 20) return "express";
+    if (wordCount <= 40) return "standard";
+  }
+
+  if (wordCount <= 8 && /\?$/.test(trimmed) && !/\b(why|how|explain|analyze)\b/i.test(trimmed)) {
+    return "express";
+  }
+
+  if (DEEP_SIGNALS.some(rx => rx.test(trimmed))) return "deep";
+
+  if (wordCount > 100) return "deep";
+  if (wordCount > 50) return "standard";
+
+  const sentenceCount = trimmed.split(/[.!?]+/).filter(s => s.trim().length > 5).length;
+  if (sentenceCount >= 3) return "deep";
+
+  if (trimmed.includes("\n") && trimmed.split("\n").filter(l => l.trim()).length >= 3) return "deep";
+
+  return "standard";
+}
+
+const EXPRESS_CLOSING = ["phase_22", "phase_23", "phase_24"];
+const EXPRESS_ROUTE = ["phase_1", ...EXPRESS_CLOSING];
+const STANDARD_CLOSING = ["phase_21", "phase_22", "phase_23", "phase_24"];
+
+function detectPhaseRoute(input: string, inputContentType: "interpretive" | "factual", analysisType?: { categoryId: string; typeId: string } | null, goalClassification?: string | null): {
+  profile: "full" | "creative" | "analysis" | "psych" | "express";
   phaseIds: string[];
   rationale: string[];
+  complexityTier: ComplexityTier;
 } {
   const rationale: string[] = [];
   const categoryId = analysisType?.categoryId ?? "";
@@ -593,7 +651,7 @@ function detectPhaseRoute(input: string, inputContentType: "interpretive" | "fac
 
   if (typeId === "auto-full" || categoryId === "full-protocol") {
     rationale.push("Full protocol explicitly selected");
-    return { profile: "full", phaseIds: [...ALL_PHASE_IDS], rationale };
+    return { profile: "full", phaseIds: [...ALL_PHASE_IDS], rationale, complexityTier: "deep" };
   }
 
   const needsPsych = PSYCH_ELIGIBLE_TYPE_IDS.has(typeId)
@@ -603,16 +661,29 @@ function detectPhaseRoute(input: string, inputContentType: "interpretive" | "fac
   if (needsPsych) {
     if (typeId === "music-psych") {
       rationale.push("Music psych type selected — pure psych route");
-      return { profile: "psych", phaseIds: [...PSYCH_ROUTE], rationale };
+      return { profile: "psych", phaseIds: [...PSYCH_ROUTE], rationale, complexityTier: "deep" };
     }
     rationale.push(`Psych phases included (trigger: ${PSYCH_ELIGIBLE_TYPE_IDS.has(typeId) ? "typeId" : PSYCH_ELIGIBLE_CATEGORY_IDS.has(categoryId) ? "category" : "content signals"})`);
+  }
+
+  const complexity = needsPsych ? "deep" : classifyComplexity(input, goalClassification);
+  rationale.push(`Complexity tier: ${complexity} (${input.split(/\s+/).length} words)`);
+
+  if (complexity === "express" && !needsPsych) {
+    rationale.push("Express route: phase_1 (intake) + closing chain (22-24)");
+    return { profile: "express", phaseIds: [...EXPRESS_ROUTE], rationale, complexityTier: "express" };
   }
 
   const activated = new Set<string>(UNIVERSAL_PHASES);
   rationale.push("Universal phases activated: 1, 2, 3, 5, 6");
 
-  CLOSING_SEQUENCE.forEach(p => activated.add(p));
-  rationale.push("Closing sequence activated: 19-24");
+  if (complexity === "standard") {
+    STANDARD_CLOSING.forEach(p => activated.add(p));
+    rationale.push("Standard closing sequence activated: 21, 22, 23, 24");
+  } else {
+    CLOSING_SEQUENCE.forEach(p => activated.add(p));
+    rationale.push("Full closing sequence activated: 19-24");
+  }
 
   for (const [phaseId, criteria] of Object.entries(PHASE_RELEVANCE)) {
     let reason = "";
@@ -643,7 +714,7 @@ function detectPhaseRoute(input: string, inputContentType: "interpretive" | "fac
 
   const ordered = ALL_PHASE_IDS.filter(id => activated.has(id));
 
-  const profile: "full" | "creative" | "analysis" | "psych" =
+  const profile: "full" | "creative" | "analysis" | "psych" | "express" =
     ordered.length >= ALL_PHASE_IDS.length ? "full"
     : needsPsych && ordered.filter(id => id.startsWith("phase_")).length <= UNIVERSAL_PHASES.length + CLOSING_SEQUENCE.length ? "psych"
     : ordered.length >= 20 ? "full"
@@ -651,7 +722,7 @@ function detectPhaseRoute(input: string, inputContentType: "interpretive" | "fac
     : "analysis";
 
   rationale.push(`Profile: ${profile}, ${ordered.length} phases`);
-  return { profile, phaseIds: ordered, rationale };
+  return { profile, phaseIds: ordered, rationale, complexityTier: complexity };
 }
 
 function getTierForCategory(categoryId: string): string {
@@ -5756,6 +5827,15 @@ Rules:
       const originalInput = enrichedInput;
       const goalValidation = await runGoalValidation(session.id, enrichedInput);
 
+      if (!isAdminSession && goalValidation.classification !== "VALID") {
+        const reRouted = detectPhaseRoute(enrichedInput, inputContentType, effectiveAnalysisType ?? analysisType, goalValidation.classification);
+        if (reRouted.phaseIds.length < activePhaseRoute.length) {
+          activePhaseRoute = reRouted.phaseIds;
+          await storage.updateSessionPhaseRoute(session.id, activePhaseRoute);
+          console.log(`[Phase0] Session ${session.id}: Route adjusted by goal classification (${goalValidation.classification}) — ${reRouted.complexityTier}, ${reRouted.phaseIds.length} phases`);
+        }
+      }
+
       if (goalValidation.mutationTriggered && goalValidation.refinedGoal) {
         enrichedInput = goalValidation.refinedGoal;
         console.log(`[Phase0] Session ${session.id}: Goal mutated (${goalValidation.mutationType}) — using refined goal`);
@@ -6167,6 +6247,15 @@ Rules:
         }
 
         const compGoalValidation = await runGoalValidation(session.id, compEnrichedInput);
+
+        if (!isAdminSession && compGoalValidation.classification !== "VALID") {
+          const compReRouted = detectPhaseRoute(compEnrichedInput, inputContentType, compEffectiveAnalysisType ?? analysisType, compGoalValidation.classification);
+          if (compReRouted.phaseIds.length < compActivePhaseRoute.length) {
+            compActivePhaseRoute = compReRouted.phaseIds;
+            await storage.updateSessionPhaseRoute(session.id, compActivePhaseRoute);
+          }
+        }
+
         if (compGoalValidation.mutationTriggered && compGoalValidation.refinedGoal) {
           compEnrichedInput = compGoalValidation.refinedGoal;
         }

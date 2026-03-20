@@ -1,0 +1,816 @@
+Implement the final launch-hardening and route-tier governance upgrade for the RESONANCE Runtime Engine.
+
+This is a pre-launch stabilization and execution-governance task.
+It is NOT a redesign.
+Do NOT change the brand, visual identity, protocol philosophy, or current deep-route architecture unless explicitly required below.
+Do NOT weaken existing deep protocol behavior.
+Do NOT add cosmetic-only work.
+
+Your job is to harden the system operationally, sanitize public exposure, remove integration drift, fix trust-surface weaknesses, and implement complexity-based fast paths with full honesty, traceability, and safe escalation.
+
+The goal is to minimize guesswork.
+Follow this implementation exactly.
+
+================================================
+SECTION 1 — PRIMARY OBJECTIVES
+================================================
+
+You must complete all of the following:
+
+1. Eliminate schema / migration / merge safety failures so database drift can never silently break runtime again.
+2. Remove internal protocol leaks from all public-facing views and payloads.
+3. Consolidate duplicated shared definitions into single canonical sources.
+4. Fix misleading or empty trust surfaces such as Reviews and Downloads.
+5. Normalize runtime polling and cleanup behavior.
+6. Add deterministic complexity-based route tiering: express / standard / deep.
+7. Preserve full deep-route behavior unchanged.
+8. Ensure fast paths are reversible through safe route adaptation / escalation.
+9. Make route selection and mutation visible to admin/founder only.
+10. Make certification/scoring honest relative to actual route depth.
+11. Add internal calibration metrics so routing quality can be tuned over time.
+
+This is a launch-hardening pass plus route-governance upgrade.
+Treat both as one integrated implementation.
+
+================================================
+SECTION 2 — SCHEMA / MIGRATION / DEPLOY SAFETY
+================================================
+
+PROBLEM
+Merged schema changes previously failed to apply because drizzle-kit push hung on an interactive prompt, which caused runtime 500 errors from missing columns/tables.
+
+REQUIRED RESULT
+Schema invalidity must never silently survive startup or deployment again.
+
+IMPLEMENT EXACTLY:
+
+2.1 Find every schema application path
+Review and update all relevant files and commands involved in:
+- post-merge setup
+- startup bootstrap
+- deploy scripts
+- db push / migration scripts
+- environment boot scripts
+- any wrapper scripts that call drizzle-kit push or equivalent
+
+2.2 Remove interactive migration blocking
+Any schema application step must be non-interactive.
+Do not allow startup, merge, or deploy flow to hang waiting for a Y/N prompt.
+Use a reliable non-interactive approach supported by the stack.
+
+2.3 Add a dedicated schema validation module
+Create a server-side utility with a clear single responsibility, for example:
+- server/lib/schema-health.ts
+or equivalent
+
+It must:
+- check required tables
+- check required columns
+- return structured results
+- be reusable by startup validation and admin health reporting
+
+2.4 Validate required schema at startup
+Before allowing the app to serve normal traffic, verify the existence of the current required schema elements, at minimum:
+
+Sessions table columns:
+- display_mode
+- internal_execution_depth
+- rendered_compression_level
+- has_expandable_deep_view
+- decisive_reasoning_elements
+- compression_integrity_pass
+
+User_sessions table columns:
+- memory_enabled
+- display_mode_preference
+
+Tables:
+- user_memory_profiles
+- memory_entries
+
+If any are missing:
+- fail startup loudly
+- log exactly what is missing
+- do not continue in degraded mode
+- do not allow the app to boot “successfully” and then throw runtime 500s later
+
+2.5 Add explicit schema health logging
+Log:
+- schema validation started
+- schema validation passed
+- schema validation failed
+- missing tables
+- missing columns
+- timestamp of the check
+
+Make logs clear and structured.
+
+2.6 Add admin/founder-only schema health visibility
+Expose an internal-only health view/panel/section showing:
+- schema status: valid / invalid
+- missing tables
+- missing columns
+- last schema check timestamp
+
+Do not expose this publicly.
+
+2.7 Add hard-failure semantics
+If schema validation fails, startup must terminate or clearly enter a non-serving invalid state.
+Do not silently continue.
+Do not mask this behind generic runtime errors.
+
+================================================
+SECTION 3 — PUBLIC SANITIZATION / PROTOCOL LEAK PREVENTION
+================================================
+
+PROBLEM
+Public views expose internal protocol mechanics such as scaffold content, route profile values, raw recovery reasons, and overly internal phase language.
+
+REQUIRED RESULT
+Public surfaces must feel powerful and trustworthy without leaking proprietary/internal mechanics.
+
+IMPLEMENT EXACTLY:
+
+3.1 Audit all public-facing session/result surfaces
+Review all public-safe endpoints and views, including but not limited to:
+- /session/:id/view
+- public session APIs
+- public result renderers
+- certification displays
+- self-correction report displays
+- execution panels
+- phase components
+- session-view components
+
+3.2 Remove or sanitize all internal-only fields from public payloads
+Public payloads and views must not expose:
+- scaffoldContent
+- raw routeProfile values such as creative_standard_v1
+- raw recoveryReason strings such as missing_heading, shallow_analysis
+- raw internal phase identifiers such as 9b / 15b if exposed beyond internal use
+- raw internal execution labels
+- prompt fragments
+- self-correction scaffold text
+- internal route names
+- internal routing telemetry
+
+3.3 Preserve full detail in admin/founder only
+Admin/founder views may retain internal detail.
+Public and standard user-facing views must not.
+
+3.4 Build a dedicated mapping/sanitization layer
+Do NOT scatter one-off field hiding across components.
+Create a dedicated mapping layer for public-safe presentation.
+
+Examples:
+- routeProfile → Analysis Route
+- raw recoveryReason → Structural correction applied
+- internal phase keys → public-safe sequential phase labels or humanized labels
+
+3.5 Sanitize public certification documents
+Public certification displays/documents must not expose:
+- internal route profile names
+- scaffold text
+- raw recovery reasons
+- internal execution path names
+- proprietary route telemetry
+
+They must remain trustworthy but abstracted.
+
+3.6 Review public phase descriptions
+Replace overly internal descriptions with public-safe versions where appropriate.
+Do not flatten brand voice.
+Do remove proprietary or operationally revealing wording.
+
+================================================
+SECTION 4 — SINGLE SOURCE OF TRUTH / CONSISTENCY CLEANUP
+================================================
+
+PROBLEM
+Duplicate constants and stale files create silent divergence risk.
+
+REQUIRED RESULT
+All shared definitions must have one canonical source and dead artifacts must not confuse runtime or maintenance.
+
+IMPLEMENT EXACTLY:
+
+4.1 Deduplicate shared constants
+Identify and consolidate duplicate definitions such as:
+- NAV_ITEMS
+- USE_CASE_OPTIONS
+- COMPARISON_OPTIONS
+- RECOMMEND_OPTIONS
+- RATING_CATEGORIES
+
+There must be one canonical definition source only.
+Components such as public-sidebar.tsx and review-gate.tsx must import from the canonical source instead of redefining values locally.
+
+4.2 Remove all shadow copies
+Search for duplicated display/config constants and route/display mappings.
+Consolidate them.
+Do not leave diverging copies in multiple files.
+
+4.3 Remove or quarantine dead legacy files
+Example:
+- attached_assets/_old_CircularProtocolEngine.tsx
+
+If truly unused:
+- remove it
+
+If it must remain historically:
+- move it to a clearly non-runtime archive area
+- ensure no runtime import path can reference it
+
+4.4 Normalize labels across schema, server, and UI
+Ensure consistent mapping across:
+- internal enums
+- schema fields
+- admin labels
+- public labels
+- display mode names
+- route-depth labels
+- certification labels
+
+If internal values differ from public-safe values, create one explicit mapping source.
+Do not scatter conversions across files.
+
+================================================
+SECTION 5 — TRUST SURFACE CLEANUP
+================================================
+
+PROBLEM
+Some surfaces imply product maturity or available value without enough actual substance yet.
+
+REQUIRED RESULT
+No empty or misleading trust surface should remain exposed without honest framing.
+
+IMPLEMENT EXACTLY:
+
+5.1 Reviews page handling
+Evaluate the Reviews page.
+
+If real review/testimonial content exists:
+- wire it correctly
+
+If real review/testimonial content does not exist:
+choose one honest option:
+- hide/remove it from primary navigation
+- downgrade it to an early-access feedback page
+- or clearly present it as not yet populated
+
+Do not leave an empty credibility page as a primary trust surface.
+
+5.2 Downloads hub fix
+Investigate why completed sessions are not appearing in Downloads despite existing completed sessions.
+Fix the query/filter logic.
+
+If only some completed sessions are downloadable:
+- clearly explain eligibility rules
+- do not imply universal availability if not true
+
+5.3 Align pricing/membership messaging with actual maturity
+Review pricing, feature gating, and premium messaging.
+Ensure messaging matches what actually exists now.
+Do not oversell unfinished areas.
+
+5.4 Membership-gated memory messaging
+If memory remains gated, message it clearly:
+- what the feature does
+- what is available only to members
+- what free users still get
+
+Avoid vague hype language.
+
+5.5 Rewrite misleading empty states
+Every empty state must clearly indicate one of:
+- no data yet
+- feature available after usage
+- feature available for members/admin only
+- coming later / early access
+- no eligible records found
+
+Be precise and honest.
+
+================================================
+SECTION 6 — POLLING / RUNTIME CONSISTENCY HARDENING
+================================================
+
+PROBLEM
+Polling is too aggressive/inconsistent and runtime cleanup needs normalization.
+
+REQUIRED RESULT
+Production polling must be sane, consistent, and safe.
+
+IMPLEMENT EXACTLY:
+
+6.1 Audit polling logic
+Review home.tsx and any related files for:
+- active run polling
+- comparison run polling
+- idle polling
+- abandoned run polling
+- cleanup logic
+
+6.2 Normalize intervals
+Replace overly aggressive intervals like 800ms / 1000ms unless absolutely required.
+
+Target defaults:
+- active run polling ≈ 3000ms
+- idle/background polling ≈ 30000ms
+
+Use explicit constants so these values are not duplicated.
+
+6.3 Normalize single-run vs comparison-run behavior
+Avoid inconsistent polling rules unless intentionally justified and documented.
+
+6.4 Ensure cleanup is robust
+Polling/timers must be cleaned up correctly on:
+- component unmount
+- route change
+- successful completion
+- failed completion
+- abandoned flow
+- view switching
+
+6.5 Preserve truth consistency across surfaces
+Ensure the same underlying session state appears consistently in admin and public-safe views, differing only by allowed detail/sanitization.
+
+================================================
+SECTION 7 — COMPLEXITY-BASED ROUTE TIERING
+================================================
+
+PROBLEM
+Simple queries currently risk taking unnecessarily heavy routes.
+
+REQUIRED RESULT
+Add deterministic local route tiering so simple prompts complete fast, moderate prompts use a smaller meaningful route, deep prompts preserve current behavior, and underestimated complexity can still escalate safely.
+
+IMPLEMENT EXACTLY:
+
+7.1 Create classifyComplexity() in routes.ts
+Return exactly one of:
+- express
+- standard
+- deep
+
+This function must use local deterministic logic only.
+No AI/model/API calls.
+
+7.2 Complexity classification signals must include all of:
+- input length
+- question/task type
+- multi-part detection
+- vocabulary complexity
+- constraint density
+- transformation burden
+- ambiguity / interpretive demand
+
+7.3 Task-type handling
+Examples to support:
+- factual lookup
+- arithmetic
+- definition
+- summarize
+- rewrite
+- compare
+- analyze
+- interpret
+- create
+- evaluate
+- contradiction mapping
+- identity analysis
+- emotional analysis
+- symbolic analysis
+
+7.4 Example expectations
+At minimum:
+- “what is 2+2” → express
+- “summarize this article” → standard
+- “analyze the symbolic, emotional, and structural contradictions in this journal entry” → deep
+
+================================================
+SECTION 8 — PROTECTED CATEGORY FLOORS
+================================================
+
+Certain prompts must NEVER use express even if short.
+
+Implement protected-category logic before final route selection.
+
+Protected categories:
+- identity analysis
+- trauma-related material
+- symbolic interpretation
+- emotional contradiction analysis
+- belief contradiction / self-concept contradiction mapping
+- legal analysis
+- medical analysis
+- financial analysis
+- prompts explicitly asking for deep analysis
+- psych-heavy or introspective interpretation
+- multi-voice or multi-perspective contradiction analysis
+
+Rules:
+- express is blocked for protected categories
+- protected categories must floor at standard or deep
+- standard vs deep still depends on complexity
+
+================================================
+SECTION 9 — ROUTE TIERS / PHASE MAPPINGS
+================================================
+
+Integrate tiering into detectPhaseRoute while preserving all existing psych/creative/full-protocol overrides.
+
+IMPLEMENT EXACTLY:
+
+9.1 EXPRESS route
+Use only for genuinely trivial, low-risk, structurally simple prompts.
+
+Base route:
+- phase_1
+- phase_24
+
+Important:
+If phase_1 alone does not produce a real trivial-task answer, add one lightweight execution phase between intake and packaging.
+Do NOT allow express to become fake completion.
+
+Use cases:
+- arithmetic
+- simple definitions
+- direct low-risk computational or factual asks
+- trivial generative/computational prompts
+
+9.2 STANDARD route
+Use for moderate complexity.
+
+Base route:
+- universal/core phases
+- 2–3 content-signal phases
+- closing phases 22, 23, 24
+
+This route must be meaningfully smaller than deep, but still structurally real.
+
+Use cases:
+- summarize
+- rewrite
+- article analysis
+- moderate comparison
+- constrained transformation
+- moderate explanation
+
+9.3 DEEP route
+Preserve current behavior unchanged.
+
+Base route:
+- all universal phases
+- all relevant signal-matched phases
+- all current closing phases
+- all current deep/full behavior intact
+
+Do NOT weaken existing deep handling.
+
+================================================
+SECTION 10 — PROPORTIONAL CLOSING SEQUENCE
+================================================
+
+Closing phases must scale exactly as follows:
+
+- express → phase_24 only
+- standard → phase_22, phase_23, phase_24
+- deep/full → all current closing phases
+
+Implement this through explicit route-to-phase mappings, not scattered if/else fragments.
+
+================================================
+SECTION 11 — GOAL VALIDATION INTEGRATION
+================================================
+
+Feed goal validation into route detection.
+
+Rules:
+1. MISALIGNED + clearly generative/computational + low complexity
+→ may fast-track to express
+
+2. MISALIGNED + structurally unclear
+→ standard, not express
+
+3. INCOMPLETE
+→ never express
+
+4. INCOMPLETE + identity/symbolic/psych-heavy/ambiguous
+→ standard or deep
+
+Goal validation must act as a route safety gate, not just a tag.
+
+Final route selection must combine:
+- phrase/task classification
+- complexity classification
+- goal validation state
+- protected-category floors
+- existing overrides
+
+It must be deterministic and explainable.
+
+================================================
+SECTION 12 — ROUTE ADAPTATION / ESCALATION HARDENING
+================================================
+
+Fast paths must be reversible.
+
+evaluateRouteAdaptation must fully support smaller initial routes.
+
+IMPLEMENT EXACTLY:
+
+12.1 Smaller routes can escalate
+Express and standard routes must be able to add phases if hidden complexity appears.
+
+Triggers can include:
+- unexpected ambiguity
+- larger-than-expected transformation burden
+- contradiction/symbolic/identity depth surfacing mid-run
+- protected-category-like depth becoming apparent later
+
+12.2 Safe phase injection
+Additional phases must be injectable without:
+- broken ordering
+- invalid route assumptions
+- corrupted certification
+- runtime crashes
+
+12.3 Log all route mutation
+Track:
+- initial route tier
+- initial selected phases
+- route selection reason
+- fallback usage
+- escalation trigger
+- phases injected
+- final executed route
+- final phase count
+
+12.4 Final runtime truth matters
+Final executed route must reflect actual runtime, not just the initial guess.
+
+12.5 No regression
+Existing escalation behavior must continue working.
+
+================================================
+SECTION 13 — ADMIN / FOUNDER ROUTE TELEMETRY
+================================================
+
+Admin/founder must be able to inspect route selection clearly.
+
+Create internal-only route telemetry showing:
+- detected phrase class
+- complexity tier
+- protected-category match
+- goal validation state
+- initial selected route
+- initial selected phases
+- route selection reason
+- fallback used or not
+- whether escalation happened
+- escalation trigger
+- phases injected
+- final executed route
+- final phase count
+
+Requirements:
+- admin/founder only
+- readable and explicit
+- not leaked publicly
+- not leaked through public APIs except sanitized abstractions
+
+================================================
+SECTION 14 — HONEST PUBLIC ROUTE PRESENTATION
+================================================
+
+Public-facing results must reflect actual route depth honestly.
+
+IMPLEMENT EXACTLY:
+
+14.1 Public route-depth label
+Add a public-safe route-depth label or equivalent mapping, for example:
+- Express Analysis
+- Standard Analysis
+- Deep Analysis
+
+Exact label wording may vary, but must be:
+- honest
+- clean
+- public-safe
+- non-leaky
+
+14.2 No equivalence distortion
+Do NOT present a 2-phase express run as if it were equivalent to deep full-protocol depth.
+
+14.3 Centralized label mapping
+All public-safe route labels must come from one mapping layer, not scattered literals.
+
+================================================
+SECTION 15 — ROUTE-AWARE CERTIFICATION AND SCORING
+================================================
+
+Certification and quality scoring must reflect actual route depth and route mutation.
+
+IMPLEMENT EXACTLY:
+
+15.1 Score normalization by expected tier depth
+- express must not be penalized for not doing deep-route work
+- deep must not be scored on shallow expectations
+- standard must have its own expectation profile
+
+15.2 Certification must account for:
+- selected route tier
+- whether escalation happened
+- final executed phase depth
+- completion relative to that tier’s expectations
+
+15.3 Escalation must update scoring expectations
+If a run began as express and escalated, scoring/certification must reflect the final executed route.
+
+15.4 Preserve honesty
+Do not create certification dishonesty by making lightweight runs visually imply full deep-route equivalence unless explicitly and honestly differentiated.
+
+================================================
+SECTION 16 — COMPLEXITY-MISS CALIBRATION METRICS
+================================================
+
+Add internal metrics so routing quality can be tuned over time.
+
+Track at minimum:
+- express_should_have_escalated
+- standard_should_have_been_deep
+- deep_was_unnecessary
+- route_escalated_successfully
+- initial_classification_matched_final_complexity
+- protected_category_blocked_express
+- goal_validation_prevented_fast_track
+- fallback_route_used
+
+Requirements:
+- internal/admin use only
+- not publicly exposed
+- stored/logged in a way that can be reviewed later
+
+================================================
+SECTION 17 — SINGLE SOURCE OF TRUTH FOR ROUTE GOVERNANCE
+================================================
+
+Create or consolidate one canonical route-governance definition layer.
+
+This canonical source must own:
+- complexity tier definitions
+- protected categories
+- route-to-phase mappings
+- public-safe route labels
+- internal telemetry labels if practical
+- scoring expectation by tier
+- fallback/escalation constants where practical
+
+Do not scatter route-governance literals across multiple files.
+
+================================================
+SECTION 18 — TESTING / VALIDATION
+================================================
+
+Add deterministic tests or equivalent coverage for all of the following:
+
+18.1 classifyComplexity()
+- “what is 2+2” → express
+- “summarize this article” → standard
+- “analyze the symbolic, emotional, and structural contradictions in this journal entry” → deep
+
+18.2 Protected-category floors
+- short symbolic prompt must not go express
+- short trauma-related prompt must not go express
+
+18.3 Goal validation interaction
+- incomplete goals must not fast-track to express
+- trivial misaligned computational prompt may express
+
+18.4 Route tier mappings
+- express uses minimal phase set
+- standard uses medium phase set
+- deep preserves current behavior
+
+18.5 Adaptation
+- underestimated route can escalate safely
+- final route reflects injected phases
+
+18.6 Public honesty
+- public route labels are sanitized and tier-aware
+- no raw internal route names leak
+
+18.7 Certification/scoring
+- express and deep runs are appropriately distinguished
+- escalation updates scoring expectations
+
+18.8 Schema safety
+- startup fails if required schema is missing
+- schema health module reports missing tables/columns correctly
+
+18.9 Public sanitization
+- scaffold content, raw recovery reasons, and route profile internals do not appear in public payloads/views
+
+================================================
+SECTION 19 — FILES / AREAS TO REVIEW
+================================================
+
+Review and modify all relevant areas, including but not limited to:
+- routes.ts
+- detectPhaseRoute implementation
+- evaluateRouteAdaptation
+- goal validation integration points
+- startup bootstrap
+- db push / migration scripts
+- drizzle config / migration wrappers
+- schema validation utility
+- admin health surfaces
+- public session endpoints
+- admin session endpoints
+- session-view.tsx
+- execution-panels.tsx
+- phase-components.tsx
+- public-sidebar.tsx
+- review-gate.tsx
+- home.tsx
+- downloads-hub.tsx
+- certification rendering components
+- shared types/constants/mappings modules
+- route telemetry / analytics modules
+- any scoring/certification logic tied to phase count or completion expectations
+
+Do not stop at surface symptoms.
+Fix root causes.
+
+================================================
+SECTION 20 — IMPLEMENTATION RULES
+================================================
+
+- No AI/model/API call for complexity classification
+- No regression to current deep-route behavior
+- No fake fast completion
+- No brittle route locking
+- No silent route mutation
+- No silent schema failure
+- No public protocol leakage
+- No duplicated route-governance literals across files
+- No public certification dishonesty
+- No admin blindness to routing decisions
+- Prefer explicit mapping layers over scattered conditionals
+- Prefer canonical shared definitions over repeated literals
+- Prefer fail-loud infrastructure behavior over masked runtime errors
+
+================================================
+SECTION 21 — ACCEPTANCE CRITERIA
+================================================
+
+The work is complete only if all of the following are true:
+
+1. Startup fails loudly if required schema elements are missing.
+2. Schema application is no longer blocked by interactive prompts.
+3. Admin/founder can see schema health status.
+4. Public session/result/certification views no longer expose scaffold content, raw recovery reasons, internal route profiles, or raw internal protocol artifacts.
+5. Shared constants and mappings have a single canonical source.
+6. Dead legacy files are removed or quarantined from runtime.
+7. Reviews and Downloads surfaces are honest and functional or honestly hidden/reframed.
+8. Polling is normalized and timer cleanup is safe.
+9. Simple prompts route to express and complete faster.
+10. Moderate prompts route to standard with a real medium-depth route.
+11. Complex prompts preserve deep handling unchanged.
+12. Protected categories cannot route to express.
+13. Goal validation affects route safety correctly.
+14. Express and standard routes can escalate safely.
+15. Admin/founder can inspect initial route choice, reasons, escalation, and final route.
+16. Public users see honest sanitized route-depth presentation.
+17. Certification/scoring reflects actual route depth and escalation.
+18. Internal calibration metrics exist for routing-quality tuning.
+19. Public/admin views remain consistent in truth, differing only by permitted sanitization/detail level.
+
+================================================
+SECTION 22 — FINAL DELIVERABLE
+================================================
+
+After implementation, provide a concise engineering report containing:
+
+1. Files changed
+2. Root causes fixed
+3. Schema safety mechanism added
+4. Public sanitization/protocol leak removals
+5. Shared-definition consolidations
+6. Trust-surface corrections
+7. Polling/runtime fixes
+8. classifyComplexity logic summary
+9. Protected categories added
+10. Route tier mappings implemented
+11. Goal validation integration summary
+12. Route adaptation/escalation changes
+13. Admin route telemetry added
+14. Public route-label handling added
+15. Certification/scoring changes
+16. Calibration metrics added
+17. Tests added
+18. Any unresolved edge cases or remaining risks
+
+Do not give a vague summary.
+Be specific.
