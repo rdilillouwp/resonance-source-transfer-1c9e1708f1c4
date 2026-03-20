@@ -80,7 +80,6 @@ export default function PublicHome() {
   const [remainingUses, setRemainingUses] = useState<number | null>(null);
   const [useCount, setUseCount] = useState<number | null>(null);
   const [maxUses, setMaxUses] = useState<number | null>(null);
-  const [systemTotalSessions, setSystemTotalSessions] = useState<number | null>(null);
   const [newRunLoading, setNewRunLoading] = useState(false);
   const [notifyEmail, setNotifyEmail] = useState("");
   const [disableMemory, setDisableMemory] = useState(false);
@@ -149,31 +148,6 @@ export default function PublicHome() {
     })();
   }, [accessToken]);
 
-  useEffect(() => {
-    let interval: ReturnType<typeof setInterval> | null = null;
-    const fetchSystemStats = async () => {
-      if (document.hidden) return;
-      try {
-        const res = await fetch("/api/public/system-stats");
-        if (res.ok) {
-          const data = await res.json();
-          if (data.totalSessions !== undefined) setSystemTotalSessions(data.totalSessions);
-        }
-      } catch { }
-    };
-    fetchSystemStats();
-    interval = setInterval(fetchSystemStats, 30000);
-    const onVisChange = () => {
-      if (!document.hidden) {
-        fetchSystemStats();
-      }
-    };
-    document.addEventListener("visibilitychange", onVisChange);
-    return () => {
-      if (interval) clearInterval(interval);
-      document.removeEventListener("visibilitychange", onVisChange);
-    };
-  }, []);
 
   useEffect(() => {
     if (runState === "running") {
@@ -387,15 +361,6 @@ export default function PublicHome() {
     } catch { }
   }, [accessToken]);
 
-  const refreshSystemStats = useCallback(async () => {
-    try {
-      const res = await fetch("/api/public/system-stats");
-      if (res.ok) {
-        const data = await res.json();
-        if (data.totalSessions !== undefined) setSystemTotalSessions(data.totalSessions);
-      }
-    } catch { }
-  }, []);
 
   const pollInFlightRef = useRef(false);
   const startPolling = (sid: number, token?: string) => {
@@ -449,11 +414,10 @@ export default function PublicHome() {
           setRunState("completed");
           stopPolling();
           refreshTokenInfo();
-          refreshSystemStats();
         }
-        else if (data.status === "knowledge_gap") { setRunState("knowledge_gap"); stopPolling(); refreshTokenInfo(); refreshSystemStats(); }
-        else if (data.status === "hardlocked") { setRunState("hardlocked"); stopPolling(); refreshTokenInfo(); refreshSystemStats(); }
-        else if (data.status === "hardlocked_reviewable") { setRunState("hardlocked_reviewable"); stopPolling(); refreshTokenInfo(); refreshSystemStats(); }
+        else if (data.status === "knowledge_gap") { setRunState("knowledge_gap"); stopPolling(); refreshTokenInfo(); }
+        else if (data.status === "hardlocked") { setRunState("hardlocked"); stopPolling(); refreshTokenInfo(); }
+        else if (data.status === "hardlocked_reviewable") { setRunState("hardlocked_reviewable"); stopPolling(); refreshTokenInfo(); }
         else if (data.status === "cancelled") {
           stopPolling();
           if (!outputSeenRef.current) {
@@ -461,7 +425,6 @@ export default function PublicHome() {
           }
           setRunState("idle");
           refreshTokenInfo();
-          refreshSystemStats();
         }
       } catch { } finally { pollInFlightRef.current = false; }
     };
@@ -522,7 +485,6 @@ export default function PublicHome() {
       setSessionId(data.sessionId);
       startPolling(data.sessionId, accessToken ?? undefined);
       refreshTokenInfo();
-      refreshSystemStats();
     } catch (err: any) {
       setRunState("error"); setError(err.message);
     }
@@ -562,7 +524,6 @@ export default function PublicHome() {
       setPriorSessions([]);
       setShowPromptRecall(false);
       refreshTokenInfo();
-      refreshSystemStats();
     } finally {
       setNewRunLoading(false);
     }
@@ -786,28 +747,7 @@ export default function PublicHome() {
                 RESONANCE
               </span>
             </div>
-            <div className="hidden md:block" aria-hidden="true" />
-            <div className="flex items-center gap-3 justify-end min-w-0 col-start-3">
-              {useCount !== null && maxUses !== null && !isAdmin && (
-                <span data-testid="header-session-fraction"
-                  className="hidden sm:inline-block font-mono text-[10px] tracking-wider px-2 py-0.5 rounded-sm truncate"
-                  style={{ background: "rgba(0,229,255,0.06)", color: "rgba(0,229,255,0.6)", border: "1px solid rgba(0,229,255,0.10)" }}>
-                  SESSION {useCount}/{maxUses}
-                </span>
-              )}
-              {systemTotalSessions !== null && (
-                <span data-testid="header-system-total"
-                  className="hidden md:inline-block font-mono text-[10px] tracking-wider px-2 py-0.5 rounded-sm truncate"
-                  style={{ background: "rgba(0,229,255,0.04)", color: "rgba(0,229,255,0.45)", border: "1px solid rgba(0,229,255,0.08)" }}>
-                  {systemTotalSessions.toLocaleString()} RUNS
-                </span>
-              )}
-              <div className="flex items-center gap-1.5 shrink-0">
-                <div className="w-1.5 h-1.5 rounded-full animate-pulse"
-                  style={{ background: "#00e5ff", boxShadow: "0 0 5px rgba(0,229,255,0.7)" }} />
-                <span className="font-mono text-[10px] tracking-wider uppercase" style={{ color: "rgba(0,229,255,0.5)" }}>SYS OK</span>
-              </div>
-            </div>
+            <div className="col-start-3" />
           </header>
 
           {/* Content + right panel */}
