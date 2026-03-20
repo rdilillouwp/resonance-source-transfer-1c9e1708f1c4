@@ -5349,6 +5349,11 @@ export default function PublicHome() {
                                 {elapsedSeconds > 0 ? fmtTimeThumb(elapsedSeconds) : "--:--"}
                               </span>
                             </div>
+                            {etaSecs != null && etaSecs > 5 && (
+                              <span className="text-[8px] font-mono tabular-nums mt-0.5" data-testid="text-thumb-eta" style={{ color: "rgba(0,229,255,0.55)" }}>
+                                ~{fmtTimeThumb(Math.round(etaSecs))} left
+                              </span>
+                            )}
                           </div>
                         </button>
                       )}
@@ -5528,6 +5533,11 @@ export default function PublicHome() {
                 {elapsedSeconds > 0 ? fmtTimeThumb(elapsedSeconds) : "--:--"}
               </span>
             </div>
+            {etaSecs != null && etaSecs > 5 && (
+              <span className="text-[9px] font-mono tabular-nums mt-0.5" data-testid="text-floating-thumb-eta" style={{ color: "rgba(0,229,255,0.60)" }}>
+                ~{fmtTimeThumb(Math.round(etaSecs))} left
+              </span>
+            )}
           </div>
         </button>
       )}
