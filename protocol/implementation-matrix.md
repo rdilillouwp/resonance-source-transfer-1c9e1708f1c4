@@ -34,8 +34,8 @@ Generated: 2026-03-06
 | Hardlock System | Hardlock Manager | server/lib/runtime/hardlock-manager.ts | **IMPLEMENTED** | N/A | N/A | YES | YES |
 | Audit Logger | Audit System | server/lib/runtime/audit-logger.ts | **IMPLEMENTED** | N/A | N/A | N/A | YES |
 | OpenAI Adapter | Provider System | server/lib/runtime/providers/openai.ts | **IMPLEMENTED** | N/A | N/A | N/A | YES |
-| Anthropic Adapter | Provider System | server/lib/runtime/providers/anthropic.ts | **STUBBED** | N/A | N/A | N/A | YES |
-| Gemini Adapter | Provider System | server/lib/runtime/providers/gemini.ts | **STUBBED** | N/A | N/A | N/A | YES |
+| Anthropic Adapter | Provider System | server/lib/runtime/providers/anthropic.ts | **IMPLEMENTED** | N/A | N/A | N/A | YES |
+| Gemini Adapter | Provider System | server/lib/runtime/providers/gemini.ts | **IMPLEMENTED** | N/A | N/A | N/A | YES |
 | Identity Tier Classification | Phase VI | server/lib/runtime/validators/index.ts | **IMPLEMENTED** | identity_tier_validator | YES | YES | YES |
 | Legal Risk Classification | Phase IV | server/lib/runtime/validators/index.ts | **IMPLEMENTED** | legal_tier_validator, legal_safety_validator | YES | YES | YES |
 | Symbolic Framework Application | Phase II | server/lib/runtime/validators/index.ts | **IMPLEMENTED** | symbolic_completeness_validator | YES | YES | YES |
@@ -50,9 +50,9 @@ Generated: 2026-03-06
 
 | Status | Count | Percentage |
 |--------|-------|-----------|
-| IMPLEMENTED | 14 | 39% |
+| IMPLEMENTED | 16 | 44% |
 | PARTIAL | 8 | 22% |
-| STUBBED | 14 | 39% |
+| STUBBED | 12 | 33% |
 
 ---
 

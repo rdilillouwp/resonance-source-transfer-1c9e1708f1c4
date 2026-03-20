@@ -47,21 +47,40 @@ export async function callModel(options: ProviderCallOptions): Promise<ModelCall
   switch (provider) {
     case "openai":
       return callOpenAI(messages, model, maxTokens);
-    case "anthropic":
-      if (!userApiKey) throw new Error("Anthropic requires a user-supplied API key.");
-      return callAnthropic(messages, userApiKey, model);
-    case "gemini":
-      if (!userApiKey) throw new Error("Gemini requires a user-supplied API key.");
-      return callGemini(messages, userApiKey, model);
+    case "anthropic": {
+      const apiKey = resolveServerApiKey(provider) ?? userApiKey;
+      if (!apiKey) throw new Error("Anthropic is not available: no server API key is configured and no user API key was provided.");
+      return callAnthropic(messages, apiKey, model);
+    }
+    case "gemini": {
+      const apiKey = resolveServerApiKey(provider) ?? userApiKey;
+      if (!apiKey) throw new Error("Gemini is not available: no server API key is configured and no user API key was provided.");
+      return callGemini(messages, apiKey, model);
+    }
     default:
       throw new Error(`Provider not configured: ${provider}`);
   }
 }
 
-export const PROVIDER_STATUS = {
-  openai: "ACTIVE",
-  anthropic: "BYOK",
-  gemini: "BYOK",
-} as const;
+export type ProviderStatus = "ACTIVE" | "BYOK" | "UNAVAILABLE";
+
+const BYOK_SUPPORTED_PROVIDERS: Set<ProviderName> = new Set(["anthropic", "gemini"]);
+
+function resolveProviderStatus(provider: ProviderName): ProviderStatus {
+  if (provider === "openai") return "ACTIVE";
+  if (resolveServerApiKey(provider)) return "ACTIVE";
+  if (BYOK_SUPPORTED_PROVIDERS.has(provider)) return "BYOK";
+  return "UNAVAILABLE";
+}
+
+export function getProviderStatus(): Record<ProviderName, ProviderStatus> {
+  return {
+    openai: resolveProviderStatus("openai"),
+    anthropic: resolveProviderStatus("anthropic"),
+    gemini: resolveProviderStatus("gemini"),
+  };
+}
+
+export const PROVIDER_STATUS = getProviderStatus();
 
 export { type ModelMessage, type ModelCallResult, type ContentBlock };
