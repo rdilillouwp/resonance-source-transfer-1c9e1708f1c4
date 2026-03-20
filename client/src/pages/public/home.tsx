@@ -5345,49 +5345,47 @@ export default function PublicHome() {
                         );
                       })()}
 
-                      {/* ── Tab Content Cog Thumbnail ── */}
+                      {/* ── Output Chamber (with floating cog thumbnail) ── */}
+                      <div className="relative">
                       {isRunActive && (
-                        <div className="flex justify-end">
-                          <button
-                            onClick={scrollToInlineEngine}
-                            data-testid="button-tab-cog-thumb"
-                            className="cursor-pointer group"
-                            title="Click to scroll to engine"
+                        <button
+                          onClick={scrollToInlineEngine}
+                          data-testid="button-tab-cog-thumb"
+                          className="absolute top-2 right-2 z-10 cursor-pointer group"
+                          title="Click to scroll to engine"
+                          style={{ pointerEvents: "auto" }}
+                        >
+                          <div
+                            className="rounded-xl overflow-hidden flex flex-col items-center"
+                            style={{
+                              background: "rgba(8,11,16,0.82)",
+                              backdropFilter: "blur(14px)",
+                              WebkitBackdropFilter: "blur(14px)",
+                              border: "1px solid rgba(0,229,255,0.18)",
+                              boxShadow: "0 3px 18px rgba(0,0,0,0.50), 0 0 10px rgba(0,229,255,0.07)",
+                              padding: "6px 6px 4px",
+                            }}
                           >
-                            <div
-                              className="rounded-xl overflow-hidden flex flex-col items-center"
-                              style={{
-                                background: "rgba(8,11,16,0.75)",
-                                backdropFilter: "blur(12px)",
-                                WebkitBackdropFilter: "blur(12px)",
-                                border: "1px solid rgba(0,229,255,0.15)",
-                                boxShadow: "0 2px 16px rgba(0,0,0,0.45), 0 0 8px rgba(0,229,255,0.06)",
-                                padding: "6px 6px 4px",
-                              }}
-                            >
-                              <div style={{ width: 72, height: 72, pointerEvents: "none" }}>
-                                <CircularProtocolEngine
-                                  phaseTimeline={enginePhaseTimeline}
-                                  runState={runState}
-                                  completedCount={completedCount}
-                                  size={72}
-                                />
-                              </div>
-                              <div className="flex items-center gap-1.5 mt-0.5 px-1">
-                                <span className="text-[9px] font-mono font-bold tracking-wider" style={{ color: "rgba(0,229,255,0.85)" }}>
-                                  P{status?.currentPhaseIndex != null ? status.currentPhaseIndex + 1 : completedCount}/{status?.routePhaseCount ?? TOTAL_PHASES}
-                                </span>
-                                <span className="text-[9px] font-mono" style={{ color: "rgba(0,229,255,0.45)" }}>|</span>
-                                <span className="text-[9px] font-mono tabular-nums" style={{ color: "rgba(0,229,255,0.72)" }}>
-                                  {elapsedSeconds > 0 ? fmtTimeThumb(elapsedSeconds) : "--:--"}
-                                </span>
-                              </div>
+                            <div style={{ width: 72, height: 72, pointerEvents: "none" }}>
+                              <CircularProtocolEngine
+                                phaseTimeline={enginePhaseTimeline}
+                                runState={runState}
+                                completedCount={completedCount}
+                                size={72}
+                              />
                             </div>
-                          </button>
-                        </div>
+                            <div className="flex items-center gap-1.5 mt-0.5 px-1">
+                              <span className="text-[9px] font-mono font-bold tracking-wider" style={{ color: "rgba(0,229,255,0.85)" }}>
+                                P{status?.currentPhaseIndex != null ? status.currentPhaseIndex + 1 : completedCount}/{status?.routePhaseCount ?? TOTAL_PHASES}
+                              </span>
+                              <span className="text-[9px] font-mono" style={{ color: "rgba(0,229,255,0.45)" }}>|</span>
+                              <span className="text-[9px] font-mono tabular-nums" style={{ color: "rgba(0,229,255,0.72)" }}>
+                                {elapsedSeconds > 0 ? fmtTimeThumb(elapsedSeconds) : "--:--"}
+                              </span>
+                            </div>
+                          </div>
+                        </button>
                       )}
-
-                      {/* ── Output Chamber ── */}
                       {comparisonGroupId && comparisonGroupStatus ? (
                         <MultiModelComparisonView
                           groupStatus={comparisonGroupStatus}
@@ -5413,6 +5411,7 @@ export default function PublicHome() {
                       ) : (
                         <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} activeTab={isFinished ? resultTab : undefined} etaSecs={etaSecs} />
                       )}
+                      </div>
 
 
                       {/* ── System Mode: Phase Timeline + Execution Proof ── */}
