@@ -1015,6 +1015,27 @@ function CommandInput({ input, setInput, onRun, runState, selectedProvider, cont
           {PROVIDER_LIST.find(p => p.id === selectedProvider)?.label ?? "OpenAI"}
         </div>
       </div>
+      {!input.trim() && !isRunning && (
+        <div className="px-3 sm:px-5 py-2.5 border-b border-white/5" data-testid="section-getting-started">
+          <p className="text-[13px] font-mono leading-relaxed mb-2" style={{ color: "rgba(229,233,240,0.72)" }}>
+            Paste any text, upload a document, or describe something personal. Choose an analysis type and content type, then hit Analyze.
+          </p>
+          <div className="space-y-1.5">
+            <div className="flex items-start gap-2">
+              <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
+              <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.65)" }}>Select a provider below or bring your own API key</span>
+            </div>
+            <div className="flex items-start gap-2">
+              <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
+              <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.65)" }}>Enter your content in the command input area</span>
+            </div>
+            <div className="flex items-start gap-2">
+              <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
+              <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.65)" }}>Results arrive in 3–12 minutes depending on depth</span>
+            </div>
+          </div>
+        </div>
+      )}
       {/* Analysis type selector */}
       <div className="px-3 sm:px-5 py-2.5 border-b border-white/5 flex items-center gap-2 sm:gap-3 min-w-0">
         <span className="text-sm font-semibold uppercase tracking-wider shrink-0" style={{ color: "rgba(74,222,128,0.65)" }}>Focus Area</span>
@@ -2918,6 +2939,22 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
             </div>
           </div>
 
+          {/* ── CTA Button ── */}
+          <div className="flex justify-center pt-2 pb-4">
+            <Button
+              onClick={onGoToExecution}
+              data-testid="button-begin-execution"
+              className="font-orbitron tracking-[0.2em] text-[12px] sm:text-[12px] px-7 sm:px-10 font-bold h-10 sm:h-11 transition-all duration-200 hover:scale-[1.03]"
+              style={{
+                background: "linear-gradient(135deg, #00e5ff 0%, #e5c070 50%, #00e5ff 100%)",
+                color: "#0b0f14",
+                boxShadow: "0 0 28px rgba(0,229,255,0.88), 0 0 56px rgba(0,229,255,0.12), inset 0 1px 0 rgba(255,255,255,0.20)",
+                border: "1px solid rgba(102,240,255,0.50)",
+              }}>
+              <Zap className="w-4 h-4 mr-2" />START ANALYZING
+            </Button>
+          </div>
+
           {/* ── What Makes This Different ── */}
           <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(251,191,36,0.12)" }} data-testid="section-what-makes-different">
             <div className="px-4 py-2.5 border-b flex items-center gap-2" style={{ borderColor: "rgba(251,191,36,0.08)", background: "rgba(251,191,36,0.03)" }}>
@@ -2971,22 +3008,6 @@ function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => vo
               ))}
             </div>
           </TooltipProvider>
-
-          {/* ── CTA Button ── */}
-          <div className="flex justify-center pt-2 pb-4">
-            <Button
-              onClick={onGoToExecution}
-              data-testid="button-begin-execution"
-              className="font-orbitron tracking-[0.2em] text-[12px] sm:text-[12px] px-7 sm:px-10 font-bold h-10 sm:h-11 transition-all duration-200 hover:scale-[1.03]"
-              style={{
-                background: "linear-gradient(135deg, #00e5ff 0%, #e5c070 50%, #00e5ff 100%)",
-                color: "#0b0f14",
-                boxShadow: "0 0 28px rgba(0,229,255,0.88), 0 0 56px rgba(0,229,255,0.12), inset 0 1px 0 rgba(255,255,255,0.20)",
-                border: "1px solid rgba(102,240,255,0.50)",
-              }}>
-              <Zap className="w-4 h-4 mr-2" />START ANALYZING
-            </Button>
-          </div>
 
         </div>
       </div>
@@ -5036,61 +5057,6 @@ export default function PublicHome() {
 
                   {!returningChecking && returningPhases === null && (runState === "idle" || runState === "error") && (
                     <>
-                      {!input.trim() && runState === "idle" && (
-                        <div className="space-y-3" data-testid="section-getting-started">
-                          <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.10)" }}>
-                            <div className="px-4 py-2.5 border-b flex items-center gap-2" style={{ borderColor: "rgba(0,229,255,0.08)", background: "rgba(0,229,255,0.03)" }}>
-                              <Terminal className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.90)" }} />
-                              <span className="font-orbitron text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(0,229,255,0.92)" }}>Getting Started</span>
-                            </div>
-                            <div className="px-4 py-3 space-y-2.5">
-                              <p className="text-[13px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.72)" }}>
-                                Paste any text, upload a document, or describe something personal. Choose an analysis type and content type, then hit Analyze.
-                              </p>
-                              <div className="space-y-1.5">
-                                <div className="flex items-start gap-2">
-                                  <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
-                                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.65)" }}>Select a provider below or bring your own API key</span>
-                                </div>
-                                <div className="flex items-start gap-2">
-                                  <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
-                                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.65)" }}>Enter your content in the command input area</span>
-                                </div>
-                                <div className="flex items-start gap-2">
-                                  <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
-                                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.65)" }}>Results arrive in 3–12 minutes depending on depth</span>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(251,191,36,0.12)" }}>
-                            <div className="px-4 py-2.5 border-b flex items-center gap-2" style={{ borderColor: "rgba(251,191,36,0.08)", background: "rgba(251,191,36,0.03)" }}>
-                              <Zap className="w-3.5 h-3.5" style={{ color: "rgba(251,191,36,0.92)" }} />
-                              <span className="font-orbitron text-[12px] tracking-[0.12em] uppercase" style={{ color: "rgba(251,191,36,0.90)" }}>What Makes This Different</span>
-                            </div>
-                            <div className="px-4 py-3 space-y-3">
-                              <p className="text-[13px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.65)" }}>
-                                Standard AI skims the surface. RESONANCE goes deeper — uncovering meaning, context, and connections that other tools consistently miss.
-                              </p>
-                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-2.5">
-                                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }}>
-                                  <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(251,191,36,0.88)" }}>Deeper Understanding</div>
-                                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.65)" }}>See what others miss — subtext, contradictions, and layered meaning.</div>
-                                </div>
-                                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }}>
-                                  <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(251,191,36,0.88)" }}>Proof You Can Check</div>
-                                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.65)" }}>Every finding comes with a tamper-proof verification report.</div>
-                                </div>
-                                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }}>
-                                  <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(251,191,36,0.88)" }}>Your Content Stays Yours</div>
-                                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.65)" }}>Nothing is stored, shared, or used for training.</div>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      )}
 
                       <ProviderPanel
                         selectedProvider={provider}
