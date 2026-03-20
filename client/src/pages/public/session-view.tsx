@@ -29,15 +29,16 @@ interface SessionProof {
 
 interface SelfCorrectionReport {
   autoCorrected: boolean;
-  recoveryReason: string | null;
-  inferredTaskType: { categoryId: string; typeId: string } | null;
-  recoverabilityScore: number | null;
-  missingElements: string[];
-  scaffoldGenerated: boolean;
-  scaffoldContent: string | null;
-  originalInputPreserved: string | null;
+  recoveryReason?: string | null;
+  correctionApplied?: string | null;
+  inferredTaskType?: { categoryId: string; typeId: string } | null;
+  recoverabilityScore?: number | null;
+  missingElements?: string[];
+  scaffoldGenerated?: boolean;
+  scaffoldContent?: string | null;
+  originalInputPreserved?: string | null;
   correctionChangedOutcome: boolean;
-  executionPath: string | null;
+  executionPath?: string | null;
 }
 
 interface PublicSessionViewData {
@@ -231,6 +232,9 @@ function AtAGlanceSummary({ data }: { data: PublicSessionViewData }) {
 }
 
 function SelfCorrectionReportPanel({ report }: { report: SelfCorrectionReport }) {
+  const isAdminReport = 'inferredTaskType' in report && 'recoverabilityScore' in report;
+  const displayReason = report.correctionApplied || report.recoveryReason || "—";
+
   return (
     <div
       className="rounded-lg px-5 py-4 mb-6"
@@ -243,7 +247,7 @@ function SelfCorrectionReportPanel({ report }: { report: SelfCorrectionReport })
       <div className="flex items-center gap-2 mb-3">
         <AlertCircle size={14} style={{ color: "rgba(255,191,0,0.7)" }} />
         <span className="font-orbitron text-xs tracking-[0.15em] uppercase font-bold" style={{ color: "rgba(255,191,0,0.8)" }}>
-          Self-Correction Report
+          {isAdminReport ? "Self-Correction Report" : "Input Correction Applied"}
         </span>
         {report.executionPath && (
           <span className="text-[10px] px-2 py-0.5 rounded-full font-mono" style={{
@@ -258,36 +262,40 @@ function SelfCorrectionReportPanel({ report }: { report: SelfCorrectionReport })
 
       <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm" data-testid="sc-report-details">
         <div>
-          <span style={{ color: "rgba(255,255,255,0.35)" }}>Recovery Reason</span>
+          <span style={{ color: "rgba(255,255,255,0.35)" }}>{isAdminReport ? "Recovery Reason" : "Correction Applied"}</span>
           <div className="font-mono text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="sc-recovery-reason">
-            {report.recoveryReason || "—"}
+            {displayReason}
           </div>
         </div>
-        <div>
-          <span style={{ color: "rgba(255,255,255,0.35)" }}>Inferred Task Type</span>
-          <div className="font-mono text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="sc-inferred-task-type">
-            {report.inferredTaskType ? `${report.inferredTaskType.categoryId} / ${report.inferredTaskType.typeId}` : "—"}
-          </div>
-        </div>
-        <div>
-          <span style={{ color: "rgba(255,255,255,0.35)" }}>Recoverability Score</span>
-          <div className="font-mono text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="sc-recoverability-score">
-            {report.recoverabilityScore !== null ? `${report.recoverabilityScore}/100` : "—"}
-          </div>
-        </div>
-        <div>
-          <span style={{ color: "rgba(255,255,255,0.35)" }}>Scaffold Injected</span>
-          <div className="font-mono text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="sc-scaffold-generated">
-            {report.scaffoldGenerated ? "Yes" : "No"}
-          </div>
-        </div>
+        {isAdminReport && (
+          <>
+            <div>
+              <span style={{ color: "rgba(255,255,255,0.35)" }}>Inferred Task Type</span>
+              <div className="font-mono text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="sc-inferred-task-type">
+                {report.inferredTaskType ? `${report.inferredTaskType.categoryId} / ${report.inferredTaskType.typeId}` : "—"}
+              </div>
+            </div>
+            <div>
+              <span style={{ color: "rgba(255,255,255,0.35)" }}>Recoverability Score</span>
+              <div className="font-mono text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="sc-recoverability-score">
+                {report.recoverabilityScore !== null && report.recoverabilityScore !== undefined ? `${report.recoverabilityScore}/100` : "—"}
+              </div>
+            </div>
+            <div>
+              <span style={{ color: "rgba(255,255,255,0.35)" }}>Scaffold Injected</span>
+              <div className="font-mono text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="sc-scaffold-generated">
+                {report.scaffoldGenerated ? "Yes" : "No"}
+              </div>
+            </div>
+          </>
+        )}
         <div>
           <span style={{ color: "rgba(255,255,255,0.35)" }}>Correction Changed Outcome</span>
           <div className="font-mono text-xs mt-0.5" style={{ color: report.correctionChangedOutcome ? "rgba(255,191,0,0.9)" : "rgba(255,255,255,0.7)" }} data-testid="sc-changed-outcome">
             {report.correctionChangedOutcome ? "Yes — task type was reclassified from original selection" : "No — original task type preserved"}
           </div>
         </div>
-        {report.missingElements.length > 0 && (
+        {isAdminReport && report.missingElements && report.missingElements.length > 0 && (
           <div>
             <span style={{ color: "rgba(255,255,255,0.35)" }}>Missing Elements</span>
             <div className="font-mono text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="sc-missing-elements">
@@ -297,7 +305,7 @@ function SelfCorrectionReportPanel({ report }: { report: SelfCorrectionReport })
         )}
       </div>
 
-      {report.scaffoldContent && (
+      {isAdminReport && report.scaffoldContent && (
         <div className="mt-3 pt-3" style={{ borderTop: "1px solid rgba(255,191,0,0.08)" }}>
           <span className="text-xs" style={{ color: "rgba(255,255,255,0.35)" }}>Injected Scaffold</span>
           <div className="font-mono text-xs mt-1 px-3 py-2 rounded" style={{

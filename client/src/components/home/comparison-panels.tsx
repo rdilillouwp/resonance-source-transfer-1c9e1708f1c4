@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { Shield, Lock, Loader2, CheckCircle2, AlertTriangle, ImageIcon, FileText, RefreshCw, ChevronRight, ScrollText, X } from "lucide-react";
 import { DiffPanel } from "@/components/diff-panel";
-import { PHASE_INFO } from "./phase-components";
+import { PHASE_INFO } from "@shared/constants";
 import { PhaseBreakdownSection } from "./phase-components";
 import type { PublicStatus, RunState, PhaseTimelineEntry, ResultTab } from "./types";
 import { TOTAL_PHASES } from "./types";

@@ -2,45 +2,11 @@ import { useState } from "react";
 import { Activity, Shield } from "lucide-react";
 import { type PhaseTimelineEntry, type ExecutionTraceSignal, type ExecutionProof } from "./types";
 import { SystemBundleCard, SystemBundleField } from "./system-mode";
+import { PHASE_INFO } from "@shared/constants";
 
-const TRACE_PHASE_NAMES: Record<string, string> = {
-  "1": "Content Reading",
-  "2": "Structural Examination",
-  "3": "Voice & Style Detection",
-  "4": "Emotional Tone Calibration",
-  "5": "Deep Pattern Scan",
-  "6": "Theme & Motif Matching",
-  "7": "Perspective Analysis",
-  "8": "Fact Cross-Check",
-  "9": "Consistency Review",
-  "9b": "Evidence Credibility Check",
-  "10": "Contextual Reference Mapping",
-  "11": "In-Depth Analysis",
-  "12": "Idea Flow Tracing",
-  "13": "Source Evaluation",
-  "14": "Depth & Quality Assessment",
-  "15": "Quality Benchmarking",
-  "15b": "Signal Combination",
-  "16": "Validation Checks",
-  "17": "Review Pass",
-  "18": "Quality Assurance",
-  "19": "Verification Generation",
-  "20": "Results Assembly",
-  "21": "Final Quality Gate",
-  "22": "Weak Point Localization",
-  "23": "Residual Signal Extraction",
-  "24": "Output Delivery",
-  "P1": "Literal Observation Cataloguing",
-  "P2": "Symbolic Structure Parsing",
-  "P3": "Emotional Tone Mapping",
-  "P4": "Experiential Signal Detection",
-  "P5": "Identity Layer Detection",
-  "P6": "Resonance Mapping",
-  "P7": "Readiness Assessment",
-  "P8": "Experiential Sequence Analysis",
-  "P9": "Psychological Synthesis",
-  "P10": "Profile Compilation",
-};
+const TRACE_PHASE_NAMES: Record<string, string> = Object.fromEntries(
+  Object.entries(PHASE_INFO).map(([k, v]) => [k, v.name])
+);
 
 function humanizeReason(reason: string): string {
   if (/prerequisite.*has not passed/i.test(reason)) {

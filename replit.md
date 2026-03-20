@@ -1,9 +1,13 @@
 # RESONANCE Runtime Engine
 
-## Recent Changes (Forensic Audit - March 20, 2026)
-- Fixed critical database schema synchronization: Added missing columns (display_mode, memory_enabled, decisive_reasoning_elements, etc.) to sessions and user_sessions tables, created user_memory_profiles and memory_entries tables
-- Fixed credibility_scores_claim_id_unique constraint (was index, upgraded to proper constraint) — this was blocking all drizzle-kit push operations
-- Removed duplicate constant definitions from home/types.ts (NAV_ITEMS, USE_CASE_OPTIONS, COMPARISON_OPTIONS, RECOMMEND_OPTIONS, RATING_CATEGORIES) — these were dead code from the home.tsx refactor, actual definitions live in public-sidebar.tsx and review-gate.tsx
+## Recent Changes (Launch Hardening - March 20, 2026)
+- Schema safety: `server/lib/schema-health.ts` validates required tables/columns at startup, hard-fails on drift. `scripts/post-merge.sh` uses `--force` for drizzle-kit push.
+- Admin endpoint `GET /api/admin/schema-health` exposes last schema validation result.
+- Public payload sanitization: `shared/public-mappings.ts` provides sanitizeRouteProfile, sanitizeRecoveryReason, sanitizeSelfCorrectionReport, sanitizeSessionForPublic. Applied to public session view endpoint — non-admin viewers get sanitized route profiles and stripped internal fields.
+- Shared constants consolidated into `shared/constants.ts` — single canonical source for USE_CASE_OPTIONS, COMPARISON_OPTIONS, RECOMMEND_OPTIONS, RATING_CATEGORIES, PHASE_INFO, POLLING_INTERVAL_ACTIVE_MS (3000), POLLING_INTERVAL_IDLE_MS (30000). All consumers (review-gate.tsx, phase-components.tsx, execution-panels.tsx, comparison-panels.tsx, reviews.tsx, home.tsx) re-export from this canonical source.
+- Dead code: `attached_assets/_old_CircularProtocolEngine.tsx` removed.
+- Trust surface: Reviews page reframed as "Early-Access Reviews" with honest messaging. Downloads hub verified (correctly filters completed sessions).
+- Polling normalized: 3000ms active, 30000ms idle (visibility-change-based throttling). Timer cleanup on unmount/route change/completion/failure/abandonment.
 
 ## Overview
 RESONANCE Runtime Engine is a full-stack application implementing the Urban Wolf/RESONANCE Protocol v1.1. It is a 21-phase AI content analysis and output structuring system designed to deliver "Controlled AI, Certified Output." The system ensures reproducible and integrated AI content generation through strict phase sequencing, deterministic validation, robust retry logic, global Section 0 enforcement, and verifiable execution proofs. Its core purpose is to provide a reliable and certifiable AI content generation platform with significant business and market potential.

@@ -21,6 +21,8 @@ import { generateImageBuffer } from "./replit_integrations/image/client";
 import { callModel, resolveAdminApiKey, getAdminIntegratedProviders } from "./lib/runtime/providers";
 import { createHash, randomUUID } from "crypto";
 import { sanitizeProtocolOutput } from "./lib/output-sanitizer";
+import { sanitizeRouteProfile, sanitizeRecoveryReason, sanitizeSelfCorrectionReport, sanitizeSessionForPublic, sanitizePhaseId, sanitizeDisplayMode } from "@shared/public-mappings";
+import { getLastHealthResult, checkSchemaHealth } from "./lib/schema-health";
 import { compressOutput, detectDisplayMode, isValidDisplayMode, type DisplayMode } from "./lib/runtime/output-compression-engine";
 import { computeObjectiveScores } from "./objective-scoring";
 import { isMetaInput, META_RESPONSE } from "./lib/runtime/meta-detector";
@@ -1618,6 +1620,19 @@ export async function registerRoutes(
     } else {
       res.json({ authenticated: false });
     }
+  });
+
+  app.get("/api/admin/schema-health", async (req, res) => {
+    const token = getAdminTokenFromReq(req);
+    if (!token || !adminTokens.has(token)) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+    const refresh = req.query.refresh === "true";
+    const result = refresh ? await checkSchemaHealth() : getLastHealthResult();
+    if (!result) {
+      return res.json({ valid: true, missingTables: [], missingColumns: [], checkedAt: null, message: "No health check has been run yet" });
+    }
+    res.json(result);
   });
 
   app.post("/api/admin/logout", async (req, res) => {
@@ -5444,7 +5459,24 @@ Rules:
         .filter(l => l.action === "phase_passed" && l.output)
         .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
         .map(l => ({ phaseId: l.details && (l.details as any).phaseId, output: l.output, createdAt: l.createdAt }));
-      return res.json({ sessionId, status: session.status, routeProfile: session.routeProfile, phaseRoute: session.phaseRoute, phaseOutputs });
+      const phasesAdminToken = getAdminTokenFromReq(req);
+      const phasesIsAdmin = !!(phasesAdminToken && adminTokens.has(phasesAdminToken));
+
+      const sanitizedPhaseOutputs = phasesIsAdmin
+        ? phaseOutputs
+        : phaseOutputs.map(po => ({
+            phaseId: po.phaseId ? sanitizePhaseId(po.phaseId) : po.phaseId,
+            output: po.output,
+            createdAt: po.createdAt,
+          }));
+
+      return res.json({
+        sessionId,
+        status: session.status,
+        routeProfile: phasesIsAdmin ? session.routeProfile : sanitizeRouteProfile(session.routeProfile as string),
+        ...(phasesIsAdmin ? { phaseRoute: session.phaseRoute } : {}),
+        phaseOutputs: sanitizedPhaseOutputs,
+      });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
@@ -6895,7 +6927,7 @@ Be specific about content differences, not process details. Do not mention inter
         : null;
       const serverCompletedAt = statusIsTerminal ? (lastPhaseExec ? new Date(lastPhaseExec.updatedAt).getTime() : serverStartedAt) : null;
 
-      res.json({
+      const statusPayload: Record<string, any> = {
         status,
         provider: session.provider,
         completedCount,
@@ -6924,7 +6956,9 @@ Be specific about content differences, not process details. Do not mention inter
         autoCorrected: wasAutoCorrected,
         autoCorrectionNote: wasAutoCorrected && !isAdmin ? "Input interpreted and structured automatically" : null,
         selfCorrectionReport: wasAutoCorrected && isAdmin ? selfCorrectionInfo : null,
-      });
+      };
+
+      res.json(isAdmin ? statusPayload : sanitizeSessionForPublic(statusPayload));
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
@@ -7021,16 +7055,16 @@ Be specific about content differences, not process details. Do not mention inter
         ? compressOutput(sanitizeProtocolOutput(session.standardOutput) || session.standardOutput, null, effectiveDisplayMode).renderedOutput
         : null;
 
-      res.json({
+      const responsePayload: Record<string, any> = {
         sessionId,
         status: session.status,
         provider: session.provider,
         createdAt: session.createdAt,
-        routeProfile: session.routeProfile || "full",
+        routeProfile: isAdminViewer ? (session.routeProfile || "full") : sanitizeRouteProfile(session.routeProfile as string),
         standardOutput: compressedStandardOutput || session.standardOutput || null,
         userInput,
         protocolOutput: compressionResult.renderedOutput ?? protocolOutput,
-        displayMode: effectiveDisplayMode,
+        displayMode: isAdminViewer ? effectiveDisplayMode : sanitizeDisplayMode(effectiveDisplayMode),
         renderedCompressionLevel: compressionResult.renderedCompressionLevel,
         integrityScore,
         proof,
@@ -7065,8 +7099,22 @@ Be specific about content differences, not process details. Do not mention inter
             correctionChangedOutcome: pubDidChange,
             executionPath: session.executionPath ?? publicScDetails?.execution_path ?? null,
           };
-        })() : null,
-      });
+        })() : publicWasAutoCorrected ? sanitizeSelfCorrectionReport({
+          autoCorrected: true,
+          recoveryReason: publicScDetails?.recovery_reason ?? null,
+          inferredTaskType: publicScDetails?.inferred_task_type ?? null,
+          correctionChangedOutcome: (() => {
+            const pubInferredType = publicScDetails?.inferred_task_type ?? null;
+            const pubOriginalType = session.analysisType as { categoryId?: string; typeId?: string } | null;
+            return pubInferredType !== null && (
+              pubInferredType.categoryId !== pubOriginalType?.categoryId ||
+              pubInferredType.typeId !== pubOriginalType?.typeId
+            );
+          })(),
+        }) : null,
+      };
+
+      res.json(isAdminViewer ? responsePayload : sanitizeSessionForPublic(responsePayload));
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }

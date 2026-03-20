@@ -6,13 +6,25 @@ import {
 } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Activity, Play, Star, Terminal, KeyRound, History, LogOut } from "lucide-react";
+import { NAV_ITEMS_DATA } from "@shared/constants";
 
-export const NAV_ITEMS = [
-  { key: "runtime"   as Section, icon: Activity, label: "Overview",  tip: "See how the analysis engine works" },
-  { key: "execution" as Section, icon: Play,     label: "Analyze",   tip: "Submit content to be analyzed" },
-] as const;
+const ICON_MAP: Record<string, typeof Activity> = {
+  runtime: Activity,
+  execution: Play,
+  reviews: Star,
+};
 
-const REVIEWS_NAV = { icon: Star, label: "Reviews", tip: "What others are saying", path: "/reviews" } as const;
+export const NAV_ITEMS = NAV_ITEMS_DATA
+  .filter(item => item.key !== "reviews")
+  .map(item => ({
+    key: item.key as Section,
+    icon: ICON_MAP[item.key] || Activity,
+    label: item.label,
+    tip: item.tip,
+  }));
+
+const reviewsData = NAV_ITEMS_DATA.find(item => item.key === "reviews")!;
+const REVIEWS_NAV = { icon: Star, label: reviewsData.label, tip: reviewsData.tip, path: reviewsData.path } as const;
 
 export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick, isAuthenticated, onLogout }: { activeSection: Section; onSelect: (s: Section) => void; onCogClick: () => void; onApiAccessClick: () => void; isAuthenticated: boolean; onLogout: () => void }) {
   const [, setLocation] = useLocation();

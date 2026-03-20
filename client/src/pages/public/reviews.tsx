@@ -19,19 +19,18 @@ interface ReviewRecord {
   createdAt: string;
 }
 
-const RATING_CATEGORIES = [
-  { key: "accuracy", label: "Accuracy", question: "How accurate or truthful did the analysis feel?", low: "Mostly wrong", high: "Highly accurate" },
-  { key: "depth", label: "Depth", question: "How deep or thorough was the analysis?", low: "Surface-level", high: "Exceptionally deep" },
-  { key: "usefulness", label: "Usefulness", question: "How useful were the results to you?", low: "Not useful", high: "Extremely useful" },
-  { key: "clarity", label: "Clarity", question: "How clear and understandable was the output?", low: "Confusing", high: "Crystal clear" },
-  { key: "overall", label: "Overall Experience", question: "How would you rate the overall experience?", low: "Poor", high: "Excellent" },
-] as const;
+import { RATING_CATEGORIES, NAV_ITEMS_DATA } from "@shared/constants";
 
-const NAV_ITEMS = [
-  { key: "runtime", icon: Activity, label: "Overview", tip: "See how the analysis engine works", path: "/", hash: "" },
-  { key: "execution", icon: Play, label: "Analyze", tip: "Submit content to be analyzed", path: "/", hash: "#analyze" },
-  { key: "reviews", icon: Star, label: "Reviews", tip: "What others are saying", path: "/reviews", hash: "" },
-] as const;
+const ICON_MAP: Record<string, typeof Activity> = {
+  runtime: Activity,
+  execution: Play,
+  reviews: Star,
+};
+
+const NAV_ITEMS = NAV_ITEMS_DATA.map(item => ({
+  ...item,
+  icon: ICON_MAP[item.key] || Activity,
+}));
 
 function AnimatedBackground() {
   return (
@@ -247,8 +246,8 @@ function ReviewsContent() {
           <Star className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.70)" }} />
         </div>
         <div>
-          <div className="text-sm font-mono font-bold text-white/70">User Reviews</div>
-          <div className="text-[12px] font-mono text-white/40">What people are actually finding when they use RESONANCE</div>
+          <div className="text-sm font-mono font-bold text-white/70">Early-Access Reviews</div>
+          <div className="text-[12px] font-mono text-white/40">Real feedback from early-access users testing RESONANCE</div>
         </div>
       </div>
 
@@ -261,7 +260,7 @@ function ReviewsContent() {
       {!isLoading && parsed.length === 0 && (
         <div className="glass-panel rounded-xl p-6 text-center space-y-2">
           <Star className="w-6 h-6 text-white/30 mx-auto" />
-          <div className="text-xs font-mono text-white/40">No reviews yet. Be the first to run an analysis and leave a review.</div>
+          <div className="text-xs font-mono text-white/40">No reviews yet. RESONANCE is in early access — run an analysis and share your experience.</div>
         </div>
       )}
 

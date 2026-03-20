@@ -1,34 +1,9 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, Star, AlertCircle, Loader2 } from "lucide-react";
+import { USE_CASE_OPTIONS, COMPARISON_OPTIONS, RECOMMEND_OPTIONS, RATING_CATEGORIES } from "@shared/constants";
 
-export const USE_CASE_OPTIONS = [
-  "Creative writing / fiction",
-  "Research or journalism",
-  "Personal exploration",
-  "Professional / enterprise content",
-  "AI output testing",
-  "Other",
-];
-
-export const COMPARISON_OPTIONS = [
-  "Much better",
-  "Somewhat better",
-  "About the same",
-  "Somewhat worse",
-  "Much worse",
-  "Not sure",
-];
-
-export const RECOMMEND_OPTIONS = ["Absolutely", "Yes", "Maybe", "Probably not", "No"] as const;
-
-export const RATING_CATEGORIES = [
-  { key: "accuracy", label: "Accuracy", question: "How accurate or truthful did the analysis feel?", low: "Mostly wrong", high: "Highly accurate" },
-  { key: "depth", label: "Depth", question: "How deep or thorough was the analysis?", low: "Surface-level", high: "Exceptionally deep" },
-  { key: "usefulness", label: "Usefulness", question: "How useful were the results to you?", low: "Not useful", high: "Extremely useful" },
-  { key: "clarity", label: "Clarity", question: "How clear and understandable was the output?", low: "Confusing", high: "Crystal clear" },
-  { key: "overall", label: "Overall Experience", question: "How would you rate the overall experience?", low: "Poor", high: "Excellent" },
-] as const;
+export { USE_CASE_OPTIONS, COMPARISON_OPTIONS, RECOMMEND_OPTIONS, RATING_CATEGORIES };
 
 export function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId: number | null; accessToken: string | null; onSubmitted: () => void }) {
   const [useCase, setUseCase]           = useState("");

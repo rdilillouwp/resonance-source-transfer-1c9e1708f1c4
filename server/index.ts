@@ -63,6 +63,26 @@ app.use((req, res, next) => {
 });
 
 (async () => {
+  const { checkSchemaHealth } = await import("./lib/schema-health");
+  try {
+    const health = await checkSchemaHealth();
+    if (!health.valid) {
+      console.error("[SCHEMA-HEALTH] Schema validation FAILED — refusing to start.");
+      if (health.missingTables.length > 0) {
+        console.error(`[SCHEMA-HEALTH] Missing tables: ${health.missingTables.join(", ")}`);
+      }
+      if (health.missingColumns.length > 0) {
+        console.error(`[SCHEMA-HEALTH] Missing columns: ${health.missingColumns.map(c => `${c.table}.${c.column}`).join(", ")}`);
+      }
+      console.error("[SCHEMA-HEALTH] Run 'npx drizzle-kit push --force' to fix schema drift.");
+      process.exit(1);
+    }
+    console.log(`[SCHEMA-HEALTH] Schema validation passed at ${health.checkedAt}`);
+  } catch (err) {
+    console.error("[SCHEMA-HEALTH] Schema health check failed:", err);
+    process.exit(1);
+  }
+
   await registerRoutes(httpServer, app);
 
   app.use((err: any, _req: Request, res: Response, next: NextFunction) => {

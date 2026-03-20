@@ -34,6 +34,7 @@ import { PublicSidebar, NAV_ITEMS } from "@/components/home/public-sidebar";
 import { ReviewGate } from "@/components/home/review-gate";
 import { InviteGate } from "@/components/home/invite-gate";
 import { TermsModal, ApiAccessRequestDialog } from "@/components/home/modals";
+import { POLLING_INTERVAL_ACTIVE_MS, POLLING_INTERVAL_IDLE_MS } from "@shared/constants";
 
 export default function PublicHome() {
   const [activeSection, setActiveSection] = useState<Section>(() => {
@@ -211,6 +212,7 @@ export default function PublicHome() {
 
   const stopComparisonPolling = () => {
     if (comparisonPollRef.current) { clearInterval(comparisonPollRef.current); comparisonPollRef.current = null; }
+    comparisonPollFnRef.current = null;
   };
 
   const comparisonPollInFlightRef = useRef(false);
@@ -241,8 +243,9 @@ export default function PublicHome() {
         }
       } catch { } finally { comparisonPollInFlightRef.current = false; }
     };
+    comparisonPollFnRef.current = poll;
     poll();
-    comparisonPollRef.current = setInterval(poll, 1000);
+    comparisonPollRef.current = setInterval(poll, POLLING_INTERVAL_ACTIVE_MS);
   };
 
   const handleRunComparison = async () => {
@@ -323,8 +326,43 @@ export default function PublicHome() {
 
   const stopPolling = () => {
     if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null; }
+    pollFnRef.current = null;
   };
-  useEffect(() => () => { stopPolling(); stopComparisonPolling(); }, []);
+
+  const pollFnRef = useRef<(() => void) | null>(null);
+  const comparisonPollFnRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    const onVisChange = () => {
+      if (document.hidden) {
+        if (pollRef.current && pollFnRef.current) {
+          clearInterval(pollRef.current);
+          pollRef.current = setInterval(pollFnRef.current, POLLING_INTERVAL_IDLE_MS);
+        }
+        if (comparisonPollRef.current && comparisonPollFnRef.current) {
+          clearInterval(comparisonPollRef.current);
+          comparisonPollRef.current = setInterval(comparisonPollFnRef.current, POLLING_INTERVAL_IDLE_MS);
+        }
+      } else {
+        if (pollRef.current && pollFnRef.current) {
+          clearInterval(pollRef.current);
+          pollFnRef.current();
+          pollRef.current = setInterval(pollFnRef.current, POLLING_INTERVAL_ACTIVE_MS);
+        }
+        if (comparisonPollRef.current && comparisonPollFnRef.current) {
+          clearInterval(comparisonPollRef.current);
+          comparisonPollFnRef.current();
+          comparisonPollRef.current = setInterval(comparisonPollFnRef.current, POLLING_INTERVAL_ACTIVE_MS);
+        }
+      }
+    };
+    document.addEventListener("visibilitychange", onVisChange);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisChange);
+      stopPolling();
+      stopComparisonPolling();
+    };
+  }, []);
 
   const TICKER_MSGS_PROCESSING = [
     "Analysis in progress — reviewing structure",
@@ -426,8 +464,9 @@ export default function PublicHome() {
         }
       } catch { } finally { pollInFlightRef.current = false; }
     };
+    pollFnRef.current = poll;
     poll();
-    pollRef.current = setInterval(poll, 800);
+    pollRef.current = setInterval(poll, POLLING_INTERVAL_ACTIVE_MS);
   };
 
   const handleRun = async () => {
