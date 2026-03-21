@@ -3,9 +3,24 @@ import CircularProtocolEngine from "@/components/CircularProtocolEngine";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Terminal, Zap } from "lucide-react";
+import { useMemo } from "react";
+
+const IDLE_PHASE_TIMELINE = Array.from({ length: 36 }, (_, i) => ({
+  phaseNumber: i + 1,
+  state: "pending" as const,
+  retries: 0,
+  externalConstraintRetries: 0,
+}));
 
 export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: () => void }) {
   const { tierTimes } = useRuntimeStats();
+  const idleEngineSize = useMemo(() => {
+    const w = typeof window !== "undefined" ? window.innerWidth : 1024;
+    if (w < 480) return 260;
+    if (w < 640) return Math.min(w - 48, 320);
+    if (w < 1024) return 360;
+    return 400;
+  }, []);
 
   return (
     <div className="h-full flex flex-col animate-fade-up" style={{ background: "#0b0f14" }}>
@@ -67,9 +82,9 @@ export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: (
             </div>
           </div>
 
-          {/* ── Small Engine Accent ── */}
+          {/* ── Engine Accent ── */}
           <div className="flex justify-center">
-            <CircularProtocolEngine phaseTimeline={[]} runState="idle" completedCount={0} size={200} />
+            <CircularProtocolEngine phaseTimeline={IDLE_PHASE_TIMELINE} runState="idle" completedCount={0} size={idleEngineSize} />
           </div>
 
           {/* ── What is RESONANCE ── */}
