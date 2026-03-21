@@ -1,0 +1,188 @@
+Implement a strict low-depth entry classifier for the RESONANCE Runtime Engine.
+
+This is NOT a bypass.
+This is NOT intent-based.
+This is NOT based on answer generation.
+
+This classifier determines whether a prompt should START in a capped, low-depth route.
+
+================================================
+CORE PRINCIPLE
+================================================
+
+Low-depth means:
+
+The prompt can be answered correctly with a single-layer explanation,
+without requiring interpretation, abstraction, multiple perspectives, or reasoning chains.
+
+If there is ANY doubt → DO NOT classify as low-depth.
+
+Default = full protocol.
+
+================================================
+IMPLEMENT FUNCTION
+================================================
+
+Create:
+
+isLowDepthCandidate(input: string): boolean
+
+This function runs BEFORE classifyComplexity / detectPhaseRoute.
+
+================================================
+LOW-DEPTH CONDITIONS (ALL MUST BE TRUE)
+================================================
+
+1. SINGLE TASK
+- one clear request
+- no chaining (“and”, “then”, multiple outputs)
+- no multi-step instructions
+
+2. NO INTERPRETATION REQUIRED
+Reject if the prompt requires:
+- interpretation of meaning
+- symbolic reading
+- emotional understanding
+- contradiction analysis
+- hidden meaning extraction
+
+3. NO ABSTRACT / MULTI-DEFINITION CONCEPTS
+Reject if the prompt contains concepts that require layered explanation, such as:
+- entropy
+- recursion
+- identity
+- consciousness
+- meaning
+- belief
+- contradiction
+- self
+- trauma
+- symbolic language
+
+These are NOT low-depth even if phrased simply.
+
+4. NO ANALYSIS TRIGGERS
+Reject if the prompt includes or implies:
+- analyze
+- compare
+- evaluate
+- interpret
+- explain deeply
+- map
+- unpack
+- trace
+- multi-layer
+- contradiction
+- perspective
+
+5. NO QUOTED OR EMBEDDED CONTENT
+Reject if:
+- quotes are present
+- colon introduces content to interpret
+- user is asking about a passage or statement
+
+6. NO AMBIGUITY
+Reject if:
+- multiple meanings are possible
+- answer depends on context
+- prompt is vague (“help”, “make this better”)
+
+7. ANSWER CAN BE GIVEN IN ONE CLEAN PASS
+This is the final check:
+
+The prompt must be answerable correctly in one pass,
+without needing to rethink, revise, or expand the reasoning.
+
+If multiple reasoning steps or perspectives might be required → NOT low-depth.
+
+================================================
+EXAMPLES — MUST MATCH
+================================================
+
+LOW-DEPTH = TRUE
+- capital of france
+- largest planet in the solar system
+- define democracy
+- what is photosynthesis (basic explanation)
+- summarize this short paragraph: "Cities fail when systems are optimized separately."
+
+LOW-DEPTH = FALSE
+- what is entropy
+- what is recursion
+- define identity
+- what does this mean: "I got what I wanted and disappeared."
+- analyze the emotional contradiction: "I feel stronger but less real."
+- compare growth vs stability strategies
+- evaluate whether changing a belief changes identity
+- help
+- rewrite this better: "I feel stuck"
+
+================================================
+ROUTING BEHAVIOR
+================================================
+
+If isLowDepthCandidate(input) is TRUE:
+
+- route into a capped low-depth entry path
+- limit initial phase count
+- limit initial runtime depth
+- produce a proportionate response
+
+BUT:
+
+- allow expansion ONLY if strong, validated signals appear
+- do NOT expand just because the model uses rich language
+- do NOT expand based on its own output
+
+If FALSE:
+
+- proceed with normal routing (express / standard / deep)
+
+================================================
+EXPANSION RULE (CRITICAL)
+================================================
+
+Low-depth runs may expand ONLY if:
+
+- actual ambiguity is detected
+- protected-category content is present
+- hidden structure or contradiction is found in the input
+- multiple interpretations are genuinely required
+
+DO NOT expand because:
+- output looks analytical
+- language is complex
+- model generated rich explanation
+
+================================================
+RUNTIME PRESERVATION
+================================================
+
+This classifier must NOT change protocol behavior.
+
+For any prompt entering protocol:
+
+- steps remain dynamic
+- phases can activate, reactivate, and revisit
+- recursion and correction loops remain intact
+
+Low-depth only limits the START, not the engine itself.
+
+================================================
+ACCEPTANCE CRITERIA
+================================================
+
+1. Simple prompts no longer produce excessive multi-phase runs
+2. Low-depth responses remain clean and proportionate
+3. No conceptual prompts are incorrectly flattened
+4. Prompts like "what is entropy" still use full protocol
+5. No regression in deep reasoning quality
+6. No runaway expansion caused by model-generated text
+
+================================================
+FINAL RULE
+================================================
+
+If there is even a small chance the prompt needs layered reasoning:
+
+→ DO NOT classify as low-depth
