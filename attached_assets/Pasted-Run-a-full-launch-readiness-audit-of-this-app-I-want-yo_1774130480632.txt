@@ -1,0 +1,289 @@
+Run a full launch-readiness audit of this app.
+
+I want you to review the entire product as if it is about to go live to real users.
+
+Your role is not just to test functionality.
+Your role is to inspect:
+- UX quality
+- UI polish
+- visual consistency
+- overlap/clipping issues
+- spacing/alignment issues
+- responsiveness
+- interaction clarity
+- broken states
+- fake or dead UI
+- onboarding clarity
+- trust/readiness for launch
+
+Treat this like a pre-launch product review.
+
+==================================================
+PRIMARY GOAL
+==================================================
+
+Determine whether this app is truly ready for launch.
+
+Do not assume “working” means “launch ready.”
+
+You must aggressively inspect:
+- overlaps
+- text collisions
+- ring collisions
+- clipped labels
+- truncated text
+- unreadable sections
+- bad spacing
+- inconsistent padding
+- uneven ring balance
+- weak hierarchy
+- confusing flows
+- dead controls
+- hover/click mismatch
+- broken responsiveness
+- weird scroll behavior
+- inaccessible interactions
+- anything that makes the product feel unfinished
+
+==================================================
+CORE REVIEW STANDARD
+==================================================
+
+Review every screen, section, component, modal, ring, panel, card, control, and interaction through this lens:
+
+1. Is it functional?
+2. Is it visually correct?
+3. Is it understandable?
+4. Is it polished?
+5. Is it launch ready?
+
+If not, explain exactly why.
+
+==================================================
+VISUAL / LAYOUT AUDIT
+==================================================
+
+Inspect for all overlap and layout issues, including:
+
+- text overlapping text
+- text overlapping icons
+- text overlapping ring borders
+- ring layers colliding visually
+- labels too close to edges
+- clipped or cut-off labels
+- unreadable text on curves/arcs
+- elements overflowing containers
+- cards colliding with neighboring elements
+- inconsistent margin/padding
+- uneven spacing between sections
+- alignment drift
+- z-index layering issues
+- hover panels/tooltips clipped by parent containers
+- buttons too close together
+- visual crowding
+- dead empty space where layout should be tighter
+- sections that feel cramped
+- sections that feel visually unbalanced
+
+Especially inspect the RESONANCE wheel/cog for:
+- ring overlap
+- label crowding
+- arc text readability
+- tick/count ring collisions
+- segment spacing problems
+- active state clarity
+- mobile scaling failures
+- center image balance
+- outer ring heaviness
+- whether the wheel feels calibrated vs cluttered
+
+==================================================
+UX AUDIT
+==================================================
+
+Review whether the product is intuitive and ready for first-time real users.
+
+Test:
+- whether the purpose is clear
+- whether the entry point is obvious
+- whether next steps are obvious
+- whether controls communicate their purpose
+- whether interactions give adequate feedback
+- whether the wheel feels usable rather than intimidating
+- whether a user knows what to click first
+- whether outputs/results are understandable
+- whether flows feel complete
+- whether the system builds trust
+
+Flag:
+- confusing flows
+- unclear labels
+- too many competing priorities
+- weak visual hierarchy
+- unclear CTA placement
+- unnecessary friction
+- anything that makes a user hesitate or abandon
+
+==================================================
+FULL INTERACTION AUDIT
+==================================================
+
+Test all:
+- clicks
+- hovers
+- scroll behavior
+- tabs
+- buttons
+- links
+- dropdowns
+- modals
+- forms
+- inputs
+- route changes
+- page transitions
+- wheel/ring interactions
+- empty states
+- loading states
+- error states
+- processing states
+- selected states
+- deselection/reset behavior
+
+For every interactive element:
+- verify it works
+- verify its visual state changes correctly
+- verify the feedback is clear
+- verify it feels polished
+- flag anything fake, dead, misleading, or redundant
+
+==================================================
+RESPONSIVENESS AUDIT
+==================================================
+
+Test launch-readiness across:
+- small mobile
+- large mobile
+- tablet portrait
+- tablet landscape
+- laptop
+- desktop
+- wide desktop
+
+At each breakpoint inspect:
+- overlaps
+- clipping
+- off-screen controls
+- unreadable labels
+- collapsed sections
+- broken ring scaling
+- touch target problems
+- horizontal overflow
+- broken scroll zones
+- sidebar/nav issues
+- modal fit issues
+- tooltip placement issues
+
+Do not just confirm “responsive.”
+Confirm whether it is actually usable and polished.
+
+==================================================
+ACCESSIBILITY / CLARITY AUDIT
+==================================================
+
+Inspect:
+- keyboard navigation
+- visible focus states
+- contrast
+- readability
+- touch target size
+- icon-only control clarity
+- state clarity
+- whether selected/active/inactive states are visually distinct
+
+Flag anything that reduces usability or launch confidence.
+
+==================================================
+PERFORMANCE / FEEL AUDIT
+==================================================
+
+Inspect:
+- lag on click
+- animation jank
+- delayed feedback
+- slow hover response
+- state desync
+- unnecessary motion
+- excessive motion
+- UI that feels heavy or unstable
+- anything that reduces perceived quality
+
+==================================================
+LAUNCH-READINESS SCORING
+==================================================
+
+Score the app in these categories from 1–10:
+
+- Visual Polish
+- UX Clarity
+- Interaction Quality
+- Responsiveness
+- Accessibility
+- Performance Feel
+- Trust / Professionalism
+- Launch Readiness Overall
+
+==================================================
+REQUIRED OUTPUT FORMAT
+==================================================
+
+Return findings in this structure:
+
+1. EXECUTIVE VERDICT
+- Is this ready for launch: Yes / No / Close but not yet
+- Short explanation
+
+2. CRITICAL ISSUES
+- Anything that blocks launch immediately
+
+3. HIGH PRIORITY ISSUES
+- Must fix before launch
+
+4. MEDIUM PRIORITY ISSUES
+- Should fix soon for polish/usability
+
+5. LOW PRIORITY / COSMETIC ISSUES
+- Nice-to-have cleanup
+
+6. OVERLAP / CLIPPING REPORT
+- Explicit list of all overlaps, collisions, clipping, crowding, and unreadable areas
+
+7. UX CONFUSION REPORT
+- Explicit list of unclear flows, controls, labels, or interaction logic
+
+8. WHEEL / COG REPORT
+- Specific review of the RESONANCE wheel:
+  - readability
+  - overlaps
+  - hierarchy
+  - mechanical feel
+  - count/tick ring effectiveness
+  - whether it feels launch ready
+
+9. BREAKPOINT REPORT
+- Mobile
+- Tablet
+- Desktop
+- Wide desktop
+
+10. SCORECARD
+- 1–10 ratings for all launch categories
+
+11. FINAL FIX LIST
+- Ordered from most urgent to least urgent
+- Practical, specific, implementation-ready
+
+Be brutally honest.
+Do not protect the design.
+Do not assume polish.
+Look for everything that would make a real user think:
+“this feels unfinished.”
