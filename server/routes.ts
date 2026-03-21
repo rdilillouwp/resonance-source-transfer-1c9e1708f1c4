@@ -4,9 +4,9 @@ import cookieParser from "cookie-parser";
 import { storage } from "./storage";
 import type { CrossRunPattern, PhaseExecution, AuditLog } from "@shared/schema";
 import type { OutputBundle } from "@shared/canonical-types";
-import { sessions } from "@shared/schema";
+import { sessions, auditLogs, crossRunPatterns, resonancePatterns, organizations, inviteCodes, userSessions, evidenceClaims, billingOrganizations } from "@shared/schema";
 import { db } from "./db";
-import { sql, eq, and, or, desc } from "drizzle-orm";
+import { sql, eq, and, or, desc, ilike } from "drizzle-orm";
 import { api } from "@shared/routes";
 import { z } from "zod";
 import { readFileSync } from "fs";
@@ -1959,6 +1959,167 @@ export async function registerRoutes(
       res.json({ authenticated: true });
     } else {
       res.json({ authenticated: false });
+    }
+  });
+
+  app.get("/api/admin/search", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    const q = (req.query.q as string || "").trim();
+    if (!q || q.length < 2) {
+      return res.json({ results: {} });
+    }
+    const pattern = `%${q}%`;
+    const limit = 5;
+    try {
+      const [sessionResults, auditResults, patternResults, orgResults, inviteResults, userIpResults, claimResults] = await Promise.all([
+        db.select({
+          id: sessions.id,
+          status: sessions.status,
+          provider: sessions.provider,
+          createdAt: sessions.createdAt,
+        }).from(sessions).where(
+          or(
+            sql`CAST(${sessions.id} AS TEXT) ILIKE ${pattern}`,
+            ilike(sessions.status, pattern),
+            ilike(sessions.provider, pattern),
+            sql`CAST(${sessions.routeProfile} AS TEXT) ILIKE ${pattern}`,
+          )
+        ).orderBy(desc(sessions.createdAt)).limit(limit),
+
+        db.select({
+          id: auditLogs.id,
+          sessionId: auditLogs.sessionId,
+          action: auditLogs.action,
+          createdAt: auditLogs.createdAt,
+        }).from(auditLogs).where(
+          or(
+            ilike(auditLogs.action, pattern),
+            sql`CAST(${auditLogs.sessionId} AS TEXT) ILIKE ${pattern}`,
+          )
+        ).orderBy(desc(auditLogs.createdAt)).limit(limit),
+
+        db.select({
+          id: crossRunPatterns.id,
+          patternId: crossRunPatterns.patternId,
+          patternType: crossRunPatterns.patternType,
+          canonizationStatus: crossRunPatterns.canonizationStatus,
+          patternSignature: crossRunPatterns.patternSignature,
+          createdAt: crossRunPatterns.createdAt,
+        }).from(crossRunPatterns).where(
+          or(
+            ilike(crossRunPatterns.patternId, pattern),
+            ilike(crossRunPatterns.patternSignature, pattern),
+            ilike(crossRunPatterns.patternType, pattern),
+            ilike(crossRunPatterns.canonizationStatus, pattern),
+          )
+        ).orderBy(desc(crossRunPatterns.createdAt)).limit(limit),
+
+        (async () => {
+          const orgResults = await db.select({
+            id: organizations.id,
+            name: organizations.name,
+            contactEmail: organizations.contactEmail,
+            createdAt: organizations.createdAt,
+          }).from(organizations).where(
+            or(
+              ilike(organizations.name, pattern),
+              ilike(organizations.contactEmail, pattern),
+            )
+          ).orderBy(desc(organizations.createdAt)).limit(limit);
+
+          const billingOrgResults = await db.select({
+            id: billingOrganizations.id,
+            name: billingOrganizations.name,
+            contactEmail: billingOrganizations.contactEmail,
+            slug: billingOrganizations.slug,
+            createdAt: billingOrganizations.createdAt,
+          }).from(billingOrganizations).where(
+            or(
+              ilike(billingOrganizations.name, pattern),
+              ilike(billingOrganizations.slug, pattern),
+              ilike(billingOrganizations.contactEmail, pattern),
+            )
+          ).orderBy(desc(billingOrganizations.createdAt)).limit(limit);
+
+          const combined = [...orgResults.map(o => ({ ...o, source: "org" as const })), ...billingOrgResults.map(o => ({ ...o, source: "billing" as const }))];
+          const seen = new Set<string>();
+          return combined.filter(o => {
+            const key = `${o.name}-${o.contactEmail}`;
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          }).slice(0, limit);
+        })(),
+
+        db.select({
+          id: inviteCodes.id,
+          code: inviteCodes.code,
+          label: inviteCodes.label,
+          useCount: inviteCodes.useCount,
+          maxUses: inviteCodes.maxUses,
+          createdAt: inviteCodes.createdAt,
+        }).from(inviteCodes).where(
+          or(
+            ilike(inviteCodes.code, pattern),
+            ilike(inviteCodes.label, pattern),
+          )
+        ).orderBy(desc(inviteCodes.createdAt)).limit(limit),
+
+        (async () => {
+          const userResults = await db.select({
+            id: userSessions.id,
+            inviteCodeId: userSessions.inviteCodeId,
+            isAdmin: userSessions.isAdmin,
+            createdAt: userSessions.createdAt,
+          }).from(userSessions).where(
+            sql`CAST(${userSessions.id} AS TEXT) ILIKE ${pattern}`
+          ).orderBy(desc(userSessions.createdAt)).limit(limit);
+
+          const ipResults = await db.select({
+            id: sessions.id,
+            clientIp: sessions.clientIp,
+            status: sessions.status,
+            provider: sessions.provider,
+            createdAt: sessions.createdAt,
+          }).from(sessions).where(
+            ilike(sessions.clientIp, pattern)
+          ).orderBy(desc(sessions.createdAt)).limit(limit);
+
+          return {
+            userSessions: userResults,
+            ipSessions: ipResults,
+          };
+        })(),
+
+        db.select({
+          id: evidenceClaims.id,
+          sessionId: evidenceClaims.sessionId,
+          claimText: evidenceClaims.claimText,
+          claimCategory: evidenceClaims.claimCategory,
+          createdAt: evidenceClaims.createdAt,
+        }).from(evidenceClaims).where(
+          or(
+            ilike(evidenceClaims.claimText, pattern),
+            ilike(evidenceClaims.claimCategory, pattern),
+          )
+        ).orderBy(desc(evidenceClaims.createdAt)).limit(limit),
+      ]);
+
+      res.json({
+        results: {
+          sessions: sessionResults,
+          auditLogs: auditResults,
+          patterns: patternResults,
+          organizations: orgResults,
+          inviteCodes: inviteResults,
+          users: userIpResults.userSessions,
+          ips: userIpResults.ipSessions,
+          evidence: claimResults,
+        },
+      });
+    } catch (err: any) {
+      console.error("[admin-search] Error:", err);
+      res.status(500).json({ message: "Search failed" });
     }
   });
 

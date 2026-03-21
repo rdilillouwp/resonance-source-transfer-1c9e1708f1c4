@@ -2,6 +2,7 @@ import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_177321305
 import { Link, useLocation } from "wouter";
 import { useState, useEffect, useRef } from "react";
 import { Activity, Terminal, LogOut, Settings, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, CreditCard, Inbox, Info, Brain, Download } from "lucide-react";
+import { AdminSearch } from "@/components/admin-search";
 import {
   Sidebar,
   SidebarContent,
@@ -467,6 +468,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 ))}
               </div>
               <div className="flex-1" />
+              <AdminSearch />
               <div className="flex items-center gap-2">
                 <Tooltip>
                   <TooltipTrigger asChild>
