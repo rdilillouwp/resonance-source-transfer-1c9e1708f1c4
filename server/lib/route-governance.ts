@@ -191,6 +191,19 @@ export const CALIBRATION_METRIC_KEYS: readonly CalibrationMetricKey[] = [
   "fallback_route_used",
 ] as const;
 
+export interface DepthCalibrationLogEntry {
+  overrideToFullProtocol: boolean;
+  evaluations: {
+    multiInterpretation: { fired: boolean; reason: string };
+    abstractDomainAmbiguous: { fired: boolean; reason: string };
+    hiddenDepthRisk: { fired: boolean; reason: string };
+    contextSensitivity: { fired: boolean; reason: string };
+    compressionRisk: { fired: boolean; reason: string };
+    lowConfidence: { fired: boolean; reason: string };
+  };
+  firedReasons: string[];
+}
+
 export interface RouteMutationLog {
   initialTier: ComplexityTier;
   initialPhases: string[];
@@ -207,6 +220,7 @@ export interface RouteMutationLog {
   finalTier: ComplexityTier;
   calibrationFlags: CalibrationMetricKey[];
   lowDepthEntry?: boolean;
+  depthCalibration: DepthCalibrationLogEntry | null;
 }
 
 export function createInitialMutationLog(
@@ -229,6 +243,7 @@ export function createInitialMutationLog(
     finalPhaseCount: phases.length,
     finalTier: tier,
     calibrationFlags: [],
+    depthCalibration: null,
   };
 }
 
@@ -256,6 +271,7 @@ export interface AdminRouteTelemetry {
   finalPhaseCount: number;
   finalTier: ComplexityTier;
   lowDepthEntry: boolean;
+  depthCalibration: DepthCalibrationLogEntry | null;
 }
 
 export function buildAdminTelemetry(log: RouteMutationLog, phraseClass: string): AdminRouteTelemetry {
@@ -277,6 +293,7 @@ export function buildAdminTelemetry(log: RouteMutationLog, phraseClass: string):
     finalPhaseCount: log.finalPhaseCount,
     finalTier: log.finalTier,
     lowDepthEntry: log.lowDepthEntry === true,
+    depthCalibration: log.depthCalibration,
   };
 }
 

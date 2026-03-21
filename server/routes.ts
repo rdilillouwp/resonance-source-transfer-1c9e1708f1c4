@@ -57,6 +57,7 @@ import {
   computeRouteAwareIntegrityScore,
   getRouteAwareCertificationLabel,
 } from "./lib/route-governance";
+import { runDepthCalibration, evaluateExpansionGate, evaluateFailSafeEscalation } from "./lib/depth-calibration";
 import { generateCertificate } from "./lib/certificate-generator";
 import { sendCompletionNotification, sendRunCompletionEmail, sendRunStartEmail, isEmailConfigured } from "./lib/email-service";
 import { lookupIpIntelligence, getIpIntelligence } from "./lib/intelligence/ip-lookup";
@@ -347,7 +348,7 @@ async function runSequentialLoop(
       }
 
       if (advResult.success && advResult.result?.output && currentPhaseId) {
-        const adaptation = evaluateRouteAdaptation(currentPhaseId, advResult.result.output, routePhases, completedPhaseIds);
+        const adaptation = evaluateRouteAdaptation(currentPhaseId, advResult.result.output, routePhases, completedPhaseIds, undefined, { originalInput: input });
         if (adaptation.added.length > 0 || adaptation.removed.length > 0) {
           routePhases = applyRouteAdaptation(routePhases, adaptation, completedPhaseIds);
           await storage.updateSessionPhaseRoute(sessionId, routePhases);
@@ -872,19 +873,29 @@ function detectPhaseRoute(input: string, inputContentType: "interpretive" | "fac
     rationale.push(`Psych phases included (trigger: ${PSYCH_ELIGIBLE_TYPE_IDS.has(typeId) ? "typeId" : PSYCH_ELIGIBLE_CATEGORY_IDS.has(categoryId) ? "category" : "content signals"})`);
   }
 
-  const complexity = needsPsych ? "deep" : classifyComplexity(input, goalClassification, analysisType);
+  let complexity = needsPsych ? "deep" : classifyComplexity(input, goalClassification, analysisType);
   const hasProtection = isProtectedCategory(input, typeId || undefined, categoryId || undefined);
   rationale.push(`Complexity tier: ${complexity} (${input.split(/\s+/).length} words${hasProtection ? ", protected category floor applied" : ""})`);
 
+  let depthCalibrationResult: ReturnType<typeof runDepthCalibration> | null = null;
   if (complexity === "express" && !needsPsych) {
-    rationale.push("Express route: phase_1 (intake) + phase_24 (output packaging)");
-    const mutLog = createInitialMutationLog("express", [...EXPRESS_ROUTE], "Express classification — minimal route");
-    if (hasProtection) {
-      mutLog.protectedCategoryMatch = true;
-      mutLog.protectedCategorySignal = "protected but floor allowed express";
+    const calibration = runDepthCalibration(input);
+    depthCalibrationResult = calibration;
+    if (calibration.overrideToFullProtocol) {
+      complexity = "standard";
+      rationale.push(`Depth calibration override: low-depth → full protocol (${calibration.firedReasons.join("; ")})`);
+    } else {
+      rationale.push("Express route: phase_1 (intake) + phase_24 (output packaging)");
+      rationale.push(`Depth calibration confirmed low-depth safe`);
+      const mutLog = createInitialMutationLog("express", [...EXPRESS_ROUTE], "Express classification — minimal route (depth calibration confirmed)");
+      mutLog.depthCalibration = calibration;
+      if (hasProtection) {
+        mutLog.protectedCategoryMatch = true;
+        mutLog.protectedCategorySignal = "protected but floor allowed express";
+      }
+      if (goalClassification) mutLog.goalValidationState = goalClassification;
+      return { profile: "express", phaseIds: [...EXPRESS_ROUTE], rationale, complexityTier: "express", routeMutationLog: mutLog, routeDepthLabel: getPublicRouteLabel("express") };
     }
-    if (goalClassification) mutLog.goalValidationState = goalClassification;
-    return { profile: "express", phaseIds: [...EXPRESS_ROUTE], rationale, complexityTier: "express", routeMutationLog: mutLog, routeDepthLabel: getPublicRouteLabel("express") };
   }
 
   const activated = new Set<string>(UNIVERSAL_PHASES);
@@ -938,6 +949,12 @@ function detectPhaseRoute(input: string, inputContentType: "interpretive" | "fac
 
   const mutLog = createInitialMutationLog(complexity, ordered, rationale.join("; "));
   mutLog.protectedCategoryMatch = hasProtection;
+  if (depthCalibrationResult) {
+    mutLog.depthCalibration = depthCalibrationResult;
+    if (depthCalibrationResult.overrideToFullProtocol) {
+      mutLog.calibrationFlags.push("express_should_have_escalated");
+    }
+  }
   if (hasProtection) {
     const matchedSignal = PROTECTED_CATEGORY_SIGNALS.find(rx => rx.test(input));
     mutLog.protectedCategorySignal = matchedSignal ? matchedSignal.source.slice(0, 80) : (typeId || categoryId || "content signal");
@@ -1198,6 +1215,37 @@ function evaluateRouteAdaptation(
       if (addedSet.size > 0) {
         result.reasons.push(`${completedPhaseId} revealed protected-category content → escalating to standard route`);
       }
+    }
+  }
+
+  if (isExpressRoute && result.added.length > 0) {
+    const inputForGate = options?.originalInput || "";
+    const gateResult = evaluateExpansionGate(inputForGate, spineOutput);
+    if (!gateResult.allowExpansion) {
+      result.added = [];
+      result.reasons = result.reasons.filter(r => !r.includes("escalating"));
+      result.reasons.push(`Expansion gated: ${gateResult.reason}`);
+    }
+  }
+
+  if (isExpressRoute && result.added.length === 0) {
+    const inputForFailSafe = options?.originalInput || "";
+    const failSafe = evaluateFailSafeEscalation(spineOutput, inputForFailSafe);
+    if (failSafe.shouldEscalate) {
+      const addedSet = new Set<string>();
+      for (const uid of UNIVERSAL_PHASES) {
+        if (!remaining.has(uid) && !completedPhaseIds.has(uid) && !addedSet.has(uid)) {
+          result.added.push(uid);
+          addedSet.add(uid);
+        }
+      }
+      for (const cid of STANDARD_CLOSING) {
+        if (!remaining.has(cid) && !completedPhaseIds.has(cid) && !addedSet.has(cid)) {
+          result.added.push(cid);
+          addedSet.add(cid);
+        }
+      }
+      result.reasons.push(`Fail-safe escalation: ${failSafe.reason}`);
     }
   }
 
@@ -6974,7 +7022,7 @@ Rules:
                   completedIds.add(currentPhaseId);
                 }
                 if (advResult?.success && advResult?.result?.output && currentPhaseId) {
-                  const adaptation = evaluateRouteAdaptation(currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: detected.routeMutationLog.lowDepthEntry === true, originalInput: input });
+                  const adaptation = evaluateRouteAdaptation(currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: detected.routeMutationLog.lowDepthEntry === true, originalInput: compEnrichedInput });
                   if (adaptation.added.length > 0 || adaptation.removed.length > 0) {
                     liveRoute = applyRouteAdaptation(liveRoute, adaptation, completedIds);
                     await storage.updateSessionPhaseRoute(currentSid, liveRoute);
