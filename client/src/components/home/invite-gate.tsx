@@ -341,13 +341,10 @@ export function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: s
                 src={wolfMaskPath}
                 alt="Urban Wolf Protocol"
                 style={{
-                  width: "160%",
-                  height: "160%",
+                  width: "100%",
+                  height: "100%",
                   objectFit: "cover",
-                  objectPosition: "48% 28%",
-                  position: "absolute",
-                  top: "-18%",
-                  left: "-30%",
+                  objectPosition: "center 25%",
                   filter: "brightness(0.75) saturate(0.85)",
                 }}
               />
