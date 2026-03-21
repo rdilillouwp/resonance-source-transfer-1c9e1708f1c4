@@ -43,7 +43,7 @@ function parseExpression(tokens: Token[], pos: number): { value: number; pos: nu
   let left = parseTerm(tokens, pos);
   if (!left) return null;
   while (left.pos < tokens.length) {
-    const t = tokens[left.pos];
+    const t: Token = tokens[left.pos];
     if (t.type !== "op" || (t.value !== "+" && t.value !== "-")) break;
     const right = parseTerm(tokens, left.pos + 1);
     if (!right) return null;
@@ -56,7 +56,7 @@ function parseTerm(tokens: Token[], pos: number): { value: number; pos: number }
   let left = parseFactor(tokens, pos);
   if (!left) return null;
   while (left.pos < tokens.length) {
-    const t = tokens[left.pos];
+    const t: Token = tokens[left.pos];
     if (t.type !== "op" || (t.value !== "*" && t.value !== "/")) break;
     const right = parseFactor(tokens, left.pos + 1);
     if (!right) return null;

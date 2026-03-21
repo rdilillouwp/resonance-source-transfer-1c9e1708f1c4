@@ -72,7 +72,7 @@ function AdminPanel() {
               <Route path="/sessions/:id" component={SessionRunner} />
               <Route path="/sessions" component={SessionsHub} />
               <Route path="/insights" component={InsightsHub} />
-              <Route path="/intelligence" component={IntelligenceHub} />
+              <Route path="/intelligence">{() => <IntelligenceHub />}</Route>
               <Route path="/downloads" component={DownloadsHub} />
               <Route path="/requests" component={RequestsHub} />
               <Route path="/billing" component={BillingHub} />

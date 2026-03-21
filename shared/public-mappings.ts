@@ -104,18 +104,18 @@ export function sanitizeSelfCorrectionReport(report: {
 }
 
 export function sanitizeSessionForPublic<T extends Record<string, any>>(session: T): T {
-  const sanitized = { ...session };
+  const sanitized: Record<string, unknown> = { ...session };
 
   if ("routeProfile" in sanitized) {
-    sanitized.routeProfile = sanitizeRouteProfile(sanitized.routeProfile);
+    sanitized.routeProfile = sanitizeRouteProfile(sanitized.routeProfile as string | null | undefined);
   }
 
   if ("displayMode" in sanitized) {
-    sanitized.displayMode = sanitizeDisplayMode(sanitized.displayMode);
+    sanitized.displayMode = sanitizeDisplayMode(sanitized.displayMode as string | null | undefined);
   }
 
   if ("selfCorrectionReport" in sanitized && sanitized.selfCorrectionReport) {
-    sanitized.selfCorrectionReport = sanitizeSelfCorrectionReport(sanitized.selfCorrectionReport);
+    sanitized.selfCorrectionReport = sanitizeSelfCorrectionReport(sanitized.selfCorrectionReport as Parameters<typeof sanitizeSelfCorrectionReport>[0]);
   }
 
   const fieldsToStrip = [
@@ -132,5 +132,5 @@ export function sanitizeSessionForPublic<T extends Record<string, any>>(session:
     }
   }
 
-  return sanitized;
+  return sanitized as T;
 }

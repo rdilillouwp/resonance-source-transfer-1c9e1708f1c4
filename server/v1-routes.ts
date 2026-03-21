@@ -261,7 +261,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
             });
             await storage.addApiCredits({
               orgId: org.id,
-              amount: subPlan.monthlyCredits,
+              amount: String(subPlan.monthlyCredits),
               type: "subscription_grant",
               description: `Monthly credit renewal for ${subPlan.name} plan (period: ${newPeriodStart.toISOString()})`,
             });
@@ -818,7 +818,7 @@ async function finalizeParseRun(
   } else {
     await storage.addApiCredits({
       orgId: run.orgId,
-      amount: run.creditsCost,
+      amount: String(run.creditsCost),
       type: "release",
       description: `Released credits for ${status} parse run ${parseRunId}`,
       parseRunId,

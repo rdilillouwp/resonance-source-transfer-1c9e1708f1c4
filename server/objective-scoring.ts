@@ -58,6 +58,7 @@ async function evaluateWithAI(input: string, baselineOutput: string, protocolOut
   protocolOutcome: OutcomeScore;
   processMetrics: ProcessMetricScore[];
   decisiveFactors: string[];
+  parseQualityLow: boolean;
 }> {
   const prompt = `You are an expert reasoning-quality evaluator. You must compare two AI outputs for the same input and evaluate them on TWO separate dimensions: Outcome Quality and Process Quality.
 

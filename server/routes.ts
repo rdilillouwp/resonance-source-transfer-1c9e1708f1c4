@@ -6477,8 +6477,6 @@ Rules:
             const shadowSession = await storage.createSession({
               protocolId: session.protocolId,
               provider: shadowProvider,
-              status: "in_progress",
-              currentPhaseIndex: 0,
               phaseRoute: activePhaseRoute.slice(0, 3),
               executionMode: "shadow",
               clientIp: session.clientIp,
@@ -6493,9 +6491,9 @@ Rules:
               if (!shadowAdv.success) break;
             }
 
-            const refinedPhaseExecs = await storage.getPhaseExecutions(shadowSessionId);
-            const refinedOutputs = refinedPhaseExecs
-              .filter(e => e.status === "passed" && e.output)
+            const refinedAuditLogs = await storage.getAuditLogs(shadowSessionId);
+            const refinedOutputs = refinedAuditLogs
+              .filter(e => e.action === "phase_completed" && e.output)
               .slice(0, 3)
               .map(e => e.output!)
               .join("\n");
@@ -7622,12 +7620,12 @@ Be specific about content differences, not process details. Do not mention inter
         return { phaseNumber, state: phaseState, retries: exec.retries, externalConstraintRetries: exec.externalConstraintRetries ?? 0 };
       });
 
-      const storedDisplayMode = (session.displayMode as DisplayMode) || "STANDARD";
-      const safeDisplayMode = storedDisplayMode === "ADMIN" ? "STANDARD" : storedDisplayMode;
+      const storedDisplayMode: string = (session.displayMode as string) || "STANDARD";
+      const safeDisplayMode: DisplayMode = storedDisplayMode === "ADMIN" ? "STANDARD" : storedDisplayMode as DisplayMode;
       const requestedMode = (req.query.displayMode as string) || undefined;
       const effectiveDisplayMode = (() => {
         if (requestedMode && isValidDisplayMode(requestedMode)) {
-          if (requestedMode === "ADMIN") return safeDisplayMode;
+          if ((requestedMode as string) === "ADMIN") return safeDisplayMode;
           return requestedMode as DisplayMode;
         }
         return safeDisplayMode;
@@ -7724,7 +7722,7 @@ Be specific about content differences, not process details. Do not mention inter
         return res.status(400).json({ message: "Invalid display mode. Must be one of: QUICK, STANDARD, DEEP" });
       }
 
-      if (displayMode === "ADMIN") {
+      if ((displayMode as string) === "ADMIN") {
         return res.status(400).json({ message: "ADMIN display mode is not available. Use QUICK, STANDARD, or DEEP." });
       }
 
@@ -8259,7 +8257,7 @@ Be specific about content differences, not process details. Do not mention inter
     });
     await storage.addApiCredits({
       orgId,
-      amount: plan.monthlyCredits,
+      amount: String(plan.monthlyCredits),
       type: "subscription_grant",
       description: `Monthly credit grant for ${plan.name} plan${paypalOrderId ? ` (PayPal: ${paypalOrderId})` : ""}`,
     });

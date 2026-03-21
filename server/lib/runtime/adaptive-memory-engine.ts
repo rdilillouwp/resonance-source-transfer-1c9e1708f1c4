@@ -187,7 +187,7 @@ export async function writePostRunMemory(
         patternType: failure.action === "phase_hardlocked" ? "error" : "near_failure",
         description: `${failure.action === "phase_hardlocked" ? "Hardlock" : "Failure"}: ${details?.reason || details?.message || "Phase execution issue"}`,
         triggeringConditions: details?.phaseId ? `Phase ${details.phaseId}` : undefined,
-        resolution: details?.resolution || null,
+        resolution: typeof details?.resolution === "string" ? details.resolution : null,
         confidenceScore: 0.8,
         impactWeight: 0.7,
         decayScore: 1.0,
