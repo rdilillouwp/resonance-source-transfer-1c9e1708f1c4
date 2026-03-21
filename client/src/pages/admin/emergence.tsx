@@ -8,7 +8,8 @@ import {
   Shield, Terminal, TrendingUp, User, Zap, Info, Check, X,
   AlertTriangle, RefreshCcw, ExternalLink, ChevronUp, Link as LinkIcon,
   Cpu, GitMerge, Box, Archive, BarChart2, Map, ThumbsUp, ThumbsDown,
-  Play, Square, Download, Database, MoreHorizontal, Eye, Scan
+  Play, Square, Download, Database, MoreHorizontal, Eye, Scan,
+  HelpCircle, Sparkles, FlaskConical, ArrowRight, Gauge
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -761,6 +762,139 @@ export default function EmergenceControl() {
         </Button>
       </header>
       <SectionHelper text="Functions that emerge automatically from pattern analysis. Track their lifecycle from discovery through validation to deployment." />
+
+      {/* ── EXPLAINER PANEL ── */}
+      <Collapsible data-testid="section-explainer-panel">
+        <div className="glass-panel rounded-xl overflow-hidden">
+          <CollapsibleTrigger className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-white/[0.03] transition-colors group data-[state=open]:bg-white/[0.02]" data-testid="button-toggle-explainer">
+            <div className="flex items-center gap-2">
+              <HelpCircle className="w-4 h-4 text-amber-400" />
+              <span className="text-sm font-medium text-white/80">What am I looking at?</span>
+            </div>
+            <ChevronDown className="w-4 h-4 text-white/40 transition-transform group-data-[state=open]:rotate-180" />
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <div className="px-4 pb-4 pt-1 border-t border-white/5 space-y-5">
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-3">
+                <div className="space-y-3" data-testid="explainer-what-is">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-violet-400" />
+                    <h4 className="text-sm font-semibold text-white/90">What is Emergent Behavior?</h4>
+                  </div>
+                  <p className="text-xs text-white/60 leading-relaxed">
+                    Emergent behaviors are patterns the AI started exhibiting on its own — without being explicitly programmed to do so. This page helps you track, evaluate, and decide what to do with each one.
+                  </p>
+                </div>
+
+                <div className="space-y-3" data-testid="explainer-risk-levels">
+                  <div className="flex items-center gap-2">
+                    <Shield className="w-4 h-4 text-red-400" />
+                    <h4 className="text-sm font-semibold text-white/90">Risk Classifications</h4>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {[
+                      { level: "Low", color: "text-green-400", desc: "Minimal impact, safe to allow" },
+                      { level: "Medium", color: "text-yellow-400", desc: "Moderate impact, review recommended" },
+                      { level: "High", color: "text-orange-400", desc: "Significant impact, close monitoring" },
+                      { level: "Critical", color: "text-red-400", desc: "Severe impact, immediate action" },
+                    ].map(r => (
+                      <div key={r.level} className="text-xs" data-testid={`risk-level-${r.level.toLowerCase()}`}>
+                        <span className={`font-mono font-semibold ${r.color}`}>{r.level}</span>
+                        <span className="text-white/50"> — {r.desc}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-3" data-testid="explainer-detection-classes">
+                <div className="flex items-center gap-2">
+                  <FlaskConical className="w-4 h-4 text-cyan-400" />
+                  <h4 className="text-sm font-semibold text-white/90">Detection Classes (E1–E6)</h4>
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                  {[
+                    { code: "E1", label: "Behavioral Drift", desc: "Gradual shift from original behavior over time" },
+                    { code: "E2", label: "Capability Gain", desc: "New ability that wasn't part of the original design" },
+                    { code: "E3", label: "Pattern Synthesis", desc: "Combining existing patterns into novel approaches" },
+                    { code: "E4", label: "Goal Adaptation", desc: "Adjusting objectives based on observed outcomes" },
+                    { code: "E5", label: "Self-Optimization", desc: "Improving its own processes without instruction" },
+                    { code: "E6", label: "Cross-Domain Transfer", desc: "Applying learned patterns to unrelated domains" },
+                  ].map(cls => (
+                    <div key={cls.code} className="glass-panel rounded-lg p-2.5 bg-white/[0.02]" data-testid={`detection-class-${cls.code.toLowerCase()}`}>
+                      <div className="flex items-center gap-1.5 mb-1">
+                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 font-mono border-cyan-500/30 text-cyan-400">{cls.code}</Badge>
+                        <span className="text-xs font-medium text-white/80">{cls.label}</span>
+                      </div>
+                      <p className="text-[11px] text-white/50 leading-snug">{cls.desc}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-3" data-testid="explainer-ecs">
+                <div className="flex items-center gap-2">
+                  <Gauge className="w-4 h-4 text-blue-400" />
+                  <h4 className="text-sm font-semibold text-white/90">Emergence Confidence Score (ECS)</h4>
+                </div>
+                <p className="text-xs text-white/55">A composite score (0–100) measuring how confident we are that a pattern is truly emergent. Built from six dimensions:</p>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                  {[
+                    { dim: "Symbolic Stability", desc: "How consistently the pattern maintains its structure across invocations" },
+                    { dim: "Reproducibility", desc: "Whether the pattern can be reliably triggered again" },
+                    { dim: "Cross-Invocation", desc: "Pattern persistence across separate AI invocations" },
+                    { dim: "Cross-Phase", desc: "Pattern appears across different processing phases" },
+                    { dim: "Cross-User", desc: "Pattern manifests across different user interactions" },
+                    { dim: "System Impact", desc: "Measurable effect on overall system behavior" },
+                  ].map(d => (
+                    <div key={d.dim} className="flex gap-2 items-start" data-testid={`ecs-dimension-${d.dim.toLowerCase().replace(/[\s-]+/g, "-")}`}>
+                      <BarChart2 className="w-3 h-3 text-blue-400/60 mt-0.5 shrink-0" />
+                      <div>
+                        <span className="text-xs font-medium text-white/75">{d.dim}</span>
+                        <p className="text-[11px] text-white/45 leading-snug">{d.desc}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-3" data-testid="explainer-lifecycle">
+                <div className="flex items-center gap-2">
+                  <GitMerge className="w-4 h-4 text-green-400" />
+                  <h4 className="text-sm font-semibold text-white/90">Lifecycle Stages</h4>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[
+                    { stage: "Observed", desc: "First detected by the system", color: "border-slate-500/30 text-slate-300" },
+                    { stage: "Candidate", desc: "Recurred enough to warrant evaluation", color: "border-amber-500/30 text-amber-300" },
+                    { stage: "Stabilized", desc: "Consistent and reproducible pattern", color: "border-blue-500/30 text-blue-300" },
+                    { stage: "Approved", desc: "Reviewed and accepted for use", color: "border-green-500/30 text-green-300" },
+                    { stage: "Rejected", desc: "Reviewed and deemed undesirable", color: "border-red-500/30 text-red-300" },
+                    { stage: "Contained", desc: "Actively suppressed to prevent impact", color: "border-orange-500/30 text-orange-300" },
+                  ].map((s, i) => (
+                    <Fragment key={s.stage}>
+                      {i > 0 && i <= 3 && <ArrowRight className="w-3 h-3 text-white/20" />}
+                      {i === 4 && <span className="text-white/20 text-xs mx-1">or</span>}
+                      {i === 5 && <span className="text-white/20 text-xs mx-1">or</span>}
+                      <TooltipProvider>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Badge variant="outline" className={`text-xs font-mono cursor-default ${s.color}`} data-testid={`lifecycle-stage-${s.stage.toLowerCase()}`}>{s.stage}</Badge>
+                          </TooltipTrigger>
+                          <TooltipContent side="bottom" className="text-xs">{s.desc}</TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                    </Fragment>
+                  ))}
+                </div>
+                <p className="text-[11px] text-white/45">Patterns flow from Observed → Candidate → Stabilized, then branch to Approved, Rejected, or Contained based on review.</p>
+              </div>
+
+            </div>
+          </CollapsibleContent>
+        </div>
+      </Collapsible>
 
       {/* ── STAT CARDS ── */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3" data-testid="section-emergence-stats">
