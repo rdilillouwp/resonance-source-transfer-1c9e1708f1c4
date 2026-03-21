@@ -597,9 +597,9 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
             <stop offset="100%" stopColor="#000" stopOpacity="0" />
           </radialGradient>
           <radialGradient id="coreGrad" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#1a1a1a" />
-            <stop offset="70%" stopColor="#111" />
-            <stop offset="100%" stopColor="#0a0a0a" />
+            <stop offset="0%" stopColor="#2a2520" />
+            <stop offset="70%" stopColor="#1a1714" />
+            <stop offset="100%" stopColor="#12100e" />
           </radialGradient>
           <path id="sigilArcTop" d={`M ${CX - 86} ${CY} A 86 86 0 0 1 ${CX + 86} ${CY}`} fill="none" />
           <path id="sigilArcBottom" d={`M ${CX - 86} ${CY} A 86 86 0 0 0 ${CX + 86} ${CY}`} fill="none" />
@@ -1100,28 +1100,38 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
         {/* === INNER CORE === */}
         <circle cx={CX} cy={CY} r={INNER_CORE_R} fill="url(#coreGrad)"
-          stroke="#8B7355" strokeWidth="0.8" strokeOpacity="0.25" />
+          stroke={runState === "running" ? "#00e5ff" : runState === "completed" ? "#00b8d4" : "#8B7355"}
+          strokeWidth={runState === "running" ? 1.0 : 0.8}
+          strokeOpacity={runState === "running" ? 0.4 : runState === "completed" ? 0.3 : 0.3} />
 
         {[86, 100, 114, 128].map(r => (
           <circle key={`cr${r}`} cx={CX} cy={CY} r={r}
-            fill="none" stroke="#3d3d3d" strokeWidth="0.3" strokeOpacity="0.15" />
+            fill="none"
+            stroke={runState === "running" ? "#00e5ff" : runState === "completed" ? "#00b8d4" : "#8B7355"}
+            strokeWidth={r === 86 || r === 128 ? 0.6 : 0.4}
+            strokeOpacity={runState === "running" ? 0.3 : runState === "completed" ? 0.2 : 0.18} />
         ))}
 
         {Array.from({ length: 24 }, (_, i) => {
           const a = (i / 24) * 2 * Math.PI - Math.PI / 2;
           const r1 = INNER_IRIS_R + 3;
           const r2 = INNER_CORE_R - 4;
+          const major = i % 4 === 0;
           return (
             <line key={`gr${i}`}
               x1={CX + r1 * Math.cos(a)} y1={CY + r1 * Math.sin(a)}
               x2={CX + r2 * Math.cos(a)} y2={CY + r2 * Math.sin(a)}
-              stroke="#3d3d3d" strokeWidth={i % 4 === 0 ? 0.5 : 0.25}
-              strokeOpacity={i % 4 === 0 ? 0.2 : 0.1} />
+              stroke={runState === "running" ? "#00e5ff" : runState === "completed" ? "#00b8d4" : "#8B7355"}
+              strokeWidth={major ? 0.6 : 0.3}
+              strokeOpacity={runState === "running" ? (major ? 0.35 : 0.18) : runState === "completed" ? (major ? 0.25 : 0.12) : (major ? 0.25 : 0.12)} />
           );
         })}
 
         <circle cx={CX} cy={CY} r={INNER_IRIS_R}
-          fill="none" stroke="#8B7355" strokeWidth="0.6" strokeOpacity="0.2" />
+          fill="none"
+          stroke={runState === "running" ? "#00e5ff" : runState === "completed" ? "#00b8d4" : "#8B7355"}
+          strokeWidth={runState === "running" ? 1.0 : 0.8}
+          strokeOpacity={runState === "running" ? 0.4 : runState === "completed" ? 0.3 : 0.25} />
 
         {/* === OUTWARD PULSE GRADIENT === */}
         {(runState === "running" || runState === "completed") && pulseI > 0.1 && (() => {
@@ -1144,9 +1154,9 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         {/* Energy ring */}
         <circle cx={CX} cy={CY} r={INNER_IRIS_R + 1}
           fill="none"
-          stroke={runState === "running" ? "#00e5ff" : "#8B7355"}
-          strokeWidth={runState === "running" ? 0.5 + pulseI * 0.15 : 0.3}
-          strokeOpacity={runState === "running" ? 0.18 + pulseI * 0.06 : 0.08}
+          stroke={runState === "running" ? "#00e5ff" : runState === "completed" ? "#00b8d4" : "#8B7355"}
+          strokeWidth={runState === "running" ? 0.8 + pulseI * 0.2 : 0.6}
+          strokeOpacity={runState === "running" ? 0.35 + pulseI * 0.1 : runState === "completed" ? 0.2 : 0.18}
           strokeDasharray={runState === "running" ? "3 5" : "2 8"}
           className={torquePulse ? "cog-torque-pulse" : ""} />
 
