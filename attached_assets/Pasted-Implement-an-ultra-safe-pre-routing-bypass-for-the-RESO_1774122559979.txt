@@ -1,0 +1,152 @@
+Implement an ultra-safe pre-routing bypass for the RESONANCE Runtime Engine.
+
+This bypass must be EXTREMELY strict and must NEVER misclassify a prompt that requires analysis.
+
+This is not a light mode.
+This is not intent-based.
+This is not heuristic-based.
+
+This is a minimal, zero-risk guard to prevent trivial arithmetic inputs from entering the full protocol and causing false failure states.
+
+================================================
+CORE PRINCIPLE
+================================================
+
+Default behavior = FULL PROTOCOL
+
+Bypass is allowed ONLY when it is impossible for the input to require reasoning, interpretation, or explanation.
+
+If there is ANY doubt → run full protocol.
+
+================================================
+BYPASS SCOPE (STRICT)
+================================================
+
+Bypass is ONLY allowed for pure arithmetic expressions.
+
+The input must:
+
+- contain ONLY:
+  - digits (0–9)
+  - arithmetic operators (+ - * /)
+  - parentheses ()
+  - decimal points (.)
+  - whitespace
+
+- contain NO words
+- contain NO letters
+- contain NO symbols outside math operators
+- contain NO ambiguity
+
+================================================
+IMPLEMENT FUNCTION
+================================================
+
+Create a function:
+
+isAtomicBypassCandidate(input: string): boolean
+
+Implementation:
+
+- trim input
+- match against strict arithmetic regex
+
+Example:
+
+function isAtomicBypassCandidate(input: string): boolean {
+  const trimmed = input.trim();
+  return /^[0-9+\-*/().\s]+$/.test(trimmed);
+}
+
+================================================
+ROUTING INTEGRATION
+================================================
+
+Execution flow:
+
+1. Input arrives
+2. Run isAtomicBypassCandidate(input)
+
+If TRUE:
+  - compute and return the result directly
+  - do NOT run full protocol
+  - do NOT trigger certification
+  - do NOT show failure states
+  - do NOT show "needs review"
+  - do NOT show incomplete execution
+
+If FALSE:
+  - proceed to classifyComplexity / detectPhaseRoute
+  - run full protocol normally
+
+================================================
+QUICK RESPONSE BEHAVIOR
+================================================
+
+For bypassed inputs:
+
+- return clean result (e.g. "4")
+- no protocol UI
+- no certification UI
+- no validation messaging
+
+Optional:
+- subtle label: "Quick Response"
+
+Do NOT present this as a full protocol result.
+
+================================================
+IMPORTANT SAFETY GUARANTEE
+================================================
+
+This bypass MUST NOT apply to ANY input containing words.
+
+This guarantees that:
+
+- "what is entropy" → FULL PROTOCOL
+- "define identity" → FULL PROTOCOL
+- "what does this mean: ..." → FULL PROTOCOL
+- "help" → FULL PROTOCOL
+- ANY conceptual, symbolic, emotional, or analytical input → FULL PROTOCOL
+
+================================================
+RUNTIME PRESERVATION RULE
+================================================
+
+This bypass ONLY affects pre-routing.
+
+For all inputs that enter the protocol:
+
+- step activation remains dynamic
+- phases may activate, reactivate, and revisit
+- execution is NOT forced into linear order
+- recursive reasoning and correction loops remain intact
+
+Do NOT modify:
+- protocol sequencing
+- phase logic
+- validation logic
+- certification logic
+
+================================================
+ACCEPTANCE CRITERIA
+================================================
+
+1. "2+2" returns "4" instantly with no failure state
+2. "(10/2)+3" returns correct result
+3. No certification UI appears for bypassed inputs
+4. No "0%" or "needs review" appears for bypassed inputs
+5. ANY input with words enters full protocol
+6. Conceptual prompts behave exactly as before
+7. No regression in routing, validation, or analysis
+
+================================================
+FINAL REQUIREMENT
+================================================
+
+This bypass must be impossible to misfire.
+
+If there is ANY uncertainty in classification:
+
+→ DO NOT bypass  
+→ run full protocol
