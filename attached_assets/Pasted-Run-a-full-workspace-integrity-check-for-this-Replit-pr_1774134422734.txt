@@ -1,0 +1,171 @@
+Run a full workspace integrity check for this Replit project.
+
+Act as a senior engineer preparing this project for production.
+
+Your job is to ensure:
+- everything is merged
+- everything is committed/saved
+- no old or duplicate versions exist
+- no unfinished or placeholder work remains
+- no hidden or disconnected code exists
+
+==================================================
+PRIMARY OBJECTIVE
+==================================================
+
+Make sure this project is in a SINGLE, CLEAN, FINAL STATE.
+
+There should be:
+- one version of every component
+- one source of truth for logic
+- no abandoned files
+- no experimental leftovers
+- no partial implementations
+
+==================================================
+WORKSPACE AUDIT (REPLIT-SPECIFIC)
+==================================================
+
+Scan the ENTIRE file tree and identify:
+
+- duplicate files (v1, v2, copy, old, backup, temp)
+- unused files not imported anywhere
+- components that exist but are not used
+- multiple versions of the same UI or logic
+- files that were started but never finished
+- files referenced in code but missing
+- dead routes/pages not accessible
+- disconnected modules
+
+==================================================
+UNFINISHED WORK DETECTION
+==================================================
+
+Search for and list:
+
+- TODO
+- FIXME
+- HACK
+- placeholder text
+- mock data still in use
+- empty handlers/functions
+- buttons or UI with no logic
+- partial integrations
+- commented-out large blocks of code
+- debug logs (console.log etc)
+
+==================================================
+LOGIC CONSOLIDATION
+==================================================
+
+Verify:
+
+- no duplicate logic across multiple files
+- no conflicting implementations
+- no shadow versions of components
+- all imports point to the correct final file
+- no legacy code paths still referenced
+
+If multiple versions exist:
+→ identify which one is actually used
+→ mark others for deletion
+
+==================================================
+STATE + FLOW INTEGRITY
+==================================================
+
+Check:
+
+- all UI elements are connected to real logic
+- no fake interactions
+- no broken flows
+- no missing handlers
+- no dead buttons
+- no orphan state variables
+
+==================================================
+DEPENDENCY + IMPORT CHECK
+==================================================
+
+Verify:
+
+- no broken imports
+- no unused imports
+- no missing dependencies
+- no duplicate libraries doing the same thing
+- no incorrect file paths
+
+==================================================
+STRUCTURE CLEANLINESS
+==================================================
+
+Evaluate:
+
+- folder organization
+- naming consistency
+- misplaced files
+- redundant directories
+- clarity of structure
+
+==================================================
+BUILD / RUN CHECK
+==================================================
+
+Confirm:
+
+- project runs without errors
+- no major warnings
+- no missing assets
+- no broken references
+
+==================================================
+FINAL CONSOLIDATION TASK
+==================================================
+
+Produce a CLEAR cleanup plan:
+
+1. FILES TO DELETE
+- unused
+- duplicate
+- legacy
+- experimental
+
+2. FILES TO MERGE
+- duplicate logic/components
+
+3. FILES TO FIX
+- incomplete
+- partially wired
+- inconsistent
+
+4. FINAL SOURCE OF TRUTH
+- identify the correct version of each major component
+
+==================================================
+FINAL VERDICT
+==================================================
+
+Answer clearly:
+
+- Is this project clean and unified? (Yes/No)
+- Is there any duplicate or conflicting code? (Yes/No)
+- Is there unfinished or placeholder work? (Yes/No)
+- Is this safe to deploy? (Yes/No)
+
+==================================================
+OUTPUT FORMAT
+==================================================
+
+Return:
+
+1. EXECUTIVE SUMMARY
+2. CRITICAL ISSUES
+3. DUPLICATES / OLD VERSIONS FOUND
+4. UNFINISHED WORK FOUND
+5. DEAD / UNUSED FILES
+6. CLEANUP PLAN (step-by-step)
+7. FINAL DEPLOYMENT READINESS
+
+Be strict.
+Assume there is hidden mess until proven otherwise.
+Do not ignore anything that looks “temporary” or “leftover.”

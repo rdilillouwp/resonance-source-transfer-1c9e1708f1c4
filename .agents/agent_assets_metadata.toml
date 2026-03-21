@@ -84,3 +84,9 @@ id = "r5712UY14-KDMwPmB7YuI"
 uri = "file://.local/audit-report.md"
 type = "text"
 title = "RESONANCE Full-Coverage System Audit Report"
+
+[[outputs]]
+id = "6Q8TyqDfazlk6Y3gq2Aqy"
+uri = "file://LAUNCH_READINESS_AUDIT.md"
+type = "text"
+title = "RESONANCE Launch Readiness Audit Report"
