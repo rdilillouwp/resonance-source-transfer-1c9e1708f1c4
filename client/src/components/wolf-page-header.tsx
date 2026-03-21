@@ -40,10 +40,13 @@ export function WolfPageHeader({ title, subtitle, icon: Icon }: WolfPageHeaderPr
             src={wolfMaskPath}
             alt=""
             style={{
-              width: "100%",
-              height: "100%",
+              width: "160%",
+              height: "160%",
               objectFit: "cover",
-              objectPosition: "center",
+              objectPosition: "48% 28%",
+              position: "absolute",
+              top: "-18%",
+              left: "-30%",
               filter: "brightness(0.80) saturate(0.90)",
             }}
           />
