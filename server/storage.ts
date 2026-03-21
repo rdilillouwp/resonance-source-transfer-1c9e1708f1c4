@@ -883,6 +883,23 @@ export class DatabaseStorage implements IStorage {
         .where(eq(inviteCodes.code, code.toUpperCase()));
       if (!invite) return null;
 
+      const linkedSessions = await tx.select({ updatedAt: sessions.updatedAt })
+        .from(sessions)
+        .where(eq(sessions.inviteCodeId, invite.id))
+        .orderBy(sql`updated_at DESC`)
+        .limit(1);
+
+      const lastActivity = linkedSessions.length > 0
+        ? linkedSessions[0].updatedAt
+        : invite.createdAt;
+
+      const lastActivityTime = lastActivity ? lastActivity.getTime() : 0;
+      const fiveDaysAgo = Date.now() - 5 * 24 * 60 * 60 * 1000;
+
+      if (lastActivityTime < fiveDaysAgo) {
+        return { token: "", remainingUses: 0, expired: true };
+      }
+
       const [existingUnused] = await tx.select().from(userSessions)
         .where(and(eq(userSessions.inviteCodeId, invite.id), eq(userSessions.hasRun, false), eq(userSessions.isAdmin, false)));
 
@@ -891,10 +908,6 @@ export class DatabaseStorage implements IStorage {
       }
 
       if (invite.useCount >= invite.maxUses) return null;
-
-      if (invite.expiresAt && new Date(invite.expiresAt) < new Date()) {
-        return { token: "", remainingUses: 0, expired: true };
-      }
 
       const token = randomUUID();
       await tx.insert(userSessions).values({ inviteCodeId: invite.id, sessionToken: token, termsAcceptedAt: new Date() });

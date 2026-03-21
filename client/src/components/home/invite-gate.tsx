@@ -180,7 +180,7 @@ export function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: s
       if (res.status === 410) {
         const data = await res.json().catch(() => ({}));
         if (data.expired) {
-          setError("This invite code has expired. Codes are valid for 5 days after creation.");
+          setError("This invite code has expired due to 5 days of inactivity.");
         } else if (data.certificateOnly) {
           setCertificateOnlyData({
             certificate: data.certificate || null,
@@ -266,17 +266,9 @@ export function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: s
                     : <>Code redeemed successfully</>
                 }
               </div>
-              {welcomeData.expiresAt && (() => {
-                const daysLeft = Math.max(0, Math.ceil((new Date(welcomeData.expiresAt!).getTime() - Date.now()) / (1000 * 60 * 60 * 24)));
-                return (
-                  <div className="text-[11px] font-mono mt-1.5" style={{ color: "rgba(229,233,240,0.50)" }} data-testid="text-welcome-expires">
-                    {daysLeft > 0
-                      ? <>Code expires in {daysLeft} day{daysLeft !== 1 ? "s" : ""}</>
-                      : <>Code expires today</>
-                    }
-                  </div>
-                );
-              })()}
+              <div className="text-[11px] font-mono mt-1.5" style={{ color: "rgba(229,233,240,0.50)" }} data-testid="text-welcome-expires">
+                Code stays active with use — expires after 5 days of inactivity
+              </div>
             </div>
             {welcomeData.suggestion && (
               <div className="rounded-lg px-3.5 py-3"
@@ -433,7 +425,7 @@ export function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: s
                 Don't have a code? Request Access
               </button>
               <div className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.40)" }} data-testid="text-invite-expiry-note">
-                Invite codes expire 5 days after creation. Single-use codes are removed 24 hours after use.
+                Invite codes expire after 5 days of inactivity (no login or session activity). Single-use codes are removed 24 hours after use.
               </div>
               <div className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.62)" }}>
                 Urban Wolf Protocol: Resonance v1.1

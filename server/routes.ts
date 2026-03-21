@@ -1957,7 +1957,20 @@ export async function registerRoutes(
     try {
       if (!(await requireAdminToken(req, res))) return;
       const codes = await storage.listInviteCodes();
-      res.json(codes);
+      const fiveDaysAgo = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000);
+      const enriched = await Promise.all(codes.map(async (code) => {
+        const linkedSessions = await db.select({ updatedAt: sessions.updatedAt })
+          .from(sessions)
+          .where(eq(sessions.inviteCodeId, code.id))
+          .orderBy(sql`updated_at DESC`)
+          .limit(1);
+        const lastActivity = linkedSessions.length > 0
+          ? linkedSessions[0].updatedAt
+          : code.createdAt;
+        const lastActivityTime = lastActivity ? lastActivity.getTime() : 0;
+        return { ...code, inactiveExpired: lastActivityTime < fiveDaysAgo.getTime() };
+      }));
+      res.json(enriched);
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
@@ -4970,7 +4983,7 @@ Rules:
       const result = await storage.redeemInviteCode(code.trim());
       if (result?.expired) {
         return res.status(410).json({
-          message: "This invite code has expired. Codes are valid for 5 days after creation.",
+          message: "This invite code has expired due to 5 days of inactivity.",
           expired: true,
           remainingUses: 0,
         });
