@@ -25,53 +25,56 @@ export function WolfPageHeader({ title, subtitle, icon: Icon }: WolfPageHeaderPr
         marginBottom: "14px",
       }} />
 
-      <div className="flex items-center gap-4">
-        <div className="shrink-0 flex items-center justify-center"
-          style={{
-            width: 38,
-            height: 38,
-            background: "linear-gradient(135deg, #111820 0%, #071014 100%)",
-            border: "1px solid rgba(0,229,255,0.35)",
-            boxShadow: "inset 0 1px 0 rgba(0,229,255,0.10), 0 0 14px rgba(0,229,255,0.10), inset 0 2px 8px rgba(0,0,0,0.5)",
-            borderRadius: "6px",
-          }}>
-          <Icon className="w-4 h-4" style={{ color: "rgba(0,229,255,0.85)" }} />
-        </div>
-
-        <div className="flex-1 min-w-0">
-          <h1 className="wolf-header text-lg">{title}</h1>
-          {subtitle && (
-            <p className="text-sm leading-relaxed mt-1"
-              style={{ color: "rgba(229,233,240,0.62)" }}>
-              {subtitle}
-            </p>
-          )}
-        </div>
-
-        <div className="shrink-0 hidden sm:block"
+      <div className="flex flex-col items-center gap-3">
+        <div className="shrink-0"
           style={{
             position: "relative",
-            width: 28,
-            height: 28,
+            width: 52,
+            height: 52,
             borderRadius: "50%",
             overflow: "hidden",
-            border: "1px solid rgba(0,229,255,0.20)",
-            opacity: 0.45,
+            border: "1.5px solid rgba(0,229,255,0.35)",
+            boxShadow: "0 0 16px rgba(0,229,255,0.14), inset 0 0 10px rgba(0,0,0,0.65)",
           }}>
           <img
             src={wolfMaskPath}
             alt=""
             style={{
-              width: "160%",
-              height: "160%",
+              width: "100%",
+              height: "100%",
               objectFit: "cover",
-              objectPosition: "48% 28%",
-              position: "absolute",
-              top: "-18%",
-              left: "-30%",
-              filter: "brightness(0.70) saturate(0.80)",
+              objectPosition: "center",
+              filter: "brightness(0.80) saturate(0.90)",
             }}
           />
+          <div style={{
+            position: "absolute", inset: 0, borderRadius: "50%",
+            background: "radial-gradient(circle at 50% 50%, transparent 42%, rgba(6,10,15,0.60) 100%)",
+            pointerEvents: "none",
+          }} />
+        </div>
+
+        <div className="flex flex-col items-center gap-1">
+          <div className="flex items-center gap-2">
+            <div className="shrink-0 flex items-center justify-center"
+              style={{
+                width: 28,
+                height: 28,
+                background: "linear-gradient(135deg, #111820 0%, #071014 100%)",
+                border: "1px solid rgba(0,229,255,0.35)",
+                boxShadow: "inset 0 1px 0 rgba(0,229,255,0.10), 0 0 14px rgba(0,229,255,0.10), inset 0 2px 8px rgba(0,0,0,0.5)",
+                borderRadius: "6px",
+              }}>
+              <Icon className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.85)" }} />
+            </div>
+            <h1 className="wolf-header text-lg">{title}</h1>
+          </div>
+          {subtitle && (
+            <p className="text-sm leading-relaxed text-center"
+              style={{ color: "rgba(229,233,240,0.62)" }}>
+              {subtitle}
+            </p>
+          )}
         </div>
       </div>
 

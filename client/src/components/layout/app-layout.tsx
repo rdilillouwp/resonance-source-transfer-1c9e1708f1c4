@@ -101,7 +101,7 @@ export function AppSidebar() {
     <Sidebar variant="inset" className="border-r"
       style={{ borderColor: "rgba(0,229,255,0.14)", background: "#071014" }}>
       <SidebarHeader className="p-0 border-b" style={{ borderColor: "rgba(0,229,255,0.12)" }}>
-        <div className="flex items-center gap-3 px-4 py-3"
+        <div className="flex flex-col items-center gap-2 px-4 py-4"
           style={{ background: "linear-gradient(180deg, #0c1018 0%, #071014 100%)" }}>
           <a
             href="/"
@@ -110,8 +110,8 @@ export function AppSidebar() {
             title="Back to home"
             aria-label="Back to home"
             style={{
-              width: 40,
-              height: 40,
+              width: 56,
+              height: 56,
               borderRadius: "50%",
               overflow: "hidden",
               border: "1.5px solid rgba(0,229,255,0.38)",
@@ -122,13 +122,10 @@ export function AppSidebar() {
               src={wolfMaskPath}
               alt="Urban Wolf Protocol"
               style={{
-                width: "160%",
-                height: "160%",
+                width: "100%",
+                height: "100%",
                 objectFit: "cover",
-                objectPosition: "48% 28%",
-                position: "absolute",
-                top: "-18%",
-                left: "-30%",
+                objectPosition: "center",
                 filter: "brightness(0.80) saturate(0.90)",
               }}
             />
@@ -138,7 +135,7 @@ export function AppSidebar() {
               pointerEvents: "none",
             }} />
           </a>
-          <div className="flex flex-col min-w-0">
+          <div className="flex flex-col items-center min-w-0">
             <span className="font-orbitron text-xs font-bold tracking-[0.16em] leading-tight"
               style={{ color: "rgba(0,229,255,0.96)", textShadow: "0 0 14px rgba(0,229,255,0.28)" }}>
               URBAN WOLF
