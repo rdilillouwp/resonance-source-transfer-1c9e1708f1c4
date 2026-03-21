@@ -31,6 +31,7 @@ import { runGoalValidation } from "./lib/runtime/goal-validation-engine";
 import { retrieveMemoryForSession, writePostRunMemory } from "./lib/runtime/adaptive-memory-engine";
 import { isDrainingMode } from "./lib/runtime/session-tracker";
 import { isAtomicBypassCandidate, safeEvalArithmetic } from "./lib/arithmetic-bypass";
+import { isLowDepthCandidate } from "./lib/low-depth-classifier";
 import {
   type ComplexityTier,
   type RouteMutationLog,
@@ -976,12 +977,45 @@ function evaluateRouteAdaptation(
   currentRoute: string[],
   completedPhaseIds: Set<string>,
   initialTier?: ComplexityTier,
+  options?: { lowDepthEntry?: boolean; originalInput?: string },
 ): RouteAdaptation {
   const result: RouteAdaptation = { added: [], removed: [], reasons: [] };
   const remaining = new Set(currentRoute.filter(id => !completedPhaseIds.has(id)));
   const lowerOutput = spineOutput.toLowerCase();
 
+  const isLowDepth = options?.lowDepthEntry === true;
   const isExpressRoute = initialTier === "express" || currentRoute.length <= 3;
+
+  if (isLowDepth) {
+    if (completedPhaseId === "phase_1") {
+      const inputText = options?.originalInput ?? "";
+      const hasProtectedContent = PROTECTED_CATEGORY_SIGNALS.some(rx => rx.test(inputText));
+      const hasHiddenStructure = EXPLICIT_DEEP_SIGNALS.some(rx => rx.test(inputText))
+        || MULTI_PART_SIGNALS.some(rx => rx.test(inputText));
+      const hasAmbiguity = countAmbiguitySignals(inputText) >= 2;
+
+      if (hasProtectedContent || hasHiddenStructure || hasAmbiguity) {
+        const addedSet = new Set<string>();
+        for (const uid of UNIVERSAL_PHASES) {
+          if (!remaining.has(uid) && !completedPhaseIds.has(uid) && !addedSet.has(uid)) {
+            result.added.push(uid);
+            addedSet.add(uid);
+          }
+        }
+        for (const cid of STANDARD_CLOSING) {
+          if (!remaining.has(cid) && !completedPhaseIds.has(cid) && !addedSet.has(cid)) {
+            result.added.push(cid);
+            addedSet.add(cid);
+          }
+        }
+        const trigger = hasProtectedContent ? "protected-category content in input"
+          : hasHiddenStructure ? "hidden structure/contradiction in input"
+          : "ambiguity detected in input";
+        result.reasons.push(`Low-depth escalation: ${trigger} → escalating to standard`);
+      }
+    }
+    return result;
+  }
 
   if (completedPhaseId === "phase_1") {
     if (isExpressRoute) {
@@ -6164,7 +6198,32 @@ Rules:
       }
       const protocol = protocols[0];
 
-      const detected = detectPhaseRoute(input, inputContentType, analysisType);
+      const lowDepthCandidate = isLowDepthCandidate(input.trim());
+
+      const detected: {
+        profile: "full" | "creative" | "analysis" | "psych" | "express";
+        phaseIds: string[];
+        rationale: string[];
+        complexityTier: ComplexityTier;
+        routeMutationLog: RouteMutationLog;
+        routeDepthLabel: string;
+      } = lowDepthCandidate
+        ? (() => {
+            const lowDepthPhases = ["phase_1", "phase_24"];
+            const rationale = ["Low-depth classifier: factual one-liner — routed to low-depth"];
+            const mutLog = createInitialMutationLog("express", lowDepthPhases, "Low-depth pre-router classification — simple factual prompt");
+            mutLog.lowDepthEntry = true;
+            return {
+              profile: "express" as const,
+              phaseIds: lowDepthPhases,
+              rationale,
+              complexityTier: "express" as ComplexityTier,
+              routeMutationLog: mutLog,
+              routeDepthLabel: getPublicRouteLabel("low-depth"),
+            };
+          })()
+        : detectPhaseRoute(input, inputContentType, analysisType);
+
       const routeProfile = detected.profile;
       const phaseRoute = detected.phaseIds;
       const routeRationale = detected.rationale;
@@ -6520,7 +6579,7 @@ Rules:
               completedIds.add(currentPhaseId);
             }
             if (advResult.success && advResult.result?.output && currentPhaseId) {
-              const adaptation = evaluateRouteAdaptation(currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier);
+              const adaptation = evaluateRouteAdaptation(currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: detected.routeMutationLog.lowDepthEntry === true, originalInput: input });
               if (adaptation.added.length > 0 || adaptation.removed.length > 0) {
                 liveRoute = applyRouteAdaptation(liveRoute, adaptation, completedIds);
                 await storage.updateSessionPhaseRoute(session.id, liveRoute);
@@ -6915,7 +6974,7 @@ Rules:
                   completedIds.add(currentPhaseId);
                 }
                 if (advResult?.success && advResult?.result?.output && currentPhaseId) {
-                  const adaptation = evaluateRouteAdaptation(currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier);
+                  const adaptation = evaluateRouteAdaptation(currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: detected.routeMutationLog.lowDepthEntry === true, originalInput: input });
                   if (adaptation.added.length > 0 || adaptation.removed.length > 0) {
                     liveRoute = applyRouteAdaptation(liveRoute, adaptation, completedIds);
                     await storage.updateSessionPhaseRoute(currentSid, liveRoute);

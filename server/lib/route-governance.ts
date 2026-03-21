@@ -82,9 +82,15 @@ export function getProtectedCategoryFloor(
   return "standard";
 }
 
+export const LOW_DEPTH_ROUTE = ["phase_1", "phase_24"] as const;
+
 export const ROUTE_PHASE_MAPPINGS = {
   express: {
     phases: ["phase_1", "phase_24"],
+    closingSequence: ["phase_24"],
+  },
+  "low-depth": {
+    phases: [...LOW_DEPTH_ROUTE],
     closingSequence: ["phase_24"],
   },
   standard: {
@@ -97,21 +103,23 @@ export const ROUTE_PHASE_MAPPINGS = {
   },
 } as const;
 
-export const PUBLIC_ROUTE_LABELS: Record<ComplexityTier, string> = {
+export const PUBLIC_ROUTE_LABELS: Record<string, string> = {
   express: "Express Analysis",
+  "low-depth": "Quick Response",
   standard: "Standard Analysis",
   deep: "Deep Analysis",
 } as const;
 
 export const PUBLIC_ROUTE_PROFILE_LABELS: Record<string, string> = {
   express: "Express Analysis",
+  "low-depth": "Quick Response",
   analysis: "Standard Analysis",
   creative: "Deep Analysis",
   psych: "Deep Analysis",
   full: "Deep Analysis",
 } as const;
 
-export function getPublicRouteLabel(tier: ComplexityTier): string {
+export function getPublicRouteLabel(tier: ComplexityTier | string): string {
   return PUBLIC_ROUTE_LABELS[tier] || "Analysis";
 }
 
@@ -198,6 +206,7 @@ export interface RouteMutationLog {
   finalPhaseCount: number;
   finalTier: ComplexityTier;
   calibrationFlags: CalibrationMetricKey[];
+  lowDepthEntry?: boolean;
 }
 
 export function createInitialMutationLog(
@@ -246,6 +255,7 @@ export interface AdminRouteTelemetry {
   finalRoute: string;
   finalPhaseCount: number;
   finalTier: ComplexityTier;
+  lowDepthEntry: boolean;
 }
 
 export function buildAdminTelemetry(log: RouteMutationLog, phraseClass: string): AdminRouteTelemetry {
@@ -266,6 +276,7 @@ export function buildAdminTelemetry(log: RouteMutationLog, phraseClass: string):
     finalRoute: log.finalTier,
     finalPhaseCount: log.finalPhaseCount,
     finalTier: log.finalTier,
+    lowDepthEntry: log.lowDepthEntry === true,
   };
 }
 
