@@ -1,0 +1,54 @@
+export type RunState = "idle" | "running" | "completed" | "hardlocked" | "hardlocked_reviewable" | "knowledge_gap" | "error";
+export type PhaseState = "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped";
+
+export interface PhaseTimelineEntry {
+  phaseNumber: number;
+  state: PhaseState;
+  retries?: number;
+}
+
+export interface CircularProtocolEngineProps {
+  phaseTimeline: PhaseTimelineEntry[];
+  runState: RunState;
+  completedCount: number;
+  size?: number;
+}
+
+export interface CategoryDef {
+  name: string;
+  phases: number[];
+}
+
+export interface CategoryCompletion {
+  done: number;
+  total: number;
+  ratio: number;
+  active: boolean;
+  hasRetry: boolean;
+  hasError: boolean;
+}
+
+export interface CategoryRingLayout {
+  innerR: number;
+  outerR: number;
+  midR: number;
+}
+
+export interface CategoryColor {
+  color: string;
+  glow: string;
+  dim: string;
+}
+
+export interface TransferParticle {
+  fromIdx: number;
+  toIdx: number;
+  startTime: number;
+}
+
+export interface DataFlowParticle {
+  baseAngle: number;
+  speed: number;
+  radius: number;
+  size: number;
+}

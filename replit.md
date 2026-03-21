@@ -1,6 +1,19 @@
 # RESONANCE Runtime Engine
 
-## Recent Changes (Invite Code 5-Day Expiration - March 20, 2026)
+## Recent Changes (Modular RESONANCE Wheel Refactor - March 21, 2026)
+- **CircularProtocolEngine decomposed into modular multi-file architecture** under `client/src/components/resonance/`.
+- `wheelTypes.ts`: TypeScript types for RunState, PhaseState, PhaseTimelineEntry, CircularProtocolEngineProps, CategoryDef, CategoryCompletion, TransferParticle, etc.
+- `wheelConfig.ts`: All ring radii, colors, phase labels, category mappings — no hardcoded values in components.
+- `wheelMath.ts`: Polar math utilities (arc paths, angle distribution, segment geometry, arrow geometry, Roman numeral conversion).
+- `wheelState.ts`: Two hooks — `useWheelState` (derived data) and `useAnimationState` (animation timers, RAF loops, wheel rotation).
+- Ring components: `CenterCore.tsx`, `StateHalo.tsx`, `GearRing.tsx`, `CountRing.tsx`, `TickRing.tsx`, `ProtocolRing.tsx`, `OutputRing.tsx`, `AuthorityRing.tsx`.
+- Shared primitives: `RingLayer.tsx`, `RadialSegment.tsx`, `RadialTicks.tsx`, `RingLabel.tsx`, `DiamondIndicator.tsx`.
+- `WheelDefs.tsx`: All SVG filter/gradient definitions. `WheelTooltip.tsx`: Hover tooltip component.
+- `ResonanceWheel.tsx`: Orchestrator composing all rings with exact original SVG z-order.
+- `CircularProtocolEngine.tsx` now re-exports from `resonance/ResonanceWheel` for backward compatibility — all existing imports unchanged.
+- All animations, interactions, and state transitions preserved identically.
+
+## Previous Changes (Invite Code 5-Day Expiration - March 20, 2026)
 - **Invite codes now expire 5 days after creation**. `expiresAt` column added to `invite_codes` table. All existing non-admin codes backfilled with `created_at + 5 days`. The `__ADMIN__` code has null expiration (never expires).
 - Backend: `createInviteCode` auto-sets `expiresAt = now + 5 days`. `redeemInviteCode` rejects expired codes with a clear error. `/api/public/token-info` returns `expiresAt` field.
 - Admin UI: Invite list shows "Expired" (red), "Exhausted" (amber), or "Active" (green) badges. Expired rows are greyed out. Active count excludes expired codes. Expiration date shown per row.
