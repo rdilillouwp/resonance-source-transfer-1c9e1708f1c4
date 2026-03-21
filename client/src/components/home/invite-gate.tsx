@@ -4,6 +4,7 @@ import { AnimatedBackground } from "./shared-ui";
 import { suggestions as welcomeSuggestions } from "@/lib/suggestion-config";
 import { RequestAccessDialog } from "./modals";
 import { Loader2, CheckCircle2, AlertCircle, Shield, Zap, Activity, Layers, FileText } from "lucide-react";
+import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 
 function getRandomSuggestion(): { main: string; category: string } | null {
   try {
@@ -328,29 +329,33 @@ export function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: s
 
           <div className="flex justify-center mb-4 sm:mb-5">
             <div
-              className="w-[80px] h-[80px] sm:w-[100px] sm:h-[100px] lg:w-[110px] lg:h-[110px] rounded-full flex items-center justify-center sigil-running"
+              className="w-[80px] h-[80px] sm:w-[100px] sm:h-[100px] lg:w-[110px] lg:h-[110px] rounded-full sigil-running"
               style={{
+                position: "relative",
                 border: "2px solid rgba(0,229,255,0.38)",
                 boxShadow: "0 0 40px rgba(0,229,255,0.22), 0 0 80px rgba(0,229,255,0.08), inset 0 0 20px rgba(0,229,255,0.06)",
-                background: "rgba(0,229,255,0.04)"
+                overflow: "hidden",
               }}
             >
-              <svg className="w-[48px] h-[48px] sm:w-[60px] sm:h-[60px] lg:w-[68px] lg:h-[68px]" viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <g className="ring-cw-idle">
-                  <circle cx="11" cy="11" r="6" fill="rgba(7,10,16,0.90)" stroke="#00e5ff" strokeOpacity="0.38" strokeWidth="0.9" />
-                  {Array.from({ length: 8 }, (_, i) => {
-                    const ba = (i / 8) * 2 * Math.PI;
-                    const rh = 12 * (Math.PI / 180); const th = 8 * (Math.PI / 180);
-                    const rR = 6; const tR = 9.5;
-                    const p1x = 11 + rR * Math.cos(ba - rh), p1y = 11 + rR * Math.sin(ba - rh);
-                    const p2x = 11 + tR * Math.cos(ba - th), p2y = 11 + tR * Math.sin(ba - th);
-                    const p3x = 11 + tR * Math.cos(ba + th), p3y = 11 + tR * Math.sin(ba + th);
-                    const p4x = 11 + rR * Math.cos(ba + rh), p4y = 11 + rR * Math.sin(ba + rh);
-                    return <polygon key={i} points={`${p1x},${p1y} ${p2x},${p2y} ${p3x},${p3y} ${p4x},${p4y}`} fill="#00e5ff" fillOpacity="0.70" />;
-                  })}
-                  <circle cx="11" cy="11" r="2.5" fill="rgba(7,10,16,0.95)" stroke="#00e5ff" strokeOpacity="0.52" strokeWidth="0.8" />
-                </g>
-              </svg>
+              <img
+                src={wolfMaskPath}
+                alt="Urban Wolf Protocol"
+                style={{
+                  width: "160%",
+                  height: "160%",
+                  objectFit: "cover",
+                  objectPosition: "48% 28%",
+                  position: "absolute",
+                  top: "-18%",
+                  left: "-30%",
+                  filter: "brightness(0.75) saturate(0.85)",
+                }}
+              />
+              <div style={{
+                position: "absolute", inset: 0, borderRadius: "50%",
+                background: "radial-gradient(circle at 50% 50%, transparent 42%, rgba(6,10,15,0.60) 100%)",
+                pointerEvents: "none",
+              }} />
             </div>
           </div>
 
