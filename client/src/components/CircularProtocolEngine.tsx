@@ -17,21 +17,106 @@ interface CircularProtocolEngineProps {
   size?: number;
 }
 
-const DEFAULT_PHASE_LABELS: Record<number, string> = {
-  1: "READ", 2: "STRUCTURE", 3: "VOICE", 4: "TONE",
-  5: "DEEP SCAN", 6: "PATTERNS", 7: "PERSPECTIVE", 8: "PLATFORM",
-  9: "FORECAST", 10: "VERIFY", 11: "AFFILIATE", 12: "BUNDLE",
-  13: "MARKETING", 14: "PLACEHOLDER", 15: "SEO", 16: "SUPPRESS",
-  17: "BEHAVIOR", 18: "VARIANTS", 19: "SENSITIVE", 20: "DISTRIBUTE",
-  21: "FINAL", 22: "QUALITY", 23: "ASSEMBLE", 24: "BIND",
-  25: "COLLAPSE", 26: "DELIVER", 27: "P-OBSERVE", 28: "P-SYMBOL",
-  29: "P-EMOTION", 30: "P-TRAUMA", 31: "P-IDENTITY", 32: "P-RESON",
-  33: "P-READY", 34: "P-UNPACK", 35: "P-SYNTH", 36: "P-PROFILE",
+interface RingSegment {
+  label: string;
+  phaseNum: number;
+}
+
+const PRIMARY_RING_CONFIG: RingSegment[] = [
+  { label: "READ", phaseNum: 1 },
+  { label: "STRUCTURE", phaseNum: 2 },
+  { label: "VOICE", phaseNum: 3 },
+  { label: "TONE", phaseNum: 4 },
+  { label: "DEEP SCAN", phaseNum: 5 },
+  { label: "PATTERNS", phaseNum: 6 },
+  { label: "PERSPECTIVE", phaseNum: 7 },
+  { label: "PLATFORM", phaseNum: 8 },
+  { label: "AFFILIATE", phaseNum: 11 },
+  { label: "VERIFY", phaseNum: 10 },
+  { label: "FORECAST", phaseNum: 9 },
+  { label: "PLACEHOLDER", phaseNum: 14 },
+];
+
+const SECONDARY_RING_CONFIG: RingSegment[] = [
+  { label: "BUNDLE", phaseNum: 12 },
+  { label: "MARKETING", phaseNum: 13 },
+  { label: "VARIANTS", phaseNum: 18 },
+  { label: "DISTRIBUTE", phaseNum: 20 },
+  { label: "SEO", phaseNum: 15 },
+  { label: "IDENTITY", phaseNum: 17 },
+  { label: "METADATA", phaseNum: 22 },
+  { label: "ASSEMBLE", phaseNum: 23 },
+];
+
+const AUTHORITY_RING_CONFIG: RingSegment[] = [
+  { label: "P-OBSERVE", phaseNum: 27 },
+  { label: "P-PROFILE", phaseNum: 36 },
+  { label: "P-SYMBOL", phaseNum: 28 },
+  { label: "P-EMOTION", phaseNum: 29 },
+  { label: "P-TRAUMA", phaseNum: 30 },
+  { label: "P-IDENTITY", phaseNum: 31 },
+  { label: "P-RESONANCE", phaseNum: 32 },
+  { label: "P-READY", phaseNum: 33 },
+  { label: "P-UNPACK", phaseNum: 34 },
+  { label: "P-COLLAPSE", phaseNum: 25 },
+  { label: "P-SCRAPE", phaseNum: 35 },
+];
+
+const PRIMARY_TO_SECONDARY_LINKS: Record<number, number[]> = {
+  0: [0],       // READ → BUNDLE
+  1: [7],       // STRUCTURE → ASSEMBLE
+  2: [],        // VOICE
+  3: [],        // TONE
+  4: [4],       // DEEP SCAN → SEO
+  5: [2],       // PATTERNS → VARIANTS
+  6: [],        // PERSPECTIVE
+  7: [3, 6],    // PLATFORM → DISTRIBUTE, METADATA
+  8: [1],       // AFFILIATE → MARKETING
+  9: [],        // VERIFY
+  10: [],       // FORECAST
+  11: [5],      // PLACEHOLDER → IDENTITY
 };
 
+const PRIMARY_TO_AUTHORITY_LINKS: Record<number, number[]> = {
+  0: [0],       // READ → P-OBSERVE
+  1: [1],       // STRUCTURE → P-PROFILE
+  2: [2],       // VOICE → P-SYMBOL
+  3: [3],       // TONE → P-EMOTION
+  4: [10],      // DEEP SCAN → P-SCRAPE
+  5: [6],       // PATTERNS → P-RESONANCE
+  6: [8],       // PERSPECTIVE → P-UNPACK
+  7: [],        // PLATFORM
+  8: [],        // AFFILIATE
+  9: [7],       // VERIFY → P-READY
+  10: [9],      // FORECAST → P-COLLAPSE
+  11: [4, 5],   // PLACEHOLDER → P-TRAUMA, P-IDENTITY
+};
+
+const CX = 240;
+const CY = 240;
+const SIGIL_RADIUS = 72;
+
+const HALO_R = 80;
+const GEAR_INNER_R = 87;
+const GEAR_OUTER_R = 103;
+const NUMERIC_INNER_R = 107;
+const NUMERIC_OUTER_R = 127;
+const TICK_INNER_R = 131;
+const TICK_OUTER_R = 150;
+const PRIMARY_INNER_R = 155;
+const PRIMARY_OUTER_R = 202;
+const SECONDARY_INNER_R = 207;
+const SECONDARY_OUTER_R = 235;
+const AUTHORITY_INNER_R = 240;
+const AUTHORITY_OUTER_R = 268;
+
+const GEAR_TEETH_COUNT = 48;
+const NUMERIC_STEPS = 24;
+const TICK_COUNT = 72;
+
 function toRoman(n: number): string {
-  const vals = [1000,900,500,400,100,90,50,40,10,9,5,4,1];
-  const syms = ["M","CM","D","CD","C","XC","L","XL","X","IX","V","IV","I"];
+  const vals = [1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1];
+  const syms = ["M", "CM", "D", "CD", "C", "XC", "L", "XL", "X", "IX", "V", "IV", "I"];
   let result = "";
   for (let i = 0; i < vals.length; i++) {
     while (n >= vals[i]) { result += syms[i]; n -= vals[i]; }
@@ -39,69 +124,15 @@ function toRoman(n: number): string {
   return result;
 }
 
-const CX = 240;
-const CY = 240;
-const SIGIL_RADIUS = 72;
-
-const OUTER_RING_R = 282;
-
-const PHASE_RING_OUTER_R = 202;
-const PHASE_RING_INNER_R = 150;
-const INNER_CORE_R = 144;
-const INNER_IRIS_R = 100;
-
-interface CategoryDef { name: string; phases: number[]; }
-
-const PHASE_CATEGORY_MAP: Record<number, string> = {
-  1: "READING", 2: "READING", 3: "READING", 4: "READING",
-  5: "ANALYSIS", 6: "ANALYSIS", 7: "ANALYSIS", 8: "ANALYSIS", 9: "ANALYSIS", 10: "ANALYSIS",
-  11: "STRUCTURE", 12: "STRUCTURE", 13: "STRUCTURE", 14: "STRUCTURE", 15: "STRUCTURE",
-  16: "REVIEW", 17: "REVIEW", 18: "REVIEW", 19: "REVIEW", 20: "REVIEW",
-  21: "QUALITY", 22: "QUALITY", 23: "QUALITY", 24: "QUALITY", 25: "QUALITY", 26: "QUALITY",
-  27: "PSYCH", 28: "PSYCH", 29: "PSYCH", 30: "PSYCH", 31: "PSYCH", 32: "PSYCH",
-  33: "PSYCH", 34: "PSYCH", 35: "PSYCH", 36: "PSYCH",
-};
-
-const CATEGORY_ORDER = ["READING", "ANALYSIS", "STRUCTURE", "REVIEW", "QUALITY", "PSYCH"];
-
-function classifyPhase(phaseNum: number, label: string): string {
-  if (PHASE_CATEGORY_MAP[phaseNum]) return PHASE_CATEGORY_MAP[phaseNum];
-  if (label.startsWith("P-")) return "PSYCH";
-  if (label.startsWith("READ") || label === "VOICE" || label === "TONE") return "READING";
-  return "UNCATEGORIZED";
-}
-
-function buildDynamicCategories(activePhaseNums: number[], labels: Record<number, string>): CategoryDef[] {
-  const buckets = new Map<string, number[]>();
-  for (const num of activePhaseNums) {
-    const label = labels[num] ?? `P${num}`;
-    const cat = classifyPhase(num, label);
-    if (!buckets.has(cat)) buckets.set(cat, []);
-    buckets.get(cat)!.push(num);
-  }
-  const result: CategoryDef[] = [];
-  for (const name of CATEGORY_ORDER) {
-    const phases = buckets.get(name);
-    if (phases && phases.length > 0) result.push({ name, phases });
-  }
-  const uncategorized = buckets.get("UNCATEGORIZED");
-  if (uncategorized && uncategorized.length > 0) result.push({ name: "OTHER", phases: uncategorized });
-  return result;
-}
-
-const CATEGORY_RING_COLORS = [
-  { color: "#00e5ff", glow: "rgba(0,229,255,0.5)", dim: "rgba(0,229,255,0.15)" },
-  { color: "#36d7b7", glow: "rgba(54,215,183,0.5)", dim: "rgba(54,215,183,0.15)" },
-  { color: "#f59e0b", glow: "rgba(245,158,11,0.5)", dim: "rgba(245,158,11,0.15)" },
-  { color: "#4dd0e1", glow: "rgba(77,208,225,0.5)", dim: "rgba(77,208,225,0.15)" },
-  { color: "#e11d48", glow: "rgba(225,29,72,0.5)", dim: "rgba(225,29,72,0.15)" },
-  { color: "#a855f7", glow: "rgba(168,85,247,0.5)", dim: "rgba(168,85,247,0.15)" },
-];
-
-const VALIDATION_RING_COLOR = { color: "#f59e0b", glow: "rgba(245,158,11,0.5)" };
-
-function getPhaseAngle(index: number, total: number): number {
-  return (index / total) * 2 * Math.PI - Math.PI / 2;
+function arcSegmentPath(cx: number, cy: number, innerR: number, outerR: number, startAngle: number, endAngle: number): string {
+  const la = (endAngle - startAngle) > Math.PI ? 1 : 0;
+  return [
+    `M ${cx + outerR * Math.cos(startAngle)} ${cy + outerR * Math.sin(startAngle)}`,
+    `A ${outerR} ${outerR} 0 ${la} 1 ${cx + outerR * Math.cos(endAngle)} ${cy + outerR * Math.sin(endAngle)}`,
+    `L ${cx + innerR * Math.cos(endAngle)} ${cy + innerR * Math.sin(endAngle)}`,
+    `A ${innerR} ${innerR} 0 ${la} 0 ${cx + innerR * Math.cos(startAngle)} ${cy + innerR * Math.sin(startAngle)}`,
+    "Z",
+  ].join(" ");
 }
 
 function easeInOut(t: number): number {
@@ -125,55 +156,39 @@ function DiamondIndicator({ cx, cy, size, fill, fillOpacity, stroke, strokeOpaci
     filter={filter} className={className} />;
 }
 
-function buildCategoryRings(categoryCount: number) {
-  const RING_START_R = 212;
-  const RING_THICKNESS = 28;
-  const RING_GAP = 4;
-  const rings = [];
-  for (let i = 0; i < categoryCount; i++) {
-    const innerR = RING_START_R + i * (RING_THICKNESS + RING_GAP);
-    rings.push({
-      innerR,
-      outerR: innerR + RING_THICKNESS,
-      midR: innerR + RING_THICKNESS / 2,
-    });
-  }
-  return rings;
-}
-
 export default function CircularProtocolEngine({ phaseTimeline, runState, completedCount, size = 480 }: CircularProtocolEngineProps) {
   const scale = size / 480;
 
-  const activePhaseNums = useMemo(() =>
-    phaseTimeline.filter(p => p.state !== "skipped").map(p => p.phaseNumber),
-    [phaseTimeline]
-  );
-  const TOTAL = activePhaseNums.length || 36;
-  const PHASE_LABELS = useMemo(() => {
-    const labels: Record<number, string> = {};
-    activePhaseNums.forEach((num) => {
-      labels[num] = DEFAULT_PHASE_LABELS[num] ?? `P${num}`;
-    });
-    return labels;
-  }, [activePhaseNums]);
-  const PHASE_CATEGORIES = useMemo(() => buildDynamicCategories(activePhaseNums, PHASE_LABELS), [activePhaseNums, PHASE_LABELS]);
-  const phaseToIdx = useMemo(() => {
-    const m: Record<number, number> = {};
-    activePhaseNums.forEach((num, i) => { m[num] = i; });
+  const TOTAL = useMemo(() => {
+    const active = phaseTimeline.filter(p => p.state !== "skipped");
+    return active.length || 36;
+  }, [phaseTimeline]);
+
+  const phaseStateMap = useMemo(() => {
+    const m = new Map<number, PhaseState>();
+    phaseTimeline.forEach(p => m.set(p.phaseNumber, p.state));
     return m;
-  }, [activePhaseNums]);
-  const midAngle = useCallback((phaseNum: number) => {
-    const idx = phaseToIdx[phaseNum] ?? (phaseNum - 1);
-    return getPhaseAngle(idx, TOTAL) + (Math.PI / TOTAL);
-  }, [phaseToIdx, TOTAL]);
+  }, [phaseTimeline]);
 
-  const categoryRingLayout = useMemo(() => buildCategoryRings(PHASE_CATEGORIES.length), [PHASE_CATEGORIES.length]);
+  const getState = useCallback((n: number) => phaseStateMap.get(n) ?? "pending", [phaseStateMap]);
 
-  const outerMostR = useMemo(() => {
-    if (categoryRingLayout.length === 0) return OUTER_RING_R;
-    return Math.max(OUTER_RING_R, categoryRingLayout[categoryRingLayout.length - 1].outerR + 12);
-  }, [categoryRingLayout]);
+  const activePhaseNum = useMemo(() => {
+    const e = phaseTimeline.find(p => p.state === "processing" || p.state === "retry");
+    return e ? e.phaseNumber : null;
+  }, [phaseTimeline]);
 
+  const phaseToRingMap = useMemo(() => {
+    const m = new Map<number, { ring: "primary" | "secondary" | "authority"; idx: number }>();
+    PRIMARY_RING_CONFIG.forEach((s, i) => m.set(s.phaseNum, { ring: "primary", idx: i }));
+    SECONDARY_RING_CONFIG.forEach((s, i) => m.set(s.phaseNum, { ring: "secondary", idx: i }));
+    AUTHORITY_RING_CONFIG.forEach((s, i) => m.set(s.phaseNum, { ring: "authority", idx: i }));
+    return m;
+  }, []);
+
+  const [hoveredSegment, setHoveredSegment] = useState<{ ring: string; idx: number } | null>(null);
+  const [clickedPrimaryIdx, setClickedPrimaryIdx] = useState<number | null>(null);
+  const [clickHaloActive, setClickHaloActive] = useState(false);
+  const clickHaloTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [transferParticle, setTransferParticle] = useState<TransferParticle | null>(null);
   const [particleProgress, setParticleProgress] = useState(0);
   const [ignitingIdx, setIgnitingIdx] = useState<number | null>(null);
@@ -198,23 +213,8 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
   const burstDebounceRef = useRef(0);
 
   const [heartbeat, setHeartbeat] = useState(0);
-  const [wheelRotation, setWheelRotation] = useState(0);
-  const targetWheelRotation = useRef(0);
   const prevRunStateRef = useRef<RunState>(runState);
-  const wheelGroup1Ref = useRef<SVGGElement>(null);
-  const wheelGroup2Ref = useRef<SVGGElement>(null);
-  const activePhaseNumRef = useRef<number | null>(null);
-  const completedCountRef = useRef(0);
   const [validationIntensity, setValidationIntensity] = useState(0);
-
-  useEffect(() => {
-    completedCountRef.current = completedCount;
-  }, [completedCount]);
-
-  useEffect(() => {
-    const active = phaseTimeline.find(p => p.state === "processing" || p.state === "retry");
-    activePhaseNumRef.current = active ? active.phaseNumber : null;
-  }, [phaseTimeline]);
 
   const [transitionBurst, setTransitionBurst] = useState(false);
 
@@ -229,7 +229,6 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
   const cogSpeedRef = useRef(0.002);
   const cogAngleRef = useRef(0);
-  const wheelRotationRef = useRef(0);
   const heartbeatRef = useRef(0);
 
   useEffect(() => {
@@ -257,23 +256,11 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
 
         heartbeatRef.current = (heartbeatRef.current + dt * 0.01) % 1;
 
-        const target = targetWheelRotation.current;
-        const diff = target - wheelRotationRef.current;
-        if (Math.abs(diff) >= 0.002) {
-          wheelRotationRef.current += diff * Math.min(1, dt * 5);
-        } else {
-          wheelRotationRef.current = target;
-        }
-        const wDeg = wheelRotationRef.current * 180 / Math.PI;
-        if (wheelGroup1Ref.current) wheelGroup1Ref.current.style.transform = `rotate(${wDeg}deg)`;
-        if (wheelGroup2Ref.current) wheelGroup2Ref.current.style.transform = `rotate(${wDeg}deg)`;
-
         frameCountRef.current++;
         if (frameCountRef.current % 10 === 0) {
           if (!cancelled) {
             setCogRotation(cogAngleRef.current);
             setHeartbeat(heartbeatRef.current);
-            setWheelRotation(wheelRotationRef.current);
           }
         }
 
@@ -294,30 +281,6 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
     };
   }, [runState, retryStutter, transitionBurst]);
 
-  useEffect(() => {
-    if (runState === "completed") {
-      const lastCompleted = phaseTimeline.filter(p => p.state === "complete").map(p => p.phaseNumber);
-      const maxPhase = lastCompleted.length > 0 ? Math.max(...lastCompleted) : TOTAL;
-      let target = -Math.PI / 2 - midAngle(maxPhase);
-      while (target > targetWheelRotation.current + Math.PI) target -= 2 * Math.PI;
-      while (target < targetWheelRotation.current - Math.PI) target += 2 * Math.PI;
-      if (target > targetWheelRotation.current + 0.01) target -= 2 * Math.PI;
-      targetWheelRotation.current = target;
-      return;
-    }
-
-    const active = phaseTimeline.find(p => p.state === "processing" || p.state === "retry");
-    if (active) {
-      let target = -Math.PI / 2 - midAngle(active.phaseNumber);
-      while (target > targetWheelRotation.current + Math.PI) target -= 2 * Math.PI;
-      while (target < targetWheelRotation.current - Math.PI) target += 2 * Math.PI;
-      if (target > targetWheelRotation.current + 0.01) target -= 2 * Math.PI;
-      targetWheelRotation.current = target;
-    } else if (runState === "idle") {
-      targetWheelRotation.current = 0;
-    }
-  }, [phaseTimeline, runState]);
-
   const triggerBurst = useCallback(() => {
     const now = performance.now();
     if (now - burstDebounceRef.current < 400) return;
@@ -335,6 +298,14 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
     if (sigilPulseTimerRef.current) clearTimeout(sigilPulseTimerRef.current);
     sigilPulseTimerRef.current = setTimeout(() => setSigilPulse(false), 500);
   }, []);
+
+  const handlePrimaryClick = useCallback((idx: number) => {
+    setClickedPrimaryIdx(idx);
+    setClickHaloActive(true);
+    triggerBurst();
+    if (clickHaloTimerRef.current) clearTimeout(clickHaloTimerRef.current);
+    clickHaloTimerRef.current = setTimeout(() => setClickHaloActive(false), 1200);
+  }, [triggerBurst]);
 
   useEffect(() => {
     const active = phaseTimeline.find(p => p.state === "processing" || p.state === "retry");
@@ -361,15 +332,17 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
     prevCompletedRef.current = completed;
     if (newly.length > 0) {
       triggerBurst();
-      if (!transferParticle) {
-        const completedIdx = phaseToIdx[newly[0]] ?? 0;
-        const nextIdx = Math.min(completedIdx + 1, TOTAL - 1);
-        setTransferParticle({ fromIdx: completedIdx, toIdx: nextIdx, startTime: performance.now() });
+      const info = phaseToRingMap.get(newly[0]);
+      if (info && info.ring === "primary" && !transferParticle) {
+        const nextIdx = Math.min(info.idx + 1, PRIMARY_RING_CONFIG.length - 1);
+        setTransferParticle({ fromIdx: info.idx, toIdx: nextIdx, startTime: performance.now() });
         setParticleProgress(0);
       }
-      setHandoffBurstIdx(phaseToIdx[newly[0]] ?? 0);
-      if (handoffTimerRef.current) clearTimeout(handoffTimerRef.current);
-      handoffTimerRef.current = setTimeout(() => setHandoffBurstIdx(null), 700);
+      if (info) {
+        setHandoffBurstIdx(info.idx);
+        if (handoffTimerRef.current) clearTimeout(handoffTimerRef.current);
+        handoffTimerRef.current = setTimeout(() => setHandoffBurstIdx(null), 700);
+      }
     }
   }, [phaseTimeline]);
 
@@ -412,35 +385,12 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
     if (handoffTimerRef.current) clearTimeout(handoffTimerRef.current);
     if (transitionBurstTimerRef.current) clearTimeout(transitionBurstTimerRef.current);
     if (sigilPulseTimerRef.current) clearTimeout(sigilPulseTimerRef.current);
+    if (clickHaloTimerRef.current) clearTimeout(clickHaloTimerRef.current);
     if (rafRef.current !== null) { cancelAnimationFrame(rafRef.current); rafRef.current = null; }
     if (cogRafRef.current !== null) { cancelAnimationFrame(cogRafRef.current); cogRafRef.current = null; }
   }, []);
 
-  const phaseStateMap = useMemo(() => {
-    const m = new Map<number, PhaseState>();
-    phaseTimeline.forEach(p => m.set(p.phaseNumber, p.state));
-    return m;
-  }, [phaseTimeline]);
-
-  const getState = useCallback((n: number) => phaseStateMap.get(n) ?? "pending", [phaseStateMap]);
-
-  const activePhaseNum = useMemo(() => {
-    const e = phaseTimeline.find(p => p.state === "processing" || p.state === "retry");
-    return e ? e.phaseNumber : null;
-  }, [phaseTimeline]);
-
-  const categoryCompletion = useMemo(() => {
-    return PHASE_CATEGORIES.map(cat => {
-      const done = cat.phases.filter(p => getState(p) === "complete").length;
-      const active = activePhaseNum !== null && cat.phases.includes(activePhaseNum);
-      const hasRetry = cat.phases.some(p => getState(p) === "retry");
-      const hasError = cat.phases.some(p => getState(p) === "hardlock");
-      return { done, total: cat.phases.length, ratio: done / cat.phases.length, active, hasRetry, hasError };
-    });
-  }, [phaseStateMap, activePhaseNum, getState, PHASE_CATEGORIES]);
-
   const energyLevel = completedCount / TOTAL;
-
   const pulse = Math.sin(heartbeat * Math.PI * 2 * 1.8);
   const pulseI = Math.max(0, pulse);
 
@@ -481,53 +431,57 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
     ? "1.5px solid rgba(139,0,0,0.55)"
     : "1.5px solid rgba(0,100,120,0.18)";
 
+  const haloColor = clickHaloActive ? "#00e5ff"
+    : runState === "running" ? "#00e5ff"
+    : runState === "completed" ? "#00b8d4"
+    : runState === "hardlocked" ? "#8B0000"
+    : "#8B7355";
+
+  const haloOpacity = clickHaloActive ? 0.85
+    : runState === "running" ? 0.7 + pulseI * 0.3
+    : runState === "completed" ? 0.5
+    : runState === "hardlocked" ? 0.6
+    : 0.15;
+
+  const haloWidth = clickHaloActive ? 3.5
+    : runState === "running" ? 2.5 + pulseI * 1.5
+    : runState === "completed" ? 2
+    : 1.5;
+
+  const activeNumericStep = useMemo(() => {
+    if (clickedPrimaryIdx !== null && clickHaloActive) {
+      return clickedPrimaryIdx + 1;
+    }
+    if (activePhaseNum !== null) {
+      const info = phaseToRingMap.get(activePhaseNum);
+      if (info && info.ring === "primary") return info.idx + 1;
+      if (info && info.ring === "secondary") return Math.min(PRIMARY_RING_CONFIG.length + info.idx + 1, NUMERIC_STEPS);
+      return Math.min(activePhaseNum, NUMERIC_STEPS);
+    }
+    return Math.min(completedCount + 1, NUMERIC_STEPS);
+  }, [activePhaseNum, completedCount, phaseToRingMap, clickedPrimaryIdx, clickHaloActive]);
+
   let particleX = 0, particleY = 0;
   if (transferParticle) {
-    const midR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2;
-    const a1 = getPhaseAngle(transferParticle.fromIdx, TOTAL);
-    let a2 = getPhaseAngle(transferParticle.toIdx, TOTAL);
-    if (a2 <= a1) a2 += (2 * Math.PI) / TOTAL;
+    const midR = (PRIMARY_INNER_R + PRIMARY_OUTER_R) / 2;
+    const segAngle = (2 * Math.PI) / PRIMARY_RING_CONFIG.length;
+    const a1 = -Math.PI / 2 + transferParticle.fromIdx * segAngle + segAngle / 2;
+    const a2 = -Math.PI / 2 + transferParticle.toIdx * segAngle + segAngle / 2;
     const a = a1 + (a2 - a1) * easeInOut(particleProgress);
     particleX = CX + midR * Math.cos(a);
     particleY = CY + midR * Math.sin(a);
   }
 
-  const fixedArrowAngle = -Math.PI / 2;
-  const handTipR = PHASE_RING_OUTER_R - 8;
-  const handBaseR = SIGIL_RADIUS + 12;
-  const handTipX = CX + handTipR * Math.cos(fixedArrowAngle);
-  const handTipY = CY + handTipR * Math.sin(fixedArrowAngle);
-  const handBaseX = CX + handBaseR * Math.cos(fixedArrowAngle);
-  const handBaseY = CY + handBaseR * Math.sin(fixedArrowAngle);
-
-  const arrowSize = 6;
-  const arrowPerp = fixedArrowAngle + Math.PI / 2;
-  const arrowBack = fixedArrowAngle + Math.PI;
-  const arrowTipX = handTipX;
-  const arrowTipY = handTipY;
-  const arrowLeftX = handTipX + arrowSize * 0.5 * Math.cos(arrowPerp) + arrowSize * Math.cos(arrowBack);
-  const arrowLeftY = handTipY + arrowSize * 0.5 * Math.sin(arrowPerp) + arrowSize * Math.sin(arrowBack);
-  const arrowRightX = handTipX - arrowSize * 0.5 * Math.cos(arrowPerp) + arrowSize * Math.cos(arrowBack);
-  const arrowRightY = handTipY - arrowSize * 0.5 * Math.sin(arrowPerp) + arrowSize * Math.sin(arrowBack);
-
-  const wheelRotationDeg = wheelRotation * 180 / Math.PI;
-
-  const particleCount = Math.floor(3 + energyLevel * 9);
-  const dataFlowParticles = useMemo(() => {
-    const particles = [];
-    for (let i = 0; i < 12; i++) {
-      particles.push({
-        baseAngle: (i / 12) * 360,
-        speed: 0.02 + (i % 3) * 0.008,
-        radius: PHASE_RING_OUTER_R + 4 + (i % 4) * 3,
-        size: 1.2 + (i % 3) * 0.4,
-      });
-    }
-    return particles;
-  }, []);
-
-  const viewBoxPadding = Math.max(55, (outerMostR - 240) + 30);
+  const viewBoxPadding = 40;
   const viewBoxSize = 480 + viewBoxPadding * 2;
+
+  const hasAnyAuthorityActive = useMemo(() =>
+    AUTHORITY_RING_CONFIG.some(s => {
+      const st = getState(s.phaseNum);
+      return st === "processing" || st === "retry" || st === "complete";
+    }),
+    [getState]
+  );
 
   return (
     <div
@@ -558,39 +512,32 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
             <feGaussianBlur stdDeviation="8" result="b" />
             <feComposite in="SourceGraphic" in2="b" operator="over" />
           </filter>
-          <pattern id="sealedHatch" patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(45)">
-            <line x1="0" y1="0" x2="0" y2="4" stroke="#00b8d4" strokeWidth="0.3" strokeOpacity="0.12" />
-          </pattern>
           <filter id="atmosphereBloom" x="-60%" y="-60%" width="220%" height="220%">
             <feGaussianBlur stdDeviation="8" result="b" />
-            <feComposite in="SourceGraphic" in2="b" operator="over" />
-          </filter>
-          <filter id="handGlow" x="-200%" y="-200%" width="500%" height="500%">
-            <feGaussianBlur stdDeviation="3" result="b" />
             <feComposite in="SourceGraphic" in2="b" operator="over" />
           </filter>
           <filter id="pulseRipple" x="-50%" y="-50%" width="200%" height="200%">
             <feGaussianBlur stdDeviation="4" result="b" />
             <feComposite in="SourceGraphic" in2="b" operator="over" />
           </filter>
-          <filter id="smokeBlur" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="12" />
+          <filter id="goldGlow" x="-100%" y="-100%" width="300%" height="300%">
+            <feGaussianBlur stdDeviation="3" result="b" />
+            <feComposite in="SourceGraphic" in2="b" operator="over" />
           </filter>
-          <filter id="validationGlow" x="-100%" y="-100%" width="300%" height="300%">
+          <filter id="purpleGlow" x="-100%" y="-100%" width="300%" height="300%">
             <feGaussianBlur stdDeviation="4" result="b" />
             <feComposite in="SourceGraphic" in2="b" operator="over" />
           </filter>
-          <filter id="desyncFlicker" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="2" result="b" />
-            <feTurbulence type="turbulence" baseFrequency="0.05" numOctaves="2" result="turb" />
-            <feDisplacementMap in="SourceGraphic" in2="turb" scale="3" />
+          <filter id="tealGlow" x="-100%" y="-100%" width="300%" height="300%">
+            <feGaussianBlur stdDeviation="3" result="b" />
+            <feComposite in="SourceGraphic" in2="b" operator="over" />
           </filter>
-          <radialGradient id="pulseOutwardGrad" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#00e5ff" stopOpacity="1" />
-            <stop offset="30%" stopColor="#00e5ff" stopOpacity="0.5" />
-            <stop offset="70%" stopColor="#00b8d4" stopOpacity="0.15" />
-            <stop offset="100%" stopColor="#0097a7" stopOpacity="0" />
-          </radialGradient>
+          <filter id="smokeBlur" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="12" />
+          </filter>
+          <pattern id="sealedHatch" patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="4" stroke="#00b8d4" strokeWidth="0.3" strokeOpacity="0.12" />
+          </pattern>
           <radialGradient id="atmosphereGlow" cx="42%" cy="38%" r="55%">
             <stop offset="0%" stopColor={runState === "running" ? "#00e5ff" : "#8B7355"} stopOpacity={runState === "running" ? 0.08 : 0.03} />
             <stop offset="50%" stopColor="#8B7355" stopOpacity="0.015" />
@@ -601,413 +548,262 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
             <stop offset="70%" stopColor="#1a1714" />
             <stop offset="100%" stopColor="#12100e" />
           </radialGradient>
+          <radialGradient id="pulseOutwardGrad" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#00e5ff" stopOpacity="1" />
+            <stop offset="30%" stopColor="#00e5ff" stopOpacity="0.5" />
+            <stop offset="70%" stopColor="#00b8d4" stopOpacity="0.15" />
+            <stop offset="100%" stopColor="#0097a7" stopOpacity="0" />
+          </radialGradient>
           <path id="sigilArcTop" d={`M ${CX - 86} ${CY} A 86 86 0 0 1 ${CX + 86} ${CY}`} fill="none" />
           <path id="sigilArcBottom" d={`M ${CX - 86} ${CY} A 86 86 0 0 0 ${CX + 86} ${CY}`} fill="none" />
         </defs>
 
         {/* === ATMOSPHERE === */}
-        <circle cx={CX} cy={CY} r={outerMostR + 15} fill="url(#atmosphereGlow)" />
+        <circle cx={CX} cy={CY} r={AUTHORITY_OUTER_R + 15} fill="url(#atmosphereGlow)" />
         <ellipse cx={CX - 50} cy={CY - 60} rx={130} ry={110}
           fill={runState === "running" ? "#00e5ff" : "#8B7355"}
           fillOpacity={runState === "running" ? 0.012 : 0.005}
           filter="url(#atmosphereBloom)" />
 
-        {/* === DYNAMIC CATEGORY RINGS — segmented like phase ring === */}
-        {PHASE_CATEGORIES.map((cat, catIdx) => {
-          if (catIdx >= categoryRingLayout.length) return null;
-          const ring = categoryRingLayout[catIdx];
-          const catColor = CATEGORY_RING_COLORS[catIdx % CATEGORY_RING_COLORS.length];
-          const cc = categoryCompletion[catIdx];
-          const phases = cat.phases;
-          const segmentAngle = (2 * Math.PI) / phases.length;
-          const segGap = 0.04;
-          const ringDirection = catIdx % 2 === 0 ? 1 : -1;
-          const ringSpeed = 0.12 + catIdx * 0.03;
-          const ringRotationDeg = cogRotation * ringSpeed * ringDirection;
-
-          return (
-            <g key={`catring-${catIdx}`} style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${ringRotationDeg}deg)` }}>
-              <circle cx={CX} cy={CY} r={ring.outerR}
-                fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth={0.5} />
-              <circle cx={CX} cy={CY} r={ring.innerR}
-                fill="none" stroke="rgba(0,0,0,0.4)" strokeWidth={0.5} />
-
-              <circle cx={CX} cy={CY} r={ring.midR}
-                fill="none" stroke={catColor.color}
-                strokeWidth={ring.outerR - ring.innerR}
-                strokeOpacity={0.03} />
-
-              {phases.map((phaseNum, pi) => {
-                const sa1 = -Math.PI / 2 + pi * segmentAngle + segGap;
-                const sa2 = -Math.PI / 2 + (pi + 1) * segmentAngle - segGap;
-                const arcSpan = sa2 - sa1;
-                const largeArc = arcSpan > Math.PI ? 1 : 0;
-
-                const oR = ring.outerR - 1;
-                const iR = ring.innerR + 1;
-
-                const segPath = `M ${CX + oR * Math.cos(sa1)} ${CY + oR * Math.sin(sa1)} A ${oR} ${oR} 0 ${largeArc} 1 ${CX + oR * Math.cos(sa2)} ${CY + oR * Math.sin(sa2)} L ${CX + iR * Math.cos(sa2)} ${CY + iR * Math.sin(sa2)} A ${iR} ${iR} 0 ${largeArc} 0 ${CX + iR * Math.cos(sa1)} ${CY + iR * Math.sin(sa1)} Z`;
-
-                const state = getState(phaseNum);
-                const isComplete = state === "complete";
-                const isProcessing = state === "processing" || state === "retry";
-                const isRetry = state === "retry";
-                const isError = state === "hardlock";
-
-                let fillColor = catColor.color;
-                let fillOp = 0.08;
-                if (isComplete) { fillOp = 0.55 + energyLevel * 0.2; }
-                else if (isProcessing) { fillOp = 0.4 + energyLevel * 0.15; }
-                else if (isRetry) { fillColor = VALIDATION_RING_COLOR.color; fillOp = 0.4; }
-                else if (isError) { fillColor = "#8B0000"; fillOp = 0.45; }
-
-                const midA = (sa1 + sa2) / 2;
-
-                const rawLabel = PHASE_LABELS[phaseNum] ?? `P${phaseNum}`;
-                const phaseName = `${toRoman(phaseNum)}·${rawLabel}`;
-                const arcR = ring.midR;
-                const arcLength = arcSpan * arcR;
-                const ringThickness = ring.outerR - ring.innerR;
-                const maxByArc = arcLength / (phaseName.length * 0.52);
-                const maxByHeight = ringThickness * 0.65;
-                const fontSize = Math.max(5, Math.min(maxByArc, maxByHeight, 14));
-
-                const catArcId = `catArc-${catIdx}-${pi}`;
-                const ringRotationRad = ringRotationDeg * Math.PI / 180;
-                const visualCatMidA = midA + ringRotationRad;
-                const needsFlip = Math.sin(visualCatMidA) > 0;
-                const catArcPath = needsFlip
-                  ? `M ${CX + arcR * Math.cos(sa2)} ${CY + arcR * Math.sin(sa2)} A ${arcR} ${arcR} 0 0 0 ${CX + arcR * Math.cos(sa1)} ${CY + arcR * Math.sin(sa1)}`
-                  : `M ${CX + arcR * Math.cos(sa1)} ${CY + arcR * Math.sin(sa1)} A ${arcR} ${arcR} 0 0 1 ${CX + arcR * Math.cos(sa2)} ${CY + arcR * Math.sin(sa2)}`;
-
-                return (
-                  <g key={`catseg-${catIdx}-${pi}`}>
-                    <defs>
-                      <path id={catArcId} d={catArcPath} fill="none" />
-                    </defs>
-                    <path d={segPath}
-                      fill={fillColor} fillOpacity={fillOp}
-                      stroke={isProcessing ? catColor.color : "rgba(255,255,255,0.06)"}
-                      strokeWidth={isProcessing ? 1.5 : 0.3}
-                      strokeOpacity={isProcessing ? 0.8 : 1}
-                      className={isProcessing ? "cog-active-segment" : isComplete ? "analysis-ring-locked" : ""}
-                      style={isProcessing ? { filter: `drop-shadow(0 0 6px ${catColor.glow})` } : isError ? { filter: "drop-shadow(0 0 4px rgba(139,0,0,0.4))" } : undefined} />
-
-                    {isComplete && (
-                      <path d={segPath} fill="url(#sealedHatch)" fillOpacity={0.3} />
-                    )}
-
-                    <text
-                      fontSize={fontSize}
-                      fontFamily="'JetBrains Mono', monospace"
-                      fontWeight={isProcessing ? "700" : isComplete ? "600" : "500"}
-                      fill={isProcessing ? "#fff" : isComplete ? catColor.color : isError ? "#CC2020" : catColor.color}
-                      fillOpacity={isProcessing ? 0.95 : isComplete ? 0.85 : 0.6}
-                      letterSpacing="0.5"
-                      style={{ paintOrder: "stroke", stroke: "rgba(0,0,0,0.7)", strokeWidth: 1.5 }}>
-                      <textPath href={`#${catArcId}`} startOffset="50%" textAnchor="middle" dominantBaseline="central">
-                        {phaseName}
-                      </textPath>
-                    </text>
-
-                    {isComplete && (
-                      <DiamondIndicator
-                        cx={CX + (ring.innerR + 4) * Math.cos(midA)}
-                        cy={CY + (ring.innerR + 4) * Math.sin(midA)}
-                        size={2.5} fill={catColor.color} fillOpacity={0.5}
-                        stroke={catColor.color} strokeOpacity="0.3" strokeWidth="0.3" />
-                    )}
-
-                    {isProcessing && (
-                      <DiamondIndicator
-                        cx={CX + (ring.innerR + 4) * Math.cos(midA)}
-                        cy={CY + (ring.innerR + 4) * Math.sin(midA)}
-                        size={3.5} fill="#00e5ff" fillOpacity={0.85}
-                        filter="url(#amberGlow)" className="cog-active-indicator" />
-                    )}
-
-                    {isError && (
-                      <DiamondIndicator
-                        cx={CX + (ring.innerR + 4) * Math.cos(midA)}
-                        cy={CY + (ring.innerR + 4) * Math.sin(midA)}
-                        size={3} fill="#8B0000" fillOpacity={0.7}
-                        filter="url(#intenseCrimson)" />
-                    )}
-                  </g>
-                );
-              })}
-
-              {/* Category name label */}
-              {(() => {
-                const labelAngle = -Math.PI / 2 - 0.15;
-                const labelDist = ring.outerR + 2;
-                const lx = CX + labelDist * Math.cos(labelAngle);
-                const ly = CY + labelDist * Math.sin(labelAngle);
-                const visualLabelAngle = labelAngle + (ringRotationDeg * Math.PI / 180);
-                const visualDegR = (visualLabelAngle * 180) / Math.PI;
-                const flipR = visualDegR > 90 || visualDegR < -90;
-                const baseRotDeg = (labelAngle * 180) / Math.PI;
-                const rotR = flipR ? baseRotDeg + 180 - ringRotationDeg : baseRotDeg - ringRotationDeg;
-                const isActive = cc?.active && runState === "running";
-                return (
-                  <text x={lx} y={ly}
-                    textAnchor="start" dominantBaseline="middle"
-                    fontSize="5" fontFamily="'Orbitron', monospace"
-                    fontWeight="700"
-                    fill={isActive ? catColor.color : cc?.ratio >= 1 ? catColor.color : "#7a8a9a"}
-                    fillOpacity={isActive ? 0.9 : cc?.ratio >= 1 ? 0.7 : 0.4}
-                    letterSpacing="1.5"
-                    transform={`rotate(${rotR}, ${lx}, ${ly})`}
-                    filter={isActive ? "url(#subtleGlow)" : undefined}
-                    style={{ paintOrder: "stroke", stroke: "rgba(0,0,0,0.7)", strokeWidth: 2 }}
-                    data-testid={`category-ring-label-${cat.name.toLowerCase()}`}>
-                    {cat.name} {cc ? `${cc.done}/${cc.total}` : ""}
-                  </text>
-                );
-              })()}
-
-              {/* Category completion arc */}
-              {cc && cc.done > 0 && (() => {
-                const arcR = ring.outerR + 1;
-                const startA = -Math.PI / 2;
-                const endA = startA + cc.ratio * 2 * Math.PI;
-                const large = cc.ratio > 0.5 ? 1 : 0;
-                return (
-                  <path
-                    d={`M ${CX + arcR * Math.cos(startA)} ${CY + arcR * Math.sin(startA)} A ${arcR} ${arcR} 0 ${large} 1 ${CX + arcR * Math.cos(endA)} ${CY + arcR * Math.sin(endA)}`}
-                    fill="none" stroke={catColor.color}
-                    strokeOpacity={cc.ratio >= 1 ? 0.6 : 0.35}
-                    strokeWidth="1.5" strokeLinecap="round"
-                    filter="url(#subtleGlow)" />
-                );
-              })()}
-            </g>
-          );
-        })}
-
-        {/* === VALIDATION RING — counter-rotating, activates during retries === */}
-        {validationIntensity > 0 && (() => {
-          const valR = PHASE_RING_OUTER_R + 6;
-          const segments = 24;
-          const segAngle = (2 * Math.PI) / segments;
-          const rotation = (-cogRotation * 0.2) % 360;
-          return (
-            <g style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${rotation}deg)` }}>
-              {Array.from({ length: segments }, (_, i) => {
-                const a1 = -Math.PI / 2 + i * segAngle + 0.02;
-                const a2 = -Math.PI / 2 + (i + 1) * segAngle - 0.02;
-                const active = i % 3 === 0;
-                return (
-                  <path key={`val-${i}`}
-                    d={`M ${CX + valR * Math.cos(a1)} ${CY + valR * Math.sin(a1)} A ${valR} ${valR} 0 0 1 ${CX + valR * Math.cos(a2)} ${CY + valR * Math.sin(a2)}`}
-                    fill="none"
-                    stroke={VALIDATION_RING_COLOR.color}
-                    strokeWidth={active ? 2.5 : 1}
-                    strokeOpacity={active ? validationIntensity * 0.7 : validationIntensity * 0.25}
-                    className={active ? "validation-ring-pulse" : ""}
-                    filter={active ? "url(#validationGlow)" : undefined} />
-                );
-              })}
-            </g>
-          );
-        })()}
-
-        {/* === DATA FLOW PARTICLES === */}
-        {runState === "running" && energyLevel > 0.05 && (
-          <g>
-            {dataFlowParticles.slice(0, particleCount).map((p, i) => {
-              const speedScale = 0.3 + energyLevel * 0.7;
-              const driftAngle = p.baseAngle + cogRotation * p.speed * 50 * speedScale;
-              const a = (driftAngle - 90) * Math.PI / 180;
-              const px = CX + p.radius * Math.cos(a);
-              const py = CY + p.radius * Math.sin(a);
-              return (
-                <circle key={`dfp-${i}`} cx={px} cy={py} r={p.size}
-                  fill="#00e5ff" fillOpacity={0.15 + energyLevel * 0.25}
-                  filter="url(#subtleGlow)" />
-              );
-            })}
-          </g>
+        {/* === OUTER SMOKE === */}
+        {(runState === "running" || runState === "completed") && (
+          <circle cx={CX} cy={CY} r={AUTHORITY_OUTER_R + 8}
+            fill="none" stroke="#00e5ff" strokeWidth="6"
+            strokeOpacity={runState === "running" ? 0.05 : 0.02}
+            filter="url(#smokeBlur)" />
         )}
 
-        {/* === OUTER RING === */}
-        <circle cx={CX} cy={CY} r={OUTER_RING_R} fill="none"
-          stroke="#8B7355" strokeWidth="0.6" strokeOpacity="0.25" />
-        <circle cx={CX} cy={CY} r={OUTER_RING_R - 4} fill="none"
-          stroke="#6B5B45" strokeWidth="0.3" strokeOpacity="0.12" />
-
-        {/* Outer static tick marks — non-rotating reference marks */}
-        {Array.from({ length: 4 }, (_, i) => {
-          const a = (i / 4) * 2 * Math.PI - Math.PI / 2;
-          return (
-            <line key={`ot${i}`}
-              x1={CX + OUTER_RING_R * Math.cos(a)} y1={CY + OUTER_RING_R * Math.sin(a)}
-              x2={CX + (OUTER_RING_R - 6) * Math.cos(a)} y2={CY + (OUTER_RING_R - 6) * Math.sin(a)}
-              stroke="#8B7355" strokeWidth={0.6} strokeOpacity={0.3} />
-          );
-        })}
-
-        {/* Transition ring — only visible during phase transitions or retries */}
-        {(transitionBurst || retryStutter || hardlockSeize) && (() => {
-          const trR = OUTER_RING_R + 3;
-          const segments = 8;
-          const segAngle = (2 * Math.PI) / segments;
-          return (
-            <g className={hardlockSeize ? "cog-seized engine-desync-flicker" : retryStutter ? "cog-retry-stutter" : ""}
-              style={{ transformOrigin: `${CX}px ${CY}px` }}>
-              {Array.from({ length: segments }, (_, i) => {
-                const a1 = -Math.PI / 2 + i * segAngle + 0.03;
-                const a2 = -Math.PI / 2 + (i + 1) * segAngle - 0.03;
-                const active = transitionBurst || (retryStutter && i % 2 === 0);
-                return (
-                  <path key={`tr${i}`}
-                    d={`M ${CX + trR * Math.cos(a1)} ${CY + trR * Math.sin(a1)} A ${trR} ${trR} 0 0 1 ${CX + trR * Math.cos(a2)} ${CY + trR * Math.sin(a2)}`}
-                    fill="none"
-                    stroke={hardlockSeize ? "#8B0000" : retryStutter ? VALIDATION_RING_COLOR : "#00e5ff"}
-                    strokeWidth={active ? 2 : 1}
-                    strokeOpacity={active ? 0.6 : 0.2}
-                    filter={active ? "url(#subtleGlow)" : undefined} />
-                );
-              })}
-            </g>
-          );
-        })()}
-
-        {/* === OUTER SMOKE EFFECT === */}
-        {(runState === "running" || runState === "completed") && (() => {
-          const isRunning = runState === "running";
-          const smokeOpacity = isRunning ? 0.05 : 0.02;
-          const smokeR = outerMostR + 8;
-          return (
-            <g>
-              <circle cx={CX} cy={CY} r={smokeR}
-                fill="none" stroke="#00e5ff" strokeWidth="6"
-                strokeOpacity={smokeOpacity}
-                filter="url(#smokeBlur)" />
-            </g>
-          );
-        })()}
-
-        {/* === PHASE CHRONOMETER RING === */}
-        <circle cx={CX} cy={CY} r={PHASE_RING_OUTER_R} fill="none"
-          stroke="#8B7355" strokeWidth="0.8" strokeOpacity="0.35" />
-        <circle cx={CX} cy={CY} r={PHASE_RING_INNER_R} fill="none"
-          stroke="#8B7355" strokeWidth="0.6" strokeOpacity="0.25" />
-
-        <circle cx={CX} cy={CY} r={PHASE_RING_OUTER_R - 0.5} fill="#0e0e0e" stroke="none" />
-        <circle cx={CX} cy={CY} r={PHASE_RING_INNER_R + 0.5} fill="#0a0a0a" stroke="none" />
-
-        {/* === ROTATING PHASE WHEEL GROUP === */}
-        <g ref={wheelGroup1Ref} style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${wheelRotationDeg}deg)`, willChange: "transform" }}>
-
-        {/* Fine tick marks */}
-        {Array.from({ length: 63 }, (_, i) => {
-          const a = (i / 63) * 2 * Math.PI - Math.PI / 2;
-          const major = i % 3 === 0;
-          return (
-            <line key={`ptk${i}`}
-              x1={CX + PHASE_RING_OUTER_R * Math.cos(a)}
-              y1={CY + PHASE_RING_OUTER_R * Math.sin(a)}
-              x2={CX + (PHASE_RING_OUTER_R - (major ? 6 : 3)) * Math.cos(a)}
-              y2={CY + (PHASE_RING_OUTER_R - (major ? 6 : 3)) * Math.sin(a)}
-              stroke="#8B7355" strokeWidth={major ? 0.4 : 0.2}
-              strokeOpacity={major ? 0.25 : 0.1} />
-          );
-        })}
-
-        {/* Phase segments */}
-        {Array.from({ length: TOTAL }, (_, i) => {
-          const a1 = getPhaseAngle(i, TOTAL);
-          const a2 = getPhaseAngle(i + 1, TOTAL);
+        {/* ═══════════════════════════════════════════════════ */}
+        {/* RING 8 — OUTER AUTHORITY RING (P-Layer)            */}
+        {/* ═══════════════════════════════════════════════════ */}
+        <circle cx={CX} cy={CY} r={AUTHORITY_OUTER_R} fill="none" stroke="#4c1d95" strokeWidth="0.6" strokeOpacity="0.3" />
+        <circle cx={CX} cy={CY} r={AUTHORITY_INNER_R} fill="none" stroke="#4c1d95" strokeWidth="0.4" strokeOpacity="0.2" />
+        {AUTHORITY_RING_CONFIG.map((seg, i) => {
+          const count = AUTHORITY_RING_CONFIG.length;
+          const segAngle = (2 * Math.PI) / count;
+          const gap = 0.03;
+          const a1 = -Math.PI / 2 + i * segAngle + gap;
+          const a2 = -Math.PI / 2 + (i + 1) * segAngle - gap;
           const midA = (a1 + a2) / 2;
-          const num = activePhaseNums[i] ?? (i + 1);
-          const state = getState(num);
+          const state = getState(seg.phaseNum);
+          const isActive = state === "processing" || state === "retry";
+          const isComplete = state === "complete";
+          const isError = state === "hardlock";
+          const isHovered = hoveredSegment?.ring === "authority" && hoveredSegment.idx === i;
+          const linkedHover = hoveredSegment?.ring === "primary" &&
+            (PRIMARY_TO_AUTHORITY_LINKS[hoveredSegment.idx] ?? []).includes(i);
+
+          let fillColor = "#2d1b4e";
+          let fillOp = hasAnyAuthorityActive || runState === "running" ? 0.25 : 0.12;
+          if (isActive) { fillColor = "#7c3aed"; fillOp = 0.55; }
+          else if (isComplete) { fillColor = "#6d28d9"; fillOp = 0.45; }
+          else if (isError) { fillColor = "#8B0000"; fillOp = 0.4; }
+          if (isHovered || linkedHover) fillOp = Math.min(fillOp + 0.2, 0.8);
+
+          const path = arcSegmentPath(CX, CY, AUTHORITY_INNER_R + 1, AUTHORITY_OUTER_R - 1, a1, a2);
+          const arcR = (AUTHORITY_INNER_R + AUTHORITY_OUTER_R) / 2;
+          const arcId = `authArc-${i}`;
+          const needsFlip = Math.sin(midA) > 0;
+          const arcPath = needsFlip
+            ? `M ${CX + arcR * Math.cos(a2)} ${CY + arcR * Math.sin(a2)} A ${arcR} ${arcR} 0 0 0 ${CX + arcR * Math.cos(a1)} ${CY + arcR * Math.sin(a1)}`
+            : `M ${CX + arcR * Math.cos(a1)} ${CY + arcR * Math.sin(a1)} A ${arcR} ${arcR} 0 0 1 ${CX + arcR * Math.cos(a2)} ${CY + arcR * Math.sin(a2)}`;
+
+          const textColor = isActive ? "#c084fc" : isComplete ? "#a78bfa" : isError ? "#ef4444" : "#7c3aed";
+          const textOp = isActive ? 0.95 : isComplete ? 0.8 : 0.5;
+
+          return (
+            <g key={`auth-${i}`}
+              onMouseEnter={() => setHoveredSegment({ ring: "authority", idx: i })}
+              onMouseLeave={() => setHoveredSegment(null)}
+              data-testid={`segment-authority-${i}`}
+              style={{ cursor: "pointer" }}>
+              <defs><path id={arcId} d={arcPath} fill="none" /></defs>
+              <path d={path} fill={fillColor} fillOpacity={fillOp}
+                stroke={isActive ? "#a855f7" : linkedHover ? "#a855f7" : "rgba(124,58,237,0.15)"}
+                strokeWidth={isActive ? 1.5 : linkedHover ? 1 : 0.4}
+                strokeOpacity={linkedHover && !isActive ? 0.6 : 1}
+                className={isActive ? "cog-active-segment" : isComplete ? "analysis-ring-locked" : ""}
+                style={isActive || linkedHover ? { filter: "drop-shadow(0 0 6px rgba(168,85,247,0.5))" } : undefined} />
+              {isComplete && <path d={path} fill="url(#sealedHatch)" fillOpacity={0.2} />}
+              <text fontSize="5.5" fontFamily="'JetBrains Mono', monospace"
+                fontWeight={isActive || linkedHover ? "700" : "500"}
+                fill={textColor} fillOpacity={linkedHover ? Math.max(textOp, 0.85) : textOp} letterSpacing="0.8"
+                style={{ paintOrder: "stroke", stroke: "rgba(0,0,0,0.8)", strokeWidth: 1.5 }}>
+                <textPath href={`#${arcId}`} startOffset="50%" textAnchor="middle" dominantBaseline="central">
+                  {seg.label}
+                </textPath>
+              </text>
+            </g>
+          );
+        })}
+
+        {/* ═══════════════════════════════════════════════════ */}
+        {/* RING 7 — SECONDARY OUTPUT RING                     */}
+        {/* ═══════════════════════════════════════════════════ */}
+        <circle cx={CX} cy={CY} r={SECONDARY_OUTER_R} fill="none" stroke="#0e7490" strokeWidth="0.5" strokeOpacity="0.25" />
+        <circle cx={CX} cy={CY} r={SECONDARY_INNER_R} fill="none" stroke="#0e7490" strokeWidth="0.4" strokeOpacity="0.18" />
+        {SECONDARY_RING_CONFIG.map((seg, i) => {
+          const count = SECONDARY_RING_CONFIG.length;
+          const segAngle = (2 * Math.PI) / count;
+          const gap = 0.03;
+          const a1 = -Math.PI / 2 + i * segAngle + gap;
+          const a2 = -Math.PI / 2 + (i + 1) * segAngle - gap;
+          const midA = (a1 + a2) / 2;
+          const state = getState(seg.phaseNum);
+          const isActive = state === "processing" || state === "retry";
+          const isComplete = state === "complete";
+          const isError = state === "hardlock";
+          const isHovered = hoveredSegment?.ring === "secondary" && hoveredSegment.idx === i;
+          const linkedFromPrimary = hoveredSegment?.ring === "primary" &&
+            (PRIMARY_TO_SECONDARY_LINKS[hoveredSegment.idx] ?? []).includes(i);
+
+          let fillColor = "#0c4a6e";
+          let fillOp = 0.15;
+          if (isActive) { fillColor = "#0891b2"; fillOp = 0.5; }
+          else if (isComplete) { fillColor = "#06b6d4"; fillOp = 0.35; }
+          else if (isError) { fillColor = "#8B0000"; fillOp = 0.35; }
+          if (isHovered || linkedFromPrimary) fillOp = Math.min(fillOp + 0.2, 0.7);
+
+          const path = arcSegmentPath(CX, CY, SECONDARY_INNER_R + 1, SECONDARY_OUTER_R - 1, a1, a2);
+          const arcR = (SECONDARY_INNER_R + SECONDARY_OUTER_R) / 2;
+          const arcId = `secArc-${i}`;
+          const needsFlip = Math.sin(midA) > 0;
+          const arcPath = needsFlip
+            ? `M ${CX + arcR * Math.cos(a2)} ${CY + arcR * Math.sin(a2)} A ${arcR} ${arcR} 0 0 0 ${CX + arcR * Math.cos(a1)} ${CY + arcR * Math.sin(a1)}`
+            : `M ${CX + arcR * Math.cos(a1)} ${CY + arcR * Math.sin(a1)} A ${arcR} ${arcR} 0 0 1 ${CX + arcR * Math.cos(a2)} ${CY + arcR * Math.sin(a2)}`;
+
+          const textColor = isActive ? "#67e8f9" : isComplete ? "#22d3ee" : "#0891b2";
+          const textOp = isActive ? 0.95 : isComplete ? 0.8 : 0.55;
+
+          return (
+            <g key={`sec-${i}`}
+              onMouseEnter={() => setHoveredSegment({ ring: "secondary", idx: i })}
+              onMouseLeave={() => setHoveredSegment(null)}
+              data-testid={`segment-secondary-${i}`}
+              style={{ cursor: "pointer" }}>
+              <defs><path id={arcId} d={arcPath} fill="none" /></defs>
+              <path d={path} fill={fillColor} fillOpacity={fillOp}
+                stroke={isActive ? "#22d3ee" : linkedFromPrimary ? "#22d3ee" : "rgba(8,145,178,0.15)"}
+                strokeWidth={isActive ? 1.5 : linkedFromPrimary ? 1 : 0.4}
+                strokeOpacity={linkedFromPrimary && !isActive ? 0.6 : 1}
+                className={isActive ? "cog-active-segment" : isComplete ? "analysis-ring-locked" : ""}
+                style={isActive || linkedFromPrimary ? { filter: "drop-shadow(0 0 5px rgba(34,211,238,0.4))" } : undefined} />
+              {isComplete && <path d={path} fill="url(#sealedHatch)" fillOpacity={0.25} />}
+              <text fontSize="6" fontFamily="'JetBrains Mono', monospace"
+                fontWeight={isActive || linkedFromPrimary ? "700" : "500"}
+                fill={textColor} fillOpacity={linkedFromPrimary ? Math.max(textOp, 0.85) : textOp} letterSpacing="0.6"
+                style={{ paintOrder: "stroke", stroke: "rgba(0,0,0,0.8)", strokeWidth: 1.5 }}>
+                <textPath href={`#${arcId}`} startOffset="50%" textAnchor="middle" dominantBaseline="central">
+                  {seg.label}
+                </textPath>
+              </text>
+            </g>
+          );
+        })}
+
+        {/* ═══════════════════════════════════════════════════ */}
+        {/* RING 6 — PRIMARY PROTOCOL RING (main interaction)  */}
+        {/* ═══════════════════════════════════════════════════ */}
+        <circle cx={CX} cy={CY} r={PRIMARY_OUTER_R} fill="none" stroke="#8B7355" strokeWidth="0.8" strokeOpacity="0.35" />
+        <circle cx={CX} cy={CY} r={PRIMARY_INNER_R} fill="none" stroke="#8B7355" strokeWidth="0.6" strokeOpacity="0.25" />
+        {PRIMARY_RING_CONFIG.map((seg, i) => {
+          const count = PRIMARY_RING_CONFIG.length;
+          const segAngle = (2 * Math.PI) / count;
+          const gap = 0.02;
+          const a1 = -Math.PI / 2 + i * segAngle + gap;
+          const a2 = -Math.PI / 2 + (i + 1) * segAngle - gap;
+          const midA = (a1 + a2) / 2;
+          const state = getState(seg.phaseNum);
           const isActive = state === "processing" || state === "retry";
           const isRetry = state === "retry";
           const isComplete = state === "complete";
           const isError = state === "hardlock";
-          const isSkipped = state === "skipped";
           const isIgniting = ignitingIdx === i;
           const isHandoffBurst = handoffBurstIdx === i;
+          const isHovered = hoveredSegment?.ring === "primary" && hoveredSegment.idx === i;
 
-          const handNearThisPhase = (() => {
-            let rotatedMid = ((midA + wheelRotation + Math.PI / 2) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
-            let diff = rotatedMid;
-            if (diff > Math.PI) diff = 2 * Math.PI - diff;
-            return diff < (Math.PI / TOTAL) * 1.2;
-          })();
+          let segColor = "#1a2332";
+          let segOp = 0.2;
+          if (isActive) { segColor = "#00e5ff"; segOp = 0.25; }
+          if (isRetry) { segColor = "#F97316"; segOp = 0.2; }
+          if (isComplete) { segColor = "#00b8d4"; segOp = 0.12; }
+          if (isError) { segColor = "#8B0000"; segOp = 0.2; }
+          if (isIgniting) { segColor = "#00e5ff"; segOp = 0.3; }
+          if (isHovered) segOp = Math.min(segOp + 0.15, 0.6);
 
-          const gap = 0.005;
-          const sa1 = a1 + gap, sa2 = a2 - gap;
-          const oR = PHASE_RING_OUTER_R - 1, iR = PHASE_RING_INNER_R + 1;
-
-          let segColor = "transparent", segOp = 0;
-          if (isActive) { segColor = "#00e5ff"; segOp = 0.15; }
-          if (isRetry) { segColor = "#F97316"; segOp = 0.12; }
-          if (isComplete) { segColor = "#00b8d4"; segOp = 0.05; }
-          if (isError) { segColor = "#8B0000"; segOp = 0.14; }
-          if (isIgniting) { segColor = "#00e5ff"; segOp = 0.22; }
-          if (handNearThisPhase && runState === "running" && !isActive && !isComplete && !isError) {
-            segColor = "#00e5ff"; segOp = 0.04;
-          }
-
-          const segPath = `M ${CX + oR * Math.cos(sa1)} ${CY + oR * Math.sin(sa1)} A ${oR} ${oR} 0 0 1 ${CX + oR * Math.cos(sa2)} ${CY + oR * Math.sin(sa2)} L ${CX + iR * Math.cos(sa2)} ${CY + iR * Math.sin(sa2)} A ${iR} ${iR} 0 0 0 ${CX + iR * Math.cos(sa1)} ${CY + iR * Math.sin(sa1)} Z`;
-
-          const indR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2 - 20;
+          const path = arcSegmentPath(CX, CY, PRIMARY_INNER_R + 1, PRIMARY_OUTER_R - 1, a1, a2);
+          const indR = (PRIMARY_INNER_R + PRIMARY_OUTER_R) / 2 - 16;
           const ix = CX + indR * Math.cos(midA), iy = CY + indR * Math.sin(midA);
 
-          const arcMidR = (oR + iR) / 2;
+          const arcR = (PRIMARY_INNER_R + PRIMARY_OUTER_R) / 2 + 4;
+          const arcId = `priArc-${i}`;
+          const needsFlip = Math.sin(midA) > 0;
+          const arcPath = needsFlip
+            ? `M ${CX + arcR * Math.cos(a2)} ${CY + arcR * Math.sin(a2)} A ${arcR} ${arcR} 0 0 0 ${CX + arcR * Math.cos(a1)} ${CY + arcR * Math.sin(a1)}`
+            : `M ${CX + arcR * Math.cos(a1)} ${CY + arcR * Math.sin(a1)} A ${arcR} ${arcR} 0 0 1 ${CX + arcR * Math.cos(a2)} ${CY + arcR * Math.sin(a2)}`;
+
+          const romanLabel = `${toRoman(i + 1)}·${seg.label}`;
+          const arcLength = (a2 - a1) * arcR;
+          const ringThickness = PRIMARY_OUTER_R - PRIMARY_INNER_R;
+          const maxByArc = arcLength / (romanLabel.length * 0.52);
+          const maxByHeight = ringThickness * 0.5;
+          const fontSize = Math.max(5, Math.min(maxByArc, maxByHeight, 11));
+
+          const textColor = isActive ? "#fff" : isComplete ? "#00e5ff" : isError ? "#CC2020" : "#c9a84c";
+          const textOp = isActive ? 0.95 : isComplete ? 0.85 : 0.6;
+
+          const oR = PRIMARY_OUTER_R - 1;
+          const iR = PRIMARY_INNER_R + 1;
 
           return (
-            <g key={`ph${num}`}>
-              {segOp > 0 && (
-                <path d={segPath} fill={segColor} fillOpacity={segOp}
-                  filter={isActive || isIgniting ? "url(#amberGlow)" : isError ? "url(#crimsonBleed)" : undefined}
-                  className={isActive ? "cog-active-segment" : ""} />
-              )}
+            <g key={`pri-${i}`}
+              onClick={() => handlePrimaryClick(i)}
+              onMouseEnter={() => setHoveredSegment({ ring: "primary", idx: i })}
+              onMouseLeave={() => setHoveredSegment(null)}
+              data-testid={`segment-primary-${i}`}
+              style={{ cursor: "pointer" }}>
+              <defs><path id={arcId} d={arcPath} fill="none" /></defs>
+              <path d={path} fill={segColor} fillOpacity={segOp}
+                stroke={isActive ? "#00e5ff" : isHovered ? "#c9a84c" : "rgba(139,115,85,0.12)"}
+                strokeWidth={isActive ? 1.5 : isHovered ? 1 : 0.4}
+                className={isActive ? "cog-active-segment" : isComplete ? "cog-sealed-segment" : ""}
+                style={isActive || isIgniting ? { filter: "drop-shadow(0 0 6px rgba(0,229,255,0.4))" } : isError ? { filter: "drop-shadow(0 0 4px rgba(139,0,0,0.4))" } : undefined} />
 
-              {isComplete && (
-                <path d={segPath} fill="url(#sealedHatch)" className="cog-sealed-segment" />
-              )}
+              {isComplete && <path d={path} fill="url(#sealedHatch)" />}
 
               {isActive && (
                 <>
                   <path
-                    d={`M ${CX + oR * Math.cos(sa1)} ${CY + oR * Math.sin(sa1)} A ${oR} ${oR} 0 0 1 ${CX + oR * Math.cos(sa2)} ${CY + oR * Math.sin(sa2)}`}
-                    fill="none" stroke="#00e5ff"
+                    d={`M ${CX + oR * Math.cos(a1)} ${CY + oR * Math.sin(a1)} A ${oR} ${oR} 0 0 1 ${CX + oR * Math.cos(a2)} ${CY + oR * Math.sin(a2)}`}
+                    fill="none" stroke="#00e5ff" strokeWidth="2" strokeOpacity="0.6"
                     filter="url(#deepAmberGlow)" className="cog-active-arc" />
                   <path
-                    d={`M ${CX + iR * Math.cos(sa1)} ${CY + iR * Math.sin(sa1)} A ${iR} ${iR} 0 0 1 ${CX + iR * Math.cos(sa2)} ${CY + iR * Math.sin(sa2)}`}
-                    fill="none" stroke="#00e5ff" strokeWidth="1.5" strokeOpacity="0.1"
+                    d={`M ${CX + iR * Math.cos(a1)} ${CY + iR * Math.sin(a1)} A ${iR} ${iR} 0 0 1 ${CX + iR * Math.cos(a2)} ${CY + iR * Math.sin(a2)}`}
+                    fill="none" stroke="#00e5ff" strokeWidth="1.5" strokeOpacity="0.15"
                     filter="url(#subtleGlow)" className="cog-active-arc-inner" />
                 </>
               )}
 
               {isError && hardlockSeize && (
-                <>
-                  <path
-                    d={`M ${CX + oR * Math.cos(sa1)} ${CY + oR * Math.sin(sa1)} A ${oR} ${oR} 0 0 1 ${CX + oR * Math.cos(sa2)} ${CY + oR * Math.sin(sa2)}`}
-                    fill="none" stroke="#8B0000" strokeWidth="3" strokeOpacity="0.6"
-                    filter="url(#intenseCrimson)"
-                    className={hardlockSeize ? "engine-desync-flicker" : ""} />
-                  <line
-                    x1={CX + oR * Math.cos(midA - 0.04)} y1={CY + oR * Math.sin(midA - 0.04)}
-                    x2={CX + iR * Math.cos(midA + 0.02)} y2={CY + iR * Math.sin(midA + 0.02)}
-                    stroke="#FF2020" strokeWidth="0.8"
-                    className="cog-fracture-line" />
-                  <line
-                    x1={CX + (arcMidR + 8) * Math.cos(midA + 0.03)} y1={CY + (arcMidR + 8) * Math.sin(midA + 0.03)}
-                    x2={CX + (arcMidR - 12) * Math.cos(midA - 0.01)} y2={CY + (arcMidR - 12) * Math.sin(midA - 0.01)}
-                    stroke="#FF2020" strokeWidth="0.5" strokeOpacity="0.4"
-                    className="cog-fracture-line" style={{ animationDelay: "0.15s" }} />
-                </>
+                <path
+                  d={`M ${CX + oR * Math.cos(a1)} ${CY + oR * Math.sin(a1)} A ${oR} ${oR} 0 0 1 ${CX + oR * Math.cos(a2)} ${CY + oR * Math.sin(a2)}`}
+                  fill="none" stroke="#8B0000" strokeWidth="3" strokeOpacity="0.6"
+                  filter="url(#intenseCrimson)" className="engine-desync-flicker" />
               )}
 
               {isHandoffBurst && (
-                <circle cx={CX + arcMidR * Math.cos(midA)} cy={CY + arcMidR * Math.sin(midA)}
-                  r="4" fill="none" stroke="#00e5ff"
-                  className="cog-handoff-ripple" />
+                <circle cx={CX + ((PRIMARY_INNER_R + PRIMARY_OUTER_R) / 2) * Math.cos(midA)} cy={CY + ((PRIMARY_INNER_R + PRIMARY_OUTER_R) / 2) * Math.sin(midA)}
+                  r="4" fill="none" stroke="#00e5ff" className="cog-handoff-ripple" />
               )}
+
+              <text fontSize={fontSize} fontFamily="'JetBrains Mono', monospace"
+                fontWeight={isActive ? "700" : isComplete ? "600" : "500"}
+                fill={textColor} fillOpacity={textOp} letterSpacing="0.5"
+                style={{ paintOrder: "stroke", stroke: "rgba(0,0,0,0.8)", strokeWidth: 1.8, pointerEvents: "none" }}>
+                <textPath href={`#${arcId}`} startOffset="50%" textAnchor="middle" dominantBaseline="central">
+                  {romanLabel}
+                </textPath>
+              </text>
 
               {isComplete && (
                 <DiamondIndicator cx={ix} cy={iy} size={3.5}
@@ -1037,14 +833,17 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           );
         })}
 
-        {/* Active radial ticks */}
+        {/* Active radial ticks on primary ring */}
         {activePhaseNum !== null && activeRadialTicks && (() => {
-          const phMidAngle = midAngle(activePhaseNum);
+          const info = phaseToRingMap.get(activePhaseNum);
+          if (!info || info.ring !== "primary") return null;
+          const segAngle = (2 * Math.PI) / PRIMARY_RING_CONFIG.length;
+          const phMidAngle = -Math.PI / 2 + info.idx * segAngle + segAngle / 2;
           return Array.from({ length: 5 }, (_, i) => {
             const spread = ((i - 2) / 4) * 0.06;
             const a = phMidAngle + spread;
-            const r1 = PHASE_RING_OUTER_R + 2;
-            const r2 = PHASE_RING_OUTER_R + 8 + i * 2;
+            const r1 = PRIMARY_OUTER_R + 2;
+            const r2 = PRIMARY_OUTER_R + 8 + i * 2;
             return (
               <line key={`rt${i}`}
                 x1={CX + r1 * Math.cos(a)} y1={CY + r1 * Math.sin(a)}
@@ -1056,12 +855,21 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           });
         })()}
 
-        </g>
-        {/* === END ROTATING PHASE WHEEL GROUP === */}
+        {/* Transfer particle on primary ring */}
+        {transferParticle && (
+          <g>
+            <circle cx={particleX} cy={particleY} r={10} fill="#00e5ff" fillOpacity="0.05" filter="url(#atmosphereBloom)" />
+            <circle cx={particleX} cy={particleY} r={6} fill="#00e5ff" fillOpacity="0.12" />
+            <circle cx={particleX} cy={particleY} r={3.5} fill="#00e5ff" fillOpacity="0.85"
+              stroke="#fff" strokeOpacity="0.5" strokeWidth="0.6"
+              filter="url(#deepAmberGlow)" />
+            <circle cx={particleX} cy={particleY} r={1.5} fill="#fff" fillOpacity="0.9" />
+          </g>
+        )}
 
-        {/* Progress arc */}
+        {/* Progress arc on primary ring */}
         {completedCount > 0 && (() => {
-          const r = PHASE_RING_OUTER_R + 3;
+          const r = PRIMARY_OUTER_R + 3;
           const startA = -Math.PI / 2;
           const progressFraction = runState === "running"
             ? Math.min((completedCount + 0.5) / TOTAL, 1)
@@ -1072,72 +880,176 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
             <path
               d={`M ${CX + r * Math.cos(startA)} ${CY + r * Math.sin(startA)} A ${r} ${r} 0 ${large} 1 ${CX + r * Math.cos(endA)} ${CY + r * Math.sin(endA)}`}
               fill="none"
-              stroke={runState === "completed" ? "#00b8d4" : "#00e5ff"}
-              strokeOpacity={runState === "completed" ? 0.45 : 0.3}
-              strokeWidth="2" strokeLinecap="round" filter="url(#subtleGlow)" />
+              stroke={runState === "completed" ? "#00b8d4" : "#c9a84c"}
+              strokeOpacity={runState === "completed" ? 0.45 : 0.35}
+              strokeWidth="1.5" strokeLinecap="round" filter="url(#subtleGlow)" />
           );
         })()}
 
-        {/* === FIXED ARROW INDICATOR (12 o'clock) === */}
-        <g filter="url(#handGlow)">
-          <line x1={handBaseX} y1={handBaseY} x2={handTipX} y2={handTipY}
-            stroke={runState === "running" ? "#00e5ff" : runState === "completed" ? "#00b8d4" : "#8B7355"}
-            strokeWidth="1.5"
-            strokeOpacity={runState === "running" ? 0.75 : runState === "completed" ? 0.5 : 0.2}
-            strokeLinecap="round" />
+        {/* ═══════════════════════════════════════════════════ */}
+        {/* RING 5 — CALIBRATION TICK RING                     */}
+        {/* ═══════════════════════════════════════════════════ */}
+        <g data-testid="ring-calibration">
+          {Array.from({ length: TICK_COUNT }, (_, i) => {
+            const a = (i / TICK_COUNT) * 2 * Math.PI - Math.PI / 2;
+            const isMajor = i % 6 === 0;
+            const isMedium = i % 3 === 0;
+            const r1 = TICK_INNER_R;
+            const r2 = isMajor ? TICK_OUTER_R : isMedium ? TICK_OUTER_R - 6 : TICK_OUTER_R - 12;
 
-          <polygon
-            points={`${arrowTipX},${arrowTipY} ${arrowLeftX},${arrowLeftY} ${arrowRightX},${arrowRightY}`}
-            fill={runState === "running" ? "#00e5ff" : runState === "completed" ? "#00b8d4" : "#8B7355"}
-            fillOpacity={runState === "running" ? 0.9 : runState === "completed" ? 0.5 : 0.2} />
+            const isHighlighted = hoveredSegment?.ring === "primary" && (() => {
+              const segAngle = (2 * Math.PI) / PRIMARY_RING_CONFIG.length;
+              const segStart = hoveredSegment.idx * segAngle;
+              const segEnd = (hoveredSegment.idx + 1) * segAngle;
+              const tickAngle = (i / TICK_COUNT) * 2 * Math.PI;
+              return tickAngle >= segStart - 0.01 && tickAngle <= segEnd + 0.01;
+            })();
 
-          <circle cx={CX} cy={CY} r={handBaseR - 4}
-            fill="none"
-            stroke={runState === "running" ? "#00e5ff" : "#8B7355"}
-            strokeWidth="0.8"
-            strokeOpacity={runState === "running" ? 0.3 : 0.12} />
+            return (
+              <line key={`tick-${i}`}
+                x1={CX + r1 * Math.cos(a)} y1={CY + r1 * Math.sin(a)}
+                x2={CX + r2 * Math.cos(a)} y2={CY + r2 * Math.sin(a)}
+                stroke={isHighlighted ? "#c9a84c" : "#8B7355"}
+                strokeWidth={isMajor ? 0.8 : isMedium ? 0.5 : 0.3}
+                strokeOpacity={isHighlighted ? 0.8 : isMajor ? 0.35 : isMedium ? 0.2 : 0.1} />
+            );
+          })}
         </g>
 
-        {/* === INNER CORE === */}
-        <circle cx={CX} cy={CY} r={INNER_CORE_R} fill="url(#coreGrad)"
-          stroke={runState === "running" ? "#00e5ff" : runState === "completed" ? "#00b8d4" : "#8B7355"}
-          strokeWidth={runState === "running" ? 1.0 : 0.8}
-          strokeOpacity={runState === "running" ? 0.4 : runState === "completed" ? 0.3 : 0.3} />
+        {/* ═══════════════════════════════════════════════════ */}
+        {/* RING 4 — NUMERIC COUNT RING                        */}
+        {/* ═══════════════════════════════════════════════════ */}
+        <g data-testid="ring-numeric">
+          <circle cx={CX} cy={CY} r={NUMERIC_OUTER_R} fill="none" stroke="#8B7355" strokeWidth="0.5" strokeOpacity="0.2" />
+          <circle cx={CX} cy={CY} r={NUMERIC_INNER_R} fill="none" stroke="#8B7355" strokeWidth="0.4" strokeOpacity="0.15" />
+          {Array.from({ length: NUMERIC_STEPS }, (_, i) => {
+            const num = i + 1;
+            const a = (i / NUMERIC_STEPS) * 2 * Math.PI - Math.PI / 2;
+            const midR = (NUMERIC_INNER_R + NUMERIC_OUTER_R) / 2;
+            const nx = CX + midR * Math.cos(a);
+            const ny = CY + midR * Math.sin(a);
 
-        {[86, 100, 114, 128].map(r => (
+            const isCurrentStep = num === activeNumericStep;
+            const isCompleted = num <= completedCount;
+            const isHoveredNum = hoveredSegment?.ring === "primary" && (hoveredSegment.idx + 1) === num;
+
+            let fill = "#c9a84c";
+            let op = 0.35;
+            if (isCurrentStep && runState === "running") { fill = "#fbbf24"; op = 1; }
+            else if (isCompleted) { fill = "#c9a84c"; op = 0.7; }
+            else if (isHoveredNum) { fill = "#fbbf24"; op = 0.8; }
+
+            const rotDeg = (a * 180) / Math.PI + 90;
+
+            return (
+              <g key={`num-${i}`}>
+                {isCurrentStep && runState === "running" && (
+                  <circle cx={nx} cy={ny} r={8} fill="#fbbf24" fillOpacity="0.08" filter="url(#goldGlow)" />
+                )}
+                <text x={nx} y={ny}
+                  fontSize="7" fontFamily="'Orbitron', monospace" fontWeight={isCurrentStep ? "800" : "600"}
+                  fill={fill} fillOpacity={op} textAnchor="middle" dominantBaseline="central"
+                  letterSpacing="0.5"
+                  transform={`rotate(${rotDeg}, ${nx}, ${ny})`}
+                  filter={isCurrentStep && runState === "running" ? "url(#goldGlow)" : undefined}
+                  style={{ paintOrder: "stroke", stroke: "rgba(0,0,0,0.6)", strokeWidth: 1 }}>
+                  {String(num).padStart(2, "0")}
+                </text>
+              </g>
+            );
+          })}
+        </g>
+
+        {/* ═══════════════════════════════════════════════════ */}
+        {/* RING 3 — TOOTH/GEAR RING                           */}
+        {/* ═══════════════════════════════════════════════════ */}
+        <g data-testid="ring-gear"
+          style={{
+            transformOrigin: `${CX}px ${CY}px`,
+            transform: `rotate(${cogRotation}deg)`,
+          }}
+          className={retryStutter ? "cog-retry-stutter" : hardlockSeize ? "cog-seized" : ""}>
+          {Array.from({ length: GEAR_TEETH_COUNT }, (_, i) => {
+            const a = (i / GEAR_TEETH_COUNT) * 2 * Math.PI - Math.PI / 2;
+            const toothHalfWidth = Math.PI / GEAR_TEETH_COUNT * 0.6;
+            const a1 = a - toothHalfWidth;
+            const a2 = a + toothHalfWidth;
+            const iR = GEAR_INNER_R + 1;
+            const oR = GEAR_OUTER_R - 1;
+
+            const isNearActive = (() => {
+              let targetAngle: number | null = null;
+              if (activePhaseNum !== null) {
+                const info = phaseToRingMap.get(activePhaseNum);
+                if (info && info.ring === "primary") targetAngle = (info.idx / PRIMARY_RING_CONFIG.length) * 2 * Math.PI;
+              }
+              if (clickedPrimaryIdx !== null && clickHaloActive) {
+                targetAngle = (clickedPrimaryIdx / PRIMARY_RING_CONFIG.length) * 2 * Math.PI;
+              }
+              if (hoveredSegment?.ring === "primary") {
+                targetAngle = (hoveredSegment.idx / PRIMARY_RING_CONFIG.length) * 2 * Math.PI;
+              }
+              if (targetAngle === null) return false;
+              const toothAngle = (i / GEAR_TEETH_COUNT) * 2 * Math.PI;
+              const diff = Math.abs(targetAngle - toothAngle);
+              return diff < 0.3 || diff > (2 * Math.PI - 0.3);
+            })();
+
+            return (
+              <path key={`gear-${i}`}
+                d={arcSegmentPath(CX, CY, iR, oR, a1, a2)}
+                fill={isNearActive ? "#c9a84c" : "#5a4a3a"}
+                fillOpacity={isNearActive ? (runState === "running" ? 0.45 : 0.35) : 0.2}
+                stroke="#8B7355"
+                strokeWidth="0.3"
+                strokeOpacity={0.2}
+                className={torquePulse ? "cog-torque-pulse" : ""} />
+            );
+          })}
+        </g>
+
+        {/* ═══════════════════════════════════════════════════ */}
+        {/* RING 2 — INNER HALO (STATE RING)                   */}
+        {/* ═══════════════════════════════════════════════════ */}
+        <g data-testid="ring-state">
+          <circle cx={CX} cy={CY} r={HALO_R}
+            fill="none"
+            stroke={haloColor}
+            strokeWidth={hoveredSegment?.ring === "primary" ? Math.max(haloWidth, 2.5) : haloWidth}
+            strokeOpacity={hoveredSegment?.ring === "primary" ? Math.max(haloOpacity, 0.5) : haloOpacity}
+            filter={runState === "running" || clickHaloActive || hoveredSegment?.ring === "primary" ? "url(#subtleGlow)" : undefined}
+            className={runState === "running" || clickHaloActive ? "cog-active-arc" : ""} />
+          {(runState === "running" || clickHaloActive || hoveredSegment?.ring === "primary") && (
+            <circle cx={CX} cy={CY} r={HALO_R + 2}
+              fill="none" stroke="#00e5ff"
+              strokeWidth="0.8"
+              strokeOpacity={clickHaloActive ? 0.35 : hoveredSegment?.ring === "primary" ? 0.25 : 0.15 + pulseI * 0.1}
+              strokeDasharray="3 5"
+              filter="url(#subtleGlow)" />
+          )}
+        </g>
+
+        {/* ═══════════════════════════════════════════════════ */}
+        {/* RING 1 — CENTER CORE                               */}
+        {/* ═══════════════════════════════════════════════════ */}
+        <circle cx={CX} cy={CY} r={SIGIL_RADIUS + 6} fill="url(#coreGrad)"
+          stroke={runState === "running" ? "#00e5ff" : runState === "completed" ? "#00b8d4" : "#8B7355"}
+          strokeWidth={0.6} strokeOpacity={0.25} />
+
+        {/* Inner decorative rings */}
+        {[74, 78].map(r => (
           <circle key={`cr${r}`} cx={CX} cy={CY} r={r}
             fill="none"
             stroke={runState === "running" ? "#00e5ff" : runState === "completed" ? "#00b8d4" : "#8B7355"}
-            strokeWidth={r === 86 || r === 128 ? 0.6 : 0.4}
-            strokeOpacity={runState === "running" ? 0.3 : runState === "completed" ? 0.2 : 0.18} />
+            strokeWidth={0.4}
+            strokeOpacity={runState === "running" ? 0.2 : 0.12} />
         ))}
 
-        {Array.from({ length: 24 }, (_, i) => {
-          const a = (i / 24) * 2 * Math.PI - Math.PI / 2;
-          const r1 = INNER_IRIS_R + 3;
-          const r2 = INNER_CORE_R - 4;
-          const major = i % 4 === 0;
-          return (
-            <line key={`gr${i}`}
-              x1={CX + r1 * Math.cos(a)} y1={CY + r1 * Math.sin(a)}
-              x2={CX + r2 * Math.cos(a)} y2={CY + r2 * Math.sin(a)}
-              stroke={runState === "running" ? "#00e5ff" : runState === "completed" ? "#00b8d4" : "#8B7355"}
-              strokeWidth={major ? 0.6 : 0.3}
-              strokeOpacity={runState === "running" ? (major ? 0.35 : 0.18) : runState === "completed" ? (major ? 0.25 : 0.12) : (major ? 0.25 : 0.12)} />
-          );
-        })}
-
-        <circle cx={CX} cy={CY} r={INNER_IRIS_R}
-          fill="none"
-          stroke={runState === "running" ? "#00e5ff" : runState === "completed" ? "#00b8d4" : "#8B7355"}
-          strokeWidth={runState === "running" ? 1.0 : 0.8}
-          strokeOpacity={runState === "running" ? 0.4 : runState === "completed" ? 0.3 : 0.25} />
-
-        {/* === OUTWARD PULSE GRADIENT === */}
+        {/* Outward pulse */}
         {(runState === "running" || runState === "completed") && pulseI > 0.1 && (() => {
           const isRunning = runState === "running";
           const intensity = isRunning ? pulseI * 0.4 : pulseI * 0.15;
-          const pulseRadius = SIGIL_RADIUS + intensity * (OUTER_RING_R - SIGIL_RADIUS) * 0.6;
+          const pulseRadius = SIGIL_RADIUS + intensity * (PRIMARY_INNER_R - SIGIL_RADIUS) * 0.6;
           return (
             <>
               <circle cx={CX} cy={CY} r={pulseRadius}
@@ -1152,7 +1064,7 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
         })()}
 
         {/* Energy ring */}
-        <circle cx={CX} cy={CY} r={INNER_IRIS_R + 1}
+        <circle cx={CX} cy={CY} r={HALO_R - 2}
           fill="none"
           stroke={runState === "running" ? "#00e5ff" : runState === "completed" ? "#00b8d4" : "#8B7355"}
           strokeWidth={runState === "running" ? 0.8 + pulseI * 0.2 : 0.6}
@@ -1160,50 +1072,104 @@ export default function CircularProtocolEngine({ phaseTimeline, runState, comple
           strokeDasharray={runState === "running" ? "3 5" : "2 8"}
           className={torquePulse ? "cog-torque-pulse" : ""} />
 
-        {/* === ROTATING GROUP 2 === */}
-        <g ref={wheelGroup2Ref} style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${wheelRotationDeg}deg)`, willChange: "transform" }}>
-
+        {/* Active phase link line — works for any ring */}
         {activePhaseNum !== null && (() => {
-          const midA = midAngle(activePhaseNum);
+          const info = phaseToRingMap.get(activePhaseNum);
+          let midA: number;
+          let outerR: number;
+          if (info) {
+            const configs = { primary: PRIMARY_RING_CONFIG, secondary: SECONDARY_RING_CONFIG, authority: AUTHORITY_RING_CONFIG };
+            const ringInnerRs = { primary: PRIMARY_INNER_R, secondary: SECONDARY_INNER_R, authority: AUTHORITY_INNER_R };
+            const config = configs[info.ring];
+            const segAngle = (2 * Math.PI) / config.length;
+            midA = -Math.PI / 2 + info.idx * segAngle + segAngle / 2;
+            outerR = ringInnerRs[info.ring];
+          } else {
+            const stepAngle = (2 * Math.PI) / Math.max(NUMERIC_STEPS, TOTAL);
+            const stepIdx = Math.min(activePhaseNum - 1, Math.max(NUMERIC_STEPS, TOTAL) - 1);
+            midA = -Math.PI / 2 + stepIdx * stepAngle + stepAngle / 2;
+            outerR = NUMERIC_OUTER_R;
+          }
           return (
             <line
-              x1={CX + PHASE_RING_INNER_R * Math.cos(midA)} y1={CY + PHASE_RING_INNER_R * Math.sin(midA)}
-              x2={CX + INNER_CORE_R * Math.cos(midA)} y2={CY + INNER_CORE_R * Math.sin(midA)}
+              x1={CX + outerR * Math.cos(midA)} y1={CY + outerR * Math.sin(midA)}
+              x2={CX + HALO_R * Math.cos(midA)} y2={CY + HALO_R * Math.sin(midA)}
               stroke="#00e5ff" strokeOpacity="0.2" strokeWidth="0.6"
               strokeDasharray="2 3" className="cog-active-link" />
           );
         })()}
 
-        {transferParticle && (
-          <g>
-            <circle cx={particleX} cy={particleY} r={10} fill="#00e5ff" fillOpacity="0.05" filter="url(#atmosphereBloom)" />
-            <circle cx={particleX} cy={particleY} r={6} fill="#00e5ff" fillOpacity="0.12" />
-            <circle cx={particleX} cy={particleY} r={3.5} fill="#00e5ff" fillOpacity="0.85"
-              stroke="#fff" strokeOpacity="0.5" strokeWidth="0.6"
-              filter="url(#deepAmberGlow)" />
-            <circle cx={particleX} cy={particleY} r={1.5} fill="#fff" fillOpacity="0.9" />
-          </g>
-        )}
-
-        {phaseTimeline.filter(p => p.state === "complete").map(p => {
-          const curIdx = phaseToIdx[p.phaseNumber];
-          if (curIdx == null || curIdx >= activePhaseNums.length - 1) return null;
-          const nextNum = activePhaseNums[curIdx + 1];
-          if (!phaseTimeline.find(e => e.phaseNumber === nextNum)) return null;
-          const midR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2;
-          const a1 = midAngle(p.phaseNumber);
-          const a2 = midAngle(nextNum);
+        {/* Unmapped active phase indicator — shows on numeric ring for phases not in any labeled ring */}
+        {activePhaseNum !== null && !phaseToRingMap.has(activePhaseNum) && (() => {
+          const stepAngle = (2 * Math.PI) / Math.max(NUMERIC_STEPS, TOTAL);
+          const stepIdx = Math.min(activePhaseNum - 1, Math.max(NUMERIC_STEPS, TOTAL) - 1);
+          const midA = -Math.PI / 2 + stepIdx * stepAngle;
+          const indicatorR = (NUMERIC_INNER_R + NUMERIC_OUTER_R) / 2;
           return (
-            <path key={`ca${p.phaseNumber}`}
-              d={`M ${CX + midR * Math.cos(a1)} ${CY + midR * Math.sin(a1)} A ${midR} ${midR} 0 0 1 ${CX + midR * Math.cos(a2)} ${CY + midR * Math.sin(a2)}`}
-              fill="none" stroke="#00b8d4" strokeOpacity="0.2" strokeWidth="0.8" />
+            <g>
+              <circle cx={CX + indicatorR * Math.cos(midA)} cy={CY + indicatorR * Math.sin(midA)}
+                r={10} fill="#00e5ff" fillOpacity="0.06" filter="url(#amberGlow)" />
+              <circle cx={CX + indicatorR * Math.cos(midA)} cy={CY + indicatorR * Math.sin(midA)}
+                r={5} fill="#00e5ff" fillOpacity="0.15"
+                className="cog-active-indicator" filter="url(#subtleGlow)" />
+            </g>
           );
-        })}
+        })()}
 
-        </g>
-        {/* === END ROTATING GROUP 2 === */}
+        {/* Validation ring during retries */}
+        {validationIntensity > 0 && (() => {
+          const valR = PRIMARY_OUTER_R + 6;
+          const segments = 24;
+          const segAngle = (2 * Math.PI) / segments;
+          const rotation = (-cogRotation * 0.2) % 360;
+          return (
+            <g style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${rotation}deg)` }}>
+              {Array.from({ length: segments }, (_, i) => {
+                const a1 = -Math.PI / 2 + i * segAngle + 0.02;
+                const a2 = -Math.PI / 2 + (i + 1) * segAngle - 0.02;
+                const active = i % 3 === 0;
+                return (
+                  <path key={`val-${i}`}
+                    d={`M ${CX + valR * Math.cos(a1)} ${CY + valR * Math.sin(a1)} A ${valR} ${valR} 0 0 1 ${CX + valR * Math.cos(a2)} ${CY + valR * Math.sin(a2)}`}
+                    fill="none"
+                    stroke="#f59e0b"
+                    strokeWidth={active ? 2.5 : 1}
+                    strokeOpacity={active ? validationIntensity * 0.7 : validationIntensity * 0.25}
+                    className={active ? "validation-ring-pulse" : ""}
+                    filter={active ? "url(#goldGlow)" : undefined} />
+                );
+              })}
+            </g>
+          );
+        })()}
 
-        {/* Phase counter */}
+        {/* Transition ring */}
+        {(transitionBurst || retryStutter || hardlockSeize) && (() => {
+          const trR = AUTHORITY_OUTER_R + 3;
+          const segments = 8;
+          const segAngle = (2 * Math.PI) / segments;
+          return (
+            <g className={hardlockSeize ? "cog-seized engine-desync-flicker" : retryStutter ? "cog-retry-stutter" : ""}
+              style={{ transformOrigin: `${CX}px ${CY}px` }}>
+              {Array.from({ length: segments }, (_, i) => {
+                const a1 = -Math.PI / 2 + i * segAngle + 0.03;
+                const a2 = -Math.PI / 2 + (i + 1) * segAngle - 0.03;
+                const active = transitionBurst || (retryStutter && i % 2 === 0);
+                return (
+                  <path key={`tr${i}`}
+                    d={`M ${CX + trR * Math.cos(a1)} ${CY + trR * Math.sin(a1)} A ${trR} ${trR} 0 0 1 ${CX + trR * Math.cos(a2)} ${CY + trR * Math.sin(a2)}`}
+                    fill="none"
+                    stroke={hardlockSeize ? "#8B0000" : retryStutter ? "#f59e0b" : "#00e5ff"}
+                    strokeWidth={active ? 2 : 1}
+                    strokeOpacity={active ? 0.6 : 0.2}
+                    filter={active ? "url(#subtleGlow)" : undefined} />
+                );
+              })}
+            </g>
+          );
+        })()}
+
+        {/* Phase counter text */}
         <text fontSize="7" fontFamily="'Orbitron', monospace"
           fill={runState === "running" ? "#00e5ff" : runState === "completed" ? "#00b8d4" : "#8B7355"}
           fillOpacity={runState === "running" ? 0.7 : 0.45} letterSpacing="2.5"

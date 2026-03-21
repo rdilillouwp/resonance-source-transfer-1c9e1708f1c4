@@ -59,7 +59,7 @@ The application features distinct Public User Interface and Admin Control Panel 
 **Frontend:**
 - **Technology Stack**: React, TypeScript, Vite, Wouter, TanStack Query, Shadcn/ui, and Tailwind CSS.
 - **UI/UX**: Dark mode aesthetic with a three-zone layout, cyberpunk/luxury color palette (bright cyan, rich crimson, demoted gold), specific fonts (Orbitron, JetBrains Mono, Inter), analysis type selector, image upload, comparison panels, telemetry, proof modal, and reproducibility panel. Global content protection and iOS zoom prevention are implemented.
-- **Visualization**: A "CircularProtocolEngine" visualizes analysis progress with dynamic category rings, phase-level labels, completion indicators, and a progress arc. An "InsightFeed" displays contextual messages and micro-stats.
+- **Visualization**: A "CircularProtocolEngine" visualizes analysis progress with 8 distinct concentric rings (center core/wolf sigil, state halo, gear ring, numeric count ring, calibration tick ring, primary protocol ring with 12 stages, secondary output ring with 8 outputs, outer authority P-layer ring with 11 states). Ring data is config-driven via `PRIMARY_RING_CONFIG`, `SECONDARY_RING_CONFIG`, and `AUTHORITY_RING_CONFIG` arrays. Hovering primary segments highlights corresponding inner rings; clicking triggers burst animations. An "InsightFeed" displays contextual messages and micro-stats.
 - **Admin Navigation**: Organized sidebar with Hub pages for Sessions, Analytics, Intelligence, Downloads, and Settings.
 - **Admin Session Detail**: Single scrollable narrative layout for session details with six sections: Session Summary, What Went In, What the Engine Did, What Came Out, Audit Trail, Deep Dive Diagnostics.
 
