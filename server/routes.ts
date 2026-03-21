@@ -30,6 +30,7 @@ import { runSelfCorrection, logSelfCorrectionEvent, type SelfCorrectionResult } 
 import { runGoalValidation } from "./lib/runtime/goal-validation-engine";
 import { retrieveMemoryForSession, writePostRunMemory } from "./lib/runtime/adaptive-memory-engine";
 import { isDrainingMode } from "./lib/runtime/session-tracker";
+import { isAtomicBypassCandidate, safeEvalArithmetic } from "./lib/arithmetic-bypass";
 import {
   type ComplexityTier,
   type RouteMutationLog,
@@ -6119,6 +6120,13 @@ Rules:
       // Input length cap — admin sessions have no limit; public users capped at 10,000 chars
       if (!isAdminSession && input.length > 10000) {
         return res.status(400).json({ message: "Input too long. Maximum 10,000 characters." });
+      }
+
+      if (isAtomicBypassCandidate(input.trim())) {
+        const evalResult = safeEvalArithmetic(input.trim());
+        if (evalResult.success) {
+          return res.json({ bypass: true, result: evalResult.result, label: "Quick Response" });
+        }
       }
 
       const resolvedUserApiKey = (provider !== "openai" && !userApiKey && isAdminSession)

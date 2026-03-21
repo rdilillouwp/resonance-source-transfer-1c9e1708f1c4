@@ -81,6 +81,7 @@ export default function PublicHome() {
   const [useCount, setUseCount] = useState<number | null>(null);
   const [maxUses, setMaxUses] = useState<number | null>(null);
   const [newRunLoading, setNewRunLoading] = useState(false);
+  const [bypassResult, setBypassResult] = useState<{ result: string; label: string } | null>(null);
   const [notifyEmail, setNotifyEmail] = useState("");
   const [disableMemory, setDisableMemory] = useState(false);
   const [codeExhaustedMsg, setCodeExhaustedMsg] = useState<string | null>(null);
@@ -443,6 +444,7 @@ export default function PublicHome() {
     setRunState("running"); setStatus(null); setError(null); setResultTab("results"); stopPolling();
     setTickerMessages([]);
     setActiveSection("execution");
+    setBypassResult(null);
     const effectiveContentType = contentType === "auto" ? undefined : contentType;
     setLastRunContext({ input: input.trim(), provider, userApiKey, inputContentType: effectiveContentType });
     try {
@@ -482,6 +484,11 @@ export default function PublicHome() {
       }
       if (!res.ok) throw new Error((await res.json()).message || "Failed");
       const data = await res.json();
+      if (data.bypass) {
+        setBypassResult({ result: data.result, label: data.label });
+        setRunState("idle");
+        return;
+      }
       setSessionId(data.sessionId);
       startPolling(data.sessionId, accessToken ?? undefined);
       refreshTokenInfo();
@@ -495,6 +502,7 @@ export default function PublicHome() {
     setRunState("idle"); setStatus(null); setSessionId(null);
     setError(null); setInput(""); setNotifyEmail("");
     setReviewSubmitted(false);
+    setBypassResult(null);
     outputSeenRef.current = false;
     setComparisonGroupId(null); setComparisonGroupStatus(null);
     setCrossModelSummary(null); setCrossModelSummaryLoading(false);
@@ -515,6 +523,7 @@ export default function PublicHome() {
       setNotifyEmail("");
       setImageData(null);
       setReviewSubmitted(false);
+      setBypassResult(null);
       outputSeenRef.current = false;
       setComparisonGroupId(null);
       setComparisonGroupStatus(null);
@@ -872,6 +881,25 @@ export default function PublicHome() {
                         </div>
                       )}
                       <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail} disableMemory={disableMemory} setDisableMemory={setDisableMemory} />
+                      {bypassResult && (
+                        <div data-testid="panel-bypass-result" className="glass-panel rounded-xl p-5 space-y-3 animate-fade-up" style={{ border: "1px solid rgba(0,229,255,0.18)", background: "rgba(0,229,255,0.03)" }}>
+                          <div className="flex items-center gap-2 mb-1">
+                            <CheckCircle2 className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.7)" }} />
+                            <span data-testid="text-bypass-label" className="text-[10px] font-mono uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.55)" }}>{bypassResult.label}</span>
+                          </div>
+                          <div data-testid="text-bypass-result" className="text-2xl font-mono font-bold" style={{ color: "rgba(255,255,255,0.92)" }}>{bypassResult.result}</div>
+                          <Button
+                            onClick={() => { setBypassResult(null); setInput(""); }}
+                            variant="outline"
+                            size="sm"
+                            data-testid="button-bypass-new-run"
+                            className="border-white/10 text-white/55 hover:text-white/75 font-mono text-xs"
+                          >
+                            <RefreshCw className="w-3 h-3 mr-1.5" />
+                            New Run
+                          </Button>
+                        </div>
+                      )}
                       {viewOnly && !isAdmin && runState === "idle" && (
                         <div data-testid="view-only-new-run" className="glass-panel rounded-xl p-4 space-y-3" style={{ borderColor: "rgba(0,229,255,0.15)" }}>
                           <div className="flex items-center gap-2">

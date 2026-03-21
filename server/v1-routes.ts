@@ -61,6 +61,8 @@ async function chargeOverageViaPaypal(orgId: number, orgName: string, chargeAmou
   }
 }
 
+import { isAtomicBypassCandidate, safeEvalArithmetic } from "./lib/arithmetic-bypass";
+
 export function generateApiKey(): { plaintext: string; hash: string; prefix: string } {
   const raw = randomBytes(32).toString("hex");
   const plaintext = `rsk_${raw}`;
@@ -206,6 +208,13 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
       const { input, tier: tierSlug } = req.body;
       if (!input || typeof input !== "string" || !input.trim()) {
         return res.status(400).json({ error: "input is required." });
+      }
+
+      if (isAtomicBypassCandidate(input.trim())) {
+        const evalResult = safeEvalArithmetic(input.trim());
+        if (evalResult.success) {
+          return res.json({ bypass: true, result: evalResult.result, label: "Quick Response" });
+        }
       }
 
       const resolvedTierSlug = tierSlug || "standard";
