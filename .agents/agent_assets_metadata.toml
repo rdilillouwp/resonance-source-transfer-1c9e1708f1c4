@@ -108,3 +108,9 @@ id = "zo8EBplKk3SCBUFdiIQS1"
 uri = "file://PERSONA_STRESS_TEST_REPORT.md"
 type = "text"
 title = "Full-System Persona Stress Test Report"
+
+[[outputs]]
+id = "4fiOk2DAhYSNJM8Yybe6g"
+uri = "file://RED_TEAM_AUDIT.md"
+type = "text"
+title = "Hostile Red Team Audit — RESONANCE Protocol"
