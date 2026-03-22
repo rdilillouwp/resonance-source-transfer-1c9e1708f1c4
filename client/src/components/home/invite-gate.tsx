@@ -425,15 +425,16 @@ export function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: s
             </div>
 
             <div className="text-center mt-5 space-y-2.5">
-              <button
+              <Button
                 data-testid="button-request-access-gate"
                 onClick={() => setRequestAccessOpen(true)}
                 aria-label="Request an invite code"
-                className="text-sm font-mono transition-colors hover:underline py-2 px-4"
-                style={{ color: "rgba(0,229,255,0.90)" }}
+                variant="outline"
+                className="w-full font-mono text-sm tracking-wider py-3 h-auto"
+                style={{ borderColor: "rgba(0,229,255,0.4)", color: "#00e5ff", background: "rgba(0,229,255,0.06)" }}
               >
                 Don't have a code? Request Access
-              </button>
+              </Button>
               <div className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.52)" }} data-testid="text-invite-expiry-note">
                 Invite codes are valid for 5 days from creation. Single-use codes are removed 24 hours after use.
               </div>

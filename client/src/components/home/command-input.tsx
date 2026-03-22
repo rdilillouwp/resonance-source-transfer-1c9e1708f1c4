@@ -278,7 +278,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
             </div>
             <span className="text-[12px] font-mono text-white/55 ml-1 hidden sm:inline">{selectedOption.desc}</span>
           </div>
-          {!isRunning && !viewOnly && (
+          {!isRunning && (
             <div className="px-3 sm:px-5 py-2 border-t border-white/5 flex items-center gap-2">
               <Mail className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.45)" }} />
               <input
@@ -309,28 +309,17 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
         )}
       </div>
       <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-t border-white/5 flex items-center justify-between gap-2 sm:gap-3">
-        {viewOnly ? (
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[12px] sm:text-[12px] font-mono font-bold px-2 py-0.5 rounded border tracking-widest shrink-0"
-              style={{ background: "rgba(74,222,128,0.08)", borderColor: "rgba(74,222,128,0.38)", color: "rgba(74,222,128,0.90)" }}
-              data-testid="badge-view-only">VIEW ONLY</span>
-            <span className="text-[12px] sm:text-[12px] font-mono hidden sm:inline" style={{ color: "rgba(229,233,240,0.68)" }}>Results from your run are displayed below.</span>
-          </div>
-        ) : (
-          <div className="text-[12px] sm:text-[12px] font-mono text-white/50 flex items-center gap-2">
-            <div className="w-1 h-1 rounded-full" style={isRunning ? { background: "rgba(74,222,128,0.95)", boxShadow: "0 0 4px rgba(74,222,128,0.88)" } : { background: "rgba(255,255,255,0.20)" }} />
-            {isRunning ? "EXECUTING..." : "READY"}
-          </div>
-        )}
+        <div className="text-[12px] sm:text-[12px] font-mono text-white/50 flex items-center gap-2">
+          <div className="w-1 h-1 rounded-full" style={isRunning ? { background: "rgba(74,222,128,0.95)", boxShadow: "0 0 4px rgba(74,222,128,0.88)" } : { background: "rgba(255,255,255,0.20)" }} />
+          {isRunning ? "EXECUTING..." : "READY"}
+        </div>
         <Button
           data-testid="button-run-protocol"
           onClick={viewOnly ? undefined : onRun}
           disabled={viewOnly || (!input.trim() && !imageData) || isRunning || (!isAdmin && input.length > INPUT_LIMIT)}
           size="sm"
           className="font-orbitron tracking-widest text-sm min-w-[120px] sm:min-w-[160px] min-h-[44px] shrink-0"
-          style={viewOnly
-            ? { background: "rgba(74,222,128,0.08)", color: "rgba(74,222,128,0.92)", cursor: "not-allowed", boxShadow: "none" }
-            : { background: "rgba(74,222,128,0.95)", color: "#0b0f14", boxShadow: isRunning ? "none" : "0 0 20px rgba(74,222,128,0.38)" }}>
+          style={{ background: "rgba(74,222,128,0.95)", color: "#0b0f14", boxShadow: isRunning ? "none" : "0 0 20px rgba(74,222,128,0.38)" }}>
           {isRunning
             ? <><Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" />ANALYZING...</>
             : <><Zap className="w-3.5 h-3.5 mr-2" />ANALYZE</>}

@@ -72,8 +72,8 @@ export function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId:
           <Star className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.70)" }} />
         </div>
         <div>
-          <div className="text-sm font-mono font-bold text-white/70">Before you continue — leave a review</div>
-          <div className="text-[12px] font-mono text-white/55 mt-0.5">Your honest experience helps others understand what this tool does. Required before starting a new run.</div>
+          <div className="text-sm font-mono font-bold text-white/70">Leave feedback</div>
+          <div className="text-[12px] font-mono text-white/55 mt-0.5">Your honest experience helps others understand what this tool does.</div>
         </div>
       </div>
 

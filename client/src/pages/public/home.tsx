@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/sidebar";
 import {
   Loader2, CheckCircle2, AlertCircle, RefreshCw,
-  FileText, ChevronDown, CheckCheck, Square,
+  FileText, ChevronDown, CheckCheck, Square, MessageSquare,
 } from "lucide-react";
 import type { SelectedAnalysisType } from "@/lib/analysis-types";
 
@@ -64,6 +64,8 @@ export default function PublicHome() {
   const [crossModelSummaryLoading, setCrossModelSummaryLoading] = useState(false);
   const comparisonPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [reviewSubmitted, setReviewSubmitted] = useState(false);
+  const [showFeedbackForm, setShowFeedbackForm] = useState(false);
+  const [feedbackDismissed, setFeedbackDismissed] = useState(false);
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const [adminIntegratedProviders, setAdminIntegratedProviders] = useState<string[]>([]);
   const isAdminRef = useRef(isAdmin);
@@ -214,9 +216,6 @@ export default function PublicHome() {
         const hasAnyOutput = data.sessions.some(s => s.standardOutput || s.protocolOutput);
         if (hasAnyOutput && !outputSeenRef.current) {
           outputSeenRef.current = true;
-          if (!isAdminRef.current) {
-            setViewOnly(true);
-          }
         }
 
         if (data.allComplete) {
@@ -391,9 +390,6 @@ export default function PublicHome() {
         const hasOutput = !!(data.standardOutput?.length || data.protocolOutput?.length);
         if (hasOutput && !outputSeenRef.current) {
           outputSeenRef.current = true;
-          if (!isAdminRef.current) {
-            setViewOnly(true);
-          }
         }
 
         const newCount = data.completedCount ?? 0;
@@ -508,6 +504,8 @@ export default function PublicHome() {
     setRunState("idle"); setStatus(null); setSessionId(null);
     setError(null); setInput(""); setNotifyEmail("");
     setReviewSubmitted(false);
+    setShowFeedbackForm(false);
+    setFeedbackDismissed(false);
     setBypassResult(null);
     outputSeenRef.current = false;
     setComparisonGroupId(null); setComparisonGroupStatus(null);
@@ -529,6 +527,8 @@ export default function PublicHome() {
       setNotifyEmail("");
       setImageData(null);
       setReviewSubmitted(false);
+      setShowFeedbackForm(false);
+      setFeedbackDismissed(false);
       setBypassResult(null);
       outputSeenRef.current = false;
       setComparisonGroupId(null);
@@ -1159,31 +1159,58 @@ export default function PublicHome() {
                         <SystemModeArtifacts sessionId={sessionId} accessToken={accessToken} />
                       )}
 
-                      {isFinished && !reviewSubmitted && !isAdmin && (
-                        <ReviewGate
-                          sessionId={sessionId}
-                          accessToken={accessToken}
-                          onSubmitted={() => setReviewSubmitted(true)}
-                        />
-                      )}
+                      {isFinished && (
+                        <div className="space-y-3">
+                          <Button
+                            onClick={isAdmin ? handleReset : handleNewRun}
+                            data-testid="button-run-again"
+                            disabled={newRunLoading}
+                            className="w-full font-orbitron text-[12px] tracking-widest"
+                            style={{ background: "#00e5ff", color: "#0b0f14", boxShadow: "0 0 16px rgba(0,229,255,0.20)" }}
+                          >
+                            {newRunLoading ? "Preparing new run…" : "RUN ANOTHER ANALYSIS"}
+                          </Button>
 
-                      {isFinished && reviewSubmitted && (
-                        <div className="glass-panel rounded-xl p-4 flex items-center gap-3" style={{ borderColor: "rgba(0,229,255,0.20)" }}>
-                          <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: "rgba(0,229,255,0.70)" }} />
-                          <span className="text-xs font-mono text-white/55">Review submitted. Thank you for your response.</span>
+                          {!isAdmin && !reviewSubmitted && !showFeedbackForm && !feedbackDismissed && (
+                            <div className="glass-panel rounded-xl p-4 flex items-center justify-between gap-3" style={{ borderColor: "rgba(0,229,255,0.10)" }} data-testid="widget-feedback-prompt">
+                              <span className="text-xs font-mono text-white/55">Was this useful? Help improve the system.</span>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  data-testid="button-leave-feedback"
+                                  onClick={() => setShowFeedbackForm(true)}
+                                  className="border-white/10 text-white/55 hover:text-white/75 font-mono text-xs"
+                                >
+                                  <MessageSquare className="w-3 h-3 mr-1.5" />
+                                  Leave Feedback
+                                </Button>
+                                <button
+                                  data-testid="button-dismiss-feedback"
+                                  onClick={() => setFeedbackDismissed(true)}
+                                  className="text-white/30 hover:text-white/55 transition-colors text-xs font-mono"
+                                >
+                                  Not now
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {!isAdmin && !reviewSubmitted && showFeedbackForm && (
+                            <ReviewGate
+                              sessionId={sessionId}
+                              accessToken={accessToken}
+                              onSubmitted={() => setReviewSubmitted(true)}
+                            />
+                          )}
+
+                          {!isAdmin && reviewSubmitted && (
+                            <div className="glass-panel rounded-xl p-4 flex items-center gap-3" style={{ borderColor: "rgba(0,229,255,0.20)" }}>
+                              <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: "rgba(0,229,255,0.70)" }} />
+                              <span className="text-xs font-mono text-white/55">Review submitted. Thank you for your response.</span>
+                            </div>
+                          )}
                         </div>
-                      )}
-
-                      {isFinished && (reviewSubmitted || isAdmin) && (
-                        <Button
-                          onClick={isAdmin ? handleReset : handleNewRun}
-                          variant="outline"
-                          data-testid="button-run-again"
-                          disabled={newRunLoading}
-                          className="w-full border-white/10 text-white/55 hover:text-white/75 font-mono text-xs"
-                        >
-                          {newRunLoading ? "Preparing new run…" : "Start New Run"}
-                        </Button>
                       )}
                     </>
                   )}
