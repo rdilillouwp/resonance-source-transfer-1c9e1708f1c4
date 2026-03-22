@@ -1,0 +1,511 @@
+Implement a full pre-launch UX, accessibility, and usability hardening pass for the RESONANCE Runtime Engine.
+
+This is not a redesign of the protocol.
+This is not a simplification of the intelligence.
+This is not a brand reset.
+
+The goal is to keep the engine exactly as powerful as it is, while making it understandable, usable, and trustworthy for first-time users, mobile users, keyboard users, and real launch traffic.
+
+================================================
+PRIMARY GOAL
+================================================
+
+Fix all user-facing launch issues identified in the audit so the product feels:
+
+- clear on first contact
+- easy to use on mobile
+- accessible with keyboard and screen readers
+- less intimidating for new users
+- still premium, still mechanical, still distinctly RESONANCE
+- still fully aligned with the real protocol depth and system architecture
+
+Do NOT flatten the system.
+Do NOT hide the real power.
+Do NOT turn this into generic SaaS.
+Do NOT remove the wheel/cog centerpiece.
+
+Instead:
+- explain the system better
+- stage complexity better
+- improve usability
+- preserve the visual authority and brand identity
+
+================================================
+NON-NEGOTIABLE PRESERVATION RULES
+================================================
+
+The following must remain intact:
+
+1. The core RESONANCE protocol runtime and route governance
+2. The wheel/cog centerpiece and mythic-machine visual identity
+3. The premium industrial dark aesthetic
+4. The real protocol-backed analysis experience
+5. Admin functionality and telemetry
+6. Dynamic step/phase behavior
+7. Comparison mode and advanced capabilities
+8. Invite-only / trust-building framing where already intentional
+
+This project is already real.
+The task is to remove friction, not reduce sophistication.
+
+================================================
+PART 1 — MOBILE TOUCH TARGET HARDENING
+================================================
+
+Problem:
+Key interactive controls are too small on mobile, below the 44px minimum touch target expectation.
+
+Required outcome:
+Every interactive element that a user is expected to tap on mobile must be comfortably touchable.
+
+Implement all of the following:
+
+1. Audit all mobile-facing interactive elements, including but not limited to:
+- analyze/run buttons
+- sidebar toggle / hamburger
+- upload button
+- tabs
+- pills
+- segmented controls
+- ring/wheel interactive hotspots if applicable
+- modal close buttons
+- help / tooltip triggers
+- dropdown triggers
+- pagination / navigation controls
+
+2. Ensure minimum target size:
+- minimum 44px height or tap area
+- minimum 44px width or equivalent touch padding
+- where visuals must remain small, increase invisible hit area
+
+3. Preserve visual balance:
+- do not make the UI cartoonishly oversized
+- use padding / hit-area expansion where possible
+- especially preserve the premium dense industrial feel on desktop while improving mobile usability
+
+4. Verify no new overlap or layout breakage occurs after enlarging controls.
+
+5. Apply this across:
+- invite gate
+- overview page
+- analyze page
+- results page
+- sidebar / navigation
+- modal/dialog surfaces
+
+================================================
+PART 2 — ACCESSIBILITY FOUNDATION
+================================================
+
+Problem:
+The wheel and several controls are weak for keyboard and assistive tech users.
+
+Required outcome:
+The interface must be meaningfully usable beyond mouse/touch.
+
+Implement all of the following:
+
+1. Add ARIA labels and roles to all important interactive UI elements, especially:
+- wheel/cog ring segments
+- major action buttons
+- toggles
+- dropdowns
+- upload controls
+- modal triggers
+- sidebar controls
+- progress/status displays where appropriate
+
+2. Keyboard navigation for the wheel:
+- allow users to move between interactive wheel segments with keyboard
+- use sensible arrow-key or tab-based navigation
+- allow activation with Enter / Space
+- ensure the focused segment is clearly visible
+- do not fake keyboard support; it must actually work
+
+3. Focus state improvement:
+- replace weak default browser focus styling with custom focus indicators that fit the dark/cyan/amber theme
+- focus ring should be visible, high contrast, and consistent
+- do not remove focus outlines unless replaced with something better
+
+4. Screen-reader clarity:
+- provide meaningful accessible labels for protocol progress and key system states where appropriate
+- avoid dumping internal jargon without context
+- do not expose raw proprietary internals unnecessarily through accessibility text
+
+5. Maintain accessibility without ruining the aesthetic.
+This should feel premium, not “generic accessible fallback UI.”
+
+================================================
+PART 3 — FIRST-TIME USER ONBOARDING
+================================================
+
+Problem:
+New users land in a visually rich but cognitively dense environment with little guidance.
+
+Required outcome:
+A first-time user should quickly understand:
+- what this is
+- where to start
+- what the wheel means at a high level
+- how to get their first useful result
+
+Implement all of the following:
+
+1. Create a first-time onboarding overlay or guided intro:
+- only shown for first-time or not-yet-dismissed users
+- short, elegant, and skippable
+- maximum 3–4 steps
+- not a giant tutorial
+
+2. The onboarding must explain:
+- what RESONANCE is in plain language
+- that the wheel represents real analysis layers / system structure
+- where to enter content
+- what button to press to begin
+- that advanced options exist but are optional
+
+3. Tone requirements:
+- premium
+- clear
+- not patronizing
+- not cheesy
+- not generic SaaS tutorial language
+
+4. Visual requirements:
+- fits the current aesthetic
+- subtle overlays / callouts
+- no giant bright cartoon coachmarks
+
+5. Persistence:
+- remember dismissal
+- allow reopening from a help/info area later
+
+================================================
+PART 4 — WHEEL LEGEND / EXPLANATION LAYER
+================================================
+
+Problem:
+The wheel is visually powerful but semantically opaque to many users.
+
+Required outcome:
+Users can understand the wheel without reducing its mystery or authority.
+
+Implement all of the following:
+
+1. Add a small help/legend entry point near the wheel:
+- subtle “?” or info icon
+- must fit the visual language
+- not too loud or intrusive
+
+2. Clicking it should open a compact explanatory layer that clarifies:
+- center = core engine / identity
+- surrounding rings = analysis/protocol layers
+- outer rings = output/authority/other system dimensions as appropriate
+- ring labels are meaningful, not decorative
+
+3. Important:
+Do NOT dump raw internal engineering detail.
+Do NOT expose proprietary mechanics excessively.
+Do NOT make the explanation feel like documentation.
+
+4. The explanation should answer:
+- what am I looking at?
+- why does it matter?
+- what does clicking/hovering do?
+
+5. Keep the wheel impressive.
+This is not permission to flatten or oversimplify the centerpiece.
+
+================================================
+PART 5 — ANALYZE PAGE CLARITY
+================================================
+
+Problem:
+Users see multiple controls (focus area, content type, provider, etc.) without enough guidance.
+
+Required outcome:
+A user can understand the choices without feeling overwhelmed.
+
+Implement all of the following:
+
+1. Clarify the distinction between major controls, especially:
+- focus area
+- content type
+- analysis mode
+- provider selection
+- any other overlapping option groups
+
+2. Add helper text / contextual tooltips where needed:
+- concise
+- useful
+- no bloated copy
+
+3. Explain practical differences, not internal jargon.
+Example:
+- what each setting changes in the result
+- why a user would choose one option over another
+
+4. Preserve advanced flexibility.
+Do NOT remove power-user options.
+Instead, make their purpose legible.
+
+================================================
+PART 6 — PROGRESSIVE DISCLOSURE / BASIC VS ADVANCED
+================================================
+
+Problem:
+Too much configuration is visible too early, increasing cognitive load.
+
+Required outcome:
+New users see a clean, usable entry point first, while advanced users still get full control.
+
+Implement all of the following:
+
+1. Add progressive disclosure to the analyze experience:
+- basic/default view first
+- advanced controls collapsed behind a clearly labeled section or toggle
+- keep advanced controls accessible but not front-loaded
+
+2. Basic/default view should make it easy to:
+- paste content
+- choose a simple starting mode if needed
+- run analysis
+
+3. Advanced controls should include:
+- provider choice
+- more specialized tuning
+- any technical or expert options
+
+4. This must not feel like hiding the product.
+It should feel like:
+- simple when you need simple
+- powerful when you want power
+
+================================================
+PART 7 — MOBILE LABEL / RING READABILITY
+================================================
+
+Problem:
+Ring labels and small text become marginal or unreadable on smaller mobile screens.
+
+Required outcome:
+The wheel remains beautiful and legible across supported viewports.
+
+Implement all of the following:
+
+1. Improve label scaling behavior for the wheel on small screens.
+2. Prevent tiny unreadable text where possible.
+3. If needed, simplify what is shown on the smallest breakpoints:
+- preserve identity
+- preserve structure
+- avoid unreadable clutter
+- consider showing fewer visible labels and relying on tap/hover/help for details
+
+4. Keep the wheel visually balanced.
+Do NOT break its symmetry or mechanical feel.
+
+5. Review small text across the app:
+- statuses
+- labels
+- helper text
+- ring counts / ring annotations
+- mobile-only render states
+
+================================================
+PART 8 — SAMPLE / QUICK START EXPERIENCE
+================================================
+
+Problem:
+Users may not know what to enter first or what a good result looks like.
+
+Required outcome:
+A user can quickly see the product’s value without inventing the perfect prompt.
+
+Implement all of the following:
+
+1. Add a sample/demo analysis entry point:
+- e.g. “Try a sample analysis”
+- or equivalent wording that fits the brand
+
+2. This should:
+- populate a meaningful example input
+- or open a saved demo result
+- or guide the user into a first successful run
+
+3. The example should demonstrate:
+- the depth and structure of the engine
+- not just a trivial output
+
+4. Keep it elegant and optional.
+Do not turn the product into a playground toy.
+
+================================================
+PART 9 — PROVIDER GUIDANCE
+================================================
+
+Problem:
+Users may not know why to pick between AI providers.
+
+Required outcome:
+Provider selection is understandable without oversharing internals.
+
+Implement all of the following:
+
+1. Add concise provider guidance near provider selection.
+2. Explain practical user-facing differences where appropriate:
+- speed
+- tone
+- reasoning style
+- availability
+- best-use tendencies if grounded
+
+3. Do not overpromise or fabricate differences.
+4. Keep wording simple and useful.
+
+================================================
+PART 10 — CONTRAST / STATUS / FOCUS VISIBILITY
+================================================
+
+Problem:
+Some small text and status displays may be too dim or marginal in contrast.
+
+Required outcome:
+Critical UI text remains readable in the dark theme.
+
+Implement all of the following:
+
+1. Review contrast for:
+- status labels
+- helper text
+- small captions
+- focus rings
+- subtle UI copy
+- small mobile text
+- wheel text where possible
+
+2. Improve weak spots while preserving the visual identity.
+3. Do not wash out the interface into generic bright UI.
+4. Prioritize readability of important information over ornamental subtlety.
+
+================================================
+PART 11 — INTERNAL CODES / USER-FACING LANGUAGE
+================================================
+
+Problem:
+Some internal-style codes or shorthand may appear in user-facing views.
+
+Required outcome:
+Public-facing language should be understandable and branded, not cryptic.
+
+Implement all of the following:
+
+1. Audit user-facing labels for things like:
+- internal phase shorthand
+- unexplained internal codes
+- cryptic abbreviations
+- engineering-oriented wording
+
+2. Replace or soften them where appropriate for public users.
+3. Preserve admin/internal detail where it belongs.
+4. Do not leak internal system architecture unnecessarily.
+
+================================================
+PART 12 — KEEP WHAT ALREADY WORKS
+================================================
+
+Do NOT break any of the following:
+
+- route governance
+- arithmetic bypass / low-depth / protocol depth logic
+- self-correction
+- adaptive memory
+- admin dashboard
+- comparisons
+- protocol verification / certification
+- wheel state changes
+- navigation responsiveness
+- sidebar behavior
+- invite gate behavior
+- runtime telemetry
+- public/admin sanitization boundaries
+
+This pass is about usability, accessibility, and comprehension.
+Not about rewriting the engine.
+
+================================================
+PART 13 — TESTING / VALIDATION
+================================================
+
+After implementation, verify all of the following:
+
+1. Mobile:
+- key controls are comfortably tappable
+- no layout breakage
+- no horizontal overflow
+- wheel remains usable/legible
+
+2. Keyboard:
+- major flows can be completed without mouse
+- wheel has real keyboard interaction
+- focus indicators are clearly visible
+
+3. Screen reader/accessibility:
+- interactive elements have meaningful labels
+- major system states are understandable
+
+4. First-time user clarity:
+- onboarding appears appropriately
+- wheel explanation is available
+- analyze page no longer feels unexplained
+
+5. Progressive disclosure:
+- basic mode feels simple
+- advanced options still exist
+- no power-user regression
+
+6. Trust and polish:
+- sample analysis works or is meaningfully present
+- provider guidance is present
+- status/focus contrast is improved
+
+7. No regression:
+- core engine behavior remains unchanged
+- admin remains intact
+- protocol outputs remain real
+- runtime still behaves correctly
+
+================================================
+PART 14 — DELIVERABLE
+================================================
+
+After implementation, provide a detailed change report including:
+
+1. Files changed
+2. Mobile touch target fixes made
+3. Accessibility improvements made
+4. Wheel keyboard/ARIA support added
+5. Onboarding flow added
+6. Wheel legend/help system added
+7. Analyze-page guidance improvements added
+8. Progressive disclosure changes added
+9. Sample/demo experience added
+10. Provider guidance added
+11. Contrast/focus improvements made
+12. Internal-code cleanup made
+13. Any tradeoffs or remaining minor issues
+14. Confirmation that core protocol behavior was preserved
+
+================================================
+SUCCESS CRITERIA
+================================================
+
+This is complete only if:
+
+- a first-time user can understand how to begin
+- mobile users can comfortably tap controls
+- keyboard users can meaningfully operate the interface
+- the wheel is explained without losing its mystique
+- the analyze page feels guided instead of overwhelming
+- advanced power remains available
+- the product still feels premium, mechanical, and distinct
+- nothing real in the protocol has been weakened
