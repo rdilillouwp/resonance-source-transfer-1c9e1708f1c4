@@ -1,0 +1,158 @@
+This is a full-system launch verification run.
+
+Evaluate the system as a real first-time user encountering it for the first time, while also acting as a critical tester across usability, accessibility, clarity, and system integrity.
+
+Do not assume the system is correct.
+Do not ignore friction.
+Do not be generous.
+
+------------------------------------------------
+PHASE 1 — FIRST CONTACT
+------------------------------------------------
+
+Simulate arriving at the product for the first time.
+
+Assess:
+
+- Do you immediately understand what this system is?
+- Is the entry point clear and trustworthy?
+- Is the onboarding helpful, concise, and non-intrusive?
+- Do you know what to do within a few seconds?
+
+If anything feels confusing, overwhelming, or unclear, identify it precisely.
+
+------------------------------------------------
+PHASE 2 — CORE INTERACTION
+------------------------------------------------
+
+Proceed through the normal user flow.
+
+- Enter a realistic analysis request
+- Use the default/basic path
+- Run the system
+
+Assess:
+
+- Are controls understandable without guessing?
+- Is the difference between options (focus area, content type, mode, provider) clear?
+- Does the system feel proportionate (not trivial, not excessive)?
+- Is the output structured, meaningful, and aligned with the request?
+
+------------------------------------------------
+PHASE 3 — WHEEL UNDERSTANDING
+------------------------------------------------
+
+Interact with the wheel.
+
+- Observe it before interacting
+- Use the help/legend if present
+- Attempt interaction via mouse/touch and keyboard
+
+Assess:
+
+- Do you understand what the wheel represents?
+- Does the legend clarify without over-explaining?
+- Does interaction feel real or decorative?
+- Is keyboard navigation functional and intuitive?
+- Are focus indicators visible and clear?
+
+------------------------------------------------
+PHASE 4 — MOBILE & ACCESSIBILITY SIMULATION
+------------------------------------------------
+
+Simulate mobile and accessibility use.
+
+Assess:
+
+- Are all interactive elements easily tappable?
+- Is any control too small or difficult to hit?
+- Is text readable at small sizes?
+- Do focus states stand out clearly?
+- Would a keyboard-only user be able to operate core flows?
+- Would a screen reader reasonably understand key elements?
+
+------------------------------------------------
+PHASE 5 — COGNITIVE LOAD
+------------------------------------------------
+
+Evaluate mental effort.
+
+- Does the system feel overwhelming at first glance?
+- Are advanced controls appropriately hidden or staged?
+- Does the interface guide you naturally, or require effort to decode?
+
+------------------------------------------------
+PHASE 6 — TRUST & PRODUCT FEEL
+------------------------------------------------
+
+Assess overall perception:
+
+- Does the system feel real or simulated?
+- Does it feel trustworthy?
+- Does it feel like a serious tool or an experiment?
+- Would you use this again after one run?
+
+------------------------------------------------
+PHASE 7 — EDGE VALIDATION
+------------------------------------------------
+
+Run a simple and a complex input:
+
+1. Simple:
+- e.g. 2+2
+
+Verify:
+- instant response
+- no protocol failure state
+- no unnecessary UI
+
+2. Moderate:
+- e.g. explain a basic concept
+
+Verify:
+- no over-analysis
+- no under-analysis
+
+3. Complex:
+- e.g. interpret a layered statement
+
+Verify:
+- depth is preserved
+- system does not flatten complexity
+
+------------------------------------------------
+FINAL OUTPUT REQUIREMENTS
+------------------------------------------------
+
+Return a structured report with:
+
+1. PASS / PARTIAL / FAIL for:
+   - onboarding
+   - usability
+   - accessibility
+   - clarity
+   - wheel understanding
+   - system integrity
+
+2. List of ALL issues found, grouped by:
+   - critical (blocks launch)
+   - high (should fix before launch)
+   - medium
+   - low
+
+3. Any point where:
+   - the system felt confusing
+   - the system felt shallow
+   - the system felt overly complex
+
+4. Final verdict:
+   - NOT READY
+   - CLOSE
+   - READY
+
+5. One sentence:
+   - "This system feels ______ because ______"
+
+Do not soften critique.
+Do not assume intent.
+Report exactly what the system actually feels like.
