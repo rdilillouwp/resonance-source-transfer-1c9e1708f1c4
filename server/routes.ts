@@ -5166,6 +5166,12 @@ Rules:
   // --- PUBLIC INVITE REDEMPTION ---
   app.post("/api/public/invite/redeem", async (req, res) => {
     try {
+      const redeemIpEarly = getClientIp(req);
+      const redeemRl = await storage.checkAndIncrementRateLimit(`invite-redeem:${redeemIpEarly}`, 10, 60_000);
+      if (!redeemRl.allowed) {
+        return res.status(429).json({ message: "Too many attempts. Please wait before trying again." });
+      }
+
       const { code, termsAccepted, reRedeem } = req.body;
       if (!code || typeof code !== "string") {
         return res.status(400).json({ message: "Invite code is required." });
@@ -5174,7 +5180,6 @@ Rules:
         return res.status(400).json({ message: "You must accept the terms to continue." });
       }
 
-      // Rate-limit invite redemption by IP (reuses existing auth-attempt mechanism)
       const redeemIp = getClientIp(req);
       const redeemKey = `redeem:${redeemIp}`;
       const redeemWindow = 15 * 60 * 1000;
@@ -5559,7 +5564,8 @@ Rules:
   app.get("/api/public/reviews", async (_req, res) => {
     try {
       const reviews = await storage.listFeedback();
-      res.json(reviews);
+      const sanitizedReviews = reviews.map(r => ({ rating: r.rating, comment: r.comment, createdAt: r.createdAt }));
+      res.json(sanitizedReviews);
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
@@ -6311,7 +6317,7 @@ Rules:
   app.get("/api/public/system-stats", async (_req, res) => {
     try {
       const totalSessions = await storage.getTotalSessionCount();
-      res.json({ totalSessions });
+      res.json({ active: totalSessions > 0 });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
@@ -7709,14 +7715,34 @@ Be specific about content differences, not process details. Do not mention inter
     }
   });
 
-  // --- PUBLIC SHAREABLE SESSION VIEW (no auth required) ---
+  // --- SESSION VIEW (auth required: owner or admin) ---
   app.get("/api/public/session/:id/view", async (req, res) => {
     try {
+      const viewIp = getClientIp(req);
+      const viewRl = await storage.checkAndIncrementRateLimit(`session-view:${viewIp}`, 15, 60_000);
+      if (!viewRl.allowed) {
+        return res.status(429).json({ message: "Too many requests. Please wait before trying again." });
+      }
+
       const sessionId = Number(req.params.id);
       const session = await storage.getSession(sessionId);
       if (!session) {
         return res.status(404).json({ message: "Session not found" });
       }
+
+      const token = getSessionToken(req);
+      const adminToken = getAdminTokenFromReq(req);
+      const isAdmin = !!(adminToken && adminTokens.has(adminToken));
+      const userSession = token ? adminTokens.has(token) ? null : await storage.getUserSessionByToken(token) : null;
+      const ownsSession = !!(session.userSessionId && userSession?.id === session.userSessionId);
+
+      if (!isAdmin && !ownsSession) {
+        if (!token && !adminToken) {
+          return res.status(401).json({ message: "Authentication required" });
+        }
+        return res.status(403).json({ message: "Access denied" });
+      }
+
       if (session.status !== "completed" && session.status !== "hardlocked" && session.status !== "hardlocked_reviewable" && session.status !== "knowledge_gap") {
         return res.status(403).json({ message: "Session is still in progress" });
       }
@@ -7729,8 +7755,7 @@ Be specific about content differences, not process details. Do not mention inter
         .map(pe => { const m = pe.phaseId.match(/\d+/); return m ? parseInt(m[0]) : 0; })
         .filter(n => n > 0).sort((a, b) => a - b);
 
-      const adminToken = getAdminTokenFromReq(req);
-      const isAdminViewer = !!(adminToken && adminTokens.has(adminToken));
+      const isAdminViewer = isAdmin;
 
       const logs = await storage.getAuditLogs(sessionId);
       let protocolOutput: string | null = null;
@@ -7804,10 +7829,20 @@ Be specific about content differences, not process details. Do not mention inter
       const sessionFinalTier = inferTierFromPhaseCount(sessionPhaseRoute.length);
       const routeDepthLabel = getPublicRouteLabel(sessionFinalTier);
 
+      const publicProof = isAdminViewer ? proof : (() => {
+        const { inputHash, executionHash, provider: _p, ...safeProof } = proof;
+        return safeProof;
+      })();
+
+      const publicPhaseTimeline = isAdminViewer ? phaseTimeline : phaseTimeline.map((entry: any, idx: number) => ({
+        ...entry,
+        phaseNumber: idx + 1,
+      }));
+
       const responsePayload: Record<string, any> = {
         sessionId,
         status: session.status,
-        provider: session.provider,
+        ...(isAdminViewer ? { provider: session.provider } : {}),
         createdAt: session.createdAt,
         routeProfile: isAdminViewer ? (session.routeProfile || "full") : routeDepthLabel,
         routeDepthLabel,
@@ -7817,8 +7852,8 @@ Be specific about content differences, not process details. Do not mention inter
         displayMode: isAdminViewer ? effectiveDisplayMode : sanitizeDisplayMode(effectiveDisplayMode),
         renderedCompressionLevel: compressionResult.renderedCompressionLevel,
         integrityScore,
-        proof,
-        phaseTimeline,
+        proof: publicProof,
+        phaseTimeline: publicPhaseTimeline,
         totalRetries,
         externalConstraintRetries: totalExternalConstraintRetries,
         contentRetries: Math.max(0, totalRetries - totalExternalConstraintRetries),

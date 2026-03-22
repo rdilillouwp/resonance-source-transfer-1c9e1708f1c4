@@ -24,8 +24,8 @@ interface PhaseTimelineEntry {
 interface SessionProof {
   runId: string;
   protocolVersion: string;
-  inputHash: string;
-  executionHash: string;
+  inputHash?: string;
+  executionHash?: string;
   validationResult: string;
 }
 
@@ -46,7 +46,7 @@ interface SelfCorrectionReport {
 interface PublicSessionViewData {
   sessionId: number;
   status: "completed" | "hardlocked";
-  provider: string;
+  provider?: string;
   createdAt: string;
   routeProfile: string;
   standardOutput: string | null;
@@ -222,7 +222,7 @@ function AtAGlanceSummary({ data }: { data: PublicSessionViewData }) {
     { label: "Quality", value: `${data.integrityScore}%` },
     { label: "Phases", value: `${data.completedCount}/${data.routePhaseCount}` },
     { label: "Route", value: data.routeProfile },
-    { label: "Provider", value: data.provider },
+    ...(data.provider ? [{ label: "Provider", value: data.provider }] : []),
     ...(data.totalRetries > 0 ? [{ label: "Retries", value: String(data.totalRetries) }] : []),
   ];
 
@@ -353,7 +353,7 @@ function generateCertificationDoc(data: PublicSessionViewData): string {
     `Session ID:        ${data.sessionId}`,
     `Version:           ${data.proof?.protocolVersion || "1.1"}`,
     `Timestamp:         ${timestamp}`,
-    `Model Provider:    ${data.provider}`,
+    ...(data.provider ? [`Model Provider:    ${data.provider}`] : []),
     `Route Profile:     ${data.routeProfile}`,
     `Status:            ${data.status === "completed" ? "APPROVED" : "NEEDS REVIEW"}`,
     "",
@@ -366,8 +366,8 @@ function generateCertificationDoc(data: PublicSessionViewData): string {
     "",
     "─── VERIFICATION ─────────────────────────────────────────────",
     "",
-    `Input Hash:        ${data.proof?.inputHash || "N/A"}`,
-    `Verification ID:    ${data.proof?.executionHash || "N/A"}`,
+    ...(data.proof?.inputHash ? [`Input Hash:        ${data.proof.inputHash}`] : []),
+    ...(data.proof?.executionHash ? [`Verification ID:    ${data.proof.executionHash}`] : []),
     "",
     "─── STEP SUMMARY ─────────────────────────────────────────────",
     "",
@@ -871,8 +871,8 @@ export default function SessionView() {
                     <div className="text-sm uppercase tracking-wider mb-3" style={{ color: "rgba(0,229,255,0.4)" }}>Verification Details</div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       {[
-                        ["Input Hash", data.proof.inputHash],
-                        ["Verification ID", data.proof.executionHash],
+                        ...(data.proof.inputHash ? [["Input Hash", data.proof.inputHash]] : []),
+                        ...(data.proof.executionHash ? [["Verification ID", data.proof.executionHash]] : []),
                         ["Version", data.proof.protocolVersion],
                         ["Result", data.proof.validationResult],
                       ].map(([label, value]) => (
