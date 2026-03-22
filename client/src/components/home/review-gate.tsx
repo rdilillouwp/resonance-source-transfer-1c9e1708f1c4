@@ -96,10 +96,12 @@ export function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId:
                   key={n}
                   data-testid={`review-${cat.key}-${n}`}
                   onClick={() => setRating(cat.key, n)}
-                  className={`flex-1 h-8 rounded-md border text-xs font-mono font-bold transition-all duration-150 ${
+                  aria-label={`Rate ${cat.label} ${n} out of 5`}
+                  aria-pressed={ratings[cat.key] === n}
+                  className={`flex-1 min-h-[44px] rounded-md border text-xs font-mono font-bold transition-all duration-150 ${
                     ratings[cat.key] === n
                       ? "border"
-                      : "border-white/8 bg-white/[0.02] text-white/55 hover:border-white/20 hover:text-white/65"
+                      : "border-white/8 bg-white/[0.02] text-white/60 hover:border-white/20 hover:text-white/70"
                   }`}
                   style={ratings[cat.key] === n ? { borderColor: "rgba(0,229,255,0.90)", background: "rgba(0,229,255,0.15)", color: "#00e5ff" } : undefined}
                 >
@@ -107,7 +109,7 @@ export function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId:
                 </button>
               ))}
             </div>
-            <div className="flex justify-between text-[12px] font-mono text-white/50 px-0.5">
+            <div className="flex justify-between text-[12px] font-mono text-white/55 px-0.5">
               <span>{cat.low}</span><span>{cat.high}</span>
             </div>
           </div>
@@ -142,10 +144,12 @@ export function ReviewGate({ sessionId, accessToken, onSubmitted }: { sessionId:
                 key={o}
                 data-testid={`review-recommend-${o.toLowerCase().replace(/\s+/g, "-")}`}
                 onClick={() => setRecommend(o)}
-                className={`flex-1 py-1.5 rounded-md border text-[12px] font-mono font-bold transition-all duration-150 ${
+                aria-label={`Recommend: ${o}`}
+                aria-pressed={recommend === o}
+                className={`flex-1 min-h-[44px] py-2 rounded-md border text-[12px] font-mono font-bold transition-all duration-150 ${
                   recommend === o
                     ? "border"
-                    : "border-white/8 bg-white/[0.02] text-white/55 hover:border-white/20 hover:text-white/65"
+                    : "border-white/8 bg-white/[0.02] text-white/60 hover:border-white/20 hover:text-white/70"
                 }`}
                 style={recommend === o ? { borderColor: "rgba(0,229,255,0.90)", background: "rgba(0,229,255,0.15)", color: "#00e5ff" } : undefined}
               >

@@ -128,7 +128,7 @@ export function AnalysisTypeSelector({
                   style={cat.isFullProtocol ? { background: "rgba(0,229,255,0.04)" } : undefined}
                 >
                   <div className="text-sm text-white/75 group-hover:text-white/80 transition-colors mb-0.5 font-medium">{cat.shortName}</div>
-                  <div className="text-sm text-white/50 leading-relaxed line-clamp-2">{cat.description}</div>
+                  <div className="text-sm text-white/55 leading-relaxed line-clamp-2">{cat.description}</div>
                   <div className={`text-sm font-bold mt-1.5 ${cat.timeColor}`}>{cat.minTime}–{cat.maxTime} min</div>
                 </button>
               ))}
@@ -140,9 +140,10 @@ export function AnalysisTypeSelector({
         <button
           data-testid="button-clear-analysis-type"
           onClick={() => setAnalysisType(null)}
-          className="text-white/50 hover:text-white/65 transition-colors shrink-0"
+          aria-label="Clear analysis type selection"
+          className="text-white/55 hover:text-white/70 transition-colors shrink-0 touch-target-inline p-1.5"
         >
-          <X className="w-3.5 h-3.5" />
+          <X className="w-4 h-4" />
         </button>
       )}
     </div>

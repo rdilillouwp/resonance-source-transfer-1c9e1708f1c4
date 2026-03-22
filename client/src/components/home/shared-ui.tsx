@@ -10,10 +10,10 @@ export function HelpIcon({ text, side = "bottom", testId }: { text: string; side
         <button
           type="button"
           data-testid={testId ?? "button-help"}
-          className="shrink-0 inline-flex items-center justify-center w-5 h-5 rounded-full border border-white/10 hover:border-white/25 active:border-cyan-500/40 transition-colors cursor-help"
-          aria-label="Help"
+          className="shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-full border border-white/10 hover:border-white/25 active:border-cyan-500/40 transition-colors cursor-help touch-target-inline"
+          aria-label="Show help information"
         >
-          <HelpCircle className="w-3 h-3 text-white/45 hover:text-white/65 transition-colors" />
+          <HelpCircle className="w-3.5 h-3.5 text-white/55 hover:text-white/75 transition-colors" />
         </button>
       </PopoverTrigger>
       <PopoverContent

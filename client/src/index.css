@@ -823,3 +823,78 @@
   }
 }
 
+/* ── Custom Focus Ring — dark/cyan/amber theme ─────────────────── */
+
+*:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(0, 229, 255, 0.65), 0 0 12px rgba(0, 229, 255, 0.20);
+}
+
+button:focus-visible,
+[role="button"]:focus-visible,
+a:focus-visible,
+[tabindex]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(0, 229, 255, 0.65), 0 0 12px rgba(0, 229, 255, 0.20);
+  border-radius: inherit;
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(0, 229, 255, 0.55), 0 0 8px rgba(0, 229, 255, 0.15);
+}
+
+[data-radix-popper-content-wrapper] *:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(0, 229, 255, 0.55), 0 0 8px rgba(0, 229, 255, 0.15);
+}
+
+/* SVG focus indicator for wheel keyboard nav */
+.wheel-segment-focus {
+  outline: none;
+}
+.wheel-segment-focus:focus-visible {
+  box-shadow: none;
+}
+
+/* ── Mobile Touch Target Helpers ────────────────────────────────── */
+
+.touch-target {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.touch-target-inline {
+  position: relative;
+}
+.touch-target-inline::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  min-width: 44px;
+  min-height: 44px;
+}
+
+@media (pointer: coarse) {
+  .touch-target-auto {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+/* ── Contrast improvements for small text ──────────────────────── */
+
+.text-contrast-helper {
+  color: rgba(229, 233, 240, 0.72);
+}
+.text-contrast-status {
+  color: rgba(229, 233, 240, 0.80);
+}
+.text-contrast-caption {
+  color: rgba(229, 233, 240, 0.60);
+}
+

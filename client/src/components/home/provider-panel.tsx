@@ -73,10 +73,12 @@ export function ProviderPanel({
           <button
             data-testid="button-toggle-compare-mode"
             onClick={() => onSetMultiSelectMode(!multiSelectMode)}
-            className={`flex items-center gap-1.5 text-xs px-2 py-0.5 rounded transition-all ${
+            aria-label={multiSelectMode ? "Disable compare mode" : "Enable compare mode to select multiple AI models"}
+            aria-pressed={multiSelectMode}
+            className={`flex items-center gap-1.5 text-xs px-3 py-2.5 rounded transition-all min-h-[44px] ${
               multiSelectMode
                 ? "border border-purple-400/40 text-purple-300/80"
-                : "border border-white/10 text-white/55 hover:border-white/20 hover:text-white/65"
+                : "border border-white/10 text-white/60 hover:border-white/20 hover:text-white/70"
             }`}
             style={multiSelectMode ? { background: "rgba(168,130,255,0.08)" } : {}}
           >
@@ -104,7 +106,9 @@ export function ProviderPanel({
               key={p.id}
               data-testid={`button-provider-${p.id}`}
               onClick={() => !disabled && handleSelect(p.id)}
-              className={`text-left rounded-lg border p-2 transition-all duration-200 relative ${
+              aria-label={`${p.label} AI model${selected ? ", selected" : ""}${!hasKey && !effectiveIntegrated ? ", needs API key" : ""}`}
+              aria-pressed={selected}
+              className={`text-left rounded-lg border p-2.5 transition-all duration-200 relative ${
                 selected
                   ? "border-purple-400/40 shadow-[0_0_10px_rgba(168,130,255,0.12)]"
                   : disabled
@@ -131,7 +135,7 @@ export function ProviderPanel({
                   </button>
                 )}
               </div>
-              <div className="text-[11px] text-white/50 mb-1 truncate">{p.model}</div>
+              <div className="text-[11px] text-white/55 mb-1 truncate">{p.model}</div>
               {p.integrated ? (
                 <div className="flex items-center gap-1 text-[11px]" style={{ color: "rgba(168,130,255,0.70)" }}>
                   <CheckCheck className="w-2 h-2" />
@@ -148,7 +152,7 @@ export function ProviderPanel({
                   Key Active
                 </div>
               ) : (
-                <div className="flex items-center gap-1 text-[11px] text-white/45">
+                <div className="flex items-center gap-1 text-[11px] text-white/50">
                   <Lock className="w-2 h-2" />
                   Needs API Key
                 </div>

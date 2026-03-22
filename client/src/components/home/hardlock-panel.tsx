@@ -25,10 +25,12 @@ export function HardlockPanel({ hardlockReason, isAdmin }: { hardlockReason: str
       <button
         data-testid="button-hardlock-expand"
         onClick={() => setExpanded(v => !v)}
-        className="w-full flex items-center gap-2.5 px-3 py-2 text-left hover:opacity-80 transition-opacity"
+        aria-label={expanded ? "Collapse protocol review details" : "Expand protocol review details"}
+        aria-expanded={expanded}
+        className="w-full flex items-center gap-2.5 px-3 py-2.5 text-left hover:opacity-80 transition-opacity"
       >
         <AlertTriangle className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(239,68,68,0.5)" }} />
-        <span className="text-[12px] font-mono font-semibold flex-1" style={{ color: "rgba(239,68,68,0.55)" }}>
+        <span className="text-[12px] font-mono font-semibold flex-1" style={{ color: "rgba(239,68,68,0.65)" }}>
           Protocol review did not complete
         </span>
         {expanded ? <ChevronUp className="w-3 h-3" style={{ color: "rgba(239,68,68,0.35)" }} /> : <ChevronDown className="w-3 h-3" style={{ color: "rgba(239,68,68,0.35)" }} />}

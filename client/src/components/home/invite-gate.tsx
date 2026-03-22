@@ -419,12 +419,13 @@ export function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: s
               <button
                 data-testid="button-request-access-gate"
                 onClick={() => setRequestAccessOpen(true)}
-                className="text-sm font-mono transition-colors hover:underline"
+                aria-label="Request an invite code"
+                className="text-sm font-mono transition-colors hover:underline py-2 px-4"
                 style={{ color: "rgba(0,229,255,0.90)" }}
               >
                 Don't have a code? Request Access
               </button>
-              <div className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.40)" }} data-testid="text-invite-expiry-note">
+              <div className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.52)" }} data-testid="text-invite-expiry-note">
                 Invite codes expire after 5 days of inactivity (no login or session activity). Single-use codes are removed 24 hours after use.
               </div>
               <div className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.62)" }}>
@@ -457,7 +458,7 @@ export function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: s
                   <div className="font-orbitron text-[13px] sm:text-sm tracking-wider mb-1" style={{ color: "rgba(229,233,240,0.92)" }}>
                     {f.title}
                   </div>
-                  <div className="text-[13px] sm:text-sm font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.62)" }}>
+                  <div className="text-[13px] sm:text-sm font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.70)" }}>
                     {f.desc}
                   </div>
                 </div>

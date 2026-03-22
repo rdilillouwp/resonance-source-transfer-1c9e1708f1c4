@@ -33,7 +33,7 @@ export function TermsModal({ onAccept }: { onAccept: () => void }) {
           <div className="text-[12px] font-mono uppercase tracking-widest mt-1" style={{ color: "rgba(0,229,255,0.88)" }}>Terms of Use</div>
         </div>
         <div className="px-4 py-3 sm:px-6 sm:py-5 space-y-3 sm:space-y-4 overflow-y-auto min-h-0 flex-1">
-          <p className="text-[12px] sm:text-xs text-white/60 leading-relaxed">
+          <p className="text-[12px] sm:text-xs text-white/65 leading-relaxed">
             This tool uses an automated review process to analyse and structure your content. All submissions are processed, logged, and reviewed for quality and compliance.
           </p>
           <div className="rounded-lg px-2.5 py-2 sm:px-3 sm:py-2.5 space-y-2 sm:space-y-2.5" style={{ border: "1px solid rgba(0,229,255,0.10)", background: "rgba(0,229,255,0.03)" }}>
@@ -42,15 +42,15 @@ export function TermsModal({ onAccept }: { onAccept: () => void }) {
             </p>
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[12px] font-mono">
-                <span className="text-white/50">Psychology / Personal</span>
+                <span className="text-white/55">Psychology / Personal</span>
                 <span className="font-bold" style={{ color: "rgba(0,229,255,0.88)" }}>{tierTimes.analysis.min}–{tierTimes.analysis.max} min</span>
               </div>
               <div className="flex items-center justify-between text-[12px] font-mono">
-                <span className="text-white/50">Creative / Symbolic</span>
+                <span className="text-white/55">Creative / Symbolic</span>
                 <span className="text-amber-400 font-bold">{tierTimes.creative.min}–{tierTimes.creative.max} min</span>
               </div>
               <div className="flex items-center justify-between text-[12px] font-mono">
-                <span className="text-white/50">Full / Investigative</span>
+                <span className="text-white/55">Full / Investigative</span>
                 <span className="font-bold" style={{ color: "#00e5ff" }}>{tierTimes.full.min}–{tierTimes.full.max} min</span>
               </div>
             </div>
@@ -70,7 +70,7 @@ export function TermsModal({ onAccept }: { onAccept: () => void }) {
           <p className="text-[12px] sm:text-xs text-white/55 leading-relaxed">
             Submissions and associated metadata (including your IP address) are retained for audit and compliance purposes.
           </p>
-          <p className="text-[11px] sm:text-[12px] italic text-white/45 leading-relaxed" data-testid="text-ai-disclaimer-terms">
+          <p className="text-[11px] sm:text-[12px] italic text-white/50 leading-relaxed" data-testid="text-ai-disclaimer-terms">
             This system is engineered for structured, high-confidence analysis with built-in validation layers. As with all AI systems, rare imperfections are possible, but safeguards are in place to minimize them.
           </p>
         </div>

@@ -151,7 +151,8 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           data-testid="button-upload-file"
           onClick={() => !isRunning && fileInputRef.current?.click()}
           disabled={isRunning}
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded text-[12px] font-mono tracking-wide border border-white/10 text-white/55 hover:text-white/75 hover:border-white/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+          aria-label="Upload a file for analysis"
+          className="flex items-center gap-1.5 px-3 py-2 rounded text-[12px] font-mono tracking-wide border border-white/10 text-white/60 hover:text-white/80 hover:border-white/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
         >
           <Upload className="w-3 h-3" />
           Upload File
@@ -169,13 +170,14 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
               data-testid="button-clear-upload"
               onClick={clearUpload}
               disabled={isRunning}
-              className="text-white/55 hover:text-white/75 transition-colors ml-0.5 shrink-0"
+              aria-label="Remove uploaded file"
+              className="text-white/55 hover:text-white/75 transition-colors ml-0.5 shrink-0 touch-target-inline"
             >
-              <XCircle className="w-3 h-3" />
+              <XCircle className="w-4 h-4" />
             </button>
           </div>
         ) : (
-          <span className="text-[12px] font-mono text-white/55">
+          <span className="text-[12px] font-mono text-white/60">
             Text (.txt .md .csv .json) or image (.jpg .png .webp .gif)
           </span>
         )}
@@ -224,10 +226,12 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
               data-testid={`content-type-${opt.value}`}
               onClick={() => !isRunning && setContentType(opt.value)}
               disabled={isRunning}
-              className={`px-2 sm:px-2.5 py-1 rounded text-[12px] sm:text-[12px] font-mono tracking-wide transition-all ${
+              aria-label={`Content type: ${opt.label}`}
+              aria-pressed={contentType === opt.value}
+              className={`px-3 sm:px-3 py-2 min-h-[44px] rounded text-[12px] sm:text-[12px] font-mono tracking-wide transition-all ${
                 contentType === opt.value
                   ? "border"
-                  : "text-white/55 border border-white/8 hover:text-white/65 hover:border-white/15"
+                  : "text-white/60 border border-white/8 hover:text-white/70 hover:border-white/15"
               }`}
           style={contentType === opt.value ? { background: "rgba(74,222,128,0.15)", color: "rgba(74,222,128,0.95)", borderColor: "rgba(74,222,128,0.88)" } : undefined}
             >
@@ -235,7 +239,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
             </button>
           ))}
         </div>
-        <span className="text-[12px] font-mono text-white/50 ml-1 hidden sm:inline">{selectedOption.desc}</span>
+        <span className="text-[12px] font-mono text-white/55 ml-1 hidden sm:inline">{selectedOption.desc}</span>
       </div>
       {!isRunning && !viewOnly && (
         <div className="px-3 sm:px-5 py-2 border-t border-white/5 flex items-center gap-2">
@@ -256,7 +260,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
       )}
       <div className="px-3 sm:px-5 py-1.5 border-t border-white/5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <span className={`text-[12px] font-mono tabular-nums transition-colors ${!isAdmin && input.length >= INPUT_LIMIT ? "text-red-400/70" : !isAdmin && input.length > INPUT_LIMIT * 0.9 ? "text-yellow-400/60" : "text-white/55"}`}>
+          <span className={`text-[12px] font-mono tabular-nums transition-colors ${!isAdmin && input.length >= INPUT_LIMIT ? "text-red-400/80" : !isAdmin && input.length > INPUT_LIMIT * 0.9 ? "text-yellow-400/70" : "text-white/60"}`}>
             {input.length.toLocaleString()}{!isAdmin ? ` / ${INPUT_LIMIT.toLocaleString()}` : ""}
           </span>
           {!isAdmin && <HelpIcon testId="help-char-limit" text="Maximum input length is 10,000 characters. Longer content can be uploaded as a file." />}

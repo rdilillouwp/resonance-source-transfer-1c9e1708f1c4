@@ -202,8 +202,8 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
         <div className="px-3 pb-2.5 flex items-center gap-2">
           {[["Speed", "Fast"], ["Structure", "None"], ["Validation", "None"]].map(([l, v]) => (
             <div key={l} className="flex-1 py-1 rounded text-center" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(255,255,255,0.04)" }}>
-              <div className="text-[12px] font-mono text-white/50 uppercase tracking-wider">{l}</div>
-              <div className="text-[12px] font-mono text-white/55 font-semibold">{v}</div>
+              <div className="text-[12px] font-mono text-white/55 uppercase tracking-wider">{l}</div>
+              <div className="text-[12px] font-mono text-white/60 font-semibold">{v}</div>
             </div>
           ))}
         </div>
@@ -347,14 +347,17 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
     <div className="animate-fade-up space-y-3">
       {showSection("results") && (
         <>
-          <div className="lg:hidden flex rounded-lg overflow-hidden mb-2" style={{ border: "1px solid rgba(255,255,255,0.08)" }}>
+          <div className="lg:hidden flex rounded-lg overflow-hidden mb-2" role="tablist" aria-label="Analysis view" style={{ border: "1px solid rgba(255,255,255,0.08)" }}>
             <button
               data-testid="tab-baseline"
+              role="tab"
+              aria-selected={mobileTab === "baseline"}
+              aria-label="View standard AI baseline output"
               onClick={() => setMobileTab("baseline")}
-              className="flex-1 py-2 text-[12px] font-mono font-semibold tracking-wide text-center transition-colors"
+              className="flex-1 py-3 min-h-[44px] text-[12px] font-mono font-semibold tracking-wide text-center transition-colors"
               style={{
                 background: mobileTab === "baseline" ? "rgba(0,229,255,0.10)" : "rgba(255,255,255,0.02)",
-                color: mobileTab === "baseline" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.50)",
+                color: mobileTab === "baseline" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.55)",
                 borderRight: "1px solid rgba(255,255,255,0.08)",
               }}
             >
@@ -362,11 +365,14 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
             </button>
             <button
               data-testid="tab-protocol"
+              role="tab"
+              aria-selected={mobileTab === "protocol"}
+              aria-label="View deep analysis protocol output"
               onClick={() => setMobileTab("protocol")}
-              className="flex-1 py-2 text-[12px] font-mono font-semibold tracking-wide text-center transition-colors"
+              className="flex-1 py-3 min-h-[44px] text-[12px] font-mono font-semibold tracking-wide text-center transition-colors"
               style={{
                 background: mobileTab === "protocol" ? "rgba(0,229,255,0.10)" : "rgba(255,255,255,0.02)",
-                color: mobileTab === "protocol" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.50)",
+                color: mobileTab === "protocol" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.55)",
               }}
             >
               DEEP ANALYSIS

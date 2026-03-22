@@ -42,6 +42,7 @@ export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccess
           style={{ padding: "16px 16px 14px" }}
           data-testid="button-cog-home"
           title="Return to home"
+          aria-label="Return to Resonance home"
         >
           <div className="flex items-center gap-3 w-full">
             <div className="shrink-0 w-8 h-8 rounded-md flex items-center justify-center"
@@ -167,7 +168,8 @@ export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccess
           <button
             data-testid="button-request-api-access"
             onClick={onApiAccessClick}
-            className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-1.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(0,229,255,0.05)]"
+            aria-label="Request API access"
+            className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-2.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(0,229,255,0.05)]"
             style={{ color: "rgba(0,229,255,0.55)" }}
             onMouseEnter={e => (e.currentTarget.style.color = "rgba(0,229,255,0.85)")}
             onMouseLeave={e => (e.currentTarget.style.color = "rgba(0,229,255,0.55)")}
@@ -178,7 +180,8 @@ export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccess
           <button
             data-testid="link-admin-access"
             onClick={() => setLocation("/admin")}
-            className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-1.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(0,229,255,0.05)]"
+            aria-label="Admin access panel"
+            className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-2.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(0,229,255,0.05)]"
             style={{ color: "rgba(0,229,255,0.55)" }}
             onMouseEnter={e => (e.currentTarget.style.color = "rgba(0,229,255,0.85)")}
             onMouseLeave={e => (e.currentTarget.style.color = "rgba(0,229,255,0.55)")}
@@ -192,7 +195,8 @@ export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccess
               <button
                 data-testid="link-my-profile"
                 onClick={() => setLocation("/profile")}
-                className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-1.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(0,229,255,0.05)]"
+                aria-label="View your profile"
+                className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-2.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(0,229,255,0.05)]"
                 style={{ color: "rgba(0,229,255,0.55)" }}
                 onMouseEnter={e => (e.currentTarget.style.color = "rgba(0,229,255,0.85)")}
                 onMouseLeave={e => (e.currentTarget.style.color = "rgba(0,229,255,0.55)")}
@@ -203,7 +207,8 @@ export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccess
               <button
                 data-testid="button-logout"
                 onClick={onLogout}
-                className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-1.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(220,80,80,0.05)]"
+                aria-label="Log out of your session"
+                className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-2.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(220,80,80,0.05)]"
                 style={{ color: "rgba(220,80,80,0.45)" }}
                 onMouseEnter={e => (e.currentTarget.style.color = "rgba(220,80,80,0.85)")}
                 onMouseLeave={e => (e.currentTarget.style.color = "rgba(220,80,80,0.45)")}

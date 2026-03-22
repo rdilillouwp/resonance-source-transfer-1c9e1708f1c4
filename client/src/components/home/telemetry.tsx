@@ -44,7 +44,7 @@ export function TelemetryConsole({ runState, completedCount, totalPhases, elapse
   });
 
   return (
-    <div className="shrink-0 flex flex-wrap" style={{ background: "#06080c", borderTop: "1px solid rgba(0,229,255,0.88)" }}>
+    <div className="shrink-0 flex flex-wrap" role="status" aria-label={`Engine status: ${stateLabel}. Step progress: ${completedCount} of ${totalPhases}`} style={{ background: "#06080c", borderTop: "1px solid rgba(0,229,255,0.88)" }}>
       {modules.map(({ label, value, color }) => (
         <div key={label} className="telem-module" style={{ minWidth: 0 }}>
           <div className="text-[12px] sm:text-[12px] font-mono font-semibold uppercase tracking-[0.08em] sm:tracking-[0.16em] mb-0.5 whitespace-nowrap" style={{ color: "rgba(0,229,255,0.90)" }}>

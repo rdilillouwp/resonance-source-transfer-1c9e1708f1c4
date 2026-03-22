@@ -73,7 +73,7 @@ export function OutputRing({
               const ringThickness = ring.outerR - ring.innerR;
               const maxByArc = arcLength / (phaseName.length * 0.52);
               const maxByHeight = ringThickness * 0.65;
-              const fontSize = Math.max(5, Math.min(maxByArc, maxByHeight, 14));
+              const fontSize = Math.max(6.5, Math.min(maxByArc, maxByHeight, 14));
 
               const catArcId = `catArc-${catIdx}-${pi}`;
               const ringRotationRad = ringRotationDeg * Math.PI / 180;
@@ -105,9 +105,9 @@ export function OutputRing({
                     fontFamily="'JetBrains Mono', monospace"
                     fontWeight={isProcessing ? "700" : isComplete ? "600" : "500"}
                     fill={isProcessing ? "#fff" : isComplete ? catColor.color : isError ? "#CC2020" : catColor.color}
-                    fillOpacity={isProcessing ? 0.95 : isComplete ? 0.85 : 0.6}
+                    fillOpacity={isProcessing ? 0.95 : isComplete ? 0.90 : 0.72}
                     letterSpacing="0.5"
-                    style={{ paintOrder: "stroke", stroke: "rgba(0,0,0,0.7)", strokeWidth: 1.5 }}>
+                    style={{ paintOrder: "stroke", stroke: "rgba(0,0,0,0.75)", strokeWidth: 2 }}>
                     <textPath href={`#${catArcId}`} startOffset="50%" textAnchor="middle" dominantBaseline="central">
                       {phaseName}
                     </textPath>
@@ -154,10 +154,10 @@ export function OutputRing({
               return (
                 <text x={lx} y={ly}
                   textAnchor="start" dominantBaseline="middle"
-                  fontSize="5" fontFamily="'Orbitron', monospace"
+                  fontSize="6" fontFamily="'Orbitron', monospace"
                   fontWeight="700"
-                  fill={isActive ? catColor.color : cc?.ratio >= 1 ? catColor.color : "#7a8a9a"}
-                  fillOpacity={isActive ? 0.9 : cc?.ratio >= 1 ? 0.7 : 0.4}
+                  fill={isActive ? catColor.color : cc?.ratio >= 1 ? catColor.color : "#8a9aaa"}
+                  fillOpacity={isActive ? 0.95 : cc?.ratio >= 1 ? 0.80 : 0.55}
                   letterSpacing="1.5"
                   transform={`rotate(${rotR}, ${lx}, ${ly})`}
                   filter={isActive ? "url(#subtleGlow)" : undefined}

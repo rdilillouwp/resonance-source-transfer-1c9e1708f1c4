@@ -100,7 +100,9 @@ export function CenterCoreHTML({ runState, scale, sigilPulse, torquePulse, heart
         transform: sigilPulse ? "scale(1.04)" : torquePulse ? "scale(0.97)" : "scale(1)",
         transition: "transform 0.15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s ease-in-out, border-color 0.3s ease-in-out",
       }}
-      data-testid="engine-sigil">
+      data-testid="engine-sigil"
+      role="img"
+      aria-label="Resonance Engine core indicator">
       <img src={wolfSigilPath} alt="Resonance Engine Core"
         style={{
           width: "100%", height: "100%", objectFit: "cover", objectPosition: "center 25%",

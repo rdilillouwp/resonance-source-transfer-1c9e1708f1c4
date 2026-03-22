@@ -1,3 +1,4 @@
+import { useState, useCallback, useRef } from "react";
 import type { CircularProtocolEngineProps } from "./wheelTypes";
 import { CX, CY } from "./wheelConfig";
 import { useWheelState, useAnimationState } from "./wheelState";
@@ -10,6 +11,9 @@ import { TickRing, PhaseTickMarks, ActiveRadialTicks } from "./TickRing";
 import { ProtocolRingBorders, ProtocolRingSegments, ProtocolRingOverlay, ProgressArc, FixedArrowIndicator } from "./ProtocolRing";
 import { CenterCore, CenterCoreSVG, CenterCoreHTML } from "./CenterCore";
 import { CountRing } from "./CountRing";
+import { WheelTooltip } from "./WheelTooltip";
+import { getPhaseAngle } from "./wheelMath";
+import { PHASE_RING_OUTER_R, PHASE_RING_INNER_R } from "./wheelConfig";
 
 export default function ResonanceWheel({ phaseTimeline, runState, completedCount, size = 480 }: CircularProtocolEngineProps) {
   const scale = size / 480;
@@ -47,21 +51,61 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
   const viewBoxPadding = Math.max(55, (outerMostR - 240) + 30);
   const viewBoxSize = 480 + viewBoxPadding * 2;
 
+  const [focusedSegment, setFocusedSegment] = useState<number>(0);
+  const [tooltipInfo, setTooltipInfo] = useState<{ visible: boolean; x: number; y: number; label: string; description?: string }>({ visible: false, x: 0, y: 0, label: "" });
+  const segmentRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const handleSegmentKeyDown = useCallback((e: React.KeyboardEvent, currentIdx: number) => {
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+      e.preventDefault();
+      const next = (currentIdx + 1) % TOTAL;
+      setFocusedSegment(next);
+      segmentRefs.current[next]?.focus();
+    } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const prev = (currentIdx - 1 + TOTAL) % TOTAL;
+      setFocusedSegment(prev);
+      segmentRefs.current[prev]?.focus();
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      const num = activePhaseNums[currentIdx] ?? (currentIdx + 1);
+      const label = PHASE_LABELS[num] ?? `Phase ${num}`;
+      const state = getState(num);
+      const stateLabel = state === "complete" ? "Complete" : state === "processing" ? "Processing" : state === "retry" ? "Retrying" : state === "hardlock" ? "Blocked" : state === "skipped" ? "Skipped" : "Pending";
+      const ma = midAngle(num);
+      const midR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2;
+      const px = ((CX + midR * Math.cos(ma)) / 480) * size;
+      const py = ((CY + midR * Math.sin(ma)) / 480) * size;
+      setTooltipInfo({ visible: true, x: px, y: py - 20, label: `${label} — ${stateLabel}`, description: `Step ${num} of ${TOTAL}` });
+      setTimeout(() => setTooltipInfo(prev => ({ ...prev, visible: false })), 3000);
+    } else if (e.key === "Escape") {
+      setTooltipInfo(prev => ({ ...prev, visible: false }));
+    }
+  }, [TOTAL, activePhaseNums, PHASE_LABELS, getState, midAngle, size]);
+
+  const segmentAriaLabel = useCallback((idx: number) => {
+    const num = activePhaseNums[idx] ?? (idx + 1);
+    const label = PHASE_LABELS[num] ?? `Phase ${num}`;
+    const state = getState(num);
+    const stateLabel = state === "complete" ? "complete" : state === "processing" ? "processing" : state === "retry" ? "retrying" : state === "hardlock" ? "blocked" : state === "skipped" ? "skipped" : "pending";
+    return `Analysis step ${num}: ${label}, status ${stateLabel}`;
+  }, [activePhaseNums, PHASE_LABELS, getState]);
+
   return (
     <div
       className={`relative flex items-center justify-center select-none ${containerClass}`}
       style={{ width: size, height: size, overflow: "visible" }}
       data-testid="protocol-engine"
+      aria-label={`Resonance analysis engine. Status: ${statusLabel}. ${completedCount} of ${TOTAL} steps completed.`}
     >
       <svg width={size} height={size} viewBox={`${-viewBoxPadding} ${-viewBoxPadding} ${viewBoxSize} ${viewBoxSize}`} xmlns="http://www.w3.org/2000/svg"
-        style={{ position: "absolute", inset: 0, overflow: "visible" }}>
+        style={{ position: "absolute", inset: 0, overflow: "visible" }}
+        aria-hidden="true">
 
         <WheelDefs runState={runState} />
 
-        {/* === ATMOSPHERE === */}
         <AtmosphereLayer runState={runState} outerMostR={outerMostR} />
 
-        {/* === DYNAMIC CATEGORY RINGS === */}
         <OutputRing
           categories={PHASE_CATEGORIES}
           categoryRingLayout={categoryRingLayout}
@@ -73,7 +117,6 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
           energyLevel={energyLevel}
         />
 
-        {/* === VALIDATION + TRANSITION RINGS === */}
         <AuthorityRing
           runState={runState}
           cogRotation={cogRotation}
@@ -83,7 +126,6 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
           hardlockSeize={hardlockSeize}
         />
 
-        {/* === DATA FLOW PARTICLES === */}
         <GearRing
           runState={runState}
           cogRotation={cogRotation}
@@ -91,7 +133,6 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
           dataFlowParticles={dataFlowParticles}
         />
 
-        {/* === OUTER RING + STATIC TICKS === */}
         <TickRing
           runState={runState}
           activePhaseNum={activePhaseNum}
@@ -99,13 +140,10 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
           midAngle={midAngle}
         />
 
-        {/* === OUTER SMOKE EFFECT === */}
         <OuterSmokeEffect runState={runState} outerMostR={outerMostR} />
 
-        {/* === PHASE CHRONOMETER RING BORDERS (static) === */}
         <ProtocolRingBorders />
 
-        {/* === ROTATING PHASE WHEEL GROUP 1 === */}
         <g ref={wheelGroup1Ref} style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${wheelRotationDeg}deg)`, willChange: "transform" }}>
           <PhaseTickMarks />
           <ProtocolRingSegments
@@ -126,22 +164,16 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
           />
         </g>
 
-        {/* === PROGRESS ARC === */}
         <ProgressArc completedCount={completedCount} total={TOTAL} runState={runState} />
 
-        {/* === FIXED ARROW INDICATOR === */}
         <FixedArrowIndicator runState={runState} />
 
-        {/* === INNER CORE === */}
         <CenterCoreSVG runState={runState} heartbeat={heartbeat} />
 
-        {/* === OUTWARD PULSE GRADIENT === */}
         <PulseGradient runState={runState} pulseI={pulseI} />
 
-        {/* === ENERGY RING === */}
         <EnergyRing runState={runState} pulseI={pulseI} torquePulse={torquePulse} />
 
-        {/* === ROTATING GROUP 2 === */}
         <g ref={wheelGroup2Ref} style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${wheelRotationDeg}deg)`, willChange: "transform" }}>
           <ProtocolRingOverlay
             activePhaseNum={activePhaseNum}
@@ -155,7 +187,6 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
           />
         </g>
 
-        {/* === PHASE COUNTER + STATUS === */}
         <CountRing
           runState={runState}
           completedCount={completedCount}
@@ -163,15 +194,81 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
           statusLabel={statusLabel}
           statusColor={statusColor}
         />
+
       </svg>
 
-      {/* === WOLF SIGIL (HTML overlay) === */}
+      {/* Keyboard-navigable segment buttons (outside SVG for proper ARIA) */}
+      <div
+        role="toolbar"
+        aria-label="Analysis steps"
+        className="absolute inset-0 pointer-events-none"
+        style={{ zIndex: 10 }}
+      >
+        {Array.from({ length: TOTAL }, (_, i) => {
+          const a1 = getPhaseAngle(i, TOTAL);
+          const a2 = getPhaseAngle(i + 1, TOTAL);
+          const ma = (a1 + a2) / 2;
+          const midR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2;
+          const px = ((CX + midR * Math.cos(ma)) / 480) * size;
+          const py = ((CY + midR * Math.sin(ma)) / 480) * size;
+          const isFocused = focusedSegment === i;
+          const num = activePhaseNums[i] ?? (i + 1);
+          const state = getState(num);
+          const isActive = state === "processing";
+          return (
+            <button
+              key={`kbd-${i}`}
+              ref={(el) => { segmentRefs.current[i] = el; }}
+              type="button"
+              tabIndex={focusedSegment === i ? 0 : -1}
+              aria-label={segmentAriaLabel(i)}
+              aria-pressed={isActive}
+              data-wheel-segment={i}
+              className="wheel-segment-focus pointer-events-auto absolute inline-touch"
+              onKeyDown={(e) => handleSegmentKeyDown(e, i)}
+              onFocus={() => setFocusedSegment(i)}
+              onClick={() => {
+                const label = PHASE_LABELS[num] ?? `Phase ${num}`;
+                const stateLabel = state === "complete" ? "Complete" : state === "processing" ? "Processing" : state === "retry" ? "Retrying" : state === "hardlock" ? "Blocked" : state === "skipped" ? "Skipped" : "Pending";
+                setTooltipInfo({ visible: true, x: px, y: py - 24, label: `${label} — ${stateLabel}`, description: `Step ${num} of ${TOTAL}` });
+                setTimeout(() => setTooltipInfo(prev => ({ ...prev, visible: false })), 3000);
+              }}
+              style={{
+                left: px - 22,
+                top: py - 22,
+                width: 44,
+                height: 44,
+                borderRadius: "50%",
+                cursor: "pointer",
+                background: "transparent",
+                border: "none",
+                padding: 0,
+                boxShadow: isFocused ? "0 0 0 2px rgba(0,229,255,0.8), 0 0 12px rgba(0,229,255,0.4)" : "none",
+              }}
+            />
+          );
+        })}
+      </div>
+
+      {/* Live status region outside SVG for screen readers */}
+      <div role="status" aria-live="polite" className="sr-only">
+        Step {completedCount} of {TOTAL}. Status: {statusLabel}.
+      </div>
+
       <CenterCoreHTML
         runState={runState}
         scale={scale}
         sigilPulse={sigilPulse}
         torquePulse={torquePulse}
         heartbeat={heartbeat}
+      />
+
+      <WheelTooltip
+        visible={tooltipInfo.visible}
+        x={tooltipInfo.x}
+        y={tooltipInfo.y}
+        label={tooltipInfo.label}
+        description={tooltipInfo.description}
       />
     </div>
   );
