@@ -82,6 +82,7 @@ export default function PublicHome() {
   const [remainingUses, setRemainingUses] = useState<number | null>(null);
   const [useCount, setUseCount] = useState<number | null>(null);
   const [maxUses, setMaxUses] = useState<number | null>(null);
+  const [codeExpiresAt, setCodeExpiresAt] = useState<string | null>(null);
   const [newRunLoading, setNewRunLoading] = useState(false);
   const [bypassResult, setBypassResult] = useState<{ result: string; label: string } | null>(null);
   const [notifyEmail, setNotifyEmail] = useState("");
@@ -147,6 +148,7 @@ export default function PublicHome() {
           if (data.remainingUses !== undefined && data.remainingUses !== null) setRemainingUses(data.remainingUses);
           if (data.useCount !== undefined && data.useCount !== null) setUseCount(data.useCount);
           if (data.maxUses !== undefined && data.maxUses !== null) setMaxUses(data.maxUses);
+          if (data.expiresAt) setCodeExpiresAt(data.expiresAt);
         }
       } catch { }
     })();
@@ -768,7 +770,14 @@ export default function PublicHome() {
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <circle cx="12" cy="7" r="4"/><path d="M5.5 21a6.5 6.5 0 0 1 13 0"/>
                   </svg>
-                  {userLabel || userCode} · {remainingUses}/{maxUses}
+                  {userLabel || userCode} · {remainingUses}/{maxUses}{codeExpiresAt && (() => {
+                    const remaining = new Date(codeExpiresAt).getTime() - Date.now();
+                    if (remaining <= 0) return " · Expired";
+                    const days = Math.floor(remaining / (1000 * 60 * 60 * 24));
+                    const hours = Math.floor((remaining % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+                    if (days > 0) return ` · ${days}d left`;
+                    return ` · ${hours}h left`;
+                  })()}
                 </a>
               )}
             </div>
