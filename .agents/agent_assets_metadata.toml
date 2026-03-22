@@ -102,3 +102,9 @@ id = "wSy_JrK_dbg-pNS_zRe6u"
 uri = "file://FINAL_REALITY_AUDIT.md"
 type = "text"
 title = "RESONANCE — Final Reality Audit Report"
+
+[[outputs]]
+id = "zo8EBplKk3SCBUFdiIQS1"
+uri = "file://PERSONA_STRESS_TEST_REPORT.md"
+type = "text"
+title = "Full-System Persona Stress Test Report"
