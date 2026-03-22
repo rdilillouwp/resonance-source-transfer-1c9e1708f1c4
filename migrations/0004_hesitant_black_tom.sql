@@ -50,8 +50,10 @@ CREATE TABLE "user_memory_profiles" (
         CONSTRAINT "user_memory_profiles_invite_code_id_unique" UNIQUE("invite_code_id")
 );
 --> statement-breakpoint
-ALTER TABLE "invite_codes" ADD COLUMN "expires_at" timestamp DEFAULT (NOW() + INTERVAL '5 days');--> statement-breakpoint
-UPDATE "invite_codes" SET "expires_at" = "created_at" + INTERVAL '5 days' WHERE "expires_at" IS NULL AND "code" != '__ADMIN__';--> statement-breakpoint
+ALTER TABLE "invite_codes" ADD COLUMN "expires_at" timestamp;--> statement-breakpoint
+UPDATE "invite_codes" SET "expires_at" = "created_at" + INTERVAL '5 days' WHERE "code" != '__ADMIN__';--> statement-breakpoint
+UPDATE "invite_codes" SET "expires_at" = NULL WHERE "code" = '__ADMIN__';--> statement-breakpoint
+ALTER TABLE "invite_codes" ALTER COLUMN "expires_at" SET DEFAULT (NOW() + INTERVAL '5 days');--> statement-breakpoint
 ALTER TABLE "sessions" ADD COLUMN "adaptive_intelligence" json;--> statement-breakpoint
 ALTER TABLE "user_sessions" ADD COLUMN "memory_enabled" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "adaptive_memory_entries" ADD CONSTRAINT "adaptive_memory_entries_source_session_id_sessions_id_fk" FOREIGN KEY ("source_session_id") REFERENCES "public"."sessions"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint

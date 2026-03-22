@@ -1359,7 +1359,11 @@ export default function AdminInvites() {
                             <span className="text-xs font-mono text-white/50 block">
                               {new Date(code.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
                             </span>
-                            {expired ? (
+                            {exhausted ? (
+                              <span className="text-[10px] font-mono block text-amber-400/50">
+                                Fully used
+                              </span>
+                            ) : expired ? (
                               <span className="text-[10px] font-mono block text-red-400/70">
                                 Expired
                               </span>
@@ -1518,7 +1522,11 @@ export default function AdminInvites() {
                             <span className="text-xs font-mono text-white/50 block">
                               {new Date(code.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
                             </span>
-                            {expired ? (
+                            {exhausted ? (
+                              <span className="text-[10px] font-mono block text-amber-400/50">
+                                Fully used
+                              </span>
+                            ) : expired ? (
                               <span className="text-[10px] font-mono block text-red-400/70">
                                 Expired
                               </span>
