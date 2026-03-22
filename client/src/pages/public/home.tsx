@@ -36,6 +36,7 @@ import { InviteGate } from "@/components/home/invite-gate";
 import { TermsModal, ApiAccessRequestDialog } from "@/components/home/modals";
 import { POLLING_INTERVAL_ACTIVE_MS, POLLING_INTERVAL_IDLE_MS } from "@shared/constants";
 import { PatentNoticeFooter } from "@/components/patent-notice";
+import { LegalFooterLinks } from "@/components/legal-footer";
 import { OnboardingOverlay, useOnboarding } from "@/components/home/onboarding-overlay";
 import { WheelLegend } from "@/components/home/wheel-legend";
 
@@ -1194,6 +1195,7 @@ export default function PublicHome() {
                 <RuntimeOverviewSection onGoToExecution={() => setActiveSection("execution")} />
               )}
 
+              <LegalFooterLinks />
               <PatentNoticeFooter />
 
             </main>

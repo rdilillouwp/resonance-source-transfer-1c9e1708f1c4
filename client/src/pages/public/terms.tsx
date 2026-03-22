@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { useLocation } from "wouter";
+import { useLocation, Link } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { ArrowLeft, CheckCircle2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { PatentNoticeFooter } from "@/components/patent-notice";
+import { LegalFooterLinks } from "@/components/legal-footer";
 import { PATENT_NOTICE_FULL } from "@shared/constants";
 
 type AuthStatus = {
@@ -42,7 +43,7 @@ export default function TermsPage() {
       return res.json();
     },
     onSuccess: () => {
-      toast({ title: "Terms accepted", description: "You have accepted the Terms of Agreement." });
+      toast({ title: "Terms accepted", description: "You have accepted the Terms of Use." });
       queryClient.invalidateQueries({ queryKey: ["/api/public/terms-status"] });
       if (selectedPlan) {
         setLocation(`/pricing?plan=${selectedPlan}&termsAccepted=true`);
@@ -88,7 +89,7 @@ export default function TermsPage() {
           style={{ color: "rgba(0,229,255,0.9)" }}
           data-testid="text-terms-title"
         >
-          Terms of Agreement
+          Terms of Use
         </h1>
         <p className="text-sm font-mono text-white/40 mb-10">
           Last updated: March 2026
@@ -97,10 +98,11 @@ export default function TermsPage() {
         <div className="space-y-8 text-sm font-mono text-white/65 leading-relaxed">
           <section>
             <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-overview">1. Service Overview</h2>
+            <p className="mb-3">
+              These Terms of Use ("Terms") govern your access to and use of RESONANCE, a multi-phase AI protocol system developed under the Urban Wolf Protocol. RESONANCE is not a generic AI tool — it is a structured, multi-stage analytical engine that processes content through a series of independent phases including content reading, structural analysis, voice detection, pattern matching, verification, and synthesis.
+            </p>
             <p>
-              This agreement governs your use of the Resonance Protocol API service, including all
-              subscription plans (Spark, Arc, and Resonance) and associated features. By subscribing
-              to any plan, you agree to be bound by these terms.
+              By accessing or using any part of the service, including all subscription plans (Spark, Arc, and Resonance) and associated features, you agree to be bound by these Terms. If you do not agree, do not use the service.
             </p>
           </section>
 
@@ -178,6 +180,8 @@ export default function TermsPage() {
               <li>Attempt to reverse-engineer or extract the underlying protocol logic</li>
               <li>Submit content designed to exploit, attack, or compromise the service</li>
               <li>Resell or redistribute the service output without authorization</li>
+              <li>Use the system's outputs to train, fine-tune, or develop competing AI systems</li>
+              <li>Submit content at scale or in an automated manner without prior authorization</li>
             </ul>
           </section>
 
@@ -185,7 +189,7 @@ export default function TermsPage() {
             <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-suspension">7. Suspension & Termination</h2>
             <p>
               We reserve the right to suspend or terminate your subscription for violations
-              of these terms, non-payment, or abuse of the service. In the event of
+              of these Terms, non-payment, or abuse of the service. In the event of
               suspension, any outstanding overage charges remain due. You may cancel your
               subscription at any time by contacting our support team; cancellation takes
               effect at the end of the current billing period.
@@ -194,44 +198,37 @@ export default function TermsPage() {
 
           <section>
             <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-data">8. Data & Privacy</h2>
-            <p>
-              Input data submitted through the API is processed according to your selected
-              protocol tier. We do not sell or share your input data with third parties.
-              Aggregate, anonymized usage statistics may be used for service improvement.
-              API access logs are retained for security and billing audit purposes.
+            <p className="mb-3">
+              Your privacy matters to us. The following summarizes how we handle your data. For full details, please review our <Link href="/privacy" className="underline" style={{ color: "rgba(0,229,255,0.85)" }} data-testid="link-privacy-inline">Privacy Policy</Link>.
+            </p>
+            <ul className="list-disc list-inside space-y-1.5 text-white/55 ml-2">
+              <li>Input data submitted through the service is processed according to your selected protocol tier and stored securely for the purpose of delivering your results.</li>
+              <li>We do not sell your data or share it with third parties, except as required for service operation (e.g., AI model providers for processing), security, or legal compliance.</li>
+              <li>Interaction patterns, performance data, and aggregated, anonymized usage signals may be used to improve system functionality, routing, weighting, and behavior.</li>
+              <li>Your specific inputs and individual results remain private to you.</li>
+              <li>Access logs are retained for security and billing audit purposes.</li>
+            </ul>
+          </section>
+
+          <section>
+            <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-ai-disclosure">9. AI-Generated Outputs & Disclosures</h2>
+            <p className="mb-3">
+              All outputs produced by RESONANCE are AI-generated. By using this service, you acknowledge and agree that:
+            </p>
+            <ul className="list-disc list-inside space-y-1.5 text-white/55 ml-2">
+              <li>Outputs may be inaccurate, incomplete, or require further interpretation. While the system employs multiple validation layers, no AI system guarantees perfect accuracy.</li>
+              <li>The system processes content through structured analytical phases and may produce outputs that are emotionally or psychologically intense in nature.</li>
+              <li>RESONANCE does not replace professional legal, medical, financial, therapeutic, or any other form of licensed advice. Consult qualified professionals for decisions in these areas.</li>
+              <li>You are solely responsible for how you interpret and act on the outputs provided.</li>
+              <li>AI-generated outputs carry no guarantee of uniqueness. Similar inputs may produce similar outputs for different users.</li>
+            </ul>
+            <p className="mt-3">
+              For more details, see our <Link href="/ai-disclosure" className="underline" style={{ color: "rgba(0,229,255,0.85)" }} data-testid="link-ai-disclosure-inline">AI & Data Disclosure</Link>.
             </p>
           </section>
 
           <section>
-            <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-liability">9. Limitation of Liability</h2>
-            <p>
-              The service is provided "as is" without warranty of any kind. We are not liable
-              for any indirect, incidental, or consequential damages arising from your use of
-              the service. Our total liability is limited to the amount paid by you in the
-              preceding 12-month period.
-            </p>
-          </section>
-
-          <section>
-            <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-changes">10. Changes to Terms</h2>
-            <p>
-              We may update these terms from time to time. Material changes will be
-              communicated via the email address associated with your account at least 30 days
-              before taking effect. Continued use of the service after changes constitutes
-              acceptance of the updated terms.
-            </p>
-          </section>
-
-          <section>
-            <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-contact">11. Contact</h2>
-            <p>
-              For questions about these terms, your subscription, or overage billing,
-              please contact our support team through the admin interface or via email.
-            </p>
-          </section>
-
-          <section>
-            <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-ip">12. Intellectual Property</h2>
+            <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-ip">10. Intellectual Property & Output Ownership</h2>
             <p className="mb-3">
               The Urban Wolf Protocol: RESONANCE and all associated systems, architectures,
               methods, processes, and outputs are the exclusive intellectual property of
@@ -241,6 +238,14 @@ export default function TermsPage() {
               This system is the subject of one or more pending patent applications,
               including Provisional Patent No. 63/804,085. All rights are reserved.
             </p>
+            <p className="mb-3 text-white/70 font-bold">Output Ownership:</p>
+            <ul className="list-disc list-inside space-y-1 text-white/55 ml-2 mb-3">
+              <li>You retain ownership of all content you submit as input.</li>
+              <li>You may use the AI-generated outputs for your own purposes, subject to these Terms.</li>
+              <li>The platform retains all rights to operate, process, and improve the system, including rights to the protocol, methods, and system architecture.</li>
+              <li>AI-generated outputs carry no guarantee of uniqueness and may not be claimed as solely your own intellectual property.</li>
+            </ul>
+            <p className="mb-3 text-white/70 font-bold">Restrictions:</p>
             <p className="mb-3">
               You may not, without express written authorization:
             </p>
@@ -261,6 +266,46 @@ export default function TermsPage() {
                 {PATENT_NOTICE_FULL}
               </p>
             </div>
+          </section>
+
+          <section>
+            <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-liability">11. Limitation of Liability & Warranty Disclaimer</h2>
+            <p className="mb-3">
+              THE SERVICE IS PROVIDED "AS IS" AND "AS AVAILABLE" WITHOUT WARRANTIES OF ANY KIND, WHETHER EXPRESS, IMPLIED, STATUTORY, OR OTHERWISE. WE DISCLAIM ALL WARRANTIES INCLUDING, WITHOUT LIMITATION, IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT.
+            </p>
+            <p className="mb-3">
+              We do not warrant that the service will be uninterrupted, error-free, or that outputs will be accurate, complete, or suitable for any particular purpose. You use the service at your own risk.
+            </p>
+            <p>
+              IN NO EVENT SHALL WE BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES ARISING FROM YOUR USE OF THE SERVICE. OUR TOTAL AGGREGATE LIABILITY IS LIMITED TO THE AMOUNT PAID BY YOU IN THE TWELVE (12) MONTHS PRECEDING THE EVENT GIVING RISE TO THE CLAIM.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-changes">12. Changes to Terms</h2>
+            <p>
+              We may update these Terms from time to time. Material changes will be
+              communicated via the email address associated with your account at least 30 days
+              before taking effect. Continued use of the service after changes constitutes
+              acceptance of the updated Terms.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-governing-law">13. Governing Law & Dispute Resolution</h2>
+            <p className="mb-3">
+              These Terms are governed by and construed in accordance with applicable law. Any disputes arising from or related to these Terms or your use of the service shall be resolved through good-faith negotiation. If negotiation fails, disputes shall be submitted to binding arbitration in accordance with standard commercial arbitration rules.
+            </p>
+            <p>
+              You agree to resolve disputes individually and waive any right to participate in class-action lawsuits or class-wide arbitration.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-contact">14. Contact & Legal Notices</h2>
+            <p>
+              For questions about these Terms, your subscription, billing, privacy, or any legal matter, please contact our support team through the admin interface or via email. Legal notices should be sent to the contact information provided within the platform.
+            </p>
           </section>
         </div>
 
@@ -299,8 +344,8 @@ export default function TermsPage() {
                     data-testid="checkbox-accept-terms"
                   />
                   <span className="text-[11px] font-mono text-white/50 group-hover:text-white/65 transition-colors">
-                    I have read, understood, and agree to be bound by these Terms of Agreement, including
-                    the automatic overage billing provisions described in Section 4.
+                    I have read, understood, and agree to be bound by these Terms of Use, including
+                    the automatic overage billing provisions described in Section 4, the <Link href="/privacy" className="underline" style={{ color: "rgba(0,229,255,0.65)" }}>Privacy Policy</Link>, and the <Link href="/ai-disclosure" className="underline" style={{ color: "rgba(0,229,255,0.65)" }}>AI & Data Disclosure</Link>.
                   </span>
                 </label>
 
@@ -320,7 +365,7 @@ export default function TermsPage() {
                   ) : (
                     <>
                       <CheckCircle2 className="w-4 h-4 mr-2" />
-                      {selectedPlan ? "Accept Terms & Continue to Subscribe" : "Accept Terms of Agreement"}
+                      {selectedPlan ? "Accept Terms & Continue to Subscribe" : "Accept Terms of Use"}
                     </>
                   )}
                 </Button>
@@ -334,6 +379,7 @@ export default function TermsPage() {
             )}
           </div>
         </div>
+        <LegalFooterLinks />
         <PatentNoticeFooter />
       </div>
     </div>

@@ -71,7 +71,7 @@ export function TermsModal({ onAccept }: { onAccept: () => void }) {
             Submissions and associated metadata (including your IP address) are retained for audit and compliance purposes.
           </p>
           <p className="text-[11px] sm:text-[12px] italic text-white/50 leading-relaxed" data-testid="text-ai-disclaimer-terms">
-            This system is engineered for structured, high-confidence analysis with built-in validation layers. As with all AI systems, rare imperfections are possible, but safeguards are in place to minimize them.
+            All outputs are AI-generated and may be inaccurate or incomplete. This system does not replace professional legal, medical, financial, or therapeutic advice. By continuing, you agree to our <a href="/terms" className="underline" style={{ color: "rgba(0,229,255,0.65)" }}>Terms of Use</a>, <a href="/privacy" className="underline" style={{ color: "rgba(0,229,255,0.65)" }}>Privacy Policy</a>, and <a href="/ai-disclosure" className="underline" style={{ color: "rgba(0,229,255,0.65)" }}>AI & Data Disclosure</a>.
           </p>
         </div>
         <div className="px-4 py-3 sm:px-6 sm:py-4 shrink-0" style={{ borderTop: "1px solid rgba(0,229,255,0.08)" }}>

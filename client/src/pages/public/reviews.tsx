@@ -11,6 +11,7 @@ import {
   Loader2, Star, Activity, Play, Heart, KeyRound, History, LogOut, Terminal,
 } from "lucide-react";
 import { PatentNoticeFooter, PatentNoticeSidebar } from "@/components/patent-notice";
+import { LegalFooterLinks } from "@/components/legal-footer";
 
 interface ReviewRecord {
   id: number;
@@ -411,6 +412,7 @@ export default function ReviewsPage() {
 
           <main className="flex-1 overflow-y-auto px-4 py-6 space-y-6 relative z-10 scrollbar-thin" data-testid="main-reviews">
             <ReviewsContent />
+            <LegalFooterLinks />
             <PatentNoticeFooter />
           </main>
         </SidebarInset>

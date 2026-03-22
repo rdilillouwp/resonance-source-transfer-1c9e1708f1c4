@@ -8,6 +8,7 @@ import { useState } from "react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { PatentNoticeFooter } from "@/components/patent-notice";
+import { LegalFooterLinks } from "@/components/legal-footer";
 
 type AuthStatus = {
   authenticated: boolean;
@@ -585,10 +586,11 @@ export default function PricingPage() {
                 style={{ color: "rgba(0,229,255,0.5)" }}
                 data-testid="link-terms"
               >
-                View Terms of Agreement
+                View Terms of Use
               </button>
             </div>
 
+            <LegalFooterLinks />
             <PatentNoticeFooter />
           </>
         )}

@@ -16,6 +16,8 @@ const SessionView = lazy(() => import("@/pages/public/session-view"));
 const ProfilePage = lazy(() => import("@/pages/public/profile"));
 const PricingPage = lazy(() => import("@/pages/public/pricing"));
 const TermsPage = lazy(() => import("@/pages/public/terms"));
+const PrivacyPage = lazy(() => import("@/pages/public/privacy"));
+const AIDisclosurePage = lazy(() => import("@/pages/public/ai-disclosure"));
 const ReviewsPage = lazy(() => import("@/pages/public/reviews"));
 const MemoryPage = lazy(() => import("@/pages/public/memory"));
 
@@ -106,6 +108,8 @@ function AppRouter() {
           <Route path="/reviews" component={ReviewsPage} />
           <Route path="/pricing" component={PricingPage} />
           <Route path="/terms" component={TermsPage} />
+          <Route path="/privacy" component={PrivacyPage} />
+          <Route path="/ai-disclosure" component={AIDisclosurePage} />
           <Route path="/profile" component={ProfilePage} />
           <Route path="/memory" component={MemoryPage} />
           <Route path="/session/:id/view" component={SessionView} />

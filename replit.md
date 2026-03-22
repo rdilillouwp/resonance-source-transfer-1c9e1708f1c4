@@ -63,6 +63,13 @@ The application features distinct Public User Interface and Admin Control Panel 
 - **Email Notification Service**: Nodemailer-based service for sending completion emails.
 - **Membership-Gated Persistent Memory Layer**: Cross-run persistent memory for members with active subscriptions, storing user reasoning preferences, pattern history, and continuity markers.
 
+## Legal Framework
+- **Terms of Use** (`/terms`): Comprehensive terms covering service overview, subscriptions, credits, overage billing, payment, acceptable use, suspension, data & privacy summary, AI-generated output disclosures, IP & output ownership (patent pending), limitation of liability/warranty disclaimers, changes to terms, governing law & dispute resolution, and contact/legal notices.
+- **Privacy Policy** (`/privacy`): Full privacy policy covering data collection, storage, usage (including honest disclosure that interaction patterns inform protocol evolution), third-party sharing policy, retention, user rights, cookies/sessions, children's privacy, and policy changes.
+- **AI & Data Disclosure** (`/ai-disclosure`): Standalone disclosure page covering AI-generated outputs, structured multi-phase processing, emotionally intense outputs, not-professional-advice disclaimers, user responsibility, data handling transparency, and verification caveats.
+- **Legal Footer Links**: Reusable `LegalFooterLinks` component shown on all major public pages linking to Terms, Privacy, and AI Disclosure.
+- **Marketing Copy**: All public-facing marketing copy accurately reflects data handling practices — no false claims about data storage, no "tamper-proof" language, honest privacy descriptions.
+
 ## External Dependencies
 - **Database**: PostgreSQL
 - **AI Providers**: OpenAI GPT, Anthropic Claude, Google Gemini

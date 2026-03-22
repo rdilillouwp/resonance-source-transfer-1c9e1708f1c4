@@ -164,11 +164,11 @@ export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: (
                 </div>
                 <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }}>
                   <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(251,191,36,0.88)" }}>Proof You Can Check</div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Every finding comes with a tamper-proof verification report — so you never have to take AI at its word.</div>
+                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Every finding comes with a structured verification report — traceable evidence so you never have to take AI at its word.</div>
                 </div>
                 <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }}>
                   <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(251,191,36,0.88)" }}>Your Content Stays Yours</div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Nothing is stored, shared, or used for training. Your results belong to you alone.</div>
+                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Your content is never sold or shared with third parties. Usage patterns may inform system improvements, but your specific inputs and results stay private to you.</div>
                 </div>
               </div>
             </div>

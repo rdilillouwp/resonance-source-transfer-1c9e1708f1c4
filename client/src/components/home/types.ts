@@ -145,7 +145,7 @@ export const USE_CASES = [
     color: "text-blue-400",
     border: "border-blue-500/10",
     bg: "bg-blue-500/[0.04]",
-    desc: "Automatically validate AI-generated content against structured governance rules before it reaches your audience. Every output is signed with a cryptographic proof of compliance.",
+    desc: "Automatically validate AI-generated content against structured governance rules before it reaches your audience. Every output includes a structured verification record for traceability.",
   },
   {
     icon: "Activity" as const,

@@ -12,6 +12,7 @@ import {
   Loader2, Send, ShoppingCart, Eye, CreditCard, Package, Brain,
 } from "lucide-react";
 import { PatentNoticeFooter } from "@/components/patent-notice";
+import { LegalFooterLinks } from "@/components/legal-footer";
 
 interface ProfileSession {
   id: number;
@@ -422,6 +423,7 @@ export default function ProfilePage() {
           )}
         </div>
 
+        <LegalFooterLinks />
         <PatentNoticeFooter />
       </div>
     </div>
