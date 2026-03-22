@@ -72,8 +72,8 @@ export function OutputRing({
               const arcLength = arcSpan * arcR;
               const ringThickness = ring.outerR - ring.innerR;
               const maxByArc = arcLength / (phaseName.length * 0.52);
-              const maxByHeight = ringThickness * 0.65;
-              const fontSize = Math.max(6.5, Math.min(maxByArc, maxByHeight, 14));
+              const maxByHeight = ringThickness * 0.80;
+              const fontSize = Math.max(6.5, Math.min(maxByArc, maxByHeight, 18));
 
               const catArcId = `catArc-${catIdx}-${pi}`;
               const ringRotationRad = ringRotationDeg * Math.PI / 180;

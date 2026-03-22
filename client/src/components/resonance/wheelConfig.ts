@@ -46,7 +46,7 @@ export const CATEGORY_RING_COLORS: CategoryColor[] = [
 export const VALIDATION_RING_COLOR = { color: "#f59e0b", glow: "rgba(245,158,11,0.5)" };
 
 export const RING_START_R = 212;
-export const RING_THICKNESS = 38;
+export const RING_THICKNESS = 48;
 export const RING_GAP = 4;
 
 export const CORE_DECORATION_RADII = [86, 100, 114, 128];

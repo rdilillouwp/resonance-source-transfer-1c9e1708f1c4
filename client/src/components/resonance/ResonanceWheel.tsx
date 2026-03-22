@@ -13,7 +13,7 @@ import { CenterCore, CenterCoreSVG, CenterCoreHTML } from "./CenterCore";
 import { CountRing } from "./CountRing";
 import { WheelTooltip } from "./WheelTooltip";
 import { getPhaseAngle } from "./wheelMath";
-import { PHASE_RING_OUTER_R, PHASE_RING_INNER_R } from "./wheelConfig";
+import { RING_START_R, RING_THICKNESS } from "./wheelConfig";
 
 export default function ResonanceWheel({ phaseTimeline, runState, completedCount, size = 480 }: CircularProtocolEngineProps) {
   const scale = size / 480;
@@ -73,7 +73,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
       const state = getState(num);
       const stateLabel = state === "complete" ? "Complete" : state === "processing" ? "Processing" : state === "retry" ? "Retrying" : state === "hardlock" ? "Blocked" : state === "skipped" ? "Skipped" : "Pending";
       const ma = midAngle(num);
-      const midR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2;
+      const midR = RING_START_R + RING_THICKNESS / 2;
       const px = ((CX + midR * Math.cos(ma)) / 480) * size;
       const py = ((CY + midR * Math.sin(ma)) / 480) * size;
       setTooltipInfo({ visible: true, x: px, y: py - 20, label: `${label} — ${stateLabel}`, description: `Step ${num} of ${TOTAL}` });
@@ -208,7 +208,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
           const a1 = getPhaseAngle(i, TOTAL);
           const a2 = getPhaseAngle(i + 1, TOTAL);
           const ma = (a1 + a2) / 2;
-          const midR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2;
+          const midR = RING_START_R + RING_THICKNESS / 2;
           const px = ((CX + midR * Math.cos(ma)) / 480) * size;
           const py = ((CY + midR * Math.sin(ma)) / 480) * size;
           const isFocused = focusedSegment === i;
@@ -230,14 +230,14 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
               onClick={() => {
                 const label = PHASE_LABELS[num] ?? `Phase ${num}`;
                 const stateLabel = state === "complete" ? "Complete" : state === "processing" ? "Processing" : state === "retry" ? "Retrying" : state === "hardlock" ? "Blocked" : state === "skipped" ? "Skipped" : "Pending";
-                setTooltipInfo({ visible: true, x: px, y: py - 24, label: `${label} — ${stateLabel}`, description: `Step ${num} of ${TOTAL}` });
+                setTooltipInfo({ visible: true, x: px, y: py - 20, label: `${label} — ${stateLabel}`, description: `Step ${num} of ${TOTAL}` });
                 setTimeout(() => setTooltipInfo(prev => ({ ...prev, visible: false })), 3000);
               }}
               style={{
-                left: px - 14,
-                top: py - 14,
-                width: 28,
-                height: 28,
+                left: px - 10,
+                top: py - 10,
+                width: 20,
+                height: 20,
                 borderRadius: "50%",
                 cursor: "pointer",
                 background: "transparent",
