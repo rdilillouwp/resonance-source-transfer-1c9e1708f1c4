@@ -852,8 +852,10 @@ export class DatabaseStorage implements IStorage {
     let [invite] = await db.select().from(inviteCodes).where(eq(inviteCodes.code, ADMIN_CODE));
     if (!invite) {
       [invite] = await db.insert(inviteCodes)
-        .values({ code: ADMIN_CODE, label: "Admin master", maxUses: 2147483647 })
+        .values({ code: ADMIN_CODE, label: "Admin master", maxUses: 2147483647, expiresAt: null })
         .returning();
+    } else if (invite.expiresAt !== null) {
+      await db.update(inviteCodes).set({ expiresAt: null }).where(eq(inviteCodes.id, invite.id));
     }
     const token = randomUUID();
     await db.insert(userSessions).values({ inviteCodeId: invite.id, sessionToken: token, isAdmin: true, termsAcceptedAt: new Date() });
