@@ -1,4 +1,4 @@
-export type RouteTier = "analysis" | "creative" | "full" | "psych";
+export type RouteTier = "analysis" | "creative" | "full" | "psych" | "express";
 
 export interface SelectedAnalysisType {
   categoryId: string;

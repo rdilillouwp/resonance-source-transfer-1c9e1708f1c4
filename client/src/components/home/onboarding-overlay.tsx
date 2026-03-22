@@ -1,27 +1,31 @@
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { X, ChevronRight, ChevronLeft, HelpCircle } from "lucide-react";
+import { useRuntimeStats } from "@/hooks/use-runtime-stats";
 
 const STORAGE_KEY = "resonance_onboarding_dismissed";
 
-const STEPS = [
-  {
-    title: "RESONANCE — AI Content Intelligence",
-    body: "RESONANCE is a deep analysis engine. It examines text, documents, and creative works across multiple analytical dimensions — surfacing meaning, patterns, and connections that surface-level AI tools consistently miss.",
-  },
-  {
-    title: "The Analysis Engine",
-    body: "The circular visualization represents the engine's layered analysis structure. The center core drives the process. Inner rings handle deep analytical passes. Outer rings manage output quality and verification. Watch it in real time as your content is analyzed.",
-  },
-  {
-    title: "Start an Analysis",
-    body: "Navigate to 'Analyze' in the sidebar. Paste or upload your content, choose a Focus Area for targeted depth (or leave it on Auto), then press Analyze. Results arrive in 3–12 minutes depending on the depth selected.",
-  },
-  {
-    title: "Depth at Your Pace",
-    body: "The default view gives you everything you need to run an analysis. Expand 'Advanced Options' to access provider selection, content type tuning, model comparison, and notification settings — full control when you want it.",
-  },
-];
+function useSteps() {
+  const { tierTimes } = useRuntimeStats();
+  return [
+    {
+      title: "RESONANCE — AI Content Intelligence",
+      body: "RESONANCE is a deep analysis engine. It examines text, documents, and creative works across multiple analytical dimensions — surfacing meaning, patterns, and connections that surface-level AI tools consistently miss.",
+    },
+    {
+      title: "The Analysis Engine",
+      body: "The circular visualization represents the engine's layered analysis structure. The center core drives the process. Inner rings handle deep analytical passes. Outer rings manage output quality and verification. Watch it in real time as your content is analyzed.",
+    },
+    {
+      title: "Start an Analysis",
+      body: `Navigate to 'Analyze' in the sidebar. Paste or upload your content, choose a Focus Area for targeted depth (or leave it on Auto), then press Analyze. Results arrive in ${tierTimes.express.min}–${tierTimes.full.max} minutes depending on the depth selected.`,
+    },
+    {
+      title: "Depth at Your Pace",
+      body: "The default view gives you everything you need to run an analysis. Expand 'Advanced Options' to access provider selection, content type tuning, model comparison, and notification settings — full control when you want it.",
+    },
+  ];
+}
 
 export function useOnboarding() {
   const [dismissed, setDismissed] = useState(() => {
@@ -47,9 +51,10 @@ export function useOnboarding() {
 }
 
 export function OnboardingOverlay({ onDismiss }: { onDismiss: () => void }) {
+  const steps = useSteps();
   const [step, setStep] = useState(0);
-  const current = STEPS[step];
-  const isLast = step === STEPS.length - 1;
+  const current = steps[step];
+  const isLast = step === steps.length - 1;
   const isFirst = step === 0;
 
   return (
@@ -91,7 +96,7 @@ export function OnboardingOverlay({ onDismiss }: { onDismiss: () => void }) {
               className="text-[11px] font-mono uppercase tracking-[0.18em]"
               style={{ color: "rgba(0,229,255,0.80)" }}
             >
-              Orientation — {step + 1} of {STEPS.length}
+              Orientation — {step + 1} of {steps.length}
             </span>
           </div>
           <button
@@ -122,7 +127,7 @@ export function OnboardingOverlay({ onDismiss }: { onDismiss: () => void }) {
         </div>
 
         <div className="flex items-center gap-2 justify-center pb-3">
-          {STEPS.map((_, i) => (
+          {steps.map((_, i) => (
             <div
               key={i}
               className="w-1.5 h-1.5 rounded-full transition-all"

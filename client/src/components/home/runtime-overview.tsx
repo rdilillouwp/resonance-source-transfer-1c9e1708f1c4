@@ -125,7 +125,7 @@ export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: (
                 </div>
                 <div className="flex items-start gap-2">
                   <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
-                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Hit <span style={{ color: "rgba(0,229,255,0.92)" }}>Analyze</span> and results arrive in <span style={{ color: "rgba(0,229,255,0.92)" }}>3–12 minutes</span> depending on depth</span>
+                  <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Hit <span style={{ color: "rgba(0,229,255,0.92)" }}>Analyze</span> and results arrive in <span style={{ color: "rgba(0,229,255,0.92)" }}>{tierTimes.express.min}–{tierTimes.full.max} minutes</span> depending on depth</span>
                 </div>
               </div>
             </div>
@@ -181,7 +181,7 @@ export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: (
               <span className="font-mono text-[12px] tracking-[0.18em] uppercase shrink-0 hidden sm:inline"
                 style={{ color: "rgba(0,229,255,0.92)" }}>MODES</span>
               {[
-                { label: "Psychology", depth: "Focused", time: `${tierTimes.analysis.min}–${tierTimes.analysis.max}m`, color: "rgba(74,222,128,0.7)", tip: "Core interpretation, emotional depth, and personal insight" },
+                { label: "Psychology", depth: "Focused", time: `${tierTimes.psych.min}–${tierTimes.psych.max}m`, color: "rgba(74,222,128,0.7)", tip: "Core interpretation, emotional depth, and personal insight" },
                 { label: "Creative", depth: "Expanded", time: `${tierTimes.creative.min}–${tierTimes.creative.max}m`, color: "rgba(251,191,36,0.8)", tip: "Creative analysis with voice, identity, and artistic depth" },
                 { label: "Full", depth: "Comprehensive", time: `${tierTimes.full.min}–${tierTimes.full.max}m`, color: "rgba(0,229,255,0.9)", tip: "Maximum depth — the most comprehensive analysis available" },
               ].map((tier, i) => (

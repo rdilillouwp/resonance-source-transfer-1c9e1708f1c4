@@ -43,7 +43,7 @@ export function TermsModal({ onAccept }: { onAccept: () => void }) {
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[12px] font-mono">
                 <span className="text-white/55">Psychology / Personal</span>
-                <span className="font-bold" style={{ color: "rgba(0,229,255,0.88)" }}>{tierTimes.analysis.min}–{tierTimes.analysis.max} min</span>
+                <span className="font-bold" style={{ color: "rgba(0,229,255,0.88)" }}>{tierTimes.psych.min}–{tierTimes.psych.max} min</span>
               </div>
               <div className="flex items-center justify-between text-[12px] font-mono">
                 <span className="text-white/55">Creative / Symbolic</span>

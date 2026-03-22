@@ -10,10 +10,11 @@ interface TierRuntimeStat {
 }
 
 const DEFAULT_TIMES: Record<RouteTier, { min: number; max: number }> = {
-  analysis: { min: 15, max: 90 },
-  creative: { min: 20, max: 120 },
-  full: { min: 45, max: 200 },
-  psych: { min: 20, max: 120 },
+  express: { min: 1, max: 5 },
+  analysis: { min: 8, max: 45 },
+  creative: { min: 10, max: 60 },
+  full: { min: 15, max: 90 },
+  psych: { min: 8, max: 45 },
 };
 
 export function useRuntimeStats() {

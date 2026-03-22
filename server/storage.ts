@@ -1325,6 +1325,8 @@ export class DatabaseStorage implements IStorage {
       analysis: "analysis",
       creative: "creative",
       full: "full",
+      psych: "psych",
+      express: "express",
     };
 
     const results: { tier: string; min: number; median: number; avg: number; max: number; sampleCount: number }[] = [];
