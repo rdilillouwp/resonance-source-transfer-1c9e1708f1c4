@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Loader2, Zap, Shield, FileText, Terminal, Clock,
-  Upload, XCircle, Mail,
+  Upload, XCircle, Mail, ChevronDown, ChevronRight, Beaker,
 } from "lucide-react";
 import { useRuntimeStats } from "@/hooks/use-runtime-stats";
 import { useToast } from "@/hooks/use-toast";
@@ -12,6 +12,7 @@ import { type SelectedAnalysisType } from "@/lib/analysis-types";
 import {
   type RunState, type ProviderName,
   CONTENT_TYPE_OPTIONS, ACCEPTED_FILE_TYPES, PROVIDER_LIST, INPUT_LIMIT,
+  SAMPLE_ANALYSIS_INPUT,
 } from "./types";
 import { HelpIcon } from "./shared-ui";
 import { AnalysisTypeSelector } from "./analysis-type-selector";
@@ -43,6 +44,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
   const showSuggestionOverlay = !input.trim() && !isRunning && !isInputFocused;
   const { tierTimes } = useRuntimeStats();
   const { toast } = useToast();
+  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   const isImageFile = (file: File) => file.type.startsWith("image/");
 
@@ -93,6 +95,12 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
     setUploadedFileName(null);
   }
 
+  function handleTrySample() {
+    setInput(SAMPLE_ANALYSIS_INPUT);
+    setImageData(null);
+    setUploadedFileName(null);
+  }
+
   return (
     <div className="glass-panel rounded-xl overflow-hidden command-input" style={{ border: "1px solid rgba(74,222,128,0.10)" }}>
       <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-b flex flex-wrap items-center gap-x-2 gap-y-1 justify-between" style={{ borderColor: "rgba(74,222,128,0.08)", background: "rgba(74,222,128,0.02)" }}>
@@ -100,7 +108,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           <Terminal className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.88)" }} />
           <span className="text-sm font-semibold uppercase tracking-wider shrink-0" style={{ color: "rgba(229,233,240,0.60)" }}>Your Content</span>
           <span className="hidden sm:inline text-sm" style={{ color: "rgba(74,222,128,0.38)" }} data-testid="text-runtime-tagline">— Paste text or upload a file to analyze</span>
-          <HelpIcon testId="help-submit-input" text="Paste or type the content you want analyzed, or upload a file" />
+          <HelpIcon testId="help-submit-input" text="Paste or type the content you want analyzed, or upload a file. The engine will examine it across multiple analytical dimensions." />
         </div>
         <div className="flex items-center gap-2 text-[12px] font-mono border px-2 sm:px-3 py-1 rounded-md shrink-0" style={{ borderColor: "rgba(74,222,128,0.12)", color: "rgba(229,233,240,0.65)" }}>
           <div className="w-1.5 h-1.5 rounded-full" style={{ background: "rgba(74,222,128,0.90)", boxShadow: "0 0 4px rgba(74,222,128,0.80)" }} />
@@ -110,21 +118,25 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
       {!input.trim() && !isRunning && (
         <div className="px-3 sm:px-5 py-2.5 border-b border-white/5" data-testid="section-getting-started">
           <p className="text-[13px] font-mono leading-relaxed mb-2" style={{ color: "rgba(229,233,240,0.72)" }}>
-            Paste any text, upload a document, or describe something personal. Choose an analysis type and content type, then hit Analyze.
+            Paste any text, upload a document, or describe something personal. Choose a focus area, then press Analyze.
           </p>
-          <div className="space-y-1.5">
-            <div className="flex items-start gap-2">
-              <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
-              <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.65)" }}>Select a provider below or bring your own API key</span>
-            </div>
-            <div className="flex items-start gap-2">
-              <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
-              <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.65)" }}>Enter your content in the command input area</span>
-            </div>
-            <div className="flex items-start gap-2">
-              <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.92)" }} />
-              <span className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.65)" }}>Results arrive in 3–12 minutes depending on depth</span>
-            </div>
+          <div className="flex items-center gap-3 mt-2">
+            <button
+              onClick={handleTrySample}
+              data-testid="button-try-sample"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-mono transition-all border"
+              style={{
+                borderColor: "rgba(0,229,255,0.20)",
+                background: "rgba(0,229,255,0.04)",
+                color: "rgba(0,229,255,0.80)",
+              }}
+            >
+              <Beaker className="w-3 h-3" />
+              Try a sample analysis
+            </button>
+            <span className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.40)" }}>
+              Pre-fills example content to demonstrate depth
+            </span>
           </div>
         </div>
       )}
@@ -216,47 +228,74 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           style={{ fontSize: "16px" }}
         />
       </div>
-      <div className="px-3 sm:px-5 py-2.5 border-t border-white/5 flex items-center gap-2 sm:gap-3 flex-wrap">
-        <span className="text-sm text-white/55 uppercase tracking-wider shrink-0">Content Type</span>
-        <HelpIcon testId="help-content-type" text="Auto-Detect figures out your content type automatically. Factual is for news, research, and documents. Interpretive/Art is for poetry, fiction, dreams, and creative writing." />
-        <div className="flex items-center gap-1 flex-wrap" data-testid="toggle-content-type">
-          {CONTENT_TYPE_OPTIONS.map(opt => (
-            <button
-              key={opt.value}
-              data-testid={`content-type-${opt.value}`}
-              onClick={() => !isRunning && setContentType(opt.value)}
-              disabled={isRunning}
-              aria-label={`Content type: ${opt.label}`}
-              aria-pressed={contentType === opt.value}
-              className={`px-3 sm:px-3 py-2 min-h-[44px] rounded text-[12px] sm:text-[12px] font-mono tracking-wide transition-all ${
-                contentType === opt.value
-                  ? "border"
-                  : "text-white/60 border border-white/8 hover:text-white/70 hover:border-white/15"
-              }`}
-          style={contentType === opt.value ? { background: "rgba(74,222,128,0.15)", color: "rgba(74,222,128,0.95)", borderColor: "rgba(74,222,128,0.88)" } : undefined}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-        <span className="text-[12px] font-mono text-white/55 ml-1 hidden sm:inline">{selectedOption.desc}</span>
-      </div>
-      {!isRunning && !viewOnly && (
-        <div className="px-3 sm:px-5 py-2 border-t border-white/5 flex items-center gap-2">
-          <Mail className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.45)" }} />
-          <input
-            type="email"
-            data-testid="input-notify-email"
-            placeholder="Email for notification when done (optional)"
-            value={notifyEmail}
-            onChange={e => setNotifyEmail(e.target.value)}
-            className="flex-1 bg-transparent text-xs font-mono text-white/70 placeholder:text-white/30 outline-none border-none"
-            style={{ fontSize: "16px", lineHeight: "1.5" }}
-          />
-          {notifyEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()) && (
-            <span className="text-[10px] font-mono text-red-400/60 shrink-0">Invalid email</span>
+      <div className="px-3 sm:px-5 py-2 border-t border-white/5">
+        <button
+          onClick={() => setAdvancedOpen(!advancedOpen)}
+          data-testid="button-toggle-advanced"
+          aria-expanded={advancedOpen}
+          className="flex items-center gap-2 w-full text-left transition-colors group min-h-[44px]"
+        >
+          {advancedOpen ? (
+            <ChevronDown className="w-3 h-3" style={{ color: "rgba(74,222,128,0.55)" }} />
+          ) : (
+            <ChevronRight className="w-3 h-3" style={{ color: "rgba(74,222,128,0.55)" }} />
           )}
-        </div>
+          <span className="text-[12px] font-mono uppercase tracking-wider" style={{ color: "rgba(74,222,128,0.55)" }}>
+            Advanced Options
+          </span>
+          {!advancedOpen && (
+            <span className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.35)" }}>
+              Content type, email notification, memory settings
+            </span>
+          )}
+        </button>
+      </div>
+
+      {advancedOpen && (
+        <>
+          <div className="px-3 sm:px-5 py-2.5 border-t border-white/5 flex items-center gap-2 sm:gap-3 flex-wrap">
+            <span className="text-sm text-white/55 uppercase tracking-wider shrink-0">Content Type</span>
+            <HelpIcon testId="help-content-type" text="Auto-Detect figures out your content type automatically. Factual is for news, research, and documents. Interpretive/Art is for poetry, fiction, dreams, and creative writing." />
+            <div className="flex items-center gap-1 flex-wrap" data-testid="toggle-content-type">
+              {CONTENT_TYPE_OPTIONS.map(opt => (
+                <button
+                  key={opt.value}
+                  data-testid={`content-type-${opt.value}`}
+                  onClick={() => !isRunning && setContentType(opt.value)}
+                  disabled={isRunning}
+                  aria-label={`Content type: ${opt.label}`}
+                  aria-pressed={contentType === opt.value}
+                  className={`px-3 sm:px-3 py-2 min-h-[44px] rounded text-[12px] sm:text-[12px] font-mono tracking-wide transition-all ${
+                    contentType === opt.value
+                      ? "border"
+                      : "text-white/60 border border-white/8 hover:text-white/70 hover:border-white/15"
+                  }`}
+                  style={contentType === opt.value ? { background: "rgba(74,222,128,0.15)", color: "rgba(74,222,128,0.95)", borderColor: "rgba(74,222,128,0.88)" } : undefined}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <span className="text-[12px] font-mono text-white/55 ml-1 hidden sm:inline">{selectedOption.desc}</span>
+          </div>
+          {!isRunning && !viewOnly && (
+            <div className="px-3 sm:px-5 py-2 border-t border-white/5 flex items-center gap-2">
+              <Mail className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.45)" }} />
+              <input
+                type="email"
+                data-testid="input-notify-email"
+                placeholder="Email for notification when done (optional)"
+                value={notifyEmail}
+                onChange={e => setNotifyEmail(e.target.value)}
+                className="flex-1 bg-transparent text-xs font-mono text-white/70 placeholder:text-white/30 outline-none border-none"
+                style={{ fontSize: "16px", lineHeight: "1.5" }}
+              />
+              {notifyEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()) && (
+                <span className="text-[10px] font-mono text-red-400/60 shrink-0">Invalid email</span>
+              )}
+            </div>
+          )}
+        </>
       )}
       <div className="px-3 sm:px-5 py-1.5 border-t border-white/5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
@@ -325,7 +364,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
                 <span>Do not refresh</span>
               </>
             ) : (
-              <span>Select an analysis type above · {tierTimes.analysis.min}–{tierTimes.full.max} min range · Do not refresh</span>
+              <span>Select a focus area above · {tierTimes.analysis.min}–{tierTimes.full.max} min range · Do not refresh</span>
             )}
           </div>
           <div className="text-[12px] sm:text-[12px] font-mono text-center" style={{ color: "rgba(229,233,240,0.62)" }}>

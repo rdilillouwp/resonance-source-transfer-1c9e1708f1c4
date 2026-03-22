@@ -25,7 +25,7 @@ export function TelemetryConsole({ runState, completedCount, totalPhases, elapse
     { label: "ENGINE STATUS", value: stateLabel, color: stateColor },
     { label: "ANALYSIS STATE", value: protoState, color: isRunning ? "rgba(102,240,255,0.70)" : "rgba(0,229,255,0.92)" },
     { label: "STEP PROGRESS", value: isIdle ? "READY" : `${completedCount} / ${totalPhases}`, color: "rgba(0,229,255,0.62)" },
-    { label: "SECTION 0", value: "ENFORCED", color: "rgba(0,229,255,0.88)" },
+    { label: "QUALITY", value: "ENFORCED", color: "rgba(0,229,255,0.88)" },
     { label: "RUNTIME", value: elapsedSeconds !== undefined && elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "ACTIVE", color: "rgba(0,229,255,0.88)" },
   ];
 
@@ -120,7 +120,7 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
           {stateLabel}
         </span>
         {sep}
-        <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>PHASE</span>
+        <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>STEP</span>
         <span className={`text-[12px] font-mono ml-1.5 ${isRunning ? "animate-telemetry" : ""}`} style={{ color: "rgba(0,229,255,0.90)" }}>
           {completedCount}/{totalPhases}
         </span>
@@ -147,7 +147,7 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
           {sealSegmentsStrip}
         </span>
         {sessionId != null && (
-          <>{sep}<span className="text-[13px] font-mono font-bold uppercase tracking-widest px-1.5 py-0.5 rounded" data-testid="text-session-id" style={{ color: "rgba(0,229,255,1)", background: "rgba(0,229,255,0.08)", border: "1px solid rgba(0,229,255,0.18)" }}>SID {sessionId}</span></>
+          <>{sep}<span className="text-[13px] font-mono font-bold uppercase tracking-widest px-1.5 py-0.5 rounded" data-testid="text-session-id" style={{ color: "rgba(0,229,255,1)", background: "rgba(0,229,255,0.08)", border: "1px solid rgba(0,229,255,0.18)" }}>Session {sessionId}</span></>
         )}
         {hasRetried && (
           <>{sep}<span className="text-[12px] font-mono" style={{ color: "rgba(251,191,36,0.65)" }}>RETRY ACTIVE</span></>

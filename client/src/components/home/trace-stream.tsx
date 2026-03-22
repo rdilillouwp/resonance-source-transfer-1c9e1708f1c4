@@ -82,7 +82,7 @@ export function TraceStream({ runState, completedCount, phaseTimeline, tickerMes
         <Activity className="w-3 h-3" style={{ color: "rgba(0,229,255,0.95)" }} />
         <span className="font-orbitron text-[12px] uppercase tracking-[0.22em]" style={{ color: "rgba(0,229,255,0.95)" }}>Trace Stream</span>
         {sessionId != null && (
-          <span className="font-mono text-[12px] font-bold tracking-wider px-1.5 py-0.5 rounded" data-testid="trace-session-id" style={{ color: "rgba(0,229,255,0.95)", background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)" }}>SID {sessionId}</span>
+          <span className="font-mono text-[12px] font-bold tracking-wider px-1.5 py-0.5 rounded" data-testid="trace-session-id" style={{ color: "rgba(0,229,255,0.95)", background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)" }}>Session {sessionId}</span>
         )}
         {runState === "running" && (
           <div className="w-1.5 h-1.5 rounded-full animate-pulse ml-1" style={{ background: "#00e5ff", boxShadow: "0 0 4px rgba(0,229,255,0.88)" }} />

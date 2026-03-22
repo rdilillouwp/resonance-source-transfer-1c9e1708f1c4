@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Terminal, Zap } from "lucide-react";
 import { useMemo } from "react";
+import { WheelLegend } from "./wheel-legend";
 
 const IDLE_PHASE_TIMELINE = Array.from({ length: 36 }, (_, i) => ({
   phaseNumber: i + 1,
@@ -83,7 +84,10 @@ export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: (
           </div>
 
           {/* ── Engine Accent ── */}
-          <div className="flex justify-center">
+          <div className="flex flex-col items-center">
+            <div className="flex justify-end w-full px-2 mb-1">
+              <WheelLegend />
+            </div>
             <CircularProtocolEngine phaseTimeline={IDLE_PHASE_TIMELINE} runState="idle" completedCount={0} size={idleEngineSize} />
           </div>
 

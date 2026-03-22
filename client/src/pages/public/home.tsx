@@ -36,6 +36,8 @@ import { InviteGate } from "@/components/home/invite-gate";
 import { TermsModal, ApiAccessRequestDialog } from "@/components/home/modals";
 import { POLLING_INTERVAL_ACTIVE_MS, POLLING_INTERVAL_IDLE_MS } from "@shared/constants";
 import { PatentNoticeFooter } from "@/components/patent-notice";
+import { OnboardingOverlay, useOnboarding } from "@/components/home/onboarding-overlay";
+import { WheelLegend } from "@/components/home/wheel-legend";
 
 export default function PublicHome() {
   const [activeSection, setActiveSection] = useState<Section>(() => {
@@ -86,6 +88,7 @@ export default function PublicHome() {
   const [disableMemory, setDisableMemory] = useState(false);
   const [codeExhaustedMsg, setCodeExhaustedMsg] = useState<string | null>(null);
   const [apiAccessDialogOpen, setApiAccessDialogOpen] = useState(false);
+  const onboarding = useOnboarding();
   const [termsAccepted, setTermsAccepted] = useState<boolean>(() => {
     try { return localStorage.getItem("resonance_terms_accepted") === "true"; } catch { return false; }
   });
@@ -739,7 +742,7 @@ export default function PublicHome() {
     <SidebarProvider style={{ "--sidebar-width": "13rem" } as CSSProperties}>
       <div className="flex h-screen min-h-screen h-screen-safe w-full relative">
         <AnimatedBackground />
-        <PublicSidebar activeSection={activeSection} onSelect={setActiveSection} onCogClick={handleCogClick} onApiAccessClick={() => setApiAccessDialogOpen(true)} isAuthenticated={!!accessToken} onLogout={handleLogout} />
+        <PublicSidebar activeSection={activeSection} onSelect={setActiveSection} onCogClick={handleCogClick} onApiAccessClick={() => setApiAccessDialogOpen(true)} isAuthenticated={!!accessToken} onLogout={handleLogout} onReopenGuide={onboarding.reopen} />
 
         <SidebarInset className="flex flex-col flex-1 min-h-0 overflow-hidden relative z-10">
           <header className="grid grid-cols-[1fr_auto_1fr] items-center px-4 py-2.5 shrink-0 backdrop-blur-sm"
@@ -941,6 +944,9 @@ export default function PublicHome() {
                       {(runState === "running" || isFinished) && (
                         <div ref={inlineEngineRef} className="flex flex-col items-center animate-fade-up" data-testid="panel-circular-engine"
                           style={{ background: "radial-gradient(ellipse at 50% 60%, rgba(0,229,255,0.04) 0%, transparent 65%)", marginBottom: 0 }}>
+                          <div className="flex justify-end w-full px-2 mb-1">
+                            <WheelLegend />
+                          </div>
                           <CircularProtocolEngine
                             phaseTimeline={enginePhaseTimeline}
                             runState={runState}
@@ -1224,6 +1230,10 @@ export default function PublicHome() {
 
       <ApiAccessRequestDialog open={apiAccessDialogOpen} onOpenChange={setApiAccessDialogOpen} />
 
+      {termsAccepted && accessToken && !onboarding.dismissed && (
+        <OnboardingOverlay onDismiss={onboarding.dismiss} />
+      )}
+
       {isRunActive && (
         <button
           onClick={scrollToInlineEngine}
@@ -1260,7 +1270,7 @@ export default function PublicHome() {
             </div>
             <div className="flex items-center gap-2 mt-1 px-1">
               <span className="text-[10px] font-mono font-bold tracking-wider" data-testid="text-thumb-phase" style={{ color: "rgba(0,229,255,0.90)" }}>
-                P{status?.currentPhaseIndex != null ? status.currentPhaseIndex + 1 : completedCount}/{mainRoutePhaseCount}
+                Step {status?.currentPhaseIndex != null ? status.currentPhaseIndex + 1 : completedCount}/{mainRoutePhaseCount}
               </span>
               <span className="text-[10px] font-mono" style={{ color: "rgba(0,229,255,0.55)" }}>|</span>
               <span className="text-[10px] font-mono tabular-nums" style={{ color: "rgba(0,229,255,0.80)" }}>

@@ -135,7 +135,8 @@ export function ProviderPanel({
                   </button>
                 )}
               </div>
-              <div className="text-[11px] text-white/55 mb-1 truncate">{p.model}</div>
+              <div className="text-[11px] text-white/50 mb-0.5 truncate">{p.model}</div>
+              <div className="text-[10px] text-white/35 mb-1 leading-snug line-clamp-2">{p.guidance}</div>
               {p.integrated ? (
                 <div className="flex items-center gap-1 text-[11px]" style={{ color: "rgba(168,130,255,0.70)" }}>
                   <CheckCheck className="w-2 h-2" />

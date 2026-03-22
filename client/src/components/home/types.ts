@@ -9,11 +9,13 @@ export type ProviderName = "openai" | "anthropic" | "gemini";
 export type OutputMode = "user" | "system";
 export type TraceEvent = { id: number; time: string; type: "phase" | "system" | "error" | "activity"; message: string };
 
-export const PROVIDER_LIST: { id: ProviderName; label: string; model: string; integrated: boolean }[] = [
-  { id: "openai",    label: "OpenAI",    model: "GPT-4o",            integrated: true  },
-  { id: "anthropic", label: "Anthropic", model: "Claude 3.5 Sonnet", integrated: false },
-  { id: "gemini",    label: "Gemini",    model: "Gemini 1.5 Flash",  integrated: false },
+export const PROVIDER_LIST: { id: ProviderName; label: string; model: string; integrated: boolean; guidance: string }[] = [
+  { id: "openai",    label: "OpenAI",    model: "GPT-4o",            integrated: true,  guidance: "Balanced speed and depth · Strong general reasoning · Always available" },
+  { id: "anthropic", label: "Anthropic", model: "Claude 3.5 Sonnet", integrated: false, guidance: "Nuanced, careful tone · Excels at creative and interpretive content · Requires API key" },
+  { id: "gemini",    label: "Gemini",    model: "Gemini 1.5 Flash",  integrated: false, guidance: "Fast processing · Efficient with factual and structured content · Requires API key" },
 ];
+
+export const SAMPLE_ANALYSIS_INPUT = `The old man sat on the porch every evening, watching the same sunset he'd watched for forty years. His coffee grew cold in his hands. The dog at his feet didn't stir. Across the road, the house where his children grew up stood empty now — repainted by strangers in a color he didn't recognize. He never crossed the road anymore. But he never stopped looking.`;
 
 export interface TimelineStage { name: string; state: StageState; retries?: number }
 
