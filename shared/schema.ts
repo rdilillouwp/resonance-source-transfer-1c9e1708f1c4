@@ -100,7 +100,7 @@ export const inviteCodes = pgTable("invite_codes", {
   maxUses: integer("max_uses").notNull().default(1),
   useCount: integer("use_count").notNull().default(0),
   createdAt: timestamp("created_at").defaultNow(),
-  expiresAt: timestamp("expires_at"),
+  expiresAt: timestamp("expires_at").$defaultFn(() => new Date(Date.now() + 5 * 24 * 60 * 60 * 1000)),
 });
 
 export const userSessions = pgTable("user_sessions", {
