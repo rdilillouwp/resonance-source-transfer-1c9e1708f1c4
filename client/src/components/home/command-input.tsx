@@ -327,7 +327,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           onClick={viewOnly ? undefined : onRun}
           disabled={viewOnly || (!input.trim() && !imageData) || isRunning || (!isAdmin && input.length > INPUT_LIMIT)}
           size="sm"
-          className="font-orbitron tracking-widest text-sm min-w-[120px] sm:min-w-[160px] shrink-0"
+          className="font-orbitron tracking-widest text-sm min-w-[120px] sm:min-w-[160px] min-h-[44px] shrink-0"
           style={viewOnly
             ? { background: "rgba(74,222,128,0.08)", color: "rgba(74,222,128,0.92)", cursor: "not-allowed", boxShadow: "none" }
             : { background: "rgba(74,222,128,0.95)", color: "#0b0f14", boxShadow: isRunning ? "none" : "0 0 20px rgba(74,222,128,0.38)" }}>

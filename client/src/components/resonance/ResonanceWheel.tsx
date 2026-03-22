@@ -88,7 +88,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
     const label = PHASE_LABELS[num] ?? `Phase ${num}`;
     const state = getState(num);
     const stateLabel = state === "complete" ? "complete" : state === "processing" ? "processing" : state === "retry" ? "retrying" : state === "hardlock" ? "blocked" : state === "skipped" ? "skipped" : "pending";
-    return `Analysis step ${num}: ${label}, status ${stateLabel}`;
+    return `Analysis step ${num}, status ${stateLabel}`;
   }, [activePhaseNums, PHASE_LABELS, getState]);
 
   return (
