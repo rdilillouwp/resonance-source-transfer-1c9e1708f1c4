@@ -757,7 +757,6 @@ export class DatabaseStorage implements IStorage {
   }
 
   async cleanupStaleInviteCodes(): Promise<number> {
-    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const now = Date.now();
 
     const allCodes = await db.select().from(inviteCodes);
@@ -775,13 +774,6 @@ export class DatabaseStorage implements IStorage {
           deletedCount++;
           console.log(`[invite-cleanup] Deleted fully-used single-use code ${code.id} (${code.code})`);
         }
-        continue;
-      }
-
-      if (code.expiresAt && new Date(code.expiresAt).getTime() < now) {
-        await this.deleteInviteCode(code.id);
-        deletedCount++;
-        console.log(`[invite-cleanup] Deleted expired code ${code.id} (${code.code}) — expired at ${new Date(code.expiresAt).toISOString()}`);
       }
     }
 

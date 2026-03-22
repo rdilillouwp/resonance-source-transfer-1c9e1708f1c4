@@ -987,6 +987,15 @@ export default function AdminInvites() {
           ctx.fillStyle = "rgba(0,229,255,0.95)";
           ctx.fillText(usesText, cxPos, shareCodeY + 75);
 
+          ctx.font = "15px 'Courier New', monospace";
+          ctx.fillStyle = "rgba(255,255,255,0.35)";
+          if (inviteCode.expiresAt) {
+            const expDate = new Date(inviteCode.expiresAt);
+            ctx.fillText(`VALID UNTIL ${expDate.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }).toUpperCase()}`, cxPos, shareCodeY + 105);
+          } else {
+            ctx.fillText("NO EXPIRATION", cxPos, shareCodeY + 105);
+          }
+
           ctx.font = "bold 20px 'Courier New', monospace";
           ctx.fillStyle = "rgba(0,229,255,0.80)";
           ctx.fillText("urbanwolfprotocol.com", cxPos, H - 80);
@@ -1330,13 +1339,13 @@ export default function AdminInvites() {
                               </span>
                             )}
                             <Badge variant="outline" className={`h-4 px-1.5 text-xs font-mono font-bold shrink-0 ${
-                              expired
-                                ? "bg-red-950/30 border-red-500/25 text-red-400/70"
-                                : exhausted
-                                  ? "bg-amber-950/30 border-amber-500/25 text-amber-400/70"
+                              exhausted
+                                ? "bg-amber-950/30 border-amber-500/25 text-amber-400/70"
+                                : expired
+                                  ? "bg-red-950/30 border-red-500/25 text-red-400/70"
                                   : "bg-green-950/30 border-green-500/25 text-green-400/70"
                             }`}>
-                              {expired ? "EXPIRED" : exhausted ? "FULLY USED" : "ACTIVE"}
+                              {exhausted ? "FULLY USED" : expired ? "EXPIRED" : "ACTIVE"}
                             </Badge>
                           </div>
                           <Progress
@@ -1497,13 +1506,13 @@ export default function AdminInvites() {
                             )}
                           </div>
                           <Badge variant="outline" className={`h-4 px-1.5 text-xs font-mono font-bold shrink-0 ${
-                            expired
-                              ? "bg-red-950/30 border-red-500/25 text-red-400/70"
-                              : exhausted
-                                ? "bg-amber-950/30 border-amber-500/25 text-amber-400/70"
+                            exhausted
+                              ? "bg-amber-950/30 border-amber-500/25 text-amber-400/70"
+                              : expired
+                                ? "bg-red-950/30 border-red-500/25 text-red-400/70"
                                 : "bg-green-950/30 border-green-500/25 text-green-400/70"
                           }`}>
-                            {expired ? "EXPIRED" : exhausted ? "FULLY USED" : "ACTIVE"}
+                            {exhausted ? "FULLY USED" : expired ? "EXPIRED" : "ACTIVE"}
                           </Badge>
                           <div className="text-right ml-auto">
                             <span className="text-xs font-mono text-white/50 block">
