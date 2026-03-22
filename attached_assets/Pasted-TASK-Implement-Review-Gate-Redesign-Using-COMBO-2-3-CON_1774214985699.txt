@@ -1,0 +1,306 @@
+TASK: Implement Review Gate Redesign Using COMBO 2 + 3
+
+CONTEXT:
+We are improving the review flow inside Urban Wolf Protocol: RESONANCE.
+
+The current system hard-blocks users from starting another run until they submit a review after a completed analysis. This is too aggressive and interrupts momentum at the exact moment users want to continue.
+
+We are NOT removing reviews.
+We are redesigning the review system so it still captures meaningful feedback, but does so at a smarter moment with less abandonment risk.
+
+GOAL:
+Implement a hybrid review system that combines:
+
+1. Delayed review enforcement after several successful runs
+2. Review-gated access to export/share or other leverage actions
+
+This must preserve user flow, maintain pressure to leave a review, and feel intentional rather than annoying.
+
+--------------------------------------------------
+CORE PRODUCT DECISION
+--------------------------------------------------
+
+Use this exact behavior model:
+
+A. After every completed analysis:
+- Do NOT block the user from running another analysis immediately
+- Show a visible but non-blocking review prompt
+- Primary action should be: Run Another Analysis
+- Secondary action should be: Leave a Review
+
+B. Soft review reminder:
+- Keep a lightweight reminder visible after a run is completed if no review has been submitted yet
+- Reminder should be persistent enough to be noticed, but never stop normal analysis flow
+
+C. Delayed enforcement:
+- Allow the user to complete a limited number of runs without requiring a review
+- After that threshold is reached, require a quick review before allowing additional runs
+
+D. Leverage gate:
+- Export / share / copy-enhanced-output / premium-style utility actions should require a review if one has not yet been submitted
+- If review already submitted, these actions work normally
+
+--------------------------------------------------
+EXACT LOGIC TO IMPLEMENT
+--------------------------------------------------
+
+Implement this review state model:
+
+Review status fields:
+- hasSubmittedReview: boolean
+- runCountSinceLastReview: number
+- reviewGateThreshold: number
+- reviewDismissed: boolean
+- reviewPromptSeen: boolean
+
+Set:
+- reviewGateThreshold = 3
+
+Behavior rules:
+
+1. On fresh account or fresh cycle:
+- User may complete up to 3 analyses without being hard blocked
+- After each completed analysis, show a soft review prompt
+- Increment runCountSinceLastReview after each completed run
+
+2. If user has NOT submitted a review and runCountSinceLastReview < 3:
+- Allow unlimited normal navigation
+- Allow another run
+- Show review reminder after results
+- Show reminder again on future visits to analysis/results area until review is submitted or temporarily dismissed
+
+3. If user has NOT submitted a review and runCountSinceLastReview >= 3:
+- Before allowing another new analysis, show a light review gate
+- Gate should require quick review completion before the next run begins
+- This gate should feel brief and intentional, not punitive
+
+4. If user attempts export/share actions before review:
+- Intercept the action
+- Show review requirement modal or inline gate
+- After quick review submission, automatically continue the originally requested export/share action
+
+5. If user submits a review:
+- Set hasSubmittedReview = true
+- Reset runCountSinceLastReview = 0
+- Remove review reminder state
+- Unlock all gated actions
+
+6. Optional future-proofing:
+- Architect this so reviews can later be requested again after another threshold cycle if desired
+- Keep implementation modular
+
+--------------------------------------------------
+UX REQUIREMENTS
+--------------------------------------------------
+
+This must feel premium, deliberate, and friction-aware.
+
+DO NOT:
+- abruptly lock the input after every run
+- make the user feel punished for getting value
+- use guilt-heavy wording
+- hide the reason for the review request
+
+DO:
+- present review as helping improve the system
+- preserve momentum after successful results
+- keep the review short and easy
+- make gating happen only after user has already experienced value
+
+--------------------------------------------------
+POST-RUN UI CHANGES
+--------------------------------------------------
+
+On results screen after a completed run:
+
+Replace current hard-block behavior with this structure:
+
+Primary CTA:
+- Run Another Analysis
+
+Secondary CTA:
+- Leave a Review
+
+Persistent helper copy:
+- “Was this useful? Help improve the system with quick feedback.”
+
+If no review has been submitted, keep a compact review reminder visible in one of these ways:
+- inline card beneath results
+- floating docked reminder
+- compact sidebar prompt
+
+Make sure it is visible but not disruptive.
+
+--------------------------------------------------
+REVIEW GATE UI REQUIREMENTS
+--------------------------------------------------
+
+Create two review entry points:
+
+1. Soft Prompt
+Used after runs before threshold is reached
+
+2. Light Gate
+Used when:
+- threshold reached before next run
+- user tries export/share without review
+
+The light gate should say something like:
+- “Before continuing, we need quick feedback to improve the system.”
+- “Before exporting, leave a quick review to help improve the system.”
+
+Do not over-explain.
+Do not make it hostile.
+Do not make it sound like a paywall.
+
+--------------------------------------------------
+REVIEW FORM REQUIREMENTS
+--------------------------------------------------
+
+The review form should be fast.
+
+Use:
+- 1–5 star rating
+- optional quick-select tags
+- optional short text field
+
+Suggested quick tags:
+- Helpful
+- Accurate
+- Insightful
+- Too slow
+- Confusing
+- Not what I expected
+- Visually impressive
+- Would use again
+
+Short text prompt:
+- “Anything we should improve?”
+
+Keep submission friction low.
+Do not require long-form text.
+
+--------------------------------------------------
+EXPORT / SHARE GATE REQUIREMENTS
+--------------------------------------------------
+
+Add or refine export/share actions so they work like this:
+
+If review exists:
+- action proceeds immediately
+
+If review does not exist:
+- show quick review gate
+- on successful review submission, immediately continue the export/share/copy action the user originally requested
+
+Preserve intent:
+- if user clicked Export PDF, complete Export PDF after review
+- if user clicked Copy Results, complete Copy Results after review
+- if user clicked Share, continue that action automatically after review
+
+Do not make them click twice unless absolutely necessary.
+
+--------------------------------------------------
+STATE MANAGEMENT REQUIREMENTS
+--------------------------------------------------
+
+Persist review state reliably.
+
+Requirements:
+- Persist runCountSinceLastReview across page reloads
+- Persist hasSubmittedReview state
+- Persist reminder dismissal state if user dismisses the soft prompt
+- Make onboarding/review/reminder state resilient across navigation
+
+Use the existing app architecture and choose the best persistence layer already in use:
+- database if tied to user account
+- localStorage/sessionStorage only if appropriate for temporary UI state
+- prefer account-level persistence for actual review gating logic
+
+--------------------------------------------------
+ADMIN / ANALYTICS REQUIREMENTS
+--------------------------------------------------
+
+Add admin visibility into this system.
+
+Expose:
+- whether user reviewed
+- number of runs before review
+- review rating
+- selected tags
+- optional text feedback
+- which trigger caused the review:
+  - soft prompt
+  - threshold gate
+  - export/share gate
+
+If possible, add simple summary metrics:
+- review conversion rate
+- average runs before review
+- most selected feedback tags
+- abandonment at gate vs completion rate
+
+This is important because the review system should produce useful product intelligence, not just forced compliance.
+
+--------------------------------------------------
+EDGE CASES TO HANDLE
+--------------------------------------------------
+
+Handle all of the following:
+
+1. User completes 3rd run, leaves page, comes back later
+- next attempt to run should still trigger the review gate
+
+2. User clicks export before ever reviewing
+- review gate appears
+- after submission, export completes automatically
+
+3. User dismisses soft reminder multiple times
+- do not block until threshold is hit
+- reminder can reappear later in a non-annoying way
+
+4. User submits review, then refreshes
+- review state remains saved
+- no gating returns unexpectedly
+
+5. User has multiple tabs open
+- keep state consistent enough to avoid weird contradictions
+
+6. Admin/founder mode
+- review logic should not break admin controls or session inspection tools
+
+--------------------------------------------------
+VISUAL / PRODUCT POLISH
+--------------------------------------------------
+
+Keep visual language aligned with the existing RESONANCE aesthetic.
+
+The review flow should feel like part of the system, not bolted-on SaaS junk.
+
+Use:
+- clean hierarchy
+- strong button states
+- clear continuation paths
+- minimal clutter
+
+The review gate should feel intentional and high-trust.
+
+--------------------------------------------------
+DELIVERABLES
+--------------------------------------------------
+
+Implement the feature completely and return:
+
+1. Summary of what was changed
+2. Files/components modified
+3. Review flow logic explanation
+4. Any migration/state changes added
+5. Any admin analytics added
+6. Any edge cases handled
+7. Any recommended next-step refinements
+
+Do not give a vague plan.
+Do not stop at mockups.
+Implement the actual logic and UI changes.
+
+END TASK
