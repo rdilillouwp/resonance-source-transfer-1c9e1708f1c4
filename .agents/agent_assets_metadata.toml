@@ -90,3 +90,9 @@ id = "6Q8TyqDfazlk6Y3gq2Aqy"
 uri = "file://LAUNCH_READINESS_AUDIT.md"
 type = "text"
 title = "RESONANCE Launch Readiness Audit Report"
+
+[[outputs]]
+id = "rqJf3GW8zhMgs0mArpgHK"
+uri = "file://LAUNCH_VERIFICATION_REPORT.md"
+type = "text"
+title = "RESONANCE Launch Verification Report"
