@@ -96,3 +96,9 @@ id = "rqJf3GW8zhMgs0mArpgHK"
 uri = "file://LAUNCH_VERIFICATION_REPORT.md"
 type = "text"
 title = "RESONANCE Launch Verification Report"
+
+[[outputs]]
+id = "wSy_JrK_dbg-pNS_zRe6u"
+uri = "file://FINAL_REALITY_AUDIT.md"
+type = "text"
+title = "RESONANCE — Final Reality Audit Report"
