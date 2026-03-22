@@ -1359,26 +1359,21 @@ export default function AdminInvites() {
                             <span className="text-xs font-mono text-white/50 block">
                               {new Date(code.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
                             </span>
-                            {exhausted ? (
-                              <span className="text-[10px] font-mono block text-amber-400/50">
-                                Fully used
-                              </span>
-                            ) : expired ? (
-                              <span className="text-[10px] font-mono block text-red-400/70">
-                                Expired
-                              </span>
-                            ) : code.expiresAt ? (
-                              <span className="text-[10px] font-mono block text-white/40">
-                                {(() => {
+                            {code.expiresAt ? (
+                              <span className={`text-[10px] font-mono block ${expired && !exhausted ? "text-red-400/70" : "text-white/40"}`}>
+                                {new Date(code.expiresAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                                {exhausted ? "" : expired ? " · Expired" : (() => {
                                   const remaining = new Date(code.expiresAt).getTime() - Date.now();
-                                  if (remaining <= 0) return "Expired";
+                                  if (remaining <= 0) return " · Expired";
                                   const days = Math.floor(remaining / (1000 * 60 * 60 * 24));
                                   const hours = Math.floor((remaining % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-                                  if (days > 0) return `${days}d ${hours}h left`;
-                                  return `${hours}h left`;
+                                  if (days > 0) return ` · ${days}d ${hours}h`;
+                                  return ` · ${hours}h`;
                                 })()}
                               </span>
-                            ) : null}
+                            ) : (
+                              <span className="text-[10px] font-mono block text-white/30">No expiry</span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -1522,26 +1517,21 @@ export default function AdminInvites() {
                             <span className="text-xs font-mono text-white/50 block">
                               {new Date(code.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
                             </span>
-                            {exhausted ? (
-                              <span className="text-[10px] font-mono block text-amber-400/50">
-                                Fully used
-                              </span>
-                            ) : expired ? (
-                              <span className="text-[10px] font-mono block text-red-400/70">
-                                Expired
-                              </span>
-                            ) : code.expiresAt ? (
-                              <span className="text-[10px] font-mono block text-white/40">
-                                {(() => {
+                            {code.expiresAt ? (
+                              <span className={`text-[10px] font-mono block ${expired && !exhausted ? "text-red-400/70" : "text-white/40"}`}>
+                                {new Date(code.expiresAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                                {exhausted ? "" : expired ? " · Expired" : (() => {
                                   const remaining = new Date(code.expiresAt).getTime() - Date.now();
-                                  if (remaining <= 0) return "Expired";
+                                  if (remaining <= 0) return " · Expired";
                                   const days = Math.floor(remaining / (1000 * 60 * 60 * 24));
                                   const hours = Math.floor((remaining % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-                                  if (days > 0) return `${days}d ${hours}h left`;
-                                  return `${hours}h left`;
+                                  if (days > 0) return ` · ${days}d ${hours}h`;
+                                  return ` · ${hours}h`;
                                 })()}
                               </span>
-                            ) : null}
+                            ) : (
+                              <span className="text-[10px] font-mono block text-white/30">No expiry</span>
+                            )}
                           </div>
                         </div>
                         <Progress
