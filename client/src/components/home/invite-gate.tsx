@@ -179,8 +179,13 @@ export function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: s
       });
       if (res.status === 410) {
         const data = await res.json().catch(() => ({}));
-        if (data.expired) {
-          setError("This invite code has expired due to 5 days of inactivity.");
+        if (data.fullyUsed) {
+          setCertificateOnlyData({
+            certificate: data.certificate || null,
+            sessionStatus: data.sessionStatus || null,
+          });
+        } else if (data.expired) {
+          setError("This invite code has expired.");
         } else if (data.certificateOnly) {
           setCertificateOnlyData({
             certificate: data.certificate || null,
@@ -267,7 +272,11 @@ export function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: s
                 }
               </div>
               <div className="text-[11px] font-mono mt-1.5" style={{ color: "rgba(229,233,240,0.50)" }} data-testid="text-welcome-expires">
-                Code stays active with use — expires after 5 days of inactivity
+                {welcomeData.expiresAt ? (
+                  <>Valid until {new Date(welcomeData.expiresAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}</>
+                ) : (
+                  <>No expiration</>
+                )}
               </div>
             </div>
             {welcomeData.suggestion && (
@@ -426,7 +435,7 @@ export function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: s
                 Don't have a code? Request Access
               </button>
               <div className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.52)" }} data-testid="text-invite-expiry-note">
-                Invite codes expire after 5 days of inactivity (no login or session activity). Single-use codes are removed 24 hours after use.
+                Invite codes are valid for 5 days from creation. Single-use codes are removed 24 hours after use.
               </div>
               <div className="text-[13px] font-mono" style={{ color: "rgba(229,233,240,0.62)" }}>
                 Urban Wolf Protocol: Resonance v1.1

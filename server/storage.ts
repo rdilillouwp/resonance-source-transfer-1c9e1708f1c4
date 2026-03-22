@@ -92,7 +92,7 @@ export interface IStorage {
 
   createInviteCode(label?: string, maxUses?: number, customCode?: string): Promise<InviteCode>;
   listInviteCodes(): Promise<InviteCode[]>;
-  redeemInviteCode(code: string): Promise<{ token: string; remainingUses: number; expired?: boolean } | null>;
+  redeemInviteCode(code: string): Promise<{ token: string; remainingUses: number; expired?: boolean; fullyUsed?: boolean } | null>;
   redeemAdminCode(): Promise<{ token: string }>;
   validateSessionToken(token: string): Promise<boolean>;
   invalidateSessionToken(token: string): Promise<void>;
@@ -757,8 +757,8 @@ export class DatabaseStorage implements IStorage {
   }
 
   async cleanupStaleInviteCodes(): Promise<number> {
-    const fiveDaysAgo = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000);
     const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const now = Date.now();
 
     const allCodes = await db.select().from(inviteCodes);
     let deletedCount = 0;
@@ -766,31 +766,22 @@ export class DatabaseStorage implements IStorage {
     for (const code of allCodes) {
       if (code.code === "__ADMIN__") continue;
 
-      const linkedSessions = await db.select({ updatedAt: sessions.updatedAt })
-        .from(sessions)
-        .where(eq(sessions.inviteCodeId, code.id))
-        .orderBy(sql`updated_at DESC`)
-        .limit(1);
-
-      const lastActivity = linkedSessions.length > 0
-        ? linkedSessions[0].updatedAt
-        : code.createdAt;
-
-      const lastActivityTime = lastActivity ? lastActivity.getTime() : 0;
-
       const isSingleUseFullyConsumed = code.maxUses === 1 && code.useCount >= code.maxUses;
 
-      if (isSingleUseFullyConsumed && lastActivityTime < oneDayAgo.getTime()) {
-        await this.deleteInviteCode(code.id);
-        deletedCount++;
-        console.log(`[invite-cleanup] Deleted fully-used single-use code ${code.id} (${code.code}) — last activity ${new Date(lastActivityTime).toISOString()}`);
+      if (isSingleUseFullyConsumed) {
+        const codeAge = code.createdAt ? now - new Date(code.createdAt).getTime() : 0;
+        if (codeAge > 24 * 60 * 60 * 1000) {
+          await this.deleteInviteCode(code.id);
+          deletedCount++;
+          console.log(`[invite-cleanup] Deleted fully-used single-use code ${code.id} (${code.code})`);
+        }
         continue;
       }
 
-      if (!isSingleUseFullyConsumed && lastActivityTime < fiveDaysAgo.getTime()) {
+      if (code.expiresAt && new Date(code.expiresAt).getTime() < now) {
         await this.deleteInviteCode(code.id);
         deletedCount++;
-        console.log(`[invite-cleanup] Deleted inactive code ${code.id} (${code.code}) — no activity since ${new Date(lastActivityTime).toISOString()}`);
+        console.log(`[invite-cleanup] Deleted expired code ${code.id} (${code.code}) — expired at ${new Date(code.expiresAt).toISOString()}`);
       }
     }
 
@@ -877,26 +868,17 @@ export class DatabaseStorage implements IStorage {
     return { token };
   }
 
-  async redeemInviteCode(code: string): Promise<{ token: string; remainingUses: number; expired?: boolean } | null> {
+  async redeemInviteCode(code: string): Promise<{ token: string; remainingUses: number; expired?: boolean; fullyUsed?: boolean } | null> {
     return await db.transaction(async (tx) => {
       const [invite] = await tx.select().from(inviteCodes)
         .where(eq(inviteCodes.code, code.toUpperCase()));
       if (!invite) return null;
 
-      const linkedSessions = await tx.select({ updatedAt: sessions.updatedAt })
-        .from(sessions)
-        .where(eq(sessions.inviteCodeId, invite.id))
-        .orderBy(sql`updated_at DESC`)
-        .limit(1);
+      if (invite.useCount >= invite.maxUses) {
+        return { token: "", remainingUses: 0, fullyUsed: true };
+      }
 
-      const lastActivity = linkedSessions.length > 0
-        ? linkedSessions[0].updatedAt
-        : invite.createdAt;
-
-      const lastActivityTime = lastActivity ? lastActivity.getTime() : 0;
-      const fiveDaysAgo = Date.now() - 5 * 24 * 60 * 60 * 1000;
-
-      if (lastActivityTime < fiveDaysAgo) {
+      if (invite.expiresAt && new Date(invite.expiresAt).getTime() < Date.now()) {
         return { token: "", remainingUses: 0, expired: true };
       }
 
@@ -906,8 +888,6 @@ export class DatabaseStorage implements IStorage {
       if (existingUnused) {
         return { token: existingUnused.sessionToken, remainingUses: invite.maxUses - invite.useCount };
       }
-
-      if (invite.useCount >= invite.maxUses) return null;
 
       const token = randomUUID();
       await tx.insert(userSessions).values({ inviteCodeId: invite.id, sessionToken: token, termsAcceptedAt: new Date() });

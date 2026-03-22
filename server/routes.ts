@@ -2200,19 +2200,12 @@ export async function registerRoutes(
     try {
       if (!(await requireAdminToken(req, res))) return;
       const codes = await storage.listInviteCodes();
-      const fiveDaysAgo = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000);
-      const enriched = await Promise.all(codes.map(async (code) => {
-        const linkedSessions = await db.select({ updatedAt: sessions.updatedAt })
-          .from(sessions)
-          .where(eq(sessions.inviteCodeId, code.id))
-          .orderBy(sql`updated_at DESC`)
-          .limit(1);
-        const lastActivity = linkedSessions.length > 0
-          ? linkedSessions[0].updatedAt
-          : code.createdAt;
-        const lastActivityTime = lastActivity ? lastActivity.getTime() : 0;
-        return { ...code, inactiveExpired: lastActivityTime < fiveDaysAgo.getTime() };
-      }));
+      const now = Date.now();
+      const enriched = codes.map((code) => {
+        const isExpired = code.expiresAt ? new Date(code.expiresAt).getTime() < now : false;
+        const isFullyUsed = code.useCount >= code.maxUses;
+        return { ...code, isExpired, isFullyUsed };
+      });
       res.json(enriched);
     } catch (err: any) {
       res.status(500).json({ message: err.message });
@@ -5224,14 +5217,13 @@ Rules:
       }
 
       const result = await storage.redeemInviteCode(code.trim());
-      if (result?.expired) {
+      if (!result) {
         return res.status(410).json({
-          message: "This invite code has expired due to 5 days of inactivity.",
-          expired: true,
+          message: "Invalid invite code.",
           remainingUses: 0,
         });
       }
-      if (!result) {
+      if (result.fullyUsed) {
         const exhaustedSessions = await storage.getSessionsByInviteCode(invite.id);
         const completedSession = exhaustedSessions.find(
           s => s.status === "completed" || s.status === "hardlocked" || s.status === "hardlocked_reviewable" || s.status === "knowledge_gap" || s.status === "failed"
@@ -5249,11 +5241,19 @@ Rules:
           ? exhaustedSessions.find(s => s.status === "running" || s.status === "pending" || s.status === "queued")
           : undefined;
         return res.status(410).json({
-          message: "This code has already been used the maximum number of times.",
+          message: "This invite code has been fully used.",
           remainingUses: 0,
+          fullyUsed: true,
           certificateOnly: true,
           certificate: certificateData || null,
           sessionStatus: completedSession?.status || pendingSession?.status || null,
+        });
+      }
+      if (result.expired) {
+        return res.status(410).json({
+          message: "This invite code has expired.",
+          expired: true,
+          remainingUses: 0,
         });
       }
 
