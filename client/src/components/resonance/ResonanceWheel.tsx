@@ -234,16 +234,16 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
                 setTimeout(() => setTooltipInfo(prev => ({ ...prev, visible: false })), 3000);
               }}
               style={{
-                left: px - 22,
-                top: py - 22,
-                width: 44,
-                height: 44,
+                left: px - 14,
+                top: py - 14,
+                width: 28,
+                height: 28,
                 borderRadius: "50%",
                 cursor: "pointer",
                 background: "transparent",
                 border: "none",
                 padding: 0,
-                boxShadow: isFocused ? "0 0 0 2px rgba(0,229,255,0.8), 0 0 12px rgba(0,229,255,0.4)" : "none",
+                boxShadow: isFocused ? "0 0 0 2px rgba(0,229,255,0.8), 0 0 8px rgba(0,229,255,0.4)" : "none",
               }}
             />
           );
