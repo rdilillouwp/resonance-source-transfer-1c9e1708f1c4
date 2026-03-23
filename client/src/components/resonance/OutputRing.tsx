@@ -141,30 +141,34 @@ export function OutputRing({
             })}
 
             {(() => {
-              const labelAngle = -Math.PI / 2 - 0.15;
-              const labelDist = ring.outerR + 2;
+              const staggerAngles = [
+                -Math.PI / 2 + 0.15,
+                -Math.PI / 2 + Math.PI / 3,
+                -Math.PI / 2 + (2 * Math.PI) / 3,
+                Math.PI / 2 + 0.15,
+                Math.PI / 2 + Math.PI / 3,
+                Math.PI / 2 + (2 * Math.PI) / 3,
+              ];
+              const labelAngle = staggerAngles[catIdx % staggerAngles.length];
+              const labelDist = ring.outerR + 5;
               const lx = CX + labelDist * Math.cos(labelAngle);
               const ly = CY + labelDist * Math.sin(labelAngle);
-              const visualLabelAngle = labelAngle + (ringRotationDeg * Math.PI / 180);
-              const visualDegR = (visualLabelAngle * 180) / Math.PI;
-              const flipR = visualDegR > 90 || visualDegR < -90;
-              const baseRotDeg = (labelAngle * 180) / Math.PI;
-              const rotR = flipR ? baseRotDeg + 180 - ringRotationDeg : baseRotDeg - ringRotationDeg;
               const isActive = cc?.active && runState === "running";
               return (
-                <text x={lx} y={ly}
-                  textAnchor="start" dominantBaseline="middle"
-                  fontSize="6" fontFamily="'Orbitron', monospace"
-                  fontWeight="700"
-                  fill={isActive ? catColor.color : cc?.ratio >= 1 ? catColor.color : "#8a9aaa"}
-                  fillOpacity={isActive ? 0.95 : cc?.ratio >= 1 ? 0.80 : 0.55}
-                  letterSpacing="1.5"
-                  transform={`rotate(${rotR}, ${lx}, ${ly})`}
-                  filter={isActive ? "url(#subtleGlow)" : undefined}
-                  style={{ paintOrder: "stroke", stroke: "rgba(0,0,0,0.7)", strokeWidth: 2 }}
-                  data-testid={`category-ring-label-${cat.name.toLowerCase()}`}>
-                  {cat.name} {cc ? `${cc.done}/${cc.total}` : ""}
-                </text>
+                <g style={{ transformOrigin: `${CX}px ${CY}px`, transform: `rotate(${-ringRotationDeg}deg)` }}>
+                  <text x={lx} y={ly}
+                    textAnchor="middle" dominantBaseline="middle"
+                    fontSize="5.5" fontFamily="'Orbitron', monospace"
+                    fontWeight="700"
+                    fill={isActive ? catColor.color : cc?.ratio >= 1 ? catColor.color : "#8a9aaa"}
+                    fillOpacity={isActive ? 0.95 : cc?.ratio >= 1 ? 0.80 : 0.55}
+                    letterSpacing="1.2"
+                    filter={isActive ? "url(#subtleGlow)" : undefined}
+                    style={{ paintOrder: "stroke", stroke: "rgba(0,0,0,0.85)", strokeWidth: 2.5 }}
+                    data-testid={`category-ring-label-${cat.name.toLowerCase()}`}>
+                    {cat.name} {cc ? `${cc.done}/${cc.total}` : ""}
+                  </text>
+                </g>
               );
             })()}
 
