@@ -308,7 +308,11 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
       if (!parsed.success) {
         return res.status(400).json({ message: "Invalid input.", errors: parsed.error.flatten().fieldErrors });
       }
-      const { email, password, displayName } = parsed.data;
+      const { email, password, displayName: rawDisplayName } = parsed.data;
+      const displayName = rawDisplayName.replace(/<[^>]*>/g, "").trim();
+      if (!displayName) {
+        return res.status(400).json({ message: "Invalid input.", errors: { displayName: ["Display name cannot be empty after sanitization."] } });
+      }
       const normalizedEmail = email.toLowerCase();
 
       const existing = await storage.getAccountByEmail(normalizedEmail);

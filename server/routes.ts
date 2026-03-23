@@ -7647,22 +7647,23 @@ Be specific about content differences, not process details. Do not mention inter
         return res.status(429).json({ message: "Too many requests. Please wait before trying again." });
       }
 
+      const token = getSessionToken(req);
+      const isAdmin = await checkAdminToken(req);
+      if (!token && !isAdmin) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
       const sessionId = Number(req.params.id);
       const session = await storage.getSession(sessionId);
       if (!session) {
         return res.status(404).json({ message: "Session not found" });
       }
 
-      const token = getSessionToken(req);
-      const isAdmin = await checkAdminToken(req);
       const userSession = token ? await storage.getUserSessionByToken(token) : null;
       const ownsSession = !!(session.userSessionId && userSession?.id === session.userSessionId);
 
       if (!isAdmin && !ownsSession) {
-        if (!token) {
-          return res.status(401).json({ message: "Authentication required" });
-        }
-        return res.status(403).json({ message: "Access denied" });
+        return res.status(404).json({ message: "Session not found" });
       }
 
       if (session.status !== "completed" && session.status !== "hardlocked" && session.status !== "hardlocked_reviewable" && session.status !== "knowledge_gap") {
