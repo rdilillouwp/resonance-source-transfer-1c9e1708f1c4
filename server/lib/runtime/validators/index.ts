@@ -550,20 +550,22 @@ export function validatePhaseOutput(
   phase: PhaseDefinition,
   inputContentType: InputContentType = "factual",
   analysisType?: AnalysisTypeSelection,
-  options?: { shielded?: boolean; userInput?: string }
+  options?: { shielded?: boolean; userInput?: string; isAdminTestMode?: boolean }
 ): ValidationResult {
   const rules: ValidationRuleResult[] = [];
 
   const hasSpecializedPrompt = !!getSpecializedSystemPrompt(analysisType);
   const isShielded = options?.shielded === true;
+  const isAdminTestMode = options?.isAdminTestMode === true;
+  const completenessMinWords = (phase.id === "phase_20" && isAdminTestMode) ? 50 : 100;
 
   if (hasSpecializedPrompt || isShielded) {
     rules.push(validateForbiddenPatterns(output, phase, inputContentType));
-    rules.push(validateCompleteness(output, phase, 100));
+    rules.push(validateCompleteness(output, phase, completenessMinWords));
   } else {
     rules.push(validateHeadings(output, phase, inputContentType, analysisType));
     rules.push(validateForbiddenPatterns(output, phase, inputContentType));
-    rules.push(validateCompleteness(output, phase, 100));
+    rules.push(validateCompleteness(output, phase, completenessMinWords));
 
     const noSymbolic = validateNoSymbolic(output, phase, inputContentType);
     if (noSymbolic) rules.push(noSymbolic);

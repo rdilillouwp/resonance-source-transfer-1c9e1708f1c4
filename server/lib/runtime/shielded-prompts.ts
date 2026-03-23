@@ -1,3 +1,7 @@
+/**
+ * @deprecated This module is deprecated. Runtime now uses deep-shield.ts exclusively.
+ * Retained only for mapping utilities (sanitizeShieldedText) referenced by comparison endpoints.
+ */
 import type { PhaseDefinition, AnalysisTypeSelection } from "./types";
 import type { ModelMessage, ContentBlock } from "./providers";
 

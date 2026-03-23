@@ -140,6 +140,7 @@ export interface IStorage {
   getUserSessionById(id: number): Promise<UserSession | undefined>;
   getSessionsByInviteCode(inviteCodeId: number): Promise<Session[]>;
   getSessionsByProfile(routeProfile: string): Promise<Session[]>;
+  getActiveTestRunsByExecutionMode(executionMode: string): Promise<Session[]>;
   getInviteCodeByCode(code: string): Promise<InviteCode | undefined>;
   getInviteCodeById(id: number): Promise<InviteCode | undefined>;
   getTotalSessionCount(): Promise<number>;
@@ -452,6 +453,11 @@ export class DatabaseStorage implements IStorage {
       currentPhaseIndex: 0,
       executionMode: session.executionMode || "user",
     }).returning();
+    db.insert(auditLogs).values({
+      sessionId: created.id,
+      action: "session_shielded_mode",
+      details: { shielded: true, mode: "deep-shield", timestamp: new Date().toISOString() },
+    }).catch(err => console.error(`[audit] Failed to write session_shielded_mode for session ${created.id}:`, err));
     return created;
   }
 
@@ -1222,6 +1228,15 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(sessions)
       .where(eq(sessions.routeProfile, routeProfile))
       .orderBy(desc(sessions.createdAt));
+  }
+
+  async getActiveTestRunsByExecutionMode(executionMode: string): Promise<Session[]> {
+    return await db.select().from(sessions)
+      .where(and(
+        eq(sessions.routeProfile, "test_mode"),
+        eq(sessions.executionMode, executionMode),
+        sql`status IN ('in_progress', 'running')`
+      ));
   }
 
   async getInviteCodeByCode(code: string): Promise<InviteCode | undefined> {

@@ -329,23 +329,18 @@ async function advanceSessionInner(
     console.error(`[MEMORY] Failed to inject memory context for session ${sessionId}:`, err);
   }
 
-  let shielded = false;
+  const shielded = true;
   try {
     const shieldedLog = priorLogs.find(l => l.action === "session_shielded_mode");
-    if (shieldedLog) {
-      const shieldedDetails = shieldedLog.details as Record<string, unknown> | null;
-      shielded = shieldedDetails?.shielded === true;
-    } else {
-      const shieldedSetting = await storage.getSetting("shielded_mode_enabled");
-      shielded = shieldedSetting === "true";
+    if (!shieldedLog) {
       await storage.createAuditLog({
         sessionId,
         action: "session_shielded_mode",
-        details: { shielded, timestamp: new Date().toISOString() },
+        details: { shielded: true, mode: "deep-shield", timestamp: new Date().toISOString() },
       });
     }
   } catch (err) {
-    console.error(`[shielded-mode] Failed to resolve shielded state for session ${sessionId}, defaulting to unshielded:`, err);
+    console.error(`[shielded-mode] Failed to write audit log for session ${sessionId}:`, err);
   }
 
   const ctx: PhaseExecutionContext = {

@@ -13,6 +13,7 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { advanceSession } from "./lib/runtime/phase-controller";
 import { runTestMode, testTimingStore } from "./lib/runtime/test-mode-executor";
+const activeAdminTestRuns = new Set<string>();
 import { logSessionEvent, logTelemetryEvent } from "./lib/runtime/audit-logger";
 import { seedEfRegistry } from "./lib/runtime/seed-ef-registry";
 import { registerV1Routes, seedProtocolTiers, seedSubscriptionPlans } from "./v1-routes";
@@ -2889,8 +2890,7 @@ export async function registerRoutes(
   app.get("/api/admin/settings/shielded", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;
-      const enabled = (await storage.getSetting("shielded_mode_enabled")) === "true";
-      res.json({ enabled });
+      res.json({ enabled: true, mode: "deep-shield", locked: true });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
@@ -2899,11 +2899,7 @@ export async function registerRoutes(
   app.post("/api/admin/settings/shielded", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;
-      const { enabled } = req.body;
-      if (typeof enabled !== "boolean") return res.status(400).json({ message: "enabled must be a boolean" });
-      await storage.setSetting("shielded_mode_enabled", String(enabled));
-      await storage.createAuditLog({ sessionId: null, action: "shielded_mode_toggled", details: { enabled, timestamp: new Date().toISOString() } });
-      res.json({ ok: true, enabled });
+      res.json({ ok: true, enabled: true, mode: "deep-shield", locked: true, message: "Shield is always active (deep-shield). This setting cannot be changed." });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
@@ -2921,7 +2917,7 @@ export async function registerRoutes(
       const resolvedProvider: ValidProvider = validProviders.includes(provider) ? provider : "openai";
 
       const { buildPhasePrompt } = await import("./lib/runtime/executors/phase-executor");
-      const { buildShieldedPhasePrompt, sanitizeShieldedText } = await import("./lib/runtime/shielded-prompts");
+      const { sanitizeShieldedText } = await import("./lib/runtime/shielded-prompts");
       const { mapShieldedResponse } = await import("./lib/runtime/shielded-mapper");
       const { buildDeepShieldPrompt, assembleDeepShieldOutput, hasDeepShieldPrompt } = await import("./lib/runtime/deep-shield");
       const { callModel } = await import("./lib/runtime/providers");
@@ -2967,7 +2963,7 @@ export async function registerRoutes(
           skipInspection: false,
         });
 
-        const shldMessages = buildShieldedPhasePrompt(phase, userInput, shieldedPriorOutputs, undefined, parsedAnalysisType);
+        const shldMessages = buildDeepShieldPrompt(phase, userInput, shieldedPriorOutputs, undefined, parsedAnalysisType);
         const shldResult = await callModel({
           provider: resolvedProvider,
           messages: shldMessages,
@@ -3102,7 +3098,6 @@ export async function registerRoutes(
       const { phaseId, userInput = "Sample playlist: Radiohead - Everything In Its Right Place, Kendrick Lamar - u, Frank Ocean - Self Control", analysisType } = req.body;
 
       const { buildPhasePrompt } = await import("./lib/runtime/executors/phase-executor");
-      const { buildShieldedPhasePrompt } = await import("./lib/runtime/shielded-prompts");
       const { buildDeepShieldPrompt, hasDeepShieldPrompt } = await import("./lib/runtime/deep-shield");
       type PhaseDefinition = import("./lib/runtime/types").PhaseDefinition;
 
@@ -3115,7 +3110,7 @@ export async function registerRoutes(
       const parsedAnalysisType = analysisType ? { categoryId: analysisType.categoryId || "full-protocol", typeId: analysisType.typeId || "default" } : undefined;
 
       const stdMessages = buildPhasePrompt(phase, userInput, {}, undefined, parsedAnalysisType);
-      const shldMessages = buildShieldedPhasePrompt(phase, userInput, {}, undefined, parsedAnalysisType);
+      const shldMessages = buildDeepShieldPrompt(phase, userInput, {}, undefined, parsedAnalysisType);
       const deepMessages = buildDeepShieldPrompt(phase, userInput, {}, undefined, parsedAnalysisType);
 
       const extractText = (msgs: any[]) => msgs.map((m: any) => {
@@ -3408,7 +3403,8 @@ export async function registerRoutes(
     try {
       if (!(await requireAdminToken(req, res))) return;
       const { input, config } = req.body;
-      if (!input?.trim()) return res.status(400).json({ message: "Input is required" });
+      if (typeof input !== "string") return res.status(400).json({ error: "Input must be a string" });
+      if (!input.trim()) return res.status(400).json({ message: "Input is required" });
       
       const runId = await storage.getNextStressRunId();
       const stressConfig = {
@@ -4132,28 +4128,42 @@ export async function registerRoutes(
 
   // --- ADMIN TEST RUN (concurrent execution of all modules for ETA calibration) ---
   app.post("/api/admin/test-run", async (req, res) => {
+    let adminKey: string | undefined;
     try {
       if (isDrainingMode()) {
         return res.status(503).json({ message: "Server is restarting. Please try again in a moment." });
       }
       if (!(await requireAdminToken(req, res))) return;
       const { input, provider = "openai", userApiKey } = req.body;
+
+      if (typeof input !== "string") {
+        return res.status(400).json({ error: "Input must be a string" });
+      }
+
       const resolvedApiKey = resolveAdminApiKey(provider, userApiKey);
 
       if (provider !== "openai" && !resolvedApiKey) {
         return res.status(400).json({ message: `No server-side API key configured for provider "${provider}". Set the appropriate environment variable.` });
       }
 
-      if (!input?.trim()) {
+      if (!input.trim()) {
         return res.status(400).json({ message: "Input is required" });
       }
       if (input.length > 10000) {
         return res.status(400).json({ message: "Input too long. Maximum 10,000 characters." });
       }
 
+      const testAuthAccount = await getAuthenticatedAccount(req);
+      adminKey = testAuthAccount?.id ? String(testAuthAccount.id) : getClientIp(req);
+      if (activeAdminTestRuns.has(adminKey)) {
+        return res.status(429).json({ error: "A test run is already in progress for this admin. Please wait for it to complete before starting another." });
+      }
+      activeAdminTestRuns.add(adminKey);
+
       const protocolJson = loadProtocolDefinition();
       const protocols = await storage.getProtocols();
       if (!protocols.length) {
+        activeAdminTestRuns.delete(adminKey);
         return res.status(503).json({ message: "No protocol available" });
       }
       const protocol = protocols[0];
@@ -4164,8 +4174,6 @@ export async function registerRoutes(
         version: protocol.version,
         definition: { phases: protocolJson.phases },
       };
-
-      const testAuthAccount = await getAuthenticatedAccount(req);
       const session = await storage.createSession({
         protocolId: protocol.id,
         provider,
@@ -4191,9 +4199,9 @@ export async function registerRoutes(
         } catch (err) {
           console.error("[ADMIN TEST RUN] Execution error:", err);
           await storage.updateSessionStatus(session.id, "completed", ALL_PHASE_IDS.length).catch(statusErr => console.error(`[ADMIN TEST RUN] Failed to update session ${session.id} status:`, statusErr));
+        } finally {
+          activeAdminTestRuns.delete(adminKey);
         }
-        // T005: Standard AI response — called AFTER the 24-phase run completes
-        // so it doesn't compete with concurrent OpenAI calls for API throughput
         try {
           const callResult = await callModel({
             provider: "openai",
@@ -4211,6 +4219,7 @@ export async function registerRoutes(
 
       res.json({ runId: session.id, totalModules: ALL_PHASE_IDS.length, status: "running" });
     } catch (err: any) {
+      if (adminKey) activeAdminTestRuns.delete(adminKey);
       res.status(500).json({ message: err.message });
     }
   });
@@ -4237,7 +4246,8 @@ export async function registerRoutes(
 
       const sessionCreatedAt = new Date(session.createdAt).getTime();
 
-      const modules = allPhases.map((phase: any) => {
+      const validPhases = allPhases.filter((phase: any) => phase.order != null);
+      const modules = validPhases.map((phase: any) => {
         const moduleId = `M${String(phase.order).padStart(2, "0")}`;
         const pe = execByPhaseId.get(phase.id);
         const validatorsRun = (phase.validators || []).length;
@@ -4292,6 +4302,12 @@ export async function registerRoutes(
         };
       });
 
+      const protocolPhaseCount = allPhases.filter((p: any) => p.order != null).length;
+      if (modules.length !== protocolPhaseCount) {
+        console.error(`[TEST-RUN] Phase count mismatch: modules=${modules.length}, valid protocol phases=${protocolPhaseCount}`);
+        return res.status(500).json({ message: "Internal error: phase count mismatch" });
+      }
+
       const completedModules = modules.filter(m => m.status !== "PENDING" && m.durationMs !== null);
       const completedCount = completedModules.length;
       const passCount = modules.filter(m => m.status === "PASS").length;
@@ -4300,11 +4316,11 @@ export async function registerRoutes(
 
       const timings = completedModules.map(m => m.durationMs as number);
       const longestMs = timings.length ? Math.max(...timings) : null;
-      const shortestMs = timings.length === allPhases.length ? Math.min(...timings) : null;
-      const averageMs = timings.length === allPhases.length
+      const shortestMs = timings.length === validPhases.length ? Math.min(...timings) : null;
+      const averageMs = timings.length === validPhases.length
         ? Math.round(timings.reduce((a, b) => a + b, 0) / timings.length)
         : null;
-      const estimatedSequentialMs = timings.length === allPhases.length
+      const estimatedSequentialMs = timings.length === validPhases.length
         ? timings.reduce((a, b) => a + b, 0)
         : null;
 
@@ -4339,8 +4355,11 @@ export async function registerRoutes(
       res.json({
         runId: sessionId,
         status: runStatus,
-        totalModules: allPhases.length,
+        totalModules: validPhases.length,
         completedCount,
+        passedCount: passCount,
+        failedCount: failCount,
+        hardlockedCount: hardlockCount,
         modules,
         serverStartedAt: sessionCreatedAt,
         serverCompletedAt: testServerCompletedAt,
@@ -4582,13 +4601,18 @@ export async function registerRoutes(
       if (!(await requireAdminToken(req, res))) return;
 
       const { input, provider = "openai", userApiKey, inputContentType = "interpretive" } = req.body;
+
+      if (typeof input !== "string") {
+        return res.status(400).json({ error: "Input must be a string" });
+      }
+
       const resolvedApiKey = resolveAdminApiKey(provider, userApiKey);
 
       if (provider !== "openai" && !resolvedApiKey) {
         return res.status(400).json({ message: `No server-side API key configured for provider "${provider}". Set the appropriate environment variable.` });
       }
 
-      if (!input?.trim()) {
+      if (!input.trim()) {
         return res.status(400).json({ message: "Input is required" });
       }
 
@@ -6693,6 +6717,10 @@ Rules:
 
       const { input, provider = "openai", userApiKey, inputContentType: userContentType, imageData, analysisType: rawAnalysisType, deviceInfo: rawDeviceInfo } = req.body;
 
+      if (typeof input !== "string") {
+        return res.status(400).json({ error: "Input must be a string" });
+      }
+
       const analysisType = rawAnalysisType && typeof rawAnalysisType === "object"
         && typeof rawAnalysisType.categoryId === "string" && typeof rawAnalysisType.typeId === "string"
         ? { categoryId: rawAnalysisType.categoryId, typeId: rawAnalysisType.typeId }
@@ -6702,20 +6730,16 @@ Rules:
       const runUserSession = runToken ? await storage.getUserSessionByToken(runToken) : undefined;
       const isAdminSession = await checkIsAdmin(req);
 
-      // Extract client IP
       const clientIp = getClientIp(req);
 
-      // Admin sessions and localhost are never subject to bans or rate limits
       const isLocalhost = clientIp === "127.0.0.1" || clientIp === "::1";
 
       if (!isLocalhost && !isAdminSession) {
-        // Check permanent ban first
         const existingBan = await storage.getIpBan(clientIp);
         if (existingBan?.isPermanent) {
           return res.status(403).json({ message: "You've been permanently banned. Go find somewhere else to be." });
         }
 
-        // Rate limiting — check recent activity from this IP
         const [recentCount, hardlockCount] = await Promise.all([
           storage.countRecentSessionsByIp(clientIp, 60),
           storage.countRecentHardlocksByIp(clientIp, 60),
@@ -6733,7 +6757,7 @@ Rules:
         }
       }
 
-      if (!input?.trim()) {
+      if (!input.trim()) {
         return res.status(400).json({ message: "Input is required" });
       }
 
@@ -7284,7 +7308,10 @@ Rules:
         }
       }
 
-      if (!input?.trim()) {
+      if (typeof input !== "string") {
+        return res.status(400).json({ error: "Input must be a string" });
+      }
+      if (!input.trim()) {
         return res.status(400).json({ message: "Input is required" });
       }
       if (!isAdminSession && input.length > 10000) {

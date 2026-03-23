@@ -267,12 +267,15 @@ export async function executeWithRetry(
             content: "Continue exactly where you left off. Output only the continuation with no preamble, repeated content, or commentary.",
           },
         ];
+        // skipInspection: true for continuation calls — the assistant output being
+        // re-injected into the prompt contains phase_* IDs and other protocol terms
+        // that would trigger false PROTOCOL_ISOLATION_BREACH errors in the inspector.
         const cont = await callModel({
           provider: ctx.provider as any,
           messages: continuationMessages,
           maxTokens: CONTINUATION_TOKENS,
           userApiKey: ctx.userApiKey,
-          skipInspection: false,
+          skipInspection: true,
         });
         output += cont.output;
         promptTokens += cont.promptTokens;
@@ -383,7 +386,7 @@ export async function executeWithRetry(
       }
     }
 
-    const validation = validatePhaseOutput(output, phase, ctx.inputContentType ?? "factual", ctx.analysisType, { shielded: true, userInput: ctx.userInput });
+    const validation = validatePhaseOutput(output, phase, ctx.inputContentType ?? "factual", ctx.analysisType, { shielded: true, userInput: ctx.userInput, isAdminTestMode: ctx.isAdminRun === true });
     lastValidation = validation;
 
     const frdrRule = validation.rules.find(r => r.ruleId === "frdr_section_validator");

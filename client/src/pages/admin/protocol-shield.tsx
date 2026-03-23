@@ -2,7 +2,7 @@ import { WolfPageHeader } from "@/components/wolf-page-header";
 import { SectionHelper } from "@/components/section-helper";
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { queryClient, apiRequest } from "@/lib/queryClient";
+import { apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { Shield, Play, Loader2, ArrowLeftRight, Eye, EyeOff, ChevronDown, ChevronUp } from "lucide-react";
@@ -115,26 +115,9 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
   const [showRawShielded, setShowRawShielded] = useState(false);
   const [showMappingNotes, setShowMappingNotes] = useState(false);
 
-  const { data: shieldedStatus, isLoading: isLoadingStatus } = useQuery<{ enabled: boolean }>({
+  const { data: shieldedStatus, isLoading: isLoadingStatus } = useQuery<{ enabled: boolean; mode?: string; locked?: boolean }>({
     queryKey: ["/api/admin/settings/shielded"],
     staleTime: 30_000,
-  });
-
-  const toggleShielded = useMutation({
-    mutationFn: () =>
-      apiRequest("POST", "/api/admin/settings/shielded", { enabled: !shieldedStatus?.enabled }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/settings/shielded"] });
-      toast({
-        title: shieldedStatus?.enabled ? "Shielded mode disabled" : "Shielded mode enabled",
-        description: shieldedStatus?.enabled
-          ? "New sessions will use standard prompts with full protocol exposure."
-          : "New sessions will use generic prompts. Proprietary framework applied server-side.",
-      });
-    },
-    onError: (err: Error) => {
-      toast({ title: "Failed to toggle shielded mode", description: err.message, variant: "destructive" });
-    },
   });
 
   const runComparison = useMutation({
@@ -164,7 +147,7 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
   return (
     <div className="space-y-8 animate-in fade-in duration-500 max-w-5xl">
       {!embedded && <WolfPageHeader title="IP Protection" subtitle="Protect your analysis methods by sending generic prompts to AI and applying rules server-side" icon={Shield} />}
-      <SectionHelper text="This page lets you protect your proprietary analysis methods. Compare how results look with and without IP shielding, and toggle shielded mode on or off for new sessions." />
+      <SectionHelper text="Deep-shield is always active. All sessions use generic AI prompts with server-side protocol mapping. Use the comparison tool below to inspect prompt structure." />
 
       <div className="glass-panel rounded-xl overflow-hidden" data-testid="panel-shield-toggle">
         <div className="px-5 py-3.5 border-b border-white/5 bg-black/20 flex items-center gap-2">
@@ -173,32 +156,18 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
           </div>
           <div className="flex-1">
             <h3 className="text-sm font-mono font-bold text-white/70">Shielded Mode</h3>
-            <p className="text-xs font-mono text-white/55">When enabled, all new sessions use generic AI prompts with server-side protocol mapping</p>
+            <p className="text-xs font-mono text-white/55">All sessions use deep-shield prompts with server-side protocol mapping</p>
           </div>
           <div className="flex items-center gap-3">
-            <span className={`text-xs font-mono ${isLoadingStatus ? "text-white/55" : shieldedStatus?.enabled ? "text-amber-400" : "text-white/55"}`} data-testid="text-shield-status">
-              {isLoadingStatus ? "LOADING..." : shieldedStatus?.enabled ? "ACTIVE" : "INACTIVE"}
+            <span className="text-xs font-mono text-amber-400" data-testid="text-shield-status">
+              {isLoadingStatus ? "LOADING..." : "Shield: Always Active (Deep-Shield)"}
             </span>
-            <button
-              onClick={() => toggleShielded.mutate()}
-              disabled={toggleShielded.isPending || isLoadingStatus}
-              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${isLoadingStatus ? "bg-white/5 opacity-50" : shieldedStatus?.enabled ? "bg-amber-500/60" : "bg-white/10"}`}
-              data-testid="button-toggle-shielded"
-            >
-              <span className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${shieldedStatus?.enabled ? "translate-x-6" : "translate-x-1"}`} />
-            </button>
           </div>
         </div>
         <div className="p-5">
-          <div className="grid grid-cols-2 gap-4 text-xs font-mono">
-            <div className="bg-black/20 rounded-lg border border-white/5 p-3">
-              <div className="text-white/55 uppercase tracking-wider mb-1">Standard Mode</div>
-              <div className="text-white/60">Full proprietary framework sent to AI in system prompts. Phase names, style settings, quality tiers, category labels, and quality constraints are visible to the model.</div>
-            </div>
-            <div className="bg-black/20 rounded-lg border border-amber-500/10 p-3">
-              <div className="text-amber-400/70 uppercase tracking-wider mb-1">Shielded Mode</div>
-              <div className="text-white/60">Generic analytical prompts sent to AI. Proprietary codes, framework names, and taxonomy details are applied server-side after AI response. IP protected.</div>
-            </div>
+          <div className="text-xs font-mono text-white/60 bg-black/20 rounded-lg border border-amber-500/10 p-3">
+            <div className="text-amber-400/70 uppercase tracking-wider mb-1">Deep-Shield (Always On)</div>
+            <div>Generic analytical prompts sent to AI. Proprietary codes, framework names, and taxonomy details are applied server-side after AI response. IP protected. This mode cannot be disabled.</div>
           </div>
         </div>
       </div>
