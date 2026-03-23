@@ -482,11 +482,12 @@ export default function SessionRunner() {
     if (!confirm("Are you sure you want to purge this session? This action is irreversible.")) return;
     setPurgeLoading(true);
     try {
-      const res = await adminFetch(`/api/admin/sessions/${sessionId}/purge`, { method: "POST" });
+      const res = await adminFetch(`/api/admin/sessions/${sessionId}`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ banIp: false }) });
       const data = await res.json();
       if (res.ok) {
-        toast({ title: "Session purged", description: `Session ${sessionId} has been permanently removed.` });
+        toast({ title: "Session purged", description: `Run #${sessionId} has been permanently deleted.` });
         queryClient.invalidateQueries({ queryKey: ["/api/sessions"] });
+        queryClient.invalidateQueries({ queryKey: ["/api/admin/sessions/failure-reasons"] });
       } else {
         toast({ title: "Purge failed", description: data.message, variant: "destructive" });
       }
