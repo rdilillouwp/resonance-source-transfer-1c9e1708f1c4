@@ -548,7 +548,8 @@ export default function SessionRunner() {
   const phases = (protocol.definition as any).phases || [];
   const sessionRoute = (session as any).phaseRoute as string[] | null;
   const displayPhaseIds = sessionRoute ?? ALL_PHASE_IDS;
-  const totalPhases = displayPhaseIds.length;
+  const staticTotalPhases = displayPhaseIds.length;
+  const totalPhases = autoRunStatus?.totalPhases ?? staticTotalPhases;
   const phaseRoman = (phaseId: string, fallbackIdx: number) => {
     const routeIdx = displayPhaseIds.indexOf(phaseId);
     return routeIdx >= 0 ? toRoman(routeIdx + 1) : String(fallbackIdx + 1);
@@ -574,7 +575,7 @@ export default function SessionRunner() {
   const progressPct = isComplete ? 100 : totalPhases > 0 ? Math.round((effectiveCompletedCount / totalPhases) * 100) : 0;
 
   const phaseTimeline = useMemo(() => {
-    return displayPhaseIds.map((phaseId, idx) => {
+    const baseTimeline = displayPhaseIds.map((phaseId, idx) => {
       const pe = phaseExecutions?.find(p => p.phaseId === phaseId);
       let state: "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped" = "pending";
       if (pe) {
@@ -596,7 +597,15 @@ export default function SessionRunner() {
         retries: pe?.retries ?? 0,
       };
     });
-  }, [displayPhaseIds, phaseExecutions, currentPhaseIndex, isComplete, isLocked, isKnowledgeGap]);
+    if (totalPhases > baseTimeline.length) {
+      for (let i = baseTimeline.length; i < totalPhases; i++) {
+        baseTimeline.push({ phaseNumber: i + 1, state: "pending", retries: 0 });
+      }
+    } else if (totalPhases < baseTimeline.length) {
+      return baseTimeline.slice(0, totalPhases);
+    }
+    return baseTimeline;
+  }, [displayPhaseIds, phaseExecutions, currentPhaseIndex, isComplete, isLocked, isKnowledgeGap, totalPhases]);
 
   const engineCompletedCount = useMemo(() => {
     return phaseTimeline.filter(p => p.state === "complete").length;
@@ -1177,7 +1186,7 @@ export default function SessionRunner() {
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-blue-200/80 font-mono">Progress</span>
                   <span className="text-blue-400 font-mono font-bold" data-testid="text-auto-run-progress">
-                    Phase {currentPhaseIndex + 1} / {autoRunStatus?.totalPhases ?? totalPhases} ({effectiveCompletedCount} done)
+                    Phase {currentPhaseIndex + 1} / {totalPhases} ({effectiveCompletedCount} done)
                   </span>
                 </div>
                 <div className="h-2 bg-black/40 rounded-full border border-blue-500/20 overflow-hidden">
