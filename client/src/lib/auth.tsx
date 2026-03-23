@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { getQueryFn, apiRequest } from "./queryClient";
+import { getQueryFn, apiRequest, getCsrfToken } from "./queryClient";
 
 interface AuthUser {
   id: number;
@@ -39,16 +39,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(async (email: string, password: string, totpCode?: string): Promise<{ requires2FA?: boolean; error?: string }> => {
     try {
+      const csrf = getCsrfToken();
+      const csrfHeaders = csrf ? { "x-csrf-token": csrf } : {};
       const res = await fetch("/api/auth/login", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders },
         body: JSON.stringify({ email, password, totpCode }),
         credentials: "include",
       });
       const data = await res.json();
       if (data.requires2FA) return { requires2FA: true };
       if (!res.ok) return { error: data.message || "Login failed." };
-      await fetch("/api/auth/link-sessions", { method: "POST", credentials: "include" }).catch(() => {});
+      await fetch("/api/auth/link-sessions", { method: "POST", headers: csrfHeaders, credentials: "include" }).catch(() => {});
       await refetch();
       return {};
     } catch {
@@ -58,15 +60,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const register = useCallback(async (email: string, password: string, displayName: string): Promise<{ error?: string }> => {
     try {
+      const csrf = getCsrfToken();
+      const csrfHeaders = csrf ? { "x-csrf-token": csrf } : {};
       const res = await fetch("/api/auth/register", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders },
         body: JSON.stringify({ email, password, displayName }),
         credentials: "include",
       });
       const data = await res.json();
       if (!res.ok) return { error: data.message || "Registration failed." };
-      await fetch("/api/auth/link-sessions", { method: "POST", credentials: "include" }).catch(() => {});
+      await fetch("/api/auth/link-sessions", { method: "POST", headers: csrfHeaders, credentials: "include" }).catch(() => {});
       await refetch();
       return {};
     } catch {
@@ -76,7 +80,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(async () => {
     try {
-      await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
+      const csrf = getCsrfToken();
+      await fetch("/api/auth/logout", { method: "POST", headers: csrf ? { "x-csrf-token": csrf } : {}, credentials: "include" });
     } catch {}
     queryClient.setQueryData(["/api/auth/me"], null);
     await refetch();

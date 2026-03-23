@@ -371,6 +371,7 @@ export interface IStorage {
   purgeSession(sessionId: number): Promise<void>;
 
   checkAndIncrementRateLimit(key: string, limit: number, windowMs: number): Promise<{ allowed: boolean; current: number; resetAt: Date }>;
+  clearRateLimit(key: string): Promise<void>;
   cleanupExpiredRateLimits(): Promise<number>;
 
   createGoalValidationResult(data: InsertGoalValidationResult): Promise<GoalValidationResult>;
@@ -2635,6 +2636,10 @@ export class DatabaseStorage implements IStorage {
       return { allowed: false, current: currentCount, resetAt: resetAtDate };
     }
     return { allowed: true, current: currentCount, resetAt: resetAtDate };
+  }
+
+  async clearRateLimit(key: string): Promise<void> {
+    await db.delete(rateLimits).where(eq(rateLimits.key, key));
   }
 
   async cleanupExpiredRateLimits(): Promise<number> {

@@ -3,6 +3,27 @@ import App from "./App";
 import { ContentProtectionProvider } from "./components/content-protection";
 import "./index.css";
 
+const originalFetch = window.fetch;
+window.fetch = function patchedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const method = (init?.method || "GET").toUpperCase();
+  const safeMethods = ["GET", "HEAD", "OPTIONS"];
+  if (!safeMethods.includes(method)) {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : (input as Request).url;
+    if (url.startsWith("/api") || url.startsWith(window.location.origin + "/api")) {
+      const match = document.cookie.match(/(?:^|;\s*)resonance_csrf=([^;]*)/);
+      const csrfToken = match ? decodeURIComponent(match[1]) : undefined;
+      if (csrfToken) {
+        const headers = new Headers(init?.headers);
+        if (!headers.has("x-csrf-token")) {
+          headers.set("x-csrf-token", csrfToken);
+        }
+        init = { ...init, headers };
+      }
+    }
+  }
+  return originalFetch.call(window, input, init);
+};
+
 const isTouchDevice = () => "ontouchstart" in window || navigator.maxTouchPoints > 0 || matchMedia("(pointer: coarse)").matches;
 
 const FOCUSABLE = ["INPUT", "TEXTAREA", "SELECT"];

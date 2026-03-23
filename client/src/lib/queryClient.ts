@@ -1,5 +1,10 @@
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
 
+export function getCsrfToken(): string | undefined {
+  const match = document.cookie.match(/(?:^|;\s*)resonance_csrf=([^;]*)/);
+  return match ? decodeURIComponent(match[1]) : undefined;
+}
+
 async function throwIfResNotOk(res: Response) {
   if (!res.ok) {
     const text = (await res.text()) || res.statusText;
@@ -8,7 +13,12 @@ async function throwIfResNotOk(res: Response) {
 }
 
 export function adminFetch(url: string, options: RequestInit = {}): Promise<Response> {
-  return fetch(url, { ...options, credentials: "include" });
+  const csrfToken = getCsrfToken();
+  const headers: Record<string, string> = {
+    ...(options.headers as Record<string, string> || {}),
+    ...(csrfToken ? { "x-csrf-token": csrfToken } : {}),
+  };
+  return fetch(url, { ...options, headers, credentials: "include" });
 }
 
 export async function apiRequest(
@@ -16,8 +26,10 @@ export async function apiRequest(
   url: string,
   data?: unknown | undefined,
 ): Promise<Response> {
+  const csrfToken = getCsrfToken();
   const headers: Record<string, string> = {
     ...(data ? { "Content-Type": "application/json" } : {}),
+    ...(csrfToken ? { "x-csrf-token": csrfToken } : {}),
   };
   const res = await fetch(url, {
     method,

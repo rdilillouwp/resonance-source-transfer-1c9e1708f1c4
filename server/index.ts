@@ -2,10 +2,13 @@ import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
+import { randomBytes } from "crypto";
+import cookieParser from "cookie-parser";
 
 const app = express();
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
+app.use(cookieParser());
 const httpServer = createServer(app);
 
 declare module "http" {
@@ -25,6 +28,54 @@ app.use(
 );
 
 app.use(express.urlencoded({ extended: false }));
+
+const CSRF_COOKIE = "resonance_csrf";
+const CSRF_HEADER = "x-csrf-token";
+
+app.use((req, res, next) => {
+  let csrfToken = req.cookies?.[CSRF_COOKIE];
+  if (!csrfToken) {
+    csrfToken = randomBytes(32).toString("hex");
+    res.cookie(CSRF_COOKIE, csrfToken, {
+      httpOnly: false,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "strict",
+      path: "/",
+    });
+  }
+
+  const safeMethod = ["GET", "HEAD", "OPTIONS"].includes(req.method);
+  const isExternalApi = req.path.startsWith("/v1/");
+  if (!safeMethod && req.path.startsWith("/api") && !isExternalApi) {
+    const headerToken = req.headers[CSRF_HEADER] as string | undefined;
+    if (!headerToken || headerToken !== csrfToken) {
+      return res.status(403).json({ message: "Invalid CSRF token." });
+    }
+  }
+
+  next();
+});
+
+app.use((_req, res, next) => {
+  const isDev = process.env.NODE_ENV !== "production";
+  const directives = [
+    "default-src 'self'",
+    isDev
+      ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
+      : "script-src 'self' 'unsafe-eval'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com",
+    isDev
+      ? "connect-src 'self' ws: wss:"
+      : "connect-src 'self'",
+    "img-src 'self' data: blob:",
+    "frame-ancestors 'self'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ];
+  res.setHeader("Content-Security-Policy", directives.join("; "));
+  next();
+});
 
 export function log(message: string, source = "express") {
   const formattedTime = new Date().toLocaleTimeString("en-US", {

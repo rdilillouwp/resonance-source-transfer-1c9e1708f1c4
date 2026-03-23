@@ -57,7 +57,9 @@ function ReviewsSidebar() {
 
   const handleLogout = async () => {
     try {
-      await fetch("/api/public/logout", { method: "POST", credentials: "include" });
+      const csrfMatch = document.cookie.match(/(?:^|;\s*)resonance_csrf=([^;]*)/);
+      const csrf = csrfMatch ? decodeURIComponent(csrfMatch[1]) : undefined;
+      await fetch("/api/public/logout", { method: "POST", headers: csrf ? { "x-csrf-token": csrf } : {}, credentials: "include" });
     } catch {}
     try { localStorage.removeItem("resonance_original_code"); } catch {}
     setIsAuthenticated(false);

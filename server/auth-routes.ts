@@ -23,32 +23,18 @@ const AUTH_COOKIE_OPTIONS = {
 
 const LOGIN_MAX_ATTEMPTS = 5;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
-const loginAttempts = new Map<string, { count: number; firstAttempt: number }>();
-
-function checkLoginRateLimit(key: string): { allowed: boolean; retryAfterMs?: number } {
-  const now = Date.now();
-  const entry = loginAttempts.get(key);
-  if (!entry || now - entry.firstAttempt > LOGIN_WINDOW_MS) {
-    loginAttempts.set(key, { count: 1, firstAttempt: now });
-    return { allowed: true };
+async function checkLoginRateLimit(key: string): Promise<{ allowed: boolean; retryAfterMs?: number }> {
+  const result = await storage.checkAndIncrementRateLimit(key, LOGIN_MAX_ATTEMPTS, LOGIN_WINDOW_MS);
+  if (!result.allowed) {
+    const retryAfterMs = Math.max(0, result.resetAt.getTime() - Date.now());
+    return { allowed: false, retryAfterMs };
   }
-  if (entry.count >= LOGIN_MAX_ATTEMPTS) {
-    return { allowed: false, retryAfterMs: LOGIN_WINDOW_MS - (now - entry.firstAttempt) };
-  }
-  entry.count++;
   return { allowed: true };
 }
 
-function clearLoginAttempts(key: string): void {
-  loginAttempts.delete(key);
+async function clearLoginAttempts(key: string): Promise<void> {
+  await storage.clearRateLimit(key);
 }
-
-setInterval(() => {
-  const now = Date.now();
-  for (const [key, entry] of loginAttempts) {
-    if (now - entry.firstAttempt > LOGIN_WINDOW_MS) loginAttempts.delete(key);
-  }
-}, 60 * 1000);
 
 const OAUTH_STATE_COOKIE = "resonance_oauth_state";
 const OAUTH_STATE_COOKIE_OPTIONS = {
@@ -380,10 +366,10 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
 
       const ip = req.ip || req.socket.remoteAddress || "unknown";
       const rateLimitKey = `${ip}:${normalizedEmail}`;
-      const rateCheck = checkLoginRateLimit(rateLimitKey);
+      const rateCheck = await checkLoginRateLimit(rateLimitKey);
       if (!rateCheck.allowed) {
         const retryMinutes = Math.ceil((rateCheck.retryAfterMs || 0) / 60000);
-        return res.status(429).json({ message: `Too many login attempts. Please try again in ${retryMinutes} minute(s).` });
+        return res.status(429).json({ message: `Too many login attempts. Please try again in ${retryMinutes} ${retryMinutes === 1 ? "minute" : "minutes"}.` });
       }
 
       const account = await storage.getAccountByEmail(normalizedEmail);
@@ -423,7 +409,7 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
         }
       }
 
-      clearLoginAttempts(rateLimitKey);
+      await clearLoginAttempts(rateLimitKey);
       const authToken = await createAuthSession(account.id);
       res.cookie(AUTH_COOKIE, authToken, AUTH_COOKIE_OPTIONS);
 

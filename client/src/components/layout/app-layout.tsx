@@ -75,7 +75,9 @@ const hiddenNavItems: NavItem[] = [
 const allNavItemsWithHidden: NavItem[] = [...allNavItems, ...hiddenNavItems];
 
 function handleAdminLogout() {
-  fetch("/api/admin/logout", { method: "POST", credentials: "include" }).finally(() => {
+  const match = document.cookie.match(/(?:^|;\s*)resonance_csrf=([^;]*)/);
+  const csrf = match ? decodeURIComponent(match[1]) : undefined;
+  fetch("/api/admin/logout", { method: "POST", headers: csrf ? { "x-csrf-token": csrf } : {}, credentials: "include" }).finally(() => {
     window.location.href = "/";
   });
 }
