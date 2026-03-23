@@ -1,0 +1,295 @@
+You are performing a full-system integrity correction on a production-grade runtime.
+
+This is NOT a patch task.
+This is a consistency, architecture, and truth-alignment correction.
+
+Do not introduce shortcuts.
+Do not introduce compression.
+Do not remove existing functionality.
+Do not weaken validation layers.
+
+Your objective is to eliminate all identified inconsistencies between:
+- runtime behavior
+- configuration state
+- audit logging
+- admin observability
+- phase execution integrity
+
+--------------------------------------------------
+SECTION 1 — SHIELDED MODE TRUTH ALIGNMENT
+--------------------------------------------------
+
+Current problem:
+- Runtime always uses deep-shield prompts
+- Database setting says shielded = false
+- Admin tools rely on incorrect value
+- Audit logs missing shield state
+
+This creates a SYSTEM TRUTH DESYNC.
+
+Required fix (choose ONE approach and enforce consistently):
+
+OPTION A (preferred):
+- Remove shielded setting entirely from database and API
+- Treat deep-shield as always ON
+- Remove any logic branching on shielded flag
+- Update admin UI to reflect "Shield: Always Active (Deep-Shield)"
+
+OPTION B:
+- Force database setting to true at all times
+- Prevent mutation of this value
+- Ensure all endpoints read the correct value
+
+Additionally:
+- Add session-level audit log entry:
+  event: "session_shielded_mode"
+  value: "deep-shield"
+  timestamp: session start
+
+- Ensure all admin endpoints reflect ACTUAL runtime state, not legacy config
+
+--------------------------------------------------
+SECTION 2 — PROMPT SOURCE UNIFICATION
+--------------------------------------------------
+
+Current problem:
+- Runtime uses: deep-shield.ts
+- Comparison endpoint uses: shielded-prompts.ts (deprecated)
+
+This creates FALSE OBSERVABILITY.
+
+Required fix:
+- Replace ALL prompt generation paths with:
+  buildDeepShieldPrompt()
+
+- Delete or fully deprecate:
+  shielded-prompts.ts
+
+- Ensure:
+  POST /api/admin/shielded/compare
+  uses the SAME prompt builder as runtime
+
+- Validate:
+  Comparison output must EXACTLY match runtime prompt structure
+
+--------------------------------------------------
+SECTION 3 — CONTINUATION LOOP ISOLATION FIX
+--------------------------------------------------
+
+Current problem:
+- AI output is re-injected as assistant message
+- Prompt inspector re-scans it
+- Causes false PROTOCOL_ISOLATION_BREACH
+
+This is a RECURSION COLLISION bug.
+
+Required fix:
+
+When performing continuation calls:
+- DO NOT re-inspect assistant-generated content
+
+Implementation:
+
+callModel({
+  messages: continuationMessages,
+  skipInspection: true
+})
+
+Rules:
+- Only skip inspection for continuation calls
+- NEVER skip inspection for user input
+- NEVER skip inspection for initial model call
+
+Rationale:
+Continuation content is already validated output, not new input.
+
+--------------------------------------------------
+SECTION 4 — PHANTOM MODULE (Mundefined) ELIMINATION
+--------------------------------------------------
+
+Current problem:
+- Module list includes undefined phase IDs
+- Produces:
+  moduleId: "Mundefined"
+  false FAIL states
+  skewed metrics
+
+This is a PHASE MAPPING FAILURE.
+
+Required fix:
+
+- Trace module generation pipeline in:
+  GET /api/admin/test-run/:id
+
+- Enforce:
+  Only valid phase IDs from protocol definition are allowed
+
+- Add guard:
+  if (!phaseId || phaseId === undefined) → SKIP ENTRY
+
+- Validate:
+  Total modules must equal EXACT number of defined phases
+  No extras
+  No nulls
+  No undefined
+
+- Add assertion:
+  Throw internal error if phase count mismatch occurs
+
+--------------------------------------------------
+SECTION 5 — INPUT VALIDATION HARDENING
+--------------------------------------------------
+
+Current problem:
+- Non-string input causes 500 crash via .trim()
+
+Required fix:
+
+Before ANY processing:
+
+if (typeof input !== "string") {
+  return 400 response:
+  { error: "Input must be a string" }
+}
+
+Additionally:
+- Apply before:
+  trimming
+  length checks
+  parsing
+  routing
+
+Ensure:
+- No internal method names leak
+- No stack traces exposed
+
+--------------------------------------------------
+SECTION 6 — AUDIT TRAIL COMPLETENESS
+--------------------------------------------------
+
+Current problem:
+- No record of shield mode per session
+
+Required fix:
+
+On session creation:
+- Write audit entry:
+
+{
+  event: "session_shielded_mode",
+  value: "deep-shield",
+  sessionId,
+  timestamp
+}
+
+Ensure:
+- Included in session audit logs
+- Accessible via admin endpoints
+- Immutable after creation
+
+--------------------------------------------------
+SECTION 7 — TEST-RUN CONCURRENCY CONTROL
+--------------------------------------------------
+
+Current problem:
+- Unlimited concurrent test runs
+- Risk of API exhaustion and cost spikes
+
+Required fix:
+
+- Add per-admin guard:
+
+If active test-run exists:
+  return 429:
+  { error: "Test already running" }
+
+OR
+
+- Implement soft limit:
+  max 2 concurrent runs per admin
+
+Ensure:
+- No duplicate runs from rapid clicks
+- No race condition on creation
+
+--------------------------------------------------
+SECTION 8 — PHASE 20 HARDLOCK HANDLING (DO NOT WEAKEN CORE LOGIC)
+--------------------------------------------------
+
+Observed behavior:
+- Hardlock occurs on minimal input
+- This is CORRECT behavior
+
+Do NOT disable or weaken integrity checks.
+
+Instead implement:
+
+Test-mode override:
+
+if (mode === "test") {
+  relax hardlock threshold OR
+  allow phase_20 to pass with warning
+}
+
+Ensure:
+- Production logic remains strict
+- Test runs do not falsely inflate failure rates
+
+--------------------------------------------------
+SECTION 9 — RESPONSE STRUCTURE CONSISTENCY
+--------------------------------------------------
+
+Current problem:
+- test-run response uses completedCount only
+
+Required fix:
+
+Return full structure:
+
+{
+  completedCount,
+  passedCount,
+  failedCount,
+  hardlockedCount
+}
+
+Ensure:
+- All client expectations are satisfied
+- No undefined fields
+
+--------------------------------------------------
+SECTION 10 — FINAL SYSTEM VALIDATION
+--------------------------------------------------
+
+After all fixes:
+
+You MUST verify:
+
+1. No Mundefined modules exist
+2. Shielded mode is consistent across:
+   - runtime
+   - API
+   - admin UI
+   - audit logs
+3. Continuation calls never trigger inspection
+4. A/B comparison matches runtime prompts exactly
+5. Invalid input never produces 500 errors
+6. Concurrent test-run limit is enforced
+7. Phase count matches protocol definition exactly
+
+If ANY inconsistency remains:
+DO NOT SHIP
+
+--------------------------------------------------
+OUTPUT REQUIREMENT
+--------------------------------------------------
+
+Return:
+
+1. Summary of changes made
+2. Files modified
+3. Confirmation of each validation check
+4. Any remaining edge risks (if present)
+
+Do NOT summarize implementation details.
+Do NOT skip validation steps.

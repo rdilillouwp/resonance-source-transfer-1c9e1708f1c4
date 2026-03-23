@@ -126,3 +126,9 @@ id = "tvvVgYzrUzbwLYLYBv5nB"
 uri = "file://torture-audit-report.md"
 type = "text"
 title = "Torture Audit Report — Final"
+
+[[outputs]]
+id = "s_CRaWgNz2tA2B6R2PsZ7"
+uri = "file://cognition-verification-report.md"
+type = "text"
+title = "Cognition Verification Report — Run 321"
