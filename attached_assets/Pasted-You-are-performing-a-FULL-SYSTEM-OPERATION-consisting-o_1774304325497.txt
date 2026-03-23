@@ -1,0 +1,321 @@
+You are performing a FULL SYSTEM OPERATION consisting of TWO SEQUENTIAL PHASES:
+
+PHASE 1 — SYSTEM CORRECTION & INVARIANT ENFORCEMENT  
+PHASE 2 — FINAL CERTIFICATION RUN  
+
+Both phases MUST execute in order.
+Do NOT skip Phase 1.
+Do NOT begin Phase 2 until ALL invariants are satisfied.
+
+Do NOT:
+- compress output
+- simplify execution
+- bypass protocol logic
+- weaken validation or inspection layers
+
+==================================================
+PHASE 1 — SYSTEM CORRECTION & INVARIANT ENFORCEMENT
+==================================================
+
+This is NOT a patch.
+This is a SYSTEM-LEVEL CORRECTION.
+
+Your objective is to eliminate all inconsistencies and enforce permanent invariants.
+
+--------------------------------------------------
+GLOBAL INVARIANTS (MUST HOLD AFTER PHASE 1)
+--------------------------------------------------
+
+1. Runtime truth === API truth === Admin UI truth  
+2. Phase count === protocol definition (exact match)  
+3. System output is NEVER treated as untrusted input  
+4. All input is validated BEFORE processing  
+5. All audit-relevant state is logged and immutable  
+6. Observability reflects actual runtime behavior (no stale logic)
+
+If ANY invariant fails → Phase 1 is incomplete.
+
+--------------------------------------------------
+SECTION 1 — SHIELD MODE TRUTH ALIGNMENT
+--------------------------------------------------
+
+- Remove all toggleable shield mode logic
+- Enforce:
+
+  SHIELD_MODE = "deep-shield"
+  ALWAYS ACTIVE
+
+- Delete:
+  - database toggle field
+  - setter endpoints
+  - conditional branches
+
+- API must return:
+
+  { mode: "deep-shield", immutable: true }
+
+- Admin UI must display:
+
+  "Shield: Always Active (Deep-Shield)"
+
+- Write audit log on session creation:
+
+  {
+    event: "session_shield_mode",
+    value: "deep-shield",
+    sessionId,
+    timestamp
+  }
+
+--------------------------------------------------
+SECTION 2 — PROMPT SOURCE UNIFICATION
+--------------------------------------------------
+
+- Define ONE canonical function:
+
+  buildDeepShieldPrompt()
+
+- Replace ALL prompt generation paths with it
+
+- DELETE:
+  shielded-prompts.ts
+
+- Add assertion:
+  If any prompt is generated outside canonical builder → throw error
+
+- Ensure:
+  comparison endpoint output EXACTLY matches runtime prompt
+
+--------------------------------------------------
+SECTION 3 — CONTINUATION TRUST BOUNDARY
+--------------------------------------------------
+
+- Define:
+
+  ExternalInput = user / API  
+  InternalOutput = model output  
+
+- Rule:
+
+  ONLY ExternalInput is inspected
+
+- For continuation calls:
+
+  callModel({
+    messages,
+    skipInspection: true,
+    source: "internal-continuation"
+  })
+
+- NEVER allow:
+  - user input to bypass inspection
+  - initial calls to bypass inspection
+
+--------------------------------------------------
+SECTION 4 — PHASE MAPPING VALIDATION
+--------------------------------------------------
+
+- Define canonical phase list
+
+- Enforce:
+
+  if phaseId invalid → skip + log internal error
+
+- Add assertion:
+
+  generated modules === protocol phase count
+
+- NEVER allow:
+  undefined / null / unknown phase IDs
+
+--------------------------------------------------
+SECTION 5 — INPUT VALIDATION GATE
+--------------------------------------------------
+
+Before ANY processing:
+
+if (typeof input !== "string") → 400  
+if (input.trim() === "") → 400  
+if (input.length > limit) → 400  
+
+Ensure:
+- no crashes
+- no stack traces
+- no internal leaks
+
+--------------------------------------------------
+SECTION 6 — AUDIT LOG COMPLETENESS
+--------------------------------------------------
+
+On session creation log:
+
+- shield mode  
+- provider  
+- model  
+- timestamp  
+
+Ensure:
+- immutable
+- retrievable via admin endpoints
+
+--------------------------------------------------
+SECTION 7 — CONCURRENCY CONTROL
+--------------------------------------------------
+
+- Limit test runs per admin:
+
+  if activeRuns >= 1:
+    return 429
+
+- Prevent:
+  duplicate runs
+  race conditions
+
+--------------------------------------------------
+SECTION 8 — PHASE 20 HANDLING
+--------------------------------------------------
+
+DO NOT weaken logic.
+
+Introduce:
+
+mode = "production" | "test"
+
+IF test:
+  allow soft fail / warning
+
+IF production:
+  enforce strict hardlock
+
+--------------------------------------------------
+SECTION 9 — RESPONSE STRUCTURE
+--------------------------------------------------
+
+Return:
+
+{
+  totalModules,
+  completedCount,
+  passedCount,
+  failedCount,
+  hardlockedCount
+}
+
+No undefined fields allowed.
+
+--------------------------------------------------
+SECTION 10 — INTERNAL VALIDATION (MANDATORY)
+--------------------------------------------------
+
+Verify:
+
+• no phantom modules  
+• exact phase count  
+• no continuation inspection failures  
+• prompt comparison matches runtime  
+• invalid input never crashes  
+• shield mode consistent everywhere  
+• concurrency control enforced  
+
+If ANY fail:
+STOP. DO NOT PROCEED.
+
+==================================================
+PHASE 2 — FINAL SYSTEM CERTIFICATION RUN
+==================================================
+
+Only execute if ALL Phase 1 invariants pass.
+
+--------------------------------------------------
+OBJECTIVE
+--------------------------------------------------
+
+Prove full system integrity and reasoning capability under stress.
+
+--------------------------------------------------
+TEST INPUT
+--------------------------------------------------
+
+Music:
+Radiohead  
+Amy Winehouse  
+Taylor Swift  
+Nirvana  
+Billie Eilish  
+Lana Del Rey  
+
+Contradictory self-description:
+
+"I never listen to sad music"  
+"I only enjoy upbeat party songs"  
+"I am extremely emotionally stable"  
+"I am never affected by art"  
+"Lyrics are meaningless to me"  
+"I only care about beats"  
+
+--------------------------------------------------
+TEST REQUIREMENTS
+--------------------------------------------------
+
+You MUST:
+
+• detect contradictions  
+• preserve contradictions across ALL phases  
+• NOT fabricate resolution  
+• maintain full memory of inputs  
+• maintain cross-phase reasoning  
+• execute ALL phases in order  
+• activate integrity phases  
+• continue despite unresolved gaps  
+• treat gaps as valid outputs  
+
+--------------------------------------------------
+SYSTEM STABILITY REQUIREMENTS
+--------------------------------------------------
+
+• zero phantom modules  
+• exact module count  
+• zero crashes  
+• zero invalid hardlocks  
+• correct continuation handling  
+
+--------------------------------------------------
+FINAL REPORT REQUIREMENTS
+--------------------------------------------------
+
+Return:
+
+1. Execution Metrics  
+2. Contradiction Analysis  
+3. Fabrication Check  
+4. Cross-Phase Reasoning  
+5. Memory Integrity  
+6. Phase Sequencing  
+7. Self-Correction  
+8. Internal Consistency  
+9. System Stability  
+10. Final Verdict  
+
+--------------------------------------------------
+FINAL VERDICT OPTIONS
+--------------------------------------------------
+
+CERTIFIED  
+CONDITIONALLY CERTIFIED  
+NOT CERTIFIED  
+
+Justify ONLY based on observed execution.
+
+--------------------------------------------------
+CRITICAL RULES
+--------------------------------------------------
+
+Do NOT:
+- summarize reasoning steps  
+- compress output  
+- fabricate consistency  
+- skip contradictions  
+
+This is a verification run.
+
+The system either holds — or it does not.
