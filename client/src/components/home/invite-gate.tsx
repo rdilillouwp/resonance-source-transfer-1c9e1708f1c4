@@ -326,6 +326,19 @@ export function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: s
     >
       <AnimatedBackground />
 
+      <div className="absolute top-0 left-0 right-0 z-20 flex justify-between items-center px-4 py-3 sm:px-6 sm:py-4">
+        <Link href="/login" data-testid="link-login-header">
+          <Button
+            variant="ghost"
+            className="font-mono text-xs sm:text-sm tracking-wider gap-1.5 px-3 py-2 h-auto"
+            style={{ color: "rgba(229,233,240,0.75)", background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.15)" }}
+          >
+            <LogIn className="w-3.5 h-3.5" />
+            Sign In
+          </Button>
+        </Link>
+      </div>
+
       <div className="relative z-10 min-h-[100dvh] flex flex-col items-center justify-center px-5 py-6 sm:px-8 sm:py-10 lg:py-14">
         <div className="w-full max-w-2xl lg:max-w-3xl animate-fade-up">
 
