@@ -624,6 +624,64 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
     res.json({ message: "Sessions linked to your account." });
   });
 
+  app.post("/api/auth/session-token", async (req: Request, res: Response) => {
+    try {
+      const account = await getAuthenticatedAccount(req);
+      if (!account) {
+        return res.status(401).json({ message: "Authentication required." });
+      }
+
+      const existingSessionToken = getCookies(req).resonance_session;
+      if (existingSessionToken) {
+        const existingSession = await storage.getUserSessionByToken(existingSessionToken);
+        if (existingSession) {
+          return res.json({
+            token: existingSessionToken,
+            isAdmin: account.role === "admin",
+          });
+        }
+      }
+
+      let inviteCodeId = account.inviteCodeId;
+      if (!inviteCodeId) {
+        const systemCode = "__ACCOUNT_" + account.id + "__";
+        let systemInvite = await storage.getInviteCodeByCode(systemCode);
+        if (!systemInvite) {
+          systemInvite = await storage.createInviteCode(
+            `Account #${account.id} auto-access`,
+            9999,
+            systemCode
+          );
+        }
+        inviteCodeId = systemInvite.id;
+        await storage.updateAccount(account.id, { inviteCodeId: systemInvite.id });
+      }
+
+      const token = randomUUID();
+      await db.execute(
+        sql`INSERT INTO user_sessions (invite_code_id, account_id, session_token, terms_accepted_at, is_admin)
+            VALUES (${inviteCodeId}, ${account.id}, ${token}, NOW(), ${account.role === "admin"})`
+      );
+
+      const RESONANCE_COOKIE_OPTIONS = {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "strict" as const,
+        path: "/",
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+      };
+      res.cookie("resonance_session", token, RESONANCE_COOKIE_OPTIONS);
+
+      return res.json({
+        token,
+        isAdmin: account.role === "admin",
+      });
+    } catch (err: any) {
+      console.error("[auth] session-token error:", err);
+      return res.status(500).json({ message: "Failed to create session." });
+    }
+  });
+
   app.get("/api/auth/oauth/google", (req: Request, res: Response) => {
     const clientId = process.env.GOOGLE_CLIENT_ID;
     const redirectUri = `${getAppUrl()}/api/auth/oauth/google/callback`;

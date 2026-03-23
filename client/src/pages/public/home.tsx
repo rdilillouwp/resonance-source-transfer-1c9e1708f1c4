@@ -39,6 +39,7 @@ import { PatentNoticeFooter } from "@/components/patent-notice";
 import { LegalFooterLinks } from "@/components/legal-footer";
 import { OnboardingOverlay, useOnboarding } from "@/components/home/onboarding-overlay";
 import { WheelLegend } from "@/components/home/wheel-legend";
+import { useAuth } from "@/lib/auth";
 
 export default function PublicHome() {
   const [activeSection, setActiveSection] = useState<Section>(() => {
@@ -106,6 +107,35 @@ export default function PublicHome() {
   const runStartRef = useRef<number | null>(null);
   const prevCompletedRef = useRef<number>(0);
   const outputSeenRef = useRef<boolean>(false);
+  const { user: authUser, isAuthenticated: isAccountAuthenticated, isLoading: authLoading } = useAuth();
+  const authBypassAttempted = useRef(false);
+
+  useEffect(() => {
+    if (authLoading || accessToken || authBypassAttempted.current || !isAccountAuthenticated) return;
+    authBypassAttempted.current = true;
+    (async () => {
+      try {
+        const res = await fetch("/api/auth/session-token", {
+          method: "POST",
+          credentials: "include",
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.token) {
+            try { localStorage.setItem("resonance_terms_accepted", "true"); } catch {}
+            setTermsAccepted(true);
+            setAccessToken(data.token);
+            if (data.isAdmin) {
+              isAdminRef.current = true;
+              setIsAdmin(true);
+              setViewOnly(false);
+              setUserCode("ADMIN");
+            }
+          }
+        }
+      } catch {}
+    })();
+  }, [authLoading, isAccountAuthenticated, accessToken]);
 
   useEffect(() => {
     const loaded: Record<string, string> = {};
