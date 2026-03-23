@@ -357,6 +357,9 @@ export default function SessionRunner() {
   const [phaseOutputsOpen, setPhaseOutputsOpen] = useState(false);
   const [exportingReport, setExportingReport] = useState(false);
   const [selectedDisplayMode, setSelectedDisplayMode] = useState<string | null>(null);
+  const [phaseCountNotice, setPhaseCountNotice] = useState<string | null>(null);
+  const [phaseCountNoticeFading, setPhaseCountNoticeFading] = useState(false);
+  const prevTotalPhasesRef = useRef<number | null>(null);
 
   const displayModeMutation = useMutation({
     mutationFn: async (mode: string) => {
@@ -550,6 +553,27 @@ export default function SessionRunner() {
   const displayPhaseIds = sessionRoute ?? ALL_PHASE_IDS;
   const staticTotalPhases = displayPhaseIds.length;
   const totalPhases = autoRunStatus?.totalPhases ?? staticTotalPhases;
+
+  useEffect(() => {
+    if (prevTotalPhasesRef.current !== null && prevTotalPhasesRef.current !== totalPhases) {
+      const msg = totalPhases > prevTotalPhasesRef.current
+        ? "Analysis depth adjusted based on your responses"
+        : "Analysis path optimized";
+      setPhaseCountNotice(msg);
+      setPhaseCountNoticeFading(false);
+      prevTotalPhasesRef.current = totalPhases;
+      const fadeTimer = setTimeout(() => setPhaseCountNoticeFading(true), 4000);
+      const dismissTimer = setTimeout(() => {
+        setPhaseCountNotice(null);
+        setPhaseCountNoticeFading(false);
+      }, 5000);
+      return () => {
+        clearTimeout(fadeTimer);
+        clearTimeout(dismissTimer);
+      };
+    }
+    prevTotalPhasesRef.current = totalPhases;
+  }, [totalPhases]);
   const phaseRoman = (phaseId: string, fallbackIdx: number) => {
     const routeIdx = displayPhaseIds.indexOf(phaseId);
     return routeIdx >= 0 ? toRoman(routeIdx + 1) : String(fallbackIdx + 1);
@@ -775,6 +799,23 @@ export default function SessionRunner() {
             <span className="text-muted-foreground">Phase</span>
             <span className="text-blue-400" data-testid="text-phase-index">{currentPhaseIndex + 1}/{totalPhases}</span>
           </div>
+          {phaseCountNotice && (
+            <div
+              className={`flex items-center gap-1.5 bg-blue-500/10 px-2.5 py-1 rounded-md border border-blue-500/30 transition-opacity duration-700 ${phaseCountNoticeFading ? "opacity-0" : "opacity-100"}`}
+              data-testid="notice-phase-count-change"
+            >
+              <Sparkles className="w-3 h-3 text-blue-400 shrink-0" />
+              <span className="text-blue-300 text-[11px]">{phaseCountNotice}</span>
+              <button
+                onClick={() => { setPhaseCountNotice(null); setPhaseCountNoticeFading(false); }}
+                className="ml-1 text-blue-400/60 hover:text-blue-300 transition-colors"
+                data-testid="button-dismiss-phase-notice"
+                aria-label="Dismiss notice"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          )}
           <div className="flex items-center gap-1.5 bg-black/40 px-2.5 py-1 rounded-md border border-border/40">
             <Clock className="w-3 h-3 text-muted-foreground" />
             <span className="text-foreground">{formatElapsed(elapsedSeconds)}</span>
