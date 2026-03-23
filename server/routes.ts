@@ -2923,6 +2923,7 @@ export async function registerRoutes(
       const { buildPhasePrompt } = await import("./lib/runtime/executors/phase-executor");
       const { buildShieldedPhasePrompt, sanitizeShieldedText } = await import("./lib/runtime/shielded-prompts");
       const { mapShieldedResponse } = await import("./lib/runtime/shielded-mapper");
+      const { buildDeepShieldPrompt, assembleDeepShieldOutput, hasDeepShieldPrompt } = await import("./lib/runtime/deep-shield");
       const { callModel } = await import("./lib/runtime/providers");
       type PhaseDefinition = import("./lib/runtime/types").PhaseDefinition;
 
@@ -2942,14 +2943,18 @@ export async function registerRoutes(
 
       const standardPriorOutputs: Record<string, string> = {};
       const shieldedPriorOutputs: Record<string, string> = {};
-      const chainResults: Array<{ phaseId: string; standard: string; shieldedRaw: string }> = [];
+      const deepPriorOutputs: Record<string, string> = {};
+      const chainResults: Array<{ phaseId: string; standard: string; shieldedRaw: string; deepRaw: string }> = [];
 
       let finalStandardResult: { output: string; promptTokens: number; completionTokens: number; model: string } | null = null;
       let finalShieldedResult: { output: string; promptTokens: number; completionTokens: number; model: string } | null = null;
+      let finalDeepResult: { output: string; promptTokens: number; completionTokens: number; model: string } | null = null;
       let finalMapped: ReturnType<typeof mapShieldedResponse> | null = null;
+      let finalDeepAssembled: { output: string; mappingNotes: string[] } | null = null;
       type ModelMessage = import("./lib/runtime/providers").ModelMessage;
       let finalStandardMessages: ModelMessage[] = [];
       let finalShieldedMessages: ModelMessage[] = [];
+      let finalDeepMessages: ModelMessage[] = [];
 
       for (const phase of phasesToRun) {
         const isFinal = phase.id === targetPhase.id;
@@ -2970,32 +2975,48 @@ export async function registerRoutes(
           skipInspection: false,
         });
 
+        const deepMessages = buildDeepShieldPrompt(phase, userInput, deepPriorOutputs, undefined, parsedAnalysisType);
+        const deepResult = await callModel({
+          provider: resolvedProvider,
+          messages: deepMessages,
+          maxTokens: 16000,
+          skipInspection: true,
+        });
+
         standardPriorOutputs[phase.id] = stdResult.output;
         shieldedPriorOutputs[phase.id] = sanitizeShieldedText(shldResult.output);
+        deepPriorOutputs[phase.id] = deepResult.output;
 
-        chainResults.push({ phaseId: phase.id, standard: stdResult.output, shieldedRaw: shldResult.output });
+        chainResults.push({ phaseId: phase.id, standard: stdResult.output, shieldedRaw: shldResult.output, deepRaw: deepResult.output });
 
         if (isFinal) {
           finalStandardResult = stdResult;
           finalShieldedResult = shldResult;
+          finalDeepResult = deepResult;
           finalMapped = mapShieldedResponse(shldResult.output, phase.id, parsedAnalysisType);
+          finalDeepAssembled = assembleDeepShieldOutput(deepResult.output, phase.id, parsedAnalysisType);
           finalStandardMessages = stdMessages;
           finalShieldedMessages = shldMessages;
+          finalDeepMessages = deepMessages;
         }
       }
 
-      if (!finalStandardResult || !finalShieldedResult || !finalMapped) {
+      if (!finalStandardResult || !finalShieldedResult || !finalDeepResult || !finalMapped || !finalDeepAssembled) {
         return res.status(500).json({ message: "Comparison execution failed" });
       }
 
       const stdOutput = finalStandardResult.output;
       const shldOutput = finalMapped.mappedOutput;
+      const deepOutput = finalDeepAssembled.output;
       const stdWordCount = stdOutput.split(/\s+/).filter(Boolean).length;
       const shldWordCount = shldOutput.split(/\s+/).filter(Boolean).length;
+      const deepWordCount = deepOutput.split(/\s+/).filter(Boolean).length;
       const stdHeadings = (stdOutput.match(/^#+\s.+|^[A-Z][A-Z\s&/]+:/gm) || []).length;
       const shldHeadings = (shldOutput.match(/^#+\s.+|^[A-Z][A-Z\s&/]+:/gm) || []).length;
+      const deepHeadings = (deepOutput.match(/^#+\s.+|^[A-Z][A-Z\s&/]+:/gm) || []).length;
       const stdParagraphs = stdOutput.split(/\n\n+/).filter(s => s.trim().length > 0).length;
       const shldParagraphs = shldOutput.split(/\n\n+/).filter(s => s.trim().length > 0).length;
+      const deepParagraphs = deepOutput.split(/\n\n+/).filter(s => s.trim().length > 0).length;
 
       let comparisonVerdict: string | undefined;
       try {
@@ -3007,19 +3028,25 @@ export async function registerRoutes(
       }
 
       const diffMetrics = {
-        wordCount: { standard: stdWordCount, shielded: shldWordCount, delta: shldWordCount - stdWordCount, deltaPercent: stdWordCount > 0 ? Math.round(((shldWordCount - stdWordCount) / stdWordCount) * 100) : 0 },
-        headingCount: { standard: stdHeadings, shielded: shldHeadings, delta: shldHeadings - stdHeadings },
-        paragraphCount: { standard: stdParagraphs, shielded: shldParagraphs, delta: shldParagraphs - stdParagraphs },
+        wordCount: { standard: stdWordCount, shielded: shldWordCount, deep: deepWordCount, delta: shldWordCount - stdWordCount, deltaPercent: stdWordCount > 0 ? Math.round(((shldWordCount - stdWordCount) / stdWordCount) * 100) : 0 },
+        headingCount: { standard: stdHeadings, shielded: shldHeadings, deep: deepHeadings, delta: shldHeadings - stdHeadings },
+        paragraphCount: { standard: stdParagraphs, shielded: shldParagraphs, deep: deepParagraphs, delta: shldParagraphs - stdParagraphs },
         tokenEfficiency: {
           standard: { promptTokens: finalStandardResult.promptTokens, completionTokens: finalStandardResult.completionTokens },
           shielded: { promptTokens: finalShieldedResult.promptTokens, completionTokens: finalShieldedResult.completionTokens },
+          deep: { promptTokens: finalDeepResult.promptTokens, completionTokens: finalDeepResult.completionTokens },
           promptSavings: finalStandardResult.promptTokens - finalShieldedResult.promptTokens,
+          deepPromptSavings: finalStandardResult.promptTokens - finalDeepResult.promptTokens,
         },
         codesExtracted: { tones: finalMapped.toneCodes.length, tiers: finalMapped.tierCodes.length, archetypes: finalMapped.archetypeCodes.length },
         chainDepth: phasesToRun.length,
         chainPhaseIds: phasesToRun.map(p => p.id),
         verdict: comparisonVerdict,
       };
+
+      const deepShieldSystemContent = typeof finalDeepMessages[0]?.content === "string" ? finalDeepMessages[0].content : "[complex]";
+      const deepShieldUserContent = finalDeepMessages[1]?.content;
+      const deepUserPreview = typeof deepShieldUserContent === "string" ? deepShieldUserContent.slice(0, 800) : "[complex]";
 
       res.json({
         phaseId: targetPhase.id,
@@ -3029,6 +3056,7 @@ export async function registerRoutes(
           phaseId: cr.phaseId,
           standardPreview: cr.standard.slice(0, 500),
           shieldedPreview: cr.shieldedRaw.slice(0, 500),
+          deepPreview: cr.deepRaw.slice(0, 500),
         })),
         standard: {
           output: finalStandardResult.output,
@@ -3049,7 +3077,110 @@ export async function registerRoutes(
           tierCodes: finalMapped.tierCodes,
           archetypeCodes: finalMapped.archetypeCodes,
         },
+        deepShield: {
+          rawOutput: finalDeepResult.output,
+          assembledOutput: finalDeepAssembled.output,
+          promptTokens: finalDeepResult.promptTokens,
+          completionTokens: finalDeepResult.completionTokens,
+          model: finalDeepResult.model,
+          systemPrompt: deepShieldSystemContent.slice(0, 500),
+          userPromptPreview: deepUserPreview,
+          mappingNotes: finalDeepAssembled.mappingNotes,
+          hasDeepPrompt: hasDeepShieldPrompt(targetPhase.id),
+          methodologyExposure: "minimal",
+        },
         diffMetrics,
+      });
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/shielded/prompt-audit", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const { phaseId, userInput = "Sample playlist: Radiohead - Everything In Its Right Place, Kendrick Lamar - u, Frank Ocean - Self Control", analysisType } = req.body;
+
+      const { buildPhasePrompt } = await import("./lib/runtime/executors/phase-executor");
+      const { buildShieldedPhasePrompt } = await import("./lib/runtime/shielded-prompts");
+      const { buildDeepShieldPrompt, hasDeepShieldPrompt } = await import("./lib/runtime/deep-shield");
+      type PhaseDefinition = import("./lib/runtime/types").PhaseDefinition;
+
+      const protocolData = await storage.getProtocol(1);
+      if (!protocolData) return res.status(500).json({ message: "No protocol loaded" });
+      const phases: PhaseDefinition[] = (protocolData.definition as { phases: any[] }).phases;
+      const phase = phaseId ? phases.find((p) => p.id === phaseId) : phases[0];
+      if (!phase) return res.status(400).json({ message: `Phase ${phaseId} not found` });
+
+      const parsedAnalysisType = analysisType ? { categoryId: analysisType.categoryId || "full-protocol", typeId: analysisType.typeId || "default" } : undefined;
+
+      const stdMessages = buildPhasePrompt(phase, userInput, {}, undefined, parsedAnalysisType);
+      const shldMessages = buildShieldedPhasePrompt(phase, userInput, {}, undefined, parsedAnalysisType);
+      const deepMessages = buildDeepShieldPrompt(phase, userInput, {}, undefined, parsedAnalysisType);
+
+      const extractText = (msgs: any[]) => msgs.map((m: any) => {
+        const content = typeof m.content === "string" ? m.content : JSON.stringify(m.content);
+        return { role: m.role, content, charCount: content.length };
+      });
+
+      const stdExtracted = extractText(stdMessages);
+      const shldExtracted = extractText(shldMessages);
+      const deepExtracted = extractText(deepMessages);
+
+      const methodologyTerms = [
+        "signal reconstruction", "identity tiering", "tone code", "tier code",
+        "archetype code", "collapse point", "resonance", "hardlock", "enforcement",
+        "symbolic transformation", "psychographic", "trauma sequence", "ritual repair",
+        "behavioral resonance", "ECPE", "ECRE", "cold load", "phase_",
+        "literal observation layer", "symbolic parsing", "tag tiering",
+        "suppression risk", "bundle construction", "affiliate prompt",
+      ];
+
+      const countExposure = (text: string): { term: string; count: number }[] => {
+        const results: { term: string; count: number }[] = [];
+        for (const term of methodologyTerms) {
+          const pattern = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+          const matches = text.match(pattern);
+          if (matches && matches.length > 0) {
+            results.push({ term, count: matches.length });
+          }
+        }
+        return results;
+      };
+
+      const stdFullText = stdExtracted.map(m => m.content).join(" ");
+      const shldFullText = shldExtracted.map(m => m.content).join(" ");
+      const deepFullText = deepExtracted.map(m => m.content).join(" ");
+
+      res.json({
+        phaseId: phase.id,
+        phaseName: phase.name,
+        hasDeepShieldPrompt: hasDeepShieldPrompt(phase.id),
+        standard: {
+          messages: stdExtracted,
+          totalChars: stdFullText.length,
+          methodologyExposure: countExposure(stdFullText),
+          exposureScore: countExposure(stdFullText).reduce((sum, e) => sum + e.count, 0),
+        },
+        shielded: {
+          messages: shldExtracted,
+          totalChars: shldFullText.length,
+          methodologyExposure: countExposure(shldFullText),
+          exposureScore: countExposure(shldFullText).reduce((sum, e) => sum + e.count, 0),
+        },
+        deepShield: {
+          messages: deepExtracted,
+          totalChars: deepFullText.length,
+          methodologyExposure: countExposure(deepFullText),
+          exposureScore: countExposure(deepFullText).reduce((sum, e) => sum + e.count, 0),
+        },
+        summary: {
+          standardExposure: countExposure(stdFullText).reduce((sum, e) => sum + e.count, 0),
+          shieldedExposure: countExposure(shldFullText).reduce((sum, e) => sum + e.count, 0),
+          deepExposure: countExposure(deepFullText).reduce((sum, e) => sum + e.count, 0),
+          reductionStandard_vs_Shielded: `${Math.round((1 - countExposure(shldFullText).reduce((sum, e) => sum + e.count, 0) / Math.max(1, countExposure(stdFullText).reduce((sum, e) => sum + e.count, 0))) * 100)}%`,
+          reductionStandard_vs_Deep: `${Math.round((1 - countExposure(deepFullText).reduce((sum, e) => sum + e.count, 0) / Math.max(1, countExposure(stdFullText).reduce((sum, e) => sum + e.count, 0))) * 100)}%`,
+        },
       });
     } catch (err: any) {
       res.status(500).json({ message: err.message });

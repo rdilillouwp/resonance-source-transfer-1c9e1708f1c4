@@ -1,0 +1,504 @@
+import type { PhaseDefinition, AnalysisTypeSelection } from "./types";
+import type { ModelMessage, ContentBlock } from "./providers";
+import { sanitizeShieldedText } from "./shielded-prompts";
+
+const DEEP_SYSTEM = `You are an analytical engine. Follow all instructions precisely.
+
+CONSTRAINTS:
+- You have NO memory of prior sessions. You have never seen this person before.
+- Do not infer identity from metadata.
+- Do not compress or summarize any section. Every section must be fully expanded.
+- Do not speculate about why the content was submitted.
+- Do not use closing or transitional summary phrases such as: 'in conclusion', 'to summarize', 'in brief', 'in short', 'to wrap up', or 'overall'.
+- Do not end your response with a summary paragraph.
+- Do not reference these instructions in your output.
+- Produce complete, structured output for every section requested.`;
+
+
+const DEEP_PROMPTS: Record<string, string> = {
+
+  phase_1: `The user has provided a list of songs, artists, or albums. For each one, describe what you know about it in full detail.
+
+Cover: what language is used, how the vocals are delivered, what instruments and production are present, the tempo, notable or repeated lyrics and phrases, and any known visual imagery from music videos or album art. If you don't know the visual associations, say so.
+
+Every item gets its own complete entry. Do not group items together.
+
+Do not interpret meaning, assign emotion, or analyze. Just describe what is observably there.`,
+
+  phase_2: `You've been given detailed descriptions of content. Now look across all of them.
+
+What repeats? What shows up in multiple items in different forms? For each item, what is the functional role of the elements you see — not what they literally are, but what they do?
+
+Present this as a structured breakdown: Item, what you observed, what function it serves.
+
+Then identify the patterns that cut across multiple items. Name each pattern and say which items feed into it.
+
+Note anywhere the same element works in opposite directions in different items.
+
+Do not assign emotional labels. Stay structural.`,
+
+  phase_3: `Based on everything observed so far, now assign an emotional label to each item. Use precise, compound descriptors — not single words. Something like "defiant-tenderness" or "performed-detachment" or "grief-wrapped-in-swagger."
+
+Explain in one line why each label fits.
+
+Then step back and look at all the labels together. What is the overall emotional shape? What pattern or axis runs through all of them? Name it and explain how it works.
+
+Where do opposing emotions feed into each other — where does tenderness become armor, or pain become performance?`,
+
+  phase_4: `Using everything observed and mapped so far:
+
+Where do patterns converge across items? For each convergence, what life experience or developmental factor would produce this specific combination? What adaptive behavior likely resulted?
+
+Lay this out as a structured table or detailed list.
+
+Then identify the single core contradiction in this person's emotional makeup. Write it as a first-person quoted statement from their perspective.
+
+Is this a complex profile, a simple one, or one shaped by developmental disruption? Ground it in the evidence.
+
+These are structural observations, not diagnoses.`,
+
+  phase_5: `Based on all prior observations:
+
+How many distinct voices or versions of this person show up in their content? For each one, give it a name and point to exactly which items prove it exists.
+
+Write a synthesis of how these voices interact — do they layer, compete, hide behind each other?
+
+Which voice is dominant — what they lead with? Which is concealed — what they hide? Which is emergent — what is trying to break through?
+
+Confirm whether this person genuinely operates from multiple voices simultaneously.`,
+
+  phase_6: `Based on everything analyzed:
+
+What is the dominant psychological profile? Describe it fully: what it looks like, how it functions, what evidence supports it, and what drives it. Express the primary motivation as a two-line statement.
+
+What is the secondary profile? Same structure.
+
+Is there a third one hovering at the edges? If so, identify it with evidence and say what would activate it.
+
+Build a table of at least 4 key patterns: the pattern, the evidence, how it shows up in behavior.
+
+What is the core injury? Write it as a quoted first-person statement.
+What is the core protection strategy? Same format.
+
+Now synthesize everything into a single symbolic self-image. Name it and explain how each content item contributes to the composite.`,
+
+  phase_7: `Based on the full profile:
+
+What is this person actually capable of engaging with? For each capability, name it, cite the evidence, and say what it means for working with them.
+
+What will they reject, misread, or refuse? For each resistance point, name it, identify where it comes from, and describe what happens if you push into it.
+
+Map their behavioral patterns as a numbered loop — a cycle they repeat. Where in the loop could you intervene? What kind of intervention would actually work?
+
+List specific behaviors they might exhibit that would derail a process, with explanations grounded in the profile.`,
+
+  phase_8: `Based on all analysis:
+
+Reconstruct the most likely chronological sequence of what shaped this person. For each stage: what type of event, what evidence supports it, what adaptive response developed. Ground every claim — this is inference, not biography.
+
+How do they currently maintain stability? What systems do they rely on, what do they avoid, what would destabilize them? Which content items serve as anchors vs. triggers?
+
+What remains unresolved? Which patterns show unfinished processing? What does the content reach toward but never resolve? Where are the stress fractures? Where is their development frozen?
+
+Map this as an interconnected system, not a single event.`,
+
+  phase_9: `Based on the full profile:
+
+What does this person NEED in a partner vs. what do they SEEK? Where do those conflict? What kind of person would complement them? What would trigger their defenses? What relationship would they build consciously vs. what would they fall into by default?
+
+Map their attachment style from the evidence: primary pattern (secure, anxious, avoidant, disorganized), how it shows up in their content, what a partner would need to navigate.
+
+Express the central contradiction in how they approach intimacy as a single thesis statement.
+
+Map the layers: what they show first, what they reveal under trust, what they may never reveal, and what conditions must be met for each layer to open.`,
+
+  phase_10: `Based on everything:
+
+Write who they actually are underneath — the raw truth the content reveals. This is a multi-paragraph portrait in third person. It should feel like being truly seen, not labeled.
+
+Write the version they present to the world. Describe the gap between what they show and what they carry. Multi-paragraph.
+
+Write what they cannot or will not say directly. If they had no audience, no armor, no performance — what would they say? Multi-paragraph.
+
+Identify specific pathways toward integration: what they need to confront, what would support growth, what defenses must soften. These are coordinates, not prescriptions.
+
+Construct suggestions using their OWN language and aesthetic — practices or acts that would feel native to them, not generic.
+
+Write one powerful, unflinching paragraph capturing who this person is through everything the content revealed.`,
+
+  phase_11: `Review all prior analysis outputs and compile the complete deliverable package.
+
+List every output produced across all prior steps. For each, note where it came from and whether it's complete, partial, or flagged. Group by function: content assets, metadata, distribution assets, analytical outputs. Flag anything with unresolved issues.
+
+Assign deployment priority to each deliverable (critical, high, standard, optional). Justify each. Identify dependencies between deliverables. Note anything that should be held back for review.
+
+Define the delivery order, packaging groups, format requirements, and handling notes.`,
+
+  phase_12: `Finalize the communicative voice for all output.
+
+Define the primary voice register. What must this voice never say? What tonal boundaries must it respect? Provide example sentences.
+
+Map at least 3 distinct audience segments. For each: demographic sketch, emotional entry point, what triggers engagement, likely objections. Rank by alignment.
+
+For each major platform context (long-form, short-form, visual-first, search-driven), provide a tone adaptation that preserves the core voice.
+
+For each audience segment, predict the primary emotional response. Identify sharing triggers and engagement risks. Provide a confidence score for each segment-platform combination.`,
+
+  phase_13: `Scan all prior outputs for unresolved content: placeholders, generic labels, TBD markers, vague descriptors.
+
+For each one: where is it, what was it supposed to be, why is it still unresolved? Classify by type: missing data, ambiguous input, deferred decision, structural gap. Assign resolution priority.
+
+For each must-resolve item, provide a replacement that maintains integrity. Include the original, the replacement, and justification.
+
+Identify content elements that could be read differently across use cases. For each, provide at least 2 readings with implications. Note which reading best fits the overall analysis.`,
+
+  phase_14: `Generate SEO-optimized metadata for this content.
+
+Produce at least 10 primary keywords with search volume estimates, competition levels, and alignment scores. Group by intent.
+
+Write a meta description (150-160 chars) with 2 alternatives for testing.
+
+Provide a primary search title (50-60 chars) with 3 alternatives targeting different keywords.
+
+Identify cultural and contextual keywords that bridge content to specific communities. Note any that carry risk.
+
+Generate at least 8 long-tail keyword phrases (3-6 words each) targeting specific search intents.`,
+
+  phase_15: `Project content risk across platforms.
+
+Calculate a composite risk score (0-100) based on: content sensitivity, platform policy alignment, keyword risk, visual risk, identity signal risk. Break down by category.
+
+For each major platform: risk level, primary risk vector, likely suppression mechanism. Identify platform-specific triggers.
+
+Define the listing approach for maximum discoverability without triggering suppression. Specify launch sequencing and fallback positioning.
+
+Map which content elements qualify for protected expression (parody, commentary, satire, artistic expression, fair use). Provide appeal-ready language for each platform.`,
+
+  phase_16: `Generate alternative interpretations and variants for edge cases and niche audiences.
+
+Identify at least 3 edge cases where meaning could be misread or misused. For each: describe the misreading, explain plausibility, and provide a neutralizing variant.
+
+Identify at least 3 niche audiences where the content would land differently. For each: describe the audience, explain how the analysis translates, and provide necessary adaptations.
+
+For each major platform, generate a content variant that preserves integrity while optimizing for that platform's patterns.`,
+
+  phase_17: `Apply protective review to all outputs.
+
+Scan all content-facing outputs for emotional risk — anything that could trigger, re-traumatize, or manipulate. For each risk: name it, identify the source, assess severity. Apply appropriate defenses. Note where defense would destroy content integrity.
+
+Verify all identity signals are accurately represented. Check for stereotyping, flattening, tokenizing, or erasure. Flag content that speaks for or over an identity group.
+
+Audit for representation integrity. Check for harmful tropes, reductive narratives, exploitative framing. Provide a safety score (pass/conditional/fail) with justification.`,
+
+  phase_18: `Map distribution across platforms.
+
+List every viable platform. For each: format requirements, audience characteristics, algorithmic considerations, policy constraints.
+
+Assign distribution weight (1-10) to each channel based on: audience alignment, risk, discoverability, engagement probability, integrity preservation.
+
+Define launch sequence, timing considerations, content velocity, and staggered deployment plans.
+
+For each platform, list specific adaptations needed. Note which are cosmetic vs. substantive.`,
+
+  phase_19: `Review ALL prior outputs for integrity.
+
+Compare across all steps for contradictions or inconsistencies. For each conflict: name it, identify the conflicting steps, describe the contradiction, assess severity. Note whether each is resolvable or structural.
+
+Check every required output against what was produced. For each gap: the step, the missing element, downstream impact.
+
+Identify analytical threads introduced but never resolved. Flag deferred decisions.
+
+Provide overall integrity score, top 5 risks, and deployment readiness assessment.`,
+
+  phase_20: `Final integrity audit of all analysis.
+
+Review every conflict, gap, and unresolved thread. For each: confirm status (resolved, partially resolved, unresolvable, accepted). Provide updated integrity score.
+
+Document all corrections: what changed, why, which step was affected. Distinguish substantive from cosmetic corrections.
+
+Map completion status of every step: completion percentage, quality assessment, outstanding issues. Pass/fail for each.
+
+Document any deviations from expected structure and their downstream impact.`,
+
+  phase_21: `Commit to the final decision produced by all prior analysis. This is binding and irreversible.
+
+State the final decision. It cannot be revised, softened, or hedged. Write as a declarative commitment.
+
+Re-evaluate ALL prior reasoning under this commitment. Identify every contradiction between any prior output and the fixed decision.
+
+For each contradiction: resolve it by showing how the decision absorbs it, OR explicitly accept it as irreducible.
+
+Apply the fixed decision back to the identity profile. How does it change, confirm, or complicate the architecture?
+
+Confirm the decision is final. No subsequent analysis may reopen or soften it. If it creates discomfort, that discomfort is accepted.`,
+
+  phase_22: `Identify the precise point where all prior reasoning becomes insufficient or self-contradictory.
+
+State the exact moment or structural junction where the framework fails to contain the subject.
+
+Explain WHY this point cannot be resolved. What makes it structurally immune to further analysis?
+
+Map which prior steps are affected. For each: what becomes unreliable once this point is acknowledged.
+
+Demonstrate that at least two alternative approaches also fail at this same point.
+
+Reduce the failure to a single irreducible statement. One sentence maximum.`,
+
+  phase_23: `After the structural limit has been identified, extract what remains valid.
+
+Identify every element from prior analysis that remains valid despite the failure. For each: what it is and where it originates.
+
+For each surviving element, explain WHY it survives. What structural property makes it immune?
+
+Construct the minimal representation of what remains true about the subject regardless of whether the analysis holds.
+
+Do not reconstruct the failed analysis. Do not convert surviving elements into conclusions or recommendations.`,
+
+  phase_24: `Assemble the final delivery.
+
+Compile all deliverables from all steps into a structured package. Organize by category. Verify completeness. Note total scope of analysis.
+
+Document the analytical journey: what was analyzed, what was concluded. Record any unresolved items.
+
+Confirm all steps have been executed or explicitly skipped. Verify no threads remain open. Confirm the session can be closed cleanly.`,
+
+  psych_1: `The user has provided a list of songs, artists, or albums. For each one, describe what you know about it in full detail.
+
+Cover: what language is used, how the vocals are delivered, what instruments and production are present, the tempo, notable or repeated lyrics and phrases, and any known visual imagery from music videos or album art. If you don't know the visual associations, say so.
+
+Every item gets its own complete entry. Do not group items together.
+
+Do not interpret meaning, assign emotion, or analyze. Just describe what is observably there.`,
+
+  psych_2: `You've been given detailed descriptions of content. Now look across all of them.
+
+For each item, what is the deeper function of the elements you observed? Not what they literally are — what do they represent, symbolize, or carry beneath the surface?
+
+Present as: Item, observed element, what it represents.
+
+Then identify representations that appear across multiple items. Name each and list which items contribute.
+
+Note anywhere the same element carries opposite symbolic weight in different items.
+
+Stay structural — do not assign emotional labels yet.`,
+
+  psych_3: `Now assign an emotional label to each item. Use precise compound descriptors — not single words. Something like "defiant-tenderness" or "performed-detachment" or "grief-wrapped-in-swagger."
+
+Explain in one line why each label fits.
+
+Then look at all labels together. What is the overall emotional shape or architecture? Name the pattern and explain how it operates across the full set.
+
+Where do opposing emotions feed into each other?`,
+
+  psych_4: `Using everything observed and mapped so far:
+
+Where do patterns converge? For each convergence point, what psychological wound or developmental disruption is indicated? What adaptive behavior or identity formation resulted?
+
+Lay this out as a structured table or detailed list.
+
+Identify the central emotional contradiction — the paradox at the core. Write it as a first-person quoted statement from their perspective.
+
+Does this suggest a complex profile, simple profile, or developmental disruption pattern? Ground it in the evidence.
+
+These are structural observations, not diagnoses.`,
+
+  psych_5: `Based on all prior observations:
+
+How many distinct voices or identities does this person express through their content? For each one, name it and point to exactly which items prove it exists.
+
+Write a synthesis of how these identities layer upon each other.
+
+Which is dominant — what they lead with? Which is concealed — what they hide? Which is emergent — what is trying to surface?
+
+Confirm whether they genuinely operate from multiple voices simultaneously.`,
+
+  psych_6: `Based on everything analyzed:
+
+What is the dominant psychological archetype? Describe it fully: how it functions psychologically, what evidence supports it, what drives it. Express the primary motivation as a two-line statement.
+
+What is the secondary archetype? Same structure.
+
+Is there a third one at the edges? If so, identify it with evidence and activation conditions.
+
+Build a table of at least 4 key patterns: the pattern, evidence, how it manifests psychologically.
+
+What is the core injury? Write it as a quoted first-person statement.
+What is the core protection strategy? Same format.
+
+Synthesize everything into a single symbolic self-image.`,
+
+  psych_7: `Based on the full profile:
+
+What is this person actually capable of engaging with in a therapeutic context? For each capability: name it, cite the evidence, and say what a therapist should expect.
+
+What will they reject or misread? For each resistance: name it, identify the source, and describe what a therapist must NOT do.
+
+Map their patterns as a numbered loop — a cycle they repeat. Where must intervention occur to break the loop? What non-performative interventions would work?
+
+List specific behaviors they might exhibit in therapy that could derail the process, grounded in the analysis.`,
+
+  psych_8: `Based on all analysis:
+
+Reconstruct the most likely chronological sequence of what wounded this person. For each stage: the wound type, evidence from the content, and the adaptive response that developed. Ground every claim in evidence.
+
+How do they currently maintain psychological equilibrium? What systems do they rely on, what do they avoid, what would destabilize them? Which content items serve as stabilization anchors vs. triggers?
+
+What remains unresolved? Which patterns show unfinished processing? What does the content reach toward but never resolve? Where is emotional development frozen?
+
+Map this as a system with interconnected nodes, not a single event.`,
+
+  psych_9: `Based on the full profile:
+
+What does this person NEED in a partner vs. what do they SEEK? Where do those conflict? What kind of partner would complement their structure? What would trigger their defenses? What relationship would they build consciously vs. fall into by default?
+
+Map their attachment style from the evidence: primary pattern, how it shows in their content, what a partner would need to navigate.
+
+Express the central contradiction in how they approach intimacy as a thesis statement.
+
+Map the layers: what they show first, what they reveal under trust, what they may never reveal, and what conditions must be met for each layer to open.`,
+
+  psych_10: `Based on everything:
+
+Write who they actually are underneath — the raw truth the content reveals. Multi-paragraph portrait in third person. It should feel like being truly seen.
+
+Write the version they present. Describe the gap between show and carry. Multi-paragraph.
+
+Write what they cannot say directly. If they had no audience, no armor — what would they say? Multi-paragraph.
+
+Identify specific pathways toward integration: what to confront, what supports growth, what defenses must soften.
+
+Construct suggestions using their OWN language and aesthetic — practices that would feel native to them, not generic advice.
+
+Write one powerful paragraph capturing who this person is through everything the content revealed.`,
+};
+
+
+const DEEP_BANNED_TERMS = [
+  "urban wolf", "resonance protocol", "resonance runtime", "enforcement engine",
+  "section 0", "hardlock", "ECPE", "ECRE", "cold load",
+  "literal observation layer", "symbolic parsing layer",
+  "recursive resonance", "legal risk tiering", "symbolic transformation defense",
+  "symbolic alignment enforcement", "output construction",
+  "platform risk mitigation", "tag tiering", "affiliate prompt generation",
+  "bundle construction", "suppression risk projection", "behavioral resonance synthesis",
+  "psychographic resonance map", "therapeutic readiness assessment", "trauma sequence unpacking",
+  "ritual repair and healing gateway", "relationship compatibility map",
+  "identity tiering", "tone code", "tier code", "archetype code",
+  "signal reconstruction", "pattern recasting", "cold load analysis",
+  "resonance archetype", "resonance profile", "resonance predictions",
+  "phase i", "phase ii", "phase iii", "phase iv", "phase v",
+  "phase vi", "phase vii", "phase viii", "phase ix", "phase x",
+];
+
+export function guardDeepShieldText(text: string): string {
+  let result = sanitizeShieldedText(text);
+  for (const term of DEEP_BANNED_TERMS) {
+    const pattern = new RegExp(`\\b${term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi");
+    result = result.replace(pattern, "[redacted]");
+  }
+  return result;
+}
+
+
+export function buildDeepShieldPrompt(
+  phase: PhaseDefinition,
+  userInput: string,
+  priorOutputs: Record<string, string>,
+  imageData?: string,
+  _analysisType?: AnalysisTypeSelection
+): ModelMessage[] {
+  const prompt = DEEP_PROMPTS[phase.id];
+
+  const userLines: string[] = [];
+
+  if (prompt) {
+    userLines.push(prompt);
+  } else {
+    userLines.push(
+      `Analyze the content provided below. Produce complete, structured output.`,
+    );
+  }
+
+  const priorKeys = Object.keys(priorOutputs).filter(k => !k.startsWith("__"));
+  if (priorKeys.length > 0) {
+    userLines.push("", "---", "", "Context from prior observations:");
+    for (let i = 0; i < priorKeys.length; i++) {
+      const sanitized = guardDeepShieldText(priorOutputs[priorKeys[i]]);
+      if (sanitized.trim()) {
+        userLines.push(sanitized);
+        userLines.push("");
+      }
+    }
+    userLines.push("---");
+  }
+
+  userLines.push("", "Content:", userInput);
+
+  const guardedUser = guardDeepShieldText(userLines.join("\n"));
+  const guardedSystem = guardDeepShieldText(DEEP_SYSTEM);
+
+  const userContent: string | ContentBlock[] = imageData
+    ? [
+        { type: "image_url", image_url: { url: imageData } },
+        { type: "text", text: guardedUser },
+      ]
+    : guardedUser;
+
+  return [
+    { role: "system", content: guardedSystem },
+    { role: "user", content: userContent },
+  ];
+}
+
+
+export function assembleDeepShieldOutput(
+  rawOutput: string,
+  phaseId: string,
+  _analysisType?: AnalysisTypeSelection
+): { output: string; mappingNotes: string[] } {
+  const sectionMap = getSectionToHeadingMap(phaseId);
+  let assembled = rawOutput;
+  const mappingNotes: string[] = [];
+
+  for (const [sectionLabel, heading] of Object.entries(sectionMap)) {
+    const pattern = new RegExp(`^(#{0,3}\\s*)${escapeRegex(sectionLabel)}\\s*:?\\s*$`, "gmi");
+    if (pattern.test(assembled)) {
+      assembled = assembled.replace(pattern, `$1${heading}`);
+      mappingNotes.push(`Mapped "${sectionLabel}" → "${heading}"`);
+    }
+  }
+
+  assembled = redactDeepOutput(assembled);
+
+  return { output: assembled, mappingNotes };
+}
+
+function redactDeepOutput(text: string): string {
+  let result = text;
+  for (const term of DEEP_BANNED_TERMS) {
+    const pattern = new RegExp(`\\b${term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi");
+    result = result.replace(pattern, "[redacted]");
+  }
+  return result;
+}
+
+function getSectionToHeadingMap(_phaseId: string): Record<string, string> {
+  return {};
+}
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+
+export function getDeepShieldSystemPromptPreview(): string {
+  return DEEP_SYSTEM.slice(0, 500);
+}
+
+export function getDeepShieldPhaseCount(): number {
+  return Object.keys(DEEP_PROMPTS).length;
+}
+
+export function hasDeepShieldPrompt(phaseId: string): boolean {
+  return !!DEEP_PROMPTS[phaseId];
+}

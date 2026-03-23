@@ -8,6 +8,7 @@ import { buildPhasePrompt, sanitizePriorOutput } from "./executors/phase-executo
 import { FRDR_REQUIRED_HEADINGS } from "./frdr-prompt-injector";
 import { buildShieldedPhasePrompt, sanitizeShieldedText } from "./shielded-prompts";
 import { mapShieldedResponse } from "./shielded-mapper";
+import { buildDeepShieldPrompt, assembleDeepShieldOutput, guardDeepShieldText } from "./deep-shield";
 import { storage } from "../../storage";
 import { ProtocolLeakageError } from "./prompt-inspector";
 import { classifyCorrectionsAsExternalConstraint } from "./external-constraint-classifier";
@@ -141,17 +142,8 @@ function stripForbiddenPhrases(output: string, phaseId: string): string {
 }
 
 function applyShieldedMapping(output: string, ctx: PhaseExecutionContext): string {
-  if (!ctx.shielded) return output;
-  const mapped = mapShieldedResponse(output, ctx.phaseDefinition.id, ctx.analysisType);
-  const expectedHeadings = ctx.phaseDefinition.requiredHeadings || [];
-  if (expectedHeadings.length > 0) {
-    const outputUpper = mapped.mappedOutput.toUpperCase();
-    const missing = expectedHeadings.filter(h => !outputUpper.includes(h.toUpperCase()));
-    if (missing.length > 0) {
-      console.warn(`[shielded-mapper] Post-mapping heading gaps for ${ctx.phaseDefinition.id}: ${missing.join(", ")}`);
-    }
-  }
-  return mapped.mappedOutput;
+  const assembled = assembleDeepShieldOutput(output, ctx.phaseDefinition.id, ctx.analysisType);
+  return assembled.output;
 }
 
 export async function executeWithRetry(
@@ -163,7 +155,7 @@ export async function executeWithRetry(
   const moduleType = phase.moduleType ?? "cognition";
   const retryStrategy = phase.retryStrategy ?? "rehydrate_then_repair";
 
-  const buildPromptFn = ctx.shielded ? buildShieldedPhasePrompt : buildPhasePrompt;
+  const buildPromptFn = buildDeepShieldPrompt;
   let currentMessages = buildPromptFn(phase, ctx.userInput, ctx.priorOutputs, ctx.imageData, ctx.analysisType);
   let lastOutput = "";
   let lastValidation = null;
@@ -205,10 +197,10 @@ export async function executeWithRetry(
         }
       }
 
-      const sanitizedLastOutput = ctx.shielded ? sanitizeShieldedText(sanitizePriorOutput(lastOutput)) : sanitizePriorOutput(lastOutput);
+      const sanitizedLastOutput = guardDeepShieldText(sanitizePriorOutput(lastOutput));
 
       const rawRepairContent = buildRepairPrompt(lastValidation!.corrections, sanitizedLastOutput);
-      const repairContent = ctx.shielded ? sanitizeShieldedText(rawRepairContent) : rawRepairContent;
+      const repairContent = guardDeepShieldText(rawRepairContent);
       currentMessages = [
         ...currentMessages,
         { role: "assistant" as const, content: sanitizedLastOutput },
@@ -391,7 +383,7 @@ export async function executeWithRetry(
       }
     }
 
-    const validation = validatePhaseOutput(output, phase, ctx.inputContentType ?? "factual", ctx.analysisType, { shielded: ctx.shielded, userInput: ctx.userInput });
+    const validation = validatePhaseOutput(output, phase, ctx.inputContentType ?? "factual", ctx.analysisType, { shielded: true, userInput: ctx.userInput });
     lastValidation = validation;
 
     const frdrRule = validation.rules.find(r => r.ruleId === "frdr_section_validator");

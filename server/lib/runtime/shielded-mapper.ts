@@ -246,6 +246,12 @@ const SHIELDED_TO_CANONICAL_HEADINGS: Record<string, Array<[string, string]>> = 
     ["BEHAVIORAL LOOP", "COPY VARIANT A"],
     ["CAUTION FLAGS", "COPY VARIANT B"],
   ],
+  phase_12: [
+    ["ENGAGEMENT PREDICTIONS", "RESONANCE PREDICTIONS"],
+  ],
+  phase_15: [
+    ["INITIAL LISTING STRATEGY", "COLD LISTING STRATEGY"],
+  ],
   psych_1: [
     ["CONTENT INVENTORY", "LITERAL OBSERVATION LOCK"],
   ],
