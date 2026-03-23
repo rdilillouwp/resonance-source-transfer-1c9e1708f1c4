@@ -262,6 +262,28 @@ Document the analytical journey: what was analyzed, what was concluded. Record a
 
 Confirm all steps have been executed or explicitly skipped. Verify no threads remain open. Confirm the session can be closed cleanly.`,
 
+  phase_9b: `Evaluate the credibility and evidentiary strength of all claims, assertions, and reasoning presented across all prior analysis outputs.
+
+For each significant claim or conclusion: identify the source evidence, assess its reliability (strong, moderate, weak, inferred), and note whether it is directly supported, indirectly supported, or speculative.
+
+Flag any assertions that rest on a single data point or that extrapolate beyond what the evidence supports.
+
+Identify memory safety concerns: places where prior outputs may have introduced circular reasoning, confirmation bias, or ungrounded pattern-matching.
+
+Produce a structured credibility matrix: claim, evidence basis, confidence level, risk of error.
+
+Note any claims that should be downgraded or flagged for the recipient.`,
+
+  phase_15b: `Synthesize behavioral observations from all prior analysis into a unified behavioral resonance map.
+
+For each major behavioral pattern identified: name it, cite the evidence across multiple prior outputs, describe how it manifests in observable behavior, and assess its stability (entrenched, active, emerging, dormant).
+
+Cross-reference behavioral patterns with emotional and identity patterns from earlier analysis. Where do they align? Where do they contradict?
+
+Identify behavioral clusters — groups of behaviors that activate together. For each cluster: what triggers it, what sustains it, what would disrupt it.
+
+Produce a behavioral summary that could guide practical engagement with this person without revealing analytical methodology.`,
+
   psych_1: `The user has provided a list of songs, artists, or albums. For each one, describe what you know about it in full detail.
 
 Cover: what language is used, how the vocals are delivered, what instruments and production are present, the tempo, notable or repeated lyrics and phrases, and any known visual imagery from music videos or album art. If you don't know the visual associations, say so.

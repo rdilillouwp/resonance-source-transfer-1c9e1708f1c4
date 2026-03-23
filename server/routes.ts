@@ -4246,7 +4246,7 @@ export async function registerRoutes(
 
       const sessionCreatedAt = new Date(session.createdAt).getTime();
 
-      const validPhases = allPhases.filter((phase: any) => phase.order != null);
+      const validPhases = allPhases.filter((phase: any) => phase.order != null && phase.id);
       const modules = validPhases.map((phase: any) => {
         const moduleId = `M${String(phase.order).padStart(2, "0")}`;
         const pe = execByPhaseId.get(phase.id);
@@ -4302,7 +4302,7 @@ export async function registerRoutes(
         };
       });
 
-      const protocolPhaseCount = allPhases.filter((p: any) => p.order != null).length;
+      const protocolPhaseCount = allPhases.filter((p: any) => p.order != null && p.id).length;
       if (modules.length !== protocolPhaseCount) {
         console.error(`[TEST-RUN] Phase count mismatch: modules=${modules.length}, valid protocol phases=${protocolPhaseCount}`);
         return res.status(500).json({ message: "Internal error: phase count mismatch" });
@@ -4683,7 +4683,8 @@ export async function registerRoutes(
       else if (session.status === "hardlocked" || session.status === "hardlocked_reviewable") runStatus = "hardlocked";
       else if (session.status === "knowledge_gap") runStatus = "knowledge_gap";
 
-      const phases = allPhases.map((phase: any) => {
+      const validPhases = allPhases.filter((phase: any) => phase.order != null && phase.id);
+      const phases = validPhases.map((phase: any) => {
         const moduleId = `M${String(phase.order).padStart(2, "0")}`;
         const pe = execByPhaseId.get(phase.id);
         if (!pe) {
