@@ -120,3 +120,9 @@ id = "5hF9RrfQbEh-Z1Gr0PtBa"
 uri = "file://ADVERSARIAL_AUDIT_REPORT.md"
 type = "text"
 title = "RESONANCE Adversarial Audit Report"
+
+[[outputs]]
+id = "tvvVgYzrUzbwLYLYBv5nB"
+uri = "file://torture-audit-report.md"
+type = "text"
+title = "Torture Audit Report — Final"
