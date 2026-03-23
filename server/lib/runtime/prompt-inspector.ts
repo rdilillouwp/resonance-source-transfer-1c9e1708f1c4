@@ -79,6 +79,7 @@ function extractTextContent(content: ModelMessage["content"]): string {
 
 export function inspectOutgoingPrompt(messages: ModelMessage[]): void {
   for (const message of messages) {
+    if (message.role === "user") continue;
     const text = extractTextContent(message.content);
     for (const pattern of PROTOCOL_LEAK_PATTERNS) {
       if (pattern.regex.test(text)) {
