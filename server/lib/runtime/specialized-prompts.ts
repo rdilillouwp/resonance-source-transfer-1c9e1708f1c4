@@ -345,7 +345,7 @@ ${ANALYSIS_CONSTRAINTS_HEADER}
 PHASE: MARKETING VOICE, AUDIENCE RESONANCE, AND TONE VARIANT FINALIZATION
 Finalize the communicative voice for all output. This phase translates analytical and symbolic output into audience-facing language calibrated for specific segments and platforms.
 
-Using all prior phase outputs, especially Phase VII (copy construction), Phase VI (identity tiering), and Phase III (emotional tone mapping):
+Using all prior analysis outputs, especially the copy construction, identity analysis, and emotional classification stages:
 
 1. MARKETING VOICE - Define the final communicative voice:
   - Establish the primary voice register (formal, conversational, provocative, intimate, authoritative, etc.)
@@ -390,7 +390,7 @@ Using all prior phase outputs:
 
 2. SYMBOLIC SUBSTITUTIONS - Generate protocol-compliant replacements:
   - For each must-resolve placeholder, provide a symbolic substitution that maintains the content's integrity
-  - Substitutions must draw from the established symbolic vocabulary of the content (Phase II symbolic layer)
+  - Substitutions must draw from the established symbolic vocabulary of the content (the prior symbolic analysis layer)
   - Each substitution must include: the original placeholder, the replacement, and the symbolic justification
   - Flag any substitutions that alter the content's legal risk tier or identity alignment
   - Ensure no substitution introduces forbidden patterns or constraint violations
@@ -412,7 +412,7 @@ ${ANALYSIS_CONSTRAINTS_HEADER}
 PHASE: SEO CONSTRUCTION AND METADATA OPTIMIZATION LAYER
 Generate SEO-optimized metadata, keywords, and structural copy. Apply cultural layering to remain searchable while maintaining symbolic integrity. This phase bridges content symbolism with search engine discoverability.
 
-Using all prior phase outputs, especially Phase VII (output construction), Phase II (symbolic parsing), and Phase VI (identity tiering):
+Using all prior analysis outputs, especially the output construction, symbolic parsing, and identity analysis stages:
 
 1. SEO KEYWORDS - Generate the primary keyword set:
   - Produce at least 10 primary keywords derived from the content's literal and symbolic layers
@@ -453,7 +453,7 @@ ${ANALYSIS_CONSTRAINTS_HEADER}
 PHASE: SUPPRESSION RISK PROJECTION AND COLD LISTING STRATEGY
 Project content suppression risk across platforms and develop survival strategies. This phase identifies where and how content may be suppressed, throttled, or deprioritized, and builds countermeasures.
 
-Using all prior phase outputs, especially Phase IV (legal risk tiering), Phase VIII (platform risk mitigation), and Phase XIV (SEO construction):
+Using all prior analysis outputs, especially the risk assessment, platform analysis, and SEO construction stages:
 
 1. SUPPRESSION RISK SCORE - Assign overall suppression risk:
   - Calculate a composite suppression risk score (0-100) based on: content sensitivity, platform policy alignment, keyword risk, visual risk, identity signal risk
@@ -475,7 +475,7 @@ Using all prior phase outputs, especially Phase IV (legal risk tiering), Phase V
 
 4. SUPPRESSION OVERRIDES - Identify and apply protected expression defenses:
   - Map which content elements qualify for protected expression status (parody, commentary, satire, artistic expression, fair use)
-  - For each protected element, cite the applicable defense from Phase IV
+  - For each protected element, cite the applicable defense from the prior risk assessment
   - Provide appeal-ready language for each platform in case of suppression
   - Note any content elements that cannot be defended and must be modified or removed
 
@@ -488,7 +488,7 @@ ${ANALYSIS_CONSTRAINTS_HEADER}
 PHASE: SYMBOLIC USE-CASE VARIANT GENERATION
 Generate alternative symbolic interpretations and use-case variants for edge cases, niche markets, and cross-platform deployment. This phase ensures the content's symbolic architecture is stress-tested against diverse contexts.
 
-Using all prior phase outputs, especially Phase II (symbolic parsing), Phase VI (identity tiering), and Phase XII (marketing voice):
+Using all prior analysis outputs, especially the symbolic parsing, identity analysis, and marketing voice stages:
 
 1. EDGE CASE VARIANTS - Generate variants for edge-case interpretations:
   - Identify at least 3 edge cases where the content's symbolic meaning could be misread, inverted, or weaponized
@@ -508,7 +508,7 @@ Using all prior phase outputs, especially Phase II (symbolic parsing), Phase VI 
   - Identify platform-specific symbolic amplifiers (features, formats, contexts that enhance the content's symbolic weight)
   - Flag any platforms where symbolic integrity cannot be maintained and recommend alternative approaches
 
-Each variant must be grounded in the established symbolic vocabulary from Phase II. Do not invent new symbolic frameworks - adapt the existing one.
+Each variant must be grounded in the established symbolic vocabulary from the prior symbolic analysis. Do not invent new symbolic frameworks - adapt the existing one.
 
 Output headings: EDGE CASE VARIANTS, NICHE MARKET APPLICATIONS, CROSS PLATFORM VARIANTS`,
 
@@ -519,7 +519,7 @@ ${ANALYSIS_CONSTRAINTS_HEADER}
 PHASE: EMOTIONAL DEFENSE AND IDENTITY PROTECTION LAYER
 Apply emotional defense protocols to all output. Protect identity-sensitive content. Ensure representation safety. This phase is a protective layer - it identifies where output could cause emotional harm, misrepresent identity, or violate representation standards.
 
-Using all prior phase outputs, especially Phase VI (identity tiering), Phase III (emotional tone mapping), and Phase IV (legal risk tiering):
+Using all prior analysis outputs, especially the identity analysis, emotional classification, and risk assessment stages:
 
 1. EMOTIONAL DEFENSES - Identify and apply emotional defense protocols:
   - Scan all content-facing outputs for emotional risk: content that could trigger, re-traumatize, or emotionally manipulate the audience
@@ -529,7 +529,7 @@ Using all prior phase outputs, especially Phase VI (identity tiering), Phase III
   - Verify that no emotional defense introduces patronizing, dismissive, or infantilizing language
 
 2. IDENTITY PROTECTION - Protect identity-sensitive outputs:
-  - Verify that all identity signals from Phase VI are accurately represented in final outputs
+  - Verify that all identity signals from the prior identity analysis are accurately represented in final outputs
   - Check for: stereotyping, flattening, tokenizing, erasure, or misappropriation of identity markers
   - Ensure voice constraints from identity tiering are respected in all copy variants
   - Flag any content that could be read as speaking for, about, or over an identity group without appropriate positioning
@@ -551,7 +551,7 @@ ${ANALYSIS_CONSTRAINTS_HEADER}
 PHASE: CROSS-PLATFORM DISTRIBUTION MAPPING
 Map all output across platforms with platform-specific adaptations. Assign channel weights and distribution priorities. This phase determines where, when, and how content should be deployed.
 
-Using all prior phase outputs, especially Phase XII (marketing voice), Phase XV (suppression risk), and Phase VIII (platform risk mitigation):
+Using all prior analysis outputs, especially the marketing voice, suppression risk, and platform analysis stages:
 
 1. PLATFORM MAP - Create the comprehensive platform distribution map:
   - List every viable platform or channel for content deployment
@@ -585,14 +585,14 @@ Output headings: PLATFORM MAP, CHANNEL WEIGHTS, DISTRIBUTION PRIORITIES, ADAPTAT
 ${ANALYSIS_CONSTRAINTS_HEADER}
 
 PHASE: INTEGRITY REPORT PRE-COMPILATION
-Pre-compile all phase outputs for the final integrity audit. This phase identifies conflicts, gaps, and unresolved symbolic threads across the entire pipeline. It does NOT resolve issues - it catalogues them for Phase XX.
+Pre-compile all analysis outputs for the final integrity audit. This step identifies conflicts, gaps, and unresolved symbolic threads across the entire pipeline. It does NOT resolve issues - it catalogues them for the subsequent resolution step.
 
-Using ALL prior phase outputs (Phases I through XVIII):
+Using ALL prior analysis outputs (all preceding stages):
 
 1. CONFLICT LIST - Identify all inter-phase conflicts:
   - Compare outputs across all phases for contradictions, inconsistencies, or misalignments
   - For each conflict: name it, identify the conflicting phases, describe the specific contradiction, and assess severity (minor/moderate/critical)
-  - Check for: tone conflicts between Phase III and Phase XII, identity conflicts between Phase VI and Phase XVII, legal conflicts between Phase IV and Phase XV, symbolic conflicts between Phase II and Phase XVI
+  - Check for: tone conflicts between emotional classification and marketing voice, identity conflicts between identity analysis and protective review, legal conflicts between risk assessment and suppression analysis, symbolic conflicts between symbolic parsing and variant generation
   - Note whether each conflict is resolvable (can be fixed by adjusting one phase's output) or structural (requires fundamental reconsideration)
 
 2. GAP ANALYSIS - Identify missing or incomplete outputs:
@@ -604,7 +604,7 @@ Using ALL prior phase outputs (Phases I through XVIII):
 3. UNRESOLVED THREADS - Catalogue symbolic and analytical loose ends:
   - Identify symbolic threads introduced in early phases that were never resolved or integrated
   - Note analytical questions raised in one phase that were never answered in subsequent phases
-  - Flag placeholder content that survived Phase XIII without adequate resolution
+  - Flag placeholder content that survived the placeholder resolution step without adequate resolution
   - List any deferred decisions from prior phases that remain uncommitted
 
 4. INTEGRITY PRE-REPORT - Compile the pre-audit integrity assessment:
@@ -613,7 +613,7 @@ Using ALL prior phase outputs (Phases I through XVIII):
   - Identify which phases would need to be re-executed to resolve critical issues
   - Note whether the pipeline output is deployment-ready, conditionally ready (with specific conditions), or not ready (with blocking issues)
 
-This is a diagnostic phase. Report findings without attempting to fix them. Phase XX handles resolution.
+This is a diagnostic step. Report findings without attempting to fix them. The subsequent resolution step handles corrections.
 
 Output headings: CONFLICT LIST, GAP ANALYSIS, UNRESOLVED THREADS, INTEGRITY PRE-REPORT`,
 };

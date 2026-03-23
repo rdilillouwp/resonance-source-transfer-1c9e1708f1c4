@@ -2183,7 +2183,8 @@ export async function registerRoutes(
       const updated = await storage.updateSessionNotifyEmail(sessionId, email.trim());
       res.json({ success: true, email: updated.notifyEmail });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[NOTIFY] Error updating notify email:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -2204,7 +2205,8 @@ export async function registerRoutes(
       runtimeStatsCache = { data: stats, fetchedAt: now };
       res.json(stats);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[STATS] Error fetching runtime stats:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -4416,7 +4418,8 @@ export async function registerRoutes(
       });
       res.json({ ok: true });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error stopping session:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -4518,7 +4521,8 @@ export async function registerRoutes(
         emailConfigured: isEmailConfigured(),
       });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error starting auto-run:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -4560,7 +4564,8 @@ export async function registerRoutes(
         serverCompletedAt,
       });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error fetching auto-run status:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -5174,7 +5179,8 @@ Rules:
         res.json({ summary, sessionId });
       }
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error generating AI summary:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -5373,7 +5379,8 @@ Rules:
         res.json({ bullets });
       }
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error running comparative analysis:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -5423,7 +5430,8 @@ Rules:
       await storage.updateSessionObjectiveScores(sessionId, scores);
       res.json(scores);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error computing objective scores:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -5651,7 +5659,8 @@ Rules:
 
       res.json({ token: result.token, remainingUses: result.remainingUses });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error redeeming invite:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -5952,7 +5961,8 @@ Rules:
       const sanitizedReviews = reviews.map(r => ({ rating: r.rating, comment: r.comment, createdAt: r.createdAt }));
       res.json(sanitizedReviews);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error fetching reviews:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -5974,7 +5984,8 @@ Rules:
       const result = await storage.submitFeedback({ sessionId: sessionId ?? null, rating, comment: comment || null });
       res.json({ success: true, id: result.id });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error submitting feedback:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -6062,7 +6073,8 @@ Rules:
 
       res.json({ count: created.length });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error recording behavioral events:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -6121,7 +6133,8 @@ Rules:
 
       return res.json({ sessions: sessionSummaries });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error fetching session history:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -6170,7 +6183,8 @@ Rules:
         completedAt: completed.updatedAt,
       });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error checking results:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -6211,7 +6225,7 @@ Rules:
       });
     } catch (err: any) {
       console.error("GET /api/public/memory error:", err);
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -6232,7 +6246,7 @@ Rules:
       return res.json({ memoryEnabled: enabled });
     } catch (err: any) {
       console.error("POST /api/public/memory/toggle error:", err);
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -6258,7 +6272,7 @@ Rules:
       return res.json({ deleted: true });
     } catch (err: any) {
       console.error("DELETE /api/public/memory/entries/:id error:", err);
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -6276,7 +6290,7 @@ Rules:
       return res.json({ deleted: count });
     } catch (err: any) {
       console.error("DELETE /api/public/memory/all error:", err);
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -6313,7 +6327,7 @@ Rules:
       });
     } catch (err: any) {
       console.error("GET /api/public/memory/session/:id error:", err);
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -6396,7 +6410,8 @@ Rules:
         phaseOutputs: sanitizedPhaseOutputs,
       });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error fetching public session phases:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -6694,7 +6709,8 @@ Rules:
         ...(isAdmin ? { adminIntegratedProviders: getAdminIntegratedProviders() } : {}),
       });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error fetching token info:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -6703,7 +6719,8 @@ Rules:
       const totalSessions = await storage.getTotalSessionCount();
       res.json({ active: totalSessions > 0 });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error fetching system stats:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -7270,7 +7287,8 @@ Rules:
         routePhaseCount: activePhaseRoute.length,
       });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error starting run:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -7639,7 +7657,8 @@ Rules:
         routePhaseCount: phaseRoute.length,
       });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error starting comparison run:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -7750,7 +7769,8 @@ Rules:
         allComplete: allDone,
       });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error fetching comparison group status:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -7833,7 +7853,8 @@ Be specific about content differences, not process details. Do not mention inter
         });
       }
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error generating cross-model summary:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -8105,7 +8126,8 @@ Be specific about content differences, not process details. Do not mention inter
 
       res.json(isAdmin ? statusPayload : sanitizeSessionForPublic(statusPayload));
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error fetching session status:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -8295,7 +8317,8 @@ Be specific about content differences, not process details. Do not mention inter
 
       res.json(isAdminViewer ? responsePayload : sanitizeSessionForPublic(responsePayload));
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error viewing session:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -8319,7 +8342,8 @@ Be specific about content differences, not process details. Do not mention inter
       await storage.updateUserSessionDisplayModePreference(userSession.id, displayMode);
       res.json({ success: true, displayMode });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error updating display mode:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -8830,7 +8854,8 @@ Be specific about content differences, not process details. Do not mention inter
       const plans = await storage.listSubscriptionPlans(true);
       res.json(plans);
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error fetching subscription plans:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -8874,7 +8899,8 @@ Be specific about content differences, not process details. Do not mention inter
       });
       res.json({ success: true, acceptedAt: new Date().toISOString() });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error accepting terms:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -8900,7 +8926,8 @@ Be specific about content differences, not process details. Do not mention inter
         acceptedAt: termsLog ? (termsLog.details as any)?.acceptedAt || termsLog.createdAt?.toISOString() : null,
       });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error checking terms status:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -8972,7 +8999,7 @@ Be specific about content differences, not process details. Do not mention inter
       res.json({ success: true, orgId: org.id, ...result });
     } catch (err: any) {
       console.error("POST /api/public/subscribe error:", err);
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -9005,7 +9032,7 @@ Be specific about content differences, not process details. Do not mention inter
       res.json({ success: true, orgId: pending.orgId, ...result });
     } catch (err: any) {
       console.error("POST /api/public/subscribe/capture error:", err);
-      res.status(500).json({ message: err.message });
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -9028,7 +9055,8 @@ Be specific about content differences, not process details. Do not mention inter
       }
       return res.json({ subscribed: true, ...status });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[PUBLIC] Error fetching subscription:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -10712,7 +10740,8 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       const entries = await storage.getAdaptiveMemoryEntries(userSession.id);
       res.json(entries);
     } catch (err: unknown) {
-      res.status(500).json({ message: err instanceof Error ? err.message : "Internal error" });
+      console.error("[MEMORY] Error fetching memory entries:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -10734,7 +10763,8 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       await storage.deleteAdaptiveMemoryEntry(entryId);
       res.json({ success: true });
     } catch (err: unknown) {
-      res.status(500).json({ message: err instanceof Error ? err.message : "Internal error" });
+      console.error("[MEMORY] Error deleting memory entry:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
@@ -10755,7 +10785,8 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
         entryCount: entries.length,
       });
     } catch (err: any) {
-      res.status(500).json({ message: err.message });
+      console.error("[MEMORY] Error fetching memory status:", err);
+      res.status(500).json({ message: "Internal server error." });
     }
   });
 
