@@ -1,9 +1,10 @@
 import { useState, useEffect } from "react";
+import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { AnimatedBackground } from "./shared-ui";
 import { suggestions as welcomeSuggestions } from "@/lib/suggestion-config";
 import { RequestAccessDialog } from "./modals";
-import { Loader2, CheckCircle2, AlertCircle, Shield, Zap, Activity, Layers, FileText } from "lucide-react";
+import { Loader2, CheckCircle2, AlertCircle, Shield, Zap, Activity, Layers, FileText, LogIn } from "lucide-react";
 import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 
 function getRandomSuggestion(): { main: string; category: string } | null {
@@ -435,6 +436,16 @@ export function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: s
               >
                 Don't have a code? Request Access
               </Button>
+              <Link href="/login" data-testid="link-login-gate">
+                <Button
+                  variant="ghost"
+                  className="w-full font-mono text-sm tracking-wider py-3 h-auto gap-2"
+                  style={{ color: "rgba(229,233,240,0.75)" }}
+                >
+                  <LogIn className="w-4 h-4" />
+                  Already have an account? Sign In
+                </Button>
+              </Link>
               <div className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.52)" }} data-testid="text-invite-expiry-note">
                 Invite codes are valid for 5 days from creation. Single-use codes are removed 24 hours after use.
               </div>
