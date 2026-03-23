@@ -1,7 +1,13 @@
 # RESONANCE Runtime Engine
 
 ## Overview
-RESONANCE Runtime Engine is a full-stack application implementing the Urban Wolf/RESONANCE Protocol v1.1. It is a 21-phase AI content analysis and output structuring system designed to deliver "Controlled AI, Certified Output." The system ensures reproducible and integrated AI content generation through strict phase sequencing, deterministic validation, robust retry logic, global Section 0 enforcement, and verifiable execution proofs. Its core purpose is to provide a reliable and certifiable AI content generation platform with significant business and market potential.
+RESONANCE Runtime Engine is a full-stack application implementing a multi-phase AI content analysis and output structuring system designed to deliver "Controlled AI, Certified Output." The system ensures reproducible and integrated AI content generation through strict phase sequencing, deterministic validation, robust retry logic, global constraint enforcement, and verifiable execution proofs. Its core purpose is to provide a reliable and certifiable AI content generation platform with significant business and market potential.
+
+## Build & Deploy
+- The workflow runs `npm run start` which executes the **compiled** `dist/index.cjs` bundle
+- Source changes require `npm run build` before restarting the workflow
+- Development mode (`npm run dev`) uses tsx and picks up changes automatically
+- Always run `npm run build` after editing server-side TypeScript before testing
 
 ## User Preferences
 - I prefer a premium command-platform visual design with a three-zone layout (left sidebar, center workspace, right telemetry panel).

@@ -55,7 +55,7 @@ function buildRepairPrompt(validationErrors: string[], previousOutput: string): 
     if (phraseMatch) {
       phraseMatch[1]
         .split(/[;,]/)
-        .map(p => p.replace(/\[Section 0 Global\]/gi, "").trim())
+        .map(p => p.replace(/\[(?:Section 0 Global|Global Rule)\]/gi, "").trim())
         .filter(Boolean)
         .forEach(p => detectedPhrases.push(p));
       classifiedErrorCount++;

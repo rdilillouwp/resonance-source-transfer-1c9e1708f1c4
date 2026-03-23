@@ -105,7 +105,7 @@ function validateForbiddenPatterns(
     const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const sentenceOpenerRegex = new RegExp(`(?:^|[.!?]\\s*)${escaped}`, "im");
     if (sentenceOpenerRegex.test(outputLower)) {
-      detected.push(`[Section 0 Global] ${pattern}`);
+      detected.push(`[Global Rule] ${pattern}`);
     }
   }
 
@@ -119,7 +119,7 @@ function validateForbiddenPatterns(
     const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const standaloneHeadingRegex = new RegExp(`^(?:#*\\s*)?${escaped}`, "im");
     if (standaloneHeadingRegex.test(outputLower)) {
-      detected.push(`[Section 0 Global] ${pattern}`);
+      detected.push(`[Global Rule] ${pattern}`);
     }
   }
 
@@ -129,7 +129,7 @@ function validateForbiddenPatterns(
     passed: detected.length === 0,
     severity: "repass",
     message: detected.length > 0
-      ? `Section 0 Violation - Forbidden pattern(s) detected: ${detected.join("; ")}. Remove all summary/compression phrases and regenerate.`
+      ? `Constraint Violation - Forbidden pattern(s) detected: ${detected.join("; ")}. Remove all summary/compression phrases and regenerate.`
       : undefined,
     evidence: detected.length > 0 ? detected.join("; ") : undefined,
   };
@@ -346,15 +346,15 @@ function sanitizeCorrection(message: string): string {
     .replace(/Phase\s+\d+\s*[-–]?\s*\w[\w\s]*/g, "the task")
     // Remove "Phase N" alone
     .replace(/Phase\s+\d+/gi, "this task")
-    // Remove Section 0 references
+    // Remove legacy Section 0 references (safety net)
     .replace(/\bSection\s+0\b[^.]*\./gi, "Output must be complete.")
     .replace(/\bSection\s+0\b/gi, "output requirements")
     // Remove structural deviation tolerance phrase
     .replace(/[Ss]tructural deviation tolerance is ZERO\.?/g, "")
     // Remove validator rule ID brackets like [HEADING_VALIDATOR]
     .replace(/\[[A-Z0-9_]+_VALIDATOR\]/gi, "")
-    // Remove [Section 0 Global] prefix
-    .replace(/\[Section\s+0\s+Global\]\s*/gi, "")
+    // Remove [Section 0 Global] or [Global Rule] prefix
+    .replace(/\[(?:Section\s+0\s+Global|Global Rule)\]\s*/gi, "")
     // Clean up extra whitespace
     .replace(/\s{2,}/g, " ")
     .trim();
