@@ -1,5 +1,5 @@
 import { X } from "lucide-react";
-import { useEffect } from "react";
+import { isValidElement, useEffect } from "react";
 
 interface DetailPanelProps {
   open: boolean;
@@ -80,7 +80,11 @@ export function DetailSection({ title, children }: { title: string; children: Re
 
 export function DetailField({ label, value, color }: { label: string; value: React.ReactNode; color?: string }) {
   const isEmptyPrimitive = value === null || value === undefined || value === "";
-  const display = isEmptyPrimitive ? "-" : typeof value === "string" || typeof value === "number" ? String(value) : value;
+  let safeValue: React.ReactNode = value;
+  if (typeof value === "object" && value !== null && !isValidElement(value)) {
+    try { safeValue = JSON.stringify(value); } catch { safeValue = String(value); }
+  }
+  const display = isEmptyPrimitive ? "-" : typeof safeValue === "string" || typeof safeValue === "number" ? String(safeValue) : safeValue;
   return (
     <div className="flex items-center justify-between gap-3">
       <span className="text-xs font-mono text-white/55 uppercase shrink-0">{label}</span>

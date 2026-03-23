@@ -527,7 +527,7 @@ export class DatabaseStorage implements IStorage {
   async getSessionFailureReasons(sessionIds: number[]): Promise<Record<number, string>> {
     if (sessionIds.length === 0) return {};
 
-    const romanNumerals = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV","XVI","XVII","XVIII","XIX","XX","XXI"];
+    const romanNumerals = ["I","II","III","IV","V","VI","VII","VIII","IX","X","XI","XII","XIII","XIV","XV","XVI","XVII","XVIII","XIX","XX","XXI","XXII","XXIII","XXIV"];
     const phaseLabel = (phaseId: string | undefined): string => {
       if (!phaseId) return "Unknown phase";
       const match = phaseId.match(/(\d+)/);
