@@ -15,7 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Loader2, Play, Terminal, Shield, Lock, Check, Activity, Globe, ShieldAlert, Server, Users, AlertTriangle, Trash2, Info } from "lucide-react";
+import { Loader2, Play, Terminal, Shield, Lock, Check, Activity, Globe, ShieldAlert, Server, Users, AlertTriangle, Trash2, Info, Clock, RefreshCw, XCircle } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DetailPanel, DetailSection, DetailField } from "@/components/detail-panel";
 import { SectionHelper } from "@/components/section-helper";
@@ -124,6 +124,49 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
     queryFn: () => adminFetch("/api/admin/sessions/failure-reasons").then(r => r.json()),
     enabled: hasFailedSessions,
     staleTime: 30000,
+  });
+
+  const { data: stuckData } = useQuery<{ stuck: { id: number }[]; count: number }>({
+    queryKey: ["/api/admin/sessions/stuck"],
+    queryFn: () => adminFetch("/api/admin/sessions/stuck").then(r => r.json()),
+    refetchInterval: 30000,
+    staleTime: 15000,
+  });
+
+  const stuckSessionIds = useMemo(() => {
+    return new Set(stuckData?.stuck?.map(s => s.id) ?? []);
+  }, [stuckData]);
+
+  const forceResume = useMutation({
+    mutationFn: async (sessionId: number) => {
+      const res = await adminFetch(`/api/admin/sessions/${sessionId}/force-resume`, { method: "POST" });
+      if (!res.ok) throw new Error((await res.json()).message);
+      return res.json();
+    },
+    onSuccess: (_, sessionId) => {
+      toast({ title: "Session resumed", description: `Session #${sessionId} has been force-resumed.` });
+      queryClient.invalidateQueries({ queryKey: ["/api/sessions"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/sessions/stuck"] });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Resume failed", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const forceFail = useMutation({
+    mutationFn: async (sessionId: number) => {
+      const res = await adminFetch(`/api/admin/sessions/${sessionId}/force-fail`, { method: "POST" });
+      if (!res.ok) throw new Error((await res.json()).message);
+      return res.json();
+    },
+    onSuccess: (_, sessionId) => {
+      toast({ title: "Session failed", description: `Session #${sessionId} has been marked as failed.` });
+      queryClient.invalidateQueries({ queryKey: ["/api/sessions"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/sessions/stuck"] });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Force fail error", description: err.message, variant: "destructive" });
+    },
   });
 
   const [purgeTarget, setPurgeTarget] = useState<Session | null>(null);
@@ -395,6 +438,11 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                       <TableCell>
                         <div className="flex items-center gap-1.5">
                           <StatusBadge status={session.status} />
+                          {stuckSessionIds.has(session.id) && (
+                            <Badge variant="outline" className="text-xs px-1 py-0 h-4 border-amber-500/40 text-amber-400 bg-amber-950/30 animate-pulse" data-testid={`badge-stuck-${session.id}`}>
+                              <Clock className="w-2.5 h-2.5 mr-0.5" />STUCK
+                            </Badge>
+                          )}
                           {session.executionMode === "admin" && (
                             <Badge variant="outline" className="text-xs px-1 py-0 h-4 border-purple-500/40 text-purple-400 bg-purple-950/30" data-testid={`badge-admin-mode-${session.id}`}>
                               ADMIN
@@ -494,6 +542,44 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex items-center justify-end gap-2">
+                          {stuckSessionIds.has(session.id) && (
+                            <>
+                              <TooltipProvider>
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      className="text-xs h-7 px-2 text-green-400/70 hover:text-green-400 hover:bg-green-950/30 border border-green-500/20 hover:border-green-500/40"
+                                      onClick={(e) => { e.stopPropagation(); forceResume.mutate(session.id); }}
+                                      disabled={forceResume.isPending}
+                                      data-testid={`button-force-resume-${session.id}`}
+                                    >
+                                      <RefreshCw className={`w-3 h-3 mr-1 ${forceResume.isPending ? "animate-spin" : ""}`} />Resume
+                                    </Button>
+                                  </TooltipTrigger>
+                                  <TooltipContent side="top" className="text-xs">Force resume this stuck session from its current phase</TooltipContent>
+                                </Tooltip>
+                              </TooltipProvider>
+                              <TooltipProvider>
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      className="text-xs h-7 px-2 text-red-400/70 hover:text-red-400 hover:bg-red-950/30 border border-red-500/20 hover:border-red-500/40"
+                                      onClick={(e) => { e.stopPropagation(); forceFail.mutate(session.id); }}
+                                      disabled={forceFail.isPending}
+                                      data-testid={`button-force-fail-${session.id}`}
+                                    >
+                                      <XCircle className={`w-3 h-3 mr-1 ${forceFail.isPending ? "animate-spin" : ""}`} />Fail
+                                    </Button>
+                                  </TooltipTrigger>
+                                  <TooltipContent side="top" className="text-xs">Force-fail this stuck session</TooltipContent>
+                                </Tooltip>
+                              </TooltipProvider>
+                            </>
+                          )}
                           {session.status === "completed" && (
                             <Link href={`/sessions/${session.id}/bundle`}>
                               <Button

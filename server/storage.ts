@@ -56,7 +56,7 @@ export interface IStorage {
   getSessions(): Promise<Session[]>;
   getSession(id: number): Promise<Session | undefined>;
   createSession(session: InsertSession & { executionMode?: string; displayMode?: string }): Promise<Session>;
-  updateSessionStatus(id: number, status: string, phaseIndex: number): Promise<Session>;
+  updateSessionStatus(id: number, status: string, phaseIndex: number, adminOverride?: boolean): Promise<Session>;
   updateSessionPhaseRoute(id: number, phaseRoute: string[]): Promise<Session>;
   updateSessionNotifyEmail(id: number, email: string): Promise<Session>;
   touchSessionHeartbeat(id: number): Promise<void>;
@@ -90,6 +90,7 @@ export interface IStorage {
   cleanupStaleSessions(): Promise<number>;
   cleanupStaleInviteCodes(): Promise<number>;
   detectAndMarkInterruptedSessions(): Promise<Session[]>;
+  detectStuckSessions(inactivityMinutes?: number): Promise<Session[]>;
   findRecentInterruptedSession(userSessionId: number): Promise<Session | undefined>;
   findRecentInterruptedSessionByInviteCode(inviteCodeId: number): Promise<Session | undefined>;
 
@@ -454,7 +455,19 @@ export class DatabaseStorage implements IStorage {
     return created;
   }
 
-  async updateSessionStatus(id: number, status: string, phaseIndex: number): Promise<Session> {
+  async updateSessionStatus(id: number, status: string, phaseIndex: number, adminOverride: boolean = false): Promise<Session> {
+    const terminalStatuses = new Set(["failed", "completed", "hardlocked", "hardlocked_reviewable", "knowledge_gap"]);
+    const nonTerminalTargets = new Set(["in_progress", "running", "finalizing", "completed_with_errors"]);
+
+    if (!adminOverride && nonTerminalTargets.has(status)) {
+      const [current] = await db.select({ status: sessions.status }).from(sessions).where(eq(sessions.id, id));
+      if (current && terminalStatuses.has(current.status)) {
+        console.warn(`[STORAGE] Blocked status transition ${current.status} → ${status} for session ${id} (terminal state is immutable for non-terminal targets)`);
+        const [unchanged] = await db.select().from(sessions).where(eq(sessions.id, id));
+        return unchanged;
+      }
+    }
+
     const [updated] = await db.update(sessions)
       .set({ status, currentPhaseIndex: phaseIndex, updatedAt: new Date() })
       .where(eq(sessions.id, id))
@@ -829,6 +842,40 @@ export class DatabaseStorage implements IStorage {
       }
     }
     return interrupted;
+  }
+
+  async detectStuckSessions(inactivityMinutes: number = 15): Promise<Session[]> {
+    const cutoff = new Date(Date.now() - inactivityMinutes * 60 * 1000);
+    const inProgressSessions = await db.select().from(sessions)
+      .where(sql`status IN ('in_progress', 'running')`);
+
+    const watchdogActions = new Set([
+      "stuck_session_detected",
+      "stuck_session_auto_failed",
+      "stuck_session_escalated_fail",
+      "phase_timeout",
+      "session_aborted",
+      "session_failed_timeout",
+    ]);
+
+    const stuck: Session[] = [];
+    for (const s of inProgressSessions) {
+      if (s.createdAt && new Date(s.createdAt) > cutoff) {
+        continue;
+      }
+
+      const recentLogs = await db.select({ id: auditLogs.id, action: auditLogs.action }).from(auditLogs)
+        .where(and(
+          eq(auditLogs.sessionId, s.id),
+          gte(auditLogs.createdAt, cutoff),
+        ));
+
+      const hasRealActivity = recentLogs.some(l => !watchdogActions.has(l.action));
+      if (!hasRealActivity) {
+        stuck.push(s);
+      }
+    }
+    return stuck;
   }
 
   async findRecentInterruptedSession(userSessionId: number): Promise<Session | undefined> {

@@ -148,6 +148,84 @@ export async function sendRunCompletionEmail(options: {
   return result.sent;
 }
 
+export async function sendStuckSessionNotification(
+  sessionId: number,
+  action: "auto_recovered" | "marked_failed",
+  recipientEmail?: string | null
+): Promise<NotificationResult> {
+  const mailer = getTransporter();
+  if (!mailer) {
+    console.log(`[EMAIL] SMTP not configured — skipping stuck notification for session ${sessionId}`);
+    return { sent: false, reason: "SMTP not configured" };
+  }
+
+  const email = recipientEmail || await resolveSessionEmail(sessionId);
+  if (!email) {
+    console.log(`[EMAIL] No email found for session ${sessionId} — skipping stuck notification`);
+    return { sent: false, reason: "No email address found for session" };
+  }
+
+  const sessionUrl = getSessionUrl(sessionId);
+  const isRecovered = action === "auto_recovered";
+
+  const subject = isRecovered
+    ? `RESONANCE session #${sessionId} was stalled and has been recovered`
+    : `RESONANCE session #${sessionId} was stalled and has been marked as failed`;
+
+  const statusLabel = isRecovered ? "RECOVERED" : "STALLED - FAILED";
+  const statusMessage = isRecovered
+    ? "Your session appeared to be stalled (no activity for an extended period). It has been automatically recovered and will continue processing."
+    : "Your session appeared to be stalled (no activity for an extended period) and could not be recovered. It has been marked as failed. You may start a new session to try again.";
+
+  const htmlBody = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+      <div style="background: #0a0c12; color: #e0e0e0; padding: 24px; border-radius: 8px;">
+        <h1 style="font-size: 18px; color: #00e5ff; margin: 0 0 16px 0;">RESONANCE Protocol</h1>
+        <h2 style="font-size: 16px; color: #ffffff; margin: 0 0 12px 0;">Session #${sessionId} - ${statusLabel}</h2>
+        <p style="font-size: 14px; line-height: 1.6; color: #b0b0b0;">${statusMessage}</p>
+        <div style="margin: 20px 0;">
+          <a href="${sessionUrl}" style="display: inline-block; background: #00e5ff; color: #0a0c12; text-decoration: none; padding: 10px 24px; border-radius: 4px; font-weight: 600; font-size: 14px;">View Session</a>
+        </div>
+        <div style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; padding: 12px 16px; margin: 16px 0;">
+          <p style="font-size: 12px; color: #888888; margin: 0 0 4px 0;">Session ID</p>
+          <p style="font-size: 14px; color: #ffffff; margin: 0; font-family: monospace;">${sessionId}</p>
+        </div>
+        <hr style="border: none; border-top: 1px solid #1a1e2e; margin: 20px 0;" />
+        <p style="font-size: 11px; color: #666666;">This is an automated notification from the RESONANCE Protocol engine.</p>
+      </div>
+    </div>
+  `;
+
+  const textBody = [
+    "RESONANCE Protocol",
+    `Session #${sessionId} - ${statusLabel}`,
+    "",
+    statusMessage,
+    "",
+    `View session: ${sessionUrl}`,
+    "",
+    `Session ID: ${sessionId}`,
+    "",
+    "This is an automated notification from the RESONANCE Protocol engine.",
+  ].join("\n");
+
+  try {
+    await mailer.sendMail({
+      from: getFromAddress(),
+      to: email,
+      subject,
+      text: textBody,
+      html: htmlBody,
+    });
+
+    console.log(`[EMAIL] Stuck session notification sent to ${email} for session ${sessionId} (action: ${action})`);
+    return { sent: true, email };
+  } catch (err) {
+    console.error(`[EMAIL] Failed to send stuck notification for session ${sessionId}:`, err);
+    return { sent: false, reason: `Send failed: ${(err as Error).message}` };
+  }
+}
+
 export async function sendCompletionNotification(
   sessionId: number,
   status: "completed" | "hardlocked" | "hardlocked_reviewable" | "failed" | "knowledge_gap" | string,

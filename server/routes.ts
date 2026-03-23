@@ -59,7 +59,7 @@ import {
 } from "./lib/route-governance";
 import { runDepthCalibration, evaluateExpansionGate, evaluateFailSafeEscalation } from "./lib/depth-calibration";
 import { generateCertificate } from "./lib/certificate-generator";
-import { sendCompletionNotification, sendRunCompletionEmail, sendRunStartEmail, isEmailConfigured } from "./lib/email-service";
+import { sendCompletionNotification, sendRunCompletionEmail, sendRunStartEmail, sendStuckSessionNotification, isEmailConfigured } from "./lib/email-service";
 import { lookupIpIntelligence, getIpIntelligence } from "./lib/intelligence/ip-lookup";
 import { aggregateBehavior } from "./lib/intelligence/behavioral-aggregator";
 import { generateRiskAnalysis, saveUserProfile, getUserProfile } from "./lib/intelligence/risk-scorer";
@@ -222,6 +222,16 @@ ALL_PHASE_IDS.forEach((id) => {
 });
 
 const activeSequentialLoops = new Set<number>();
+const sessionAbortControllers = new Map<number, AbortController>();
+
+const PHASE_TIMEOUT_MS = parseInt(process.env.PHASE_TIMEOUT_MS || "600000", 10);
+
+interface PhaseTimeoutResult {
+  success: false;
+  sessionComplete: false;
+  message: string;
+  timedOut: true;
+}
 
 async function runSequentialLoop(
   sessionId: number,
@@ -237,6 +247,8 @@ async function runSequentialLoop(
     return;
   }
   activeSequentialLoops.add(sessionId);
+  const sessionAbort = new AbortController();
+  sessionAbortControllers.set(sessionId, sessionAbort);
   console.log(`[SEQ] Starting sequential loop for session ${sessionId}`);
 
   const session = await storage.getSession(sessionId);
@@ -246,10 +258,12 @@ async function runSequentialLoop(
   const packagingPhaseIds = new Set(["phase_17","phase_18","phase_19","phase_20","phase_21","phase_22","phase_23","phase_24"]);
   const completedPhaseIds = new Set<string>();
 
+  const startIndex = session?.currentPhaseIndex ?? 0;
+
   try {
     let coreFailed = false;
 
-    for (let i = 0; i < routePhases.length; i++) {
+    for (let i = startIndex; i < routePhases.length; i++) {
       const current = await storage.getSession(sessionId);
       if (!current || current.status === "hardlocked" || current.status === "hardlocked_reviewable" || current.status === "completed" || current.status === "failed" || current.status === "knowledge_gap") {
         console.log(`[SEQ] Session ${sessionId} stopping at phase ${i} — status: ${current?.status}`);
@@ -305,10 +319,92 @@ async function runSequentialLoop(
         continue;
       }
 
-      const advResult = await advanceSession(sessionId, protocolDef, input, provider, resolvedApiKey, inputContentType);
+      if (sessionAbort.signal.aborted) {
+        console.log(`[SEQ] Session ${sessionId} aborted before phase ${currentPhaseId}`);
+        break;
+      }
 
-      if (advResult.dependencyViolation) {
-        console.log(`[SEQ] Session ${sessionId} dependency violation at phase ${i + 1}: ${advResult.message}`);
+      let phaseTimedOut = false;
+      const timeoutId = setTimeout(() => {
+        phaseTimedOut = true;
+        if (!sessionAbort.signal.aborted) sessionAbort.abort();
+      }, PHASE_TIMEOUT_MS);
+
+      let advResult: Awaited<ReturnType<typeof advanceSession>> | PhaseTimeoutResult;
+      try {
+        advResult = await Promise.race([
+          advanceSession(sessionId, protocolDef, input, provider, resolvedApiKey, inputContentType),
+          new Promise<PhaseTimeoutResult>((resolve) => {
+            const onAbort = () => {
+              resolve({
+                success: false,
+                sessionComplete: false,
+                message: `Phase ${currentPhaseId} interrupted`,
+                timedOut: true,
+              });
+            };
+            if (sessionAbort.signal.aborted) {
+              onAbort();
+              return;
+            }
+            sessionAbort.signal.addEventListener("abort", onAbort, { once: true });
+          }),
+        ]);
+        clearTimeout(timeoutId);
+      } catch (err) {
+        clearTimeout(timeoutId);
+        throw err;
+      }
+
+      if ("timedOut" in advResult && advResult.timedOut) {
+        const wasTimeout = phaseTimedOut;
+        const reason = wasTimeout
+          ? `Phase ${currentPhaseId} exceeded ${PHASE_TIMEOUT_MS / 1000}s timeout`
+          : "Session aborted by admin or watchdog";
+        const auditAction = wasTimeout ? "phase_timeout" : "session_aborted";
+
+        console.error(`[SEQ] Session ${sessionId} phase ${currentPhaseId} interrupted — ${reason}`);
+
+        await storage.createAuditLog({
+          sessionId,
+          action: auditAction,
+          details: {
+            phaseId: currentPhaseId,
+            phaseIndex: i + 1,
+            reason,
+            timeoutMs: wasTimeout ? PHASE_TIMEOUT_MS : undefined,
+            timestamp: Date.now(),
+          },
+        });
+
+        const executions = await storage.getPhaseExecutions(sessionId);
+        for (const exec of executions) {
+          if (exec.status === "executing" || exec.status === "retrying") {
+            await storage.updatePhaseExecution(exec.id, "failed", exec.retries ?? 0);
+          }
+        }
+
+        const currentStatus = await storage.getSession(sessionId);
+        if (currentStatus && currentStatus.status !== "failed") {
+          await storage.updateSessionStatus(sessionId, "failed", i);
+          await storage.createAuditLog({
+            sessionId,
+            action: "session_failed_timeout",
+            details: {
+              reason: `${reason} — session terminated (policy: no retry on timeout)`,
+              phaseId: currentPhaseId,
+              phaseIndex: i + 1,
+              timestamp: Date.now(),
+            },
+          });
+        }
+        break;
+      }
+
+      const phaseResult = advResult;
+
+      if (phaseResult.dependencyViolation) {
+        console.log(`[SEQ] Session ${sessionId} dependency violation at phase ${i + 1}: ${phaseResult.message}`);
         if (currentPhaseId && corePhaseIds.has(currentPhaseId)) {
           coreFailed = true;
         }
@@ -316,22 +412,22 @@ async function runSequentialLoop(
         continue;
       }
 
-      if (advResult.hardlocked) {
+      if (phaseResult.hardlocked) {
         break;
       }
 
-      if (advResult.success && currentPhaseId) {
+      if (phaseResult.success && currentPhaseId) {
         completedPhaseIds.add(currentPhaseId);
       }
 
-      if (!advResult.success && !advResult.sessionComplete) {
+      if (!phaseResult.success && !phaseResult.sessionComplete) {
         if (currentPhaseId && corePhaseIds.has(currentPhaseId)) {
           coreFailed = true;
         }
       }
 
-      if (advResult.success && advResult.result?.output && currentPhaseId) {
-        const adaptation = evaluateRouteAdaptation(currentPhaseId, advResult.result.output, routePhases, completedPhaseIds, undefined, { originalInput: input });
+      if (phaseResult.success && phaseResult.result?.output && currentPhaseId) {
+        const adaptation = evaluateRouteAdaptation(currentPhaseId, phaseResult.result.output, routePhases, completedPhaseIds, undefined, { originalInput: input });
         if (adaptation.added.length > 0 || adaptation.removed.length > 0) {
           routePhases = applyRouteAdaptation(routePhases, adaptation, completedPhaseIds);
           await storage.updateSessionPhaseRoute(sessionId, routePhases);
@@ -475,6 +571,7 @@ async function runSequentialLoop(
     });
   } finally {
     activeSequentialLoops.delete(sessionId);
+    sessionAbortControllers.delete(sessionId);
   }
 }
 
@@ -1492,6 +1589,70 @@ export async function registerRoutes(
     storage.cleanupStaleInviteCodes().catch(err => console.error("[STARTUP] Stale invite code cleanup error:", err));
   }, 5 * 60 * 1000);
 
+  // --- PERIODIC: stuck session watchdog (every 5 minutes) ---
+  setInterval(async () => {
+    try {
+      const stuckSessions = await storage.detectStuckSessions(15);
+      if (stuckSessions.length > 0) {
+        console.warn(`[WATCHDOG] Detected ${stuckSessions.length} stuck session(s): ${stuckSessions.map(s => s.id).join(", ")}`);
+        for (const s of stuckSessions) {
+          const isLoopActive = activeSequentialLoops.has(s.id);
+          await storage.createAuditLog({
+            sessionId: s.id,
+            action: "stuck_session_detected",
+            details: {
+              status: s.status,
+              currentPhaseIndex: s.currentPhaseIndex,
+              lastUpdated: s.updatedAt,
+              loopActive: isLoopActive,
+              detectedAt: Date.now(),
+            },
+          });
+          if (!isLoopActive) {
+            console.warn(`[WATCHDOG] Session ${s.id} is stuck with no active loop — marking as failed`);
+            await storage.updateSessionStatus(s.id, "failed", s.currentPhaseIndex ?? 0);
+            await storage.createAuditLog({
+              sessionId: s.id,
+              action: "stuck_session_auto_failed",
+              details: {
+                reason: "No active sequential loop and no audit log activity for 15+ minutes",
+                previousStatus: s.status,
+                timestamp: Date.now(),
+              },
+            });
+            sendStuckSessionNotification(s.id, "marked_failed").catch(e => {
+              console.error(`[WATCHDOG] Failed to send stuck notification for session ${s.id}:`, e);
+            });
+          } else {
+            const stuckDuration = Date.now() - new Date(s.updatedAt).getTime();
+            const escalationThreshold = 30 * 60 * 1000;
+            if (stuckDuration > escalationThreshold) {
+              console.warn(`[WATCHDOG] Session ${s.id} has active loop but stuck for ${Math.round(stuckDuration / 60000)}min — force-failing`);
+              const loopAbort = sessionAbortControllers.get(s.id);
+              if (loopAbort) loopAbort.abort();
+              await storage.updateSessionStatus(s.id, "failed", s.currentPhaseIndex ?? 0);
+              await storage.createAuditLog({
+                sessionId: s.id,
+                action: "stuck_session_escalated_fail",
+                details: {
+                  reason: `Active loop stuck for ${Math.round(stuckDuration / 60000)} minutes with no audit log activity`,
+                  previousStatus: s.status,
+                  stuckDurationMs: stuckDuration,
+                  timestamp: Date.now(),
+                },
+              });
+              sendStuckSessionNotification(s.id, "marked_failed").catch(e => {
+                console.error(`[WATCHDOG] Failed to send stuck escalation notification for session ${s.id}:`, e);
+              });
+            }
+          }
+        }
+      }
+    } catch (err) {
+      console.error("[WATCHDOG] Stuck session detection error:", err);
+    }
+  }, 5 * 60 * 1000);
+
   // --- PROTOCOLS ---
   app.get(api.protocols.list.path, async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
@@ -1813,6 +1974,153 @@ export async function registerRoutes(
       res.json({ unstuck: true, sessionId, previousStatus: "running", newStatus: "in_progress" });
     } catch (err: any) {
       console.error(`[ADMIN] Failed to unstick session ${req.params.id}:`, err);
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/sessions/:id/force-resume", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+
+      const sessionId = Number(req.params.id);
+      const session = await storage.getSession(sessionId);
+      if (!session) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      if (!["in_progress", "running", "failed"].includes(session.status)) {
+        return res.status(400).json({
+          message: `Session status is "${session.status}". Only "in_progress", "running", or "failed" sessions can be force-resumed.`,
+        });
+      }
+
+      if (activeSequentialLoops.has(sessionId)) {
+        return res.status(409).json({
+          message: `Session ${sessionId} still has an active loop. Use force-fail first, then resume.`,
+        });
+      }
+
+      await storage.updateSessionStatus(sessionId, "in_progress", session.currentPhaseIndex ?? 0, true);
+      await storage.touchSessionHeartbeat(sessionId);
+
+      await storage.createAuditLog({
+        sessionId,
+        action: "admin_force_resume",
+        details: {
+          previousStatus: session.status,
+          phaseIndex: session.currentPhaseIndex,
+          timestamp: Date.now(),
+        },
+      });
+
+      const protocol = session.protocolId
+        ? await storage.getProtocol(session.protocolId)
+        : (await storage.getProtocols())[0];
+
+      let loopRestarted = false;
+      if (protocol) {
+        const protocolJson = loadProtocolDefinition();
+        const protocolDef = {
+          id: protocol.id,
+          name: protocol.name,
+          version: protocol.version,
+          definition: { phases: protocolJson.phases },
+        };
+
+        const logs = await storage.getAuditLogs(sessionId, 200);
+        const inputLog = logs.find(l => l.action === "session_input");
+        if (inputLog?.prompt) {
+          const provider = session.provider || "openai";
+          loopRestarted = true;
+          runSequentialLoop(sessionId, inputLog.prompt, provider, undefined, protocolDef, "interpretive").catch(err => {
+            console.error(`[ADMIN] Force-resume loop error for session ${sessionId}:`, err);
+          });
+        }
+      }
+
+      if (loopRestarted) {
+        sendStuckSessionNotification(sessionId, "auto_recovered").catch(e => {
+          console.error(`[EMAIL] Stuck recovery notification error for session ${sessionId}:`, e);
+        });
+        console.log(`[ADMIN] Session ${sessionId} force-resumed from phase ${session.currentPhaseIndex}`);
+        res.json({ resumed: true, sessionId, phaseIndex: session.currentPhaseIndex });
+      } else {
+        console.warn(`[ADMIN] Session ${sessionId} status reset to in_progress but loop could not be restarted (missing input log or protocol)`);
+        res.json({ resumed: false, sessionId, phaseIndex: session.currentPhaseIndex, message: "Session status was reset but loop could not be restarted — missing original input or protocol." });
+      }
+    } catch (err: any) {
+      console.error(`[ADMIN] Failed to force-resume session ${req.params.id}:`, err);
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.post("/api/admin/sessions/:id/force-fail", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+
+      const sessionId = Number(req.params.id);
+      const session = await storage.getSession(sessionId);
+      if (!session) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      if (!["in_progress", "running"].includes(session.status)) {
+        return res.status(400).json({
+          message: `Session status is "${session.status}". Only "in_progress" or "running" sessions can be force-failed.`,
+        });
+      }
+
+      const existingAbort = sessionAbortControllers.get(sessionId);
+      if (existingAbort) {
+        existingAbort.abort();
+      }
+      await storage.updateSessionStatus(sessionId, "failed", session.currentPhaseIndex ?? 0);
+
+      await storage.createAuditLog({
+        sessionId,
+        action: "admin_force_fail",
+        details: {
+          previousStatus: session.status,
+          phaseIndex: session.currentPhaseIndex,
+          reason: req.body?.reason || "Manually marked as failed by admin",
+          timestamp: Date.now(),
+        },
+      });
+
+      sendStuckSessionNotification(sessionId, "marked_failed").catch(e => {
+        console.error(`[EMAIL] Stuck failure notification error for session ${sessionId}:`, e);
+      });
+
+      console.log(`[ADMIN] Session ${sessionId} force-failed at phase ${session.currentPhaseIndex}`);
+      res.json({ failed: true, sessionId, previousStatus: session.status });
+    } catch (err: any) {
+      console.error(`[ADMIN] Failed to force-fail session ${req.params.id}:`, err);
+      res.status(500).json({ message: err.message });
+    }
+  });
+
+  app.get("/api/admin/sessions/stuck", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+
+      const inactivityMinutes = Number(req.query.inactivityMinutes) || 15;
+      const stuckSessions = await storage.detectStuckSessions(inactivityMinutes);
+
+      res.json({
+        stuck: stuckSessions.map(s => ({
+          id: s.id,
+          status: s.status,
+          currentPhaseIndex: s.currentPhaseIndex,
+          provider: s.provider,
+          createdAt: s.createdAt,
+          updatedAt: s.updatedAt,
+          loopActive: activeSequentialLoops.has(s.id),
+        })),
+        count: stuckSessions.length,
+        inactivityMinutes,
+      });
+    } catch (err: any) {
+      console.error("[ADMIN] Failed to detect stuck sessions:", err);
       res.status(500).json({ message: err.message });
     }
   });
