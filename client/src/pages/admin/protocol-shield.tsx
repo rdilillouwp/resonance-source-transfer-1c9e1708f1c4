@@ -7,6 +7,28 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { Shield, Play, Loader2, ArrowLeftRight, Eye, EyeOff, ChevronDown, ChevronUp } from "lucide-react";
 
+const TONE_NAMES: Record<string, string> = {
+  T1: "Bold & confident", T2: "Warm & nurturing", T3: "Raw & unfiltered",
+  T4: "Reflective & introspective", T5: "Playful & irreverent", T6: "Elegant & refined",
+  T7: "Dark & moody", T8: "Empowering & uplifting", T9: "Nostalgic & sentimental",
+  T10: "Edgy & provocative",
+};
+
+const TIER_NAMES: Record<string, string> = {
+  Q1: "Premium", Q2: "High", Q3: "Standard", Q4: "Basic", Q5: "Minimal",
+};
+
+const ARCHETYPE_NAMES: Record<string, string> = {
+  A1: "The Rebel", A2: "The Lover", A3: "The Hero",
+  A4: "The Sage", A5: "The Explorer", A6: "The Creator",
+  A7: "The Caregiver", A8: "The Ruler", A9: "The Jester",
+  A10: "The Innocent", A11: "The Magician", A12: "The Outlaw",
+};
+
+function friendlyCode(code: string, map: Record<string, string>): string {
+  return map[code] || code.replace(/_/g, " ");
+}
+
 type VerdictClass = "PROTOCOL_WIN" | "BASELINE_WIN" | "TIE_OUTCOME_PROTOCOL_WIN_PROCESS" | "TRUE_TIE" | "INCONCLUSIVE";
 
 const VERDICT_COLORS: Record<string, string> = {
@@ -21,14 +43,25 @@ const VERDICT_COLORS: Record<string, string> = {
 };
 
 const VERDICT_LABELS: Record<string, string> = {
-  PROTOCOL_WIN: "PROTOCOL WIN",
-  BASELINE_WIN: "BASELINE WIN",
-  TIE_OUTCOME_PROTOCOL_WIN_PROCESS: "TIE · PROCESS WIN",
-  TRUE_TIE: "TRUE TIE",
-  INCONCLUSIVE: "INCONCLUSIVE",
-  baseline: "BASELINE WIN",
-  protocol: "PROTOCOL WIN",
-  tie: "TIE",
+  PROTOCOL_WIN: "Protocol produced better results",
+  BASELINE_WIN: "Standard approach won",
+  TIE_OUTCOME_PROTOCOL_WIN_PROCESS: "Same result, but protocol process was better",
+  TRUE_TIE: "Both approaches equal",
+  INCONCLUSIVE: "Not enough data to decide",
+  baseline: "Standard approach won",
+  protocol: "Protocol produced better results",
+  tie: "Both approaches equal",
+};
+
+const VERDICT_EXPLANATIONS: Record<string, string> = {
+  PROTOCOL_WIN: "The shielded protocol approach produced measurably better output than the standard approach",
+  BASELINE_WIN: "The standard (unshielded) approach produced better output this time",
+  TIE_OUTCOME_PROTOCOL_WIN_PROCESS: "Both approaches produced similar output quality, but the protocol used a better process (e.g. fewer tokens, cleaner structure)",
+  TRUE_TIE: "Both approaches produced equivalent results — no meaningful difference detected",
+  INCONCLUSIVE: "The comparison didn't produce enough signal to determine a winner — try with different content",
+  baseline: "The standard (unshielded) approach produced better output this time",
+  protocol: "The shielded protocol approach produced measurably better output than the standard approach",
+  tie: "Both approaches produced equivalent results — no meaningful difference detected",
 };
 
 interface DiffMetrics {
@@ -131,7 +164,7 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
   return (
     <div className="space-y-8 animate-in fade-in duration-500 max-w-5xl">
       {!embedded && <WolfPageHeader title="IP Protection" subtitle="Protect your analysis methods by sending generic prompts to AI and applying rules server-side" icon={Shield} />}
-      <SectionHelper text="Compare standard mode (full rules in prompts) vs. shielded mode (generic prompts + server-side mapping). Enable shielded mode only after confirming quality is acceptable." />
+      <SectionHelper text="This page lets you protect your proprietary analysis methods. Compare how results look with and without IP shielding, and toggle shielded mode on or off for new sessions." />
 
       <div className="glass-panel rounded-xl overflow-hidden" data-testid="panel-shield-toggle">
         <div className="px-5 py-3.5 border-b border-white/5 bg-black/20 flex items-center gap-2">
@@ -291,7 +324,7 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
               <div className="flex items-center gap-1 text-white/55">
                 <span>Model: {result.shielded.model}</span>
                 {result.shielded.toneCodes.length > 0 && (
-                  <span className="ml-2 text-amber-400/50">Tone: {result.shielded.toneCodes.join(", ")}</span>
+                  <span className="ml-2 text-amber-400/50">Tone: {result.shielded.toneCodes.map(c => friendlyCode(c, TONE_NAMES)).join(", ")}</span>
                 )}
               </div>
             </div>
@@ -303,7 +336,8 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
                 <div className="text-xs font-mono text-white/55 uppercase tracking-wider">Quality Diff Metrics</div>
                 {result.diffMetrics.verdict && (
                   <span className={`text-xs font-mono font-bold px-2 py-0.5 rounded border ${VERDICT_COLORS[result.diffMetrics.verdict] || VERDICT_COLORS["INCONCLUSIVE"]}`}
-                    data-testid="badge-diff-verdict">
+                    data-testid="badge-diff-verdict"
+                    title={VERDICT_EXPLANATIONS[result.diffMetrics.verdict] || ""}>
                     {VERDICT_LABELS[result.diffMetrics.verdict] || result.diffMetrics.verdict}
                   </span>
                 )}
@@ -428,7 +462,7 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
                     <div className="text-amber-400/60 mb-1">Style Settings</div>
                     <div className="flex flex-wrap gap-1">
                       {result.shielded.toneCodes.map((c, i) => (
-                        <span key={i} className="px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 text-amber-400/70">{c}</span>
+                        <span key={i} className="px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 text-amber-400/70" title={c}>{friendlyCode(c, TONE_NAMES)}</span>
                       ))}
                     </div>
                   </div>
@@ -438,7 +472,7 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
                     <div className="text-blue-400/60 mb-1">Quality Tiers</div>
                     <div className="flex flex-wrap gap-1">
                       {result.shielded.tierCodes.map((c, i) => (
-                        <span key={i} className="px-2 py-0.5 rounded bg-blue-500/10 border border-blue-500/20 text-blue-400/70">{c}</span>
+                        <span key={i} className="px-2 py-0.5 rounded bg-blue-500/10 border border-blue-500/20 text-blue-400/70" title={c}>{friendlyCode(c, TIER_NAMES)}</span>
                       ))}
                     </div>
                   </div>
@@ -448,7 +482,7 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
                     <div className="text-violet-400/60 mb-1">Category Labels</div>
                     <div className="flex flex-wrap gap-1">
                       {result.shielded.archetypeCodes.map((c, i) => (
-                        <span key={i} className="px-2 py-0.5 rounded bg-violet-500/10 border border-violet-500/20 text-violet-400/70">{c}</span>
+                        <span key={i} className="px-2 py-0.5 rounded bg-violet-500/10 border border-violet-500/20 text-violet-400/70" title={c}>{friendlyCode(c, ARCHETYPE_NAMES)}</span>
                       ))}
                     </div>
                   </div>

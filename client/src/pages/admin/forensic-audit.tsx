@@ -77,20 +77,31 @@ type AuditResult = {
 type VerdictClass = "PROTOCOL_WIN" | "BASELINE_WIN" | "TIE_OUTCOME_PROTOCOL_WIN_PROCESS" | "TRUE_TIE" | "INCONCLUSIVE";
 
 const VERDICT_DISPLAY: Record<string, { label: string; color: string; bg: string; border: string }> = {
-  PROTOCOL_WIN: { label: "PROTOCOL WIN", color: "text-cyan-400", bg: "bg-cyan-500/10", border: "border-cyan-500/30" },
-  BASELINE_WIN: { label: "BASELINE WIN", color: "text-red-400", bg: "bg-red-500/10", border: "border-red-500/30" },
-  TIE_OUTCOME_PROTOCOL_WIN_PROCESS: { label: "TIE · PROCESS WIN", color: "text-violet-400", bg: "bg-violet-500/10", border: "border-violet-500/30" },
-  TRUE_TIE: { label: "TRUE TIE", color: "text-zinc-400", bg: "bg-zinc-500/10", border: "border-zinc-500/30" },
-  INCONCLUSIVE: { label: "INCONCLUSIVE", color: "text-amber-400", bg: "bg-amber-500/10", border: "border-amber-500/30" },
-  baseline: { label: "BASELINE WIN", color: "text-red-400", bg: "bg-red-500/10", border: "border-red-500/30" },
-  protocol: { label: "PROTOCOL WIN", color: "text-cyan-400", bg: "bg-cyan-500/10", border: "border-cyan-500/30" },
-  tie: { label: "TIE", color: "text-zinc-400", bg: "bg-zinc-500/10", border: "border-zinc-500/30" },
+  PROTOCOL_WIN: { label: "Protocol produced better results", color: "text-cyan-400", bg: "bg-cyan-500/10", border: "border-cyan-500/30" },
+  BASELINE_WIN: { label: "Standard approach won", color: "text-red-400", bg: "bg-red-500/10", border: "border-red-500/30" },
+  TIE_OUTCOME_PROTOCOL_WIN_PROCESS: { label: "Same result, but protocol process was better", color: "text-violet-400", bg: "bg-violet-500/10", border: "border-violet-500/30" },
+  TRUE_TIE: { label: "Both approaches equal", color: "text-zinc-400", bg: "bg-zinc-500/10", border: "border-zinc-500/30" },
+  INCONCLUSIVE: { label: "Not enough data to decide", color: "text-amber-400", bg: "bg-amber-500/10", border: "border-amber-500/30" },
+  baseline: { label: "Standard approach won", color: "text-red-400", bg: "bg-red-500/10", border: "border-red-500/30" },
+  protocol: { label: "Protocol produced better results", color: "text-cyan-400", bg: "bg-cyan-500/10", border: "border-cyan-500/30" },
+  tie: { label: "Both approaches equal", color: "text-zinc-400", bg: "bg-zinc-500/10", border: "border-zinc-500/30" },
+};
+
+const VERDICT_EXPLANATIONS: Record<string, string> = {
+  PROTOCOL_WIN: "The shielded protocol approach produced measurably better output than the standard approach",
+  BASELINE_WIN: "The standard (unshielded) approach produced better output this time",
+  TIE_OUTCOME_PROTOCOL_WIN_PROCESS: "Both approaches produced similar output quality, but the protocol used a better process (e.g. fewer tokens, cleaner structure)",
+  TRUE_TIE: "Both approaches produced equivalent results — no meaningful difference detected",
+  INCONCLUSIVE: "The comparison didn't produce enough signal to determine a winner — try with different content",
+  baseline: "The standard (unshielded) approach produced better output this time",
+  protocol: "The shielded protocol approach produced measurably better output than the standard approach",
+  tie: "Both approaches produced equivalent results — no meaningful difference detected",
 };
 
 function ComparisonVerdictBadge({ verdict }: { verdict: string }) {
   const display = VERDICT_DISPLAY[verdict] || VERDICT_DISPLAY["INCONCLUSIVE"];
   return (
-    <Badge variant="outline" className={`${display.bg} ${display.color} ${display.border}`} data-testid={`badge-verdict-${verdict}`}>
+    <Badge variant="outline" className={`${display.bg} ${display.color} ${display.border}`} data-testid={`badge-verdict-${verdict}`} title={VERDICT_EXPLANATIONS[verdict] || ""}>
       {display.label}
     </Badge>
   );
@@ -221,7 +232,7 @@ export default function ForensicAudit({ embedded }: { embedded?: boolean } = {})
         subtitle="Put two runs side-by-side to understand where they differ and why"
         icon={FileSearch}
       />}
-      <SectionHelper text="Enter two run IDs to see a detailed comparison of phases, outcomes, and quality scores" />
+      <SectionHelper text="Pick any two runs and see exactly where they differ — which phases diverged, how grounded the reasoning was, and whether either run made unsupported claims." />
 
       <Card className="bg-zinc-900 border-zinc-800">
         <CardContent className="pt-6">
@@ -367,20 +378,20 @@ export default function ForensicAudit({ embedded }: { embedded?: boolean } = {})
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Card className="bg-zinc-900 border-zinc-800" data-testid="card-reasoning-trace">
               <CardHeader>
-                <CardTitle className="text-zinc-200 text-base">Reasoning Trace Analysis</CardTitle>
+                <CardTitle className="text-zinc-200 text-base">How Well-Grounded Is the Reasoning</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 {[{ label: "Run A", trace: result.runA.reasoningTrace }, { label: "Run B", trace: result.runB.reasoningTrace }].map(({ label, trace }) => (
                   <div key={label}>
                     <p className="text-xs text-zinc-500 mb-2 font-semibold">{label}</p>
                     <div className="grid grid-cols-3 gap-2 text-sm mb-2">
-                      <Stat label="Anchored" value={`${trace.anchoredCount}/${trace.totalPhasesAnalyzed}`} />
-                      <Stat label="Speculative" value={`${trace.speculativeCount}/${trace.totalPhasesAnalyzed}`} />
-                      <Stat label="Anchored %" value={`${trace.anchoredRatio}%`} />
+                      <Stat label="Grounded phases" value={`${trace.anchoredCount}/${trace.totalPhasesAnalyzed}`} />
+                      <Stat label="Ungrounded claims" value={`${trace.speculativeCount}/${trace.totalPhasesAnalyzed}`} />
+                      <Stat label="Grounded %" value={`${trace.anchoredRatio}%`} />
                     </div>
                     {trace.perPhase.filter(p => !p.anchored).length > 0 && (
                       <div className="text-xs text-amber-400/80">
-                        Speculative phases: {trace.perPhase.filter(p => !p.anchored).map(p => p.phaseId).join(", ")}
+                        Phases with ungrounded reasoning: {trace.perPhase.filter(p => !p.anchored).map(p => p.phaseId).join(", ")}
                       </div>
                     )}
                   </div>
@@ -390,13 +401,13 @@ export default function ForensicAudit({ embedded }: { embedded?: boolean } = {})
 
             <Card className="bg-zinc-900 border-zinc-800" data-testid="card-unsupported-claims">
               <CardHeader>
-                <CardTitle className="text-zinc-200 text-base">Unsupported Claims Detection</CardTitle>
+                <CardTitle className="text-zinc-200 text-base">Ungrounded Claims</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 {[{ label: "Run A", claims: result.runA.unsupportedClaims }, { label: "Run B", claims: result.runB.unsupportedClaims }].map(({ label, claims }) => (
                   <div key={label}>
                     <p className="text-xs text-zinc-500 mb-2 font-semibold">{label}</p>
-                    <Stat label="Total Flagged Claims" value={String(claims.totalUnsupportedClaims)} />
+                    <Stat label="Claims without evidence" value={String(claims.totalUnsupportedClaims)} />
                     {claims.perPhase.filter(p => p.claimCount > 0).length > 0 && (
                       <div className="mt-2 space-y-1">
                         {claims.perPhase.filter(p => p.claimCount > 0).map(p => (
@@ -433,25 +444,25 @@ export default function ForensicAudit({ embedded }: { embedded?: boolean } = {})
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-3 border-t border-zinc-800">
                 <div className="text-center">
-                  <p className="text-xs text-zinc-500 mb-1">Run A Anchored</p>
+                  <p className="text-xs text-zinc-500 mb-1">Run A Grounded</p>
                   <p className={`text-sm font-bold ${result.verdict.reasoningIntegrity.runA_anchoredRatio >= 60 ? "text-emerald-400" : "text-amber-400"}`}>
                     {result.verdict.reasoningIntegrity.runA_anchoredRatio}%
                   </p>
                 </div>
                 <div className="text-center">
-                  <p className="text-xs text-zinc-500 mb-1">Run B Anchored</p>
+                  <p className="text-xs text-zinc-500 mb-1">Run B Grounded</p>
                   <p className={`text-sm font-bold ${result.verdict.reasoningIntegrity.runB_anchoredRatio >= 60 ? "text-emerald-400" : "text-amber-400"}`}>
                     {result.verdict.reasoningIntegrity.runB_anchoredRatio}%
                   </p>
                 </div>
                 <div className="text-center">
-                  <p className="text-xs text-zinc-500 mb-1">Run A Claims</p>
+                  <p className="text-xs text-zinc-500 mb-1">Run A Ungrounded</p>
                   <p className={`text-sm font-bold ${result.verdict.claimsIntegrity.runA_totalClaims <= 3 ? "text-emerald-400" : "text-amber-400"}`}>
                     {result.verdict.claimsIntegrity.runA_totalClaims}
                   </p>
                 </div>
                 <div className="text-center">
-                  <p className="text-xs text-zinc-500 mb-1">Run B Claims</p>
+                  <p className="text-xs text-zinc-500 mb-1">Run B Ungrounded</p>
                   <p className={`text-sm font-bold ${result.verdict.claimsIntegrity.runB_totalClaims <= 3 ? "text-emerald-400" : "text-amber-400"}`}>
                     {result.verdict.claimsIntegrity.runB_totalClaims}
                   </p>
@@ -486,7 +497,7 @@ function RunCard({ run, label }: { run: RunSummary; label: string }) {
         <div className="grid grid-cols-2 gap-3 text-sm">
           <Stat label="Status" value={run.status} />
           <Stat label="Provider" value={run.provider} />
-          <Stat label="Route" value={run.routeProfile} />
+          <Stat label="Analysis path" value={run.routeProfile} />
           <Stat label="Integrity" value={`${run.integrityScore}%`} />
           <Stat label="Phases" value={`${run.completedPhases}/${run.routePhaseCount}`} />
           <Stat label="Retries" value={String(run.totalRetries)} />

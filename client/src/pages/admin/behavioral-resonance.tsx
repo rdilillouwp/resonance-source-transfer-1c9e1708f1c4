@@ -125,6 +125,54 @@ function HeatmapCell({ value, max }: { value: number; max: number }) {
   );
 }
 
+const TONE_NAMES: Record<string, string> = {
+  T1: "Bold & confident", T2: "Warm & nurturing", T3: "Raw & unfiltered",
+  T4: "Reflective & introspective", T5: "Playful & irreverent", T6: "Elegant & refined",
+  T7: "Dark & moody", T8: "Empowering & uplifting", T9: "Nostalgic & sentimental",
+  T10: "Edgy & provocative",
+};
+
+const ARCHETYPE_NAMES: Record<string, string> = {
+  A1: "The Rebel", A2: "The Lover", A3: "The Hero",
+  A4: "The Sage", A5: "The Explorer", A6: "The Creator",
+  A7: "The Caregiver", A8: "The Ruler", A9: "The Jester",
+  A10: "The Innocent", A11: "The Magician", A12: "The Outlaw",
+};
+
+const PSYCH_STATE_DESCRIPTIONS: Record<string, string> = {
+  emotional_resonance: "Feeling deeply connected",
+  cognitive_engagement: "Actively thinking and processing",
+  identity_affirmation: "Feels true to who they are",
+  nostalgia_activation: "Triggered personal memories",
+  aspirational_projection: "Imagining a better future self",
+  social_bonding: "Feeling connected to others",
+  cathartic_release: "Emotional release or relief",
+  curiosity_drive: "Wanting to learn or discover more",
+  empowerment_state: "Feeling capable and strong",
+  vulnerability_openness: "Open to emotional honesty",
+};
+
+function friendlyTone(code: string | null): string {
+  if (!code) return "";
+  return TONE_NAMES[code] || code.replace(/_/g, " ");
+}
+
+function friendlyArchetype(code: string | null): string {
+  if (!code) return "";
+  return ARCHETYPE_NAMES[code] || code.replace(/_/g, " ");
+}
+
+function friendlyPsychState(state: string): string {
+  return PSYCH_STATE_DESCRIPTIONS[state] || state.replace(/_/g, " ");
+}
+
+function scoreTier(value: number): string {
+  if (value >= 8) return "Strong";
+  if (value >= 6) return "Good";
+  if (value >= 4) return "Moderate";
+  return "Low";
+}
+
 export default function BehavioralResonance() {
   const { toast } = useToast();
   const [expandedScore, setExpandedScore] = useState<number | null>(null);
@@ -173,7 +221,7 @@ export default function BehavioralResonance() {
         subtitle="How users engage with run results — what they click, save, share, and how their behavior connects to research"
         icon={Radar}
       />
-      <SectionHelper text="Tracks behavioral signals, emotional alignment, and identity patterns to evaluate how each run resonates with expected norms." />
+      <SectionHelper text="See how users engage with your run results — what resonates, what drives action, and which patterns are backed by research." />
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4" data-testid="summary-cards">
         <SummaryCard
@@ -317,11 +365,10 @@ export default function BehavioralResonance() {
                             <MiniBar label="IDN" value={score.identityResonance} />
                             <MiniBar label="BHV" value={score.behavioralConfirmation} />
                           </div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2" title={`${score.combinedScore}/10`}>
                             <span className="text-lg font-mono font-black" style={{ color: scoreColor(score.combinedScore) }}>
-                              {score.combinedScore}
+                              {scoreTier(score.combinedScore)}
                             </span>
-                            <span className="text-xs font-mono text-zinc-500">/10</span>
                           </div>
                         </div>
                       </CollapsibleTrigger>
@@ -506,7 +553,7 @@ export default function BehavioralResonance() {
                   <TableHeader>
                     <TableRow className="border-zinc-800">
                       <TableHead className="text-xs font-mono text-zinc-500">Symbol</TableHead>
-                      <TableHead className="text-xs font-mono text-zinc-500">Dominant State</TableHead>
+                      <TableHead className="text-xs font-mono text-zinc-500">How Users Feel</TableHead>
                       <TableHead className="text-xs font-mono text-zinc-500 text-right">Engagement</TableHead>
                       <TableHead className="text-xs font-mono text-zinc-500 text-right">Conversion</TableHead>
                       <TableHead className="text-xs font-mono text-zinc-500 text-right">Occurrences</TableHead>
@@ -517,14 +564,14 @@ export default function BehavioralResonance() {
                     {correlations.map((c, i) => (
                       <TableRow key={i} className="border-zinc-800/50" data-testid={`correlation-row-${i}`}>
                         <TableCell className="text-xs font-mono font-bold text-amber-400/90">{c.symbol}</TableCell>
-                        <TableCell className="text-xs text-zinc-400">{c.dominantPsychState.replace(/_/g, " ")}</TableCell>
+                        <TableCell className="text-xs text-zinc-400" title={c.dominantPsychState}>{friendlyPsychState(c.dominantPsychState)}</TableCell>
                         <TableCell className="text-right">
-                          <span className="text-xs font-mono font-bold" style={{ color: scoreColor(c.avgEngagement) }}>
-                            {c.avgEngagement}/10
+                          <span className="text-xs font-mono font-bold" style={{ color: scoreColor(c.avgEngagement) }} title={`${c.avgEngagement}/10`}>
+                            {scoreTier(c.avgEngagement)}
                           </span>
                         </TableCell>
                         <TableCell className="text-right">
-                          <span className="text-xs font-mono text-zinc-400">{c.avgConversion}/10</span>
+                          <span className="text-xs font-mono text-zinc-400" title={`${c.avgConversion}/10`}>{scoreTier(c.avgConversion)}</span>
                         </TableCell>
                         <TableCell className="text-right text-xs font-mono text-zinc-500">{c.totalOccurrences}</TableCell>
                         <TableCell className="text-right">
@@ -706,11 +753,17 @@ function PatternCard({ pattern, isEmergent }: { pattern: BehavioralPattern; isEm
           {pattern.toneCode && (
             <>
               <span className="text-zinc-600">·</span>
-              <span className="text-xs text-zinc-500">{pattern.toneCode}</span>
+              <span className="text-xs text-zinc-500" title={pattern.toneCode}>{friendlyTone(pattern.toneCode)}</span>
+            </>
+          )}
+          {pattern.archetypePrediction && (
+            <>
+              <span className="text-zinc-600">·</span>
+              <span className="text-xs text-zinc-500" title={pattern.archetypePrediction}>{friendlyArchetype(pattern.archetypePrediction)}</span>
             </>
           )}
           <span className="text-zinc-600">→</span>
-          <span className="text-xs text-zinc-400">engagement {pattern.engagementScore}/10</span>
+          <span className="text-xs text-zinc-400" title={`${pattern.engagementScore}/10`}>{scoreTier(pattern.engagementScore)} engagement</span>
           {isEmergent && (
             <Badge className="text-xs bg-amber-900/30 text-amber-400 border-amber-800/40">EMERGENT</Badge>
           )}

@@ -58,21 +58,22 @@ type CrossRunPattern = {
   updatedAt: string;
 };
 
-const STATUS_LABELS: Record<string, { label: string; color: string }> = {
-  candidate_pattern: { label: "Candidate", color: "text-blue-400 border-blue-500/30 bg-blue-500/10" },
-  recurring_pattern: { label: "Recurring", color: "text-amber-400 border-amber-500/30 bg-amber-500/10" },
-  canon_grade_motif: { label: "Canon Grade", color: "text-emerald-400 border-emerald-500/30 bg-emerald-500/10" },
-  unstable_pattern: { label: "Unstable", color: "text-orange-400 border-orange-500/30 bg-orange-500/10" },
-  deprecated_pattern: { label: "Deprecated", color: "text-zinc-400 border-zinc-500/30 bg-zinc-500/10" },
+const STATUS_LABELS: Record<string, { label: string; tooltip: string; color: string }> = {
+  candidate_pattern: { label: "Possible pattern", tooltip: "This pattern has been seen but isn't confirmed yet — it might become a real trend", color: "text-blue-400 border-blue-500/30 bg-blue-500/10" },
+  recurring_pattern: { label: "Keeps showing up", tooltip: "This pattern has appeared in multiple runs — it's becoming a consistent trend", color: "text-amber-400 border-amber-500/30 bg-amber-500/10" },
+  canon_grade_motif: { label: "Confirmed pattern", tooltip: "This pattern is verified and reliable — it consistently appears across runs", color: "text-emerald-400 border-emerald-500/30 bg-emerald-500/10" },
+  unstable_pattern: { label: "Unstable", tooltip: "This pattern keeps changing between runs — it's not reliable yet", color: "text-orange-400 border-orange-500/30 bg-orange-500/10" },
+  deprecated_pattern: { label: "No longer relevant", tooltip: "This pattern has been dismissed — it's no longer tracked as meaningful", color: "text-zinc-400 border-zinc-500/30 bg-zinc-500/10" },
 };
 
 const TYPE_LABELS: Record<string, string> = {
-  symbol_cluster: "Symbol Cluster",
-  drift_detection: "Drift Detection",
+  symbol_cluster: "Related symbols",
+  drift_detection: "Change detection",
 };
 
 function PatternRow({ pattern, onUpdate }: { pattern: CrossRunPattern; onUpdate: () => void }) {
   const [expanded, setExpanded] = useState(false);
+  const [techDetailsOpen, setTechDetailsOpen] = useState(false);
   const [editName, setEditName] = useState(pattern.suggestedCanonName || "");
   const { toast } = useToast();
 
@@ -86,7 +87,7 @@ function PatternRow({ pattern, onUpdate }: { pattern: CrossRunPattern; onUpdate:
     onError: (err: Error) => toast({ title: "Update failed", description: err.message, variant: "destructive" }),
   });
 
-  const statusInfo = STATUS_LABELS[pattern.canonizationStatus] || { label: pattern.canonizationStatus, color: "text-zinc-400 border-zinc-500/30 bg-zinc-500/10" };
+  const statusInfo = STATUS_LABELS[pattern.canonizationStatus] || { label: pattern.canonizationStatus, tooltip: "", color: "text-zinc-400 border-zinc-500/30 bg-zinc-500/10" };
   const driftList = Array.isArray(pattern.driftWarnings) ? pattern.driftWarnings : [];
 
   return (
@@ -96,7 +97,7 @@ function PatternRow({ pattern, onUpdate }: { pattern: CrossRunPattern; onUpdate:
           <div className="flex items-center gap-3 px-4 py-3 hover:bg-white/[0.02] transition-colors">
             {expanded ? <ChevronDown className="w-3.5 h-3.5 text-white/55 shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 text-white/55 shrink-0" />}
             <div className="flex-1 flex items-center gap-3 min-w-0">
-              <Badge variant="outline" className={`text-xs font-mono font-bold ${statusInfo.color} shrink-0`} data-testid={`badge-status-${pattern.id}`}>
+              <Badge variant="outline" className={`text-xs font-mono font-bold ${statusInfo.color} shrink-0`} data-testid={`badge-status-${pattern.id}`} title={statusInfo.tooltip}>
                 {statusInfo.label}
               </Badge>
               <span className="text-xs font-mono text-white/65 shrink-0">{TYPE_LABELS[pattern.patternType] || pattern.patternType}</span>
@@ -108,8 +109,8 @@ function PatternRow({ pattern, onUpdate }: { pattern: CrossRunPattern; onUpdate:
               <span className="text-xs font-mono text-white/55 ml-auto shrink-0" data-testid={`text-occurrences-${pattern.id}`}>
                 {pattern.occurrenceCount} run{pattern.occurrenceCount !== 1 ? "s" : ""}
               </span>
-              <span className="text-xs font-mono text-white/55 shrink-0">
-                conf: {pattern.confidenceScore}%
+              <span className="text-xs font-mono text-white/55 shrink-0" title="How confident the system is in this pattern">
+                {pattern.confidenceScore}% confidence
               </span>
               {driftList.length > 0 && (
                 <AlertTriangle className="w-3.5 h-3.5 text-orange-400/70 shrink-0" />
@@ -154,16 +155,54 @@ function PatternRow({ pattern, onUpdate }: { pattern: CrossRunPattern; onUpdate:
               </div>
             )}
 
+            {(pattern.linkedToneCodes.length > 0 || pattern.linkedClssRange || pattern.linkedCompositionalHash || (pattern.linkedEmotionalGeometry && pattern.linkedEmotionalGeometry.length > 0)) && (
+              <Collapsible open={techDetailsOpen} onOpenChange={setTechDetailsOpen}>
+                <CollapsibleTrigger className="flex items-center gap-1.5 text-xs font-mono text-white/40 hover:text-white/55 transition-colors">
+                  {techDetailsOpen ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+                  Technical Details
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <div className="mt-2 space-y-2 pl-4 border-l border-white/5">
+                    {pattern.linkedToneCodes.length > 0 && (
+                      <div>
+                        <span className="text-xs text-white/40">Style settings: </span>
+                        <span className="text-xs text-white/55">{pattern.linkedToneCodes.join(", ")}</span>
+                      </div>
+                    )}
+                    {pattern.linkedClssRange && (
+                      <div>
+                        <span className="text-xs text-white/40">Quality range: </span>
+                        <span className="text-xs text-white/55">min {pattern.linkedClssRange.min}, max {pattern.linkedClssRange.max}, avg {pattern.linkedClssRange.avg}</span>
+                      </div>
+                    )}
+                    {pattern.linkedCompositionalHash && (
+                      <div>
+                        <span className="text-xs text-white/40">Pattern fingerprint: </span>
+                        <span className="text-xs text-white/55 font-mono">{pattern.linkedCompositionalHash}</span>
+                      </div>
+                    )}
+                    {pattern.linkedEmotionalGeometry && pattern.linkedEmotionalGeometry.length > 0 && (
+                      <div>
+                        <span className="text-xs text-white/40">Emotional dimensions: </span>
+                        <span className="text-xs text-white/55">{pattern.linkedEmotionalGeometry.length} mapping{pattern.linkedEmotionalGeometry.length !== 1 ? "s" : ""}</span>
+                      </div>
+                    )}
+                  </div>
+                </CollapsibleContent>
+              </Collapsible>
+            )}
+
             {driftList.length > 0 && (
               <div>
                 <span className="text-xs font-mono text-orange-400/60 uppercase tracking-widest flex items-center gap-1">
-                  <AlertTriangle className="w-3 h-3" /> Drift Warnings
+                  <AlertTriangle className="w-3 h-3" /> Changes Between Sessions
                 </span>
+                <p className="text-xs text-white/40 mt-0.5 mb-1">This pattern changed between sessions — here's what shifted</p>
                 <div className="space-y-1 mt-1">
                   {driftList.map((d: DriftWarningEntry, i: number) => (
                     <div key={i} className="text-xs font-mono text-orange-300/50 bg-orange-500/5 border border-orange-500/10 rounded px-2 py-1" data-testid={`text-drift-warning-${pattern.id}-${i}`}>
-                      Session {d.sessionA} vs {d.sessionB}: {d.dimension} — {d.valueA} → {d.valueB}
-                      {d.likelyCause && <span className="block text-white/55 mt-0.5">{d.likelyCause}</span>}
+                      Session {d.sessionA} vs {d.sessionB}: {d.dimension} changed from "{d.valueA}" to "{d.valueB}"
+                      {d.likelyCause && <span className="block text-white/55 mt-0.5">Likely reason: {d.likelyCause}</span>}
                     </div>
                   ))}
                 </div>
@@ -172,7 +211,7 @@ function PatternRow({ pattern, onUpdate }: { pattern: CrossRunPattern; onUpdate:
 
             <div className="flex items-center gap-2 pt-2 border-t border-white/5">
               <Input
-                placeholder="Canon name..."
+                placeholder="Give this pattern a name..."
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
                 className="h-7 text-xs font-mono bg-black/30 border-white/10 max-w-[200px]"
@@ -254,31 +293,31 @@ export default function CrossRunRegistry() {
         subtitle="Patterns that keep appearing across multiple runs — track which ones are stable and which are drifting"
         icon={GitMerge}
       />
-      <SectionHelper text="Shows recurring patterns and symbols that appear across multiple runs from different users. Helps identify common themes." />
+      <SectionHelper text="Recurring patterns and symbols that appear across multiple runs, helping you identify common themes and track which ones are stable." />
 
       {summary && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3" data-testid="view-registry-summary">
           <Card className="glass-panel border-blue-500/10">
             <CardContent className="p-4">
-              <div className="text-xs font-mono text-blue-400/50 uppercase tracking-widest">Candidates</div>
+              <div className="text-xs font-mono text-blue-400/50 uppercase tracking-widest">Possible</div>
               <div className="text-2xl font-bold font-mono text-blue-400/80 mt-1" data-testid="text-count-candidates">{summary.candidates}</div>
             </CardContent>
           </Card>
           <Card className="glass-panel border-amber-500/10">
             <CardContent className="p-4">
-              <div className="text-xs font-mono text-amber-400/50 uppercase tracking-widest">Recurring</div>
+              <div className="text-xs font-mono text-amber-400/50 uppercase tracking-widest">Keeps Showing Up</div>
               <div className="text-2xl font-bold font-mono text-amber-400/80 mt-1" data-testid="text-count-recurring">{summary.recurring}</div>
             </CardContent>
           </Card>
           <Card className="glass-panel border-emerald-500/10">
             <CardContent className="p-4">
-              <div className="text-xs font-mono text-emerald-400/50 uppercase tracking-widest">Canon Grade</div>
+              <div className="text-xs font-mono text-emerald-400/50 uppercase tracking-widest">Confirmed</div>
               <div className="text-2xl font-bold font-mono text-emerald-400/80 mt-1" data-testid="text-count-canon">{summary.canonGrade}</div>
             </CardContent>
           </Card>
           <Card className="glass-panel border-orange-500/10">
             <CardContent className="p-4">
-              <div className="text-xs font-mono text-orange-400/50 uppercase tracking-widest">Drift Warnings</div>
+              <div className="text-xs font-mono text-orange-400/50 uppercase tracking-widest">Changed</div>
               <div className="text-2xl font-bold font-mono text-orange-400/80 mt-1" data-testid="text-count-drift">{summary.driftWarnings}</div>
             </CardContent>
           </Card>
@@ -292,11 +331,11 @@ export default function CrossRunRegistry() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Statuses</SelectItem>
-            <SelectItem value="candidate_pattern">Candidate</SelectItem>
-            <SelectItem value="recurring_pattern">Recurring</SelectItem>
-            <SelectItem value="canon_grade_motif">Canon Grade</SelectItem>
+            <SelectItem value="candidate_pattern">Possible pattern</SelectItem>
+            <SelectItem value="recurring_pattern">Keeps showing up</SelectItem>
+            <SelectItem value="canon_grade_motif">Confirmed pattern</SelectItem>
             <SelectItem value="unstable_pattern">Unstable</SelectItem>
-            <SelectItem value="deprecated_pattern">Deprecated</SelectItem>
+            <SelectItem value="deprecated_pattern">No longer relevant</SelectItem>
           </SelectContent>
         </Select>
         <Select value={typeFilter} onValueChange={setTypeFilter}>
@@ -305,8 +344,8 @@ export default function CrossRunRegistry() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Types</SelectItem>
-            <SelectItem value="symbol_cluster">Symbol Cluster</SelectItem>
-            <SelectItem value="drift_detection">Drift Detection</SelectItem>
+            <SelectItem value="symbol_cluster">Related symbols</SelectItem>
+            <SelectItem value="drift_detection">Change detection</SelectItem>
           </SelectContent>
         </Select>
         <span className="text-xs font-mono text-white/50 ml-auto">
