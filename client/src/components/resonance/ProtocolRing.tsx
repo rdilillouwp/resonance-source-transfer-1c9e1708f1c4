@@ -152,19 +152,19 @@ export function ProtocolRingSegments({
             )}
 
             {(() => {
-              const labelR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2 + 8;
+              const labelR = (oR + iR) / 2;
               const lx = CX + labelR * Math.cos(midA);
               const ly = CY + labelR * Math.sin(midA);
-              const rotDeg = (midA * 180) / Math.PI + 90;
-              const labelColor = isComplete ? "#00b8d4" : isActive ? "#00e5ff" : isError ? "#8B0000" : "#8B7355";
-              const labelOpacity = isComplete ? 0.6 : isActive ? 0.8 : isError ? 0.7 : 0.3;
+              const counterRotDeg = (-wheelRotation * 180) / Math.PI;
+              const labelColor = isActive ? "#00e5ff" : isComplete ? "#00b8d4" : isError ? "#8B0000" : "#8B7355";
+              const labelOpacity = isActive ? 0.85 : isComplete ? 0.6 : isError ? 0.7 : 0.25;
               return (
                 <text
                   x={lx} y={ly}
                   textAnchor="middle" dominantBaseline="central"
-                  fontSize="7" fontFamily="monospace" fontWeight="500"
+                  fontSize="7.5" fontFamily="'Orbitron', monospace" fontWeight="600"
                   fill={labelColor} fillOpacity={labelOpacity}
-                  transform={`rotate(${rotDeg}, ${lx}, ${ly})`}
+                  transform={`rotate(${counterRotDeg}, ${lx}, ${ly})`}
                   style={{ pointerEvents: "none" }}
                 >
                   {num}

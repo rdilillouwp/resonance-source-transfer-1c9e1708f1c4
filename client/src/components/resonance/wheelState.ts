@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
-import type { RunState, PhaseState, PhaseTimelineEntry, TransferParticle, CategoryDef, CategoryCompletion, CategoryRingLayout } from "./wheelTypes";
+import type { RunState, PhaseState, PhaseTimelineEntry, CategoryDef, CategoryCompletion, CategoryRingLayout } from "./wheelTypes";
 import { DEFAULT_PHASE_LABELS, OUTER_RING_R } from "./wheelConfig";
 import { getPhaseAngle, buildDynamicCategories, buildCategoryRings, buildDataFlowParticles } from "./wheelMath";
 
@@ -84,13 +84,10 @@ export function useWheelState(phaseTimeline: PhaseTimelineEntry[], runState: Run
 }
 
 export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState: RunState, completedCount: number, TOTAL: number, midAngle: (n: number) => number, phaseToIdx: Record<number, number>) {
-  const [transferParticle, setTransferParticle] = useState<TransferParticle | null>(null);
-  const [particleProgress, setParticleProgress] = useState(0);
   const [ignitingIdx, setIgnitingIdx] = useState<number | null>(null);
   const [handoffBurstIdx, setHandoffBurstIdx] = useState<number | null>(null);
   const prevCompletedRef = useRef<Set<number>>(new Set());
   const prevActiveRef = useRef<number | null>(null);
-  const rafRef = useRef<number | null>(null);
   const igniteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const handoffTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [cogRotation, setCogRotation] = useState(0);
@@ -271,49 +268,15 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
     prevCompletedRef.current = completed;
     if (newly.length > 0) {
       triggerBurst();
-      if (!transferParticle) {
-        const completedIdx = phaseToIdx[newly[0]] ?? 0;
-        const nextIdx = Math.min(completedIdx + 1, TOTAL - 1);
-        setTransferParticle({ fromIdx: completedIdx, toIdx: nextIdx, startTime: performance.now() });
-        setParticleProgress(0);
-      }
-      setHandoffBurstIdx(phaseToIdx[newly[0]] ?? 0);
+      const completedIdx = phaseToIdx[newly[0]] ?? 0;
+      const nextIdx = Math.min(completedIdx + 1, TOTAL - 1);
+      setIgnitingIdx(nextIdx);
+      igniteTimerRef.current = setTimeout(() => setIgnitingIdx(null), 400);
+      setHandoffBurstIdx(completedIdx);
       if (handoffTimerRef.current) clearTimeout(handoffTimerRef.current);
       handoffTimerRef.current = setTimeout(() => setHandoffBurstIdx(null), 700);
     }
   }, [phaseTimeline]);
-
-  useEffect(() => {
-    if (!transferParticle) return;
-    let cancelled = false;
-    const animate = (now: number) => {
-      if (cancelled) return;
-      try {
-        const raw = Math.min((now - transferParticle.startTime) / 500, 1);
-        if (!cancelled) setParticleProgress(raw);
-        if (raw < 1) { rafRef.current = requestAnimationFrame(animate); }
-        else {
-          rafRef.current = null;
-          if (!cancelled) {
-            const idx = transferParticle.toIdx;
-            setTransferParticle(null);
-            setIgnitingIdx(idx);
-            igniteTimerRef.current = setTimeout(() => setIgnitingIdx(null), 400);
-          }
-        }
-      } catch {
-        cancelled = true;
-      }
-    };
-    rafRef.current = requestAnimationFrame(animate);
-    return () => {
-      cancelled = true;
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
-    };
-  }, [transferParticle]);
 
   useEffect(() => () => {
     if (igniteTimerRef.current) clearTimeout(igniteTimerRef.current);
@@ -322,13 +285,10 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
     if (handoffTimerRef.current) clearTimeout(handoffTimerRef.current);
     if (transitionBurstTimerRef.current) clearTimeout(transitionBurstTimerRef.current);
     if (sigilPulseTimerRef.current) clearTimeout(sigilPulseTimerRef.current);
-    if (rafRef.current !== null) { cancelAnimationFrame(rafRef.current); rafRef.current = null; }
     if (cogRafRef.current !== null) { cancelAnimationFrame(cogRafRef.current); cogRafRef.current = null; }
   }, []);
 
   return {
-    transferParticle,
-    particleProgress,
     ignitingIdx,
     handoffBurstIdx,
     cogRotation,
