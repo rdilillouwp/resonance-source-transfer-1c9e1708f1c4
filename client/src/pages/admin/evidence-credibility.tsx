@@ -109,18 +109,18 @@ const SOURCE_TYPE_COLORS: Record<string, string> = {
 };
 
 const CREDIBILITY_DIMENSIONS = [
-  { key: "traceability", label: "Traceability" },
-  { key: "verification", label: "Verification" },
-  { key: "methodologicalQuality", label: "Methodological Quality" },
-  { key: "sampleAdequacy", label: "Sample Adequacy" },
-  { key: "domainRelevance", label: "Domain Relevance" },
-  { key: "temporalRelevance", label: "Temporal Relevance" },
-  { key: "independence", label: "Independence" },
-  { key: "internalConsistency", label: "Internal Consistency" },
-  { key: "crossEvidenceConsistency", label: "Cross-Evidence Consistency" },
-  { key: "falsifiability", label: "Falsifiability" },
-  { key: "constructPrecision", label: "Construct Precision" },
-  { key: "manipulationRisk", label: "Manipulation Risk" },
+  { key: "traceability", label: "Can we trace where this came from?", tooltip: "How well we can follow this evidence back to its original source" },
+  { key: "verification", label: "Has this been verified?", tooltip: "Whether this evidence has been checked or confirmed by another source" },
+  { key: "methodologicalQuality", label: "How solid is the method?", tooltip: "Quality of the research or data collection method used to produce this evidence" },
+  { key: "sampleAdequacy", label: "Is the sample size big enough?", tooltip: "Whether enough data points or observations were used to draw conclusions" },
+  { key: "domainRelevance", label: "Is it relevant to this topic?", tooltip: "How closely this evidence relates to the subject being analyzed" },
+  { key: "temporalRelevance", label: "Is it recent enough?", tooltip: "Whether this evidence is current enough to still be useful" },
+  { key: "independence", label: "Is it from an independent source?", tooltip: "Whether this evidence comes from a source that isn't influenced by other sources" },
+  { key: "internalConsistency", label: "Does it contradict itself?", tooltip: "Whether the evidence is logically consistent within itself" },
+  { key: "crossEvidenceConsistency", label: "Does it agree with other evidence?", tooltip: "Whether this evidence lines up with what other sources say" },
+  { key: "falsifiability", label: "Could this be proven wrong?", tooltip: "Whether this claim is specific enough that it could theoretically be disproven" },
+  { key: "constructPrecision", label: "Is the claim clearly defined?", tooltip: "How precisely the claim defines what it's measuring or describing" },
+  { key: "manipulationRisk", label: "Risk of being misleading", tooltip: "How likely this evidence could be intentionally or accidentally misleading" },
 ];
 
 function scoreColor(score: number): string {
@@ -137,14 +137,26 @@ function scoreBg(score: number): string {
   return "bg-red-500";
 }
 
-function DimensionBar({ label, value }: { label: string; value: number }) {
+function scoreTier(score: number): string {
+  if (score >= 0.70) return "Strong";
+  if (score >= 0.40) return "Moderate";
+  return "Weak";
+}
+
+function scoreTierColor(score: number): string {
+  if (score >= 0.70) return "text-emerald-400";
+  if (score >= 0.40) return "text-amber-400";
+  return "text-red-400";
+}
+
+function DimensionBar({ label, value, tooltip }: { label: string; value: number; tooltip?: string }) {
   return (
-    <div className="flex items-center gap-2" data-testid={`dimension-${label}`}>
-      <span className="text-xs text-zinc-400 w-40 truncate">{label}</span>
+    <div className="flex items-center gap-2 group" data-testid={`dimension-${label}`} title={tooltip}>
+      <span className="text-xs text-zinc-400 w-56 truncate">{label}</span>
       <div className="flex-1 h-2 bg-zinc-800 rounded-full overflow-hidden">
         <div className={`h-full rounded-full ${scoreBg(value)}`} style={{ width: `${value * 100}%` }} />
       </div>
-      <span className={`text-xs font-mono w-12 text-right ${scoreColor(value)}`}>{(value * 100).toFixed(0)}%</span>
+      <span className={`text-xs font-medium w-16 text-right ${scoreTierColor(value)}`} title={`${(value * 100).toFixed(0)}%`}>{scoreTier(value)}</span>
     </div>
   );
 }
@@ -200,26 +212,26 @@ function ClaimCard({ claim }: { claim: ClaimWithScores }) {
           </div>
           <div className="flex items-center gap-3 shrink-0">
             {cs && (
-              <div className="text-center">
-                <div className={`text-lg font-mono font-bold ${scoreColor(cs.baseCredibilityScore)}`}>
-                  {(cs.baseCredibilityScore * 100).toFixed(0)}%
+              <div className="text-center" title={`${(cs.baseCredibilityScore * 100).toFixed(0)}%`}>
+                <div className={`text-lg font-mono font-bold ${scoreTierColor(cs.baseCredibilityScore)}`}>
+                  {scoreTier(cs.baseCredibilityScore)}
                 </div>
-                <div className="text-xs text-zinc-500">CREDIBILITY</div>
+                <div className="text-xs text-zinc-500">Trustworthiness</div>
               </div>
             )}
             {rw && (
               <>
-                <div className="text-center">
-                  <div className={`text-lg font-mono font-bold ${scoreColor(rw.strengthScore)}`}>
-                    {(rw.strengthScore * 100).toFixed(0)}%
+                <div className="text-center" title={`${(rw.strengthScore * 100).toFixed(0)}%`}>
+                  <div className={`text-lg font-mono font-bold ${scoreTierColor(rw.strengthScore)}`}>
+                    {scoreTier(rw.strengthScore)}
                   </div>
-                  <div className="text-xs text-zinc-500">STRENGTH</div>
+                  <div className="text-xs text-zinc-500">Strength</div>
                 </div>
-                <div className="text-center">
-                  <div className={`text-lg font-mono font-bold ${scoreColor(rw.reasoningWeight)}`}>
-                    {(rw.reasoningWeight * 100).toFixed(0)}%
+                <div className="text-center" title={`${(rw.reasoningWeight * 100).toFixed(0)}%`}>
+                  <div className={`text-lg font-mono font-bold ${scoreTierColor(rw.reasoningWeight)}`}>
+                    {scoreTier(rw.reasoningWeight)}
                   </div>
-                  <div className="text-xs text-zinc-500">WEIGHT</div>
+                  <div className="text-xs text-zinc-500">Influence</div>
                 </div>
               </>
             )}
@@ -242,22 +254,23 @@ function ClaimCard({ claim }: { claim: ClaimWithScores }) {
 
         {expanded && cs && (
           <div className="mt-3 pt-3 border-t border-zinc-700/50 space-y-1.5">
-            <h4 className="text-xs font-semibold text-zinc-400 mb-2">12 Credibility Dimensions</h4>
+            <h4 className="text-xs font-semibold text-zinc-400 mb-2">Credibility Breakdown — how trustworthy is this evidence?</h4>
             {CREDIBILITY_DIMENSIONS.map(dim => (
               <DimensionBar
                 key={dim.key}
                 label={dim.label}
+                tooltip={dim.tooltip}
                 value={(cs as Record<string, number>)[dim.key] ?? 0}
               />
             ))}
             {rw && (
               <>
-                <h4 className="text-xs font-semibold text-zinc-400 mt-3 mb-2">Strength Factors</h4>
-                <DimensionBar label="Directness" value={rw.directness} />
-                <DimensionBar label="Effect Magnitude" value={rw.effectMagnitude} />
-                <DimensionBar label="Specificity" value={rw.specificity} />
-                <DimensionBar label="Claim Type Weight" value={rw.claimTypeWeight} />
-                <DimensionBar label="Replication Support" value={rw.replicationSupport} />
+                <h4 className="text-xs font-semibold text-zinc-400 mt-3 mb-2">Strength Factors — how much weight should this carry?</h4>
+                <DimensionBar label="How directly does it apply?" value={rw.directness} tooltip="Whether this evidence directly addresses the claim rather than being tangential" />
+                <DimensionBar label="How big is the effect?" value={rw.effectMagnitude} tooltip="The size of the impact or change this evidence describes" />
+                <DimensionBar label="How specific is the claim?" value={rw.specificity} tooltip="Whether the claim makes precise, testable predictions vs. vague statements" />
+                <DimensionBar label="How important is this type of claim?" value={rw.claimTypeWeight} tooltip="Base importance assigned based on what kind of claim this is" />
+                <DimensionBar label="Has this been confirmed elsewhere?" value={rw.replicationSupport} tooltip="Whether other independent sources have found similar results" />
               </>
             )}
             {claim.memoryIneligibleReason && (
@@ -339,7 +352,7 @@ function EvidenceRow({ evidence }: { evidence: EvidenceObject }) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/evidence"] });
-      toast({ title: "Evidence quarantined" });
+      toast({ title: "Evidence set aside for review" });
     },
   });
 
@@ -349,7 +362,7 @@ function EvidenceRow({ evidence }: { evidence: EvidenceObject }) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/evidence"] });
-      toast({ title: "Evidence flagged as adversarial" });
+      toast({ title: "Evidence marked as possibly manipulated" });
     },
   });
 
@@ -370,13 +383,13 @@ function EvidenceRow({ evidence }: { evidence: EvidenceObject }) {
                 <span className="text-xs text-zinc-500">Run: {evidence.runId}</span>
                 {evidence.sessionId && <span className="text-xs text-zinc-500">Session #{evidence.sessionId}</span>}
                 {evidence.isQuarantined && (
-                  <Badge variant="outline" className="text-xs text-red-400 border-red-500/30 bg-red-500/10">
-                    <Ban className="w-3 h-3 mr-1" /> Quarantined
+                  <Badge variant="outline" className="text-xs text-red-400 border-red-500/30 bg-red-500/10" title="This evidence has been set aside and won't be used until reviewed">
+                    <Ban className="w-3 h-3 mr-1" /> Set aside for review
                   </Badge>
                 )}
                 {evidence.isFlaggedAdversarial && (
-                  <Badge variant="outline" className="text-xs text-orange-400 border-orange-500/30 bg-orange-500/10">
-                    <AlertTriangle className="w-3 h-3 mr-1" /> Adversarial
+                  <Badge variant="outline" className="text-xs text-orange-400 border-orange-500/30 bg-orange-500/10" title="This evidence may have been intentionally crafted to mislead the system">
+                    <AlertTriangle className="w-3 h-3 mr-1" /> Possibly manipulated
                   </Badge>
                 )}
               </div>
@@ -391,8 +404,9 @@ function EvidenceRow({ evidence }: { evidence: EvidenceObject }) {
                   className="text-xs text-red-400 hover:text-red-300"
                   onClick={() => setShowQuarantineDialog(true)}
                   data-testid={`quarantine-btn-${evidence.id}`}
+                  title="Set this evidence aside so it won't be used until reviewed"
                 >
-                  <Ban className="w-3 h-3 mr-1" /> Quarantine
+                  <Ban className="w-3 h-3 mr-1" /> Set Aside
                 </Button>
               )}
               {!evidence.isFlaggedAdversarial && (
@@ -403,8 +417,9 @@ function EvidenceRow({ evidence }: { evidence: EvidenceObject }) {
                   onClick={() => flagMutation.mutate()}
                   disabled={flagMutation.isPending}
                   data-testid={`flag-btn-${evidence.id}`}
+                  title="Mark this evidence as possibly manipulated or misleading"
                 >
-                  <Flag className="w-3 h-3 mr-1" /> Flag
+                  <Flag className="w-3 h-3 mr-1" /> Mark Suspicious
                 </Button>
               )}
               <Button
@@ -452,10 +467,10 @@ function EvidenceRow({ evidence }: { evidence: EvidenceObject }) {
       <Dialog open={showQuarantineDialog} onOpenChange={setShowQuarantineDialog}>
         <DialogContent className="bg-zinc-900 border-zinc-700">
           <DialogHeader>
-            <DialogTitle>Quarantine Evidence #{evidence.id}</DialogTitle>
+            <DialogTitle>Set Aside Evidence #{evidence.id}</DialogTitle>
           </DialogHeader>
           <Input
-            placeholder="Quarantine reason..."
+            placeholder="Why should this be set aside?"
             value={quarantineReason}
             onChange={e => setQuarantineReason(e.target.value)}
             className="bg-zinc-800 border-zinc-700"
@@ -473,7 +488,7 @@ function EvidenceRow({ evidence }: { evidence: EvidenceObject }) {
               disabled={!quarantineReason}
               data-testid="quarantine-confirm-btn"
             >
-              Quarantine
+              Set Aside
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -513,9 +528,9 @@ function MemoryPatternRow({ pattern }: { pattern: MemoryPattern }) {
                 <span className="text-xs text-zinc-500">Signature: {pattern.patternSignature}</span>
               </div>
               <div className="flex items-center gap-4 text-xs text-zinc-400">
-                <span>Credibility: <span className={scoreColor(pattern.credibilityScore)}>{(pattern.credibilityScore * 100).toFixed(0)}%</span></span>
-                <span>Strength: <span className={scoreColor(pattern.strengthScore)}>{(pattern.strengthScore * 100).toFixed(0)}%</span></span>
-                <span>Weight: <span className={scoreColor(pattern.reasoningWeight)}>{(pattern.reasoningWeight * 100).toFixed(0)}%</span></span>
+                <span title={`${(pattern.credibilityScore * 100).toFixed(0)}%`}>Trustworthiness: <span className={scoreTierColor(pattern.credibilityScore)}>{scoreTier(pattern.credibilityScore)}</span></span>
+                <span title={`${(pattern.strengthScore * 100).toFixed(0)}%`}>Strength: <span className={scoreTierColor(pattern.strengthScore)}>{scoreTier(pattern.strengthScore)}</span></span>
+                <span title={`${(pattern.reasoningWeight * 100).toFixed(0)}%`}>Influence: <span className={scoreTierColor(pattern.reasoningWeight)}>{scoreTier(pattern.reasoningWeight)}</span></span>
                 <span>Sources: {pattern.independentSourceCount}</span>
               </div>
             </div>
@@ -595,18 +610,18 @@ function ContradictionGraph() {
 
   return (
     <div className="space-y-3" data-testid="contradiction-graph">
-      <h3 className="text-sm font-semibold text-zinc-400">Contradiction & Support Graph</h3>
+      <h3 className="text-sm font-semibold text-zinc-400">Evidence Relationships — which sources agree or disagree</h3>
       <div className="grid grid-cols-2 gap-3 mb-3">
         <Card className="bg-zinc-900/50 border-zinc-700/50">
           <CardContent className="p-3 text-center">
             <div className="text-xl font-mono font-bold text-red-400" data-testid="contradiction-count">{contradictions.length}</div>
-            <div className="text-xs text-zinc-500">Contradictions</div>
+            <div className="text-xs text-zinc-500">Disagreements</div>
           </CardContent>
         </Card>
         <Card className="bg-zinc-900/50 border-zinc-700/50">
           <CardContent className="p-3 text-center">
             <div className="text-xl font-mono font-bold text-emerald-400" data-testid="support-count">{supports.length}</div>
-            <div className="text-xs text-zinc-500">Supports</div>
+            <div className="text-xs text-zinc-500">Agreements</div>
           </CardContent>
         </Card>
       </div>
@@ -627,8 +642,8 @@ function ContradictionGraph() {
                 data-testid={`graph-node-${node.id}`}
               >
                 <div className="text-xs text-zinc-500">E#{node.id}</div>
-                <div className={`text-sm font-mono font-bold ${scoreColor(node.credibility)}`}>
-                  {(node.credibility * 100).toFixed(0)}%
+                <div className={`text-sm font-mono font-bold ${scoreTierColor(node.credibility)}`} title={`${(node.credibility * 100).toFixed(0)}%`}>
+                  {scoreTier(node.credibility)}
                 </div>
                 <Badge variant="outline" className={`text-xs mt-1 ${SOURCE_TYPE_COLORS[node.sourceType] ?? "text-zinc-400"}`}>
                   {node.sourceType}
@@ -643,7 +658,7 @@ function ContradictionGraph() {
               {contradictions.map((edge, i) => (
                 <div key={`c-${i}`} className="flex items-center gap-2 text-xs text-red-400" data-testid={`contradiction-edge-${i}`}>
                   <XCircle className="w-3 h-3" />
-                  <span>E#{edge.from} ↔ E#{edge.to} — contradiction (Δ{(edge.scoreDelta * 100).toFixed(0)}%)</span>
+                  <span>E#{edge.from} ↔ E#{edge.to} — disagree (difference: {(edge.scoreDelta * 100).toFixed(0)}%)</span>
                 </div>
               ))}
             </div>
@@ -654,7 +669,7 @@ function ContradictionGraph() {
               {supports.map((edge, i) => (
                 <div key={`s-${i}`} className="flex items-center gap-2 text-xs text-emerald-400" data-testid={`support-edge-${i}`}>
                   <CheckCircle2 className="w-3 h-3" />
-                  <span>E#{edge.from} ↔ E#{edge.to} — supporting (Δ{(edge.scoreDelta * 100).toFixed(0)}%)</span>
+                  <span>E#{edge.from} ↔ E#{edge.to} — agree (difference: {(edge.scoreDelta * 100).toFixed(0)}%)</span>
                 </div>
               ))}
             </div>
@@ -671,7 +686,7 @@ function EvidenceIntakeSection({ evidenceList }: { evidenceList: EvidenceObject[
     <Collapsible open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2">
         <span className="text-xs font-mono text-white/55 uppercase tracking-widest flex items-center gap-2">
-          <FileSearch className="w-3.5 h-3.5" /> Evidence Intake Log — All evidence objects submitted to the system ({evidenceList.length} items)
+          <FileSearch className="w-3.5 h-3.5" /> All Evidence — every piece of evidence submitted to the system ({evidenceList.length} items)
         </span>
         {open ? <ChevronDown className="w-4 h-4 text-white/50" /> : <ChevronRight className="w-4 h-4 text-white/50" />}
       </CollapsibleTrigger>
@@ -692,7 +707,7 @@ function MemoryPatternsSection({ memoryPatterns }: { memoryPatterns: MemoryPatte
     <Collapsible open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2">
         <span className="text-xs font-mono text-white/55 uppercase tracking-widest flex items-center gap-2">
-          <Shield className="w-3.5 h-3.5" /> Pattern Memory — Evidence patterns stored for long-term learning ({memoryPatterns.length} patterns)
+          <Shield className="w-3.5 h-3.5" /> Stored Patterns — evidence the system has learned and will remember ({memoryPatterns.length} patterns)
         </span>
         {open ? <ChevronDown className="w-4 h-4 text-white/50" /> : <ChevronRight className="w-4 h-4 text-white/50" />}
       </CollapsibleTrigger>
@@ -728,7 +743,7 @@ export default function EvidenceCredibility() {
         subtitle="Score and verify evidence used in runs — check credibility, track where information came from, and decide what gets stored in memory"
         icon={Shield}
       />
-      <SectionHelper text="Scores each piece of evidence for credibility, tracks its source, and determines whether it qualifies for long-term memory." />
+      <SectionHelper text="This page shows all evidence the system has collected. Each piece is scored on 12 dimensions to determine how trustworthy it is, and whether it's strong enough to be stored in long-term memory." />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <Card className="bg-zinc-900/50 border-zinc-700/50" data-testid="stat-total-evidence">
@@ -740,13 +755,13 @@ export default function EvidenceCredibility() {
         <Card className="bg-zinc-900/50 border-zinc-700/50" data-testid="stat-quarantined">
           <CardContent className="p-4 text-center">
             <div className="text-2xl font-mono font-bold text-red-400">{quarantinedCount}</div>
-            <div className="text-xs text-zinc-500 mt-1">Quarantined</div>
+            <div className="text-xs text-zinc-500 mt-1">Set Aside for Review</div>
           </CardContent>
         </Card>
         <Card className="bg-zinc-900/50 border-zinc-700/50" data-testid="stat-adversarial">
           <CardContent className="p-4 text-center">
             <div className="text-2xl font-mono font-bold text-orange-400">{adversarialCount}</div>
-            <div className="text-xs text-zinc-500 mt-1">Adversarial Flagged</div>
+            <div className="text-xs text-zinc-500 mt-1">Possibly Manipulated</div>
           </CardContent>
         </Card>
         <Card className="bg-zinc-900/50 border-zinc-700/50" data-testid="stat-memory-stored">
