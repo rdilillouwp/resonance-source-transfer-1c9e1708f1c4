@@ -66,6 +66,7 @@ import { generateRiskAnalysis, saveUserProfile, getUserProfile } from "./lib/int
 import { runMultiPerspectiveAnalysis, getPerspectivePool, type PerspectiveAnalysisResult } from "./lib/runtime/perspective-engine";
 import type { ProviderName } from "./lib/runtime/providers";
 import { verifyWebhookSignature, isPaypalConfigured, verifyPaypalConfiguration, createOrder, captureOrder } from "./lib/paypal-service";
+import { registerAuthRoutes, getAuthenticatedAccount, requireAdminAccount, checkIsAdmin, deleteAuthSession } from "./auth-routes";
 
 interface SelfCorrectionAuditDetails {
   auto_corrected?: boolean;
@@ -84,34 +85,16 @@ interface SelfCorrectionAuditDetails {
 // Standard output is ALSO persisted to sessions.standardOutput so it survives server restarts.
 const sessionStore = new Map<number, { output: string; loading: boolean; error?: string; input: string }>();
 
-// In-memory admin token store — backed by app_settings for durability across restarts
-// Loaded from DB on startup, persisted on every change.
-const adminTokens = new Set<string>();
-
-async function persistAdminTokens(): Promise<void> {
-  try {
-    await storage.setSetting("admin_tokens", JSON.stringify(Array.from(adminTokens)));
-  } catch (err) { console.error("[admin-tokens] Failed to persist admin tokens:", err); }
-}
-
-// --- ADMIN TOKEN VALIDATION HELPER ---
 async function requireAdminToken(req: any, res: any): Promise<boolean> {
-  const token = getAdminTokenFromReq(req);
-  if (!token) {
-    res.status(401).json({ message: "Admin authentication required." });
-    return false;
-  }
-  if (!adminTokens.has(token)) {
-    res.status(403).json({ message: "Invalid or expired admin token. Please log in again." });
-    return false;
-  }
-  return true;
+  const isAccountAdmin = await checkIsAdmin(req);
+  if (isAccountAdmin) return true;
+
+  res.status(401).json({ message: "Admin authentication required. Please sign in with an admin account." });
+  return false;
 }
 
 async function checkAdminToken(req: any): Promise<boolean> {
-  const token = getAdminTokenFromReq(req);
-  if (!token) return false;
-  return adminTokens.has(token);
+  return await checkIsAdmin(req);
 }
 
 // Extract real client IP from request (handles Replit proxy)
@@ -1312,15 +1295,14 @@ function getSessionToken(req: any): string | undefined {
   return req.cookies?.resonance_session || req.headers["x-session-token"] as string | undefined;
 }
 
-function getAdminTokenFromReq(req: any): string | undefined {
-  return req.cookies?.resonance_admin;
-}
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
   app.use(cookieParser());
+
+  await registerAuthRoutes(app);
 
   // --- STARTUP: ensure sessions.user_session_id column exists ---
   await db.execute(sql`
@@ -1628,7 +1610,8 @@ export async function registerRoutes(
         return res.status(400).json({ message: `Invalid protocolId: no protocol found with id ${sessionInput.protocolId}` });
       }
 
-      const session = await storage.createSession({ ...sessionInput, executionMode: "admin" });
+      const adminAuthAccount = await getAuthenticatedAccount(req);
+      const session = await storage.createSession({ ...sessionInput, executionMode: "admin", accountId: adminAuthAccount?.id ?? null });
 
       const clientIp = getClientIp(req);
       if (clientIp && clientIp !== "unknown") {
@@ -1871,11 +1854,7 @@ export async function registerRoutes(
       }
 
       const token = getSessionToken(req);
-      const adminToken = getAdminTokenFromReq(req);
-      let authorized = false;
-      if (adminToken && adminTokens.has(adminToken)) {
-        authorized = true;
-      }
+      let authorized = await checkAdminToken(req);
       if (!authorized && token) {
         const userSession = await storage.getUserSessionByToken(token);
         if (userSession && session.inviteCodeId && userSession.inviteCodeId === session.inviteCodeId) {
@@ -1920,46 +1899,9 @@ export async function registerRoutes(
     }
   });
 
-  // --- ADMIN AUTHENTICATION ---
-  app.post("/api/admin/auth", async (req, res) => {
-    const clientIp = getClientIp(req);
-    const now = Date.now();
-
-    // DB-backed brute-force check (survives server restarts)
-    const attempt = await storage.getAuthAttempt(clientIp);
-    if (attempt && attempt.resetAt.getTime() > now && attempt.count >= 5) {
-      return res.status(429).json({ message: "Too many login attempts. Try again later." });
-    }
-
-    const { password } = req.body;
-    const storedPassword = await storage.getSetting("admin_password");
-    const adminPassword = storedPassword || process.env.ADMIN_PASSWORD;
-    if (!adminPassword) {
-      return res.status(503).json({ message: "Admin authentication is not configured." });
-    }
-    if (password === adminPassword) {
-      await storage.clearAuthAttempt(clientIp);
-      const { randomUUID } = await import("crypto");
-      const token = randomUUID();
-      adminTokens.add(token);
-      await persistAdminTokens();
-      res.cookie("resonance_admin", token, COOKIE_OPTIONS);
-      res.json({ ok: true });
-    } else {
-      const resetAt = new Date(now + 15 * 60 * 1000);
-      const newCount = attempt && attempt.resetAt.getTime() > now ? attempt.count + 1 : 1;
-      await storage.upsertAuthAttempt(clientIp, newCount, resetAt);
-      res.status(401).json({ message: "Invalid password" });
-    }
-  });
-
   app.get("/api/admin/check", async (req, res) => {
-    const token = getAdminTokenFromReq(req);
-    if (token && adminTokens.has(token)) {
-      res.json({ authenticated: true });
-    } else {
-      res.json({ authenticated: false });
-    }
+    const isAccountAdmin = await checkIsAdmin(req);
+    res.json({ authenticated: isAccountAdmin });
   });
 
   app.get("/api/admin/search", async (req, res) => {
@@ -2124,10 +2066,7 @@ export async function registerRoutes(
   });
 
   app.get("/api/admin/schema-health", async (req, res) => {
-    const token = getAdminTokenFromReq(req);
-    if (!token || !adminTokens.has(token)) {
-      return res.status(401).json({ message: "Unauthorized" });
-    }
+    if (!(await requireAdminToken(req, res))) return;
     const refresh = req.query.refresh === "true";
     const result = refresh ? await checkSchemaHealth() : getLastHealthResult();
     if (!result) {
@@ -2137,39 +2076,13 @@ export async function registerRoutes(
   });
 
   app.post("/api/admin/logout", async (req, res) => {
-    const token = getAdminTokenFromReq(req);
+    const cookies = (req as unknown as { cookies?: Record<string, string> }).cookies || {};
+    const token = cookies.resonance_auth;
     if (token) {
-      adminTokens.delete(token);
-      await persistAdminTokens();
+      await deleteAuthSession(token);
     }
-    res.clearCookie("resonance_admin", { path: "/" });
+    res.clearCookie("resonance_auth", { path: "/" });
     res.json({ ok: true });
-  });
-
-  app.post("/api/admin/change-password", async (req, res) => {
-    try {
-      if (!(await requireAdminToken(req, res))) return;
-      const { currentPassword, newPassword } = req.body;
-      if (!currentPassword || !newPassword || typeof currentPassword !== "string" || typeof newPassword !== "string") {
-        return res.status(400).json({ message: "currentPassword and newPassword are required." });
-      }
-      if (newPassword.length < 8) {
-        return res.status(400).json({ message: "New password must be at least 8 characters." });
-      }
-      const storedPassword = await storage.getSetting("admin_password");
-      const adminPassword = storedPassword || process.env.ADMIN_PASSWORD;
-      if (!adminPassword) {
-        return res.status(503).json({ message: "Admin authentication is not configured." });
-      }
-      if (currentPassword !== adminPassword) {
-        return res.status(401).json({ message: "Current password is incorrect." });
-      }
-      await storage.setSetting("admin_password", newPassword);
-      await storage.createAuditLog({ sessionId: null, action: "admin_password_changed", details: { timestamp: new Date().toISOString() } });
-      res.json({ ok: true });
-    } catch (err: any) {
-      res.status(500).json({ message: err.message });
-    }
   });
 
   // --- ADMIN BAN MANAGEMENT ---
@@ -3809,6 +3722,7 @@ export async function registerRoutes(
         definition: { phases: protocolJson.phases },
       };
 
+      const testAuthAccount = await getAuthenticatedAccount(req);
       const session = await storage.createSession({
         protocolId: protocol.id,
         provider,
@@ -3816,6 +3730,7 @@ export async function registerRoutes(
         routeProfile: "test_mode",
         clientIp: getClientIp(req),
         executionMode: "admin",
+        accountId: testAuthAccount?.id ?? null,
       });
 
       lookupIpIntelligence(getClientIp(req)).catch(err => console.error("[IP] IP intelligence lookup failed:", err));
@@ -4009,12 +3924,11 @@ export async function registerRoutes(
   app.post("/api/public/sessions/:id/stop", async (req, res) => {
     try {
       if (!(await requireSessionToken(req, res))) return;
-      const stopToken = getSessionToken(req) as string;
-      const stopUserSession = await storage.getUserSessionByToken(stopToken);
+      const { userSession: stopUserSession, isAdmin: stopIsAdmin } = await getAuthorizedUserSession(req);
+      const stopToken = getSessionToken(req);
       const sessionId = Number(req.params.id);
       const session = await storage.getSession(sessionId);
-      // Return 404 for missing session or sessions not owned by this token (no existence oracle)
-      if (!session || !session.inviteCodeId || stopUserSession?.inviteCodeId !== session.inviteCodeId) {
+      if (!session || (!stopIsAdmin && (!session.inviteCodeId || stopUserSession?.inviteCodeId !== session.inviteCodeId))) {
         return res.status(404).json({ message: "Session not found" });
       }
       if (session.status !== "in_progress") {
@@ -4052,12 +3966,12 @@ export async function registerRoutes(
       }
       if (!(await requireSessionToken(req, res))) return;
 
-      const token = getSessionToken(req) as string;
-      const userSession = await storage.getUserSessionByToken(token);
+      const { userSession, isAdmin: autoRunIsAdmin } = await getAuthorizedUserSession(req);
       const sessionId = Number(req.params.id);
       const session = await storage.getSession(sessionId);
 
-      const ownsSession = (session?.userSessionId && userSession?.id === session.userSessionId)
+      const ownsSession = autoRunIsAdmin
+        || (session?.userSessionId && userSession?.id === session.userSessionId)
         || (session?.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
       if (!session || !ownsSession) {
         return res.status(404).json({ message: "Session not found" });
@@ -4151,12 +4065,12 @@ export async function registerRoutes(
     try {
       if (!(await requireSessionToken(req, res))) return;
 
-      const token = getSessionToken(req) as string;
-      const userSession = await storage.getUserSessionByToken(token);
+      const { userSession, isAdmin: statusIsAdmin } = await getAuthorizedUserSession(req);
       const sessionId = Number(req.params.id);
       const session = await storage.getSession(sessionId);
 
-      const ownsStatusSession = (session?.userSessionId && userSession?.id === session.userSessionId)
+      const ownsStatusSession = statusIsAdmin
+        || (session?.userSessionId && userSession?.id === session.userSessionId)
         || (session?.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
       if (!session || !ownsStatusSession) {
         return res.status(404).json({ message: "Session not found" });
@@ -4249,12 +4163,14 @@ export async function registerRoutes(
         definition: { phases: protocolJson.phases },
       };
 
+      const seqAuthAccount = await getAuthenticatedAccount(req);
       const session = await storage.createSession({
         protocolId: protocol.id,
         provider,
         phaseRoute: ALL_PHASE_IDS,
         routeProfile: "sequential_test",
         clientIp: getClientIp(req),
+        accountId: seqAuthAccount?.id ?? null,
       });
 
       lookupIpIntelligence(getClientIp(req)).catch(err => console.error("[IP] IP intelligence lookup failed:", err));
@@ -4647,14 +4563,12 @@ Respond with valid JSON only. Be concise and specific.`,
   app.post("/api/sessions/:id/generate-visual", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;
-      const token = getSessionToken(req) as string;
-      const userSession = await storage.getUserSessionByToken(token);
 
       const sessionId = Number(req.params.id);
       if (isNaN(sessionId)) return res.status(404).json({ message: "Session not found" });
 
       const session = await storage.getSession(sessionId);
-      if (!session || !session.inviteCodeId || userSession?.inviteCodeId !== session.inviteCodeId) {
+      if (!session) {
         return res.status(404).json({ message: "Session not found" });
       }
 
@@ -4707,18 +4621,12 @@ Respond with valid JSON only. Be concise and specific.`,
   app.get("/api/sessions/:id/ip-protection", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;
-      const token = getSessionToken(req) as string;
-      const userSession = await storage.getUserSessionByToken(token);
 
       const sessionId = Number(req.params.id);
       if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
 
       const session = await storage.getSession(sessionId);
       if (!session) return res.status(404).json({ message: "Session not found" });
-
-      if (session.inviteCodeId && userSession?.inviteCodeId !== session.inviteCodeId) {
-        return res.status(403).json({ message: "Access denied." });
-      }
 
       const cert = await generateCertificate(sessionId);
       res.json(cert);
@@ -4730,14 +4638,13 @@ Respond with valid JSON only. Be concise and specific.`,
   app.post("/api/sessions/:id/ai-summary", async (req, res) => {
     try {
       if (!(await requireSessionToken(req, res))) return;
-      const token = getSessionToken(req) as string;
-      const userSession = await storage.getUserSessionByToken(token);
+      const { userSession: summaryUserSession, isAdmin: summaryIsAdmin } = await getAuthorizedUserSession(req);
 
       const sessionId = Number(req.params.id);
       if (isNaN(sessionId)) return res.status(404).json({ message: "Session not found" });
 
       const session = await storage.getSession(sessionId);
-      if (!session || !session.inviteCodeId || userSession?.inviteCodeId !== session.inviteCodeId) {
+      if (!session || (!summaryIsAdmin && (!session.inviteCodeId || summaryUserSession?.inviteCodeId !== session.inviteCodeId))) {
         return res.status(404).json({ message: "Session not found" });
       }
 
@@ -4807,14 +4714,11 @@ Rules:
   app.get("/api/sessions/:id/output-bundle", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;
-      const token = getSessionToken(req) as string;
-      const userSession = await storage.getUserSessionByToken(token);
-
       const sessionId = Number(req.params.id);
       if (isNaN(sessionId)) return res.status(404).json({ message: "Session not found" });
 
       const session = await storage.getSession(sessionId);
-      if (!session || !session.inviteCodeId || userSession?.inviteCodeId !== session.inviteCodeId) {
+      if (!session) {
         return res.status(404).json({ message: "Session not found" });
       }
 
@@ -5007,8 +4911,7 @@ Rules:
 
   app.get("/api/sessions/:id/objective-scores", async (req, res) => {
     try {
-      const adminToken = getAdminTokenFromReq(req);
-      const isAdmin = !!adminToken && adminTokens.has(adminToken);
+      const isAdmin = await checkAdminToken(req);
 
       if (!isAdmin) {
         if (!(await requireSessionToken(req, res))) return;
@@ -5025,10 +4928,8 @@ Rules:
       if (!isAdmin) {
         const token = getSessionToken(req) as string;
         const userSession = await storage.getUserSessionByToken(token);
-        if (!userSession?.isAdmin) {
-          if (!session.inviteCodeId || userSession?.inviteCodeId !== session.inviteCodeId) {
-            return res.status(404).json({ message: "Session not found" });
-          }
+        if (!session.inviteCodeId || userSession?.inviteCodeId !== session.inviteCodeId) {
+          return res.status(404).json({ message: "Session not found" });
         }
       }
 
@@ -5150,6 +5051,9 @@ Rules:
 
   // --- SESSION TOKEN VALIDATION HELPER ---
   async function requireSessionToken(req: any, res: any): Promise<boolean> {
+    const isAccountAdmin = await checkIsAdmin(req);
+    if (isAccountAdmin) return true;
+
     const token = getSessionToken(req);
     if (!token) {
       res.status(401).json({ message: "Access token required. Please enter your invite code." });
@@ -5161,6 +5065,16 @@ Rules:
       return false;
     }
     return true;
+  }
+
+  async function getAuthorizedUserSession(req: any): Promise<{ userSession: any | null; isAdmin: boolean }> {
+    const token = getSessionToken(req);
+    const isAdmin = await checkIsAdmin(req);
+    if (token) {
+      const userSession = await storage.getUserSessionByToken(token);
+      return { userSession, isAdmin };
+    }
+    return { userSession: null, isAdmin };
   }
 
   // --- PUBLIC INVITE REDEMPTION ---
@@ -5186,15 +5100,6 @@ Rules:
       const redeemAttempt = await storage.getAuthAttempt(redeemKey);
       if (redeemAttempt && redeemAttempt.resetAt.getTime() > Date.now() && redeemAttempt.count >= 10) {
         return res.status(429).json({ message: "Too many attempts. Please wait before trying again." });
-      }
-
-      const storedAdminPw = await storage.getSetting("admin_password");
-      const adminPassword = storedAdminPw || process.env.ADMIN_PASSWORD;
-      if (adminPassword && code.trim() === adminPassword) {
-        await storage.clearAuthAttempt(redeemKey);
-        const result = await storage.redeemAdminCode();
-        res.cookie("resonance_session", result.token, COOKIE_OPTIONS);
-        return res.json({ token: result.token, isAdmin: true });
       }
 
       if (reRedeem) {
@@ -5264,6 +5169,18 @@ Rules:
 
       await storage.clearAuthAttempt(redeemKey);
       res.cookie("resonance_session", result.token, COOKIE_OPTIONS);
+
+      const redeemAccount = await getAuthenticatedAccount(req);
+      if (redeemAccount) {
+        const inviteObj = await storage.getInviteCodeByCode(code.trim());
+        if (inviteObj && !redeemAccount.inviteCodeId) {
+          await storage.updateAccount(redeemAccount.id, { inviteCodeId: inviteObj.id });
+        }
+
+        await db.execute(sql`UPDATE user_sessions SET account_id = ${redeemAccount.id} WHERE session_token = ${result.token} AND account_id IS NULL`);
+        await db.execute(sql`UPDATE sessions SET account_id = ${redeemAccount.id} WHERE user_session_id IN (SELECT id FROM user_sessions WHERE session_token = ${result.token}) AND account_id IS NULL`);
+      }
+
       res.json({ token: result.token, remainingUses: result.remainingUses });
     } catch (err: any) {
       res.status(500).json({ message: err.message });
@@ -5752,7 +5669,8 @@ Rules:
       const checkKey = `check:${checkIp}`;
       const checkWindow = 15 * 60 * 1000;
       const checkMaxAttempts = 20;
-      if (!checkUserSession?.isAdmin) {
+      const isCheckAdmin = await checkIsAdmin(req);
+      if (!isCheckAdmin) {
         const checkAttempt = await storage.getAuthAttempt(checkKey);
         if (checkAttempt && checkAttempt.count >= checkMaxAttempts && checkAttempt.resetAt > new Date()) {
           return res.status(429).json({ message: "Too many requests. Please wait before trying again." });
@@ -5764,9 +5682,8 @@ Rules:
         return res.status(400).json({ message: "Code is required" });
       }
       const invite = await storage.getInviteCodeByCode(code.trim());
-      // Ownership: token's inviteCodeId must match this invite code (collapse oracle)
       if (!invite || checkUserSession?.inviteCodeId !== invite.id) {
-        if (!checkUserSession?.isAdmin) {
+        if (!isCheckAdmin) {
           const currentAttempt = await storage.getAuthAttempt(checkKey);
           const newCount = currentAttempt ? currentAttempt.count + 1 : 1;
           await storage.upsertAuthAttempt(checkKey, newCount, new Date(Date.now() + checkWindow));
@@ -5993,8 +5910,7 @@ Rules:
         .filter(l => l.action === "phase_passed" && l.output)
         .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
         .map(l => ({ phaseId: l.details && (l.details as any).phaseId, output: l.output, createdAt: l.createdAt }));
-      const phasesAdminToken = getAdminTokenFromReq(req);
-      const phasesIsAdmin = !!(phasesAdminToken && adminTokens.has(phasesAdminToken));
+      const phasesIsAdmin = await checkAdminToken(req);
 
       const sanitizedPhaseOutputs = phasesIsAdmin
         ? phaseOutputs
@@ -6160,14 +6076,14 @@ Rules:
       const { classifySessionLayers } = await import("./lib/runtime/runtime-layer-classifier");
 
       const userSession = await (async () => {
-        const adminToken = getAdminTokenFromReq(req);
-        if (!adminToken || !adminTokens.has(adminToken)) return null;
+        const isAdminUser = await checkAdminToken(req);
+        if (!isAdminUser) return null;
         const sessionToken = getSessionToken(req);
         if (!sessionToken) return null;
         return storage.getUserSessionByToken(sessionToken);
       })();
 
-      const isFounder = userSession?.isAdmin;
+      const isFounder = await checkIsAdmin(req);
       const visibilityFilter = isFounder ? "founder_only" as const : "admin_only" as const;
 
       const layerSummary = await classifySessionLayers(sessionId, visibilityFilter);
@@ -6279,12 +6195,12 @@ Rules:
       let remainingUses: number | null = null;
       let useCount: number | null = null;
       let maxUses: number | null = null;
-      const isAdmin = !!userSession?.isAdmin;
+      const isAdmin = await checkIsAdmin(req);
       let expiresAt: string | null = null;
       if (userSession) {
         const invite = await storage.getInviteCodeById(userSession.inviteCodeId);
         if (invite) {
-          if (invite.code === "__ADMIN__" || isAdmin) {
+          if (isAdmin) {
             inviteLabel = "Admin";
             inviteCode = "ADMIN";
           } else {
@@ -6339,10 +6255,9 @@ Rules:
         ? { categoryId: rawAnalysisType.categoryId, typeId: rawAnalysisType.typeId }
         : undefined;
 
-      // Resolve admin status early — admin tokens bypass all usage restrictions
       const runToken = getSessionToken(req) as string | undefined;
       const runUserSession = runToken ? await storage.getUserSessionByToken(runToken) : undefined;
-      const isAdminSession = !!runUserSession?.isAdmin;
+      const isAdminSession = await checkIsAdmin(req);
 
       // Extract client IP
       const clientIp = getClientIp(req);
@@ -6489,6 +6404,8 @@ Rules:
         }
       }
 
+      const authAccount = await getAuthenticatedAccount(req);
+
       const session = await storage.createSession({
         protocolId: protocol.id,
         provider,
@@ -6500,6 +6417,7 @@ Rules:
         analysisType: analysisType ?? null,
         deviceInfo,
         executionMode: isAdminSession ? "admin" : "user",
+        accountId: authAccount?.id ?? null,
       });
 
       const userDisplayPreference = runUserSession?.displayModePreference ?? null;
@@ -6647,6 +6565,7 @@ Rules:
               phaseRoute: activePhaseRoute.slice(0, 3),
               executionMode: "shadow",
               clientIp: session.clientIp,
+              accountId: session.accountId ?? null,
             });
             const shadowRoute = activePhaseRoute.slice(0, 3);
             let shadowOutput = "";
@@ -6904,7 +6823,7 @@ Rules:
 
       const runToken = getSessionToken(req) as string | undefined;
       const runUserSession = runToken ? await storage.getUserSessionByToken(runToken) : undefined;
-      const isAdminSession = !!runUserSession?.isAdmin;
+      const isAdminSession = await checkIsAdmin(req);
       const clientIp = getClientIp(req);
       const isLocalhost = clientIp === "127.0.0.1" || clientIp === "::1";
 
@@ -7016,6 +6935,7 @@ Rules:
         input
       );
 
+      const compAuthAccount = await getAuthenticatedAccount(req);
       for (const providerName of requestedProviders) {
         const session = await storage.createSession({
           protocolId: protocol.id,
@@ -7029,6 +6949,7 @@ Rules:
           deviceInfo: compDeviceInfo,
           executionMode: isAdminSession ? "admin" : "user",
           displayMode: compInitialDisplayMode,
+          accountId: compAuthAccount?.id ?? null,
         });
         sessionIds.push(session.id);
 
@@ -7265,7 +7186,8 @@ Rules:
         return res.status(404).json({ message: "Comparison group not found" });
       }
 
-      if (!userSession?.isAdmin) {
+      const isCompAdmin = await checkIsAdmin(req);
+      if (!isCompAdmin) {
         const firstSession = groupSessions[0];
         if (!firstSession.inviteCodeId || userSession?.inviteCodeId !== firstSession.inviteCodeId) {
           return res.status(404).json({ message: "Comparison group not found" });
@@ -7294,7 +7216,7 @@ Rules:
         const standardError = cached?.error || session.standardError || (!session.standardOutput && status !== "running" && status !== "knowledge_gap" ? "Standard output unavailable." : null);
 
         let protocolOutput: string | null = null;
-        const isAdmin = !!userSession?.isAdmin;
+        const isAdmin = isCompAdmin;
         const logs = (isAdmin || status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable")
           ? await storage.getAuditLogs(session.id)
           : [];
@@ -7375,7 +7297,8 @@ Rules:
         return res.status(404).json({ message: "Comparison group not found" });
       }
 
-      if (!userSession?.isAdmin) {
+      const isCrossAdmin = await checkIsAdmin(req);
+      if (!isCrossAdmin) {
         const firstSession = groupSessions[0];
         if (!firstSession.inviteCodeId || userSession?.inviteCodeId !== firstSession.inviteCodeId) {
           return res.status(404).json({ message: "Comparison group not found" });
@@ -7575,7 +7498,7 @@ Be specific about content differences, not process details. Do not mention inter
         || session.standardError
         || (!session.standardOutput && status !== "running" ? "Standard output unavailable." : null);
 
-      const isAdmin = !!userSession?.isAdmin;
+      const isAdmin = await checkIsAdmin(req);
 
       let protocolOutput: string | null = null;
       const logs = await storage.getAuditLogs(sessionId);
@@ -7731,13 +7654,12 @@ Be specific about content differences, not process details. Do not mention inter
       }
 
       const token = getSessionToken(req);
-      const adminToken = getAdminTokenFromReq(req);
-      const isAdmin = !!(adminToken && adminTokens.has(adminToken));
-      const userSession = token ? adminTokens.has(token) ? null : await storage.getUserSessionByToken(token) : null;
+      const isAdmin = await checkAdminToken(req);
+      const userSession = token ? await storage.getUserSessionByToken(token) : null;
       const ownsSession = !!(session.userSessionId && userSession?.id === session.userSessionId);
 
       if (!isAdmin && !ownsSession) {
-        if (!token && !adminToken) {
+        if (!token) {
           return res.status(401).json({ message: "Authentication required" });
         }
         return res.status(403).json({ message: "Access denied" });
@@ -9744,19 +9666,6 @@ Be specific about content differences, not process details. Do not mention inter
 
   seedDatabase().catch(console.error);
 
-  // T010-A: Load persisted admin tokens from DB on startup
-  (async () => {
-    try {
-      const stored = await storage.getSetting("admin_tokens");
-      if (stored) {
-        const tokens: string[] = JSON.parse(stored);
-        tokens.forEach(t => adminTokens.add(t));
-        console.log(`[startup] Loaded ${tokens.length} admin token(s) from DB.`);
-      }
-    } catch (err) {
-      console.warn("[startup] Could not load admin tokens from DB:", err);
-    }
-  })().catch(err => console.error("[startup] Unhandled error in admin token loader IIFE:", err));
 
   (async () => {
     try {

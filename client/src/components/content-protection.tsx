@@ -27,7 +27,7 @@ function useSessionAdmin(): { isAdmin: boolean; inviteLabel: string | null; invi
           const isAdmin = adminCookieAuth || sessionIsAdmin;
           const rawCode = tokenData.inviteCode || null;
           const rawLabel = tokenData.inviteLabel || null;
-          const inviteCode = (rawCode === "__ADMIN__" || rawCode === "ADMIN" || isAdmin) ? null : rawCode;
+          const inviteCode = (rawCode === "ADMIN" || isAdmin) ? null : rawCode;
           const inviteLabel = (rawLabel && /admin/i.test(rawLabel)) || isAdmin ? null : rawLabel;
           setState({ isAdmin, inviteLabel, inviteCode });
         } else {

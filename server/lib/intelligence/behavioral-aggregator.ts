@@ -107,7 +107,6 @@ export async function aggregateBehavior(opts: {
     const codes = await db.select().from(inviteCodes)
       .where(sql`${inviteCodes.id} IN (${sql.join(inviteCodeIds.map(id => sql`${id}`), sql`, `)})`);
     relatedInviteCodes = codes
-      .filter(ic => ic.code !== "__ADMIN__")
       .map(ic => ic.code);
   }
 

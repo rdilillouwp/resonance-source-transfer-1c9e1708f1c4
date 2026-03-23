@@ -17,6 +17,7 @@ export const sessions = pgTable("sessions", {
   protocolId: integer("protocol_id").references(() => protocols.id).notNull(),
   provider: text("provider").notNull(),
   status: text("status").notNull(),
+  accountId: integer("account_id").references(() => accounts.id),
   currentPhaseIndex: integer("current_phase_index").notNull().default(0),
   phaseRoute: json("phase_route"),
   routeProfile: text("route_profile"),
@@ -106,6 +107,7 @@ export const inviteCodes = pgTable("invite_codes", {
 export const userSessions = pgTable("user_sessions", {
   id: serial("id").primaryKey(),
   inviteCodeId: integer("invite_code_id").notNull().references(() => inviteCodes.id),
+  accountId: integer("account_id").references(() => accounts.id),
   sessionToken: text("session_token").notNull().unique(),
   hasRun: boolean("has_run").notNull().default(false),
   isAdmin: boolean("is_admin").notNull().default(false),
@@ -1149,3 +1151,50 @@ export type AdaptiveMemoryEntry = typeof adaptiveMemoryEntries.$inferSelect;
 export type InsertAdaptiveMemoryEntry = z.infer<typeof insertAdaptiveMemoryEntrySchema>;
 
 export type CreateSessionRequest = InsertSession & { subjectInput: string };
+
+// ── User Accounts & Auth ──────────────────────────────────────────────
+
+export const accounts = pgTable("accounts", {
+  id: serial("id").primaryKey(),
+  email: text("email").notNull().unique(),
+  passwordHash: text("password_hash"),
+  displayName: text("display_name"),
+  role: text("role").notNull().default("user"),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  emailVerificationToken: text("email_verification_token"),
+  emailVerificationExpires: timestamp("email_verification_expires"),
+  oauthProvider: text("oauth_provider"),
+  oauthProviderId: text("oauth_provider_id"),
+  totpSecret: text("totp_secret"),
+  totpEnabled: boolean("totp_enabled").notNull().default(false),
+  recoveryCodes: json("recovery_codes").$type<string[]>(),
+  inviteCodeId: integer("invite_code_id").references(() => inviteCodes.id),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const passwordResetTokens = pgTable("password_reset_tokens", {
+  id: serial("id").primaryKey(),
+  accountId: integer("account_id").references(() => accounts.id).notNull(),
+  token: text("token").notNull().unique(),
+  expiresAt: timestamp("expires_at").notNull(),
+  usedAt: timestamp("used_at"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const authSessions = pgTable("auth_sessions", {
+  id: serial("id").primaryKey(),
+  token: text("token").notNull().unique(),
+  accountId: integer("account_id").references(() => accounts.id).notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertAccountSchema = createInsertSchema(accounts).omit({ id: true, createdAt: true, updatedAt: true });
+export const insertPasswordResetTokenSchema = createInsertSchema(passwordResetTokens).omit({ id: true, createdAt: true });
+
+export type Account = typeof accounts.$inferSelect;
+export type InsertAccount = z.infer<typeof insertAccountSchema>;
+export type PasswordResetToken = typeof passwordResetTokens.$inferSelect;
+export type InsertPasswordResetToken = z.infer<typeof insertPasswordResetTokenSchema>;
+export type AuthSession = typeof authSessions.$inferSelect;

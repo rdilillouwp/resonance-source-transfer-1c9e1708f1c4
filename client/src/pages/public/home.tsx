@@ -145,8 +145,8 @@ export default function PublicHome() {
             setUserLabel(null);
             setUserCode("ADMIN");
           } else {
-            setUserLabel(rawLabel === "__ADMIN__" || (rawLabel && /admin/i.test(rawLabel)) ? null : rawLabel);
-            setUserCode(rawCode === "__ADMIN__" ? null : rawCode);
+            setUserLabel((rawLabel && /admin/i.test(rawLabel)) ? null : rawLabel);
+            setUserCode(rawCode);
           }
           if (data.remainingUses !== undefined && data.remainingUses !== null) setRemainingUses(data.remainingUses);
           if (data.useCount !== undefined && data.useCount !== null) setUseCount(data.useCount);

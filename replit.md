@@ -59,7 +59,8 @@ The application features distinct Public User Interface and Admin Control Panel 
 - **Evidence Credibility & Provenance Engine (ECPE)**: Intercepts and transforms evidence into structured objects, scoring credibility across dimensions.
 - **Adaptive Intelligence Layer**: Includes a Goal Validation Engine (Phase 0) classifying user goals and an Adaptive Memory System for persistent cross-run memory, gated by membership.
 - **App Resilience & Quality**: Includes React Error Boundaries, route-level code splitting, loading skeletons, persistent rate limiting, and a Vitest test suite.
-- **Security Architecture**: Uses httpOnly, secure, sameSite:strict cookies for tokens.
+- **User Account System**: Email/password registration and login with bcrypt hashing, Google/GitHub OAuth with CSRF state protection (cookie-bound), TOTP 2FA with recovery codes, email verification, password reset, set-password for OAuth users, and DB-backed auth sessions (`auth_sessions` table). Admin role assigned via `ADMIN_EMAIL`/`ADMIN_PASSWORD` env vars at startup. All admin authorization uses account-based role checks (`accounts.role = 'admin'`); legacy shared-password admin auth has been fully removed. Auth routes in `server/auth-routes.ts`, frontend auth context in `client/src/lib/auth.tsx`, pages at `/login`, `/register`, `/forgot-password`, `/reset-password`, `/profile`.
+- **Security Architecture**: Uses httpOnly, secure, sameSite:lax cookies for auth sessions with DB-backed persistence. OAuth flows include cryptographic state parameter validation.
 - **Email Notification Service**: Nodemailer-based service for sending completion emails.
 - **Membership-Gated Persistent Memory Layer**: Cross-run persistent memory for members with active subscriptions, storing user reasoning preferences, pattern history, and continuity markers.
 

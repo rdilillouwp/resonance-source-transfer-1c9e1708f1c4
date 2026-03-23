@@ -1,0 +1,940 @@
+import type { Express, Request, Response } from "express";
+import { storage } from "./storage";
+import { db } from "./db";
+import { sql } from "drizzle-orm";
+import { z } from "zod";
+import bcrypt from "bcrypt";
+import { randomUUID, randomBytes } from "crypto";
+import { TOTP, Secret } from "otpauth";
+import QRCode from "qrcode";
+import nodemailer from "nodemailer";
+
+const BCRYPT_ROUNDS = 12;
+
+const AUTH_COOKIE = "resonance_auth";
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const AUTH_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax" as const,
+  path: "/",
+  maxAge: SESSION_TTL_MS,
+};
+
+const LOGIN_MAX_ATTEMPTS = 5;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const loginAttempts = new Map<string, { count: number; firstAttempt: number }>();
+
+function checkLoginRateLimit(key: string): { allowed: boolean; retryAfterMs?: number } {
+  const now = Date.now();
+  const entry = loginAttempts.get(key);
+  if (!entry || now - entry.firstAttempt > LOGIN_WINDOW_MS) {
+    loginAttempts.set(key, { count: 1, firstAttempt: now });
+    return { allowed: true };
+  }
+  if (entry.count >= LOGIN_MAX_ATTEMPTS) {
+    return { allowed: false, retryAfterMs: LOGIN_WINDOW_MS - (now - entry.firstAttempt) };
+  }
+  entry.count++;
+  return { allowed: true };
+}
+
+function clearLoginAttempts(key: string): void {
+  loginAttempts.delete(key);
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, entry] of loginAttempts) {
+    if (now - entry.firstAttempt > LOGIN_WINDOW_MS) loginAttempts.delete(key);
+  }
+}, 60 * 1000);
+
+const OAUTH_STATE_COOKIE = "resonance_oauth_state";
+const OAUTH_STATE_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax" as const,
+  path: "/",
+  maxAge: 10 * 60 * 1000,
+};
+
+function getCookies(req: Request): Record<string, string | undefined> {
+  return (req as unknown as { cookies?: Record<string, string> }).cookies || {};
+}
+
+function getAuthToken(req: Request): string | undefined {
+  return getCookies(req).resonance_auth;
+}
+
+async function createAuthSession(accountId: number): Promise<string> {
+  const token = randomUUID();
+  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+  await db.execute(sql`INSERT INTO auth_sessions (token, account_id, expires_at) VALUES (${token}, ${accountId}, ${expiresAt})`);
+  return token;
+}
+
+export async function deleteAuthSession(token: string): Promise<void> {
+  await db.execute(sql`DELETE FROM auth_sessions WHERE token = ${token}`);
+}
+
+async function getSessionAccountId(token: string): Promise<number | null> {
+  const result = await db.execute(sql`SELECT account_id FROM auth_sessions WHERE token = ${token} AND expires_at > NOW()`);
+  const rows = result.rows as { account_id: number }[];
+  if (!rows.length) return null;
+  return rows[0].account_id;
+}
+
+type AuthAccountInfo = {
+  id: number;
+  email: string;
+  displayName: string | null;
+  role: string;
+  emailVerified: boolean;
+  totpEnabled: boolean;
+  oauthProvider: string | null;
+  inviteCodeId: number | null;
+};
+
+export async function getAuthenticatedAccount(req: Request): Promise<AuthAccountInfo | null> {
+  const token = getAuthToken(req);
+  if (!token) return null;
+  const accountId = await getSessionAccountId(token);
+  if (!accountId) return null;
+  const account = await storage.getAccountById(accountId);
+  if (!account) {
+    await deleteAuthSession(token);
+    return null;
+  }
+  return {
+    id: account.id,
+    email: account.email,
+    displayName: account.displayName,
+    role: account.role,
+    emailVerified: account.emailVerified,
+    totpEnabled: account.totpEnabled,
+    oauthProvider: account.oauthProvider,
+    inviteCodeId: account.inviteCodeId,
+  };
+}
+
+export async function requireAuthAccount(req: Request, res: Response): Promise<AuthAccountInfo | null> {
+  const account = await getAuthenticatedAccount(req);
+  if (!account) {
+    res.status(401).json({ message: "Authentication required." });
+    return null;
+  }
+  return account;
+}
+
+export async function requireAdminAccount(req: Request, res: Response): Promise<boolean> {
+  const account = await getAuthenticatedAccount(req);
+  if (!account) {
+    res.status(401).json({ message: "Admin authentication required." });
+    return false;
+  }
+  if (account.role !== "admin") {
+    res.status(403).json({ message: "Admin access required." });
+    return false;
+  }
+  return true;
+}
+
+export async function checkIsAdmin(req: Request): Promise<boolean> {
+  const account = await getAuthenticatedAccount(req);
+  return account?.role === "admin";
+}
+
+function getAppUrl(): string {
+  const domain = process.env.REPLIT_DOMAINS?.split(",")[0] || process.env.REPLIT_DEV_DOMAIN || "localhost:5000";
+  const protocol = domain.includes("localhost") ? "http" : "https";
+  return `${protocol}://${domain}`;
+}
+
+function getEmailTransporter() {
+  const host = process.env.SMTP_HOST;
+  const port = parseInt(process.env.SMTP_PORT || "587", 10);
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+  if (!host || !user || !pass) return null;
+  return nodemailer.createTransport({ host, port, secure: port === 465, auth: { user, pass } });
+}
+
+function getFromAddress(): string {
+  return process.env.SMTP_FROM || process.env.SMTP_USER || "noreply@resonance.local";
+}
+
+async function sendVerificationEmail(email: string, token: string): Promise<boolean> {
+  const transporter = getEmailTransporter();
+  if (!transporter) {
+    console.log(`[auth] Verification email skipped (SMTP not configured).`);
+    return false;
+  }
+  const url = `${getAppUrl()}/api/auth/verify-email?token=${token}`;
+  try {
+    await transporter.sendMail({
+      from: getFromAddress(),
+      to: email,
+      subject: "Verify your RESONANCE account",
+      html: `<p>Click the link below to verify your email address:</p><p><a href="${url}">${url}</a></p><p>This link expires in 24 hours.</p>`,
+    });
+    return true;
+  } catch (err) {
+    console.error("[auth] Failed to send verification email:", err);
+    return false;
+  }
+}
+
+async function sendPasswordResetEmail(email: string, token: string): Promise<boolean> {
+  const transporter = getEmailTransporter();
+  if (!transporter) {
+    console.log(`[auth] Password reset email skipped (SMTP not configured).`);
+    return false;
+  }
+  const url = `${getAppUrl()}/reset-password?token=${token}`;
+  try {
+    await transporter.sendMail({
+      from: getFromAddress(),
+      to: email,
+      subject: "Reset your RESONANCE password",
+      html: `<p>Click the link below to reset your password:</p><p><a href="${url}">${url}</a></p><p>This link expires in 1 hour. If you did not request this, you can ignore this email.</p>`,
+    });
+    return true;
+  } catch (err) {
+    console.error("[auth] Failed to send reset email:", err);
+    return false;
+  }
+}
+
+function generateRecoveryCodes(): string[] {
+  const codes: string[] = [];
+  for (let i = 0; i < 10; i++) {
+    codes.push(randomBytes(4).toString("hex").toUpperCase());
+  }
+  return codes;
+}
+
+export async function ensureAccountTables(): Promise<void> {
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS accounts (
+      id SERIAL PRIMARY KEY,
+      email TEXT NOT NULL UNIQUE,
+      password_hash TEXT,
+      display_name TEXT,
+      role TEXT NOT NULL DEFAULT 'user',
+      email_verified BOOLEAN NOT NULL DEFAULT false,
+      email_verification_token TEXT,
+      email_verification_expires TIMESTAMP,
+      oauth_provider TEXT,
+      oauth_provider_id TEXT,
+      totp_secret TEXT,
+      totp_enabled BOOLEAN NOT NULL DEFAULT false,
+      recovery_codes JSONB,
+      invite_code_id INTEGER REFERENCES invite_codes(id),
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+    )
+  `).catch(err => console.error("[auth] Failed to create accounts table:", err));
+
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS password_reset_tokens (
+      id SERIAL PRIMARY KEY,
+      account_id INTEGER NOT NULL REFERENCES accounts(id),
+      token TEXT NOT NULL UNIQUE,
+      expires_at TIMESTAMP NOT NULL,
+      used_at TIMESTAMP,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+    )
+  `).catch(err => console.error("[auth] Failed to create password_reset_tokens table:", err));
+
+  await db.execute(sql`
+    ALTER TABLE sessions ADD COLUMN IF NOT EXISTS account_id INTEGER REFERENCES accounts(id)
+  `).catch(err => console.error("[auth] Failed to add account_id to sessions:", err));
+
+  await db.execute(sql`
+    CREATE INDEX IF NOT EXISTS idx_sessions_account_id ON sessions(account_id) WHERE account_id IS NOT NULL
+  `).catch(() => {});
+
+  await db.execute(sql`
+    ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS account_id INTEGER REFERENCES accounts(id)
+  `).catch(err => console.error("[auth] Failed to add account_id to user_sessions:", err));
+
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS auth_sessions (
+      id SERIAL PRIMARY KEY,
+      token TEXT NOT NULL UNIQUE,
+      account_id INTEGER NOT NULL REFERENCES accounts(id),
+      expires_at TIMESTAMP NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+    )
+  `).catch(err => console.error("[auth] Failed to create auth_sessions table:", err));
+}
+
+async function seedAdminAccount(): Promise<void> {
+  const adminEmail = process.env.ADMIN_EMAIL;
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  if (!adminEmail) return;
+
+  const existing = await storage.getAccountByEmail(adminEmail);
+  if (existing) {
+    if (existing.role !== "admin") {
+      await storage.updateAccount(existing.id, { role: "admin" });
+      console.log(`[auth] Updated existing account ${adminEmail} to admin role.`);
+    }
+    return;
+  }
+
+  const passwordHash = adminPassword ? await bcrypt.hash(adminPassword, BCRYPT_ROUNDS) : null;
+  await storage.createAccount({
+    email: adminEmail.toLowerCase(),
+    passwordHash,
+    displayName: "Admin",
+    role: "admin",
+    emailVerified: true,
+  });
+  console.log(`[auth] Seeded admin account: ${adminEmail}`);
+}
+
+export async function registerAuthRoutes(app: Express): Promise<void> {
+  const registerSchema = z.object({
+    email: z.string().email(),
+    password: z.string().min(8),
+    displayName: z.string().min(1).max(100),
+  });
+
+  app.post("/api/auth/register", async (req: Request, res: Response) => {
+    try {
+      const parsed = registerSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Invalid input.", errors: parsed.error.flatten().fieldErrors });
+      }
+      const { email, password, displayName } = parsed.data;
+      const normalizedEmail = email.toLowerCase();
+
+      const existing = await storage.getAccountByEmail(normalizedEmail);
+      if (existing) {
+        return res.status(409).json({ message: "An account with this email already exists." });
+      }
+
+      const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+      const verificationToken = randomUUID();
+      const verificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+      const account = await storage.createAccount({
+        email: normalizedEmail,
+        passwordHash,
+        displayName,
+        emailVerificationToken: verificationToken,
+        emailVerificationExpires: verificationExpires,
+      });
+
+      await sendVerificationEmail(normalizedEmail, verificationToken);
+
+      const authToken = await createAuthSession(account.id);
+      res.cookie(AUTH_COOKIE, authToken, AUTH_COOKIE_OPTIONS);
+
+      const sessionToken = getCookies(req).resonance_session;
+      if (sessionToken) {
+        const userSession = await storage.getUserSessionByToken(sessionToken);
+        if (userSession) {
+          await db.execute(sql`UPDATE user_sessions SET account_id = ${account.id} WHERE session_token = ${sessionToken} AND account_id IS NULL`);
+          await db.execute(sql`UPDATE sessions SET account_id = ${account.id} WHERE user_session_id = ${userSession.id} AND account_id IS NULL`);
+          if (!account.inviteCodeId) {
+            await storage.updateAccount(account.id, { inviteCodeId: userSession.inviteCodeId });
+          }
+        }
+      }
+
+      res.status(201).json({
+        id: account.id,
+        email: account.email,
+        displayName: account.displayName,
+        role: account.role,
+        emailVerified: account.emailVerified,
+        totpEnabled: account.totpEnabled,
+      });
+    } catch (err: any) {
+      console.error("[auth] Register error:", err);
+      res.status(500).json({ message: "Registration failed." });
+    }
+  });
+
+  const loginSchema = z.object({
+    email: z.string().email(),
+    password: z.string().min(1),
+    totpCode: z.string().optional(),
+  });
+
+  app.post("/api/auth/login", async (req: Request, res: Response) => {
+    try {
+      const parsed = loginSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Invalid input." });
+      }
+      const { email, password, totpCode } = parsed.data;
+      const normalizedEmail = email.toLowerCase();
+
+      const ip = req.ip || req.socket.remoteAddress || "unknown";
+      const rateLimitKey = `${ip}:${normalizedEmail}`;
+      const rateCheck = checkLoginRateLimit(rateLimitKey);
+      if (!rateCheck.allowed) {
+        const retryMinutes = Math.ceil((rateCheck.retryAfterMs || 0) / 60000);
+        return res.status(429).json({ message: `Too many login attempts. Please try again in ${retryMinutes} minute(s).` });
+      }
+
+      const account = await storage.getAccountByEmail(normalizedEmail);
+      if (!account || !account.passwordHash) {
+        return res.status(401).json({ message: "Invalid email or password." });
+      }
+
+      const valid = await bcrypt.compare(password, account.passwordHash);
+      if (!valid) {
+        return res.status(401).json({ message: "Invalid email or password." });
+      }
+
+      if (account.totpEnabled && account.totpSecret) {
+        if (!totpCode) {
+          return res.status(200).json({ requires2FA: true });
+        }
+
+        const totp = new TOTP({
+          issuer: "RESONANCE",
+          label: account.email,
+          algorithm: "SHA1",
+          digits: 6,
+          period: 30,
+          secret: Secret.fromBase32(account.totpSecret),
+        });
+
+        const delta = totp.validate({ token: totpCode, window: 1 });
+        if (delta === null) {
+          const recoveryCodes: string[] = (account.recoveryCodes as string[]) || [];
+          const codeIndex = recoveryCodes.indexOf(totpCode.toUpperCase());
+          if (codeIndex === -1) {
+            return res.status(401).json({ message: "Invalid 2FA code." });
+          }
+          const updatedCodes = [...recoveryCodes];
+          updatedCodes.splice(codeIndex, 1);
+          await storage.updateAccount(account.id, { recoveryCodes: updatedCodes });
+        }
+      }
+
+      clearLoginAttempts(rateLimitKey);
+      const authToken = await createAuthSession(account.id);
+      res.cookie(AUTH_COOKIE, authToken, AUTH_COOKIE_OPTIONS);
+
+      const sessionToken = getCookies(req).resonance_session;
+      if (sessionToken) {
+        const userSession = await storage.getUserSessionByToken(sessionToken);
+        if (userSession) {
+          await db.execute(sql`UPDATE user_sessions SET account_id = ${account.id} WHERE session_token = ${sessionToken} AND account_id IS NULL`);
+          await db.execute(sql`UPDATE sessions SET account_id = ${account.id} WHERE user_session_id = ${userSession.id} AND account_id IS NULL`);
+          if (!account.inviteCodeId) {
+            await storage.updateAccount(account.id, { inviteCodeId: userSession.inviteCodeId });
+          }
+        }
+      }
+
+      res.json({
+        id: account.id,
+        email: account.email,
+        displayName: account.displayName,
+        role: account.role,
+        emailVerified: account.emailVerified,
+        totpEnabled: account.totpEnabled,
+      });
+    } catch (err: any) {
+      console.error("[auth] Login error:", err);
+      res.status(500).json({ message: "Login failed." });
+    }
+  });
+
+  app.post("/api/auth/logout", async (req: Request, res: Response) => {
+    const token = getAuthToken(req);
+    if (token) {
+      await deleteAuthSession(token);
+    }
+    res.clearCookie(AUTH_COOKIE, { path: "/" });
+    res.json({ ok: true });
+  });
+
+  app.get("/api/auth/me", async (req: Request, res: Response) => {
+    const account = await getAuthenticatedAccount(req);
+    if (!account) {
+      return res.status(401).json({ message: "Not authenticated." });
+    }
+    const fullAccount = await storage.getAccountById(account.id);
+    const hasPassword = !!fullAccount?.passwordHash;
+    const requires2FASetup = account.role === "admin" && !account.totpEnabled;
+    res.json({
+      ...account,
+      hasPassword,
+      requires2FASetup,
+    });
+  });
+
+  app.get("/api/auth/verify-email", async (req: Request, res: Response) => {
+    const token = req.query.token as string;
+    if (!token) {
+      return res.status(400).json({ message: "Missing token." });
+    }
+
+    try {
+      const result = await db.execute(sql`
+        SELECT id, email_verification_expires FROM accounts
+        WHERE email_verification_token = ${token}
+        LIMIT 1
+      `);
+      const rows = result.rows as { id: number; email_verification_expires: string | null }[];
+      const row = rows[0];
+      if (!row) {
+        return res.status(400).json({ message: "Invalid or expired verification token." });
+      }
+      if (row.email_verification_expires && new Date(row.email_verification_expires) < new Date()) {
+        return res.status(400).json({ message: "Verification token has expired." });
+      }
+
+      await storage.updateAccount(row.id, {
+        emailVerified: true,
+        emailVerificationToken: null,
+        emailVerificationExpires: null,
+      });
+
+      res.redirect("/?verified=true");
+    } catch (err: any) {
+      console.error("[auth] Email verification error:", err);
+      res.status(500).json({ message: "Verification failed." });
+    }
+  });
+
+  app.post("/api/auth/resend-verification", async (req: Request, res: Response) => {
+    const account = await requireAuthAccount(req, res);
+    if (!account) return;
+
+    if (account.emailVerified) {
+      return res.json({ message: "Email is already verified." });
+    }
+
+    const verificationToken = randomUUID();
+    const verificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await storage.updateAccount(account.id, {
+      emailVerificationToken: verificationToken,
+      emailVerificationExpires: verificationExpires,
+    });
+
+    await sendVerificationEmail(account.email, verificationToken);
+    res.json({ message: "Verification email sent." });
+  });
+
+  app.post("/api/auth/forgot-password", async (req: Request, res: Response) => {
+    const { email } = req.body;
+    if (!email || typeof email !== "string") {
+      return res.status(400).json({ message: "Email is required." });
+    }
+
+    const account = await storage.getAccountByEmail(email.toLowerCase());
+    res.json({ message: "If an account with that email exists, a reset link has been sent." });
+
+    if (account) {
+      const token = randomUUID();
+      const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+      await storage.createPasswordResetToken({
+        accountId: account.id,
+        token,
+        expiresAt,
+      });
+      await sendPasswordResetEmail(account.email, token);
+    }
+  });
+
+  const resetPasswordSchema = z.object({
+    token: z.string(),
+    password: z.string().min(8),
+  });
+
+  app.post("/api/auth/reset-password", async (req: Request, res: Response) => {
+    const parsed = resetPasswordSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ message: "Invalid input." });
+    }
+
+    const { token, password } = parsed.data;
+    const resetToken = await storage.getPasswordResetToken(token);
+    if (!resetToken) {
+      return res.status(400).json({ message: "Invalid or expired reset token." });
+    }
+    if (new Date(resetToken.expiresAt) < new Date()) {
+      return res.status(400).json({ message: "Reset token has expired." });
+    }
+
+    const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+    await storage.updateAccount(resetToken.accountId, { passwordHash });
+    await storage.markPasswordResetTokenUsed(resetToken.id);
+
+    await db.execute(sql`DELETE FROM auth_sessions WHERE account_id = ${resetToken.accountId}`);
+
+    res.json({ message: "Password reset successfully. All active sessions have been signed out." });
+  });
+
+  const setPasswordSchema = z.object({
+    password: z.string().min(8),
+  });
+
+  app.post("/api/auth/set-password", async (req: Request, res: Response) => {
+    const account = await requireAuthAccount(req, res);
+    if (!account) return;
+
+    const parsed = setPasswordSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ message: "Password must be at least 8 characters." });
+    }
+
+    const fullAccount = await storage.getAccountById(account.id);
+    if (fullAccount?.passwordHash) {
+      return res.status(400).json({ message: "Account already has a password. Use forgot password to change it." });
+    }
+
+    const passwordHash = await bcrypt.hash(parsed.data.password, BCRYPT_ROUNDS);
+    await storage.updateAccount(account.id, { passwordHash });
+
+    res.json({ message: "Password set successfully." });
+  });
+
+  app.post("/api/auth/link-sessions", async (req: Request, res: Response) => {
+    const account = await requireAuthAccount(req, res);
+    if (!account) return;
+
+    const sessionToken = getCookies(req).resonance_session;
+    if (!sessionToken) {
+      return res.status(400).json({ message: "No active invite session to link." });
+    }
+
+    const userSession = await storage.getUserSessionByToken(sessionToken);
+    if (!userSession) {
+      return res.status(400).json({ message: "Invalid session token." });
+    }
+
+    await db.execute(sql`UPDATE user_sessions SET account_id = ${account.id} WHERE session_token = ${sessionToken} AND account_id IS NULL`);
+    await db.execute(sql`UPDATE sessions SET account_id = ${account.id} WHERE user_session_id = ${userSession.id} AND account_id IS NULL`);
+
+    if (!account.inviteCodeId) {
+      await storage.updateAccount(account.id, { inviteCodeId: userSession.inviteCodeId });
+    }
+
+    res.json({ message: "Sessions linked to your account." });
+  });
+
+  app.get("/api/auth/oauth/google", (req: Request, res: Response) => {
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    const redirectUri = `${getAppUrl()}/api/auth/oauth/google/callback`;
+    if (!clientId) {
+      return res.status(503).json({ message: "Google OAuth is not configured." });
+    }
+    const state = randomBytes(16).toString("hex");
+    res.cookie(OAUTH_STATE_COOKIE, state, OAUTH_STATE_COOKIE_OPTIONS);
+    const url = `https://accounts.google.com/o/oauth2/v2/auth?` +
+      `client_id=${encodeURIComponent(clientId)}` +
+      `&redirect_uri=${encodeURIComponent(redirectUri)}` +
+      `&response_type=code` +
+      `&scope=${encodeURIComponent("openid email profile")}` +
+      `&access_type=offline` +
+      `&state=${encodeURIComponent(state)}`;
+    res.redirect(url);
+  });
+
+  app.get("/api/auth/oauth/google/callback", async (req: Request, res: Response) => {
+    const code = req.query.code as string;
+    const state = req.query.state as string;
+    const cookieState = getCookies(req)[OAUTH_STATE_COOKIE];
+    res.clearCookie(OAUTH_STATE_COOKIE, { path: "/" });
+    if (!code || !state || !cookieState || state !== cookieState) return res.redirect("/login?error=oauth_failed");
+
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+    const redirectUri = `${getAppUrl()}/api/auth/oauth/google/callback`;
+
+    if (!clientId || !clientSecret) return res.redirect("/login?error=oauth_not_configured");
+
+    try {
+      const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          code, client_id: clientId, client_secret: clientSecret,
+          redirect_uri: redirectUri, grant_type: "authorization_code",
+        }),
+      });
+      const tokenData = await tokenRes.json() as Record<string, string>;
+      if (!tokenData.access_token) return res.redirect("/login?error=oauth_failed");
+
+      const userRes = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
+        headers: { Authorization: `Bearer ${tokenData.access_token}` },
+      });
+      const userData = await userRes.json() as { email?: string; id?: string; name?: string; verified_email?: boolean };
+      if (!userData.email || !userData.verified_email) return res.redirect("/login?error=oauth_failed");
+
+      let account = await storage.getAccountByOAuth("google", userData.id || "");
+      if (!account) {
+        account = await storage.getAccountByEmail(userData.email.toLowerCase());
+        if (account) {
+          await storage.updateAccount(account.id, {
+            oauthProvider: "google",
+            oauthProviderId: userData.id,
+          });
+        } else {
+          account = await storage.createAccount({
+            email: userData.email.toLowerCase(),
+            displayName: userData.name || userData.email,
+            oauthProvider: "google",
+            oauthProviderId: userData.id,
+            emailVerified: true,
+          });
+        }
+      }
+
+      const authToken = await createAuthSession(account!.id);
+      res.cookie(AUTH_COOKIE, authToken, AUTH_COOKIE_OPTIONS);
+
+      const sessionToken = getCookies(req).resonance_session;
+      if (sessionToken) {
+        const userSession = await storage.getUserSessionByToken(sessionToken);
+        if (userSession) {
+          await db.execute(sql`UPDATE user_sessions SET account_id = ${account!.id} WHERE session_token = ${sessionToken} AND account_id IS NULL`);
+          await db.execute(sql`UPDATE sessions SET account_id = ${account!.id} WHERE user_session_id = ${userSession.id} AND account_id IS NULL`);
+          if (!account!.inviteCodeId) {
+            await storage.updateAccount(account!.id, { inviteCodeId: userSession.inviteCodeId });
+          }
+        }
+      }
+
+      res.redirect("/");
+    } catch (err) {
+      console.error("[auth] Google OAuth error:", err);
+      res.redirect("/login?error=oauth_failed");
+    }
+  });
+
+  app.get("/api/auth/oauth/github", (req: Request, res: Response) => {
+    const clientId = process.env.GITHUB_CLIENT_ID;
+    const redirectUri = `${getAppUrl()}/api/auth/oauth/github/callback`;
+    if (!clientId) {
+      return res.status(503).json({ message: "GitHub OAuth is not configured." });
+    }
+    const state = randomBytes(16).toString("hex");
+    res.cookie(OAUTH_STATE_COOKIE, state, OAUTH_STATE_COOKIE_OPTIONS);
+    const url = `https://github.com/login/oauth/authorize?` +
+      `client_id=${encodeURIComponent(clientId)}` +
+      `&redirect_uri=${encodeURIComponent(redirectUri)}` +
+      `&scope=${encodeURIComponent("read:user user:email")}` +
+      `&state=${encodeURIComponent(state)}`;
+    res.redirect(url);
+  });
+
+  app.get("/api/auth/oauth/github/callback", async (req: Request, res: Response) => {
+    const code = req.query.code as string;
+    const state = req.query.state as string;
+    const cookieState = getCookies(req)[OAUTH_STATE_COOKIE];
+    res.clearCookie(OAUTH_STATE_COOKIE, { path: "/" });
+    if (!code || !state || !cookieState || state !== cookieState) return res.redirect("/login?error=oauth_failed");
+
+    const clientId = process.env.GITHUB_CLIENT_ID;
+    const clientSecret = process.env.GITHUB_CLIENT_SECRET;
+
+    if (!clientId || !clientSecret) return res.redirect("/login?error=oauth_not_configured");
+
+    try {
+      const tokenRes = await fetch("https://github.com/login/oauth/access_token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code }),
+      });
+      const tokenData = await tokenRes.json() as Record<string, string>;
+      if (!tokenData.access_token) return res.redirect("/login?error=oauth_failed");
+
+      const userRes = await fetch("https://api.github.com/user", {
+        headers: { Authorization: `Bearer ${tokenData.access_token}`, Accept: "application/json" },
+      });
+      const userData = await userRes.json() as { id?: number; email?: string; name?: string; login?: string };
+
+      const emailsRes = await fetch("https://api.github.com/user/emails", {
+        headers: { Authorization: `Bearer ${tokenData.access_token}`, Accept: "application/json" },
+      });
+      const emails = await emailsRes.json() as { email: string; primary: boolean; verified: boolean }[];
+      const verifiedPrimary = emails.find(e => e.primary && e.verified);
+      const email = verifiedPrimary?.email;
+      if (!email) return res.redirect("/login?error=oauth_failed");
+
+      let account = await storage.getAccountByOAuth("github", String(userData.id));
+      if (!account) {
+        account = await storage.getAccountByEmail(email.toLowerCase());
+        if (account) {
+          await storage.updateAccount(account.id, {
+            oauthProvider: "github",
+            oauthProviderId: String(userData.id),
+          });
+        } else {
+          account = await storage.createAccount({
+            email: email.toLowerCase(),
+            displayName: userData.name || userData.login || email,
+            oauthProvider: "github",
+            oauthProviderId: String(userData.id),
+            emailVerified: true,
+          });
+        }
+      }
+
+      const authToken = await createAuthSession(account!.id);
+      res.cookie(AUTH_COOKIE, authToken, AUTH_COOKIE_OPTIONS);
+
+      const sessionToken = getCookies(req).resonance_session;
+      if (sessionToken) {
+        const userSession = await storage.getUserSessionByToken(sessionToken);
+        if (userSession) {
+          await db.execute(sql`UPDATE user_sessions SET account_id = ${account!.id} WHERE session_token = ${sessionToken} AND account_id IS NULL`);
+          await db.execute(sql`UPDATE sessions SET account_id = ${account!.id} WHERE user_session_id = ${userSession.id} AND account_id IS NULL`);
+          if (!account!.inviteCodeId) {
+            await storage.updateAccount(account!.id, { inviteCodeId: userSession.inviteCodeId });
+          }
+        }
+      }
+
+      res.redirect("/");
+    } catch (err) {
+      console.error("[auth] GitHub OAuth error:", err);
+      res.redirect("/login?error=oauth_failed");
+    }
+  });
+
+  app.post("/api/auth/2fa/setup", async (req: Request, res: Response) => {
+    const account = await requireAuthAccount(req, res);
+    if (!account) return;
+
+    try {
+      const secret = new Secret({ size: 20 });
+      const totp = new TOTP({
+        issuer: "RESONANCE",
+        label: account.email,
+        algorithm: "SHA1",
+        digits: 6,
+        period: 30,
+        secret,
+      });
+
+      const uri = totp.toString();
+      const qrCode = await QRCode.toDataURL(uri);
+
+      await storage.updateAccount(account.id, {
+        totpSecret: secret.base32,
+      });
+
+      res.json({
+        secret: secret.base32,
+        qrCode,
+        uri,
+      });
+    } catch (err: any) {
+      console.error("[auth] 2FA setup error:", err);
+      res.status(500).json({ message: "Failed to set up 2FA." });
+    }
+  });
+
+  app.post("/api/auth/2fa/verify", async (req: Request, res: Response) => {
+    const account = await requireAuthAccount(req, res);
+    if (!account) return;
+
+    const { code } = req.body;
+    if (!code || typeof code !== "string") {
+      return res.status(400).json({ message: "TOTP code is required." });
+    }
+
+    try {
+      const fullAccount = await storage.getAccountById(account.id);
+      if (!fullAccount?.totpSecret) {
+        return res.status(400).json({ message: "2FA setup not initiated. Please set up first." });
+      }
+
+      const totp = new TOTP({
+        issuer: "RESONANCE",
+        label: account.email,
+        algorithm: "SHA1",
+        digits: 6,
+        period: 30,
+        secret: Secret.fromBase32(fullAccount.totpSecret),
+      });
+
+      const delta = totp.validate({ token: code, window: 1 });
+      if (delta === null) {
+        return res.status(400).json({ message: "Invalid TOTP code." });
+      }
+
+      const recoveryCodes = generateRecoveryCodes();
+      await storage.updateAccount(account.id, {
+        totpEnabled: true,
+        recoveryCodes,
+      });
+
+      res.json({
+        enabled: true,
+        recoveryCodes,
+      });
+    } catch (err: any) {
+      console.error("[auth] 2FA verify error:", err);
+      res.status(500).json({ message: "Failed to verify 2FA." });
+    }
+  });
+
+  app.post("/api/auth/2fa/disable", async (req: Request, res: Response) => {
+    const account = await requireAuthAccount(req, res);
+    if (!account) return;
+
+    const { code } = req.body;
+    if (!code || typeof code !== "string") {
+      return res.status(400).json({ message: "TOTP code or recovery code is required." });
+    }
+
+    try {
+      const fullAccount = await storage.getAccountById(account.id);
+      if (!fullAccount?.totpEnabled || !fullAccount.totpSecret) {
+        return res.status(400).json({ message: "2FA is not enabled." });
+      }
+
+      const totp = new TOTP({
+        issuer: "RESONANCE",
+        label: account.email,
+        algorithm: "SHA1",
+        digits: 6,
+        period: 30,
+        secret: Secret.fromBase32(fullAccount.totpSecret),
+      });
+
+      const delta = totp.validate({ token: code, window: 1 });
+      if (delta === null) {
+        const recoveryCodes: string[] = (fullAccount.recoveryCodes as string[]) || [];
+        if (!recoveryCodes.includes(code.toUpperCase())) {
+          return res.status(401).json({ message: "Invalid code." });
+        }
+      }
+
+      await storage.updateAccount(account.id, {
+        totpEnabled: false,
+        totpSecret: null,
+        recoveryCodes: null,
+      });
+
+      res.json({ disabled: true });
+    } catch (err: any) {
+      console.error("[auth] 2FA disable error:", err);
+      res.status(500).json({ message: "Failed to disable 2FA." });
+    }
+  });
+
+  app.get("/api/auth/oauth-providers", (_req: Request, res: Response) => {
+    res.json({
+      google: !!process.env.GOOGLE_CLIENT_ID,
+      github: !!process.env.GITHUB_CLIENT_ID,
+    });
+  });
+
+  await ensureAccountTables();
+  await seedAdminAccount();
+}

@@ -5,16 +5,10 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { KeyRound, Eye, EyeOff, CheckCircle2, DollarSign, Server, Database, Globe, Shield, ShieldCheck, Droplets } from "lucide-react";
+import { KeyRound, DollarSign, Server, Database, Globe, Shield, ShieldCheck, Droplets } from "lucide-react";
 
 export default function AdminSettings({ embedded }: { embedded?: boolean } = {}) {
   const { toast } = useToast();
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [showCurrent, setShowCurrent] = useState(false);
-  const [showNew, setShowNew] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
 
   const [inputRate, setInputRate] = useState("");
   const [outputRate, setOutputRate] = useState("");
@@ -23,20 +17,6 @@ export default function AdminSettings({ embedded }: { embedded?: boolean } = {})
   const { data: pricingData } = useQuery<{ inputPer1m: number; outputPer1m: number; waterLitersPer1m: number }>({
     queryKey: ["/api/admin/settings/pricing"],
     staleTime: 60_000,
-  });
-
-  const changePw = useMutation({
-    mutationFn: () =>
-      apiRequest("POST", "/api/admin/change-password", { currentPassword, newPassword }),
-    onSuccess: () => {
-      toast({ title: "Password updated", description: "Your admin password has been changed successfully." });
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
-    },
-    onError: (err: Error) => {
-      toast({ title: "Failed to update password", description: err.message, variant: "destructive" });
-    },
   });
 
   const savePricing = useMutation({
@@ -55,19 +35,6 @@ export default function AdminSettings({ embedded }: { embedded?: boolean } = {})
     },
   });
 
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (newPassword !== confirmPassword) {
-      toast({ title: "Passwords do not match", description: "New password and confirmation must match.", variant: "destructive" });
-      return;
-    }
-    if (newPassword.length < 8) {
-      toast({ title: "Password too short", description: "New password must be at least 8 characters.", variant: "destructive" });
-      return;
-    }
-    changePw.mutate();
-  }
-
   const currentInput = Number(pricingData?.inputPer1m ?? 2.5);
   const currentOutput = Number(pricingData?.outputPer1m ?? 10.0);
   const currentWater = Number(pricingData?.waterLitersPer1m ?? 0.5);
@@ -76,121 +43,23 @@ export default function AdminSettings({ embedded }: { embedded?: boolean } = {})
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 max-w-2xl">
-      {!embedded && <WolfPageHeader title="Settings" subtitle="Change your admin password and configure API pricing rates for token usage" icon={KeyRound} />}
-      <SectionHelper text="Change your admin password, adjust pricing rates, and configure system-wide settings." />
+      {!embedded && <WolfPageHeader title="Settings" subtitle="Configure API pricing rates and system settings" icon={KeyRound} />}
+      <SectionHelper text="Adjust pricing rates and configure system-wide settings. Manage your account password and 2FA from the Profile page." />
 
-      <div className="glass-panel rounded-xl overflow-hidden" data-testid="panel-change-password">
+      <div className="glass-panel rounded-xl overflow-hidden" data-testid="panel-account-security">
         <div className="px-5 py-3.5 border-b border-white/5 bg-black/20 flex items-center gap-2">
           <div className="w-7 h-7 rounded-lg flex items-center justify-center bg-violet-500/10 border border-violet-500/20">
-            <KeyRound className="w-3.5 h-3.5 text-violet-400" />
+            <Shield className="w-3.5 h-3.5 text-violet-400" />
           </div>
           <div>
-            <h3 className="text-sm font-mono font-bold text-white/70">Change Admin Password</h3>
-            <p className="text-xs font-mono text-white/55">Update the password used to access the admin panel</p>
+            <h3 className="text-sm font-mono font-bold text-white/70">Account Security</h3>
+            <p className="text-xs font-mono text-white/55">Password management and 2FA are available on the Profile page</p>
           </div>
         </div>
         <div className="p-5">
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <label htmlFor="current-password" className="text-xs font-mono text-white/55 uppercase tracking-wider">Current Password</label>
-              <div className="relative">
-                <input
-                  id="current-password"
-                  data-testid="input-current-password"
-                  type={showCurrent ? "text" : "password"}
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  placeholder="Enter current password"
-                  required
-                  className={`${inputCls} pr-9`}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowCurrent((v) => !v)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/50 hover:text-white/65 transition-colors"
-                  data-testid="button-toggle-current-pw"
-                  aria-label={showCurrent ? "Hide current password" : "Show current password"}
-                >
-                  {showCurrent ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label htmlFor="new-password" className="text-xs font-mono text-white/55 uppercase tracking-wider">New Password</label>
-                <div className="relative">
-                  <input
-                    id="new-password"
-                    data-testid="input-new-password"
-                    type={showNew ? "text" : "password"}
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="At least 8 characters"
-                    required
-                    className={`${inputCls} pr-9`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowNew((v) => !v)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/50 hover:text-white/65 transition-colors"
-                    data-testid="button-toggle-new-pw"
-                    aria-label={showNew ? "Hide new password" : "Show new password"}
-                  >
-                    {showNew ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                  </button>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label htmlFor="confirm-password" className="text-xs font-mono text-white/55 uppercase tracking-wider">Confirm New Password</label>
-                <div className="relative">
-                  <input
-                    id="confirm-password"
-                    data-testid="input-confirm-password"
-                    type={showConfirm ? "text" : "password"}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Repeat new password"
-                    required
-                    className={`${inputCls} pr-9`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirm((v) => !v)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/50 hover:text-white/65 transition-colors"
-                    data-testid="button-toggle-confirm-pw"
-                    aria-label={showConfirm ? "Hide confirm password" : "Show confirm password"}
-                  >
-                    {showConfirm ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {confirmPassword && newPassword && confirmPassword === newPassword && (
-              <div className="flex items-center gap-1.5 text-xs text-green-400 font-mono" data-testid="text-passwords-match">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                Passwords match
-              </div>
-            )}
-
-            {confirmPassword && newPassword && confirmPassword !== newPassword && (
-              <div className="flex items-center gap-1.5 text-xs text-red-400/70 font-mono" data-testid="text-passwords-mismatch">
-                <Shield className="w-3.5 h-3.5" />
-                Passwords do not match
-              </div>
-            )}
-
-            <Button
-              type="submit"
-              data-testid="button-change-password"
-              disabled={changePw.isPending || !currentPassword || !newPassword || !confirmPassword}
-              className="w-full mt-1 font-mono"
-            >
-              {changePw.isPending ? "Updating..." : "Update Password"}
-            </Button>
-          </form>
+          <a href="/profile" className="text-sm font-mono text-cyan-400 hover:underline" data-testid="link-profile-security">
+            Go to Profile to manage password and two-factor authentication &rarr;
+          </a>
         </div>
       </div>
 

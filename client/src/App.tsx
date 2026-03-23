@@ -7,6 +7,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { Skeleton } from "@/components/ui/skeleton";
 import NotFound from "@/pages/not-found";
+import { AuthProvider, useAuth } from "@/lib/auth";
 
 import { AppLayout } from "@/components/layout/app-layout";
 import { AdminGuard } from "@/components/admin-guard";
@@ -20,6 +21,10 @@ const PrivacyPage = lazy(() => import("@/pages/public/privacy"));
 const AIDisclosurePage = lazy(() => import("@/pages/public/ai-disclosure"));
 const ReviewsPage = lazy(() => import("@/pages/public/reviews"));
 const MemoryPage = lazy(() => import("@/pages/public/memory"));
+const LoginPage = lazy(() => import("@/pages/public/login"));
+const RegisterPage = lazy(() => import("@/pages/public/register"));
+const ForgotPasswordPage = lazy(() => import("@/pages/public/forgot-password"));
+const ResetPasswordPage = lazy(() => import("@/pages/public/reset-password"));
 
 const Dashboard = lazy(() => import("@/pages/dashboard"));
 const Sessions = lazy(() => import("@/pages/sessions"));
@@ -99,12 +104,31 @@ function AdminPanel() {
 }
 
 
+function EmailVerificationBanner() {
+  const { user } = useAuth();
+  const [dismissed, setDismissed] = useState(false);
+  if (!user || user.emailVerified || dismissed) return null;
+  return (
+    <div className="bg-amber-500/10 border-b border-amber-500/20 px-4 py-2 text-center text-sm text-amber-300" data-testid="banner-email-unverified">
+      Your email is not verified. Please check your inbox or{" "}
+      <a href="/profile" className="underline font-medium hover:text-amber-200">visit your profile</a>{" "}
+      to resend the verification email.
+      <button onClick={() => setDismissed(true)} className="ml-3 text-amber-400 hover:text-amber-200" data-testid="button-dismiss-email-banner">&times;</button>
+    </div>
+  );
+}
+
 function AppRouter() {
   return (
     <>
+      <EmailVerificationBanner />
       <Suspense fallback={<PageLoadingFallback />}>
         <Switch>
           <Route path="/" component={PublicHome} />
+          <Route path="/login" component={LoginPage} />
+          <Route path="/register" component={RegisterPage} />
+          <Route path="/forgot-password" component={ForgotPasswordPage} />
+          <Route path="/reset-password" component={ResetPasswordPage} />
           <Route path="/reviews" component={ReviewsPage} />
           <Route path="/pricing" component={PricingPage} />
           <Route path="/terms" component={TermsPage} />
@@ -124,12 +148,14 @@ function AppRouter() {
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <Toaster />
-        <ErrorBoundary fallbackTitle="Application error" showHomeButton={true}>
-          <AppRouter />
-        </ErrorBoundary>
-      </TooltipProvider>
+      <AuthProvider>
+        <TooltipProvider>
+          <Toaster />
+          <ErrorBoundary fallbackTitle="Application error" showHomeButton={true}>
+            <AppRouter />
+          </ErrorBoundary>
+        </TooltipProvider>
+      </AuthProvider>
     </QueryClientProvider>
   );
 }

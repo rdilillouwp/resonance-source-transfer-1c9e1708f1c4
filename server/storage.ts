@@ -36,6 +36,9 @@ import {
   userMemoryProfiles, memoryEntries,
   type UserMemoryProfile, type InsertUserMemoryProfile,
   type MemoryEntry, type InsertMemoryEntry,
+  accounts, passwordResetTokens,
+  type Account, type InsertAccount,
+  type PasswordResetToken, type InsertPasswordResetToken,
 } from "@shared/schema";
 import { eq, desc, asc, and, gte, gt, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -93,7 +96,6 @@ export interface IStorage {
   createInviteCode(label?: string, maxUses?: number, customCode?: string): Promise<InviteCode>;
   listInviteCodes(): Promise<InviteCode[]>;
   redeemInviteCode(code: string): Promise<{ token: string; remainingUses: number; expired?: boolean; fullyUsed?: boolean } | null>;
-  redeemAdminCode(): Promise<{ token: string }>;
   validateSessionToken(token: string): Promise<boolean>;
   invalidateSessionToken(token: string): Promise<void>;
   markSessionTokenUsed(token: string): Promise<void>;
@@ -398,6 +400,15 @@ export interface IStorage {
 
   checkMembershipByInviteCode(inviteCodeId: number): Promise<boolean>;
   updateUserSessionMemoryEnabled(userSessionId: number, enabled: boolean): Promise<void>;
+
+  createAccount(account: InsertAccount): Promise<Account>;
+  getAccountById(id: number): Promise<Account | undefined>;
+  getAccountByEmail(email: string): Promise<Account | undefined>;
+  getAccountByOAuth(provider: string, providerId: string): Promise<Account | undefined>;
+  updateAccount(id: number, data: Partial<InsertAccount & { emailVerificationToken: string | null; emailVerificationExpires: Date | null; totpSecret: string | null }>): Promise<Account | undefined>;
+  createPasswordResetToken(data: InsertPasswordResetToken): Promise<PasswordResetToken>;
+  getPasswordResetToken(token: string): Promise<PasswordResetToken | undefined>;
+  markPasswordResetTokenUsed(id: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -763,8 +774,6 @@ export class DatabaseStorage implements IStorage {
     let deletedCount = 0;
 
     for (const code of allCodes) {
-      if (code.code === "__ADMIN__") continue;
-
       const isSingleUseFullyConsumed = code.maxUses === 1 && code.useCount >= code.maxUses;
 
       if (isSingleUseFullyConsumed) {
@@ -845,21 +854,6 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(sessions.createdAt))
       .limit(1);
     return row;
-  }
-
-  async redeemAdminCode(): Promise<{ token: string }> {
-    const ADMIN_CODE = "__ADMIN__";
-    let [invite] = await db.select().from(inviteCodes).where(eq(inviteCodes.code, ADMIN_CODE));
-    if (!invite) {
-      [invite] = await db.insert(inviteCodes)
-        .values({ code: ADMIN_CODE, label: "Admin master", maxUses: 2147483647, expiresAt: null })
-        .returning();
-    } else if (invite.expiresAt !== null) {
-      await db.update(inviteCodes).set({ expiresAt: null }).where(eq(inviteCodes.id, invite.id));
-    }
-    const token = randomUUID();
-    await db.insert(userSessions).values({ inviteCodeId: invite.id, sessionToken: token, isAdmin: true, termsAcceptedAt: new Date() });
-    return { token };
   }
 
   async redeemInviteCode(code: string): Promise<{ token: string; remainingUses: number; expired?: boolean; fullyUsed?: boolean } | null> {
@@ -1001,8 +995,6 @@ export class DatabaseStorage implements IStorage {
     const results = [];
 
     for (const code of codes) {
-      if (code.code === "__ADMIN__") continue;
-
       // Get user sessions for this invite code
       const uSessions = await db.select({ sessionToken: userSessions.sessionToken })
         .from(userSessions)
@@ -2807,6 +2799,53 @@ export class DatabaseStorage implements IStorage {
     await db.update(userSessions)
       .set({ memoryEnabled: enabled })
       .where(eq(userSessions.id, userSessionId));
+  }
+
+  async createAccount(account: InsertAccount): Promise<Account> {
+    const [created] = await db.insert(accounts).values(account).returning();
+    return created;
+  }
+
+  async getAccountById(id: number): Promise<Account | undefined> {
+    const [account] = await db.select().from(accounts).where(eq(accounts.id, id));
+    return account;
+  }
+
+  async getAccountByEmail(email: string): Promise<Account | undefined> {
+    const [account] = await db.select().from(accounts).where(eq(accounts.email, email.toLowerCase()));
+    return account;
+  }
+
+  async getAccountByOAuth(provider: string, providerId: string): Promise<Account | undefined> {
+    const [account] = await db.select().from(accounts).where(
+      and(eq(accounts.oauthProvider, provider), eq(accounts.oauthProviderId, providerId))
+    );
+    return account;
+  }
+
+  async updateAccount(id: number, data: Partial<InsertAccount & { emailVerificationToken: string | null; emailVerificationExpires: Date | null; totpSecret: string | null }>): Promise<Account | undefined> {
+    const [updated] = await db.update(accounts)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(accounts.id, id))
+      .returning();
+    return updated;
+  }
+
+  async createPasswordResetToken(data: InsertPasswordResetToken): Promise<PasswordResetToken> {
+    const [created] = await db.insert(passwordResetTokens).values(data).returning();
+    return created;
+  }
+
+  async getPasswordResetToken(token: string): Promise<PasswordResetToken | undefined> {
+    const [row] = await db.select().from(passwordResetTokens)
+      .where(and(eq(passwordResetTokens.token, token), isNull(passwordResetTokens.usedAt)));
+    return row;
+  }
+
+  async markPasswordResetTokenUsed(id: number): Promise<void> {
+    await db.update(passwordResetTokens)
+      .set({ usedAt: new Date() })
+      .where(eq(passwordResetTokens.id, id));
   }
 }
 
