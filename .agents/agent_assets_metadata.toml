@@ -114,3 +114,9 @@ id = "4fiOk2DAhYSNJM8Yybe6g"
 uri = "file://RED_TEAM_AUDIT.md"
 type = "text"
 title = "Hostile Red Team Audit — RESONANCE Protocol"
+
+[[outputs]]
+id = "5hF9RrfQbEh-Z1Gr0PtBa"
+uri = "file://ADVERSARIAL_AUDIT_REPORT.md"
+type = "text"
+title = "RESONANCE Adversarial Audit Report"
