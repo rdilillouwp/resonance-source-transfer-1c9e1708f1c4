@@ -627,7 +627,7 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
         if (existingSession) {
           return res.json({
             token: existingSessionToken,
-            isAdmin: account.role === "admin",
+            isAdmin: false,
           });
         }
       }
@@ -650,7 +650,7 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
       const token = randomUUID();
       await db.execute(
         sql`INSERT INTO user_sessions (invite_code_id, account_id, session_token, terms_accepted_at, is_admin)
-            VALUES (${inviteCodeId}, ${account.id}, ${token}, NOW(), ${account.role === "admin"})`
+            VALUES (${inviteCodeId}, ${account.id}, ${token}, NOW(), false)`
       );
 
       const RESONANCE_COOKIE_OPTIONS = {
@@ -664,7 +664,7 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
 
       return res.json({
         token,
-        isAdmin: account.role === "admin",
+        isAdmin: false,
       });
     } catch (err: any) {
       console.error("[auth] session-token error:", err);

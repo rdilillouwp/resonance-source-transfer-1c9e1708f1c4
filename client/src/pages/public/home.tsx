@@ -125,12 +125,6 @@ export default function PublicHome() {
             try { localStorage.setItem("resonance_terms_accepted", "true"); } catch {}
             setTermsAccepted(true);
             setAccessToken(data.token);
-            if (data.isAdmin) {
-              isAdminRef.current = true;
-              setIsAdmin(true);
-              setViewOnly(false);
-              setUserCode("ADMIN");
-            }
           }
         }
       } catch {}

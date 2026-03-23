@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { subscribeAdminStatus, getAdminStatus } from "@/lib/admin-status";
 
 function getCookieValue(name: string): string | null {
   const match = document.cookie.match(new RegExp("(?:^|;\\s*)" + name + "=([^;]*)"));
@@ -17,39 +16,34 @@ function useSessionAdmin(): { isAdmin: boolean; inviteLabel: string | null; invi
   useEffect(() => {
     let cancelled = false;
 
-    async function check(adminCookieAuth: boolean) {
+    async function check() {
       try {
         const tokenRes = await fetch("/api/public/token-info", { credentials: "include" });
         if (cancelled) return;
         if (tokenRes.ok) {
           const tokenData = await tokenRes.json();
-          const sessionIsAdmin = !!tokenData.isAdmin;
-          const isAdmin = adminCookieAuth || sessionIsAdmin;
+          const isAdmin = !!tokenData.isAdmin;
           const rawCode = tokenData.inviteCode || null;
           const rawLabel = tokenData.inviteLabel || null;
           const inviteCode = (rawCode === "ADMIN" || isAdmin) ? null : rawCode;
           const inviteLabel = (rawLabel && /admin/i.test(rawLabel)) || isAdmin ? null : rawLabel;
           setState({ isAdmin, inviteLabel, inviteCode });
         } else {
-          setState(prev => ({ ...prev, isAdmin: adminCookieAuth }));
+          setState(prev => ({ ...prev, isAdmin: false }));
         }
       } catch { }
     }
 
-    check(getAdminStatus());
-
-    const unsubscribe = subscribeAdminStatus((authenticated) => {
-      check(authenticated);
-    });
+    check();
 
     const interval = setInterval(() => {
       const currentToken = getCookieValue("resonance_session");
       if (currentToken !== lastTokenRef.current) {
         lastTokenRef.current = currentToken;
-        check(getAdminStatus());
+        check();
       }
     }, 500);
-    return () => { cancelled = true; unsubscribe(); clearInterval(interval); };
+    return () => { cancelled = true; clearInterval(interval); };
   }, []);
 
   return state;

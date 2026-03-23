@@ -2208,6 +2208,10 @@ export async function registerRoutes(
   });
 
   app.get("/api/admin/check", async (req, res) => {
+    const sessionToken = getSessionToken(req);
+    if (sessionToken) {
+      return res.json({ authenticated: false });
+    }
     const isAccountAdmin = await checkIsAdmin(req);
     res.json({ authenticated: isAccountAdmin });
   });
@@ -5479,7 +5483,7 @@ Rules:
       res.cookie("resonance_session", result.token, COOKIE_OPTIONS);
 
       const redeemAccount = await getAuthenticatedAccount(req);
-      if (redeemAccount) {
+      if (redeemAccount && redeemAccount.role !== "admin") {
         const inviteObj = await storage.getInviteCodeByCode(code.trim());
         if (inviteObj && !redeemAccount.inviteCodeId) {
           await storage.updateAccount(redeemAccount.id, { inviteCodeId: inviteObj.id });
@@ -6503,7 +6507,7 @@ Rules:
       let remainingUses: number | null = null;
       let useCount: number | null = null;
       let maxUses: number | null = null;
-      const isAdmin = await checkIsAdmin(req);
+      const isAdmin = userSession?.isAdmin === true;
       let expiresAt: string | null = null;
       if (userSession) {
         const invite = await storage.getInviteCodeById(userSession.inviteCodeId);

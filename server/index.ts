@@ -135,6 +135,14 @@ app.use((req, res, next) => {
     process.exit(1);
   }
 
+  try {
+    const { db } = await import("./db");
+    const { sql } = await import("drizzle-orm");
+    await db.execute(sql`UPDATE user_sessions SET is_admin = false WHERE is_admin = true`);
+  } catch (err) {
+    console.error("[SECURITY] Failed to clear legacy admin sessions:", err);
+  }
+
   await registerRoutes(httpServer, app);
 
   app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
