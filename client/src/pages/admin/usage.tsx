@@ -177,7 +177,7 @@ export default function AdminUsage() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
-      <WolfPageHeader title="API Usage" subtitle="How much your runs are costing — tokens, dollars, and resources" icon={DollarSign} />
+      <WolfPageHeader title="API Usage" subtitle="How much your runs are costing: tokens, dollars, and resources" icon={DollarSign} />
       <SectionHelper text="See token consumption, estimated costs, and resource usage across all runs and users" />
 
       {isLoading ? (
@@ -248,7 +248,7 @@ export default function AdminUsage() {
                   </div>
                   <div>
                     <p className="text-xs font-mono text-white/55 uppercase tracking-wider">Top Session</p>
-                    <p className="text-sm text-white/50 mt-1">—</p>
+                    <p className="text-sm text-white/50 mt-1">-</p>
                   </div>
                 </CardContent>
               </Card>
@@ -277,7 +277,7 @@ export default function AdminUsage() {
                   </div>
                   <div>
                     <p className="text-xs font-mono text-white/55 uppercase tracking-wider">Highest-Use IP</p>
-                    <p className="text-sm text-white/50 mt-1">—</p>
+                    <p className="text-sm text-white/50 mt-1">-</p>
                   </div>
                 </CardContent>
               </Card>
@@ -505,9 +505,9 @@ export default function AdminUsage() {
                       {row.clientIp ? (
                         <Link href={`/audit-logs?ip=${encodeURIComponent(row.clientIp)}`} className="text-white/55 truncate hover:text-blue-400/70 transition-colors" data-testid={`link-ip-${row.sessionId}`}>{row.clientIp}</Link>
                       ) : (
-                        <span className="text-white/55 truncate">—</span>
+                        <span className="text-white/55 truncate">-</span>
                       )}
-                      <span className="text-white/55 truncate">{row.routeProfile ?? "—"}</span>
+                      <span className="text-white/55 truncate">{row.routeProfile ?? "-"}</span>
                       <span>
                         {(row.status === "hardlocked" || row.status === "hardlocked_reviewable") ? (
                           <Link href={`/sessions/${row.sessionId}`} onClick={(e) => e.stopPropagation()} data-testid={`link-status-${row.sessionId}`}>

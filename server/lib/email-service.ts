@@ -88,8 +88,8 @@ export async function sendRunStartEmail(
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
       <div style="background: #0a0c12; color: #e0e0e0; padding: 24px; border-radius: 8px;">
         <h1 style="font-size: 18px; color: #00e5ff; margin: 0 0 16px 0;">RESONANCE Protocol</h1>
-        <h2 style="font-size: 16px; color: #ffffff; margin: 0 0 12px 0;">Session #${sessionId} — STARTED</h2>
-        <p style="font-size: 14px; line-height: 1.6; color: #b0b0b0;">Your analysis session has been created and is now processing. You can safely close your browser — we'll send you another email when the session finishes.</p>
+        <h2 style="font-size: 16px; color: #ffffff; margin: 0 0 12px 0;">Session #${sessionId} - STARTED</h2>
+        <p style="font-size: 14px; line-height: 1.6; color: #b0b0b0;">Your analysis session has been created and is now processing. You can safely close your browser. We'll send you another email when the session finishes.</p>
         <div style="margin: 20px 0;">
           <a href="${sessionUrl}" style="display: inline-block; background: #00e5ff; color: #0a0c12; text-decoration: none; padding: 10px 24px; border-radius: 4px; font-weight: 600; font-size: 14px;">Check Session Progress</a>
         </div>
@@ -106,9 +106,9 @@ export async function sendRunStartEmail(
 
   const textBody = [
     "RESONANCE Protocol",
-    `Session #${sessionId} — STARTED`,
+    `Session #${sessionId} - STARTED`,
     "",
-    "Your analysis session has been created and is now processing. You can safely close your browser — we'll send you another email when the session finishes.",
+    "Your analysis session has been created and is now processing. You can safely close your browser. We'll send you another email when the session finishes.",
     "",
     `Check session progress: ${sessionUrl}`,
     "",
@@ -181,7 +181,7 @@ export async function sendCompletionNotification(
     subject = `RESONANCE session #${sessionId} requires review`;
     statusLabel = "REQUIRES REVIEW";
   } else if (isKnowledgeGap) {
-    subject = `RESONANCE session #${sessionId} ended — knowledge gap detected`;
+    subject = `RESONANCE session #${sessionId} ended: knowledge gap detected`;
     statusLabel = "KNOWLEDGE GAP";
   } else {
     subject = `RESONANCE session #${sessionId} encountered an issue`;
@@ -206,7 +206,7 @@ export async function sendCompletionNotification(
   if (isSuccess) {
     statusMessage = hasCertificate
       ? "Your analysis has finished successfully. Your certified IP record is attached to this email."
-      : "Your analysis has finished successfully. The certificate could not be generated — please download it from the session page.";
+      : "Your analysis has finished successfully. The certificate could not be generated. Please download it from the session page.";
   } else if (isHardlock) {
     statusMessage = hasCertificate
       ? "Your session was paused because a quality gate triggered a review requirement. An execution record documenting the session is attached."
@@ -229,7 +229,7 @@ export async function sendCompletionNotification(
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
       <div style="background: #0a0c12; color: #e0e0e0; padding: 24px; border-radius: 8px;">
         <h1 style="font-size: 18px; color: #00e5ff; margin: 0 0 16px 0;">RESONANCE Protocol</h1>
-        <h2 style="font-size: 16px; color: #ffffff; margin: 0 0 12px 0;">Session #${sessionId} — ${statusLabel}</h2>
+        <h2 style="font-size: 16px; color: #ffffff; margin: 0 0 12px 0;">Session #${sessionId} - ${statusLabel}</h2>
         <p style="font-size: 14px; line-height: 1.6; color: #b0b0b0;">${statusMessage}</p>
         <div style="margin: 20px 0;">
           <a href="${sessionUrl}" style="display: inline-block; background: #00e5ff; color: #0a0c12; text-decoration: none; padding: 10px 24px; border-radius: 4px; font-weight: 600; font-size: 14px;">View Session Results</a>
@@ -243,7 +243,7 @@ export async function sendCompletionNotification(
 
   const textBody = [
     "RESONANCE Protocol",
-    `Session #${sessionId} — ${statusLabel}`,
+    `Session #${sessionId} - ${statusLabel}`,
     "",
     statusMessage,
     "",

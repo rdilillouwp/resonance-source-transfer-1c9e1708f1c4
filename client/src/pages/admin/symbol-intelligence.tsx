@@ -147,7 +147,7 @@ export default function SymbolIntelligence() {
       <Collapsible open={lensOpen} onOpenChange={setLensOpen}>
         <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2">
           <span className="text-xs font-mono text-white/55 uppercase tracking-widest flex items-center gap-2">
-            <BarChart2 className="w-3.5 h-3.5" /> Lens Breakdown — How symbols are interpreted ({data.lensBreakdown.length} lenses)
+            <BarChart2 className="w-3.5 h-3.5" /> Lens Breakdown: How symbols are interpreted ({data.lensBreakdown.length} lenses)
           </span>
           {lensOpen ? <ChevronDown className="w-4 h-4 text-white/50" /> : <ChevronRight className="w-4 h-4 text-white/50" />}
         </CollapsibleTrigger>
@@ -194,7 +194,7 @@ export default function SymbolIntelligence() {
       <Collapsible open={symbolsOpen} onOpenChange={setSymbolsOpen}>
         <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2">
           <span className="text-xs font-mono text-white/55 uppercase tracking-widest flex items-center gap-2">
-            <Hash className="w-3.5 h-3.5" /> Symbol Frequency — Most-used symbols across all sessions ({data.symbolFrequency.length} symbols)
+            <Hash className="w-3.5 h-3.5" /> Symbol Frequency: Most-used symbols across all sessions ({data.symbolFrequency.length} symbols)
           </span>
           {symbolsOpen ? <ChevronDown className="w-4 h-4 text-white/50" /> : <ChevronRight className="w-4 h-4 text-white/50" />}
         </CollapsibleTrigger>
@@ -252,7 +252,7 @@ export default function SymbolIntelligence() {
       <Collapsible open={creatorsOpen} onOpenChange={setCreatorsOpen}>
         <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2">
           <span className="text-xs font-mono text-white/55 uppercase tracking-widest flex items-center gap-2">
-            <User className="w-3.5 h-3.5" /> Creator Profiles — Users who generated the most content ({data.creatorInsights.length} creators)
+            <User className="w-3.5 h-3.5" /> Creator Profiles: Users who generated the most content ({data.creatorInsights.length} creators)
           </span>
           {creatorsOpen ? <ChevronDown className="w-4 h-4 text-white/50" /> : <ChevronRight className="w-4 h-4 text-white/50" />}
         </CollapsibleTrigger>

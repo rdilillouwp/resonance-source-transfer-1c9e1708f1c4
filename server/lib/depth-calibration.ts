@@ -245,7 +245,7 @@ export function evaluateFailSafeEscalation(
 ): FailSafeEscalationResult {
   for (const rx of UNCERTAINTY_SIGNALS) {
     if (rx.test(spineOutput)) {
-      return { shouldEscalate: true, reason: `Fail-safe: uncertainty/ambiguity detected in phase output — "${rx.source.slice(0, 50)}"` };
+      return { shouldEscalate: true, reason: `Fail-safe: uncertainty/ambiguity detected in phase output: "${rx.source.slice(0, 50)}"` };
     }
   }
 

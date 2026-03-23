@@ -184,8 +184,8 @@ function PhaseGrid({
           const phaseName = getPhaseDisplayName(phaseId, phaseRoute);
           const displayLabel = phaseId.startsWith("psych_") ? `P${phaseId.replace("psych_", "")}` : phaseId.replace("phase_", "");
           const tooltip = inRoute
-            ? `${displayLabel}: ${phaseName}${exec ? ` — ${displayStatus}${exec.retries > 0 ? ` (${exec.retries}r)` : ""}` : " — pending"}`
-            : `${displayLabel}: ${phaseName} — not used in this route`;
+            ? `${displayLabel}: ${phaseName}${exec ? ` - ${displayStatus}${exec.retries > 0 ? ` (${exec.retries}r)` : ""}` : " - pending"}`
+            : `${displayLabel}: ${phaseName} - not used in this route`;
           const isPassedWithRetries = inRoute && displayStatus === "passed" && !!exec && exec.retries > 0;
           return (
             <div
@@ -459,7 +459,7 @@ function PhaseItem({ group }: { group: PhaseGroup }) {
           )}
           {group.outcome === "accepted" && (
             <div className="p-2.5 bg-yellow-950/20 border border-yellow-800/30 rounded">
-              <p className="text-xs font-mono text-yellow-400/70 uppercase mb-1">Retry Limit Exhausted — Best Available Accepted</p>
+              <p className="text-xs font-mono text-yellow-400/70 uppercase mb-1">Retry Limit Exhausted: Best Available Accepted</p>
               <p className="text-xs text-yellow-300/70">This phase never passed full validation. Output was accepted after exhausting retry attempts.</p>
             </div>
           )}
@@ -503,7 +503,7 @@ function PhaseItem({ group }: { group: PhaseGroup }) {
             </div>
           )}
           {group.outcome === "pending" && (
-            <p className="text-xs text-muted-foreground/40 italic">No outcome recorded — phase may not have executed.</p>
+            <p className="text-xs text-muted-foreground/40 italic">No outcome recorded. Phase may not have executed.</p>
           )}
         </div>
       </CollapsibleContent>
@@ -586,7 +586,7 @@ function SessionRow({
         {session.status === "hardlocked" ? "blocked" : session.status === "in_progress" ? "running" : session.status === "knowledge_gap" ? "incomplete" : session.status.replace(/_/g, " ")}
       </span>
       <span className="text-xs font-mono text-muted-foreground/40 w-24 shrink-0">
-        {session.routeProfile ?? "—"}
+        {session.routeProfile ?? "-"}
       </span>
       {session.clientIp ? (
         <span
@@ -597,7 +597,7 @@ function SessionRow({
           {session.clientIp}
         </span>
       ) : (
-        <span className="text-xs font-mono text-muted-foreground/40 w-28 shrink-0">—</span>
+        <span className="text-xs font-mono text-muted-foreground/40 w-28 shrink-0">-</span>
       )}
       <span className={`text-xs font-mono px-1.5 py-0.5 rounded shrink-0 ${
         cls === "user" ? "bg-blue-950/30 text-blue-400/70" :
@@ -667,7 +667,7 @@ function RawTrace({ logs }: { logs: AuditLog[] }) {
     }
     if (log.action === "phase_started") return `${phase}Phase started`;
     if (log.action === "security_violation") return `Security issue: ${(d?.reason || "").slice(0, 80)}`;
-    if (log.action === "knowledge_gap_detected") return `${phase}Information gap — subject not found in model knowledge`;
+    if (log.action === "knowledge_gap_detected") return `${phase}Information gap: subject not found in model knowledge`;
     return log.action.replace(/_/g, " ");
   };
 
@@ -748,11 +748,11 @@ function RawTrace({ logs }: { logs: AuditLog[] }) {
 // ─── Inline Output Bundle (for audit log detail view) ────────────────────────
 
 function BundleField({ label, value }: { label: string; value: string | number | boolean | null | undefined }) {
-  const display = value === null || value === undefined || value === "" ? "—" : String(value);
+  const display = value === null || value === undefined || value === "" ? "-" : String(value);
   return (
     <div className="flex flex-col gap-0.5">
       <span className="text-xs font-mono text-muted-foreground/30 uppercase tracking-widest">{label}</span>
-      <p className={`text-xs font-mono leading-relaxed ${display === "—" ? "text-muted-foreground/15 italic" : "text-foreground/50"}`}>{display}</p>
+      <p className={`text-xs font-mono leading-relaxed ${display === "-" ? "text-muted-foreground/15 italic" : "text-foreground/50"}`}>{display}</p>
     </div>
   );
 }
@@ -762,7 +762,7 @@ function BundleTagList({ label, items }: { label: string; items?: string[] }) {
     <div className="flex flex-col gap-1">
       <span className="text-xs font-mono text-muted-foreground/30 uppercase tracking-widest">{label}</span>
       {!items?.length ? (
-        <span className="text-xs font-mono text-muted-foreground/15 italic">—</span>
+        <span className="text-xs font-mono text-muted-foreground/15 italic">-</span>
       ) : (
         <div className="flex flex-wrap gap-1">
           {items.map((item, i) => (
@@ -1081,7 +1081,7 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
   return (
     <div className="space-y-5 animate-in fade-in duration-500">
       {/* ── Header ── */}
-      {!embedded && <WolfPageHeader title="Activity Log" subtitle="Full history of every run — pick one to see what happened step by step" icon={Shield} />}
+      {!embedded && <WolfPageHeader title="Activity Log" subtitle="Full history of every run. Pick one to see what happened step by step." icon={Shield} />}
       <SectionHelper text="Browse all runs, then click one to see its full step-by-step breakdown" />
 
       {/* ── Main panel ── */}
@@ -1224,7 +1224,7 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
                 {formatWater(usage.estimatedWaterMl)}
               </span>
               {selectedSession?.status === "in_progress" && (
-                <span className="text-yellow-400/40 italic">partial — session still running</span>
+                <span className="text-yellow-400/40 italic">partial, session still running</span>
               )}
             </div>
           );
@@ -1324,10 +1324,10 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
                     ) : (
                       <p className="text-xs text-muted-foreground/30 italic" data-testid="text-user-output-fallback">
                         {selectedSession?.status === "hardlocked"
-                          ? "Not available — session was blocked before reaching output delivery"
+                          ? "Not available. Session was blocked before reaching output delivery."
                           : selectedSession?.status === "in_progress"
-                          ? "Not available yet — session is still running"
-                          : "Not available — no sanitized output was produced for this session"}
+                          ? "Not available yet. Session is still running."
+                          : "Not available. No sanitized output was produced for this session."}
                       </p>
                     )}
                   </div>
@@ -1343,7 +1343,7 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
                         </span>
                       )}
                     </div>
-                    <p className="text-[10px] text-muted-foreground/35 mb-2">Raw final-phase response before sanitization — for admin review only</p>
+                    <p className="text-[10px] text-muted-foreground/35 mb-2">Raw final-phase response before sanitization. For admin review only.</p>
                     {sessionContent?.finalOutput ? (
                       <pre className="text-xs font-mono text-foreground/70 whitespace-pre-wrap bg-black/20 rounded p-3 border border-amber-500/20 max-h-48 overflow-auto leading-relaxed">
                         {sessionContent.finalOutput}
@@ -1351,12 +1351,12 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
                     ) : (
                       <p className="text-xs text-muted-foreground/30 italic" data-testid="text-admin-output-fallback">
                         {selectedSession?.status === "hardlocked"
-                          ? "Not available — session was blocked before producing final output"
+                          ? "Not available. Session was blocked before producing final output."
                           : selectedSession?.status === "in_progress"
-                          ? "Not available yet — session is still running"
+                          ? "Not available yet. Session is still running."
                           : selectedSession?.status === "failed"
-                          ? "Not available — session failed before completing output generation"
-                          : "Not available — no final output was recorded for this session"}
+                          ? "Not available. Session failed before completing output generation."
+                          : "Not available. No final output was recorded for this session."}
                       </p>
                     )}
                   </div>
@@ -1370,7 +1370,7 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
               icon={Terminal}
               iconColor="text-cyan-400/50"
               label="Baseline AI Response"
-              description="Direct model response without protocol processing — compare against Full Output to see protocol value"
+              description="Direct model response without protocol processing. Compare against Full Output to see protocol value."
               badge={sessionContent?.standardOutput
                 ? <span className="text-xs font-mono text-muted-foreground/25">{sessionContent.standardOutput.length.toLocaleString()} chars</span>
                 : <span className="text-xs font-mono text-muted-foreground/20">not available</span>
@@ -1383,9 +1383,9 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
               ) : (
                 <p className="text-xs text-muted-foreground/30 italic" data-testid="text-standard-output-fallback">
                   {selectedSession?.status === "hardlocked"
-                    ? "Not available — session was blocked before standard output was captured"
+                    ? "Not available. Session was blocked before standard output was captured."
                     : selectedSession?.status === "in_progress"
-                    ? "Not available yet — session is still running"
+                    ? "Not available yet. Session is still running."
                     : "No standard output was recorded for this session"}
                 </p>
               )}
@@ -1417,9 +1417,9 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
               ) : (
                 <p className="text-xs text-muted-foreground/30 italic" data-testid="text-output-bundle-fallback">
                   {selectedSession?.status === "hardlocked"
-                    ? "Not available — session was blocked before an output bundle could be generated"
+                    ? "Not available. Session was blocked before an output bundle could be generated."
                     : selectedSession?.status === "in_progress"
-                    ? "Not available yet — session is still running"
+                    ? "Not available yet. Session is still running."
                     : "No output bundle was produced for this session"}
                 </p>
               )}

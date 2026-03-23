@@ -270,7 +270,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               <AlertTriangle className="w-6 h-6" style={{ color: "rgba(245,158,11,0.6)" }} />
               <span className="text-[12px] font-mono font-bold" style={{ color: "rgba(245,158,11,0.7)" }}>Knowledge Gap Detected</span>
               <span className="text-[12px] font-mono max-w-full sm:max-w-[300px] leading-relaxed" style={{ color: "rgba(245,158,11,0.45)" }}>
-                The AI model does not have sufficient training data on this subject. This is not a content violation — the model simply lacks information about this topic.
+                The AI model does not have sufficient training data on this subject. This is not a content violation. The model simply lacks information about this topic.
               </span>
               {status?.standardOutput && (
                 <div className="mt-2 w-full text-left rounded-lg p-3" style={{ background: "rgba(245,158,11,0.04)", border: "1px solid rgba(245,158,11,0.12)" }}>
@@ -284,7 +284,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               <pre className="text-[12px] font-mono text-white/70 whitespace-pre-wrap break-words leading-relaxed flex-1">{status.standardOutput}</pre>
               <div className="rounded-lg px-2.5 py-1.5 flex items-center gap-2 mt-1" style={{ background: "rgba(239,68,68,0.04)", border: "1px solid rgba(239,68,68,0.10)" }}>
                 <AlertTriangle className="w-3 h-3 shrink-0" style={{ color: "rgba(239,68,68,0.4)" }} />
-                <span className="text-[12px] font-mono" style={{ color: "rgba(239,68,68,0.45)" }}>Unvalidated — review did not complete</span>
+                <span className="text-[12px] font-mono" style={{ color: "rgba(239,68,68,0.45)" }}>Unvalidated: review did not complete</span>
               </div>
             </div>
           ) : runState === "hardlocked" && !status?.protocolOutput ? (
@@ -442,13 +442,13 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                     const info = PHASE_INFO[p.phaseNumber];
                     phaseLines.push(`  Step ${String(p.phaseNumber).padStart(2," ")}  ${(info?.name || "Unknown").padEnd(28)} ${stateLabel}${p.retries > 0 ? ` (${p.retries} checks)` : ""}`);
                   } else {
-                    phaseLines.push(`  Step ${String(p.phaseNumber).padStart(2," ")}  ${"—".padEnd(28)} ${stateLabel}${p.retries > 0 ? ` (${p.retries} checks)` : ""}`);
+                    phaseLines.push(`  Step ${String(p.phaseNumber).padStart(2," ")}  ${"-".padEnd(28)} ${stateLabel}${p.retries > 0 ? ` (${p.retries} checks)` : ""}`);
                   }
                 });
               }
               const lines = [
                 "╔══════════════════════════════════════════════════════════════╗",
-                "║           RESONANCE — ANALYSIS REPORT                        ║",
+                "║           RESONANCE - ANALYSIS REPORT                        ║",
                 "╚══════════════════════════════════════════════════════════════╝",
                 "",
                 `Run ID:            ${proof?.runId || `RUN-${String(sessionId).padStart(5,"0")}`}`,
@@ -464,15 +464,15 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 `Steps Completed:   ${status?.completedCount ?? "?"}/${status?.routePhaseCount ?? "?"}`,
                 ...(isAdmin
                   ? [`Quality Checks:    ${status?.totalRetries ?? 0}${(status?.externalConstraintRetries ?? 0) > 0 ? ` (${status?.externalConstraintRetries} external constraint, not penalized)` : ""}`]
-                  : [`Validation Pass:   ${runState === "completed" ? "Complete" : "Incomplete — review required"}`]),
+                  : [`Validation Pass:   ${runState === "completed" ? "Complete" : "Incomplete, review required"}`]),
                 "",
                 "─── STEP SUMMARY ─────────────────────────────────────────────",
                 "",
                 ...(isAdmin
                   ? (phaseLines.length > 0 ? phaseLines : ["  [Step data unavailable]"])
                   : [runState === "completed"
-                    ? "  Full protocol execution: Complete — all validation stages passed"
-                    : "  Protocol execution: Incomplete — not all validation stages passed"]),
+                    ? "  Full protocol execution: Complete. All validation stages passed."
+                    : "  Protocol execution: Incomplete. Not all validation stages passed."]),
                 "",
                 "─── VERIFICATION ─────────────────────────────────────────────",
                 "",

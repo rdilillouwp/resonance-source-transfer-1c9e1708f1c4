@@ -113,7 +113,7 @@ export default function ExplainIt({ embedded }: { embedded?: boolean } = {}) {
                     <SelectContent>
                       {sortedSessions.map((s) => (
                         <SelectItem key={s.id} value={String(s.id)} data-testid={`option-session-${s.id}`}>
-                          Run #{s.id} — {s.status} — {formatDistanceToNow(new Date(s.createdAt), { addSuffix: true })}
+                          Run #{s.id}: {s.status}, {formatDistanceToNow(new Date(s.createdAt), { addSuffix: true })}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -303,7 +303,7 @@ export default function ExplainIt({ embedded }: { embedded?: boolean } = {}) {
                 <div className="flex flex-col items-center justify-center py-12 text-center gap-3" data-testid="empty-system-explanation">
                   <Globe className="w-8 h-8" style={{ color: "rgba(255,255,255,0.10)" }} />
                   <p className="text-sm" style={{ color: "rgba(255,255,255,0.50)" }}>
-                    Hit "Generate Summary" to get a friendly overview of your system's current state — no jargon, just what's going on.
+                    Hit "Generate Summary" to get a friendly overview of your system's current state. No jargon, just what's going on.
                   </p>
                 </div>
               )}

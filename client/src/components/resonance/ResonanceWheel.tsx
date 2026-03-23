@@ -76,7 +76,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
       const midR = RING_START_R + RING_THICKNESS / 2;
       const px = ((CX + midR * Math.cos(ma)) / 480) * size;
       const py = ((CY + midR * Math.sin(ma)) / 480) * size;
-      setTooltipInfo({ visible: true, x: px, y: py - 20, label: `${label} — ${stateLabel}`, description: `Step ${num} of ${TOTAL}` });
+      setTooltipInfo({ visible: true, x: px, y: py - 20, label: `${label}: ${stateLabel}`, description: `Step ${num} of ${TOTAL}` });
       setTimeout(() => setTooltipInfo(prev => ({ ...prev, visible: false })), 3000);
     } else if (e.key === "Escape") {
       setTooltipInfo(prev => ({ ...prev, visible: false }));
@@ -230,7 +230,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
               onClick={() => {
                 const label = PHASE_LABELS[num] ?? `Phase ${num}`;
                 const stateLabel = state === "complete" ? "Complete" : state === "processing" ? "Processing" : state === "retry" ? "Retrying" : state === "hardlock" ? "Blocked" : state === "skipped" ? "Skipped" : "Pending";
-                setTooltipInfo({ visible: true, x: px, y: py - 20, label: `${label} — ${stateLabel}`, description: `Step ${num} of ${TOTAL}` });
+                setTooltipInfo({ visible: true, x: px, y: py - 20, label: `${label}: ${stateLabel}`, description: `Step ${num} of ${TOTAL}` });
                 setTimeout(() => setTooltipInfo(prev => ({ ...prev, visible: false })), 3000);
               }}
               style={{

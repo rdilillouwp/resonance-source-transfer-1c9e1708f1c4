@@ -192,11 +192,11 @@ export default function AccessRequests() {
                 </div>
                 <div>
                   <label className="text-xs font-medium text-muted-foreground">Company</label>
-                  <p className="text-sm" data-testid="text-detail-company">{selectedDetail.company || "—"}</p>
+                  <p className="text-sm" data-testid="text-detail-company">{selectedDetail.company || "-"}</p>
                 </div>
                 <div>
                   <label className="text-xs font-medium text-muted-foreground">IP Address</label>
-                  <p className="text-sm font-mono" data-testid="text-detail-ip">{selectedDetail.ip || "—"}</p>
+                  <p className="text-sm font-mono" data-testid="text-detail-ip">{selectedDetail.ip || "-"}</p>
                 </div>
                 <div>
                   <label className="text-xs font-medium text-muted-foreground">Status</label>

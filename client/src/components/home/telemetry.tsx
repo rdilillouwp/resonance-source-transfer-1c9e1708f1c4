@@ -58,7 +58,7 @@ export function TelemetryConsole({ runState, completedCount, totalPhases, elapse
           </div>
         </div>
       ))}
-      <div className="telem-module" style={{ minWidth: 0 }} title="Completion seal — fills as analysis progresses">
+      <div className="telem-module" style={{ minWidth: 0 }} title="Completion seal: fills as analysis progresses">
         <div className="text-[12px] sm:text-[12px] font-mono font-semibold uppercase tracking-[0.08em] sm:tracking-[0.16em] mb-0.5 whitespace-nowrap" style={{ color: "rgba(0,229,255,0.90)" }}>
           SEAL
         </div>
@@ -143,7 +143,7 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
         <span className="text-[12px] font-mono ml-1.5" style={{ color: "rgba(0,229,255,0.92)" }}>{providerShort}</span>
         {sep}
         <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>SEAL</span>
-        <span className="flex items-center gap-[1.5px] ml-1.5" title="Completion seal — fills as analysis progresses">
+        <span className="flex items-center gap-[1.5px] ml-1.5" title="Completion seal: fills as analysis progresses">
           {sealSegmentsStrip}
         </span>
         {sessionId != null && (

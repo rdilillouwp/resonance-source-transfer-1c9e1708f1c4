@@ -312,7 +312,7 @@ function ClassBadge({ cls }: { cls: string }) {
 }
 
 function formatDate(d: Date | string | null | undefined) {
-  if (!d) return "—";
+  if (!d) return "-";
   return new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
@@ -472,7 +472,7 @@ function PerspectiveDiagnosticsTab() {
                         )}
                       </div>
                       <div className="text-xs text-white/55 font-mono mt-1">
-                        {entry.createdAt ? new Date(entry.createdAt).toLocaleString() : "—"} · {d?.executionTimeMs ? `${(d.executionTimeMs / 1000).toFixed(1)}s` : "—"}
+                        {entry.createdAt ? new Date(entry.createdAt).toLocaleString() : "-"} · {d?.executionTimeMs ? `${(d.executionTimeMs / 1000).toFixed(1)}s` : "-"}
                       </div>
                     </div>
                     {isExpanded ? <ChevronUp className="w-3.5 h-3.5 text-white/55" /> : <ChevronDown className="w-3.5 h-3.5 text-white/55" />}
@@ -519,7 +519,7 @@ function PerspectiveDiagnosticsTab() {
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs font-mono">
                           <div><span className="text-white/55">Angles checked:</span> <span className="text-white/70" data-testid="text-meta-used">{d.perspectivesUsed}</span></div>
                           <div><span className="text-white/55">Stopped because:</span> <span className="text-white/70" data-testid="text-meta-stop">{d.stopReason?.replace(/_/g, " ")}</span></div>
-                          <div><span className="text-white/55">Time taken:</span> <span className="text-white/70" data-testid="text-meta-time">{d.executionTimeMs ? `${(d.executionTimeMs / 1000).toFixed(1)}s` : "—"}</span></div>
+                          <div><span className="text-white/55">Time taken:</span> <span className="text-white/70" data-testid="text-meta-time">{d.executionTimeMs ? `${(d.executionTimeMs / 1000).toFixed(1)}s` : "-"}</span></div>
                           <div><span className="text-white/55">Was auto-limited:</span> <span className="text-white/70" data-testid="text-meta-governor">{d.scopeGovernorActive ? "Yes" : "No"}</span></div>
                         </div>
                       </div>
@@ -776,8 +776,8 @@ export default function EmergenceControl() {
               <div><span className="text-white/55 text-xs uppercase font-mono">Behavior</span><p className="mt-0.5 text-white/70">{selectedEfData.behaviorSummary}</p></div>
               <div><span className="text-white/55 text-xs uppercase font-mono">Modules</span><div className="flex flex-wrap gap-1 mt-1">{(selectedEfData.modulesInvolved as string[]).map(m => <Badge key={m} variant="outline" className="h-4 px-1 text-xs font-mono border-white/10">{m}</Badge>)}</div></div>
               <div><span className="text-white/55 text-xs uppercase font-mono">Confidence</span><ConfidenceBadge ecs={selectedEfData.emergenceConfidenceScore} /></div>
-              <div><span className="text-white/55 text-xs uppercase font-mono">Parents</span><p className="mt-0.5 font-mono text-white/65">{(selectedEfData.parentNodes as string[])?.join(", ") || "—"}</p></div>
-              <div><span className="text-white/55 text-xs uppercase font-mono">Children</span><p className="mt-0.5 font-mono text-white/65">{(selectedEfData.childNodes as string[])?.join(", ") || "—"}</p></div>
+              <div><span className="text-white/55 text-xs uppercase font-mono">Parents</span><p className="mt-0.5 font-mono text-white/65">{(selectedEfData.parentNodes as string[])?.join(", ") || "-"}</p></div>
+              <div><span className="text-white/55 text-xs uppercase font-mono">Children</span><p className="mt-0.5 font-mono text-white/65">{(selectedEfData.childNodes as string[])?.join(", ") || "-"}</p></div>
             </CardContent>
           </Card>
         )}
@@ -811,7 +811,7 @@ export default function EmergenceControl() {
   return (
     <div className="flex flex-col gap-6" data-testid="page-emergence-control">
       <header className="flex items-center justify-between gap-4 flex-wrap">
-        <WolfPageHeader title="Pattern Discovery" subtitle="Patterns the AI started doing on its own — track what's happening, decide what to keep, and stop anything risky" icon={Cpu} />
+        <WolfPageHeader title="Pattern Discovery" subtitle="Patterns the AI started doing on its own. Track what's happening, decide what to keep, and stop anything risky." icon={Cpu} />
         <Button variant="outline" size="sm" className="gap-2 border-white/10 hover:border-amber-500/30" onClick={() => queryClient.invalidateQueries()} data-testid="button-refresh-emergence">
           <RefreshCcw className="w-4 h-4" /> Refresh
         </Button>
@@ -838,7 +838,7 @@ export default function EmergenceControl() {
                     <h4 className="text-sm font-semibold text-white/90">What are these patterns?</h4>
                   </div>
                   <p className="text-xs text-white/60 leading-relaxed">
-                    Sometimes the AI starts doing new things on its own — developing habits, creating shortcuts, or finding new ways to solve problems. These are called "emergent patterns." This page helps you see what's happening, understand why it matters, and decide what to do about it.
+                    Sometimes the AI starts doing new things on its own, developing habits, creating shortcuts, or finding new ways to solve problems. These are called "emergent patterns." This page helps you see what's happening, understand why it matters, and decide what to do about it.
                   </p>
                 </div>
 
@@ -890,7 +890,7 @@ export default function EmergenceControl() {
                   {[
                     { tier: "Strong signal", desc: "This pattern is well-established and consistent", color: "text-green-400", bgColor: "bg-green-500/10 border-green-500/20" },
                     { tier: "Growing pattern", desc: "Shows up regularly but still developing", color: "text-blue-400", bgColor: "bg-blue-500/10 border-blue-500/20" },
-                    { tier: "Too early to tell", desc: "Just appeared — needs more time to evaluate", color: "text-zinc-400", bgColor: "bg-zinc-500/10 border-zinc-500/20" },
+                    { tier: "Too early to tell", desc: "Just appeared, needs more time to evaluate", color: "text-zinc-400", bgColor: "bg-zinc-500/10 border-zinc-500/20" },
                   ].map(d => (
                     <div key={d.tier} className={`rounded-lg border p-2.5 ${d.bgColor}`}>
                       <span className={`text-xs font-semibold ${d.color}`}>{d.tier}</span>
@@ -909,7 +909,7 @@ export default function EmergenceControl() {
                   {[
                     { stage: "Just noticed", internal: "Observed", desc: "We just spotted this behavior for the first time", color: "border-slate-500/30 text-slate-300" },
                     { stage: "Looks real", internal: "Candidate", desc: "It's happened enough times that it seems intentional", color: "border-amber-500/30 text-amber-300" },
-                    { stage: "Confirmed", internal: "Stabilized", desc: "It's consistent and reproducible — this is a real pattern", color: "border-blue-500/30 text-blue-300" },
+                    { stage: "Confirmed", internal: "Stabilized", desc: "It's consistent and reproducible. This is a real pattern.", color: "border-blue-500/30 text-blue-300" },
                     { stage: "Keeping this", internal: "Approved", desc: "You've reviewed it and decided to keep it running", color: "border-green-500/30 text-green-300" },
                     { stage: "Dismissed", internal: "Rejected", desc: "You've reviewed it and decided it's not useful", color: "border-red-500/30 text-red-300" },
                     { stage: "Stopped", internal: "Contained", desc: "This pattern has been actively prevented from running", color: "border-orange-500/30 text-orange-300" },
@@ -1013,7 +1013,7 @@ export default function EmergenceControl() {
                     </div>
                     <p className="text-xs text-white/55 leading-snug mt-auto">{ev.meaning}</p>
                     <div className="text-xs font-mono text-white/55 flex justify-between pt-1 border-t border-white/5">
-                      <span>{ev.efId ?? "—"}</span>
+                      <span>{ev.efId ?? "-"}</span>
                       <span>×{ev.recurrenceCount}</span>
                     </div>
                   </div>
@@ -1137,7 +1137,7 @@ export default function EmergenceControl() {
                                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
                                   {[
                                     ["Pattern ID", ef.efId], ["Category", CLASS_LABELS[ef.detectionClass] ?? ef.detectionClass], ["Stage", STATUS_LABELS[ef.approvalStatus] ?? ef.approvalStatus], ["Risk level", RISK_LABELS[ef.riskClassification] ?? ef.riskClassification],
-                                    ["Times seen", ef.recurrenceCount], ["Confidence", getConfidenceTier(ef.emergenceConfidenceScore).label], ["Module", ef.candidateModuleName ?? "—"], ["Seed Match", ef.seedMatch ?? "—"],
+                                    ["Times seen", ef.recurrenceCount], ["Confidence", getConfidenceTier(ef.emergenceConfidenceScore).label], ["Module", ef.candidateModuleName ?? "-"], ["Seed Match", ef.seedMatch ?? "-"],
                                   ].map(([label, val]) => (
                                     <div key={String(label)} className="bg-black/30 rounded-lg p-2.5 border border-white/5">
                                       <span className="text-xs text-white/55 block">{label}</span>
@@ -1273,7 +1273,7 @@ export default function EmergenceControl() {
               <div className="glass-panel rounded-xl overflow-hidden">
                 <div className="px-4 py-3 border-b border-white/5">
                   <span className="text-sm font-semibold text-white/75">Pattern Catalog</span>
-                  <p className="text-xs text-white/55 mt-0.5">All confirmed and candidate patterns — advance them through review stages</p>
+                  <p className="text-xs text-white/55 mt-0.5">All confirmed and candidate patterns. Advance them through review stages.</p>
                 </div>
                 <div className="overflow-x-auto">
                   <Table>
@@ -1321,7 +1321,7 @@ export default function EmergenceControl() {
                                     </TooltipTrigger>
                                     {!canPromote && (
                                       <TooltipContent>
-                                        {ef.recurrenceCount < 3 ? `Needs to be seen ${3 - ef.recurrenceCount} more time${3 - ef.recurrenceCount !== 1 ? "s" : ""}` : "Confidence too low — needs to grow stronger first"}
+                                        {ef.recurrenceCount < 3 ? `Needs to be seen ${3 - ef.recurrenceCount} more time${3 - ef.recurrenceCount !== 1 ? "s" : ""}` : "Confidence too low, needs to grow stronger first"}
                                       </TooltipContent>
                                     )}
                                   </Tooltip>
@@ -1341,7 +1341,7 @@ export default function EmergenceControl() {
               <div className="glass-panel rounded-xl overflow-hidden">
                 <div className="px-4 py-3 border-b border-white/5">
                   <span className="text-sm font-semibold text-white/75">Pattern Relationships</span>
-                  <p className="text-xs text-white/55 mt-0.5">How patterns connect to each other — click a node to see details</p>
+                  <p className="text-xs text-white/55 mt-0.5">How patterns connect to each other. Click a node to see details.</p>
                 </div>
                 <div className="p-4">
                   <GraphTab />
@@ -1353,7 +1353,7 @@ export default function EmergenceControl() {
               <div className="glass-panel rounded-xl overflow-hidden">
                 <div className="px-4 py-3 border-b border-white/5">
                   <span className="text-sm font-semibold text-white/75">Confidence Details</span>
-                  <p className="text-xs text-white/55 mt-0.5">How confident we are about each pattern, broken down by factor — strongest patterns first</p>
+                  <p className="text-xs text-white/55 mt-0.5">How confident we are about each pattern, broken down by factor. Strongest patterns first.</p>
                 </div>
                 <div className="overflow-x-auto">
                   <Table>
@@ -1496,7 +1496,7 @@ export default function EmergenceControl() {
                   <TableBody>
                     {nonSeeds.filter(ef => ["Observed","Candidate"].includes(ef.approvalStatus)).length === 0 ? (
                       <TableRow><TableCell colSpan={7} className="text-center py-12">
-                        <div className="flex flex-col items-center gap-2"><CheckCircle2 className="w-8 h-8 text-white/8" /><p className="text-sm text-muted-foreground">All caught up — no decisions needed right now.</p></div>
+                        <div className="flex flex-col items-center gap-2"><CheckCircle2 className="w-8 h-8 text-white/8" /><p className="text-sm text-muted-foreground">All caught up. No decisions needed right now.</p></div>
                       </TableCell></TableRow>
                     ) : nonSeeds.filter(ef => ["Observed","Candidate"].includes(ef.approvalStatus)).map(ef => {
                       const canApprove = ef.recurrenceCount >= 3 && ef.emergenceConfidenceScore >= 60;
@@ -1534,7 +1534,7 @@ export default function EmergenceControl() {
                                   <TooltipTrigger asChild>
                                     <Button size="sm" variant="outline" className="h-6 text-xs gap-1 text-zinc-400 border-zinc-500/20 hover:bg-zinc-500/10" data-testid={`button-reject-${ef.efId}`} onClick={() => toast({ title: "Still watching", description: `"${ef.efId}" stays in its current stage. You can revisit anytime.` })}><Eye className="w-2.5 h-2.5" /> Keep watching</Button>
                                   </TooltipTrigger>
-                                  <TooltipContent className="text-xs max-w-48">Not ready to decide — this pattern stays where it is and the system continues monitoring it</TooltipContent>
+                                  <TooltipContent className="text-xs max-w-48">Not ready to decide. This pattern stays where it is and the system continues monitoring it.</TooltipContent>
                                 </Tooltip>
                               </TooltipProvider>
                             </div>
@@ -1546,6 +1546,85 @@ export default function EmergenceControl() {
                 </Table>
               </div>
             </div>
+          </div>
+        </TabsContent>
+
+        {/* TAB: SEED MONITOR */}
+        <TabsContent value="seed-monitor" className="mt-4">
+          {(() => {
+            const matchedCount = Object.keys(SEED_META).filter(sid =>
+              nonSeeds.some(ef => ef.seedMatch === sid)
+            ).length;
+            const hc1 = diagnostics?.pipelineHealthChecks.find(h => h.id === "HC1");
+
+            return (
+              <div className="flex flex-col gap-4">
+                <div className="glass-panel rounded-xl p-4 flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center">
+                      <Database className="w-4 h-4 text-amber-400" />
+                    </div>
+                    <div>
+                      <h2 className="text-sm font-mono font-bold">7 Expected Emergent Patterns</h2>
+                      <p className="text-sm text-white/55 font-mono">Seed pattern detection coverage</p>
+                    </div>
+                  </div>
+                  <Badge className={`${matchedCount >= 5 ? 'bg-green-500/80' : matchedCount >= 2 ? 'bg-yellow-500/80' : 'bg-red-500/80'} text-xs font-mono`}>
+                    {matchedCount} / 7 Detected
+                  </Badge>
+                </div>
+                {hc1 && hc1.status !== "ok" && (
+                  <div className="p-3 border border-amber-500/20 bg-amber-500/5 rounded-lg text-xs text-amber-300/70 font-mono flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0" /> Warning: seeded emergence patterns not detected after 10+ runs.
+                  </div>
+                )}
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                  {Object.entries(SEED_META).map(([seedId, meta]) => {
+                    const matchedEf = nonSeeds.find(ef => ef.seedMatch === seedId);
+                    return (
+                      <div key={seedId} className="glass-panel rounded-xl p-4 flex flex-col gap-3 hover:border-white/15 transition-colors" data-testid={`card-seed-${seedId.replace("EF-SEED.", "")}`}>
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="text-xs font-mono font-bold text-amber-400">{seedId}</span>
+                          <div className="flex gap-1">
+                            <Badge variant="outline" className={`h-4 px-1 text-xs ${getStatusColor(meta.status)}`}>{meta.status}</Badge>
+                            <Badge variant="outline" className={`h-4 px-1 text-xs ${getRiskColor(meta.risk)}`}>{meta.risk}</Badge>
+                          </div>
+                        </div>
+                        <p className="text-sm font-semibold text-white/80">{meta.name}</p>
+                        <div className="flex flex-wrap gap-1">
+                          {meta.modules.map(m => <span key={m} className="text-xs font-mono text-white/50 bg-white/5 rounded px-1.5 py-0.5">{m}</span>)}
+                        </div>
+                        <p className="text-xs text-white/50 leading-snug">{meta.meaning}</p>
+                        <div className="border-t border-white/5 pt-3">
+                          {matchedEf ? (
+                            <div className="flex flex-col gap-1">
+                              <div className="flex items-center gap-1.5">
+                                <CheckCircle2 className="w-3.5 h-3.5 text-green-500" />
+                                <span className="text-xs font-bold text-green-400">Matched</span>
+                                <span className="text-xs font-mono text-amber-400/70">{matchedEf.efId}</span>
+                              </div>
+                              <div className="text-xs text-white/55 font-mono flex gap-3">
+                                <span>×{matchedEf.recurrenceCount}</span>
+                                {matchedEf.firstSeenSessionId && <span>Session #{matchedEf.firstSeenSessionId}</span>}
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1.5">
+                              <div className="w-3.5 h-3.5 rounded-full border-2 border-dashed border-white/10 shrink-0" />
+                              <span className="text-xs text-white/50 italic">Not Yet Detected</span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="text-xs text-white/50 font-mono text-center" data-testid="text-seed-summary">
+                  {matchedCount} of 7 seed patterns matched. Pipeline is {matchedCount >= 5 ? "functioning normally" : "needs verification"}.
+                </p>
+              </div>
+            );
+          })()}
 
             <div className="glass-panel rounded-xl overflow-hidden">
               <div className="p-3 border-b border-white/5 flex items-center gap-2 bg-orange-500/5">
@@ -1575,14 +1654,13 @@ export default function EmergenceControl() {
                         <TableCell><ClassBadge cls={ef.detectionClass} /></TableCell>
                         <TableCell><Badge variant="outline" className={`h-5 px-1.5 text-xs font-bold ${getRiskColor(ef.riskClassification)}`}>{RISK_LABELS[ef.riskClassification] ?? ef.riskClassification}</Badge></TableCell>
                         <TableCell className="text-xs text-white/55">{formatDate(ef.updatedAt)}</TableCell>
-                        <TableCell className="text-xs text-white/55 italic">{ef.notes ?? "—"}</TableCell>
+                        <TableCell className="text-xs text-white/55 italic">{ef.notes ?? "-"}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
                 </Table>
               </div>
             </div>
-          </div>
         </TabsContent>
 
         {/* TAB: STRESS TEST */}
@@ -1594,9 +1672,9 @@ export default function EmergenceControl() {
                 <span className="text-sm font-semibold text-amber-400">Stress Test Mode</span>
               </div>
               <div className="p-4 text-xs bg-[#050810]">
-                <p className="text-white/55 mb-2">Runs the AI through multiple interpretation scenarios to discover new patterns faster. This is a safe simulation — it won't affect live behavior.</p>
+                <p className="text-white/55 mb-2">Runs the AI through multiple interpretation scenarios to discover new patterns faster. This is a safe simulation. It won't affect live behavior.</p>
                 <div className="flex flex-col gap-0.5 font-mono">
-                  {[["Testing","Active","text-green-400"],["Logging","Full detail","text-blue-400"],["Pattern Detection","On","text-green-400"],["Auto-Approve","Off — manual review required","text-yellow-400"]].map(([k,v,color]) => (
+                  {[["Testing","Active","text-green-400"],["Logging","Full detail","text-blue-400"],["Pattern Detection","On","text-green-400"],["Auto-Approve","Off (manual review required)","text-yellow-400"]].map(([k,v,color]) => (
                     <div key={k} className="flex gap-2">
                       <span className="text-white/50 w-48">{k}</span>
                       <span className={color as string}>{v}</span>
@@ -1660,7 +1738,7 @@ export default function EmergenceControl() {
                   {latestStressRun?.terminationReason && (
                     <p className="text-xs text-white/55">Reason: {latestStressRun.terminationReason}</p>
                   )}
-                  <p className="text-xs text-white/50">{branchResults.length} scenarios tested — {latestStressRun?.efCount ?? 0} patterns found</p>
+                  <p className="text-xs text-white/50">{branchResults.length} scenarios tested, {latestStressRun?.efCount ?? 0} patterns found</p>
                 </div>
                 <Button variant="outline" size="sm" className="h-7 text-xs border-white/10" onClick={() => { setStressInput(""); queryClient.setQueryData(["/api/admin/emergence/stress-test/latest"], { runId: null }); }} data-testid="button-stress-run-again">
                   Run Again
@@ -1713,7 +1791,7 @@ export default function EmergenceControl() {
                     <AccordionItem value="s5" className="border border-white/5 rounded-lg px-4 bg-black/20">
                       <AccordionTrigger className="text-xs py-3 text-white/65 hover:text-white/70">Safety Warnings</AccordionTrigger>
                       <AccordionContent>
-                        {!diagnosticReport.containmentWarnings?.length ? <div className="flex flex-col items-center py-6 gap-2"><Shield className="w-6 h-6 text-white/8" /><p className="text-sm text-muted-foreground">No safety warnings — all clear.</p></div> : (
+                        {!diagnosticReport.containmentWarnings?.length ? <div className="flex flex-col items-center py-6 gap-2"><Shield className="w-6 h-6 text-white/8" /><p className="text-sm text-muted-foreground">No safety warnings. All clear.</p></div> : (
                           <Table><TableHeader><TableRow className="border-white/5"><TableHead className="text-xs text-white/55">Pattern</TableHead><TableHead className="text-xs text-white/55">Why it was flagged</TableHead><TableHead className="text-xs text-white/55">Risk</TableHead></TableRow></TableHeader>
                           <TableBody>{diagnosticReport.containmentWarnings.map((row: DiagnosticReportRow) => <TableRow key={row.efId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400/80">{row.efId}</TableCell><TableCell className="text-xs text-white/65">{row.triggerReason}</TableCell><TableCell><Badge variant="outline" className={`h-5 px-1.5 text-xs ${getRiskColor(row.riskClassification)}`}>{RISK_LABELS[row.riskClassification] ?? row.riskClassification}</Badge></TableCell></TableRow>)}</TableBody></Table>
                         )}
@@ -1724,7 +1802,7 @@ export default function EmergenceControl() {
                       <AccordionContent>
                         {!diagnosticReport.approvalQueue?.length ? <div className="flex flex-col items-center py-6 gap-2"><ThumbsUp className="w-6 h-6 text-white/8" /><p className="text-sm text-muted-foreground">No patterns ready for action yet.</p></div> : (
                           <Table><TableHeader><TableRow className="border-white/5"><TableHead className="text-xs text-white/55">Pattern</TableHead><TableHead className="text-xs text-white/55">Suggested action</TableHead><TableHead className="text-xs text-white/55">Confidence</TableHead><TableHead className="text-xs text-white/55 text-right">Times seen</TableHead></TableRow></TableHeader>
-                          <TableBody>{diagnosticReport.approvalQueue.map((row: DiagnosticReportRow) => <TableRow key={row.efId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400/80">{row.efId}</TableCell><TableCell><StatusBadge status={row.suggestedNextStatus ?? "—"} /></TableCell><TableCell><ConfidenceBadge ecs={row.ecs} /></TableCell><TableCell className="text-right text-xs text-white/65">{row.recurrenceCount}</TableCell></TableRow>)}</TableBody></Table>
+                          <TableBody>{diagnosticReport.approvalQueue.map((row: DiagnosticReportRow) => <TableRow key={row.efId} className="border-white/5"><TableCell className="font-mono text-xs text-amber-400/80">{row.efId}</TableCell><TableCell><StatusBadge status={row.suggestedNextStatus ?? "-"} /></TableCell><TableCell><ConfidenceBadge ecs={row.ecs} /></TableCell><TableCell className="text-right text-xs text-white/65">{row.recurrenceCount}</TableCell></TableRow>)}</TableBody></Table>
                         )}
                       </AccordionContent>
                     </AccordionItem>
@@ -1734,7 +1812,7 @@ export default function EmergenceControl() {
                         <p className="text-xs text-white/55 mb-3">{(diagnosticReport.seedMatchReport ?? []).filter((r: SeedMatchReportRow) => r.matchedEfId).length} / 7 expected patterns found</p>
                         <Table data-testid="table-seed-match-report">
                           <TableHeader><TableRow className="border-white/5"><TableHead className="text-xs text-white/55">Seed</TableHead><TableHead className="text-xs text-white/55">Name</TableHead><TableHead className="text-xs text-white/55">Matched Pattern</TableHead><TableHead className="text-xs text-white/55 text-right">Match strength</TableHead></TableRow></TableHeader>
-                          <TableBody>{(diagnosticReport.seedMatchReport ?? []).map((row: SeedMatchReportRow) => <TableRow key={row.seedId} className="border-white/5"><TableCell className="font-mono text-xs text-white/65">{row.seedId}</TableCell><TableCell className="text-xs text-white/65">{row.seedName}</TableCell><TableCell className="text-xs font-mono text-amber-400/80">{row.matchedEfId ?? <span className="text-white/40 italic">Not found</span>}</TableCell><TableCell className="text-right text-xs text-white/65">{row.moduleOverlap != null ? `${(row.moduleOverlap * 100).toFixed(0)}%` : "—"}</TableCell></TableRow>)}</TableBody>
+                          <TableBody>{(diagnosticReport.seedMatchReport ?? []).map((row: SeedMatchReportRow) => <TableRow key={row.seedId} className="border-white/5"><TableCell className="font-mono text-xs text-white/65">{row.seedId}</TableCell><TableCell className="text-xs text-white/65">{row.seedName}</TableCell><TableCell className="text-xs font-mono text-amber-400/80">{row.matchedEfId ?? <span className="text-white/40 italic">Not found</span>}</TableCell><TableCell className="text-right text-xs text-white/65">{row.moduleOverlap != null ? `${(row.moduleOverlap * 100).toFixed(0)}%` : "-"}</TableCell></TableRow>)}</TableBody>
                         </Table>
                       </AccordionContent>
                     </AccordionItem>
@@ -1763,8 +1841,8 @@ export default function EmergenceControl() {
                         <div className="flex flex-col gap-3">
                           {diagnosticReport.failureMap?.branchFailures?.length ? (
                             <Table><TableHeader><TableRow className="border-white/5"><TableHead className="text-xs text-white/55">Scenario</TableHead><TableHead className="text-xs text-white/55">Status</TableHead><TableHead className="text-xs text-white/55">Error</TableHead><TableHead className="text-xs text-white/55 text-right">Duration</TableHead></TableRow></TableHeader>
-                            <TableBody>{diagnosticReport.failureMap.branchFailures.map((row: BranchResult) => <TableRow key={row.branchId} className="border-white/5"><TableCell className="text-xs text-white/65">{BRANCH_DEFS.find(b => b.id === row.branchId)?.friendlyName ?? row.branchId}</TableCell><TableCell><Badge variant="destructive" className="h-5 text-xs">Failed</Badge></TableCell><TableCell className="text-xs text-red-400/60">{row.error ?? "—"}</TableCell><TableCell className="text-right text-xs text-white/65">{row.durationMs}ms</TableCell></TableRow>)}</TableBody></Table>
-                          ) : <div className="flex flex-col items-center py-6 gap-2"><CheckCircle2 className="w-6 h-6 text-white/8" /><p className="text-sm text-muted-foreground">No failures — everything ran successfully.</p></div>}
+                            <TableBody>{diagnosticReport.failureMap.branchFailures.map((row: BranchResult) => <TableRow key={row.branchId} className="border-white/5"><TableCell className="text-xs text-white/65">{BRANCH_DEFS.find(b => b.id === row.branchId)?.friendlyName ?? row.branchId}</TableCell><TableCell><Badge variant="destructive" className="h-5 text-xs">Failed</Badge></TableCell><TableCell className="text-xs text-red-400/60">{row.error ?? "-"}</TableCell><TableCell className="text-right text-xs text-white/65">{row.durationMs}ms</TableCell></TableRow>)}</TableBody></Table>
+                          ) : <div className="flex flex-col items-center py-6 gap-2"><CheckCircle2 className="w-6 h-6 text-white/8" /><p className="text-sm text-muted-foreground">No failures. Everything ran successfully.</p></div>}
                           {diagnosticReport.failureMap?.terminationInfo && (
                             <div className="bg-black/30 rounded-lg p-3 border border-white/5 text-xs text-white/55"><span className="text-white/50">Ended because: </span>{diagnosticReport.failureMap.terminationInfo.condition ?? "Test completed normally"}</div>
                           )}
@@ -1787,7 +1865,7 @@ export default function EmergenceControl() {
                                 <tr key={row.branchId} className="border-t border-white/5">
                                   <td className="p-2 text-white/55">{BRANCH_DEFS.find(b => b.id === row.branchId)?.friendlyName ?? row.branchId}</td>
                                   {(row.cells ?? []).map((cell: string, ci: number) => (
-                                    <td key={ci} className={`p-2 text-center ${cell === "First" ? "text-green-400" : cell === "Also" ? "text-blue-400" : "text-white/55"}`}>{cell || "—"}</td>
+                                    <td key={ci} className={`p-2 text-center ${cell === "First" ? "text-green-400" : cell === "Also" ? "text-blue-400" : "text-white/55"}`}>{cell || "-"}</td>
                                   ))}
                                 </tr>
                               ))}

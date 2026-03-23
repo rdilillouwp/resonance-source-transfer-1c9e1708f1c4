@@ -185,7 +185,7 @@ function validateNoSymbolic(
     passed: detected.length === 0,
     severity: "repass",
     message: detected.length > 0
-      ? `Phase I must not contain symbolic interpretation. Detected: ${detected.join(", ")}. Describe only what is literally present — no metaphor, symbolism, or interpretive language.`
+      ? `Phase I must not contain symbolic interpretation. Detected: ${detected.join(", ")}. Describe only what is literally present - no metaphor, symbolism, or interpretive language.`
       : undefined,
     evidence: detected.length > 0 ? detected.join(", ") : undefined,
   };
@@ -317,7 +317,7 @@ export function generateCorrectiveInstructions(
 
   if (hasForbiddenPatternFailure) {
     corrections.push(
-      "IMPORTANT — PROHIBITED PHRASE CLASS:",
+      "IMPORTANT - PROHIBITED PHRASE CLASS:",
       "The following phrases are prohibited regardless of exact wording or synonym:",
       "'in conclusion', 'to summarize', 'in brief', 'in short', 'to wrap up', 'tldr',",
       "'overall', 'ultimately', 'to sum up', 'in closing', 'all in all', 'to put it simply', 'in other words',",
@@ -390,7 +390,7 @@ function validateFrdrSections(
     passed: missingSections.length === 0,
     severity: "repass",
     message: missingSections.length > 0
-      ? `FRDR violation — ambiguous input detected but response is missing required frame declaration sections: ${missingSections.join(", ")}. You must declare your reasoning frame before resolving ambiguous input.`
+      ? `FRDR violation: ambiguous input detected but response is missing required frame declaration sections: ${missingSections.join(", ")}. You must declare your reasoning frame before resolving ambiguous input.`
       : undefined,
     evidence: missingSections.length > 0 ? missingSections.join(", ") : undefined,
   };
@@ -666,24 +666,24 @@ export function validatePhase9BOutput(result: {
     errors.push(`eliminationCondition must be one of: ${VALID_ELIMINATION_CONDITIONS.join(", ")} (got: ${result.eliminationCondition})`);
   }
   if (result.eliminationEligible === true && result.eliminationCondition && !["A", "B", "C"].includes(result.eliminationCondition)) {
-    errors.push(`eliminationEligible is true but eliminationCondition is "${result.eliminationCondition}" — eligible elimination requires condition A, B, or C`);
+    errors.push(`eliminationEligible is true but eliminationCondition is "${result.eliminationCondition}" - eligible elimination requires condition A, B, or C`);
   }
   if (result.eliminationEligible === false && result.eliminationCondition && ["A", "B", "C"].includes(result.eliminationCondition)) {
-    errors.push(`eliminationEligible is false but eliminationCondition is "${result.eliminationCondition}" — condition A/B/C should set elimination to eligible`);
+    errors.push(`eliminationEligible is false but eliminationCondition is "${result.eliminationCondition}" - condition A/B/C should set elimination to eligible`);
   }
 
   if (result.evidenceCount === 0 && result.claimCount === 0) {
-    warnings.push("No evidence or claims were processed — phase may have had no input to evaluate");
+    warnings.push("No evidence or claims were processed - phase may have had no input to evaluate");
   }
 
   if (typeof result.evidenceCount === "number" && result.evidenceCount > 0) {
     if (typeof result.claimCount !== "number" || result.claimCount === 0) {
-      errors.push("Evidence was found but no claims were decomposed — claim extraction incomplete");
+      errors.push("Evidence was found but no claims were decomposed - claim extraction incomplete");
     }
   }
 
   if (typeof result.broadTermsUnoperationalized === "number" && result.broadTermsUnoperationalized > 0) {
-    errors.push(`${result.broadTermsUnoperationalized} broad term(s) detected but not operationalized — all broad terms must have definitions and measurable indicators`);
+    errors.push(`${result.broadTermsUnoperationalized} broad term(s) detected but not operationalized - all broad terms must have definitions and measurable indicators`);
   }
 
   if (result.summaryTable && Array.isArray(result.summaryTable)) {
@@ -711,13 +711,13 @@ export function validatePhase9BOutput(result: {
       }
 
       if (row.canEliminateModels && row.decisionClass >= 4) {
-        errors.push(`Evidence item ${row.evidenceItemId} has elimination privilege but decisionClass ${row.decisionClass} >= 4 — class 4/5 items must not eliminate models`);
+        errors.push(`Evidence item ${row.evidenceItemId} has elimination privilege but decisionClass ${row.decisionClass} >= 4 - class 4/5 items must not eliminate models`);
       }
       if (row.canEnterMemory && row.decisionClass >= 4) {
-        errors.push(`Evidence item ${row.evidenceItemId} is memory-eligible but decisionClass ${row.decisionClass} >= 4 — class 4/5 items must not enter memory`);
+        errors.push(`Evidence item ${row.evidenceItemId} is memory-eligible but decisionClass ${row.decisionClass} >= 4 - class 4/5 items must not enter memory`);
       }
       if (row.canInfluencePredictions && row.decisionClass === 5) {
-        errors.push(`Evidence item ${row.evidenceItemId} can influence predictions but decisionClass 5 — quarantined items must not influence predictions`);
+        errors.push(`Evidence item ${row.evidenceItemId} can influence predictions but decisionClass 5 - quarantined items must not influence predictions`);
       }
     }
 
@@ -730,7 +730,7 @@ export function validatePhase9BOutput(result: {
         const row = result.summaryTable.find(r => r.evidenceItemId === qId);
         if (row) {
           if (row.canInfluencePredictions || row.canEliminateModels || row.canEnterMemory) {
-            errors.push(`Quarantined item ${qId} still has active permissions — quarantined evidence must have all permissions revoked`);
+            errors.push(`Quarantined item ${qId} still has active permissions - quarantined evidence must have all permissions revoked`);
           }
         }
       }

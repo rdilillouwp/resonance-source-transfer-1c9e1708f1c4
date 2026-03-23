@@ -107,7 +107,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
         <div className="flex items-center gap-2 min-w-0">
           <Terminal className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.88)" }} />
           <span className="text-sm font-semibold uppercase tracking-wider shrink-0" style={{ color: "rgba(229,233,240,0.60)" }}>Your Content</span>
-          <span className="hidden sm:inline text-sm" style={{ color: "rgba(74,222,128,0.38)" }} data-testid="text-runtime-tagline">— Paste text or upload a file to analyze</span>
+          <span className="hidden sm:inline text-sm" style={{ color: "rgba(74,222,128,0.38)" }} data-testid="text-runtime-tagline">- Paste text or upload a file to analyze</span>
           <HelpIcon testId="help-submit-input" text="Paste or type the content you want analyzed, or upload a file. The engine will examine it across multiple analytical dimensions." />
         </div>
         <div className="flex items-center gap-2 text-[12px] font-mono border px-2 sm:px-3 py-1 rounded-md shrink-0" style={{ borderColor: "rgba(74,222,128,0.12)", color: "rgba(229,233,240,0.65)" }}>
@@ -329,7 +329,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
         <div className="px-3 sm:px-5 py-2 border-t border-white/[0.03] space-y-1" data-testid="background-run-notice">
           <div className="flex items-center justify-center gap-2 text-[12px] font-mono" style={{ color: "rgba(74,222,128,0.65)" }}>
             <Shield className="w-3 h-3 shrink-0" />
-            <span>Running server-side — you can safely close this tab and return later to view results.</span>
+            <span>Running server-side. You can safely close this tab and return later to view results.</span>
           </div>
           <div className="flex items-center justify-center gap-2 text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.65)" }}>
             <span data-testid="text-email-notification-info">
@@ -357,7 +357,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
             )}
           </div>
           <div className="text-[12px] sm:text-[12px] font-mono text-center" style={{ color: "rgba(229,233,240,0.62)" }}>
-            Uncover insights other AI tools miss — verified, traceable, and uniquely yours
+            Uncover insights other AI tools miss - verified, traceable, and uniquely yours
           </div>
         </div>
       )}

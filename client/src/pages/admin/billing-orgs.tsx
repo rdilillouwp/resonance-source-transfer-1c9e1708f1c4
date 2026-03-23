@@ -123,7 +123,7 @@ function OrgDetailPanel({ orgId, onClose }: { orgId: number; onClose: () => void
                       {k.status.toUpperCase()}
                     </Badge>
                   </div>
-                  <span className="text-xs font-mono text-white/50">{k.label || "—"}</span>
+                  <span className="text-xs font-mono text-white/50">{k.label || "-"}</span>
                 </div>
               ))}
             </div>

@@ -137,7 +137,7 @@ function ObjectiveScoresCard({ sessionIdA, sessionIdB }: { sessionIdA: number; s
       <CardContent>
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <p className="text-xs text-zinc-500 mb-2">Run A — Session #{sessionIdA}</p>
+            <p className="text-xs text-zinc-500 mb-2">Run A: Session #{sessionIdA}</p>
             {scoresA ? (
               <div className="space-y-2">
                 <ComparisonVerdictBadge verdict={scoresA.verdict} />
@@ -162,7 +162,7 @@ function ObjectiveScoresCard({ sessionIdA, sessionIdB }: { sessionIdA: number; s
             )}
           </div>
           <div>
-            <p className="text-xs text-zinc-500 mb-2">Run B — Session #{sessionIdB}</p>
+            <p className="text-xs text-zinc-500 mb-2">Run B: Session #{sessionIdB}</p>
             {scoresB ? (
               <div className="space-y-2">
                 <ComparisonVerdictBadge verdict={scoresB.verdict} />
@@ -481,7 +481,7 @@ function RunCard({ run, label }: { run: RunSummary; label: string }) {
     <Card className="bg-zinc-900 border-zinc-800" data-testid={`card-${label.toLowerCase().replace(" ", "-")}`}>
       <CardHeader>
         <CardTitle className="text-zinc-200 text-base flex items-center justify-between">
-          {label} — Session #{run.sessionId}
+          {label}: Session #{run.sessionId}
           <Badge
             variant="outline"
             className={run.certificationValid

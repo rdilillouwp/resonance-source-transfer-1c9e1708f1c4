@@ -51,7 +51,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
       { id: "personality-profile", name: "Personality Profile from Text", description: "Build a structured personality profile from written content or communication style", routeTierOverride: "psych", phaseCountOverride: 10 },
       { id: "emotional-state", name: "Emotional State Analysis", description: "Detect and map the emotional states present or underlying in any input", routeTierOverride: "psych", phaseCountOverride: 10 },
       { id: "dream-interpretation", name: "Dream Interpretation", description: "Extract symbolic meaning, emotional themes, and psychological signals from dream descriptions", routeTierOverride: "psych", phaseCountOverride: 10 },
-      { id: "music-psych", name: "Psych Profile from Music", description: "Build a deep, layered psychological and emotional portrait from music or playlist choices — 10 dedicated analytical phases", routeTierOverride: "psych", phaseCountOverride: 10 },
+      { id: "music-psych", name: "Psych Profile from Music", description: "Build a deep, layered psychological and emotional portrait from music or playlist choices. 10 dedicated analytical phases.", routeTierOverride: "psych", phaseCountOverride: 10 },
     ],
   },
   {
@@ -282,7 +282,7 @@ export const ANALYSIS_CATEGORIES: AnalysisCategory[] = [
     phaseCount: 36,
     isFullProtocol: true,
     types: [
-      { id: "auto-full", name: "Automatic Mode — Full Protocol Analysis", description: "All 36 phases execute in sequence. Maximum depth and output across every analytical dimension." },
+      { id: "auto-full", name: "Automatic Mode: Full Protocol Analysis", description: "All 36 phases execute in sequence. Maximum depth and output across every analytical dimension." },
     ],
   },
 ];

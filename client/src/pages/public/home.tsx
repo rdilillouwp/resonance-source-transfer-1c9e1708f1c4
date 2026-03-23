@@ -346,7 +346,7 @@ export default function PublicHome() {
   }, []);
 
   const TICKER_MSGS_PROCESSING = [
-    "Analysis in progress — reviewing structure",
+    "Analysis in progress, reviewing structure",
     "Checking output integrity",
     "Verifying content patterns",
     "Running quality checks",

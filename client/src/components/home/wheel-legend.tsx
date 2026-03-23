@@ -56,17 +56,17 @@ export function WheelLegend() {
             <LegendRow
               ring="Center"
               color="rgba(0,229,255,0.90)"
-              description="Core engine — drives the analysis process"
+              description="Core engine: drives the analysis process"
             />
             <LegendRow
               ring="Inner Rings"
               color="rgba(0,229,255,0.70)"
-              description="Analysis layers — structural, symbolic, and contextual passes"
+              description="Analysis layers: structural, symbolic, and contextual passes"
             />
             <LegendRow
               ring="Outer Rings"
               color="rgba(0,229,255,0.50)"
-              description="Output and verification — quality assurance and validation"
+              description="Output and verification: quality assurance and validation"
             />
             <div
               className="h-px"

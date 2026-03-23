@@ -99,7 +99,7 @@ export default function TermsPage() {
           <section>
             <h2 className="text-lg font-bold text-white/80 mb-3" data-testid="text-section-overview">1. Service Overview</h2>
             <p className="mb-3">
-              These Terms of Use ("Terms") govern your access to and use of RESONANCE, a multi-phase AI protocol system developed under the Urban Wolf Protocol. RESONANCE is not a generic AI tool — it is a structured, multi-stage analytical engine that processes content through a series of independent phases including content reading, structural analysis, voice detection, pattern matching, verification, and synthesis.
+              These Terms of Use ("Terms") govern your access to and use of RESONANCE, a multi-phase AI protocol system developed under the Urban Wolf Protocol. RESONANCE is not a generic AI tool. It is a structured, multi-stage analytical engine that processes content through a series of independent phases including content reading, structural analysis, voice detection, pattern matching, verification, and synthesis.
             </p>
             <p>
               By accessing or using any part of the service, including all subscription plans (Spark, Arc, and Resonance) and associated features, you agree to be bound by these Terms. If you do not agree, do not use the service.
@@ -113,9 +113,9 @@ export default function TermsPage() {
               protocol tier access, rate limits, and concurrency limits:
             </p>
             <ul className="list-disc list-inside space-y-1 text-white/55 ml-2">
-              <li><span className="text-white/70 font-bold">Spark</span> — Entry-level access with Lite and Standard protocol tiers</li>
-              <li><span className="text-white/70 font-bold">Arc</span> — Professional access including Lite, Standard, and Full protocol tiers</li>
-              <li><span className="text-white/70 font-bold">Resonance</span> — Complete access to all tiers including Verification</li>
+              <li><span className="text-white/70 font-bold">Spark</span>: Entry-level access with Lite and Standard protocol tiers</li>
+              <li><span className="text-white/70 font-bold">Arc</span>: Professional access including Lite, Standard, and Full protocol tiers</li>
+              <li><span className="text-white/70 font-bold">Resonance</span>: Complete access to all tiers including Verification</li>
             </ul>
             <p className="mt-3">
               Plan parameters including credit amounts, rate limits, and pricing may be adjusted
@@ -130,10 +130,10 @@ export default function TermsPage() {
               protocol tier used for each run:
             </p>
             <ul className="list-disc list-inside space-y-1 text-white/55 ml-2">
-              <li>Lite tier — 1 credit per run</li>
-              <li>Standard tier — 3 credits per run</li>
-              <li>Full tier — 5 credits per run</li>
-              <li>Verification tier — 8 credits per run</li>
+              <li>Lite tier: 1 credit per run</li>
+              <li>Standard tier: 3 credits per run</li>
+              <li>Full tier: 5 credits per run</li>
+              <li>Verification tier: 8 credits per run</li>
             </ul>
             <p className="mt-3">
               Unused credits do not roll over to the next billing period. Credit allowances
@@ -149,9 +149,9 @@ export default function TermsPage() {
               at the per-credit rate associated with your plan:
             </p>
             <ul className="list-disc list-inside space-y-1 text-white/55 ml-2">
-              <li>Spark plan — Standard overage rate</li>
-              <li>Arc plan — Discounted overage rate</li>
-              <li>Resonance plan — Best available overage rate</li>
+              <li>Spark plan: Standard overage rate</li>
+              <li>Arc plan: Discounted overage rate</li>
+              <li>Resonance plan: Best available overage rate</li>
             </ul>
             <p className="mt-3 text-amber-400/70">
               By subscribing to any plan, you authorize automatic overage charges via PayPal

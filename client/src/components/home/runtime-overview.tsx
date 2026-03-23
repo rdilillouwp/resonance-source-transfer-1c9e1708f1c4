@@ -95,7 +95,7 @@ export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: (
           <div className="space-y-3 text-center" data-testid="section-what-is-resonance">
             <h2 className="font-orbitron text-[12px] tracking-[0.18em] uppercase" style={{ color: "rgba(0,229,255,0.90)" }}>What is RESONANCE</h2>
             <p className="text-sm sm:text-base font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.80)" }}>
-              RESONANCE delivers insights that surface-level AI consistently misses — hidden patterns, verified findings, and depth you can trust.
+              RESONANCE delivers insights that surface-level AI consistently misses: hidden patterns, verified findings, and depth you can trust.
               Where standard tools stop at the obvious, RESONANCE keeps going until the full picture emerges.
             </p>
             <p className="text-sm font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.65)" }}>
@@ -155,16 +155,16 @@ export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: (
             </div>
             <div className="px-4 py-3 space-y-3">
               <p className="text-[13px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.68)" }}>
-                Standard AI skims the surface. RESONANCE goes deeper — uncovering meaning, context, and connections that other tools consistently miss. The result is insight you can verify and trust.
+                Standard AI skims the surface. RESONANCE goes deeper, uncovering meaning, context, and connections that other tools consistently miss. The result is insight you can verify and trust.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-2.5">
                 <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }}>
                   <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(251,191,36,0.88)" }}>Deeper Understanding</div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>See what others miss — subtext, contradictions, and layered meaning that change how you understand your content.</div>
+                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>See what others miss: subtext, contradictions, and layered meaning that change how you understand your content.</div>
                 </div>
                 <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }}>
                   <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(251,191,36,0.88)" }}>Proof You Can Check</div>
-                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Every finding comes with a structured verification report — traceable evidence so you never have to take AI at its word.</div>
+                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Every finding comes with a structured verification report. Traceable evidence so you never have to take AI at its word.</div>
                 </div>
                 <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }}>
                   <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(251,191,36,0.88)" }}>Your Content Stays Yours</div>
@@ -183,7 +183,7 @@ export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: (
               {[
                 { label: "Psychology", depth: "Focused", time: `${tierTimes.psych.min}–${tierTimes.psych.max}m`, color: "rgba(74,222,128,0.7)", tip: "Core interpretation, emotional depth, and personal insight" },
                 { label: "Creative", depth: "Expanded", time: `${tierTimes.creative.min}–${tierTimes.creative.max}m`, color: "rgba(251,191,36,0.8)", tip: "Creative analysis with voice, identity, and artistic depth" },
-                { label: "Full", depth: "Comprehensive", time: `${tierTimes.full.min}–${tierTimes.full.max}m`, color: "rgba(0,229,255,0.9)", tip: "Maximum depth — the most comprehensive analysis available" },
+                { label: "Full", depth: "Comprehensive", time: `${tierTimes.full.min}–${tierTimes.full.max}m`, color: "rgba(0,229,255,0.9)", tip: "Maximum depth: the most comprehensive analysis available" },
               ].map((tier, i) => (
                 <Tooltip key={tier.label}>
                   <TooltipTrigger asChild>

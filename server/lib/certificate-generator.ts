@@ -14,7 +14,7 @@ function getStatusConfig(status: string, wasAutoCorrected: boolean): { label: st
   const s = status as TerminalStatus;
   if (s === "completed") {
     return {
-      label: wasAutoCorrected ? "CERTIFIED — AUTO-CORRECTED" : "CERTIFIED IP RECORD",
+      label: wasAutoCorrected ? "CERTIFIED - AUTO-CORRECTED" : "CERTIFIED IP RECORD",
       subtitle: "Execution completed successfully",
       accentColor: "#00e5ff",
       badgeBg: "rgba(0,229,255,0.12)",
@@ -22,22 +22,22 @@ function getStatusConfig(status: string, wasAutoCorrected: boolean): { label: st
   }
   if (s === "hardlocked" || s === "hardlocked_reviewable") {
     return {
-      label: "EXECUTION RECORD — HARDLOCKED",
-      subtitle: "Session paused — quality gate triggered review",
+      label: "EXECUTION RECORD - HARDLOCKED",
+      subtitle: "Session paused: quality gate triggered review",
       accentColor: "#ffc107",
       badgeBg: "rgba(255,193,7,0.12)",
     };
   }
   if (s === "knowledge_gap") {
     return {
-      label: "EXECUTION RECORD — KNOWLEDGE GAP",
-      subtitle: "Session ended — insufficient data coverage",
+      label: "EXECUTION RECORD - KNOWLEDGE GAP",
+      subtitle: "Session ended: insufficient data coverage",
       accentColor: "#ff9800",
       badgeBg: "rgba(255,152,0,0.12)",
     };
   }
   return {
-    label: "EXECUTION RECORD — FAILED",
+    label: "EXECUTION RECORD - FAILED",
     subtitle: "Session encountered an error during processing",
     accentColor: "#ef5350",
     badgeBg: "rgba(239,83,80,0.12)",
@@ -63,7 +63,7 @@ export async function generateCertificate(sessionId: number, statusOverride?: st
 
   const isSuccess = status === "completed";
   const certifiedOutput = finalPhaseLog?.output?.slice(0, 3000)
-    ?? (isSuccess ? "[Certified output not yet available — session may still be processing]" : "[Partial output — session did not complete successfully]");
+    ?? (isSuccess ? "[Certified output not yet available - session may still be processing]" : "[Partial output - session did not complete successfully]");
 
   const lastPassedLog = logs.filter(l => l.action === "phase_passed" && l.output).pop();
   const partialOutput = !isSuccess && !finalPhaseLog && lastPassedLog
@@ -149,7 +149,7 @@ export async function generateCertificate(sessionId: number, statusOverride?: st
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>RESONANCE ${config.label} — Session ${session.id}</title>
+<title>RESONANCE ${config.label} - Session ${session.id}</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -186,7 +186,7 @@ export async function generateCertificate(sessionId: number, statusOverride?: st
       <tr><td style="padding:6px 0;color:#888;font-size:12px;" class="mono">Protocol Status</td><td style="padding:6px 0;font-size:13px;font-weight:600;color:${config.accentColor};">${escHtml(status.toUpperCase())}</td></tr>
       <tr><td style="padding:6px 0;color:#888;font-size:12px;" class="mono">Generated At</td><td style="padding:6px 0;color:#b0b8c8;font-size:13px;">${generatedAt}</td></tr>
     </table>
-    ${isSuccess ? `<p style="font-size:13px;color:#8a93a8;line-height:1.7;margin-top:14px;">This record certifies that the content identified above was processed through the RESONANCE enforcement protocol and that the certified output was produced under the conditions documented in this record.</p>` : `<p style="font-size:13px;color:#8a93a8;line-height:1.7;margin-top:14px;">This record documents that the content identified above was submitted to the RESONANCE protocol. The session did not complete successfully — see status above for details.</p>`}
+    ${isSuccess ? `<p style="font-size:13px;color:#8a93a8;line-height:1.7;margin-top:14px;">This record certifies that the content identified above was processed through the RESONANCE enforcement protocol and that the certified output was produced under the conditions documented in this record.</p>` : `<p style="font-size:13px;color:#8a93a8;line-height:1.7;margin-top:14px;">This record documents that the content identified above was submitted to the RESONANCE protocol. The session did not complete successfully. See status above for details.</p>`}
   </div>
 
   <!-- Section 2: Output Record -->

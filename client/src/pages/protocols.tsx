@@ -134,7 +134,7 @@ function ProtocolDetail({ protocolId }: { protocolId: number }) {
         {metadata?.section0 && (
           <CardContent>
             <div className="p-3 bg-primary/5 border border-primary/20 rounded-lg">
-              <p className="text-xs font-mono text-primary mb-2 uppercase font-bold">Section 0 — Core Runtime Law</p>
+              <p className="text-xs font-mono text-primary mb-2 uppercase font-bold">Section 0: Core Runtime Law</p>
               <p className="text-sm text-muted-foreground">{metadata.section0.definition}</p>
               <div className="mt-2 space-y-1">
                 {metadata.section0.rules?.map((rule: string, i: number) => (

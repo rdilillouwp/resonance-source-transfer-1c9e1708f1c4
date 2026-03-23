@@ -99,7 +99,7 @@ function classifyPhaseOutput(
   const mainBlock: RuntimeLayerBlock = {
     id: makeBlockId(sessionId, "phase_output", blockIndex.value++),
     layer_type: "phase_output",
-    layer_title: `Phase Output — ${phaseName}`,
+    layer_title: `Phase Output  -  ${phaseName}`,
     source_phase: phaseId,
     source_scope: "phase_execution",
     generation_reason: "phase_passed",
@@ -190,15 +190,15 @@ function classifyAuditEvent(
   let visibility: VisibilityLevel = "admin_only";
 
   if (log.action === "hardlock_triggered") {
-    title = `HARDLOCK — ${details?.reason ?? "condition triggered"}`;
+    title = `HARDLOCK  -  ${details?.reason ?? "condition triggered"}`;
     visibility = "founder_only";
   } else if (log.action === "security_violation") {
-    title = `SECURITY VIOLATION — ${details?.violationType ?? "unknown"}`;
+    title = `SECURITY VIOLATION  -  ${details?.violationType ?? "unknown"}`;
     visibility = "founder_only";
   } else if (log.action === "phase_failed") {
-    title = `Phase Failed — ${details?.phaseName ?? phaseId ?? "unknown"}`;
+    title = `Phase Failed  -  ${details?.phaseName ?? phaseId ?? "unknown"}`;
   } else if (log.action === "validation_run") {
-    title = `Validation Run — ${phaseId ?? "global"}`;
+    title = `Validation Run  -  ${phaseId ?? "global"}`;
   }
 
   const content = [
@@ -243,7 +243,7 @@ function classifyRetryEvent(
   return {
     id: makeBlockId(sessionId, "repass_directive", blockIndex.value++),
     layer_type: "repass_directive",
-    layer_title: `Retry Directive — ${phaseId ?? "unknown"} (attempt ${details?.attemptNumber ?? "?"})`,
+    layer_title: `Retry Directive  -  ${phaseId ?? "unknown"} (attempt ${details?.attemptNumber ?? "?"})`,
     source_phase: phaseId,
     source_scope: "retry_manager",
     generation_reason: "retry_triggered",
@@ -273,7 +273,7 @@ function classifyEmergenceEvent(
   return {
     id: makeBlockId(sessionId, "emergent_note", blockIndex.value++),
     layer_type: "emergent_note",
-    layer_title: `Emergent Function Detected — ${details?.efId ?? "unknown"}`,
+    layer_title: `Emergent Function Detected  -  ${details?.efId ?? "unknown"}`,
     source_phase: null,
     source_scope: "emergence_detector",
     generation_reason: "emergent_function_detected",
@@ -300,7 +300,7 @@ function classifyCompletionSignal(
     return {
       id: makeBlockId(sessionId, "deployment_guidance", blockIndex.value++),
       layer_type: "deployment_guidance",
-      layer_title: `Phase Blocked — ${phaseName}`,
+      layer_title: `Phase Blocked  -  ${phaseName}`,
       source_phase: details.phaseId ?? null,
       source_scope: "phase_controller",
       generation_reason: "dependency_violation",
@@ -315,7 +315,7 @@ function classifyCompletionSignal(
     return {
       id: makeBlockId(sessionId, "deployment_guidance", blockIndex.value++),
       layer_type: "deployment_guidance",
-      layer_title: `Phase Failed — ${phaseName}`,
+      layer_title: `Phase Failed  -  ${phaseName}`,
       source_phase: details.phaseId ?? null,
       source_scope: "phase_controller",
       generation_reason: "phase_execution_failed",

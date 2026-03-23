@@ -154,7 +154,7 @@ function buildProof(
     validationResult = getRouteAwareCertificationLabel(tier, status, autoCorrected);
   } else {
     validationResult = allRouteCompleted
-      ? (autoCorrected ? "CERTIFIED — AUTO-CORRECTED" : "CERTIFIED")
+      ? (autoCorrected ? "CERTIFIED - AUTO-CORRECTED" : "CERTIFIED")
       : "BLOCKED";
   }
 
@@ -278,7 +278,7 @@ async function runSequentialLoop(
               inputSize: input.length,
               outputSize: 0,
               dependenciesVerified: false,
-              blockReason: "Core pipeline incomplete — all remaining packaging phases blocked, terminating early",
+              blockReason: "Core pipeline incomplete: all remaining packaging phases blocked, terminating early",
             },
           });
           break;
@@ -298,7 +298,7 @@ async function runSequentialLoop(
             inputSize: input.length,
             outputSize: 0,
             dependenciesVerified: false,
-            blockReason: "Core pipeline incomplete — packaging phase blocked",
+            blockReason: "Core pipeline incomplete: packaging phase blocked",
           },
         });
         await storage.updateSessionStatus(sessionId, "in_progress", i + 1);
@@ -849,8 +849,8 @@ function detectPhaseRoute(input: string, inputContentType: "interpretive" | "fac
 
   if (needsPsych) {
     if (typeId === "music-psych") {
-      rationale.push("Music psych type selected — pure psych route");
-      const mutLog = createInitialMutationLog("deep", [...PSYCH_ROUTE], "Music psych type — pure psych route");
+      rationale.push("Music psych type selected: pure psych route");
+      const mutLog = createInitialMutationLog("deep", [...PSYCH_ROUTE], "Music psych type: pure psych route");
       return { profile: "psych", phaseIds: [...PSYCH_ROUTE], rationale, complexityTier: "deep", routeMutationLog: mutLog, routeDepthLabel: getPublicRouteLabel("deep") };
     }
     rationale.push(`Psych phases included (trigger: ${PSYCH_ELIGIBLE_TYPE_IDS.has(typeId) ? "typeId" : PSYCH_ELIGIBLE_CATEGORY_IDS.has(categoryId) ? "category" : "content signals"})`);
@@ -870,7 +870,7 @@ function detectPhaseRoute(input: string, inputContentType: "interpretive" | "fac
     } else {
       rationale.push("Express route: phase_1 (intake) + phase_24 (output packaging)");
       rationale.push(`Depth calibration confirmed low-depth safe`);
-      const mutLog = createInitialMutationLog("express", [...EXPRESS_ROUTE], "Express classification — minimal route (depth calibration confirmed)");
+      const mutLog = createInitialMutationLog("express", [...EXPRESS_ROUTE], "Express classification: minimal route (depth calibration confirmed)");
       mutLog.depthCalibration = calibration;
       if (hasProtection) {
         mutLog.protectedCategoryMatch = true;
@@ -1794,7 +1794,7 @@ export async function registerRoutes(
 
       if (session.status !== "running") {
         return res.status(400).json({
-          message: `Session is not stuck — current status is "${session.status}". Only "running" sessions can be unstuck.`,
+          message: `Session is not stuck. Current status is "${session.status}". Only "running" sessions can be unstuck.`,
         });
       }
 
@@ -2255,7 +2255,7 @@ export async function registerRoutes(
 
       const { note } = req.body || {};
       const inviteCode = await storage.createInviteCode(
-        `Access request #${id} — ${request.fullName}`,
+        `Access request #${id}: ${request.fullName}`,
         1
       );
 
@@ -4410,7 +4410,7 @@ ${criticalPhaseOutputs.join("\n\n")}`);
             {
               role: "system",
               content: `You are an executive briefing analyst for a content analysis pipeline. Given session execution data, produce a structured executive summary in JSON format with these fields:
-- "riskLevel": one of "LOW", "MEDIUM", "HIGH", "CRITICAL" — based on failures, retries, blocks, and emergent function flags
+- "riskLevel": one of "LOW", "MEDIUM", "HIGH", "CRITICAL" - based on failures, retries, blocks, and emergent function flags
 - "keyFindings": array of 3-5 concise bullet strings highlighting the most important outcomes from critical stages (identity, truth verification, risk assessment, final audit)
 - "emergentFlags": array of strings describing any emergent function anomalies detected (empty array if none)
 - "recommendations": array of 1-3 actionable recommendations for the admin
@@ -4485,7 +4485,7 @@ Respond with valid JSON only. Be concise and specific.`,
         return res.status(400).json({ message: `Session is already ${session.status}` });
       }
       if (activeSequentialLoops.has(sessionId)) {
-        return res.json({ ok: true, message: "Loop already active — no action needed" });
+        return res.json({ ok: true, message: "Loop already active. No action needed." });
       }
 
       const protocols = await storage.getProtocols();
@@ -4502,7 +4502,7 @@ Respond with valid JSON only. Be concise and specific.`,
       const logs = await storage.getAuditLogs(sessionId, 200);
       const inputLog = logs.find(l => l.action === "session_input");
       if (!inputLog?.prompt) {
-        return res.status(400).json({ message: "No input log found for this session — cannot resume" });
+        return res.status(400).json({ message: "No input log found for this session. Cannot resume." });
       }
 
       if (session.status === "failed" || session.status === "in_progress") {
@@ -4682,11 +4682,11 @@ Respond with valid JSON only. Be concise and specific.`,
 }
 Rules:
 - Each pros/cons array should have 2-4 items
-- Be genuinely balanced — both responses have real strengths and weaknesses
+- Be genuinely balanced. Both responses have real strengths and weaknesses
 - Scores should reflect actual quality, not always favor one side
 - Focus on content quality, accuracy, depth, clarity, and practical utility
 - Do not mention internal systems, protocols, phases, or technical architecture
-- No markdown, no explanation — just the JSON object` },
+- No markdown, no explanation, just the JSON object` },
           { role: "user", content: `ORIGINAL INPUT:\n${userInput}\n\nSTANDARD RESPONSE (excerpt):\n${standardOutput.slice(0, 4000)}\n\nPROTOCOL-VALIDATED RESPONSE (excerpt):\n${protocolOutput.slice(0, 4000)}\n\nProduce a balanced structured comparison of these outputs.` },
         ],
       });
@@ -4871,11 +4871,11 @@ Rules:
 }
 Rules:
 - Each pros/cons array should have 2-4 items (each under 120 chars)
-- Be genuinely balanced — acknowledge real strengths and weaknesses of both
+- Be genuinely balanced. Acknowledge real strengths and weaknesses of both
 - outcomeScore reflects conclusion quality, relevance, clarity, usefulness
 - processScore reflects reasoning depth, causal modeling, self-correction, traceability, formalization
 - Overall score should weight process quality (60%) higher than outcome quality (40%)
-- No markdown, no explanation — just the JSON object`,
+- No markdown, no explanation, just the JSON object`,
           },
           {
             role: "user",
@@ -4985,7 +4985,7 @@ Rules:
       }
       const b = bundleRecord.bundle as any;
       const lines = [
-        `RESONANCE OUTPUT BUNDLE — SESSION ${sessionId}`,
+        `RESONANCE OUTPUT BUNDLE - SESSION ${sessionId}`,
         `Generated: ${b.generatedAt}`,
         "",
         "── ASSET IDENTITY ─────────────────────────────────────────",
@@ -6340,8 +6340,8 @@ Rules:
       } = lowDepthCandidate
         ? (() => {
             const lowDepthPhases = ["phase_1", "phase_24"];
-            const rationale = ["Low-depth classifier: factual one-liner — routed to low-depth"];
-            const mutLog = createInitialMutationLog("express", lowDepthPhases, "Low-depth pre-router classification — simple factual prompt");
+            const rationale = ["Low-depth classifier: factual one-liner, routed to low-depth"];
+            const mutLog = createInitialMutationLog("express", lowDepthPhases, "Low-depth pre-router classification: simple factual prompt");
             mutLog.lowDepthEntry = true;
             return {
               profile: "express" as const,
@@ -9771,13 +9771,13 @@ Here is the raw session data (JSON):
 ${JSON.stringify(dataForAI, null, 2)}
 
 Write a plain-English explanation covering:
-1. What happened in this session — did it finish? Did anything go wrong?
+1. What happened in this session: did it finish? Did anything go wrong?
 2. What the protocol actually did step by step (translate phase names into normal language)
-3. What the scores and signals mean in everyday terms (engagement score, resonance rating, behavioral signals, symbol stack, tone code, archetype prediction — explain each one that exists)
+3. What the scores and signals mean in everyday terms (engagement score, resonance rating, behavioral signals, symbol stack, tone code, archetype prediction - explain each one that exists)
 4. If there were any emergent functions detected, explain what those actually are in simple words
 5. Whether this session looks healthy or has any issues worth knowing about
 
-Write like you're a friend explaining it over coffee. Keep it casual, clear, and helpful. No bullet points or headers — just flowing, readable paragraphs. If a data point is missing or null, skip it. Don't mention JSON or data structures.`;
+Write like you're a friend explaining it over coffee. Keep it casual, clear, and helpful. No bullet points or headers, just flowing, readable paragraphs. If a data point is missing or null, skip it. Don't mention JSON or data structures.`;
 
       const result = await callModel({
         provider: "openai",
@@ -9852,11 +9852,11 @@ ${JSON.stringify(dataForAI, null, 2)}
 Write a plain-English "big picture" summary covering:
 1. How many sessions have run and what the overall success rate looks like
 2. What patterns or themes keep showing up across sessions (translate cross-run patterns and emergent functions into plain language)
-3. Whether the system looks healthy — are sessions completing normally? Are there failures or hardlocks to worry about?
-4. What the Intelligence Hub findings actually mean — emergence detection, behavioral patterns, cross-run registry entries — all in normal words
+3. Whether the system looks healthy: are sessions completing normally? Are there failures or hardlocks to worry about?
+4. What the Intelligence Hub findings actually mean - emergence detection, behavioral patterns, cross-run registry entries - all in normal words
 5. Any trends worth paying attention to
 
-Write like you're a trusted advisor giving a friendly status update. Keep it conversational, clear, and actionable. No bullet points or headers — flowing paragraphs. If something looks fine, say so briefly. If something needs attention, explain why in simple terms.`;
+Write like you're a trusted advisor giving a friendly status update. Keep it conversational, clear, and actionable. No bullet points or headers, just flowing paragraphs. If something looks fine, say so briefly. If something needs attention, explain why in simple terms.`;
 
       const result = await callModel({
         provider: "openai",

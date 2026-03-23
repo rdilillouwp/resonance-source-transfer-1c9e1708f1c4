@@ -336,6 +336,6 @@ export function getRouteAwareCertificationLabel(
   if (status !== "completed") return "IN PROGRESS";
 
   const depthLabel = PUBLIC_ROUTE_LABELS[tier] || "Analysis";
-  if (autoCorrected) return `CERTIFIED — ${depthLabel} (Auto-Corrected)`;
-  return `CERTIFIED — ${depthLabel}`;
+  if (autoCorrected) return `CERTIFIED - ${depthLabel} (Auto-Corrected)`;
+  return `CERTIFIED - ${depthLabel}`;
 }

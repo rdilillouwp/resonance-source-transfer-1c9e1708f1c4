@@ -204,7 +204,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
       )}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          {!embedded && <WolfPageHeader title="Sessions" subtitle="All your runs — active, completed, and blocked" icon={Terminal} />}
+          {!embedded && <WolfPageHeader title="Sessions" subtitle="All your runs: active, completed, and blocked" icon={Terminal} />}
           <SectionHelper text="View and manage all runs. Click any row for details, or start a new session." />
         </div>
 
@@ -418,7 +418,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                             </Tooltip>
                           </TooltipProvider>
                         ) : (
-                          <span className="text-muted-foreground/30">—</span>
+                          <span className="text-muted-foreground/30">-</span>
                         )}
                       </TableCell>
                       <TableCell className="hidden lg:table-cell text-xs text-muted-foreground font-mono" data-testid={`cell-origin-${session.id}`}>
@@ -459,7 +459,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                             </TooltipProvider>
                           );
                         })() : (
-                          <span className="opacity-40">—</span>
+                          <span className="opacity-40">-</span>
                         )}
                       </TableCell>
                       <TableCell className="hidden md:table-cell">
@@ -605,7 +605,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                 return (
                   <DetailSection title="Adaptive Intelligence">
                     {Boolean(ai.goalClassification) && <DetailField label="Goal" value={String(ai.goalClassification)} />}
-                    {ai.mutationTriggered !== undefined && <DetailField label="Mutation" value={ai.mutationTriggered ? `Yes (${String(ai.mutationType) || "—"})` : "No"} />}
+                    {ai.mutationTriggered !== undefined && <DetailField label="Mutation" value={ai.mutationTriggered ? `Yes (${String(ai.mutationType) || "-"})` : "No"} />}
                     {typeof ai.divergenceScore === "number" && <DetailField label="Lexical Div." value={ai.divergenceScore.toFixed(3)} />}
                     {typeof ai.outputDivergenceScore === "number" && <DetailField label="Output Div." value={ai.outputDivergenceScore.toFixed(3)} />}
                     {typeof ai.memoryEntriesUsed === "number" && <DetailField label="Memory Used" value={`${ai.memoryEntriesUsed} entries`} />}

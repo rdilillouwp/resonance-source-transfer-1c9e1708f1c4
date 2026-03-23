@@ -218,7 +218,7 @@ export default function BehavioralResonance() {
     <div className="space-y-8 pb-8">
       <WolfPageHeader
         title="Behavioral Insights"
-        subtitle="How users engage with run results — what they click, save, share, and how their behavior connects to research"
+        subtitle="How users engage with run results: what they click, save, share, and how their behavior connects to research"
         icon={Radar}
       />
       <SectionHelper text="See how users engage with your run results — what resonates, what drives action, and which patterns are backed by research." />
@@ -233,7 +233,7 @@ export default function BehavioralResonance() {
         <SummaryCard
           icon={TrendingUp}
           label="Avg Resonance"
-          value={summary?.avgCombinedScore != null ? `${summary.avgCombinedScore}/10` : "—"}
+          value={summary?.avgCombinedScore != null ? `${summary.avgCombinedScore}/10` : "-"}
           loading={isSummaryLoading}
           highlight
         />
@@ -462,7 +462,7 @@ export default function BehavioralResonance() {
                             </Badge>
                           </TableCell>
                           <TableCell className="text-xs font-mono text-zinc-500">
-                            {cite.year || "—"}
+                            {cite.year || "-"}
                           </TableCell>
                           <TableCell className="max-w-[150px]">
                             <span className="text-xs text-zinc-600 truncate block">{(cite.queryTerms || []).slice(0, 3).join(", ")}</span>
@@ -578,7 +578,7 @@ export default function BehavioralResonance() {
                           {c.researchSupported ? (
                             <Badge className="text-xs bg-green-900/30 text-green-400 border-green-800/40">Supported</Badge>
                           ) : (
-                            <span className="text-xs text-zinc-600">—</span>
+                            <span className="text-xs text-zinc-600">-</span>
                           )}
                         </TableCell>
                       </TableRow>
@@ -598,7 +598,7 @@ export default function BehavioralResonance() {
                 FEEDBACK LOOP STATUS
               </CardTitle>
               <CardDescription className="text-zinc-500 text-xs">
-                Lifecycle state of the behavioral feedback loop per session — tracks Phase XV completion, behavioral data collection, research integration, and scoring
+                Lifecycle state of the behavioral feedback loop per session. Tracks Phase XV completion, behavioral data collection, research integration, and scoring.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -647,15 +647,15 @@ export default function BehavioralResonance() {
                           </Badge>
                         </div>
                         <div className="text-center">
-                          {ls.phase15Completed ? <span className="text-green-400 text-xs">✓</span> : <span className="text-zinc-600 text-xs">—</span>}
+                          {ls.phase15Completed ? <span className="text-green-400 text-xs">✓</span> : <span className="text-zinc-600 text-xs">-</span>}
                         </div>
                         <div className="text-center">
-                          {ls.phase15bRecomputed ? <span className="text-cyan-400 text-xs">↻</span> : ls.phase15bExecuted ? <span className="text-green-400 text-xs">✓</span> : <span className="text-zinc-600 text-xs">—</span>}
+                          {ls.phase15bRecomputed ? <span className="text-cyan-400 text-xs">↻</span> : ls.phase15bExecuted ? <span className="text-green-400 text-xs">✓</span> : <span className="text-zinc-600 text-xs">-</span>}
                         </div>
                         <div className="text-center text-xs font-mono text-zinc-300">{ls.behavioralEventCount}</div>
                         <div className="text-center text-xs font-mono text-zinc-300">{ls.researchCitationCount}</div>
                         <div className="text-xs font-mono text-zinc-500">
-                          {ls.lastUpdated ? new Date(ls.lastUpdated).toLocaleString() : "—"}
+                          {ls.lastUpdated ? new Date(ls.lastUpdated).toLocaleString() : "-"}
                         </div>
                       </div>
                     );

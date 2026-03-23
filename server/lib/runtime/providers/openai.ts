@@ -106,7 +106,7 @@ export async function callOpenAI(
       return await doCall(fallbackClient, messages, model, maxTokens, controller.signal);
     }
 
-    throw new Error("No OpenAI client available — configure AI_INTEGRATIONS_OPENAI_API_KEY or OpenAI env var");
+    throw new Error("No OpenAI client available - configure AI_INTEGRATIONS_OPENAI_API_KEY or OpenAI env var");
   } catch (error: any) {
     if (controller.signal.aborted || error?.name === "AbortError") {
       throw new Error("Phase execution timed out after 480s");

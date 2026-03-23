@@ -299,7 +299,7 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
           action: "resonance_pattern_memory_blocked",
           details: {
             patternId: bestMatch.id,
-            reason: "Evidence credibility gate: memory ineligible — unresolved conflicts detected",
+            reason: "Evidence credibility gate: memory ineligible  -  unresolved conflicts detected",
             eligibleCount: memoryGate.eligibleCount,
             totalCount: memoryGate.totalCount,
             eligibleSourceClasses: memoryGate.eligibleSourceClasses,
@@ -426,7 +426,7 @@ export async function postRunPatternExtraction(sessionId: number): Promise<void>
           sessionId,
           action: "resonance_pattern_creation_blocked",
           details: {
-          reason: "Evidence credibility gate: memory ineligible — unresolved conflicts detected",
+          reason: "Evidence credibility gate: memory ineligible  -  unresolved conflicts detected",
             eligibleCount: memoryGate.eligibleCount,
             totalCount: memoryGate.totalCount,
             eligibleSourceClasses: memoryGate.eligibleSourceClasses,

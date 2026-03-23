@@ -219,7 +219,7 @@ function IpIntelSection({ ipIntel, clientIp }: { ipIntel: IntelligenceData["ipIn
         ) : ipIntel?.lookupStatus === "failed" || ipIntel?.lookupStatus === "error" ? (
           <p className="text-muted-foreground/60">Lookup failed</p>
         ) : (
-          <p className="text-muted-foreground/60">No IP data — click "Run AI Analysis" to fetch</p>
+          <p className="text-muted-foreground/60">No IP data. Click "Run AI Analysis" to fetch.</p>
         )}
       </div>
     </div>

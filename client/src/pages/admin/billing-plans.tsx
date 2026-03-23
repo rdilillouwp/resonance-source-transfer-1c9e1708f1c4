@@ -479,7 +479,7 @@ export default function BillingPlans() {
                   </div>
                   <div>
                     <span className="text-xs font-mono text-white/50 uppercase">Period Start</span>
-                    <p className="text-xs font-mono text-white/50">{sub.currentPeriodStart ? new Date(sub.currentPeriodStart).toLocaleDateString() : "—"}</p>
+                    <p className="text-xs font-mono text-white/50">{sub.currentPeriodStart ? new Date(sub.currentPeriodStart).toLocaleDateString() : "-"}</p>
                   </div>
                 </div>
               </CardContent>

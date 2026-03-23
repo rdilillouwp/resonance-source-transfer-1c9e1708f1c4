@@ -368,7 +368,7 @@ export function InviteGate({ onUnlocked, initialError }: { onUnlocked: (token: s
               AI Content Intelligence Engine
             </p>
             <p className="text-sm sm:text-base font-mono mt-1.5 max-w-lg mx-auto leading-relaxed" style={{ color: "rgba(229,233,240,0.65)" }}>
-              An AI analysis engine built to find what others miss — deeper insights, verified findings, and meaning you can trust.
+              An AI analysis engine built to find what others miss. Deeper insights, verified findings, and meaning you can trust.
             </p>
           </div>
 

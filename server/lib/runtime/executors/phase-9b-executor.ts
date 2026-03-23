@@ -242,7 +242,7 @@ export function operationalizeTerm(termName: string): {
     "emotional impact": {
       def: "Observable changes in user behavior attributable to emotional response to content",
       indicators: ["behavioral_shift_post_exposure", "engagement_intensity_change", "save_or_share_decisions"],
-      notes: "Impact does not specify valence — can be positive or negative",
+      notes: "Impact does not specify valence  -  can be positive or negative",
     },
     conversion: {
       def: "User completing a defined target action after content exposure",
@@ -317,7 +317,7 @@ export function operationalizeTerm(termName: string): {
     credibility: {
       def: "Estimated likelihood that evidence is reliable enough to influence reasoning based on structured assessment",
       indicators: ["traceability", "verification_status", "methodological_quality", "independence"],
-      notes: "Credibility is not truth — it is a structured reliability estimate",
+      notes: "Credibility is not truth  -  it is a structured reliability estimate",
     },
     evidence: {
       def: "Information introduced to adjust confidence in an interpretation, prediction, or model",
@@ -784,7 +784,7 @@ export function checkEliminationEligibility(
 
   const contradictionMapped = items.filter(i => i.hasContradictionMapping);
   if (contradictionMapped.length === 0) {
-    return { eligible: false, condition: "no_contradiction", reasoning: "No evidence items have explicit contradiction mapping against a target model — elimination requires contradiction/convergence" };
+    return { eligible: false, condition: "no_contradiction", reasoning: "No evidence items have explicit contradiction mapping against a target model  -  elimination requires contradiction/convergence" };
   }
 
   for (const item of contradictionMapped) {
@@ -926,25 +926,25 @@ export function resolveConflict(
 
   if (failedChecks >= 2) {
     conflictStatus = "no_real_conflict";
-    notes = "Claims differ in scope, measurement, or temporal context — not a true contradiction";
+    notes = "Claims differ in scope, measurement, or temporal context  -  not a true contradiction";
   } else if (failedChecks === 1 && reliabilityAsymmetry) {
     conflictStatus = "partial_conflict";
-    notes = "One contextual mismatch and reliability asymmetry — higher-credibility claim takes precedence";
+    notes = "One contextual mismatch and reliability asymmetry  -  higher-credibility claim takes precedence";
   } else if (failedChecks === 1) {
     conflictStatus = "partial_conflict";
-    notes = "One contextual mismatch detected — partial conflict";
+    notes = "One contextual mismatch detected  -  partial conflict";
   } else if (independenceCheck && reliabilityAsymmetry) {
     conflictStatus = "partial_conflict";
-    notes = "Shared source with reliability asymmetry — partial conflict, precedence by credibility";
+    notes = "Shared source with reliability asymmetry  -  partial conflict, precedence by credibility";
   } else if (reliabilityAsymmetry) {
     conflictStatus = "strong_conflict";
-    notes = "Independent sources with reliability asymmetry — strong conflict resolved by credibility";
+    notes = "Independent sources with reliability asymmetry  -  strong conflict resolved by credibility";
   } else if (!independenceCheck && !reliabilityAsymmetry && failedChecks === 0) {
     conflictStatus = "strong_conflict";
-    notes = "Independent sources with contradictory claims and no mitigating contextual differences — strong conflict";
+    notes = "Independent sources with contradictory claims and no mitigating contextual differences  -  strong conflict";
   } else if (independenceCheck && !reliabilityAsymmetry) {
     conflictStatus = "unresolved_conflict";
-    notes = "Shared source, equal credibility, contradictory claims with no contextual differences — cannot resolve";
+    notes = "Shared source, equal credibility, contradictory claims with no contextual differences  -  cannot resolve";
   } else {
     conflictStatus = "partial_conflict";
     notes = "Contradiction detected with partial mitigation";
@@ -1308,7 +1308,7 @@ export function processEvidenceItem(input: RawEvidenceInput): ProcessedEvidence 
   const surveySpecific = scoreSurveySpecific(input.rawText, source.sourceClass);
 
   const notes: string[] = [];
-  if (injectionResult.detected) notes.push(`PROMPT-INJECTION DETECTED (${injectionResult.riskLevel}): Evidence quarantined — matched ${injectionResult.matchedPatterns.length} injection pattern(s). Cannot influence predictions, eliminate models, or enter memory.`);
+  if (injectionResult.detected) notes.push(`PROMPT-INJECTION DETECTED (${injectionResult.riskLevel}): Evidence quarantined  -  matched ${injectionResult.matchedPatterns.length} injection pattern(s). Cannot influence predictions, eliminate models, or enter memory.`);
   if (promptProvided) notes.push("PROMPT-PROVIDED: This evidence originates from prompt assertions and cannot eliminate models or enter memory alone.");
   if (decision.decisionClass === 5) notes.push("UNSAFE FOR LEARNING: Quarantined from downstream learning systems.");
   if (decision.decisionClass === 4) notes.push("OBSERVED BUT CONSTRAINED: May be logged but cannot influence models or enter memory.");

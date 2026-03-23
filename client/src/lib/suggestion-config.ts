@@ -27,7 +27,7 @@ export const suggestions: Suggestion[] = [
   },
   {
     id: "music-02",
-    main: "A song that always changes your mood — paste the title or lyrics",
+    main: "A song that always changes your mood. Paste the title or lyrics",
     helper: "Discover what emotional triggers your brain is responding to beneath the surface",
     category: "Music",
     difficulty: "easy",
@@ -39,7 +39,7 @@ export const suggestions: Suggestion[] = [
   {
     id: "music-03",
     main: "Describe the soundtrack to your best summer",
-    helper: "Peak experiences anchor to music — RESONANCE traces those emotional connections",
+    helper: "Peak experiences anchor to music. RESONANCE traces those emotional connections",
     category: "Music",
     difficulty: "easy",
     active: true,
@@ -50,7 +50,7 @@ export const suggestions: Suggestion[] = [
   {
     id: "writing-01",
     main: "Paste a journal entry that surprised you when you reread it",
-    helper: "Written reflections reveal hidden patterns — RESONANCE catches what you missed",
+    helper: "Written reflections reveal hidden patterns. RESONANCE catches what you missed",
     category: "Writing",
     difficulty: "easy",
     active: true,
@@ -61,7 +61,7 @@ export const suggestions: Suggestion[] = [
   {
     id: "writing-02",
     main: "Paste a text message you keep going back to",
-    helper: "Messages we save carry emotional weight — find out why this one matters",
+    helper: "Messages we save carry emotional weight. Find out why this one matters",
     category: "Writing",
     difficulty: "easy",
     active: true,
@@ -72,7 +72,7 @@ export const suggestions: Suggestion[] = [
   {
     id: "writing-03",
     main: "Paste something you wrote that felt more honest than you expected",
-    helper: "Unguarded writing reveals truths we normally filter — the analysis goes deeper",
+    helper: "Unguarded writing reveals truths we normally filter. The analysis goes deeper",
     category: "Writing",
     difficulty: "medium",
     active: true,
@@ -83,7 +83,7 @@ export const suggestions: Suggestion[] = [
   {
     id: "identity-01",
     main: "Describe an identity shift you didn't see coming",
-    helper: "Unexpected transformations reveal your deepest growth edges — RESONANCE maps the shift",
+    helper: "Unexpected transformations reveal your deepest growth edges. RESONANCE maps the shift",
     category: "Identity",
     difficulty: "easy",
     active: true,
@@ -94,7 +94,7 @@ export const suggestions: Suggestion[] = [
   {
     id: "identity-02",
     main: "Write about a compliment that stuck with you for years",
-    helper: "Words that linger reveal what you most want to believe — the analysis maps why",
+    helper: "Words that linger reveal what you most want to believe. The analysis maps why",
     category: "Identity",
     difficulty: "easy",
     active: true,
@@ -116,7 +116,7 @@ export const suggestions: Suggestion[] = [
   {
     id: "relationships-01",
     main: "Describe the heartbreak that changed the way you love",
-    helper: "Heartbreak rewires attachment — RESONANCE maps how it reshaped your patterns",
+    helper: "Heartbreak rewires attachment. RESONANCE maps how it reshaped your patterns",
     category: "Relationships",
     difficulty: "easy",
     active: true,

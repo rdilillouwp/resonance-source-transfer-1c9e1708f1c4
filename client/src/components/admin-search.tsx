@@ -32,7 +32,7 @@ const CATEGORY_CONFIG: Record<string, { label: string; icon: typeof Search; getP
     icon: FileText,
     getPath: (r) => r.sessionId ? `/sessions/${r.sessionId}` : `/sessions#activity`,
     getTitle: (r) => `${r.action}`,
-    getSubtitle: (r) => `Session #${r.sessionId || "—"} · ${new Date(r.createdAt).toLocaleDateString()}`,
+    getSubtitle: (r) => `Session #${r.sessionId || "-"} · ${new Date(r.createdAt).toLocaleDateString()}`,
   },
   patterns: {
     label: "Patterns",

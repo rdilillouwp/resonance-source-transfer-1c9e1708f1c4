@@ -59,11 +59,11 @@ type CrossRunPattern = {
 };
 
 const STATUS_LABELS: Record<string, { label: string; tooltip: string; color: string }> = {
-  candidate_pattern: { label: "Possible pattern", tooltip: "This pattern has been seen but isn't confirmed yet — it might become a real trend", color: "text-blue-400 border-blue-500/30 bg-blue-500/10" },
-  recurring_pattern: { label: "Keeps showing up", tooltip: "This pattern has appeared in multiple runs — it's becoming a consistent trend", color: "text-amber-400 border-amber-500/30 bg-amber-500/10" },
-  canon_grade_motif: { label: "Confirmed pattern", tooltip: "This pattern is verified and reliable — it consistently appears across runs", color: "text-emerald-400 border-emerald-500/30 bg-emerald-500/10" },
-  unstable_pattern: { label: "Unstable", tooltip: "This pattern keeps changing between runs — it's not reliable yet", color: "text-orange-400 border-orange-500/30 bg-orange-500/10" },
-  deprecated_pattern: { label: "No longer relevant", tooltip: "This pattern has been dismissed — it's no longer tracked as meaningful", color: "text-zinc-400 border-zinc-500/30 bg-zinc-500/10" },
+  candidate_pattern: { label: "Possible pattern", tooltip: "This pattern has been seen but isn't confirmed yet  -  it might become a real trend", color: "text-blue-400 border-blue-500/30 bg-blue-500/10" },
+  recurring_pattern: { label: "Keeps showing up", tooltip: "This pattern has appeared in multiple runs  -  it's becoming a consistent trend", color: "text-amber-400 border-amber-500/30 bg-amber-500/10" },
+  canon_grade_motif: { label: "Confirmed pattern", tooltip: "This pattern is verified and reliable  -  it consistently appears across runs", color: "text-emerald-400 border-emerald-500/30 bg-emerald-500/10" },
+  unstable_pattern: { label: "Unstable", tooltip: "This pattern keeps changing between runs  -  it's not reliable yet", color: "text-orange-400 border-orange-500/30 bg-orange-500/10" },
+  deprecated_pattern: { label: "No longer relevant", tooltip: "This pattern has been dismissed  -  it's no longer tracked as meaningful", color: "text-zinc-400 border-zinc-500/30 bg-zinc-500/10" },
 };
 
 const TYPE_LABELS: Record<string, string> = {
@@ -197,12 +197,12 @@ function PatternRow({ pattern, onUpdate }: { pattern: CrossRunPattern; onUpdate:
                 <span className="text-xs font-mono text-orange-400/60 uppercase tracking-widest flex items-center gap-1">
                   <AlertTriangle className="w-3 h-3" /> Changes Between Sessions
                 </span>
-                <p className="text-xs text-white/40 mt-0.5 mb-1">This pattern changed between sessions — here's what shifted</p>
+                <p className="text-xs text-white/40 mt-0.5 mb-1">This pattern changed between sessions  -  here's what shifted</p>
                 <div className="space-y-1 mt-1">
                   {driftList.map((d: DriftWarningEntry, i: number) => (
                     <div key={i} className="text-xs font-mono text-orange-300/50 bg-orange-500/5 border border-orange-500/10 rounded px-2 py-1" data-testid={`text-drift-warning-${pattern.id}-${i}`}>
-                      Session {d.sessionA} vs {d.sessionB}: {d.dimension} changed from "{d.valueA}" to "{d.valueB}"
-                      {d.likelyCause && <span className="block text-white/55 mt-0.5">Likely reason: {d.likelyCause}</span>}
+                      Session {d.sessionA} vs {d.sessionB}: {d.dimension}: {d.valueA} → {d.valueB}
+                      {d.likelyCause && <span className="block text-white/55 mt-0.5">{d.likelyCause}</span>}
                     </div>
                   ))}
                 </div>
@@ -290,7 +290,7 @@ export default function CrossRunRegistry() {
     <div className="space-y-8 animate-in fade-in duration-300">
       <WolfPageHeader
         title="Patterns Across Users"
-        subtitle="Patterns that keep appearing across multiple runs — track which ones are stable and which are drifting"
+        subtitle="Patterns that keep appearing across multiple runs. Track which ones are stable and which are drifting."
         icon={GitMerge}
       />
       <SectionHelper text="Recurring patterns and symbols that appear across multiple runs, helping you identify common themes and track which ones are stable." />

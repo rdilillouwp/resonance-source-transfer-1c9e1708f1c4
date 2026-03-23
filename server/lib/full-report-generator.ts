@@ -146,7 +146,7 @@ function sanitizePrompt(rawPrompt: string | null): string | null {
     }
   }
   const result = cleaned.join("\n").trim();
-  return result.length > 20 ? result : "[Prompt redacted — internal content only]";
+  return result.length > 20 ? result : "[Prompt redacted - internal content only]";
 }
 
 function getPhaseDisplayName(phaseId: string): string {
@@ -185,7 +185,7 @@ function formatDate(d: Date | string): string {
 }
 
 function formatDuration(ms: number | null): string {
-  if (ms === null || ms === undefined) return "—";
+  if (ms === null || ms === undefined) return "-";
   if (ms < 1000) return `${ms}ms`;
   const secs = Math.round(ms / 1000);
   if (secs < 60) return `${secs}s`;
@@ -331,7 +331,7 @@ function renderText(report: StructuredReportJson): string {
   const thinDivider = "─".repeat(72);
 
   lines.push(divider);
-  lines.push("  RESONANCE — Full Session Report");
+  lines.push("  RESONANCE - Full Session Report");
   lines.push(divider);
   lines.push("");
   lines.push("  ┌" + "─".repeat(68) + "┐");
@@ -400,7 +400,7 @@ function renderText(report: StructuredReportJson): string {
     for (const p of report.phases) {
       const statusLabel = p.status === "passed" ? "PASSED" : p.status === "hardlocked" ? "BLOCKED" : p.status === "failed" ? "FAILED" : p.status.toUpperCase();
       lines.push(thinDivider);
-      lines.push(`  Phase ${p.order}: ${p.name} [${p.phaseId}] — ${statusLabel}`);
+      lines.push(`  Phase ${p.order}: ${p.name} [${p.phaseId}]: ${statusLabel}`);
       const meta: string[] = [];
       if (p.retries > 0) meta.push(`${p.retries} retries`);
       if (p.externalConstraintRetries > 0) meta.push(`${p.externalConstraintRetries} ext retries`);
@@ -444,7 +444,7 @@ function renderText(report: StructuredReportJson): string {
     lines.push("");
 
     const textField = (label: string, value: string | number | boolean | null | undefined) => {
-      const display = value === null || value === undefined || value === "" ? "—" : String(value);
+      const display = value === null || value === undefined || value === "" ? "-" : String(value);
       lines.push(`  ${label}: ${display}`);
     };
 
@@ -529,7 +529,7 @@ function renderText(report: StructuredReportJson): string {
     lines.push("  SCORING SUMMARY");
     lines.push(divider);
     lines.push("");
-    const fmt = (v: number | null) => v != null ? v.toFixed(2) : "—";
+    const fmt = (v: number | null) => v != null ? v.toFixed(2) : "-";
     lines.push(`  Engagement: ${fmt(scoring.engagement)}    Conversion: ${fmt(scoring.conversion)}    Resonance: ${fmt(scoring.resonance)}`);
     if (scoring.objectiveScores) {
       lines.push("");
@@ -550,7 +550,7 @@ function renderText(report: StructuredReportJson): string {
     lines.push("  " + "Timestamp".padEnd(26) + "Action".padEnd(24) + "Phase".padEnd(14) + "Tokens");
     lines.push("  " + "─".repeat(26) + "─".repeat(24) + "─".repeat(14) + "─".repeat(8));
     for (const entry of report.auditTrail) {
-      const tokens = entry.tokens > 0 ? entry.tokens.toLocaleString() : "—";
+      const tokens = entry.tokens > 0 ? entry.tokens.toLocaleString() : "-";
       lines.push("  " + entry.timestamp.padEnd(26) + entry.action.padEnd(24) + entry.phaseId.padEnd(14) + tokens);
     }
     lines.push("");
@@ -915,7 +915,7 @@ function renderHtml(report: StructuredReportJson): string {
                     <td class="mono">${esc(entry.timestamp)}</td>
                     <td>${esc(entry.action)}</td>
                     <td class="mono">${esc(entry.phaseId)}</td>
-                    <td class="mono">${entry.tokens > 0 ? entry.tokens.toLocaleString() : "—"}</td>
+                    <td class="mono">${entry.tokens > 0 ? entry.tokens.toLocaleString() : "-"}</td>
                   </tr>`;
                 }).join("")}
               </tbody>
@@ -947,7 +947,7 @@ function renderHtml(report: StructuredReportJson): string {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Session #${header.sessionId} — Full Report</title>
+  <title>Session #${header.sessionId} - Full Report</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: #0a0a0f; color: #e0e0e8; line-height: 1.6; }
@@ -1090,11 +1090,11 @@ function renderHtml(report: StructuredReportJson): string {
 }
 
 function bundleField(label: string, value: string | number | boolean | null | undefined): string {
-  const display = value === null || value === undefined || value === "" ? "—" : String(value);
+  const display = value === null || value === undefined || value === "" ? "-" : String(value);
   return `
     <div class="bundle-field">
       <div class="bundle-label">${esc(label)}</div>
-      <div class="bundle-value">${display === "—" ? `<span class="muted">—</span>` : esc(display)}</div>
+      <div class="bundle-value">${display === "-" ? `<span class="muted">-</span>` : esc(display)}</div>
     </div>
   `;
 }
@@ -1110,7 +1110,7 @@ function tagList(label: string, items: string[] | undefined): string {
 }
 
 function scoreCard(label: string, value: number | null | undefined): string {
-  const display = value != null ? (typeof value === "number" ? value.toFixed(2) : String(value)) : "—";
+  const display = value != null ? (typeof value === "number" ? value.toFixed(2) : String(value)) : "-";
   return `
     <div class="score-card">
       <div class="score-label">${esc(label)}</div>

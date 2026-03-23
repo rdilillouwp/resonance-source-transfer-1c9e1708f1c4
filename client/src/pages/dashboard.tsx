@@ -285,7 +285,7 @@ export default function Dashboard() {
     ? "Everything's running smoothly"
     : systemStatus === "yellow"
     ? `${issueCount} thing${issueCount !== 1 ? "s" : ""} need${issueCount === 1 ? "s" : ""} attention`
-    : `${issueCount} issue${issueCount !== 1 ? "s" : ""} — action needed`;
+    : `${issueCount} issue${issueCount !== 1 ? "s" : ""}, action needed`;
   const statusColor = systemStatus === "green" ? "#22c55e" : systemStatus === "yellow" ? "#eab308" : "#ef4444";
 
   return (
@@ -557,7 +557,7 @@ export default function Dashboard() {
                 </div>
               ) : !hasBans ? (
                 <div className="flex flex-col items-center justify-center h-16 text-center">
-                  <p className="text-xs text-muted-foreground font-mono">No blocked IPs — all clear</p>
+                  <p className="text-xs text-muted-foreground font-mono">No blocked IPs, all clear</p>
                 </div>
               ) : (
                 <div className="space-y-2 mt-2">

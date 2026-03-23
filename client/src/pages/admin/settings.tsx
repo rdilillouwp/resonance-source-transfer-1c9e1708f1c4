@@ -160,7 +160,7 @@ export default function AdminSettings({ embedded }: { embedded?: boolean } = {})
           </div>
           <div>
             <h3 className="text-sm font-mono font-bold text-white/70">Protocol Shield</h3>
-            <p className="text-xs font-mono text-white/55">IP protection — send generic prompts to AI, apply proprietary framework server-side</p>
+            <p className="text-xs font-mono text-white/55">IP protection: send generic prompts to AI, apply proprietary framework server-side</p>
           </div>
         </div>
         <div className="p-5">

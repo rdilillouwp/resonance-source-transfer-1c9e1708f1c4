@@ -95,7 +95,7 @@ export function PhaseBreakdownSection({ phaseTimeline }: { phaseTimeline: PhaseT
     hardlock: { color: "rgba(255,92,92,0.8)", bg: "rgba(255,92,92,0.06)", label: "PAUSED" },
     retry: { color: "rgba(225,29,72,0.8)", bg: "rgba(225,29,72,0.06)", label: "CHECKED" },
     skipped: { color: "rgba(255,255,255,0.2)", bg: "rgba(255,255,255,0.02)", label: "SKIPPED" },
-    pending: { color: "rgba(255,255,255,0.15)", bg: "rgba(255,255,255,0.02)", label: "—" },
+    pending: { color: "rgba(255,255,255,0.15)", bg: "rgba(255,255,255,0.02)", label: "-" },
     processing: { color: "rgba(0,229,255,0.90)", bg: "rgba(0,229,255,0.04)", label: "EXEC" },
   };
 
@@ -165,7 +165,7 @@ export function PhaseBreakdownSection({ phaseTimeline }: { phaseTimeline: PhaseT
                     {p.retries > 0 && (
                       <p className="text-[12px] font-mono mt-1" style={{ color: (p.externalConstraintRetries ?? 0) >= p.retries ? "rgba(96,165,250,0.5)" : "rgba(225,29,72,0.5)" }}>
                         {(p.externalConstraintRetries ?? 0) >= p.retries
-                          ? `${p.retries} quality check${p.retries === 1 ? "" : "s"} (external constraint — not penalized)`
+                          ? `${p.retries} quality check${p.retries === 1 ? "" : "s"} (external constraint, not penalized)`
                           : (p.externalConstraintRetries ?? 0) > 0
                             ? `${p.retries} quality check${p.retries === 1 ? "" : "s"} (${p.externalConstraintRetries} external constraint)`
                             : `Required ${p.retries} quality check${p.retries === 1 ? "" : "s"} to pass`}

@@ -62,7 +62,7 @@ export function AnalysisTypeSelector({
               </>
             ) : (
               <>
-                <span className="flex-1 text-left text-white/70">Auto — Default</span>
+                <span className="flex-1 text-left text-white/70">Auto - Default</span>
                 <span className="text-sm text-white/50 shrink-0">may take longer</span>
                 <ChevronDown className="w-3.5 h-3.5 shrink-0 text-white/50" />
               </>

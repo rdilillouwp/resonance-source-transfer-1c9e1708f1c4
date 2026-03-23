@@ -15,7 +15,7 @@ export const PROVIDER_LIST: { id: ProviderName; label: string; model: string; in
   { id: "gemini",    label: "Gemini",    model: "Gemini 1.5 Flash",  integrated: false, guidance: "Fast processing · Efficient with factual and structured content · Requires API key" },
 ];
 
-export const SAMPLE_ANALYSIS_INPUT = `The old man sat on the porch every evening, watching the same sunset he'd watched for forty years. His coffee grew cold in his hands. The dog at his feet didn't stir. Across the road, the house where his children grew up stood empty now — repainted by strangers in a color he didn't recognize. He never crossed the road anymore. But he never stopped looking.`;
+export const SAMPLE_ANALYSIS_INPUT = `The old man sat on the porch every evening, watching the same sunset he'd watched for forty years. His coffee grew cold in his hands. The dog at his feet didn't stir. Across the road, the house where his children grew up stood empty now, repainted by strangers in a color he didn't recognize. He never crossed the road anymore. But he never stopped looking.`;
 
 export interface TimelineStage { name: string; state: StageState; retries?: number }
 
@@ -154,7 +154,7 @@ export const USE_CASES = [
     color: "text-violet-400",
     border: "border-violet-500/10",
     bg: "bg-violet-500/[0.04]",
-    desc: "Uncover the hidden architecture of any creative work — its symbolic layers, subtext, cultural encoding, and ideological framing — across 21 analytical dimensions.",
+    desc: "Uncover the hidden architecture of any creative work: its symbolic layers, subtext, cultural encoding, and ideological framing, across 21 analytical dimensions.",
   },
   {
     icon: "CheckCheck" as const,
@@ -180,12 +180,12 @@ export const HOW_IT_WORKS = [
   {
     step: "01",
     title: "Submit Your Content",
-    desc: "Paste text, upload a file, or attach an image. Any content type is accepted — fiction, journalism, research, AI outputs, social media, or raw data.",
+    desc: "Paste text, upload a file, or attach an image. Any content type is accepted: fiction, journalism, research, AI outputs, social media, or raw data.",
   },
   {
     step: "02",
     title: "Deep Analysis Runs",
-    desc: "RESONANCE thoroughly examines your content from multiple angles — surfacing hidden meaning, verifying findings, and building a complete picture no surface-level tool can match.",
+    desc: "RESONANCE thoroughly examines your content from multiple angles, surfacing hidden meaning, verifying findings, and building a complete picture no surface-level tool can match.",
   },
   {
     step: "03",

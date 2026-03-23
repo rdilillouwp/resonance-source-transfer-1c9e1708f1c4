@@ -22,7 +22,7 @@ export function buildFrdrSystemConstraint(
 
   return [
     "",
-    "FRAME RESOLUTION & DECLARATION RULE (FRDR) — ACTIVE:",
+    "FRAME RESOLUTION & DECLARATION RULE (FRDR)  -  ACTIVE:",
     `Ambiguity signals detected in user input: ${signalSummary}.`,
     "Before resolving the content, you MUST explicitly declare and justify a reasoning framework.",
     "Your output MUST include ALL of the following sections in this order:",

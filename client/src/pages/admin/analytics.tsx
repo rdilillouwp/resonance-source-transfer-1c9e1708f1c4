@@ -152,7 +152,7 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
     <div className="space-y-8 animate-in fade-in duration-500">
       <div className="flex items-center justify-between">
         <div>
-          {!embedded && <WolfPageHeader title="Analytics" subtitle="How your runs are performing — trends, models, and quality" icon={BarChart3} />}
+          {!embedded && <WolfPageHeader title="Analytics" subtitle="How your runs are performing: trends, models, and quality" icon={BarChart3} />}
           <SectionHelper text="Track run volume, completion rates, model performance, and user activity over time" />
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -329,7 +329,7 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
                           <div className="flex items-center gap-4 text-xs font-mono text-white/55">
                             <span>Success: <strong className="text-green-400/80">{m.successRate}%</strong></span>
                             <span>Avg Retries: <strong className="text-amber-400/80">{m.avgRetries}</strong></span>
-                            <span>Avg Time: <strong className="text-blue-400/80">{m.avgExecutionTimeSec > 0 ? `${m.avgExecutionTimeSec}s` : "—"}</strong></span>
+                            <span>Avg Time: <strong className="text-blue-400/80">{m.avgExecutionTimeSec > 0 ? `${m.avgExecutionTimeSec}s` : "-"}</strong></span>
                             <span>Tokens: <strong className="text-white/65">{m.totalTokens.toLocaleString()}</strong></span>
                           </div>
                         </div>

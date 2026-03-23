@@ -213,8 +213,8 @@ export default function EvidenceConflicts() {
 
   return (
     <div className="space-y-8">
-      <WolfPageHeader title="Evidence Conflicts" subtitle="When two pieces of evidence contradict each other — review, compare, and resolve the disagreements" icon={Scale} />
-      <SectionHelper text="This page shows cases where two pieces of evidence contradict each other. You can review the disagreements, see how closely the evidence actually overlaps, and decide which interpretation to keep — or let the system resolve it automatically." />
+      <WolfPageHeader title="Evidence Conflicts" subtitle="When two pieces of evidence contradict each other. Review, compare, and resolve the disagreements." icon={Scale} />
+      <SectionHelper text="Shows cases where two pieces of evidence disagree. You can lock in the correct interpretation or let the system auto-resolve." />
 
       <div className="flex items-center gap-3">
         <Input
@@ -486,7 +486,7 @@ function ConflictRow({ conflict: c }: { conflict: ConflictRecord }) {
           {alignmentTier(Math.min(parseFloat(c.constructAlignment), parseFloat(c.populationAlignment), parseFloat(c.temporalAlignment)))} overlap
         </TableCell>
         <TableCell className="font-mono text-xs" style={{ color: "rgba(0,229,255,0.92)" }}>
-          {c.resolutionRule ? (RESOLUTION_RULE_LABELS[c.resolutionRule] || c.resolutionRule.replace(/_/g, " ")) : "—"}
+          {c.resolutionRule ? c.resolutionRule.replace(/_/g, " ") : "-"}
         </TableCell>
         <TableCell>
           <Badge className="font-mono text-xs" style={{

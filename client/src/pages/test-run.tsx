@@ -42,7 +42,7 @@ interface TestRunResult {
 }
 
 function formatMs(ms: number | null): string {
-  if (ms === null) return "—";
+  if (ms === null) return "-";
   if (ms < 1000) return `${ms}ms`;
   if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
   return `${(ms / 60000).toFixed(1)}m`;
@@ -161,7 +161,7 @@ export default function TestRun() {
           for (let i = prev; i < newCount; i++) {
             const mod = data.modules?.[i];
             if (mod) {
-              const timing = mod.durationMs !== null ? ` — ${formatMs(mod.durationMs)}` : "";
+              const timing = mod.durationMs !== null ? ` - ${formatMs(mod.durationMs)}` : "";
               const event = `${mod.moduleId}: ${mod.status}${timing}${mod.retries > 0 ? ` (${mod.retries}r)` : ""}`;
               newEvents.push(event);
             }
@@ -249,14 +249,14 @@ export default function TestRun() {
                 ))}
               </div>
               {provider !== "openai" && (
-                <p className="text-[10px] font-mono text-white/30">Admin key — no entry required</p>
+                <p className="text-[10px] font-mono text-white/30">Admin key, no entry required</p>
               )}
             </div>
             <Textarea
               data-testid="input-test-content"
               value={input}
               onChange={e => setInput(e.target.value)}
-              placeholder="Enter test content here — use content similar to what real users submit to get accurate timing data…"
+              placeholder="Enter test content here. Use content similar to what real users submit to get accurate timing data."
               className="min-h-[160px] font-mono text-sm bg-white/[0.03] border-white/10 resize-none text-white/80 placeholder:text-white/20"
               maxLength={10000}
             />
@@ -291,13 +291,13 @@ export default function TestRun() {
             <div className="flex items-center gap-3">
               <div data-testid="status-run-status" className="flex items-center gap-2 text-xs font-mono">
                 {isRunning ? (
-                  <><Loader2 className="w-3.5 h-3.5 text-amber-400 animate-spin" /><span className="text-amber-400">EXECUTING — {completedCount} / {totalModules} modules complete</span></>
+                  <><Loader2 className="w-3.5 h-3.5 text-amber-400 animate-spin" /><span className="text-amber-400">EXECUTING: {completedCount} / {totalModules} modules complete</span></>
                 ) : testResult?.status === "hardlocked" ? (
-                  <><AlertTriangle className="w-3.5 h-3.5 text-red-400" /><span className="text-red-400">HARDLOCKED — run ended with breach</span></>
+                  <><AlertTriangle className="w-3.5 h-3.5 text-red-400" /><span className="text-red-400">HARDLOCKED: run ended with breach</span></>
                 ) : testResult?.status === "cancelled" ? (
-                  <><Square className="w-3.5 h-3.5 text-white/40" /><span className="text-white/40">STOPPED — run cancelled</span></>
+                  <><Square className="w-3.5 h-3.5 text-white/40" /><span className="text-white/40">STOPPED: run cancelled</span></>
                 ) : (
-                  <><CheckCircle2 className="w-3.5 h-3.5 text-green-400" /><span className="text-green-400">COMPLETE — all modules finished</span></>
+                  <><CheckCircle2 className="w-3.5 h-3.5 text-green-400" /><span className="text-green-400">COMPLETE: all modules finished</span></>
                 )}
               </div>
               <span className="text-[10px] font-mono text-white/25">RUN #{runId}</span>
@@ -455,7 +455,7 @@ export default function TestRun() {
                     <span className="text-[10px] font-mono text-white/40">EFFICIENCY</span>
                   </div>
                   <div data-testid="metric-efficiency" className="text-xl font-bold font-mono text-amber-300">
-                    {agg.concurrencyEfficiency ?? "—"}
+                    {agg.concurrencyEfficiency ?? "-"}
                   </div>
                   <div className="text-[9px] font-mono text-white/25 mt-0.5">speedup vs sequential</div>
                 </CardContent>
@@ -478,14 +478,14 @@ export default function TestRun() {
                     <div data-testid="metric-wall-clock" className={`text-2xl font-bold font-mono ${isRunning ? "text-amber-300" : "text-white"}`}>
                       {isRunning && liveWallClockMs !== null
                         ? <>{formatMs(liveWallClockMs)}<span className="text-xs text-white/30 ml-1 animate-pulse">live</span></>
-                        : agg.wallClockMs !== null ? formatMs(agg.wallClockMs) : "—"}
+                        : agg.wallClockMs !== null ? formatMs(agg.wallClockMs) : "-"}
                     </div>
                     <div className="text-[9px] font-mono text-white/25">actual elapsed time for this run</div>
                   </div>
                   <div className="space-y-1">
                     <div className="text-[10px] font-mono text-white/35 uppercase tracking-wider">Est. Sequential</div>
                     <div data-testid="metric-sequential" className="text-2xl font-bold font-mono text-white/70">
-                      {agg.estimatedSequentialMs !== null ? formatMs(agg.estimatedSequentialMs) : "—"}
+                      {agg.estimatedSequentialMs !== null ? formatMs(agg.estimatedSequentialMs) : "-"}
                     </div>
                     <div className="text-[9px] font-mono text-white/25">sum of all module durations</div>
                   </div>
@@ -509,7 +509,7 @@ export default function TestRun() {
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm font-mono text-white/50 tracking-wider">PERFORMANCE REPORT</CardTitle>
                 <CardDescription className="text-xs">
-                  Modules sorted by duration — slowest first. Use this to identify bottlenecks that inflate sequential run times.
+                  Modules sorted by duration, slowest first. Use this to identify bottlenecks that inflate sequential run times.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -553,7 +553,7 @@ export default function TestRun() {
                           <td className="py-2 text-center">
                             {mod.dependencyBreaches > 0
                               ? <AlertTriangle className="w-3 h-3 text-red-400 mx-auto" />
-                              : <span className="text-white/20">—</span>
+                              : <span className="text-white/20">-</span>
                             }
                           </td>
                         </tr>

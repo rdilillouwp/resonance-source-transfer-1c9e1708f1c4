@@ -189,15 +189,15 @@ export default function DownloadsHub() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono text-white/40 uppercase tracking-wider">
             <div className="flex items-center gap-1.5">
               <FileText className="w-3 h-3" />
-              <span>HTML Report — Full formatted session report with all phases, symbols, and audit trail</span>
+              <span>HTML Report: Full formatted session report with all phases, symbols, and audit trail</span>
             </div>
             <div className="flex items-center gap-1.5">
               <Download className="w-3 h-3" />
-              <span>JSON Report — Machine-readable structured data for analysis</span>
+              <span>JSON Report: Machine-readable structured data for analysis</span>
             </div>
             <div className="flex items-center gap-1.5">
               <Package className="w-3 h-3" />
-              <span>Output Bundle — Compiled output data (observations, symbols, copy, tags)</span>
+              <span>Output Bundle: Compiled output data (observations, symbols, copy, tags)</span>
             </div>
           </div>
         </div>

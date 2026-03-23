@@ -418,7 +418,7 @@ export async function runCrossRunPatternDetection(currentSessionId: number): Pro
         sessionId: currentSessionId,
         action: "cross_run_pattern_memory_blocked",
         details: {
-          reason: "Evidence credibility gate: memory ineligible — unresolved conflicts detected",
+          reason: "Evidence credibility gate: memory ineligible  -  unresolved conflicts detected",
           eligibleCount: memoryGate.eligibleCount,
           totalCount: memoryGate.totalCount,
           eligibleSourceClasses: memoryGate.eligibleSourceClasses,

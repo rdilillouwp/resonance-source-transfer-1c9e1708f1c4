@@ -235,7 +235,7 @@ function AtAGlanceSummary({ data }: { data: PublicSessionViewData }) {
 
 function SelfCorrectionReportPanel({ report }: { report: SelfCorrectionReport }) {
   const isAdminReport = 'inferredTaskType' in report && 'recoverabilityScore' in report;
-  const displayReason = report.correctionApplied || report.recoveryReason || "—";
+  const displayReason = report.correctionApplied || report.recoveryReason || "-";
 
   return (
     <div
@@ -274,13 +274,13 @@ function SelfCorrectionReportPanel({ report }: { report: SelfCorrectionReport })
             <div>
               <span style={{ color: "rgba(255,255,255,0.35)" }}>Inferred Task Type</span>
               <div className="font-mono text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="sc-inferred-task-type">
-                {report.inferredTaskType ? `${report.inferredTaskType.categoryId} / ${report.inferredTaskType.typeId}` : "—"}
+                {report.inferredTaskType ? `${report.inferredTaskType.categoryId} / ${report.inferredTaskType.typeId}` : "-"}
               </div>
             </div>
             <div>
               <span style={{ color: "rgba(255,255,255,0.35)" }}>Recoverability Score</span>
               <div className="font-mono text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="sc-recoverability-score">
-                {report.recoverabilityScore !== null && report.recoverabilityScore !== undefined ? `${report.recoverabilityScore}/100` : "—"}
+                {report.recoverabilityScore !== null && report.recoverabilityScore !== undefined ? `${report.recoverabilityScore}/100` : "-"}
               </div>
             </div>
             <div>
@@ -294,7 +294,7 @@ function SelfCorrectionReportPanel({ report }: { report: SelfCorrectionReport })
         <div>
           <span style={{ color: "rgba(255,255,255,0.35)" }}>Correction Changed Outcome</span>
           <div className="font-mono text-xs mt-0.5" style={{ color: report.correctionChangedOutcome ? "rgba(255,191,0,0.9)" : "rgba(255,255,255,0.7)" }} data-testid="sc-changed-outcome">
-            {report.correctionChangedOutcome ? "Yes — task type was reclassified from original selection" : "No — original task type preserved"}
+            {report.correctionChangedOutcome ? "Yes: task type was reclassified from original selection" : "No: original task type preserved"}
           </div>
         </div>
         {isAdminReport && report.missingElements && report.missingElements.length > 0 && (
@@ -342,7 +342,7 @@ function generateCertificationDoc(data: PublicSessionViewData): string {
   const timestamp = new Date(data.createdAt).toISOString();
   const lines = [
     "╔══════════════════════════════════════════════════════════════╗",
-    "║              RESONANCE — ANALYSIS REPORT                    ║",
+    "║              RESONANCE - ANALYSIS REPORT                    ║",
     "╚══════════════════════════════════════════════════════════════╝",
     "",
     "┌──────────────────────────────────────────────────────────────┐",
@@ -361,7 +361,7 @@ function generateCertificationDoc(data: PublicSessionViewData): string {
     "",
     `Quality Score:     ${data.integrityScore}%`,
     `Steps Completed:   ${data.completedCount} / ${data.routePhaseCount}`,
-    `Validation Pass:   ${data.status === "completed" ? "Complete" : "Incomplete — review required"}`,
+    `Validation Pass:   ${data.status === "completed" ? "Complete" : "Incomplete, review required"}`,
     `Result: ${data.proof?.validationResult || "N/A"}`,
     "",
     "─── VERIFICATION ─────────────────────────────────────────────",
@@ -372,8 +372,8 @@ function generateCertificationDoc(data: PublicSessionViewData): string {
     "─── STEP SUMMARY ─────────────────────────────────────────────",
     "",
     data.status === "completed"
-      ? "  Full protocol execution: Complete — all validation stages passed"
-      : "  Protocol execution: Incomplete — not all validation stages passed",
+      ? "  Full protocol execution: Complete. All validation stages passed."
+      : "  Protocol execution: Incomplete. Not all validation stages passed.",
   ];
 
   if (data.userInput) {
@@ -390,7 +390,7 @@ function generateCertificationDoc(data: PublicSessionViewData): string {
   if (data.protocolOutput) {
     lines.push(data.protocolOutput);
   } else if (data.hardlockReason) {
-    lines.push("[OUTPUT HELD BACK — NEEDS REVIEW]");
+    lines.push("[OUTPUT HELD BACK - NEEDS REVIEW]");
     lines.push(data.hardlockReason);
   }
 
@@ -768,7 +768,7 @@ export default function SessionView() {
             <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.10)", background: "rgba(0,229,255,0.04)" }}>
               <Shield className="w-3.5 h-3.5" style={{ color: "#00e5ff" }} />
               <span className="font-orbitron text-sm tracking-wider" style={{ color: "rgba(0,229,255,0.85)" }}>Structured Analysis Output</span>
-              <span className="text-sm" style={{ color: "rgba(0,229,255,0.35)" }}>— verified by multi-stage protocol</span>
+              <span className="text-sm" style={{ color: "rgba(0,229,255,0.35)" }}>- verified by multi-stage protocol</span>
             </div>
             <div className="p-5">
               <FormattedOutput text={data.protocolOutput} testId="text-protocol-output" textColor="text-white/75" />
@@ -842,8 +842,8 @@ export default function SessionView() {
               )}
               <span className="text-sm font-semibold flex-1" style={{ color: data.status === "completed" ? "rgba(0,229,255,0.7)" : "rgba(239,68,68,0.7)" }}>
                 {data.status === "completed"
-                  ? "Full protocol execution: Complete — all validation stages passed"
-                  : "Protocol execution: Incomplete — review required"}
+                  ? "Full protocol execution: Complete. All validation stages passed."
+                  : "Protocol execution: Incomplete. Review required."}
               </span>
               <span className="text-sm" style={{ color: "rgba(255,255,255,0.25)" }}>Details</span>
               {detailsOpen
@@ -861,7 +861,7 @@ export default function SessionView() {
                   ].map(({ label, value }) => (
                     <div key={label} className="space-y-0.5">
                       <div className="text-sm uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.3)" }}>{label}</div>
-                      <div className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.65)" }}>{value || "—"}</div>
+                      <div className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.65)" }}>{value || "-"}</div>
                     </div>
                   ))}
                 </div>
@@ -879,7 +879,7 @@ export default function SessionView() {
                         <div key={label as string} className="space-y-0.5">
                           <div className="text-sm uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.3)" }}>{label}</div>
                           <div className="text-sm font-mono font-bold" style={{ color: "rgba(0,229,255,0.65)" }} data-testid={`text-proof-${(label as string).toLowerCase().replace(/\s/g, "-")}`}>
-                            {value || "—"}
+                            {value || "-"}
                           </div>
                         </div>
                       ))}

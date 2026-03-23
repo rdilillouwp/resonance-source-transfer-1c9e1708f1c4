@@ -219,7 +219,7 @@ async function advanceSessionInner(
         hardlocked: false,
         sessionComplete: false,
         nextPhaseIndex: currentPhaseIndex,
-        message: `BLOCKED: Phase ${currentPhaseIndex + 1} cannot execute — prerequisite ${priorPhase.id} not satisfied.`,
+        message: `BLOCKED: Phase ${currentPhaseIndex + 1} cannot execute  -  prerequisite ${priorPhase.id} not satisfied.`,
         completionSignal: signal,
         dependencyViolation: true,
       };
@@ -244,7 +244,7 @@ async function advanceSessionInner(
           quarantinedEvidenceItemIds.add(item.evidenceItemId);
         }
         const lines: string[] = [
-          "EVIDENCE CREDIBILITY GATE (Phase IX-B — Structural Enforcement):",
+          "EVIDENCE CREDIBILITY GATE (Phase IX-B  -  Structural Enforcement):",
           "",
           `Evaluated: ${evidenceItems.length} evidence items. Approved: ${eligible.length}. Quarantined/excluded: ${quarantined.length}.`,
           `Elimination-eligible: ${elimEligible.length}.`,
@@ -820,7 +820,7 @@ async function gatherPriorSpines(
     const phase = phases[i];
 
     if (quarantinedPhaseIds.has(phase.id)) {
-      priorContext[phase.id] = `[REDACTED BY PHASE IX-B: Phase ${phase.id} — all evidence from this phase was classified as Decision Class 4/5 or injection-detected. Content structurally excluded.]`;
+      priorContext[phase.id] = `[REDACTED BY PHASE IX-B: Phase ${phase.id}  -  all evidence from this phase was classified as Decision Class 4/5 or injection-detected. Content structurally excluded.]`;
       continue;
     }
 
@@ -829,10 +829,10 @@ async function gatherPriorSpines(
     if (hasQuarantinedItems && approvedEvidenceByPhase) {
       const approved = approvedEvidenceByPhase.get(phase.id) || [];
       if (approved.length === 0) {
-        priorContext[phase.id] = `[REDACTED BY PHASE IX-B: Phase ${phase.id} — no approved evidence remaining after IX-B filtering.]`;
+        priorContext[phase.id] = `[REDACTED BY PHASE IX-B: Phase ${phase.id}  -  no approved evidence remaining after IX-B filtering.]`;
       } else {
         const quarantinedCount = phaseToQuarantinedTexts.get(phase.id)?.length ?? 0;
-        const header = `[IX-B FILTERED CONTEXT: Phase ${phase.id} — ${approved.length} approved evidence item(s), ${quarantinedCount} quarantined item(s) structurally excluded]`;
+        const header = `[IX-B FILTERED CONTEXT: Phase ${phase.id}  -  ${approved.length} approved evidence item(s), ${quarantinedCount} quarantined item(s) structurally excluded]`;
         const approvedContent = approved.map((text, idx) => `[Approved Evidence ${idx + 1}]: ${text}`).join("\n\n");
         priorContext[phase.id] = `${header}\n\n${approvedContent}`;
       }

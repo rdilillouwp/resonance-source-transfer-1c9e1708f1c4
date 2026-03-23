@@ -179,7 +179,7 @@ function AccountSection() {
             </div>
             <div>
               <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Name</div>
-              <div className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="text-account-name">{user.displayName || "—"}</div>
+              <div className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="text-account-name">{user.displayName || "-"}</div>
             </div>
             <div>
               <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Role</div>
@@ -385,7 +385,7 @@ function AccountSection() {
                 {showRecoveryCodes && verify2FAMutation.data?.recoveryCodes && (
                   <div className="rounded-lg p-3" style={{ background: "rgba(251,191,36,0.06)", border: "1px solid rgba(251,191,36,0.2)" }}>
                     <p className="text-[11px] font-mono font-bold mb-2" style={{ color: "#fbbf24" }}>
-                      Recovery Codes — Save these somewhere safe!
+                      Recovery Codes - Save these somewhere safe!
                     </p>
                     <div className="grid grid-cols-2 gap-1">
                       {verify2FAMutation.data.recoveryCodes.map((code: string, i: number) => (
@@ -539,7 +539,7 @@ export default function ProfilePage() {
                   </div>
                   <div>
                     <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Label</div>
-                    <div className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="text-code-label">{profile.label || "—"}</div>
+                    <div className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="text-code-label">{profile.label || "-"}</div>
                   </div>
                   <div>
                     <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Sessions Used</div>

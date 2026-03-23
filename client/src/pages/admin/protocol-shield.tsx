@@ -152,13 +152,13 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
   const inputCls = "bg-white/[0.04] border border-white/10 rounded-md px-3 py-2.5 text-sm font-mono text-white/70 placeholder:text-white/50 focus:outline-none focus:border-amber-500/30 transition-colors w-full";
 
   const phaseOptions = [
-    { id: "phase_1", label: "Phase I — Content Cataloguing" },
-    { id: "phase_2", label: "Phase II — Pattern Extraction" },
-    { id: "phase_3", label: "Phase III — Emotional Classification" },
-    { id: "phase_4", label: "Phase IV — Signal Analysis" },
-    { id: "phase_5", label: "Phase V — Persona Layering" },
-    { id: "phase_6", label: "Phase VI — Pattern Profiling" },
-    { id: "phase_7", label: "Phase VII — Readiness Mapping" },
+    { id: "phase_1", label: "Phase I: Content Cataloguing" },
+    { id: "phase_2", label: "Phase II: Pattern Extraction" },
+    { id: "phase_3", label: "Phase III: Emotional Classification" },
+    { id: "phase_4", label: "Phase IV: Signal Analysis" },
+    { id: "phase_5", label: "Phase V: Persona Layering" },
+    { id: "phase_6", label: "Phase VI: Pattern Profiling" },
+    { id: "phase_7", label: "Phase VII: Readiness Mapping" },
   ];
 
   return (

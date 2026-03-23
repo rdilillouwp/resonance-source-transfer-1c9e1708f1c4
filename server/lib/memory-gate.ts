@@ -188,7 +188,7 @@ export async function getMemoryContext(inviteCodeId: number): Promise<string | n
       sections.push("");
     }
 
-    sections.push("NOTE: Use memory context to enhance analysis — do not let it override direct evidence from current input.");
+    sections.push("NOTE: Use memory context to enhance analysis. Do not let it override direct evidence from current input.");
 
     return sections.join("\n");
   } catch (err) {

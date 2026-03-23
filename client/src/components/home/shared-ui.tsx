@@ -58,7 +58,7 @@ export function CircularGauge({ score, label, size = 108 }: { score: number | nu
       </svg>
       <div className="relative text-center select-none">
         <div className="font-bold font-mono leading-none" style={{ fontSize: size < 90 ? 14 : 18, color }}>
-          {score === null ? "—" : `${safeScore}%`}
+          {score === null ? "-" : `${safeScore}%`}
         </div>
         <div className="text-sm uppercase tracking-wider text-white/55 mt-0.5">{label}</div>
       </div>

@@ -407,7 +407,7 @@ function ComparisonTable({ plans }: { plans: SubscriptionPlan[] }) {
                     {plan.allowedTiers.includes(tier) ? (
                       <Check className="w-4 h-4 text-green-400/70 mx-auto" />
                     ) : (
-                      <span className="text-white/15">—</span>
+                      <span className="text-white/15">-</span>
                     )}
                   </td>
                 ))}

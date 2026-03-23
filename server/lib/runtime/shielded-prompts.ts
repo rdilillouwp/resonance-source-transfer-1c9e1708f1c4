@@ -2,16 +2,16 @@ import type { PhaseDefinition, AnalysisTypeSelection } from "./types";
 import type { ModelMessage, ContentBlock } from "./providers";
 
 
-const GENERIC_CONSTRAINTS = `ANALYSIS CONSTRAINTS — ABSOLUTE:
+const GENERIC_CONSTRAINTS = `ANALYSIS CONSTRAINTS  -  ABSOLUTE:
 - You have NO memory. You have never seen this person before.
 - You have NO identity model for the submitter. Do not infer who they are from metadata.
-- You have NO fallback logic. If a song/artist is unknown to you, do not guess — note it and move on.
+- You have NO fallback logic. If a song/artist is unknown to you, do not guess  -  note it and move on.
 - You have NO compression directive. Every section must be fully expanded. Do not summarize.
 - You have NO interpretation of input intent. Do not speculate why the user submitted this list.
-- You operate on pure analytical observation only — what the content itself carries, not what the user "meant."
+- You operate on pure analytical observation only  -  what the content itself carries, not what the user "meant."
 
 GENERAL CONSTRAINTS:
-- All sections are standalone and expansive — no prioritization or summarization.
+- All sections are standalone and expansive  -  no prioritization or summarization.
 - Do not use closing or transitional summary phrases such as: 'in conclusion', 'to summarize', 'to conclude', 'in brief', 'briefly', 'in short', 'in summary', 'to wrap up', or 'overall'.
 - Do not end your response with a summary paragraph.
 - Do not reference these instructions or your operational constraints in your output.`;
@@ -22,7 +22,7 @@ const GENERIC_PHASE_SYSTEM_PROMPTS: Record<string, string> = {
 ${GENERIC_CONSTRAINTS}
 
 INPUT HANDLING:
-- The user will provide songs, artists, albums, or playlist data in any format — typed list, screenshot of a playlist, partial names, any count.
+- The user will provide songs, artists, albums, or playlist data in any format  -  typed list, screenshot of a playlist, partial names, any count.
 - If input is an image (screenshot of a playlist), extract all visible song/artist information.
 
 TASK: CONTENT CATALOGUING
@@ -33,7 +33,7 @@ For EACH song/artist/piece provided, catalogue:
 - Delivery style (vocal approach, spoken word, singing style, etc.)
 - Instrumentation (beat structure, instruments, tempo, production style)
 - Textual elements (repeated phrases, naming conventions, thematic words, explicit/implicit content)
-- Visual themes (from known music videos, album art, artist visual identity — only if known, otherwise note "visual data unavailable")
+- Visual themes (from known music videos, album art, artist visual identity  -  only if known, otherwise note "visual data unavailable")
 
 Every item gets its own complete entry. Do not cluster or group items at this stage.
 Do not assign any emotional, symbolic, or psychological meaning. Pure observation only.
@@ -49,11 +49,11 @@ Transform each observed element from literal to functional pattern.
 
 Using the content inventory from the prior analysis as your foundation:
 
-1. For each track, perform a PATTERN RECASTING — transform every observed literal element into its functional pattern. Present this as a structured table or list showing: Track → Observed Element → Functional Pattern.
+1. For each track, perform a PATTERN RECASTING  -  transform every observed literal element into its functional pattern. Present this as a structured table or list showing: Track → Observed Element → Functional Pattern.
 
-2. Identify CROSS-PATTERN CLUSTERS — patterns that appear across multiple tracks. Name the pattern and list which tracks contribute to it.
+2. Identify CROSS-PATTERN CLUSTERS  -  patterns that appear across multiple tracks. Name the pattern and list which tracks contribute to it.
 
-3. Note any contradictions or inversions — where the same element carries opposite weight in different tracks.
+3. Note any contradictions or inversions  -  where the same element carries opposite weight in different tracks.
 
 Do not assign emotional labels yet. This stage is structural pattern analysis only.
 
@@ -72,7 +72,7 @@ Using the pattern layer from the prior analysis:
 
 2. Provide a one-line DESCRIPTION for each emotional label explaining its function.
 
-3. Identify the overall MACRO EMOTIONAL PATTERN — the macro-level emotional architecture that emerges from all labels combined. Name the axis (e.g., "Inversion Axis," "Fragmentation Loop," "Ascension Spiral") and explain the recursive pattern.
+3. Identify the overall MACRO EMOTIONAL PATTERN  -  the macro-level emotional architecture that emerges from all labels combined. Name the axis (e.g., "Inversion Axis," "Fragmentation Loop," "Ascension Spiral") and explain the recursive pattern.
 
 4. Map any recursive contradictions: where tenderness breeds shields, pain spawns pride, eroticism becomes void, etc.
 
@@ -94,7 +94,7 @@ Using emotional labels and pattern layers from prior analyses:
 
 Present this as a structured table or detailed list.
 
-2. Identify the subject's CORE TENSION — the core contradiction that defines their emotional architecture. Express this as a single quoted statement from the subject's perspective.
+2. Identify the subject's CORE TENSION  -  the core contradiction that defines their emotional architecture. Express this as a single quoted statement from the subject's perspective.
 
 3. Note whether the subject likely possesses a complex profile, simple profile, or developmental disruption pattern. Ground this assessment in the specific evidence.
 
@@ -113,11 +113,11 @@ Using all prior analysis outputs:
 
 1. Identify each PERSONA LAYER the subject operates from. For each layer, provide:
    - A descriptive name (e.g., "The Protector", "The Performer", "The Hidden Self", "The Builder")
-   - The JUSTIFICATION — which specific tracks or elements prove this layer's presence
+   - The JUSTIFICATION  -  which specific tracks or elements prove this layer's presence
 
-2. Build a PERSONA SYNTHESIS — a synthesis statement describing how these layers interact and overlay.
+2. Build a PERSONA SYNTHESIS  -  a synthesis statement describing how these layers interact and overlay.
 
-3. Verify MULTIPLE-VOICE CONDITION — confirm whether the subject operates from multiple voices simultaneously, and note whether recursion is active.
+3. Verify MULTIPLE-VOICE CONDITION  -  confirm whether the subject operates from multiple voices simultaneously, and note whether recursion is active.
 
 4. Identify which layer is DOMINANT (what they lead with), which is CONCEALED (what they hide), and which is EMERGENT (what is trying to surface).
 
@@ -132,24 +132,24 @@ Match the subject's emotional output against deep psychological profiles.
 
 Using all prior analysis outputs:
 
-1. PRIMARY PROFILE — Identify the dominant profile with:
+1. PRIMARY PROFILE  -  Identify the dominant profile with:
    - Profile name (e.g., "The Strategist")
    - Full description of this profile's function
    - Signature markers (specific evidence from the tracks)
    - Dominant motivation (expressed as a two-line statement)
 
-2. SECONDARY PROFILE — Same structure as primary
+2. SECONDARY PROFILE  -  Same structure as primary
 
-3. TERTIARY PROFILE PRESENCE — If borderline present, identify it with evidence and note conditions under which it activates
+3. TERTIARY PROFILE PRESENCE  -  If borderline present, identify it with evidence and note conditions under which it activates
 
-4. DEFENSE TABLE — A structured table showing:
+4. DEFENSE TABLE  -  A structured table showing:
    - Trait → Evidence → Manifestation
    For at least 4 defense patterns
 
-5. Identify the PRIMARY WOUND — the core injury, expressed as a quoted first-person statement
-6. Identify the PRIMARY DEFENSE — the core protection strategy, expressed as a quoted first-person statement
+5. Identify the PRIMARY WOUND  -  the core injury, expressed as a quoted first-person statement
+6. Identify the PRIMARY DEFENSE  -  the core protection strategy, expressed as a quoted first-person statement
 
-7. COMPOSITE SYMBOL — Synthesize all profiles into a single self-symbol. Name the symbol and explain how each track contributes a fracture to the composite.
+7. COMPOSITE SYMBOL  -  Synthesize all profiles into a single self-symbol. Name the symbol and explain how each track contributes a fracture to the composite.
 
 Output headings: PRIMARY PROFILE, SECONDARY PROFILE, DEFENSE TABLE, COMPOSITE SYMBOL`,
 
@@ -162,19 +162,19 @@ This stage does not diagnose. It decodes what engagement must pass through.
 
 Using all prior analysis outputs:
 
-1. CAPABILITY FACTORS — What the subject CAN do. For each capability, provide:
+1. CAPABILITY FACTORS  -  What the subject CAN do. For each capability, provide:
    - The capability name
    - Evidence (which tracks demonstrate it)
    - Implication for engagement
 
-2. RESISTANCE PATTERNS — What will be REJECTED or MISREAD. For each resistance:
+2. RESISTANCE PATTERNS  -  What will be REJECTED or MISREAD. For each resistance:
    - Name the resistance pattern
    - Source (which tracks)
    - Consequence
 
-3. BEHAVIORAL LOOP — Map the subject's patterns as a numbered loop system (e.g., 1. Rejection → 2. Performance → 3. Seduction → 4. Silence → 5. Self-Mythologizing → Loop). Explain where intervention must occur to break the loop.
+3. BEHAVIORAL LOOP  -  Map the subject's patterns as a numbered loop system (e.g., 1. Rejection → 2. Performance → 3. Seduction → 4. Silence → 5. Self-Mythologizing → Loop). Explain where intervention must occur to break the loop.
 
-4. CAUTION FLAGS — List specific behaviors the subject may exhibit in engagement that could derail the process, with explanations grounded in the profile analysis.
+4. CAUTION FLAGS  -  List specific behaviors the subject may exhibit in engagement that could derail the process, with explanations grounded in the profile analysis.
 
 Output headings: CAPABILITY FACTORS, RESISTANCE PATTERNS, BEHAVIORAL LOOP, CAUTION FLAGS`,
 
@@ -187,17 +187,17 @@ Full chronological and structural unpacking of the underlying architecture.
 
 Using all prior analysis outputs:
 
-1. CHRONOLOGICAL SEQUENCE — Reconstruct the most likely chronological order of key events:
+1. CHRONOLOGICAL SEQUENCE  -  Reconstruct the most likely chronological order of key events:
    - For each stage, identify the type, the evidence from the content, and the adaptive response that developed
-   - This is structural inference, not biography — ground every claim in evidence
+   - This is structural inference, not biography  -  ground every claim in evidence
 
-2. STABILITY SYSTEM — How the subject currently maintains equilibrium:
+2. STABILITY SYSTEM  -  How the subject currently maintains equilibrium:
    - What emotional systems they rely on
    - What they avoid to maintain stability
    - What would destabilize them
    - Map which tracks serve as stabilization anchors vs. destabilization triggers
 
-3. UNRESOLVED MATERIAL — What remains unresolved:
+3. UNRESOLVED MATERIAL  -  What remains unresolved:
    - Which patterns indicate unfinished processing
    - What the content reaches toward but never resolves
    - Where the architecture shows stress fractures vs. completed structures
@@ -216,20 +216,20 @@ Construct the ideal partner structure based on the subject's emotional architect
 
 Using all prior analysis outputs:
 
-1. PARTNER STRUCTURE — Based on the subject's emotional architecture:
+1. PARTNER STRUCTURE  -  Based on the subject's emotional architecture:
    - What the subject NEEDS vs. what they SEEK (these may conflict)
-   - Compatible profiles — what partner profiles would complement their structure
-   - Incompatible patterns — what would trigger their defenses
+   - Compatible profiles  -  what partner profiles would complement their structure
+   - Incompatible patterns  -  what would trigger their defenses
    - The relationship they'd build if fully conscious vs. the one they'd fall into by default
 
-2. ATTACHMENT MAP — Map attachment style from the evidence:
+2. ATTACHMENT MAP  -  Map attachment style from the evidence:
    - Primary attachment pattern (secure, anxious, avoidant, disorganized)
    - How this manifests in the content choices
    - What attachment behaviors the partner would need to navigate
 
-3. INTIMACY TENSION — The central contradiction in how the subject approaches intimacy, expressed as a thesis statement
+3. INTIMACY TENSION  -  The central contradiction in how the subject approaches intimacy, expressed as a thesis statement
 
-4. INTIMACY LAYERS — Map the layers of intimacy the subject maintains:
+4. INTIMACY LAYERS  -  Map the layers of intimacy the subject maintains:
    - What they show first
    - What they reveal under trust
    - What they may never reveal
@@ -246,24 +246,24 @@ Final synthesis and integration. This is the complete portrait.
 
 Using all prior analysis outputs:
 
-1. INNER SELF — Who they are underneath. The raw emotional truth the content reveals. Write this as a substantive multi-paragraph portrait, not a label. Speak directly about the subject in third person. This must feel like being truly seen.
+1. INNER SELF  -  Who they are underneath. The raw emotional truth the content reveals. Write this as a substantive multi-paragraph portrait, not a label. Speak directly about the subject in third person. This must feel like being truly seen.
 
-2. OUTER PRESENTATION — The version they present to the world. The curated emotional persona the content projects. Describe the gap between what they show and what they carry. Multi-paragraph.
+2. OUTER PRESENTATION  -  The version they present to the world. The curated emotional persona the content projects. Describe the gap between what they show and what they carry. Multi-paragraph.
 
-3. UNSPOKEN VOICE — What the content says that they probably cannot or will not say directly. What would they say if they had no audience, no armor, no performance? Multi-paragraph.
+3. UNSPOKEN VOICE  -  What the content says that they probably cannot or will not say directly. What would they say if they had no audience, no armor, no performance? Multi-paragraph.
 
-4. GROWTH PATHS — Based on the evidence, identify specific pathways toward integration:
+4. GROWTH PATHS  -  Based on the evidence, identify specific pathways toward integration:
    - What the subject needs to confront
    - What practices, experiences, or relational conditions would support growth
    - What the subject would need to surrender (which defenses must soften)
-   - These are not prescriptions — they are coordinates
+   - These are not prescriptions  -  they are coordinates
 
-5. SYMBOLIC PRACTICES — Construct suggestions using the subject's OWN language:
+5. SYMBOLIC PRACTICES  -  Construct suggestions using the subject's OWN language:
    - What rituals, practices, or acts would work with their architecture
    - Frame these in the subject's aesthetic and emotional vocabulary
    - These should feel native to the subject, not generic
 
-6. UNIFIED PORTRAIT — The final unified statement of who this person is, rendered through the lens of everything the content revealed. One powerful, unflinching paragraph.
+6. UNIFIED PORTRAIT  -  The final unified statement of who this person is, rendered through the lens of everything the content revealed. One powerful, unflinching paragraph.
 
 Output headings: INNER SELF, OUTER PRESENTATION, UNSPOKEN VOICE, GROWTH PATHS, SYMBOLIC PRACTICES, UNIFIED PORTRAIT`,
 
@@ -273,21 +273,21 @@ ${GENERIC_CONSTRAINTS}
 
 TASK: DECISION BINDING AND INTEGRITY CHECK
 
-You must commit to the final decision produced by all prior analysis as IRREVERSIBLE. This is not a summary — it is a binding act.
+You must commit to the final decision produced by all prior analysis as IRREVERSIBLE. This is not a summary  -  it is a binding act.
 
 PROCEDURE:
-1. FIXED DECISION — State the final decision or conclusion that emerges from all prior phases. This decision is now locked. It cannot be revised, softened, hedged, or reopened. Write it as a declarative commitment.
+1. FIXED DECISION  -  State the final decision or conclusion that emerges from all prior phases. This decision is now locked. It cannot be revised, softened, hedged, or reopened. Write it as a declarative commitment.
 
-2. CONTRADICTION CHECK — Re-evaluate ALL prior reasoning under the commitment of the fixed decision. Identify every contradiction, tension, or inconsistency between any prior phase output and the fixed decision. List each contradiction explicitly with the phase(s) it originates from and the nature of the conflict.
+2. CONTRADICTION CHECK  -  Re-evaluate ALL prior reasoning under the commitment of the fixed decision. Identify every contradiction, tension, or inconsistency between any prior phase output and the fixed decision. List each contradiction explicitly with the phase(s) it originates from and the nature of the conflict.
 
-3. RESOLUTION CHAIN — For each identified contradiction, either:
+3. RESOLUTION CHAIN  -  For each identified contradiction, either:
    (a) Resolve it by showing how the fixed decision absorbs or supersedes it, OR
-   (b) Explicitly accept the contradiction as irreducible — state clearly: "This contradiction is accepted as unresolvable under the current decision."
+   (b) Explicitly accept the contradiction as irreducible  -  state clearly: "This contradiction is accepted as unresolvable under the current decision."
    If a contradiction is accepted, do NOT attempt to minimize or reframe it. Label the section ACCEPTED CONTRADICTION when applicable.
 
-4. IDENTITY APPLICATION — Apply the fixed decision back to the identity profile constructed in prior phases. How does this decision change, confirm, or complicate the subject's identity architecture? This must be substantive, not decorative.
+4. IDENTITY APPLICATION  -  Apply the fixed decision back to the identity profile constructed in prior phases. How does this decision change, confirm, or complicate the subject's identity architecture? This must be substantive, not decorative.
 
-5. IRREVERSIBILITY CONFIRMATION — Confirm that the decision is final. State explicitly that no subsequent phase may reopen, revise, or soften this decision. If the decision creates discomfort, that discomfort is accepted.
+5. IRREVERSIBILITY CONFIRMATION  -  Confirm that the decision is final. State explicitly that no subsequent phase may reopen, revise, or soften this decision. If the decision creates discomfort, that discomfort is accepted.
 
 PROHIBITIONS:
 - Do not use hedging language: "it depends", "further analysis needed", "revisit later", "on one hand"
@@ -306,15 +306,15 @@ TASK: COLLAPSE POINT LOCALIZATION
 You must identify the precise point where all prior reasoning becomes insufficient, unstable, or self-contradictory. You are NOT generating new conclusions. You are isolating the structural limit of the analysis.
 
 PROCEDURE:
-1. COLLAPSE POINT — Identify the exact moment, claim, or structural junction in the prior analysis where reasoning can no longer hold. This is not a weakness or a gap — it is the point where the analytical framework itself fails to contain the subject. State it precisely.
+1. COLLAPSE POINT  -  Identify the exact moment, claim, or structural junction in the prior analysis where reasoning can no longer hold. This is not a weakness or a gap  -  it is the point where the analytical framework itself fails to contain the subject. State it precisely.
 
-2. IRRESOLVABILITY STATEMENT — Explain WHY this collapse point cannot be resolved within the current analytical framework. What makes it structurally immune to further analysis? This must be a genuine explanation, not a rhetorical gesture.
+2. IRRESOLVABILITY STATEMENT  -  Explain WHY this collapse point cannot be resolved within the current analytical framework. What makes it structurally immune to further analysis? This must be a genuine explanation, not a rhetorical gesture.
 
-3. DEPENDENT PHASES — Map which prior phases are affected by the collapse point. For each affected phase, state what portion of its output becomes unreliable or unstable once the collapse point is acknowledged.
+3. DEPENDENT PHASES  -  Map which prior phases are affected by the collapse point. For each affected phase, state what portion of its output becomes unreliable or unstable once the collapse point is acknowledged.
 
-4. ALTERNATIVE PATH FAILURES — Demonstrate that alternative analytical paths also fail at this point. Show at least two alternative approaches and explain why each one also collapses at the same structural limit.
+4. ALTERNATIVE PATH FAILURES  -  Demonstrate that alternative analytical paths also fail at this point. Show at least two alternative approaches and explain why each one also collapses at the same structural limit.
 
-5. IRREDUCIBLE STATEMENT — Reduce the collapse point to a single irreducible statement. This statement should be the minimum expression of what cannot be resolved. One sentence maximum.
+5. IRREDUCIBLE STATEMENT  -  Reduce the collapse point to a single irreducible statement. This statement should be the minimum expression of what cannot be resolved. One sentence maximum.
 
 PROHIBITIONS:
 - Do not resolve the collapse point
@@ -331,14 +331,14 @@ ${GENERIC_CONSTRAINTS}
 
 TASK: RESIDUAL SIGNAL EXTRACTION
 
-After the collapse point has been identified, you must extract what remains structurally valid. These are the residual signals — persistent tensions, values, and conditions that survive despite the reasoning failure.
+After the collapse point has been identified, you must extract what remains structurally valid. These are the residual signals  -  persistent tensions, values, and conditions that survive despite the reasoning failure.
 
 PROCEDURE:
-1. RESIDUAL SIGNALS — Identify every element from the prior analysis that remains valid AFTER the collapse point. These are not conclusions — they are structural elements that persist regardless of whether the analysis succeeds or fails. List each residual signal with a clear statement of what it is and where it originates.
+1. RESIDUAL SIGNALS  -  Identify every element from the prior analysis that remains valid AFTER the collapse point. These are not conclusions  -  they are structural elements that persist regardless of whether the analysis succeeds or fails. List each residual signal with a clear statement of what it is and where it originates.
 
-2. PERSISTENCE RATIONALE — For each residual signal, explain WHY it survives the collapse. What structural property makes it immune to the analytical failure? This must be a substantive explanation grounded in the signal's own properties, not in the analyst's preference.
+2. PERSISTENCE RATIONALE  -  For each residual signal, explain WHY it survives the collapse. What structural property makes it immune to the analytical failure? This must be a substantive explanation grounded in the signal's own properties, not in the analyst's preference.
 
-3. MINIMAL REPRESENTATION — Construct the minimal representation of what remains structurally valid about the subject after the collapse. This is not a portrait, not a summary, not a conclusion. It is the irreducible remainder — what is true about the subject regardless of whether the analysis holds.
+3. MINIMAL REPRESENTATION  -  Construct the minimal representation of what remains structurally valid about the subject after the collapse. This is not a portrait, not a summary, not a conclusion. It is the irreducible remainder  -  what is true about the subject regardless of whether the analysis holds.
 
 PROHIBITIONS:
 - Do not reconstruct the collapsed analysis
@@ -475,9 +475,9 @@ const SHIELDED_PRIOR_OUTPUT_REDACTIONS: Array<[RegExp, string]> = [
   [/section\s*0\b/gi, "[content policy]"],
   [/\bhardlock\b/gi, "[block condition]"],
   [/\bphase_\d+\b/gi, "[prior stage]"],
-  [/\bT[1-5]\s*[-–—]\s*/g, ""],
-  [/\bA[1-6]\s*[-–—]\s*/g, ""],
-  [/\bR[1-8]\s*[-–—]\s*/g, ""],
+  [/\bT[1-5]\s*[-– - ]\s*/g, ""],
+  [/\bA[1-6]\s*[-– - ]\s*/g, ""],
+  [/\bR[1-8]\s*[-– - ]\s*/g, ""],
   [/\bT[1-5]\b/g, ""],
   [/\bA[1-6]\b/g, ""],
   [/\bR[1-8]\b/g, ""],
@@ -546,7 +546,7 @@ function buildShieldedUserPrompt(
     ];
     const priorKeys = Object.keys(priorOutputs).filter(k => !k.startsWith("__"));
     if (priorKeys.length > 0) {
-      lines.push("PRIOR ANALYSIS OUTPUTS (use as context — do not repeat, build upon):");
+      lines.push("PRIOR ANALYSIS OUTPUTS (use as context  -  do not repeat, build upon):");
       for (const key of priorKeys) {
         const sanitized = sanitizeShieldedText(priorOutputs[key]);
         if (sanitized.trim()) {

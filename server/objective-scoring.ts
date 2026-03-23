@@ -109,7 +109,7 @@ Rules:
 - Decisive factors should name the 2-4 most impactful differentiators between the outputs.
 - Each justification must be under 100 characters.
 - Each decisive factor must be under 120 characters.
-- No markdown, no explanation — just the JSON object.`;
+- No markdown, no explanation, just the JSON object.`;
 
   const result = await callModel({
     provider: "openai",

@@ -173,10 +173,10 @@ function ScoringExplainer() {
           </p>
           <ul className="space-y-1 pl-3">
             <li>
-              <span className="text-white/50">Outcome</span> (40% weight) — Was the final answer correct, relevant, clear, and useful?
+              <span className="text-white/50">Outcome</span> (40% weight): Was the final answer correct, relevant, clear, and useful?
             </li>
             <li>
-              <span className="text-white/50">Process</span> (60% weight) — How rigorous was the reasoning? Did it show its work, consider alternatives, and maintain structural discipline?
+              <span className="text-white/50">Process</span> (60% weight): How rigorous was the reasoning? Did it show its work, consider alternatives, and maintain structural discipline?
             </li>
           </ul>
           <p className="text-white/30">

@@ -196,7 +196,7 @@ function fallbackRiskAnalysis(
     riskScore: Math.min(100, Math.max(0, Math.round(score))),
     riskBreakdown: flags,
     psychProfile: {
-      traits: ["Automated fallback analysis — AI unavailable"],
+      traits: ["Automated fallback analysis: AI unavailable"],
       intentSignals: [],
       redFlags: [],
       summary: "Risk score generated from heuristics. AI analysis was unavailable.",

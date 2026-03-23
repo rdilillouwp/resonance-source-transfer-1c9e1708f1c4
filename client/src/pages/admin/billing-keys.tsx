@@ -166,7 +166,7 @@ export default function BillingKeys() {
             {newKeyPlaintext ? (
               <div className="space-y-3" data-testid="panel-new-key-plaintext">
                 <div className="text-xs font-mono text-amber-400/70 uppercase tracking-wider">
-                  Copy this key now — it will not be shown again
+                  Copy this key now. It will not be shown again.
                 </div>
                 <div className="flex items-center gap-2 bg-black/30 rounded-lg border border-amber-500/25 px-4 py-3">
                   <code className="font-mono text-sm text-amber-400 flex-1 break-all" data-testid="text-new-key">{newKeyPlaintext}</code>
@@ -254,7 +254,7 @@ export default function BillingKeys() {
                 >
                   <span className="text-white/75">{key.keyPrefix}...****</span>
                   <span className="text-white/55 truncate">{orgNameMap.get(key.orgId) || `Org #${key.orgId}`}</span>
-                  <span className="text-white/55 truncate">{key.label || "—"}</span>
+                  <span className="text-white/55 truncate">{key.label || "-"}</span>
                   <span className="text-white/55 text-xs">{key.scopes.join(", ")}</span>
                   <div className="flex items-center gap-2">
                     <Badge variant="outline" className={`h-4 px-1.5 text-xs font-mono font-bold ${key.status === "active" ? "text-green-400 border-green-500/25 bg-green-950/30" : "text-red-400 border-red-500/25 bg-red-950/30"}`}>

@@ -168,7 +168,7 @@ function buildUserPrompt(
     ];
     const priorKeys = Object.keys(priorOutputs).filter(k => !k.startsWith("__"));
     if (priorKeys.length > 0) {
-      lines.push("PRIOR ANALYSIS OUTPUTS (use as context — do not repeat, build upon):");
+      lines.push("PRIOR ANALYSIS OUTPUTS (use as context  -  do not repeat, build upon):");
       for (let idx = 0; idx < priorKeys.length; idx++) {
         const sanitized = sanitizePriorOutput(priorOutputs[priorKeys[idx]]);
         if (sanitized.trim()) {

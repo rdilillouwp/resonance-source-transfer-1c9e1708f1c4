@@ -116,7 +116,7 @@ export function ForensicPanel({ report }: { report: HardlockReport }) {
             <p className="text-xs font-mono text-white/65">
               Phase: <span className="text-white/80">{report.phaseId || "Unknown"}</span>
               {report.phaseName && report.phaseName !== report.phaseId && (
-                <> — <span className="text-white/70">{report.phaseName}</span></>
+                <>: <span className="text-white/70">{report.phaseName}</span></>
               )}
             </p>
           </div>

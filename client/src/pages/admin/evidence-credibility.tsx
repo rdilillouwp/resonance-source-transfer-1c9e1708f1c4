@@ -293,7 +293,7 @@ function ClaimCard({ claim }: { claim: ClaimWithScores }) {
       <Dialog open={showOverrideDialog} onOpenChange={setShowOverrideDialog}>
         <DialogContent className="bg-zinc-900 border-zinc-700">
           <DialogHeader>
-            <DialogTitle>Adjust Credibility Score — Claim #{claim.id}</DialogTitle>
+            <DialogTitle>Adjust Credibility Score: Claim #{claim.id}</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
             <div>
@@ -658,7 +658,7 @@ function ContradictionGraph() {
               {contradictions.map((edge, i) => (
                 <div key={`c-${i}`} className="flex items-center gap-2 text-xs text-red-400" data-testid={`contradiction-edge-${i}`}>
                   <XCircle className="w-3 h-3" />
-                  <span>E#{edge.from} ↔ E#{edge.to} — disagree (difference: {(edge.scoreDelta * 100).toFixed(0)}%)</span>
+                  <span>E#{edge.from} ↔ E#{edge.to}: contradiction (Δ{(edge.scoreDelta * 100).toFixed(0)}%)</span>
                 </div>
               ))}
             </div>
@@ -669,7 +669,7 @@ function ContradictionGraph() {
               {supports.map((edge, i) => (
                 <div key={`s-${i}`} className="flex items-center gap-2 text-xs text-emerald-400" data-testid={`support-edge-${i}`}>
                   <CheckCircle2 className="w-3 h-3" />
-                  <span>E#{edge.from} ↔ E#{edge.to} — agree (difference: {(edge.scoreDelta * 100).toFixed(0)}%)</span>
+                  <span>E#{edge.from} ↔ E#{edge.to}: supporting (Δ{(edge.scoreDelta * 100).toFixed(0)}%)</span>
                 </div>
               ))}
             </div>
@@ -686,7 +686,7 @@ function EvidenceIntakeSection({ evidenceList }: { evidenceList: EvidenceObject[
     <Collapsible open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2">
         <span className="text-xs font-mono text-white/55 uppercase tracking-widest flex items-center gap-2">
-          <FileSearch className="w-3.5 h-3.5" /> All Evidence — every piece of evidence submitted to the system ({evidenceList.length} items)
+          <FileSearch className="w-3.5 h-3.5" /> Evidence Intake Log: All evidence objects submitted to the system ({evidenceList.length} items)
         </span>
         {open ? <ChevronDown className="w-4 h-4 text-white/50" /> : <ChevronRight className="w-4 h-4 text-white/50" />}
       </CollapsibleTrigger>
@@ -707,7 +707,7 @@ function MemoryPatternsSection({ memoryPatterns }: { memoryPatterns: MemoryPatte
     <Collapsible open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger className="w-full flex items-center justify-between px-1 py-2">
         <span className="text-xs font-mono text-white/55 uppercase tracking-widest flex items-center gap-2">
-          <Shield className="w-3.5 h-3.5" /> Stored Patterns — evidence the system has learned and will remember ({memoryPatterns.length} patterns)
+          <Shield className="w-3.5 h-3.5" /> Pattern Memory: Evidence patterns stored for long-term learning ({memoryPatterns.length} patterns)
         </span>
         {open ? <ChevronDown className="w-4 h-4 text-white/50" /> : <ChevronRight className="w-4 h-4 text-white/50" />}
       </CollapsibleTrigger>
@@ -740,7 +740,7 @@ export default function EvidenceCredibility() {
     <div className="space-y-8" data-testid="evidence-credibility-page">
       <WolfPageHeader
         title="Evidence Quality"
-        subtitle="Score and verify evidence used in runs — check credibility, track where information came from, and decide what gets stored in memory"
+        subtitle="Score and verify evidence used in runs. Check credibility, track where information came from, and decide what gets stored in memory."
         icon={Shield}
       />
       <SectionHelper text="This page shows all evidence the system has collected. Each piece is scored on 12 dimensions to determine how trustworthy it is, and whether it's strong enough to be stored in long-term memory." />

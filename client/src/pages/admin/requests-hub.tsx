@@ -47,7 +47,7 @@ export default function RequestsHub() {
     <div className="space-y-8 animate-in fade-in duration-500" data-testid="page-requests-hub">
       <WolfPageHeader
         title="People & Access"
-        subtitle="Manage who can use the platform — review requests, approve access, and create invite codes"
+        subtitle="Manage who can use the platform: review requests, approve access, and create invite codes"
         icon={Inbox}
       />
       <SectionHelper text="Review and approve API key requests and user access requests. Switch tabs to see each category." />

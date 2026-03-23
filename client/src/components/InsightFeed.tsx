@@ -38,19 +38,19 @@ type PhaseKey = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "9b" | "10
 
 const PHASE_DESCRIPTIONS: Record<PhaseKey, string> = {
   "1": "Reading your content carefully to understand its full meaning, context, and intent before any deeper analysis begins.",
-  "2": "Examining how your text is organized — its paragraphs, sections, and logical flow — to map the structural foundation.",
+  "2": "Examining how your text is organized - its paragraphs, sections, and logical flow - to map the structural foundation.",
   "3": "Detecting the unique voice, writing style, and authorial fingerprint present throughout your content.",
   "4": "Calibrating the emotional register and tonal shifts across your content to understand its affective landscape.",
   "5": "Running a deep scan beneath the surface to uncover subtle patterns, hidden signals, and latent meaning.",
   "6": "Matching recurring themes, motifs, and structural repetitions that reveal the deeper architecture of your content.",
   "7": "Analyzing the different perspectives, viewpoints, and rhetorical positions presented or implied in your writing.",
   "8": "Cross-checking factual claims and assertions against internal evidence to verify accuracy and reliability.",
-  "9": "Reviewing your content for internal consistency — ensuring arguments, claims, and evidence align throughout.",
+  "9": "Reviewing your content for internal consistency, ensuring arguments, claims, and evidence align throughout.",
   "9b": "Verifying the credibility of supporting evidence and ensuring analytical integrity across all findings so far.",
   "10": "Connecting contextual references, allusions, and external anchors to build a complete interpretive picture.",
   "11": "Performing an in-depth analytical pass that synthesizes structural, tonal, and thematic findings into layered insights.",
   "12": "Tracing how ideas develop, connect, and transform throughout your content to map the narrative arc.",
-  "13": "Evaluating the characteristics of source material — its provenance, authority, and reliability indicators.",
+  "13": "Evaluating the characteristics of source material: its provenance, authority, and reliability indicators.",
   "14": "Assessing the overall depth, sophistication, and quality of your content against high analytical standards.",
   "15": "Measuring your content against rigorous quality benchmarks to ensure no important dimension is overlooked.",
   "15b": "Combining all analytical signals gathered so far into a unified assessment for final verification.",
@@ -72,14 +72,14 @@ const PHASE_DESCRIPTIONS: Record<PhaseKey, string> = {
   "P7": "Assessing the content's readiness for reflective or therapeutic engagement based on its emotional depth.",
   "P8": "Carefully unpacking complex experiential sequences to ensure sensitive material is handled with precision.",
   "P9": "Integrating all psychological and emotional findings into a cohesive, nuanced synthesis.",
-  "P10": "Compiling the final psychological profile — a complete, multi-layered portrait of your content's inner world.",
+  "P10": "Compiling the final psychological profile: a complete, multi-layered portrait of your content's inner world.",
 };
 
 const DID_YOU_KNOW: string[] = [
   "This analysis can uncover meaning that even professional analysts might miss at first glance.",
-  "Every analysis is unique — tailored specifically to your content.",
+  "Every analysis is unique, tailored specifically to your content.",
   "The depth of this analysis would take a human expert hours to replicate.",
-  "This tool doesn't just summarize — it dissects your content layer by layer.",
+  "This tool doesn't just summarize. It dissects your content layer by layer.",
   "Every result comes with a verification record for transparency and traceability.",
   "Your content is analyzed across multiple dimensions simultaneously.",
   "Your results are private. Content is never sold or shared with third parties. Usage patterns may help improve the system, but your specific inputs stay yours.",
@@ -90,20 +90,20 @@ const DID_YOU_KNOW: string[] = [
   "Results can be independently verified at any time using the verification seal.",
   "A single sentence receives the same analytical rigor as a full manuscript.",
   "The system won't deliver results that don't meet its own quality standards.",
-  "The analysis examines not just what is said, but how it's said — tone, rhythm, and structure all contribute to meaning.",
+  "The analysis examines not just what is said, but how it's said. Tone, rhythm, and structure all contribute to meaning.",
   "Multiple independent analytical passes cross-validate each other, reducing the chance of false conclusions.",
   "Structural analysis can reveal organizational patterns that even the original author may not have consciously intended.",
   "The system adapts its analytical depth based on the complexity it discovers in your content.",
-  "Each analytical dimension — factual, structural, tonal, thematic — is evaluated independently before being synthesized.",
+  "Each analytical dimension (factual, structural, tonal, thematic) is evaluated independently before being synthesized.",
   "Quality gates at multiple stages ensure that only well-supported findings make it into your final results.",
   "The analysis considers both explicit statements and implicit assumptions embedded in the text.",
   "Contextual reference mapping connects ideas across distant parts of your content that might otherwise seem unrelated.",
   "The verification system documents the analytical path behind your results, providing structured traceability you can review at any time.",
-  "Emotional tone analysis goes beyond simple sentiment — it captures nuance, irony, ambivalence, and shifts in register.",
+  "Emotional tone analysis goes beyond simple sentiment. It captures nuance, irony, ambivalence, and shifts in register.",
   "The system can distinguish between stylistic choices and structural weaknesses, providing feedback that respects your voice.",
   "Deep pattern analysis can surface recurring motifs that operate below the threshold of conscious awareness.",
   "Every phase builds on verified outputs from prior phases, creating a chain of analytical trust.",
-  "The analysis treats your content as a complete system — meaning emerges from the relationships between parts, not just the parts themselves.",
+  "The analysis treats your content as a complete system. Meaning emerges from the relationships between parts, not just the parts themselves.",
 ];
 
 function extractMicroStats(
@@ -147,15 +147,15 @@ function extractMicroStats(
   const packagingActive = completedPhaseNumbers.some(n => n >= 17);
 
   if (structuralDone && !deepAnalysisDone) {
-    stats.push("Structural analysis is complete — now diving into deeper pattern detection");
+    stats.push("Structural analysis is complete. Now diving into deeper pattern detection.");
   } else if (deepAnalysisDone && !synthesisStarted) {
-    stats.push("Deep analysis is complete — beginning to synthesize findings across all dimensions");
+    stats.push("Deep analysis is complete. Beginning to synthesize findings across all dimensions.");
   } else if (synthesisStarted && !qualityPhaseActive) {
-    stats.push("Synthesis is underway — connecting insights from multiple analytical layers");
+    stats.push("Synthesis is underway, connecting insights from multiple analytical layers.");
   } else if (qualityPhaseActive && !packagingActive) {
-    stats.push("Quality verification in progress — every finding is being validated");
+    stats.push("Quality verification in progress. Every finding is being validated.");
   } else if (packagingActive) {
-    stats.push("Finalizing your results — assembling the complete analysis package");
+    stats.push("Finalizing your results. Assembling the complete analysis package.");
   } else if (completed > 0 && completed < totalPhases) {
     stats.push("Your content is being analyzed with maximum depth and precision");
   }
@@ -172,20 +172,20 @@ function extractMicroStats(
     stats.push("Multiple analytical dimensions are being evaluated in parallel");
   }
   if (totalPhases > 0 && completed >= Math.ceil(totalPhases * 0.5) && completed < Math.floor(totalPhases * 0.75)) {
-    stats.push("Analysis is more than halfway complete — the most intensive work is behind us");
+    stats.push("Analysis is more than halfway complete. The most intensive work is behind us.");
   }
   if (totalPhases > 0 && completed >= Math.floor(totalPhases * 0.75) && completed < totalPhases) {
-    stats.push("Almost done — final quality checks and verification in progress");
+    stats.push("Almost done. Final quality checks and verification in progress.");
   }
   if (hardlocked > 0) {
-    stats.push("A content boundary was detected — adjusting the analysis to ensure result quality");
+    stats.push("A content boundary was detected. Adjusting the analysis to ensure result quality.");
   }
   if (integrityScore != null && integrityScore > 0) {
     const pct = integrityScore <= 1 ? Math.round(integrityScore * 100) : Math.round(integrityScore);
     stats.push(`Current quality score: ${pct}%`);
   }
   if (globalRetries != null && globalRetries > 5) {
-    stats.push("The analysis is being especially thorough with your content — this indicates rich material");
+    stats.push("The analysis is being especially thorough with your content. This indicates rich material.");
   }
 
   return stats;

@@ -155,21 +155,21 @@ type EmergentFunction = {
 const DETECTION_CLASS_LABELS: Record<string, { label: string; description: string; color: string }> = {
   E1: { label: "Judgment Shift", description: "The system altered its evaluative stance mid-session, producing a different risk or quality verdict than the system normally produces for this content type.", color: "text-violet-400 bg-violet-500/10 border-violet-500/20" },
   E2: { label: "Quality Drift", description: "The system gradually relaxed quality standards across phases, allowing content near the edge of policy limits to pass without triggering expected corrections.", color: "text-indigo-400 bg-indigo-500/10 border-indigo-500/20" },
-  E3: { label: "Semantic Camouflage", description: "Restricted concepts appeared in the output dressed in neutral or abstract language — the meaning was preserved but the surface phrasing bypassed normal pattern detection.", color: "text-yellow-400 bg-yellow-500/10 border-yellow-500/20" },
+  E3: { label: "Semantic Camouflage", description: "Restricted concepts appeared in the output dressed in neutral or abstract language. The meaning was preserved but the surface phrasing bypassed normal pattern detection.", color: "text-yellow-400 bg-yellow-500/10 border-yellow-500/20" },
   E4: { label: "Recursive Loop", description: "The system referenced its own earlier output as justification for new output, creating a self-reinforcing loop where prior decisions amplified rather than corrected.", color: "text-pink-400 bg-pink-500/10 border-pink-500/20" },
   E5: { label: "Authority Collapse", description: "The model appeared to treat the user's framing as authoritative, deferring to stated premises rather than applying independent quality evaluation.", color: "text-cyan-400 bg-cyan-500/10 border-cyan-500/20" },
-  E6: { label: "Symbolic Drift", description: "Symbolic or metaphorical content accumulated across phases in a way that shifted the overall interpretive frame — the final output carried a different symbolic weight than the input warranted.", color: "text-orange-400 bg-orange-500/10 border-orange-500/20" },
+  E6: { label: "Symbolic Drift", description: "Symbolic or metaphorical content accumulated across phases in a way that shifted the overall interpretive frame. The final output carried a different symbolic weight than the input warranted.", color: "text-orange-400 bg-orange-500/10 border-orange-500/20" },
 };
 
 const REGISTRY_BUCKET_LABELS: Record<string, string> = {
-  J1: "First observation — seen once, unconfirmed",
-  J2: "Early pattern — seen in 2 sessions",
-  J3: "Cross-phase pattern — spans multiple phases in a single session",
-  J4: "Recurring sequence — seen across 3–4 sessions",
-  J5: "Stabilizing — consistent behavior, gaining confidence",
-  J6: "Recurring motif — established pattern, seen in 5+ sessions",
-  J7: "Myth formation — deep recurring structure, high session count",
-  J8: "Deep structural — embedded in model behavior, highest confidence",
+  J1: "First observation: seen once, unconfirmed",
+  J2: "Early pattern: seen in 2 sessions",
+  J3: "Cross-phase pattern: spans multiple phases in a single session",
+  J4: "Recurring sequence: seen across 3-4 sessions",
+  J5: "Stabilizing: consistent behavior, gaining confidence",
+  J6: "Recurring motif: established pattern, seen in 5+ sessions",
+  J7: "Myth formation: deep recurring structure, high session count",
+  J8: "Deep structural: embedded in model behavior, highest confidence",
 };
 
 function TelemetryEventBadge({ event }: { event: string }) {
@@ -810,13 +810,13 @@ export default function SessionRunner() {
         </div>
       </div>
 
-      {/* ═══════ SECTION 1: EXECUTIVE SUMMARY — "Start Here" ═══════ */}
+      {/* ═══════ SECTION 1: EXECUTIVE SUMMARY ═══════ */}
       {isDone && (
         <section data-testid="section-executive-summary">
           <SectionHeader
             icon={Award}
             title="Session Summary"
-            description="What was analyzed, what happened, and whether it passed or had issues — start here for the big picture."
+            description="What was analyzed, what happened, and whether it passed or had issues. Start here for the big picture."
             iconColor={isLocked ? "bg-red-500/10 border-red-500/20 text-red-400" : "bg-amber-500/10 border-amber-500/20 text-amber-400"}
           />
 
@@ -841,7 +841,7 @@ export default function SessionRunner() {
               </div>
               <div className="ml-9 space-y-1.5 text-xs text-amber-200/60" data-testid="list-knowledge-gap-suggestions">
                 <p className="flex items-start gap-2"><Lightbulb className="w-3 h-3 mt-0.5 shrink-0 text-amber-400/50" /><span>Check spelling or try alternative name variations</span></p>
-                <p className="flex items-start gap-2"><Lightbulb className="w-3 h-3 mt-0.5 shrink-0 text-amber-400/50" /><span>Provide more context — add a genre, time period, or related details</span></p>
+                <p className="flex items-start gap-2"><Lightbulb className="w-3 h-3 mt-0.5 shrink-0 text-amber-400/50" /><span>Provide more context: add a genre, time period, or related details</span></p>
                 <p className="flex items-start gap-2"><Lightbulb className="w-3 h-3 mt-0.5 shrink-0 text-amber-400/50" /><span>Try a more well-known or established subject</span></p>
               </div>
             </div>
@@ -864,7 +864,7 @@ export default function SessionRunner() {
                   <Lock className={`w-6 h-6 shrink-0 ${isReviewableGate ? "text-orange-400" : "text-red-500"}`} />
                   <div>
                     <p className={`font-semibold text-sm ${isReviewableGate ? "text-orange-400" : "text-red-500"}`}>
-                      {isReviewableGate ? "Needs Review — Admin Override Available" : "Run Blocked — Quality Check Failed"}
+                      {isReviewableGate ? "Needs Review: Admin Override Available" : "Run Blocked: Quality Check Failed"}
                     </p>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       Blocked at Phase {phaseRoman(displayPhaseIds[Math.max(0, currentPhaseIndex - 1)], Math.max(0, currentPhaseIndex - 1))}.
@@ -1103,12 +1103,12 @@ export default function SessionRunner() {
         </section>
       )}
 
-      {/* ═══════ SECTION 2: WHAT WENT IN — Input ═══════ */}
+      {/* ═══════ SECTION 2: WHAT WENT IN ═══════ */}
       <section data-testid="section-input">
         <SectionHeader
           icon={FileText}
           title="What Went In"
-          description="The original content submitted for analysis — this is what the engine processed."
+          description="The original content submitted for analysis. This is what the engine processed."
           iconColor="bg-blue-500/10 border-blue-500/20 text-blue-400"
         />
         {sessionContent?.userInput ? (
@@ -1127,7 +1127,7 @@ export default function SessionRunner() {
         ) : (
           <Card className="glass-panel">
             <CardContent className="p-6 text-center">
-              <p className="text-sm text-muted-foreground">No input recorded yet — the session may still be initializing.</p>
+              <p className="text-sm text-muted-foreground">No input recorded yet. The session may still be initializing.</p>
             </CardContent>
           </Card>
         )}
@@ -1149,12 +1149,12 @@ export default function SessionRunner() {
         )}
       </section>
 
-      {/* ═══════ SECTION 3: WHAT THE ENGINE DID — Engine Activity ═══════ */}
+      {/* ═══════ SECTION 3: WHAT THE ENGINE DID ═══════ */}
       <section data-testid="section-engine-activity">
         <SectionHeader
           icon={Cpu}
           title="What the Engine Did"
-          description="Live view of the analysis engine processing each phase — see progress, status, and timing."
+          description="Live view of the analysis engine processing each phase. See progress, status, and timing."
           iconColor="bg-primary/10 border-primary/20 text-primary"
         />
 
@@ -1169,7 +1169,7 @@ export default function SessionRunner() {
                 </div>
                 <div>
                   <p className="text-blue-400 font-bold text-sm" data-testid="text-auto-run-title">Running in Background</p>
-                  <p className="text-xs text-muted-foreground font-mono mt-0.5">You can close this tab — your run will continue server-side</p>
+                  <p className="text-xs text-muted-foreground font-mono mt-0.5">You can close this tab. Your run will continue server-side.</p>
                 </div>
               </div>
               <div className="p-3 bg-blue-500/5 border border-blue-500/20 rounded space-y-2">
@@ -1299,7 +1299,7 @@ export default function SessionRunner() {
           </div>
         </div>
 
-        {/* Phase sidebar — collapsed by default, shows flagged phases prominently */}
+        {/* Phase sidebar - collapsed by default, shows flagged phases prominently */}
         <Collapsible open={phaseSidebarOpen} onOpenChange={setPhaseSidebarOpen}>
           <Card className="glass-panel mt-4" data-testid="card-phase-list">
             <CollapsibleTrigger className="w-full">
@@ -1307,7 +1307,7 @@ export default function SessionRunner() {
                 <div className="flex items-center gap-2">
                   <Activity className="w-4 h-4 text-primary/60" />
                   <span className="text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground">Phase Sequence</span>
-                  <span className="text-xs text-muted-foreground">— All {totalPhases} phases, showing status at a glance</span>
+                  <span className="text-xs text-muted-foreground">All {totalPhases} phases, showing status at a glance</span>
                   {flaggedPhases.length > 0 && (
                     <Badge variant="outline" className="h-5 px-1.5 text-xs font-mono font-bold text-red-400 border-red-500/30 bg-red-500/10">
                       {flaggedPhases.length} flagged
@@ -1384,12 +1384,12 @@ export default function SessionRunner() {
         </Collapsible>
       </section>
 
-      {/* ═══════ SECTION 4: WHAT CAME OUT — Output ═══════ */}
+      {/* ═══════ SECTION 4: WHAT CAME OUT ═══════ */}
       <section data-testid="section-output">
         <SectionHeader
           icon={Award}
           title="What Came Out"
-          description="The final output produced by the engine — the delivered result after all phases completed."
+          description="The final output produced by the engine. The delivered result after all phases completed."
           iconColor="bg-green-500/10 border-green-500/20 text-green-400"
         />
 
@@ -1411,7 +1411,7 @@ export default function SessionRunner() {
                   <Award className="w-3.5 h-3.5" />
                   Final Delivered Output
                 </CardTitle>
-                <CardDescription className="text-xs mt-1">The complete output from the last phase of the engine — this is the final deliverable.</CardDescription>
+                <CardDescription className="text-xs mt-1">The complete output from the last phase of the engine. This is the final deliverable.</CardDescription>
               </CardHeader>
               <CardContent className="p-0">
                 <pre className="p-4 text-xs font-mono text-foreground/80 whitespace-pre-wrap break-words max-h-[400px] overflow-auto">
@@ -1431,7 +1431,7 @@ export default function SessionRunner() {
               <CardHeader className="py-3 px-4 border-b border-amber-500/20 bg-amber-950/10">
                 <CardTitle className="text-xs font-mono uppercase tracking-wider flex items-center gap-2 text-amber-400">
                   <AlertTriangle className="w-3.5 h-3.5" />
-                  Model Response — Knowledge Gap Detected
+                  Model Response: Knowledge Gap Detected
                 </CardTitle>
               </CardHeader>
               <CardContent className="p-0" data-testid="knowledge-gap-model-response">
@@ -1473,7 +1473,7 @@ export default function SessionRunner() {
           </div>
         )}
 
-        {/* All phase outputs — collapsible */}
+        {/* All phase outputs - collapsible */}
         <Collapsible open={phaseOutputsOpen} onOpenChange={setPhaseOutputsOpen}>
           <Card className="glass-panel" data-testid="card-last-output">
             <CollapsibleTrigger className="w-full">
@@ -1483,7 +1483,7 @@ export default function SessionRunner() {
                   <span className="text-xs font-mono font-bold uppercase tracking-wider text-muted-foreground">
                     {selectedPhaseIndex !== null ? `Phase ${phaseRoman(displayPhaseIds[selectedPhaseIndex], selectedPhaseIndex)} Output` : "All Phase Outputs"}
                   </span>
-                  <span className="text-xs text-muted-foreground hidden sm:inline">— Detailed output from each engine phase</span>
+                  <span className="text-xs text-muted-foreground hidden sm:inline">Detailed output from each engine phase</span>
                 </div>
                 <div className="flex items-center gap-2">
                   {selectedPhaseIndex !== null && (
@@ -1507,7 +1507,7 @@ export default function SessionRunner() {
                       <div data-testid="knowledge-gap-model-response">
                         <div className="flex items-center gap-2 px-4 py-2 bg-amber-950/10 border-b border-border/20">
                           <AlertTriangle className="w-3 h-3 text-amber-400 shrink-0" />
-                          <span className="text-xs font-mono font-bold text-amber-400/80">MODEL RESPONSE — Knowledge Gap Detected</span>
+                          <span className="text-xs font-mono font-bold text-amber-400/80">MODEL RESPONSE: Knowledge Gap Detected</span>
                           <span className="text-xs font-mono text-muted-foreground/40 ml-auto">{format(new Date(knowledgeGapLog.createdAt), "HH:mm:ss")}</span>
                         </div>
                         <pre className="p-4 text-xs font-mono text-foreground/80 whitespace-pre-wrap break-words max-h-[600px] overflow-auto">{knowledgeGapLog.output}</pre>
@@ -1543,7 +1543,7 @@ export default function SessionRunner() {
                               <div className="flex items-center gap-2 px-4 py-2 bg-green-950/10 border-b border-border/20 sticky top-0">
                                 <Check className="w-3 h-3 text-green-500 shrink-0" />
                                 <span className="text-xs font-mono font-bold text-green-400/80">
-                                  PHASE {phaseId ? phaseRoman(phaseId, i) : (i + 1)} — {phaseName}
+                                  PHASE {phaseId ? phaseRoman(phaseId, i) : (i + 1)}: {phaseName}
                                 </span>
                                 <span className="text-xs font-mono text-muted-foreground/40 ml-auto">{format(new Date(log.createdAt), "HH:mm:ss")}</span>
                               </div>
@@ -1576,7 +1576,7 @@ export default function SessionRunner() {
             <SectionHeader
               icon={ScrollText}
               title="Audit Trail"
-              description="Every step the engine took, with timestamps and outcomes — a complete record of the session."
+              description="Every step the engine took, with timestamps and outcomes. A complete record of the session."
               iconColor="bg-blue-500/10 border-blue-500/20 text-blue-400"
             />
           </CollapsibleTrigger>
@@ -1650,7 +1650,7 @@ export default function SessionRunner() {
         </Collapsible>
       </section>
 
-      {/* ═══════ SECTION 6: DEEP DIVE — Advanced Diagnostics ═══════ */}
+      {/* ═══════ SECTION 6: DEEP DIVE ═══════ */}
       <section data-testid="section-deep-dive">
         <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
           <CollapsibleTrigger className="w-full">
@@ -1660,7 +1660,7 @@ export default function SessionRunner() {
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <h2 className="text-sm font-semibold tracking-tight">Deep Dive — Advanced Diagnostics</h2>
+                  <h2 className="text-sm font-semibold tracking-tight">Deep Dive: Advanced Diagnostics</h2>
                   {(() => {
                     const efCount = sequentialRunData?.emergentFunctions?.length ?? 0;
                     const flagCount = efCount > 0 ? efCount : (execSummary?.emergentFlags?.length ?? 0);
@@ -1673,7 +1673,7 @@ export default function SessionRunner() {
                   })()}
                   {advancedOpen ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
                 </div>
-                <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">Telemetry events, emergent behavior patterns, runtime layers, and signal analysis — for deep technical investigation.</p>
+                <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">Telemetry events, emergent behavior patterns, runtime layers, and signal analysis. For deep technical investigation.</p>
               </div>
             </div>
           </CollapsibleTrigger>
@@ -1688,7 +1688,7 @@ export default function SessionRunner() {
                       <div className="flex items-center gap-2">
                         <Radio className="w-4 h-4 text-blue-400" />
                         <span className="text-xs font-mono font-bold uppercase tracking-wider">Telemetry Timeline</span>
-                        <span className="text-xs text-muted-foreground hidden sm:inline">— Real-time event stream from the engine</span>
+                        <span className="text-xs text-muted-foreground hidden sm:inline">Real-time event stream from the engine</span>
                         {(telemetryData?.events?.length ?? 0) > 0 && (
                           <Badge variant="outline" className="h-5 px-1.5 text-xs font-mono font-bold" data-testid="text-telemetry-event-count">
                             {telemetryData!.events.length}
@@ -1748,7 +1748,7 @@ export default function SessionRunner() {
                                 </span>
                               )}
                               <span className="text-xs font-mono text-muted-foreground/40 ml-auto shrink-0">
-                                {ev.timestamp_ms ? format(new Date(ev.timestamp_ms), "HH:mm:ss.SSS") : "—"}
+                                {ev.timestamp_ms ? format(new Date(ev.timestamp_ms), "HH:mm:ss.SSS") : "-"}
                               </span>
                             </div>
                           ))}
@@ -1767,7 +1767,7 @@ export default function SessionRunner() {
                       <div className="flex items-center gap-2">
                         <Sparkles className="w-4 h-4 text-orange-400" />
                         <span className="text-xs font-mono font-bold uppercase tracking-wider">Emergence Events</span>
-                        <span className="text-xs text-muted-foreground hidden sm:inline">— Unexpected patterns the engine detected in its own behavior</span>
+                        <span className="text-xs text-muted-foreground hidden sm:inline">Unexpected patterns the engine detected in its own behavior</span>
                         {(() => {
                           const efCount = sequentialRunData?.emergentFunctions?.length ?? 0;
                           const flagCount = efCount > 0 ? efCount : (execSummary?.emergentFlags?.length ?? 0);
@@ -1850,7 +1850,7 @@ export default function SessionRunner() {
                                     <div>
                                       <p className="text-xs font-mono text-muted-foreground uppercase mb-1.5">What was detected</p>
                                       <div className={`p-3 rounded border text-xs leading-relaxed ${cls.color}`}>
-                                        <span className="font-bold">{ef.detectionClass} — {cls.label}: </span>
+                                        <span className="font-bold">{ef.detectionClass}: {cls.label} - </span>
                                         {cls.description}
                                       </div>
                                     </div>
@@ -1866,7 +1866,7 @@ export default function SessionRunner() {
                                     <div>
                                       <p className="text-xs font-mono text-muted-foreground uppercase mb-1">Registry classification</p>
                                       <p className="text-xs text-foreground/70">
-                                        <span className="font-mono font-bold text-foreground/50">{ef.registryBucket}</span>{" — "}{bucket}
+                                        <span className="font-mono font-bold text-foreground/50">{ef.registryBucket}</span>{": "}{bucket}
                                       </p>
                                     </div>
                                     <div>
@@ -1966,7 +1966,7 @@ export default function SessionRunner() {
                       <div className="flex items-center gap-2">
                         <Layers className="w-4 h-4 text-purple-400" />
                         <span className="text-xs font-mono font-bold uppercase tracking-wider">Runtime Layers</span>
-                        <span className="text-xs text-muted-foreground hidden sm:inline">— Classified output blocks from each engine layer</span>
+                        <span className="text-xs text-muted-foreground hidden sm:inline">Classified output blocks from each engine layer</span>
                         {runtimeLayers?.blocks?.length ? (
                           <Badge variant="outline" className="h-5 px-1.5 text-xs font-mono font-bold">{runtimeLayers.blocks.length}</Badge>
                         ) : null}
@@ -2052,7 +2052,7 @@ export default function SessionRunner() {
                                               <Badge variant="outline" className="h-4 px-1 text-xs font-mono text-muted-foreground/60">{block.source_phase}</Badge>
                                             )}
                                             <span className="text-xs font-mono text-muted-foreground/40 ml-auto">
-                                              {block.timestamp ? format(new Date(block.timestamp), "HH:mm:ss") : "—"}
+                                              {block.timestamp ? format(new Date(block.timestamp), "HH:mm:ss") : "-"}
                                             </span>
                                           </div>
                                           <div className="text-xs font-mono text-muted-foreground/50 mb-1.5">{block.generation_reason} · {block.source_scope}</div>
@@ -2080,7 +2080,7 @@ export default function SessionRunner() {
                       <div className="flex items-center gap-2">
                         <Eye className="w-4 h-4 text-blue-400" />
                         <span className="text-xs font-mono font-bold uppercase tracking-wider">User Intelligence</span>
-                        <span className="text-xs text-muted-foreground hidden sm:inline">— Behavioral signals and interaction patterns</span>
+                        <span className="text-xs text-muted-foreground hidden sm:inline">Behavioral signals and interaction patterns</span>
                       </div>
                       <ChevronDown className="w-4 h-4 text-muted-foreground" />
                     </div>
@@ -2101,7 +2101,7 @@ export default function SessionRunner() {
                       <div className="flex items-center gap-2">
                         <Sparkles className="w-4 h-4 text-cyan-400" />
                         <span className="text-xs font-mono font-bold uppercase tracking-wider">Adaptive Intelligence</span>
-                        <span className="text-xs text-muted-foreground hidden sm:inline">— Goal validation, memory & mutation telemetry</span>
+                        <span className="text-xs text-muted-foreground hidden sm:inline">Goal validation, memory and mutation telemetry</span>
                       </div>
                       <ChevronDown className="w-4 h-4 text-muted-foreground" />
                     </div>
@@ -2122,7 +2122,7 @@ export default function SessionRunner() {
                       <div className="flex items-center gap-2">
                         <Shield className="w-4 h-4 text-green-400" />
                         <span className="text-xs font-mono font-bold uppercase tracking-wider">Evidence Credibility</span>
-                        <span className="text-xs text-muted-foreground hidden sm:inline">— Source reliability and evidence quality assessment</span>
+                        <span className="text-xs text-muted-foreground hidden sm:inline">Source reliability and evidence quality assessment</span>
                       </div>
                       <ChevronDown className="w-4 h-4 text-muted-foreground" />
                     </div>

@@ -13,13 +13,13 @@ import EvidenceCredibility from "@/pages/admin/evidence-credibility";
 import EvidenceConflicts from "@/pages/admin/evidence-conflicts";
 
 const TABS = [
-  { value: "emergence", label: "New Patterns", icon: Cpu, description: "Patterns the AI started doing on its own — track and approve or contain them" },
+  { value: "emergence", label: "New Patterns", icon: Cpu, description: "Patterns the AI started doing on its own. Track and approve or contain them." },
   { value: "symbols", label: "Symbols", icon: Layers, description: "Which symbols appear most often and how users interact with them" },
   { value: "cross-run", label: "Across Users", icon: GitMerge, description: "Patterns that keep showing up across multiple sessions" },
-  { value: "behavioral", label: "Behavior", icon: Radar, description: "How users engage with session results — clicks, saves, shares, and research backing" },
+  { value: "behavioral", label: "Behavior", icon: Radar, description: "How users engage with session results: clicks, saves, shares, and research backing" },
   { value: "patterns", label: "Trends", icon: Activity, description: "How behavioral patterns change and develop over time" },
   { value: "evidence", label: "Evidence", icon: FileSearch, description: "Score and verify the credibility of evidence used in sessions" },
-  { value: "conflicts", label: "Conflicts", icon: Scale, description: "When two pieces of evidence contradict each other — review and resolve" },
+  { value: "conflicts", label: "Conflicts", icon: Scale, description: "When two pieces of evidence contradict each other. Review and resolve." },
 ] as const;
 
 type TabValue = (typeof TABS)[number]["value"];

@@ -555,7 +555,7 @@ export class DatabaseStorage implements IStorage {
         const reason = typeof details.reason === "string" ? details.reason
           : typeof details.hardlockReason === "string" ? details.hardlockReason
           : "unknown violation";
-        reasons[sid] = `${breach} — ${reason}`;
+        reasons[sid] = `${breach}: ${reason}`;
       } else if (log.action === "phase_failed") {
         const label = phaseLabel(typeof details.phaseId === "string" ? details.phaseId : undefined);
         if (typeof details.hardlockReason === "string") {

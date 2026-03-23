@@ -352,7 +352,7 @@ function checkMemoryEligibility(
   sourceType: EcpeSourceType
 ): { eligible: boolean; reason: string | null } {
   if (sourceType === "PromptProvidedClaim") {
-    return { eligible: false, reason: "PromptProvidedClaim — automatically memory-INELIGIBLE (prompt-injection defense)" };
+    return { eligible: false, reason: "PromptProvidedClaim  -  automatically memory-INELIGIBLE (prompt-injection defense)" };
   }
 
   if (credibilityScore < 0.70) {

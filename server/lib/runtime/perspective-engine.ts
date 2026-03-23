@@ -95,7 +95,7 @@ interface SelectionResult {
 }
 
 async function selectPerspectives(input: string, provider: ProviderName, userApiKey?: string): Promise<SelectionResult> {
-  const perspectiveList = PERSPECTIVE_POOL.map(p => `- ${p.id}: ${p.name} — ${p.description}`).join("\n");
+  const perspectiveList = PERSPECTIVE_POOL.map(p => `- ${p.id}: ${p.name}  -  ${p.description}`).join("\n");
 
   const messages: ModelMessage[] = [
     {

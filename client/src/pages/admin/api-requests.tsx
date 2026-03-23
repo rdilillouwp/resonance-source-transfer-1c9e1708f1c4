@@ -206,7 +206,7 @@ export default function ApiRequests() {
                 </div>
                 <div>
                   <label className="text-xs font-medium text-muted-foreground">Company</label>
-                  <p className="text-sm" data-testid="text-detail-company">{selectedDetail.request.company || "—"}</p>
+                  <p className="text-sm" data-testid="text-detail-company">{selectedDetail.request.company || "-"}</p>
                 </div>
                 <div>
                   <label className="text-xs font-medium text-muted-foreground">Usage Type</label>
@@ -214,11 +214,11 @@ export default function ApiRequests() {
                 </div>
                 <div>
                   <label className="text-xs font-medium text-muted-foreground">Expected Volume</label>
-                  <p className="text-sm" data-testid="text-detail-volume">{selectedDetail.request.expectedVolume || "—"}</p>
+                  <p className="text-sm" data-testid="text-detail-volume">{selectedDetail.request.expectedVolume || "-"}</p>
                 </div>
                 <div>
                   <label className="text-xs font-medium text-muted-foreground">Referral Source</label>
-                  <p className="text-sm">{selectedDetail.request.referralSource || "—"}</p>
+                  <p className="text-sm">{selectedDetail.request.referralSource || "-"}</p>
                 </div>
                 <div>
                   <label className="text-xs font-medium text-muted-foreground">Status</label>
@@ -258,7 +258,7 @@ export default function ApiRequests() {
                     {selectedDetail.userIntel.banned && (
                       <div className="flex items-center gap-1 text-red-600">
                         <AlertTriangle className="w-3 h-3" />
-                        Banned ({selectedDetail.userIntel.banPermanent ? "permanent" : "temporary"}) — {selectedDetail.userIntel.offenseCount} offense(s)
+                        Banned ({selectedDetail.userIntel.banPermanent ? "permanent" : "temporary"}), {selectedDetail.userIntel.offenseCount} offense(s)
                       </div>
                     )}
                   </CardContent>

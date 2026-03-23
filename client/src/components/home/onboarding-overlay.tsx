@@ -9,8 +9,8 @@ function useSteps() {
   const { tierTimes } = useRuntimeStats();
   return [
     {
-      title: "RESONANCE — AI Content Intelligence",
-      body: "RESONANCE is a deep analysis engine. It examines text, documents, and creative works across multiple analytical dimensions — surfacing meaning, patterns, and connections that surface-level AI tools consistently miss.",
+      title: "RESONANCE: AI Content Intelligence",
+      body: "RESONANCE is a deep analysis engine. It examines text, documents, and creative works across multiple analytical dimensions, surfacing meaning, patterns, and connections that surface-level AI tools consistently miss.",
     },
     {
       title: "The Analysis Engine",
@@ -22,7 +22,7 @@ function useSteps() {
     },
     {
       title: "Depth at Your Pace",
-      body: "The default view gives you everything you need to run an analysis. Expand 'Advanced Options' to access provider selection, content type tuning, model comparison, and notification settings — full control when you want it.",
+      body: "The default view gives you everything you need to run an analysis. Expand 'Advanced Options' to access provider selection, content type tuning, model comparison, and notification settings. Full control when you want it.",
     },
   ];
 }
@@ -96,7 +96,7 @@ export function OnboardingOverlay({ onDismiss }: { onDismiss: () => void }) {
               className="text-[11px] font-mono uppercase tracking-[0.18em]"
               style={{ color: "rgba(0,229,255,0.80)" }}
             >
-              Orientation — {step + 1} of {steps.length}
+              Orientation: {step + 1} of {steps.length}
             </span>
           </div>
           <button

@@ -31,7 +31,7 @@ function BundleCard({ title, icon: Icon, children, isEmpty }: { title: string; i
 
 function Field({ label, value }: { label: string; value: string | number | boolean | null | undefined }) {
   const display = value === null || value === undefined || value === "" ? (
-    <span className="text-white/55 italic">—</span>
+    <span className="text-white/55 italic">-</span>
   ) : (
     <span className="text-white/75">{String(value)}</span>
   );
@@ -48,7 +48,7 @@ function ListField({ label, items }: { label: string; items: string[] | undefine
     <div className="flex flex-col gap-1">
       <span className="text-xs font-mono text-white/55 uppercase tracking-widest">{label}</span>
       {!items?.length ? (
-        <span className="text-xs font-mono text-white/55 italic">—</span>
+        <span className="text-xs font-mono text-white/55 italic">-</span>
       ) : (
         <div className="flex flex-wrap gap-1.5">
           {items.map((item, i) => (

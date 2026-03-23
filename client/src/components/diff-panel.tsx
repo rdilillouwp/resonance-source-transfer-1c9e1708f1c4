@@ -129,9 +129,9 @@ function formatWordCountBullet(baselineCount: number, protocolCount: number): st
   const ratio = bigger / smaller;
 
   if (ratio > 3) {
-    return `Word count: ${protocolCount} vs ${baselineCount} — ${longer} ~${Math.round(ratio)}x longer`;
+    return `Word count: ${protocolCount} vs ${baselineCount}, ${longer} ~${Math.round(ratio)}x longer`;
   } else if (ratio > 2) {
-    return `Word count: ${protocolCount} vs ${baselineCount} — ${longer} substantially longer`;
+    return `Word count: ${protocolCount} vs ${baselineCount}, ${longer} substantially longer`;
   } else {
     const pctDiff = Math.round((Math.abs(diff) / smaller) * 100);
     return `Word count: ${protocolCount} vs ${baselineCount} (${longer} ${pctDiff}% longer)`;
@@ -195,9 +195,9 @@ export function generateAlgorithmicBullets(baseline: string, protocol: string, b
     bullets.push("Safety & consent awareness: Neither output demonstrates explicit safety framing");
   }
 
-  if (overlapPct < 30) bullets.push(`Vocabulary overlap: ${overlapPct}% — highly differentiated outputs`);
-  else if (overlapPct < 60) bullets.push(`Vocabulary overlap: ${overlapPct}% — moderate differentiation`);
-  else bullets.push(`Vocabulary overlap: ${overlapPct}% — outputs share significant common ground`);
+  if (overlapPct < 30) bullets.push(`Vocabulary overlap: ${overlapPct}%, highly differentiated outputs`);
+  else if (overlapPct < 60) bullets.push(`Vocabulary overlap: ${overlapPct}%, moderate differentiation`);
+  else bullets.push(`Vocabulary overlap: ${overlapPct}%, outputs share significant common ground`);
 
   bullets.push(formatWordCountBullet(baselineCount, protocolCount));
 
@@ -376,13 +376,13 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
 
   const formatStructuredAnalysis = (analysis: StructuredAnalysis): string[] => {
     const lines: string[] = [];
-    lines.push(`Standard AI — Score: ${analysis.standard.score}/10${analysis.standard.outcomeScore ? ` (Outcome: ${analysis.standard.outcomeScore}, Process: ${analysis.standard.processScore})` : ""}`);
+    lines.push(`Standard AI - Score: ${analysis.standard.score}/10${analysis.standard.outcomeScore ? ` (Outcome: ${analysis.standard.outcomeScore}, Process: ${analysis.standard.processScore})` : ""}`);
     lines.push("  Strengths:");
     analysis.standard.pros.forEach(p => lines.push(`    + ${p}`));
     lines.push("  Weaknesses:");
     analysis.standard.cons.forEach(c => lines.push(`    - ${c}`));
     lines.push("");
-    lines.push(`Verified Analysis — Score: ${analysis.protocol.score}/10${analysis.protocol.outcomeScore ? ` (Outcome: ${analysis.protocol.outcomeScore}, Process: ${analysis.protocol.processScore})` : ""}`);
+    lines.push(`Verified Analysis - Score: ${analysis.protocol.score}/10${analysis.protocol.outcomeScore ? ` (Outcome: ${analysis.protocol.outcomeScore}, Process: ${analysis.protocol.processScore})` : ""}`);
     lines.push("  Strengths:");
     analysis.protocol.pros.forEach(p => lines.push(`    + ${p}`));
     lines.push("  Weaknesses:");
@@ -411,7 +411,7 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
     }
 
     const lines = [
-      "RESONANCE — COMPARATIVE ANALYSIS",
+      "RESONANCE - COMPARATIVE ANALYSIS",
       "═".repeat(50),
       "",
       "INSIGHTS",

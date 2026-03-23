@@ -62,7 +62,7 @@ export function TermsModal({ onAccept }: { onAccept: () => void }) {
             </p>
           </div>
           <p className="text-[12px] sm:text-xs text-white/60 leading-relaxed">
-            Some content may not pass review. If your submission is not approved, no output will be released. This is by design — the system is built to enforce a strict standard.
+            Some content may not pass review. If your submission is not approved, no output will be released. This is by design. The system is built to enforce a strict standard.
           </p>
           <p className="text-[12px] sm:text-xs text-white/60 leading-relaxed">
             By using this tool you agree not to attempt to probe, test, or reverse-engineer the review process, submit content at scale or in an automated manner, or attempt to circumvent access restrictions. Repeated violations will result in permanent access restriction.

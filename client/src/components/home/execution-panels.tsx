@@ -59,9 +59,9 @@ function getPhaseGroupSummary(signals: ExecutionTraceSignal[]): string | null {
   const allValidation = validationIds.every(id => passedIds.has(id));
 
   if (allValidation) return "All core analysis and validation complete";
-  if (allSynthesis) return "Synthesis and integration complete — moving to validation";
-  if (allDeep) return "Deep analysis complete — entering synthesis stage";
-  if (allStructural) return "Structural analysis complete — beginning deep analysis";
+  if (allSynthesis) return "Synthesis and integration complete. Moving to validation";
+  if (allDeep) return "Deep analysis complete. Entering synthesis stage";
+  if (allStructural) return "Structural analysis complete. Beginning deep analysis";
   return null;
 }
 

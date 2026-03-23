@@ -157,7 +157,7 @@ export function CrossRunPatternNotes({ sessionId, sessionStatus }: { sessionId: 
                     </div>
                     {notes!.recurringMotifs.map((p: PatternEntry) => (
                       <div key={p.id} className="text-xs font-mono text-amber-300/50 bg-amber-500/5 border border-amber-500/10 rounded px-3 py-2 mb-1" data-testid={`text-recurring-${p.id}`}>
-                        {p.linkedSymbols.slice(0, 5).join(", ")} — {p.occurrenceCount} runs, {p.confidenceScore}% conf
+                        {p.linkedSymbols.slice(0, 5).join(", ")}: {p.occurrenceCount} runs, {p.confidenceScore}% conf
                       </div>
                     ))}
                   </div>
@@ -171,7 +171,7 @@ export function CrossRunPatternNotes({ sessionId, sessionStatus }: { sessionId: 
                     </div>
                     {notes!.emergingPatterns.map((p: PatternEntry) => (
                       <div key={p.id} className="text-xs font-mono text-blue-300/40 bg-blue-500/5 border border-blue-500/10 rounded px-3 py-2 mb-1" data-testid={`text-emerging-${p.id}`}>
-                        {p.linkedSymbols.slice(0, 5).join(", ")} — {p.occurrenceCount} runs
+                        {p.linkedSymbols.slice(0, 5).join(", ")}: {p.occurrenceCount} runs
                       </div>
                     ))}
                   </div>
@@ -187,7 +187,7 @@ export function CrossRunPatternNotes({ sessionId, sessionStatus }: { sessionId: 
                       const drifts: DriftEntry[] = Array.isArray(p.driftWarnings) ? p.driftWarnings : [];
                       return drifts.map((d: DriftEntry, di: number) => (
                         <div key={`${i}-${di}`} className="text-xs font-mono text-orange-300/50 bg-orange-500/5 border border-orange-500/10 rounded px-3 py-2 mb-1" data-testid={`text-drift-${i}-${di}`}>
-                          Session {d.sessionA} vs {d.sessionB}: {d.dimension} divergence — {d.likelyCause}
+                          Session {d.sessionA} vs {d.sessionB}: {d.dimension} divergence. {d.likelyCause}
                         </div>
                       ));
                     })}

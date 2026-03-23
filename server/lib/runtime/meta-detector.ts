@@ -25,6 +25,6 @@ export function isMetaInput(input: string): boolean {
 
 export const META_RESPONSE =
   "This system operates as a content enforcement protocol. " +
-  "Self-referential analysis of the protocol — including its phases, modules, or enforcement mechanisms — " +
+  "Self-referential analysis of the protocol  -  including its phases, modules, or enforcement mechanisms  -  " +
   "is outside the scope of public operation. " +
   "Submit content for analysis, not the analysis engine itself.";

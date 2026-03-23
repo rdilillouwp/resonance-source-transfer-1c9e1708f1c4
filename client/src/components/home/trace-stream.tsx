@@ -26,7 +26,7 @@ export function TraceStream({ runState, completedCount, phaseTimeline, tickerMes
       return;
     }
     if (runState === "running" && prevCountRef.current === 0 && completedCount === 0) {
-      setEvents([{ id: ++eventIdRef.current, time: nowStr(), type: "system", message: "Analysis initiated — deep scan sequence armed" }]);
+      setEvents([{ id: ++eventIdRef.current, time: nowStr(), type: "system", message: "Analysis initiated. Deep scan sequence armed." }]);
     }
   }, [runState]);
 
@@ -50,9 +50,9 @@ export function TraceStream({ runState, completedCount, phaseTimeline, tickerMes
 
   useEffect(() => {
     if (runState === "completed") {
-      setEvents(prev => [...prev, { id: ++eventIdRef.current, time: nowStr(), type: "system", message: "ANALYSIS COMPLETE — RESULTS APPROVED" }]);
+      setEvents(prev => [...prev, { id: ++eventIdRef.current, time: nowStr(), type: "system", message: "ANALYSIS COMPLETE: RESULTS APPROVED" }]);
     } else if (runState === "hardlocked") {
-      setEvents(prev => [...prev, { id: ++eventIdRef.current, time: nowStr(), type: "error", message: `NEEDS REVIEW — ${hardlockReason ?? "Output held back for quality check"}` }]);
+      setEvents(prev => [...prev, { id: ++eventIdRef.current, time: nowStr(), type: "error", message: `NEEDS REVIEW: ${hardlockReason ?? "Output held back for quality check"}` }]);
     }
   }, [runState]);
 

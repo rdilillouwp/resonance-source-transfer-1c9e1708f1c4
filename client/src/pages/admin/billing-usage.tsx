@@ -191,7 +191,7 @@ export default function BillingUsage() {
             <Card className="glass-panel overflow-hidden" data-testid="panel-org-ledger">
               <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center gap-2">
                 <CreditCard className="w-4 h-4 text-white/50" />
-                <span className="text-sm font-mono text-white/75">Credits Ledger — {orgDetail.org.name}</span>
+                <span className="text-sm font-mono text-white/75">Credits Ledger: {orgDetail.org.name}</span>
               </div>
               <CardContent className="p-0">
                 {orgDetail.ledger.length === 0 ? (
@@ -224,7 +224,7 @@ export default function BillingUsage() {
             <div className="px-4 py-3 border-b border-white/5 bg-black/20 flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-white/50" />
               <span className="text-sm font-mono text-white/75">
-                Billing Events Timeline{selectedOrgId !== null ? ` — ${orgNameMap.get(selectedOrgId) || ""}` : ""}
+                Billing Events Timeline{selectedOrgId !== null ? `: ${orgNameMap.get(selectedOrgId) || ""}` : ""}
               </span>
             </div>
             <div className="overflow-x-auto">
