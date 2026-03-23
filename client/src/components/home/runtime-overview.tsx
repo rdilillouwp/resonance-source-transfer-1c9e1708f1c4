@@ -2,7 +2,7 @@ import { useRuntimeStats } from "@/hooks/use-runtime-stats";
 import CircularProtocolEngine from "@/components/CircularProtocolEngine";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Terminal, Zap } from "lucide-react";
+import { Terminal, Zap, Search, BarChart3, GitCompareArrows, Sparkles, Brain, ShieldCheck } from "lucide-react";
 import { useMemo } from "react";
 import { WheelLegend } from "./wheel-legend";
 
@@ -157,18 +157,69 @@ export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: (
               <p className="text-[13px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.68)" }}>
                 Standard AI skims the surface. RESONANCE goes deeper, uncovering meaning, context, and connections that other tools consistently miss. The result is insight you can verify and trust.
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-2.5">
-                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }}>
-                  <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(251,191,36,0.88)" }}>Deeper Understanding</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-2.5">
+                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-deeper-understanding">
+                  <div className="flex items-center gap-1.5 mb-1.5">
+                    <Zap className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
+                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Deeper Understanding</div>
+                  </div>
                   <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>See what others miss: subtext, contradictions, and layered meaning that change how you understand your content.</div>
                 </div>
-                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }}>
-                  <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(251,191,36,0.88)" }}>Proof You Can Check</div>
+                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-proof-you-can-check">
+                  <div className="flex items-center gap-1.5 mb-1.5">
+                    <BarChart3 className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
+                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Proof You Can Check</div>
+                  </div>
                   <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Every finding comes with a structured verification report. Traceable evidence so you never have to take AI at its word.</div>
                 </div>
-                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }}>
-                  <div className="text-[12px] font-orbitron tracking-wide mb-1.5" style={{ color: "rgba(251,191,36,0.88)" }}>Your Content Stays Yours</div>
+                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-privacy">
+                  <div className="flex items-center gap-1.5 mb-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
+                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Your Content Stays Yours</div>
+                  </div>
                   <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Your content is never sold or shared with third parties. Usage patterns may inform system improvements, but your specific inputs and results stay private to you.</div>
+                </div>
+                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-live-research">
+                  <div className="flex items-center gap-1.5 mb-1.5">
+                    <Search className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
+                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Live Research Verification</div>
+                  </div>
+                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Claims are checked against 5 research databases in real time — Semantic Scholar, PubMed, OpenAlex, CrossRef, and PLOS — so nothing slips through unchecked.</div>
+                </div>
+                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-credibility-scoring">
+                  <div className="flex items-center gap-1.5 mb-1.5">
+                    <BarChart3 className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
+                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Credibility Scoring</div>
+                  </div>
+                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Every claim is scored across 12 dimensions of credibility — from source reliability to logical consistency — giving you a clear picture of what to trust.</div>
+                </div>
+                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-contradiction-detection">
+                  <div className="flex items-center gap-1.5 mb-1.5">
+                    <GitCompareArrows className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
+                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Contradiction Detection</div>
+                  </div>
+                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Automatically flags conflicting evidence and inconsistencies within your content, so you can resolve them before they become problems.</div>
+                </div>
+                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-smart-input">
+                  <div className="flex items-center gap-1.5 mb-1.5">
+                    <Sparkles className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
+                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Smart Input Refinement</div>
+                  </div>
+                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Detects weak or ambiguous inputs and strengthens them before analysis begins — better questions in, better answers out.</div>
+                </div>
+                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-adaptive-memory">
+                  <div className="flex items-center gap-1.5 mb-1.5">
+                    <Brain className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
+                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Adaptive Memory</div>
+                  </div>
+                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Learns from its own past runs to improve future results. The more you use it, the smarter and more precise it becomes.</div>
+                </div>
+                <div className="rounded-lg p-3 min-w-0 overflow-hidden" style={{ background: "rgba(251,191,36,0.03)", border: "1px solid rgba(251,191,36,0.08)" }} data-testid="card-safety-gates">
+                  <div className="flex items-center gap-1.5 mb-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 flex-shrink-0" style={{ color: "rgba(251,191,36,0.72)" }} />
+                    <div className="text-[12px] font-orbitron tracking-wide" style={{ color: "rgba(251,191,36,0.88)" }}>Safety Gates</div>
+                  </div>
+                  <div className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>Stops and flags issues instead of hallucinating through them. When something doesn't check out, you'll know — not be misled.</div>
                 </div>
               </div>
             </div>
