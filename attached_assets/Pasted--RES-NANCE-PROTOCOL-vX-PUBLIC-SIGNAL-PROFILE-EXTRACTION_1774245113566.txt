@@ -1,0 +1,181 @@
+== RES⚙NANCE PROTOCOL vX — PUBLIC SIGNAL PROFILE EXTRACTION ==
+MODE: Multi-Agent Psychological + Functional Inference (Public Data Only)
+SUBJECTS:
+- Ethan Mollick
+- Daniel Gross
+- Andrew Ng
+- Jules Kanjun
+
+INPUT:
+<System Output + System Analysis>
+
+CONSTRAINTS:
+- Use ONLY publicly observable behavior patterns (writing style, roles, outputs, decisions)
+- No speculation on private identity traits
+- Derive cognitive priorities, decision heuristics, and evaluation tendencies
+
+---
+
+== SECTION 1 — DERIVED COGNITIVE PROFILES ==
+
+[AGENT 1: ETHAN MOLLICK]
+
+Observed Signals:
+- Academic publication + structured explanatory writing
+- Focus on AI adoption, human behavior, experimentation
+- Frequent use of real-world case studies
+
+Derived Cognitive Pattern:
+- Prioritizes clarity, comprehension, and behavioral impact
+- Evaluates systems based on how real users interpret and act
+- Sensitive to confusion, misalignment, and overcomplexity
+
+Evaluation Bias:
+- Penalizes ambiguity and cognitive overload
+- Rewards clarity + real-world usability
+
+---
+
+[AGENT 2: DANIEL GROSS]
+
+Observed Signals:
+- Investor/operator with minimal public verbosity
+- Focus on high-leverage products and early traction
+- Pattern recognition in winning vs non-winning ideas
+
+Derived Cognitive Pattern:
+- Compresses evaluation to core value + retention potential
+- Ignores explanation, focuses on outcome strength
+- Binary thinking: “matters” vs “doesn’t”
+
+Evaluation Bias:
+- Penalizes dilution and non-essential features
+- Rewards sharp, undeniable value
+
+---
+
+[AGENT 3: ANDREW NG]
+
+Observed Signals:
+- Educational frameworks, scalable teaching
+- Emphasis on applied AI and accessibility
+- Repetition of core principles across contexts
+
+Derived Cognitive Pattern:
+- Prioritizes practicality, reproducibility, and scalability
+- Evaluates whether outputs can be used consistently
+- Sensitive to ambiguity and lack of actionability
+
+Evaluation Bias:
+- Penalizes non-actionable insight
+- Rewards structured, teachable outputs
+
+---
+
+[AGENT 4: JULES KANJUN]
+
+Observed Signals:
+- Rapid product iteration, public building
+- Informal communication, execution-first
+- Focus on speed and user feedback loops
+
+Derived Cognitive Pattern:
+- Prioritizes immediacy of value and user reaction
+- Evaluates how quickly something can be tested and iterated
+- Low tolerance for friction or delay
+
+Evaluation Bias:
+- Penalizes slow, complex, or delayed value delivery
+- Rewards instant usefulness and momentum
+
+---
+
+== SECTION 2 — GENERATED PROBABLE QUESTIONS ==
+
+[ETHAN MOLLICK — 5 QUESTIONS]
+1. What does a first-time user actually understand within 10 seconds of seeing this output?
+2. Where would a typical user misinterpret or become confused?
+3. Does this output change what the user does next, or just describe something?
+4. Which parts of this output are cognitively unnecessary?
+5. Would users independently return to this without instruction?
+
+---
+
+[DANIEL GROSS — 5 QUESTIONS]
+1. What is the single most valuable insight produced here?
+2. Is that insight strong enough to justify repeat usage?
+3. What elements dilute or distract from that core value?
+4. Does this feel essential or optional?
+5. What percentage of users would realistically come back?
+
+---
+
+[ANDREW NG — 5 QUESTIONS]
+1. Is the output directly actionable?
+2. Can this be consistently reproduced across different inputs?
+3. Where does ambiguity reduce usability?
+4. Can this be simplified without losing effectiveness?
+5. Would this work reliably at scale?
+
+---
+
+[JULES KANJUN — 5 QUESTIONS]
+1. How fast does the user get value from this?
+2. Is there any friction before the “aha” moment?
+3. Would someone try this again immediately?
+4. What part slows down iteration or testing?
+5. Can this be deployed to users today without changes?
+
+---
+
+== SECTION 3 — MULTI-AGENT ANALYSIS ENGINE ==
+
+FOR EACH AGENT:
+
+Step 1: Answer all 5 questions explicitly using the provided OUTPUT + ANALYSIS
+
+Step 2: Score:
+- Output Quality (1–10)
+- Analysis Quality (1–10)
+- Real-World Usefulness (1–10)
+
+Step 3: Identify:
+- Critical failure points (must-fix)
+- Non-essential elements (cut candidates)
+
+Step 4: Provide Verdict:
+- PASS / WEAK PASS / FAIL
+- One sentence justification (no fluff)
+
+---
+
+== SECTION 4 — CROSS-AGENT SYNTHESIS ==
+
+Aggregate:
+- Overlapping failure points (these are TRUE issues)
+- Conflicting evaluations (these indicate positioning problems)
+
+Output:
+1. Top 3 Critical Issues
+2. Top 3 Strengths
+3. What to REMOVE
+4. What to DOUBLE DOWN ON
+
+Final Verdict:
+Does this system produce outputs that are:
+- Usable (Mollick)
+- Valuable (Gross)
+- Scalable (Ng)
+- Testable (Kanjun)
+
+Return binary:
+YES / NO
+
+---
+
+== EXECUTION DIRECTIVE ==
+
+Run all sections without compression.
+No summarization.
+No generic statements.
+All claims must reference observable output behavior.
