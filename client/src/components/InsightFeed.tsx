@@ -274,11 +274,11 @@ export default function InsightFeed({ phaseTimeline, completedCount, runState, t
         setCurrentMessage(msg);
         setVisible(true);
         lastMessageTimeRef.current = Date.now();
-      }, 1000);
+      }, 2000);
     };
 
     const scheduleNext = () => {
-      const interval = 12000 + Math.random() * 6000;
+      const interval = 15000 + Math.random() * 5000;
       rotationTimerRef.current = setTimeout(() => {
         showNext();
         scheduleNext();
@@ -297,7 +297,7 @@ export default function InsightFeed({ phaseTimeline, completedCount, runState, t
     if (runState === "running" && activePhase && (activePhase as PhaseKey) in PHASE_DESCRIPTIONS) {
       if (phaseChangeTimerRef.current) { clearTimeout(phaseChangeTimerRef.current); phaseChangeTimerRef.current = null; }
       const timeSinceLastMessage = Date.now() - lastMessageTimeRef.current;
-      const minVisibleTime = 4000;
+      const minVisibleTime = 7000;
       const deferDelay = Math.max(0, minVisibleTime - timeSinceLastMessage);
       phaseChangeTimerRef.current = setTimeout(() => {
         if (!mountedRef.current) return;
@@ -308,7 +308,7 @@ export default function InsightFeed({ phaseTimeline, completedCount, runState, t
           categoryRef.current = "phase";
           setVisible(true);
           lastMessageTimeRef.current = Date.now();
-        }, 1500);
+        }, 2000);
         phaseChangeTimerRef.current = null;
       }, deferDelay);
     }
