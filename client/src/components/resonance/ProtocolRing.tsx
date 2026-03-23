@@ -150,6 +150,27 @@ export function ProtocolRingSegments({
                 fill="#00e5ff" fillOpacity={0.5}
                 filter="url(#deepAmberGlow)" className="cog-ignite-flash" />
             )}
+
+            {(() => {
+              const labelR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2 + 8;
+              const lx = CX + labelR * Math.cos(midA);
+              const ly = CY + labelR * Math.sin(midA);
+              const rotDeg = (midA * 180) / Math.PI + 90;
+              const labelColor = isComplete ? "#00b8d4" : isActive ? "#00e5ff" : isError ? "#8B0000" : "#8B7355";
+              const labelOpacity = isComplete ? 0.6 : isActive ? 0.8 : isError ? 0.7 : 0.3;
+              return (
+                <text
+                  x={lx} y={ly}
+                  textAnchor="middle" dominantBaseline="central"
+                  fontSize="7" fontFamily="monospace" fontWeight="500"
+                  fill={labelColor} fillOpacity={labelOpacity}
+                  transform={`rotate(${rotDeg}, ${lx}, ${ly})`}
+                  style={{ pointerEvents: "none" }}
+                >
+                  {num}
+                </text>
+              );
+            })()}
           </g>
         );
       })}
@@ -159,29 +180,14 @@ export function ProtocolRingSegments({
 
 export function ProtocolRingOverlay({
   activePhaseNum, midAngle, phaseTimeline, phaseToIdx, activePhaseNums,
-  transferParticle, particleProgress, total,
 }: {
   activePhaseNum: number | null;
   midAngle: (n: number) => number;
   phaseTimeline: { phaseNumber: number; state: string }[];
   phaseToIdx: Record<number, number>;
   activePhaseNums: number[];
-  transferParticle: { fromIdx: number; toIdx: number; startTime: number } | null;
-  particleProgress: number;
-  total: number;
 }) {
   const midR = (PHASE_RING_OUTER_R + PHASE_RING_INNER_R) / 2;
-
-  let particleX = 0, particleY = 0;
-  if (transferParticle) {
-    const a1 = getPhaseAngle(transferParticle.fromIdx, total);
-    let a2 = getPhaseAngle(transferParticle.toIdx, total);
-    if (a2 <= a1) a2 += (2 * Math.PI) / total;
-    const easeInOut = (t: number) => t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
-    const a = a1 + (a2 - a1) * easeInOut(particleProgress);
-    particleX = CX + midR * Math.cos(a);
-    particleY = CY + midR * Math.sin(a);
-  }
 
   return (
     <>
@@ -195,17 +201,6 @@ export function ProtocolRingOverlay({
             strokeDasharray="2 3" className="cog-active-link" />
         );
       })()}
-
-      {transferParticle && (
-        <g>
-          <circle cx={particleX} cy={particleY} r={10} fill="#00e5ff" fillOpacity="0.05" filter="url(#atmosphereBloom)" />
-          <circle cx={particleX} cy={particleY} r={6} fill="#00e5ff" fillOpacity="0.12" />
-          <circle cx={particleX} cy={particleY} r={3.5} fill="#00e5ff" fillOpacity="0.85"
-            stroke="#fff" strokeOpacity="0.5" strokeWidth="0.6"
-            filter="url(#deepAmberGlow)" />
-          <circle cx={particleX} cy={particleY} r={1.5} fill="#fff" fillOpacity="0.9" />
-        </g>
-      )}
 
       {phaseTimeline.filter(p => p.state === "complete").map(p => {
         const curIdx = phaseToIdx[p.phaseNumber];

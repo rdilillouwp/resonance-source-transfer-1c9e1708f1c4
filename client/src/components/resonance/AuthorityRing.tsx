@@ -17,7 +17,7 @@ export function AuthorityRing({
   return (
     <>
       {validationIntensity > 0 && (() => {
-        const valR = PHASE_RING_OUTER_R + 6;
+        const valR = PHASE_RING_OUTER_R + 1;
         const segments = 24;
         const segAngle = (2 * Math.PI) / segments;
         const rotation = (-cogRotation * 0.2) % 360;

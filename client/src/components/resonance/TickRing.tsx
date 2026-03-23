@@ -1,27 +1,30 @@
 import type { RunState } from "./wheelTypes";
-import { CX, CY, OUTER_RING_R, PHASE_RING_OUTER_R, FINE_TICK_COUNT } from "./wheelConfig";
+import { CX, CY, PHASE_RING_OUTER_R, FINE_TICK_COUNT } from "./wheelConfig";
 
 interface TickRingProps {
   runState: RunState;
   activePhaseNum: number | null;
   activeRadialTicks: boolean;
   midAngle: (n: number) => number;
+  outerMostR: number;
 }
 
-export function TickRing({ runState, activePhaseNum, activeRadialTicks, midAngle }: TickRingProps) {
+export function TickRing({ runState, activePhaseNum, activeRadialTicks, midAngle, outerMostR }: TickRingProps) {
+  const bezelR = outerMostR + 6;
+  const bezelInnerR = outerMostR + 2;
   return (
     <>
-      <circle cx={CX} cy={CY} r={OUTER_RING_R} fill="none"
+      <circle cx={CX} cy={CY} r={bezelR} fill="none"
         stroke="#8B7355" strokeWidth="0.6" strokeOpacity="0.25" />
-      <circle cx={CX} cy={CY} r={OUTER_RING_R - 4} fill="none"
+      <circle cx={CX} cy={CY} r={bezelInnerR} fill="none"
         stroke="#6B5B45" strokeWidth="0.3" strokeOpacity="0.12" />
 
       {Array.from({ length: 4 }, (_, i) => {
         const a = (i / 4) * 2 * Math.PI - Math.PI / 2;
         return (
           <line key={`ot${i}`}
-            x1={CX + OUTER_RING_R * Math.cos(a)} y1={CY + OUTER_RING_R * Math.sin(a)}
-            x2={CX + (OUTER_RING_R - 6) * Math.cos(a)} y2={CY + (OUTER_RING_R - 6) * Math.sin(a)}
+            x1={CX + bezelR * Math.cos(a)} y1={CY + bezelR * Math.sin(a)}
+            x2={CX + (bezelInnerR) * Math.cos(a)} y2={CY + (bezelInnerR) * Math.sin(a)}
             stroke="#8B7355" strokeWidth={0.6} strokeOpacity={0.3} />
         );
       })}

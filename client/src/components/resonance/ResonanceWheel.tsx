@@ -26,7 +26,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
   } = useWheelState(phaseTimeline, runState, completedCount);
 
   const {
-    transferParticle, particleProgress, ignitingIdx, handoffBurstIdx,
+    ignitingIdx, handoffBurstIdx,
     cogRotation, torquePulse, activeRadialTicks: activeRadialTicksState,
     retryStutter, hardlockSeize, sigilPulse,
     heartbeat, wheelRotation, wheelGroup1Ref, wheelGroup2Ref,
@@ -138,6 +138,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
           activePhaseNum={activePhaseNum}
           activeRadialTicks={activeRadialTicksState}
           midAngle={midAngle}
+          outerMostR={outerMostR}
         />
 
         <OuterSmokeEffect runState={runState} outerMostR={outerMostR} />
@@ -181,9 +182,6 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
             phaseTimeline={phaseTimeline}
             phaseToIdx={phaseToIdx}
             activePhaseNums={activePhaseNums}
-            transferParticle={transferParticle}
-            particleProgress={particleProgress}
-            total={TOTAL}
           />
         </g>
 
