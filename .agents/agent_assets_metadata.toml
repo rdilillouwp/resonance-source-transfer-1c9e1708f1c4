@@ -198,3 +198,9 @@ id = "x7Qan7PtynlUbyUnmPmgG"
 uri = "file://total_system_reality_audit_report.md"
 type = "text"
 title = "Total System Reality Audit Report — March 24, 2026"
+
+[[outputs]]
+id = "xQvt_66kpP4N0WRr_cTW3"
+uri = "file://brutal_honest_comparison_report.md"
+type = "text"
+title = "Brutal Honest Output Comparison Report"
