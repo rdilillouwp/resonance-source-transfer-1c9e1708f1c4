@@ -146,6 +146,76 @@ async function advanceSessionInner(
     } catch (err) {
       console.error("[ECPE] Session summary generation error:", err);
     }
+
+    try {
+      const preFinalLogs = await storage.getAuditLogs(sessionId);
+      const preInputLog = preFinalLogs.find(l => l.action === "session_input");
+      const preUserInput = preInputLog?.prompt || "";
+
+      const currentSession = await storage.getSession(sessionId);
+      const finalOutput = currentSession?.standardOutput || "";
+
+      const { runQualityGate } = await import("./quality-gate");
+      const preGateResult = await runQualityGate(finalOutput, preUserInput);
+      await storage.createAuditLog({
+        sessionId,
+        action: "quality_gate_result",
+        details: { passed: preGateResult.passed, issues: preGateResult.issues, checksRun: preGateResult.checksRun, refined: !!preGateResult.refinedOutput },
+      });
+      if (!preGateResult.passed && preGateResult.refinedOutput) {
+        await storage.updateSessionStandardOutput(sessionId, preGateResult.refinedOutput);
+        console.log(`[QUALITY_GATE] Session ${sessionId}: Pre-completion quality gate failed, refinement applied`);
+      }
+
+      const { evaluateConfidence, buildConfidenceHeader } = await import("./confidence-evaluator");
+      const outputForConfidence = (await storage.getSession(sessionId))?.standardOutput || finalOutput;
+      const preConfidence = await evaluateConfidence(outputForConfidence, preUserInput);
+      const preCurrentOutput = (await storage.getSession(sessionId))?.standardOutput;
+      if (preCurrentOutput) {
+        const preConfHeader = buildConfidenceHeader(preConfidence);
+        await storage.updateSessionStandardOutput(sessionId, preConfHeader + preCurrentOutput);
+      }
+
+      const preSimMemLog = preFinalLogs.find(l => l.action === "simulated_memory_detected");
+      const preSimMemNote = preSimMemLog ? (preSimMemLog.details as any)?.outputNote : null;
+
+      if (preSimMemNote) {
+        const simMemOutput = (await storage.getSession(sessionId))?.standardOutput;
+        if (simMemOutput) {
+          await storage.updateSessionStandardOutput(sessionId, simMemOutput + "\n\n---\n\n" + preSimMemNote);
+        }
+      }
+
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        confidenceLevel: preConfidence.level,
+        confidenceJustification: preConfidence.justification,
+        uncertaintyAnalysis: {
+          assumptions: preConfidence.assumptions,
+          unknowns: preConfidence.unknowns,
+          failurePoints: preConfidence.failurePoints,
+        },
+        qualityGate: {
+          passed: preGateResult.passed,
+          issues: preGateResult.issues,
+        },
+        ...(preSimMemNote ? { simulatedMemoryNote: preSimMemNote } : {}),
+      });
+
+      await storage.createAuditLog({
+        sessionId,
+        action: "confidence_evaluation",
+        details: {
+          level: preConfidence.level,
+          justification: preConfidence.justification,
+          assumptions: preConfidence.assumptions,
+          unknowns: preConfidence.unknowns,
+          failurePoints: preConfidence.failurePoints,
+        },
+      });
+    } catch (gateErr) {
+      console.error(`[PRE-COMPLETION] Quality gate / confidence failed for session ${sessionId}:`, gateErr);
+    }
+
     await storage.updateSessionStatus(sessionId, "completed", currentPhaseIndex);
 
     runPostSessionIntelligencePipelines(sessionId).catch((err: any) => {
@@ -169,6 +239,23 @@ async function advanceSessionInner(
       console.error("[objective-scoring] Failed to compute scores on completion:", err);
     }
 
+    try {
+      const { computeValuePerRun } = await import("./value-per-run");
+      const valueScore = await computeValuePerRun(sessionId);
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        valuePerRunScore: valueScore.score,
+        valuePerRunBreakdown: valueScore.breakdown,
+      });
+      await storage.createAuditLog({
+        sessionId,
+        action: "value_per_run_computed",
+        details: { score: valueScore.score, breakdown: valueScore.breakdown },
+      });
+      console.log(`[VALUE] Session ${sessionId}: value_per_run_score=${valueScore.score}`);
+    } catch (err) {
+      console.error(`[VALUE] Failed to compute value-per-run for session ${sessionId}:`, err);
+    }
+
     return {
       success: true,
       hardlocked: false,
@@ -184,10 +271,25 @@ async function advanceSessionInner(
   const pipeline: "core" | "packaging" = isPackagingPhase ? "packaging" : "core";
   const startTs = Date.now();
 
-  const heartbeatInterval = setInterval(() => {
-    storage.touchSessionHeartbeat(sessionId).catch(err =>
-      console.error(`[HEARTBEAT] Failed to touch session ${sessionId}:`, err)
-    );
+  const heartbeatInterval = setInterval(async () => {
+    try {
+      await storage.touchSessionHeartbeat(sessionId);
+      const currentSess = await storage.getSession(sessionId);
+      const phaseIdx = currentSess?.currentPhaseIndex ?? currentPhaseIndex;
+      console.log(`[HEARTBEAT] Session ${sessionId} alive — phase_index=${phaseIdx}, phase_id=${currentPhase.id}, pipeline=${pipeline}`);
+      await storage.createAuditLog({
+        sessionId,
+        action: "phase_heartbeat",
+        details: {
+          phaseIndex: phaseIdx,
+          phaseId: currentPhase.id,
+          pipeline,
+          timestamp: Date.now(),
+        },
+      });
+    } catch (err) {
+      console.error(`[HEARTBEAT] Failed to touch session ${sessionId}:`, err);
+    }
   }, 60_000);
 
   try {

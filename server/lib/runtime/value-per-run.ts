@@ -1,0 +1,102 @@
+import { storage } from "../../storage";
+
+export interface ValuePerRunScore {
+  score: number;
+  breakdown: {
+    promptComplexity: number;
+    outputDepth: number;
+    phaseCompletion: number;
+    retryRate: number;
+    protocolDelta: number;
+  };
+}
+
+function computePromptComplexity(input: string): number {
+  if (!input) return 0;
+  const wordCount = input.split(/\s+/).filter(Boolean).length;
+  const sentenceCount = input.split(/[.!?]+/).filter(s => s.trim().length > 5).length;
+  const hasStructure = /\n/.test(input) ? 5 : 0;
+  const complexWords = input.split(/\s+/).filter(w => w.length >= 10).length;
+
+  let score = Math.min(30, wordCount / 3);
+  score += Math.min(10, sentenceCount * 2);
+  score += hasStructure;
+  score += Math.min(10, complexWords * 2);
+
+  return Math.min(100, Math.round(score));
+}
+
+function computeOutputDepth(output: string | null, sectionCount: number): number {
+  if (!output) return 0;
+  const charScore = Math.min(40, output.length / 500);
+  const sectionScore = Math.min(40, sectionCount * 4);
+  const hasHeadings = (output.match(/^[A-Z][A-Z\s]+[:\n]/gm) || []).length;
+  const headingScore = Math.min(20, hasHeadings * 2);
+
+  return Math.min(100, Math.round(charScore + sectionScore + headingScore));
+}
+
+export async function computeValuePerRun(sessionId: number): Promise<ValuePerRunScore> {
+  const session = await storage.getSession(sessionId);
+  if (!session) {
+    return { score: 0, breakdown: { promptComplexity: 0, outputDepth: 0, phaseCompletion: 0, retryRate: 0, protocolDelta: 0 } };
+  }
+
+  const phaseExecs = await storage.getPhaseExecutions(sessionId);
+  const logs = await storage.getAuditLogs(sessionId);
+
+  const inputLog = logs.find(l => l.action === "session_input" || l.action === "user_input");
+  const userInput = inputLog?.prompt || "";
+
+  const passedPhases = phaseExecs.filter(p => p.status === "passed");
+  const routePhaseCount = (session.phaseRoute as string[] | null)?.length || phaseExecs.length || 1;
+  const totalRetries = phaseExecs.reduce((sum, p) => sum + (p.retries ?? 0), 0);
+
+  const promptComplexity = computePromptComplexity(userInput);
+
+  const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
+  const sectionCount = passedLogs.length;
+  const outputDepth = computeOutputDepth(session.standardOutput, sectionCount);
+
+  const phaseCompletion = routePhaseCount > 0
+    ? Math.round((passedPhases.length / routePhaseCount) * 100)
+    : 0;
+
+  const totalAttempts = phaseExecs.length > 0 ? phaseExecs.length + totalRetries : 1;
+  const retryRate = Math.max(0, 100 - Math.round((totalRetries / totalAttempts) * 100));
+
+  let protocolDelta = 50;
+  if (session.objectiveScores) {
+    const scores = session.objectiveScores as any;
+    if (scores.compositeMargin !== undefined) {
+      protocolDelta = Math.min(100, Math.max(0, 50 + scores.compositeMargin));
+    }
+  }
+
+  const weights = {
+    promptComplexity: 0.15,
+    outputDepth: 0.30,
+    phaseCompletion: 0.25,
+    retryRate: 0.10,
+    protocolDelta: 0.20,
+  };
+
+  const score = Math.round(
+    promptComplexity * weights.promptComplexity +
+    outputDepth * weights.outputDepth +
+    phaseCompletion * weights.phaseCompletion +
+    retryRate * weights.retryRate +
+    protocolDelta * weights.protocolDelta
+  );
+
+  return {
+    score: Math.max(0, Math.min(100, score)),
+    breakdown: {
+      promptComplexity,
+      outputDepth,
+      phaseCompletion,
+      retryRate,
+      protocolDelta,
+    },
+  };
+}

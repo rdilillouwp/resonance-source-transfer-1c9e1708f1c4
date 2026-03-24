@@ -697,6 +697,13 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                     {typeof ai.memoryEntriesUsed === "number" && <DetailField label="Memory Used" value={`${ai.memoryEntriesUsed} entries`} />}
                     {typeof ai.memoryInfluenceScore === "number" && <DetailField label="Memory Influence" value={`${(ai.memoryInfluenceScore * 100).toFixed(1)}%`} />}
                     {ai.memoryIntegrityPass !== undefined && <DetailField label="Integrity" value={ai.memoryIntegrityPass ? "Pass" : "Fail"} color={ai.memoryIntegrityPass ? "text-green-400" : "text-red-400"} />}
+                    {typeof ai.valuePerRunScore === "number" && <DetailField label="Value/Run" value={`${ai.valuePerRunScore}/100`} color={ai.valuePerRunScore >= 70 ? "text-green-400" : ai.valuePerRunScore >= 40 ? "text-yellow-400" : "text-red-400"} />}
+                    {typeof ai.confidenceLevel === "string" && <DetailField label="Confidence" value={ai.confidenceLevel} color={ai.confidenceLevel === "High" ? "text-green-400" : ai.confidenceLevel === "Medium" ? "text-yellow-400" : "text-red-400"} />}
+                    {ai.qualityGate !== undefined && (() => {
+                      const qg = ai.qualityGate as Record<string, unknown>;
+                      return <DetailField label="Quality Gate" value={qg.passed ? "Passed" : "Flagged"} color={qg.passed ? "text-green-400" : "text-red-400"} />;
+                    })()}
+                    {typeof ai.simulatedMemoryNote === "string" && <DetailField label="Sim Memory" value={ai.simulatedMemoryNote} color="text-orange-400" />}
                   </DetailSection>
                 );
               })()}

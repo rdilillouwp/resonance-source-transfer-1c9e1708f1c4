@@ -2,6 +2,7 @@ import { callOpenAI, type ModelMessage, type ModelCallResult, type ContentBlock 
 import { callAnthropic } from "./anthropic";
 import { callGemini } from "./gemini";
 import { inspectOutgoingPrompt } from "../prompt-inspector";
+import { withConcurrencyThrottle } from "../concurrency-throttle";
 
 export type ProviderName = "openai" | "anthropic" | "gemini";
 
@@ -44,22 +45,24 @@ export async function callModel(options: ProviderCallOptions): Promise<ModelCall
     inspectOutgoingPrompt(messages);
   }
 
-  switch (provider) {
-    case "openai":
-      return callOpenAI(messages, model, maxTokens);
-    case "anthropic": {
-      const apiKey = resolveServerApiKey(provider) ?? userApiKey;
-      if (!apiKey) throw new Error("Anthropic is not available: no server API key is configured and no user API key was provided.");
-      return callAnthropic(messages, apiKey, model);
+  return withConcurrencyThrottle(async () => {
+    switch (provider) {
+      case "openai":
+        return callOpenAI(messages, model, maxTokens);
+      case "anthropic": {
+        const apiKey = resolveServerApiKey(provider) ?? userApiKey;
+        if (!apiKey) throw new Error("Anthropic is not available: no server API key is configured and no user API key was provided.");
+        return callAnthropic(messages, apiKey, model);
+      }
+      case "gemini": {
+        const apiKey = resolveServerApiKey(provider) ?? userApiKey;
+        if (!apiKey) throw new Error("Gemini is not available: no server API key is configured and no user API key was provided.");
+        return callGemini(messages, apiKey, model);
+      }
+      default:
+        throw new Error(`Provider not configured: ${provider}`);
     }
-    case "gemini": {
-      const apiKey = resolveServerApiKey(provider) ?? userApiKey;
-      if (!apiKey) throw new Error("Gemini is not available: no server API key is configured and no user API key was provided.");
-      return callGemini(messages, apiKey, model);
-    }
-    default:
-      throw new Error(`Provider not configured: ${provider}`);
-  }
+  });
 }
 
 export type ProviderStatus = "ACTIVE" | "BYOK" | "UNAVAILABLE";

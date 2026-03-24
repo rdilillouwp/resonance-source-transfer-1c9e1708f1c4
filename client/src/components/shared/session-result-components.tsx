@@ -1,4 +1,4 @@
-import { Shield, Lock, CheckCircle2, AlertTriangle } from "lucide-react";
+import { Shield, Lock, CheckCircle2, AlertTriangle, Info, AlertCircle } from "lucide-react";
 
 interface PhaseTimelineEntry {
   phaseNumber: number | string;
@@ -107,6 +107,11 @@ interface CertificationSealData {
   autoCorrected?: boolean;
   autoCorrectionNote?: string | null;
   proof?: { runId?: string } | null;
+  trustSignals?: {
+    confidenceLevel?: string;
+    qualityGatePassed?: boolean;
+    valuePerRunScore?: number;
+  };
 }
 
 export function CertificationSeal({
@@ -118,6 +123,7 @@ export function CertificationSeal({
 }) {
   const isCertified = data.status === "completed";
   const isKnowledgeGap = data.status === "knowledge_gap";
+  const confidenceLevel = data.trustSignals?.confidenceLevel;
 
   const bgColor = isCertified
     ? "rgba(0,229,255,0.04)"
@@ -199,6 +205,32 @@ export function CertificationSeal({
               {data.autoCorrectionNote}
             </span>
           )}
+          {confidenceLevel && (
+            <span
+              className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full uppercase tracking-wider"
+              style={{
+                background: confidenceLevel === "High" ? "rgba(34,197,94,0.1)" : confidenceLevel === "Low" ? "rgba(239,68,68,0.1)" : "rgba(250,204,21,0.1)",
+                color: confidenceLevel === "High" ? "#22c55e" : confidenceLevel === "Low" ? "#ef4444" : "#facc15",
+                border: `1px solid ${confidenceLevel === "High" ? "rgba(34,197,94,0.25)" : confidenceLevel === "Low" ? "rgba(239,68,68,0.25)" : "rgba(250,204,21,0.25)"}`,
+              }}
+              data-testid="seal-confidence-badge"
+            >
+              {confidenceLevel}
+            </span>
+          )}
+          {data.trustSignals?.qualityGatePassed !== undefined && (
+            <span
+              className="text-[10px] font-mono px-1.5 py-0.5 rounded-full"
+              style={{
+                background: data.trustSignals.qualityGatePassed ? "rgba(34,197,94,0.06)" : "rgba(239,68,68,0.06)",
+                color: data.trustSignals.qualityGatePassed ? "rgba(34,197,94,0.7)" : "rgba(239,68,68,0.7)",
+                border: `1px solid ${data.trustSignals.qualityGatePassed ? "rgba(34,197,94,0.15)" : "rgba(239,68,68,0.15)"}`,
+              }}
+              data-testid="seal-qg-badge"
+            >
+              {data.trustSignals.qualityGatePassed ? "QG ✓" : "QG ✗"}
+            </span>
+          )}
         </div>
         <div className="text-sm mt-0.5" style={{ color: "rgba(255,255,255,0.25)" }}>
           {new Date(data.createdAt).toLocaleDateString()} ·{" "}
@@ -214,7 +246,7 @@ export function AtAGlanceBar({
   items,
   testId = "at-a-glance-summary",
 }: {
-  items: { label: string; value: string }[];
+  items: { label: string; value: string; color?: string }[];
   testId?: string;
 }) {
   return (
@@ -226,15 +258,266 @@ export function AtAGlanceBar({
       }}
       data-testid={testId}
     >
-      {items.map(({ label, value }) => (
+      {items.map(({ label, value, color }) => (
         <div key={label} className="flex items-center gap-1.5" data-testid={`glance-${label.toLowerCase()}`}>
           <span className="text-[11px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>
             {label}
           </span>
-          <span className="text-sm font-bold font-mono" style={{ color: "rgba(0,229,255,0.7)" }}>
+          <span className="text-sm font-bold font-mono" style={{ color: color || "rgba(0,229,255,0.7)" }}>
             {value}
           </span>
         </div>
+      ))}
+    </div>
+  );
+}
+
+const CONFIDENCE_COLORS: Record<string, { bg: string; border: string; text: string; glow: string }> = {
+  High: {
+    bg: "rgba(34,197,94,0.06)",
+    border: "rgba(34,197,94,0.25)",
+    text: "#22c55e",
+    glow: "0 0 12px rgba(34,197,94,0.15)",
+  },
+  Medium: {
+    bg: "rgba(250,204,21,0.06)",
+    border: "rgba(250,204,21,0.25)",
+    text: "#facc15",
+    glow: "0 0 12px rgba(250,204,21,0.12)",
+  },
+  Low: {
+    bg: "rgba(239,68,68,0.06)",
+    border: "rgba(239,68,68,0.25)",
+    text: "#ef4444",
+    glow: "0 0 12px rgba(239,68,68,0.12)",
+  },
+};
+
+export function ConfidenceSeal({
+  level,
+  justification,
+  qualityGatePassed,
+  testId = "confidence-seal",
+}: {
+  level: string;
+  justification?: string | null;
+  qualityGatePassed?: boolean;
+  testId?: string;
+}) {
+  const colors = CONFIDENCE_COLORS[level] || CONFIDENCE_COLORS.Medium;
+  const icon = level === "High" ? CheckCircle2 : level === "Low" ? AlertCircle : Info;
+  const Icon = icon;
+
+  return (
+    <div
+      className="flex items-center gap-3 rounded-lg px-4 py-2.5"
+      style={{ background: colors.bg, border: `1px solid ${colors.border}`, boxShadow: colors.glow }}
+      data-testid={testId}
+    >
+      <div
+        className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+        style={{ border: `1.5px solid ${colors.border}`, background: colors.bg }}
+      >
+        <Icon className="w-4 h-4" style={{ color: colors.text }} />
+      </div>
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span
+            className="text-xs font-bold uppercase tracking-[0.15em] font-mono"
+            style={{ color: colors.text }}
+            data-testid="confidence-level-text"
+          >
+            {level} Confidence
+          </span>
+          {qualityGatePassed !== undefined && (
+            <span
+              className="text-[10px] px-1.5 py-0.5 rounded-full font-mono"
+              style={{
+                background: qualityGatePassed ? "rgba(34,197,94,0.08)" : "rgba(239,68,68,0.08)",
+                color: qualityGatePassed ? "#22c55e" : "#ef4444",
+                border: `1px solid ${qualityGatePassed ? "rgba(34,197,94,0.2)" : "rgba(239,68,68,0.2)"}`,
+              }}
+              data-testid="quality-gate-badge"
+            >
+              {qualityGatePassed ? "QG Pass" : "QG Flagged"}
+            </span>
+          )}
+        </div>
+        {justification && (
+          <p className="text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.35)" }} data-testid="confidence-justification">
+            {justification}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function UncertaintySection({
+  assumptions,
+  unknowns,
+  failurePoints,
+  simulatedMemoryNote,
+  testId = "uncertainty-section",
+}: {
+  assumptions?: string[];
+  unknowns?: string[];
+  failurePoints?: string[];
+  simulatedMemoryNote?: string | null;
+  testId?: string;
+}) {
+  const hasContent = (assumptions && assumptions.length > 0) ||
+    (unknowns && unknowns.length > 0) ||
+    (failurePoints && failurePoints.length > 0) ||
+    simulatedMemoryNote;
+
+  if (!hasContent) return null;
+
+  return (
+    <div
+      className="rounded-lg px-4 py-3 space-y-3"
+      style={{
+        background: "rgba(250,204,21,0.03)",
+        border: "1px solid rgba(250,204,21,0.1)",
+      }}
+      data-testid={testId}
+    >
+      <div className="flex items-center gap-2">
+        <AlertTriangle className="w-3.5 h-3.5" style={{ color: "rgba(250,204,21,0.5)" }} />
+        <span
+          className="text-xs font-bold uppercase tracking-[0.15em] font-mono"
+          style={{ color: "rgba(250,204,21,0.6)" }}
+        >
+          Where This Analysis May Be Wrong
+        </span>
+      </div>
+      {assumptions && assumptions.length > 0 && (
+        <div data-testid="uncertainty-assumptions">
+          <span className="text-[10px] uppercase tracking-wider font-mono" style={{ color: "rgba(255,255,255,0.3)" }}>
+            Assumptions Made
+          </span>
+          <ul className="mt-1 space-y-0.5">
+            {assumptions.map((a, i) => (
+              <li key={i} className="text-xs" style={{ color: "rgba(255,255,255,0.45)" }}>• {a}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {unknowns && unknowns.length > 0 && (
+        <div data-testid="uncertainty-unknowns">
+          <span className="text-[10px] uppercase tracking-wider font-mono" style={{ color: "rgba(255,255,255,0.3)" }}>
+            Key Unknowns
+          </span>
+          <ul className="mt-1 space-y-0.5">
+            {unknowns.map((u, i) => (
+              <li key={i} className="text-xs" style={{ color: "rgba(255,255,255,0.45)" }}>• {u}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {failurePoints && failurePoints.length > 0 && (
+        <div data-testid="uncertainty-failure-points">
+          <span className="text-[10px] uppercase tracking-wider font-mono" style={{ color: "rgba(255,255,255,0.3)" }}>
+            Potential Failure Points
+          </span>
+          <ul className="mt-1 space-y-0.5">
+            {failurePoints.map((f, i) => (
+              <li key={i} className="text-xs" style={{ color: "rgba(255,255,255,0.45)" }}>• {f}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {simulatedMemoryNote && (
+        <div
+          className="text-xs px-2 py-1.5 rounded"
+          style={{ background: "rgba(239,68,68,0.06)", color: "rgba(239,68,68,0.7)", border: "1px solid rgba(239,68,68,0.12)" }}
+          data-testid="simulated-memory-note"
+        >
+          {simulatedMemoryNote}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function ValuePerRunBadge({
+  score,
+  testId = "value-per-run-badge",
+}: {
+  score: number;
+  testId?: string;
+}) {
+  const color = score >= 70 ? "#22c55e" : score >= 40 ? "#facc15" : "#ef4444";
+  const bg = score >= 70 ? "rgba(34,197,94,0.08)" : score >= 40 ? "rgba(250,204,21,0.08)" : "rgba(239,68,68,0.08)";
+  const border = score >= 70 ? "rgba(34,197,94,0.2)" : score >= 40 ? "rgba(250,204,21,0.2)" : "rgba(239,68,68,0.2)";
+
+  return (
+    <span
+      className="inline-flex items-center gap-1 text-xs font-mono font-bold px-2 py-0.5 rounded-full"
+      style={{ background: bg, color, border: `1px solid ${border}` }}
+      data-testid={testId}
+    >
+      {score}
+    </span>
+  );
+}
+
+export function ScopeConstraintsBanner({
+  routePhaseCount,
+  completedCount,
+  valuePerRunScore,
+  confidenceLevel,
+  testId = "scope-constraints-banner",
+}: {
+  routePhaseCount: number;
+  completedCount: number;
+  valuePerRunScore?: number;
+  confidenceLevel?: string;
+  testId?: string;
+}) {
+  const isReduced = routePhaseCount < 7;
+  const isIncomplete = completedCount < routePhaseCount;
+  const isLowValue = valuePerRunScore !== undefined && valuePerRunScore < 40;
+  const isLowConfidence = confidenceLevel === "Low";
+
+  if (!isReduced && !isIncomplete && !isLowValue && !isLowConfidence) return null;
+
+  const constraints: string[] = [];
+  if (isReduced) {
+    constraints.push(`Analysis ran with ${routePhaseCount}-phase route (reduced scope)`);
+  }
+  if (isIncomplete) {
+    constraints.push(`${completedCount} of ${routePhaseCount} phases completed`);
+  }
+  if (isLowValue) {
+    constraints.push(`Value score: ${valuePerRunScore}/100 — output depth may be limited`);
+  }
+  if (isLowConfidence) {
+    constraints.push("Low confidence — conclusions should be treated as preliminary");
+  }
+
+  return (
+    <div
+      className="rounded-lg px-4 py-2.5 space-y-1"
+      style={{
+        background: "rgba(255,255,255,0.02)",
+        border: "1px solid rgba(255,255,255,0.08)",
+      }}
+      data-testid={testId}
+    >
+      <div className="flex items-center gap-2">
+        <Info className="w-3.5 h-3.5" style={{ color: "rgba(255,255,255,0.3)" }} />
+        <span
+          className="text-[10px] font-bold uppercase tracking-[0.15em] font-mono"
+          style={{ color: "rgba(255,255,255,0.35)" }}
+        >
+          Scope &amp; Value Boundaries
+        </span>
+      </div>
+      {constraints.map((c, i) => (
+        <p key={i} className="text-xs" style={{ color: "rgba(255,255,255,0.4)" }} data-testid={`scope-constraint-${i}`}>
+          • {c}
+        </p>
       ))}
     </div>
   );

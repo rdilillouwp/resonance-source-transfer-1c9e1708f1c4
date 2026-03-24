@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
-import { PhaseTimelineStrip, CertificationSeal, AtAGlanceBar } from "@/components/shared/session-result-components";
+import { PhaseTimelineStrip, CertificationSeal, AtAGlanceBar, ConfidenceSeal, UncertaintySection, ScopeConstraintsBanner } from "@/components/shared/session-result-components";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { PATENT_NOTICE_FULL } from "@shared/constants";
 import { DiffPanel } from "@/components/diff-panel";
@@ -45,6 +45,19 @@ interface SelfCorrectionReport {
   executionPath?: string | null;
 }
 
+interface TrustSignals {
+  confidenceLevel?: string;
+  confidenceJustification?: string | null;
+  uncertaintyAnalysis?: {
+    assumptions?: string[];
+    unknowns?: string[];
+    failurePoints?: string[];
+  };
+  qualityGatePassed?: boolean;
+  simulatedMemoryNote?: string | null;
+  valuePerRunScore?: number;
+}
+
 interface PublicSessionViewData {
   sessionId: number;
   status: "completed" | "hardlocked";
@@ -68,6 +81,7 @@ interface PublicSessionViewData {
   selfCorrectionReport?: SelfCorrectionReport | null;
   displayMode?: string;
   renderedCompressionLevel?: string;
+  trustSignals?: TrustSignals;
 }
 
 interface ParsedBlock {
@@ -212,20 +226,38 @@ function FormattedOutput({ text, testId, textColor = "text-white/75" }: { text: 
 
 
 function CompactHeader({ data }: { data: PublicSessionViewData }) {
+  const sealData = {
+    ...data,
+    trustSignals: data.trustSignals ? {
+      confidenceLevel: data.trustSignals.confidenceLevel,
+      qualityGatePassed: data.trustSignals.qualityGatePassed,
+      valuePerRunScore: data.trustSignals.valuePerRunScore,
+    } : undefined,
+  };
   return (
     <div className="mb-6">
-      <CertificationSeal data={data} />
+      <CertificationSeal data={sealData} />
     </div>
   );
 }
 
+const CONFIDENCE_GLANCE_COLORS: Record<string, string> = {
+  High: "#22c55e",
+  Medium: "#f59e0b",
+  Low: "#ef4444",
+};
+
 function AtAGlanceSummary({ data }: { data: PublicSessionViewData }) {
-  const items = [
+  const confLevel = data.trustSignals?.confidenceLevel;
+  const confColor = confLevel ? CONFIDENCE_GLANCE_COLORS[confLevel] : undefined;
+  const items: { label: string; value: string; color?: string }[] = [
     { label: "Quality", value: `${data.integrityScore}%` },
     { label: "Phases", value: `${data.completedCount}/${data.routePhaseCount}` },
     { label: "Route", value: data.routeProfile },
     ...(data.provider ? [{ label: "Provider", value: data.provider }] : []),
     ...(data.totalRetries > 0 ? [{ label: "Retries", value: String(data.totalRetries) }] : []),
+    ...(confLevel ? [{ label: "Confidence", value: confLevel, color: confColor }] : []),
+    ...(data.trustSignals?.valuePerRunScore !== undefined ? [{ label: "Value", value: `${data.trustSignals.valuePerRunScore}/100` }] : []),
   ];
 
   return (
@@ -793,6 +825,36 @@ export default function SessionView() {
 
         <CompactHeader data={data} />
         <AtAGlanceSummary data={data} />
+
+        {data.trustSignals?.confidenceLevel && (
+          <div className="mb-4">
+            <ConfidenceSeal
+              level={data.trustSignals.confidenceLevel}
+              justification={data.trustSignals.confidenceJustification}
+              qualityGatePassed={data.trustSignals.qualityGatePassed}
+            />
+          </div>
+        )}
+
+        {data.trustSignals?.uncertaintyAnalysis && (
+          <div className="mb-4">
+            <UncertaintySection
+              assumptions={data.trustSignals.uncertaintyAnalysis.assumptions}
+              unknowns={data.trustSignals.uncertaintyAnalysis.unknowns}
+              failurePoints={data.trustSignals.uncertaintyAnalysis.failurePoints}
+              simulatedMemoryNote={data.trustSignals.simulatedMemoryNote}
+            />
+          </div>
+        )}
+
+        <div className="mb-4">
+          <ScopeConstraintsBanner
+            routePhaseCount={data.routePhaseCount}
+            completedCount={data.completedCount}
+            valuePerRunScore={data.trustSignals?.valuePerRunScore}
+            confidenceLevel={data.trustSignals?.confidenceLevel}
+          />
+        </div>
 
         {data.selfCorrectionReport && (
           <SelfCorrectionReportPanel report={data.selfCorrectionReport} />

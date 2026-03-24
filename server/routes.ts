@@ -15,6 +15,7 @@ import { advanceSession } from "./lib/runtime/phase-controller";
 import { runTestMode, testTimingStore } from "./lib/runtime/test-mode-executor";
 const activeAdminTestRuns = new Set<string>();
 import { logSessionEvent, logTelemetryEvent } from "./lib/runtime/audit-logger";
+import { detectSimulatedMemory } from "./lib/runtime/simulated-memory-detector";
 import { seedEfRegistry } from "./lib/runtime/seed-ef-registry";
 import { registerV1Routes, seedProtocolTiers, seedSubscriptionPlans, buildProofChain } from "./v1-routes";
 import { runStressTest, stressRunStore, DEFAULT_LIMITS } from "./lib/runtime/efdl-stress-test";
@@ -1610,11 +1611,30 @@ export async function registerRoutes(
   // --- PERIODIC: stuck session watchdog (every 5 minutes) ---
   setInterval(async () => {
     try {
-      const stuckSessions = await storage.detectStuckSessions(15);
+      const stuckSessions = await storage.detectStuckSessions(8);
       if (stuckSessions.length > 0) {
         console.warn(`[WATCHDOG] Detected ${stuckSessions.length} stuck session(s): ${stuckSessions.map(s => s.id).join(", ")}`);
         for (const s of stuckSessions) {
           const isLoopActive = activeSequentialLoops.has(s.id);
+
+          const recentLogs = await storage.getAuditLogs(s.id);
+          const heartbeats = recentLogs.filter(l => l.action === "heartbeat" || l.action === "phase_heartbeat");
+          const lastHeartbeat = heartbeats.length > 0 ? heartbeats[heartbeats.length - 1] : null;
+          const lastHeartbeatAge = lastHeartbeat ? Date.now() - new Date(lastHeartbeat.createdAt).getTime() : null;
+          const phaseStalled = (() => {
+            if (heartbeats.length < 2) return false;
+            const withIdx = heartbeats.map(h => ({
+              phaseIndex: (h.details as any)?.phase_index ?? (h.details as any)?.phaseIndex ?? -1,
+              ts: new Date(h.createdAt).getTime(),
+            }));
+            const latest = withIdx[withIdx.length - 1];
+            const samePhase = withIdx.filter(h => h.phaseIndex === latest.phaseIndex);
+            if (samePhase.length < 2) return false;
+            const earliest = samePhase[0].ts;
+            const stallDuration = latest.ts - earliest;
+            return stallDuration >= 5 * 60 * 1000;
+          })();
+
           await storage.createAuditLog({
             sessionId: s.id,
             action: "stuck_session_detected",
@@ -1624,6 +1644,8 @@ export async function registerRoutes(
               lastUpdated: s.updatedAt,
               loopActive: isLoopActive,
               detectedAt: Date.now(),
+              lastHeartbeatAge: lastHeartbeatAge ? Math.round(lastHeartbeatAge / 1000) : null,
+              phaseStalled,
             },
           });
           if (!isLoopActive) {
@@ -1633,9 +1655,10 @@ export async function registerRoutes(
               sessionId: s.id,
               action: "stuck_session_auto_failed",
               details: {
-                reason: "No active sequential loop and no audit log activity for 15+ minutes",
+                reason: "No active sequential loop and no audit log activity for 8+ minutes",
                 previousStatus: s.status,
                 timestamp: Date.now(),
+                phaseStalled,
               },
             });
             sendStuckSessionNotification(s.id, "marked_failed").catch(e => {
@@ -1670,6 +1693,53 @@ export async function registerRoutes(
       console.error("[WATCHDOG] Stuck session detection error:", err);
     }
   }, 5 * 60 * 1000);
+
+  setInterval(async () => {
+    try {
+      const allSessions = await storage.getSessions();
+      const inProgressSessions = allSessions.filter(s => s.status === "in_progress" || s.status === "running");
+      for (const s of inProgressSessions) {
+        const sessionAge = Date.now() - new Date(s.createdAt).getTime();
+        if (sessionAge < 5 * 60 * 1000) continue;
+
+        const logs = await storage.getAuditLogs(s.id);
+        const heartbeats = logs.filter(l => l.action === "phase_heartbeat");
+        if (heartbeats.length < 2) continue;
+
+        const withIdx = heartbeats.map(h => ({
+          phaseIndex: (h.details as any)?.phaseIndex ?? (h.details as any)?.phase_index ?? -1,
+          ts: new Date(h.createdAt).getTime(),
+        }));
+        const latest = withIdx[withIdx.length - 1];
+        const samePhase = withIdx.filter(h => h.phaseIndex === latest.phaseIndex);
+        if (samePhase.length < 2) continue;
+
+        const stallDuration = latest.ts - samePhase[0].ts;
+        if (stallDuration >= 5 * 60 * 1000) {
+          const existingStallLog = logs.find(l =>
+            l.action === "progress_stall_detected" &&
+            (l.details as any)?.phaseIndex === latest.phaseIndex
+          );
+          if (!existingStallLog) {
+            await storage.createAuditLog({
+              sessionId: s.id,
+              action: "progress_stall_detected",
+              details: {
+                phaseIndex: latest.phaseIndex,
+                stallDurationMs: stallDuration,
+                stallMinutes: Math.round(stallDuration / 60000),
+                heartbeatCount: samePhase.length,
+                detectedAt: Date.now(),
+              },
+            });
+            console.warn(`[STALL-DETECTOR] Session ${s.id}: Phase index ${latest.phaseIndex} has not advanced for ${Math.round(stallDuration / 60000)}min despite ${samePhase.length} heartbeats`);
+          }
+        }
+      }
+    } catch (err) {
+      console.error("[STALL-DETECTOR] Progress stall detection error:", err);
+    }
+  }, 3 * 60 * 1000);
 
   // --- PROTOCOLS ---
   app.get(api.protocols.list.path, async (req, res) => {
@@ -7015,6 +7085,22 @@ Rules:
         ? selfCorrectionResult.correctedInput
         : input;
 
+      const simMemResult = detectSimulatedMemory(enrichedInput);
+      if (simMemResult.detected) {
+        enrichedInput = simMemResult.strippedInput;
+        await storage.createAuditLog({
+          sessionId: session.id,
+          action: "simulated_memory_detected",
+          details: {
+            matchedPatterns: simMemResult.matchedPatterns,
+            strippedLength: simMemResult.strippedInput.length,
+            originalLength: input.length,
+            outputNote: simMemResult.outputNote,
+          },
+        });
+        console.log(`[SIM-MEMORY] Session ${session.id}: Detected ${simMemResult.matchedPatterns.length} memory-simulation pattern(s), stripped from input`);
+      }
+
       const effectiveAnalysisType = selfCorrectionResult.inferredTaskType || analysisType;
 
       await storage.updateSessionExecutionPath(session.id, selfCorrectionResult.executionPath);
@@ -8290,6 +8376,25 @@ Be specific about content differences, not process details. Do not mention inter
         phaseNumber: idx + 1,
       }));
 
+      const aiData = (session.adaptiveIntelligence as Record<string, any>) || {};
+      const trustSignals: Record<string, any> = {};
+      if (aiData.confidenceLevel) {
+        trustSignals.confidenceLevel = aiData.confidenceLevel;
+        trustSignals.confidenceJustification = aiData.confidenceJustification || null;
+      }
+      if (aiData.uncertaintyAnalysis) {
+        trustSignals.uncertaintyAnalysis = aiData.uncertaintyAnalysis;
+      }
+      if (aiData.qualityGate) {
+        trustSignals.qualityGatePassed = aiData.qualityGate.passed;
+      }
+      if (aiData.simulatedMemoryNote) {
+        trustSignals.simulatedMemoryNote = aiData.simulatedMemoryNote;
+      }
+      if (aiData.valuePerRunScore !== undefined) {
+        trustSignals.valuePerRunScore = aiData.valuePerRunScore;
+      }
+
       const responsePayload: Record<string, any> = {
         sessionId,
         status: session.status,
@@ -8316,6 +8421,7 @@ Be specific about content differences, not process details. Do not mention inter
         ...(session.priorSessionId ? { priorSessionId: session.priorSessionId } : {}),
         autoCorrected: publicWasAutoCorrected,
         autoCorrectionNote: publicWasAutoCorrected ? "Input interpreted and structured automatically" : null,
+        trustSignals,
         selfCorrectionReport: publicWasAutoCorrected && isAdminViewer ? (() => {
           const pubInferredType = publicScDetails?.inferred_task_type ?? null;
           const pubOriginalType = session.analysisType as { categoryId?: string; typeId?: string } | null;
