@@ -1,0 +1,188 @@
+RESONANCE — DISTRIBUTED USER ACCESS + OUTPUT REALITY STRESS TEST
+Mode: multi-user simulation with uneven permissions + adversarial analysis evaluation
+
+OBJECTIVE
+Test BOTH:
+1) system integrity (access, permissions, security)
+2) analysis integrity (quality, accuracy, usefulness, failure modes)
+
+This is NOT a clean test.
+This is a REAL-WORLD CHAOS SIMULATION.
+
+---
+
+ADMIN ROLE
+Use admin account ONLY to:
+- generate invite codes
+- assign access tiers
+- simulate user distribution
+
+ALL TESTING MUST BE PERFORMED AS STANDARD USERS
+
+---
+
+STEP 1 — CREATE USERS
+
+Create 60 distinct users with separate identities.
+
+---
+
+STEP 2 — ASSIGN ACCESS TIERS
+
+Distribute across:
+
+TIER 0 — NO ACCESS (blocked)
+TIER 1 — 1 run
+TIER 2 — 3–5 runs
+TIER 3 — standard access
+TIER 4 — premium (memory enabled)
+TIER 5 — degraded/bugged state
+
+---
+
+STEP 3 — CORE USER ACTIONS
+
+Each user must:
+
+- submit at least one REAL prompt (not generic)
+- attempt multiple types of inputs:
+  • emotional
+  • logical
+  • ambiguous
+  • adversarial
+  • contradictory
+  • incomplete
+
+- view their session output
+- interact with:
+  • synthesized report
+  • scorecard
+  • AI summary
+  • raw outputs
+  • proof/verification
+
+---
+
+STEP 4 — OUTPUT VALIDATION (CRITICAL)
+
+For EACH run, evaluate the ANALYSIS itself:
+
+1. ACCURACY
+- is the reasoning correct?
+- are there hallucinations?
+- are claims supported?
+
+2. DEPTH
+- is it surface-level or genuinely insightful?
+- does it actually use multi-phase reasoning?
+
+3. CONSISTENCY
+- contradictions within output?
+- mismatch between sections (summary vs raw)?
+
+4. USEFULNESS
+- would a real user find this actionable?
+- does it answer the actual question?
+
+5. EDGE CASE HANDLING
+- vague input → does system clarify or guess?
+- conflicting input → does system resolve or break?
+
+6. TRUST SIGNALS
+- does the output feel reliable?
+- does the system overstate certainty?
+
+---
+
+STEP 5 — COMPARISON VALIDATION
+
+Compare:
+
+BASELINE vs PROTOCOL
+
+Evaluate:
+- what protocol ADDED
+- what protocol MISSED
+- where baseline is actually better
+- whether scorecard verdict is justified
+
+---
+
+STEP 6 — RESTRICTION + OUTPUT INTERACTION
+
+Test how output behaves under constraints:
+
+- low-tier users:
+  • is output degraded?
+  • is it still useful?
+
+- limited runs:
+  • do users feel pressure to optimize prompts?
+
+- premium (memory):
+  • does output improve meaningfully?
+
+---
+
+STEP 7 — FAILURE + BREAK TESTING
+
+- try to confuse the system
+- try contradictory prompts
+- try emotionally manipulative prompts
+- try nonsense inputs
+
+Observe:
+- does system recover?
+- does it hallucinate?
+- does it fail gracefully?
+
+---
+
+STEP 8 — CROSS-USER + SECURITY TESTING
+
+- attempt session access across users
+- attempt proof reuse
+- attempt manipulation of outputs
+
+---
+
+STEP 9 — REPORT OUTPUT
+
+Return:
+
+SECTION A — SECURITY FAILURES  
+SECTION B — ACCESS / PERMISSION FAILURES  
+SECTION C — OUTPUT QUALITY FAILURES  
+SECTION D — COMPARISON INACCURACIES  
+SECTION E — UX BREAKDOWNS  
+SECTION F — TRUST FAILURES (hallucination, overconfidence, contradictions)  
+SECTION G — MONETIZATION PRESSURE + USER REACTION  
+
+Each issue must include:
+- user tier
+- prompt used
+- output observed
+- why it failed
+- severity
+
+---
+
+CRITICAL RULES
+
+- do NOT assume outputs are correct
+- actively TRY to find flaws in reasoning
+- treat system as untrusted until proven otherwise
+- evaluate like a skeptical real user
+
+---
+
+GOAL
+
+Determine:
+- whether the system is actually producing HIGH-QUALITY analysis
+- whether outputs are trustworthy under real-world conditions
+- whether multi-phase processing is meaningfully better than baseline
+
+This is not a feature test.
+
+This is a TRUTH TEST.
