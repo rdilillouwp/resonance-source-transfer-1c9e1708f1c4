@@ -14,6 +14,25 @@ import { ProtocolLeakageError } from "./prompt-inspector";
 import { classifyCorrectionsAsExternalConstraint } from "./external-constraint-classifier";
 import { detectKnowledgeGap } from "./knowledge-gap-detector";
 
+const PHASE_CALL_TIMEOUT_MS = 180_000;
+
+class PhaseTimeoutError extends Error {
+  constructor(phaseId: string, timeoutMs: number) {
+    super(`Phase ${phaseId} timed out after ${timeoutMs / 1000}s`);
+    this.name = "PhaseTimeoutError";
+  }
+}
+
+function withCallTimeout<T>(promise: Promise<T>, timeoutMs: number, phaseId: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([
+    promise.then(v => { clearTimeout(timer); return v; }, e => { clearTimeout(timer); throw e; }),
+    new Promise<T>((_, reject) => {
+      timer = setTimeout(() => reject(new PhaseTimeoutError(phaseId, timeoutMs)), timeoutMs);
+    }),
+  ]);
+}
+
 async function rehydrateFullCanonicalOutputs(
   sessionId: number,
   priorOutputKeys: string[]
@@ -285,13 +304,17 @@ export async function executeWithRetry(
     let callError: string | undefined;
 
     try {
-      const callResult = await callModel({
-        provider: ctx.provider as any,
-        messages: currentMessages,
-        maxTokens: 25000,
-        userApiKey: ctx.userApiKey,
-        skipInspection: false,
-      });
+      const callResult = await withCallTimeout(
+        callModel({
+          provider: ctx.provider as any,
+          messages: currentMessages,
+          maxTokens: 25000,
+          userApiKey: ctx.userApiKey,
+          skipInspection: false,
+        }),
+        PHASE_CALL_TIMEOUT_MS,
+        phase.id
+      );
       output = callResult.output;
       promptTokens += callResult.promptTokens;
       completionTokens += callResult.completionTokens;
@@ -322,13 +345,17 @@ export async function executeWithRetry(
         // skipInspection: true for continuation calls — the assistant output being
         // re-injected into the prompt contains phase_* IDs and other protocol terms
         // that would trigger false PROTOCOL_ISOLATION_BREACH errors in the inspector.
-        const cont = await callModel({
-          provider: ctx.provider as any,
-          messages: continuationMessages,
-          maxTokens: CONTINUATION_TOKENS,
-          userApiKey: ctx.userApiKey,
-          skipInspection: true,
-        });
+        const cont = await withCallTimeout(
+          callModel({
+            provider: ctx.provider as any,
+            messages: continuationMessages,
+            maxTokens: CONTINUATION_TOKENS,
+            userApiKey: ctx.userApiKey,
+            skipInspection: true,
+          }),
+          PHASE_CALL_TIMEOUT_MS,
+          phase.id
+        );
         output += cont.output;
         promptTokens += cont.promptTokens;
         completionTokens += cont.completionTokens;
@@ -376,6 +403,17 @@ export async function executeWithRetry(
           hardlockReason: reason,
           breachType: "PROTOCOL_ISOLATION_BREACH",
         };
+      }
+      if (error instanceof PhaseTimeoutError) {
+        logTelemetryEvent(ctx.sessionId, {
+          event: "phase_timeout",
+          timestamp_ms: Date.now(),
+          run_id: String(ctx.sessionId),
+          module_id: moduleId,
+          module_type: moduleType,
+          attempt,
+          timeout_ms: PHASE_CALL_TIMEOUT_MS,
+        }).catch(() => {});
       }
       callError = error.message;
       output = `[MODEL ERROR]: ${error.message}`;
