@@ -239,7 +239,6 @@ function renderDeep(text: string, decisive: DecisiveReasoningElement[]): string 
   return parts.join("\n").trim();
 }
 
-
 function condenseSection(text: string): string {
   const lines = text.split("\n").filter(l => l.trim().length > 0);
   if (lines.length <= 6) return text;
@@ -353,6 +352,9 @@ export function compressOutput(
     case "DEEP":
       renderedOutput = renderDeep(sourceText, decisive);
       break;
+    default:
+      renderedOutput = sourceText;
+      break;
   }
 
   const compressionIntegrityPass = verifyCompressionIntegrity(sourceText, renderedOutput, decisive);
@@ -370,7 +372,6 @@ export function compressOutput(
 }
 
 export function detectDisplayMode(
-  executionMode: string,
   userPreference: string | null,
   userInput: string | null
 ): DisplayMode {

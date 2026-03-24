@@ -1,6 +1,5 @@
 import { storage } from "../../storage";
 import { logHardlock, logSessionEvent } from "./audit-logger";
-import { type ExecutionMode } from "./permission-matrix";
 import { createHash } from "crypto";
 
 export interface HardlockResult {
@@ -12,25 +11,14 @@ export interface HardlockResult {
   status: "terminal";
 }
 
-export interface ReviewableGateResult {
-  triggered: true;
-  reason: string;
-  breachType: string;
-  sessionId: number;
-  phaseId: string;
-  status: "reviewable_gate";
-  requiredPermission: string;
-}
-
 export async function triggerHardlock(
   sessionId: number,
   phaseId: string,
   reason: string,
   breachType: string,
   prompt?: string,
-  executionMode?: ExecutionMode,
   failingRules?: HardlockRuleDetail[]
-): Promise<HardlockResult | ReviewableGateResult> {
+): Promise<HardlockResult> {
   const session = await storage.getSession(sessionId);
   if (session) {
     await storage.updateSessionStatus(sessionId, "hardlocked", session.currentPhaseIndex);
@@ -100,10 +88,8 @@ export async function overrideHardlock(
     return { success: false, message: "Session not found" };
   }
 
-  if (session.status !== "hardlocked_reviewable") {
-    return { success: false, message: session.status === "hardlocked" 
-      ? "Session is terminally hardlocked (user mode). Override is not permitted for terminal hardlocks."
-      : `Session is not in a reviewable gate state (current: ${session.status})` };
+  if (session.status !== "hardlocked" && session.status !== "hardlocked_reviewable") {
+    return { success: false, message: `Session is not in a hardlocked state (current: ${session.status})` };
   }
 
   const overrideHash = createHash("sha256")

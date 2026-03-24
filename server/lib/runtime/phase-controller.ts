@@ -63,7 +63,6 @@ async function advanceSessionInner(
   if (!session) {
     throw new Error(`Session ${sessionId} not found`);
   }
-  const executionMode = (session.executionMode === "admin" ? "admin" : "user") as "user" | "admin";
 
   if (session.status === "hardlocked") {
     return {
@@ -458,7 +457,6 @@ async function advanceSessionInner(
     inputContentType,
     imageData,
     analysisType,
-    executionMode,
     shielded,
   };
 

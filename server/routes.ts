@@ -6931,7 +6931,6 @@ Rules:
             };
           })()
         : detectPhaseRoute(input, inputContentType, analysisType);
-
       const routeProfile = detected.profile;
       const phaseRoute = detected.phaseIds;
       const routeRationale = detected.rationale;
@@ -7000,7 +6999,6 @@ Rules:
 
       const userDisplayPreference = runUserSession?.displayModePreference ?? null;
       const sessionDisplayMode = detectDisplayMode(
-        "user",
         userDisplayPreference,
         input
       );
@@ -7528,7 +7526,6 @@ Rules:
 
       const compUserPreference = runUserSession?.displayModePreference ?? null;
       const compInitialDisplayMode = detectDisplayMode(
-        "user",
         compUserPreference,
         input
       );
@@ -8343,12 +8340,11 @@ Be specific about content differences, not process details. Do not mention inter
         return { phaseNumber, state: phaseState, retries: exec.retries, externalConstraintRetries: exec.externalConstraintRetries ?? 0 };
       });
 
-      const storedDisplayMode: string = (session.displayMode as string) || "STANDARD";
-      const safeDisplayMode: DisplayMode = storedDisplayMode === "ADMIN" ? "STANDARD" : storedDisplayMode as DisplayMode;
+      const storedDisplayMode = (session.displayMode as DisplayMode) || "STANDARD";
+      const safeDisplayMode = isValidDisplayMode(storedDisplayMode) ? storedDisplayMode : "STANDARD" as DisplayMode;
       const requestedMode = (req.query.displayMode as string) || undefined;
       const effectiveDisplayMode = (() => {
         if (requestedMode && isValidDisplayMode(requestedMode)) {
-          if ((requestedMode as string) === "ADMIN") return safeDisplayMode;
           return requestedMode as DisplayMode;
         }
         return safeDisplayMode;
@@ -8942,9 +8938,6 @@ Rules:
         return res.status(400).json({ message: "Invalid display mode. Must be one of: QUICK, STANDARD, DEEP" });
       }
 
-      if ((displayMode as string) === "ADMIN") {
-        return res.status(400).json({ message: "ADMIN display mode is not available. Use QUICK, STANDARD, or DEEP." });
-      }
 
       await storage.updateUserSessionDisplayModePreference(userSession.id, displayMode);
       res.json({ success: true, displayMode });

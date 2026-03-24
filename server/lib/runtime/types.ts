@@ -50,7 +50,6 @@ export interface PhaseExecutionContext {
   imageData?: string;
   isAdminRun?: boolean;
   analysisType?: AnalysisTypeSelection;
-  executionMode?: "user" | "admin";
   shielded?: boolean;
 }
 
