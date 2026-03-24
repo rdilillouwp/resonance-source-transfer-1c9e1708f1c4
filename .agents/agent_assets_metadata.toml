@@ -180,3 +180,9 @@ id = "tJgJsmQO7a27c663Js413"
 uri = "file://.local/final-acceptance-audit.md"
 type = "text"
 title = "Final Acceptance Audit — RESONANCE Public Evidence Layer"
+
+[[outputs]]
+id = "y3RAX5vkpxfUVd1n823Bu"
+uri = "file://.local/team1-public-reality-audit.md"
+type = "text"
+title = "TEAM 1 Public Reality Audit — Full Report"

@@ -96,7 +96,7 @@ function BenchmarksSidebar() {
     } catch {}
     try { localStorage.removeItem("resonance_original_code"); } catch {}
     setIsAuthenticated(false);
-    setLocation("/");
+    window.location.href = "/login";
   };
 
   return (

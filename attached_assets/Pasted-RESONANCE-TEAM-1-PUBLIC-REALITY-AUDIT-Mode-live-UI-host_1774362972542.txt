@@ -1,0 +1,90 @@
+RESONANCE — TEAM 1 PUBLIC REALITY AUDIT
+Mode: live UI hostile testing
+Tester role: normal user
+Credentials:
+- email: rdilillo@me.com
+- password: Russ311DiL!110
+
+MISSION
+Log in as a normal user and test the entire public/user-facing experience end to end.
+
+RULES
+- Do not audit from code alone.
+- Actually use the live app.
+- Click everything visible and reachable in user mode.
+- Open every page, button, tab, accordion, modal, tooltip, dropdown, link, and action available to the user.
+- Attempt both happy path and stupid-user path.
+- If something is broken, identify exact reproduction steps.
+- If something is confusing, say exactly why.
+- If something works, say exactly what happened.
+
+TEST REQUIRED
+
+1. AUTH / ENTRY
+- open landing page
+- test invite/login/register/entry flow if present
+- log in with provided credentials
+- verify redirects, loading states, session persistence, logout, relogin
+- test wrong-path navigation if possible
+
+2. USER NAVIGATION
+- click every visible navigation item
+- click every user dashboard section
+- click every tab/subtab
+- click all cards, detail links, “view more”, “expand”, “see details”, etc.
+- test back/forward navigation
+- test refresh survival
+
+3. RUN EXPERIENCE
+- create or open a runnable session
+- test input box behavior
+- test placeholder/helper text
+- run a normal session
+- if different run modes exist, test them
+- observe baseline output
+- observe protocol output
+- observe synthesis
+- observe scorecard/comparison
+- observe proof section
+- click verify
+- inspect phase timeline and anything collapsible
+
+4. SESSION HISTORY / RESULTS
+- open existing completed sessions
+- open incomplete/failed/hardlocked sessions if available
+- click every section on session view
+- verify synthesized report
+- verify raw outputs
+- verify comparison
+- verify proof
+- verify execution profile
+- verify timeline
+- verify any export/download/view actions available to user
+
+5. PUBLIC EVIDENCE LAYER
+- confirm public session experience is complete for owner-view
+- confirm no “unavailable” placeholders
+- confirm scorecard loads
+- confirm AI summary loads
+- confirm verification works
+- confirm labels are truthful
+
+6. UX / POLISH
+- find dead clicks
+- find misleading labels
+- find ugly spacing/layout bugs
+- find mobile-width problems if responsive mode is easy to test
+- find any user confusion points
+- find any places where the product still feels internal instead of polished
+
+OUTPUT FORMAT
+A. PAGES TESTED
+B. EVERY ELEMENT CLICKED
+C. WHAT WORKED
+D. WHAT BROKE
+E. CONFUSING / WEAK UX
+F. REPRO STEPS FOR EACH ISSUE
+G. SEVERITY (CRITICAL / HIGH / MEDIUM / LOW)
+H. FINAL USER VERDICT
+
+Do not compress. Be exhaustive.

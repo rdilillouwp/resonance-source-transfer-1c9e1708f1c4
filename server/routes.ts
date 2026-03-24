@@ -5688,10 +5688,16 @@ Rules:
       if (token) {
         await storage.invalidateSessionToken(token);
       }
+      const authToken = req.cookies?.resonance_auth;
+      if (authToken) {
+        try { await deleteAuthSession(authToken); } catch {}
+      }
       res.clearCookie("resonance_session", { path: "/" });
+      res.clearCookie("resonance_auth", { path: "/" });
       res.json({ ok: true });
     } catch (err: any) {
       res.clearCookie("resonance_session", { path: "/" });
+      res.clearCookie("resonance_auth", { path: "/" });
       res.json({ ok: true });
     }
   });

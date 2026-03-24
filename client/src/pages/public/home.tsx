@@ -686,6 +686,7 @@ export default function PublicHome() {
     setReturningPhases(null);
     setPriorSessions([]);
     setShowPromptRecall(false);
+    window.location.href = "/login";
   }, []);
 
 

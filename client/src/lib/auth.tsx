@@ -81,11 +81,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(async () => {
     try {
       const csrf = getCsrfToken();
-      await fetch("/api/auth/logout", { method: "POST", headers: csrf ? { "x-csrf-token": csrf } : {}, credentials: "include" });
+      await fetch("/api/public/logout", { method: "POST", headers: csrf ? { "x-csrf-token": csrf } : {}, credentials: "include" });
     } catch {}
     queryClient.setQueryData(["/api/auth/me"], null);
-    await refetch();
-  }, [queryClient, refetch]);
+    queryClient.removeQueries({ queryKey: ["/api/auth/me"] });
+    queryClient.clear();
+    window.location.href = "/login";
+  }, [queryClient]);
 
   const refresh = useCallback(() => { refetch(); }, [refetch]);
 
