@@ -1,5 +1,5 @@
 import type { Express, Request, Response, NextFunction } from "express";
-import { createHmac, randomBytes } from "crypto";
+import { createHmac, createHash, randomBytes } from "crypto";
 import { storage } from "./storage";
 import { pool } from "./db";
 import { insertApiAccessRequestSchema } from "@shared/schema";
@@ -443,7 +443,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
         creditsCost: run.creditsCost,
         createdAt: run.createdAt,
         completedAt: run.completedAt,
-        ...(run.result ? { result: run.result } : {}),
+        ...(run.result ? { result: run.result, proof: { verifyUrl: "/v1/verify" } } : {}),
         ...(run.errorMessage ? { error: run.errorMessage } : {}),
       });
     } catch (err: any) {
@@ -686,6 +686,126 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
       return res.status(500).json({ error: err.message });
     }
   });
+
+  app.post("/v1/verify", async (req: Request, res: Response) => {
+    try {
+      const ip = getClientIp(req);
+      const rlKey = `verify:${ip}`;
+      const rlResult = await storage.checkAndIncrementRateLimit(rlKey, 10, RATE_LIMIT_WINDOW_MS);
+      if (!rlResult.allowed) {
+        return res.status(429).json({ error: "Rate limit exceeded. Max 10 requests per minute." });
+      }
+
+      const verifySchema = z.object({
+        chain: z.array(z.string().max(128)).min(1).max(100),
+        rootHash: z.string().min(1).max(128),
+        steps: z.array(z.object({
+          phaseId: z.string().max(64),
+          outputHash: z.string().max(128),
+          timestamp: z.number(),
+        })).min(1).max(100),
+      });
+
+      const parsed = verifySchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({
+          valid: false,
+          error: "Invalid proof format.",
+          details: parsed.error.flatten().fieldErrors,
+        });
+      }
+
+      const { chain, rootHash, steps } = parsed.data;
+      const result = verifyProofChain(chain, rootHash, steps);
+      return res.json(result);
+    } catch (err: any) {
+      console.error("[V1] POST /v1/verify error:", err);
+      return res.status(500).json({ error: "Internal server error." });
+    }
+  });
+}
+
+export function computeStepHash(prevHash: string, phaseId: string, outputHash: string, timestamp: number): string {
+  return createHash("sha256")
+    .update(`${prevHash}${phaseId}${outputHash}${timestamp}`)
+    .digest("hex");
+}
+
+export function buildProofChain(
+  steps: Array<{ phaseId: string; outputHash: string; timestamp: number }>
+): { chain: string[]; rootHash: string } {
+  const chain: string[] = [];
+  let prevHash = "0".repeat(64);
+
+  for (const step of steps) {
+    const hash = computeStepHash(prevHash, step.phaseId, step.outputHash, step.timestamp);
+    chain.push(hash);
+    prevHash = hash;
+  }
+
+  const rootHash = chain.length > 0 ? chain[chain.length - 1] : "0".repeat(64);
+  return { chain, rootHash };
+}
+
+function verifyProofChain(
+  chain: string[],
+  rootHash: string,
+  steps: Array<{ phaseId: string; outputHash: string; timestamp: number }>
+): {
+  valid: boolean;
+  stepCount: number;
+  failedAtStep: number | null;
+  reason: string | null;
+  verifiedAt: string;
+} {
+  const verifiedAt = new Date().toISOString();
+
+  if (chain.length !== steps.length) {
+    return {
+      valid: false,
+      stepCount: steps.length,
+      failedAtStep: null,
+      reason: `Chain length (${chain.length}) does not match step count (${steps.length}).`,
+      verifiedAt,
+    };
+  }
+
+  let prevHash = "0".repeat(64);
+
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i];
+    const expectedHash = computeStepHash(prevHash, step.phaseId, step.outputHash, step.timestamp);
+
+    if (expectedHash !== chain[i]) {
+      return {
+        valid: false,
+        stepCount: steps.length,
+        failedAtStep: i + 1,
+        reason: `Hash mismatch at step ${i + 1} (${step.phaseId}). Expected ${expectedHash.slice(0, 16)}..., got ${chain[i].slice(0, 16)}...`,
+        verifiedAt,
+      };
+    }
+
+    prevHash = chain[i];
+  }
+
+  if (chain.length > 0 && chain[chain.length - 1] !== rootHash) {
+    return {
+      valid: false,
+      stepCount: steps.length,
+      failedAtStep: null,
+      reason: `Root hash mismatch. Expected ${chain[chain.length - 1].slice(0, 16)}..., got ${rootHash.slice(0, 16)}...`,
+      verifiedAt,
+    };
+  }
+
+  return {
+    valid: true,
+    stepCount: steps.length,
+    failedAtStep: null,
+    reason: null,
+    verifiedAt,
+  };
 }
 
 async function dispatchParseRun(parseRunId: number, input: string, tier: any): Promise<void> {

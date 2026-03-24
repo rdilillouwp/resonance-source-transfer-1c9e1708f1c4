@@ -16,7 +16,7 @@ import { runTestMode, testTimingStore } from "./lib/runtime/test-mode-executor";
 const activeAdminTestRuns = new Set<string>();
 import { logSessionEvent, logTelemetryEvent } from "./lib/runtime/audit-logger";
 import { seedEfRegistry } from "./lib/runtime/seed-ef-registry";
-import { registerV1Routes, seedProtocolTiers, seedSubscriptionPlans } from "./v1-routes";
+import { registerV1Routes, seedProtocolTiers, seedSubscriptionPlans, buildProofChain } from "./v1-routes";
 import { runStressTest, stressRunStore, DEFAULT_LIMITS } from "./lib/runtime/efdl-stress-test";
 import { generateImageBuffer } from "./replit_integrations/image/client";
 import { callModel, resolveAdminApiKey, getAdminIntegratedProviders } from "./lib/runtime/providers";
@@ -143,7 +143,7 @@ function buildProof(
   routePhaseCount: number = ALL_PHASE_IDS.length,
   autoCorrected: boolean = false,
   tier?: ComplexityTier,
-  phaseExecStepHashes?: { phaseId: string; stepHash: string }[]
+  phaseExecutionData?: Array<{ phaseId: string; updatedAt: Date; status: string; stepHash?: string | null; stepHashTimestamp?: string | null }>
 ) {
   const integrityScore = computeIntegrityScore(status, totalRetries, completedPhases.length, routePhaseCount, externalConstraintRetries, tier);
   const inputHash = createHash("sha256").update(input || "").digest("hex").slice(0, 16);
@@ -160,10 +160,16 @@ function buildProof(
       : "BLOCKED";
   }
 
-  const chain = phaseExecStepHashes && phaseExecStepHashes.length > 0
-    ? phaseExecStepHashes.map(h => h.stepHash)
-    : [];
-  const rootHash = chain.length > 0 ? chain[chain.length - 1] : undefined;
+  let hashChain: { chain: string[]; rootHash: string; steps: Array<{ phaseId: string; outputHash: string; timestamp: number }> } | undefined;
+  if (phaseExecutionData && phaseExecutionData.length > 0) {
+    const steps = phaseExecutionData.map(pe => ({
+      phaseId: pe.phaseId,
+      outputHash: pe.stepHash || createHash("sha256").update(`${pe.phaseId}:${pe.status}`).digest("hex"),
+      timestamp: pe.stepHashTimestamp ? parseInt(pe.stepHashTimestamp, 10) : new Date(pe.updatedAt).getTime(),
+    }));
+    const { chain, rootHash } = buildProofChain(steps);
+    hashChain = { chain, rootHash, steps };
+  }
 
   return {
     runId: `RUN-${sessionId.toString().padStart(5, "0")}`,
@@ -180,8 +186,8 @@ function buildProof(
     phasesInRoute: routePhaseCount,
     validationResult,
     autoCorrected,
-    chain,
-    rootHash,
+    ...(hashChain ? { hashChain } : {}),
+    verifyUrl: "/v1/verify",
   };
 }
 
@@ -8058,11 +8064,7 @@ Be specific about content differences, not process details. Do not mention inter
       const routeSelectionTier = (routeSelectionLog?.details as Record<string, unknown> | null)?.complexityTier as ComplexityTier | undefined;
       const sessionTier: ComplexityTier = routeSelectionTier || inferTierFromPhaseCount(sessionPhaseRoute.length);
       const integrityScore = computeIntegrityScore(proofStatus, totalRetries, completedCount, totalPhases, totalExternalConstraintRetries, sessionTier);
-      const stepHashes = phaseExecutions
-        .filter(pe => pe.status === "passed" && pe.stepHash)
-        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
-        .map(pe => ({ phaseId: pe.phaseId, stepHash: pe.stepHash! }));
-      const proof = buildProof(sessionId, session.provider, proofStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, totalPhases, wasAutoCorrected, sessionTier, stepHashes);
+      const proof = buildProof(sessionId, session.provider, proofStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, totalPhases, wasAutoCorrected, sessionTier, phaseExecutions);
 
       // Build sanitized hardlock reason if hardlocked
       let hardlockReason: string | null = null;
@@ -8227,11 +8229,7 @@ Be specific about content differences, not process details. Do not mention inter
       const routeSelectionDetails = routeSelectionLog?.details as Record<string, unknown> | null;
       const publicSessionTier: ComplexityTier = (routeSelectionDetails?.complexityTier as ComplexityTier) || inferTierFromPhaseCount(sessionPhaseRoute.length);
       const integrityScore = computeIntegrityScore(normalizedStatus, totalRetries, Math.min(completedPhases.length, routePhaseCount), routePhaseCount, totalExternalConstraintRetries, publicSessionTier);
-      const publicStepHashes = phaseExecutions
-        .filter(pe => pe.status === "passed" && pe.stepHash)
-        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
-        .map(pe => ({ phaseId: pe.phaseId, stepHash: pe.stepHash! }));
-      const proof = buildProof(sessionId, session.provider, normalizedStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, routePhaseCount, publicWasAutoCorrected, publicSessionTier, publicStepHashes);
+      const proof = buildProof(sessionId, session.provider, normalizedStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, routePhaseCount, publicWasAutoCorrected, publicSessionTier, phaseExecutions);
       const phaseExecMap = new Map(phaseExecutions.map(pe => [pe.phaseId, pe]));
       const isPsychRoute = sessionPhaseRoute.some(id => id.startsWith("psych_"));
       const isSubRoute = sessionRouteProfile !== "full" || isPsychRoute;

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Activity, Shield } from "lucide-react";
+import { Activity, Shield, CheckCircle, XCircle, Loader2 } from "lucide-react";
 import { type PhaseTimelineEntry, type ExecutionTraceSignal, type ExecutionProof } from "./types";
 import { SystemBundleCard, SystemBundleField } from "./system-mode";
 import { PHASE_INFO } from "@shared/constants";
@@ -196,6 +196,37 @@ export function ExecutionTracePanel({ signals }: { signals: ExecutionTraceSignal
 }
 
 export function ExecutionProofPanel({ proof, integrityScore }: { proof: ExecutionProof; integrityScore?: number }) {
+  const [verifyState, setVerifyState] = useState<"idle" | "loading" | "valid" | "invalid">("idle");
+  const [verifyDetails, setVerifyDetails] = useState<{ stepCount?: number; failedAtStep?: number | null; reason?: string | null; verifiedAt?: string } | null>(null);
+
+  const handleVerify = async () => {
+    if (!proof.hashChain) return;
+    setVerifyState("loading");
+    setVerifyDetails(null);
+    try {
+      const response = await fetch("/v1/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chain: proof.hashChain.chain,
+          rootHash: proof.hashChain.rootHash,
+          steps: proof.hashChain.steps,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setVerifyState("invalid");
+        setVerifyDetails({ reason: result.error || `Server error (${response.status})` });
+        return;
+      }
+      setVerifyState(result.valid ? "valid" : "invalid");
+      setVerifyDetails(result);
+    } catch {
+      setVerifyState("invalid");
+      setVerifyDetails({ reason: "Failed to reach verification endpoint" });
+    }
+  };
+
   return (
     <SystemBundleCard title="Verification / Checksums" icon={Shield}>
       <SystemBundleField label="Run ID" value={proof.runId} />
@@ -213,6 +244,44 @@ export function ExecutionProofPanel({ proof, integrityScore }: { proof: Executio
       <SystemBundleField label="Quality Checks" value={String(proof.totalRetries)} />
       <SystemBundleField label="Paused Steps" value={String(proof.hardlocks)} />
       <SystemBundleField label="Result" value={proof.validationResult} />
+      {proof.hashChain && (
+        <SystemBundleField label="Chain Root" value={proof.hashChain.rootHash.slice(0, 16) + "..."} />
+      )}
+      {proof.hashChain && (
+        <div className="mt-2 pt-2" style={{ borderTop: "1px solid rgba(0,229,255,0.08)" }}>
+          <button
+            data-testid="button-verify-proof"
+            onClick={handleVerify}
+            disabled={verifyState === "loading"}
+            className="flex items-center gap-2 px-3 py-1.5 rounded text-[12px] font-mono font-bold transition-colors"
+            style={{
+              background: verifyState === "valid" ? "rgba(0,229,255,0.15)" : verifyState === "invalid" ? "rgba(255,92,92,0.15)" : "rgba(0,229,255,0.08)",
+              border: `1px solid ${verifyState === "valid" ? "rgba(0,229,255,0.3)" : verifyState === "invalid" ? "rgba(255,92,92,0.3)" : "rgba(0,229,255,0.15)"}`,
+              color: verifyState === "valid" ? "rgba(0,229,255,0.95)" : verifyState === "invalid" ? "rgba(255,92,92,0.9)" : "rgba(0,229,255,0.7)",
+              cursor: verifyState === "loading" ? "wait" : "pointer",
+            }}
+          >
+            {verifyState === "loading" && <Loader2 className="w-3 h-3 animate-spin" />}
+            {verifyState === "valid" && <CheckCircle className="w-3 h-3" />}
+            {verifyState === "invalid" && <XCircle className="w-3 h-3" />}
+            {verifyState === "idle" && <Shield className="w-3 h-3" />}
+            {verifyState === "idle" ? "Verify This Result" : verifyState === "loading" ? "Verifying..." : verifyState === "valid" ? "Verified" : "Verification Failed"}
+          </button>
+          {verifyDetails && (
+            <div className="mt-1.5 text-[11px] font-mono" style={{ color: verifyState === "valid" ? "rgba(0,229,255,0.6)" : "rgba(255,92,92,0.6)" }}>
+              {verifyState === "valid" && (
+                <span data-testid="text-verify-success">{verifyDetails.stepCount} steps verified at {verifyDetails.verifiedAt ? new Date(verifyDetails.verifiedAt).toLocaleTimeString() : "now"}</span>
+              )}
+              {verifyState === "invalid" && (
+                <span data-testid="text-verify-failure">
+                  {verifyDetails.failedAtStep ? `Failed at step ${verifyDetails.failedAtStep}: ` : ""}
+                  {verifyDetails.reason || "Unknown error"}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </SystemBundleCard>
   );
 }

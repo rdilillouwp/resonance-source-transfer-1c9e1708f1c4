@@ -38,8 +38,12 @@ export interface ExecutionProof {
   inputHash: string;
   executionHash: string;
   validationResult: "CERTIFIED" | "BLOCKED";
-  chain?: string[];
-  rootHash?: string;
+  hashChain?: {
+    chain: string[];
+    rootHash: string;
+    steps: Array<{ phaseId: string; outputHash: string; timestamp: number }>;
+  };
+  verifyUrl?: string;
 }
 
 export interface ExecutionTraceSignal {
