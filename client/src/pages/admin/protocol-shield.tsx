@@ -128,7 +128,7 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
       toast({ title: "Comparison complete", description: `Phase ${data.phaseName} analyzed in both modes.` });
     },
     onError: (err: Error) => {
-      toast({ title: "Comparison failed", description: err.message, variant: "destructive" });
+      toast({ title: "Comparison failed", description: "Could not load comparison. Please try again.", variant: "destructive" });
     },
   });
 
@@ -147,7 +147,7 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
   return (
     <div className="space-y-8 animate-in fade-in duration-500 max-w-5xl">
       {!embedded && <WolfPageHeader title="IP Protection" subtitle="Protect your analysis methods by sending generic prompts to AI and applying rules server-side" icon={Shield} />}
-      <SectionHelper text="Deep-shield is always active. All sessions use generic AI prompts with server-side protocol mapping. Use the comparison tool below to inspect prompt structure." />
+      <SectionHelper text="Shielded mode is always active. All sessions use generic AI prompts with server-side analysis mapping. Use the comparison tool below to inspect prompt structure." />
 
       <div className="glass-panel rounded-xl overflow-hidden" data-testid="panel-shield-toggle">
         <div className="px-5 py-3.5 border-b border-white/5 bg-black/20 flex items-center gap-2">
@@ -156,17 +156,17 @@ export default function ProtocolShield({ embedded }: { embedded?: boolean } = {}
           </div>
           <div className="flex-1">
             <h3 className="text-sm font-mono font-bold text-white/70">Shielded Mode</h3>
-            <p className="text-xs font-mono text-white/55">All sessions use deep-shield prompts with server-side protocol mapping</p>
+            <p className="text-xs font-mono text-white/55">All sessions use shielded prompts with server-side analysis mapping</p>
           </div>
           <div className="flex items-center gap-3">
             <span className="text-xs font-mono text-amber-400" data-testid="text-shield-status">
-              {isLoadingStatus ? "LOADING..." : "Shield: Always Active (Deep-Shield)"}
+              {isLoadingStatus ? "LOADING..." : "Shield: Always Active"}
             </span>
           </div>
         </div>
         <div className="p-5">
           <div className="text-xs font-mono text-white/60 bg-black/20 rounded-lg border border-amber-500/10 p-3">
-            <div className="text-amber-400/70 uppercase tracking-wider mb-1">Deep-Shield (Always On)</div>
+            <div className="text-amber-400/70 uppercase tracking-wider mb-1">Shielded Mode (Always On)</div>
             <div>Generic analytical prompts sent to AI. Proprietary codes, framework names, and taxonomy details are applied server-side after AI response. IP protected. This mode cannot be disabled.</div>
           </div>
         </div>

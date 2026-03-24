@@ -163,7 +163,7 @@ export function SystemModeArtifacts({ sessionId, accessToken }: { sessionId: num
         <SystemBundleCard title="Validation Record" icon={CheckCircle2}>
           <SystemBundleField label="Passed" value={String(bundle.validationResult?.passed)} />
           <SystemBundleField label="Corrections Applied" value={bundle.validationResult?.correctionsApplied} />
-          <SystemBundleField label="Repass Triggered" value={String(bundle.validationResult?.repassTriggered)} />
+          <SystemBundleField label="Correction Triggered" value={String(bundle.validationResult?.repassTriggered)} />
           <SystemBundleList label="Errors" items={bundle.validationResult?.errors} />
         </SystemBundleCard>
 

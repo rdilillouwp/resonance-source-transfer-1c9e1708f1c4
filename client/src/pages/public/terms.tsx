@@ -50,7 +50,7 @@ export default function TermsPage() {
       }
     },
     onError: (err: any) => {
-      toast({ title: "Error", description: err.message || "Failed to accept terms.", variant: "destructive" });
+      toast({ title: "Error", description: "Failed to accept terms. Please try again.", variant: "destructive" });
     },
   });
 

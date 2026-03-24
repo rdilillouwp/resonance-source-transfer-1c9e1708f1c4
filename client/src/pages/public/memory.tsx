@@ -66,7 +66,7 @@ export default function MemoryPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/public/memory"] });
     },
     onError: (err: any) => {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast({ title: "Error", description: "Could not save memory entry. Please try again.", variant: "destructive" });
     },
   });
 
@@ -79,7 +79,7 @@ export default function MemoryPage() {
       toast({ title: "Deleted", description: "Memory entry removed" });
     },
     onError: (err: any) => {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast({ title: "Error", description: "Could not delete entry. Please try again.", variant: "destructive" });
     },
   });
 
@@ -92,7 +92,7 @@ export default function MemoryPage() {
       toast({ title: "Memory wiped", description: "All memory entries deleted" });
     },
     onError: (err: any) => {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast({ title: "Error", description: "Could not wipe memory. Please try again.", variant: "destructive" });
     },
   });
 

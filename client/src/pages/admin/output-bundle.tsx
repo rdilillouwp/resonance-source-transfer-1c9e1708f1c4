@@ -99,7 +99,7 @@ export default function OutputBundlePage() {
       toast({ title: "Bundle recomputed", description: "The output bundle has been regenerated from the latest audit logs." });
     },
     onError: (err: any) => {
-      toast({ title: "Recompute failed", description: err.message, variant: "destructive" });
+      toast({ title: "Recompute failed", description: "Could not recompute. Please try again.", variant: "destructive" });
     },
   });
 
@@ -246,7 +246,7 @@ export default function OutputBundlePage() {
           <BundleCard title="Validation Record" icon={CheckCircle2}>
             <Field label="Passed" value={String(bundle.validationResult?.passed)} />
             <Field label="Corrections Applied" value={bundle.validationResult?.correctionsApplied} />
-            <Field label="Repass Triggered" value={String(bundle.validationResult?.repassTriggered)} />
+            <Field label="Correction Triggered" value={String(bundle.validationResult?.repassTriggered)} />
             <ListField label="Errors" items={bundle.validationResult?.errors} />
           </BundleCard>
 

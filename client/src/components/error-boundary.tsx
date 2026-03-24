@@ -63,7 +63,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             </p>
             {this.state.error && (
               <p className="text-xs text-red-400/60 font-mono mt-2 break-all">
-                {this.state.error.message}
+                A rendering error occurred. Please try again.
               </p>
             )}
           </div>

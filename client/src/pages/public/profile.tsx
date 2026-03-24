@@ -113,7 +113,7 @@ function AccountSection() {
       refresh();
     },
     onError: (err: Error) => {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast({ title: "Error", description: "Could not set up 2FA. Please try again.", variant: "destructive" });
     },
   });
 
@@ -128,7 +128,7 @@ function AccountSection() {
       refresh();
     },
     onError: (err: Error) => {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast({ title: "Error", description: "Could not disable 2FA. Please try again.", variant: "destructive" });
     },
   });
 
@@ -141,7 +141,7 @@ function AccountSection() {
       toast({ title: "Verification Sent", description: "A verification email has been sent." });
     },
     onError: (err: Error) => {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast({ title: "Error", description: "Could not send verification. Please try again.", variant: "destructive" });
     },
   });
 
@@ -162,7 +162,7 @@ function AccountSection() {
       refresh();
     },
     onError: (err: Error) => {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast({ title: "Error", description: "Could not set password. Please try again.", variant: "destructive" });
     },
   });
 
@@ -427,7 +427,7 @@ export default function ProfilePage() {
       setRequestForm({ fullName: "", email: "", reason: "", requestedUses: 1 });
     },
     onError: (err: Error) => {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      toast({ title: "Error", description: "Could not submit request. Please try again.", variant: "destructive" });
     },
   });
 
@@ -448,7 +448,7 @@ export default function ProfilePage() {
       setPurchasingTier(null);
     },
     onError: (err: Error) => {
-      toast({ title: "Purchase Failed", description: err.message, variant: "destructive" });
+      toast({ title: "Purchase Failed", description: "Could not complete purchase. Please try again.", variant: "destructive" });
       setPurchasingTier(null);
     },
   });

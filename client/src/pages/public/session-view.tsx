@@ -390,8 +390,8 @@ function generateCertificationDoc(data: PublicSessionViewData): string {
   if (data.protocolOutput) {
     lines.push(data.protocolOutput);
   } else if (data.hardlockReason) {
-    lines.push("[OUTPUT HELD BACK - NEEDS REVIEW]");
-    lines.push(data.hardlockReason);
+    lines.push("[OUTPUT HELD BACK - QUALITY REVIEW REQUIRED]");
+    lines.push("The analysis engine could not fully verify this content.");
   }
 
   lines.push("");
@@ -818,7 +818,7 @@ export default function SessionView() {
             {hardlockNoticeOpen && (
               <div className="px-4 pb-3 space-y-2 border-t" style={{ borderColor: "rgba(239,68,68,0.06)" }}>
                 <p className="text-sm text-white/40 leading-relaxed pt-2">
-                  {data.hardlockReason ?? "The analysis could not approve this output."}
+                  The analysis engine could not fully verify this content. The output above may be incomplete or unverified.
                 </p>
                 <p className="text-sm text-white/35 leading-relaxed">
                   Our multi-step review could not approve this content. The AI response shown above has not been verified.

@@ -55,7 +55,7 @@ function PhaseCard({ phase, index }: { phase: any; index: number }) {
                 </div>
               </div>
               <div>
-                <p className="font-mono text-[10px] uppercase text-muted-foreground mb-2">Forbidden Patterns ({phase.forbiddenPatterns?.length || 0})</p>
+                <p className="font-mono text-[10px] uppercase text-muted-foreground mb-2">Restricted Terms ({phase.forbiddenPatterns?.length || 0})</p>
                 <div className="flex flex-wrap gap-1">
                   {phase.forbiddenPatterns?.slice(0, 6).map((p: string) => (
                     <span key={p} className="px-2 py-0.5 bg-red-950/30 border border-red-900/30 rounded text-red-300/80 font-mono text-[10px]">{p}</span>
@@ -66,7 +66,7 @@ function PhaseCard({ phase, index }: { phase: any; index: number }) {
                 </div>
               </div>
               <div>
-                <p className="font-mono text-[10px] uppercase text-muted-foreground mb-2">Hardlock Triggers ({phase.hardlockTriggers?.length || 0})</p>
+                <p className="font-mono text-[10px] uppercase text-muted-foreground mb-2">Blocking Conditions ({phase.hardlockTriggers?.length || 0})</p>
                 <div className="flex flex-wrap gap-1">
                   {phase.hardlockTriggers?.map((t: string) => (
                     <span key={t} className="px-2 py-0.5 bg-red-950/40 border border-red-800/30 rounded text-red-400/80 font-mono text-[10px]">
@@ -83,7 +83,7 @@ function PhaseCard({ phase, index }: { phase: any; index: number }) {
               <span>Required outputs: {phase.requiredOutputs?.length || 0}</span>
               <span className="text-border/50">|</span>
               <span className={phase.hardlockTriggers?.includes("section_0_violation") ? "text-red-400" : "text-muted-foreground"}>
-                {phase.hardlockTriggers?.includes("section_0_violation") ? "S0: HARDLOCK TRIGGER" : "S0: REPASS TRIGGER"}
+                {phase.hardlockTriggers?.includes("section_0_violation") ? "Strict: blocks on violation" : "Standard: corrects on violation"}
               </span>
             </div>
           </div>
@@ -134,7 +134,7 @@ function ProtocolDetail({ protocolId }: { protocolId: number }) {
         {metadata?.section0 && (
           <CardContent>
             <div className="p-3 bg-primary/5 border border-primary/20 rounded-lg">
-              <p className="text-xs font-mono text-primary mb-2 uppercase font-bold">Section 0: Core Runtime Law</p>
+              <p className="text-xs font-mono text-primary mb-2 uppercase font-bold">Core Analysis Constraints</p>
               <p className="text-sm text-muted-foreground">{metadata.section0.definition}</p>
               <div className="mt-2 space-y-1">
                 {metadata.section0.rules?.map((rule: string, i: number) => (
@@ -151,7 +151,7 @@ function ProtocolDetail({ protocolId }: { protocolId: number }) {
 
       {/* Phases */}
       <div className="space-y-2">
-        <h2 className="text-sm font-mono uppercase text-muted-foreground tracking-wider px-1">Phase Definitions</h2>
+        <h2 className="text-sm font-mono uppercase text-muted-foreground tracking-wider px-1">Analysis Steps</h2>
         {phases.map((phase: any, idx: number) => (
           <PhaseCard key={phase.id} phase={phase} index={idx} />
         ))}
@@ -195,7 +195,7 @@ export default function Protocols({ embedded }: { embedded?: boolean } = {}) {
           <CardContent className="flex flex-col items-center justify-center p-12 text-center">
             <Shield className="w-12 h-12 text-muted-foreground/50 mb-4" />
             <h3 className="text-lg font-medium">No protocols found</h3>
-            <p className="text-muted-foreground mt-1">Protocol definitions are loaded from protocol/generated/*.json</p>
+            <p className="text-muted-foreground mt-1">No run rules have been configured yet.</p>
           </CardContent>
         </Card>
       ) : (

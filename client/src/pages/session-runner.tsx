@@ -339,7 +339,7 @@ export default function SessionRunner() {
       toast({ title: "Email saved", description: "You'll be notified when your run completes." });
     },
     onError: (err: any) => {
-      toast({ title: "Failed to save email", description: err.message, variant: "destructive" });
+      toast({ title: "Failed to save email", description: "Please try again later.", variant: "destructive" });
     },
   });
   const [expandedLogs, setExpandedLogs] = useState<Set<number>>(new Set());
@@ -380,8 +380,7 @@ export default function SessionRunner() {
       toast({ title: "Display mode updated", description: `Preference set to ${mode}` });
     },
     onError: (err: unknown) => {
-      const message = err instanceof Error ? err.message : "Unknown error";
-      toast({ title: "Failed to update display mode", description: message, variant: "destructive" });
+      toast({ title: "Failed to update display mode", description: "Could not save preference. Please try again.", variant: "destructive" });
     },
   });
 
@@ -448,7 +447,7 @@ export default function SessionRunner() {
       });
       queryClient.invalidateQueries({ queryKey: ["/api/public/sessions", sessionId, "auto-run-status"] });
     } catch (err: any) {
-      toast({ title: "Auto-run error", description: err.message, variant: "destructive" });
+      toast({ title: "Auto-run error", description: "Could not start the run. Please try again.", variant: "destructive" });
     } finally {
       setAutoRunStarting(false);
     }
@@ -475,7 +474,7 @@ export default function SessionRunner() {
       URL.revokeObjectURL(url);
       toast({ title: "Report downloaded", description: "Full session report has been exported." });
     } catch (err: any) {
-      toast({ title: "Export error", description: err.message, variant: "destructive" });
+      toast({ title: "Export error", description: "Could not export the report. Please try again.", variant: "destructive" });
     } finally {
       setExportingReport(false);
     }
@@ -495,7 +494,7 @@ export default function SessionRunner() {
         toast({ title: "Purge failed", description: data.message, variant: "destructive" });
       }
     } catch (err: any) {
-      toast({ title: "Purge error", description: err.message, variant: "destructive" });
+      toast({ title: "Purge error", description: "Could not delete the session. Please try again.", variant: "destructive" });
     } finally {
       setPurgeLoading(false);
     }
@@ -753,7 +752,7 @@ export default function SessionRunner() {
                         data-testid="action-override"
                       >
                         <Shield className="w-3.5 h-3.5" />
-                        Override Hardlock
+                        Override Quality Gate
                       </button>
                     )}
                     {!isDone && !isAutoRunning && (
@@ -1105,7 +1104,7 @@ export default function SessionRunner() {
             <CardContent className="p-5 space-y-3">
               <div className="flex items-center gap-2 text-xs font-mono text-orange-400 uppercase tracking-wider">
                 <Shield className="w-3.5 h-3.5" />
-                Override Hardlock
+                Override Quality Gate
               </div>
               <p className="text-xs text-muted-foreground">Provide a detailed justification (minimum 10 characters) to authorize resuming execution past the blocked phase.</p>
               <div data-testid="override-form">
@@ -1139,7 +1138,7 @@ export default function SessionRunner() {
                         toast({ title: "Override failed", description: data.message, variant: "destructive" });
                       }
                     } catch (err: any) {
-                      toast({ title: "Override error", description: err.message, variant: "destructive" });
+                      toast({ title: "Override error", description: "Could not process override. Please try again.", variant: "destructive" });
                     } finally {
                       setOverrideLoading(false);
                     }
@@ -1599,7 +1598,7 @@ export default function SessionRunner() {
                                 <span className="text-xs font-mono text-muted-foreground/40 ml-auto">{format(new Date(log.createdAt), "HH:mm:ss")}</span>
                               </div>
                               {hasOutput ? (
-                                <pre className="p-4 text-xs font-mono text-foreground/80 whitespace-pre-wrap break-words">{log.output}</pre>
+                                <pre className="p-4 text-xs font-mono text-foreground/80 whitespace-pre-wrap break-words max-h-[600px] overflow-auto">{log.output}</pre>
                               ) : (
                                 <p className="p-4 text-xs font-mono text-muted-foreground/30 italic">(No output stored for this phase)</p>
                               )}
@@ -2041,7 +2040,7 @@ export default function SessionRunner() {
                             {([
                               { key: "phase_output", label: "Phase Output", icon: <FileText className="w-3 h-3" />, color: "text-green-400 bg-green-500/10 border-green-500/20" },
                               { key: "audit_log", label: "Audit Log", icon: <ScrollText className="w-3 h-3" />, color: "text-blue-400 bg-blue-500/10 border-blue-500/20" },
-                              { key: "repass_directive", label: "Repass", icon: <RotateCw className="w-3 h-3" />, color: "text-yellow-400 bg-yellow-500/10 border-yellow-500/20" },
+                              { key: "repass_directive", label: "Corrections", icon: <RotateCw className="w-3 h-3" />, color: "text-yellow-400 bg-yellow-500/10 border-yellow-500/20" },
                               { key: "deployment_guidance", label: "Deploy", icon: <Rocket className="w-3 h-3" />, color: "text-purple-400 bg-purple-500/10 border-purple-500/20" },
                               { key: "emergent_note", label: "Emergent", icon: <Lightbulb className="w-3 h-3" />, color: "text-orange-400 bg-orange-500/10 border-orange-500/20" },
                             ] as const).map(layer => {
@@ -2057,7 +2056,7 @@ export default function SessionRunner() {
                           {([
                             { key: "phase_output" as const, label: "Phase Output", icon: <FileText className="w-4 h-4 text-green-400" />, borderColor: "border-green-500/30", headerBg: "bg-green-950/20" },
                             { key: "audit_log" as const, label: "Audit Log", icon: <ScrollText className="w-4 h-4 text-blue-400" />, borderColor: "border-blue-500/30", headerBg: "bg-blue-950/20" },
-                            { key: "repass_directive" as const, label: "Repass Directives", icon: <RotateCw className="w-4 h-4 text-yellow-400" />, borderColor: "border-yellow-500/30", headerBg: "bg-yellow-950/20" },
+                            { key: "repass_directive" as const, label: "Correction Directives", icon: <RotateCw className="w-4 h-4 text-yellow-400" />, borderColor: "border-yellow-500/30", headerBg: "bg-yellow-950/20" },
                             { key: "deployment_guidance" as const, label: "Deployment Guidance", icon: <Rocket className="w-4 h-4 text-purple-400" />, borderColor: "border-purple-500/30", headerBg: "bg-purple-950/20" },
                             { key: "emergent_note" as const, label: "Emergent Notes", icon: <Lightbulb className="w-4 h-4 text-orange-400" />, borderColor: "border-orange-500/30", headerBg: "bg-orange-950/20" },
                           ]).map(section => {

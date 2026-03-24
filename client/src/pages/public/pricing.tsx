@@ -477,7 +477,7 @@ export default function PricingPage() {
       setSubscribingPlan(null);
     },
     onError: (err: any) => {
-      toast({ title: "Subscription failed", description: err.message || "Please try again.", variant: "destructive" });
+      toast({ title: "Subscription failed", description: "Please try again.", variant: "destructive" });
       setSubscribingPlan(null);
     },
   });
