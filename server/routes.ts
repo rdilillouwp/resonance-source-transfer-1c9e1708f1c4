@@ -160,15 +160,18 @@ function buildProof(
       : "BLOCKED";
   }
 
-  let hashChain: { chain: string[]; rootHash: string; steps: Array<{ phaseId: string; outputHash: string; timestamp: number }> } | undefined;
+  let hashChain: { chain: string[]; rootHash: string; steps: Array<{ phaseId: string; outputHash: string; timestamp: number; phaseInputHash?: string; phaseOutputHash?: string; proofVersion?: number | null }>; proofVersion: number } | undefined;
   if (phaseExecutionData && phaseExecutionData.length > 0) {
     const steps = phaseExecutionData.map(pe => ({
       phaseId: pe.phaseId,
       outputHash: pe.stepHash || createHash("sha256").update(`${pe.phaseId}:${pe.status}`).digest("hex"),
       timestamp: pe.stepHashTimestamp ? parseInt(pe.stepHashTimestamp, 10) : new Date(pe.updatedAt).getTime(),
+      phaseInputHash: pe.phaseInputHash ?? undefined,
+      phaseOutputHash: pe.phaseOutputHash ?? undefined,
+      proofVersion: pe.proofVersion ?? undefined,
     }));
-    const { chain, rootHash } = buildProofChain(steps);
-    hashChain = { chain, rootHash, steps };
+    const { chain, rootHash, proofVersion } = buildProofChain(steps);
+    hashChain = { chain, rootHash, steps, proofVersion };
   }
 
   return {
@@ -8344,6 +8347,271 @@ Be specific about content differences, not process details. Do not mention inter
       res.json(isAdminViewer ? responsePayload : sanitizeSessionForPublic(responsePayload));
     } catch (err: any) {
       console.error("[PUBLIC] Error viewing session:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.get("/api/public/session/:id/synthesized-report", async (req, res) => {
+    try {
+      const viewIp = getClientIp(req);
+      const viewRl = await storage.checkAndIncrementRateLimit(`synth-view:${viewIp}`, 15, 60_000);
+      if (!viewRl.allowed) {
+        return res.status(429).json({ message: "Too many requests." });
+      }
+
+      const token = getSessionToken(req);
+      const isAdmin = await checkAdminToken(req);
+      if (!token && !isAdmin) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      const sessionId = Number(req.params.id);
+      const session = await storage.getSession(sessionId);
+      if (!session) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      const userSession = token ? await storage.getUserSessionByToken(token) : null;
+      const ownsSession = !!(session.userSessionId && userSession?.id === session.userSessionId);
+      if (!isAdmin && !ownsSession) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      if (session.status !== "completed" && session.status !== "hardlocked" && session.status !== "hardlocked_reviewable" && session.status !== "knowledge_gap") {
+        return res.status(403).json({ message: "Session is still in progress" });
+      }
+
+      const [logs, executions, protocol, bundleRecord, symbolExtractionRows, execSummary] = await Promise.all([
+        storage.getAuditLogs(sessionId),
+        storage.getPhaseExecutions(sessionId),
+        storage.getProtocols().then(p => p[0]),
+        storage.getOutputBundleBySession(sessionId),
+        storage.getSymbolExtractions(sessionId),
+        storage.getExecutiveSummary(sessionId),
+      ]);
+
+      const inputLog = logs.find(l => l.action === "session_input");
+      const userInput = inputLog?.prompt ?? null;
+      const firstLogTime = logs.length > 0 ? Math.min(...logs.map(l => new Date(l.createdAt).getTime())) : null;
+      const lastLogTime = logs.length > 0 ? Math.max(...logs.map(l => new Date(l.createdAt).getTime())) : null;
+      const runtimeDurationMs = firstLogTime && lastLogTime ? lastLogTime - firstLogTime : null;
+
+      const { buildStructuredReport } = await import("./lib/full-report-generator");
+      const reportInput = {
+        session,
+        protocolName: protocol?.name ?? "Unknown",
+        protocolVersion: protocol?.version ?? "unknown",
+        auditLogs: logs,
+        phaseExecutions: executions,
+        outputBundle: (bundleRecord?.bundle as any) ?? null,
+        symbolExtractions: symbolExtractionRows,
+        executiveSummary: execSummary ?? null,
+        userInput,
+        runtimeDurationMs,
+      };
+
+      const structured = buildStructuredReport(reportInput);
+
+      const sections: Array<{ title: string; content: string }> = [];
+
+      if (structured.executiveSummary) {
+        const es = structured.executiveSummary;
+        let content = es.summaryText || "";
+        if (es.keyFindings?.length) {
+          content += "\n\n" + es.keyFindings.map((f: string) => `• ${f}`).join("\n");
+        }
+        sections.push({ title: "Final Conclusion", content });
+      }
+
+      const corePhases = structured.phases.filter(p => p.output && p.status === "passed");
+      const observationPhases = corePhases.filter(p => ["phase_1", "phase_2", "phase_3", "psych_1", "psych_2", "psych_3"].includes(p.phaseId));
+      const integrityPhases = corePhases.filter(p => ["phase_19", "phase_20", "phase_21", "phase_22"].includes(p.phaseId));
+      const residualPhases = corePhases.filter(p => ["phase_23"].includes(p.phaseId));
+      const analyticalPhases = corePhases.filter(p =>
+        !observationPhases.includes(p) && !integrityPhases.includes(p) && !residualPhases.includes(p) && p.phaseId !== "phase_24"
+      );
+
+      if (observationPhases.length > 0) {
+        const combined = observationPhases.map(p => {
+          const lines = (p.output || "").split("\n").filter(l => l.trim().length > 10).slice(0, 8);
+          return lines.join("\n");
+        }).join("\n\n");
+        if (combined.trim()) sections.push({ title: "Core Findings", content: combined });
+      }
+
+      if (analyticalPhases.length > 0) {
+        const combined = analyticalPhases.map(p => {
+          const lines = (p.output || "").split("\n").filter(l => l.trim().length > 10).slice(0, 6);
+          return lines.join("\n");
+        }).join("\n\n");
+        if (combined.trim()) sections.push({ title: "Key Supporting Reasoning", content: combined });
+      }
+
+      if (integrityPhases.length > 0) {
+        const combined = integrityPhases.map(p => {
+          const lines = (p.output || "").split("\n").filter(l => l.trim().length > 10).slice(0, 6);
+          return lines.join("\n");
+        }).join("\n\n");
+        if (combined.trim()) sections.push({ title: "Contradictions & Integrity Findings", content: combined });
+      }
+
+      if (residualPhases.length > 0) {
+        const combined = residualPhases.map(p => {
+          const lines = (p.output || "").split("\n").filter(l => l.trim().length > 10).slice(0, 6);
+          return lines.join("\n");
+        }).join("\n\n");
+        if (combined.trim()) sections.push({ title: "Residual Uncertainty", content: combined });
+      }
+
+      const finalPhase = corePhases.find(p => p.phaseId === "phase_24" || p.phaseId === "psych_10");
+      if (finalPhase?.output) {
+        const lines = (finalPhase.output).split("\n").filter(l => l.trim().length > 10).slice(0, 10);
+        if (lines.length > 0) sections.push({ title: "Final Determination", content: lines.join("\n") });
+      }
+
+      if (structured.executiveSummary?.recommendations?.length) {
+        sections.push({
+          title: "Recommendations",
+          content: structured.executiveSummary.recommendations.map((r: string) => `• ${r}`).join("\n"),
+        });
+      }
+
+      const phaseCount = structured.header.phaseCount;
+      const routeProfile = structured.header.routeProfile;
+      const runtimeDuration = structured.header.runtimeDuration;
+
+      res.json({
+        sections,
+        metadata: {
+          phaseCount,
+          routeProfile,
+          runtimeDuration,
+          status: structured.header.status,
+          executionMode: structured.header.executionMode,
+          riskLevel: structured.executiveSummary?.riskLevel ?? null,
+        },
+      });
+    } catch (err: any) {
+      console.error("[PUBLIC] Synthesized report error:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.get("/api/admin/sessions/:id/synthesized-report", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const sessionId = Number(req.params.id);
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+
+      const [logs, executions, protocol, bundleRecord, symbolExtractionRows, execSummary] = await Promise.all([
+        storage.getAuditLogs(sessionId),
+        storage.getPhaseExecutions(sessionId),
+        storage.getProtocols().then(p => p[0]),
+        storage.getOutputBundleBySession(sessionId),
+        storage.getSymbolExtractions(sessionId),
+        storage.getExecutiveSummary(sessionId),
+      ]);
+
+      const inputLog = logs.find(l => l.action === "session_input");
+      const userInput = inputLog?.prompt ?? null;
+      const firstLogTime = logs.length > 0 ? Math.min(...logs.map(l => new Date(l.createdAt).getTime())) : null;
+      const lastLogTime = logs.length > 0 ? Math.max(...logs.map(l => new Date(l.createdAt).getTime())) : null;
+      const runtimeDurationMs = firstLogTime && lastLogTime ? lastLogTime - firstLogTime : null;
+
+      const { buildStructuredReport } = await import("./lib/full-report-generator");
+      const reportInput = {
+        session,
+        protocolName: protocol?.name ?? "Unknown",
+        protocolVersion: protocol?.version ?? "unknown",
+        auditLogs: logs,
+        phaseExecutions: executions,
+        outputBundle: (bundleRecord?.bundle as any) ?? null,
+        symbolExtractions: symbolExtractionRows,
+        executiveSummary: execSummary ?? null,
+        userInput,
+        runtimeDurationMs,
+      };
+
+      const structured = buildStructuredReport(reportInput);
+
+      const sections: Array<{ title: string; content: string }> = [];
+
+      if (structured.executiveSummary) {
+        const es = structured.executiveSummary;
+        let content = es.summaryText || "";
+        if (es.keyFindings?.length) {
+          content += "\n\n" + es.keyFindings.map((f: string) => `• ${f}`).join("\n");
+        }
+        sections.push({ title: "Final Conclusion", content });
+      }
+
+      const corePhases = structured.phases.filter(p => p.output && p.status === "passed");
+      const observationPhases = corePhases.filter(p => ["phase_1", "phase_2", "phase_3", "psych_1", "psych_2", "psych_3"].includes(p.phaseId));
+      const integrityPhases = corePhases.filter(p => ["phase_19", "phase_20", "phase_21", "phase_22"].includes(p.phaseId));
+      const residualPhases = corePhases.filter(p => ["phase_23"].includes(p.phaseId));
+      const analyticalPhases = corePhases.filter(p =>
+        !observationPhases.includes(p) && !integrityPhases.includes(p) && !residualPhases.includes(p) && p.phaseId !== "phase_24"
+      );
+
+      if (observationPhases.length > 0) {
+        const combined = observationPhases.map(p => {
+          const lines = (p.output || "").split("\n").filter(l => l.trim().length > 10).slice(0, 8);
+          return lines.join("\n");
+        }).join("\n\n");
+        if (combined.trim()) sections.push({ title: "Core Findings", content: combined });
+      }
+
+      if (analyticalPhases.length > 0) {
+        const combined = analyticalPhases.map(p => {
+          const lines = (p.output || "").split("\n").filter(l => l.trim().length > 10).slice(0, 6);
+          return lines.join("\n");
+        }).join("\n\n");
+        if (combined.trim()) sections.push({ title: "Key Supporting Reasoning", content: combined });
+      }
+
+      if (integrityPhases.length > 0) {
+        const combined = integrityPhases.map(p => {
+          const lines = (p.output || "").split("\n").filter(l => l.trim().length > 10).slice(0, 6);
+          return lines.join("\n");
+        }).join("\n\n");
+        if (combined.trim()) sections.push({ title: "Contradictions & Integrity Findings", content: combined });
+      }
+
+      if (residualPhases.length > 0) {
+        const combined = residualPhases.map(p => {
+          const lines = (p.output || "").split("\n").filter(l => l.trim().length > 10).slice(0, 6);
+          return lines.join("\n");
+        }).join("\n\n");
+        if (combined.trim()) sections.push({ title: "Residual Uncertainty", content: combined });
+      }
+
+      const finalPhase = corePhases.find(p => p.phaseId === "phase_24" || p.phaseId === "psych_10");
+      if (finalPhase?.output) {
+        const lines = (finalPhase.output).split("\n").filter(l => l.trim().length > 10).slice(0, 10);
+        if (lines.length > 0) sections.push({ title: "Final Determination", content: lines.join("\n") });
+      }
+
+      if (structured.executiveSummary?.recommendations?.length) {
+        sections.push({
+          title: "Recommendations",
+          content: structured.executiveSummary.recommendations.map((r: string) => `• ${r}`).join("\n"),
+        });
+      }
+
+      res.json({
+        sections,
+        metadata: {
+          phaseCount: structured.header.phaseCount,
+          routeProfile: structured.header.routeProfile,
+          runtimeDuration: structured.header.runtimeDuration,
+          status: structured.header.status,
+          executionMode: structured.header.executionMode,
+          riskLevel: structured.executiveSummary?.riskLevel ?? null,
+        },
+      });
+    } catch (err: any) {
+      console.error("[ADMIN] Synthesized report error:", err);
       res.status(500).json({ message: "Internal server error." });
     }
   });

@@ -203,6 +203,41 @@ function SectionHeader({ icon: Icon, title, description, iconColor }: { icon: Re
   );
 }
 
+function SynthesizedReportSection({ sessionId }: { sessionId: number }) {
+  const { data } = useQuery<{ sections: Array<{ title: string; content: string }>; metadata: Record<string, any> }>({
+    queryKey: ["/api/admin/sessions", sessionId, "synthesized-report"],
+    queryFn: async () => {
+      const res = await adminFetch(`/api/admin/sessions/${sessionId}/synthesized-report`);
+      if (!res.ok) return { sections: [], metadata: {} };
+      return res.json();
+    },
+  });
+
+  if (!data || data.sections.length === 0) return null;
+
+  return (
+    <Card className="glass-panel mb-4 overflow-hidden" data-testid="card-synthesized-report">
+      <CardHeader className="py-3 px-4 border-b border-cyan-500/20 bg-cyan-950/10">
+        <CardTitle className="text-xs font-mono uppercase tracking-wider flex items-center gap-2 text-cyan-400">
+          <ScrollText className="w-3.5 h-3.5" />
+          Synthesized Final Analysis
+          <span className="text-xs text-muted-foreground font-normal normal-case tracking-normal ml-auto">
+            {data.metadata?.phaseCount || "multi"}-phase synthesis
+          </span>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="p-4 space-y-4">
+        {data.sections.map((section, idx) => (
+          <div key={idx} data-testid={`synthesis-section-${idx}`}>
+            <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-cyan-400/80 mb-1.5">{section.title}</h4>
+            <p className="text-sm text-foreground/70 whitespace-pre-wrap leading-relaxed pl-3 border-l-2 border-cyan-500/15">{section.content}</p>
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
+
 interface InviteCodeInfo { id: number; code: string; label: string | null; useCount: number; maxUses: number }
 
 export default function SessionRunner() {
@@ -1509,6 +1544,11 @@ export default function SessionRunner() {
               </pre>
             </CardContent>
           </Card>
+        )}
+
+        {/* Synthesized Report */}
+        {isComplete && sessionId && (
+          <SynthesizedReportSection sessionId={sessionId} />
         )}
 
         {/* Comparative analysis diff */}

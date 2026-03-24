@@ -1,6 +1,7 @@
 import { storage } from "../../storage";
 import { executePhase } from "./executors/phase-executor";
-import { computeStepHash, getPreviousStepHash } from "./executors/phase-executor";
+import { getPreviousStepHash } from "./executors/phase-executor";
+import { computeCanonicalStepHash, hashText, CURRENT_PROOF_VERSION } from "./proof/step-hash";
 import type { ProtocolDefinition, PhaseExecutionContext, PhaseExecutionResult, PhaseCompletionSignal, PhaseCompletionStatus, AnalysisTypeSelection } from "./types";
 import { PACKAGING_PHASE_IDS } from "./types";
 import { logSessionEvent, logRuntimeSpine } from "./audit-logger";
@@ -424,10 +425,11 @@ async function advanceSessionInner(
       const output = `Phase IX-B Evidence Credibility and Memory Safety\n\nEvidence Items Processed: ${phase9bResult.evidenceCount}\nClaims Decomposed: ${phase9bResult.claimCount}\nConflicts Detected: ${phase9bResult.conflictCount}\nBroad Terms Operationalized: ${phase9bResult.broadTermCount}\nOverall Memory Status: ${phase9bResult.overallMemoryStatus}\nElimination Eligible: ${phase9bResult.eliminationEligible}${ecreInfo}`;
       const prevHash9b = await getPreviousStepHash(sessionId);
       const ts9b = Date.now();
-      const inputDigest9b = "phase_9b_internal";
-      const phase9bStepHash = computeStepHash(prevHash9b, "phase_9b", inputDigest9b, output, ts9b);
+      const inputHash9b = hashText("phase_9b_internal");
+      const outputHash9b = hashText(output);
+      const phase9bStepHash = computeCanonicalStepHash(prevHash9b, "phase_9b", inputHash9b, outputHash9b, ts9b);
       const phase9bStepHashTs = String(ts9b);
-      await storage.updatePhaseExecution(phaseExec.id, "passed", 0, undefined, phase9bStepHash, phase9bStepHashTs);
+      await storage.updatePhaseExecution(phaseExec.id, "passed", 0, undefined, phase9bStepHash, phase9bStepHashTs, inputHash9b, outputHash9b, CURRENT_PROOF_VERSION);
       await storage.updateSessionStatus(sessionId, session.status, currentPhaseIndex + 1);
       await logSessionEvent(sessionId, "phase_passed", {
         phaseId: "phase_9b",
@@ -516,10 +518,11 @@ async function advanceSessionInner(
       const output = `Phase XV-B Behavioral Resonance Synthesis\n\nCombined Score: ${phase15bResult.combinedScore}/10\nSymbolic Strength: ${phase15bResult.symbolicStrength}/10\nEmotional Alignment: ${phase15bResult.emotionalAlignment}/10\nIdentity Resonance: ${phase15bResult.identityResonance}/10\nBehavioral Confirmation: ${phase15bResult.behavioralConfirmation}/10\n\nResearch Citations: ${phase15bResult.researchCitations.length} papers referenced\nDimensions backed by research: ${Object.entries(phase15bResult.researchBackedDimensions).filter(([,v]) => v.length > 0).length}/4`;
       const prevHash15b = await getPreviousStepHash(sessionId);
       const ts15b = Date.now();
-      const inputDigest15b = "phase_15b_internal";
-      const phase15bStepHash = computeStepHash(prevHash15b, "phase_15b", inputDigest15b, output, ts15b);
+      const inputHash15b = hashText("phase_15b_internal");
+      const outputHash15b = hashText(output);
+      const phase15bStepHash = computeCanonicalStepHash(prevHash15b, "phase_15b", inputHash15b, outputHash15b, ts15b);
       const phase15bStepHashTs = String(ts15b);
-      await storage.updatePhaseExecution(phaseExec.id, "passed", 0, undefined, phase15bStepHash, phase15bStepHashTs);
+      await storage.updatePhaseExecution(phaseExec.id, "passed", 0, undefined, phase15bStepHash, phase15bStepHashTs, inputHash15b, outputHash15b, CURRENT_PROOF_VERSION);
       await storage.updateSessionStatus(sessionId, session.status, currentPhaseIndex + 1);
       await logSessionEvent(sessionId, "phase_passed", {
         phaseId: "phase_15b",

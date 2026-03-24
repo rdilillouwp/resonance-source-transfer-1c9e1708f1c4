@@ -64,6 +64,9 @@ export const phaseExecutions = pgTable("phase_executions", {
   externalConstraintRetries: integer("external_constraint_retries").notNull().default(0),
   stepHash: text("step_hash"),
   stepHashTimestamp: text("step_hash_timestamp"),
+  phaseInputHash: text("phase_input_hash"),
+  phaseOutputHash: text("phase_output_hash"),
+  proofVersion: integer("proof_version").default(1),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });

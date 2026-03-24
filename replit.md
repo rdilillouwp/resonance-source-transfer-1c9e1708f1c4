@@ -46,6 +46,9 @@ The application features distinct Public User Interface and Admin Control Panel 
 - **Self-Correction & Auto-Recovery Engine**: Detects recoverable inputs, infers task type, synthesizes minimum required structure, and routes repaired input through normal execution.
 - **Integrity Score System**: Route-aware scoring that adjusts retry penalties and certification labels per complexity tier.
 - **Emergent Function Detection Layer (EFDL)**: Detects, logs, scores, and manages novel AI behaviors.
+- **Canonical Proof Chain (v2)**: Unified hash formula across all executors using `SHA-256(prevHash|phaseId|phaseInputHash|phaseOutputHash|timestamp)` in `server/lib/runtime/proof/step-hash.ts`. Schema includes `phaseInputHash`, `phaseOutputHash`, `proofVersion` columns. Legacy v1 sessions verified via fallback. Verify endpoint at `POST /v1/verify`.
+- **Synthesized Report Endpoints**: `GET /api/public/session/:id/synthesized-report` and `GET /api/admin/sessions/:id/synthesized-report` compile structured multi-section analysis from phase outputs (Final Conclusion, Core Findings, Supporting Reasoning, Contradictions, Residual Uncertainty, Recommendations).
+- **Public Session Evidence Layer**: Session view includes inline synthesis, DiffPanel comparative analysis, execution profile (route/phases/integrity/retries), proof verification button, and phase timeline. Standalone `/verify` page for independent proof chain verification.
 - **Execution Integrity**: Enforces strict sequential dependencies.
 - **Output Bundle System**: Stores structured JSON bundles of completed sessions.
 - **Forensic Audit Tool**: Admin-only tool for comparing two runs and analyzing divergence.

@@ -8,10 +8,12 @@ import { getSpecializedSystemPrompt, getDomainContext, getDomainHeadings } from 
 import { detectAmbiguity, type AmbiguityDetectionResult } from "../ambiguity-detector";
 import { buildFrdrSystemConstraint, buildFrdrUserConstraint } from "../frdr-prompt-injector";
 import { createHash } from "crypto";
+import { computeCanonicalStepHash, hashText, genesisHash, CURRENT_PROOF_VERSION } from "../proof/step-hash";
 
 export function computeStepHash(previousStepHash: string, phaseId: string, phaseInput: string, phaseOutput: string, timestamp: number): string {
-  const data = `${previousStepHash}|${phaseId}|${phaseInput}|${phaseOutput}|${timestamp}`;
-  return createHash("sha256").update(data).digest("hex");
+  const phaseInputHash = hashText(phaseInput);
+  const phaseOutputHash = hashText(phaseOutput);
+  return computeCanonicalStepHash(previousStepHash, phaseId, phaseInputHash, phaseOutputHash, timestamp);
 }
 
 export async function getPreviousStepHash(sessionId: number): Promise<string> {
@@ -22,7 +24,7 @@ export async function getPreviousStepHash(sessionId: number): Promise<string> {
   if (sorted.length > 0) {
     return sorted[sorted.length - 1].stepHash!;
   }
-  return createHash("sha256").update(`genesis:${sessionId}`).digest("hex");
+  return genesisHash(sessionId);
 }
 
 export function buildPhasePrompt(
@@ -314,15 +316,18 @@ export async function executePhase(
 
   let stepHash: string | undefined;
   let stepHashTimestamp: string | undefined;
+  let inputHashValue: string | undefined;
+  let outputHashValue: string | undefined;
   if (finalStatus === "passed") {
     const previousHash = await getPreviousStepHash(ctx.sessionId);
     const timestamp = Date.now();
-    const inputDigest = createHash("sha256").update(ctx.userInput || "").digest("hex");
-    stepHash = computeStepHash(previousHash, phase.id, inputDigest, result.output || "", timestamp);
+    inputHashValue = hashText(ctx.userInput || "");
+    outputHashValue = hashText(result.output || "");
+    stepHash = computeCanonicalStepHash(previousHash, phase.id, inputHashValue, outputHashValue, timestamp);
     stepHashTimestamp = String(timestamp);
   }
 
-  await storage.updatePhaseExecution(phaseExec.id, finalStatus, result.retries, result.externalConstraintRetries, stepHash, stepHashTimestamp);
+  await storage.updatePhaseExecution(phaseExec.id, finalStatus, result.retries, result.externalConstraintRetries, stepHash, stepHashTimestamp, inputHashValue, outputHashValue, CURRENT_PROOF_VERSION);
 
   // Log the execution
   await logPhaseExecution(ctx.sessionId, phaseExec.id, result);

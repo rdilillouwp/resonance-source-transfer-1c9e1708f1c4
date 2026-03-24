@@ -5,6 +5,7 @@ import { startBehavioralTracking, stopBehavioralTracking, trackSaveBookmark, tra
 import {
   Shield, CheckCircle2, Lock, Copy, Download, ChevronDown, ChevronRight,
   AlertCircle, Hash, Clock, Loader2, ExternalLink, MessageSquare, Brain,
+  Zap, ArrowLeftRight, FileCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -13,6 +14,7 @@ import { useToast } from "@/hooks/use-toast";
 import { PhaseTimelineStrip, CertificationSeal, AtAGlanceBar } from "@/components/shared/session-result-components";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { PATENT_NOTICE_FULL } from "@shared/constants";
+import { DiffPanel } from "@/components/diff-panel";
 
 interface PhaseTimelineEntry {
   phaseNumber: number | string;
@@ -627,6 +629,51 @@ export default function SessionView() {
     enabled: !isNaN(sessionId),
   });
 
+  const { data: synthesisData } = useQuery<{ sections: Array<{ title: string; content: string }>; metadata: Record<string, any> }>({
+    queryKey: ["/api/public/session", sessionId, "synthesized-report"],
+    queryFn: async () => {
+      const res = await fetch(`/api/public/session/${sessionId}/synthesized-report`);
+      if (!res.ok) return { sections: [], metadata: {} };
+      return res.json();
+    },
+    enabled: !isNaN(sessionId) && !!data,
+  });
+
+  const [verifyState, setVerifyState] = useState<"idle" | "loading" | "valid" | "invalid">("idle");
+  const [verifyDetails, setVerifyDetails] = useState<string | null>(null);
+
+  const handleVerifySession = async () => {
+    if (!data?.proof) return;
+    setVerifyState("loading");
+    try {
+      const proofRes = await fetch(`/api/public/session/${sessionId}/view`);
+      if (!proofRes.ok) throw new Error("Failed to fetch proof");
+      const viewData = await proofRes.json();
+      const proof = viewData.proof;
+      if (!proof?.hashChain) {
+        setVerifyState("invalid");
+        setVerifyDetails("No proof chain available for this session.");
+        return;
+      }
+      const verifyRes = await fetch("/v1/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chain: proof.hashChain.chain,
+          rootHash: proof.hashChain.rootHash,
+          steps: proof.hashChain.steps,
+          proofVersion: proof.hashChain.proofVersion,
+        }),
+      });
+      const result = await verifyRes.json();
+      setVerifyState(result.valid ? "valid" : "invalid");
+      setVerifyDetails(result.valid ? `Verified: ${result.stepCount} steps, proof v${result.proofVersion}` : (result.reason || "Verification failed"));
+    } catch (err) {
+      setVerifyState("invalid");
+      setVerifyDetails("Verification request failed.");
+    }
+  };
+
   const handleCopyLink = () => {
     navigator.clipboard.writeText(window.location.href);
     trackShare(sessionId, "clipboard");
@@ -763,15 +810,82 @@ export default function SessionView() {
           </div>
         )}
 
-        {data.protocolOutput && (
-          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.2)", border: "1px solid rgba(0,229,255,0.15)" }}>
-            <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.10)", background: "rgba(0,229,255,0.04)" }}>
-              <Shield className="w-3.5 h-3.5" style={{ color: "#00e5ff" }} />
-              <span className="font-orbitron text-sm tracking-wider" style={{ color: "rgba(0,229,255,0.85)" }}>Structured Analysis Output</span>
-              <span className="text-sm" style={{ color: "rgba(0,229,255,0.35)" }}>- verified by multi-stage protocol</span>
+        {synthesisData && synthesisData.sections.length > 0 && (
+          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.2)", border: "1px solid rgba(0,229,255,0.18)" }} data-testid="section-synthesized-report">
+            <div className="px-4 py-3 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.12)", background: "rgba(0,229,255,0.04)" }}>
+              <FileCheck className="w-4 h-4" style={{ color: "#00e5ff" }} />
+              <span className="font-orbitron text-sm tracking-[0.15em]" style={{ color: "rgba(0,229,255,0.9)" }}>Synthesized Final Analysis</span>
+              <span className="text-[11px] ml-auto px-2 py-0.5 rounded-full" style={{ background: "rgba(0,229,255,0.08)", color: "rgba(0,229,255,0.5)", border: "1px solid rgba(0,229,255,0.12)" }}>
+                Compiled from {synthesisData.metadata?.phaseCount || "multi"}-phase execution
+              </span>
             </div>
-            <div className="p-5">
-              <FormattedOutput text={data.protocolOutput} testId="text-protocol-output" textColor="text-white/75" />
+            <div className="p-5 space-y-5">
+              {synthesisData.sections.map((section, idx) => (
+                <div key={idx} data-testid={`synthesis-section-${idx}`}>
+                  <h3 className="font-orbitron text-xs tracking-[0.2em] font-bold uppercase mb-2.5" style={{ color: "rgba(0,229,255,0.7)" }}>{section.title}</h3>
+                  <div className="text-sm leading-relaxed text-white/75 whitespace-pre-wrap pl-3" style={{ borderLeft: "2px solid rgba(0,229,255,0.12)" }}>
+                    {section.content}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {data.routeProfile && (
+          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }} data-testid="section-execution-profile">
+            <div className="px-4 py-2.5 flex items-center gap-2" style={{ background: "rgba(0,229,255,0.02)" }}>
+              <Zap className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.5)" }} />
+              <span className="font-orbitron text-xs tracking-[0.15em]" style={{ color: "rgba(0,229,255,0.6)" }}>Execution Profile</span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-4 py-3">
+              <div className="space-y-0.5">
+                <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Route Profile</div>
+                <div className="text-sm font-bold capitalize" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="text-route-profile">{data.routeProfile}</div>
+              </div>
+              <div className="space-y-0.5">
+                <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Phases Executed</div>
+                <div className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="text-phases-executed">{data.completedCount}/{data.routePhaseCount}</div>
+              </div>
+              <div className="space-y-0.5">
+                <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Integrity Score</div>
+                <div className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="text-integrity-score">{data.integrityScore}%</div>
+              </div>
+              {data.totalRetries > 0 && (
+                <div className="space-y-0.5">
+                  <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Self-Corrections</div>
+                  <div className="text-sm font-bold" style={{ color: "rgba(255,191,0,0.7)" }} data-testid="text-retries">{data.totalRetries}</div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {data.protocolOutput && data.standardOutput && (
+          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.15)", border: "1px solid rgba(0,229,255,0.12)" }} data-testid="section-comparison">
+            <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.08)", background: "rgba(0,229,255,0.03)" }}>
+              <ArrowLeftRight className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.6)" }} />
+              <span className="font-orbitron text-xs tracking-[0.15em]" style={{ color: "rgba(0,229,255,0.7)" }}>Comparative Analysis & Scoring</span>
+            </div>
+            <div className="p-4">
+              <DiffPanel
+                baseline={data.standardOutput}
+                protocol={data.protocolOutput}
+                sessionId={data.sessionId}
+              />
+            </div>
+          </div>
+        )}
+
+        {data.protocolOutput && (
+          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.15)", border: "1px solid rgba(0,229,255,0.10)" }}>
+            <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.08)", background: "rgba(0,229,255,0.02)" }}>
+              <Shield className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.6)" }} />
+              <span className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.6)" }}>Protocol Output</span>
+              <span className="text-[11px] px-1.5 py-0.5 rounded" style={{ color: "rgba(0,229,255,0.35)", border: "1px solid rgba(0,229,255,0.1)" }}>Raw Final Phase</span>
+            </div>
+            <div className="p-4">
+              <FormattedOutput text={data.protocolOutput} testId="text-protocol-output" textColor="text-white/65" />
             </div>
           </div>
         )}
@@ -779,8 +893,8 @@ export default function SessionView() {
         {data.standardOutput && !(data.status === "hardlocked" && !data.protocolOutput) && (
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.015)", border: "1px solid rgba(255,255,255,0.06)" }}>
             <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-              <span className="text-sm font-bold text-white/35">Standard AI Response</span>
-              <span className="text-[11px] text-white/20 border border-white/8 px-1.5 py-0.5 rounded">Unverified</span>
+              <span className="text-sm font-bold text-white/35">Baseline Output</span>
+              <span className="text-[11px] text-white/20 border border-white/8 px-1.5 py-0.5 rounded">Single-Pass Standard AI</span>
             </div>
             <div className="p-4">
               <FormattedOutput text={data.standardOutput} testId="text-baseline-output" textColor="text-white/40" />
@@ -820,79 +934,80 @@ export default function SessionView() {
                 <p className="text-sm text-white/40 leading-relaxed pt-2">
                   The analysis engine could not fully verify this content. The output above may be incomplete or unverified.
                 </p>
-                <p className="text-sm text-white/35 leading-relaxed">
-                  Our multi-step review could not approve this content. The AI response shown above has not been verified.
-                </p>
               </div>
             )}
           </div>
         )}
 
-        {hasDetails && (
+        <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }} data-testid="section-proof-verify">
+          <div className="px-4 py-2.5 flex items-center justify-between" style={{ borderBottom: "1px solid rgba(0,229,255,0.06)", background: "rgba(0,229,255,0.02)" }}>
+            <div className="flex items-center gap-2">
+              <Hash className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.5)" }} />
+              <span className="font-orbitron text-xs tracking-[0.15em]" style={{ color: "rgba(0,229,255,0.6)" }}>Execution Proof & Verification</span>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleVerifySession}
+              disabled={verifyState === "loading"}
+              className="gap-1.5 text-xs"
+              style={{
+                borderColor: verifyState === "valid" ? "rgba(34,197,94,0.4)" : verifyState === "invalid" ? "rgba(239,68,68,0.4)" : "rgba(0,229,255,0.3)",
+                color: verifyState === "valid" ? "rgba(34,197,94,0.9)" : verifyState === "invalid" ? "rgba(239,68,68,0.9)" : "rgba(0,229,255,0.7)",
+                background: verifyState === "valid" ? "rgba(34,197,94,0.08)" : verifyState === "invalid" ? "rgba(239,68,68,0.08)" : "transparent",
+              }}
+              data-testid="button-verify-session"
+            >
+              {verifyState === "loading" ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle2 className="w-3 h-3" />}
+              {verifyState === "idle" ? "Verify This Result" : verifyState === "loading" ? "Verifying..." : verifyState === "valid" ? "Verified" : "Verification Failed"}
+            </Button>
+          </div>
+          <div className="p-4">
+            {verifyDetails && (
+              <div className="mb-3 text-xs font-mono px-3 py-2 rounded" style={{
+                background: verifyState === "valid" ? "rgba(34,197,94,0.05)" : "rgba(239,68,68,0.05)",
+                border: `1px solid ${verifyState === "valid" ? "rgba(34,197,94,0.15)" : "rgba(239,68,68,0.15)"}`,
+                color: verifyState === "valid" ? "rgba(34,197,94,0.8)" : "rgba(239,68,68,0.8)",
+              }} data-testid="text-verify-result">
+                {verifyDetails}
+              </div>
+            )}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {[
+                { label: "RUN ID", value: data.proof?.runId },
+                { label: "VALIDATION", value: data.proof?.validationResult || (data.status === "completed" ? "CERTIFIED" : "BLOCKED") },
+                { label: "TIMESTAMP", value: new Date(data.createdAt).toLocaleDateString() },
+                ...(data.proof?.inputHash ? [{ label: "INPUT HASH", value: data.proof.inputHash.slice(0, 16) + "..." }] : []),
+                ...(data.proof?.executionHash ? [{ label: "VERIFICATION ID", value: data.proof.executionHash.slice(0, 16) + "..." }] : []),
+                { label: "VERSION", value: data.proof?.protocolVersion || "1.1" },
+              ].map(({ label, value }) => (
+                <div key={label} className="space-y-0.5">
+                  <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.3)" }}>{label}</div>
+                  <div className="text-xs font-mono font-bold" style={{ color: "rgba(0,229,255,0.6)" }} data-testid={`text-proof-${label.toLowerCase().replace(/\s/g, "-")}`}>
+                    {value || "Pending"}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {data.phaseTimeline && data.phaseTimeline.length > 0 && (
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }}>
             <button
               onClick={() => setDetailsOpen(!detailsOpen)}
               className="w-full flex items-center gap-2.5 px-4 py-3 text-left hover:opacity-80 transition-opacity"
               data-testid="button-details-toggle"
             >
-              {data.status === "completed" ? (
-                <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: "rgba(0,229,255,0.6)" }} />
-              ) : (
-                <AlertCircle className="w-4 h-4 shrink-0" style={{ color: "rgba(239,68,68,0.6)" }} />
-              )}
-              <span className="text-sm font-semibold flex-1" style={{ color: data.status === "completed" ? "rgba(0,229,255,0.7)" : "rgba(239,68,68,0.7)" }}>
-                {data.status === "completed"
-                  ? "Full protocol execution: Complete. All validation stages passed."
-                  : "Protocol execution: Incomplete. Review required."}
-              </span>
-              <span className="text-sm" style={{ color: "rgba(255,255,255,0.25)" }}>Details</span>
+              <Clock className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.5)" }} />
+              <span className="text-sm font-semibold flex-1" style={{ color: "rgba(0,229,255,0.6)" }}>Phase Timeline</span>
               {detailsOpen
                 ? <ChevronDown className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.3)" }} />
                 : <ChevronRight className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.3)" }} />}
             </button>
-
             {detailsOpen && (
-              <div className="border-t" style={{ borderColor: "rgba(0,229,255,0.06)" }}>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-4">
-                  {[
-                    { label: "RUN ID", value: data.proof?.runId },
-                    { label: "VALIDATION", value: data.status === "completed" ? "Complete" : "Incomplete" },
-                    { label: "TIMESTAMP", value: new Date(data.createdAt).toLocaleDateString() },
-                  ].map(({ label, value }) => (
-                    <div key={label} className="space-y-0.5">
-                      <div className="text-sm uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.3)" }}>{label}</div>
-                      <div className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.65)" }}>{value || "Pending"}</div>
-                    </div>
-                  ))}
-                </div>
-
-                {data.proof && (
-                  <div className="border-t p-4" style={{ borderColor: "rgba(0,229,255,0.06)" }}>
-                    <div className="text-sm uppercase tracking-wider mb-3" style={{ color: "rgba(0,229,255,0.4)" }}>Verification Details</div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {[
-                        ...(data.proof.inputHash ? [["Input Hash", data.proof.inputHash]] : []),
-                        ...(data.proof.executionHash ? [["Verification ID", data.proof.executionHash]] : []),
-                        ["Version", data.proof.protocolVersion],
-                        ["Result", data.proof.validationResult],
-                      ].map(([label, value]) => (
-                        <div key={label as string} className="space-y-0.5">
-                          <div className="text-sm uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.3)" }}>{label}</div>
-                          <div className="text-sm font-mono font-bold" style={{ color: "rgba(0,229,255,0.65)" }} data-testid={`text-proof-${(label as string).toLowerCase().replace(/\s/g, "-")}`}>
-                            {value || "Pending"}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {data.phaseTimeline && data.phaseTimeline.length > 0 && (
-                  <div className="border-t p-4" style={{ borderColor: "rgba(0,229,255,0.06)" }}>
-                    <div className="text-sm uppercase tracking-wider mb-3" style={{ color: "rgba(0,229,255,0.4)" }}>Phase Timeline</div>
-                    <PhaseTimelineStrip phaseTimeline={data.phaseTimeline} />
-                  </div>
-                )}
+              <div className="border-t p-4" style={{ borderColor: "rgba(0,229,255,0.06)" }}>
+                <PhaseTimelineStrip phaseTimeline={data.phaseTimeline} />
               </div>
             )}
           </div>

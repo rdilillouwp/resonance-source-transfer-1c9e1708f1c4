@@ -1,0 +1,519 @@
+FULL IMPLEMENTATION DIRECTIVE — RESONANCE PUBLIC EVIDENCE LAYER REPAIR
+Date: March 24, 2026
+Mode: surgical codebase modification
+Rule: preserve existing architecture, preserve existing routes, preserve existing admin tooling, preserve existing protocol execution behavior. Only strengthen credibility, public clarity, and verification coherence.
+
+OBJECTIVE
+
+Implement the following three upgrades without breaking current session execution, routing, scoring, exports, or admin workflows:
+
+1. PUBLIC SESSION VIEW UPGRADE
+   Add the existing comparison and scoring system to the permanent public session page so a shared session link clearly demonstrates why protocol output is superior to baseline output.
+
+2. INLINE SYNTHESIS UPGRADE
+   Render a true reader-facing synthesized report inline on the public session page and admin session runner, using the existing full report generation infrastructure where possible, instead of relying primarily on last-phase raw output.
+
+3. HASH / PROOF COHERENCE UPGRADE
+   Unify the proof system so the runtime-stored step hashes and the verification proof chain are derived from the same canonical formula and tell one coherent story.
+
+Do NOT redesign the whole product.
+Do NOT remove existing components that already work.
+Do NOT change phase routing behavior unless explicitly required below.
+Do NOT weaken the protocol pipeline.
+Do NOT hide the raw outputs or existing admin detail.
+This is a credibility-layer repair, not a product rewrite.
+
+==================================================
+PART 1 — CURRENT IMPLEMENTATION TRUTH TO PRESERVE
+==================================================
+
+You must preserve the following proven working architecture:
+
+- 36 executable phase definitions from protocol/generated/protocol.phases.json and ALL_PHASE_IDS
+- system phases phase_9b and phase_15b with their dedicated executors and structured outputs
+- existing route families: express, standard, analysis, creative, psych, full
+- adaptive route mutation through evaluateRouteAdaptation
+- existing phase-controller, phase-executor, retry-manager logic
+- existing baseline generation paths
+- existing DiffPanel and ObjectiveScorecard behavior
+- existing Full Report generation capability
+- existing Executive Summary generation capability
+- existing public /v1/verify endpoint
+- existing admin session runner depth and phase inspection
+- existing export endpoints and full-report download behavior
+
+This directive is additive and corrective. It must not remove any of the above.
+
+==================================================
+PART 2 — PUBLIC SESSION VIEW UPGRADE
+==================================================
+
+TARGET FILES TO AUDIT AND MODIFY
+- client/src/pages/public/session-view.tsx
+- client/src/components/diff-panel.tsx
+- client/src/components/objective-scorecard.tsx
+- client/src/components/shared/session-result-components.tsx
+- any existing query hooks or API calls already used by DiffPanel or objective scoring
+- server routes already serving comparative analysis and objective scores
+
+GOAL
+
+Make the permanent public session page acquisition-readable.
+
+The public session page must no longer show only:
+- protocol output text block
+- baseline output text block
+- display-only proof metadata
+
+It must also show:
+- a clear comparison verdict
+- the existing DiffPanel
+- the existing ObjectiveScorecard
+- a visible explanation of what protocol added beyond baseline
+- a verify action
+- a stronger synthesis-first reading flow
+
+REQUIRED IMPLEMENTATION
+
+A. REORDER THE PAGE SO THE READING FLOW IS:
+1. certification / at-a-glance header
+2. synthesized final analysis document
+3. comparison verdict and scorecard
+4. side-by-side diff / comparison analysis
+5. protocol output and baseline raw views as secondary evidence
+6. execution proof block with verify action
+7. phase trace / phase timeline
+8. optional detailed raw diagnostics below fold
+
+Do not make raw last-phase output the primary artifact anymore.
+
+B. IMPORT AND RENDER DiffPanel ON THE PUBLIC SESSION PAGE
+- Use the same DiffPanel already used by:
+  - client/src/components/home/comparison-panels.tsx
+  - client/src/pages/session-runner.tsx
+- Feed it the correct protocol output and baseline output for this session
+- Ensure all required comparison data loads correctly on the permanent public page, not just on live run or admin pages
+- Do not fork the component unless absolutely necessary
+- Prefer extending DiffPanel to support a public-safe mode if needed
+
+C. SHOW ObjectiveScorecard ON THE PUBLIC SESSION PAGE
+- Because ObjectiveScorecard is already rendered inside DiffPanel, make sure it appears publicly once DiffPanel is added
+- Do not remove any metrics
+- If public mode requires lighter chrome, that is acceptable, but the core scores, verdict, and decisive factors must remain visible
+
+D. ADD A SIMPLE HUMAN-READABLE DELTA SUMMARY ABOVE THE DIFF
+Create a compact public-facing section immediately above DiffPanel:
+- Title: “What the Protocol Added”
+- Show 3 to 6 bullets generated from existing comparative analysis data or scorecard deltas
+- These bullets must be grounded in existing comparison outputs, not invented copy
+- Example categories:
+  - more explicit reasoning structure
+  - stronger contradiction handling
+  - better causal chain completeness
+  - deeper self-correction
+  - higher structural discipline
+Do not hardcode fake claims. Use real data already returned by APIs/components.
+
+E. MAINTAIN THE EXISTING PROTOCOL OUTPUT AND BASELINE BLOCKS
+- Keep both visible somewhere on the page
+- But move them below synthesis and comparison
+- Label them clearly as:
+  - “Protocol Output (Raw Final Phase Rendering)” or equivalent truthful language
+  - “Baseline Output (Single-Pass Standard AI)” or equivalent truthful language
+- Avoid misleading labels implying the raw final phase text is the full synthesized answer
+
+F. MAKE THE PUBLIC SESSION PAGE SELF-SUFFICIENT
+A shared session link must communicate:
+- what ran
+- why it is better
+- how to verify it
+without requiring admin access or being present during the live run
+
+==================================================
+PART 3 — INLINE SYNTHESIS UPGRADE
+==================================================
+
+TARGET FILES TO AUDIT AND MODIFY
+- server/lib/full-report-generator.ts
+- server/routes.ts
+- client/src/pages/public/session-view.tsx
+- client/src/pages/session-runner.tsx
+- any shared rendering/util for text sections
+- any types/interfaces for content responses
+
+GOAL
+
+Stop making the raw last-phase output the primary user-facing artifact.
+Use the existing full report/synthesis capability to create an inline reader-facing synthesis layer.
+
+IMPORTANT TRUTH
+- You already have a Full Report Generator
+- It already composes a more complete artifact than the current inline finalOutput
+- The problem is that it is export-only
+- Fix this by exposing an inline-safe synthesized document representation
+
+REQUIRED IMPLEMENTATION
+
+A. CREATE A NEW INLINE SYNTHESIS DATA PATH
+Do NOT remove the existing export endpoint.
+Add a new public-safe and admin-safe content source for inline synthesis.
+
+Preferred options:
+Option 1:
+- Add a new endpoint such as:
+  GET /api/sessions/:id/synthesized-report
+  GET /api/public/sessions/:id/synthesized-report
+- Return structured sections plus rendered text
+
+Option 2:
+- Extend existing session content endpoint to include:
+  - synthesizedReportText
+  - synthesizedReportSections
+  - synthesizedReportHtml or markdown-safe equivalent
+Only do this if it does not bloat the current response excessively.
+
+B. BUILD THE SYNTHESIS FROM EXISTING TRUSTED COMPONENTS
+The inline synthesized document should be assembled from:
+- executive summary data
+- key phase outputs
+- output bundle extractions
+- final integrity findings
+- final output package
+- any already-available structured sections from full-report-generator.ts
+
+Do NOT just dump all phase outputs inline.
+Do NOT simply rename finalOutput.
+Do NOT fabricate a new story disconnected from phase data.
+
+C. THE SYNTHESIZED DOCUMENT MUST READ LIKE A FINAL ANALYSIS
+It should include, in order:
+
+1. Final conclusion
+2. Core findings
+3. Key supporting reasoning
+4. Contradictions / correction / integrity findings
+5. Residual uncertainty / limits if available
+6. Final determination or outcome framing
+
+This should be reader-friendly, not a raw audit dump.
+
+D. CREATE A PUBLIC-SAFE INLINE RENDERER
+If full-report-generator currently emits plain text optimized for download, add a renderer or structured parser so the inline output:
+- displays section headings cleanly
+- preserves readable paragraphs
+- avoids giant monolithic text walls
+- does not expose admin-only internals unintentionally
+- does not break existing text export behavior
+
+E. RENDER SYNTHESIS INLINE IN BOTH:
+1. public session page
+2. admin session runner
+
+On admin:
+- synthesis should sit above DiffPanel
+- keep Executive Summary card too if useful
+- do not remove detailed per-phase inspection or raw views
+
+On public:
+- synthesis should become the primary reading artifact
+- raw outputs become supporting evidence below
+
+F. PRESERVE EXPORTS
+The following must continue working:
+- full report download button
+- current report text generation
+- current HTML generation if present
+
+G. LABEL HONESTLY
+Use labels that do not overclaim.
+Examples:
+- “Synthesized Final Analysis”
+- “Compiled from Multi-Phase Execution”
+- “Inline Reader View”
+Avoid false labels like “complete cognition transcript” unless that literally exists.
+
+==================================================
+PART 4 — HASH / PROOF COHERENCE UPGRADE
+==================================================
+
+TARGET FILES TO AUDIT AND MODIFY
+- server/lib/runtime/executors/phase-executor.ts
+- server/lib/runtime/phase-controller.ts
+- server/v1-routes.ts
+- any phase_executions storage logic
+- any types used by proof chain build and verify
+- any DB migration files if schema changes are needed
+
+GOAL
+
+Eliminate the dual-hash inconsistency.
+There must be one canonical step-hash formula used consistently for:
+- runtime storage
+- system phases
+- proof chain assembly
+- proof verification
+
+CURRENT PROBLEM TO FIX
+Right now:
+- phase-executor.ts computeStepHash uses:
+  SHA-256(previousStepHash | phaseId | phaseInput | phaseOutput | timestamp)
+- v1-routes.ts computeStepHash uses:
+  SHA-256(prevHash + phaseId + outputHash + timestamp)
+
+These are two different formulas.
+They yield different hashes.
+This undermines trust if anyone compares runtime DB records to proof-chain output.
+
+REQUIRED IMPLEMENTATION
+
+A. DEFINE A SINGLE CANONICAL HASH FUNCTION
+Create one shared utility in a single file, for example:
+- server/lib/runtime/proof/step-hash.ts
+or another appropriately named shared utility
+
+This utility must export one canonical function used everywhere.
+
+B. CHOOSE A CANONICAL INPUT SCHEME AND USE IT EVERYWHERE
+Recommended:
+- previousStepHash
+- phaseId
+- phaseInputHash
+- phaseOutputHash
+- timestamp
+
+Why this recommendation:
+- avoids storing gigantic full input/output strings inside hash construction logic
+- deterministic and consistent
+- compatible with proof transport
+- avoids ambiguity from raw string concatenation
+- still binds both input and output into the chain
+
+Recommended canonical construction:
+- hash full phase input text into phaseInputHash
+- hash full phase output text into phaseOutputHash
+- then compute canonical step hash from normalized components with explicit delimiters or structured serialization
+
+For example, conceptually:
+SHA-256(previousStepHash | phaseId | phaseInputHash | phaseOutputHash | timestamp)
+
+Do NOT use unsafe delimiter-free concatenation.
+Do NOT keep two formulas.
+
+C. APPLY THE SAME FUNCTION TO:
+- standard phases
+- system phases 9b and 15b
+- proof chain assembly
+- proof verification
+
+D. ENSURE BUILD AND VERIFY USE STORED DATA CONSISTENTLY
+The verification flow should rely on the same normalized inputs that produced the stored runtime step hash.
+If the current DB lacks needed hashed components, add them carefully.
+
+Preferred design:
+Store per phase execution:
+- phase_input_hash
+- phase_output_hash
+- step_hash
+- step_hash_timestamp
+
+Then:
+- buildProofChain reads the stored normalized hashes and recomputes canonical step hashes
+- verifyProofChain validates against those same normalized values
+
+E. ADD A SAFE MIGRATION / BACKWARD COMPATIBILITY STRATEGY
+You may already have historical session records with old step hashes.
+
+Implement one of these strategies cleanly:
+Option 1: versioned proof scheme
+- add proof_version column or equivalent
+- legacy sessions remain verifiable under old scheme
+- new sessions use canonical unified scheme
+
+Option 2: migration + fallback
+- preserve old verification behavior for legacy runs
+- use new canonical scheme for all new and updated runs
+
+Do NOT silently break verification for old sessions.
+
+F. EXPOSE PROOF VERSION IN RESPONSES
+Public-facing proof metadata should include something like:
+- proof version
+- hash scheme version
+This makes audits cleaner.
+
+G. KEEP /v1/verify WORKING
+Do not remove the endpoint.
+Update it so:
+- legacy proofs still work if possible
+- new proofs use the unified canonical scheme
+- error messages remain explicit and useful
+
+==================================================
+PART 5 — VERIFY ACTION UPGRADE
+==================================================
+
+TARGET FILES
+- client/src/components/home/execution-panels.tsx
+- client/src/pages/public/session-view.tsx
+- client/src/pages/session-runner.tsx
+- optionally a new dedicated page such as client/src/pages/public/verify.tsx
+- server/v1-routes.ts or support routes as needed
+
+GOAL
+
+Verification must be available after the run, not only during the live run.
+
+REQUIRED IMPLEMENTATION
+
+A. ADD VERIFY ACTION TO PUBLIC SESSION PAGE
+- Reuse ExecutionProofPanel logic or extract reusable proof-verification component
+- Public session page must include:
+  - proof metadata
+  - verify button
+  - verification result state
+  - explicit pass/fail feedback
+
+B. ADD VERIFY ACTION TO ADMIN SESSION RUNNER
+- Admin should also be able to verify from the session page without switching contexts
+
+C. OPTIONAL BUT PREFERRED: CREATE A STANDALONE VERIFY PAGE
+- route like /verify or /public/verify
+- allow proof payload paste or session-based verification
+- show clear result:
+  - valid / invalid
+  - step count
+  - failed step if any
+  - proof version
+This is highly recommended.
+
+==================================================
+PART 6 — ROUTING TRANSPARENCY UPGRADE
+==================================================
+
+TARGET FILES
+- client/src/pages/public/session-view.tsx
+- client/src/pages/session-runner.tsx
+- server endpoints that already expose route info
+- any types returned to the frontend
+
+GOAL
+
+Surface just enough routing truth to prove intelligence without clutter.
+
+REQUIRED IMPLEMENTATION
+
+Add a compact “Execution Profile” section to both public session page and admin session runner showing:
+- route profile
+- total phases executed
+- content type if available
+- complexity tier if available
+- whether adaptive mutation occurred
+- any injected phases if available
+
+Do not expose noisy internal diagnostics by default.
+Do expose enough to show this was not a static prompt wrapper.
+
+==================================================
+PART 7 — UI / CONTENT DESIGN RULES
+==================================================
+
+1. Do not remove existing admin depth
+2. Do not hide raw outputs completely
+3. Do not present raw finalOutput as if it were the synthesis
+4. Do not add fake claims or hardcoded “protocol won because…” text
+5. Use existing scoring/comparison data wherever possible
+6. Preserve the visual tone of the product
+7. Keep public page readable for a non-technical evaluator
+8. Keep component reuse high; avoid duplicating whole logic trees
+9. Keep TypeScript types correct
+10. Keep loading/error states clean and explicit
+
+==================================================
+PART 8 — TESTING REQUIREMENTS
+==================================================
+
+After implementation, verify all of the following:
+
+A. PUBLIC SESSION PAGE
+- loads without runtime errors
+- shows synthesized final analysis inline
+- shows DiffPanel
+- shows ObjectiveScorecard
+- shows verify button
+- shows proof result after verification
+- still shows baseline and protocol raw outputs
+- still shows phase timeline
+- labels are honest and clear
+
+B. ADMIN SESSION RUNNER
+- still loads
+- still shows executive summary
+- now also shows inline synthesized analysis
+- still shows DiffPanel
+- still shows phase sequence detail
+- now has verify action
+- full report export still works
+
+C. HASH / PROOF
+- new sessions generate canonical unified step hashes
+- proof verify passes for new sessions
+- legacy sessions still verify or are clearly marked as legacy version
+- system phases 9b and 15b use canonical hash logic too
+
+D. NO REGRESSIONS
+- phase execution still works
+- live run still works
+- comparison panels still work
+- public home still works
+- benchmark flow still works
+- report download still works
+- session content endpoints still work
+
+==================================================
+PART 9 — REQUIRED DELIVERABLE FORMAT
+==================================================
+
+When you finish implementation, return:
+
+1. FILES CHANGED
+2. EXACT CHANGES MADE
+3. NEW/UPDATED ENDPOINTS
+4. HASH SCHEME DECISION
+5. LEGACY COMPATIBILITY APPROACH
+6. TESTS PERFORMED
+7. KNOWN LIMITATIONS
+8. FINAL STATUS
+
+==================================================
+PART 10 — IMPLEMENTATION PRIORITY ORDER
+==================================================
+
+Do the work in this order:
+
+PHASE A
+- unify hash logic
+- preserve backward compatibility
+- keep verification functional
+
+PHASE B
+- expose inline synthesis endpoint/data path
+- render synthesis inline in admin and public
+
+PHASE C
+- add DiffPanel / ObjectiveScorecard to public session page
+- add delta summary
+
+PHASE D
+- add verify actions to public session and admin
+- optionally add standalone verify page
+
+PHASE E
+- add execution profile / routing transparency section
+- final polish and regression checks
+
+FINAL INSTRUCTION
+
+Make these changes in the actual codebase.
+Do not produce a speculative plan.
+Do not stop after analysis.
+Implement the modifications directly and return the completed change summary in the required format.

@@ -699,10 +699,13 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
       const verifySchema = z.object({
         chain: z.array(z.string().max(128)).min(1).max(100),
         rootHash: z.string().min(1).max(128),
+        proofVersion: z.number().int().min(1).max(2).optional(),
         steps: z.array(z.object({
           phaseId: z.string().max(64),
           outputHash: z.string().max(128),
           timestamp: z.number(),
+          phaseInputHash: z.string().max(128).optional(),
+          phaseOutputHash: z.string().max(128).optional(),
         })).min(1).max(100),
       });
 
@@ -715,8 +718,8 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
         });
       }
 
-      const { chain, rootHash, steps } = parsed.data;
-      const result = verifyProofChain(chain, rootHash, steps);
+      const { chain, rootHash, steps, proofVersion: pv } = parsed.data;
+      const result = verifyProofChain(chain, rootHash, steps, pv);
       return res.json(result);
     } catch (err: any) {
       console.error("[V1] POST /v1/verify error:", err);
@@ -725,88 +728,80 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
   });
 }
 
+import {
+  computeCanonicalStepHash,
+  computeLegacyStepHashV1,
+  buildCanonicalProofChain,
+  buildLegacyProofChain,
+  verifyCanonicalProofChain,
+  verifyLegacyProofChain,
+  PROOF_VERSION_LEGACY,
+  CURRENT_PROOF_VERSION,
+} from "./lib/runtime/proof/step-hash";
+
 export function computeStepHash(prevHash: string, phaseId: string, outputHash: string, timestamp: number): string {
-  return createHash("sha256")
-    .update(`${prevHash}${phaseId}${outputHash}${timestamp}`)
-    .digest("hex");
+  return computeLegacyStepHashV1(prevHash, phaseId, outputHash, timestamp);
 }
 
 export function buildProofChain(
-  steps: Array<{ phaseId: string; outputHash: string; timestamp: number }>
-): { chain: string[]; rootHash: string } {
-  const chain: string[] = [];
-  let prevHash = "0".repeat(64);
+  steps: Array<{ phaseId: string; outputHash: string; timestamp: number; phaseInputHash?: string; phaseOutputHash?: string; proofVersion?: number | null }>
+): { chain: string[]; rootHash: string; proofVersion: number } {
+  const hasCanonical = steps.length > 0 && steps.every(s => s.proofVersion === CURRENT_PROOF_VERSION && s.phaseInputHash && s.phaseOutputHash);
 
-  for (const step of steps) {
-    const hash = computeStepHash(prevHash, step.phaseId, step.outputHash, step.timestamp);
-    chain.push(hash);
-    prevHash = hash;
+  if (hasCanonical) {
+    const canonicalSteps = steps.map(s => ({
+      phaseId: s.phaseId,
+      phaseInputHash: s.phaseInputHash!,
+      phaseOutputHash: s.phaseOutputHash!,
+      timestamp: s.timestamp,
+    }));
+    const result = buildCanonicalProofChain(canonicalSteps);
+    return { ...result, proofVersion: CURRENT_PROOF_VERSION };
   }
 
-  const rootHash = chain.length > 0 ? chain[chain.length - 1] : "0".repeat(64);
-  return { chain, rootHash };
+  const legacySteps = steps.map(s => ({
+    phaseId: s.phaseId,
+    outputHash: s.outputHash,
+    timestamp: s.timestamp,
+  }));
+  const result = buildLegacyProofChain(legacySteps);
+  return { ...result, proofVersion: PROOF_VERSION_LEGACY };
 }
 
 function verifyProofChain(
   chain: string[],
   rootHash: string,
-  steps: Array<{ phaseId: string; outputHash: string; timestamp: number }>
+  steps: Array<{ phaseId: string; outputHash: string; timestamp: number; phaseInputHash?: string; phaseOutputHash?: string }>,
+  proofVersion?: number
 ): {
   valid: boolean;
   stepCount: number;
   failedAtStep: number | null;
   reason: string | null;
   verifiedAt: string;
+  proofVersion: number;
 } {
-  const verifiedAt = new Date().toISOString();
+  const version = proofVersion ?? PROOF_VERSION_LEGACY;
+  const hasCanonicalData = steps.every(s => s.phaseInputHash && s.phaseOutputHash);
 
-  if (chain.length !== steps.length) {
-    return {
-      valid: false,
-      stepCount: steps.length,
-      failedAtStep: null,
-      reason: `Chain length (${chain.length}) does not match step count (${steps.length}).`,
-      verifiedAt,
-    };
+  if (version === CURRENT_PROOF_VERSION && hasCanonicalData) {
+    const canonicalSteps = steps.map(s => ({
+      phaseId: s.phaseId,
+      phaseInputHash: s.phaseInputHash!,
+      phaseOutputHash: s.phaseOutputHash!,
+      timestamp: s.timestamp,
+    }));
+    return verifyCanonicalProofChain(chain, rootHash, canonicalSteps);
   }
 
-  let prevHash = "0".repeat(64);
-
-  for (let i = 0; i < steps.length; i++) {
-    const step = steps[i];
-    const expectedHash = computeStepHash(prevHash, step.phaseId, step.outputHash, step.timestamp);
-
-    if (expectedHash !== chain[i]) {
-      return {
-        valid: false,
-        stepCount: steps.length,
-        failedAtStep: i + 1,
-        reason: `Hash mismatch at step ${i + 1} (${step.phaseId}). Expected ${expectedHash.slice(0, 16)}..., got ${chain[i].slice(0, 16)}...`,
-        verifiedAt,
-      };
-    }
-
-    prevHash = chain[i];
-  }
-
-  if (chain.length > 0 && chain[chain.length - 1] !== rootHash) {
-    return {
-      valid: false,
-      stepCount: steps.length,
-      failedAtStep: null,
-      reason: `Root hash mismatch. Expected ${chain[chain.length - 1].slice(0, 16)}..., got ${rootHash.slice(0, 16)}...`,
-      verifiedAt,
-    };
-  }
-
-  return {
-    valid: true,
-    stepCount: steps.length,
-    failedAtStep: null,
-    reason: null,
-    verifiedAt,
-  };
+  const legacySteps = steps.map(s => ({
+    phaseId: s.phaseId,
+    outputHash: s.outputHash,
+    timestamp: s.timestamp,
+  }));
+  return verifyLegacyProofChain(chain, rootHash, legacySteps);
 }
+
 
 async function dispatchParseRun(parseRunId: number, input: string, tier: any): Promise<void> {
   try {
