@@ -10816,6 +10816,239 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
     }
   });
 
+  // ── Benchmark System Routes ──────────────────────────────────────────
+
+  app.post("/api/admin/benchmarks/seed", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const { SEED_BENCHMARKS } = await import("./lib/benchmark/seed-data");
+      const existing = await storage.listBenchmarks();
+      if (existing.length > 0) {
+        return res.json({ message: "Seed data already loaded", count: existing.length });
+      }
+      const created = [];
+      for (const seed of SEED_BENCHMARKS) {
+        const b = await storage.createBenchmark({ inputText: seed.inputText, category: seed.category });
+        created.push(b);
+      }
+      res.json({ message: "Seed data loaded", count: created.length });
+    } catch (err: any) {
+      console.error("[BENCHMARK] Seed error:", err);
+      res.status(500).json({ message: err?.message || "Failed to seed benchmarks" });
+    }
+  });
+
+  app.post("/api/admin/benchmarks/:id/run", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const benchmarkId = parseInt(req.params.id);
+      if (isNaN(benchmarkId)) return res.status(400).json({ message: "Invalid benchmark ID" });
+      const benchmark = await storage.getBenchmark(benchmarkId);
+      if (!benchmark) return res.status(404).json({ message: "Benchmark not found" });
+
+      const resultRow = await storage.createBenchmarkResult({
+        benchmarkId: benchmark.id,
+        status: "running",
+      });
+
+      res.json({ message: "Benchmark run started", resultId: resultRow.id });
+
+      (async () => {
+        try {
+          const { runBenchmark } = await import("./lib/benchmark/runner");
+          const { scoreBenchmark } = await import("./lib/benchmark/scorer");
+          const runResult = await runBenchmark(benchmark.inputText);
+
+          const errors: string[] = [];
+          if (runResult.singlePassFailed) errors.push(`Single-pass failed: ${runResult.singlePassError || "Unknown error"}`);
+          if (runResult.pipelineFailed) errors.push(`Pipeline failed: ${runResult.pipelineError || "No output produced"}`);
+
+          if (runResult.singlePassFailed || runResult.pipelineFailed) {
+            await storage.updateBenchmarkResult(resultRow.id, {
+              singlePassOutput: runResult.singlePassOutput || null,
+              pipelineOutput: runResult.pipelineOutput || null,
+              status: "failed",
+              errorMessage: errors.join("; "),
+            });
+            console.log(`[BENCHMARK] Run failed for benchmark ${benchmarkId}, result ${resultRow.id}: ${errors.join("; ")}`);
+            return;
+          }
+
+          const scoreResult = await scoreBenchmark(benchmark.inputText, runResult.singlePassOutput, runResult.pipelineOutput);
+
+          if (!scoreResult.scored) {
+            await storage.updateBenchmarkResult(resultRow.id, {
+              singlePassOutput: runResult.singlePassOutput,
+              pipelineOutput: runResult.pipelineOutput,
+              status: "failed",
+              errorMessage: `Scoring failed: ${scoreResult.error}`,
+            });
+            console.log(`[BENCHMARK] Scoring failed for benchmark ${benchmarkId}, result ${resultRow.id}: ${scoreResult.error}`);
+            return;
+          }
+
+          await storage.updateBenchmarkResult(resultRow.id, {
+            singlePassOutput: runResult.singlePassOutput,
+            pipelineOutput: runResult.pipelineOutput,
+            singlePassScore: scoreResult.singlePassScore,
+            pipelineScore: scoreResult.pipelineScore,
+            contradictionCountSingle: scoreResult.contradictionCountSingle,
+            contradictionCountPipeline: scoreResult.contradictionCountPipeline,
+            citationCountSingle: scoreResult.citationCountSingle,
+            citationCountPipeline: scoreResult.citationCountPipeline,
+            structuralScoreSingle: scoreResult.structuralScoreSingle,
+            structuralScorePipeline: scoreResult.structuralScorePipeline,
+            clarityScoreSingle: scoreResult.clarityScoreSingle,
+            clarityScorePipeline: scoreResult.clarityScorePipeline,
+            findingSpecificitySingle: scoreResult.findingSpecificitySingle,
+            findingSpecificityPipeline: scoreResult.findingSpecificityPipeline,
+            verdict: scoreResult.verdict,
+            status: "completed",
+            scoredAt: new Date(),
+          });
+          console.log(`[BENCHMARK] Run completed for benchmark ${benchmarkId}, result ${resultRow.id}`);
+        } catch (err: unknown) {
+          const errorMessage = err instanceof Error ? err.message : String(err);
+          console.error(`[BENCHMARK] Run failed for benchmark ${benchmarkId}:`, err);
+          await storage.updateBenchmarkResult(resultRow.id, {
+            status: "failed",
+            errorMessage,
+          }).catch(() => {});
+        }
+      })();
+    } catch (err: any) {
+      console.error("[BENCHMARK] Run error:", err);
+      res.status(500).json({ message: err?.message || "Failed to start benchmark run" });
+    }
+  });
+
+  app.get("/api/admin/benchmarks", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const allBenchmarks = await storage.listBenchmarks();
+      const allResults = await storage.listBenchmarkResults();
+      const resultsByBenchmark = new Map<number, typeof allResults>();
+      for (const r of allResults) {
+        if (!resultsByBenchmark.has(r.benchmarkId)) resultsByBenchmark.set(r.benchmarkId, []);
+        resultsByBenchmark.get(r.benchmarkId)!.push(r);
+      }
+      const data = allBenchmarks.map(b => ({
+        ...b,
+        results: resultsByBenchmark.get(b.id) || [],
+      }));
+      res.json(data);
+    } catch (err: any) {
+      console.error("[BENCHMARK] List error:", err);
+      res.status(500).json({ message: err?.message || "Failed to list benchmarks" });
+    }
+  });
+
+  app.get("/api/admin/benchmarks/aggregate", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const allBenchmarks = await storage.listBenchmarks();
+      const allResults = await storage.listBenchmarkResults();
+      const completed = allResults.filter(r => r.status === "completed" && r.verdict);
+
+      const protocolWins = completed.filter(r => r.verdict === "PROTOCOL_WIN" || r.verdict === "TIE_OUTCOME_PROTOCOL_WIN_PROCESS").length;
+      const baselineWins = completed.filter(r => r.verdict === "BASELINE_WIN").length;
+      const ties = completed.filter(r => r.verdict === "TRUE_TIE" || r.verdict === "INCONCLUSIVE").length;
+      const totalCompleted = completed.length;
+
+      const winRate = totalCompleted > 0 ? Math.round((protocolWins / totalCompleted) * 100) : 0;
+
+      const categories = [...new Set(allBenchmarks.map(b => b.category))];
+      const winRateByCategory: Record<string, { total: number; wins: number; rate: number }> = {};
+      for (const cat of categories) {
+        const catBenchmarkIds = new Set(allBenchmarks.filter(b => b.category === cat).map(b => b.id));
+        const catResults = completed.filter(r => catBenchmarkIds.has(r.benchmarkId));
+        const catWins = catResults.filter(r => r.verdict === "PROTOCOL_WIN" || r.verdict === "TIE_OUTCOME_PROTOCOL_WIN_PROCESS").length;
+        winRateByCategory[cat] = {
+          total: catResults.length,
+          wins: catWins,
+          rate: catResults.length > 0 ? Math.round((catWins / catResults.length) * 100) : 0,
+        };
+      }
+
+      const avg = (arr: (number | null | undefined)[]) => {
+        const valid = arr.filter((v): v is number => v != null);
+        return valid.length > 0 ? Math.round(valid.reduce((a, b) => a + b, 0) / valid.length) : 0;
+      };
+
+      const metricAverages = {
+        singlePassScore: avg(completed.map(r => r.singlePassScore)),
+        pipelineScore: avg(completed.map(r => r.pipelineScore)),
+        contradictionCountSingle: avg(completed.map(r => r.contradictionCountSingle)),
+        contradictionCountPipeline: avg(completed.map(r => r.contradictionCountPipeline)),
+        citationCountSingle: avg(completed.map(r => r.citationCountSingle)),
+        citationCountPipeline: avg(completed.map(r => r.citationCountPipeline)),
+        structuralScoreSingle: avg(completed.map(r => r.structuralScoreSingle)),
+        structuralScorePipeline: avg(completed.map(r => r.structuralScorePipeline)),
+        clarityScoreSingle: avg(completed.map(r => r.clarityScoreSingle)),
+        clarityScorePipeline: avg(completed.map(r => r.clarityScorePipeline)),
+        findingSpecificitySingle: avg(completed.map(r => r.findingSpecificitySingle)),
+        findingSpecificityPipeline: avg(completed.map(r => r.findingSpecificityPipeline)),
+      };
+
+      res.json({
+        totalBenchmarks: allBenchmarks.length,
+        totalResults: allResults.length,
+        totalCompleted,
+        protocolWins,
+        baselineWins,
+        ties,
+        winRate,
+        winRateByCategory,
+        metricAverages,
+      });
+    } catch (err: any) {
+      console.error("[BENCHMARK] Aggregate error:", err);
+      res.status(500).json({ message: err?.message || "Failed to compute aggregate stats" });
+    }
+  });
+
+  app.get("/api/admin/benchmarks/export", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const allBenchmarks = await storage.listBenchmarks();
+      const allResults = await storage.listBenchmarkResults();
+
+      const exportData = allBenchmarks.map(b => ({
+        id: b.id,
+        inputText: b.inputText,
+        category: b.category,
+        createdAt: b.createdAt,
+        results: allResults.filter(r => r.benchmarkId === b.id).map(r => ({
+          id: r.id,
+          status: r.status,
+          singlePassScore: r.singlePassScore,
+          pipelineScore: r.pipelineScore,
+          contradictionCountSingle: r.contradictionCountSingle,
+          contradictionCountPipeline: r.contradictionCountPipeline,
+          citationCountSingle: r.citationCountSingle,
+          citationCountPipeline: r.citationCountPipeline,
+          structuralScoreSingle: r.structuralScoreSingle,
+          structuralScorePipeline: r.structuralScorePipeline,
+          clarityScoreSingle: r.clarityScoreSingle,
+          clarityScorePipeline: r.clarityScorePipeline,
+          findingSpecificitySingle: r.findingSpecificitySingle,
+          findingSpecificityPipeline: r.findingSpecificityPipeline,
+          verdict: r.verdict,
+          scoredAt: r.scoredAt,
+          singlePassOutput: r.singlePassOutput,
+          pipelineOutput: r.pipelineOutput,
+        })),
+      }));
+
+      res.setHeader("Content-Type", "application/json");
+      res.setHeader("Content-Disposition", `attachment; filename=benchmark-results-${new Date().toISOString().slice(0, 10)}.json`);
+      res.json(exportData);
+    } catch (err: any) {
+      console.error("[BENCHMARK] Export error:", err);
+      res.status(500).json({ message: err?.message || "Failed to export benchmarks" });
+    }
+  });
+
   registerV1Routes(app, requireAdminToken);
 
   verifyPaypalConfiguration().catch(err => console.error("[paypal] Configuration verification failed:", err));

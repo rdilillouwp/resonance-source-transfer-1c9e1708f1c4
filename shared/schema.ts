@@ -1200,3 +1200,49 @@ export type InsertAccount = z.infer<typeof insertAccountSchema>;
 export type PasswordResetToken = typeof passwordResetTokens.$inferSelect;
 export type InsertPasswordResetToken = z.infer<typeof insertPasswordResetTokenSchema>;
 export type AuthSession = typeof authSessions.$inferSelect;
+
+// ── Benchmark System ──────────────────────────────────────────────────
+
+export const benchmarkCategoryEnum = ["personal", "legal", "creative", "corporate", "social"] as const;
+export type BenchmarkCategory = typeof benchmarkCategoryEnum[number];
+
+export const benchmarks = pgTable("benchmarks", {
+  id: serial("id").primaryKey(),
+  inputText: text("input_text").notNull(),
+  category: text("category").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const benchmarkResults = pgTable("benchmark_results", {
+  id: serial("id").primaryKey(),
+  benchmarkId: integer("benchmark_id").references(() => benchmarks.id).notNull(),
+  singlePassOutput: text("single_pass_output"),
+  pipelineOutput: text("pipeline_output"),
+  singlePassScore: integer("single_pass_score"),
+  pipelineScore: integer("pipeline_score"),
+  contradictionCountSingle: integer("contradiction_count_single"),
+  contradictionCountPipeline: integer("contradiction_count_pipeline"),
+  citationCountSingle: integer("citation_count_single"),
+  citationCountPipeline: integer("citation_count_pipeline"),
+  structuralScoreSingle: integer("structural_score_single"),
+  structuralScorePipeline: integer("structural_score_pipeline"),
+  clarityScoreSingle: integer("clarity_score_single"),
+  clarityScorePipeline: integer("clarity_score_pipeline"),
+  findingSpecificitySingle: integer("finding_specificity_single"),
+  findingSpecificityPipeline: integer("finding_specificity_pipeline"),
+  verdict: text("verdict"),
+  status: text("status").notNull().default("pending"),
+  errorMessage: text("error_message"),
+  scoredAt: timestamp("scored_at"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertBenchmarkSchema = createInsertSchema(benchmarks).omit({ id: true, createdAt: true }).extend({
+  category: z.enum(benchmarkCategoryEnum),
+});
+export const insertBenchmarkResultSchema = createInsertSchema(benchmarkResults).omit({ id: true, createdAt: true });
+
+export type Benchmark = typeof benchmarks.$inferSelect;
+export type InsertBenchmark = z.infer<typeof insertBenchmarkSchema>;
+export type BenchmarkResult = typeof benchmarkResults.$inferSelect;
+export type InsertBenchmarkResult = z.infer<typeof insertBenchmarkResultSchema>;
