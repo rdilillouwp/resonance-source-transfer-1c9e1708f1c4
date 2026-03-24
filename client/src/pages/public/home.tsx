@@ -33,7 +33,7 @@ import { RuntimeOverviewSection } from "@/components/home/runtime-overview";
 import { PublicSidebar, NAV_ITEMS } from "@/components/home/public-sidebar";
 import { ReviewGate } from "@/components/home/review-gate";
 import { InviteGate } from "@/components/home/invite-gate";
-import { TermsModal, ApiAccessRequestDialog } from "@/components/home/modals";
+import { ApiAccessRequestDialog } from "@/components/home/modals";
 import { POLLING_INTERVAL_ACTIVE_MS, POLLING_INTERVAL_IDLE_MS } from "@shared/constants";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { LegalFooterLinks } from "@/components/legal-footer";
@@ -42,10 +42,7 @@ import { WheelLegend } from "@/components/home/wheel-legend";
 import { useAuth } from "@/lib/auth";
 
 export default function PublicHome() {
-  const [activeSection, setActiveSection] = useState<Section>(() => {
-    if (typeof window !== "undefined" && window.location.hash === "#analyze") return "execution";
-    return "runtime";
-  });
+  const [activeSection, setActiveSection] = useState<Section>("runtime");
   const [input, setInput]         = useState("");
   const [runState, setRunState]   = useState<RunState>("idle");
   const [sessionId, setSessionId] = useState<number | null>(null);
@@ -93,6 +90,7 @@ export default function PublicHome() {
   const [disableMemory, setDisableMemory] = useState(false);
   const [codeExhaustedMsg, setCodeExhaustedMsg] = useState<string | null>(null);
   const [apiAccessDialogOpen, setApiAccessDialogOpen] = useState(false);
+  const [showInviteGateModal, setShowInviteGateModal] = useState(false);
   const onboarding = useOnboarding();
   const [termsAccepted, setTermsAccepted] = useState<boolean>(() => {
     try { return localStorage.getItem("resonance_terms_accepted") === "true"; } catch { return false; }
@@ -672,6 +670,7 @@ export default function PublicHome() {
     setAccessToken(null);
     setOriginalCode(null);
     setRemainingUses(null);
+    setActiveSection("runtime");
     setUseCount(null);
     setMaxUses(null);
     setUserLabel(null);
@@ -771,7 +770,13 @@ export default function PublicHome() {
     <SidebarProvider style={{ "--sidebar-width": "13rem" } as CSSProperties}>
       <div className="flex h-screen min-h-screen h-screen-safe w-full relative">
         <AnimatedBackground />
-        <PublicSidebar activeSection={activeSection} onSelect={setActiveSection} onCogClick={handleCogClick} onApiAccessClick={() => setApiAccessDialogOpen(true)} isAuthenticated={!!accessToken} onLogout={handleLogout} onReopenGuide={onboarding.reopen} />
+        <PublicSidebar activeSection={activeSection} onSelect={(s) => {
+          if (s === "execution" && !accessToken) {
+            setShowInviteGateModal(true);
+          } else {
+            setActiveSection(s);
+          }
+        }} onCogClick={handleCogClick} onApiAccessClick={() => setApiAccessDialogOpen(true)} isAuthenticated={!!accessToken} onLogout={handleLogout} onReopenGuide={onboarding.reopen} />
 
         <SidebarInset className="flex flex-col flex-1 min-h-0 overflow-hidden relative z-10">
           <header className="grid grid-cols-[1fr_auto_1fr] items-center px-4 py-2.5 shrink-0 backdrop-blur-sm"
@@ -1245,7 +1250,13 @@ export default function PublicHome() {
 
               {/* RUNTIME */}
               {activeSection === "runtime" && (
-                <RuntimeOverviewSection onGoToExecution={() => setActiveSection("execution")} />
+                <RuntimeOverviewSection onGoToExecution={() => {
+                  if (!accessToken) {
+                    setShowInviteGateModal(true);
+                  } else {
+                    setActiveSection("execution");
+                  }
+                }} />
               )}
 
               <LegalFooterLinks />
@@ -1257,8 +1268,20 @@ export default function PublicHome() {
       </div>
 
 
-      {!termsAccepted && <TermsModal onAccept={handleAcceptTerms} />}
-      {termsAccepted && !accessToken && <InviteGate onUnlocked={(token, code, admin, uses) => { setCodeExhaustedMsg(null); handleUnlocked(token, code, admin, uses); }} initialError={codeExhaustedMsg} />}
+      {showInviteGateModal && !accessToken && (
+        <InviteGate
+          onUnlocked={(token, code, admin, uses) => {
+            setCodeExhaustedMsg(null);
+            handleUnlocked(token, code, admin, uses);
+            setShowInviteGateModal(false);
+            if (!termsAccepted) handleAcceptTerms();
+            setActiveSection("execution");
+          }}
+          initialError={codeExhaustedMsg}
+          onClose={() => setShowInviteGateModal(false)}
+          showTermsConsent={!termsAccepted}
+        />
+      )}
 
       <Dialog open={showStopConfirm} onOpenChange={setShowStopConfirm}>
         <DialogContent className="bg-black/95 border-white/10 text-white max-w-sm">

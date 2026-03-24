@@ -1,0 +1,232 @@
+RESONANCE — INVITE-ONLY FRONT-DOOR FIX (KEEP GATED, SHOW VALUE FIRST)
+
+You are updating the public landing and access flow for RESONANCE.
+
+IMPORTANT:
+- Keep the product invite-only
+- Do NOT remove access control
+- Do NOT weaken security
+- Do NOT change the core engine
+- Do NOT redesign the whole app
+- This is a front-door UX correction only
+
+OBJECTIVE
+
+Fix the current problem where users hit friction before they understand value.
+
+The goal is to preserve exclusivity while making the product understandable and desirable before the invite gate is enforced.
+
+CORE RULE
+
+Users must be able to understand what RESONANCE is, why it matters, and what kind of output it produces BEFORE they are asked for an invite code.
+
+They may view.
+They may learn.
+They may preview.
+They may not run their own analysis without access.
+
+==================================================
+1. REMOVE TERMS MODAL ON INITIAL PAGE LOAD
+==================================================
+
+Current problem:
+A blocking terms modal appears before the user even sees the product.
+
+Required fix:
+- Do NOT show the terms modal on first page load
+- Only show terms when the user attempts to start a real analysis, request access, or create an account, whichever is the appropriate protected action in the current flow
+- Terms acceptance must still be required before protected actions, but not before basic viewing
+
+Result:
+Users can land, see the product, and understand the value before being blocked by legal friction.
+
+==================================================
+2. KEEP INVITE-ONLY, BUT MOVE THE GATE TO EXECUTION
+==================================================
+
+Current problem:
+The invite wall appears before users understand what the product is.
+
+Required fix:
+- Keep invite-only protection for real use
+- Do NOT require invite code just to view the landing experience, product explanation, example output, pricing, and public-facing information
+- Require invite code only when a user tries to:
+  - run an analysis
+  - access protected user features
+  - enter the authenticated product workspace
+- If current architecture requires some gating on the homepage, then the page must still visibly present the value proposition, explanation, and example output before any blocking panel dominates the experience
+
+Result:
+The product remains exclusive, but value is visible before access is demanded.
+
+==================================================
+3. ADD A CLEAR ABOVE-THE-FOLD VALUE PROPOSITION
+==================================================
+
+Current problem:
+The first viewport is visually impressive but conceptually unclear.
+
+Required fix:
+Add a plain-English, high-clarity hero line above the fold.
+
+Use this exact primary line unless a tighter version fits the design better:
+
+“Paste any text. Get analysis 10× deeper than ChatGPT — contradictions, hidden patterns, and verified insights.”
+
+Also add one short supporting line beneath it:
+
+“Built for people who need depth, not surface-level summaries.”
+
+Requirements:
+- Must be visible in the first viewport
+- Must not be hidden below animation, acronym language, or secondary sections
+- Must have stronger visual priority than the acronym expansion
+- The value proposition must answer:
+  - what it does
+  - why it is different
+  - why the user should care
+
+==================================================
+4. DE-EMPHASIZE OR REFRAME JARGON IN THE HERO
+==================================================
+
+Current problem:
+The acronym expansion and protocol-style wording create confusion and skepticism for new users.
+
+Required fix:
+- Keep branding if needed, but reduce jargon dominance
+- “URBAN WOLF PROTOCOL” and “RESONANCE” may remain as brand identity
+- The acronym expansion must no longer be the main explanatory copy
+- Move it lower, reduce emphasis, or treat it as secondary brand language
+- The first thing a new visitor understands must be the product value, not internal naming mythology
+
+If you keep the expansion visible, make it secondary and visually subordinate to the plain-English headline.
+
+==================================================
+5. ADD A SEE-IT-FIRST EXPERIENCE BEFORE ACCESS
+==================================================
+
+Current problem:
+Users are asked for access before they have seen why they should want it.
+
+Required fix:
+Add at least one of the following public preview mechanisms above or near the invite gate:
+
+Preferred:
+- “View Example Analysis” button that opens a real example output from a prior run
+
+Optional additional improvement:
+- “Try Demo” or “Watch a Sample Run” using a preloaded static or simulated example that does not require access
+
+Requirements:
+- Must be visible before invite is requested
+- Must showcase the actual depth/shape of output
+- Must not expose internal proprietary prompt/system details
+- Must feel like real product value, not marketing fluff
+
+The point is to let users understand the output before deciding to request or use access.
+
+==================================================
+6. REFRAME THE INVITE GATE COPY
+==================================================
+
+Current problem:
+The gate feels like a hard stop with insufficient justification.
+
+Required fix:
+Replace restrictive or vague copy with value-framing copy.
+
+Use copy in this direction:
+
+Heading:
+“Limited Access”
+
+Subheading:
+“RESONANCE is currently access-controlled to preserve analysis quality, runtime performance, and rollout stability.”
+
+Short supporting copy:
+“You can explore what it does now. Invite access is required to run your own analyses.”
+
+If there is a request-access form, add context before asking “Why do you want access?” so the user knows what they are asking to use.
+
+The gate should feel curated, not arbitrary.
+
+==================================================
+7. REDUCE MODAL STACKING AND INTERRUPTION COUNT
+==================================================
+
+Current problem:
+The current flow stacks multiple interruptions before first use.
+
+Required fix:
+- Eliminate unnecessary early blocking overlays
+- Avoid showing:
+  - terms modal
+  - invite gate modal
+  - welcome modal
+  - onboarding modal
+  all before first meaningful interaction
+- If onboarding exists, defer it until after access is granted and only when the user enters the real workspace
+- Prefer inline panels over stacked blocking modals where possible
+
+Goal:
+No more than one major interruption before protected execution.
+Viewing should feel open.
+Execution should feel gated.
+
+==================================================
+8. PRESERVE EXCLUSIVITY AS A STRENGTH
+==================================================
+
+This should not feel like “you are blocked.”
+It should feel like “you are previewing something selective and high-value.”
+
+Make sure the access-controlled framing communicates:
+- intentional rollout
+- quality control
+- depth over scale
+- premium positioning
+
+Do NOT make it sound apologetic.
+Do NOT make it sound broken.
+Do NOT make it sound like basic features are missing.
+
+==================================================
+9. DO NOT BREAK EXISTING BEHAVIOR
+==================================================
+
+Preserve:
+- invite-only protection for real use
+- existing authentication logic
+- existing billing logic
+- existing engine behavior
+- existing protocol secrecy protections
+- existing admin flows
+
+This is a landing/access-flow correction only.
+
+==================================================
+10. VALIDATION REQUIREMENTS
+==================================================
+
+After implementing the changes, verify all of the following:
+
+1. A new visitor can land and understand the product without entering an invite code
+2. The value proposition is visible above the fold
+3. A user can preview example output before requesting access
+4. Terms do not block the first page load
+5. Invite is still required for real analysis
+6. No proprietary internal terminology is exposed in the preview experience
+7. The page feels premium and intentional, not hostile or confusing
+
+==================================================
+OUTPUT REQUIRED
+==================================================
+
+Return:
+1. Files changed
+2. Summary of flow changes
+3. Exact copy used for the new hero and invite gate
+4. Confirmation that invite-only protection still holds
+5. Confirmation that terms are deferred until protected action
+6. Confirmation that preview/example experience is visible before gating

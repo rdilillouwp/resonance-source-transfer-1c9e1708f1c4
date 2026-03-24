@@ -5,6 +5,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { Terminal, Zap, Search, BarChart3, GitCompareArrows, Sparkles, Brain, ShieldCheck } from "lucide-react";
 import { useMemo } from "react";
 import { WheelLegend } from "./wheel-legend";
+import { ExamplePreviewButton } from "./example-preview";
 
 const IDLE_PHASE_TIMELINE = Array.from({ length: 36 }, (_, i) => ({
   phaseNumber: i + 1,
@@ -28,7 +29,38 @@ export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: (
       <div className="flex-1 min-h-0 overflow-y-auto">
         <div className="max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6 sm:space-y-8">
 
-          {/* ── R.E.S.O.N.A.N.C.E Header Plaque ── */}
+          {/* ── Value Proposition Hero (above the fold) ── */}
+          <div className="text-center space-y-4 sm:space-y-5" data-testid="section-hero-value-prop">
+            <div className="text-xs sm:text-sm tracking-[0.3em] uppercase font-orbitron" style={{ color: "rgba(0,229,255,0.75)" }} data-testid="text-urban-wolf-protocol">
+              URBAN WOLF PROTOCOL
+            </div>
+            <h1 className="font-orbitron text-[24px] sm:text-[32px] lg:text-[38px] tracking-[0.10em] leading-tight" style={{ color: "rgba(229,233,240,0.97)", textShadow: "0 0 30px rgba(0,229,255,0.15)" }}>
+              RESONANCE
+            </h1>
+            <p className="text-base sm:text-lg font-mono leading-relaxed max-w-xl mx-auto" style={{ color: "rgba(229,233,240,0.90)" }} data-testid="text-hero-headline">
+              Paste any text. Get analysis 10× deeper than ChatGPT — contradictions, hidden patterns, and verified insights.
+            </p>
+            <p className="text-sm font-mono leading-relaxed" style={{ color: "rgba(229,233,240,0.60)" }}>
+              Built for people who need depth, not surface-level summaries.
+            </p>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
+              <Button
+                onClick={onGoToExecution}
+                data-testid="button-begin-execution-hero"
+                className="font-orbitron tracking-[0.2em] text-[12px] px-7 sm:px-10 font-bold h-10 sm:h-11 transition-all duration-200 hover:scale-[1.03]"
+                style={{
+                  background: "linear-gradient(135deg, #00e5ff 0%, #e5c070 50%, #00e5ff 100%)",
+                  color: "#0b0f14",
+                  boxShadow: "0 0 28px rgba(0,229,255,0.88), 0 0 56px rgba(0,229,255,0.12), inset 0 1px 0 rgba(255,255,255,0.20)",
+                  border: "1px solid rgba(102,240,255,0.50)",
+                }}>
+                <Zap className="w-4 h-4 mr-2" />START ANALYZING
+              </Button>
+              <ExamplePreviewButton />
+            </div>
+          </div>
+
+          {/* ── Brand Plaque (secondary) ── */}
           <div className="metal-plate relative shrink-0 text-center rounded px-3 sm:px-4 py-1.5 sm:py-2" data-testid="resonance-header-plaque">
             {([
               { top: "5px", left: "5px" },
@@ -46,38 +78,19 @@ export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: (
                 <div className="w-0.5 h-0.5 rounded-full" style={{ background: "rgba(0,229,255,0.70)" }} />
               </div>
             ))}
-            <div className="text-sm tracking-[0.32em] uppercase mb-0.5"
-              style={{ color: "rgba(0,229,255,0.82)" }} data-testid="text-urban-wolf-protocol">
-              URBAN WOLF PROTOCOL
-            </div>
-            <div className="ornate-divider mx-6 mt-0.5 mb-1" />
-            <div className="flex items-center justify-center gap-[6px] sm:gap-[10px] md:gap-[14px]">
-              {["R","E","S","O","N","A","N","C","E"].map((letter, i) => (
-                <div key={i} className="flex items-center gap-[6px] sm:gap-[10px] md:gap-[14px]">
-                  <span className="font-orbitron font-bold text-[16px] sm:text-[18px] md:text-[20px] leading-none"
-                    style={{ color: "rgba(0,229,255,0.97)", textShadow: "0 0 22px rgba(0,229,255,0.88), 0 0 8px rgba(0,229,255,0.16)" }}>
-                    {letter}
-                  </span>
-                  {i < 8 && (
-                    <span className="text-[7px] sm:text-[8px] leading-none align-middle" style={{ color: "rgba(0,229,255,0.92)" }}>◆</span>
-                  )}
-                </div>
-              ))}
-            </div>
-            <div className="mx-4 sm:mx-8 mt-1 mb-1" style={{ borderTop: "1px solid rgba(0,229,255,0.88)" }} />
             <div className="text-center px-2 sm:px-4 leading-snug flex flex-col sm:flex-row sm:flex-wrap justify-center items-center gap-y-0.5">
               <span className="inline-flex items-center whitespace-nowrap">
-                <span className="text-[7px] leading-none mr-1.5 align-middle" style={{ color: "rgba(0,229,255,0.92)" }}>◆</span>
-                <span className="text-sm tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.88)" }}>
+                <span className="text-[7px] leading-none mr-1.5 align-middle" style={{ color: "rgba(0,229,255,0.60)" }}>◆</span>
+                <span className="text-[11px] tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.55)" }}>
                   Recursive Emotional Symbolism
                 </span>
               </span>
-              <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] align-middle" style={{ color: "rgba(0,229,255,0.92)" }}>◆</span>
-              <span className="whitespace-nowrap text-sm tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.88)" }}>
+              <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] align-middle" style={{ color: "rgba(0,229,255,0.60)" }}>◆</span>
+              <span className="whitespace-nowrap text-[11px] tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.55)" }}>
                 Output Navigation Architecture
               </span>
-              <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] align-middle" style={{ color: "rgba(0,229,255,0.92)" }}>◆</span>
-              <span className="whitespace-nowrap text-sm tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.88)" }}>
+              <span className="inline-block mx-[5px] sm:mx-[8px] text-[7px] align-middle" style={{ color: "rgba(0,229,255,0.60)" }}>◆</span>
+              <span className="whitespace-nowrap text-[11px] tracking-wider uppercase" style={{ color: "rgba(229,233,240,0.55)" }}>
                 Neural Cognition Expression
               </span>
             </div>
@@ -132,7 +145,7 @@ export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: (
           </div>
 
           {/* ── CTA Button ── */}
-          <div className="flex justify-center pt-2 pb-4">
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2 pb-4">
             <Button
               onClick={onGoToExecution}
               data-testid="button-begin-execution"
@@ -145,6 +158,7 @@ export function RuntimeOverviewSection({ onGoToExecution }: { onGoToExecution: (
               }}>
               <Zap className="w-4 h-4 mr-2" />START ANALYZING
             </Button>
+            <ExamplePreviewButton testId="button-view-example-bottom" />
           </div>
 
           {/* ── What Makes This Different ── */}
