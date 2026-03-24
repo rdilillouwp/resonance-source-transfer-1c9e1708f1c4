@@ -179,7 +179,7 @@ function AccountSection() {
             </div>
             <div>
               <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Name</div>
-              <div className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="text-account-name">{user.displayName || "-"}</div>
+              <div className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="text-account-name">{user.displayName || "Not set"}</div>
             </div>
             <div>
               <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Role</div>
@@ -539,7 +539,7 @@ export default function ProfilePage() {
                   </div>
                   <div>
                     <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Label</div>
-                    <div className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="text-code-label">{profile.label || "-"}</div>
+                    <div className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="text-code-label">{profile.label || "No label"}</div>
                   </div>
                   <div>
                     <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(255,255,255,0.4)" }}>Sessions Used</div>

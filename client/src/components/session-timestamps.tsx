@@ -17,7 +17,7 @@ function isValidDate(d: Date): boolean {
 }
 
 function formatTime(date: Date): string {
-  if (!isValidDate(date)) return "-";
+  if (!isValidDate(date)) return "Pending";
   return format(date, "h:mm a");
 }
 
@@ -38,15 +38,15 @@ export function SessionTimestamps({
   const end = endTime ? new Date(endTime) : null;
   const now = new Date();
 
-  if (!isValidDate(start)) return <span className={`text-xs font-mono text-muted-foreground/30 ${className}`}>-</span>;
+  if (!isValidDate(start)) return <span className={`text-xs font-mono text-muted-foreground/30 ${className}`}>Pending</span>;
 
   const startStr = formatTime(start);
   const durationStr = isRunning
     ? formatDuration(start, now)
     : end && isValidDate(end)
     ? formatDuration(start, end)
-    : "-";
-  const endStr = isRunning ? "running…" : end && isValidDate(end) ? formatTime(end) : "-";
+    : "Pending";
+  const endStr = isRunning ? "running…" : end && isValidDate(end) ? formatTime(end) : "Pending";
 
   if (compact) {
     return (

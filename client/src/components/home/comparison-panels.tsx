@@ -442,7 +442,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                     const info = PHASE_INFO[p.phaseNumber];
                     phaseLines.push(`  Step ${String(p.phaseNumber).padStart(2," ")}  ${(info?.name || "Unknown").padEnd(28)} ${stateLabel}${p.retries > 0 ? ` (${p.retries} checks)` : ""}`);
                   } else {
-                    phaseLines.push(`  Step ${String(p.phaseNumber).padStart(2," ")}  ${"-".padEnd(28)} ${stateLabel}${p.retries > 0 ? ` (${p.retries} checks)` : ""}`);
+                    phaseLines.push(`  Step ${String(p.phaseNumber).padStart(2," ")}  ${"".padEnd(28)} ${stateLabel}${p.retries > 0 ? ` (${p.retries} checks)` : ""}`);
                   }
                 });
               }
@@ -460,7 +460,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 "",
                 "─── EXECUTION METRICS ────────────────────────────────────────",
                 "",
-                `Quality Score:     ${status?.integrityScore ?? "N/A"}%`,
+                `Quality Score:     ${status?.integrityScore != null ? `${status.integrityScore}%` : "Pending"}`,
                 `Steps Completed:   ${status?.completedCount ?? "?"}/${status?.routePhaseCount ?? "?"}`,
                 ...(isAdmin
                   ? [`Quality Checks:    ${status?.totalRetries ?? 0}${(status?.externalConstraintRetries ?? 0) > 0 ? ` (${status?.externalConstraintRetries} external constraint, not penalized)` : ""}`]
@@ -476,9 +476,9 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 "",
                 "─── VERIFICATION ─────────────────────────────────────────────",
                 "",
-                `Input Hash:        ${proof?.inputHash || "N/A"}`,
-                `Verification ID:    ${proof?.executionHash || "N/A"}`,
-                `Validation:        ${proof?.validationResult || "N/A"}`,
+                `Input Hash:        ${proof?.inputHash || "Pending"}`,
+                `Verification ID:    ${proof?.executionHash || "Pending"}`,
+                `Validation:        ${proof?.validationResult || "Pending"}`,
                 "",
                 "─── VALIDATED OUTPUT ──────────────────────────────────────────",
                 "",

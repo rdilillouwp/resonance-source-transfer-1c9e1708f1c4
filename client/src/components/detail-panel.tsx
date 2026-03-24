@@ -84,12 +84,12 @@ export function DetailField({ label, value, color }: { label: string; value: Rea
   if (typeof value === "object" && value !== null && !isValidElement(value)) {
     try { safeValue = JSON.stringify(value); } catch { safeValue = String(value); }
   }
-  const display = isEmptyPrimitive ? "-" : typeof safeValue === "string" || typeof safeValue === "number" ? String(safeValue) : safeValue;
+  const display = isEmptyPrimitive ? "Pending" : typeof safeValue === "string" || typeof safeValue === "number" ? String(safeValue) : safeValue;
   return (
     <div className="flex items-center justify-between gap-3">
       <span className="text-xs font-mono text-white/55 uppercase shrink-0">{label}</span>
       {typeof display === "string" ? (
-        <span className={`text-sm font-mono text-right truncate ${color || (display === "-" ? "text-white/15" : "text-white/70")}`}>{display}</span>
+        <span className={`text-sm font-mono text-right truncate ${color || (display === "Pending" ? "text-white/15" : "text-white/70")}`}>{display}</span>
       ) : (
         <div className={`text-sm font-mono text-right ${color || "text-white/70"}`}>{display}</div>
       )}

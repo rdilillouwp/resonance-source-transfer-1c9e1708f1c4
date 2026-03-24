@@ -235,7 +235,7 @@ function AtAGlanceSummary({ data }: { data: PublicSessionViewData }) {
 
 function SelfCorrectionReportPanel({ report }: { report: SelfCorrectionReport }) {
   const isAdminReport = 'inferredTaskType' in report && 'recoverabilityScore' in report;
-  const displayReason = report.correctionApplied || report.recoveryReason || "-";
+  const displayReason = report.correctionApplied || report.recoveryReason || "Pending";
 
   return (
     <div
@@ -274,13 +274,13 @@ function SelfCorrectionReportPanel({ report }: { report: SelfCorrectionReport })
             <div>
               <span style={{ color: "rgba(255,255,255,0.35)" }}>Inferred Task Type</span>
               <div className="font-mono text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="sc-inferred-task-type">
-                {report.inferredTaskType ? `${report.inferredTaskType.categoryId} / ${report.inferredTaskType.typeId}` : "-"}
+                {report.inferredTaskType ? `${report.inferredTaskType.categoryId} / ${report.inferredTaskType.typeId}` : "Pending"}
               </div>
             </div>
             <div>
               <span style={{ color: "rgba(255,255,255,0.35)" }}>Recoverability Score</span>
               <div className="font-mono text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="sc-recoverability-score">
-                {report.recoverabilityScore !== null && report.recoverabilityScore !== undefined ? `${report.recoverabilityScore}/100` : "-"}
+                {report.recoverabilityScore !== null && report.recoverabilityScore !== undefined ? `${report.recoverabilityScore}/100` : "Pending"}
               </div>
             </div>
             <div>
@@ -349,7 +349,7 @@ function generateCertificationDoc(data: PublicSessionViewData): string {
     ...PATENT_NOTICE_FULL.match(/.{1,58}/g)!.map(l => `│ ${l.padEnd(59)}│`),
     "└──────────────────────────────────────────────────────────────┘",
     "",
-    `Run ID:            ${data.proof?.runId || "N/A"}`,
+    `Run ID:            ${data.proof?.runId || "Pending"}`,
     `Session ID:        ${data.sessionId}`,
     `Version:           ${data.proof?.protocolVersion || "1.1"}`,
     `Timestamp:         ${timestamp}`,
@@ -362,7 +362,7 @@ function generateCertificationDoc(data: PublicSessionViewData): string {
     `Quality Score:     ${data.integrityScore}%`,
     `Steps Completed:   ${data.completedCount} / ${data.routePhaseCount}`,
     `Validation Pass:   ${data.status === "completed" ? "Complete" : "Incomplete, review required"}`,
-    `Result: ${data.proof?.validationResult || "N/A"}`,
+    `Result: ${data.proof?.validationResult || "Pending"}`,
     "",
     "─── VERIFICATION ─────────────────────────────────────────────",
     "",
@@ -861,7 +861,7 @@ export default function SessionView() {
                   ].map(({ label, value }) => (
                     <div key={label} className="space-y-0.5">
                       <div className="text-sm uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.3)" }}>{label}</div>
-                      <div className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.65)" }}>{value || "-"}</div>
+                      <div className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.65)" }}>{value || "Pending"}</div>
                     </div>
                   ))}
                 </div>
@@ -879,7 +879,7 @@ export default function SessionView() {
                         <div key={label as string} className="space-y-0.5">
                           <div className="text-sm uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.3)" }}>{label}</div>
                           <div className="text-sm font-mono font-bold" style={{ color: "rgba(0,229,255,0.65)" }} data-testid={`text-proof-${(label as string).toLowerCase().replace(/\s/g, "-")}`}>
-                            {value || "-"}
+                            {value || "Pending"}
                           </div>
                         </div>
                       ))}

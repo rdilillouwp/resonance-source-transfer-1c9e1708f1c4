@@ -7,7 +7,7 @@ import type { OutputBundle } from "@shared/canonical-types";
 
 export function SystemBundleField({ label, value }: { label: string; value: string | number | boolean | null | undefined }) {
   const display = value === null || value === undefined || value === "" ? (
-    <span style={{ color: "rgba(229,233,240,0.60)" }}>-</span>
+    <span style={{ color: "rgba(229,233,240,0.60)" }}>Pending</span>
   ) : (
     <span style={{ color: "rgba(229,233,240,0.72)" }}>{String(value)}</span>
   );
@@ -24,7 +24,7 @@ export function SystemBundleList({ label, items }: { label: string; items: strin
     <div className="flex flex-col gap-1">
       <span className="text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>{label}</span>
       {!items?.length ? (
-        <span className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.60)" }}>-</span>
+        <span className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.60)" }}>None</span>
       ) : (
         <div className="flex flex-wrap gap-1.5">
           {items.map((item, i) => (
@@ -101,7 +101,7 @@ export function RawPhaseOutputs({ sessionId, accessToken }: { sessionId: number;
               )}
             </div>
             <pre className="p-4 text-[12px] font-mono text-white/70 whitespace-pre-wrap leading-relaxed max-h-[400px] overflow-y-auto">
-              {phase.output ?? "-"}
+              {phase.output ?? "Pending"}
             </pre>
           </div>
         ))}

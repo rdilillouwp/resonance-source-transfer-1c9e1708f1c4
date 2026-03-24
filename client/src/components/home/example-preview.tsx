@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { X, Eye, ChevronDown, ChevronUp, Search, GitCompareArrows, Brain, ShieldCheck, BarChart3 } from "lucide-react";
 
-const EXAMPLE_INPUT = `"I keep telling myself I'm fine with how things turned out. We grew apart — it happens. 
+const EXAMPLE_INPUT = `"I keep telling myself I'm fine with how things turned out. We grew apart, it happens. 
 But sometimes I catch myself replaying old conversations, wondering if I missed something. 
 Maybe I should have said more. Maybe I said too much."`;
 
@@ -13,9 +13,9 @@ const EXAMPLE_SECTIONS = [
     color: "rgba(74,222,128,0.85)",
     borderColor: "rgba(74,222,128,0.15)",
     bgColor: "rgba(74,222,128,0.04)",
-    content: `The phrase "I keep telling myself I'm fine" directly contradicts the behavior described in the next sentence — replaying old conversations. This is a classic self-deception pattern: the conscious narrative ("we grew apart, it happens") is performing emotional management, while the unconscious behavior (replaying, wondering) reveals unresolved attachment.
+    content: `The phrase "I keep telling myself I'm fine" directly contradicts the behavior described in the next sentence: replaying old conversations. This is a classic self-deception pattern: the conscious narrative ("we grew apart, it happens") is performing emotional management, while the unconscious behavior (replaying, wondering) reveals unresolved attachment.
 
-The oscillation between "maybe I should have said more" and "maybe I said too much" reveals a person trapped in a cognitive loop — not actually seeking an answer, but using the question itself as a way to maintain connection to the relationship. The ambiguity is the point. Resolving it would mean letting go.`,
+The oscillation between "maybe I should have said more" and "maybe I said too much" reveals a person trapped in a cognitive loop, not actually seeking an answer, but using the question itself as a way to maintain connection to the relationship. The ambiguity is the point. Resolving it would mean letting go.`,
   },
   {
     icon: <GitCompareArrows className="w-4 h-4" />,
@@ -25,9 +25,9 @@ The oscillation between "maybe I should have said more" and "maybe I said too mu
     bgColor: "rgba(251,191,36,0.04)",
     content: `3 contradictions flagged:
 
-1. "I'm fine" vs. replaying conversations — Direct contradiction between stated emotional state and observed behavior
-2. "We grew apart — it happens" vs. "wondering if I missed something" — If the separation was natural, there would be nothing to miss. The casual framing masks active regret.
-3. "Should have said more" vs. "said too much" — Mutually exclusive conclusions held simultaneously, suggesting the writer hasn't processed what actually went wrong`,
+1. "I'm fine" vs. replaying conversations: Direct contradiction between stated emotional state and observed behavior
+2. "We grew apart, it happens" vs. "wondering if I missed something": If the separation was natural, there would be nothing to miss. The casual framing masks active regret.
+3. "Should have said more" vs. "said too much": Mutually exclusive conclusions held simultaneously, suggesting the writer hasn't processed what actually went wrong`,
   },
   {
     icon: <Search className="w-4 h-4" />,
@@ -37,9 +37,9 @@ The oscillation between "maybe I should have said more" and "maybe I said too mu
     bgColor: "rgba(0,229,255,0.04)",
     content: `Cross-referenced against 3 research databases:
 
-• Rumination as attachment maintenance — consistent with Nolen-Hoeksema (2000) on repetitive thought as avoidance of emotional processing (Semantic Scholar, 4,200+ citations)
-• Self-deception in relationship narratives — aligns with research on "closure myths" showing that people construct acceptance narratives while behavioral evidence shows ongoing attachment (PubMed, DOI: 10.1037/a0029240)
-• Ambivalent questioning patterns — "should I have / shouldn't I have" loops identified in grief and loss literature as indicators of unresolved processing (OpenAlex)`,
+• Rumination as attachment maintenance: consistent with Nolen-Hoeksema (2000) on repetitive thought as avoidance of emotional processing (Semantic Scholar, 4,200+ citations)
+• Self-deception in relationship narratives: aligns with research on "closure myths" showing that people construct acceptance narratives while behavioral evidence shows ongoing attachment (PubMed, DOI: 10.1037/a0029240)
+• Ambivalent questioning patterns: "should I have / shouldn't I have" loops identified in grief and loss literature as indicators of unresolved processing (OpenAlex)`,
   },
   {
     icon: <BarChart3 className="w-4 h-4" />,
@@ -49,10 +49,10 @@ The oscillation between "maybe I should have said more" and "maybe I said too mu
     bgColor: "rgba(168,85,247,0.04)",
     content: `Overall Resonance Rating: 8.4 / 10
 Analysis Depth: Full (36 steps completed)
-Evidence Credibility: High — all claims cross-referenced
+Evidence Credibility: High, all claims cross-referenced
 Contradiction Density: Above average (3 in 47 words)
 Emotional Complexity Index: 0.87 (scale 0–1)
-Self-Awareness Gap: Significant — stated vs. revealed emotion diverge`,
+Self-Awareness Gap: Significant, stated vs. revealed emotion diverge`,
   },
 ];
 
@@ -187,7 +187,7 @@ function ExamplePreviewModal({ onClose }: { onClose: () => void }) {
             style={{ background: "#00e5ff", color: "#0b0f14" }}
             data-testid="button-close-example-cta"
           >
-            Got it — I want to try this
+            Got it, I want to try this
           </Button>
         </div>
       </div>
