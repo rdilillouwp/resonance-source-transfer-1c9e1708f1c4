@@ -188,20 +188,48 @@ Six retry directives fired across four phases — all resolved successfully:
 
 **Validation:** Run 328 completed 34/34 in 53 seconds. M02 (previously stuck) completed in 33.6s. M107 (previously stuck) completed in 46.9s.
 
+### UI Terminology & Error Message Sanitization (Security Hardening)
+
+**Problem:** Internal terminology and raw error messages were exposed to users through toast notifications, error boundaries, and admin UI labels.
+
+**Fixes applied across 12 files:**
+
+| Surface | Before | After |
+|---------|--------|-------|
+| Error boundary | Raw `error.message` displayed | Generic "A rendering error occurred" |
+| Toast errors (all public pages) | Raw `err.message` | Safe contextual copy ("Please try again") |
+| Protocol page section heading | "Phase Definitions" | "Analysis Steps" |
+| Protocol page detail labels | "Forbidden Patterns" | "Restricted Terms" |
+| Protocol page detail labels | "Hardlock Triggers" | "Blocking Conditions" |
+| Protocol phase behavior | "S0: HARDLOCK TRIGGER / REPASS TRIGGER" | "Strict: blocks on violation / Standard: corrects on violation" |
+| Protocol shield page | "Deep-Shield" / "Deep-shield" | "Shielded Mode" |
+| Admin output bundle | "Repass Triggered" | "Correction Triggered" |
+| System mode component | "Repass Triggered" | "Correction Triggered" |
+| Empty protocols message | Internal file path `protocol/generated/*.json` | "No run rules have been configured yet" |
+
+**Files changed:** `error-boundary.tsx`, `session-runner.tsx`, `protocols.tsx`, `protocol-shield.tsx`, `output-bundle.tsx`, `system-mode.tsx`, `terms.tsx`, `profile.tsx`, `pricing.tsx`, `memory.tsx`
+
+**Validation:** E2E test confirmed all "Shielded Mode" / "Shield: Always Active" labels render correctly with zero "Deep-Shield" text visible in UI. API payloads retain internal keys (acceptable — not user-visible).
+
 ---
 
 ## 9. E2E Test Results
 
-| Test                        | Result |
-|-----------------------------|--------|
-| Landing page load           | PASS   |
-| URBAN WOLF branding visible | PASS   |
-| Protocol engine rendering   | PASS   |
-| Login form present          | PASS   |
-| Invalid login error         | PASS   |
-| Sidebar navigation          | PASS   |
-| Dark theme applied          | PASS   |
-| Console errors              | 0      |
+| Test                                        | Result |
+|---------------------------------------------|--------|
+| Landing page load                           | PASS   |
+| URBAN WOLF branding visible                 | PASS   |
+| Protocol engine rendering                   | PASS   |
+| Login form present                          | PASS   |
+| Invalid login error                         | PASS   |
+| Sidebar navigation                          | PASS   |
+| Dark theme applied                          | PASS   |
+| Admin login & dashboard                     | PASS   |
+| Settings → IP Protection "Shielded Mode"    | PASS   |
+| Settings → Run Rules protocol cards         | PASS   |
+| No "Deep-Shield" text in UI                 | PASS   |
+| Sessions hub loads                          | PASS   |
+| Console errors                              | 0      |
 
 ---
 
@@ -220,6 +248,8 @@ Six retry directives fired across four phases — all resolved successfully:
 | E2E UI tests passing                           | YES    |
 | Secrecy term sweep complete (Task #338)        | YES    |
 | Test infrastructure hardened (Task #337)        | YES    |
+| UI terminology sanitized (no internal labels)  | YES    |
+| Error messages sanitized (no raw err.message)  | YES    |
 | Build compiles cleanly                         | YES    |
 | Application starts and serves requests         | YES    |
 
