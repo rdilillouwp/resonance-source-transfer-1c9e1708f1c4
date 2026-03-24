@@ -388,6 +388,44 @@ export default function SessionRunner() {
   const [purgeLoading, setPurgeLoading] = useState(false);
   const [phaseSidebarOpen, setPhaseSidebarOpen] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
+  const [verifyState, setVerifyState] = useState<"idle" | "loading" | "valid" | "invalid">("idle");
+  const [verifyDetails, setVerifyDetails] = useState<string | null>(null);
+
+  const handleVerifySession = useCallback(async () => {
+    if (!sessionId) return;
+    setVerifyState("loading");
+    try {
+      const proofRes = await adminFetch(`/api/admin/sessions/${sessionId}/content`);
+      if (!proofRes.ok) throw new Error("Failed to fetch session");
+      const viewRes = await fetch(`/api/public/session/${sessionId}/view`, { credentials: "include" });
+      let proof: any = null;
+      if (viewRes.ok) {
+        const viewData = await viewRes.json();
+        proof = viewData.proof;
+      }
+      if (!proof?.hashChain) {
+        setVerifyState("invalid");
+        setVerifyDetails("No proof chain available for this session.");
+        return;
+      }
+      const verifyRes = await fetch("/v1/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chain: proof.hashChain.chain,
+          rootHash: proof.hashChain.rootHash,
+          steps: proof.hashChain.steps,
+          proofVersion: proof.hashChain.proofVersion,
+        }),
+      });
+      const result = await verifyRes.json();
+      setVerifyState(result.valid ? "valid" : "invalid");
+      setVerifyDetails(result.valid ? `Verified: ${result.stepCount} steps, proof v${result.proofVersion}` : (result.reason || "Verification failed"));
+    } catch {
+      setVerifyState("invalid");
+      setVerifyDetails("Verification request failed.");
+    }
+  }, [sessionId]);
   const [auditLogOpen, setAuditLogOpen] = useState(false);
   const [phaseOutputsOpen, setPhaseOutputsOpen] = useState(false);
   const [exportingReport, setExportingReport] = useState(false);
@@ -757,6 +795,28 @@ export default function SessionRunner() {
                 );
               })}
             </div>
+            {isComplete && (
+              <Button
+                size="sm"
+                onClick={handleVerifySession}
+                disabled={verifyState === "loading"}
+                className="gap-1.5"
+                style={{
+                  background: verifyState === "valid" ? "rgba(34,197,94,0.15)" : verifyState === "invalid" ? "rgba(239,68,68,0.15)" : "hsl(var(--primary) / 0.15)",
+                  border: `1px solid ${verifyState === "valid" ? "rgba(34,197,94,0.4)" : verifyState === "invalid" ? "rgba(239,68,68,0.4)" : "hsl(var(--primary) / 0.3)"}`,
+                  color: verifyState === "valid" ? "rgb(34,197,94)" : verifyState === "invalid" ? "rgb(239,68,68)" : "hsl(var(--primary))",
+                }}
+                data-testid="button-verify-session"
+              >
+                {verifyState === "loading" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                {verifyState === "idle" ? "Verify" : verifyState === "loading" ? "Verifying..." : verifyState === "valid" ? "Verified" : "Failed"}
+              </Button>
+            )}
+            {verifyDetails && (
+              <span className="text-xs font-mono" style={{
+                color: verifyState === "valid" ? "rgba(34,197,94,0.7)" : "rgba(239,68,68,0.7)",
+              }} data-testid="text-verify-result">{verifyDetails}</span>
+            )}
             {isComplete && (
               <Button
                 size="sm"

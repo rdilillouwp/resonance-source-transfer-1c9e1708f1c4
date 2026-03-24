@@ -168,3 +168,9 @@ id = "mC7g2CZbH2AMlk6l5IY3E"
 uri = "file://.local/implementation-evidence-audit.md"
 type = "text"
 title = "RESONANCE Implementation Evidence Audit — Raw Evidence + Resolved Facts"
+
+[[outputs]]
+id = "c2Lqf5T-L00jFBOoin-MK"
+uri = "file://.local/post-fix-validation-audit-results.md"
+type = "text"
+title = "Post-Fix Validation Audit — Public Evidence Layer Repair"
