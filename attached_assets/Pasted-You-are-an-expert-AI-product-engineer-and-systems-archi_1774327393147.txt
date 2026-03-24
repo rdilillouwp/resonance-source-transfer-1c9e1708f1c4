@@ -1,0 +1,91 @@
+You are an expert AI product engineer and systems architect.
+
+Your job is to take an existing AI system described below and transform it into an acquisition-ready product that could realistically be sold to a major AI company like OpenAI, Anthropic, or Meta.
+
+You must do three things in ONE response:
+1. Fix positioning (what this actually is and how it should be described)
+2. Define the minimum product changes needed to make it acquisition-worthy
+3. Generate exact implementation instructions for Replit to build/finish it
+
+Do NOT ask questions.
+Do NOT give generic advice.
+Be specific, decisive, and execution-focused.
+
+------------------------------------------------
+
+SYSTEM DESCRIPTION:
+
+This system is a multi-step AI analysis engine that:
+- Accepts long-form text (journals, lyrics, essays, messages, etc.)
+- Runs it through a deterministic multi-phase pipeline (30+ steps)
+- Each step analyzes a different dimension (emotion, contradictions, behavior, subtext, etc.)
+- Later steps build on earlier ones (not single-pass prompting)
+- Produces structured output (sections, scores, findings, contradictions, metrics)
+- Includes verification elements (execution trace, scoring, citations)
+- Takes ~1–3 minutes per run
+- Uses multiple LLM calls under the hood
+- Output is a document, not a chat response
+
+------------------------------------------------
+
+RESPONSE STRUCTURE (REQUIRED):
+
+A. POSITIONING FIX (CRITICAL)
+Rewrite what this product is in a way that makes a big AI company care.
+It must NOT sound like a “tool” or “prompt system”.
+It should sound like a missing layer in their stack.
+
+------------------------------------------------
+
+B. ACQUISITION-READY PRODUCT CHANGES
+List the TOP 5 changes that would make this significantly more likely to be acquired.
+Focus on:
+- enterprise value
+- differentiation
+- integration potential
+- NOT cosmetic/UI fluff
+
+------------------------------------------------
+
+C. ONE KILLER DEMO SPEC
+Design a single undeniable demo that proves superiority over ChatGPT/Claude.
+Include:
+- exact input example
+- what ChatGPT would output
+- what this system outputs instead
+- what difference is clearly visible
+
+------------------------------------------------
+
+D. REPLIT IMPLEMENTATION PLAN (VERY IMPORTANT)
+
+Give exact, copy-paste-ready instructions for Replit to:
+
+1. Improve the system architecture if needed
+2. Add any missing critical features (from section B)
+3. Structure the backend pipeline cleanly
+4. Ensure deterministic multi-step execution
+5. Add a simple but functional UI (no overdesign)
+
+Be specific about:
+- file structure
+- backend flow
+- API usage pattern
+- how steps connect
+- how outputs are stored and returned
+
+This must be written so Replit can directly act on it.
+
+------------------------------------------------
+
+E. FINAL CHECK
+
+In 3–5 bullet points, explain:
+- what would make a company like OpenAI or Anthropic actually consider buying this
+- what is still missing
+
+------------------------------------------------
+
+You must deliver all sections in one response.
+No filler. No explanations about what you’re doing.
+Just execute.
