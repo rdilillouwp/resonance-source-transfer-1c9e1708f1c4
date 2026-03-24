@@ -7,6 +7,23 @@ import { storage } from "../../../storage";
 import { getSpecializedSystemPrompt, getDomainContext, getDomainHeadings } from "../specialized-prompts";
 import { detectAmbiguity, type AmbiguityDetectionResult } from "../ambiguity-detector";
 import { buildFrdrSystemConstraint, buildFrdrUserConstraint } from "../frdr-prompt-injector";
+import { createHash } from "crypto";
+
+export function computeStepHash(previousStepHash: string, phaseId: string, phaseInput: string, phaseOutput: string, timestamp: number): string {
+  const data = `${previousStepHash}|${phaseId}|${phaseInput}|${phaseOutput}|${timestamp}`;
+  return createHash("sha256").update(data).digest("hex");
+}
+
+export async function getPreviousStepHash(sessionId: number): Promise<string> {
+  const executions = await storage.getPhaseExecutions(sessionId);
+  const sorted = executions
+    .filter(e => e.stepHash && e.status === "passed")
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  if (sorted.length > 0) {
+    return sorted[sorted.length - 1].stepHash!;
+  }
+  return createHash("sha256").update(`genesis:${sessionId}`).digest("hex");
+}
 
 export function buildPhasePrompt(
   phase: PhaseDefinition,
@@ -282,19 +299,30 @@ export async function executePhase(
     status: "executing",
     retries: 0,
     externalConstraintRetries: 0,
+    stepHash: null,
+    stepHashTimestamp: null,
   });
 
   // Execute with retry manager
   const retryResult = await executeWithRetry(ctx, phaseExec.id);
   const result = retryResult.result;
 
-  // Update phase execution status
   const finalStatus = result.status === "passed" ? "passed"
     : result.status === "hardlocked" ? "hardlocked"
       : result.status === "knowledge_gap" ? "knowledge_gap"
         : "failed";
 
-  await storage.updatePhaseExecution(phaseExec.id, finalStatus, result.retries, result.externalConstraintRetries);
+  let stepHash: string | undefined;
+  let stepHashTimestamp: string | undefined;
+  if (finalStatus === "passed") {
+    const previousHash = await getPreviousStepHash(ctx.sessionId);
+    const timestamp = Date.now();
+    const inputDigest = createHash("sha256").update(ctx.userInput || "").digest("hex");
+    stepHash = computeStepHash(previousHash, phase.id, inputDigest, result.output || "", timestamp);
+    stepHashTimestamp = String(timestamp);
+  }
+
+  await storage.updatePhaseExecution(phaseExec.id, finalStatus, result.retries, result.externalConstraintRetries, stepHash, stepHashTimestamp);
 
   // Log the execution
   await logPhaseExecution(ctx.sessionId, phaseExec.id, result);

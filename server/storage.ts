@@ -62,7 +62,7 @@ export interface IStorage {
   touchSessionHeartbeat(id: number): Promise<void>;
 
   createPhaseExecution(execution: Omit<PhaseExecution, "id" | "createdAt" | "updatedAt">): Promise<PhaseExecution>;
-  updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number): Promise<PhaseExecution>;
+  updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string): Promise<PhaseExecution>;
   getPhaseExecutions(sessionId: number): Promise<PhaseExecution[]>;
 
   getAuditLogs(sessionId?: number, limit?: number): Promise<AuditLog[]>;
@@ -511,10 +511,16 @@ export class DatabaseStorage implements IStorage {
     return created;
   }
 
-  async updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number): Promise<PhaseExecution> {
+  async updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string): Promise<PhaseExecution> {
     const setData: Record<string, unknown> = { status, retries, updatedAt: new Date() };
     if (externalConstraintRetries !== undefined) {
       setData.externalConstraintRetries = externalConstraintRetries;
+    }
+    if (stepHash !== undefined) {
+      setData.stepHash = stepHash;
+    }
+    if (stepHashTimestamp !== undefined) {
+      setData.stepHashTimestamp = stepHashTimestamp;
     }
     const [updated] = await db.update(phaseExecutions)
       .set(setData)

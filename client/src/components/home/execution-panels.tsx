@@ -133,7 +133,7 @@ export function ExecutionTracePanel({ signals }: { signals: ExecutionTraceSignal
     const displayReason = s.blockReason ? humanizeReason(s.blockReason) : s.failureReason ? humanizeReason(s.failureReason) : s.skipReason ? humanizeReason(s.skipReason) : null;
 
     return (
-      <div key={`${s.phaseId}-${s.started}-${idx}`} className="flex flex-col gap-0.5 py-1" style={{ borderBottom: "1px solid rgba(0,229,255,0.04)" }}>
+      <div key={`${s.phaseId}-${s.started}-${idx}`} className="flex flex-col gap-0.5 py-1" style={{ borderBottom: "1px solid rgba(0,229,255,0.04)" }} data-testid={`trace-signal-${s.phaseId || s.phase}`}>
         <div className="flex items-center gap-2">
           <div className="w-5 h-5 rounded flex items-center justify-center text-[12px] font-mono font-bold shrink-0"
             style={{ background: statusColors[s.status] || "rgba(255,255,255,0.08)", color: s.status === "SKIPPED" ? "rgba(255,255,255,0.3)" : "#0a0e14" }}>
@@ -150,6 +150,11 @@ export function ExecutionTracePanel({ signals }: { signals: ExecutionTraceSignal
             {s.finished - s.started}ms
           </span>
         </div>
+        {s.stepHash && (
+          <span className="text-[10px] font-mono pl-7 truncate" style={{ color: "rgba(0,229,255,0.4)" }} title={s.stepHash} data-testid={`text-step-hash-${s.phaseId || s.phase}`}>
+            hash: {s.stepHash}
+          </span>
+        )}
         {displayReason && (
           <span className="text-[12px] font-mono pl-7 truncate" style={{ color: s.blockReason ? "rgba(225,29,72,0.5)" : s.failureReason ? "rgba(255,92,92,0.5)" : "rgba(255,255,255,0.15)" }}>
             {displayReason}
@@ -198,6 +203,12 @@ export function ExecutionProofPanel({ proof, integrityScore }: { proof: Executio
       <SystemBundleField label="Provider" value={proof.provider} />
       <SystemBundleField label="Input Hash" value={proof.inputHash} />
       <SystemBundleField label="Verification ID" value={proof.executionHash} />
+      {proof.rootHash && (
+        <SystemBundleField label="Root Hash" value={proof.rootHash} data-testid="text-root-hash" />
+      )}
+      {proof.chain && proof.chain.length > 0 && (
+        <SystemBundleField label="Chain Length" value={String(proof.chain.length)} data-testid="text-chain-length" />
+      )}
       <SystemBundleField label="Quality Score" value={integrityScore != null ? `${(integrityScore * 100).toFixed(1)}%` : undefined} />
       <SystemBundleField label="Quality Checks" value={String(proof.totalRetries)} />
       <SystemBundleField label="Paused Steps" value={String(proof.hardlocks)} />

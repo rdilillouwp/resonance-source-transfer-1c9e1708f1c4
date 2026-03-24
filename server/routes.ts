@@ -142,7 +142,8 @@ function buildProof(
   externalConstraintRetries: number = 0,
   routePhaseCount: number = ALL_PHASE_IDS.length,
   autoCorrected: boolean = false,
-  tier?: ComplexityTier
+  tier?: ComplexityTier,
+  phaseExecStepHashes?: { phaseId: string; stepHash: string }[]
 ) {
   const integrityScore = computeIntegrityScore(status, totalRetries, completedPhases.length, routePhaseCount, externalConstraintRetries, tier);
   const inputHash = createHash("sha256").update(input || "").digest("hex").slice(0, 16);
@@ -159,6 +160,11 @@ function buildProof(
       : "BLOCKED";
   }
 
+  const chain = phaseExecStepHashes && phaseExecStepHashes.length > 0
+    ? phaseExecStepHashes.map(h => h.stepHash)
+    : [];
+  const rootHash = chain.length > 0 ? chain[chain.length - 1] : undefined;
+
   return {
     runId: `RUN-${sessionId.toString().padStart(5, "0")}`,
     protocolVersion: "1.1",
@@ -174,6 +180,8 @@ function buildProof(
     phasesInRoute: routePhaseCount,
     validationResult,
     autoCorrected,
+    chain,
+    rootHash,
   };
 }
 
@@ -8050,7 +8058,11 @@ Be specific about content differences, not process details. Do not mention inter
       const routeSelectionTier = (routeSelectionLog?.details as Record<string, unknown> | null)?.complexityTier as ComplexityTier | undefined;
       const sessionTier: ComplexityTier = routeSelectionTier || inferTierFromPhaseCount(sessionPhaseRoute.length);
       const integrityScore = computeIntegrityScore(proofStatus, totalRetries, completedCount, totalPhases, totalExternalConstraintRetries, sessionTier);
-      const proof = buildProof(sessionId, session.provider, proofStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, totalPhases, wasAutoCorrected, sessionTier);
+      const stepHashes = phaseExecutions
+        .filter(pe => pe.status === "passed" && pe.stepHash)
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+        .map(pe => ({ phaseId: pe.phaseId, stepHash: pe.stepHash! }));
+      const proof = buildProof(sessionId, session.provider, proofStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, totalPhases, wasAutoCorrected, sessionTier, stepHashes);
 
       // Build sanitized hardlock reason if hardlocked
       let hardlockReason: string | null = null;
@@ -8080,10 +8092,22 @@ Be specific about content differences, not process details. Do not mention inter
       });
 
       const executionTrace = isAdmin
-        ? logs
-            .filter(l => l.action === "phase_completion_signal" && l.details)
-            .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
-            .map(l => l.details)
+        ? (() => {
+            const phaseHashMap = new Map(
+              phaseExecutions
+                .filter(pe => pe.stepHash)
+                .map(pe => [pe.phaseId, pe.stepHash])
+            );
+            return logs
+              .filter(l => l.action === "phase_completion_signal" && l.details)
+              .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+              .map(l => {
+                const details = l.details as Record<string, unknown>;
+                const phaseId = details.phaseId as string | undefined;
+                const hash = phaseId ? phaseHashMap.get(phaseId) : undefined;
+                return hash ? { ...details, stepHash: hash } : details;
+              });
+          })()
         : null;
 
       const serverStartedAt = new Date(session.createdAt).getTime();
@@ -8203,7 +8227,11 @@ Be specific about content differences, not process details. Do not mention inter
       const routeSelectionDetails = routeSelectionLog?.details as Record<string, unknown> | null;
       const publicSessionTier: ComplexityTier = (routeSelectionDetails?.complexityTier as ComplexityTier) || inferTierFromPhaseCount(sessionPhaseRoute.length);
       const integrityScore = computeIntegrityScore(normalizedStatus, totalRetries, Math.min(completedPhases.length, routePhaseCount), routePhaseCount, totalExternalConstraintRetries, publicSessionTier);
-      const proof = buildProof(sessionId, session.provider, normalizedStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, routePhaseCount, publicWasAutoCorrected, publicSessionTier);
+      const publicStepHashes = phaseExecutions
+        .filter(pe => pe.status === "passed" && pe.stepHash)
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+        .map(pe => ({ phaseId: pe.phaseId, stepHash: pe.stepHash! }));
+      const proof = buildProof(sessionId, session.provider, normalizedStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, routePhaseCount, publicWasAutoCorrected, publicSessionTier, publicStepHashes);
       const phaseExecMap = new Map(phaseExecutions.map(pe => [pe.phaseId, pe]));
       const isPsychRoute = sessionPhaseRoute.some(id => id.startsWith("psych_"));
       const isSubRoute = sessionRouteProfile !== "full" || isPsychRoute;

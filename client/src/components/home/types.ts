@@ -38,6 +38,8 @@ export interface ExecutionProof {
   inputHash: string;
   executionHash: string;
   validationResult: "CERTIFIED" | "BLOCKED";
+  chain?: string[];
+  rootHash?: string;
 }
 
 export interface ExecutionTraceSignal {
@@ -54,6 +56,7 @@ export interface ExecutionTraceSignal {
   skipReason?: string;
   blockReason?: string;
   failureReason?: string;
+  stepHash?: string;
 }
 
 export interface PublicStatus {
