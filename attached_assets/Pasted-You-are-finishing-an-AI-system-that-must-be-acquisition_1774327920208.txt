@@ -1,0 +1,116 @@
+You are finishing an AI system that must be acquisition-ready for a company like OpenAI or Anthropic.
+
+The system already works. Do NOT redesign it.
+
+Your job is to implement the missing components that turn this from a working product into a provable, enterprise-grade system.
+
+You must implement ALL of the following correctly and fully:
+
+------------------------------------------------
+
+1. EXECUTION PROOF CHAINING
+
+Upgrade the current execution logging system to cryptographic proof chaining.
+
+Requirements:
+- Each phase output must include a hash
+- Each step must include the previous step’s hash (chain integrity)
+- Final output must include a root hash
+- Store full execution trace
+- Make it tamper-evident
+
+------------------------------------------------
+
+2. PUBLIC VERIFY ENDPOINT
+
+Create a public API endpoint:
+
+POST /api/v1/verify
+
+Input:
+- full execution proof object
+
+Output:
+- valid / invalid
+- explanation of any mismatch
+
+This must:
+- recompute hashes
+- verify chain integrity
+- confirm step order and completeness
+
+------------------------------------------------
+
+3. BENCHMARK DATASET SYSTEM
+
+Create a system to store and run benchmark comparisons.
+
+Requirements:
+- 50–100 predefined inputs
+- Run both:
+  - standard LLM (single-pass)
+  - RESONANCE system
+- Store results
+- Store scoring metrics
+
+Metrics:
+- contradiction detection count
+- structural completeness
+- clarity score
+- human evaluation score (future-ready)
+
+------------------------------------------------
+
+4. HUMAN EVALUATION TOOL
+
+Build a simple blind comparison UI:
+
+- Show Output A vs Output B
+- No labels (blind)
+- Let user choose:
+  - better
+  - worse
+  - equal
+
+Store:
+- results
+- win rates
+- aggregate scores
+
+------------------------------------------------
+
+5. PUBLIC BENCHMARK DISPLAY
+
+Create a simple page or endpoint that shows:
+
+- average win rate vs baseline LLM
+- performance by category
+- key metrics
+
+This must be:
+- clean
+- readable
+- credible
+
+------------------------------------------------
+
+IMPLEMENTATION REQUIREMENTS:
+
+- Do not overcomplicate UI
+- Focus on backend correctness
+- Keep architecture clean and modular
+- Ensure all components connect
+
+------------------------------------------------
+
+FINAL GOAL:
+
+Transform this system from:
+“an advanced AI tool”
+
+into:
+“a provable, benchmarked, externally verifiable AI analysis system”
+
+This is required for acquisition-level credibility.
+
+Do not explain. Just implement.
