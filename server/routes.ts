@@ -11338,6 +11338,74 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
     }
   });
 
+  // --- PUBLIC BENCHMARK STATS ---
+  app.get("/api/public/benchmark-stats", async (_req, res) => {
+    try {
+      const allBenchmarks = await storage.listBenchmarks();
+      const allResults = await storage.listBenchmarkResults();
+      const completed = allResults.filter(r => r.status === "completed" && r.verdict);
+
+      if (completed.length === 0) {
+        return res.json({ empty: true });
+      }
+
+      const protocolWins = completed.filter(r => r.verdict === "PROTOCOL_WIN" || r.verdict === "TIE_OUTCOME_PROTOCOL_WIN_PROCESS").length;
+      const baselineWins = completed.filter(r => r.verdict === "BASELINE_WIN").length;
+      const ties = completed.filter(r => r.verdict === "TRUE_TIE" || r.verdict === "INCONCLUSIVE").length;
+      const totalCompleted = completed.length;
+      const overallWinRate = Math.round((protocolWins / totalCompleted) * 100);
+
+      const categories = [...new Set(allBenchmarks.map(b => b.category))];
+      const categoryBreakdown = categories.map(cat => {
+        const catBenchmarkIds = new Set(allBenchmarks.filter(b => b.category === cat).map(b => b.id));
+        const catResults = completed.filter(r => catBenchmarkIds.has(r.benchmarkId));
+        const catWins = catResults.filter(r => r.verdict === "PROTOCOL_WIN" || r.verdict === "TIE_OUTCOME_PROTOCOL_WIN_PROCESS").length;
+        const catTies = catResults.filter(r => r.verdict === "TRUE_TIE" || r.verdict === "INCONCLUSIVE").length;
+        return {
+          category: cat,
+          total: catResults.length,
+          wins: catWins,
+          ties: catTies,
+          winRate: catResults.length > 0 ? Math.round((catWins / catResults.length) * 100) : 0,
+        };
+      }).filter(c => c.total > 0);
+
+      const avg = (arr: (number | null | undefined)[]) => {
+        const valid = arr.filter((v): v is number => v != null);
+        return valid.length > 0 ? +(valid.reduce((a, b) => a + b, 0) / valid.length).toFixed(1) : 0;
+      };
+
+      const metrics = {
+        contradictions: {
+          resonance: avg(completed.map(r => r.contradictionCountPipeline)),
+          baseline: avg(completed.map(r => r.contradictionCountSingle)),
+        },
+        citations: {
+          resonance: avg(completed.map(r => r.citationCountPipeline)),
+          baseline: avg(completed.map(r => r.citationCountSingle)),
+        },
+        structuralCompleteness: {
+          resonance: avg(completed.map(r => r.structuralScorePipeline)),
+          baseline: avg(completed.map(r => r.structuralScoreSingle)),
+        },
+      };
+
+      res.json({
+        empty: false,
+        totalEvaluations: totalCompleted,
+        overallWinRate,
+        wins: protocolWins,
+        ties,
+        categoryBreakdown,
+        metrics,
+        humanEvalStats: null,
+      });
+    } catch (err: any) {
+      console.error("[PUBLIC] Error fetching benchmark stats:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
   registerV1Routes(app, requireAdminToken);
 
   verifyPaypalConfiguration().catch(err => console.error("[paypal] Configuration verification failed:", err));

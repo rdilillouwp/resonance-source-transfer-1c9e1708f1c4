@@ -5,7 +5,7 @@ import {
   SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Activity, Play, Star, Terminal, KeyRound, History, LogOut, HelpCircle } from "lucide-react";
+import { Activity, Play, Star, Terminal, KeyRound, History, LogOut, HelpCircle, BarChart3 } from "lucide-react";
 import { NAV_ITEMS_DATA } from "@shared/constants";
 import { PatentNoticeSidebar } from "@/components/patent-notice";
 
@@ -13,10 +13,13 @@ const ICON_MAP: Record<string, typeof Activity> = {
   runtime: Activity,
   execution: Play,
   reviews: Star,
+  benchmarks: BarChart3,
 };
 
+const EXTERNAL_NAV_KEYS = new Set(["reviews", "benchmarks"]);
+
 export const NAV_ITEMS = NAV_ITEMS_DATA
-  .filter(item => item.key !== "reviews")
+  .filter(item => !EXTERNAL_NAV_KEYS.has(item.key))
   .map(item => ({
     key: item.key as Section,
     icon: ICON_MAP[item.key] || Activity,
@@ -24,8 +27,15 @@ export const NAV_ITEMS = NAV_ITEMS_DATA
     tip: item.tip,
   }));
 
-const reviewsData = NAV_ITEMS_DATA.find(item => item.key === "reviews")!;
-const REVIEWS_NAV = { icon: Star, label: reviewsData.label, tip: reviewsData.tip, path: reviewsData.path } as const;
+const EXTERNAL_NAV_ITEMS = NAV_ITEMS_DATA
+  .filter(item => EXTERNAL_NAV_KEYS.has(item.key))
+  .map(item => ({
+    key: item.key,
+    icon: ICON_MAP[item.key] || Activity,
+    label: item.label,
+    tip: item.tip,
+    path: item.path,
+  }));
 
 export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick, isAuthenticated, onLogout, onReopenGuide }: { activeSection: Section; onSelect: (s: Section) => void; onCogClick: () => void; onApiAccessClick: () => void; isAuthenticated: boolean; onLogout: () => void; onReopenGuide?: () => void }) {
   const [, setLocation] = useLocation();
@@ -126,29 +136,31 @@ export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccess
                     </SidebarMenuItem>
                   );
                 })}
-                <SidebarMenuItem>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <SidebarMenuButton
-                        isActive={false}
-                        onClick={() => setLocation(REVIEWS_NAV.path)}
-                        data-testid="nav-reviews"
-                        className="font-mono text-[11px] tracking-wider transition-all duration-250 rounded-sm my-0.5"
-                        style={{
-                          borderLeft: "2px solid transparent",
-                          color: "rgba(229,233,240,0.55)",
-                          paddingLeft: "10px",
-                        }}
-                      >
-                        <REVIEWS_NAV.icon className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(0,229,255,0.45)" }} />
-                        <span className="uppercase tracking-[0.1em] text-[11px] font-semibold">{REVIEWS_NAV.label}</span>
-                      </SidebarMenuButton>
-                    </TooltipTrigger>
-                    <TooltipContent side="right" className="font-mono text-[11px] border-cyan-500/10 bg-[#0a0f18] text-cyan-200/60">
-                      {REVIEWS_NAV.tip}
-                    </TooltipContent>
-                  </Tooltip>
-                </SidebarMenuItem>
+                {EXTERNAL_NAV_ITEMS.map((item) => (
+                  <SidebarMenuItem key={item.key}>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <SidebarMenuButton
+                          isActive={false}
+                          onClick={() => setLocation(item.path)}
+                          data-testid={`nav-${item.key}`}
+                          className="font-mono text-[11px] tracking-wider transition-all duration-250 rounded-sm my-0.5"
+                          style={{
+                            borderLeft: "2px solid transparent",
+                            color: "rgba(229,233,240,0.55)",
+                            paddingLeft: "10px",
+                          }}
+                        >
+                          <item.icon className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(0,229,255,0.45)" }} />
+                          <span className="uppercase tracking-[0.1em] text-[11px] font-semibold">{item.label}</span>
+                        </SidebarMenuButton>
+                      </TooltipTrigger>
+                      <TooltipContent side="right" className="font-mono text-[11px] border-cyan-500/10 bg-[#0a0f18] text-cyan-200/60">
+                        {item.tip}
+                      </TooltipContent>
+                    </Tooltip>
+                  </SidebarMenuItem>
+                ))}
               </TooltipProvider>
             </SidebarMenu>
           </SidebarGroupContent>
