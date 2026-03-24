@@ -1,0 +1,175 @@
+FINAL ACCEPTANCE AUDIT — RESONANCE PUBLIC EVIDENCE LAYER
+Date: March 24, 2026
+Mode: hostile completion verification
+Rule: treat this as release signoff. No assumptions. No credit for partial wiring. Either it works end-to-end or it does not.
+
+OBJECTIVE
+
+Determine whether the Public Evidence Layer is now truly final.
+
+You must verify the final hardened system across:
+- public session page
+- public comparison layer
+- public objective scorecard
+- public AI comparison summary
+- public synthesis rendering
+- anonymous verification flow
+- proof version clarity
+- regression safety
+
+Do not describe what was intended.
+Do not describe what files were changed unless they are tied to working behavior.
+Do not stop at "component exists."
+Prove behavior end-to-end.
+
+==================================================
+SECTION 1 — PUBLIC SESSION PAGE COLD-SHARE TEST
+==================================================
+
+Test the permanent public session page as if opened by:
+1. session owner
+2. admin
+3. non-owner / cold external viewer
+
+Verify for each viewer:
+- page loads successfully
+- synthesized final analysis appears
+- execution profile appears
+- DiffPanel appears
+- ObjectiveScorecard appears with REAL scores
+- AI summary appears with REAL content
+- raw protocol output appears
+- raw baseline output appears
+- proof section appears
+- verify action appears
+- no "unavailable" placeholders appear for normal completed sessions
+
+Answer explicitly:
+- what works for owner
+- what works for admin
+- what works for true outsider
+- whether the cold-share experience is now complete
+
+==================================================
+SECTION 2 — PUBLIC COMPARISON LAYER TEST
+==================================================
+
+Verify the public comparison layer end-to-end.
+
+Required checks:
+- public-safe objective score endpoint exists and returns real data
+- public-safe AI summary endpoint exists and returns real data
+- DiffPanel on public page uses public-safe data path
+- ObjectiveScorecard on public page uses public-safe data path
+- no admin-auth dependency remains in public comparison flow
+- no fake fallback copy is masking missing data
+
+Answer explicitly:
+- does public DiffPanel fully work now
+- does public ObjectiveScorecard fully work now
+- does the comparison section now look complete to an outsider
+
+==================================================
+SECTION 3 — ANONYMOUS VERIFICATION TEST
+==================================================
+
+Test the verify flow as a true outsider with no owner session token.
+
+Required checks:
+- standalone /verify page loads
+- it can verify a publicly shareable session without owner cookie
+- proof payload endpoint (if added) returns only minimal required proof data
+- /v1/verify works with that payload
+- verify result shows:
+  - valid/invalid
+  - step count
+  - failed step if applicable
+  - proof version
+- public session page verify action also works in true outsider context if intended
+
+Answer explicitly:
+- can a third party now verify a finished session independently
+- is the verification story now acquisition-grade
+
+==================================================
+SECTION 4 — PROOF VERSION CLARITY TEST
+==================================================
+
+Verify the UI no longer confuses:
+- protocol version
+- proof version
+
+Check:
+- public session page
+- admin session runner
+- verify page
+
+Answer explicitly:
+- where protocol version is shown
+- where proof version is shown
+- whether the distinction is now clear
+
+==================================================
+SECTION 5 — SYNTHESIS PRIORITY TEST
+==================================================
+
+Verify the synthesized report is truly primary now.
+
+Check on both public session page and admin session runner:
+- synthesis appears above raw outputs
+- synthesis is visibly the primary reading artifact
+- raw final phase output is still present but clearly secondary
+- labels are honest
+- no page still misleadingly treats raw finalOutput as the final reader artifact
+
+Answer explicitly:
+- is synthesis now the real front-door artifact
+- is raw output now properly demoted
+
+==================================================
+SECTION 6 — REGRESSION TEST
+==================================================
+
+Verify nothing important broke:
+
+- public home page still works
+- live run still works
+- live comparison still works
+- admin session runner still works
+- phase detail inspection still works
+- full report export still works
+- legacy proof verification still works
+- benchmarks still work
+- no type/runtime errors
+- no broken imports or route failures
+
+List every regression found, if any.
+
+==================================================
+SECTION 7 — FINAL RELEASE VERDICT
+==================================================
+
+Use this exact format:
+
+PUBLIC SYNTHESIS: PASS / PARTIAL / FAIL
+PUBLIC COMPARISON: PASS / PARTIAL / FAIL
+PUBLIC SCORECARD: PASS / PARTIAL / FAIL
+PUBLIC AI SUMMARY: PASS / PARTIAL / FAIL
+ANONYMOUS VERIFICATION: PASS / PARTIAL / FAIL
+PROOF VERSION CLARITY: PASS / PARTIAL / FAIL
+REGRESSIONS: NONE / SOME / MAJOR
+
+Then answer:
+
+1. IS IT FINAL FOR GUIDED DEMOS?
+2. IS IT FINAL FOR COLD-SHARED ACQUISITION REVIEW?
+3. WHAT SINGLE THING, IF ANY, STILL PREVENTS FINAL STATUS?
+4. SHOULD IMPLEMENTATION STOP NOW?
+
+RULES
+- No vague praise
+- No “close enough” language unless tied to a specific failing
+- No speculation
+- If something only works for owner/admin, it does not count as anonymous/public
+- If a public component still shows unavailable/empty states in normal conditions, mark PARTIAL
+- If all required behaviors work for a true outsider, say PASS plainly

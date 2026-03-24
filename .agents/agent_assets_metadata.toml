@@ -174,3 +174,9 @@ id = "c2Lqf5T-L00jFBOoin-MK"
 uri = "file://.local/post-fix-validation-audit-results.md"
 type = "text"
 title = "Post-Fix Validation Audit — Public Evidence Layer Repair"
+
+[[outputs]]
+id = "tJgJsmQO7a27c663Js413"
+uri = "file://.local/final-acceptance-audit.md"
+type = "text"
+title = "Final Acceptance Audit — RESONANCE Public Evidence Layer"

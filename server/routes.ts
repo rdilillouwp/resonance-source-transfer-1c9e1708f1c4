@@ -8386,7 +8386,7 @@ Be specific about content differences, not process details. Do not mention inter
         storage.getPhaseExecutions(sessionId),
         storage.getProtocols().then(p => p[0]),
         storage.getOutputBundleBySession(sessionId),
-        storage.getSymbolExtractions(sessionId),
+        storage.getSymbolExtractionsBySession(sessionId),
         storage.getExecutiveSummary(sessionId),
       ]);
 
@@ -8710,7 +8710,7 @@ Rules:
         storage.getPhaseExecutions(sessionId),
         storage.getProtocols().then(p => p[0]),
         storage.getOutputBundleBySession(sessionId),
-        storage.getSymbolExtractions(sessionId),
+        storage.getSymbolExtractionsBySession(sessionId),
         storage.getExecutiveSummary(sessionId),
       ]);
 
