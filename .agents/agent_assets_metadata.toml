@@ -186,3 +186,9 @@ id = "y3RAX5vkpxfUVd1n823Bu"
 uri = "file://.local/team1-public-reality-audit.md"
 type = "text"
 title = "TEAM 1 Public Reality Audit — Full Report"
+
+[[outputs]]
+id = "qYQbluEDKcFdDtT6BxoLo"
+uri = "file://.local/15-team-adversarial-audit.md"
+type = "text"
+title = "15-Team Adversarial Security Audit — Full Report"

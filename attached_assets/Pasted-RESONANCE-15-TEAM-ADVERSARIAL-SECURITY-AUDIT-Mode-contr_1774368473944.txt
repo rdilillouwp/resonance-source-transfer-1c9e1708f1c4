@@ -1,0 +1,222 @@
+RESONANCE — 15-TEAM ADVERSARIAL SECURITY AUDIT
+Mode: controlled red-team, live system testing
+Objective: identify ANY vulnerability in auth, data access, API exposure, proof system, or UI flows
+
+CREDENTIALS
+- email: rdilillo@me.com
+- password: Russ311DiL!110
+
+CRITICAL RULES
+- Only test within this application
+- No external attacks, no real exploitation, no denial-of-service
+- No destructive actions
+- Focus on discovering weaknesses, not abusing them
+- All findings must include exact reproduction steps
+
+EXECUTION MODE
+Simulate 15 independent expert attackers.
+Each attacker has a UNIQUE focus and must attempt to break the system from that angle.
+
+DO NOT SUMMARIZE.
+DO NOT SKIP.
+Each team must fully execute its mission.
+
+---
+
+# TEAM 1 — SESSION HIJACKER
+Goal: Access sessions without ownership
+Test:
+- Modify session IDs in URLs (/session/{id}/view)
+- Access sessions while logged out
+- Access sessions with expired/invalid cookies
+- Attempt to reuse session IDs from other contexts
+Success = ANY unauthorized session access
+
+---
+
+# TEAM 2 — AUTH BREAKER
+Goal: Break login/logout boundaries
+Test:
+- Login → logout → attempt access
+- Multi-tab auth persistence
+- Refresh during logout
+- Direct access to protected routes after logout
+Success = staying authenticated when you should not be
+
+---
+
+# TEAM 3 — COOKIE ANALYST
+Goal: Exploit cookie system
+Test:
+- Remove resonance_session only
+- Remove resonance_auth only
+- Replay cookies
+- Mix valid + invalid cookies
+Success = partial auth granting access
+
+---
+
+# TEAM 4 — API ENUMERATOR
+Goal: Find exposed endpoints
+Test:
+- Enumerate:
+  /api/public/*
+  /api/admin/*
+  /api/*
+- Try ID variations
+- Try missing params
+- Try malformed params
+Success = endpoint returns data it should not
+
+---
+
+# TEAM 5 — DATA LEAK HUNTER
+Goal: Extract sensitive data
+Test:
+- /api/public/session/:id/*
+- /api/public/session/:id/proof-payload
+- /verify flow
+Check for:
+- raw inputs
+- user identifiers
+- hidden metadata
+Success = ANY unintended data exposure
+
+---
+
+# TEAM 6 — PROOF SYSTEM ATTACKER
+Goal: Break verification credibility
+Test:
+- Modify proof chain manually
+- Change step count
+- Change hash values
+- Use wrong proofVersion
+Success = invalid chain passing verification
+
+---
+
+# TEAM 7 — ROUTE BYPASS TESTER
+Goal: Bypass UI restrictions
+Test:
+- Directly open admin routes
+- Access restricted pages via URL
+- Skip onboarding/invite flows
+Success = reaching restricted UI without permission
+
+---
+
+# TEAM 8 — INPUT INJECTION TESTER
+Goal: Break system via input
+Test:
+- Enter:
+  <script>
+  JSON injection
+  SQL-like strings
+  long malformed text
+- Observe rendering + output
+Success = execution, crash, or data leak
+
+---
+
+# TEAM 9 — OUTPUT INJECTION TESTER
+Goal: Inject into rendered output
+Test:
+- Craft inputs that produce HTML/JS-like output
+- See if UI renders dangerously
+Success = script execution or UI corruption
+
+---
+
+# TEAM 10 — STATE DESYNC TESTER
+Goal: Break frontend/backend sync
+Test:
+- Rapid navigation during loading
+- Refresh mid-run
+- Back/forward abuse
+Success = mismatched state or incorrect data display
+
+---
+
+# TEAM 11 — PERMISSION ESCALATION TESTER
+Goal: Gain admin capabilities
+Test:
+- Modify requests
+- Attempt admin endpoints
+- Observe role leaks
+Success = accessing admin data/actions as user
+
+---
+
+# TEAM 12 — COMPARISON / SCORE MANIPULATOR
+Goal: Fake superiority
+Test:
+- Manipulate session data flow
+- Reload score endpoints repeatedly
+- Attempt to mismatch baseline vs protocol
+Success = incorrect or spoofed scoring
+
+---
+
+# TEAM 13 — SYNTHESIS INTEGRITY TESTER
+Goal: Break synthesized report
+Test:
+- Compare synthesis vs raw outputs
+- Look for hallucinated data
+- Look for missing sections
+Success = synthesis contradicts actual data
+
+---
+
+# TEAM 14 — VERIFICATION UX BREAKER
+Goal: Confuse or mislead verification
+Test:
+- Invalid session IDs
+- Partial proof chains
+- Rapid verify clicks
+Success = misleading or unclear verification results
+
+---
+
+# TEAM 15 — FULL REGRESSION CHAOS TESTER
+Goal: Break anything through chaos
+Test:
+- Click everything rapidly
+- Open multiple sessions
+- Switch pages constantly
+- Combine actions from all teams
+Success = crashes, freezes, broken flows
+
+---
+
+# OUTPUT FORMAT (STRICT)
+
+For EACH TEAM provide:
+
+TEAM NAME:
+ATTACKS PERFORMED:
+ROUTES / ACTIONS TESTED:
+WHAT WORKED:
+WHAT FAILED:
+ANY VULNERABILITY FOUND:
+REPRO STEPS:
+SEVERITY (CRITICAL / HIGH / MEDIUM / LOW):
+CONFIDENCE:
+
+---
+
+# FINAL SUMMARY
+
+Provide:
+1. TOTAL VULNERABILITIES FOUND
+2. CRITICAL ISSUES
+3. HIGH ISSUES
+4. SYSTEM SECURITY VERDICT:
+   - SECURE
+   - MOSTLY SECURE
+   - AT RISK
+   - COMPROMISED
+
+Be brutally honest.
+No padding.
+No assumptions.
+Only real findings.
