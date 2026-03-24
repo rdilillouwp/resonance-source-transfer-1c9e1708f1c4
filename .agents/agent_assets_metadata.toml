@@ -156,3 +156,9 @@ id = "KlvzQwYceFUwdx14A5ez2"
 uri = "file://.local/implementation-audit-report.md"
 type = "text"
 title = "RESONANCE Implementation Audit — Full Truth Report"
+
+[[outputs]]
+id = "yTijR0mWg-bVR3MkrnCxe"
+uri = "file://.local/forensic-implementation-audit.md"
+type = "text"
+title = "RESONANCE Full Implementation Truth Audit — Forensic Report"
