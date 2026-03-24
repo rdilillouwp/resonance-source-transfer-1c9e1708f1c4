@@ -1,0 +1,274 @@
+FINAL HARDENING DIRECTIVE — PUBLIC COMPARISON + ANONYMOUS VERIFICATION
+Date: March 24, 2026
+Mode: surgical completion pass
+Rule: preserve all completed Public Evidence Layer Repair work. Fix only the remaining public-surface credibility gaps.
+
+OBJECTIVE
+
+Complete the final hardening of the Public Evidence Layer so that:
+
+1. the public session page shows a fully functioning comparison layer
+2. the ObjectiveScorecard works for public viewers
+3. the AI comparison summary works for public viewers
+4. the standalone /verify page works for third parties who do not own the session
+5. no admin-only endpoint dependency remains inside the public comparison experience
+
+Do NOT roll back or redesign the repaired system.
+Do NOT break admin-only capabilities.
+Do NOT remove existing authentication where it is still appropriate.
+Do NOT expose sensitive internals unnecessarily.
+This is a completion pass.
+
+==================================================
+PART 1 — PUBLIC COMPARISON HARDENING
+==================================================
+
+TARGET FILES
+- client/src/components/diff-panel.tsx
+- client/src/components/objective-scorecard.tsx
+- client/src/pages/public/session-view.tsx
+- server/routes.ts
+- any comparison/scoring endpoints currently used by DiffPanel or ObjectiveScorecard
+- any shared types for comparison responses
+
+CURRENT PROBLEM
+- DiffPanel is rendered publicly but its AI summary uses an admin-authenticated endpoint, so public users see “Analysis summary unavailable”
+- ObjectiveScorecard is rendered publicly but its score endpoint is admin-authenticated, so public users see “Scoring unavailable”
+- This makes the public comparison section look unfinished
+
+GOAL
+Public viewers of a valid shared session page must see:
+- functioning objective scorecard
+- functioning AI comparison summary
+- functioning algorithmic/textual comparison
+without requiring admin auth
+
+REQUIRED IMPLEMENTATION
+
+A. CREATE PUBLIC-SAFE COMPARISON ENDPOINTS
+Add public-safe endpoints for completed sessions, for example:
+- GET /api/public/session/:id/objective-scores
+- GET /api/public/session/:id/ai-summary
+or equivalent naming consistent with your route style
+
+These endpoints must:
+- use the same underlying score/comparison logic as the current private/admin endpoints
+- require the same public session access rules already used by public session-view endpoints
+- not expose admin-only internals
+- return only the data needed for public comparison rendering
+
+B. REWIRE PUBLIC DIFFPANEL USAGE
+Ensure that when DiffPanel is rendered in public context it uses:
+- public-safe AI summary endpoint
+- public-safe objective scores endpoint
+or receives already-fetched public-safe data as props
+
+Do NOT leave public pages calling admin-authenticated endpoints.
+Do NOT rely on graceful failure text as the intended final behavior.
+
+C. PRESERVE ADMIN BEHAVIOR
+Admin pages may continue using admin endpoints if that is cleaner.
+If better, unify both public and admin to use shared endpoints with auth-aware access control.
+Either approach is acceptable as long as:
+- public works
+- admin still works
+- no regression is introduced
+
+D. MAKE EMPTY STATES INTENTIONAL
+If a session truly lacks baseline output or comparison data, show a truthful empty state.
+But for ordinary completed sessions with both outputs present, the public page must show real comparison content.
+
+==================================================
+PART 2 — OBJECTIVE SCORECARD PUBLICIZATION
+==================================================
+
+GOAL
+ObjectiveScorecard must function on public session pages.
+
+REQUIRED IMPLEMENTATION
+
+A. AUDIT CURRENT DATA FETCH INSIDE ObjectiveScorecard
+Identify exactly how ObjectiveScorecard currently loads data.
+If it directly fetches an admin-only endpoint, refactor it.
+
+B. SUPPORT PUBLIC MODE
+Implement one of these approaches cleanly:
+
+Option 1:
+- ObjectiveScorecard accepts preloaded score data as props
+- public session page fetches public-safe score data and passes it in
+
+Option 2:
+- ObjectiveScorecard accepts a mode flag or endpoint override
+- in public mode it hits public-safe endpoint
+- in admin mode it hits existing admin/internal endpoint
+
+Either is fine. Prefer the cleaner architecture.
+
+C. PUBLIC SCORECARD MUST SHOW:
+- overall verdict
+- outcome/process scores
+- decisive factors
+- metric table or public-safe subset if needed
+- truthful labels
+
+Do not silently hide the scorecard.
+Do not show “Scoring unavailable” for normal completed public sessions anymore.
+
+==================================================
+PART 3 — AI COMPARISON SUMMARY PUBLICIZATION
+==================================================
+
+GOAL
+DiffPanel’s AI-generated comparison summary must work on public session pages.
+
+REQUIRED IMPLEMENTATION
+
+A. FIND CURRENT SUMMARY FETCH PATH
+Identify where DiffPanel fetches the AI comparison summary and which endpoint it uses.
+
+B. CREATE PUBLIC-SAFE ACCESS
+Add a public-safe summary endpoint or reuse a shared endpoint with auth-aware logic.
+
+C. PUBLIC SUMMARY MUST SHOW
+For completed sessions with both outputs:
+- protocol strengths
+- baseline strengths
+- concise verdict or explanatory structure
+- no admin-only leakage
+
+D. DO NOT DUPLICATE COMPARISON LOGIC UNNECESSARILY
+Reuse the existing server-side comparative analysis generator if possible.
+
+==================================================
+PART 4 — ANONYMOUS VERIFICATION HARDENING
+==================================================
+
+CURRENT PROBLEM
+- /verify exists
+- but it fetches proof chain data from a public session endpoint that still requires session-token ownership or admin auth
+- therefore a truly external third party cannot verify from session ID alone
+
+GOAL
+A third party with a valid shared session reference must be able to verify execution without owning the session cookie.
+
+IMPORTANT
+Do NOT make the whole session fully public if that violates current access design.
+Only expose the minimal proof payload needed for verification.
+
+REQUIRED IMPLEMENTATION
+
+A. CREATE A PUBLIC-SAFE PROOF PAYLOAD ENDPOINT
+Add a minimal endpoint such as:
+- GET /api/public/session/:id/proof-payload
+or equivalent
+
+This endpoint must return only the data needed for verification:
+- chain
+- rootHash
+- steps
+- proofVersion
+- run/session identifiers as appropriate
+
+It must NOT expose:
+- admin-only internals
+- unnecessary raw content
+- sensitive session metadata beyond what is needed for proof verification
+
+B. DEFINE ACCESS RULES
+Make this endpoint available for sessions that are already intentionally shareable/publicly viewable.
+Do not widen access beyond that scope.
+
+C. REWIRE /verify PAGE
+Update standalone verify page so it can:
+- accept a session ID or shared session identifier
+- fetch the proof payload from the minimal public-safe proof endpoint
+- run verification
+- show pass/fail, step count, failed step, proof version
+
+D. KEEP DIRECT MANUAL VERIFICATION POSSIBLE
+If your /verify page already supports or could easily support pasted proof JSON, preserve or add that as an advanced option.
+
+==================================================
+PART 5 — PROOF VERSION UI CLEANUP
+==================================================
+
+CURRENT PROBLEM
+- UI shows protocol version “1.1”
+- proof version is only partially surfaced
+- this creates ambiguity between protocol version and proof-chain version
+
+GOAL
+Make proof version explicit anywhere proof verification is displayed.
+
+REQUIRED IMPLEMENTATION
+
+A. PUBLIC SESSION PAGE
+In the Proof & Verification section, separately show:
+- Protocol Version
+- Proof Version
+
+B. ADMIN SESSION RUNNER
+Show proof version near verify controls or proof metadata
+
+C. VERIFY PAGE
+Show proof version prominently in verification results
+
+Do not conflate proof version with protocol version.
+
+==================================================
+PART 6 — TESTING REQUIREMENTS
+==================================================
+
+After implementation, verify all of the following:
+
+A. PUBLIC SESSION PAGE
+- DiffPanel loads real public comparison data
+- AI summary appears
+- ObjectiveScorecard appears with real scores
+- no “unavailable” placeholders for ordinary completed sessions with both outputs
+- synthesis still renders
+- verify still works
+- raw outputs still visible
+- page loads without runtime errors
+
+B. ADMIN SESSION RUNNER
+- DiffPanel still works
+- ObjectiveScorecard still works
+- AI summary still works
+- verify still works
+- no regression in export or phase detail
+
+C. STANDALONE VERIFY PAGE
+- can verify a shareable completed session without owner cookie
+- shows proof version
+- shows pass/fail details
+- no runtime errors
+
+D. SECURITY / ACCESS
+- only minimal proof data is exposed publicly
+- public comparison endpoints only expose comparison-safe content
+- admin-only internals remain protected
+
+==================================================
+PART 7 — REQUIRED RETURN FORMAT
+==================================================
+
+When complete, return:
+
+1. FILES CHANGED
+2. NEW/UPDATED ENDPOINTS
+3. HOW PUBLIC DIFFPANEL NOW LOADS DATA
+4. HOW OBJECTIVE SCORECARD NOW LOADS DATA
+5. HOW ANONYMOUS VERIFICATION NOW WORKS
+6. PROOF VERSION UI CHANGES
+7. TESTS PERFORMED
+8. REMAINING LIMITATIONS
+9. FINAL STATUS
+
+FINAL INSTRUCTION
+
+Implement the changes directly in the codebase.
+Do not stop at analysis.
+Do not return a plan instead of code.
+Finish the last public credibility gaps without breaking the repaired system.

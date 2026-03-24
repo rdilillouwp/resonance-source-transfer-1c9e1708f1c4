@@ -8497,6 +8497,207 @@ Be specific about content differences, not process details. Do not mention inter
     }
   });
 
+  app.get("/api/public/session/:id/objective-scores", async (req, res) => {
+    try {
+      const viewIp = getClientIp(req);
+      const viewRl = await storage.checkAndIncrementRateLimit(`pub-scores:${viewIp}`, 10, 60_000);
+      if (!viewRl.allowed) {
+        return res.status(429).json({ message: "Too many requests." });
+      }
+
+      const token = getSessionToken(req);
+      const isAdmin = await checkAdminToken(req);
+      if (!token && !isAdmin) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      const sessionId = Number(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+
+      const userSession = token ? await storage.getUserSessionByToken(token) : null;
+      const ownsSession = !!(session.userSessionId && userSession?.id === session.userSessionId);
+      if (!isAdmin && !ownsSession) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      if (session.status !== "completed") {
+        return res.status(400).json({ message: "Session must be completed for scoring" });
+      }
+
+      if (session.objectiveScores) {
+        const cached = session.objectiveScores as any;
+        if (cached.verdict && cached.baseline?.outcome && cached.protocol?.outcome && cached.decisiveFactors) {
+          return res.json(cached);
+        }
+      }
+
+      const logs = await storage.getAuditLogs(sessionId);
+      const inputLog = logs.find(l => l.action === "session_input");
+      const input = inputLog?.prompt || "";
+      const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
+      const protocolOutput = passedLogs[0]?.output || "";
+      const standardOutput = session.standardOutput || sessionStore.get(sessionId)?.output || "";
+
+      if (!protocolOutput || !standardOutput) {
+        return res.status(400).json({ message: "Both outputs required for scoring" });
+      }
+
+      const scores = await computeObjectiveScores(input, standardOutput, protocolOutput);
+      await storage.updateSessionObjectiveScores(sessionId, scores);
+      res.json(scores);
+    } catch (err: any) {
+      console.error("[PUBLIC] Error computing public objective scores:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.post("/api/public/session/:id/ai-summary", async (req, res) => {
+    try {
+      const viewIp = getClientIp(req);
+      const viewRl = await storage.checkAndIncrementRateLimit(`pub-summary:${viewIp}`, 5, 60_000);
+      if (!viewRl.allowed) {
+        return res.status(429).json({ message: "Too many requests." });
+      }
+
+      const token = getSessionToken(req);
+      const isAdmin = await checkAdminToken(req);
+      if (!token && !isAdmin) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      const sessionId = Number(req.params.id);
+      if (isNaN(sessionId)) return res.status(404).json({ message: "Session not found" });
+
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+
+      const userSession = token ? await storage.getUserSessionByToken(token) : null;
+      const ownsSession = !!(session.userSessionId && userSession?.id === session.userSessionId);
+      if (!isAdmin && !ownsSession) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      if (session.status !== "completed" && session.status !== "hardlocked" && session.status !== "hardlocked_reviewable" && session.status !== "knowledge_gap") {
+        return res.status(400).json({ message: "Session not yet complete" });
+      }
+
+      const cached = sessionStore.get(sessionId);
+      const standardOutput = cached?.output || session.standardOutput || "";
+      const logs = await storage.getAuditLogs(sessionId);
+      const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
+      const lastPassedLog = passedLogs[0];
+      const protocolOutput = lastPassedLog?.output?.slice(0, 8000) || "";
+      const inputLog = logs.find(l => l.action === "session_input");
+      const userInput = inputLog?.prompt?.slice(0, 2000) || "";
+
+      const summaryResult = await callModel({
+        provider: "openai",
+        model: "gpt-4o-mini",
+        maxTokens: 2000,
+        messages: [
+          { role: "system", content: `You are a balanced content analysis summarizer. Given the user's original input, a standard AI response, and a protocol-validated response, produce a fair, structured comparison. Return ONLY valid JSON with this exact structure:
+{
+  "standard": {
+    "pros": ["strength 1", "strength 2", ...],
+    "cons": ["weakness 1", "weakness 2", ...],
+    "score": <number 1-10>
+  },
+  "protocol": {
+    "pros": ["strength 1", "strength 2", ...],
+    "cons": ["weakness 1", "weakness 2", ...],
+    "score": <number 1-10>
+  },
+  "verdict": "A brief sentence explaining the overall comparison and trade-offs."
+}
+Rules:
+- Each pros/cons array should have 2-4 items
+- Be genuinely balanced. Both responses have real strengths and weaknesses
+- Scores should reflect actual quality, not always favor one side
+- Focus on content quality, accuracy, depth, clarity, and practical utility
+- Do not mention internal systems, protocols, phases, or technical architecture
+- No markdown, no explanation, just the JSON object` },
+          { role: "user", content: `ORIGINAL INPUT:\n${userInput}\n\nSTANDARD RESPONSE (excerpt):\n${standardOutput.slice(0, 4000)}\n\nPROTOCOL-VALIDATED RESPONSE (excerpt):\n${protocolOutput.slice(0, 4000)}\n\nProduce a balanced structured comparison of these outputs.` },
+        ],
+      });
+
+      let analysis;
+      try {
+        const rawOutput = typeof summaryResult.output === "string" ? summaryResult.output : "";
+        analysis = JSON.parse(rawOutput.replace(/```json\n?|```/g, "").trim());
+      } catch {
+        analysis = null;
+      }
+
+      if (analysis && analysis.standard && analysis.protocol && analysis.verdict) {
+        res.json({ structured: true, analysis, sessionId });
+      } else {
+        const summary = typeof summaryResult.output === "string" ? summaryResult.output : "";
+        res.json({ summary, sessionId });
+      }
+    } catch (err: any) {
+      console.error("[PUBLIC] Error generating public AI summary:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.get("/api/public/session/:id/proof-payload", async (req, res) => {
+    try {
+      const viewIp = getClientIp(req);
+      const viewRl = await storage.checkAndIncrementRateLimit(`pub-proof:${viewIp}`, 15, 60_000);
+      if (!viewRl.allowed) {
+        return res.status(429).json({ message: "Too many requests." });
+      }
+
+      const sessionId = Number(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+
+      if (session.status !== "completed" && session.status !== "hardlocked" && session.status !== "hardlocked_reviewable" && session.status !== "knowledge_gap") {
+        return res.status(403).json({ message: "Session is still in progress" });
+      }
+
+      const phaseExecutions = await storage.getPhaseExecutions(sessionId);
+      const passedPhases = phaseExecutions.filter(pe => pe.status === "passed");
+      const totalRetries = phaseExecutions.reduce((sum, pe) => sum + pe.retries, 0);
+      const totalExternalConstraintRetries = phaseExecutions.reduce((sum, pe) => sum + (pe.externalConstraintRetries ?? 0), 0);
+      const completedPhases = passedPhases
+        .map(pe => { const m = pe.phaseId.match(/\d+/); return m ? parseInt(m[0]) : 0; })
+        .filter(n => n > 0).sort((a, b) => a - b);
+
+      const logs = await storage.getAuditLogs(sessionId);
+      const storedInput = logs.find(l => l.action === "session_input")?.prompt || "";
+      const scLog = logs.find(l => l.action === "self_correction");
+      const scDetails = scLog?.details as SelfCorrectionAuditDetails | undefined;
+      const wasAutoCorrected = scDetails?.auto_corrected === true;
+
+      const sessionPhaseRoute = (session.phaseRoute as string[] | null) || ALL_PHASE_IDS;
+      const routePhaseCount = sessionPhaseRoute.length;
+
+      const routeSelectionLog = logs.find(l => l.action === "route_selection");
+      const routeSelectionDetails = routeSelectionLog?.details as Record<string, unknown> | null;
+      const tier: ComplexityTier = (routeSelectionDetails?.complexityTier as ComplexityTier) || inferTierFromPhaseCount(routePhaseCount);
+
+      const normalizedStatus = (session.status === "hardlocked_reviewable" ? "hardlocked" : session.status) as "completed" | "hardlocked";
+      const proof = buildProof(sessionId, session.provider, normalizedStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, routePhaseCount, wasAutoCorrected, tier, phaseExecutions);
+
+      const { inputHash, executionHash, provider: _p, ...safeProof } = proof;
+
+      res.json({
+        sessionId,
+        status: session.status,
+        proof: safeProof,
+      });
+    } catch (err: any) {
+      console.error("[PUBLIC] Error fetching proof payload:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
   app.get("/api/admin/sessions/:id/synthesized-report", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;

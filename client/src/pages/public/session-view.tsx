@@ -872,6 +872,7 @@ export default function SessionView() {
                 baseline={data.standardOutput}
                 protocol={data.protocolOutput}
                 sessionId={data.sessionId}
+                isPublic={true}
               />
             </div>
           </div>
@@ -979,7 +980,8 @@ export default function SessionView() {
                 { label: "TIMESTAMP", value: new Date(data.createdAt).toLocaleDateString() },
                 ...(data.proof?.inputHash ? [{ label: "INPUT HASH", value: data.proof.inputHash.slice(0, 16) + "..." }] : []),
                 ...(data.proof?.executionHash ? [{ label: "VERIFICATION ID", value: data.proof.executionHash.slice(0, 16) + "..." }] : []),
-                { label: "VERSION", value: data.proof?.protocolVersion || "1.1" },
+                { label: "PROTOCOL VER", value: data.proof?.protocolVersion || "1.1" },
+                { label: "PROOF VER", value: data.proof?.hashChain?.proofVersion ? `v${data.proof.hashChain.proofVersion}` : "v1" },
               ].map(({ label, value }) => (
                 <div key={label} className="space-y-0.5">
                   <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.3)" }}>{label}</div>

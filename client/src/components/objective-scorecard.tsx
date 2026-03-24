@@ -221,11 +221,14 @@ function VerdictSummary({ scores, vc }: { scores: ObjectiveScoreResult; vc: { su
   );
 }
 
-export function ObjectiveScorecard({ sessionId }: { sessionId: number | null }) {
+export function ObjectiveScorecard({ sessionId, isPublic }: { sessionId: number | null; isPublic?: boolean }) {
+  const endpoint = isPublic
+    ? `/api/public/session/${sessionId}/objective-scores`
+    : `/api/sessions/${sessionId}/objective-scores`;
   const { data: scores, isLoading, isError } = useQuery<ObjectiveScoreResult>({
-    queryKey: ["/api/sessions", sessionId, "objective-scores"],
+    queryKey: isPublic ? ["/api/public/session", sessionId, "objective-scores"] : ["/api/sessions", sessionId, "objective-scores"],
     queryFn: async () => {
-      const res = await fetch(`/api/sessions/${sessionId}/objective-scores`, {
+      const res = await fetch(endpoint, {
         credentials: "include",
       });
       if (!res.ok) throw new Error("Failed to fetch scores");

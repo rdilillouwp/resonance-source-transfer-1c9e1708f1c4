@@ -293,7 +293,7 @@ function StructuredAnalysisView({ analysis, compact }: { analysis: StructuredAna
   );
 }
 
-export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline: string; protocol: string; sessionId: number | null; isAdmin?: boolean }) {
+export function DiffPanel({ baseline, protocol, sessionId, isAdmin, isPublic }: { baseline: string; protocol: string; sessionId: number | null; isAdmin?: boolean; isPublic?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const [aiAnalysis, setAiAnalysis] = useState<string[] | null>(null);
   const [aiAnalysisStructured, setAiAnalysisStructured] = useState<StructuredAnalysis | null>(null);
@@ -342,7 +342,10 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
 
   const aiSummaryMutation = useMutation({
     mutationFn: async () => {
-      const res = await fetch(`/api/sessions/${sessionId}/ai-summary`, {
+      const summaryUrl = isPublic
+        ? `/api/public/session/${sessionId}/ai-summary`
+        : `/api/sessions/${sessionId}/ai-summary`;
+      const res = await fetch(summaryUrl, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -362,10 +365,10 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
   });
 
   useEffect(() => {
-    if (!isAdmin && sessionId && !aiSummary && !aiSummaryStructured && !aiSummaryMutation.isPending) {
+    if (sessionId && !aiSummary && !aiSummaryStructured && !aiSummaryMutation.isPending && (isPublic || !isAdmin)) {
       aiSummaryMutation.mutate();
     }
-  }, [sessionId, isAdmin]);
+  }, [sessionId, isAdmin, isPublic]);
 
   const PREVIEW_WORDS = 150;
   const truncate = (text: string) => {
@@ -452,7 +455,7 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin }: { baseline
 
   return (
     <div className="space-y-3">
-    <ObjectiveScorecard sessionId={sessionId} />
+    <ObjectiveScorecard sessionId={sessionId} isPublic={isPublic} />
     <div className="glass-panel rounded-xl overflow-hidden animate-fade-up" data-testid="panel-diff">
       <div className="px-4 py-3 border-b border-white/5">
         <div className="flex items-center justify-between mb-1.5">
