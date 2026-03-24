@@ -132,3 +132,9 @@ id = "s_CRaWgNz2tA2B6R2PsZ7"
 uri = "file://cognition-verification-report.md"
 type = "text"
 title = "Cognition Verification Report — Run 321"
+
+[[outputs]]
+id = "2RbfX2irVY0atTznSANri"
+uri = "file://pre-publication-report.md"
+type = "text"
+title = "RESONANCE Protocol — Pre-Publication Audit Report"
