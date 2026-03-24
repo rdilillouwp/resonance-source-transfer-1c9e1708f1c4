@@ -8101,10 +8101,14 @@ Be specific about content differences, not process details. Do not mention inter
       let protocolOutput: string | null = null;
       const logs = await storage.getAuditLogs(sessionId);
       if (isAdmin || status === "completed" || status === "hardlocked" || status === "knowledge_gap") {
-        const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
-        const lastPassedLog = passedLogs[0];
-        if (lastPassedLog?.output) {
-          protocolOutput = sanitizeProtocolOutput(lastPassedLog.output.slice(0, 50000));
+        if (session.synthesizedOutput) {
+          protocolOutput = sanitizeProtocolOutput(session.synthesizedOutput);
+        } else {
+          const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
+          const lastPassedLog = passedLogs[0];
+          if (lastPassedLog?.output) {
+            protocolOutput = sanitizeProtocolOutput(lastPassedLog.output.slice(0, 50000));
+          }
         }
       }
       const protocolComplete = status === "completed";
@@ -8292,14 +8296,21 @@ Be specific about content differences, not process details. Do not mention inter
       const isAdminViewer = isAdmin;
 
       const logs = await storage.getAuditLogs(sessionId);
-      let protocolOutput: string | null = null;
+      let rawProtocolOutput: string | null = null;
       const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
       if (passedLogs[0]?.output) {
-        protocolOutput = passedLogs[0].output.slice(0, 50000);
+        rawProtocolOutput = passedLogs[0].output.slice(0, 50000);
       }
 
-      if (protocolOutput) {
-        protocolOutput = sanitizeProtocolOutput(protocolOutput);
+      if (rawProtocolOutput) {
+        rawProtocolOutput = sanitizeProtocolOutput(rawProtocolOutput);
+      }
+
+      let protocolOutput: string | null = null;
+      if (session.synthesizedOutput) {
+        protocolOutput = sanitizeProtocolOutput(session.synthesizedOutput);
+      } else {
+        protocolOutput = rawProtocolOutput;
       }
 
       const storedInput = logs.find(l => l.action === "session_input")?.prompt || "";
@@ -8350,12 +8361,15 @@ Be specific about content differences, not process details. Do not mention inter
         return safeDisplayMode;
       })();
 
-      const compressionResult = compressOutput(
-        protocolOutput,
-        passedLogs[0]?.output?.slice(0, 50000) || null,
-        effectiveDisplayMode,
-        { executionPath: session.executionPath || undefined }
-      );
+      const hasSynthesizedOutput = !!session.synthesizedOutput;
+      const compressionResult = hasSynthesizedOutput
+        ? { renderedOutput: sanitizeProtocolOutput(session.synthesizedOutput!), renderedCompressionLevel: "NONE" as const, decisiveReasoningElements: [], compressionIntegrityPass: true }
+        : compressOutput(
+            rawProtocolOutput,
+            passedLogs[0]?.output?.slice(0, 50000) || null,
+            effectiveDisplayMode,
+            { executionPath: session.executionPath || undefined }
+          );
 
       const compressedStandardOutput = session.standardOutput || null;
 
@@ -8401,6 +8415,7 @@ Be specific about content differences, not process details. Do not mention inter
         standardOutput: compressedStandardOutput || session.standardOutput || null,
         userInput,
         protocolOutput: compressionResult.renderedOutput ?? protocolOutput,
+        ...(hasSynthesizedOutput && isAdminViewer ? { rawProtocolOutput } : {}),
         displayMode: isAdminViewer ? effectiveDisplayMode : sanitizeDisplayMode(effectiveDisplayMode),
         renderedCompressionLevel: compressionResult.renderedCompressionLevel,
         integrityScore,
@@ -8522,66 +8537,79 @@ Be specific about content differences, not process details. Do not mention inter
 
       const sections: Array<{ title: string; content: string }> = [];
 
-      if (structured.executiveSummary) {
-        const es = structured.executiveSummary;
-        let content = es.summaryText || "";
-        if (es.keyFindings?.length) {
-          content += "\n\n" + es.keyFindings.map((f: string) => `• ${f}`).join("\n");
+      if (session.synthesizedOutput) {
+        const synthText = session.synthesizedOutput;
+        const synthSections = synthText.split(/^## /m).filter((s: string) => s.trim());
+        for (const sec of synthSections) {
+          const nlIdx = sec.indexOf("\n");
+          const title = nlIdx >= 0 ? sec.slice(0, nlIdx).trim() : sec.trim();
+          const content = nlIdx >= 0 ? sec.slice(nlIdx + 1).trim() : "";
+          if (title && content) {
+            sections.push({ title, content });
+          }
         }
-        sections.push({ title: "Final Conclusion", content });
-      }
+      } else {
+        if (structured.executiveSummary) {
+          const es = structured.executiveSummary;
+          let content = es.summaryText || "";
+          if (es.keyFindings?.length) {
+            content += "\n\n" + es.keyFindings.map((f: string) => `• ${f}`).join("\n");
+          }
+          sections.push({ title: "Final Conclusion", content });
+        }
 
-      const corePhases = structured.phases.filter(p => p.output && p.status === "passed");
-      const observationPhases = corePhases.filter(p => ["phase_1", "phase_2", "phase_3", "psych_1", "psych_2", "psych_3"].includes(p.phaseId));
-      const integrityPhases = corePhases.filter(p => ["phase_19", "phase_20", "phase_21", "phase_22"].includes(p.phaseId));
-      const residualPhases = corePhases.filter(p => ["phase_23"].includes(p.phaseId));
-      const analyticalPhases = corePhases.filter(p =>
-        !observationPhases.includes(p) && !integrityPhases.includes(p) && !residualPhases.includes(p) && p.phaseId !== "phase_24"
-      );
+        const corePhases = structured.phases.filter(p => p.output && p.status === "passed");
+        const observationPhases = corePhases.filter(p => ["phase_1", "phase_2", "phase_3", "psych_1", "psych_2", "psych_3"].includes(p.phaseId));
+        const integrityPhases = corePhases.filter(p => ["phase_19", "phase_20", "phase_21", "phase_22"].includes(p.phaseId));
+        const residualPhases = corePhases.filter(p => ["phase_23"].includes(p.phaseId));
+        const analyticalPhases = corePhases.filter(p =>
+          !observationPhases.includes(p) && !integrityPhases.includes(p) && !residualPhases.includes(p) && p.phaseId !== "phase_24"
+        );
 
-      if (observationPhases.length > 0) {
-        const combined = observationPhases.map(p => {
-          const lines = (p.output || "").split("\n").filter(l => l.trim().length > 10).slice(0, 8);
-          return lines.join("\n");
-        }).join("\n\n");
-        if (combined.trim()) sections.push({ title: "Core Findings", content: combined });
-      }
+        if (observationPhases.length > 0) {
+          const combined = observationPhases.map(p => {
+            const lines = (p.output || "").split("\n").filter(l => l.trim().length > 10).slice(0, 8);
+            return lines.join("\n");
+          }).join("\n\n");
+          if (combined.trim()) sections.push({ title: "Core Findings", content: combined });
+        }
 
-      if (analyticalPhases.length > 0) {
-        const combined = analyticalPhases.map(p => {
-          const lines = (p.output || "").split("\n").filter(l => l.trim().length > 10).slice(0, 6);
-          return lines.join("\n");
-        }).join("\n\n");
-        if (combined.trim()) sections.push({ title: "Key Supporting Reasoning", content: combined });
-      }
+        if (analyticalPhases.length > 0) {
+          const combined = analyticalPhases.map(p => {
+            const lines = (p.output || "").split("\n").filter(l => l.trim().length > 10).slice(0, 6);
+            return lines.join("\n");
+          }).join("\n\n");
+          if (combined.trim()) sections.push({ title: "Key Supporting Reasoning", content: combined });
+        }
 
-      if (integrityPhases.length > 0) {
-        const combined = integrityPhases.map(p => {
-          const lines = (p.output || "").split("\n").filter(l => l.trim().length > 10).slice(0, 6);
-          return lines.join("\n");
-        }).join("\n\n");
-        if (combined.trim()) sections.push({ title: "Contradictions & Integrity Findings", content: combined });
-      }
+        if (integrityPhases.length > 0) {
+          const combined = integrityPhases.map(p => {
+            const lines = (p.output || "").split("\n").filter(l => l.trim().length > 10).slice(0, 6);
+            return lines.join("\n");
+          }).join("\n\n");
+          if (combined.trim()) sections.push({ title: "Contradictions & Integrity Findings", content: combined });
+        }
 
-      if (residualPhases.length > 0) {
-        const combined = residualPhases.map(p => {
-          const lines = (p.output || "").split("\n").filter(l => l.trim().length > 10).slice(0, 6);
-          return lines.join("\n");
-        }).join("\n\n");
-        if (combined.trim()) sections.push({ title: "Residual Uncertainty", content: combined });
-      }
+        if (residualPhases.length > 0) {
+          const combined = residualPhases.map(p => {
+            const lines = (p.output || "").split("\n").filter(l => l.trim().length > 10).slice(0, 6);
+            return lines.join("\n");
+          }).join("\n\n");
+          if (combined.trim()) sections.push({ title: "Residual Uncertainty", content: combined });
+        }
 
-      const finalPhase = corePhases.find(p => p.phaseId === "phase_24" || p.phaseId === "psych_10");
-      if (finalPhase?.output) {
-        const lines = (finalPhase.output).split("\n").filter(l => l.trim().length > 10).slice(0, 10);
-        if (lines.length > 0) sections.push({ title: "Final Determination", content: lines.join("\n") });
-      }
+        const finalPhase = corePhases.find(p => p.phaseId === "phase_24" || p.phaseId === "psych_10");
+        if (finalPhase?.output) {
+          const lines = (finalPhase.output).split("\n").filter(l => l.trim().length > 10).slice(0, 10);
+          if (lines.length > 0) sections.push({ title: "Final Determination", content: lines.join("\n") });
+        }
 
-      if (structured.executiveSummary?.recommendations?.length) {
-        sections.push({
-          title: "Recommendations",
-          content: structured.executiveSummary.recommendations.map((r: string) => `• ${r}`).join("\n"),
-        });
+        if (structured.executiveSummary?.recommendations?.length) {
+          sections.push({
+            title: "Recommendations",
+            content: structured.executiveSummary.recommendations.map((r: string) => `• ${r}`).join("\n"),
+          });
+        }
       }
 
       const phaseCount = structured.header.phaseCount;
@@ -8846,66 +8874,79 @@ Rules:
 
       const sections: Array<{ title: string; content: string }> = [];
 
-      if (structured.executiveSummary) {
-        const es = structured.executiveSummary;
-        let content = es.summaryText || "";
-        if (es.keyFindings?.length) {
-          content += "\n\n" + es.keyFindings.map((f: string) => `• ${f}`).join("\n");
+      if (session.synthesizedOutput) {
+        const synthText = session.synthesizedOutput;
+        const synthSections = synthText.split(/^## /m).filter((s: string) => s.trim());
+        for (const sec of synthSections) {
+          const nlIdx = sec.indexOf("\n");
+          const title = nlIdx >= 0 ? sec.slice(0, nlIdx).trim() : sec.trim();
+          const content = nlIdx >= 0 ? sec.slice(nlIdx + 1).trim() : "";
+          if (title && content) {
+            sections.push({ title, content });
+          }
         }
-        sections.push({ title: "Final Conclusion", content });
-      }
+      } else {
+        if (structured.executiveSummary) {
+          const es = structured.executiveSummary;
+          let content = es.summaryText || "";
+          if (es.keyFindings?.length) {
+            content += "\n\n" + es.keyFindings.map((f: string) => `• ${f}`).join("\n");
+          }
+          sections.push({ title: "Final Conclusion", content });
+        }
 
-      const corePhases = structured.phases.filter(p => p.output && p.status === "passed");
-      const observationPhases = corePhases.filter(p => ["phase_1", "phase_2", "phase_3", "psych_1", "psych_2", "psych_3"].includes(p.phaseId));
-      const integrityPhases = corePhases.filter(p => ["phase_19", "phase_20", "phase_21", "phase_22"].includes(p.phaseId));
-      const residualPhases = corePhases.filter(p => ["phase_23"].includes(p.phaseId));
-      const analyticalPhases = corePhases.filter(p =>
-        !observationPhases.includes(p) && !integrityPhases.includes(p) && !residualPhases.includes(p) && p.phaseId !== "phase_24"
-      );
+        const corePhases = structured.phases.filter(p => p.output && p.status === "passed");
+        const observationPhases = corePhases.filter(p => ["phase_1", "phase_2", "phase_3", "psych_1", "psych_2", "psych_3"].includes(p.phaseId));
+        const integrityPhases = corePhases.filter(p => ["phase_19", "phase_20", "phase_21", "phase_22"].includes(p.phaseId));
+        const residualPhases = corePhases.filter(p => ["phase_23"].includes(p.phaseId));
+        const analyticalPhases = corePhases.filter(p =>
+          !observationPhases.includes(p) && !integrityPhases.includes(p) && !residualPhases.includes(p) && p.phaseId !== "phase_24"
+        );
 
-      if (observationPhases.length > 0) {
-        const combined = observationPhases.map(p => {
-          const lines = (p.output || "").split("\n").filter(l => l.trim().length > 10).slice(0, 8);
-          return lines.join("\n");
-        }).join("\n\n");
-        if (combined.trim()) sections.push({ title: "Core Findings", content: combined });
-      }
+        if (observationPhases.length > 0) {
+          const combined = observationPhases.map(p => {
+            const lines = (p.output || "").split("\n").filter(l => l.trim().length > 10).slice(0, 8);
+            return lines.join("\n");
+          }).join("\n\n");
+          if (combined.trim()) sections.push({ title: "Core Findings", content: combined });
+        }
 
-      if (analyticalPhases.length > 0) {
-        const combined = analyticalPhases.map(p => {
-          const lines = (p.output || "").split("\n").filter(l => l.trim().length > 10).slice(0, 6);
-          return lines.join("\n");
-        }).join("\n\n");
-        if (combined.trim()) sections.push({ title: "Key Supporting Reasoning", content: combined });
-      }
+        if (analyticalPhases.length > 0) {
+          const combined = analyticalPhases.map(p => {
+            const lines = (p.output || "").split("\n").filter(l => l.trim().length > 10).slice(0, 6);
+            return lines.join("\n");
+          }).join("\n\n");
+          if (combined.trim()) sections.push({ title: "Key Supporting Reasoning", content: combined });
+        }
 
-      if (integrityPhases.length > 0) {
-        const combined = integrityPhases.map(p => {
-          const lines = (p.output || "").split("\n").filter(l => l.trim().length > 10).slice(0, 6);
-          return lines.join("\n");
-        }).join("\n\n");
-        if (combined.trim()) sections.push({ title: "Contradictions & Integrity Findings", content: combined });
-      }
+        if (integrityPhases.length > 0) {
+          const combined = integrityPhases.map(p => {
+            const lines = (p.output || "").split("\n").filter(l => l.trim().length > 10).slice(0, 6);
+            return lines.join("\n");
+          }).join("\n\n");
+          if (combined.trim()) sections.push({ title: "Contradictions & Integrity Findings", content: combined });
+        }
 
-      if (residualPhases.length > 0) {
-        const combined = residualPhases.map(p => {
-          const lines = (p.output || "").split("\n").filter(l => l.trim().length > 10).slice(0, 6);
-          return lines.join("\n");
-        }).join("\n\n");
-        if (combined.trim()) sections.push({ title: "Residual Uncertainty", content: combined });
-      }
+        if (residualPhases.length > 0) {
+          const combined = residualPhases.map(p => {
+            const lines = (p.output || "").split("\n").filter(l => l.trim().length > 10).slice(0, 6);
+            return lines.join("\n");
+          }).join("\n\n");
+          if (combined.trim()) sections.push({ title: "Residual Uncertainty", content: combined });
+        }
 
-      const finalPhase = corePhases.find(p => p.phaseId === "phase_24" || p.phaseId === "psych_10");
-      if (finalPhase?.output) {
-        const lines = (finalPhase.output).split("\n").filter(l => l.trim().length > 10).slice(0, 10);
-        if (lines.length > 0) sections.push({ title: "Final Determination", content: lines.join("\n") });
-      }
+        const finalPhase = corePhases.find(p => p.phaseId === "phase_24" || p.phaseId === "psych_10");
+        if (finalPhase?.output) {
+          const lines = (finalPhase.output).split("\n").filter(l => l.trim().length > 10).slice(0, 10);
+          if (lines.length > 0) sections.push({ title: "Final Determination", content: lines.join("\n") });
+        }
 
-      if (structured.executiveSummary?.recommendations?.length) {
-        sections.push({
-          title: "Recommendations",
-          content: structured.executiveSummary.recommendations.map((r: string) => `• ${r}`).join("\n"),
-        });
+        if (structured.executiveSummary?.recommendations?.length) {
+          sections.push({
+            title: "Recommendations",
+            content: structured.executiveSummary.recommendations.map((r: string) => `• ${r}`).join("\n"),
+          });
+        }
       }
 
       res.json({

@@ -41,7 +41,8 @@ The application has distinct Public User Interface and Admin Control Panel layer
 - **Integrity Score System**: Route-aware scoring adjusting retry penalties and certification labels.
 - **Emergent Function Detection Layer (EFDL)**: Detects, logs, scores, and manages novel AI behaviors.
 - **Canonical Proof Chain (v2)**: Unified hash formula across all executors using `SHA-256(prevHash|phaseId|phaseInputHash|phaseOutputHash|timestamp)`.
-- **Synthesized Report Endpoints**: Compile structured multi-section analysis from phase outputs.
+- **Final Answer Synthesis Engine**: Post-completion pipeline that transforms raw multi-phase protocol output into clean, human-readable answers. Uses GPT-4o with strict synthesis prompt, quality gates, and prohibited pattern detection. Stored in `sessions.synthesizedOutput` and served as primary `protocolOutput` in all API responses. Module: `server/lib/runtime/final-answer-synthesizer.ts`.
+- **Synthesized Report Endpoints**: Compile structured multi-section analysis from synthesized output (when available) or raw phase outputs (fallback).
 - **Public Session Evidence Layer**: Session view includes inline synthesis, comparative analysis with public-safe AI summary, objective scorecard, execution profile, proof verification, and phase timeline. Standalone `/verify` page for anonymous third-party proof chain verification.
 - **Output Bundle System**: Stores structured JSON bundles of completed sessions.
 - **Execution Mode & Permission System**: Two-tier role system (User/Admin) with immutable logging of hardlock overrides.
