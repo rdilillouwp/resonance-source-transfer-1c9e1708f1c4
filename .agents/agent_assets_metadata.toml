@@ -144,3 +144,9 @@ id = "6kJYP4PgVn2Z27YFKED8B"
 uri = "file://real-world-validation-report.md"
 type = "text"
 title = "RESONANCE — Final Real-World Validation Report"
+
+[[outputs]]
+id = "Zs_lCOpdXqP9tSpakrg1A"
+uri = "file://.local/acquisition-validation-report.md"
+type = "text"
+title = "RESONANCE Acquisition-Grade Validation Report"

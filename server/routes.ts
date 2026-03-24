@@ -11046,6 +11046,8 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
     } catch (err: any) {
       console.error("[BENCHMARK] Export error:", err);
       res.status(500).json({ message: err?.message || "Failed to export benchmarks" });
+    }
+  });
 
   app.post("/api/admin/evaluations/create", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
