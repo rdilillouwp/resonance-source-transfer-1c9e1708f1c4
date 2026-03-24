@@ -53,8 +53,13 @@ The application has distinct Public User Interface and Admin Control Panel layer
 - **User Profile Portal**: Provides authenticated users with invite code info, session history, and options for more uses or credits.
 - **User Account System**: Email/password registration and login with bcrypt, Google/GitHub OAuth, TOTP 2FA, email verification, password reset, and DB-backed auth sessions.
 - **Security Architecture**: Uses httpOnly, secure, sameSite:lax cookies for auth sessions with DB-backed persistence. OAuth flows include cryptographic state parameter validation.
-- **Benchmark Dataset System**: Curated benchmark inputs across 5 categories with automated comparison scoring against single-pass GPT-4 and RESONANCE pipeline outputs.
+- **Benchmark Dataset System**: Curated benchmark inputs across 5 categories with automated comparison scoring against single-pass GPT-4 and RESONANCE pipeline outputs. Batch run endpoint (`/api/admin/benchmarks/run-batch`) for automated regression testing.
 - **Human Evaluation Tool**: Blind A/B comparison interface for human reviewers to rate outputs for depth, accuracy, specificity, and actionability.
+- **Session Finalization Pipeline**: Consolidated `finalizeSession()` function handles ECPE summary, quality gate, confidence evaluation, objective scoring, value-per-run, and synthesis in a single codepath. Session transitions through "finalizing" status during synthesis, then "completed". Includes graceful synthesis fallback (extracts last phase output if OpenAI call fails).
+- **Content-Aware Phase Skipping**: Runtime check skips irrelevant phases (music/media classification, platform risk) when input signals don't match, reducing unnecessary API calls and execution time.
+- **Phase Result Cache**: In-memory hash-based cache for benchmark mode reduces cost on repeated/identical inputs. TTL-based eviction with 200-entry max.
+- **Session Recovery**: On server startup, detects interrupted sessions (in_progress/finalizing for >5min) and classifies them as recoverable, failed, or auto-completed. Audit-logged for admin visibility.
+- **Admin Analytics Trends**: `/api/admin/analytics/trends` endpoint provides quality trends over time, cost trends, phase timing breakdowns, failure mode analysis, and route profile statistics.
 
 ## External Dependencies
 - **Database**: PostgreSQL

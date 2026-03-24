@@ -180,6 +180,53 @@ app.use((req, res, next) => {
   });
 
   const { storage } = await import("./storage");
+
+  (async () => {
+    try {
+      const stuckSessions = await storage.detectStuckSessions(5);
+      if (stuckSessions.length > 0) {
+        console.log(`[RECOVERY] Found ${stuckSessions.length} interrupted session(s) from prior run`);
+        for (const s of stuckSessions) {
+          if (s.status === "finalizing") {
+            console.log(`[RECOVERY] Session ${s.id}: Was finalizing — marking completed (synthesis may be lost)`);
+            await storage.updateSessionStatus(s.id, "completed", undefined);
+            await storage.createAuditLog({
+              sessionId: s.id,
+              action: "session_recovery_finalized",
+              details: { previousStatus: "finalizing", recoveredAt: new Date().toISOString() },
+            });
+          } else {
+            const phaseExecs = await storage.getPhaseExecutions(s.id);
+            const passedCount = phaseExecs.filter(pe => pe.status === "passed").length;
+            if (passedCount > 0 && s.currentPhaseIndex > 0) {
+              console.log(`[RECOVERY] Session ${s.id}: Resumable — ${passedCount} phases passed, current index ${s.currentPhaseIndex}. Marking recoverable.`);
+              await storage.createAuditLog({
+                sessionId: s.id,
+                action: "session_recovery_detected",
+                details: {
+                  passedPhases: passedCount,
+                  currentPhaseIndex: s.currentPhaseIndex,
+                  previousStatus: s.status,
+                  recoveredAt: new Date().toISOString(),
+                },
+              });
+            } else {
+              console.log(`[RECOVERY] Session ${s.id}: No progress — marking failed`);
+              await storage.updateSessionStatus(s.id, "failed", undefined);
+              await storage.createAuditLog({
+                sessionId: s.id,
+                action: "session_recovery_failed",
+                details: { previousStatus: s.status, reason: "No phases completed before interruption" },
+              });
+            }
+          }
+        }
+      }
+    } catch (err) {
+      console.error("[RECOVERY] Startup session recovery failed:", err);
+    }
+  })();
+
   const rateLimitCleanupInterval = setInterval(async () => {
     try {
       const cleaned = await storage.cleanupExpiredRateLimits();

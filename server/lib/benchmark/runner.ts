@@ -79,7 +79,7 @@ export async function runPipelineForBenchmark(input: string): Promise<{ output: 
 
   for (let i = 0; i < maxPhases; i++) {
     const currentSession = await storage.getSession(session.id);
-    if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed" || currentSession.status === "failed") {
+    if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed" || currentSession.status === "finalizing" || currentSession.status === "failed") {
       break;
     }
 
@@ -100,7 +100,16 @@ export async function runPipelineForBenchmark(input: string): Promise<{ output: 
     }
   }
 
-  const finalSession = await storage.getSession(session.id);
+  let finalSession = await storage.getSession(session.id);
+
+  if (finalSession?.status === "finalizing") {
+    for (let wait = 0; wait < 60; wait++) {
+      await new Promise(r => setTimeout(r, 2000));
+      finalSession = await storage.getSession(session.id);
+      if (finalSession?.status !== "finalizing") break;
+    }
+  }
+
   const isTerminal = finalSession && (finalSession.status === "completed" || finalSession.status === "hardlocked" || finalSession.status === "failed");
 
   if (!isTerminal && completedCount > 0) {

@@ -8005,8 +8005,9 @@ Be specific about content differences, not process details. Do not mention inter
       const totalPhases = sessionPhaseRoute.length;
       const completedCount = Math.min(completedPhases.length, totalPhases);
 
-      let status: "running" | "completed" | "hardlocked" | "hardlocked_reviewable" | "knowledge_gap" | "cancelled" = "running";
+      let status: "running" | "completed" | "finalizing" | "hardlocked" | "hardlocked_reviewable" | "knowledge_gap" | "cancelled" = "running";
       if (session.status === "completed") status = "completed";
+      else if (session.status === "finalizing") status = "finalizing";
       else if (session.status === "knowledge_gap") status = "knowledge_gap";
       else if (session.status === "hardlocked_reviewable") status = "hardlocked_reviewable";
       else if (session.status === "hardlocked") status = "hardlocked";
@@ -8100,9 +8101,16 @@ Be specific about content differences, not process details. Do not mention inter
 
       let protocolOutput: string | null = null;
       const logs = await storage.getAuditLogs(sessionId);
-      if (isAdmin || status === "completed" || status === "hardlocked" || status === "knowledge_gap") {
+      const isTerminal = status === "completed" || status === "finalizing" || status === "hardlocked" || status === "knowledge_gap";
+      if (isAdmin || isTerminal) {
         if (session.synthesizedOutput) {
           protocolOutput = sanitizeProtocolOutput(session.synthesizedOutput);
+        } else if (status === "finalizing") {
+          const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
+          if (passedLogs.length > 0) {
+            const lastPassedLog = passedLogs[passedLogs.length - 1];
+            protocolOutput = sanitizeProtocolOutput((lastPassedLog.output || "").slice(0, 50000));
+          }
         } else {
           const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
           const lastPassedLog = passedLogs[0];
@@ -8112,6 +8120,7 @@ Be specific about content differences, not process details. Do not mention inter
         }
       }
       const protocolComplete = status === "completed";
+      const synthesisInProgress = status === "finalizing";
 
       const tokenSummary = logs.reduce((acc, log) => {
         const d = log.details as any;
@@ -8155,7 +8164,7 @@ Be specific about content differences, not process details. Do not mention inter
         executionPath: session.executionPath ?? scDetails?.execution_path ?? null,
       } : null;
 
-      const proofStatus: "running" | "completed" | "hardlocked" = status === "knowledge_gap" || status === "hardlocked_reviewable" ? "completed" : status === "cancelled" ? "running" : status;
+      const proofStatus: "running" | "completed" | "hardlocked" = status === "knowledge_gap" || status === "hardlocked_reviewable" ? "completed" : status === "cancelled" || status === "finalizing" ? "running" : status as "running" | "completed" | "hardlocked";
       const routeSelectionLog = logs.find(l => l.action === "route_selection");
       const routeSelectionTier = (routeSelectionLog?.details as Record<string, unknown> | null)?.complexityTier as ComplexityTier | undefined;
       const sessionTier: ComplexityTier = routeSelectionTier || inferTierFromPhaseCount(sessionPhaseRoute.length);
@@ -8229,6 +8238,7 @@ Be specific about content differences, not process details. Do not mention inter
         standardError,
         protocolOutput,
         protocolComplete,
+        synthesisInProgress,
         hardlockReason,
         knowledgeGapDetected,
         phaseTimeline: (isAdmin || status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? phaseTimeline : null,
@@ -11661,6 +11671,229 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
     } catch (err: any) {
       console.error("[BENCHMARK] Export error:", err);
       res.status(500).json({ message: err?.message || "Failed to export benchmarks" });
+    }
+  });
+
+  app.post("/api/admin/benchmarks/run-batch", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const { category, limit: batchLimit } = req.body;
+      const maxRuns = Math.min(Number(batchLimit) || 5, 20);
+
+      const allBenchmarks = await storage.listBenchmarks();
+      const allResults = await storage.listBenchmarkResults();
+      const resultsMap = new Map<number, boolean>();
+      for (const r of allResults) {
+        if (r.status === "completed") resultsMap.set(r.benchmarkId, true);
+      }
+
+      let candidates = allBenchmarks.filter(b => !resultsMap.has(b.id));
+      if (category) {
+        candidates = candidates.filter(b => b.category === category);
+      }
+      const toRun = candidates.slice(0, maxRuns);
+
+      if (toRun.length === 0) {
+        return res.json({ message: "No unrun benchmarks found", started: 0, ids: [] });
+      }
+
+      res.json({ message: `Starting ${toRun.length} benchmark runs`, started: toRun.length, ids: toRun.map(b => b.id) });
+
+      const { runBenchmark } = await import("./lib/benchmark/runner");
+      const { scoreBenchmark } = await import("./lib/benchmark/scorer");
+
+      for (const benchmark of toRun) {
+        try {
+          console.log(`[BENCHMARK-BATCH] Running benchmark ${benchmark.id}: "${benchmark.inputText.slice(0, 60)}..."`);
+          const benchResult = await runBenchmark(benchmark.inputText);
+
+          if (benchResult.singlePassFailed && benchResult.pipelineFailed) {
+            await storage.createBenchmarkResult({
+              benchmarkId: benchmark.id, status: "failed",
+              singlePassOutput: "", pipelineOutput: "",
+              singlePassScore: null, pipelineScore: null,
+              contradictionCountSingle: 0, contradictionCountPipeline: 0,
+              citationCountSingle: 0, citationCountPipeline: 0,
+              structuralScoreSingle: 0, structuralScorePipeline: 0,
+              clarityScoreSingle: 0, clarityScorePipeline: 0,
+              findingSpecificitySingle: 0, findingSpecificityPipeline: 0,
+              verdict: "ERROR",
+            });
+            continue;
+          }
+
+          const scoreResult = await scoreBenchmark(benchmark.inputText, benchResult.singlePassOutput || "", benchResult.pipelineOutput || "");
+          if (scoreResult.scored) {
+            await storage.createBenchmarkResult({
+              benchmarkId: benchmark.id, status: "completed",
+              singlePassOutput: benchResult.singlePassOutput || "",
+              pipelineOutput: benchResult.pipelineOutput || "",
+              singlePassScore: { composite: scoreResult.singlePassScore },
+              pipelineScore: { composite: scoreResult.pipelineScore },
+              contradictionCountSingle: scoreResult.contradictionCountSingle,
+              contradictionCountPipeline: scoreResult.contradictionCountPipeline,
+              citationCountSingle: scoreResult.citationCountSingle,
+              citationCountPipeline: scoreResult.citationCountPipeline,
+              structuralScoreSingle: scoreResult.structuralScoreSingle,
+              structuralScorePipeline: scoreResult.structuralScorePipeline,
+              clarityScoreSingle: scoreResult.clarityScoreSingle,
+              clarityScorePipeline: scoreResult.clarityScorePipeline,
+              findingSpecificitySingle: scoreResult.findingSpecificitySingle,
+              findingSpecificityPipeline: scoreResult.findingSpecificityPipeline,
+              verdict: scoreResult.verdict,
+            });
+            console.log(`[BENCHMARK-BATCH] Benchmark ${benchmark.id} complete: ${scoreResult.verdict}`);
+          } else {
+            await storage.createBenchmarkResult({
+              benchmarkId: benchmark.id, status: "completed",
+              singlePassOutput: benchResult.singlePassOutput || "",
+              pipelineOutput: benchResult.pipelineOutput || "",
+              singlePassScore: null, pipelineScore: null,
+              contradictionCountSingle: 0, contradictionCountPipeline: 0,
+              citationCountSingle: 0, citationCountPipeline: 0,
+              structuralScoreSingle: 0, structuralScorePipeline: 0,
+              clarityScoreSingle: 0, clarityScorePipeline: 0,
+              findingSpecificitySingle: 0, findingSpecificityPipeline: 0,
+              verdict: "SCORING_ERROR",
+            });
+          }
+        } catch (err: any) {
+          console.error(`[BENCHMARK-BATCH] Benchmark ${benchmark.id} failed:`, err);
+          await storage.createBenchmarkResult({
+            benchmarkId: benchmark.id, status: "failed",
+            singlePassOutput: "", pipelineOutput: "",
+            singlePassScore: null, pipelineScore: null,
+            contradictionCountSingle: 0, contradictionCountPipeline: 0,
+            citationCountSingle: 0, citationCountPipeline: 0,
+            structuralScoreSingle: 0, structuralScorePipeline: 0,
+            clarityScoreSingle: 0, clarityScorePipeline: 0,
+            findingSpecificitySingle: 0, findingSpecificityPipeline: 0,
+            verdict: "ERROR",
+          });
+        }
+      }
+      console.log(`[BENCHMARK-BATCH] Batch complete: ${toRun.length} benchmarks processed`);
+    } catch (err: any) {
+      console.error("[BENCHMARK-BATCH] Batch run error:", err);
+      if (!res.headersSent) {
+        res.status(500).json({ message: err?.message || "Batch benchmark run failed" });
+      }
+    }
+  });
+
+  app.get("/api/admin/analytics/trends", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+
+      const daysBack = Number(req.query.days) || 30;
+      const fromDate = new Date(Date.now() - daysBack * 24 * 60 * 60 * 1000);
+
+      const qualityResult = await db.execute(sql`
+        SELECT
+          DATE(s.created_at) AS day,
+          COUNT(*)::int AS total_sessions,
+          COUNT(*) FILTER (WHERE s.status = 'completed')::int AS completed,
+          COUNT(*) FILTER (WHERE s.status IN ('hardlocked', 'hardlocked_reviewable'))::int AS hardlocked,
+          COUNT(*) FILTER (WHERE s.status = 'failed')::int AS failed,
+          ROUND(AVG(CASE WHEN s.status = 'completed' THEN EXTRACT(EPOCH FROM (s.updated_at - s.created_at)) END)::numeric, 1) AS avg_duration_sec,
+          ROUND(AVG(CASE
+            WHEN (s.adaptive_intelligence->>'valuePerRunScore') IS NOT NULL
+            THEN (s.adaptive_intelligence->>'valuePerRunScore')::numeric
+          END), 2) AS avg_quality_score,
+          ROUND(AVG(CASE
+            WHEN (s.adaptive_intelligence->>'confidenceLevel') = 'high' THEN 3
+            WHEN (s.adaptive_intelligence->>'confidenceLevel') = 'medium' THEN 2
+            WHEN (s.adaptive_intelligence->>'confidenceLevel') = 'low' THEN 1
+          END), 2) AS avg_confidence
+        FROM sessions s
+        WHERE s.created_at >= ${fromDate}
+        GROUP BY DATE(s.created_at)
+        ORDER BY day ASC
+      `);
+
+      const costResult = await db.execute(sql`
+        SELECT
+          DATE(s.created_at) AS day,
+          COALESCE(SUM(
+            CASE WHEN (al.details->>'promptTokens') ~ '^\d+$'
+              THEN (al.details->>'promptTokens')::numeric / 1000000.0 * 2.50
+              ELSE 0 END
+            + CASE WHEN (al.details->>'completionTokens') ~ '^\d+$'
+              THEN (al.details->>'completionTokens')::numeric / 1000000.0 * 10.00
+              ELSE 0 END
+          ), 0)::numeric(10,4) AS total_cost_usd,
+          COALESCE(SUM(
+            CASE WHEN (al.details->>'promptTokens') ~ '^\d+$'
+              THEN (al.details->>'promptTokens')::int ELSE 0 END
+          ), 0)::int AS total_prompt_tokens,
+          COALESCE(SUM(
+            CASE WHEN (al.details->>'completionTokens') ~ '^\d+$'
+              THEN (al.details->>'completionTokens')::int ELSE 0 END
+          ), 0)::int AS total_completion_tokens
+        FROM sessions s
+        LEFT JOIN audit_logs al ON al.session_id = s.id
+          AND al.action IN ('phase_passed', 'phase_failed')
+          AND al.details->>'promptTokens' IS NOT NULL
+        WHERE s.created_at >= ${fromDate}
+        GROUP BY DATE(s.created_at)
+        ORDER BY day ASC
+      `);
+
+      const phaseTimingResult = await db.execute(sql`
+        SELECT
+          pe.phase_id,
+          COUNT(*)::int AS executions,
+          ROUND(AVG(EXTRACT(EPOCH FROM (pe.updated_at - pe.created_at)))::numeric, 2) AS avg_duration_sec,
+          SUM(pe.retries)::int AS total_retries,
+          COUNT(*) FILTER (WHERE pe.status = 'passed')::int AS passed,
+          COUNT(*) FILTER (WHERE pe.status = 'failed' OR pe.status = 'hardlocked')::int AS failed
+        FROM phase_executions pe
+        JOIN sessions s ON s.id = pe.session_id
+        WHERE s.created_at >= ${fromDate}
+        GROUP BY pe.phase_id
+        ORDER BY pe.phase_id
+      `);
+
+      const failureModeResult = await db.execute(sql`
+        SELECT
+          al.action,
+          COUNT(*)::int AS count,
+          COUNT(DISTINCT al.session_id)::int AS affected_sessions
+        FROM audit_logs al
+        JOIN sessions s ON s.id = al.session_id
+        WHERE s.created_at >= ${fromDate}
+          AND al.action IN (
+            'hardlock_triggered', 'quality_gate_result', 'synthesis_fallback_applied',
+            'phase_skipped_irrelevant', 'session_recovery_detected', 'session_recovery_failed',
+            'phase_cache_hit', 'knowledge_gap_detected', 'self_correction'
+          )
+        GROUP BY al.action
+        ORDER BY count DESC
+      `);
+
+      const routeProfileResult = await db.execute(sql`
+        SELECT
+          COALESCE(s.route_profile, 'unknown') AS profile,
+          COUNT(*)::int AS total,
+          COUNT(*) FILTER (WHERE s.status = 'completed')::int AS completed,
+          ROUND(AVG(EXTRACT(EPOCH FROM (s.updated_at - s.created_at)))::numeric, 1) AS avg_duration_sec
+        FROM sessions s
+        WHERE s.created_at >= ${fromDate}
+        GROUP BY COALESCE(s.route_profile, 'unknown')
+        ORDER BY total DESC
+      `);
+
+      res.json({
+        qualityTrends: qualityResult.rows,
+        costTrends: costResult.rows,
+        phaseTimings: phaseTimingResult.rows,
+        failureModes: failureModeResult.rows,
+        routeProfiles: routeProfileResult.rows,
+        dateRange: { from: fromDate.toISOString(), to: new Date().toISOString(), daysBack },
+      });
+    } catch (err: any) {
+      console.error("[ANALYTICS] Trends query error:", err);
+      res.status(500).json({ message: err?.message || "Failed to compute analytics trends" });
     }
   });
 

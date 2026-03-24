@@ -895,7 +895,7 @@ export class DatabaseStorage implements IStorage {
   async detectStuckSessions(inactivityMinutes: number = 15): Promise<Session[]> {
     const cutoff = new Date(Date.now() - inactivityMinutes * 60 * 1000);
     const inProgressSessions = await db.select().from(sessions)
-      .where(sql`status IN ('in_progress', 'running')`);
+      .where(sql`status IN ('in_progress', 'running', 'finalizing')`);
 
     const watchdogActions = new Set([
       "stuck_session_detected",
