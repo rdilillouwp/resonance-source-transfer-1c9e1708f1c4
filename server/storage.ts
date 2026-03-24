@@ -39,9 +39,11 @@ import {
   accounts, passwordResetTokens,
   type Account, type InsertAccount,
   type PasswordResetToken, type InsertPasswordResetToken,
-  benchmarks, benchmarkResults,
+benchmarks, benchmarkResults,
   type Benchmark, type InsertBenchmark,
   type BenchmarkResult, type InsertBenchmarkResult,
+  evaluationSets, evaluationResponses,
+  type EvaluationSet, type InsertEvaluationSet, type EvaluationResponse, type InsertEvaluationResponse,
 } from "@shared/schema";
 import { eq, desc, asc, and, gte, gt, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -425,6 +427,17 @@ export interface IStorage {
   getBenchmarkResultsByBenchmark(benchmarkId: number): Promise<BenchmarkResult[]>;
   listBenchmarkResults(): Promise<BenchmarkResult[]>;
   updateBenchmarkResult(id: number, updates: Partial<BenchmarkResult>): Promise<BenchmarkResult>;
+
+  createEvaluationSet(data: InsertEvaluationSet): Promise<EvaluationSet>;
+  getEvaluationSet(id: number): Promise<EvaluationSet | undefined>;
+  getEvaluationSetByToken(token: string): Promise<EvaluationSet | undefined>;
+  listEvaluationSets(): Promise<EvaluationSet[]>;
+  deleteEvaluationSet(id: number): Promise<void>;
+
+  createEvaluationResponse(data: InsertEvaluationResponse): Promise<EvaluationResponse>;
+  getEvaluationResponsesBySet(evaluationSetId: number): Promise<EvaluationResponse[]>;
+  getAllEvaluationResponses(): Promise<EvaluationResponse[]>;
+  getEvaluationResponseCount(evaluationSetId: number): Promise<number>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2979,6 +2992,51 @@ export class DatabaseStorage implements IStorage {
       .where(eq(benchmarkResults.id, id))
       .returning();
     return updated;
+  }
+
+  async createEvaluationSet(data: InsertEvaluationSet): Promise<EvaluationSet> {
+    const [created] = await db.insert(evaluationSets).values(data).returning();
+    return created;
+  }
+
+  async getEvaluationSet(id: number): Promise<EvaluationSet | undefined> {
+    const [row] = await db.select().from(evaluationSets).where(eq(evaluationSets.id, id));
+    return row;
+  }
+
+  async getEvaluationSetByToken(token: string): Promise<EvaluationSet | undefined> {
+    const [row] = await db.select().from(evaluationSets).where(eq(evaluationSets.evaluationToken, token));
+    return row;
+  }
+
+  async listEvaluationSets(): Promise<EvaluationSet[]> {
+    return await db.select().from(evaluationSets).orderBy(desc(evaluationSets.createdAt));
+  }
+
+  async deleteEvaluationSet(id: number): Promise<void> {
+    await db.delete(evaluationResponses).where(eq(evaluationResponses.evaluationSetId, id));
+    await db.delete(evaluationSets).where(eq(evaluationSets.id, id));
+  }
+
+  async createEvaluationResponse(data: InsertEvaluationResponse): Promise<EvaluationResponse> {
+    const [created] = await db.insert(evaluationResponses).values(data).returning();
+    return created;
+  }
+
+  async getEvaluationResponsesBySet(evaluationSetId: number): Promise<EvaluationResponse[]> {
+    return await db.select().from(evaluationResponses)
+      .where(eq(evaluationResponses.evaluationSetId, evaluationSetId))
+      .orderBy(desc(evaluationResponses.createdAt));
+  }
+
+  async getAllEvaluationResponses(): Promise<EvaluationResponse[]> {
+    return await db.select().from(evaluationResponses).orderBy(desc(evaluationResponses.createdAt));
+  }
+
+  async getEvaluationResponseCount(evaluationSetId: number): Promise<number> {
+    const [result] = await db.select({ count: count() }).from(evaluationResponses)
+      .where(eq(evaluationResponses.evaluationSetId, evaluationSetId));
+    return result?.count ?? 0;
   }
 }
 

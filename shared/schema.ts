@@ -1246,3 +1246,41 @@ export type Benchmark = typeof benchmarks.$inferSelect;
 export type InsertBenchmark = z.infer<typeof insertBenchmarkSchema>;
 export type BenchmarkResult = typeof benchmarkResults.$inferSelect;
 export type InsertBenchmarkResult = z.infer<typeof insertBenchmarkResultSchema>;
+
+export const evaluationSets = pgTable("evaluation_sets", {
+  id: serial("id").primaryKey(),
+  inputText: text("input_text").notNull(),
+  outputA: text("output_a").notNull(),
+  outputB: text("output_b").notNull(),
+  outputASource: text("output_a_source").notNull(),
+  outputBSource: text("output_b_source").notNull(),
+  category: text("category"),
+  sourceSessionId: integer("source_session_id").references(() => sessions.id),
+  evaluationToken: text("evaluation_token").notNull().unique(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const evaluationResponses = pgTable("evaluation_responses", {
+  id: serial("id").primaryKey(),
+  evaluationSetId: integer("evaluation_set_id").references(() => evaluationSets.id).notNull(),
+  evaluatorId: text("evaluator_id").notNull(),
+  depthA: integer("depth_a").notNull(),
+  depthB: integer("depth_b").notNull(),
+  accuracyA: integer("accuracy_a").notNull(),
+  accuracyB: integer("accuracy_b").notNull(),
+  specificityA: integer("specificity_a").notNull(),
+  specificityB: integer("specificity_b").notNull(),
+  actionabilityA: integer("actionability_a").notNull(),
+  actionabilityB: integer("actionability_b").notNull(),
+  winner: text("winner").notNull(),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertEvaluationSetSchema = createInsertSchema(evaluationSets).omit({ id: true, createdAt: true });
+export const insertEvaluationResponseSchema = createInsertSchema(evaluationResponses).omit({ id: true, createdAt: true });
+
+export type EvaluationSet = typeof evaluationSets.$inferSelect;
+export type InsertEvaluationSet = z.infer<typeof insertEvaluationSetSchema>;
+export type EvaluationResponse = typeof evaluationResponses.$inferSelect;
+export type InsertEvaluationResponse = z.infer<typeof insertEvaluationResponseSchema>;

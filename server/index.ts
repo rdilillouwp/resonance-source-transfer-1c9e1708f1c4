@@ -46,7 +46,8 @@ app.use((req, res, next) => {
 
   const safeMethod = ["GET", "HEAD", "OPTIONS"].includes(req.method);
   const isExternalApi = req.path.startsWith("/v1/");
-  if (!safeMethod && req.path.startsWith("/api") && !isExternalApi) {
+  const isPublicEvaluate = req.path.startsWith("/api/public/evaluate/");
+  if (!safeMethod && req.path.startsWith("/api") && !isExternalApi && !isPublicEvaluate) {
     const headerToken = req.headers[CSRF_HEADER] as string | undefined;
     if (!headerToken || headerToken !== csrfToken) {
       return res.status(403).json({ message: "Invalid CSRF token." });

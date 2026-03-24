@@ -11046,6 +11046,295 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
     } catch (err: any) {
       console.error("[BENCHMARK] Export error:", err);
       res.status(500).json({ message: err?.message || "Failed to export benchmarks" });
+
+  app.post("/api/admin/evaluations/create", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const { inputText, outputA, outputB, outputASource, outputBSource, category, sourceSessionId } = req.body;
+      if (!inputText || !outputA || !outputB || !outputASource || !outputBSource) {
+        return res.status(400).json({ message: "Missing required fields: inputText, outputA, outputB, outputASource, outputBSource" });
+      }
+      const validSources = ["single_pass", "pipeline"];
+      if (!validSources.includes(outputASource) || !validSources.includes(outputBSource)) {
+        return res.status(400).json({ message: "outputASource and outputBSource must be 'single_pass' or 'pipeline'" });
+      }
+      const shouldSwap = Math.random() < 0.5;
+      const evaluationToken = randomUUID().replace(/-/g, "").slice(0, 24);
+      const evalSet = await storage.createEvaluationSet({
+        inputText,
+        outputA: shouldSwap ? outputB : outputA,
+        outputB: shouldSwap ? outputA : outputB,
+        outputASource: shouldSwap ? outputBSource : outputASource,
+        outputBSource: shouldSwap ? outputASource : outputBSource,
+        category: category || null,
+        sourceSessionId: sourceSessionId ? Number(sourceSessionId) : null,
+        evaluationToken,
+      });
+      res.json(evalSet);
+    } catch (err: any) {
+      console.error("POST /api/admin/evaluations/create error:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/admin/evaluations/create-batch", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const { items } = req.body;
+      if (!Array.isArray(items) || items.length === 0) {
+        return res.status(400).json({ message: "items must be a non-empty array" });
+      }
+      const results = [];
+      for (const item of items) {
+        const { inputText, outputA, outputB, outputASource, outputBSource, category, sourceSessionId } = item;
+        if (!inputText || !outputA || !outputB || !outputASource || !outputBSource) continue;
+        const shouldSwap = Math.random() < 0.5;
+        const evaluationToken = randomUUID().replace(/-/g, "").slice(0, 24);
+        const evalSet = await storage.createEvaluationSet({
+          inputText,
+          outputA: shouldSwap ? outputB : outputA,
+          outputB: shouldSwap ? outputA : outputB,
+          outputASource: shouldSwap ? outputBSource : outputASource,
+          outputBSource: shouldSwap ? outputASource : outputBSource,
+          category: category || null,
+          sourceSessionId: sourceSessionId ? Number(sourceSessionId) : null,
+          evaluationToken,
+        });
+        results.push(evalSet);
+      }
+      res.json({ created: results.length, items: results });
+    } catch (err: any) {
+      console.error("POST /api/admin/evaluations/create-batch error:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/admin/evaluations", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const sets = await storage.listEvaluationSets();
+      const setsWithCounts = await Promise.all(
+        sets.map(async (s) => {
+          const responseCount = await storage.getEvaluationResponseCount(s.id);
+          return { ...s, responseCount };
+        })
+      );
+      res.json(setsWithCounts);
+    } catch (err: any) {
+      console.error("GET /api/admin/evaluations error:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/admin/evaluations/aggregate", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const sets = await storage.listEvaluationSets();
+      const allResponses = await storage.getAllEvaluationResponses();
+
+      const totalSets = sets.length;
+      const totalResponses = allResponses.length;
+      const uniqueEvaluators = new Set(allResponses.map(r => r.evaluatorId)).size;
+
+      let winsA = 0, winsB = 0, ties = 0;
+      let pipelineWins = 0, singlePassWins = 0;
+      const metricSums = { depthA: 0, depthB: 0, accuracyA: 0, accuracyB: 0, specificityA: 0, specificityB: 0, actionabilityA: 0, actionabilityB: 0 };
+      const pipelineMetrics = { depth: 0, accuracy: 0, specificity: 0, actionability: 0, count: 0 };
+      const singlePassMetrics = { depth: 0, accuracy: 0, specificity: 0, actionability: 0, count: 0 };
+
+      const setMap = new Map(sets.map(s => [s.id, s]));
+
+      for (const r of allResponses) {
+        if (r.winner === "a") winsA++;
+        else if (r.winner === "b") winsB++;
+        else ties++;
+
+        metricSums.depthA += r.depthA;
+        metricSums.depthB += r.depthB;
+        metricSums.accuracyA += r.accuracyA;
+        metricSums.accuracyB += r.accuracyB;
+        metricSums.specificityA += r.specificityA;
+        metricSums.specificityB += r.specificityB;
+        metricSums.actionabilityA += r.actionabilityA;
+        metricSums.actionabilityB += r.actionabilityB;
+
+        const evalSet = setMap.get(r.evaluationSetId);
+        if (evalSet) {
+          if (r.winner === "a" && evalSet.outputASource === "pipeline") pipelineWins++;
+          else if (r.winner === "a" && evalSet.outputASource === "single_pass") singlePassWins++;
+          else if (r.winner === "b" && evalSet.outputBSource === "pipeline") pipelineWins++;
+          else if (r.winner === "b" && evalSet.outputBSource === "single_pass") singlePassWins++;
+
+          const aIsPipeline = evalSet.outputASource === "pipeline";
+          if (aIsPipeline) {
+            pipelineMetrics.depth += r.depthA; pipelineMetrics.accuracy += r.accuracyA;
+            pipelineMetrics.specificity += r.specificityA; pipelineMetrics.actionability += r.actionabilityA;
+            singlePassMetrics.depth += r.depthB; singlePassMetrics.accuracy += r.accuracyB;
+            singlePassMetrics.specificity += r.specificityB; singlePassMetrics.actionability += r.actionabilityB;
+          } else {
+            singlePassMetrics.depth += r.depthA; singlePassMetrics.accuracy += r.accuracyA;
+            singlePassMetrics.specificity += r.specificityA; singlePassMetrics.actionability += r.actionabilityA;
+            pipelineMetrics.depth += r.depthB; pipelineMetrics.accuracy += r.accuracyB;
+            pipelineMetrics.specificity += r.specificityB; pipelineMetrics.actionability += r.actionabilityB;
+          }
+          pipelineMetrics.count++;
+          singlePassMetrics.count++;
+        }
+      }
+
+      const n = totalResponses || 1;
+      const categoryBreakdown: Record<string, { pipelineWins: number; singlePassWins: number; ties: number; total: number }> = {};
+      for (const r of allResponses) {
+        const evalSet = setMap.get(r.evaluationSetId);
+        const cat = evalSet?.category || "uncategorized";
+        if (!categoryBreakdown[cat]) categoryBreakdown[cat] = { pipelineWins: 0, singlePassWins: 0, ties: 0, total: 0 };
+        categoryBreakdown[cat].total++;
+        if (r.winner === "tie") { categoryBreakdown[cat].ties++; continue; }
+        if (evalSet) {
+          const winnerSource = r.winner === "a" ? evalSet.outputASource : evalSet.outputBSource;
+          if (winnerSource === "pipeline") categoryBreakdown[cat].pipelineWins++;
+          else categoryBreakdown[cat].singlePassWins++;
+        }
+      }
+
+      res.json({
+        totalSets,
+        totalResponses,
+        uniqueEvaluators,
+        winRates: {
+          outputA: totalResponses ? Math.round((winsA / totalResponses) * 100) : 0,
+          outputB: totalResponses ? Math.round((winsB / totalResponses) * 100) : 0,
+          tie: totalResponses ? Math.round((ties / totalResponses) * 100) : 0,
+        },
+        unblindedWinRates: {
+          pipeline: totalResponses ? Math.round((pipelineWins / totalResponses) * 100) : 0,
+          singlePass: totalResponses ? Math.round((singlePassWins / totalResponses) * 100) : 0,
+          tie: totalResponses ? Math.round((ties / totalResponses) * 100) : 0,
+        },
+        metricAverages: {
+          depthA: +(metricSums.depthA / n).toFixed(2),
+          depthB: +(metricSums.depthB / n).toFixed(2),
+          accuracyA: +(metricSums.accuracyA / n).toFixed(2),
+          accuracyB: +(metricSums.accuracyB / n).toFixed(2),
+          specificityA: +(metricSums.specificityA / n).toFixed(2),
+          specificityB: +(metricSums.specificityB / n).toFixed(2),
+          actionabilityA: +(metricSums.actionabilityA / n).toFixed(2),
+          actionabilityB: +(metricSums.actionabilityB / n).toFixed(2),
+        },
+        pipelineMetrics: pipelineMetrics.count > 0 ? {
+          depth: +(pipelineMetrics.depth / pipelineMetrics.count).toFixed(2),
+          accuracy: +(pipelineMetrics.accuracy / pipelineMetrics.count).toFixed(2),
+          specificity: +(pipelineMetrics.specificity / pipelineMetrics.count).toFixed(2),
+          actionability: +(pipelineMetrics.actionability / pipelineMetrics.count).toFixed(2),
+        } : null,
+        singlePassMetrics: singlePassMetrics.count > 0 ? {
+          depth: +(singlePassMetrics.depth / singlePassMetrics.count).toFixed(2),
+          accuracy: +(singlePassMetrics.accuracy / singlePassMetrics.count).toFixed(2),
+          specificity: +(singlePassMetrics.specificity / singlePassMetrics.count).toFixed(2),
+          actionability: +(singlePassMetrics.actionability / singlePassMetrics.count).toFixed(2),
+        } : null,
+        categoryBreakdown,
+      });
+    } catch (err: any) {
+      console.error("GET /api/admin/evaluations/aggregate error:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/admin/evaluations/:id/responses", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ message: "Invalid evaluation set ID" });
+      const responses = await storage.getEvaluationResponsesBySet(id);
+      res.json(responses);
+    } catch (err: any) {
+      console.error("GET /api/admin/evaluations/:id/responses error:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.delete("/api/admin/evaluations/:id", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ message: "Invalid evaluation set ID" });
+      await storage.deleteEvaluationSet(id);
+      res.json({ success: true });
+    } catch (err: any) {
+      console.error("DELETE /api/admin/evaluations/:id error:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/public/evaluate/:token", async (req, res) => {
+    try {
+      const { token } = req.params;
+      const evalSet = await storage.getEvaluationSetByToken(token);
+      if (!evalSet) return res.status(404).json({ message: "Evaluation not found" });
+      res.json({
+        id: evalSet.id,
+        inputText: evalSet.inputText,
+        outputA: evalSet.outputA,
+        outputB: evalSet.outputB,
+        category: evalSet.category,
+      });
+    } catch (err: any) {
+      console.error("GET /api/public/evaluate/:token error:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/public/evaluate/:token", async (req, res) => {
+    try {
+      const clientIp = getClientIp(req);
+      const rateLimitKey = `eval_submit:${clientIp}`;
+      const rateCheck = await storage.checkAndIncrementRateLimit(rateLimitKey, 30, 60 * 60 * 1000);
+      if (!rateCheck.allowed) {
+        return res.status(429).json({ message: "Too many submissions. Please try again later." });
+      }
+
+      const { token } = req.params;
+      const evalSet = await storage.getEvaluationSetByToken(token);
+      if (!evalSet) return res.status(404).json({ message: "Evaluation not found" });
+
+      const { evaluatorId, depthA, depthB, accuracyA, accuracyB, specificityA, specificityB, actionabilityA, actionabilityB, winner, notes } = req.body;
+      if (!evaluatorId || !winner) {
+        return res.status(400).json({ message: "Missing required fields: evaluatorId, winner" });
+      }
+      if (typeof evaluatorId !== "string" || evaluatorId.trim().length < 1 || evaluatorId.length > 100) {
+        return res.status(400).json({ message: "evaluatorId must be a non-empty string (max 100 chars)" });
+      }
+      if (!["a", "b", "tie"].includes(winner)) {
+        return res.status(400).json({ message: "winner must be 'a', 'b', or 'tie'" });
+      }
+      const ratings = [depthA, depthB, accuracyA, accuracyB, specificityA, specificityB, actionabilityA, actionabilityB];
+      for (const r of ratings) {
+        if (typeof r !== "number" || r < 1 || r > 5) {
+          return res.status(400).json({ message: "All ratings must be numbers between 1 and 5" });
+        }
+      }
+
+      const existing = await storage.getEvaluationResponsesBySet(evalSet.id);
+      const alreadySubmitted = existing.some(e => e.evaluatorId === evaluatorId.trim());
+      if (alreadySubmitted) {
+        return res.status(409).json({ message: "You have already submitted an evaluation for this set." });
+      }
+
+      const response = await storage.createEvaluationResponse({
+        evaluationSetId: evalSet.id,
+        evaluatorId: evaluatorId.trim(),
+        depthA, depthB,
+        accuracyA, accuracyB,
+        specificityA, specificityB,
+        actionabilityA, actionabilityB,
+        winner,
+        notes: notes || null,
+      });
+      res.json(response);
+    } catch (err: any) {
+      console.error("POST /api/public/evaluate/:token error:", err);
+      res.status(500).json({ message: "Internal server error" });
     }
   });
 

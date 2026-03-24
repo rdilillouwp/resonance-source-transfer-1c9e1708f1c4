@@ -21,6 +21,7 @@ const PrivacyPage = lazy(() => import("@/pages/public/privacy"));
 const AIDisclosurePage = lazy(() => import("@/pages/public/ai-disclosure"));
 const ReviewsPage = lazy(() => import("@/pages/public/reviews"));
 const MemoryPage = lazy(() => import("@/pages/public/memory"));
+const EvaluatePage = lazy(() => import("@/pages/public/evaluate"));
 const LoginPage = lazy(() => import("@/pages/public/login"));
 const RegisterPage = lazy(() => import("@/pages/public/register"));
 const ForgotPasswordPage = lazy(() => import("@/pages/public/forgot-password"));
@@ -139,6 +140,7 @@ function AppRouter() {
           <Route path="/profile" component={ProfilePage} />
           <Route path="/memory" component={MemoryPage} />
           <Route path="/session/:id/view" component={SessionView} />
+          <Route path="/evaluate/:token" component={EvaluatePage} />
           <Route path="/admin" nest component={AdminPanel} />
           <Route component={NotFound} />
         </Switch>
