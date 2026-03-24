@@ -138,3 +138,9 @@ id = "2RbfX2irVY0atTznSANri"
 uri = "file://pre-publication-report.md"
 type = "text"
 title = "RESONANCE Protocol — Pre-Publication Audit Report"
+
+[[outputs]]
+id = "6kJYP4PgVn2Z27YFKED8B"
+uri = "file://real-world-validation-report.md"
+type = "text"
+title = "RESONANCE — Final Real-World Validation Report"

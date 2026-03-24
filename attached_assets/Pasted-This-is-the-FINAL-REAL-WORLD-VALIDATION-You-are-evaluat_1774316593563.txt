@@ -1,0 +1,135 @@
+This is the FINAL REAL-WORLD VALIDATION.
+
+You are evaluating this product as a completely new user.
+
+You have:
+- zero prior knowledge
+- zero instructions
+- zero context
+- limited patience
+
+Do NOT assume anything.
+Do NOT be generous.
+Do NOT try to “figure it out.”
+
+Behave like a real person encountering this for the first time.
+
+--------------------------------------------------
+OBJECTIVE
+--------------------------------------------------
+
+Determine if this product is:
+
+• immediately understandable  
+• easy to start using  
+• clearly valuable  
+• worth coming back to  
+• worth paying for  
+
+--------------------------------------------------
+PHASE 1 — FIRST IMPRESSION (FIRST 30 SECONDS)
+--------------------------------------------------
+
+Without clicking anything yet:
+
+Answer:
+
+• What do you think this product is?
+• What do you think you’re supposed to do?
+• What do you think you’ll get?
+
+If ANY of those are unclear:
+→ explain exactly what caused confusion
+
+--------------------------------------------------
+PHASE 2 — INITIAL INTERACTION
+--------------------------------------------------
+
+Now try to use the product naturally.
+
+Do NOT search for help.
+Do NOT read extra explanations.
+
+Evaluate:
+
+• Was it obvious what to click?
+• Was it obvious what to input?
+• Did anything feel confusing or overwhelming?
+• Did you hesitate? Where?
+
+--------------------------------------------------
+PHASE 3 — OUTPUT EXPERIENCE
+--------------------------------------------------
+
+After receiving output:
+
+Evaluate:
+
+• Does this feel valuable?
+• Does it feel unique or generic?
+• Is it too long?
+• Can you quickly find useful insight?
+• Would you realistically read this?
+
+--------------------------------------------------
+PHASE 4 — EMOTIONAL RESPONSE
+--------------------------------------------------
+
+Answer:
+
+• Does this impress you?
+• Does it feel real or like typical AI output?
+• Do you trust it?
+• Would you share it?
+
+--------------------------------------------------
+PHASE 5 — RETURN INTENT
+--------------------------------------------------
+
+Answer:
+
+• Would you use this again?
+• Why or why not?
+
+--------------------------------------------------
+PHASE 6 — PAYMENT TEST
+--------------------------------------------------
+
+Answer:
+
+• Would you pay for this?
+• What would stop you?
+• What would make you pay?
+
+--------------------------------------------------
+PHASE 7 — INVESTOR LENS
+--------------------------------------------------
+
+Evaluate as an investor:
+
+• Is this clearly different from other AI tools?
+• Does this feel like a real product or a demo?
+• What creates doubt immediately?
+• Does this feel defensible?
+
+--------------------------------------------------
+OUTPUT FORMAT
+--------------------------------------------------
+
+Return:
+
+1. FIRST IMPRESSION (clear / confused + why)
+2. MAIN CONFUSION POINTS
+3. VALUE LEVEL (high / medium / low)
+4. OUTPUT USABILITY (easy / difficult)
+5. TRUST LEVEL (high / medium / low)
+6. WOULD USE AGAIN (yes / no + why)
+7. WOULD PAY (yes / no + why)
+8. INVESTOR CONFIDENCE (high / medium / low)
+9. TOP 3 ISSUES
+10. TOP 3 STRENGTHS
+11. FINAL VERDICT:
+
+READY FOR PUBLIC  
+or  
+NOT READY FOR PUBLIC
