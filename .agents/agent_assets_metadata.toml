@@ -150,3 +150,9 @@ id = "Zs_lCOpdXqP9tSpakrg1A"
 uri = "file://.local/acquisition-validation-report.md"
 type = "text"
 title = "RESONANCE Acquisition-Grade Validation Report"
+
+[[outputs]]
+id = "KlvzQwYceFUwdx14A5ez2"
+uri = "file://.local/implementation-audit-report.md"
+type = "text"
+title = "RESONANCE Implementation Audit — Full Truth Report"
