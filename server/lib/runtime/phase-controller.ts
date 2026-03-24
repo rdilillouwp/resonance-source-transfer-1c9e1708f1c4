@@ -123,11 +123,11 @@ async function advanceSessionInner(
     }
   }
 
-  // Filter phases to only those in the session's route (null = run all)
   const allPhases = protocol.definition.phases;
   const sessionPhaseRoute = session.phaseRoute as string[] | null;
+  const allPhasesById = new Map(allPhases.map((p: any) => [p.id, p]));
   const phases = sessionPhaseRoute
-    ? allPhases.filter((p: any) => sessionPhaseRoute.includes(p.id))
+    ? sessionPhaseRoute.map(id => allPhasesById.get(id)).filter(Boolean) as typeof allPhases
     : allPhases;
 
   const currentPhaseIndex = session.currentPhaseIndex;
@@ -828,6 +828,84 @@ async function advanceSessionInner(
       }
     } catch (err) {
       console.error("[ECPE] Session summary generation error:", err);
+    }
+
+    try {
+      const completionLogs = await storage.getAuditLogs(sessionId);
+      const inputLog = completionLogs.find(l => l.action === "session_input");
+      const scoringInput = inputLog?.prompt || userInput;
+      const passedLogs = completionLogs.filter(l => l.action === "phase_passed" && l.output);
+      const scoringProtocolOutput = passedLogs[0]?.output || "";
+      const completedSession = await storage.getSession(sessionId);
+      const scoringStandardOutput = completedSession?.standardOutput || "";
+      if (scoringInput && scoringProtocolOutput && scoringStandardOutput) {
+        const { computeObjectiveScores } = await import("../../objective-scoring");
+        const scores = await computeObjectiveScores(scoringInput, scoringStandardOutput, scoringProtocolOutput);
+        await storage.updateSessionObjectiveScores(sessionId, scores);
+      }
+    } catch (err) {
+      console.error("[objective-scoring] Failed to compute scores on completion:", err);
+    }
+
+    try {
+      const { computeValuePerRun } = await import("./value-per-run");
+      const valueScore = await computeValuePerRun(sessionId);
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        valuePerRunScore: valueScore.score,
+        valuePerRunBreakdown: valueScore.breakdown,
+      });
+      await storage.createAuditLog({
+        sessionId,
+        action: "value_per_run_computed",
+        details: { score: valueScore.score, breakdown: valueScore.breakdown },
+      });
+      console.log(`[VALUE] Session ${sessionId}: value_per_run_score=${valueScore.score}`);
+    } catch (err) {
+      console.error(`[VALUE] Failed to compute value-per-run for session ${sessionId}:`, err);
+    }
+
+    try {
+      const { synthesizeFinalAnswer } = await import("./final-answer-synthesizer");
+      const synthSession = await storage.getSession(sessionId);
+      const synthLogs = await storage.getAuditLogs(sessionId);
+      const synthInputLog = synthLogs.find(l => l.action === "session_input");
+      const synthOriginalInput = synthInputLog?.prompt || userInput;
+      const synthPhaseOutputs = synthLogs
+        .filter(l => l.action === "phase_passed" && l.output)
+        .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+        .map(l => ({ phaseId: (l.details as any)?.phaseId || "unknown", output: l.output || "" }));
+      const synthStandard = synthSession?.standardOutput || "";
+      const synthRouteProfile = (synthSession?.routeProfile as string) || "standard";
+      const synthPhaseRoute = (synthSession?.phaseRoute as string[]) || [];
+
+      if (synthPhaseOutputs.length > 0 && synthStandard.length > 0) {
+        console.log(`[SYNTHESIS] Session ${sessionId}: Starting final answer synthesis from ${synthPhaseOutputs.length} phase outputs...`);
+        const synthResult = await synthesizeFinalAnswer({
+          originalUserInput: synthOriginalInput,
+          phaseOutputs: synthPhaseOutputs,
+          standardOutput: synthStandard,
+          routeProfile: synthRouteProfile,
+          integrityScore: 0,
+          totalRetries: 0,
+          completionStatus: "completed",
+          phaseCount: synthPhaseRoute.length,
+        });
+
+        await storage.updateSessionSynthesizedOutput(sessionId, synthResult.synthesizedOutput);
+        await storage.createAuditLog({
+          sessionId,
+          action: "final_synthesis_completed",
+          details: {
+            outputLength: synthResult.synthesizedOutput.length,
+            qualityPass: synthResult.qualityPass,
+            resynthesized: synthResult.resynthesized,
+            tokenUsage: synthResult.tokenUsage,
+          },
+        });
+        console.log(`[SYNTHESIS] Session ${sessionId}: Final answer synthesis complete (${synthResult.synthesizedOutput.length} chars, quality=${synthResult.qualityPass}, resynth=${synthResult.resynthesized})`);
+      }
+    } catch (synthErr) {
+      console.error(`[SYNTHESIS] Failed for session ${sessionId}:`, synthErr);
     }
   }
 
