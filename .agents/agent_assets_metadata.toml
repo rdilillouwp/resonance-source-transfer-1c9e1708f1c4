@@ -240,3 +240,9 @@ id = "F2plc74Y6QYL07B06ijp7"
 uri = "file://.local/Task-348-Synthesis-Fidelity-Rewrite-Summary.md"
 type = "text"
 title = "Task #348 — Synthesis Fidelity Rewrite — Full Summary"
+
+[[outputs]]
+id = "M0nihbllBnrnUig59zBwg"
+uri = "file://.local/synthesis-fault-isolation-report.md"
+type = "text"
+title = "Synthesis Fault Isolation Report — Full Engineering Audit"
