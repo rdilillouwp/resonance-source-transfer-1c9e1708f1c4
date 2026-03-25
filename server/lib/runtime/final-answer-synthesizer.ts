@@ -461,6 +461,9 @@ function runMinimalQualityCheck(output: string, userInput: string = ""): boolean
   const minLen = getMinOutputLength(userInput);
   if (trimmed.length < minLen) return false;
 
+  const violations = containsProhibitedContent(output, userInput);
+  if (violations.length > 0) return false;
+
   const hasRawPhaseContent = /PACKAGE:\s*Final\s*Compiled/i.test(trimmed) ||
     /CATEGORIZED\s*DELIVERABLES/i.test(trimmed) ||
     /Analytical\s*Journey/i.test(trimmed) ||
@@ -474,6 +477,7 @@ function runMinimalQualityCheck(output: string, userInput: string = ""): boolean
   if (!factual) {
     if (!checkRelevance(trimmed, userInput)) return false;
     if (!checkNotGenericBloated(trimmed, userInput)) return false;
+    if (!checkDirectness(trimmed)) return false;
   }
 
   return true;
