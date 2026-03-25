@@ -281,12 +281,18 @@ ${FIDELITY_CORE}
 
 ${QUESTION_SHAPE_RULES}
 
+${PRIORITY_ENFORCEMENT}
+
+${ANTI_GENERIC_FILTER}
+
 QUESTION: ${input.originalUserInput}
 
 ANALYSIS FINDINGS:
 ${findings.slice(0, 12000) || "Limited analysis available."}
 
 Output ONLY the final answer. No template. No fixed section headers. No filler. No generic content. Prioritize the strongest conclusion. Match output length and shape to what the question actually needs.
+
+${FINAL_CHECK}
 
 No internal labels. No process references.`;
 }
@@ -298,11 +304,17 @@ ${FIDELITY_CORE}
 
 ${QUESTION_SHAPE_RULES}
 
+${PRIORITY_ENFORCEMENT}
+
+${ANTI_GENERIC_FILTER}
+
 QUESTION: ${originalUserInput}
 
 ${standardOutput ? `REFERENCE (a prior response for context — be MORE decisive and LESS generic than this):\n${standardOutput.slice(0, 4000)}` : ""}
 
-Identify the most important thing to say. Say it. Remove everything that doesn't materially improve understanding. Match output length to question complexity.`;
+Identify the most important thing to say. Say it. Remove everything that doesn't materially improve understanding. Match output length to question complexity.
+
+${FINAL_CHECK}`;
 }
 
 function buildResynthesisPrompt(previousOutput: string, violations: string[]): string {
@@ -396,8 +408,22 @@ function runQualityCheck(output: string, standardOutput: string, userInput: stri
   return true;
 }
 
-function runMinimalQualityCheck(output: string): boolean {
-  if (!output || output.trim().length < 5) return false;
+function runMinimalQualityCheck(output: string, userInput: string = ""): boolean {
+  if (!output) return false;
+  const trimmed = output.trim();
+  const minLen = getMinOutputLength(userInput);
+  if (trimmed.length < minLen) return false;
+
+  const hasRawPhaseContent = /PACKAGE:\s*Final\s*Compiled/i.test(trimmed) ||
+    /CATEGORIZED\s*DELIVERABLES/i.test(trimmed) ||
+    /Analytical\s*Journey/i.test(trimmed) ||
+    /Thread\s*Closure/i.test(trimmed) ||
+    /Non[\s-]*Applicable\s*Modalities/i.test(trimmed);
+  if (hasRawPhaseContent) return false;
+
+  const metaOnly = /^(I |The analysis|This response|Here is|Below is|The following)/i.test(trimmed);
+  if (metaOnly && trimmed.length < 150) return false;
+
   return true;
 }
 
@@ -430,7 +456,8 @@ async function attemptPrimarySynthesis(
 
   const finalQuality = runQualityCheck(output, input.standardOutput, input.originalUserInput);
 
-  if (!output || output.trim().length < 5) return null;
+  const minLen = getMinOutputLength(input.originalUserInput);
+  if (!output || output.trim().length < minLen) return null;
 
   return {
     output,
@@ -447,7 +474,8 @@ async function attemptReducedSynthesis(
   const prompt = buildReducedSynthesisPrompt(input);
   const result = await callSynthesis(prompt, systemPrompt, 3000, 90_000);
 
-  if (!result.output || result.output.trim().length < 5) return null;
+  const minLen = getMinOutputLength(input.originalUserInput);
+  if (!result.output || result.output.trim().length < minLen) return null;
 
   let output = result.output;
   const violations = containsProhibitedContent(output, input.originalUserInput);
@@ -455,7 +483,7 @@ async function attemptReducedSynthesis(
     output = stripProtocolLanguage(output, input.originalUserInput);
   }
 
-  if (!runMinimalQualityCheck(output)) return null;
+  if (!runMinimalQualityCheck(output, input.originalUserInput)) return null;
 
   return {
     output,
@@ -470,12 +498,13 @@ async function attemptFallbackSynthesis(
   const prompt = buildFallbackPrompt(input);
   const result = await callSynthesis(prompt, systemPrompt, 2500, 60_000);
 
-  if (!result.output || result.output.trim().length < 5) return null;
+  const minLen = getMinOutputLength(input.originalUserInput);
+  if (!result.output || result.output.trim().length < minLen) return null;
 
   let output = result.output;
   output = stripProtocolLanguage(output, input.originalUserInput);
 
-  if (!runMinimalQualityCheck(output)) return null;
+  if (!runMinimalQualityCheck(output, input.originalUserInput)) return null;
 
   return {
     output,
@@ -491,7 +520,8 @@ async function attemptFailsafeSynthesis(
   const prompt = buildFailsafePrompt(originalUserInput, standardOutput);
   const result = await callSynthesis(prompt, systemPrompt, 2000, 45_000);
 
-  if (!result.output || result.output.trim().length < 5) return null;
+  const minLen = getMinOutputLength(originalUserInput);
+  if (!result.output || result.output.trim().length < minLen) return null;
 
   return {
     output: result.output,
@@ -512,7 +542,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     attemptCount++;
     console.log(`[SYNTHESIS] Step 1/5: Primary synthesis...`);
     const primary = await attemptPrimarySynthesis(input, systemPrompt);
-    if (primary && primary.output.trim().length >= 5 && primary.qualityPass) {
+    if (primary && primary.output.trim().length >= getMinOutputLength(input.originalUserInput) && primary.qualityPass) {
       totalPrompt += primary.tokens.prompt;
       totalCompletion += primary.tokens.completion;
       console.log(`[SYNTHESIS] Step 1/5: SUCCESS (${primary.output.length} chars, quality=true)`);
@@ -541,7 +571,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     attemptCount++;
     console.log(`[SYNTHESIS] Step 2/5: Retry primary path...`);
     const retry1 = await attemptPrimarySynthesis(input, systemPrompt);
-    if (retry1 && retry1.output.trim().length >= 5 && retry1.qualityPass) {
+    if (retry1 && retry1.output.trim().length >= getMinOutputLength(input.originalUserInput) && retry1.qualityPass) {
       totalPrompt += retry1.tokens.prompt;
       totalCompletion += retry1.tokens.completion;
       console.log(`[SYNTHESIS] Step 2/5: SUCCESS (${retry1.output.length} chars)`);
@@ -570,14 +600,14 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     attemptCount++;
     console.log(`[SYNTHESIS] Step 3/5: Reduced synthesis (shorter context)...`);
     const reduced = await attemptReducedSynthesis(input, systemPrompt);
-    if (reduced && reduced.output.trim().length >= 5) {
+    if (reduced && reduced.output.trim().length >= getMinOutputLength(input.originalUserInput)) {
       totalPrompt += reduced.tokens.prompt;
       totalCompletion += reduced.tokens.completion;
       console.log(`[SYNTHESIS] Step 3/5: SUCCESS (${reduced.output.length} chars)`);
       return {
         synthesizedOutput: reduced.output,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
-        qualityPass: runMinimalQualityCheck(reduced.output),
+        qualityPass: runMinimalQualityCheck(reduced.output, input.originalUserInput),
         resynthesized: true,
         synthesisModeUsed: "retry2",
         synthesisAttemptCount: attemptCount,
@@ -597,7 +627,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     attemptCount++;
     console.log(`[SYNTHESIS] Step 4/5: Fallback synthesis from phase outputs...`);
     const fallback = await attemptFallbackSynthesis(input, systemPrompt);
-    if (fallback && fallback.output.trim().length >= 5) {
+    if (fallback && fallback.output.trim().length >= getMinOutputLength(input.originalUserInput)) {
       totalPrompt += fallback.tokens.prompt;
       totalCompletion += fallback.tokens.completion;
       console.log(`[SYNTHESIS] Step 4/5: SUCCESS (${fallback.output.length} chars)`);
@@ -624,7 +654,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     attemptCount++;
     console.log(`[SYNTHESIS] Step 5/5: Absolute failsafe...`);
     const failsafe = await attemptFailsafeSynthesis(input.originalUserInput, input.standardOutput, systemPrompt);
-    if (failsafe && failsafe.output.trim().length >= 5) {
+    if (failsafe && failsafe.output.trim().length >= getMinOutputLength(input.originalUserInput)) {
       totalPrompt += failsafe.tokens.prompt;
       totalCompletion += failsafe.tokens.completion;
       console.log(`[SYNTHESIS] Step 5/5: SUCCESS (${failsafe.output.length} chars)`);
