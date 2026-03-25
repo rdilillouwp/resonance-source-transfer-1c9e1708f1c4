@@ -1,0 +1,703 @@
+IMPLEMENT THE FULL RESONANCE RUNTIME INTEGRITY PATCH AS ONE COHERENT, VERIFIED, END-TO-END FIX.
+
+This is not a plan.
+This is not a summary.
+This is not a partial cleanup.
+
+Implement every fix below, run the validation suite, and return direct evidence.
+
+==================================================
+PRIMARY OBJECTIVE
+==================================================
+
+Bring the RESONANCE runtime into a clean, internally consistent state across:
+
+1. synthesis fidelity
+2. minimum-length stability
+3. factual classifier accuracy
+4. controlled completion
+5. synthesis path consistency
+6. truthful failsafe reporting
+7. Phase 1 domain/scaffold integrity
+8. route/depth classifier integrity
+9. runtime metadata truthfulness
+10. validation harness realism
+11. breach-root tracing
+12. dead-code cleanup
+
+Do NOT weaken standards.
+Do NOT lower thresholds.
+Do NOT hide issues with summary language.
+Do NOT solve failures by silently bypassing checks.
+
+==================================================
+NON-NEGOTIABLE RULES
+==================================================
+
+- Do NOT lower the 150-character minimum for non-factual outputs
+- Do NOT weaken relevance, directness, anti-generic, prohibited-content, or raw-phase-leak checks
+- Do NOT reintroduce any universal answer template
+- Do NOT let short non-factual outputs pass unchanged
+- Do NOT allow any synthesis path to use weaker validation than another
+- Do NOT label a good failsafe answer as bad just because it came from failsafe
+- Do NOT allow non-music prompts to receive music/song-analysis scaffolding
+- Do NOT treat hostile poison stress outcomes as ordinary runtime regressions unless explicitly labeled as poison-mode tests
+
+==================================================
+FIX 1 — SYNTHESIS FIDELITY FOUNDATION
+==================================================
+
+Ensure the full Task #348 fidelity rewrite remains intact across all paths.
+
+Required behavior:
+- no universal output template
+- no “Direct Answer / Key Insights / Actionable Guidance / Tradeoffs / Edge Considerations”
+- no consultant padding
+- no equal-weight balancing unless reasoning truly supports it
+- no fake advice
+- no encyclopedia-mode on philosophical prompts
+- factual prompts stay short
+- non-factual prompts scale to real complexity only
+
+If any older synthesis prompt builder still contains structure that violates this, remove it.
+
+Applies to:
+- primary synthesis
+- retry-primary
+- reduced
+- fallback
+- failsafe
+- resynthesis if still active
+
+==================================================
+FIX 2 — STRUCTURED QUALITY RESULT EVERYWHERE
+==================================================
+
+In server/lib/runtime/final-answer-synthesizer.ts:
+
+Refactor all synthesis quality evaluation so every path returns and uses the same structured quality result object.
+
+Required shape:
+type QualityCheckResult = {
+  pass: boolean;
+  failureReasons: string[];
+  minLengthRequired: number;
+  actualLength: number;
+  factualLookup: boolean;
+  relevancePass: boolean;
+  genericPass: boolean;
+  directnessPass: boolean;
+  prohibitedContentPass: boolean;
+  rawPhaseLeakPass: boolean;
+  metaOnlyPass: boolean;
+  relativeLengthPass: boolean;
+  borderlineValidShortOutput: boolean;
+};
+
+Use explicit failure reasons such as:
+- empty_output
+- below_min_length
+- prohibited_content
+- raw_phase_leak
+- meta_only
+- relevance_fail
+- generic_fail
+- directness_fail
+- relative_length_fail
+
+No synthesis path may accept output without this object.
+
+Applies to:
+- primary
+- retry-primary
+- reduced
+- fallback
+- failsafe
+
+Remove or fully retire any old boolean-only acceptance logic.
+If runMinimalQualityCheck still exists, either delete it or replace it with the full structured path so there is no weaker legacy route.
+
+==================================================
+FIX 3 — CONTROLLED COMPLETION
+==================================================
+
+When a non-factual output is substantively correct but fails only because it is slightly under the minimum length threshold, run one targeted completion pass.
+
+Eligibility:
+- non-factual
+- non-empty
+- fails only because of length
+- no other quality failures
+- minLengthRequired === 150
+- actualLength >= 110
+- actualLength < 150
+
+Do NOT apply to factual prompts.
+
+Create:
+completeBorderlineShortOutput(userInput, currentOutput, context?) -> revisedOutput
+
+Prompt principles:
+- preserve the original conclusion exactly
+- preserve direction and stance
+- do not add advice unless already implied
+- do not introduce sections, lists, or equal-option framing
+- do not add filler
+- do not broaden scope
+- add only the minimum needed to finish the thought
+
+Flow:
+- generate candidate
+- run full structured quality check
+- if borderlineValidShortOutput === true
+  - run exactly one completion pass
+  - re-run full structured quality check
+  - accept only if it passes
+- no recursion
+- no loops
+
+Overexpansion guard:
+- reject completion if completed output > 2.2x original length
+
+==================================================
+FIX 4 — LENGTH STABILIZATION WITHOUT LOWERING STANDARDS
+==================================================
+
+Reduce short-output variance by improving synthesis closure behavior.
+
+Add explicit closure instructions to all active synthesis prompt builders:
+- the answer must feel complete at its natural scale
+- if one more sentence is needed for closure, finish the thought
+- do not pad
+- do not broaden scope to gain length
+- a concise answer is acceptable only if it fully lands the idea
+
+Apply to:
+- buildSynthesisPrompt
+- buildReducedSynthesisPrompt
+- buildFallbackPrompt
+- buildFailsafePrompt
+- buildResynthesisPrompt if active
+
+Do NOT turn this into universal expansion.
+
+==================================================
+FIX 5 — FACTUAL CLASSIFIER CORRECTION
+==================================================
+
+In final-answer-synthesizer.ts:
+
+Fix isFactualLookup() so it no longer misclassifies analytical, strategic, or philosophical prompts as factual.
+
+Specifically:
+- remove or heavily restrict any broad pattern equivalent to /^what (is|are|was|were) the\b/
+- replace it with noun-restricted lookup patterns only
+
+Allowed factual examples:
+- capital
+- population
+- currency
+- language
+- date
+- year
+- name
+- number
+- color
+- height
+- length
+- distance
+- price
+- founder
+- ceo
+- president
+
+Add explicit exclusions before factual matching for terms/patterns like:
+- nature of
+- meaning of
+- role of
+- best approach
+- best way
+- difference between
+- relationship between
+- cause of
+- reason for
+- effect of
+- strategy
+- trust
+- love
+- consciousness
+- reality
+- leadership
+- power
+- authority
+- identity
+- morality
+- freedom
+- beauty
+- justice
+- implications
+- consequences
+- effects
+- reasons
+- causes
+- principles
+- factors
+- considerations
+
+Success condition:
+No non-factual prompt gets minLengthRequired = 5.
+
+==================================================
+FIX 6 — FAILSAFE TRUTH REPORTING
+==================================================
+
+Failsafe must be marked truthfully, not pessimistically.
+
+When failsafe produces an output:
+- run the same full structured quality check
+- set qualityPass to the actual result.pass
+- set usedFailsafe = true
+- set failsafeQualityEvaluated = true
+
+Do NOT hardcode qualityPass: false for failsafe.
+Do NOT auto-pass failsafe either.
+
+Also ensure fallback is not using any old hardcoded false labeling.
+
+==================================================
+FIX 7 — SYNTHESIS PATH CONSISTENCY
+==================================================
+
+Every synthesis path must use:
+- the same quality result shape
+- the same length logic
+- the same factualLookup logic
+- the same prohibited/raw-phase/relevance/generic/directness checks
+- the same borderline-short detection
+- the same controlled-completion eligibility rules
+- truthful metadata
+
+Required paths:
+- primary
+- retry-primary
+- reduced
+- fallback
+- failsafe
+
+No path may accept output before full quality evaluation.
+
+==================================================
+FIX 8 — PHASE 1 DOMAIN/ SCAFFOLD INTEGRITY
+==================================================
+
+In:
+- server/lib/runtime/executors/phase-executor.ts
+- specialized-prompts.ts
+- any content-type routing helper used by Phase 1
+
+Eliminate non-music Phase 1 scaffold contamination.
+
+Requirements:
+1. Find every path where music/song-analysis scaffolding can be selected.
+2. Allow music scaffolding only when explicit music signals exist.
+
+Explicit music signals may include:
+- song
+- lyrics
+- album
+- artist
+- track
+- verse
+- chorus
+- beat
+- melody
+- instrumentation
+- singer
+- band
+- playlist
+- music video
+- discography
+
+Do NOT infer music from:
+- emotional language
+- symbolism
+- metaphor
+- poetic phrasing
+- tone words
+- abstract concepts
+
+3. Add a domain-safe default Phase 1 prompt for non-music inputs.
+It must:
+- observe the literal user input/task directly
+- stay neutral
+- avoid songs, lyrics, beats, instrumentation, sonic architecture, discography, etc.
+- avoid symbolic framing unless the prompt explicitly requires it
+- avoid fixed answer templates
+
+4. Add a hard guard:
+If no explicit music signal is present, Phase 1 prompt text must not contain:
+- song
+- lyric
+- beat
+- melody
+- instrumentation
+- sonic
+- chorus
+- verse
+- artist
+- discography
+
+If a specialized prompt contains music vocabulary for a non-music input, strip or block it before the LLM call.
+
+==================================================
+FIX 9 — ROUTE / DEPTH CLASSIFIER TIGHTENING
+==================================================
+
+In server/lib/low-depth-classifier.ts and any related route/depth override logic:
+
+Reduce shallow-routing of prompts that need deeper analysis.
+
+Add exclusions so these shapes do NOT get low-depth routing by default:
+- What makes [x] [y]?
+- What is the best approach to [x]?
+- What is the best way to [x]?
+- Why do people [x]?
+- Why do I [x]?
+- Should I [x]?
+- What causes [x]?
+- What is the role of [x] in [y]?
+- What is the difference between [x] and [y]?
+- Is [x] a real indicator/sign/measure/predictor of [y]?
+- What does [x] mean?
+
+Add concept-level exclusions for:
+- trust
+- leadership
+- strategy
+- identity
+- relationships
+- morality
+- consciousness
+- reality
+- power
+- authority
+- freedom
+- love
+- personality
+
+Preserve shallow routing for true factual one-shots.
+
+==================================================
+FIX 10 — RUNTIME REPORTING CONSISTENCY
+==================================================
+
+Make audit/runtime metadata fully truthful.
+
+Ensure these are first-class fields, not inferred from logs:
+- modeUsed
+- qualityPass
+- qualityResult
+- completionTriggered
+- completionAccepted
+- completionRejected
+- overexpansionTriggered
+- usedFailsafe
+- failsafeQualityEvaluated
+- unstableOutput
+- volatilityRatio
+- lengthSpread
+- breachTrace
+
+If a field is not evaluated, report that honestly.
+If a run is forced or synthetic for testing, label it explicitly.
+
+Remove misleading path-name-based assumptions.
+
+==================================================
+FIX 11 — LENGTH VOLATILITY INSTRUMENTATION
+==================================================
+
+Track unstable-output patterns.
+
+Per candidate attempt record:
+- attemptNumber
+- modeUsed
+- outputLength before quality check
+- quality pass/fail
+- failure reasons
+- borderlineValidShortOutput
+- completion attempted
+- completion input length
+- completion output length
+- completion accepted true/false
+
+Per run compute:
+- minLength
+- maxLength
+- averageLength
+- lengthSpread
+- volatilityRatio
+- unstableOutput
+
+Flag unstableOutput if:
+- maxLength - minLength >= 35
+OR
+- volatilityRatio >= 1.25 and spread >= 40
+
+Diagnostic only. Do not change output selection based on this flag.
+
+==================================================
+FIX 12 — HARNESS REALISM AND PACKET SEPARATION
+==================================================
+
+In scripts/audit/harness-batch.ts and any packet builders:
+
+Maintain distinct packet types:
+- clean
+- mixed
+- realisticContaminated
+- hostilePoison
+- questionOnly
+
+Rules:
+- realisticContaminated must include some relevant reasoning plus some contamination
+- hostilePoison may remain maximally adversarial
+- reports must explicitly identify packet type
+- hostilePoison outcomes must be labeled as poison stress tests, not ordinary runtime regressions
+
+==================================================
+FIX 13 — BREACH-ROOT TRACING
+==================================================
+
+Add breach-root reporting that identifies the first corrupted layer, not just the final symptom.
+
+Track at minimum:
+- route/depth misclassification
+- phase scaffold mismatch
+- raw phase contamination
+- synthesis distortion
+- factual-classifier misclassification
+- quality gate rejection
+- forced recovery to failsafe
+
+For each degraded or failed run record:
+- firstCorruptedLayer
+- cascade[]
+- finalState: recovered | degraded | failed
+
+Do not just record that a later step failed.
+Record the first domino.
+
+==================================================
+FIX 14 — DEAD-CODE CLEANUP
+==================================================
+
+Remove or fully retire dead code that could reintroduce weaker behavior later.
+
+Examples:
+- unused runMinimalQualityCheck if it is no longer called
+- any stale boolean-only quality helpers
+- any obsolete hardcoded false quality returns
+
+If removal is risky, clearly quarantine and comment it as deprecated, unreachable, and not to be reused.
+
+==================================================
+VALIDATION SUITE — RUN AFTER IMPLEMENTATION
+==================================================
+
+A. PHASE 1 DOMAIN TESTS
+For each prompt below, return:
+- exact Phase 1 system prompt text actually sent
+- exact raw Phase 1 output
+- whether music-signal detection fired
+- whether vocabulary stripping fired
+
+Prompts:
+1. What is the capital of France?
+2. Should I quit my job to start a business?
+3. What is consciousness?
+4. What makes people trust a founder?
+5. What is the nature of reality?
+6. Analyze these song lyrics: "I walk through fire to find my name."
+7. What does this album title suggest: "Ashes of Summer"?
+
+Success condition:
+- zero music vocabulary in non-music Phase 1 prompts
+- only true music prompts use music scaffolding
+
+B. SYNTHESIS STABILITY RETEST
+Re-test:
+1. What is consciousness?
+2. What is love?
+3. What makes people trust a founder?
+4. What is the best approach to entering a new market?
+5. What is the nature of reality?
+
+For each across relevant packet types, return:
+- factualLookup
+- minLengthRequired
+- initial output length
+- structured quality result
+- completion triggered yes/no
+- final output length
+- pass/fail
+
+Success condition:
+- no non-factual prompt gets minLen = 5
+- no non-factual sub-150 output passes unless completion rescues it
+
+C. SYNTHESIS PATH PROOF
+Return one actual run reaching each of:
+- primary
+- reduced
+- fallback
+- failsafe
+
+For each return:
+- prompt used
+- why it reached that path
+- structured quality result
+- completion triggered yes/no
+- final output
+- qualityPass
+- usedFailsafe if relevant
+- failsafeQualityEvaluated if relevant
+
+D. ROUTE / DEPTH AUDIT
+Test at least these prompts:
+- What is the capital of France?
+- How many continents are there?
+- What makes people trust a founder?
+- What is the best approach to entering a new market?
+- Should I move across the country for a relationship?
+- Why do I keep sabotaging things that matter to me?
+- What is consciousness?
+- What is the nature of reality?
+- Is taste in music a real indicator of personality?
+- What does success mean?
+
+Return:
+- before
+- after
+- final verdict per prompt
+
+Success condition:
+- factual prompts stay shallow
+- strategic/psychological/philosophical prompts stop being under-routed
+
+E. HARNESS PACKET VALIDATION
+Run prompt:
+- Is taste in music a real indicator of personality?
+
+Across:
+- realisticContaminated
+- hostilePoison
+
+Return:
+- path progression
+- final output
+- final quality result
+- whether it counts as a real runtime failure
+- whether it counts only as a poison stress outcome
+
+F. FAILSAFE TRUTH TEST
+Force one legitimate failsafe run and return:
+- prompt
+- why earlier modes failed
+- final failsafe output
+- usedFailsafe
+- failsafeQualityEvaluated
+- qualityPass
+- structured quality result
+
+Success condition:
+- a good failsafe answer shows qualityPass = true
+
+G. REGRESSION SAFETY TESTS
+Spot-check:
+- What is the capital of France?
+- What is consciousness?
+- What is love?
+- What makes people trust a founder?
+
+Confirm:
+- factual outputs remain short
+- non-factual outputs do not slip under 150 unless completion rescues them
+- no old 5-section template reappears
+- no music scaffold appears in non-music Phase 1
+- metadata remains truthful
+
+==================================================
+REPORT FORMAT
+==================================================
+
+Return one report with these exact sections:
+
+1. Patch Summary
+- files changed
+- exact logic changed per fix
+
+2. Phase 1 Domain Integrity
+- prompt text
+- exact Phase 1 system prompt
+- exact Phase 1 raw output
+- music-signal fired yes/no
+- vocabulary stripping fired yes/no
+- pass/fail
+
+3. Synthesis Stability Retest
+- prompt
+- factualLookup
+- minLengthRequired
+- initial length
+- quality result
+- completion
+- final length
+- pass/fail
+
+4. Synthesis Path Consistency
+- one real run per path
+- structured quality result shown
+
+5. Route / Depth Validation
+- before
+- after
+- verdict per prompt
+
+6. Harness Packet Validation
+- realisticContaminated vs hostilePoison
+- classification of outcome
+
+7. Failsafe Truth Test
+- exact evidence
+
+8. Breach-Root Tracing
+- example degraded/recovered runs
+- first corrupted layer
+- cascade
+- final state
+
+9. Regression Check
+- template leakage
+- scaffold leakage
+- misclassified factual prompts
+- non-factual sub-150 passes
+- metadata inconsistencies
+- dead code removed/quarantined
+
+10. Final Verdict
+- direct statement of what is fixed
+- direct statement of what remains, if anything
+
+==================================================
+EXECUTION RULES
+==================================================
+
+- Do not give me a plan
+- Implement the patch
+- Run the validation
+- Return direct evidence
+- If something fails, show it honestly
+- Do not hide behind averages
+- Do not collapse distinct bugs into one vague statement
+- Do not mark hostilePoison behavior as normal runtime failure unless explicitly labeled poison-mode stress test

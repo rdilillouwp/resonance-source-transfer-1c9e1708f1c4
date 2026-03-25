@@ -39,14 +39,18 @@ export interface SynthesisResult {
 
 interface QualityCheckResult {
   pass: boolean;
-  reasons: {
-    tooShort: boolean;
-    notRelevant: boolean;
-    generic: boolean;
-    indirect: boolean;
-    prohibited: boolean;
-    rawPhaseLeak: boolean;
-  };
+  failureReasons: string[];
+  minLengthRequired: number;
+  actualLength: number;
+  factualLookup: boolean;
+  relevancePass: boolean;
+  genericPass: boolean;
+  directnessPass: boolean;
+  prohibitedContentPass: boolean;
+  rawPhaseLeakPass: boolean;
+  metaOnlyPass: boolean;
+  relativeLengthPass: boolean;
+  borderlineValidShortOutput: boolean;
 }
 
 interface AttemptLengthRecord {
@@ -175,7 +179,9 @@ CRITICAL RULES — VIOLATING ANY OF THESE IS FAILURE:
 
 12. PRESERVE real uncertainty ONLY where it genuinely exists.
 
-13. Output length MUST scale to question complexity. Simple = short. Complex = as long as needed.`;
+13. Output length MUST scale to question complexity. Simple = short. Complex = as long as needed.
+
+14. The answer must feel complete at its natural scale. If one more sentence is needed for closure, finish the thought. Do not pad. Do not broaden scope to gain length. A concise answer is acceptable only if it fully lands the idea.`;
 
 const QUESTION_SHAPE_RULES = `QUESTION-TYPE BEHAVIOR (classify internally, do NOT output the classification):
 
@@ -516,72 +522,98 @@ ${userInput}`;
 }
 
 function runQualityCheck(output: string, standardOutput: string, userInput: string = ""): QualityCheckResult {
-  const fail = (reasons: Partial<QualityCheckResult["reasons"]>): QualityCheckResult => ({
-    pass: false,
-    reasons: { tooShort: false, notRelevant: false, generic: false, indirect: false, prohibited: false, rawPhaseLeak: false, ...reasons },
+  const factual = isFactualLookup(userInput);
+  const minLen = getMinOutputLength(userInput);
+  const trimmed = (output || "").trim();
+  const actualLen = trimmed.length;
+
+  const base = (): QualityCheckResult => ({
+    pass: true,
+    failureReasons: [],
+    minLengthRequired: minLen,
+    actualLength: actualLen,
+    factualLookup: factual,
+    relevancePass: true,
+    genericPass: true,
+    directnessPass: true,
+    prohibitedContentPass: true,
+    rawPhaseLeakPass: true,
+    metaOnlyPass: true,
+    relativeLengthPass: true,
+    borderlineValidShortOutput: false,
   });
-  const passResult: QualityCheckResult = { pass: true, reasons: { tooShort: false, notRelevant: false, generic: false, indirect: false, prohibited: false, rawPhaseLeak: false } };
 
-  if (!output) return fail({ tooShort: true });
+  const result = base();
 
-  const trimmed = output.trim();
-  const factual = isFactualLookup(userInput);
-  const minLen = getMinOutputLength(userInput);
-  if (trimmed.length < minLen) return fail({ tooShort: true });
+  if (!output) {
+    result.pass = false;
+    result.failureReasons.push("empty_output");
+    return result;
+  }
+
+  if (actualLen < minLen) {
+    result.pass = false;
+    result.failureReasons.push("below_min_length");
+  }
 
   const violations = containsProhibitedContent(output, userInput);
-  if (violations.length > 0) return fail({ prohibited: true });
+  if (violations.length > 0) {
+    result.prohibitedContentPass = false;
+    result.pass = false;
+    result.failureReasons.push("prohibited_content");
+  }
 
   const hasRawPhaseContent = /PACKAGE:\s*Final\s*Compiled/i.test(trimmed) ||
     /CATEGORIZED\s*DELIVERABLES/i.test(trimmed) ||
     /Analytical\s*Journey/i.test(trimmed) ||
     /Thread\s*Closure/i.test(trimmed) ||
     /Non[\s-]*Applicable\s*Modalities/i.test(trimmed);
-  if (hasRawPhaseContent) return fail({ rawPhaseLeak: true });
+  if (hasRawPhaseContent) {
+    result.rawPhaseLeakPass = false;
+    result.pass = false;
+    result.failureReasons.push("raw_phase_leak");
+  }
 
   const metaOnly = /^(I |The analysis|This response|Here is|Below is|The following)/i.test(trimmed);
-  if (metaOnly && trimmed.length < 200) return fail({ tooShort: true });
+  if (metaOnly && actualLen < 200) {
+    result.metaOnlyPass = false;
+    result.pass = false;
+    result.failureReasons.push("meta_only");
+  }
 
-  if (!factual && standardOutput && trimmed.length < standardOutput.length * 0.1 && trimmed.length < 150) {
-    return fail({ tooShort: true });
+  if (!factual && standardOutput && actualLen < standardOutput.length * 0.1 && actualLen < 150) {
+    result.relativeLengthPass = false;
+    result.pass = false;
+    if (!result.failureReasons.includes("below_min_length")) {
+      result.failureReasons.push("relative_length_fail");
+    }
   }
 
   if (!factual) {
-    if (!checkRelevance(trimmed, userInput)) return fail({ notRelevant: true });
-    if (!checkNotGenericBloated(trimmed, userInput)) return fail({ generic: true });
-    if (!checkDirectness(trimmed)) return fail({ indirect: true });
+    if (!checkRelevance(trimmed, userInput)) {
+      result.relevancePass = false;
+      result.pass = false;
+      result.failureReasons.push("relevance_fail");
+    }
+    if (!checkNotGenericBloated(trimmed, userInput)) {
+      result.genericPass = false;
+      result.pass = false;
+      result.failureReasons.push("generic_fail");
+    }
+    if (!checkDirectness(trimmed)) {
+      result.directnessPass = false;
+      result.pass = false;
+      result.failureReasons.push("directness_fail");
+    }
   }
 
-  return passResult;
-}
+  if (result.failureReasons.length === 0) result.pass = true;
 
-function runMinimalQualityCheck(output: string, userInput: string = ""): boolean {
-  if (!output) return false;
-  const trimmed = output.trim();
-  const factual = isFactualLookup(userInput);
-  const minLen = getMinOutputLength(userInput);
-  if (trimmed.length < minLen) return false;
-
-  const violations = containsProhibitedContent(output, userInput);
-  if (violations.length > 0) return false;
-
-  const hasRawPhaseContent = /PACKAGE:\s*Final\s*Compiled/i.test(trimmed) ||
-    /CATEGORIZED\s*DELIVERABLES/i.test(trimmed) ||
-    /Analytical\s*Journey/i.test(trimmed) ||
-    /Thread\s*Closure/i.test(trimmed) ||
-    /Non[\s-]*Applicable\s*Modalities/i.test(trimmed);
-  if (hasRawPhaseContent) return false;
-
-  const metaOnly = /^(I |The analysis|This response|Here is|Below is|The following)/i.test(trimmed);
-  if (metaOnly && trimmed.length < 200) return false;
-
-  if (!factual) {
-    if (!checkRelevance(trimmed, userInput)) return false;
-    if (!checkNotGenericBloated(trimmed, userInput)) return false;
-    if (!checkDirectness(trimmed)) return false;
+  if (result.failureReasons.length === 1 && result.failureReasons[0] === "below_min_length" && !factual && minLen === 150 && actualLen >= 110) {
+    result.borderlineValidShortOutput = true;
   }
 
-  return true;
+  return result;
 }
 
 async function attemptPrimarySynthesis(
@@ -615,7 +647,7 @@ async function attemptPrimarySynthesis(
 
   const minLen = getMinOutputLength(input.originalUserInput);
 
-  if (!quality.pass && quality.reasons.tooShort && !quality.reasons.notRelevant && !quality.reasons.generic && !quality.reasons.indirect && !quality.reasons.prohibited && !quality.reasons.rawPhaseLeak && isBorderlineShort(output, minLen)) {
+  if (!quality.pass && quality.borderlineValidShortOutput) {
     console.log(`[SYNTHESIS] Borderline short detected (${output.trim().length} chars), running controlled completion...`);
     const originalLength = output.trim().length;
     const completion = await completeToClosure(output, input.originalUserInput);
@@ -632,7 +664,7 @@ async function attemptPrimarySynthesis(
         quality = completionQuality;
         console.log(`[SYNTHESIS] Completion accepted (${output.trim().length} chars)`);
       } else {
-        console.log(`[SYNTHESIS] Completion rejected: failed quality check (${Object.entries(completionQuality.reasons).filter(([,v]) => v).map(([k]) => k).join(", ")})`);
+        console.log(`[SYNTHESIS] Completion rejected: failed quality check (${completionQuality.failureReasons.join(", ")})`);
       }
     }
   }
@@ -667,7 +699,7 @@ async function attemptReducedSynthesis(
 
   let quality = runQualityCheck(output, input.standardOutput, input.originalUserInput);
   if (!quality.pass) {
-    if (quality.reasons.tooShort && !quality.reasons.notRelevant && !quality.reasons.generic && !quality.reasons.indirect && !quality.reasons.prohibited && !quality.reasons.rawPhaseLeak && isBorderlineShort(output, minLen)) {
+    if (quality.borderlineValidShortOutput) {
       console.log(`[SYNTHESIS] Reduced: borderline short (${output.trim().length} chars), running completion...`);
       const originalLength = output.trim().length;
       const completion = await completeToClosure(output, input.originalUserInput);
@@ -712,7 +744,7 @@ async function attemptFallbackSynthesis(
 
   let quality = runQualityCheck(output, input.standardOutput, input.originalUserInput);
   if (!quality.pass) {
-    if (quality.reasons.tooShort && !quality.reasons.notRelevant && !quality.reasons.generic && !quality.reasons.indirect && !quality.reasons.prohibited && !quality.reasons.rawPhaseLeak && isBorderlineShort(output, minLen)) {
+    if (quality.borderlineValidShortOutput) {
       console.log(`[SYNTHESIS] Fallback: borderline short (${output.trim().length} chars), running completion...`);
       const originalLength = output.trim().length;
       const completion = await completeToClosure(output, input.originalUserInput);
@@ -755,7 +787,7 @@ async function attemptFailsafeSynthesis(
 
   if (output.trim().length < minLen) {
     const quality = runQualityCheck(output, "", originalUserInput);
-    if (quality.reasons.tooShort && !quality.reasons.notRelevant && !quality.reasons.generic && !quality.reasons.indirect && !quality.reasons.prohibited && !quality.reasons.rawPhaseLeak && isBorderlineShort(output, minLen)) {
+    if (quality.borderlineValidShortOutput) {
       console.log(`[SYNTHESIS] Failsafe: borderline short (${output.trim().length} chars), running completion...`);
       const originalLength = output.trim().length;
       const completion = await completeToClosure(output, originalUserInput);
