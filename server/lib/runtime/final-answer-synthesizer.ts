@@ -589,7 +589,7 @@ function runQualityCheck(output: string, standardOutput: string, userInput: stri
     }
   }
 
-  if (!factual) {
+  if (!factual) { // factual lookups exempt: short direct answers would false-positive on relevance/generic/directness heuristics
     if (!checkRelevance(trimmed, userInput)) {
       result.relevancePass = false;
       result.pass = false;
