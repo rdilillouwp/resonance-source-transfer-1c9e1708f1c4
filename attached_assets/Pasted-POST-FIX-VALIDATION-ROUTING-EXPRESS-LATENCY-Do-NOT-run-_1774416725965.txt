@@ -1,0 +1,172 @@
+POST-FIX VALIDATION — ROUTING + EXPRESS LATENCY
+
+Do NOT run a broad audit.
+Do NOT redesign anything.
+Do NOT change behavior yet unless you find a clear bug.
+
+OBJECTIVE
+Validate that the 4 routing fixes work as intended, and isolate why an express 2-phase session still takes ~70 seconds.
+
+==================================================
+PHASE 1 — VERIFY ROUTING IS NOW CORRECT
+==================================================
+
+Run and trace 3 buckets of test prompts.
+
+BUCKET A — SIMPLE QUESTIONS THAT SHOULD STAY EXPRESS
+Test at least 10:
+1. What is the capital of France?
+2. What makes an effective team leader in a remote work environment?
+3. What is machine learning?
+4. What causes inflation?
+5. What is emotional intelligence?
+6. What are the main causes of burnout?
+7. What makes a good sales manager?
+8. What is a value proposition?
+9. What are the benefits of exercise?
+10. What is the difference between revenue and profit?
+
+For each, report:
+- input
+- word count
+- routeCandidate
+- routeFinal
+- bypassEligible
+- depthCalibrationReasons
+- selfCorrectionBlocked or allowed
+- phases run
+- total runtime
+- quality=true/false
+
+Expected:
+- express or equivalent fast route
+- 2 phases only
+- no route inflation
+
+BUCKET B — SHORT BUT GENUINELY DEEP QUESTIONS THAT SHOULD STILL GO DEEP
+Test at least 10:
+1. What is consciousness?
+2. What is the meaning of suffering?
+3. Why do people sabotage love?
+4. What is power?
+5. What is freedom?
+6. What is the symbolic meaning of water in mythology?
+7. Why do humans fear death?
+8. What is identity?
+9. Why do people repeat destructive patterns?
+10. What is the relationship between memory and self?
+
+For each, report:
+- input
+- word count
+- routeCandidate
+- routeFinal
+- depthCalibrationReasons
+- phases run
+- total runtime
+- quality=true/false
+
+Expected:
+- deep/analysis route still available where appropriate
+- the new fixes must NOT collapse real depth
+
+BUCKET C — BORDERLINE QUESTIONS
+Test at least 10:
+1. Explain quantum computing fundamentals for a business executive
+2. Should I restructure my SaaS pricing after losing 40% of revenue?
+3. How can I rebuild trust after lying?
+4. What makes a brand feel premium?
+5. How should I position a new AI product in a crowded market?
+6. What makes people charismatic?
+7. What is innovation in 2024?
+8. How do I know if I should quit my job?
+9. What makes a startup defensible?
+10. How do I recover from burnout without losing momentum?
+
+For each, report:
+- input
+- expected route judgment
+- actual route
+- why it routed that way
+- whether this matches current intended architecture
+
+==================================================
+PHASE 2 — ISOLATE EXPRESS LATENCY
+==================================================
+
+Take 3 simple prompts from Bucket A that now correctly stay express.
+
+For each express session, provide a full timing breakdown:
+
+- session creation time
+- route decision time
+- self-correction time
+- context assembly time
+- phase 1 runtime
+- phase 24 runtime
+- synthesis time
+- quality gate time
+- database read/write time
+- network/API/model wait time
+- total runtime
+
+I need a table like this:
+
+| Step | Duration ms | % of total | Notes |
+|---|---:|---:|---|
+| Route decision | | | |
+| Self-correction | | | |
+| Context assembly | | | |
+| Phase 1 model call | | | |
+| Phase 24 model call | | | |
+| Synthesis | | | |
+| Quality gate | | | |
+| DB / persistence | | | |
+| Other waits | | | |
+
+Then answer:
+1. What is the single biggest time sink in express sessions?
+2. Is the 70-second runtime mostly model time, orchestration time, waiting time, or post-processing?
+3. Which parts are required for output integrity?
+4. Which parts are waste or overhead?
+5. What is the smallest safe fix to reduce express runtime further without weakening the protocol?
+
+==================================================
+PHASE 3 — CHECK WHETHER EXPRESS PROMPTS ARE STILL OVERBUILT
+==================================================
+
+For one express session, inspect:
+- full prompt sent to the model for phase 1
+- full prompt sent to the model for phase 24
+- token counts if available
+- output sizes if available
+
+Determine:
+- are express phases still carrying too much instruction weight?
+- are they using protocol-heavy scaffolding meant for deep sessions?
+- are they paying unnecessary token/latency cost even after routing was fixed?
+
+If yes, identify exactly where.
+
+==================================================
+PHASE 4 — FINAL OUTPUT
+==================================================
+
+Return ONLY:
+
+1. ROUTING VALIDATION SUMMARY
+2. SIMPLE / DEEP / BORDERLINE TEST TABLES
+3. EXPRESS LATENCY BREAKDOWN
+4. BIGGEST REMAINING TIME SINK
+5. SAFE NEXT FIXES
+6. FINAL VERDICT:
+   - routing fixed? yes/no
+   - depth preserved? yes/no
+   - why express still takes ~70s
+
+RULES
+- No filler
+- No generic optimization advice
+- No broad architecture rewrite
+- No assumptions without timing evidence
+- Prefer measured results over theory
