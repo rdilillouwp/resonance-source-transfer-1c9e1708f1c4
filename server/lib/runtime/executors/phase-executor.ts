@@ -8,6 +8,39 @@ import { getSpecializedSystemPrompt, getDomainContext, getDomainHeadings } from 
 import { detectAmbiguity, type AmbiguityDetectionResult } from "../ambiguity-detector";
 import { buildFrdrSystemConstraint, buildFrdrUserConstraint } from "../frdr-prompt-injector";
 import { createHash } from "crypto";
+
+const EXPLICIT_MUSIC_SIGNALS: RegExp[] = [
+  /\b(song|songs|lyrics?|album|albums?|artist|artists?|track|tracks?|verse|verses?|chorus|choruses?|beat|beats?|melody|melodies|instrumentation|singer|singers?|band|bands?|playlist|playlists?|music\s*video|discography)\b/i,
+];
+
+const MUSIC_SCAFFOLD_VOCABULARY: RegExp[] = [
+  /\bsong\b/i,
+  /\blyric/i,
+  /\bbeat\b/i,
+  /\bmelod/i,
+  /\binstrumentation\b/i,
+  /\bsonic\b/i,
+  /\bchorus\b/i,
+  /\bverse\b/i,
+  /\bartist\b/i,
+  /\bdiscography\b/i,
+];
+
+function hasExplicitMusicSignals(input: string): boolean {
+  return EXPLICIT_MUSIC_SIGNALS.some(rx => rx.test(input));
+}
+
+function containsMusicVocabulary(text: string): boolean {
+  return MUSIC_SCAFFOLD_VOCABULARY.some(rx => rx.test(text));
+}
+
+function stripMusicVocabularyFromPrompt(prompt: string): string {
+  let result = prompt;
+  result = result.replace(/\b(song|lyrics?|beat|melody|melodies|instrumentation|sonic|chorus|verse|artist|discography)\b/gi, "[content element]");
+  result = result.replace(/\b(album art|music video|vocal approach|singing style|beat structure|tempo)\b/gi, "[content attribute]");
+  result = result.replace(/\bFor EACH song\/artist\/piece provided,.*$/gm, "For EACH content element provided, observe and catalogue:");
+  return result;
+}
 import { computeCanonicalStepHash, hashText, genesisHash, CURRENT_PROOF_VERSION } from "../proof/step-hash";
 
 export function computeStepHash(previousStepHash: string, phaseId: string, phaseInput: string, phaseOutput: string, timestamp: number): string {
@@ -35,7 +68,7 @@ export function buildPhasePrompt(
   analysisType?: AnalysisTypeSelection
 ): ModelMessage[] {
   const ambiguityResult = detectAmbiguity(userInput);
-  const systemPrompt = buildSystemPrompt(phase, analysisType, ambiguityResult);
+  const systemPrompt = buildSystemPrompt(phase, analysisType, ambiguityResult, userInput);
   const userText = buildUserPrompt(phase, userInput, priorOutputs, analysisType, ambiguityResult);
 
   const userContent: string | ContentBlock[] = imageData
@@ -59,9 +92,18 @@ function buildSystemPrompt(
   phase: PhaseDefinition,
   analysisType?: AnalysisTypeSelection,
   ambiguityResult?: AmbiguityDetectionResult,
+  userInput?: string,
 ): string {
   const specializedPrompt = getSpecializedSystemPrompt(analysisType, phase.id);
   if (specializedPrompt) {
+    if (userInput && !hasExplicitMusicSignals(userInput) && containsMusicVocabulary(specializedPrompt)) {
+      console.log(`[DOMAIN-GUARD] Phase ${phase.id}: Music vocabulary detected in prompt for non-music input — stripping`);
+      const cleaned = stripMusicVocabularyFromPrompt(specializedPrompt);
+      if (ambiguityResult?.detected) {
+        return cleaned + buildFrdrSystemConstraint(ambiguityResult);
+      }
+      return cleaned;
+    }
     if (ambiguityResult?.detected) {
       return specializedPrompt + buildFrdrSystemConstraint(ambiguityResult);
     }

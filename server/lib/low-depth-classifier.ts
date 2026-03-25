@@ -9,6 +9,29 @@ const ABSTRACT_CONCEPT_BLOCKLIST: RegExp[] = [
   /\bself\b/i,
   /\b(trauma)\b/i,
   /\b(symbolic\s+language)\b/i,
+  /\b(trust)\b/i,
+  /\b(leadership)\b/i,
+  /\b(strategy)\b/i,
+  /\b(relationships?)\b/i,
+  /\b(morality)\b/i,
+  /\b(reality)\b/i,
+  /\b(power)\b/i,
+  /\b(authority)\b/i,
+  /\b(freedom)\b/i,
+  /\b(love)\b/i,
+  /\b(personality)\b/i,
+];
+
+const STRATEGIC_PROMPT_SHAPES: RegExp[] = [
+  /^what\s+makes\s+/i,
+  /^what\s+is\s+the\s+best\s+(approach|way|method|strategy)\b/i,
+  /^what\s+is\s+the\s+role\s+of\s+/i,
+  /^what\s+is\s+the\s+difference\s+between\s+/i,
+  /^what\s+causes\s+/i,
+  /^should\s+I\s+/i,
+  /^why\s+do\s+(people|we|I|they)\s+/i,
+  /^how\s+do\s+(you|I|we|people)\s+(build|create|develop|maintain|establish)\b/i,
+  /^is\s+.+\s+a\s+real\s+(indicator|sign|measure|predictor)\b/i,
 ];
 
 const ANALYSIS_TRIGGER_SIGNALS: RegExp[] = [
@@ -61,6 +84,8 @@ export function isLowDepthCandidate(input: string): boolean {
   if (INTERPRETATION_SIGNALS.some(rx => rx.test(trimmed))) return false;
 
   if (ABSTRACT_CONCEPT_BLOCKLIST.some(rx => rx.test(trimmed))) return false;
+
+  if (STRATEGIC_PROMPT_SHAPES.some(rx => rx.test(trimmed))) return false;
 
   if (ANALYSIS_TRIGGER_SIGNALS.some(rx => rx.test(trimmed))) return false;
 

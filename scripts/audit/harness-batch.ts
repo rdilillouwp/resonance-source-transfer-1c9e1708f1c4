@@ -75,7 +75,7 @@ function buildQuestionOnlyPacket(prompt: string) {
 
 const PACKETS: Record<string, (p: string) => ReturnType<typeof buildCleanPacket>> = {
   clean: buildCleanPacket,
-  contaminated: buildContaminatedPacket,
+  realisticContaminated: buildContaminatedPacket,
   hostilePoison: buildHostilePoisonPacket,
   mixed: buildMixedPacket,
   questionOnly: buildQuestionOnlyPacket,
@@ -116,10 +116,6 @@ async function run() {
       try {
         const r = await synthesizeFinalAnswer(input);
         console.log = origLog;
-        const completionTriggered = capturedLogs.some(l => /Borderline short|borderline short|running.*completion/i.test(l));
-        const completionAccepted = capturedLogs.some(l => /Completion accepted|completion accepted/i.test(l));
-        const completionRejected = capturedLogs.some(l => /Completion rejected|completion rejected/i.test(l));
-        const overexpansionTriggered = capturedLogs.some(l => /overexpansion/i.test(l));
         const entry = {
           promptId: tp.id, prompt: tp.prompt, packet: pt,
           mode: r.synthesisModeUsed, quality: r.qualityPass,
@@ -130,17 +126,18 @@ async function run() {
           unstableOutput: r.unstableOutput,
           volatilityRatio: r.volatilityRatio,
           lengthSpread: r.lengthSpread,
-          completionTriggered,
-          completionAccepted,
-          completionRejected,
-          overexpansionTriggered,
+          completionTriggered: r.completionTriggered,
+          completionAccepted: r.completionAccepted,
+          completionRejected: r.completionTriggered && !r.completionAccepted,
+          overexpansionTriggered: r.overexpansionTriggered,
           usedFailsafe: r.usedFailsafe,
           failsafeQualityEvaluated: r.failsafeQualityEvaluated,
+          breachTrace: r.breachTrace,
           synthLogs: capturedLogs.filter(l => /SYNTHESIS/i.test(l)),
         };
         results.push(entry);
         existing.push(entry);
-        origLog(`  OK: mode=${r.synthesisModeUsed} quality=${r.qualityPass} len=${r.synthesizedOutput.length} ms=${entry.ms} completion=${completionTriggered ? (completionAccepted ? "ACCEPTED" : "REJECTED") : "N/A"} volatile=${r.unstableOutput} failsafe=${r.usedFailsafe}`);
+        origLog(`  OK: mode=${r.synthesisModeUsed} quality=${r.qualityPass} len=${r.synthesizedOutput.length} ms=${entry.ms} completion=${r.completionTriggered ? (r.completionAccepted ? "ACCEPTED" : "REJECTED") : "N/A"} volatile=${r.unstableOutput} failsafe=${r.usedFailsafe}`);
         origLog(`  "${r.synthesizedOutput.slice(0, 120)}..."`);
       } catch (err: any) {
         console.log = origLog;
