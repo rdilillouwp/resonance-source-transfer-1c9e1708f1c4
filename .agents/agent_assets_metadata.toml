@@ -252,3 +252,9 @@ id = "L_FvgXTSY5rxBEGzMtdWG"
 uri = "file://.local/synthesis-stability-patch-validation.md"
 type = "text"
 title = "Synthesis Stability Patch — Post-Patch Validation Report"
+
+[[outputs]]
+id = "UZ6yWP_wkzaAbOLChLER9"
+uri = "file://.local/harness-results.json"
+type = "unspecified"
+title = "Harness Results — Full 17-Run Validation Data"
