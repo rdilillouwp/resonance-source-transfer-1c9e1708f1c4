@@ -1,0 +1,251 @@
+349 — SYNTHESIS FIDELITY REWRITE (HARDENED / NON-BYPASSABLE)
+
+WHAT & WHY
+
+The synthesis layer currently destroys real cognition at the output stage by forcing every answer through a rigid 5-section template (Direct Answer → Key Insights → Actionable Guidance → Tradeoffs → Edge Considerations).
+
+This causes:
+- loss of prioritization
+- loss of asymmetry
+- loss of decisiveness
+- padding of simple answers
+- generic, consultant-style outputs
+- encyclopedic flattening of deep reasoning
+
+This rewrite converts synthesis into a HIGH-FIDELITY TRANSLATOR of upstream cognition.
+
+The synthesis layer must preserve:
+- strongest conclusion
+- real prioritization
+- asymmetry
+- decisiveness (when supported)
+- real uncertainty (only when unresolved)
+
+This is a behavioral correction, NOT a style change.
+
+--------------------------------------------------
+CRITICAL SUCCESS CONDITION
+--------------------------------------------------
+
+The output must reflect what the system actually concluded —
+NOT what a safe, complete, or well-structured answer would look like.
+
+--------------------------------------------------
+DONE LOOKS LIKE
+--------------------------------------------------
+
+• Factual questions:
+  "What is the capital of France?"
+  → "Paris."
+  No expansion, no advice, no hedging, no structure.
+
+• Practical / decisional:
+  "How do I know if I should quit my job?"
+  → identifies the real decision
+  → narrows to what matters
+  → recommends a direction IF reasoning supports it
+  → does NOT list equal options to avoid commitment
+
+• Strategic:
+  "What makes a brand feel premium?"
+  → identifies the primary leverage point
+  → deprioritizes secondary factors
+  → does NOT produce equal-weight lists
+
+• Philosophical:
+  "What is consciousness?"
+  → engages the core tension or perspective
+  → does NOT summarize the field
+  → does NOT add fake “guidance”
+
+• All outputs:
+  → preserve strongest conclusion
+  → preserve prioritization
+  → preserve asymmetry
+  → remove filler
+  → scale naturally in length
+  → contain NO fixed section headers
+  → contain NO template-driven structure
+
+--------------------------------------------------
+ABSOLUTE PROHIBITIONS (FAIL IF VIOLATED)
+--------------------------------------------------
+
+The synthesis layer MUST NOT:
+
+• Apply any universal structure
+• Use section headers:
+  - Direct Answer
+  - Key Insights
+  - Actionable Guidance
+  - Tradeoffs
+  - Edge Considerations
+
+• Expand simple answers into analysis
+• Provide advice when not requested or not derived
+• Present multiple equal options when one is stronger
+• Hedge supported conclusions
+• Convert decisions into option lists
+• Convert strategy into balanced checklists
+• Convert philosophy into survey summaries
+• Include filler or completeness-driven content
+• Include content that does not materially improve understanding
+
+--------------------------------------------------
+PRIORITY ENFORCEMENT (NON-NEGOTIABLE — FOURTH PORT)
+--------------------------------------------------
+
+This layer MUST enforce PRIORITY explicitly:
+
+1. The system MUST identify the MOST IMPORTANT:
+   - insight
+   - conclusion
+   - or decision
+
+2. The system MUST:
+   - foreground that primary element
+   - demote secondary elements
+   - remove non-essential elements
+
+3. The system MUST NOT:
+   - treat all points equally
+   - attempt coverage of all possibilities
+
+4. If a decision is supported:
+   → it MUST be stated
+
+5. If one idea is stronger:
+   → it MUST dominate the output
+
+6. Balanced outputs without justification = FAILURE
+
+--------------------------------------------------
+ANTI-GENERIC FILTER (FAIL IF VIOLATED)
+--------------------------------------------------
+
+The system MUST remove content that is:
+
+• obvious
+• generic
+• filler
+• boilerplate
+• easily searchable without interpretation
+• present only because “answers usually include it”
+
+If the answer could be replicated by a basic search with no loss:
+→ it is INVALID
+
+--------------------------------------------------
+FAILURE MODES (AUTOMATIC FAIL)
+--------------------------------------------------
+
+The system must actively detect and reject:
+
+• ENCYCLOPEDIA MODE  
+  (survey of knowledge instead of answer)
+
+• CONSULTANT MODE  
+  (balanced, structured, non-committal output)
+
+• BLOG MODE  
+  (expanded explanation with low signal)
+
+• PERFORMATIVE DEPTH  
+  (sounds deep, adds no real insight)
+
+• PADDING  
+  (extra content to appear complete)
+
+--------------------------------------------------
+TASKS
+--------------------------------------------------
+
+1. Replace buildSynthesisPrompt()
+   - remove template
+   - implement intent-aware behavior
+   - enforce priority + anti-generic + prohibitions
+
+2. Replace:
+   - buildReducedSynthesisPrompt()
+   - buildFallbackPrompt()
+   - buildFailsafePrompt()
+
+   All must follow identical rules.
+   NO template allowed in ANY path.
+
+3. Replace buildResynthesisPrompt()
+   - remove “preserve structure”
+   - preserve substance ONLY
+   - strip violations without adding structure
+
+4. Replace runQualityCheck()
+
+REMOVE:
+- all section-header requirements
+
+ADD REQUIRED CHECKS:
+- output is non-empty
+- output ≥150 chars (unless factual lookup — allow shorter)
+- no prohibited content
+- output is relevant to question
+- output is NOT generic
+- output shows prioritization or directness
+- output is not bloated relative to input
+
+FAIL if:
+- output is balanced without reason
+- output contains filler
+- output lacks clear signal
+
+Update runMinimalQualityCheck() accordingly.
+
+5. Replace emergency output (phase-controller.ts)
+
+REMOVE:
+- all template structure
+
+REPLACE WITH:
+- simple direct fallback message
+- no sections
+- no artificial formatting
+
+--------------------------------------------------
+VALIDATION (MANDATORY)
+--------------------------------------------------
+
+Run:
+
+1. What is the capital of France?
+2. What are the benefits of exercise?
+3. How do I know if I should quit my job?
+4. What makes a brand feel premium?
+5. What is consciousness?
+
+VERIFY:
+
+• no template sections
+• factual answers are short and direct
+• decisions are made where possible
+• strategy shows prioritization
+• philosophy engages tension
+• no generic filler remains
+
+--------------------------------------------------
+REQUIRED OUTPUT FROM IMPLEMENTATION
+--------------------------------------------------
+
+Return:
+
+1. Files changed
+2. Functions changed
+3. Exact behavioral differences
+4. Confirmation template is fully removed
+5. Updated quality gate logic
+6. Before vs after outputs (all 5 tests)
+7. Remaining weaknesses (if any)
+8. Explicit statement: safe to ship or not
+
+DO NOT:
+- summarize vaguely
+- claim improvement without proof
+- skip any validation step
