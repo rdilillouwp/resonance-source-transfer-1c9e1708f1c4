@@ -323,3 +323,11 @@ export function trackShare(sessionId: number, platform?: string) {
     metadata: { platform },
   });
 }
+
+export function trackElementFocus(elementId: string, durationMs?: number) {
+  addSignal({
+    signalType: "element_focus",
+    signalValue: durationMs ? String(durationMs) : "1",
+    elementId,
+  });
+}

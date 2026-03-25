@@ -679,6 +679,7 @@ export default function AdminInvites() {
   const [templateRecipient, setTemplateRecipient] = useState("");
   const [graphicCode, setGraphicCode] = useState<{ code: string; label: string | null; maxUses: number; expiresAt: string | null } | null>(null);
 
+  const [requiresIntake, setRequiresIntake] = useState(true);
   const [personalized, setPersonalized] = useState(false);
   const [pName, setPName] = useState("");
   const [pAge, setPAge] = useState("");
@@ -718,7 +719,7 @@ export default function AdminInvites() {
     mutationFn: async () => {
       const parsedMaxUses = parseInt(maxUses, 10);
       if (isNaN(parsedMaxUses) || parsedMaxUses < 1) throw new Error("Max uses must be at least 1");
-      const body: Record<string, unknown> = { label: label.trim() || undefined, maxUses: parsedMaxUses };
+      const body: Record<string, unknown> = { label: label.trim() || undefined, maxUses: parsedMaxUses, adaptiveCalibrationEnabled: requiresIntake };
       if (customCode.trim()) body.customCode = customCode.trim();
       const res = await adminFetch("/api/admin/invites", {
         method: "POST",
@@ -1263,6 +1264,17 @@ export default function AdminInvites() {
             />
           </div>
         )}
+
+        <label className="flex items-center gap-2.5 cursor-pointer select-none" data-testid="toggle-requires-intake">
+          <div
+            className={`relative w-9 h-5 rounded-full transition-colors ${requiresIntake ? "bg-cyan-500/40" : "bg-white/10"}`}
+            onClick={() => setRequiresIntake(!requiresIntake)}
+          >
+            <div className={`absolute top-0.5 w-4 h-4 rounded-full transition-transform ${requiresIntake ? "translate-x-4 bg-cyan-400" : "translate-x-0.5 bg-white/40"}`} />
+          </div>
+          <span className="text-xs font-mono text-white/65">Requires Intake</span>
+          {requiresIntake && <span className="text-[10px] font-mono text-cyan-400/70">Calibration questionnaire</span>}
+        </label>
 
         <label className="flex items-center gap-2.5 cursor-pointer select-none" data-testid="toggle-personalized">
           <div

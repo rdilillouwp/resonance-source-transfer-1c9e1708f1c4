@@ -46,6 +46,8 @@ benchmarks, benchmarkResults,
   type BenchmarkResult, type InsertBenchmarkResult,
   evaluationSets, evaluationResponses,
   type EvaluationSet, type InsertEvaluationSet, type EvaluationResponse, type InsertEvaluationResponse,
+  calibrationProfiles,
+  type CalibrationProfile, type InsertCalibrationProfile,
 } from "@shared/schema";
 import { eq, desc, asc, and, gte, gt, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -101,7 +103,7 @@ export interface IStorage {
   findRecentInterruptedSession(userSessionId: number): Promise<Session | undefined>;
   findRecentInterruptedSessionByInviteCode(inviteCodeId: number): Promise<Session | undefined>;
 
-  createInviteCode(label?: string, maxUses?: number, customCode?: string): Promise<InviteCode>;
+  createInviteCode(label?: string, maxUses?: number, customCode?: string, adaptiveCalibrationEnabled?: boolean): Promise<InviteCode>;
   listInviteCodes(): Promise<InviteCode[]>;
   redeemInviteCode(code: string): Promise<{ token: string; remainingUses: number; expired?: boolean; fullyUsed?: boolean } | null>;
   validateSessionToken(token: string): Promise<boolean>;
@@ -444,6 +446,11 @@ export interface IStorage {
   getEvaluationResponsesBySet(evaluationSetId: number): Promise<EvaluationResponse[]>;
   getAllEvaluationResponses(): Promise<EvaluationResponse[]>;
   getEvaluationResponseCount(evaluationSetId: number): Promise<number>;
+
+  createCalibrationProfile(data: InsertCalibrationProfile): Promise<CalibrationProfile>;
+  getCalibrationProfileByInviteCode(inviteCodeId: number): Promise<CalibrationProfile | undefined>;
+  updateCalibrationProfile(id: number, updates: Partial<InsertCalibrationProfile>): Promise<CalibrationProfile>;
+  updateCalibrationProfileLanding(inviteCodeId: number, landing: { greeting: string; description: string; prompts: { title: string; prompt: string }[] }): Promise<CalibrationProfile | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -706,10 +713,10 @@ export class DatabaseStorage implements IStorage {
     await db.delete(ipBans).where(eq(ipBans.ip, ip));
   }
 
-  async createInviteCode(label?: string, maxUses: number = 1, customCode?: string): Promise<InviteCode> {
+  async createInviteCode(label?: string, maxUses: number = 1, customCode?: string, adaptiveCalibrationEnabled: boolean = true): Promise<InviteCode> {
     const code = customCode?.trim() || generateCode();
     const expiresAt = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
-    const [created] = await db.insert(inviteCodes).values({ code, label: label || null, maxUses, expiresAt }).returning();
+    const [created] = await db.insert(inviteCodes).values({ code, label: label || null, maxUses, expiresAt, adaptiveCalibrationEnabled }).returning();
     return created;
   }
 
@@ -3069,6 +3076,32 @@ export class DatabaseStorage implements IStorage {
     const [result] = await db.select({ count: count() }).from(evaluationResponses)
       .where(eq(evaluationResponses.evaluationSetId, evaluationSetId));
     return result?.count ?? 0;
+  }
+
+  async createCalibrationProfile(data: InsertCalibrationProfile): Promise<CalibrationProfile> {
+    const [created] = await db.insert(calibrationProfiles).values(data).returning();
+    return created;
+  }
+
+  async getCalibrationProfileByInviteCode(inviteCodeId: number): Promise<CalibrationProfile | undefined> {
+    const [row] = await db.select().from(calibrationProfiles).where(eq(calibrationProfiles.inviteCodeId, inviteCodeId));
+    return row;
+  }
+
+  async updateCalibrationProfile(id: number, updates: Partial<InsertCalibrationProfile>): Promise<CalibrationProfile> {
+    const [updated] = await db.update(calibrationProfiles)
+      .set({ ...updates, updatedAt: sql`CURRENT_TIMESTAMP` })
+      .where(eq(calibrationProfiles.id, id))
+      .returning();
+    return updated;
+  }
+
+  async updateCalibrationProfileLanding(inviteCodeId: number, landing: { greeting: string; description: string; prompts: { title: string; prompt: string }[] }): Promise<CalibrationProfile | undefined> {
+    const [updated] = await db.update(calibrationProfiles)
+      .set({ personalizedLanding: landing, updatedAt: sql`CURRENT_TIMESTAMP` })
+      .where(eq(calibrationProfiles.inviteCodeId, inviteCodeId))
+      .returning();
+    return updated;
   }
 }
 

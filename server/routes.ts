@@ -2530,8 +2530,9 @@ export async function registerRoutes(
   app.post("/api/admin/invites", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;
-      const { label, maxUses, customCode } = req.body;
+      const { label, maxUses, customCode, adaptiveCalibrationEnabled } = req.body;
       const uses = typeof maxUses === "number" && maxUses >= 1 ? maxUses : 1;
+      const calibrationEnabled = typeof adaptiveCalibrationEnabled === "boolean" ? adaptiveCalibrationEnabled : true;
       const trimmedCustom = typeof customCode === "string" ? customCode.trim().toUpperCase() : undefined;
       if (trimmedCustom !== undefined) {
         if (trimmedCustom.length === 0) {
@@ -2544,8 +2545,8 @@ export async function registerRoutes(
           return res.status(400).json({ message: "Custom code can only contain letters, numbers, hyphens, and underscores." });
         }
       }
-      const code = await storage.createInviteCode(label || undefined, uses, trimmedCustom || undefined);
-      await storage.createAuditLog({ sessionId: null, action: "admin_invite_created", details: { code: code.code, label: code.label, maxUses: code.maxUses, custom: !!trimmedCustom, timestamp: new Date().toISOString() } });
+      const code = await storage.createInviteCode(label || undefined, uses, trimmedCustom || undefined, calibrationEnabled);
+      await storage.createAuditLog({ sessionId: null, action: "admin_invite_created", details: { code: code.code, label: code.label, maxUses: code.maxUses, custom: !!trimmedCustom, adaptiveCalibrationEnabled: calibrationEnabled, timestamp: new Date().toISOString() } });
       res.status(201).json(code);
     } catch (err: any) {
       if (err.message?.includes("duplicate key") || err.message?.includes("unique constraint") || err.code === "23505") {
@@ -5908,9 +5909,276 @@ Rules:
         }
       } catch {}
 
-      res.json({ token: result.token, remainingUses: result.remainingUses, personalization });
+      let calibrationProfile = null;
+      if (invite.adaptiveCalibrationEnabled) {
+        try {
+          const profile = await storage.getCalibrationProfileByInviteCode(invite.id);
+          if (profile) {
+            calibrationProfile = {
+              completed: true,
+              personalizedLanding: profile.personalizedLanding,
+            };
+          }
+        } catch {}
+      }
+
+      res.json({
+        token: result.token,
+        remainingUses: result.remainingUses,
+        personalization,
+        adaptiveCalibrationEnabled: invite.adaptiveCalibrationEnabled,
+        calibrationProfile,
+      });
     } catch (err: any) {
       console.error("[PUBLIC] Error redeeming invite:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.post("/api/public/calibration-profile", async (req, res) => {
+    try {
+      const token = getSessionToken(req);
+      if (!token) return res.status(401).json({ message: "Session required." });
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) return res.status(401).json({ message: "Invalid session." });
+
+      const invite = await storage.getInviteCodeById(userSession.inviteCodeId);
+      if (!invite || !invite.adaptiveCalibrationEnabled) {
+        return res.status(400).json({ message: "Calibration not enabled for this code." });
+      }
+
+      const existing = await storage.getCalibrationProfileByInviteCode(invite.id);
+      if (existing) {
+        return res.status(409).json({ message: "Profile already exists.", profile: existing });
+      }
+
+      const {
+        tonePrimary, contextPrimary, contextSecondary,
+        workType, crossContextGap, userGoalText, rawAnswers,
+      } = req.body;
+
+      if (!tonePrimary || !contextPrimary || !crossContextGap) {
+        return res.status(400).json({ message: "Missing required profile fields." });
+      }
+
+      const validTones = ["A", "B", "C", "D", "E"];
+      if (!validTones.includes(tonePrimary)) {
+        return res.status(400).json({ message: "Invalid tone selection." });
+      }
+
+      const toneScoreMap: Record<string, number> = { A: 20, B: 40, C: 60, D: 80, E: 95 };
+      const serverToneToleranceScore = toneScoreMap[tonePrimary] || 20;
+
+      let serverSymbolicScore = 0;
+      let serverEmotionalScore = 0;
+      const answerScoreMap: Record<number, number> = { 0: 10, 1: 15, 2: 25, 3: 35 };
+      if (rawAnswers && typeof rawAnswers === "object") {
+        for (const [key, value] of Object.entries(rawAnswers)) {
+          if (key.startsWith("_") || key === "global_anchor" || key === "cross_q1") continue;
+          if (typeof value === "number" && value >= 0 && value <= 3) {
+            const score = answerScoreMap[value] || 10;
+            serverSymbolicScore += score;
+            serverEmotionalScore += score;
+          }
+        }
+      }
+
+      const categoryVotes: Record<string, number> = {
+        EXECUTION: 0, SYSTEM: 0, HUMAN: 0, ABSTRACT: 0
+      };
+      const answerCategoryMap: Record<number, string> = {
+        0: "EXECUTION",
+        1: "SYSTEM",
+        2: "HUMAN",
+        3: "ABSTRACT",
+      };
+      if (rawAnswers && typeof rawAnswers === "object") {
+        for (const [key, value] of Object.entries(rawAnswers)) {
+          if (key.startsWith("_") || key === "global_anchor" || key === "cross_q1") continue;
+          if (typeof value === "number" && value >= 0 && value <= 3) {
+            const cat = answerCategoryMap[value];
+            if (cat) categoryVotes[cat]++;
+          }
+        }
+      }
+
+      let serverDecisionStyle = "SYSTEM";
+      let maxVotes = 0;
+      for (const [style, votes] of Object.entries(categoryVotes)) {
+        if (votes > maxVotes) {
+          maxVotes = votes;
+          serverDecisionStyle = style;
+        }
+      }
+
+      if (tonePrimary === "E" && serverDecisionStyle !== "ABSTRACT") {
+        serverDecisionStyle = "HIGH_INTENSITY";
+      }
+
+      const tierMap: Record<string, string> = {
+        EXECUTION: "T7",
+        SYSTEM: "T7/T3",
+        HUMAN: "T2",
+        ABSTRACT: "T3",
+        HIGH_INTENSITY: "T5",
+      };
+      const serverIdentityTier = tierMap[serverDecisionStyle] || "T7";
+
+      const validGaps = ["ALIGNED", "MODERATE", "HIGH_SPLIT"];
+      const serverCrossContextGap = validGaps.includes(crossContextGap) ? crossContextGap : "MODERATE";
+
+      const profile = await storage.createCalibrationProfile({
+        inviteCodeId: invite.id,
+        tonePrimary,
+        toneToleranceScore: serverToneToleranceScore,
+        symbolicLiteracyScore: serverSymbolicScore,
+        emotionalDepthScore: serverEmotionalScore,
+        decisionStyle: serverDecisionStyle,
+        identityTier: serverIdentityTier,
+        contextPrimary,
+        contextSecondary: contextSecondary || [],
+        workType: workType || null,
+        crossContextGap: serverCrossContextGap,
+        userGoalText: userGoalText || null,
+        rawAnswers: rawAnswers || {},
+        completed: true,
+      });
+
+      try {
+        await storage.createMemoryEntry({
+          inviteCodeId: invite.id,
+          category: "calibration_profile",
+          content: {
+            tonePrimary: profile.tonePrimary,
+            toneToleranceScore: profile.toneToleranceScore,
+            symbolicLiteracyScore: profile.symbolicLiteracyScore,
+            emotionalDepthScore: profile.emotionalDepthScore,
+            decisionStyle: profile.decisionStyle,
+            identityTier: profile.identityTier,
+            contextPrimary: profile.contextPrimary,
+            contextSecondary: profile.contextSecondary,
+            workType: profile.workType,
+            crossContextGap: profile.crossContextGap,
+            userGoalText: profile.userGoalText,
+          },
+          impactScore: 100,
+        });
+      } catch (memErr: any) {
+        console.error("[calibration] Failed to create memory entry:", memErr?.message || memErr);
+      }
+
+      res.status(201).json(profile);
+    } catch (err: any) {
+      console.error("[PUBLIC] Error saving calibration profile:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.get("/api/public/calibration-profile", async (req, res) => {
+    try {
+      const token = getSessionToken(req);
+      if (!token) return res.status(401).json({ message: "Session required." });
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) return res.status(401).json({ message: "Invalid session." });
+
+      const invite = await storage.getInviteCodeById(userSession.inviteCodeId);
+      if (!invite) return res.status(404).json({ message: "Invite code not found." });
+
+      if (!invite.adaptiveCalibrationEnabled) {
+        return res.json({ enabled: false, profile: null });
+      }
+
+      const profile = await storage.getCalibrationProfileByInviteCode(invite.id);
+      res.json({ enabled: true, profile: profile || null });
+    } catch (err: any) {
+      console.error("[PUBLIC] Error fetching calibration profile:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.post("/api/public/generate-landing", async (req, res) => {
+    try {
+      const token = getSessionToken(req);
+      if (!token) return res.status(401).json({ message: "Session required." });
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) return res.status(401).json({ message: "Invalid session." });
+
+      const invite = await storage.getInviteCodeById(userSession.inviteCodeId);
+      if (!invite || !invite.adaptiveCalibrationEnabled) {
+        return res.status(400).json({ message: "Calibration not enabled." });
+      }
+
+      const profile = await storage.getCalibrationProfileByInviteCode(invite.id);
+      if (!profile) return res.status(404).json({ message: "No calibration profile found." });
+
+      if (profile.personalizedLanding) {
+        return res.json(profile.personalizedLanding);
+      }
+
+      const toneDescriptions: Record<string, string> = {
+        A: "clean and direct", B: "logical and structured", C: "reflective and personal",
+        D: "pattern-oriented and insightful", E: "raw and unfiltered",
+      };
+
+      const prompt = `You are generating a personalized welcome for a new user of RESONANCE, an AI-powered analysis engine.
+
+Based on their calibration profile:
+- Preferred tone: ${toneDescriptions[profile.tonePrimary] || profile.tonePrimary}
+- Primary context: ${profile.contextPrimary}
+- Secondary contexts: ${(profile.contextSecondary || []).join(", ") || "none"}
+- Work type: ${profile.workType || "not specified"}
+- What they want: ${profile.userGoalText || "not specified"}
+
+Generate a JSON response with:
+1. "greeting" - A short personalized greeting (1-2 sentences) in their preferred tone, explaining how RESONANCE can help them specifically
+2. "description" - A brief paragraph about how the system is calibrated for their needs (2-3 sentences)
+3. "prompts" - An array of 3-5 objects, each with "title" (short label) and "prompt" (a tailored prompt suggestion they can use)
+
+Respond ONLY with valid JSON. No markdown, no code blocks.`;
+
+      try {
+        const adminKey = await resolveAdminApiKey("openai");
+        const aiResponse = await callModel(
+          "openai",
+          adminKey || undefined,
+          [{ role: "system", content: "You generate personalized onboarding content. Respond only with valid JSON." }, { role: "user", content: prompt }],
+          1200
+        );
+
+        let landing: { greeting: string; description: string; prompts: { title: string; prompt: string }[] };
+        try {
+          const cleaned = aiResponse.replace(/```json\n?|\n?```/g, "").trim();
+          landing = JSON.parse(cleaned);
+        } catch {
+          landing = {
+            greeting: "Welcome to RESONANCE. The system is calibrated to match your style and context.",
+            description: "Based on your preferences, responses will be tailored to be genuinely useful for your specific needs.",
+            prompts: [
+              { title: "Get Started", prompt: "Help me think through a current challenge I'm facing" },
+              { title: "Explore", prompt: "What patterns should I be paying attention to in my work?" },
+              { title: "Deep Dive", prompt: "Analyze something I've been struggling with recently" },
+            ],
+          };
+        }
+
+        await storage.updateCalibrationProfileLanding(invite.id, landing);
+        res.json(landing);
+      } catch (aiErr: any) {
+        console.error("[calibration] AI generation failed:", aiErr?.message || aiErr);
+        const fallback = {
+          greeting: "Welcome to RESONANCE. Your experience has been calibrated.",
+          description: "Responses will be tailored to your preferred style and the contexts you selected.",
+          prompts: [
+            { title: "Get Started", prompt: "Help me think through a current challenge" },
+            { title: "Explore", prompt: "What should I be paying attention to?" },
+            { title: "Deep Dive", prompt: "Analyze something I've been thinking about" },
+          ],
+        };
+        await storage.updateCalibrationProfileLanding(invite.id, fallback);
+        res.json(fallback);
+      }
+    } catch (err: any) {
+      console.error("[PUBLIC] Error generating landing:", err);
       res.status(500).json({ message: "Internal server error." });
     }
   });
@@ -6326,6 +6594,74 @@ Rules:
           }
         }, 30_000);
         pendingPhase15bRecompute.set(sessionId, timer);
+      }
+
+      if (session.inviteCodeId) {
+        try {
+          const calibProfile = await storage.getCalibrationProfileByInviteCode(session.inviteCodeId);
+          if (calibProfile && calibProfile.completed) {
+            const allEvents = await storage.getBehavioralEventsBySession(sessionId);
+            if (allEvents.length >= 10 && allEvents.length % 10 === 0) {
+              const updates: Record<string, any> = {};
+
+              const viewDurations = allEvents.filter(e => e.signalType === "view_duration");
+              const avgViewDuration = viewDurations.length > 0
+                ? viewDurations.reduce((s, e) => s + parseInt(e.signalValue || "0"), 0) / viewDurations.length
+                : 0;
+
+              const hoverEvents = allEvents.filter(e => e.signalType === "hover_time");
+              const avgHover = hoverEvents.length > 0
+                ? hoverEvents.reduce((s, e) => s + parseInt(e.signalValue || "0"), 0) / hoverEvents.length
+                : 0;
+
+              const clickThroughs = allEvents.filter(e => e.signalType === "click_through");
+              const saves = allEvents.filter(e => e.signalType === "save_bookmark");
+              const shares = allEvents.filter(e => e.signalType === "share");
+              const abandonments = allEvents.filter(e => e.signalType === "abandonment");
+              const rapidScrolls = allEvents.filter(e => e.signalType === "rapid_scroll");
+              const scrollPauses = allEvents.filter(e => e.signalType === "scroll_pause");
+              const hesitations = allEvents.filter(e => e.signalType === "cursor_hesitation");
+
+              const deepEngagement = saves.length + shares.length + scrollPauses.length;
+              const surfaceDisengagement = abandonments.length + rapidScrolls.length;
+              const engagementRatio = deepEngagement / Math.max(deepEngagement + surfaceDisengagement, 1);
+
+              if (avgViewDuration > 30000 && engagementRatio > 0.6) {
+                updates.emotionalDepthScore = Math.min((calibProfile.emotionalDepthScore || 0) + 5, 200);
+              } else if (avgViewDuration < 5000 && surfaceDisengagement > deepEngagement) {
+                updates.emotionalDepthScore = Math.max((calibProfile.emotionalDepthScore || 0) - 3, 0);
+              }
+
+              if (avgHover > 3000 && scrollPauses.length > 2) {
+                updates.symbolicLiteracyScore = Math.min((calibProfile.symbolicLiteracyScore || 0) + 5, 200);
+              }
+
+              if (engagementRatio > 0.7 && calibProfile.toneToleranceScore < 80) {
+                updates.toneToleranceScore = Math.min(calibProfile.toneToleranceScore + 3, 95);
+              } else if (surfaceDisengagement > deepEngagement * 2 && calibProfile.toneToleranceScore > 30) {
+                updates.toneToleranceScore = Math.max(calibProfile.toneToleranceScore - 3, 20);
+              }
+
+              const clickElements = clickThroughs
+                .map(e => e.elementId || "")
+                .filter(id => id.includes("prompt") || id.includes("card") || id.includes("phase"));
+              const repeatClicks = clickElements.filter((el, i, arr) => arr.indexOf(el) !== i);
+              if (repeatClicks.length > 2) {
+                updates.symbolicLiteracyScore = Math.min((calibProfile.symbolicLiteracyScore || 0) + 3, 200);
+              }
+
+              if (hesitations.length > 5) {
+                updates.emotionalDepthScore = Math.min((calibProfile.emotionalDepthScore || 0) + 2, 200);
+              }
+
+              if (Object.keys(updates).length > 0) {
+                await storage.updateCalibrationProfile(calibProfile.id, updates);
+              }
+            }
+          }
+        } catch (calErr) {
+          console.error("[calibration] Behavioral profile update error:", calErr);
+        }
       }
 
       res.json({ count: created.length });

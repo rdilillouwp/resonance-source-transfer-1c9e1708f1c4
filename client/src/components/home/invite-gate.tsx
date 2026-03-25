@@ -5,6 +5,7 @@ import { suggestions as welcomeSuggestions } from "@/lib/suggestion-config";
 import { RequestAccessDialog } from "./modals";
 import { Loader2, CheckCircle2, AlertCircle, FileText, LogIn } from "lucide-react";
 import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
+import { CalibrationIntake, PersonalizedLanding, type CalibrationResult } from "./calibration-intake";
 
 function getRandomSuggestion(): { main: string; category: string } | null {
   try {
@@ -157,15 +158,18 @@ function CertificateOnlyView({ data }: { data: CertificateOnlyData }) {
   );
 }
 
-export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent }: { onUnlocked: (token: string, code: string, isAdmin?: boolean, remainingUses?: number) => void; initialError?: string | null; onClose?: () => void; showTermsConsent?: boolean }) {
+export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent }: { onUnlocked: (token: string, code: string, isAdmin?: boolean, remainingUses?: number, prefillPrompt?: string) => void; initialError?: string | null; onClose?: () => void; showTermsConsent?: boolean }) {
   const [code, setCode]       = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState<string | null>(initialError ?? null);
   useEffect(() => { if (initialError) setError(initialError); }, [initialError]);
   const [requestAccessOpen, setRequestAccessOpen] = useState(false);
-  const [welcomeData, setWelcomeData] = useState<{ token: string; code: string; isAdmin: boolean; remainingUses: number; expiresAt: string | null; suggestion: { main: string; category: string } | null; personalization: { recipientName: string; generatedPitch: string } | null } | null>(null);
+  const [welcomeData, setWelcomeData] = useState<{ token: string; code: string; isAdmin: boolean; remainingUses: number; expiresAt: string | null; suggestion: { main: string; category: string } | null; personalization: { recipientName: string; generatedPitch: string } | null; adaptiveCalibrationEnabled?: boolean; calibrationProfile?: { completed: boolean; personalizedLanding: any } | null } | null>(null);
   const [certificateOnlyData, setCertificateOnlyData] = useState<CertificateOnlyData | null>(null);
   const [termsChecked, setTermsChecked] = useState(!showTermsConsent);
+  const [showIntake, setShowIntake] = useState(false);
+  const [intakeSubmitting, setIntakeSubmitting] = useState(false);
+  const [landingData, setLandingData] = useState<{ greeting: string; description: string; prompts: { title: string; prompt: string }[] } | null>(null);
 
   const handleRedeem = async () => {
     const trimmed = code.trim();
@@ -211,7 +215,7 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
               expiresAt = info.expiresAt ?? null;
             }
           } catch {}
-          setWelcomeData({
+          const welcomePayload = {
             token: data.token,
             code: trimmed,
             isAdmin: false,
@@ -219,7 +223,33 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
             expiresAt,
             suggestion: getRandomSuggestion(),
             personalization: data.personalization ?? null,
-          });
+            adaptiveCalibrationEnabled: data.adaptiveCalibrationEnabled ?? false,
+            calibrationProfile: data.calibrationProfile ?? null,
+          };
+          setWelcomeData(welcomePayload);
+
+          if (welcomePayload.adaptiveCalibrationEnabled && !welcomePayload.calibrationProfile?.completed) {
+            setShowIntake(true);
+          } else if (welcomePayload.adaptiveCalibrationEnabled && welcomePayload.calibrationProfile?.completed) {
+            if (welcomePayload.calibrationProfile?.personalizedLanding) {
+              setLandingData(welcomePayload.calibrationProfile.personalizedLanding);
+            } else {
+              setIntakeSubmitting(true);
+              try {
+                const landingRes = await fetch("/api/public/generate-landing", {
+                  method: "POST",
+                  credentials: "include",
+                  headers: { "Content-Type": "application/json" },
+                });
+                if (landingRes.ok) {
+                  const landing = await landingRes.json();
+                  setLandingData(landing);
+                }
+              } catch {} finally {
+                setIntakeSubmitting(false);
+              }
+            }
+          }
         }
       }
     } catch {
@@ -229,8 +259,66 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
     }
   };
 
+  const handleIntakeComplete = async (result: CalibrationResult) => {
+    if (!welcomeData) return;
+    setIntakeSubmitting(true);
+    try {
+      const saveRes = await fetch("/api/public/calibration-profile", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(result),
+      });
+      if (!saveRes.ok && saveRes.status !== 409) {
+        console.error("Failed to save calibration profile");
+      }
+
+      const landingRes = await fetch("/api/public/generate-landing", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+      });
+      if (landingRes.ok) {
+        const landing = await landingRes.json();
+        setLandingData(landing);
+      } else {
+        onUnlocked(welcomeData.token, welcomeData.code, welcomeData.isAdmin, welcomeData.remainingUses);
+      }
+    } catch {
+      onUnlocked(welcomeData.token, welcomeData.code, welcomeData.isAdmin, welcomeData.remainingUses);
+    } finally {
+      setIntakeSubmitting(false);
+      setShowIntake(false);
+    }
+  };
+
   if (certificateOnlyData) {
     return <CertificateOnlyView data={certificateOnlyData} />;
+  }
+
+  if (intakeSubmitting) {
+    return (
+      <div className="fixed inset-0 z-[60] flex items-center justify-center" style={{ background: "rgba(4,8,14,0.97)" }} data-testid="modal-intake-loading">
+        <div className="text-center">
+          <Loader2 className="w-10 h-10 mx-auto mb-4 animate-spin" style={{ color: "rgba(0,229,255,0.70)" }} />
+          <div className="text-sm font-mono" style={{ color: "rgba(229,233,240,0.70)" }}>Setting things up for you...</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (showIntake && welcomeData) {
+    return <CalibrationIntake onComplete={handleIntakeComplete} />;
+  }
+
+  if (landingData && welcomeData) {
+    return (
+      <PersonalizedLanding
+        data={landingData}
+        onSelectPrompt={(prompt) => onUnlocked(welcomeData.token, welcomeData.code, welcomeData.isAdmin, welcomeData.remainingUses, prompt)}
+        onExplore={() => onUnlocked(welcomeData.token, welcomeData.code, welcomeData.isAdmin, welcomeData.remainingUses)}
+      />
+    );
   }
 
   if (welcomeData) {
@@ -307,7 +395,9 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
             )}
             <Button
               data-testid="button-welcome-begin"
-              onClick={() => onUnlocked(welcomeData.token, welcomeData.code, welcomeData.isAdmin, welcomeData.remainingUses)}
+              onClick={() => {
+                onUnlocked(welcomeData.token, welcomeData.code, welcomeData.isAdmin, welcomeData.remainingUses);
+              }}
               className="w-full font-orbitron text-[12px] tracking-widest"
               style={{ background: "#00e5ff", color: "#0b0f14" }}
             >

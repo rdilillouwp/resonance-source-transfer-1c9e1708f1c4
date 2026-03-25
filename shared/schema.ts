@@ -106,6 +106,7 @@ export const inviteCodes = pgTable("invite_codes", {
   label: text("label"),
   maxUses: integer("max_uses").notNull().default(1),
   useCount: integer("use_count").notNull().default(0),
+  adaptiveCalibrationEnabled: boolean("adaptive_calibration_enabled").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow(),
   expiresAt: timestamp("expires_at").$defaultFn(() => new Date(Date.now() + 5 * 24 * 60 * 60 * 1000)),
 });
@@ -1304,3 +1305,29 @@ export type EvaluationSet = typeof evaluationSets.$inferSelect;
 export type InsertEvaluationSet = z.infer<typeof insertEvaluationSetSchema>;
 export type EvaluationResponse = typeof evaluationResponses.$inferSelect;
 export type InsertEvaluationResponse = z.infer<typeof insertEvaluationResponseSchema>;
+
+export const calibrationProfiles = pgTable("calibration_profiles", {
+  id: serial("id").primaryKey(),
+  inviteCodeId: integer("invite_code_id").notNull().references(() => inviteCodes.id).unique(),
+  tonePrimary: text("tone_primary").notNull(),
+  toneToleranceScore: integer("tone_tolerance_score").notNull(),
+  symbolicLiteracyScore: integer("symbolic_literacy_score").notNull(),
+  emotionalDepthScore: integer("emotional_depth_score").notNull(),
+  decisionStyle: text("decision_style").notNull(),
+  identityTier: text("identity_tier").notNull(),
+  contextPrimary: text("context_primary").notNull(),
+  contextSecondary: text("context_secondary").array(),
+  workType: text("work_type"),
+  crossContextGap: text("cross_context_gap").notNull(),
+  userGoalText: text("user_goal_text"),
+  rawAnswers: json("raw_answers").$type<Record<string, any>>().notNull(),
+  personalizedLanding: json("personalized_landing").$type<{ greeting: string; description: string; prompts: { title: string; prompt: string }[] }>(),
+  completed: boolean("completed").default(false).notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertCalibrationProfileSchema = createInsertSchema(calibrationProfiles).omit({ id: true, createdAt: true, updatedAt: true });
+
+export type CalibrationProfile = typeof calibrationProfiles.$inferSelect;
+export type InsertCalibrationProfile = z.infer<typeof insertCalibrationProfileSchema>;

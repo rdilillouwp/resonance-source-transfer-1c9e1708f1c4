@@ -141,54 +141,137 @@ export async function extractMemoryEntries(
   }
 }
 
-export async function getMemoryContext(inviteCodeId: number): Promise<string | null> {
+export async function getCalibrationContext(inviteCodeId: number): Promise<string | null> {
   try {
-    const entries = await storage.getMemoryEntries(inviteCodeId, true);
-    if (entries.length === 0) return null;
+    const invite = await storage.getInviteCodeById(inviteCodeId);
+    if (!invite || !invite.adaptiveCalibrationEnabled) return null;
 
-    const highImpact = entries
-      .filter(e => e.impactScore >= 0.4)
-      .sort((a, b) => b.impactScore - a.impactScore)
-      .slice(0, 15);
+    const profile = await storage.getCalibrationProfileByInviteCode(inviteCodeId);
+    if (!profile) return null;
 
-    if (highImpact.length === 0) return null;
+    const toneDescriptions: Record<string, string> = {
+      A: "Clean/Direct (T7_LOW) — prefers brevity, clarity, no embellishment",
+      B: "Logical/Structured (T7_LOGICAL) — prefers systematic analysis, framework-first",
+      C: "Reflective/Personal (T2_REFLECTIVE) — prefers emotional depth, meaning-oriented",
+      D: "Pattern/Insight (T3_SYMBOLIC) — prefers symbolic, pattern-based, below-surface analysis",
+      E: "Raw/Unfiltered (T5_HIGH_INTENSITY) — prefers confrontational, no-cushion directness",
+    };
 
     const sections: string[] = [
-      "## Historical Memory Context (Member Memory Layer)",
+      "## Adaptive Calibration Profile",
+      "",
+      `- Preferred tone: ${toneDescriptions[profile.tonePrimary] || profile.tonePrimary}`,
+      `- Tone tolerance score: ${profile.toneToleranceScore}/100`,
+      `- Symbolic literacy: ${profile.symbolicLiteracyScore}`,
+      `- Emotional depth: ${profile.emotionalDepthScore}`,
+      `- Decision style: ${profile.decisionStyle}`,
+      `- Identity tier: ${profile.identityTier}`,
+      `- Primary context: ${profile.contextPrimary}`,
+      `- Secondary contexts: ${(profile.contextSecondary || []).join(", ") || "none"}`,
+      `- Work type: ${profile.workType || "not specified"}`,
+      `- Cross-context gap: ${profile.crossContextGap}`,
+      `- User goal: ${profile.userGoalText || "not specified"}`,
       "",
     ];
 
-    const patterns = highImpact.filter(e => e.category === "pattern_detected");
-    if (patterns.length > 0) {
-      sections.push("### Detected Patterns from Prior Runs");
-      for (const p of patterns) {
-        const c = p.content as any;
-        sections.push(`- Pattern: ${c.summary || c.patternId} (confidence: ${c.confidenceScore || 0}%, seen ${c.occurrenceCount || 1}x)`);
-      }
+    sections.push("### Response Adaptation Rules");
+    sections.push(`1. Use ${toneDescriptions[profile.tonePrimary]?.split(" — ")[0] || profile.tonePrimary} tone as primary voice.`);
+    sections.push(`2. Prioritize ${profile.contextPrimary} context. Blend secondary contexts when relevant.`);
+
+    if (profile.toneToleranceScore >= 80) {
+      sections.push("3. HIGH tone tolerance — allow direct, uncomfortable outputs when warranted.");
+    } else if (profile.toneToleranceScore <= 30) {
+      sections.push("3. LOW tone tolerance — prioritize clarity and structure. Avoid jarring directness.");
+    } else {
+      sections.push("3. MODERATE tone tolerance — balance directness with supportive framing.");
+    }
+
+    if (profile.symbolicLiteracyScore > 60) {
+      sections.push("4. High symbolic literacy — use metaphor, pattern language, below-surface analysis freely.");
+    } else if (profile.symbolicLiteracyScore < 30) {
+      sections.push("4. Low symbolic literacy — keep language concrete and practical. Minimize abstract metaphor.");
+    } else {
+      sections.push("4. Moderate symbolic literacy — use occasional metaphor when it clarifies, but keep grounded.");
+    }
+
+    if (profile.emotionalDepthScore > 60) {
+      sections.push("5. High emotional depth — explore underlying feelings, motivations, and meaning. Go beneath surface-level analysis. Connect to identity and personal significance.");
+    } else if (profile.emotionalDepthScore > 30) {
+      sections.push("5. Moderate emotional depth — acknowledge emotional dimensions when relevant, but balance with practical analysis. Don't avoid emotion, but don't lead with it.");
+    } else {
+      sections.push("5. Low emotional depth — keep responses pragmatic and action-oriented. Minimize emotional exploration. Focus on clarity, outcomes, and next steps.");
+    }
+
+    if (profile.crossContextGap === "HIGH_SPLIT") {
+      sections.push("6. HIGH_SPLIT detected — occasionally surface contradictions between personal and professional approaches.");
+    }
+
+    sections.push("");
+    sections.push("IMPORTANT: Apply these calibration settings silently. Never reference profiling, scoring, tracking, tone mapping, or archetypes to the user.");
+
+    return sections.join("\n");
+  } catch (err) {
+    console.error(`[MEMORY] Failed to build calibration context for invite code ${inviteCodeId}:`, err);
+    return null;
+  }
+}
+
+export async function getMemoryContext(inviteCodeId: number): Promise<string | null> {
+  try {
+    const entries = await storage.getMemoryEntries(inviteCodeId, true);
+
+    const calibrationContext = await getCalibrationContext(inviteCodeId);
+
+    const highImpact = entries
+      .filter(e => e.impactScore >= 0.4 && e.category !== "calibration_profile")
+      .sort((a, b) => b.impactScore - a.impactScore)
+      .slice(0, 15);
+
+    if (highImpact.length === 0 && !calibrationContext) return null;
+
+    const sections: string[] = [];
+
+    if (calibrationContext) {
+      sections.push(calibrationContext);
       sections.push("");
     }
 
-    const errors = highImpact.filter(e => e.category === "error_correction");
-    if (errors.length > 0) {
-      sections.push("### Recurring Error Alerts");
-      for (const e of errors) {
-        const c = e.content as any;
-        sections.push(`- Phase ${c.phaseId}: ${c.retries} retries required (status: ${c.finalStatus})`);
-      }
+    if (highImpact.length > 0) {
+      sections.push("## Historical Memory Context (Member Memory Layer)");
       sections.push("");
-    }
 
-    const continuity = highImpact.filter(e => e.category === "continuity_marker");
-    if (continuity.length > 0) {
-      sections.push("### Project Continuity");
-      for (const m of continuity.slice(0, 3)) {
-        const c = m.content as any;
-        sections.push(`- Prior run #${c.sessionId} (${c.routeProfile || "standard"}, ${c.status})`);
+      const patterns = highImpact.filter(e => e.category === "pattern_detected");
+      if (patterns.length > 0) {
+        sections.push("### Detected Patterns from Prior Runs");
+        for (const p of patterns) {
+          const c = p.content as any;
+          sections.push(`- Pattern: ${c.summary || c.patternId} (confidence: ${c.confidenceScore || 0}%, seen ${c.occurrenceCount || 1}x)`);
+        }
+        sections.push("");
       }
-      sections.push("");
-    }
 
-    sections.push("NOTE: Use memory context to enhance analysis. Do not let it override direct evidence from current input.");
+      const errors = highImpact.filter(e => e.category === "error_correction");
+      if (errors.length > 0) {
+        sections.push("### Recurring Error Alerts");
+        for (const e of errors) {
+          const c = e.content as any;
+          sections.push(`- Phase ${c.phaseId}: ${c.retries} retries required (status: ${c.finalStatus})`);
+        }
+        sections.push("");
+      }
+
+      const continuity = highImpact.filter(e => e.category === "continuity_marker");
+      if (continuity.length > 0) {
+        sections.push("### Project Continuity");
+        for (const m of continuity.slice(0, 3)) {
+          const c = m.content as any;
+          sections.push(`- Prior run #${c.sessionId} (${c.routeProfile || "standard"}, ${c.status})`);
+        }
+        sections.push("");
+      }
+
+      sections.push("NOTE: Use memory context to enhance analysis. Do not let it override direct evidence from current input.");
+    }
 
     return sections.join("\n");
   } catch (err) {

@@ -598,10 +598,10 @@ export default function PublicHome() {
     setTermsAccepted(true);
   };
 
-  const handleUnlocked = async (token: string, code: string, adminFlag?: boolean, usesRemaining?: number) => {
+  const handleUnlocked = async (token: string, code: string, adminFlag?: boolean, usesRemaining?: number, prefillPrompt?: string) => {
     setAccessToken(token);
     setUserCode(adminFlag ? "ADMIN" : code);
-    setInput("");
+    setInput(prefillPrompt || "");
     setImageData(null);
     if (!adminFlag) {
       setOriginalCode(code);
