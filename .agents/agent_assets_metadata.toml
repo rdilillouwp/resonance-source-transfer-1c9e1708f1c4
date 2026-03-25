@@ -234,3 +234,9 @@ id = "7WEZ7kSs4K7CZ7cL8OLti"
 uri = "file://POST_FIX_VALIDATION_REPORT.md"
 type = "text"
 title = "Post-Fix Validation Report"
+
+[[outputs]]
+id = "F2plc74Y6QYL07B06ijp7"
+uri = "file://.local/Task-348-Synthesis-Fidelity-Rewrite-Summary.md"
+type = "text"
+title = "Task #348 — Synthesis Fidelity Rewrite — Full Summary"
