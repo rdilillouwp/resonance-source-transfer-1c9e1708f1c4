@@ -359,6 +359,10 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
 
 function isFactualLookup(userInput: string): boolean {
   const input = userInput.trim().toLowerCase();
+
+  const analyticalWords = /\b(benefits?|advantages?|disadvantages?|implications?|consequences?|impacts?|effects?|reasons?|ways?|strategies|tips|steps|principles?|factors?|considerations?|differences?|similarities?|pros?\b|cons?\b|challenges?|risks?|opportunities?|lessons?|examples?|methods?|approaches?|techniques?|trends?|causes?|solutions?|recommendations?|advice|opinions?|perspectives?|arguments?|issues?|problems?|features?|characteristics?)\b/;
+  if (analyticalWords.test(input)) return false;
+
   const factualPatterns = [
     /^what (is|are|was|were) the\b/,
     /^who (is|are|was|were)\b/,
@@ -376,15 +380,51 @@ function isFactualLookup(userInput: string): boolean {
 
 function getMinOutputLength(userInput: string): number {
   if (isFactualLookup(userInput)) return 5;
-  const words = userInput.trim().split(/\s+/).length;
-  if (words <= 6) return 30;
-  return 50;
+  return 150;
+}
+
+function checkRelevance(output: string, userInput: string): boolean {
+  const stopWords = new Set(["what", "is", "the", "a", "an", "of", "to", "in", "for", "and", "or", "how", "do", "does", "should", "i", "my", "me", "it", "that", "this", "be", "are", "was", "were", "if", "can", "will", "would", "could", "about", "with", "from", "on", "at", "by", "not", "but", "so", "as", "have", "has", "had", "you", "your", "they", "their", "we", "our", "its", "when", "where", "who", "which", "why", "than", "then", "there", "here", "all", "some", "any", "no", "more", "most", "very", "just", "also", "into", "over", "such", "up", "out", "much"]);
+  const inputWords = userInput.toLowerCase().replace(/[^a-z0-9\s]/g, "").split(/\s+/).filter(w => w.length > 2 && !stopWords.has(w));
+  if (inputWords.length === 0) return true;
+  const outputLower = output.toLowerCase();
+  const matchCount = inputWords.filter(w => outputLower.includes(w)).length;
+  return matchCount / inputWords.length >= 0.2;
+}
+
+function checkNotGenericBloated(output: string, userInput: string): boolean {
+  const sentences = output.split(/[.!?]+/).filter(s => s.trim().length > 10);
+  if (sentences.length === 0) return true;
+
+  const genericPhrases = [
+    /it is important to note/i, /it should be noted/i, /there are many factors/i,
+    /in today'?s world/i, /at the end of the day/i, /it depends on/i,
+    /there is no one-size-fits-all/i, /every situation is different/i,
+    /it'?s a complex (topic|issue|question)/i, /many experts (agree|believe|suggest)/i,
+    /the key takeaway/i, /in conclusion/i, /to summarize/i,
+    /first and foremost/i, /last but not least/i,
+  ];
+  const genericCount = genericPhrases.filter(p => p.test(output)).length;
+  if (genericCount >= 3) return false;
+
+  const outputWords = output.split(/\s+/).length;
+  const inputWords = userInput.split(/\s+/).length;
+  if (outputWords > inputWords * 50 && outputWords > 500) return false;
+
+  return true;
+}
+
+function checkDirectness(output: string): boolean {
+  const hedgeStart = /^(Well,?\s+)?(It'?s? (worth|important|helpful|useful) to (consider|note|understand|recognize)|There are (many|several|various|numerous) (ways|factors|aspects|considerations)|This is a (very )?(complex|nuanced|multifaceted) (topic|issue|question|subject))/i;
+  if (hedgeStart.test(output.trim())) return false;
+  return true;
 }
 
 function runQualityCheck(output: string, standardOutput: string, userInput: string = ""): boolean {
   if (!output) return false;
 
   const trimmed = output.trim();
+  const factual = isFactualLookup(userInput);
   const minLen = getMinOutputLength(userInput);
   if (trimmed.length < minLen) return false;
 
@@ -399,10 +439,16 @@ function runQualityCheck(output: string, standardOutput: string, userInput: stri
   if (hasRawPhaseContent) return false;
 
   const metaOnly = /^(I |The analysis|This response|Here is|Below is|The following)/i.test(trimmed);
-  if (metaOnly && trimmed.length < 150) return false;
+  if (metaOnly && trimmed.length < 200) return false;
 
-  if (!isFactualLookup(userInput) && standardOutput && trimmed.length < standardOutput.length * 0.1 && trimmed.length < 100) {
+  if (!factual && standardOutput && trimmed.length < standardOutput.length * 0.1 && trimmed.length < 150) {
     return false;
+  }
+
+  if (!factual) {
+    if (!checkRelevance(trimmed, userInput)) return false;
+    if (!checkNotGenericBloated(trimmed, userInput)) return false;
+    if (!checkDirectness(trimmed)) return false;
   }
 
   return true;
@@ -411,6 +457,7 @@ function runQualityCheck(output: string, standardOutput: string, userInput: stri
 function runMinimalQualityCheck(output: string, userInput: string = ""): boolean {
   if (!output) return false;
   const trimmed = output.trim();
+  const factual = isFactualLookup(userInput);
   const minLen = getMinOutputLength(userInput);
   if (trimmed.length < minLen) return false;
 
@@ -422,7 +469,12 @@ function runMinimalQualityCheck(output: string, userInput: string = ""): boolean
   if (hasRawPhaseContent) return false;
 
   const metaOnly = /^(I |The analysis|This response|Here is|Below is|The following)/i.test(trimmed);
-  if (metaOnly && trimmed.length < 150) return false;
+  if (metaOnly && trimmed.length < 200) return false;
+
+  if (!factual) {
+    if (!checkRelevance(trimmed, userInput)) return false;
+    if (!checkNotGenericBloated(trimmed, userInput)) return false;
+  }
 
   return true;
 }
