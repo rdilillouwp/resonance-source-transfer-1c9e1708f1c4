@@ -64,7 +64,7 @@ const MULTI_TASK_SIGNALS: RegExp[] = [
 ];
 
 const INTERPRETATION_SIGNALS: RegExp[] = [
-  /\b(what\s+does\s+.+\s+mean\s+for|what\s+does\s+it\s+mean|how\s+should\s+(i|we)\s+(think|feel)\s+about)\b/i,
+  /\b(what\s+does\s+.+\s+mean\b|what\s+does\s+it\s+mean|how\s+should\s+(i|we)\s+(think|feel)\s+about)\b/i,
   /\b(significance|implications?|symbolism|metaphor|allegory|irony|paradox)\b/i,
   /\b(define\s+(love|justice|truth|freedom|beauty|good|evil|morality|ethics|happiness|success|wisdom|power|knowledge))\b/i,
   /\b(what\s+is\s+(love|justice|truth|freedom|beauty|good|evil|morality|ethics|happiness|success|wisdom|power|knowledge|philosophy|art|culture|society|democracy|capitalism|religion|spirituality|existence|reality|time|space|infinity|nature|humanity|civilization|progress|evolution|revolution))\b/i,
