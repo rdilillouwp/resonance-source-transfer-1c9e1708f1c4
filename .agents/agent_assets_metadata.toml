@@ -210,3 +210,9 @@ id = "YONQyzmnQLyUfJ5X1gOxX"
 uri = "file://RESONANCE_BEHAVIORAL_VALIDATION_REPORT.md"
 type = "text"
 title = "RESONANCE Real-World Behavioral Validation Report"
+
+[[outputs]]
+id = "2ue6BDEvIfNbf63MVNmDf"
+uri = "file://RESONANCE_FINAL_EXPERIENCE_LOCKIN_VALIDATION.md"
+type = "text"
+title = "Final Experience Lock-In Validation Report"

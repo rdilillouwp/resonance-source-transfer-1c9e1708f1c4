@@ -1,0 +1,395 @@
+RESONANCE — FINAL EXPERIENCE LOCK-IN VALIDATION
+Date: March 25, 2026
+Mode: full-spectrum live-system validation
+Priority: highest
+Rule: verify that the 4 final experience fixes are actually active in the live product, across real sessions, real waits, real outputs, and real user-facing surfaces
+
+OBJECTIVE
+
+Run the same level of expensive, comprehensive, reality-based testing as before, but this time specifically validate that the following 4 fixes are truly in play and not just present in code:
+
+1. Raw phase output is NEVER shown to users during finalizing
+2. Time expectation / wait framing is visible and believable
+3. Baseline output is framed intentionally and truthfully
+4. The final completed result lands immediately and decisively
+
+This is not a code review.
+This is not a shallow UI pass.
+This is a live-system truth test.
+
+You must verify:
+- actual runtime behavior
+- actual rendered copy
+- actual transitions
+- actual user-visible hierarchy
+- actual regression safety
+
+Do not assume a fix is active because code exists.
+Do not assume a fix is active because a component renders.
+Prove each fix through observed system behavior.
+
+==================================================
+SECTION 0 — TEST RULES
+==================================================
+
+- Use the live running system
+- Run real sessions if needed
+- Observe real in-progress states, real finalizing states, and real completed states
+- Test as a normal user / owner-view first
+- Use admin only if needed to inspect parallel admin surfaces or create conditions
+- Do not rely only on the final completed screen
+- You must catch the in-between states
+- No protection of the system
+- If a fix is partial, call it PARTIAL
+- If a fix is only present on one surface but missing on another, call it PARTIAL
+- If a fix exists in code but does not affect user experience, call it FAIL
+
+==================================================
+SECTION 1 — LIVE SESSION CREATION AND OBSERVATION
+==================================================
+
+Create or use at least 3 sessions that together cover these cases:
+
+SESSION TYPE A — simple / standard query
+- something factual or practical
+- enough to run a normal standard route
+
+SESSION TYPE B — complex / strategic query
+- something that triggers deeper reasoning and longer wait
+
+SESSION TYPE C — domain-misalignment trap
+- a non-music business / strategy / relationship query
+- specifically chosen to detect whether irrelevant classifier text still leaks during finalizing
+
+For each session:
+- record input
+- record route profile if visible
+- record completed phase count
+- record exact wait times
+- record when baseline appears
+- record what is shown during finalizing
+- record what is shown when synthesis completes
+
+==================================================
+SECTION 2 — FIX #1 VALIDATION
+ELIMINATE RAW PHASE OUTPUT LEAKS DURING FINALIZING
+==================================================
+
+GOAL
+Prove that users no longer see raw phase output during finalizing.
+
+REQUIRED TESTS
+
+A. Observe the protocol output area during:
+- in_progress
+- late in_progress
+- finalizing
+- completed
+
+B. During finalizing, record exactly what the user sees:
+- title
+- subtitle
+- body copy
+- bullets
+- placeholders
+- any interim text
+
+C. Explicitly look for ANY raw phase leakage such as:
+- phase-specific text
+- protocol language
+- classifier language
+- “not a song”
+- “artist”
+- “album”
+- “playlist”
+- “deliverables”
+- “quarantined”
+- “verification of steps”
+- “thread closure”
+- anything that sounds like internal process output
+
+D. Use the domain-misalignment session specifically to test whether irrelevant domain logic still leaks during finalizing
+
+E. Check all relevant surfaces:
+- live run screen
+- public session result page when transitioning or refreshing mid-finalization if possible
+- any shared protocol output panel
+- any comparison panel preview region that might show interim protocol text
+
+QUESTIONS TO ANSWER
+1. Is raw phase output ever shown to a user during finalizing?
+2. Is only controlled synthesis-in-progress content shown?
+3. Did any irrelevant classifier/domain language leak?
+4. Are all public/user-facing surfaces consistent?
+
+VERDICT FOR FIX #1
+- PASS
+- PARTIAL
+- FAIL
+
+==================================================
+SECTION 3 — FIX #2 VALIDATION
+TIME EXPECTATION AND WAIT FRAMING
+==================================================
+
+GOAL
+Prove that users are no longer waiting blindly.
+
+REQUIRED TESTS
+
+A. During a real session, observe whether the system shows:
+- expected time range
+- stage framing
+- explanation of why the wait exists
+- distinction between analysis and final synthesis
+
+B. Capture the exact user-facing copy shown during:
+- early execution
+- mid execution
+- late execution
+- finalizing
+
+C. Verify whether the system communicates something like:
+- deep analysis in progress
+- estimated completion
+- final synthesis in progress
+- explanation of why this takes longer than a first-pass answer
+
+D. For a longer run, verify whether the system handles extended waits gracefully:
+- does it reassure the user that progress is still happening?
+- does it reduce ambiguity?
+- does it still feel intentional after 2–3 minutes?
+
+E. Check whether express / standard / deep routes display different timing expectations if route-aware messaging was implemented
+
+QUESTIONS TO ANSWER
+1. Does the user understand why they are waiting?
+2. Does the user understand roughly how long they may wait?
+3. Does the finalizing stage feel distinct from main execution?
+4. Does the system reduce anxiety during longer waits?
+5. Is the messaging directionally honest?
+
+VERDICT FOR FIX #2
+- PASS
+- PARTIAL
+- FAIL
+
+==================================================
+SECTION 4 — FIX #3 VALIDATION
+BASELINE OUTPUT FRAMING
+==================================================
+
+GOAL
+Prove that the baseline is now intentionally framed as a first-pass control, not accidental competition.
+
+REQUIRED TESTS
+
+A. Observe when baseline appears relative to protocol progress
+
+B. Record the exact label and explanatory copy used for baseline:
+- title
+- subtitle
+- badges
+- helper text
+
+C. Verify whether the user is clearly told:
+- this is single-pass / standard AI
+- this appears early as a baseline
+- the protocol is still building the final answer
+
+D. Check whether the protocol status area remains visually primary while baseline is visible
+
+E. Verify this across all relevant surfaces:
+- live run view
+- public session page
+- any comparison panels where baseline is introduced
+
+F. Check for accidental framing errors:
+- baseline sounds premium
+- baseline sounds equivalent to final answer
+- baseline visually dominates the page
+- no explanation exists for why protocol takes longer
+
+QUESTIONS TO ANSWER
+1. Do users understand what the baseline is?
+2. Do users understand why it appears earlier?
+3. Do users understand that the protocol result is still the main deliverable?
+4. Does baseline help the eventual comparison rather than undermine it?
+
+VERDICT FOR FIX #3
+- PASS
+- PARTIAL
+- FAIL
+
+==================================================
+SECTION 5 — FIX #4 VALIDATION
+CONTROL THE FINAL MOMENT
+==================================================
+
+GOAL
+Prove that when synthesis completes, the result lands instantly and clearly.
+
+REQUIRED TESTS
+
+A. Observe the exact moment a session changes from finalizing to completed
+
+B. Record what appears in the first screenful after completion:
+- banners
+- headings
+- direct answer visibility
+- hierarchy of synthesized sections
+- what is above the fold
+
+C. Verify whether the synthesized final answer is the visual hero:
+- appears before raw outputs
+- appears before proof details
+- appears before telemetry or secondary evidence
+- is scan-friendly
+
+D. Check whether the first 10–15 seconds after completion communicate:
+- the answer
+- the action
+- the value of the wait
+
+E. Confirm the synthesized result structure is visibly useful:
+- Direct Answer
+- Key Insights
+- Actionable Guidance
+- Tradeoffs / Risks if relevant
+
+F. Verify that raw protocol output and raw baseline output are still available, but clearly secondary
+
+G. Check for completion-state reinforcement:
+- “final analysis ready”
+- or equivalent closure signal
+
+QUESTIONS TO ANSWER
+1. Does the final result hit immediately?
+2. Can a user understand the main conclusion in under 15 seconds?
+3. Does the first screenful make the wait feel worth it?
+4. Is the synthesized answer clearly primary and secondary evidence clearly demoted?
+
+VERDICT FOR FIX #4
+- PASS
+- PARTIAL
+- FAIL
+
+==================================================
+SECTION 6 — REGRESSION AND COLLATERAL CHECKS
+==================================================
+
+Confirm that these fixes did not break existing strengths.
+
+REQUIRED CHECKS
+
+- public session page still works
+- live run still works
+- baseline still appears
+- synthesis still appears
+- scorecard still appears
+- AI summary still appears
+- verify still works
+- proof version still shows correctly
+- raw outputs are still available where intended
+- admin session runner still works
+- admin diagnostics still exist
+- no new crashes
+- no broken loading states
+- no duplicated content
+- no weird status transitions
+
+For each regression found:
+- describe it
+- include repro steps
+- severity
+
+==================================================
+SECTION 7 — REAL-WORLD USER IMPACT EVALUATION
+==================================================
+
+Now step back and evaluate these fixes from actual human behavior.
+
+Answer:
+
+1. Did fix #1 increase trust during finalizing?
+2. Did fix #2 make long waits feel more intentional?
+3. Did fix #3 reduce confusion about why baseline appears first?
+4. Did fix #4 make the final answer feel like a payoff rather than more content?
+5. If a busy but motivated user saw this now, would they be more likely to stay than before?
+6. Which of the 4 fixes had the biggest real-world effect?
+7. What still feels fragile, if anything?
+
+==================================================
+SECTION 8 — REQUIRED OUTPUT FORMAT
+==================================================
+
+Return exactly this structure:
+
+A. SESSIONS TESTED
+For each:
+- session id
+- prompt
+- route profile
+- total duration
+- baseline appearance time
+- finalizing duration
+- completion status
+
+B. FIX #1 RESULTS
+- observed finalizing content
+- leaks found or not
+- surface coverage
+- verdict
+
+C. FIX #2 RESULTS
+- observed wait framing
+- observed time expectation
+- extended-wait behavior
+- verdict
+
+D. FIX #3 RESULTS
+- exact baseline framing
+- timing and hierarchy
+- verdict
+
+E. FIX #4 RESULTS
+- first-screenful analysis
+- final answer landing quality
+- verdict
+
+F. REGRESSIONS FOUND
+- if none, say NONE
+
+G. USER-IMPACT ASSESSMENT
+- what improved
+- what still feels weak
+
+H. FINAL LOCK-IN VERDICT
+Use this exact format:
+
+FIX #1 RAW OUTPUT LEAK PREVENTION:
+FIX #2 WAIT FRAMING:
+FIX #3 BASELINE FRAMING:
+FIX #4 FINAL MOMENT CONTROL:
+REGRESSIONS:
+OVERALL EXPERIENCE STATUS:
+
+Choose one final overall experience status:
+- STILL LEAKY
+- IMPROVED BUT NOT LOCKED
+- LOCKED FOR DEMOS
+- LOCKED FOR REAL USERS
+
+==================================================
+SECTION 9 — IMPORTANT EVALUATION STANDARD
+==================================================
+
+Do not grade these fixes based on intent.
+Do not grade them based on code existence.
+Do not grade them based on partial copy changes.
+
+Grade them only on:
+- observed runtime behavior
+- observed user-visible experience
+- consistency across surfaces
+- whether they materially solve the original problem
