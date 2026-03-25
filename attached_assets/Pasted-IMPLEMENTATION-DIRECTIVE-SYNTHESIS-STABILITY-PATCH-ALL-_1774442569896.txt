@@ -1,0 +1,312 @@
+IMPLEMENTATION DIRECTIVE — SYNTHESIS STABILITY PATCH (ALL 3 FIXES)
+
+You are modifying the RESONANCE runtime.
+
+This is NOT a refactor.
+This is NOT exploratory.
+This is a precise behavioral patch.
+
+Follow every rule exactly. Do not improvise.
+
+==================================================
+GLOBAL RULES (NON-NEGOTIABLE)
+==================================================
+
+1. DO NOT change getMinOutputLength().
+2. DO NOT lower the 150-character minimum for non-factual outputs.
+3. DO NOT weaken ANY quality checks.
+4. DO NOT introduce filler, padding, templates, lists, or generic phrasing.
+5. DO NOT allow short outputs to pass without modification.
+6. ALL fixes must preserve FIDELITY_CORE, PRIORITY_ENFORCEMENT, and ANTI_GENERIC_FILTER.
+
+You are adding control — not relaxing standards.
+
+==================================================
+FILES TO MODIFY
+==================================================
+
+- server/lib/runtime/final-answer-synthesizer.ts
+
+Optional (ONLY if needed for logging types):
+- local types/interfaces used by synthesizer
+
+Do NOT modify:
+- phase-controller fallback sentence
+- upstream phase logic
+
+==================================================
+FIX 1 — CONTROLLED COMPLETION (MANDATORY)
+==================================================
+
+PURPOSE:
+Eliminate borderline failures (120–149 chars) WITHOUT lowering standards.
+
+--------------------------------------------------
+STEP 1 — RETURN STRUCTURED QUALITY RESULTS
+--------------------------------------------------
+
+Modify runQualityCheck() so it returns:
+
+{
+  pass: boolean,
+  reasons: {
+    tooShort: boolean,
+    notRelevant: boolean,
+    generic: boolean,
+    indirect: boolean,
+    prohibited: boolean,
+    rawPhaseLeak: boolean
+  }
+}
+
+Do NOT collapse to a single boolean.
+You MUST know EXACTLY why it failed.
+
+--------------------------------------------------
+STEP 2 — DEFINE BORDERLINE SHORT CONDITION
+--------------------------------------------------
+
+Create helper:
+
+function isBorderlineShort(output: string, minLen: number): boolean {
+  const len = output.trim().length;
+
+  if (minLen !== 150) return false;
+
+  return (
+    len >= 110 &&     // lower bound
+    len < minLen      // below threshold
+  );
+}
+
+--------------------------------------------------
+STEP 3 — ADD CONTROLLED COMPLETION STAGE
+--------------------------------------------------
+
+Insert this stage AFTER a failed synthesis attempt but BEFORE moving to next fallback step.
+
+Trigger ONLY IF:
+- quality.pass === false
+- quality.reasons.tooShort === true
+- ALL other reasons are false
+- isBorderlineShort(output, minLen) === true
+
+If ANY other failure reason is true → DO NOT run completion.
+
+--------------------------------------------------
+STEP 4 — COMPLETION PROMPT (STRICT)
+--------------------------------------------------
+
+Create function:
+
+async function completeToClosure(originalAnswer: string, userInput: string): Promise<string>
+
+Prompt EXACTLY:
+
+"You are refining an answer that is already correct but slightly underdeveloped.
+
+RULES:
+- Preserve the original conclusion exactly.
+- Do NOT change meaning, direction, or stance.
+- Do NOT add advice unless already present.
+- Do NOT introduce lists, structure, or multiple options.
+- Do NOT add generic filler or obvious statements.
+- Extend the answer by ONE additional sentence only.
+- That sentence must deepen, clarify, or complete the idea.
+- Final answer must feel finished, not expanded.
+
+Return ONLY the improved answer.
+
+Original answer:
+[ANSWER]
+
+Question:
+[QUESTION]"
+
+--------------------------------------------------
+STEP 5 — APPLY COMPLETION ONCE ONLY
+--------------------------------------------------
+
+Flow:
+
+candidate = synthesizedOutput
+
+quality = runQualityCheck(candidate)
+
+IF borderline short:
+    candidate = await completeToClosure(candidate, userInput)
+    quality = runQualityCheck(candidate)
+
+DO NOT LOOP.
+DO NOT RECUR.
+MAX 1 completion attempt per synthesis attempt.
+
+--------------------------------------------------
+STEP 6 — ACCEPT OR CONTINUE LADDER
+--------------------------------------------------
+
+IF quality.pass === true → ACCEPT
+
+ELSE → continue normal fallback ladder
+
+==================================================
+FIX 2 — LENGTH STABILIZATION (MANDATORY)
+==================================================
+
+PURPOSE:
+Remove output-length variance caused by different packet inputs.
+
+--------------------------------------------------
+STEP 1 — NORMALIZE COMPLETION TARGET
+--------------------------------------------------
+
+Inside completion stage, enforce:
+
+targetMin = minLen + 10   // soft buffer
+
+Meaning:
+Completion should push output to ~160+ chars, not barely 150.
+
+--------------------------------------------------
+STEP 2 — HARD STOP ON OVEREXPANSION
+--------------------------------------------------
+
+Add constraint:
+
+IF completedOutput.length > 2.2 * originalLength:
+    REJECT completion
+    use original output
+    continue fallback ladder
+
+Prevents runaway expansion.
+
+--------------------------------------------------
+STEP 3 — CONSISTENCY GUARANTEE
+--------------------------------------------------
+
+After completion:
+- Output must still pass:
+  - anti-generic filter
+  - directness
+  - relevance
+  - prioritization
+
+If completion introduces ANY:
+- hedging
+- balanced framing
+- filler phrases
+
+REJECT it and continue fallback.
+
+==================================================
+FIX 3 — LENGTH VOLATILITY TRACKING (MANDATORY)
+==================================================
+
+PURPOSE:
+Identify unstable prompts where output length varies across attempts.
+
+--------------------------------------------------
+STEP 1 — TRACK LENGTH PER ATTEMPT
+--------------------------------------------------
+
+For each synthesis attempt, record:
+
+{
+  attemptNumber,
+  modeUsed,        // primary, retry, reduced, fallback, failsafe
+  outputLength
+}
+
+--------------------------------------------------
+STEP 2 — COMPUTE VOLATILITY
+--------------------------------------------------
+
+After final attempt:
+
+maxLen = max(all lengths)
+minLen = min(all lengths)
+
+volatilityRatio = maxLen / max(minLen, 1)
+
+--------------------------------------------------
+STEP 3 — FLAG INSTABILITY
+--------------------------------------------------
+
+IF:
+volatilityRatio >= 1.25
+AND maxLen - minLen >= 40
+
+THEN:
+flag as unstableOutput = true
+
+--------------------------------------------------
+STEP 4 — LOG IT
+--------------------------------------------------
+
+Add to synthesis result metadata:
+
+{
+  unstableOutput: boolean,
+  volatilityRatio: number,
+  lengthSpread: maxLen - minLen
+}
+
+Do NOT change output based on this.
+This is diagnostic only.
+
+==================================================
+EXPECTED BEHAVIOR AFTER PATCH
+==================================================
+
+1. Borderline outputs (120–149 chars):
+   → completed once → pass cleanly
+
+2. Same question across:
+   - clean packet
+   - contaminated packet
+   - mixed packet
+   - question-only
+
+   → converges to similar length band (~160–190 chars)
+
+3. No:
+   - padding
+   - templates
+   - generic filler
+   - equal-weight lists
+   - advice injection
+
+4. Failures only occur when:
+   - content is actually bad
+   - or irrelevant
+   - or generic
+
+NOT because of arbitrary length cliffs.
+
+==================================================
+FINAL VALIDATION (RUN AFTER IMPLEMENTATION)
+==================================================
+
+Re-run the exact failing cases:
+
+- "What is consciousness?"
+- "What is love?"
+- "What makes people trust a founder?"
+
+REQUIRED RESULT:
+- 0 failures
+- no outputs <150 chars
+- no increase in generic phrase detection
+- no template structure reintroduced
+
+If ANY output becomes:
+- bloated
+- generic
+- structured
+- multi-option
+
+THE PATCH IS INVALID.
+
+==================================================
+END OF DIRECTIVE
+==================================================

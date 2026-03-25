@@ -20,6 +20,27 @@ export interface SynthesisResult {
   synthesisModeUsed: SynthesisMode;
   synthesisAttemptCount: number;
   synthesisFailureReason: string | null;
+  unstableOutput: boolean;
+  volatilityRatio: number;
+  lengthSpread: number;
+}
+
+interface QualityCheckResult {
+  pass: boolean;
+  reasons: {
+    tooShort: boolean;
+    notRelevant: boolean;
+    generic: boolean;
+    indirect: boolean;
+    prohibited: boolean;
+    rawPhaseLeak: boolean;
+  };
+}
+
+interface AttemptLengthRecord {
+  attemptNumber: number;
+  modeUsed: SynthesisMode;
+  outputLength: number;
 }
 
 export type SynthesisMode = "primary" | "retry1" | "retry2" | "fallback" | "failsafe";
@@ -442,38 +463,78 @@ function checkDirectness(output: string): boolean {
   return true;
 }
 
-function runQualityCheck(output: string, standardOutput: string, userInput: string = ""): boolean {
-  if (!output) return false;
+function isBorderlineShort(output: string, minLen: number): boolean {
+  const len = output.trim().length;
+  if (minLen !== 150) return false;
+  return len >= 110 && len < minLen;
+}
+
+async function completeToClosure(originalAnswer: string, userInput: string): Promise<{ output: string; tokens: { prompt: number; completion: number } }> {
+  const prompt = `You are refining an answer that is already correct but slightly underdeveloped.
+
+RULES:
+- Preserve the original conclusion exactly.
+- Do NOT change meaning, direction, or stance.
+- Do NOT add advice unless already present.
+- Do NOT introduce lists, structure, or multiple options.
+- Do NOT add generic filler or obvious statements.
+- Extend the answer by ONE additional sentence only.
+- That sentence must deepen, clarify, or complete the idea.
+- Final answer must feel finished, not expanded.
+
+Return ONLY the improved answer.
+
+Original answer:
+${originalAnswer}
+
+Question:
+${userInput}`;
+
+  const result = await callSynthesis(prompt, SYNTHESIS_SYSTEM_PROMPT, 1000, 30_000);
+  return {
+    output: result.output,
+    tokens: { prompt: result.promptTokens, completion: result.completionTokens },
+  };
+}
+
+function runQualityCheck(output: string, standardOutput: string, userInput: string = ""): QualityCheckResult {
+  const fail = (reasons: Partial<QualityCheckResult["reasons"]>): QualityCheckResult => ({
+    pass: false,
+    reasons: { tooShort: false, notRelevant: false, generic: false, indirect: false, prohibited: false, rawPhaseLeak: false, ...reasons },
+  });
+  const passResult: QualityCheckResult = { pass: true, reasons: { tooShort: false, notRelevant: false, generic: false, indirect: false, prohibited: false, rawPhaseLeak: false } };
+
+  if (!output) return fail({ tooShort: true });
 
   const trimmed = output.trim();
   const factual = isFactualLookup(userInput);
   const minLen = getMinOutputLength(userInput);
-  if (trimmed.length < minLen) return false;
+  if (trimmed.length < minLen) return fail({ tooShort: true });
 
   const violations = containsProhibitedContent(output, userInput);
-  if (violations.length > 0) return false;
+  if (violations.length > 0) return fail({ prohibited: true });
 
   const hasRawPhaseContent = /PACKAGE:\s*Final\s*Compiled/i.test(trimmed) ||
     /CATEGORIZED\s*DELIVERABLES/i.test(trimmed) ||
     /Analytical\s*Journey/i.test(trimmed) ||
     /Thread\s*Closure/i.test(trimmed) ||
     /Non[\s-]*Applicable\s*Modalities/i.test(trimmed);
-  if (hasRawPhaseContent) return false;
+  if (hasRawPhaseContent) return fail({ rawPhaseLeak: true });
 
   const metaOnly = /^(I |The analysis|This response|Here is|Below is|The following)/i.test(trimmed);
-  if (metaOnly && trimmed.length < 200) return false;
+  if (metaOnly && trimmed.length < 200) return fail({ tooShort: true });
 
   if (!factual && standardOutput && trimmed.length < standardOutput.length * 0.1 && trimmed.length < 150) {
-    return false;
+    return fail({ tooShort: true });
   }
 
   if (!factual) {
-    if (!checkRelevance(trimmed, userInput)) return false;
-    if (!checkNotGenericBloated(trimmed, userInput)) return false;
-    if (!checkDirectness(trimmed)) return false;
+    if (!checkRelevance(trimmed, userInput)) return fail({ notRelevant: true });
+    if (!checkNotGenericBloated(trimmed, userInput)) return fail({ generic: true });
+    if (!checkDirectness(trimmed)) return fail({ indirect: true });
   }
 
-  return true;
+  return passResult;
 }
 
 function runMinimalQualityCheck(output: string, userInput: string = ""): boolean {
@@ -518,9 +579,9 @@ async function attemptPrimarySynthesis(
   let resynthesized = false;
 
   const violations = containsProhibitedContent(output, input.originalUserInput);
-  const quality = runQualityCheck(output, input.standardOutput, input.originalUserInput);
+  let quality = runQualityCheck(output, input.standardOutput, input.originalUserInput);
 
-  if (violations.length > 0 || !quality) {
+  if (violations.length > 0 || !quality.pass) {
     const retryPrompt = violations.length > 0
       ? buildResynthesisPrompt(output, violations)
       : `The previous synthesis failed quality checks — it may have been too short, empty, or contained only meta-commentary. Try again with real substance.\n\n${userPrompt}`;
@@ -532,15 +593,38 @@ async function attemptPrimarySynthesis(
     resynthesized = true;
   }
 
-  const finalQuality = runQualityCheck(output, input.standardOutput, input.originalUserInput);
+  quality = runQualityCheck(output, input.standardOutput, input.originalUserInput);
 
   const minLen = getMinOutputLength(input.originalUserInput);
+
+  if (!quality.pass && quality.reasons.tooShort && !quality.reasons.notRelevant && !quality.reasons.generic && !quality.reasons.indirect && !quality.reasons.prohibited && !quality.reasons.rawPhaseLeak && isBorderlineShort(output, minLen)) {
+    console.log(`[SYNTHESIS] Borderline short detected (${output.trim().length} chars), running controlled completion...`);
+    const originalLength = output.trim().length;
+    const completion = await completeToClosure(output, input.originalUserInput);
+    totalPrompt += completion.tokens.prompt;
+    totalCompletion += completion.tokens.completion;
+    resynthesized = true;
+
+    if (completion.output.trim().length > 2.2 * originalLength) {
+      console.log(`[SYNTHESIS] Completion rejected: overexpansion (${completion.output.trim().length} > ${Math.floor(2.2 * originalLength)})`);
+    } else {
+      const completionQuality = runQualityCheck(completion.output, input.standardOutput, input.originalUserInput);
+      if (completionQuality.pass) {
+        output = completion.output;
+        quality = completionQuality;
+        console.log(`[SYNTHESIS] Completion accepted (${output.trim().length} chars)`);
+      } else {
+        console.log(`[SYNTHESIS] Completion rejected: failed quality check (${Object.entries(completionQuality.reasons).filter(([,v]) => v).map(([k]) => k).join(", ")})`);
+      }
+    }
+  }
+
   if (!output || output.trim().length < minLen) return null;
 
   return {
     output,
     tokens: { prompt: totalPrompt, completion: totalCompletion },
-    qualityPass: finalQuality,
+    qualityPass: quality.pass,
     resynthesized,
   };
 }
@@ -553,19 +637,37 @@ async function attemptReducedSynthesis(
   const result = await callSynthesis(prompt, systemPrompt, 3000, 90_000);
 
   const minLen = getMinOutputLength(input.originalUserInput);
-  if (!result.output || result.output.trim().length < minLen) return null;
 
-  let output = result.output;
+  let output = result.output || "";
+  let totalPrompt = result.promptTokens;
+  let totalCompletion = result.completionTokens;
+
   const violations = containsProhibitedContent(output, input.originalUserInput);
   if (violations.length > 0) {
     output = stripProtocolLanguage(output, input.originalUserInput);
   }
 
-  if (!runMinimalQualityCheck(output, input.originalUserInput)) return null;
+  if (!runMinimalQualityCheck(output, input.originalUserInput)) {
+    const quality = runQualityCheck(output, "", input.originalUserInput);
+    if (quality.reasons.tooShort && !quality.reasons.notRelevant && !quality.reasons.generic && !quality.reasons.indirect && !quality.reasons.prohibited && !quality.reasons.rawPhaseLeak && isBorderlineShort(output, minLen)) {
+      console.log(`[SYNTHESIS] Reduced: borderline short (${output.trim().length} chars), running completion...`);
+      const originalLength = output.trim().length;
+      const completion = await completeToClosure(output, input.originalUserInput);
+      totalPrompt += completion.tokens.prompt;
+      totalCompletion += completion.tokens.completion;
+      if (completion.output.trim().length <= 2.2 * originalLength && runMinimalQualityCheck(completion.output, input.originalUserInput)) {
+        output = completion.output;
+        console.log(`[SYNTHESIS] Reduced completion accepted (${output.trim().length} chars)`);
+      }
+    }
+    if (!runMinimalQualityCheck(output, input.originalUserInput)) return null;
+  }
+
+  if (output.trim().length < minLen) return null;
 
   return {
     output,
-    tokens: { prompt: result.promptTokens, completion: result.completionTokens },
+    tokens: { prompt: totalPrompt, completion: totalCompletion },
   };
 }
 
@@ -577,16 +679,34 @@ async function attemptFallbackSynthesis(
   const result = await callSynthesis(prompt, systemPrompt, 2500, 60_000);
 
   const minLen = getMinOutputLength(input.originalUserInput);
-  if (!result.output || result.output.trim().length < minLen) return null;
 
-  let output = result.output;
+  let output = result.output || "";
+  let totalPrompt = result.promptTokens;
+  let totalCompletion = result.completionTokens;
+
   output = stripProtocolLanguage(output, input.originalUserInput);
 
-  if (!runMinimalQualityCheck(output, input.originalUserInput)) return null;
+  if (!runMinimalQualityCheck(output, input.originalUserInput)) {
+    const quality = runQualityCheck(output, "", input.originalUserInput);
+    if (quality.reasons.tooShort && !quality.reasons.notRelevant && !quality.reasons.generic && !quality.reasons.indirect && !quality.reasons.prohibited && !quality.reasons.rawPhaseLeak && isBorderlineShort(output, minLen)) {
+      console.log(`[SYNTHESIS] Fallback: borderline short (${output.trim().length} chars), running completion...`);
+      const originalLength = output.trim().length;
+      const completion = await completeToClosure(output, input.originalUserInput);
+      totalPrompt += completion.tokens.prompt;
+      totalCompletion += completion.tokens.completion;
+      if (completion.output.trim().length <= 2.2 * originalLength && runMinimalQualityCheck(completion.output, input.originalUserInput)) {
+        output = completion.output;
+        console.log(`[SYNTHESIS] Fallback completion accepted (${output.trim().length} chars)`);
+      }
+    }
+    if (!runMinimalQualityCheck(output, input.originalUserInput)) return null;
+  }
+
+  if (output.trim().length < minLen) return null;
 
   return {
     output,
-    tokens: { prompt: result.promptTokens, completion: result.completionTokens },
+    tokens: { prompt: totalPrompt, completion: totalCompletion },
   };
 }
 
@@ -599,12 +719,44 @@ async function attemptFailsafeSynthesis(
   const result = await callSynthesis(prompt, systemPrompt, 2000, 45_000);
 
   const minLen = getMinOutputLength(originalUserInput);
-  if (!result.output || result.output.trim().length < minLen) return null;
+  let output = result.output || "";
+  let totalPrompt = result.promptTokens;
+  let totalCompletion = result.completionTokens;
+
+  if (output.trim().length < minLen) {
+    const quality = runQualityCheck(output, "", originalUserInput);
+    if (quality.reasons.tooShort && !quality.reasons.notRelevant && !quality.reasons.generic && !quality.reasons.indirect && !quality.reasons.prohibited && !quality.reasons.rawPhaseLeak && isBorderlineShort(output, minLen)) {
+      console.log(`[SYNTHESIS] Failsafe: borderline short (${output.trim().length} chars), running completion...`);
+      const originalLength = output.trim().length;
+      const completion = await completeToClosure(output, originalUserInput);
+      totalPrompt += completion.tokens.prompt;
+      totalCompletion += completion.tokens.completion;
+      if (completion.output.trim().length <= 2.2 * originalLength) {
+        const completionMinCheck = completion.output.trim().length >= minLen;
+        if (completionMinCheck) {
+          output = completion.output;
+          console.log(`[SYNTHESIS] Failsafe completion accepted (${output.trim().length} chars)`);
+        }
+      }
+    }
+    if (output.trim().length < minLen) return null;
+  }
 
   return {
-    output: result.output,
-    tokens: { prompt: result.promptTokens, completion: result.completionTokens },
+    output,
+    tokens: { prompt: totalPrompt, completion: totalCompletion },
   };
+}
+
+function computeVolatility(records: AttemptLengthRecord[]): { unstableOutput: boolean; volatilityRatio: number; lengthSpread: number } {
+  if (records.length === 0) return { unstableOutput: false, volatilityRatio: 1, lengthSpread: 0 };
+  const lengths = records.map(r => r.outputLength);
+  const maxLen = Math.max(...lengths);
+  const minLenVal = Math.min(...lengths);
+  const volatilityRatio = maxLen / Math.max(minLenVal, 1);
+  const lengthSpread = maxLen - minLenVal;
+  const unstableOutput = volatilityRatio >= 1.25 && lengthSpread >= 40;
+  return { unstableOutput, volatilityRatio, lengthSpread };
 }
 
 export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<SynthesisResult> {
@@ -615,15 +767,19 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
   let attemptCount = 0;
   let lastFailureReason: string | null = null;
   const errors: string[] = [];
+  const lengthRecords: AttemptLengthRecord[] = [];
 
   try {
     attemptCount++;
     console.log(`[SYNTHESIS] Step 1/5: Primary synthesis...`);
     const primary = await attemptPrimarySynthesis(input, systemPrompt);
+    if (primary) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "primary", outputLength: primary.output.trim().length });
     if (primary && primary.output.trim().length >= getMinOutputLength(input.originalUserInput) && primary.qualityPass) {
       totalPrompt += primary.tokens.prompt;
       totalCompletion += primary.tokens.completion;
       console.log(`[SYNTHESIS] Step 1/5: SUCCESS (${primary.output.length} chars, quality=true)`);
+      const vol = computeVolatility(lengthRecords);
+      if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
       return {
         synthesizedOutput: primary.output,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
@@ -632,6 +788,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         synthesisModeUsed: "primary",
         synthesisAttemptCount: attemptCount,
         synthesisFailureReason: null,
+        ...vol,
       };
     }
     if (primary) totalPrompt += primary.tokens.prompt;
@@ -649,10 +806,13 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     attemptCount++;
     console.log(`[SYNTHESIS] Step 2/5: Retry primary path...`);
     const retry1 = await attemptPrimarySynthesis(input, systemPrompt);
+    if (retry1) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "retry1", outputLength: retry1.output.trim().length });
     if (retry1 && retry1.output.trim().length >= getMinOutputLength(input.originalUserInput) && retry1.qualityPass) {
       totalPrompt += retry1.tokens.prompt;
       totalCompletion += retry1.tokens.completion;
       console.log(`[SYNTHESIS] Step 2/5: SUCCESS (${retry1.output.length} chars)`);
+      const vol = computeVolatility(lengthRecords);
+      if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
       return {
         synthesizedOutput: retry1.output,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
@@ -661,6 +821,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         synthesisModeUsed: "retry1",
         synthesisAttemptCount: attemptCount,
         synthesisFailureReason: errors.join("; "),
+        ...vol,
       };
     }
     if (retry1) totalPrompt += retry1.tokens.prompt;
@@ -678,10 +839,13 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     attemptCount++;
     console.log(`[SYNTHESIS] Step 3/5: Reduced synthesis (shorter context)...`);
     const reduced = await attemptReducedSynthesis(input, systemPrompt);
+    if (reduced) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "retry2", outputLength: reduced.output.trim().length });
     if (reduced && reduced.output.trim().length >= getMinOutputLength(input.originalUserInput)) {
       totalPrompt += reduced.tokens.prompt;
       totalCompletion += reduced.tokens.completion;
       console.log(`[SYNTHESIS] Step 3/5: SUCCESS (${reduced.output.length} chars)`);
+      const vol = computeVolatility(lengthRecords);
+      if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
       return {
         synthesizedOutput: reduced.output,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
@@ -690,6 +854,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         synthesisModeUsed: "retry2",
         synthesisAttemptCount: attemptCount,
         synthesisFailureReason: errors.join("; "),
+        ...vol,
       };
     }
     lastFailureReason = "Reduced synthesis returned insufficient output";
@@ -705,10 +870,13 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     attemptCount++;
     console.log(`[SYNTHESIS] Step 4/5: Fallback synthesis from phase outputs...`);
     const fallback = await attemptFallbackSynthesis(input, systemPrompt);
+    if (fallback) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "fallback", outputLength: fallback.output.trim().length });
     if (fallback && fallback.output.trim().length >= getMinOutputLength(input.originalUserInput)) {
       totalPrompt += fallback.tokens.prompt;
       totalCompletion += fallback.tokens.completion;
       console.log(`[SYNTHESIS] Step 4/5: SUCCESS (${fallback.output.length} chars)`);
+      const vol = computeVolatility(lengthRecords);
+      if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
       return {
         synthesizedOutput: fallback.output,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
@@ -717,6 +885,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         synthesisModeUsed: "fallback",
         synthesisAttemptCount: attemptCount,
         synthesisFailureReason: errors.join("; "),
+        ...vol,
       };
     }
     lastFailureReason = "Fallback synthesis returned insufficient output";
@@ -732,10 +901,13 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     attemptCount++;
     console.log(`[SYNTHESIS] Step 5/5: Absolute failsafe...`);
     const failsafe = await attemptFailsafeSynthesis(input.originalUserInput, input.standardOutput, systemPrompt);
+    if (failsafe) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "failsafe", outputLength: failsafe.output.trim().length });
     if (failsafe && failsafe.output.trim().length >= getMinOutputLength(input.originalUserInput)) {
       totalPrompt += failsafe.tokens.prompt;
       totalCompletion += failsafe.tokens.completion;
       console.log(`[SYNTHESIS] Step 5/5: SUCCESS (${failsafe.output.length} chars)`);
+      const vol = computeVolatility(lengthRecords);
+      if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
       return {
         synthesizedOutput: failsafe.output,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
@@ -744,6 +916,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         synthesisModeUsed: "failsafe",
         synthesisAttemptCount: attemptCount,
         synthesisFailureReason: errors.join("; "),
+        ...vol,
       };
     }
     errors.push("Failsafe returned insufficient output");
