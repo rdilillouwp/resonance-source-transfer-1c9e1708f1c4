@@ -245,7 +245,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         emergencyOutput = postSynthSession.standardOutput;
       }
       if (emergencyOutput.length < 50) {
-        emergencyOutput = `## Direct Answer\nThe analysis for your question has been completed. Due to a processing limitation, the full synthesized report could not be generated. The system analyzed your query across multiple verification phases.\n\n## Key Insights\n- Your question was processed through the full analysis pipeline\n- All verification phases completed successfully\n- A detailed synthesis could not be produced due to a temporary issue\n\n## Actionable Guidance\nPlease try submitting your question again for a complete analysis.`;
+        emergencyOutput = `Your question was fully analyzed but a processing limitation prevented the final answer from being generated. Please try submitting your question again.`;
       }
 
       await storage.updateSessionSynthesizedOutput(sessionId, emergencyOutput);

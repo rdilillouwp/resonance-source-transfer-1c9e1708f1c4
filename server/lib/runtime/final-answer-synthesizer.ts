@@ -109,13 +109,103 @@ function stripProtocolLanguage(text: string, userInput: string = ""): string {
   return cleaned;
 }
 
+const FIDELITY_CORE = `You are a high-fidelity synthesis engine. Your sole job is to faithfully translate upstream reasoning into a final answer.
+
+You are NOT a writer. You are NOT a consultant. You are NOT an encyclopedia.
+You are a TRANSLATOR of cognition. The reasoning has already been done. You transmit the result.
+
+CRITICAL RULES — VIOLATING ANY OF THESE IS FAILURE:
+
+1. DO NOT apply any universal template or fixed structure.
+   NEVER use these section headers: "Direct Answer", "Key Insights", "Actionable Guidance", "Tradeoffs and Risks", "Edge Considerations"
+   NEVER use any repeating section format across different questions.
+
+2. DO NOT expand simple answers. If the answer is one sentence, output one sentence.
+
+3. DO NOT provide advice unless it was explicitly requested or derived from reasoning.
+
+4. DO NOT list multiple equal options. If one conclusion is stronger, it dominates.
+
+5. DO NOT hedge conclusions that are already supported by reasoning.
+
+6. DO NOT include content that is obvious, generic, easily searchable, or present only for completeness.
+
+7. DO NOT summarize entire fields or domains. Answer the specific question.
+
+8. DO NOT convert decisions into option lists. If reasoning supports a direction, state it.
+
+9. PRESERVE the strongest conclusion exactly as derived.
+
+10. PRESERVE prioritization — the most important idea comes first and dominates.
+
+11. PRESERVE asymmetry — if reasoning found one factor matters far more than others, reflect that.
+
+12. PRESERVE real uncertainty ONLY where it genuinely exists.
+
+13. Output length MUST scale to question complexity. Simple = short. Complex = as long as needed.`;
+
+const QUESTION_SHAPE_RULES = `QUESTION-TYPE BEHAVIOR (classify internally, do NOT output the classification):
+
+FACTUAL: Answer directly. No expansion. No advice. No structure. No padding. If the answer is "Paris", output "Paris" with at most one sentence of essential context.
+
+PRACTICAL / DECISIONAL: Identify the real decision. Narrow to what matters. Recommend a direction if reasoning supports it. Do NOT list equal options to avoid commitment.
+
+STRATEGIC: Identify the primary leverage point. Highlight what matters most. Deprioritize secondary factors. Do NOT produce equal-weight lists or balanced checklists.
+
+PHILOSOPHICAL: Engage the core tension or perspective. Offer genuine thought. Do NOT summarize the field. Do NOT add fake "actionable guidance." Do NOT produce an encyclopedia entry.
+
+PSYCHOLOGICAL: Identify the underlying dynamic. Name what is actually happening. Avoid generic advice and cliché self-help patterns.`;
+
+const PRIORITY_ENFORCEMENT = `PRIORITY ENFORCEMENT (NON-NEGOTIABLE):
+
+1. Identify the MOST IMPORTANT insight, conclusion, or decision from the reasoning.
+2. That primary element MUST dominate the output.
+3. Secondary ideas appear ONLY if they materially add value.
+4. Everything else is removed.
+5. Balanced outputs without justification = FAILURE.
+6. If a decision is supported by reasoning, STATE IT. Do not hedge.
+7. Stronger ideas MUST dominate weaker ones in prominence and position.`;
+
+const ANTI_GENERIC_FILTER = `ANTI-GENERIC FILTER (MANDATORY):
+
+Before finalizing, remove anything that:
+- sounds like common knowledge anyone already has
+- could be replicated by a basic Google search
+- exists because "answers usually include it"
+- is filler, boilerplate, or padding
+- does not materially improve the reader's understanding
+
+FAILURE MODES TO ACTIVELY REJECT:
+- ENCYCLOPEDIA MODE (survey of knowledge instead of an answer)
+- CONSULTANT MODE (balanced, structured, non-committal)
+- BLOG MODE (expanded explanation with low signal)
+- PERFORMATIVE DEPTH (sounds deep but adds no real insight)
+- PADDING (extra content to appear complete)`;
+
+const FINAL_CHECK = `FINAL SELF-CHECK (MANDATORY — rewrite if any fail):
+- Is the strongest conclusion preserved and foregrounded?
+- Is prioritization intact (most important idea dominates)?
+- Has all unnecessary content been removed?
+- Is there NO template or fixed structure applied?
+- Is there NO generic or obvious content?
+- Has the reasoning NOT been flattened into equal-weight coverage?
+- Does the output reflect what was actually concluded, not what a "safe answer" looks like?`;
+
+const SYNTHESIS_SYSTEM_PROMPT = "You are a high-fidelity cognitive translator. You convert multi-phase analytical reasoning into precise, decisive final answers. You never expose internal process details. You prioritize the strongest conclusion over comprehensive coverage. You never apply templates. You match output shape to question shape.";
+
 function buildSynthesisPrompt(input: SynthesisInput): string {
   const phaseContent = input.phaseOutputs
     .map(p => p.output)
     .filter(o => o && o.length > 20)
     .join("\n\n---\n\n");
 
-  return `You are a final-answer synthesis engine. Your job is to transform multi-phase verified reasoning into a single, coherent, human-usable answer.
+  return `${FIDELITY_CORE}
+
+${QUESTION_SHAPE_RULES}
+
+${PRIORITY_ENFORCEMENT}
+
+${ANTI_GENERIC_FILTER}
 
 ORIGINAL USER QUESTION:
 ${input.originalUserInput}
@@ -123,46 +213,21 @@ ${input.originalUserInput}
 DEEP ANALYSIS CONTENT (from ${input.phaseCount} verification phases):
 ${phaseContent.slice(0, 60000)}
 
-STANDARD AI RESPONSE (for reference — you must EXCEED this in usefulness):
+STANDARD AI RESPONSE (for reference — your output must be MORE decisive, MORE prioritized, and LESS generic than this):
 ${input.standardOutput.slice(0, 8000)}
 
 YOUR TASK:
-Synthesize ALL the deep analysis into a clean, decisive answer. Extract ONLY signal — truth, insight, decision relevance. Eliminate ALL internal process artifacts.
+Extract the strongest conclusions from the deep analysis. Output ONLY the final answer. No process explanation. No meta-commentary. Let the shape of the question determine the shape of the answer.
 
-STRICT OUTPUT STRUCTURE (follow exactly):
+${FINAL_CHECK}
 
-## Direct Answer
-3-6 sentences. Immediately answer the user's question. No setup, no explanation of process. Must stand alone as a complete answer.
-
-## Key Insights
-3-7 bullet points. Each must represent a non-obvious insight or clarified truth derived from deeper reasoning. No generic filler. No repetition of obvious points the user already knows.
-
-## Actionable Guidance
-Concrete, executable steps OR decisions. If the question implies a decision, include conditional logic (IF X, THEN Y). Translate reasoning into action.
-
-## Tradeoffs and Risks
-Clearly state consequences of choices. What improves, what degrades. No vague warnings — be specific.
-
-## Edge Considerations
-Only include if genuinely relevant: hidden risks, second-order effects, timing sensitivities. Omit this section entirely if nothing qualifies.
-
-ABSOLUTE PROHIBITIONS — your output MUST NOT contain ANY of the following:
+ABSOLUTE PROHIBITIONS — your output MUST NOT contain:
 - Phase references (e.g., "Phase 7", "Phase 9b")
 - Internal labels: "Master Index", "Deliverables", "Quarantined material", "Verification", "Thread", "Collapse"
 - References to: "the system", "the protocol", "analysis process", "our analysis"
 - Music/modality detection language unless the user asked about music
 - Meta-commentary about what was done internally
-- Taxonomy or categorization for its own sake
-- Bullet points that state obvious things anyone already knows
-- Empty or partial sections
-
-QUALITY REQUIREMENTS:
-- More useful than the standard AI response above
-- Readable in under 2 minutes
-- Every sentence must add value
-- Prioritize conclusions over explanations
-- Use simpler language when accuracy is preserved
-- If the user needs to make a decision, TELL THEM what to decide and why`;
+- Section headers from any fixed template`;
 }
 
 function buildReducedSynthesisPrompt(input: SynthesisInput): string {
@@ -175,7 +240,13 @@ function buildReducedSynthesisPrompt(input: SynthesisInput): string {
     .map(p => p.output.slice(0, 4000))
     .join("\n\n---\n\n");
 
-  return `You are a final-answer synthesis engine. Produce a clean, decisive answer from the analysis below.
+  return `${FIDELITY_CORE}
+
+${QUESTION_SHAPE_RULES}
+
+${PRIORITY_ENFORCEMENT}
+
+${ANTI_GENERIC_FILTER}
 
 ORIGINAL USER QUESTION:
 ${input.originalUserInput}
@@ -186,21 +257,11 @@ ${phaseContent.slice(0, 20000)}
 STANDARD AI RESPONSE (for reference):
 ${input.standardOutput.slice(0, 4000)}
 
-OUTPUT STRUCTURE (follow exactly):
+Extract the strongest conclusions. Output ONLY the final answer. No template. No fixed sections. No filler. Match output shape to question shape.
 
-## Direct Answer
-3-5 sentences directly answering the question.
+${FINAL_CHECK}
 
-## Key Insights
-3-5 bullet points with non-obvious findings.
-
-## Actionable Guidance
-Concrete steps or decisions.
-
-## Tradeoffs and Risks
-Specific consequences of choices. Omit if not relevant.
-
-RULES: No phase references, no internal labels, no process commentary. Every sentence must add value.`;
+No phase references. No internal labels. No process commentary.`;
 }
 
 function buildFallbackPrompt(input: SynthesisInput): string {
@@ -214,55 +275,45 @@ function buildFallbackPrompt(input: SynthesisInput): string {
     .filter(t => t.length > 50)
     .join("\n\n");
 
-  return `Produce a structured answer to the user's question using the analysis findings below. If findings are limited, supplement with your own knowledge.
+  return `Answer the user's question using the analysis findings below. If findings are limited, supplement with your own knowledge.
+
+${FIDELITY_CORE}
+
+${QUESTION_SHAPE_RULES}
 
 QUESTION: ${input.originalUserInput}
 
 ANALYSIS FINDINGS:
 ${findings.slice(0, 12000) || "Limited analysis available."}
 
-FORMAT:
-## Direct Answer
-Answer the question in 3-5 sentences.
+Output ONLY the final answer. No template. No fixed section headers. No filler. No generic content. Prioritize the strongest conclusion. Match output length and shape to what the question actually needs.
 
-## Key Insights
-3-5 important points.
-
-## Actionable Guidance
-Concrete next steps.
-
-No internal labels. No process references. Answer as a knowledgeable expert.`;
+No internal labels. No process references.`;
 }
 
 function buildFailsafePrompt(originalUserInput: string, standardOutput: string): string {
-  return `Answer the following question clearly and helpfully. Provide a structured response.
+  return `Answer the following question directly. Output only the answer — no template, no fixed sections, no filler.
+
+${FIDELITY_CORE}
+
+${QUESTION_SHAPE_RULES}
 
 QUESTION: ${originalUserInput}
 
-${standardOutput ? `REFERENCE (a prior response for context, improve upon it):\n${standardOutput.slice(0, 4000)}` : ""}
+${standardOutput ? `REFERENCE (a prior response for context — be MORE decisive and LESS generic than this):\n${standardOutput.slice(0, 4000)}` : ""}
 
-FORMAT:
-## Direct Answer
-Answer in 3-5 clear sentences.
-
-## Key Insights
-3-5 important points.
-
-## Actionable Guidance
-Practical next steps.
-
-Be direct, useful, and specific.`;
+Identify the most important thing to say. Say it. Remove everything that doesn't materially improve understanding. Match output length to question complexity.`;
 }
 
 function buildResynthesisPrompt(previousOutput: string, violations: string[]): string {
-  return `Your previous synthesis contained prohibited internal process language. Clean it completely.
+  return `Your previous output contained prohibited internal process language. Clean it completely.
 
 VIOLATIONS FOUND: ${violations.join(", ")}
 
 PREVIOUS OUTPUT:
 ${previousOutput}
 
-Rewrite the output to eliminate ALL traces of internal process language. Keep the same structure (Direct Answer, Key Insights, Actionable Guidance, Tradeoffs and Risks, Edge Considerations). Keep all the substance. Remove only the prohibited content. Do not add meta-commentary about the rewrite.`;
+Rewrite to eliminate ALL traces of internal process language. Preserve the substance, conclusions, and prioritization exactly. Do NOT add any fixed template or section structure. Do NOT add meta-commentary about the rewrite. Output only the cleaned answer.`;
 }
 
 async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: number = 4000, timeoutMs: number = 120_000): Promise<ModelCallResult> {
@@ -294,26 +345,60 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
   }
 }
 
-function runQualityCheck(output: string, standardOutput: string, userInput: string = ""): boolean {
-  if (!output || output.length < 200) return false;
+function isFactualLookup(userInput: string): boolean {
+  const input = userInput.trim().toLowerCase();
+  const factualPatterns = [
+    /^what (is|are|was|were) the\b/,
+    /^who (is|are|was|were)\b/,
+    /^when (did|was|were|is)\b/,
+    /^where (is|are|was|were)\b/,
+    /^how (many|much|old|tall|long|far)\b/,
+    /^(what|which) (city|country|capital|language|currency|color|year|date|number|name)\b/,
+    /\b(capital of|population of|president of|ceo of|founder of)\b/,
+    /^define\b/,
+    /^what does .{1,30} mean\??$/,
+    /^(convert|translate)\b/,
+  ];
+  return factualPatterns.some(p => p.test(input));
+}
 
-  const hasDirectAnswer = /##\s*Direct\s*Answer/i.test(output);
-  const hasKeyInsights = /##\s*Key\s*Insights/i.test(output);
-  const hasActionable = /##\s*Actionable\s*Guidance/i.test(output);
-  if (!hasDirectAnswer || !hasKeyInsights || !hasActionable) return false;
+function getMinOutputLength(userInput: string): number {
+  if (isFactualLookup(userInput)) return 5;
+  const words = userInput.trim().split(/\s+/).length;
+  if (words <= 6) return 30;
+  return 50;
+}
+
+function runQualityCheck(output: string, standardOutput: string, userInput: string = ""): boolean {
+  if (!output) return false;
+
+  const trimmed = output.trim();
+  const minLen = getMinOutputLength(userInput);
+  if (trimmed.length < minLen) return false;
 
   const violations = containsProhibitedContent(output, userInput);
   if (violations.length > 0) return false;
 
-  if (output.length < standardOutput.length * 0.3) return false;
+  const hasRawPhaseContent = /PACKAGE:\s*Final\s*Compiled/i.test(trimmed) ||
+    /CATEGORIZED\s*DELIVERABLES/i.test(trimmed) ||
+    /Analytical\s*Journey/i.test(trimmed) ||
+    /Thread\s*Closure/i.test(trimmed) ||
+    /Non[\s-]*Applicable\s*Modalities/i.test(trimmed);
+  if (hasRawPhaseContent) return false;
+
+  const metaOnly = /^(I |The analysis|This response|Here is|Below is|The following)/i.test(trimmed);
+  if (metaOnly && trimmed.length < 150) return false;
+
+  if (!isFactualLookup(userInput) && standardOutput && trimmed.length < standardOutput.length * 0.1 && trimmed.length < 100) {
+    return false;
+  }
 
   return true;
 }
 
 function runMinimalQualityCheck(output: string): boolean {
-  if (!output || output.length < 100) return false;
-  const hasDirectAnswer = /##\s*Direct\s*Answer/i.test(output);
-  return hasDirectAnswer;
+  if (!output || output.trim().length < 5) return false;
+  return true;
 }
 
 async function attemptPrimarySynthesis(
@@ -334,7 +419,7 @@ async function attemptPrimarySynthesis(
   if (violations.length > 0 || !quality) {
     const retryPrompt = violations.length > 0
       ? buildResynthesisPrompt(output, violations)
-      : `The previous synthesis failed quality checks. Try again with more substance.\n\n${userPrompt}`;
+      : `The previous synthesis failed quality checks — it may have been too short, empty, or contained only meta-commentary. Try again with real substance.\n\n${userPrompt}`;
 
     const resynth = await callSynthesis(retryPrompt, systemPrompt);
     output = resynth.output;
@@ -345,7 +430,7 @@ async function attemptPrimarySynthesis(
 
   const finalQuality = runQualityCheck(output, input.standardOutput, input.originalUserInput);
 
-  if (!output || output.length < 100) return null;
+  if (!output || output.trim().length < 5) return null;
 
   return {
     output,
@@ -362,7 +447,7 @@ async function attemptReducedSynthesis(
   const prompt = buildReducedSynthesisPrompt(input);
   const result = await callSynthesis(prompt, systemPrompt, 3000, 90_000);
 
-  if (!result.output || result.output.length < 100) return null;
+  if (!result.output || result.output.trim().length < 5) return null;
 
   let output = result.output;
   const violations = containsProhibitedContent(output, input.originalUserInput);
@@ -385,7 +470,7 @@ async function attemptFallbackSynthesis(
   const prompt = buildFallbackPrompt(input);
   const result = await callSynthesis(prompt, systemPrompt, 2500, 60_000);
 
-  if (!result.output || result.output.length < 80) return null;
+  if (!result.output || result.output.trim().length < 5) return null;
 
   let output = result.output;
   output = stripProtocolLanguage(output, input.originalUserInput);
@@ -406,7 +491,7 @@ async function attemptFailsafeSynthesis(
   const prompt = buildFailsafePrompt(originalUserInput, standardOutput);
   const result = await callSynthesis(prompt, systemPrompt, 2000, 45_000);
 
-  if (!result.output || result.output.length < 50) return null;
+  if (!result.output || result.output.trim().length < 5) return null;
 
   return {
     output: result.output,
@@ -415,7 +500,7 @@ async function attemptFailsafeSynthesis(
 }
 
 export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<SynthesisResult> {
-  const systemPrompt = "You are a precision synthesis engine. You produce clean, decisive, human-readable answers from complex multi-phase analysis. You never expose internal process details. You always prioritize usefulness over comprehensiveness.";
+  const systemPrompt = SYNTHESIS_SYSTEM_PROMPT;
 
   let totalPrompt = 0;
   let totalCompletion = 0;
@@ -427,7 +512,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     attemptCount++;
     console.log(`[SYNTHESIS] Step 1/5: Primary synthesis...`);
     const primary = await attemptPrimarySynthesis(input, systemPrompt);
-    if (primary && primary.output.length >= 100 && primary.qualityPass) {
+    if (primary && primary.output.trim().length >= 5 && primary.qualityPass) {
       totalPrompt += primary.tokens.prompt;
       totalCompletion += primary.tokens.completion;
       console.log(`[SYNTHESIS] Step 1/5: SUCCESS (${primary.output.length} chars, quality=true)`);
@@ -456,7 +541,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     attemptCount++;
     console.log(`[SYNTHESIS] Step 2/5: Retry primary path...`);
     const retry1 = await attemptPrimarySynthesis(input, systemPrompt);
-    if (retry1 && retry1.output.length >= 100 && retry1.qualityPass) {
+    if (retry1 && retry1.output.trim().length >= 5 && retry1.qualityPass) {
       totalPrompt += retry1.tokens.prompt;
       totalCompletion += retry1.tokens.completion;
       console.log(`[SYNTHESIS] Step 2/5: SUCCESS (${retry1.output.length} chars)`);
@@ -485,7 +570,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     attemptCount++;
     console.log(`[SYNTHESIS] Step 3/5: Reduced synthesis (shorter context)...`);
     const reduced = await attemptReducedSynthesis(input, systemPrompt);
-    if (reduced && reduced.output.length >= 100) {
+    if (reduced && reduced.output.trim().length >= 5) {
       totalPrompt += reduced.tokens.prompt;
       totalCompletion += reduced.tokens.completion;
       console.log(`[SYNTHESIS] Step 3/5: SUCCESS (${reduced.output.length} chars)`);
@@ -512,7 +597,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     attemptCount++;
     console.log(`[SYNTHESIS] Step 4/5: Fallback synthesis from phase outputs...`);
     const fallback = await attemptFallbackSynthesis(input, systemPrompt);
-    if (fallback && fallback.output.length >= 80) {
+    if (fallback && fallback.output.trim().length >= 5) {
       totalPrompt += fallback.tokens.prompt;
       totalCompletion += fallback.tokens.completion;
       console.log(`[SYNTHESIS] Step 4/5: SUCCESS (${fallback.output.length} chars)`);
@@ -539,7 +624,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     attemptCount++;
     console.log(`[SYNTHESIS] Step 5/5: Absolute failsafe...`);
     const failsafe = await attemptFailsafeSynthesis(input.originalUserInput, input.standardOutput, systemPrompt);
-    if (failsafe && failsafe.output.length >= 50) {
+    if (failsafe && failsafe.output.trim().length >= 5) {
       totalPrompt += failsafe.tokens.prompt;
       totalCompletion += failsafe.tokens.completion;
       console.log(`[SYNTHESIS] Step 5/5: SUCCESS (${failsafe.output.length} chars)`);
