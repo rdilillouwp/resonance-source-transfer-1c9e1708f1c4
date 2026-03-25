@@ -94,8 +94,20 @@ async function run() {
       };
 
       const start = Date.now();
+      const capturedLogs: string[] = [];
+      const origLog = console.log;
+      console.log = (...args: any[]) => {
+        const msg = args.map(a => typeof a === "string" ? a : JSON.stringify(a)).join(" ");
+        capturedLogs.push(msg);
+        origLog(...args);
+      };
       try {
         const r = await synthesizeFinalAnswer(input);
+        console.log = origLog;
+        const completionTriggered = capturedLogs.some(l => /Borderline short|borderline short|running.*completion/i.test(l));
+        const completionAccepted = capturedLogs.some(l => /Completion accepted|completion accepted/i.test(l));
+        const completionRejected = capturedLogs.some(l => /Completion rejected|completion rejected/i.test(l));
+        const overexpansionTriggered = capturedLogs.some(l => /overexpansion/i.test(l));
         const entry = {
           promptId: tp.id, prompt: tp.prompt, packet: pt,
           mode: r.synthesisModeUsed, quality: r.qualityPass,
@@ -103,21 +115,37 @@ async function run() {
           resynth: r.resynthesized, attempts: r.synthesisAttemptCount,
           failReason: r.synthesisFailureReason, error: null,
           ms: Date.now() - start,
+          unstableOutput: r.unstableOutput,
+          volatilityRatio: r.volatilityRatio,
+          lengthSpread: r.lengthSpread,
+          completionTriggered,
+          completionAccepted,
+          completionRejected,
+          overexpansionTriggered,
+          synthLogs: capturedLogs.filter(l => /SYNTHESIS/i.test(l)),
         };
         results.push(entry);
         existing.push(entry);
-        console.log(`  OK: mode=${r.synthesisModeUsed} quality=${r.qualityPass} len=${r.synthesizedOutput.length} ms=${entry.ms}`);
-        console.log(`  "${r.synthesizedOutput.slice(0, 120)}..."`);
+        origLog(`  OK: mode=${r.synthesisModeUsed} quality=${r.qualityPass} len=${r.synthesizedOutput.length} ms=${entry.ms} completion=${completionTriggered ? (completionAccepted ? "ACCEPTED" : "REJECTED") : "N/A"} volatile=${r.unstableOutput}`);
+        origLog(`  "${r.synthesizedOutput.slice(0, 120)}..."`);
       } catch (err: any) {
+        console.log = origLog;
+        const completionTriggered = capturedLogs.some(l => /Borderline short|borderline short|running.*completion/i.test(l));
         const entry = {
           promptId: tp.id, prompt: tp.prompt, packet: pt,
           mode: null, quality: false, output: "", len: 0,
           resynth: false, attempts: 0, failReason: err?.message,
           error: err?.message, ms: Date.now() - start,
+          unstableOutput: false, volatilityRatio: 1, lengthSpread: 0,
+          completionTriggered,
+          completionAccepted: false,
+          completionRejected: false,
+          overexpansionTriggered: false,
+          synthLogs: capturedLogs.filter(l => /SYNTHESIS/i.test(l)),
         };
         results.push(entry);
         existing.push(entry);
-        console.log(`  FAIL: ${err?.message?.slice(0, 100)}`);
+        origLog(`  FAIL: ${err?.message?.slice(0, 100)}`);
       }
     }
   }

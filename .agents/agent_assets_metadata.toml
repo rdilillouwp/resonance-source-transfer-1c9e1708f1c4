@@ -246,3 +246,9 @@ id = "M0nihbllBnrnUig59zBwg"
 uri = "file://.local/synthesis-fault-isolation-report.md"
 type = "text"
 title = "Synthesis Fault Isolation Report — Full Engineering Audit"
+
+[[outputs]]
+id = "L_FvgXTSY5rxBEGzMtdWG"
+uri = "file://.local/synthesis-stability-patch-validation.md"
+type = "text"
+title = "Synthesis Stability Patch — Post-Patch Validation Report"

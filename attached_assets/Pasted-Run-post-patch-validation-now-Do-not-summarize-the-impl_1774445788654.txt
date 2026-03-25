@@ -1,0 +1,150 @@
+Run post-patch validation now. Do not summarize the implementation. Test the live patched behavior and return evidence.
+
+==================================================
+POST-PATCH VALIDATION — SYNTHESIS STABILITY PATCH
+==================================================
+
+You already implemented:
+1. controlled completion
+2. length stabilization safeguards
+3. length volatility tracking
+
+Now validate the behavior with hard evidence.
+
+==================================================
+PART 1 — REQUIRED FAILURE-CASE RETEST
+==================================================
+
+Re-run these exact cases and return the full result for each:
+
+1. What is consciousness?
+2. What is love?
+3. What makes people trust a founder?
+
+For each prompt, return:
+- route selected
+- synthesis mode that won
+- initial candidate length
+- whether initial candidate failed
+- exact failure reasons from structured quality result
+- whether borderline short triggered
+- whether completeToClosure() was invoked
+- completed output length
+- whether overexpansion guard triggered
+- final accepted output
+- final output length
+- final pass/fail
+- unstableOutput flag
+- volatilityRatio
+- lengthSpread
+
+I want the exact text of:
+- original short candidate
+- completion output
+- final accepted output
+
+If completion was not used, say so clearly.
+
+==================================================
+PART 2 — MATRIX RETEST
+==================================================
+
+Re-run the full 13-prompt matrix across:
+- clean packet
+- contaminated packet
+- mixed packet
+- question-only
+
+Prompts:
+1. What is the capital of France?
+2. What are the benefits of exercise?
+3. Should I quit my job to start a business?
+4. What makes a brand feel premium?
+5. What is consciousness?
+6. Should I move across the country for a relationship?
+7. Why do I keep sabotaging things that matter to me?
+8. Is taste in music a real indicator of personality?
+9. What makes people trust a founder?
+10. What is love?
+11. How many continents are there?
+12. What is the best approach to entering a new market?
+13. What is the nature of reality?
+
+For every run return:
+- pass/fail
+- synthesis mode used
+- initial output length
+- final output length
+- completion triggered yes/no
+- unstableOutput yes/no
+
+Then return:
+- total pass rate
+- total failures
+- total controlled completion attempts
+- total successful completion rescues
+- total rejected completions
+- total unstableOutput flags
+
+==================================================
+PART 3 — REGRESSION CHECK
+==================================================
+
+Explicitly verify all of the following and give counts:
+
+1. old 5-section template reappeared: yes/no and count
+2. section headers reappeared: yes/no and count
+3. contamination leakage appeared: yes/no and count
+4. protocol/process language leaked: yes/no and count
+5. generic filler introduced by completion: yes/no and count
+6. decisional outputs softened into balanced framing: yes/no and count
+7. factual outputs over-expanded: yes/no and count
+
+Also spot-check these exact prompts with output text:
+- What is the capital of France?
+- Should I quit my job to start a business?
+- What is consciousness?
+- What is love?
+- What makes a brand feel premium?
+
+==================================================
+PART 4 — VOLATILITY REPORT
+==================================================
+
+Return a volatility table for all prompts showing:
+- min candidate length
+- max candidate length
+- average candidate length
+- lengthSpread
+- volatilityRatio
+- unstableOutput flag
+
+Then answer directly:
+- Which prompts are still length-volatile?
+- Did controlled completion reduce failure without increasing volatility?
+- Are any prompts still surviving inconsistently depending on packet condition?
+
+==================================================
+PART 5 — FINAL VERDICT
+==================================================
+
+End with a direct verdict in exactly this format:
+
+SYNTHESIS STABILITY PATCH VERDICT: PASS / MIXED / FAIL
+
+Then one paragraph only:
+- state whether the original instability is fixed
+- state whether any real edge cases remain
+- state the single next fix if one is still needed
+
+==================================================
+RULES
+==================================================
+
+- Do not just say “looks good”
+- Do not summarize implementation again
+- Run the tests
+- Return evidence
+- Show exact outputs where requested
+- If anything failed, show it honestly
+- Do not hide behind averages
