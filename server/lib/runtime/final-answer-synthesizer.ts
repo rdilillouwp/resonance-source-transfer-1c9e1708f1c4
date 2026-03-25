@@ -415,8 +415,29 @@ function checkNotGenericBloated(output: string, userInput: string): boolean {
 }
 
 function checkDirectness(output: string): boolean {
+  const trimmed = output.trim();
+
   const hedgeStart = /^(Well,?\s+)?(It'?s? (worth|important|helpful|useful) to (consider|note|understand|recognize)|There are (many|several|various|numerous) (ways|factors|aspects|considerations)|This is a (very )?(complex|nuanced|multifaceted) (topic|issue|question|subject))/i;
-  if (hedgeStart.test(output.trim())) return false;
+  if (hedgeStart.test(trimmed)) return false;
+
+  const balancedPairs = [
+    /\bon (the )?one hand\b.*\bon the other hand\b/is,
+    /\bpros\b.*\bcons\b/is,
+    /\badvantages\b.*\bdisadvantages\b/is,
+    /\bfor\b.*\bagainst\b.*\bfor\b/is,
+  ];
+  const balancedCount = balancedPairs.filter(p => p.test(trimmed)).length;
+  if (balancedCount > 0) {
+    const hasRecommendation = /\b(should|recommend|best|prefer|opt for|go with|choose|strongly suggest|the answer is|the primary|most important|the key)\b/i.test(trimmed);
+    if (!hasRecommendation) return false;
+  }
+
+  const equalWeightListPattern = /^(\d+\.\s+\*\*[^*]+\*\*[^]*?){4,}/m;
+  if (equalWeightListPattern.test(trimmed)) {
+    const hasPrioritization = /\b(most important|primarily|above all|the biggest|the main|crucially|the single)\b/i.test(trimmed);
+    if (!hasPrioritization) return false;
+  }
+
   return true;
 }
 
