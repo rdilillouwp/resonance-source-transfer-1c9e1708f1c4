@@ -270,3 +270,9 @@ id = "J5mf2noZ-AfDmdLBFjqtS"
 uri = "file://.local/runtime-integrity-evidence.md"
 type = "text"
 title = "Runtime Integrity Evidence Report"
+
+[[outputs]]
+id = "2b0nnGmbyFtA1EiCYManu"
+uri = "file://.local/60-persona-validation-report.md"
+type = "text"
+title = "60-Persona Acquisition-Grade Validation Report"
