@@ -776,37 +776,39 @@ async function attemptFailsafeSynthesis(
   originalUserInput: string,
   standardOutput: string,
   systemPrompt: string
-): Promise<{ output: string; tokens: { prompt: number; completion: number } } | null> {
+): Promise<{ output: string; tokens: { prompt: number; completion: number }; qualityResult: QualityCheckResult } | null> {
   const prompt = buildFailsafePrompt(originalUserInput, standardOutput);
   const result = await callSynthesis(prompt, systemPrompt, 2000, 45_000);
 
   const minLen = getMinOutputLength(originalUserInput);
-  let output = result.output || "";
+  let output = stripProtocolLanguage(result.output || "", originalUserInput);
   let totalPrompt = result.promptTokens;
   let totalCompletion = result.completionTokens;
 
-  if (output.trim().length < minLen) {
-    const quality = runQualityCheck(output, "", originalUserInput);
-    if (quality.borderlineValidShortOutput) {
-      console.log(`[SYNTHESIS] Failsafe: borderline short (${output.trim().length} chars), running completion...`);
-      const originalLength = output.trim().length;
-      const completion = await completeToClosure(output, originalUserInput);
-      totalPrompt += completion.tokens.prompt;
-      totalCompletion += completion.tokens.completion;
-      if (completion.output.trim().length <= 2.2 * originalLength) {
-        const completionMinCheck = completion.output.trim().length >= minLen;
-        if (completionMinCheck) {
-          output = completion.output;
-          console.log(`[SYNTHESIS] Failsafe completion accepted (${output.trim().length} chars)`);
-        }
+  let quality = runQualityCheck(output, standardOutput, originalUserInput);
+
+  if (!quality.pass && quality.borderlineValidShortOutput) {
+    console.log(`[SYNTHESIS] Failsafe: borderline short (${output.trim().length} chars), running completion...`);
+    const originalLength = output.trim().length;
+    const completion = await completeToClosure(output, originalUserInput);
+    totalPrompt += completion.tokens.prompt;
+    totalCompletion += completion.tokens.completion;
+    if (completion.output.trim().length <= 2.2 * originalLength) {
+      const completionQuality = runQualityCheck(completion.output, standardOutput, originalUserInput);
+      if (completionQuality.pass) {
+        output = completion.output;
+        quality = completionQuality;
+        console.log(`[SYNTHESIS] Failsafe completion accepted (${output.trim().length} chars)`);
       }
     }
-    if (output.trim().length < minLen) return null;
   }
+
+  if (output.trim().length < minLen) return null;
 
   return {
     output,
     tokens: { prompt: totalPrompt, completion: totalCompletion },
+    qualityResult: quality,
   };
 }
 
@@ -1015,15 +1017,14 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     if (failsafe && failsafe.output.trim().length >= getMinOutputLength(input.originalUserInput)) {
       totalPrompt += failsafe.tokens.prompt;
       totalCompletion += failsafe.tokens.completion;
-      const failsafeQuality = runQualityCheck(failsafe.output, input.standardOutput, input.originalUserInput);
-      console.log(`[SYNTHESIS] Step 5/5: SUCCESS (${failsafe.output.length} chars, failsafeQuality=${failsafeQuality.pass})`);
+      console.log(`[SYNTHESIS] Step 5/5: SUCCESS (${failsafe.output.length} chars, failsafeQuality=${failsafe.qualityResult.pass})`);
       const vol = computeVolatility(lengthRecords);
       if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
       console.log = origLog;
       return {
         synthesizedOutput: failsafe.output,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
-        qualityPass: failsafeQuality.pass,
+        qualityPass: failsafe.qualityResult.pass,
         resynthesized: true,
         synthesisModeUsed: "failsafe",
         synthesisAttemptCount: attemptCount,
