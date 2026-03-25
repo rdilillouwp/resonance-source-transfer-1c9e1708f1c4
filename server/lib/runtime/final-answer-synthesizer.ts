@@ -382,11 +382,17 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
 function isFactualLookup(userInput: string): boolean {
   const input = userInput.trim().toLowerCase();
 
-  const analyticalWords = /\b(benefits?|advantages?|disadvantages?|implications?|consequences?|impacts?|effects?|reasons?|ways?|strategies|tips|steps|principles?|factors?|considerations?|differences?|similarities?|pros?\b|cons?\b|challenges?|risks?|opportunities?|lessons?|examples?|methods?|approaches?|techniques?|trends?|causes?|solutions?|recommendations?|advice|opinions?|perspectives?|arguments?|issues?|problems?|features?|characteristics?)\b/;
+  const philosophicalAbstractTerms = /\b(consciousness|reality|love|trust|leadership|power|authority|identity|freedom|justice|beauty|morality|existence|truth|meaning|purpose|ethics|virtue|wisdom|knowledge|faith|hope|suffering|happiness|evil|good|soul|spirit|mind|self|god|death|life|time|space|infinity|desire|emotion|reason|belief|perception|free will|determinism)\b/;
+  if (philosophicalAbstractTerms.test(input)) return false;
+
+  const analyticalPhrases = /\b(best approach|best way|nature of|meaning of|role of|difference between|relationship between|cause of|reason for|effect of|impact of|implications of|consequences of|importance of|purpose of|value of|significance of|essence of|concept of|idea of|problem of|question of|basis of|foundation of|origin of|source of|root of)\b/i;
+  if (analyticalPhrases.test(input)) return false;
+
+  const analyticalWords = /\b(benefits?|advantages?|disadvantages?|implications?|consequences?|impacts?|effects?|reasons?|ways?|strategies|strategy|tips|steps|principles?|factors?|considerations?|differences?|similarities?|pros?\b|cons?\b|challenges?|risks?|opportunities?|lessons?|examples?|methods?|approaches?|approach|techniques?|trends?|causes?|solutions?|recommendations?|advice|opinions?|perspectives?|arguments?|issues?|problems?|features?|characteristics?)\b/;
   if (analyticalWords.test(input)) return false;
 
   const factualPatterns = [
-    /^what (is|are|was|were) the\b/,
+    /^(what|which) (is|are|was|were) the (capital|population|currency|language|date|year|name|number|color|colour|height|length|distance|price|founder|ceo|president|area|weight|size|age|speed|temperature|zip\s*code|phone\s*number|address|symbol|abbreviation|acronym|formula|atomic\s*number|boiling\s*point|melting\s*point|density)\b/i,
     /^who (is|are|was|were)\b/,
     /^when (did|was|were|is)\b/,
     /^where (is|are|was|were)\b/,
