@@ -1,0 +1,295 @@
+TITLE: IMPLEMENT LIVE STRUCTURE STREAM (INVARIANT ANALYSIS LAYER) — NO PARTIAL OUTPUT, NO GUESSWORK
+
+OBJECTIVE:
+Eliminate silent wait time during multi-phase processing WITHOUT exposing partial reasoning, WITHOUT showing incorrect early conclusions, and WITHOUT degrading final output quality.
+
+This is achieved by introducing a SECOND OUTPUT CHANNEL called the “Live Structure Stream” that shows ONLY invariant, non-contradictable structural insights during processing.
+
+This is NOT a UI tweak. This is a controlled output system addition.
+
+---
+
+SECTION 1 — CORE ARCHITECTURE (MANDATORY)
+
+You will implement TWO completely separate output channels:
+
+1) PRIMARY OUTPUT (existing system)
+- Final synthesized answer
+- Must remain unchanged
+- Must NOT stream partial answers
+- Must NOT degrade in quality
+- Appears ONLY when fully complete
+
+2) LIVE STRUCTURE STREAM (new system)
+- Appears immediately after user submits input
+- Updates during processing
+- Shows ONLY invariant structural insights
+- NEVER shows conclusions, recommendations, or guesses
+- NEVER contradicts final output
+
+These two outputs must NEVER mix.
+
+---
+
+SECTION 2 — UI LAYOUT (EXACT PLACEMENT)
+
+Upon user submitting a query, the UI MUST re-render into the following structure:
+
+--------------------------------------------------
+
+[ PANEL 1 — TOP ]
+
+Label:
+Final Answer
+
+State:
+- Initially empty OR skeleton loader
+- NO partial text allowed
+- NO streaming allowed
+
+--------------------------------------------------
+
+[ PANEL 2 — DIRECTLY BELOW ]
+
+Label:
+Analysis in Progress
+
+This panel is ALWAYS visible during processing.
+
+This panel contains the LIVE STRUCTURE STREAM.
+
+--------------------------------------------------
+
+[ PANEL 3 — OPTIONAL / COLLAPSED ]
+
+Label:
+Baseline Response (GPT)
+
+Rules:
+- MUST be collapsed by default
+- MUST be visually de-emphasized
+- MUST NOT appear above or beside primary output
+- MUST NOT compete with main experience
+
+--------------------------------------------------
+
+ABSOLUTE RULE:
+User attention MUST be focused on:
+1) Live Structure Stream (during processing)
+2) Final Answer (when complete)
+
+---
+
+SECTION 3 — LIVE STRUCTURE STREAM FORMAT (STRICT)
+
+The stream is a vertical stack of STRUCTURE BLOCKS.
+
+Each block MUST follow this exact format:
+
+[STATUS ICON] TITLE
+CONTENT (1–2 sentences MAX)
+
+---
+
+STATUS ICONS:
+[•] = currently active / newly added
+[✓] = locked (will never change again)
+
+---
+
+EXAMPLE (FORMAT ONLY):
+
+[✓] Problem Type Identified
+This is a tradeoff between scalability and unit economics.
+
+[•] Key Tension Detected
+SMB growth speed conflicts with long-term margin stability.
+
+---
+
+FORMAT RULES (NON-NEGOTIABLE):
+
+- MAX 2 sentences per block
+- NO paragraphs
+- NO markdown lists
+- NO explanations of the system
+- NO mention of phases
+- NO mention of AI or processing
+- NO filler text
+
+---
+
+SECTION 4 — CONTENT RULES (CRITICAL)
+
+ONLY show INVARIANT STRUCTURE
+
+Definition:
+Information that remains TRUE regardless of the final answer.
+
+---
+
+ALLOWED CONTENT TYPES:
+
+- Problem framing
+- Tradeoffs
+- Constraints
+- Dependencies
+- Variables that affect outcome
+- Conflicting forces
+- Evaluation criteria
+
+---
+
+FORBIDDEN CONTENT TYPES:
+
+- Recommendations
+- Conclusions
+- Predictions
+- “Likely”, “probably”, “leaning”
+- Anything that could be reversed later
+- Any internal reasoning steps
+- Any chain-of-thought
+- Any mention of system phases or logic
+
+---
+
+VALID EXAMPLES:
+
+✔ “This decision depends on balancing cost vs long-term scalability.”
+✔ “There is a conflict between speed of growth and margin stability.”
+✔ “Outcome depends on customer acquisition cost vs lifetime value.”
+
+---
+
+INVALID EXAMPLES:
+
+✘ “You should pivot to enterprise”
+✘ “This is likely the better option”
+✘ “Initial conclusion suggests…”
+✘ “Phase 3 indicates…”
+
+---
+
+SECTION 5 — TIMING AND BEHAVIOR
+
+T = 0s (IMMEDIATE)
+- Render both panels
+- Live Structure Stream appears instantly
+- First structure block MUST appear within 1–3 seconds
+
+---
+
+T = 3–10s
+- Add 1–2 structure blocks
+
+---
+
+T = 10–25s
+- Add deeper structural constraints
+
+---
+
+T = 25s+
+- Add dependencies / evaluation factors
+
+---
+
+FINAL STATE:
+- All blocks switch to [✓]
+- NO blocks are removed
+- NO blocks are edited after locking
+
+THEN:
+
+Final Answer appears in Panel 1
+
+---
+
+SECTION 6 — IMMUTABILITY RULE (CRITICAL)
+
+Once a block becomes:
+
+[✓]
+
+It MUST NEVER:
+- change
+- be removed
+- be rewritten
+
+EVER.
+
+This guarantees:
+- no contradiction
+- no trust loss
+
+---
+
+SECTION 7 — DATA FLOW REQUIREMENT
+
+You must extract structure from early/mid pipeline stages WITHOUT exposing:
+
+- raw prompts
+- internal reasoning
+- intermediate drafts
+
+Implement a filter layer:
+
+FUNCTION:
+extractInvariantStructure(phaseOutputs)
+
+This function must:
+- identify stable truths only
+- discard anything speculative
+- return only safe structural statements
+
+---
+
+SECTION 8 — FAILURE CONDITIONS (MUST PREVENT)
+
+The system is considered BROKEN if:
+
+- Any early statement is contradicted later
+- Any recommendation appears before final output
+- Any internal reasoning is exposed
+- The stream pauses for >5 seconds without update
+- GPT baseline distracts from main experience
+- User sees nothing happening for >3 seconds
+
+---
+
+SECTION 9 — SUCCESS CRITERIA
+
+The implementation is correct ONLY if:
+
+- User sees meaningful insight within 3 seconds
+- User perceives continuous progress
+- No early statement is ever invalidated
+- Final answer remains clean and high-quality
+- Wait time feels justified instead of empty
+
+---
+
+SECTION 10 — DO NOT:
+
+- Do NOT show chain-of-thought
+- Do NOT stream partial answers
+- Do NOT explain the system
+- Do NOT expose phases
+- Do NOT merge this into existing output
+- Do NOT place GPT beside main output
+
+---
+
+FINAL INSTRUCTION:
+
+This is NOT a cosmetic feature.
+
+This is a CORE EXPERIENCE LAYER.
+
+Build exactly as specified above with ZERO deviation.
+
+No simplification.
+No reinterpretation.
+No shortcuts.
+
+EXECUTE.

@@ -63,6 +63,14 @@ export interface ExecutionTraceSignal {
   stepHash?: string;
 }
 
+export interface StructureBlock {
+  id: string;
+  title: string;
+  content: string;
+  status: "active" | "locked";
+  timestamp: number;
+}
+
 export interface PublicStatus {
   status: "running" | "completed" | "hardlocked" | "hardlocked_reviewable" | "cancelled" | "knowledge_gap";
   provider?: string;
@@ -85,6 +93,7 @@ export interface PublicStatus {
   executionTrace?: ExecutionTraceSignal[] | null;
   serverStartedAt?: number;
   serverCompletedAt?: number | null;
+  structureBlocks?: StructureBlock[];
 }
 
 export interface ComparisonSessionResult {

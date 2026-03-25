@@ -5,6 +5,7 @@ import { Shield, Lock, Loader2, CheckCircle2, AlertTriangle, ImageIcon, FileText
 import { DiffPanel } from "@/components/diff-panel";
 import { PHASE_INFO } from "@shared/constants";
 import { PhaseBreakdownSection } from "./phase-components";
+import { StructureStreamPanel } from "./live-structure-stream";
 import type { PublicStatus, RunState, PhaseTimelineEntry, ResultTab } from "./types";
 import { TOTAL_PHASES } from "./types";
 
@@ -385,31 +386,46 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               )}
             </>
           ) : (
-            <div className="flex flex-col items-center justify-center flex-1 gap-3">
-              <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(0,229,255,0.90)" }} />
-              <span className="text-[12px] font-mono font-semibold" style={{ color: "rgba(0,229,255,0.92)" }}>
-                {stageLabel}
-              </span>
+            <div className="flex flex-col flex-1 gap-3">
+              <div className="flex items-center gap-3 mb-1">
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" style={{ color: "rgba(0,229,255,0.90)" }} />
+                <span className="text-[12px] font-mono font-semibold" style={{ color: "rgba(0,229,255,0.92)" }}>
+                  {stageLabel}
+                </span>
+                <div className="flex items-center gap-2 ml-auto text-[11px] font-mono">
+                  {elapsedSeconds > 0 && <span style={{ color: "rgba(255,255,255,0.35)" }}>{fmtTime(elapsedSeconds)}</span>}
+                  {etaSecs !== null && etaSecs > 5 && <span style={{ color: "rgba(0,229,255,0.35)" }}>~{fmtTime(etaSecs)}</span>}
+                </div>
+              </div>
               <div className="w-full h-0.5 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.04)" }}>
                 <div className="h-full rounded-full transition-all duration-700"
                   data-testid="progress-bar"
                   style={{ width: `${smoothProgress * 100}%`, background: "rgba(0,229,255,0.90)" }} />
               </div>
-              <div className="flex items-center gap-3 text-[11px] font-mono">
-                {elapsedSeconds > 0 && <span style={{ color: "rgba(255,255,255,0.40)" }}>{fmtTime(elapsedSeconds)} elapsed</span>}
-                {etaSecs !== null && etaSecs > 5 && <span style={{ color: "rgba(0,229,255,0.38)" }}>~{fmtTime(etaSecs)} left</span>}
-              </div>
-              <span className="text-[10px] font-mono text-center max-w-[280px] leading-relaxed" style={{ color: "rgba(255,255,255,0.25)" }}>
-                Deep analysis in progress \u00b7 Estimated: {timeEstimate}
-              </span>
+              {(status?.structureBlocks && status.structureBlocks.length > 0) ? (
+                <div className="flex-1 mt-1">
+                  <StructureStreamPanel
+                    blocks={status.structureBlocks}
+                    isRunning={runState === "running"}
+                    completedCount={completedCount}
+                    totalPhases={routePhaseCount}
+                  />
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center flex-1 gap-2 pt-2">
+                  <span className="text-[10px] font-mono text-center max-w-[280px] leading-relaxed" style={{ color: "rgba(255,255,255,0.25)" }}>
+                    Deep analysis in progress · Estimated: {timeEstimate}
+                  </span>
+                  <span className="text-[10px] font-mono text-center max-w-[300px] leading-relaxed" style={{ color: "rgba(255,255,255,0.20)" }}>
+                    The protocol validates, compares, and synthesizes rather than returning a first-pass draft.
+                  </span>
+                </div>
+              )}
               {elapsedSeconds > 180 && (
-                <span className="text-[10px] font-mono text-center max-w-[280px] leading-relaxed" style={{ color: "rgba(255,255,255,0.30)" }}>
-                  This analysis is taking longer due to complexity, but it is still progressing. You can keep this page open.
+                <span className="text-[10px] font-mono text-center max-w-[280px] leading-relaxed self-center" style={{ color: "rgba(255,255,255,0.30)" }}>
+                  This analysis is taking longer due to complexity, but it is still progressing.
                 </span>
               )}
-              <span className="text-[10px] font-mono text-center max-w-[300px] leading-relaxed" style={{ color: "rgba(255,255,255,0.20)" }}>
-                The protocol validates, compares, and synthesizes rather than returning a first-pass draft.
-              </span>
             </div>
           )}
         </div>

@@ -12,6 +12,7 @@ import { z } from "zod";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { advanceSession } from "./lib/runtime/phase-controller";
+import { extractInvariantStructure, getStructureBlocks, lockAllBlocks, scheduleCleanup } from "./lib/runtime/structure-stream";
 import { runTestMode, testTimingStore } from "./lib/runtime/test-mode-executor";
 const activeAdminTestRuns = new Set<string>();
 import { logSessionEvent, logTelemetryEvent } from "./lib/runtime/audit-logger";
@@ -7828,6 +7829,11 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               completedIds.add(currentPhaseId);
             }
             if (advResult.success && advResult.result?.output && currentPhaseId) {
+              try {
+                extractInvariantStructure(session.id, currentPhaseId, advResult.result.output, enrichedInput, i, liveRoute.length);
+              } catch (structErr) {
+                console.error(`[structure-stream] Extraction failed for session ${session.id}, phase ${currentPhaseId}:`, structErr);
+              }
               const adaptation = evaluateRouteAdaptation(currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: detected.routeMutationLog.lowDepthEntry === true, originalInput: input });
               if (adaptation.added.length > 0 || adaptation.removed.length > 0) {
                 liveRoute = applyRouteAdaptation(liveRoute, adaptation, completedIds);
@@ -8228,6 +8234,11 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                   completedIds.add(currentPhaseId);
                 }
                 if (advResult?.success && advResult?.result?.output && currentPhaseId) {
+                  try {
+                    extractInvariantStructure(currentSid, currentPhaseId, advResult.result.output, compEnrichedInput, i, liveRoute.length);
+                  } catch (structErr) {
+                    console.error(`[structure-stream] Extraction failed for comp session ${currentSid}:`, structErr);
+                  }
                   const adaptation = evaluateRouteAdaptation(currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: detected.routeMutationLog.lowDepthEntry === true, originalInput: compEnrichedInput });
                   if (adaptation.added.length > 0 || adaptation.removed.length > 0) {
                     liveRoute = applyRouteAdaptation(liveRoute, adaptation, completedIds);
@@ -8781,7 +8792,13 @@ Be specific about content differences, not process details. Do not mention inter
         autoCorrected: wasAutoCorrected,
         autoCorrectionNote: wasAutoCorrected && !isAdmin ? "Input interpreted and structured automatically" : null,
         selfCorrectionReport: wasAutoCorrected && isAdmin ? selfCorrectionInfo : null,
+        structureBlocks: getStructureBlocks(sessionId),
       };
+
+      if (statusIsTerminal) {
+        lockAllBlocks(sessionId);
+        scheduleCleanup(sessionId);
+      }
 
       res.json(isAdmin ? statusPayload : sanitizeSessionForPublic(statusPayload));
     } catch (err: any) {
