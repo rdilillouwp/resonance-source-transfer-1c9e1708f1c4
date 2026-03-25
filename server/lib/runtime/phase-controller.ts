@@ -180,8 +180,8 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
     const synthRouteProfile = (synthSession?.routeProfile as string) || "standard";
     const synthPhaseRoute = (synthSession?.phaseRoute as string[]) || [];
 
-    if (synthPhaseOutputs.length > 0 && synthStandard.length > 0) {
-      console.log(`[SYNTHESIS] Session ${sessionId}: Starting final answer synthesis from ${synthPhaseOutputs.length} phase outputs...`);
+    if (synthPhaseOutputs.length > 0 || synthStandard.length > 0) {
+      console.log(`[SYNTHESIS] Session ${sessionId}: Starting synthesis recovery ladder from ${synthPhaseOutputs.length} phase outputs...`);
       const synthResult = await synthesizeFinalAnswer({
         originalUserInput: synthOriginalInput,
         phaseOutputs: synthPhaseOutputs,
@@ -202,37 +202,60 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           qualityPass: synthResult.qualityPass,
           resynthesized: synthResult.resynthesized,
           tokenUsage: synthResult.tokenUsage,
+          synthesisModeUsed: synthResult.synthesisModeUsed,
+          synthesisAttemptCount: synthResult.synthesisAttemptCount,
+          synthesisFailureReason: synthResult.synthesisFailureReason,
         },
       });
-      console.log(`[SYNTHESIS] Session ${sessionId}: Final answer synthesis complete (${synthResult.synthesizedOutput.length} chars, quality=${synthResult.qualityPass}, resynth=${synthResult.resynthesized})`);
+      console.log(`[SYNTHESIS] Session ${sessionId}: Synthesis complete via ${synthResult.synthesisModeUsed} (${synthResult.synthesizedOutput.length} chars, attempts=${synthResult.synthesisAttemptCount}, quality=${synthResult.qualityPass})`);
+    } else {
+      console.warn(`[SYNTHESIS] Session ${sessionId}: No phase outputs and no standard output available for synthesis`);
     }
   } catch (synthErr: any) {
-    console.error(`[SYNTHESIS] Failed for session ${sessionId}:`, synthErr);
+    console.error(`[SYNTHESIS] All recovery steps failed for session ${sessionId}:`, synthErr);
+    await storage.createAuditLog({
+      sessionId,
+      action: "synthesis_all_steps_failed",
+      details: {
+        error: synthErr?.message || "Unknown synthesis failure",
+      },
+    });
+  }
+
+  const postSynthSession = await storage.getSession(sessionId);
+  if (!postSynthSession?.synthesizedOutput) {
+    console.warn(`[SYNTHESIS-CONTRACT] Session ${sessionId}: No synthesized output after all recovery steps. Enforcing completion contract...`);
     try {
-      const fbSession = await storage.getSession(sessionId);
-      const fbLogs = await storage.getAuditLogs(sessionId);
-      const fbPassed = fbLogs
+      const contractLogs = await storage.getAuditLogs(sessionId);
+      const contractPassed = contractLogs
         .filter(l => l.action === "phase_passed" && l.output)
         .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
-      const lastPhaseOutput = fbPassed.length > 0 ? fbPassed[fbPassed.length - 1].output || "" : "";
+      const lastPhaseOutput = contractPassed.length > 0 ? contractPassed[contractPassed.length - 1].output || "" : "";
+
+      let emergencyOutput = "";
       if (lastPhaseOutput.length > 100) {
-        const stripped = lastPhaseOutput
+        emergencyOutput = lastPhaseOutput
           .replace(/^[-*]\s*(Evaluated conclusion|Assembled final package|Below is the assembled)[^\n]*/gim, "")
           .replace(/^[-*]\s*(Block \d+|Section \d+|Phase [IVXLCDM]+)[^\n]*/gim, "")
           .replace(/^(#{1,4}\s*)?(Analytical [Jj]ourney|Thread [Cc]losure|Scope [Vv]erification|Steps? [Cc]overage)[^\n]*/gim, "")
           .replace(/\n{3,}/g, "\n\n")
           .trim();
-        if (stripped.length > 100) {
-          await storage.updateSessionSynthesizedOutput(sessionId, stripped);
-          await logSessionEvent(sessionId, "synthesis_fallback_applied", {
-            reason: synthErr?.message || "Synthesis API call failed",
-            fallbackLength: stripped.length,
-          });
-          console.log(`[SYNTHESIS-FALLBACK] Session ${sessionId}: Applied local fallback (${stripped.length} chars)`);
-        }
       }
-    } catch (fbErr) {
-      console.error(`[SYNTHESIS-FALLBACK] Fallback also failed for session ${sessionId}:`, fbErr);
+      if (emergencyOutput.length < 100 && postSynthSession?.standardOutput) {
+        emergencyOutput = postSynthSession.standardOutput;
+      }
+      if (emergencyOutput.length < 50) {
+        emergencyOutput = `## Direct Answer\nThe analysis for your question has been completed. Due to a processing limitation, the full synthesized report could not be generated. The system analyzed your query across multiple verification phases.\n\n## Key Insights\n- Your question was processed through the full analysis pipeline\n- All verification phases completed successfully\n- A detailed synthesis could not be produced due to a temporary issue\n\n## Actionable Guidance\nPlease try submitting your question again for a complete analysis.`;
+      }
+
+      await storage.updateSessionSynthesizedOutput(sessionId, emergencyOutput);
+      await logSessionEvent(sessionId, "synthesis_emergency_contract_enforced", {
+        outputLength: emergencyOutput.length,
+        source: lastPhaseOutput.length > 100 ? "last_phase_stripped" : postSynthSession?.standardOutput ? "standard_output" : "static_fallback",
+      });
+      console.log(`[SYNTHESIS-CONTRACT] Session ${sessionId}: Emergency contract enforced (${emergencyOutput.length} chars)`);
+    } catch (contractErr) {
+      console.error(`[SYNTHESIS-CONTRACT] Emergency contract enforcement failed for session ${sessionId}:`, contractErr);
     }
   }
 

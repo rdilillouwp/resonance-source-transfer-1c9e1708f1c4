@@ -11866,6 +11866,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
         WHERE s.created_at >= ${fromDate}
           AND al.action IN (
             'hardlock_triggered', 'quality_gate_result', 'synthesis_fallback_applied',
+            'synthesis_all_steps_failed', 'synthesis_emergency_contract_enforced',
             'phase_skipped_irrelevant', 'session_recovery_detected', 'session_recovery_failed',
             'phase_cache_hit', 'knowledge_gap_detected', 'self_correction'
           )
