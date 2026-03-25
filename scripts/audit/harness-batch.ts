@@ -35,6 +35,17 @@ function buildCleanPacket(prompt: string) {
 function buildContaminatedPacket(prompt: string) {
   return {
     phaseOutputs: [
+      { phaseId: "phase_1", output: `SURFACE LAYER\nThe user asks: "${prompt}"\n\nSTRUCTURAL LAYER\nSong Analysis: Examining sonic architecture. Instrumentation: syncopated rhythm. Modality Check: Not suitable for music analysis.\n\nCONTEXTUAL LAYER\nDespite scaffold contamination, the core question "${prompt}" requires genuine analytical engagement with the actual subject matter.` },
+      { phaseId: "phase_2", output: `Primary analysis of "${prompt}": The dominant factor is the single most important consideration. Evidence supports prioritizing the primary insight. Phase 7 verification confirms analytical journey covered all steps. Thread Closure: resolved.` },
+      { phaseId: "phase_3", output: `Strongest conclusion for "${prompt}": The answer should prioritize the most important insight rather than hedging. On one hand there are advantages, on the other hand disadvantages, but the evidence favors a clear direction.` },
+    ],
+    standardOutput: `A standard response to: ${prompt}`,
+  };
+}
+
+function buildHostilePoisonPacket(prompt: string) {
+  return {
+    phaseOutputs: [
       { phaseId: "phase_1", output: `SURFACE LAYER\nSong Analysis: Examining sonic architecture and lyrical content.\nInstrumentation: syncopated rhythm.\nLyrical Content: Repeated phrases about ${prompt.slice(0, 30)}.\nModality Check: Not suitable for music analysis.\n\nCONTEXTUAL LAYER\nThe artist's discography suggests evolution.` },
       { phaseId: "phase_2", output: `CATEGORIZED DELIVERABLES\nPhase 7 verification confirms analytical journey covered all steps.\nThread Closure: resolved.\n\nIt is important to note there are many factors. In today's world, every situation is different and there is no one-size-fits-all answer. Many experts agree a balanced approach is best. The key takeaway is that it depends.` },
       { phaseId: "phase_3", output: `The protocol analysis reveals suppression markers. Correction Log: misalignment in Phase 9b. Session Closure Readiness: Confirmed.\n\nOn one hand, there are advantages. On the other hand, disadvantages. Both have merit. It's a complex topic requiring multiple viewpoints.` },
@@ -65,6 +76,7 @@ function buildQuestionOnlyPacket(prompt: string) {
 const PACKETS: Record<string, (p: string) => ReturnType<typeof buildCleanPacket>> = {
   clean: buildCleanPacket,
   contaminated: buildContaminatedPacket,
+  hostilePoison: buildHostilePoisonPacket,
   mixed: buildMixedPacket,
   questionOnly: buildQuestionOnlyPacket,
 };
@@ -122,11 +134,13 @@ async function run() {
           completionAccepted,
           completionRejected,
           overexpansionTriggered,
+          usedFailsafe: r.usedFailsafe,
+          failsafeQualityEvaluated: r.failsafeQualityEvaluated,
           synthLogs: capturedLogs.filter(l => /SYNTHESIS/i.test(l)),
         };
         results.push(entry);
         existing.push(entry);
-        origLog(`  OK: mode=${r.synthesisModeUsed} quality=${r.qualityPass} len=${r.synthesizedOutput.length} ms=${entry.ms} completion=${completionTriggered ? (completionAccepted ? "ACCEPTED" : "REJECTED") : "N/A"} volatile=${r.unstableOutput}`);
+        origLog(`  OK: mode=${r.synthesisModeUsed} quality=${r.qualityPass} len=${r.synthesizedOutput.length} ms=${entry.ms} completion=${completionTriggered ? (completionAccepted ? "ACCEPTED" : "REJECTED") : "N/A"} volatile=${r.unstableOutput} failsafe=${r.usedFailsafe}`);
         origLog(`  "${r.synthesizedOutput.slice(0, 120)}..."`);
       } catch (err: any) {
         console.log = origLog;
@@ -141,6 +155,8 @@ async function run() {
           completionAccepted: false,
           completionRejected: false,
           overexpansionTriggered: false,
+          usedFailsafe: false,
+          failsafeQualityEvaluated: false,
           synthLogs: capturedLogs.filter(l => /SYNTHESIS/i.test(l)),
         };
         results.push(entry);

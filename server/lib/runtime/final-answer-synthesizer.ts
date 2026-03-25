@@ -23,6 +23,8 @@ export interface SynthesisResult {
   unstableOutput: boolean;
   volatilityRatio: number;
   lengthSpread: number;
+  usedFailsafe: boolean;
+  failsafeQualityEvaluated: boolean;
 }
 
 interface QualityCheckResult {
@@ -794,6 +796,8 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         synthesisModeUsed: "primary",
         synthesisAttemptCount: attemptCount,
         synthesisFailureReason: null,
+        usedFailsafe: false,
+        failsafeQualityEvaluated: false,
         ...vol,
       };
     }
@@ -827,6 +831,8 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         synthesisModeUsed: "retry1",
         synthesisAttemptCount: attemptCount,
         synthesisFailureReason: errors.join("; "),
+        usedFailsafe: false,
+        failsafeQualityEvaluated: false,
         ...vol,
       };
     }
@@ -860,6 +866,8 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         synthesisModeUsed: "retry2",
         synthesisAttemptCount: attemptCount,
         synthesisFailureReason: errors.join("; "),
+        usedFailsafe: false,
+        failsafeQualityEvaluated: false,
         ...vol,
       };
     }
@@ -883,14 +891,17 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
       console.log(`[SYNTHESIS] Step 4/5: SUCCESS (${fallback.output.length} chars)`);
       const vol = computeVolatility(lengthRecords);
       if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
+      const fallbackQuality = runQualityCheck(fallback.output, input.standardOutput, input.originalUserInput);
       return {
         synthesizedOutput: fallback.output,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
-        qualityPass: false,
+        qualityPass: fallbackQuality.pass,
         resynthesized: true,
         synthesisModeUsed: "fallback",
         synthesisAttemptCount: attemptCount,
         synthesisFailureReason: errors.join("; "),
+        usedFailsafe: false,
+        failsafeQualityEvaluated: false,
         ...vol,
       };
     }
@@ -911,17 +922,20 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     if (failsafe && failsafe.output.trim().length >= getMinOutputLength(input.originalUserInput)) {
       totalPrompt += failsafe.tokens.prompt;
       totalCompletion += failsafe.tokens.completion;
-      console.log(`[SYNTHESIS] Step 5/5: SUCCESS (${failsafe.output.length} chars)`);
+      const failsafeQuality = runQualityCheck(failsafe.output, input.standardOutput, input.originalUserInput);
+      console.log(`[SYNTHESIS] Step 5/5: SUCCESS (${failsafe.output.length} chars, failsafeQuality=${failsafeQuality.pass})`);
       const vol = computeVolatility(lengthRecords);
       if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
       return {
         synthesizedOutput: failsafe.output,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
-        qualityPass: false,
+        qualityPass: failsafeQuality.pass,
         resynthesized: true,
         synthesisModeUsed: "failsafe",
         synthesisAttemptCount: attemptCount,
         synthesisFailureReason: errors.join("; "),
+        usedFailsafe: true,
+        failsafeQualityEvaluated: true,
         ...vol,
       };
     }
