@@ -803,6 +803,17 @@ async function attemptFailsafeSynthesis(
     }
   }
 
+  if (!quality.pass) {
+    if (!quality.prohibitedContentPass || !quality.rawPhaseLeakPass) {
+      console.log(`[SYNTHESIS] Failsafe: critical quality failure (${quality.failureReasons.join(", ")}), rejecting`);
+      return null;
+    }
+    if (!quality.relevancePass || !quality.directnessPass || !quality.genericPass) {
+      console.log(`[SYNTHESIS] Failsafe: quality failure (${quality.failureReasons.join(", ")}), rejecting`);
+      return null;
+    }
+  }
+
   if (output.trim().length < minLen) return null;
 
   return {
