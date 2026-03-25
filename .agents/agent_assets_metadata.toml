@@ -204,3 +204,9 @@ id = "xQvt_66kpP4N0WRr_cTW3"
 uri = "file://brutal_honest_comparison_report.md"
 type = "text"
 title = "Brutal Honest Output Comparison Report"
+
+[[outputs]]
+id = "YONQyzmnQLyUfJ5X1gOxX"
+uri = "file://RESONANCE_BEHAVIORAL_VALIDATION_REPORT.md"
+type = "text"
+title = "RESONANCE Real-World Behavioral Validation Report"
