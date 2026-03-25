@@ -871,7 +871,7 @@ function classifyComplexity(
     return applyFloor("express");
   }
 
-  if (wordCount <= 8 && /\?$/.test(trimmed) && !/\b(why|how|explain|analyze)\b/i.test(trimmed)) {
+  if (wordCount <= 15 && /\?$/.test(trimmed) && !/\b(why|how|explain|analyze|compare|evaluate|assess|critique)\b/i.test(trimmed) && !MULTI_PART_SIGNALS.some(rx => rx.test(trimmed))) {
     return applyFloor("express");
   }
 
@@ -1288,7 +1288,7 @@ function evaluateRouteAdaptation(
     }
   }
 
-  if (!isExpressRoute && /\b(symbolic|archetype|archetypal|deep\s+symbol)\b/i.test(spineOutput) && !completedPhaseId.startsWith("psych_")) {
+  if (initialTier === "deep" && /\b(symbolic|archetype|archetypal|deep\s+symbol)\b/i.test(spineOutput) && !completedPhaseId.startsWith("psych_")) {
     if (!remaining.has("phase_15b") && !completedPhaseIds.has("phase_15b")) {
       result.added.push("phase_15b");
       result.reasons.push(`${completedPhaseId} detected deep symbolic/archetypal content → reactivating phase_15b (Behavioral Resonance)`);
@@ -7034,6 +7034,16 @@ Rules:
           complexityTier: detected.complexityTier,
           routeDepthLabel: detected.routeDepthLabel,
           routeMutationLog: detected.routeMutationLog,
+          routeTrace: {
+            routeCandidate: detected.complexityTier,
+            routeFinal: routeProfile,
+            bypassEligible: lowDepthCandidate,
+            bypassReason: lowDepthCandidate ? "low-depth classifier matched" : "low-depth classifier rejected",
+            depthCalibrationFired: detected.routeMutationLog?.depthCalibration?.overrideToFullProtocol ?? false,
+            depthCalibrationReasons: detected.routeMutationLog?.depthCalibration?.firedReasons ?? [],
+            wordCount: input.trim().split(/\s+/).filter(Boolean).length,
+            routeDecisionPath: routeRationale.join(" → "),
+          },
         },
       });
 
@@ -7106,12 +7116,27 @@ Rules:
       let activePhaseRoute = phaseRoute;
       if (selfCorrectionResult.executionPath === "AUTO_CORRECTED_EXECUTION" && effectiveAnalysisType) {
         const correctedRoute = detectPhaseRoute(enrichedInput, inputContentType, effectiveAnalysisType);
-        if (detected.complexityTier !== "express" || correctedRoute.phaseIds.length <= phaseRoute.length) {
+        const allowReroute = correctedRoute.phaseIds.length <= phaseRoute.length
+          || (detected.complexityTier === "deep");
+        if (allowReroute) {
           activePhaseRoute = correctedRoute.phaseIds;
           await storage.updateSessionPhaseRoute(session.id, activePhaseRoute);
         } else {
-          console.log(`[EXPRESS-GUARD] Session ${session.id}: Blocked self-correction route inflation (${phaseRoute.length} → ${correctedRoute.phaseIds.length}), keeping express route`);
+          console.log(`[ROUTE-GUARD] Session ${session.id}: Blocked self-correction route inflation (${phaseRoute.length} → ${correctedRoute.phaseIds.length} phases, tier=${detected.complexityTier}), keeping original route`);
         }
+        await storage.createAuditLog({
+          sessionId: session.id,
+          action: "route_trace_self_correction",
+          details: {
+            escalationOccurred: allowReroute && correctedRoute.phaseIds.length !== phaseRoute.length,
+            escalationBlocked: !allowReroute,
+            promotionSource: "self-correction",
+            phasesBefore: phaseRoute.length,
+            phasesAfter: allowReroute ? correctedRoute.phaseIds.length : phaseRoute.length,
+            inferredAnalysisType: effectiveAnalysisType,
+            forcedDeepReason: null,
+          },
+        });
       }
 
       sessionStore.set(session.id, { output: "", loading: true, input });

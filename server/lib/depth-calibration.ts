@@ -178,7 +178,7 @@ export function runDepthCalibration(input: string): DepthCalibrationDecision {
   if (lowConfidence.fired) firedReasons.push(lowConfidence.reason);
 
   return {
-    overrideToFullProtocol: firedReasons.length > 0,
+    overrideToFullProtocol: firedReasons.length >= 2,
     evaluations,
     firedReasons,
   };

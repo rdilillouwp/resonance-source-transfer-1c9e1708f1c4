@@ -39,9 +39,9 @@ The application has distinct Public User Interface and Admin Control Panel layer
 **Backend:**
 - **Technology Stack**: Express.js, TypeScript, PostgreSQL (Drizzle ORM).
 - **Core Engine**: Manages 24 commercial and 10 psychological phases with validation, retry logic, hardlock management, audit logging, and global constraint enforcement. Supports various route profiles.
-- **Adaptive Phase Routing**: Content-aware initial phase activation and mid-run route adaptation based on Spine outputs, with deterministic complexity tiering and goal validation safety gates.
+- **Adaptive Phase Routing**: Content-aware initial phase activation and mid-run route adaptation based on Spine outputs, with deterministic complexity tiering and goal validation safety gates. Express question classification expanded to ≤15 words (from ≤8). Depth calibration requires ≥2 independent flags to override (from ≥1). Self-correction route inflation blocked for non-deep tiers. Model-output phase injection (phase_15b) restricted to deep-tier only. Route trace logging added: `route_selection` includes `routeTrace` field, `route_trace_self_correction` logs escalation blocking, `route_trace_summary` logs timing breakdown.
 - **Route Governance Module**: Canonical source for all route governance constants including complexity tiers, protected categories, and route-to-phase mappings.
-- **Self-Correction & Auto-Recovery Engine**: Detects recoverable inputs, infers task type, and routes repaired input.
+- **Self-Correction & Auto-Recovery Engine**: Detects recoverable inputs, infers task type, and routes repaired input. Route inflation guard prevents self-correction from adding phases to express/standard-tier sessions.
 - **Integrity Score System**: Route-aware scoring adjusting retry penalties and certification labels.
 - **Emergent Function Detection Layer (EFDL)**: Detects, logs, scores, and manages novel AI behaviors.
 - **Canonical Proof Chain (v2)**: Unified hash formula across all executors using `SHA-256(prevHash|phaseId|phaseInputHash|phaseOutputHash|timestamp)`.

@@ -259,6 +259,34 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
     }
   }
 
+  try {
+    const timingSession = await storage.getSession(sessionId);
+    const timingLogs = await storage.getAuditLogs(sessionId);
+    const sessionCreatedMs = timingSession?.createdAt ? new Date(timingSession.createdAt).getTime() : 0;
+    const firstPhaseLog = timingLogs.find(l => l.action === "phase_started");
+    const lastPhaseLog = [...timingLogs].reverse().find(l => l.action === "phase_passed");
+    const synthLog = timingLogs.find(l => l.action === "final_synthesis_completed");
+    const routeDecisionTimeMs = firstPhaseLog ? new Date(firstPhaseLog.createdAt).getTime() - sessionCreatedMs : 0;
+    const lastPhaseMs = lastPhaseLog ? new Date(lastPhaseLog.createdAt).getTime() - sessionCreatedMs : 0;
+    const synthMs = synthLog ? new Date(synthLog.createdAt).getTime() - (lastPhaseLog ? new Date(lastPhaseLog.createdAt).getTime() : sessionCreatedMs) : 0;
+    const totalTimeMs = synthLog ? new Date(synthLog.createdAt).getTime() - sessionCreatedMs : lastPhaseMs;
+
+    await storage.createAuditLog({
+      sessionId,
+      action: "route_trace_summary",
+      details: {
+        routeDecisionTimeMs,
+        phaseExecutionTimeMs: lastPhaseMs - routeDecisionTimeMs,
+        synthesisTimeMs: synthMs,
+        totalTimeMs,
+        routeProfile: timingSession?.routeProfile || "unknown",
+        phaseCount: (timingSession?.phaseRoute as string[] | null)?.length ?? 0,
+      },
+    });
+  } catch (timingErr) {
+    console.error(`[ROUTE-TRACE] Failed to log timing for session ${sessionId}:`, timingErr);
+  }
+
   await storage.updateSessionStatus(sessionId, "completed", undefined);
   console.log(`[FINALIZE] Session ${sessionId}: Finalization complete`);
 

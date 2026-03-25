@@ -222,3 +222,9 @@ id = "uANAjKptXGw2X-8jbCiD2"
 uri = "file://STRESS_TEST_REPORT.md"
 type = "text"
 title = "RESONANCE Stress Test Report"
+
+[[outputs]]
+id = "WkEQKt2QRyO__DqnM9TJQ"
+uri = "file://ROUTE_TRACE_DIAGNOSTIC.md"
+type = "text"
+title = "Route Trace Diagnostic Report"
