@@ -258,3 +258,9 @@ id = "UZ6yWP_wkzaAbOLChLER9"
 uri = "file://.local/harness-results.json"
 type = "unspecified"
 title = "Harness Results — Full 17-Run Validation Data"
+
+[[outputs]]
+id = "ncfPFM0WABHqt81Tl9D8E"
+uri = "file://.local/runtime-integrity-patch-report.md"
+type = "text"
+title = "Runtime Integrity Patch — Validation Report"
