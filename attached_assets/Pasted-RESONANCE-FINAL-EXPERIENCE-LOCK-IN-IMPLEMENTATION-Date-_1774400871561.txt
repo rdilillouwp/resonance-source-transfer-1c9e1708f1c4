@@ -1,0 +1,474 @@
+RESONANCE — FINAL EXPERIENCE LOCK-IN IMPLEMENTATION
+Date: March 25, 2026
+Mode: production UX hardening
+Priority: highest
+Rule: preserve the protocol, preserve the engine, preserve verification, preserve scoring, preserve synthesis, preserve admin depth. Fix only the final user-visible experience leaks and perception failures.
+
+OBJECTIVE
+
+Implement the final 4 experience fixes that stand between “system works” and “real-world ready.”
+
+These are not cosmetic.
+These are user-trust, attention, and value-delivery fixes.
+
+You must implement all 4:
+
+1. NEVER show raw phase output during finalizing
+2. Add clear time expectation / progress framing
+3. Frame baseline output intentionally and truthfully
+4. Control the final moment so the result lands immediately and decisively
+
+The system is already technically strong.
+Do NOT redesign the engine.
+Do NOT alter protocol logic unnecessarily.
+Do NOT remove proof, scorecard, comparison, synthesis, or admin visibility.
+This is a user-facing experience lock-in pass.
+
+==================================================
+PART 1 — FIX #1: ELIMINATE RAW PHASE OUTPUT LEAKS DURING FINALIZING
+==================================================
+
+CURRENT PROBLEM
+
+During "finalizing", the status endpoint or UI can surface the last passed phase output as interim protocol output.
+This is dangerous because:
+- irrelevant phase content can leak into the user-visible area
+- protocol/process language can appear
+- wrong-domain artifacts (such as music classification language) can destroy trust
+- users see internal scaffolding instead of value
+
+This must stop completely.
+
+GOAL
+
+During finalizing, users must NEVER see raw phase output.
+They must see only a controlled, intentional, user-safe synthesis-in-progress state.
+
+REQUIRED IMPLEMENTATION
+
+A. FIND ALL PLACES WHERE INTERIM OUTPUT IS RETURNED OR DISPLAYED
+Audit and modify all code paths involved in:
+- session status polling
+- public status endpoint responses
+- session view rendering during incomplete/finalizing states
+- live run output panel logic
+- any "last phase output" fallback shown before synthesis is ready
+
+Search for any logic that does things like:
+- return last passed phase output
+- use last audit log output as current output
+- use sanitized last phase output during finalizing
+- show protocol output before synthesis is complete
+
+B. REPLACE RAW INTERIM OUTPUT WITH CONTROLLED FINALIZING COPY
+During finalizing, the user-visible protocol output area must show a controlled preview state instead of raw phase text.
+
+Required behavior:
+- if session.status === "finalizing" OR synthesisInProgress === true
+- the protocol output panel must NOT render raw phase output
+- instead render a controlled placeholder block
+
+Required placeholder content structure:
+Title:
+- "Synthesizing Final Analysis"
+
+Subtitle:
+- "The system has completed its multi-phase reasoning and is now compiling the final answer."
+
+Body copy:
+- "You are seeing the final synthesis stage, where validated findings are being converted into the user-facing analysis."
+- "This usually takes less time than the full reasoning pass."
+- "The final result will appear automatically when ready."
+
+Optional small status bullets:
+- "Reasoning complete"
+- "Integrity check complete"
+- "Final synthesis in progress"
+
+Do NOT mention phase numbers in the user-facing placeholder.
+Do NOT mention internal failure modes.
+Do NOT mention “last phase output.”
+
+C. KEEP RAW DATA AVAILABLE INTERNALLY ONLY
+Admin tools and deep diagnostics may still retain raw phase outputs in:
+- phase sequence
+- audit logs
+- admin detail panels
+
+But public/user-facing runtime areas must not show raw phase output during finalizing.
+
+D. REMOVE ANY POSSIBILITY OF MUSIC / DOMAIN LEAKAGE
+Add a final defensive guard:
+If any fallback or interim output logic still exists anywhere in public/user result rendering,
+strip or suppress any content containing patterns like:
+- "not a song"
+- "artist"
+- "album"
+- "music"
+- "playlist"
+- "track"
+or any other domain-misaligned classifier text that does not answer the actual user question.
+
+This is a safety net only.
+Primary solution is to never show raw phase output during finalizing.
+
+E. SUCCESS CRITERIA FOR FIX #1
+- No user can ever see raw phase text during finalizing
+- No irrelevant classifier language can appear during finalizing
+- Finalizing state feels intentional and clean
+- Admin depth remains intact
+
+==================================================
+PART 2 — FIX #2: ADD TIME EXPECTATION AND PROGRESS FRAMING
+==================================================
+
+CURRENT PROBLEM
+
+The engine may be doing something valuable, but users do not know:
+- how long it will take
+- whether the system is healthy
+- whether they should keep waiting
+- whether the extra time is justified
+
+The result is anxiety, abandonment, and distrust.
+
+GOAL
+
+Make wait time feel intentional, bounded, and worth it.
+
+REQUIRED IMPLEMENTATION
+
+A. ADD USER-FACING TIME EXPECTATION TO RUN EXPERIENCE
+In all major run/result-in-progress surfaces, add a visible but clean expectation indicator.
+
+Required copy model:
+For deep / standard protocol run:
+- "Deep analysis in progress"
+- "Estimated completion: ~3–8 minutes depending on complexity"
+
+For finalizing:
+- "Final synthesis in progress"
+- "Usually under 1 minute"
+
+If a route profile is available, adapt the estimate:
+- Express: "~15–45 seconds"
+- Standard: "~2–5 minutes"
+- Deep / full: "~4–8 minutes"
+These do not need to be mathematically perfect.
+They do need to be directionally honest.
+
+B. EXPLAIN WHY THE USER IS WAITING
+Add a short explanation under the progress area:
+
+Suggested wording:
+- "This system does more than produce a first-pass answer. It validates, compares, and synthesizes before returning the final result."
+- or
+- "The protocol is building a validated final answer rather than returning the first available draft."
+
+Keep this short.
+Do not overwhelm the user.
+Do not expose internal jargon.
+
+C. MAKE STATUS FEEL PROGRESSIVE
+If possible, distinguish these stages visually:
+1. Analyzing
+2. Validating
+3. Synthesizing final answer
+
+You already have strong execution telemetry. Use that to improve user perception without dumping raw internals.
+
+D. ADD A LOW-ANXIETY WAIT EXPERIENCE
+If the user waits longer than expected, do NOT leave them in ambiguity.
+
+After threshold exceeded:
+- display a calm status note
+- example:
+  "This run is taking longer than usual because of its complexity, but it is still progressing."
+
+Do not show scary wording.
+Do not imply system failure unless failure is real.
+
+E. OPTIONAL BUT PREFERRED: LIGHT NOTIFICATION / RETURN SAFE STATE
+If the architecture already supports it cleanly:
+- add “you can keep this page open while the analysis finishes”
+- or a small note saying the result will appear automatically when complete
+
+Only implement if safe and low-risk.
+
+F. SUCCESS CRITERIA FOR FIX #2
+- Users understand why they are waiting
+- Users understand roughly how long they may wait
+- Long waits feel intentional, not broken
+- Finalizing feels distinct from main execution
+
+==================================================
+PART 3 — FIX #3: FRAME THE BASELINE OUTPUT INTENTIONALLY AND TRUTHFULLY
+==================================================
+
+CURRENT PROBLEM
+
+The baseline appears early, which is useful, but it is not yet fully framed as:
+- a deliberate control
+- a first-pass standard answer
+- something the protocol is meant to outperform
+
+Without framing, users may:
+- assume the first thing they saw is the product
+- anchor on the baseline as “good enough”
+- view later protocol output as unnecessary delay
+
+GOAL
+
+Make baseline a deliberate comparison anchor, not an accidental competitor.
+
+REQUIRED IMPLEMENTATION
+
+A. RELABEL BASELINE CLEARLY IN ALL RELEVANT USER-FACING SURFACES
+Use a label pattern like:
+- "Standard AI First-Pass"
+or
+- "Baseline (Single-Pass Standard AI)"
+
+Do NOT label it in a way that sounds premium or equivalent.
+
+B. ADD A SHORT EXPLANATION DIRECTLY ABOVE OR BELOW THE BASELINE
+Required style:
+- one short sentence
+- calm, factual, non-defensive
+
+Suggested options:
+- "This is the immediate single-pass response from a standard model, shown as a baseline for comparison."
+- "This first-pass answer appears early so you can compare it to the protocol’s final synthesized result."
+
+C. MAKE IT CLEAR THAT THE PROTOCOL IS STILL BUILDING SOMETHING DIFFERENT
+In the waiting state, near the baseline, add a compact line:
+- "The protocol is still building the validated final answer."
+or
+- "The final protocol result will add synthesis, comparison, and integrity checks."
+
+D. AVOID BASELINE DOMINANCE
+Do not let the baseline visually overpower the protocol area during finalizing.
+The user’s attention hierarchy should be:
+1. protocol status / synthesis progress
+2. baseline as interim reference
+3. final protocol result when ready
+
+E. ENSURE POST-COMPLETION COMPARISON FEELS INTENTIONAL
+When the final result is complete, the comparison section should clearly communicate:
+- baseline = immediate first-pass answer
+- protocol = synthesized final answer
+
+This framing must appear in:
+- public session page
+- live run completion state
+- any demo-oriented surface where both are shown
+
+F. SUCCESS CRITERIA FOR FIX #3
+- Users understand what the baseline is
+- Users do not mistake the baseline for the main product
+- Users understand why the protocol takes longer
+- The later protocol result feels like the upgraded deliverable, not redundant extra output
+
+==================================================
+PART 4 — FIX #4: CONTROL THE FINAL MOMENT SO THE RESULT LANDS IMMEDIATELY
+==================================================
+
+CURRENT PROBLEM
+
+Even when the final protocol result is better, users may miss the impact if the completed result is not structured to land instantly.
+
+The final moment must feel like:
+- the answer arrived
+- the waiting paid off
+- the value is obvious within seconds
+
+GOAL
+
+Make the first 10–15 seconds after completion decisive.
+
+REQUIRED IMPLEMENTATION
+
+A. MAKE THE PRIMARY SYNTHESIZED RESULT THE VISUAL HERO
+When synthesis completes, the first thing the user should encounter is the final synthesized analysis.
+This must visually outrank:
+- raw outputs
+- proof details
+- telemetry
+- secondary panels
+
+B. PRIORITIZE RESULT STRUCTURE FOR INSTANT COMPREHENSION
+The synthesized result should visually present:
+1. Direct Answer
+2. Key Insights
+3. Actionable Guidance
+4. Tradeoffs / Risks if relevant
+
+If the renderer currently does not visually emphasize these sections enough, improve section hierarchy with:
+- stronger headings
+- tighter spacing
+- better scanability
+- clearer separation
+
+C. ADD A SHORT COMPLETION MOMENT
+When final synthesis becomes available, show a compact completion banner or state transition:
+
+Example:
+- "Final analysis ready"
+- "The protocol has finished compiling the validated answer."
+
+This should create psychological closure.
+
+D. MAKE THE FIRST SCREENFUL HIGH-VALUE
+For the completed state, the first visible content on screen should make the answer obvious without scrolling.
+Do NOT force the user to hunt through panels to find the answer.
+
+E. DEMOTE EVERYTHING SECONDARY
+The following should remain available but below the main answer:
+- raw protocol output
+- raw baseline output
+- proof / verification detail
+- phase timeline
+- deep diagnostics
+
+The protocol’s primary value is the final answer, not the machinery.
+
+F. OPTIONAL BUT RECOMMENDED: POST-COMPLETION COMPARISON HOOK
+Add one small line near the final result:
+- "Compared against the standard single-pass baseline below."
+or
+- "You can compare this final answer to the immediate baseline response below."
+
+This helps reinforce why the waiting mattered.
+
+G. SUCCESS CRITERIA FOR FIX #4
+- The final answer lands immediately
+- A user can understand the main conclusion in under 15 seconds
+- The product feels like it delivered something substantial
+- Secondary evidence is still present but no longer competes with the answer
+
+==================================================
+PART 5 — SURFACES TO AUDIT AND MODIFY
+==================================================
+
+You must inspect and update all affected surfaces, including but not limited to:
+
+Public / user-facing:
+- live run view
+- public home run interface
+- public session result page
+- any in-progress or finalizing state components
+- any baseline/protocol comparison panels
+- any synthesized report renderers
+
+Admin:
+- keep admin diagnostics intact
+- but if admin uses shared user-facing components for result viewing, ensure the improved experience applies there too where appropriate
+- do not break admin detail depth
+
+Likely relevant files include:
+- client/src/pages/public/home.tsx
+- client/src/pages/public/session-view.tsx
+- client/src/components/home/comparison-panels.tsx
+- client/src/components/home/execution-panels.tsx
+- client/src/components/diff-panel.tsx
+- client/src/components/shared/session-result-components.tsx
+- any session status polling hooks
+- any status endpoints in server/routes.ts
+- any renderers for synthesized report / protocol output / baseline output
+
+Audit the real codebase and modify the correct files.
+Do not just patch one surface and leave others inconsistent.
+
+==================================================
+PART 6 — DO NOT BREAK THESE EXISTING STRENGTHS
+==================================================
+
+The following must remain intact:
+
+- canonical proof / verification system
+- public verify page
+- public objective score endpoints
+- public AI summary endpoints
+- synthesized report endpoints
+- final answer synthesis layer
+- admin session runner depth
+- raw output availability as secondary evidence
+- session recovery logic
+- phase caching
+- route-specific behavior
+- comparison panels
+- scorecard and verdict logic
+
+This is a UX/perception hardening pass, not a structural rewrite.
+
+==================================================
+PART 7 — TESTING REQUIREMENTS
+==================================================
+
+After implementation, verify all of the following:
+
+A. FINALIZING STATE TEST
+- run a real session that enters finalizing
+- confirm no raw phase output is shown
+- confirm only controlled finalizing content appears
+- confirm no music/classifier leakage appears
+
+B. WAIT EXPERIENCE TEST
+- confirm time expectation appears
+- confirm stage framing appears
+- confirm long waits do not feel ambiguous
+- confirm finalizing has distinct messaging
+
+C. BASELINE FRAMING TEST
+- confirm baseline label is explicit and honest
+- confirm explanatory line is present
+- confirm users can distinguish baseline from final protocol answer
+
+D. FINAL MOMENT TEST
+- confirm synthesized answer is visually primary on completion
+- confirm direct answer is visible immediately
+- confirm secondary panels are demoted below the main value
+- confirm the result lands within the first screenful
+
+E. REGRESSION TEST
+- public session page still works
+- admin session runner still works
+- verify still works
+- comparison still works
+- proof metadata still works
+- no broken imports
+- no runtime errors
+- no loss of synthesis or scorecard features
+
+==================================================
+PART 8 — REQUIRED RETURN FORMAT
+==================================================
+
+When complete, return exactly this:
+
+1. FILES CHANGED
+2. WHAT WAS CHANGED FOR FIX #1
+3. WHAT WAS CHANGED FOR FIX #2
+4. WHAT WAS CHANGED FOR FIX #3
+5. WHAT WAS CHANGED FOR FIX #4
+6. TESTS PERFORMED
+7. REMAINING LIMITATIONS
+8. FINAL STATUS
+
+==================================================
+PART 9 — FINAL INSTRUCTION
+==================================================
+
+Implement these changes directly in the codebase.
+
+Do not stop at analysis.
+Do not return a plan instead of code.
+Do not make superficial copy changes only.
+This must be a real experience hardening pass that materially improves:
+- trust
+- wait tolerance
+- value perception
+- final answer impact
+
+The protocol is already strong.
+Now make the experience worthy of it.

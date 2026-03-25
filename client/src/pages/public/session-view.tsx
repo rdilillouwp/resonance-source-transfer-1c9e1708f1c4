@@ -941,23 +941,33 @@ export default function SessionView() {
         )}
 
         {data.protocolOutput && (
-          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.15)", border: "1px solid rgba(0,229,255,0.10)" }}>
-            <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.08)", background: "rgba(0,229,255,0.02)" }}>
-              <Shield className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.6)" }} />
-              <span className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.6)" }}>Protocol Output</span>
-              <span className="text-[11px] px-1.5 py-0.5 rounded" style={{ color: "rgba(0,229,255,0.35)", border: "1px solid rgba(0,229,255,0.1)" }}>Raw Final Phase</span>
+          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.15)", border: "1px solid rgba(0,229,255,0.18)" }}>
+            <div className="px-4 py-3 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.12)", background: "rgba(0,229,255,0.03)" }}>
+              <Shield className="w-4 h-4" style={{ color: "rgba(0,229,255,0.8)" }} />
+              <span className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.8)" }}>Validated Analysis</span>
+              <span className="text-[11px] font-mono px-1.5 py-0.5 rounded" style={{ color: "rgba(0,229,255,0.55)", border: "1px solid rgba(0,229,255,0.15)" }}>Synthesized</span>
             </div>
             <div className="p-4">
-              <FormattedOutput text={data.protocolOutput} testId="text-protocol-output" textColor="text-white/65" />
+              <FormattedOutput text={data.protocolOutput} testId="text-protocol-output" textColor="text-white/75" />
             </div>
+            {data.standardOutput && (
+              <div className="px-4 pb-3">
+                <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.25)" }}>
+                  Compare this validated result to the standard single-pass baseline below.
+                </span>
+              </div>
+            )}
           </div>
         )}
 
         {data.standardOutput && !(data.status === "hardlocked" && !data.protocolOutput) && (
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.015)", border: "1px solid rgba(255,255,255,0.06)" }}>
-            <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-              <span className="text-sm font-bold text-white/35">Baseline Output</span>
-              <span className="text-[11px] text-white/20 border border-white/8 px-1.5 py-0.5 rounded">Single-Pass Standard AI</span>
+            <div className="px-4 py-2.5 flex flex-col gap-0.5" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-bold text-white/35">Standard AI First-Pass</span>
+                <span className="text-[11px] text-white/20 border border-white/8 px-1.5 py-0.5 rounded">Baseline</span>
+              </div>
+              <span className="text-[10px] font-mono text-white/20">Immediate single-pass response, shown for comparison.</span>
             </div>
             <div className="p-4">
               <FormattedOutput text={data.standardOutput} testId="text-baseline-output" textColor="text-white/40" />

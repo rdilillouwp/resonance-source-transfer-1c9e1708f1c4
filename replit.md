@@ -20,6 +20,10 @@ RESONANCE Runtime Engine is a full-stack application for multi-phase AI content 
 - I want the option to override the auto-detected `inputContentType` to "Factual" or "Interpretive".
 - I need the system to display a route profile badge, dimmed skipped phases, and a live counter for phases.
 - I prefer progressive protocol output, where the last completed phase's output is returned at all times, rather than waiting for all phases to finish.
+- During synthesis (finalizing state), non-admin users see a controlled synthesis placeholder (checklist of reasoning/integrity/synthesis steps) instead of raw phase output. Raw phase output is null for non-admin users during synthesis.
+- The baseline panel is labeled "Standard AI First-Pass" with a "BASELINE" badge and explanatory subtitle. The protocol panel is labeled "Deep Analysis" during runs and "Validated Analysis" when complete.
+- Time estimates are shown during analysis (e.g., "~3–8 minutes"), with stage labels (Analyzing, Validating, etc.) and long-wait reassurance after 3 minutes.
+- Completed analysis shows a "Final analysis ready" completion banner and the synthesized result is visually promoted as the hero output.
 
 ## System Architecture
 

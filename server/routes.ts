@@ -8106,10 +8106,12 @@ Be specific about content differences, not process details. Do not mention inter
         if (session.synthesizedOutput) {
           protocolOutput = sanitizeProtocolOutput(session.synthesizedOutput);
         } else if (status === "finalizing") {
-          const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
-          if (passedLogs.length > 0) {
-            const lastPassedLog = passedLogs[passedLogs.length - 1];
-            protocolOutput = sanitizeProtocolOutput((lastPassedLog.output || "").slice(0, 50000));
+          if (isAdmin) {
+            const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
+            if (passedLogs.length > 0) {
+              const lastPassedLog = passedLogs[passedLogs.length - 1];
+              protocolOutput = sanitizeProtocolOutput((lastPassedLog.output || "").slice(0, 50000));
+            }
           }
         } else {
           const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);

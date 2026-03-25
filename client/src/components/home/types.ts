@@ -74,6 +74,7 @@ export interface PublicStatus {
   contentRetries?: number;
   standardOutput: string | null; standardLoading: boolean; standardError: string | null;
   protocolOutput: string | null; protocolComplete: boolean;
+  synthesisInProgress?: boolean;
   hardlockReason: string | null;
   knowledgeGapDetected?: boolean;
   phaseTimeline?: PhaseTimelineEntry[];
