@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useLayoutEffect, useState } from "react";
 
 interface WheelTooltipProps {
   visible: boolean;
@@ -9,14 +9,44 @@ interface WheelTooltipProps {
 }
 
 export function WheelTooltip({ visible, x, y, label, description }: WheelTooltipProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [offset, setOffset] = useState({ dx: 0, dy: 0 });
+
+  useLayoutEffect(() => {
+    if (!visible || !ref.current) {
+      setOffset({ dx: 0, dy: 0 });
+      return;
+    }
+    const rect = ref.current.getBoundingClientRect();
+    const pad = 8;
+    let dx = 0;
+    let dy = 0;
+
+    if (rect.right > window.innerWidth - pad) {
+      dx = -(rect.right - (window.innerWidth - pad));
+    }
+    if (rect.left < pad) {
+      dx = pad - rect.left;
+    }
+    if (rect.top < pad) {
+      dy = pad - rect.top;
+    }
+    if (rect.bottom > window.innerHeight - pad) {
+      dy = -(rect.bottom - (window.innerHeight - pad));
+    }
+
+    setOffset({ dx, dy });
+  }, [visible, x, y]);
+
   if (!visible) return null;
 
   return (
     <div
+      ref={ref}
       className="absolute z-50 pointer-events-none"
       style={{
-        left: x,
-        top: y,
+        left: x + offset.dx,
+        top: y + offset.dy,
         transform: "translate(-50%, -100%)",
       }}
       data-testid="wheel-tooltip"

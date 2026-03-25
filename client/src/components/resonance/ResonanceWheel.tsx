@@ -206,9 +206,27 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
           const a1 = getPhaseAngle(i, TOTAL);
           const a2 = getPhaseAngle(i + 1, TOTAL);
           const ma = (a1 + a2) / 2;
-          const midR = RING_START_R + RING_THICKNESS / 2;
-          const px = ((CX + midR * Math.cos(ma)) / 480) * size;
-          const py = ((CY + midR * Math.sin(ma)) / 480) * size;
+          const innerR = RING_START_R - 4;
+          const outerR = RING_START_R + RING_THICKNESS + 4;
+          const toPixel = (r: number, angle: number) => ({
+            x: ((CX + r * Math.cos(angle)) / 480) * size,
+            y: ((CY + r * Math.sin(angle)) / 480) * size,
+          });
+          const p1 = toPixel(innerR, a1);
+          const p2 = toPixel(outerR, a1);
+          const p3 = toPixel(outerR, a2);
+          const p4 = toPixel(innerR, a2);
+          const corners = [p1, p2, p3, p4];
+          const minX = Math.min(...corners.map(p => p.x));
+          const minY = Math.min(...corners.map(p => p.y));
+          const maxX = Math.max(...corners.map(p => p.x));
+          const maxY = Math.max(...corners.map(p => p.y));
+          const bw = maxX - minX || 1;
+          const bh = maxY - minY || 1;
+          const clipPoints = corners.map(p =>
+            `${((p.x - minX) / bw) * 100}% ${((p.y - minY) / bh) * 100}%`
+          ).join(", ");
+          const midPx = toPixel(RING_START_R + RING_THICKNESS / 2, ma);
           const isFocused = focusedSegment === i;
           const num = activePhaseNums[i] ?? (i + 1);
           const state = getState(num);
@@ -222,25 +240,27 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
               aria-label={segmentAriaLabel(i)}
               aria-pressed={isActive}
               data-wheel-segment={i}
-              className="wheel-segment-focus pointer-events-auto absolute inline-touch"
+              data-testid={`wheel-segment-${i}`}
+              className="wheel-segment-focus pointer-events-auto absolute"
               onKeyDown={(e) => handleSegmentKeyDown(e, i)}
               onFocus={() => setFocusedSegment(i)}
               onClick={() => {
                 const label = PHASE_LABELS[num] ?? `Phase ${num}`;
                 const stateLabel = state === "complete" ? "Complete" : state === "processing" ? "Processing" : state === "retry" ? "Retrying" : state === "hardlock" ? "Blocked" : state === "skipped" ? "Skipped" : "Pending";
-                setTooltipInfo({ visible: true, x: px, y: py - 20, label: `${label}: ${stateLabel}`, description: `Step ${num} of ${TOTAL}` });
+                setTooltipInfo({ visible: true, x: midPx.x, y: midPx.y - 20, label: `${label}: ${stateLabel}`, description: `Step ${num} of ${TOTAL}` });
                 setTimeout(() => setTooltipInfo(prev => ({ ...prev, visible: false })), 3000);
               }}
               style={{
-                left: px - 10,
-                top: py - 10,
-                width: 20,
-                height: 20,
-                borderRadius: "50%",
+                left: minX,
+                top: minY,
+                width: bw,
+                height: bh,
+                clipPath: `polygon(${clipPoints})`,
                 cursor: "pointer",
                 background: "transparent",
                 border: "none",
                 padding: 0,
+                outline: "none",
                 boxShadow: isFocused ? "0 0 0 2px rgba(0,229,255,0.8), 0 0 8px rgba(0,229,255,0.4)" : "none",
               }}
             />
