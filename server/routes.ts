@@ -2624,6 +2624,131 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/admin/invites/generate-pitch", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const { recipientName, age, profession, industry, painPoints, situationDescription } = req.body;
+      if (!recipientName || typeof recipientName !== "string" || recipientName.trim().length === 0) {
+        return res.status(400).json({ message: "Recipient name is required." });
+      }
+      if (recipientName.trim().length > 200) {
+        return res.status(400).json({ message: "Recipient name must be 200 characters or fewer." });
+      }
+      if (age !== undefined && age !== null && (typeof age !== "number" || age < 1 || age > 150)) {
+        return res.status(400).json({ message: "Age must be between 1 and 150." });
+      }
+      if (profession && (typeof profession !== "string" || profession.length > 200)) {
+        return res.status(400).json({ message: "Profession must be 200 characters or fewer." });
+      }
+      if (industry && (typeof industry !== "string" || industry.length > 200)) {
+        return res.status(400).json({ message: "Industry must be 200 characters or fewer." });
+      }
+      if (painPoints && (!Array.isArray(painPoints) || painPoints.length > 20 || painPoints.some((p: unknown) => typeof p !== "string" || (p as string).length > 100))) {
+        return res.status(400).json({ message: "Pain points must be an array of up to 20 strings, each 100 characters or fewer." });
+      }
+      if (situationDescription && (typeof situationDescription !== "string" || situationDescription.length > 2000)) {
+        return res.status(400).json({ message: "Situation description must be 2000 characters or fewer." });
+      }
+      const profileParts: string[] = [];
+      profileParts.push(`Name: ${recipientName.trim()}`);
+      if (age) profileParts.push(`Age: ${age}`);
+      if (profession) profileParts.push(`Profession: ${profession}`);
+      if (industry) profileParts.push(`Industry: ${industry}`);
+      if (painPoints && Array.isArray(painPoints) && painPoints.length > 0) {
+        profileParts.push(`Pain Points: ${painPoints.join(", ")}`);
+      }
+      if (situationDescription) profileParts.push(`Situation: ${situationDescription}`);
+
+      const systemPrompt = `You are a persuasive copywriter for "Urban Wolf Protocol: Resonance", an AI-powered intelligence and analysis engine that uses a 21-phase analytical process to help people gain deep insights into their challenges, decisions, and situations. The protocol helps users by providing verified multi-model AI analysis, behavioral intelligence, and evidence-based reasoning.
+
+Write a personalized pitch (2-3 paragraphs) explaining how the protocol can specifically benefit this person in their daily work and life. Address them by first name. Be warm, specific, and compelling. Reference their profession, industry, pain points, and situation directly. Show how the 21-phase analysis can transform their approach to the challenges they face. Do not use markdown formatting. Write in plain text with natural paragraph breaks.`;
+
+      const userPrompt = `Generate a personalized pitch for this person:\n\n${profileParts.join("\n")}`;
+
+      const result = await callModel({
+        provider: "openai",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+        model: "gpt-4o-mini",
+        maxTokens: 1024,
+        skipInspection: true,
+      });
+
+      res.json({ pitch: result.output });
+    } catch (err: any) {
+      console.error("[admin/invites] Error generating pitch:", err);
+      res.status(500).json({ message: "Failed to generate personalized pitch." });
+    }
+  });
+
+  app.post("/api/admin/invites/:id/personalization", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const inviteCodeId = Number(req.params.id);
+      if (!Number.isInteger(inviteCodeId) || inviteCodeId <= 0) {
+        return res.status(400).json({ message: "Invalid invite code ID." });
+      }
+      const invite = await storage.getInviteCodeById(inviteCodeId);
+      if (!invite) {
+        return res.status(404).json({ message: "Invite code not found." });
+      }
+      const existing = await storage.getPersonalizedInviteByCodeId(inviteCodeId);
+      if (existing) {
+        return res.status(409).json({ message: "Personalization already exists for this invite code." });
+      }
+      const { recipientName, age, profession, industry, painPoints, situationDescription, generatedPitch } = req.body;
+      if (!recipientName || typeof recipientName !== "string" || recipientName.trim().length === 0) {
+        return res.status(400).json({ message: "Recipient name is required." });
+      }
+      if (recipientName.trim().length > 200) {
+        return res.status(400).json({ message: "Recipient name must be 200 characters or fewer." });
+      }
+      if (!generatedPitch || typeof generatedPitch !== "string" || generatedPitch.trim().length === 0) {
+        return res.status(400).json({ message: "Generated pitch is required." });
+      }
+      if (generatedPitch.trim().length > 5000) {
+        return res.status(400).json({ message: "Pitch must be 5000 characters or fewer." });
+      }
+      if (age !== undefined && age !== null && (typeof age !== "number" || age < 1 || age > 150)) {
+        return res.status(400).json({ message: "Age must be between 1 and 150." });
+      }
+      if (painPoints && (!Array.isArray(painPoints) || painPoints.length > 20)) {
+        return res.status(400).json({ message: "Pain points must be an array of up to 20 items." });
+      }
+      const personalization = await storage.createPersonalizedInvite({
+        inviteCodeId,
+        recipientName: recipientName.trim(),
+        age: typeof age === "number" ? age : null,
+        profession: profession || null,
+        industry: industry || null,
+        painPoints: Array.isArray(painPoints) ? painPoints : null,
+        situationDescription: situationDescription || null,
+        generatedPitch: generatedPitch.trim(),
+      });
+      await storage.createAuditLog({ sessionId: null, action: "admin_personalized_invite_created", details: { inviteCodeId, recipientName: recipientName.trim(), timestamp: new Date().toISOString() } });
+      res.status(201).json(personalization);
+    } catch (err: any) {
+      console.error("[admin/invites] Error saving personalization:", err);
+      res.status(500).json({ message: "Failed to save personalization." });
+    }
+  });
+
+  app.get("/api/admin/invites/:id/personalization", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const inviteCodeId = Number(req.params.id);
+      const personalization = await storage.getPersonalizedInviteByCodeId(inviteCodeId);
+      if (!personalization) {
+        return res.status(404).json({ message: "No personalization found." });
+      }
+      res.json(personalization);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   // --- ADMIN ACCESS REQUESTS (public invite requests, separate from API access) ---
   app.get("/api/admin/access-requests", async (req, res) => {
     try {
@@ -5640,6 +5765,37 @@ Rules:
     return { userSession: null, isAdmin };
   }
 
+  app.get("/api/public/invite/preview/:code", async (req, res) => {
+    try {
+      const code = req.params.code?.trim();
+      if (!code) {
+        return res.status(400).json({ message: "Code is required." });
+      }
+      const invite = await storage.getInviteCodeByCode(code);
+      if (!invite) {
+        return res.status(404).json({ message: "Invite code not found." });
+      }
+      const isExpired = invite.expiresAt ? new Date(invite.expiresAt).getTime() < Date.now() : false;
+      const isFullyUsed = invite.useCount >= invite.maxUses;
+      if (isExpired || isFullyUsed) {
+        return res.status(410).json({ message: "This invite is no longer active." });
+      }
+      const personalization = await storage.getPersonalizedInviteByCodeId(invite.id);
+      if (!personalization) {
+        return res.status(404).json({ message: "No personalization found for this code." });
+      }
+      res.json({
+        recipientName: personalization.recipientName,
+        profession: personalization.profession,
+        industry: personalization.industry,
+        generatedPitch: personalization.generatedPitch,
+      });
+    } catch (err: any) {
+      console.error("[public] Error fetching invite preview:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
   // --- PUBLIC INVITE REDEMPTION ---
   app.post("/api/public/invite/redeem", async (req, res) => {
     try {
@@ -5744,7 +5900,15 @@ Rules:
         await db.execute(sql`UPDATE sessions SET account_id = ${redeemAccount.id} WHERE user_session_id IN (SELECT id FROM user_sessions WHERE session_token = ${result.token}) AND account_id IS NULL`);
       }
 
-      res.json({ token: result.token, remainingUses: result.remainingUses });
+      let personalization: { recipientName: string; generatedPitch: string } | null = null;
+      try {
+        const pInvite = await storage.getPersonalizedInviteByCodeId(invite.id);
+        if (pInvite) {
+          personalization = { recipientName: pInvite.recipientName, generatedPitch: pInvite.generatedPitch };
+        }
+      } catch {}
+
+      res.json({ token: result.token, remainingUses: result.remainingUses, personalization });
     } catch (err: any) {
       console.error("[PUBLIC] Error redeeming invite:", err);
       res.status(500).json({ message: "Internal server error." });

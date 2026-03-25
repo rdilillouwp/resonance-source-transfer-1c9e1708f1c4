@@ -663,6 +663,12 @@ ${appUrl}`;
   );
 }
 
+const PAIN_POINT_OPTIONS = [
+  "burnout", "decision fatigue", "workplace conflict", "time management",
+  "emotional regulation", "communication", "leadership", "imposter syndrome",
+  "work-life balance", "team dynamics", "career transition", "stress management",
+];
+
 export default function AdminInvites() {
   const { toast } = useToast();
   const [label, setLabel] = useState("");
@@ -673,6 +679,19 @@ export default function AdminInvites() {
   const [templateRecipient, setTemplateRecipient] = useState("");
   const [graphicCode, setGraphicCode] = useState<{ code: string; label: string | null; maxUses: number; expiresAt: string | null } | null>(null);
 
+  const [personalized, setPersonalized] = useState(false);
+  const [pName, setPName] = useState("");
+  const [pAge, setPAge] = useState("");
+  const [pProfession, setPProfession] = useState("");
+  const [pIndustry, setPIndustry] = useState("");
+  const [pPainPoints, setPPainPoints] = useState<string[]>([]);
+  const [pCustomPainPoint, setPCustomPainPoint] = useState("");
+  const [pSituation, setPSituation] = useState("");
+  const [pitchPreview, setPitchPreview] = useState<string | null>(null);
+  const [pitchEditing, setPitchEditing] = useState(false);
+  const [generatingPitch, setGeneratingPitch] = useState(false);
+  const [pendingInviteCode, setPendingInviteCode] = useState<InviteCode | null>(null);
+
   const { data: codes = [], isLoading } = useQuery<InviteCode[]>({
     queryKey: ["/api/admin/invites"],
     queryFn: async () => {
@@ -681,6 +700,19 @@ export default function AdminInvites() {
       return res.json();
     },
   });
+
+  const resetPersonalizedForm = () => {
+    setPName("");
+    setPAge("");
+    setPProfession("");
+    setPIndustry("");
+    setPPainPoints([]);
+    setPCustomPainPoint("");
+    setPSituation("");
+    setPitchPreview(null);
+    setPitchEditing(false);
+    setPendingInviteCode(null);
+  };
 
   const generateMutation = useMutation({
     mutationFn: async () => {
@@ -701,16 +733,82 @@ export default function AdminInvites() {
     },
     onSuccess: (code: InviteCode) => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/invites"] });
-      setTemplateCode({ code: code.code, maxUses: code.maxUses, expiresAt: code.expiresAt ?? null });
-      setTemplateRecipient(recipientEmail.trim());
+      if (personalized && pName.trim()) {
+        setPendingInviteCode(code);
+        handleGeneratePitch(code);
+      } else {
+        setTemplateCode({ code: code.code, maxUses: code.maxUses, expiresAt: code.expiresAt ?? null });
+        setTemplateRecipient(recipientEmail.trim());
+        setLabel("");
+        setMaxUses("");
+        setCustomCode("");
+        setRecipientEmail("");
+        toast({ title: "Code generated", description: `Code: ${code.code}` });
+      }
+    },
+    onError: (err: Error) => toast({ title: "Error", description: err.message, variant: "destructive" }),
+  });
+
+  const handleGeneratePitch = async (inviteCode?: InviteCode) => {
+    setGeneratingPitch(true);
+    try {
+      const res = await adminFetch("/api/admin/invites/generate-pitch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          recipientName: pName.trim(),
+          age: pAge ? parseInt(pAge, 10) : undefined,
+          profession: pProfession.trim() || undefined,
+          industry: pIndustry.trim() || undefined,
+          painPoints: pPainPoints.length > 0 ? pPainPoints : undefined,
+          situationDescription: pSituation.trim() || undefined,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to generate pitch");
+      const data = await res.json();
+      setPitchPreview(data.pitch);
+      setPitchEditing(true);
+      if (inviteCode) setPendingInviteCode(inviteCode);
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message || "Failed to generate pitch", variant: "destructive" });
+    } finally {
+      setGeneratingPitch(false);
+    }
+  };
+
+  const handleConfirmPersonalization = async () => {
+    if (!pendingInviteCode || !pitchPreview) return;
+    try {
+      const res = await adminFetch(`/api/admin/invites/${pendingInviteCode.id}/personalization`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          recipientName: pName.trim(),
+          age: pAge ? parseInt(pAge, 10) : undefined,
+          profession: pProfession.trim() || undefined,
+          industry: pIndustry.trim() || undefined,
+          painPoints: pPainPoints.length > 0 ? pPainPoints : undefined,
+          situationDescription: pSituation.trim() || undefined,
+          generatedPitch: pitchPreview,
+        }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({ message: "Failed to save" }));
+        throw new Error(data.message);
+      }
+      toast({ title: "Personalized invite created", description: `Code: ${pendingInviteCode.code} for ${pName.trim()}` });
+      setTemplateCode({ code: pendingInviteCode.code, maxUses: pendingInviteCode.maxUses, expiresAt: pendingInviteCode.expiresAt ?? null });
+      setTemplateRecipient(pName.trim());
       setLabel("");
       setMaxUses("");
       setCustomCode("");
       setRecipientEmail("");
-      toast({ title: "Code generated", description: `Code: ${code.code}` });
-    },
-    onError: (err: Error) => toast({ title: "Error", description: err.message, variant: "destructive" }),
-  });
+      setPersonalized(false);
+      resetPersonalizedForm();
+    } catch (err: any) {
+      toast({ title: "Error", description: err.message || "Failed to save personalization", variant: "destructive" });
+    }
+  };
 
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
@@ -1152,31 +1250,206 @@ export default function AdminInvites() {
             className={`w-full ${inputClass}`}
           />
         </div>
-        <div className="space-y-1.5">
-          <label className="text-xs font-mono text-white/55">Recipient <span className="text-white/55">(optional, name or email for the invite template)</span></label>
-          <input
-            data-testid="input-invite-recipient"
-            type="text"
-            placeholder="e.g. Jane Smith or jane@example.com"
-            value={recipientEmail}
-            onChange={e => setRecipientEmail(e.target.value)}
-            className={`w-full ${inputClass}`}
-          />
-        </div>
-        <div className="text-xs font-mono text-white/55">
-          Recipient name personalizes the invite template shown after generation. Leave blank for a generic greeting.
-        </div>
-        <Button
-          data-testid="button-generate-code"
-          onClick={() => generateMutation.mutate()}
-          disabled={generateMutation.isPending || !maxUses || parseInt(maxUses, 10) < 1}
-          size="sm"
-          className="font-mono text-xs"
-        >
-          {generateMutation.isPending
-            ? <><Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" />Generating...</>
-            : <><Plus className="w-3.5 h-3.5 mr-2" />Generate Code</>}
-        </Button>
+        {!personalized && (
+          <div className="space-y-1.5">
+            <label className="text-xs font-mono text-white/55">Recipient <span className="text-white/55">(optional, name or email for the invite template)</span></label>
+            <input
+              data-testid="input-invite-recipient"
+              type="text"
+              placeholder="e.g. Jane Smith or jane@example.com"
+              value={recipientEmail}
+              onChange={e => setRecipientEmail(e.target.value)}
+              className={`w-full ${inputClass}`}
+            />
+          </div>
+        )}
+
+        <label className="flex items-center gap-2.5 cursor-pointer select-none" data-testid="toggle-personalized">
+          <div
+            className={`relative w-9 h-5 rounded-full transition-colors ${personalized ? "bg-cyan-500/40" : "bg-white/10"}`}
+            onClick={() => { setPersonalized(!personalized); if (personalized) resetPersonalizedForm(); }}
+          >
+            <div className={`absolute top-0.5 w-4 h-4 rounded-full transition-transform ${personalized ? "translate-x-4 bg-cyan-400" : "translate-x-0.5 bg-white/40"}`} />
+          </div>
+          <span className="text-xs font-mono text-white/65">Personalized Invite</span>
+          {personalized && <span className="text-[10px] font-mono text-cyan-400/70">AI-generated pitch</span>}
+        </label>
+
+        {personalized && (
+          <div className="space-y-3 rounded-lg p-4" style={{ background: "rgba(0,229,255,0.03)", border: "1px solid rgba(0,229,255,0.12)" }} data-testid="panel-personalized-form">
+            <div className="text-xs font-mono text-cyan-400/80 uppercase tracking-widest mb-1">Invitee Profile</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-mono text-white/55">Name *</label>
+                <input
+                  data-testid="input-p-name"
+                  type="text"
+                  placeholder="e.g. Bradley"
+                  value={pName}
+                  onChange={e => setPName(e.target.value)}
+                  className={`w-full ${inputClass}`}
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-mono text-white/55">Age</label>
+                <input
+                  data-testid="input-p-age"
+                  type="number"
+                  min={1}
+                  max={120}
+                  placeholder="e.g. 34"
+                  value={pAge}
+                  onChange={e => setPAge(e.target.value)}
+                  className={`w-full ${inputClass}`}
+                  style={{ fontSize: "16px" }}
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-mono text-white/55">Profession</label>
+                <input
+                  data-testid="input-p-profession"
+                  type="text"
+                  placeholder="e.g. Social Worker"
+                  value={pProfession}
+                  onChange={e => setPProfession(e.target.value)}
+                  className={`w-full ${inputClass}`}
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-mono text-white/55">Industry</label>
+                <input
+                  data-testid="input-p-industry"
+                  type="text"
+                  placeholder="e.g. Healthcare"
+                  value={pIndustry}
+                  onChange={e => setPIndustry(e.target.value)}
+                  className={`w-full ${inputClass}`}
+                />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-mono text-white/55">Pain Points</label>
+              <div className="flex flex-wrap gap-1.5">
+                {PAIN_POINT_OPTIONS.map(pp => (
+                  <button
+                    key={pp}
+                    data-testid={`tag-painpoint-${pp.replace(/\s+/g, "-")}`}
+                    type="button"
+                    onClick={() => setPPainPoints(prev => prev.includes(pp) ? prev.filter(p => p !== pp) : [...prev, pp])}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-mono transition-colors ${
+                      pPainPoints.includes(pp)
+                        ? "bg-cyan-500/25 text-cyan-300 border border-cyan-500/40"
+                        : "bg-white/5 text-white/50 border border-white/10 hover:bg-white/8 hover:text-white/60"
+                    }`}
+                  >
+                    {pp}
+                  </button>
+                ))}
+              </div>
+              <div className="flex gap-2 mt-1">
+                <input
+                  data-testid="input-p-custom-painpoint"
+                  type="text"
+                  placeholder="Add custom..."
+                  value={pCustomPainPoint}
+                  onChange={e => setPCustomPainPoint(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === "Enter" && pCustomPainPoint.trim()) {
+                      e.preventDefault();
+                      const val = pCustomPainPoint.trim().toLowerCase();
+                      if (!pPainPoints.includes(val)) setPPainPoints(prev => [...prev, val]);
+                      setPCustomPainPoint("");
+                    }
+                  }}
+                  className={`flex-1 ${inputClass} text-xs`}
+                />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-mono text-white/55">Situation / Context</label>
+              <textarea
+                data-testid="input-p-situation"
+                placeholder="Describe their current situation, challenges, or what you'd like the pitch to address..."
+                value={pSituation}
+                onChange={e => setPSituation(e.target.value)}
+                rows={3}
+                className={`w-full ${inputClass} resize-none`}
+              />
+            </div>
+          </div>
+        )}
+
+        {pitchEditing && pitchPreview !== null && pendingInviteCode && (
+          <div className="space-y-3 rounded-lg p-4" style={{ background: "rgba(34,197,94,0.04)", border: "1px solid rgba(34,197,94,0.18)" }} data-testid="panel-pitch-preview">
+            <div className="flex items-center justify-between">
+              <div className="text-xs font-mono text-green-400/80 uppercase tracking-widest">Pitch Preview</div>
+              <div className="text-[10px] font-mono text-white/40">Code: {pendingInviteCode.code}</div>
+            </div>
+            <textarea
+              data-testid="textarea-pitch-edit"
+              value={pitchPreview}
+              onChange={e => setPitchPreview(e.target.value)}
+              rows={8}
+              className={`w-full ${inputClass} resize-y text-xs leading-relaxed`}
+            />
+            <div className="flex gap-2">
+              <Button
+                data-testid="button-confirm-pitch"
+                size="sm"
+                onClick={handleConfirmPersonalization}
+                className="font-mono text-xs bg-green-600 hover:bg-green-700"
+              >
+                <Check className="w-3.5 h-3.5 mr-1.5" />Confirm & Save
+              </Button>
+              <Button
+                data-testid="button-regenerate-pitch"
+                size="sm"
+                variant="outline"
+                onClick={() => handleGeneratePitch(pendingInviteCode)}
+                disabled={generatingPitch}
+                className="font-mono text-xs border-white/10 text-white/65"
+              >
+                {generatingPitch ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : null}
+                Regenerate
+              </Button>
+              <Button
+                data-testid="button-cancel-pitch"
+                size="sm"
+                variant="outline"
+                onClick={() => { resetPersonalizedForm(); setPersonalized(false); }}
+                className="font-mono text-xs border-white/10 text-white/65"
+              >
+                Cancel
+              </Button>
+            </div>
+            <div className="text-[10px] font-mono text-white/40">
+              Preview URL (active after confirming): <span className="text-cyan-400/40 select-all" data-testid="link-preview-url">/invite/preview/{pendingInviteCode.code}</span>
+            </div>
+          </div>
+        )}
+
+        {!pitchEditing && (
+          <>
+            {!personalized && (
+              <div className="text-xs font-mono text-white/55">
+                Recipient name personalizes the invite template shown after generation. Leave blank for a generic greeting.
+              </div>
+            )}
+            <Button
+              data-testid="button-generate-code"
+              onClick={() => generateMutation.mutate()}
+              disabled={generateMutation.isPending || generatingPitch || !maxUses || parseInt(maxUses, 10) < 1 || (personalized && !pName.trim())}
+              size="sm"
+              className="font-mono text-xs"
+            >
+              {generateMutation.isPending || generatingPitch
+                ? <><Loader2 className="w-3.5 h-3.5 mr-2 animate-spin" />{generatingPitch ? "Generating Pitch..." : "Generating..."}</>
+                : <><Plus className="w-3.5 h-3.5 mr-2" />{personalized ? "Generate Personalized Code" : "Generate Code"}</>}
+            </Button>
+          </>
+        )}
 
         {templateCode && (
           <InviteEmailTemplate

@@ -3,9 +3,11 @@ import {
   protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, adminAuthAttempts, emergentFunctions, emergentStressRuns, 
   organizations, apiKeys, apiProtocolTiers, entitlements, apiCreditsLedger, parseRuns, parsePhaseEvents, apiBillingEvents, apiAccessRequests, paypalCustomers, paypalWebhookEvents,
   billingOrganizations, billingApiKeys, protocolTiers, billingEvents, creditsLedger,
+  personalizedInvites,
   type InsertProtocol, type Protocol, type Session, type InsertSession, type PhaseExecution, type AuditLog, type InsertFeedback, type Feedback, type IpBan, type InviteCode, type UserSession, type LogSession, type InsertLogSession, type SymbolExtraction, type InsertSymbolExtraction, type GeneratedAsset, type InsertGeneratedAsset, type OutputBundleRecord, type InsertOutputBundle, type AdminAuthAttempt, type EmergentFunction, type InsertEmergentFunction, type EmergentStressRun, type InsertEmergentStressRun, 
   type Organization, type InsertOrganization, type ApiKey, type InsertApiKey, type ApiProtocolTier, type InsertApiProtocolTier, type Entitlement, type InsertEntitlement, type ApiCreditsLedgerEntry, type InsertApiCreditsLedger, type ParseRun, type InsertParseRun, type ParsePhaseEvent, type InsertParsePhaseEvent, type ApiBillingEvent, type InsertApiBillingEvent, type ApiAccessRequest, type InsertApiAccessRequest, type PaypalCustomer, type InsertPaypalCustomer, type PaypalWebhookEvent, type InsertPaypalWebhookEvent,
   type BillingOrganization, type InsertBillingOrg, type BillingApiKey, type ProtocolTier, type BillingEvent, type InsertBillingEvent, type CreditsLedgerEntry,
+  type PersonalizedInvite, type InsertPersonalizedInvite,
   subscriptionPlans, type SubscriptionPlan, type InsertSubscriptionPlan,
   executiveSummaries, type ExecutiveSummary, type InsertExecutiveSummary,
   crossRunPatterns, type CrossRunPattern, type InsertCrossRunPattern,
@@ -112,6 +114,9 @@ export interface IStorage {
   decrementInviteCodeUseCount(inviteCodeId: number): Promise<boolean>;
   updateInviteCodeMaxUses(id: number, maxUses: number): Promise<InviteCode | null>;
   deleteInviteCode(id: number): Promise<void>;
+
+  createPersonalizedInvite(data: InsertPersonalizedInvite): Promise<PersonalizedInvite>;
+  getPersonalizedInviteByCodeId(inviteCodeId: number): Promise<PersonalizedInvite | undefined>;
 
   createSymbolExtraction(data: InsertSymbolExtraction): Promise<SymbolExtraction>;
   getSymbolExtractionsBySession(sessionId: number): Promise<SymbolExtraction[]>;
@@ -1046,8 +1051,19 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteInviteCode(id: number): Promise<void> {
+    await db.delete(personalizedInvites).where(eq(personalizedInvites.inviteCodeId, id));
     await db.delete(userSessions).where(eq(userSessions.inviteCodeId, id));
     await db.delete(inviteCodes).where(eq(inviteCodes.id, id));
+  }
+
+  async createPersonalizedInvite(data: InsertPersonalizedInvite): Promise<PersonalizedInvite> {
+    const [created] = await db.insert(personalizedInvites).values(data).returning();
+    return created;
+  }
+
+  async getPersonalizedInviteByCodeId(inviteCodeId: number): Promise<PersonalizedInvite | undefined> {
+    const [row] = await db.select().from(personalizedInvites).where(eq(personalizedInvites.inviteCodeId, inviteCodeId));
+    return row;
   }
 
   async createSymbolExtraction(data: InsertSymbolExtraction): Promise<SymbolExtraction> {

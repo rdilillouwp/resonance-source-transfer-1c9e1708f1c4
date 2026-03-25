@@ -314,7 +314,8 @@ ${standardOutput ? `REFERENCE (a prior response for context — be MORE decisive
 
 Identify the most important thing to say. Say it. Remove everything that doesn't materially improve understanding. Match output length to question complexity.
 
-${FINAL_CHECK}`;
+${FINAL_CHECK}
+`;
 }
 
 function buildResynthesisPrompt(previousOutput: string, violations: string[]): string {

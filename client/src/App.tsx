@@ -28,6 +28,7 @@ const LoginPage = lazy(() => import("@/pages/public/login"));
 const RegisterPage = lazy(() => import("@/pages/public/register"));
 const ForgotPasswordPage = lazy(() => import("@/pages/public/forgot-password"));
 const ResetPasswordPage = lazy(() => import("@/pages/public/reset-password"));
+const InvitePreviewPage = lazy(() => import("@/pages/public/invite-preview"));
 
 const Dashboard = lazy(() => import("@/pages/dashboard"));
 const Sessions = lazy(() => import("@/pages/sessions"));
@@ -145,6 +146,7 @@ function AppRouter() {
           <Route path="/session/:id/view" component={SessionView} />
           <Route path="/verify" component={VerifyPage} />
           <Route path="/evaluate/:token" component={EvaluatePage} />
+          <Route path="/invite/preview/:code" component={InvitePreviewPage} />
           <Route path="/admin" nest component={AdminPanel} />
           <Route component={NotFound} />
         </Switch>

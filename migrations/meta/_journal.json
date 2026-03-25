@@ -43,6 +43,13 @@
       "when": 1774329099508,
       "tag": "0005_tricky_goliath",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1774420834762,
+      "tag": "0006_aspiring_living_lightning",
+      "breakpoints": true
     }
   ]
 }

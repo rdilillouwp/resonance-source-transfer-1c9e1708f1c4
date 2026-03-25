@@ -163,7 +163,7 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
   const [error, setError]     = useState<string | null>(initialError ?? null);
   useEffect(() => { if (initialError) setError(initialError); }, [initialError]);
   const [requestAccessOpen, setRequestAccessOpen] = useState(false);
-  const [welcomeData, setWelcomeData] = useState<{ token: string; code: string; isAdmin: boolean; remainingUses: number; expiresAt: string | null; suggestion: { main: string; category: string } | null } | null>(null);
+  const [welcomeData, setWelcomeData] = useState<{ token: string; code: string; isAdmin: boolean; remainingUses: number; expiresAt: string | null; suggestion: { main: string; category: string } | null; personalization: { recipientName: string; generatedPitch: string } | null } | null>(null);
   const [certificateOnlyData, setCertificateOnlyData] = useState<CertificateOnlyData | null>(null);
   const [termsChecked, setTermsChecked] = useState(!showTermsConsent);
 
@@ -218,6 +218,7 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
             remainingUses: data.remainingUses ?? 0,
             expiresAt,
             suggestion: getRandomSuggestion(),
+            personalization: data.personalization ?? null,
           });
         }
       }
@@ -240,7 +241,7 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
         data-testid="modal-invite-welcome"
       >
         <div
-          className="relative w-full max-w-[min(22rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-xl animate-fade-up"
+          className={`relative w-full ${welcomeData.personalization ? "max-w-[min(28rem,calc(100vw-1.5rem))]" : "max-w-[min(22rem,calc(100vw-1.5rem))]"} max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-xl animate-fade-up`}
           style={{
             background: "linear-gradient(160deg, #141b24 0%, #0e1520 60%, #0a1018 100%)",
             border: "1px solid rgba(0,229,255,0.26)",
@@ -257,8 +258,11 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
             <div>
               <div className="font-orbitron text-[12px] tracking-[0.25em] uppercase leading-none mb-1.5" style={{ color: "rgba(0,229,255,0.95)" }}>urbanwolfprotocol.com</div>
               <div className="font-orbitron text-base sm:text-lg tracking-[0.12em] leading-tight mb-1" style={{ color: "rgba(229,233,240,0.90)" }}>ACCESS GRANTED</div>
-              <div className="text-[12px] font-mono mt-2" style={{ color: "rgba(229,233,240,0.68)" }}>
-                Welcome to the RESONANCE Engine.
+              <div className="text-[12px] font-mono mt-2" style={{ color: "rgba(229,233,240,0.68)" }} data-testid="text-welcome-greeting">
+                {welcomeData.personalization
+                  ? `${welcomeData.personalization.recipientName}, here's how this can transform your work...`
+                  : "Welcome to the RESONANCE Engine."
+                }
               </div>
             </div>
             <div className="rounded-lg px-3.5 py-2.5"
@@ -280,7 +284,16 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
                 )}
               </div>
             </div>
-            {welcomeData.suggestion && (
+            {welcomeData.personalization && (
+              <div className="rounded-lg px-3.5 py-3"
+                style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.12)" }}>
+                <div className="text-[9px] font-mono uppercase tracking-[0.18em] mb-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>Your Personalized Brief</div>
+                <div className="text-[12px] font-mono leading-relaxed whitespace-pre-line" style={{ color: "rgba(229,233,240,0.78)" }} data-testid="text-welcome-pitch">
+                  {welcomeData.personalization.generatedPitch}
+                </div>
+              </div>
+            )}
+            {!welcomeData.personalization && welcomeData.suggestion && (
               <div className="rounded-lg px-3.5 py-3"
                 style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.12)" }}>
                 <div className="text-[9px] font-mono uppercase tracking-[0.18em] mb-1.5" style={{ color: "rgba(0,229,255,0.88)" }}>Try This</div>

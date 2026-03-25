@@ -110,6 +110,19 @@ export const inviteCodes = pgTable("invite_codes", {
   expiresAt: timestamp("expires_at").$defaultFn(() => new Date(Date.now() + 5 * 24 * 60 * 60 * 1000)),
 });
 
+export const personalizedInvites = pgTable("personalized_invites", {
+  id: serial("id").primaryKey(),
+  inviteCodeId: integer("invite_code_id").notNull().references(() => inviteCodes.id).unique(),
+  recipientName: text("recipient_name").notNull(),
+  age: integer("age"),
+  profession: text("profession"),
+  industry: text("industry"),
+  painPoints: text("pain_points").array(),
+  situationDescription: text("situation_description"),
+  generatedPitch: text("generated_pitch").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 export const userSessions = pgTable("user_sessions", {
   id: serial("id").primaryKey(),
   inviteCodeId: integer("invite_code_id").notNull().references(() => inviteCodes.id),
@@ -417,6 +430,7 @@ export const insertOutputBundleSchema = createInsertSchema(outputBundles).omit({
 export const insertFeedbackSchema = createInsertSchema(feedback).omit({ id: true, createdAt: true });
 export const insertIpBanSchema = createInsertSchema(ipBans).omit({ id: true, bannedAt: true, updatedAt: true });
 export const insertInviteCodeSchema = createInsertSchema(inviteCodes).omit({ id: true, createdAt: true, useCount: true });
+export const insertPersonalizedInviteSchema = createInsertSchema(personalizedInvites).omit({ id: true, createdAt: true });
 export const insertLogSessionSchema = createInsertSchema(logSessions).omit({ id: true, createdAt: true });
 export const insertSymbolExtractionSchema = createInsertSchema(symbolExtractions).omit({ id: true, createdAt: true });
 export const insertGeneratedAssetSchema = createInsertSchema(generatedAssets).omit({ id: true, createdAt: true });
@@ -442,6 +456,8 @@ export type IpBan = typeof ipBans.$inferSelect;
 export type InsertIpBan = z.infer<typeof insertIpBanSchema>;
 export type InviteCode = typeof inviteCodes.$inferSelect;
 export type InsertInviteCode = z.infer<typeof insertInviteCodeSchema>;
+export type PersonalizedInvite = typeof personalizedInvites.$inferSelect;
+export type InsertPersonalizedInvite = z.infer<typeof insertPersonalizedInviteSchema>;
 export type UserSession = typeof userSessions.$inferSelect;
 export type LogSession = typeof logSessions.$inferSelect;
 export type InsertLogSession = z.infer<typeof insertLogSessionSchema>;
