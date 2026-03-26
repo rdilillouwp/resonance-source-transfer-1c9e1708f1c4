@@ -278,16 +278,13 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
             {status?.protocolComplete && (() => {
               const s = status?.integrityScore ?? 0;
               const qualityPassed = status?.qualityGatePassed ?? (s >= 70);
-              const tier = qualityPassed ? "certified" : s >= 50 ? "provisional" : "review";
-              const cfg = tier === "certified"
-                ? { bg: "rgba(0,229,255,0.10)", border: "rgba(0,229,255,0.38)", color: "rgba(0,229,255,0.92)", label: "CERTIFIED" }
-                : tier === "provisional"
-                ? { bg: "rgba(250,204,21,0.10)", border: "rgba(250,204,21,0.38)", color: "rgba(250,204,21,0.85)", label: "PROVISIONAL" }
-                : { bg: "rgba(255,191,0,0.10)", border: "rgba(255,191,0,0.30)", color: "rgba(255,191,0,0.70)", label: "COMPLETED — NEEDS REVIEW" };
+              const cfg = qualityPassed
+                ? { bg: "rgba(0,229,255,0.10)", border: "rgba(0,229,255,0.38)", color: "rgba(0,229,255,0.92)", label: "CERTIFIED", icon: <CheckCircle2 className="w-2 h-2" /> }
+                : { bg: "rgba(255,191,0,0.10)", border: "rgba(255,191,0,0.30)", color: "rgba(255,191,0,0.70)", label: "COMPLETED — NEEDS REVIEW", icon: <AlertTriangle className="w-2 h-2" /> };
               return (
                 <span className="inline-flex items-center gap-1 text-[12px] font-mono font-bold px-1.5 py-0.5 rounded"
                   style={{ background: cfg.bg, border: `1px solid ${cfg.border}`, color: cfg.color }}>
-                  {tier === "certified" ? <CheckCircle2 className="w-2 h-2" /> : tier === "provisional" ? <AlertTriangle className="w-2 h-2" /> : <Lock className="w-2 h-2" />}{cfg.label}
+                  {cfg.icon}{cfg.label}
                 </span>
               );
             })()}
@@ -506,12 +503,10 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
       {showSection("results") && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && (() => {
         const s = status?.integrityScore ?? 0;
         const qualityPassed = status?.qualityGatePassed ?? (s >= 70);
-        const tier = status?.certificationTier || (runState === "completed" && qualityPassed ? "certified" : s >= 50 ? "provisional" : "review_required");
-        const sealConfig = tier === "certified"
+        const isCompleted = runState === "completed";
+        const sealConfig = isCompleted && qualityPassed
           ? { border: "rgba(0,229,255,0.92)", bg: "rgba(0,229,255,0.05)", shadow: "0 0 30px rgba(0,229,255,0.10)", icon: <Shield className="w-6 h-6" style={{ color: "rgba(0,229,255,0.92)" }} />, label: "CERTIFIED", labelColor: "rgba(0,229,255,0.95)" }
-          : tier === "provisional"
-          ? { border: "rgba(250,204,21,0.60)", bg: "rgba(250,204,21,0.05)", shadow: "0 0 30px rgba(250,204,21,0.08)", icon: <AlertTriangle className="w-6 h-6" style={{ color: "rgba(250,204,21,0.70)" }} />, label: "PROVISIONAL", labelColor: "rgba(250,204,21,0.85)" }
-          : runState === "completed"
+          : isCompleted
           ? { border: "rgba(255,191,0,0.40)", bg: "rgba(255,191,0,0.05)", shadow: "0 0 30px rgba(255,191,0,0.08)", icon: <AlertTriangle className="w-6 h-6" style={{ color: "rgba(255,191,0,0.60)" }} />, label: "COMPLETED — NEEDS REVIEW", labelColor: "rgba(255,191,0,0.80)" }
           : { border: "rgba(239,68,68,0.30)", bg: "rgba(239,68,68,0.05)", shadow: "0 0 30px rgba(239,68,68,0.08)", icon: <Lock className="w-6 h-6" style={{ color: "rgba(239,68,68,0.60)" }} />, label: "REVIEW REQUIRED", labelColor: "rgba(239,68,68,0.70)" };
         return (
@@ -528,11 +523,6 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               {status?.integrityScore != null && (
                 <div className="text-[12px] font-mono mt-0.5" style={{ color: "rgba(255,255,255,0.55)" }}>
                   Integrity: {status.integrityScore}%
-                </div>
-              )}
-              {tier === "provisional" && (
-                <div className="text-[10px] font-mono mt-0.5" style={{ color: "rgba(250,204,21,0.55)" }}>
-                  Reduced confidence due to execution instability
                 </div>
               )}
               {status?.proof?.runId && (

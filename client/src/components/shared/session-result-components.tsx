@@ -80,21 +80,6 @@ export function CertificationBadge({
       </span>
     );
   }
-  if (status === "completed" && score >= 50) {
-    return (
-      <span
-        className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
-        style={{
-          background: "rgba(250,204,21,0.12)",
-          border: "1px solid rgba(250,204,21,0.3)",
-          color: "rgba(250,204,21,0.9)",
-        }}
-        data-testid={testId}
-      >
-        <AlertTriangle className="w-3.5 h-3.5" /> Provisional
-      </span>
-    );
-  }
   if (status === "completed") {
     return (
       <span
@@ -162,59 +147,43 @@ export function CertificationSeal({
   const score = data.integrityScore ?? 0;
   const qualityGatePassed = data.trustSignals?.qualityGatePassed ?? (score >= 70);
   const isCertified = isCompleted && qualityGatePassed;
-  const isProvisional = isCompleted && !qualityGatePassed && score >= 50;
+  const isCompletedNeedsReview = isCompleted && !isCertified;
   const confidenceLevel = data.trustSignals?.confidenceLevel;
 
-  const isCompletedLowIntegrity = isCompleted && !isCertified && !isProvisional;
   const bgColor = isCertified
     ? "rgba(0,229,255,0.04)"
-    : isProvisional
-    ? "rgba(250,204,21,0.04)"
-    : isCompletedLowIntegrity || isKnowledgeGap
+    : isCompletedNeedsReview || isKnowledgeGap
     ? "rgba(255,191,0,0.04)"
     : "rgba(239,68,68,0.04)";
   const borderColor = isCertified
     ? "rgba(0,229,255,0.15)"
-    : isProvisional
-    ? "rgba(250,204,21,0.15)"
-    : isCompletedLowIntegrity || isKnowledgeGap
+    : isCompletedNeedsReview || isKnowledgeGap
     ? "rgba(255,191,0,0.15)"
     : "rgba(239,68,68,0.15)";
   const iconBorderClass = isCertified
     ? "border-[#00e5ff]/40"
-    : isProvisional
-    ? "border-yellow-400/40"
-    : isCompletedLowIntegrity || isKnowledgeGap
+    : isCompletedNeedsReview || isKnowledgeGap
     ? "border-amber-400/40"
     : "border-destructive/40";
   const iconBg = isCertified
     ? "rgba(0,229,255,0.06)"
-    : isProvisional
-    ? "rgba(250,204,21,0.06)"
-    : isCompletedLowIntegrity || isKnowledgeGap
+    : isCompletedNeedsReview || isKnowledgeGap
     ? "rgba(255,191,0,0.06)"
     : "rgba(239,68,68,0.06)";
   const iconShadow = isCertified
     ? "0 0 20px rgba(0,229,255,0.12)"
-    : isProvisional
-    ? "0 0 20px rgba(250,204,21,0.08)"
-    : isCompletedLowIntegrity || isKnowledgeGap
+    : isCompletedNeedsReview || isKnowledgeGap
     ? "0 0 20px rgba(255,191,0,0.08)"
     : "0 0 20px rgba(239,68,68,0.08)";
   const titleColor = isCertified
     ? "#00e5ff"
-    : isProvisional
-    ? "rgba(250,204,21,0.9)"
-    : isCompletedLowIntegrity || isKnowledgeGap
+    : isCompletedNeedsReview || isKnowledgeGap
     ? "rgba(255,191,0,0.9)"
     : "hsl(var(--destructive))";
-  const isCompletedNeedsReview = isCompleted && !isCertified && !isProvisional;
   const titleText = isCertified
     ? data.autoCorrected
       ? "CERTIFIED (AUTO-RECOVERY)"
       : "CERTIFIED"
-    : isProvisional
-    ? "PROVISIONAL"
     : isCompletedNeedsReview
     ? "COMPLETED — NEEDS REVIEW"
     : isKnowledgeGap
@@ -233,8 +202,6 @@ export function CertificationSeal({
       >
         {isCertified ? (
           <Shield className="w-5 h-5" style={{ color: "#00e5ff" }} />
-        ) : isProvisional ? (
-          <AlertTriangle className="w-5 h-5" style={{ color: "rgba(250,204,21,0.7)" }} />
         ) : isCompletedNeedsReview ? (
           <AlertCircle className="w-5 h-5" style={{ color: "rgba(255,191,0,0.8)" }} />
         ) : isKnowledgeGap ? (
