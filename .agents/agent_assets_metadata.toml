@@ -312,3 +312,9 @@ id = "RC70Haqwy4hgSu7WTAkP-"
 uri = "file://resonance-report-RUN-00481.txt"
 type = "text"
 title = "RESONANCE Report — RUN-00481 (CERTIFIED, 94%)"
+
+[[outputs]]
+id = "O3zUboRJzMEZl2J0Qp0-e"
+uri = "file://resonance-report-RUN-00484.txt"
+type = "text"
+title = "RESONANCE Report — RUN-00484"
