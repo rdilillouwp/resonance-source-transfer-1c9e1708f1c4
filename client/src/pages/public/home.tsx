@@ -22,7 +22,7 @@ import { getDeviceInfo } from "@/components/home/types";
 import { AnimatedBackground } from "@/components/home/shared-ui";
 import { useEta } from "@/components/home/shared-ui";
 import { EngineTelemetryStrip } from "@/components/home/telemetry";
-import { TraceStream } from "@/components/home/trace-stream";
+import { AnalysisInProgressPanel } from "@/components/home/analysis-in-progress-panel";
 import { HardlockPanel } from "@/components/home/hardlock-panel";
 import { MultiModelComparisonView } from "@/components/home/multi-model-comparison";
 import { ComparisonPanels } from "@/components/home/comparison-panels";
@@ -102,6 +102,8 @@ export default function PublicHome() {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [tickerMessages, setTickerMessages] = useState<string[]>([]);
   const [showStopConfirm, setShowStopConfirm] = useState(false);
+  const [analysisPanelLocked, setAnalysisPanelLocked] = useState(false);
+  const analysisPanelTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [stopping, setStopping] = useState(false);
   const [resultTab, setResultTab] = useState<ResultTab>("results");
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -723,6 +725,32 @@ export default function PublicHome() {
 
   const isRunActive = runState === "running" || runState === "completed" || runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "knowledge_gap";
   const isFinished  = runState === "completed" || runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "knowledge_gap";
+
+  useEffect(() => {
+    if (runState === "running") {
+      setAnalysisPanelLocked(true);
+      if (analysisPanelTimerRef.current) {
+        clearTimeout(analysisPanelTimerRef.current);
+        analysisPanelTimerRef.current = null;
+      }
+    } else if ((isFinished || runState === "error") && analysisPanelLocked) {
+      analysisPanelTimerRef.current = setTimeout(() => {
+        setAnalysisPanelLocked(false);
+        analysisPanelTimerRef.current = null;
+      }, 2500);
+    } else if (runState === "idle") {
+      setAnalysisPanelLocked(false);
+      if (analysisPanelTimerRef.current) {
+        clearTimeout(analysisPanelTimerRef.current);
+        analysisPanelTimerRef.current = null;
+      }
+    }
+    return () => {
+      if (analysisPanelTimerRef.current) {
+        clearTimeout(analysisPanelTimerRef.current);
+      }
+    };
+  }, [runState, isFinished]);
   const completedCount = status?.completedCount ?? 0;
   const mainRoutePhaseCount = status?.routePhaseCount ?? TOTAL_PHASES;
 
@@ -1177,15 +1205,15 @@ export default function PublicHome() {
                           onRequestSummary={handleRequestCrossModelSummary}
                           summaryLoading={crossModelSummaryLoading}
                         />
-                      ) : outputMode === "system" || runState === "running" ? (
+                      ) : outputMode === "system" || runState === "running" || analysisPanelLocked ? (
                         <div className="flex flex-col gap-4">
-                          {(resultTab === "results" || runState === "running") && (
-                            <TraceStream
+                          {(runState === "running" || analysisPanelLocked) && (
+                            <AnalysisInProgressPanel
                               runState={runState}
-                              completedCount={completedCount}
-                              phaseTimeline={[]}
-                              tickerMessages={tickerMessages}
-                              hardlockReason={status?.hardlockReason ?? null}
+                              status={status}
+                              elapsedSeconds={elapsedSeconds}
+                              etaSecs={etaSecs}
+                              isAdmin={isAdmin}
                               sessionId={sessionId}
                             />
                           )}

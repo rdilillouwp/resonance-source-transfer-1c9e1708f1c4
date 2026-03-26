@@ -1,0 +1,429 @@
+import { useState, useMemo, useEffect, useRef } from "react";
+import { CheckCircle2, ArrowRight, Circle, ChevronDown, ChevronUp, Clock } from "lucide-react";
+import type { RunState, PublicStatus, ExecutionTraceSignal, PhaseTimelineEntry } from "./types";
+import { DEFAULT_SECS_PER_PHASE } from "./types";
+
+type StatusBadge = "Running" | "Validating" | "Adjusting" | "Finalizing" | "Complete" | "Interrupted" | "Error";
+
+interface ActivityEntry {
+  id: number;
+  label: string;
+  state: "completed" | "active" | "pending";
+}
+
+const SAFE_STEPS = [
+  "Understanding input",
+  "Evaluating context",
+  "Building initial response",
+  "Checking structural integrity",
+  "Verifying content accuracy",
+  "Refining output quality",
+  "Cross-referencing patterns",
+  "Validating consistency",
+  "Applying final adjustments",
+  "Preparing results",
+];
+
+function deriveStatusBadge(
+  runState: RunState,
+  completedCount: number,
+  routePhaseCount: number,
+  totalRetries: number,
+  synthesisInProgress: boolean,
+): StatusBadge {
+  if (runState === "completed") return "Complete";
+  if (runState === "hardlocked" || runState === "hardlocked_reviewable") return "Interrupted";
+  if (runState === "error" || runState === "knowledge_gap") return "Error";
+  if (synthesisInProgress) return "Finalizing";
+  if (totalRetries > 0 && completedCount < routePhaseCount * 0.85) return "Adjusting";
+  const pct = completedCount / Math.max(routePhaseCount, 1);
+  if (pct >= 0.7) return "Validating";
+  return "Running";
+}
+
+function deriveActivityFeed(
+  completedCount: number,
+  routePhaseCount: number,
+  totalRetries: number,
+  synthesisInProgress: boolean,
+  runState: RunState,
+  phaseTimeline: PhaseTimelineEntry[],
+): ActivityEntry[] {
+  const totalSteps = Math.max(Math.min(routePhaseCount, SAFE_STEPS.length), 1);
+  const stepsPerSafe = Math.max(routePhaseCount / totalSteps, 1);
+
+  const hasActiveRetry = phaseTimeline.some(p => p.state === "retry" || (p.state === "processing" && p.retries > 0));
+  const hasHardlock = phaseTimeline.some(p => p.state === "hardlock");
+  const processingPhase = phaseTimeline.find(p => p.state === "processing");
+
+  const entries: ActivityEntry[] = [];
+  let idCounter = 0;
+
+  for (let i = 0; i < totalSteps; i++) {
+    const thresholdComplete = Math.floor((i + 1) * stepsPerSafe);
+    const thresholdActive = Math.floor(i * stepsPerSafe);
+    let state: "completed" | "active" | "pending" = "pending";
+
+    if (completedCount >= thresholdComplete) {
+      state = "completed";
+    } else if (completedCount >= thresholdActive || (processingPhase && completedCount >= thresholdActive)) {
+      state = "active";
+    }
+
+    entries.push({ id: ++idCounter, label: SAFE_STEPS[i], state });
+  }
+
+  if ((hasActiveRetry || totalRetries > 0) && runState === "running") {
+    const adjustIdx = entries.findIndex(e => e.state === "active");
+    if (adjustIdx >= 0) {
+      entries.splice(adjustIdx + 1, 0, {
+        id: ++idCounter,
+        label: "Adjusting response for consistency",
+        state: "active",
+      });
+    }
+  }
+
+  if (synthesisInProgress) {
+    entries.push({
+      id: ++idCounter,
+      label: "Finalizing and preparing output",
+      state: "active",
+    });
+  }
+
+  if (hasHardlock && runState !== "completed") {
+    entries.push({
+      id: ++idCounter,
+      label: "Analysis interrupted — retrying",
+      state: "active",
+    });
+  }
+
+  if (runState === "completed") {
+    entries.forEach(e => { e.state = "completed"; });
+    entries.push({ id: ++idCounter, label: "Analysis complete", state: "completed" });
+  }
+
+  return entries;
+}
+
+function badgeColor(badge: StatusBadge): string {
+  switch (badge) {
+    case "Running": return "rgba(0,229,255,0.90)";
+    case "Validating": return "rgba(102,240,255,0.90)";
+    case "Adjusting": return "rgba(251,191,36,0.90)";
+    case "Finalizing": return "rgba(0,229,255,0.95)";
+    case "Complete": return "rgba(74,222,128,0.95)";
+    case "Interrupted": return "rgba(255,92,92,0.90)";
+    case "Error": return "rgba(255,92,92,0.90)";
+  }
+}
+
+function badgeBg(badge: StatusBadge): string {
+  switch (badge) {
+    case "Running": return "rgba(0,229,255,0.08)";
+    case "Validating": return "rgba(102,240,255,0.08)";
+    case "Adjusting": return "rgba(251,191,36,0.08)";
+    case "Finalizing": return "rgba(0,229,255,0.10)";
+    case "Complete": return "rgba(74,222,128,0.10)";
+    case "Interrupted": return "rgba(255,92,92,0.10)";
+    case "Error": return "rgba(255,92,92,0.10)";
+  }
+}
+
+function fmtTime(secs: number): string {
+  const m = Math.floor(secs / 60);
+  const s = secs % 60;
+  return m > 0 ? `${m}m ${s.toString().padStart(2, "0")}s` : `${s}s`;
+}
+
+function SubheaderMessage({
+  badge,
+  elapsedSeconds,
+  etaSecs,
+  completedCount,
+  routePhaseCount,
+}: {
+  badge: StatusBadge;
+  elapsedSeconds: number;
+  etaSecs: number | null;
+  completedCount: number;
+  routePhaseCount: number;
+}) {
+  const expectedTotalSecs = etaSecs !== null ? etaSecs + elapsedSeconds : null;
+  const initialEstimate = routePhaseCount * DEFAULT_SECS_PER_PHASE;
+  const isSlow = expectedTotalSecs !== null && completedCount > 0 &&
+    completedCount < routePhaseCount * 0.85 &&
+    expectedTotalSecs > initialEstimate * 1.5;
+
+  if (badge === "Complete") return <span>All checks passed — results ready</span>;
+  if (badge === "Interrupted") return <span>Analysis interrupted — output held for review</span>;
+  if (badge === "Error") return <span>Unable to complete analysis</span>;
+  if (isSlow) return <span>Taking longer than expected — ensuring accuracy</span>;
+  if (badge === "Adjusting") return <span>Rechecking output accuracy</span>;
+  if (badge === "Finalizing") return <span>Assembling final results</span>;
+  if (badge === "Validating") return <span>Running final validation checks</span>;
+  return <span>Structured analysis is underway</span>;
+}
+
+export function AnalysisInProgressPanel({
+  runState,
+  status,
+  elapsedSeconds,
+  etaSecs,
+  isAdmin,
+  sessionId,
+}: {
+  runState: RunState;
+  status: PublicStatus | null;
+  elapsedSeconds: number;
+  etaSecs: number | null;
+  isAdmin: boolean;
+  sessionId?: number | null;
+}) {
+  const [adminExpanded, setAdminExpanded] = useState(false);
+  const feedRef = useRef<HTMLDivElement>(null);
+
+  const completedCount = status?.completedCount ?? 0;
+  const routePhaseCount = status?.routePhaseCount ?? 1;
+  const totalRetries = status?.totalRetries ?? 0;
+  const synthesisInProgress = !!status?.synthesisInProgress;
+  const phaseTimeline = status?.phaseTimeline ?? [];
+  const executionTrace = status?.executionTrace ?? null;
+
+  const badge = useMemo(
+    () => deriveStatusBadge(runState, completedCount, routePhaseCount, totalRetries, synthesisInProgress),
+    [runState, completedCount, routePhaseCount, totalRetries, synthesisInProgress],
+  );
+
+  const isTerminalFailure = runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "error" || runState === "knowledge_gap";
+
+  const progressPct = useMemo(() => {
+    if (routePhaseCount <= 0) return 0;
+    if (runState === "completed") return 1;
+    return Math.min(completedCount / Math.max(routePhaseCount, 1), 1);
+  }, [completedCount, routePhaseCount, runState]);
+
+  const activityFeed = useMemo(
+    () => deriveActivityFeed(completedCount, routePhaseCount, totalRetries, synthesisInProgress, runState, phaseTimeline),
+    [completedCount, routePhaseCount, totalRetries, synthesisInProgress, runState, phaseTimeline],
+  );
+
+  useEffect(() => {
+    if (feedRef.current) {
+      const activeEl = feedRef.current.querySelector('[data-active="true"]');
+      if (activeEl) {
+        activeEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }
+  }, [activityFeed]);
+
+  const validationLoops = useMemo(() => {
+    if (!phaseTimeline) return 0;
+    return phaseTimeline.filter(p => p.retries > 0).length;
+  }, [phaseTimeline]);
+
+  const perStageTiming = useMemo(() => {
+    if (!executionTrace) return [];
+    return executionTrace.map((t: ExecutionTraceSignal) => ({
+      phase: t.phase,
+      durationMs: t.finished - t.started,
+      status: t.status,
+    }));
+  }, [executionTrace]);
+
+  return (
+    <div
+      className="rounded-xl overflow-hidden"
+      style={{ background: "#080b10", border: "1px solid rgba(0,229,255,0.12)" }}
+      data-testid="panel-analysis-in-progress"
+    >
+      <div
+        className="px-4 py-3 flex items-center justify-between flex-wrap gap-2"
+        style={{ borderBottom: "1px solid rgba(0,229,255,0.08)", background: "#0b0f14" }}
+      >
+        <div className="flex items-center gap-3">
+          <span
+            className="font-orbitron text-[13px] uppercase tracking-[0.18em] font-semibold"
+            style={{ color: "rgba(0,229,255,0.95)" }}
+            data-testid="text-analysis-title"
+          >
+            Analysis in Progress
+          </span>
+          {sessionId != null && (
+            <span
+              className="font-mono text-[11px] font-bold tracking-wider px-1.5 py-0.5 rounded"
+              style={{ color: "rgba(0,229,255,0.80)", background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)" }}
+              data-testid="text-analysis-session-id"
+            >
+              Session {sessionId}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <span
+            className="text-[11px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
+            style={{
+              color: badgeColor(badge),
+              background: badgeBg(badge),
+              border: `1px solid ${badgeColor(badge).replace(/[\d.]+\)$/, "0.25)")}`,
+            }}
+            data-testid="badge-status"
+          >
+            {badge === "Running" && (
+              <span className="inline-block w-1.5 h-1.5 rounded-full mr-1.5 animate-pulse" style={{ background: badgeColor(badge), verticalAlign: "middle" }} />
+            )}
+            {badge}
+          </span>
+        </div>
+      </div>
+
+      <div className="px-4 py-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.06)" }}>
+        <div className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.60)" }} data-testid="text-subheader">
+          <SubheaderMessage badge={badge} elapsedSeconds={elapsedSeconds} etaSecs={etaSecs} completedCount={completedCount} routePhaseCount={routePhaseCount} />
+        </div>
+      </div>
+
+      <div className="px-4 py-2.5" style={{ borderBottom: "1px solid rgba(0,229,255,0.06)" }}>
+        <div className="flex items-center justify-between mb-1.5">
+          <span className="text-[11px] font-mono uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.70)" }}>
+            Progress
+          </span>
+          <span className="text-[11px] font-mono" style={{ color: "rgba(0,229,255,0.80)" }} data-testid="text-progress-pct">
+            {Math.round(progressPct * 100)}%
+          </span>
+        </div>
+        <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "rgba(0,229,255,0.06)" }}>
+          <div
+            className="h-full rounded-full transition-all duration-700 ease-out"
+            style={{
+              width: `${progressPct * 100}%`,
+              background: badge === "Complete"
+                ? "linear-gradient(90deg, rgba(74,222,128,0.85), rgba(74,222,128,1))"
+                : isTerminalFailure
+                  ? "linear-gradient(90deg, rgba(255,92,92,0.70), rgba(255,92,92,1))"
+                  : "linear-gradient(90deg, rgba(0,229,255,0.70), rgba(0,229,255,1))",
+            }}
+            data-testid="progress-bar-analysis"
+          />
+        </div>
+        <div className="flex items-center justify-between mt-1.5">
+          <div className="flex items-center gap-1.5">
+            <Clock className="w-3 h-3" style={{ color: "rgba(0,229,255,0.55)" }} />
+            <span className="text-[11px] font-mono" style={{ color: "rgba(0,229,255,0.70)" }} data-testid="text-elapsed">
+              {elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "--"}
+            </span>
+          </div>
+          {etaSecs != null && etaSecs > 0 && runState === "running" && (
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-mono uppercase" style={{ color: "rgba(0,229,255,0.50)" }}>ETA</span>
+              <span className="text-[11px] font-mono" style={{ color: "rgba(0,229,255,0.70)" }} data-testid="text-eta-analysis">
+                ~{fmtTime(etaSecs)}
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="px-4 py-2.5">
+        <div className="text-[11px] font-mono uppercase tracking-wider mb-2" style={{ color: "rgba(0,229,255,0.60)" }}>
+          Activity
+        </div>
+        <div ref={feedRef} className="space-y-1 max-h-[180px] overflow-y-auto" style={{ scrollbarWidth: "none" }}>
+          {activityFeed.map((entry) => (
+            <div
+              key={entry.id}
+              className="flex items-center gap-2 py-0.5"
+              data-active={entry.state === "active" ? "true" : undefined}
+              data-testid={`activity-${entry.state}-${entry.id}`}
+            >
+              {entry.state === "completed" && (
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.85)" }} />
+              )}
+              {entry.state === "active" && (
+                <ArrowRight className="w-3.5 h-3.5 shrink-0 animate-pulse" style={{ color: "rgba(0,229,255,0.90)" }} />
+              )}
+              {entry.state === "pending" && (
+                <Circle className="w-3 h-3 shrink-0" style={{ color: "rgba(255,255,255,0.18)" }} />
+              )}
+              <span
+                className="text-[12px] font-mono"
+                style={{
+                  color: entry.state === "completed"
+                    ? "rgba(229,233,240,0.70)"
+                    : entry.state === "active"
+                      ? "rgba(0,229,255,0.90)"
+                      : "rgba(255,255,255,0.30)",
+                }}
+              >
+                {entry.label}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {isAdmin && (
+        <div style={{ borderTop: "1px solid rgba(0,229,255,0.08)" }}>
+          <button
+            className="w-full px-4 py-2 flex items-center justify-between text-[11px] font-mono uppercase tracking-wider"
+            style={{ color: "rgba(0,229,255,0.60)", background: "transparent" }}
+            onClick={() => setAdminExpanded(prev => !prev)}
+            data-testid="button-admin-trace-toggle"
+          >
+            <span>Admin Trace</span>
+            {adminExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </button>
+          {adminExpanded && (
+            <div className="px-4 pb-3 space-y-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <AdminStat label="Phases" value={`${completedCount} / ${routePhaseCount}`} testId="admin-phase-count" />
+                <AdminStat label="Retries" value={String(totalRetries)} testId="admin-retries" />
+                <AdminStat label="Validation Loops" value={String(validationLoops)} testId="admin-validation-loops" />
+                <AdminStat label="Elapsed" value={elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "--"} testId="admin-elapsed" />
+              </div>
+              {perStageTiming.length > 0 && (
+                <div className="mt-2">
+                  <div className="text-[10px] font-mono uppercase tracking-wider mb-1" style={{ color: "rgba(0,229,255,0.50)" }}>
+                    Per-Stage Timing
+                  </div>
+                  <div className="space-y-0.5 max-h-[120px] overflow-y-auto" style={{ scrollbarWidth: "none" }}>
+                    {perStageTiming.map((t, i) => (
+                      <div key={i} className="flex items-center gap-2 text-[10px] font-mono" data-testid={`admin-stage-timing-${i}`}>
+                        <span style={{ color: "rgba(0,229,255,0.55)" }}>Phase {t.phase}</span>
+                        <span style={{
+                          color: t.status === "PASS" ? "rgba(74,222,128,0.75)"
+                            : t.status === "BLOCKED" || t.status === "FAILED" ? "rgba(255,92,92,0.75)"
+                            : "rgba(255,255,255,0.45)",
+                        }}>
+                          {t.status}
+                        </span>
+                        <span style={{ color: "rgba(255,255,255,0.40)" }}>
+                          {t.durationMs > 0 ? `${(t.durationMs / 1000).toFixed(1)}s` : "--"}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AdminStat({ label, value, testId }: { label: string; value: string; testId: string }) {
+  return (
+    <div className="rounded px-2 py-1.5" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.08)" }}>
+      <div className="text-[9px] font-mono uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.50)" }}>
+        {label}
+      </div>
+      <div className="text-[12px] font-mono font-bold mt-0.5" style={{ color: "rgba(0,229,255,0.85)" }} data-testid={testId}>
+        {value}
+      </div>
+    </div>
+  );
+}
