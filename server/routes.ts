@@ -2026,8 +2026,8 @@ export async function registerRoutes(
                 retries: controllerResult.result.retries,
                 output: controllerResult.result.output,
                 validationSummary: {
-                  passed: (controllerResult.result.validatorResults as unknown as any[])?.every((v: any) => v.passed) ?? true,
-                  failCount: (controllerResult.result.validatorResults as unknown as any[])?.filter((v: any) => !v.passed).length ?? 0,
+                  passed: Array.isArray(controllerResult.result.validatorResults) ? controllerResult.result.validatorResults.every((v: any) => v.passed) : true,
+                  failCount: Array.isArray(controllerResult.result.validatorResults) ? controllerResult.result.validatorResults.filter((v: any) => !v.passed).length : 0,
                 },
               }
             : null,
