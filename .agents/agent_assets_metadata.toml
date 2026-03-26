@@ -306,3 +306,9 @@ id = "DdvDg-Knwokse_A3KsGyW"
 uri = "file://resonance-report-RUN-00478.txt"
 type = "text"
 title = "RESONANCE Analysis Report — Should I Quit My Job? (RUN-00478)"
+
+[[outputs]]
+id = "RC70Haqwy4hgSu7WTAkP-"
+uri = "file://resonance-report-RUN-00481.txt"
+type = "text"
+title = "RESONANCE Report — RUN-00481 (CERTIFIED, 94%)"
