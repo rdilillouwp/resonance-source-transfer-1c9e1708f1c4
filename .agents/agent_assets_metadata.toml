@@ -318,3 +318,9 @@ id = "O3zUboRJzMEZl2J0Qp0-e"
 uri = "file://resonance-report-RUN-00484.txt"
 type = "text"
 title = "RESONANCE Report — RUN-00484"
+
+[[outputs]]
+id = "F4b4_2S4fvbGoadTTCEAI"
+uri = "file://resonance-baseline-validation.txt"
+type = "text"
+title = "Baseline Validation Report - Side-by-Side Comparison"
