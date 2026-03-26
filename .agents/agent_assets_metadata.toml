@@ -288,3 +288,9 @@ id = "wTjqX2WDxFuEMfMiWqEXn"
 uri = "file://RESONANCE_CODE_EXTRACTION.tar.gz"
 type = "unspecified"
 title = "RESONANCE Full Code Extraction + Audit Report"
+
+[[outputs]]
+id = "S2Xn12bnVAlSG6RvOKj3p"
+uri = "file://RESONANCE_CODE_VS_AUDIT_ANALYSIS.md"
+type = "text"
+title = "Code vs. Audit Report — Root Cause & Contradiction Analysis"
