@@ -277,7 +277,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
             )}
             {status?.protocolComplete && (() => {
               const s = status?.integrityScore ?? 0;
-              const qualityPassed = s >= 70;
+              const qualityPassed = status?.qualityGatePassed ?? (s >= 70);
               const tier = qualityPassed ? "certified" : s >= 50 ? "provisional" : "review";
               const cfg = tier === "certified"
                 ? { bg: "rgba(0,229,255,0.10)", border: "rgba(0,229,255,0.38)", color: "rgba(0,229,255,0.92)", label: "CERTIFIED" }
@@ -505,7 +505,8 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
 
       {showSection("results") && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && (() => {
         const s = status?.integrityScore ?? 0;
-        const tier = status?.certificationTier || (runState === "completed" && s >= 70 ? "certified" : s >= 50 ? "provisional" : "review_required");
+        const qualityPassed = status?.qualityGatePassed ?? (s >= 70);
+        const tier = status?.certificationTier || (runState === "completed" && qualityPassed ? "certified" : s >= 50 ? "provisional" : "review_required");
         const sealConfig = tier === "certified"
           ? { border: "rgba(0,229,255,0.92)", bg: "rgba(0,229,255,0.05)", shadow: "0 0 30px rgba(0,229,255,0.10)", icon: <Shield className="w-6 h-6" style={{ color: "rgba(0,229,255,0.92)" }} />, label: "CERTIFIED", labelColor: "rgba(0,229,255,0.95)" }
           : tier === "provisional"

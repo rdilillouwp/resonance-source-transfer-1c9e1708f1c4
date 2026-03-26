@@ -55,14 +55,16 @@ export function PhaseTimelineStrip({
 export function CertificationBadge({
   status,
   integrityScore,
+  qualityGatePassed,
   testId = "badge-session-status",
 }: {
   status: string;
   integrityScore?: number;
+  qualityGatePassed?: boolean;
   testId?: string;
 }) {
   const score = integrityScore ?? 0;
-  const qualityPassed = score >= 70;
+  const qualityPassed = qualityGatePassed ?? (score >= 70);
   if (status === "completed" && qualityPassed) {
     return (
       <span
@@ -297,7 +299,7 @@ export function CertificationSeal({
           {data.proof?.runId || `Session #${data.sessionId}`}
         </div>
       </div>
-      <CertificationBadge status={data.status} integrityScore={data.integrityScore} />
+      <CertificationBadge status={data.status} integrityScore={data.integrityScore} qualityGatePassed={data.trustSignals?.qualityGatePassed} />
     </div>
   );
 }

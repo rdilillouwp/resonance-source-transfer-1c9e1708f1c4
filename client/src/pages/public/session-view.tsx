@@ -395,7 +395,7 @@ function generateRunReportDoc(data: PublicSessionViewData): string {
     "",
     `Quality Score:     ${data.integrityScore}%`,
     `Steps Completed:   ${data.completedCount} / ${data.routePhaseCount}`,
-    `Quality Gate:      ${data.status === "completed" ? (data.integrityScore >= 70 ? "PASS" : "REVIEW") : "N/A"}`,
+    `Quality Gate:      ${data.status === "completed" ? ((data.trustSignals?.qualityGatePassed ?? (data.integrityScore >= 70)) ? "PASS" : "REVIEW") : "N/A"}`,
     `Result: ${data.proof?.validationResult || "Pending"}`,
     "",
     "─── VERIFICATION ─────────────────────────────────────────────",

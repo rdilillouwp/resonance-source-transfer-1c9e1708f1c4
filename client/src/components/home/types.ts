@@ -90,6 +90,7 @@ export interface PublicStatus {
   phaseTimeline?: PhaseTimelineEntry[];
   integrityScore?: number;
   certificationTier?: string;
+  qualityGatePassed?: boolean;
   proof?: ExecutionProof | null;
   estimatedCostUsd?: number | null;
   estimatedWaterMl?: number | null;

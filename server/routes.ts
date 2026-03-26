@@ -8895,6 +8895,7 @@ Be specific about content differences, not process details. Do not mention inter
         timeline: isAdmin ? timeline : userTimeline,
         integrityScore,
         certificationTier: getCertificationTier(status, integrityScore),
+        qualityGatePassed: (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable") ? (integrityScore >= 70) : undefined,
         proof: (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? proof : null,
         estimatedCostUsd: (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? estimatedCostUsd : null,
         estimatedWaterMl: (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? estimatedWaterMl : null,
