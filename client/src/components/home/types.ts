@@ -39,7 +39,7 @@ export interface ExecutionProof {
   integrityScore: number;
   inputHash: string;
   executionHash: string;
-  validationResult: "CERTIFIED" | "BLOCKED";
+  validationResult: "CERTIFIED" | "BLOCKED" | "Validated Analysis" | string;
   hashChain?: {
     chain: string[];
     rootHash: string;

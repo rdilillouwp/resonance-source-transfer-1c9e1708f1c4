@@ -279,7 +279,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               const s = status?.integrityScore ?? 0;
               const qualityPassed = status?.qualityGatePassed ?? (s >= 70);
               const cfg = qualityPassed
-                ? { bg: "rgba(0,229,255,0.10)", border: "rgba(0,229,255,0.38)", color: "rgba(0,229,255,0.92)", label: "CERTIFIED", icon: <CheckCircle2 className="w-2 h-2" /> }
+                ? { bg: "rgba(0,229,255,0.10)", border: "rgba(0,229,255,0.38)", color: "rgba(0,229,255,0.92)", label: "Validated", icon: <CheckCircle2 className="w-2 h-2" /> }
                 : { bg: "rgba(255,191,0,0.10)", border: "rgba(255,191,0,0.30)", color: "rgba(255,191,0,0.70)", label: "COMPLETED — NEEDS REVIEW", icon: <AlertTriangle className="w-2 h-2" /> };
               return (
                 <span className="inline-flex items-center gap-1 text-[12px] font-mono font-bold px-1.5 py-0.5 rounded"
@@ -505,7 +505,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
         const qualityPassed = status?.qualityGatePassed ?? (s >= 70);
         const isCompleted = runState === "completed";
         const sealConfig = isCompleted && qualityPassed
-          ? { border: "rgba(0,229,255,0.92)", bg: "rgba(0,229,255,0.05)", shadow: "0 0 30px rgba(0,229,255,0.10)", icon: <Shield className="w-6 h-6" style={{ color: "rgba(0,229,255,0.92)" }} />, label: "CERTIFIED", labelColor: "rgba(0,229,255,0.95)" }
+          ? { border: "rgba(0,229,255,0.92)", bg: "rgba(0,229,255,0.05)", shadow: "0 0 30px rgba(0,229,255,0.10)", icon: <Shield className="w-6 h-6" style={{ color: "rgba(0,229,255,0.92)" }} />, label: "Validated", labelColor: "rgba(0,229,255,0.95)" }
           : isCompleted
           ? { border: "rgba(255,191,0,0.40)", bg: "rgba(255,191,0,0.05)", shadow: "0 0 30px rgba(255,191,0,0.08)", icon: <AlertTriangle className="w-6 h-6" style={{ color: "rgba(255,191,0,0.60)" }} />, label: "COMPLETED — NEEDS REVIEW", labelColor: "rgba(255,191,0,0.80)" }
           : { border: "rgba(239,68,68,0.30)", bg: "rgba(239,68,68,0.05)", shadow: "0 0 30px rgba(239,68,68,0.08)", icon: <Lock className="w-6 h-6" style={{ color: "rgba(239,68,68,0.60)" }} />, label: "REVIEW REQUIRED", labelColor: "rgba(239,68,68,0.70)" };

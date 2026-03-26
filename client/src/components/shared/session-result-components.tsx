@@ -182,8 +182,8 @@ export function CertificationSeal({
     : "hsl(var(--destructive))";
   const titleText = isCertified
     ? data.autoCorrected
-      ? "CERTIFIED (AUTO-RECOVERY)"
-      : "CERTIFIED"
+      ? "Validated (AUTO-RECOVERY)"
+      : "Validated Analysis"
     : isCompletedNeedsReview
     ? "COMPLETED — NEEDS REVIEW"
     : isKnowledgeGap

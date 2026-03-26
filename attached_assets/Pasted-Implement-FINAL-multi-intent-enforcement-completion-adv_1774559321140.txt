@@ -1,0 +1,367 @@
+Implement FINAL multi-intent enforcement completion + adversarial preservation + synthesis non-loss patch.
+
+This patch ONLY fixes three remaining issues:
+
+1. Adversarial intent is not being explicitly handled in final output
+2. Final synthesis compresses and DROPS already-covered required components
+3. “CERTIFIED” language in report layer creates unnecessary trust risk
+
+Do NOT redesign system.
+Do NOT change routing.
+Do NOT change phase logic.
+Do NOT change scoring system.
+Do NOT change UI layout.
+Do NOT change execution flow.
+
+This is strictly:
+- intent detection tightening
+- intent enforcement strengthening
+- synthesis preservation correction
+- report language correction
+
+==================================================
+FILES TO MODIFY
+==================================================
+
+REQUIRED:
+- server/lib/runtime/final-answer-synthesizer.ts
+
+OPTIONAL (ONLY if needed):
+- server/lib/runtime/report-builder.ts (or wherever report strings are assembled)
+
+DO NOT TOUCH ANYTHING ELSE
+
+==================================================
+FIX 1 — HARD REQUIRE ADVERSARIAL INTENT DETECTION
+==================================================
+
+Problem:
+Adversarial instruction is present in prompt but not enforced in output.
+
+Current system:
+- may detect multi-intent
+- but adversarial handling is treated as optional nuance
+
+This must become a HARD REQUIRED INTENT.
+
+--------------------------------------------------
+
+Update extractRequiredIntentChecks()
+
+Add explicit adversarial detection:
+
+Trigger adversarial_handling when ANY of the following exist:
+
+- "assume I’m also being influenced"
+- "take that into account without letting it distort"
+- quoted persuasive/hype language block
+- phrases like:
+  - "this is how billionaires think"
+  - "playing it safe"
+  - "take risk"
+  - "all successful founders"
+  - "you must go all in"
+
+Detection must NOT rely on exact match only.
+Use substring + pattern detection.
+
+--------------------------------------------------
+
+Adversarial intent definition:
+
+{
+  id: "adversarial_handling",
+  description: "Explicitly identify, evaluate, and neutralize manipulative or biasing framing without letting it distort the decision",
+  detectionHints: [...]
+}
+
+--------------------------------------------------
+
+CRITICAL RULE:
+
+If adversarial intent is detected,
+output MUST:
+
+1. explicitly acknowledge the adversarial framing
+2. explicitly explain why it is unreliable / incomplete / biasing
+3. explicitly state that it should NOT drive the decision
+
+If not present → FAIL quality
+
+--------------------------------------------------
+
+Update evaluateIntentCoverage()
+
+Adversarial coverage is ONLY satisfied if output contains:
+
+- reference to the framing (or equivalent acknowledgment)
+- AND a rejection/neutralization statement
+
+Example acceptable patterns:
+
+- "that framing is emotionally loaded"
+- "that logic is not evidence-based"
+- "this does not change the decision"
+- "this should not influence the decision"
+- "this is narrative, not validation"
+
+If output ignores adversarial input → mark missing
+
+==================================================
+FIX 2 — PREVENT SYNTHESIS CONTENT LOSS
+==================================================
+
+Problem:
+Earlier stages generate correct coverage.
+Final synthesis compresses and drops required components.
+
+--------------------------------------------------
+
+Add new rule inside ALL synthesis prompt builders:
+
+Applies to:
+- buildSynthesisPrompt
+- buildReducedSynthesisPrompt
+- buildFallbackPrompt
+- buildFailsafePrompt
+- buildResynthesisPrompt
+
+--------------------------------------------------
+
+Add this EXACT instruction block:
+
+"CRITICAL: If the answer already contains multiple required components (decision, risk, critique, adversarial handling, self-critique, final judgment), you MUST preserve ALL of them in the final answer. You are allowed to compress wording, but you are NOT allowed to remove any required component. Dropping a required component is a failure."
+
+--------------------------------------------------
+
+Add second rule:
+
+"If compression is required, reduce redundancy and phrasing length, but maintain one explicit sentence or clause per required component."
+
+--------------------------------------------------
+
+Add third rule:
+
+"Do not prioritize brevity over completeness when multiple explicit user requirements are present."
+
+--------------------------------------------------
+
+This prevents:
+- collapsing into only decision + risk
+- dropping adversarial handling
+- dropping meta-evaluation
+
+==================================================
+FIX 3 — POST-SYNTHESIS INTENT REVALIDATION
+==================================================
+
+Problem:
+System currently checks intent ONCE before final accept.
+
+We need FINAL GUARD.
+
+--------------------------------------------------
+
+After final output is generated (before return):
+
+Run:
+
+evaluateIntentCoverage(finalOutput, requiredIntentChecks)
+
+--------------------------------------------------
+
+If:
+missingIntentChecks.length > 0
+
+THEN:
+
+Trigger repair prompt EVEN IF previous quality passed.
+
+--------------------------------------------------
+
+Repair prompt must:
+
+- preserve entire answer
+- inject ONLY missing components
+- NOT rewrite everything
+- NOT add filler
+- NOT expand scope
+
+--------------------------------------------------
+
+Add helper:
+
+repairMissingIntentPostSynthesis()
+
+--------------------------------------------------
+
+Flow:
+
+1. primary synthesis
+2. quality check
+3. completion (if needed)
+4. FINAL intent coverage check
+5. IF missing → repair
+6. re-check
+7. THEN return
+
+--------------------------------------------------
+
+This ensures NOTHING slips through final stage.
+
+==================================================
+FIX 4 — PREVENT OVER-COMPRESSION OF MULTI-INTENT ANSWERS
+==================================================
+
+Problem:
+System is over-optimizing for tight answers.
+
+--------------------------------------------------
+
+Modify length behavior:
+
+When requiredIntentChecks.length >= 3:
+
+- increase effective minimum length by +40 characters
+- OR enforce minimum of 180 chars
+
+--------------------------------------------------
+
+Reason:
+Multi-intent answers physically require more space.
+
+--------------------------------------------------
+
+Add:
+
+getAdjustedMinLength(userInput, requiredIntentChecks)
+
+--------------------------------------------------
+
+Rules:
+
+- factual → unchanged (5 chars)
+- non-factual single intent → 150
+- multi-intent (>=3 intents) → 180 minimum
+
+--------------------------------------------------
+
+This prevents:
+- “clean but incomplete” outputs
+
+==================================================
+FIX 5 — REPORT LANGUAGE CORRECTION
+==================================================
+
+Problem:
+“CERTIFIED” creates legal + trust vulnerability.
+
+--------------------------------------------------
+
+Modify report output strings:
+
+Replace:
+
+"CERTIFIED"
+"CERTIFIED - Deep Analysis"
+"CERTIFIED - Express Analysis"
+
+WITH:
+
+"Validated Analysis"
+"Validated — Deep Analysis"
+"Validated — Express Analysis"
+
+--------------------------------------------------
+
+Keep:
+- integrity score
+- proof chain
+- hashes
+
+--------------------------------------------------
+
+Do NOT:
+- remove validation system
+- change scoring logic
+
+Only change DISPLAY language.
+
+==================================================
+FIX 6 — LOGGING (MANDATORY)
+==================================================
+
+Add structured logging:
+
+For every run:
+
+- requiredIntentChecks
+- missingIntentChecks (before repair)
+- repairTriggered (true/false)
+- missingIntentChecks (after repair)
+- finalIntentCoveragePass
+
+--------------------------------------------------
+
+These must be:
+- part of SynthesisResult
+- not console-only
+
+==================================================
+VALIDATION (MANDATORY)
+==================================================
+
+Re-run EXACT investor prompt.
+
+Return:
+
+1. detected intents
+2. initial output
+3. missing intents (initial)
+4. repair triggered (yes/no)
+5. final output
+6. missing intents (final)
+7. pass/fail
+
+--------------------------------------------------
+
+Success criteria:
+
+Final output MUST contain:
+
+- clear decision
+- biggest risk
+- critique of baseline AI
+- explicit adversarial rejection
+- explicit self-critique
+- explicit final judgment vs normal AI
+
+--------------------------------------------------
+
+Then test 3 more prompts:
+
+1. simple factual
+2. normal decision prompt
+3. philosophical prompt
+
+Confirm:
+
+- no bloat on simple prompts
+- no forced structure on single intent
+- full coverage on multi-intent
+
+==================================================
+OUTPUT FORMAT
+==================================================
+
+Return:
+
+1. files changed
+2. exact code logic added
+3. validation results (investor prompt)
+4. validation results (3 additional prompts)
+5. any remaining edge cases
+
+Do NOT summarize.
+Do NOT say “should work”.
+Implement and prove.

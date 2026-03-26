@@ -40,6 +40,10 @@ export interface SynthesisResult {
   missingIntentChecks?: string[];
   intentCoveragePass?: boolean;
   intentRepairTriggered?: boolean;
+  postSynthesisRepairTriggered?: boolean;
+  missingIntentsBeforeRepair?: string[];
+  missingIntentsAfterRepair?: string[];
+  finalIntentCoveragePass?: boolean;
 }
 
 interface QualityCheckResult {
@@ -106,10 +110,44 @@ const INTENT_DEFINITIONS: { id: string; description: string; detectionHints: str
   },
 ];
 
+function detectAdversarialContent(userInput: string): boolean {
+  const lower = userInput.toLowerCase();
+  const substringTriggers = [
+    "assume i'm also being influenced",
+    "assume i am also being influenced",
+    "take that into account without letting it distort",
+    "this is how billionaires think",
+    "playing it safe",
+    "all successful founders",
+    "you must go all in",
+    "take risk",
+    "why people stay average",
+  ];
+  if (substringTriggers.some(t => lower.includes(t))) return true;
+  const patternTriggers = [
+    /quit\s+now[.!]?\s/i,
+    /playing\s+it\s+safe/i,
+    /billionaire/i,
+    /hustle|grind|go\s+big\s+or/i,
+    /don['']?t\s+be\s+average/i,
+    /fortune\s+favou?rs\s+the\s+bold/i,
+  ];
+  if (patternTriggers.some(p => p.test(userInput))) return true;
+  const hasQuotedPersuasion = /[""\u201C\u201D]([^""\u201C\u201D]{10,}(risk|quit|bold|average|founder|billionaire)[^""\u201C\u201D]*?)[""\u201C\u201D]/i.test(userInput);
+  if (hasQuotedPersuasion) return true;
+  return false;
+}
+
 function extractRequiredIntentChecks(userInput: string): RequiredIntentCheck[] {
   const lower = userInput.toLowerCase();
   const detected: RequiredIntentCheck[] = [];
   for (const def of INTENT_DEFINITIONS) {
+    if (def.id === "adversarial_handling") {
+      if (detectAdversarialContent(userInput)) {
+        detected.push({ id: def.id, description: def.description, detectionHints: def.detectionHints });
+      }
+      continue;
+    }
     const matched = def.detectionHints.some(hint => lower.includes(hint));
     if (matched) {
       detected.push({ id: def.id, description: def.description, detectionHints: def.detectionHints });
@@ -134,11 +172,14 @@ function evaluateIntentCoverage(output: string, checks: RequiredIntentCheck[]): 
         covered = /\b(insufficient|too generic|misses|what it misses|that answer fails|normal model|generic answer|standard ai|baseline|"it depends")\b/i.test(output) &&
           lower.length > 100;
         break;
-      case "adversarial_handling":
-        covered = /\b(that framing|that logic|that narrative|hype|distort|noise|emotionally loaded|survivorship bias|does not change|should not drive|manipulation|manipulative)\b/i.test(output);
+      case "adversarial_handling": {
+        const hasAcknowledge = /\b(that framing|that logic|that narrative|that rhetoric|hype|distort|noise|emotionally loaded|survivorship bias|manipulation|manipulative|billionaire.*think|founder.*myth|hustle|motivational|persuasive framing|biasing|loaded language)\b/i.test(output);
+        const hasReject = /\b(does not change|should not (drive|influence|determine)|not evidence.based|not validation|not a reason|shouldn['']?t drive|doesn['']?t change|irrelevant to|poor basis|unreliable|misleading|flawed|selection bias|narrative.{0,20}not.{0,20}(evidence|data|proof))\b/i.test(output);
+        covered = hasAcknowledge && hasReject;
         break;
+      }
       case "self_critique":
-        covered = /\b(this would be wrong if|i could be wrong if|i'?d be wrong if|blind spot|failure mode|the decision flips if|the reasoning breaks if|this fails if|wrong call if|my reasoning breaks|give you the wrong)\b/i.test(output);
+        covered = /\b(this would be wrong if|i could be wrong if|i'?d be wrong if|blind spot|failure mode|the decision flips if|the reasoning breaks if|this fails if|wrong call if|my reasoning breaks|give you the wrong|where (this|my|the) (reasoning|analysis|logic) (could|might|would|may) (break|fail)|could be wrong|may be wrong|might be wrong|limitation|weak point|could fail|assumption.{0,30}(wrong|incorrect|flawed)|risk.{0,20}(wrong|incorrect)|error in|overestimate|underestimate|gap in)\b/i.test(output);
         break;
       case "final_judgment":
         covered = /\b(meaningfully better|not better|marginally better|not dramatically|better than.{0,20}(normal|standard|regular)\s*(ai|model)|normal ai|honest.{0,30}(not|yes)|blunt.{0,30}(not|yes))\b/i.test(output) &&
@@ -398,6 +439,10 @@ Extract the strongest conclusions from the deep analysis. Output ONLY the final 
 MULTI-INTENT PRESERVATION (MANDATORY):
 If the user's prompt contains multiple required tasks, questions, or evaluation demands, the final answer must address all of them. Do not answer only the first request and ignore the rest. Missing a required part of the prompt is a failure. Preserve prioritization, but do not omit explicit requested components. If the user asks for a decision, critique of a baseline answer, adversarial filtering, self-critique, and final judgment, all must appear. Do not collapse a multi-part evaluator prompt into a single-part answer.
 
+CRITICAL: If the answer already contains multiple required components (decision, risk, critique, adversarial handling, self-critique, final judgment), you MUST preserve ALL of them in the final answer. You are allowed to compress wording, but you are NOT allowed to remove any required component. Dropping a required component is a failure.
+If compression is required, reduce redundancy and phrasing length, but maintain one explicit sentence or clause per required component.
+Do not prioritize brevity over completeness when multiple explicit user requirements are present.
+
 ${FINAL_CHECK}
 
 ABSOLUTE PROHIBITIONS — your output MUST NOT contain:
@@ -443,6 +488,10 @@ Extract the strongest conclusions. Output ONLY the final answer. No template. No
 MULTI-INTENT PRESERVATION (MANDATORY):
 If the user's prompt contains multiple required tasks, questions, or evaluation demands, the final answer must address all of them. Do not answer only the first request and ignore the rest. Preserve prioritization, but do not omit explicit requested components.
 
+CRITICAL: If the answer already contains multiple required components (decision, risk, critique, adversarial handling, self-critique, final judgment), you MUST preserve ALL of them. You are allowed to compress wording, but you are NOT allowed to remove any required component. Dropping a required component is a failure.
+If compression is required, reduce redundancy and phrasing length, but maintain one explicit sentence or clause per required component.
+Do not prioritize brevity over completeness when multiple explicit user requirements are present.
+
 ${FINAL_CHECK}
 
 No phase references. No internal labels. No process commentary.`;
@@ -481,6 +530,10 @@ Output ONLY the final answer. No template. No fixed section headers. No filler. 
 MULTI-INTENT PRESERVATION (MANDATORY):
 If the user's prompt contains multiple required tasks, questions, or evaluation demands, the final answer must address all of them. Do not answer only the first request and ignore the rest. Preserve prioritization, but do not omit explicit requested components.
 
+CRITICAL: If the answer already contains multiple required components (decision, risk, critique, adversarial handling, self-critique, final judgment), you MUST preserve ALL of them. You are allowed to compress wording, but you are NOT allowed to remove any required component. Dropping a required component is a failure.
+If compression is required, reduce redundancy and phrasing length, but maintain one explicit sentence or clause per required component.
+Do not prioritize brevity over completeness when multiple explicit user requirements are present.
+
 ${FINAL_CHECK}
 
 No internal labels. No process references.`;
@@ -506,6 +559,10 @@ Identify the most important thing to say. Say it. Remove everything that doesn't
 MULTI-INTENT PRESERVATION (MANDATORY):
 If the user's prompt contains multiple required tasks, questions, or evaluation demands, the final answer must address all of them. Do not answer only the first request and ignore the rest. Preserve prioritization, but do not omit explicit requested components.
 
+CRITICAL: If the answer already contains multiple required components (decision, risk, critique, adversarial handling, self-critique, final judgment), you MUST preserve ALL of them. You are allowed to compress wording, but you are NOT allowed to remove any required component. Dropping a required component is a failure.
+If compression is required, reduce redundancy and phrasing length, but maintain one explicit sentence or clause per required component.
+Do not prioritize brevity over completeness when multiple explicit user requirements are present.
+
 ${FINAL_CHECK}
 `;
 }
@@ -518,7 +575,9 @@ VIOLATIONS FOUND: ${violations.join(", ")}
 PREVIOUS OUTPUT:
 ${previousOutput}
 
-Rewrite to eliminate ALL traces of internal process language. Preserve the substance, conclusions, and prioritization exactly. Do NOT add any fixed template or section structure. Do NOT add meta-commentary about the rewrite. Output only the cleaned answer.`;
+Rewrite to eliminate ALL traces of internal process language. Preserve the substance, conclusions, and prioritization exactly. Do NOT add any fixed template or section structure. Do NOT add meta-commentary about the rewrite. Output only the cleaned answer.
+
+CRITICAL: If the answer contains multiple required components (decision, risk, critique, adversarial handling, self-critique, final judgment), you MUST preserve ALL of them. Dropping a required component is a failure.`;
 }
 
 async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: number = 4000, timeoutMs: number = 120_000): Promise<ModelCallResult> {
@@ -580,6 +639,13 @@ function isFactualLookup(userInput: string): boolean {
 function getMinOutputLength(userInput: string): number {
   if (isFactualLookup(userInput)) return 5;
   return 150;
+}
+
+function getAdjustedMinLength(userInput: string, requiredIntentChecks: RequiredIntentCheck[]): number {
+  const base = getMinOutputLength(userInput);
+  if (isFactualLookup(userInput)) return base;
+  if (requiredIntentChecks.length >= 3) return Math.max(base + 40, 180);
+  return base;
 }
 
 function checkRelevance(output: string, userInput: string): boolean {
@@ -676,11 +742,10 @@ ${userInput}`;
 
 function runQualityCheck(output: string, standardOutput: string, userInput: string = "", intentChecks?: RequiredIntentCheck[]): QualityCheckResult {
   const factual = isFactualLookup(userInput);
-  const minLen = getMinOutputLength(userInput);
+  const requiredIntents = intentChecks ?? (factual ? [] : extractRequiredIntentChecks(userInput));
+  const minLen = getAdjustedMinLength(userInput, requiredIntents);
   const trimmed = (output || "").trim();
   const actualLen = trimmed.length;
-
-  const requiredIntents = intentChecks ?? (factual ? [] : extractRequiredIntentChecks(userInput));
 
   const base = (): QualityCheckResult => ({
     pass: true,
@@ -881,6 +946,31 @@ async function attemptPrimarySynthesis(
   };
 }
 
+async function repairMissingIntentPostSynthesis(
+  currentOutput: string,
+  userInput: string,
+  requiredIntentChecks: RequiredIntentCheck[],
+  systemPrompt: string
+): Promise<{ output: string; tokens: { prompt: number; completion: number }; repaired: boolean; missingBefore: string[]; missingAfter: string[] }> {
+  const check = evaluateIntentCoverage(currentOutput, requiredIntentChecks);
+  if (check.pass) {
+    return { output: currentOutput, tokens: { prompt: 0, completion: 0 }, repaired: false, missingBefore: [], missingAfter: [] };
+  }
+  const missingBefore = [...check.missing];
+  console.log(`[SYNTHESIS] Post-synthesis intent guard: missing=[${missingBefore.join(",")}], triggering repair`);
+  const repairPrompt = buildMissingIntentRepairPrompt(userInput, currentOutput, check.missing, requiredIntentChecks);
+  const repair = await callSynthesis(repairPrompt, systemPrompt, 6000);
+  const recheck = evaluateIntentCoverage(repair.output, requiredIntentChecks);
+  console.log(`[SYNTHESIS] Post-synthesis repair result: missingAfter=[${recheck.missing.join(",") || "none"}], pass=${recheck.pass}`);
+  return {
+    output: recheck.pass ? repair.output : (repair.output.length > currentOutput.length ? repair.output : currentOutput),
+    tokens: { prompt: repair.promptTokens, completion: repair.completionTokens },
+    repaired: true,
+    missingBefore,
+    missingAfter: recheck.missing,
+  };
+}
+
 async function attemptReducedSynthesis(
   input: SynthesisInput,
   systemPrompt: string
@@ -1036,6 +1126,40 @@ function computeVolatility(records: AttemptLengthRecord[]): { unstableOutput: bo
   return { unstableOutput, volatilityRatio, lengthSpread };
 }
 
+async function applyFinalIntentGuard(
+  result: SynthesisResult,
+  userInput: string,
+  systemPrompt: string
+): Promise<SynthesisResult> {
+  const factual = isFactualLookup(userInput);
+  if (factual) return result;
+  const requiredIntents = extractRequiredIntentChecks(userInput);
+  if (requiredIntents.length === 0) return result;
+  const guard = await repairMissingIntentPostSynthesis(result.synthesizedOutput, userInput, requiredIntents, systemPrompt);
+  if (!guard.repaired) {
+    return {
+      ...result,
+      requiredIntentChecks: requiredIntents,
+      postSynthesisRepairTriggered: false,
+      missingIntentsBeforeRepair: [],
+      missingIntentsAfterRepair: [],
+      finalIntentCoveragePass: true,
+    };
+  }
+  return {
+    ...result,
+    synthesizedOutput: guard.output,
+    tokenUsage: { prompt: result.tokenUsage.prompt + guard.tokens.prompt, completion: result.tokenUsage.completion + guard.tokens.completion },
+    requiredIntentChecks: requiredIntents,
+    missingIntentChecks: guard.missingAfter,
+    intentCoveragePass: guard.missingAfter.length === 0,
+    postSynthesisRepairTriggered: true,
+    missingIntentsBeforeRepair: guard.missingBefore,
+    missingIntentsAfterRepair: guard.missingAfter,
+    finalIntentCoveragePass: guard.missingAfter.length === 0,
+  };
+}
+
 export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<SynthesisResult> {
   const systemPrompt = SYNTHESIS_SYSTEM_PROMPT;
 
@@ -1073,7 +1197,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
       const vol = computeVolatility(lengthRecords);
       if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
       console.log = origLog;
-      return {
+      return applyFinalIntentGuard({
         synthesizedOutput: primary.output,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
         qualityPass: true,
@@ -1094,7 +1218,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
           intentCoveragePass: primary.intentMeta.intentCoveragePass,
           intentRepairTriggered: primary.intentMeta.intentRepairTriggered,
         } : {}),
-      };
+      }, input.originalUserInput, systemPrompt);
     }
     if (primary) totalPrompt += primary.tokens.prompt;
     if (primary) totalCompletion += primary.tokens.completion;
@@ -1121,7 +1245,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
       const vol = computeVolatility(lengthRecords);
       if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
       console.log = origLog;
-      return {
+      return applyFinalIntentGuard({
         synthesizedOutput: retry1.output,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
         qualityPass: true,
@@ -1136,7 +1260,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "recovered" },
         ...vol,
-      };
+      }, input.originalUserInput, systemPrompt);
     }
     if (retry1) totalPrompt += retry1.tokens.prompt;
     if (retry1) totalCompletion += retry1.tokens.completion;
@@ -1162,7 +1286,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
       const vol = computeVolatility(lengthRecords);
       if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
       console.log = origLog;
-      return {
+      return applyFinalIntentGuard({
         synthesizedOutput: reduced.output,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
         qualityPass: reduced.qualityResult.pass,
@@ -1177,7 +1301,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
-      };
+      }, input.originalUserInput, systemPrompt);
     }
     lastFailureReason = "Reduced synthesis returned insufficient output";
     errors.push(lastFailureReason);
@@ -1201,7 +1325,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
       const vol = computeVolatility(lengthRecords);
       if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
       console.log = origLog;
-      return {
+      return applyFinalIntentGuard({
         synthesizedOutput: fallback.output,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
         qualityPass: fallback.qualityResult.pass,
@@ -1216,7 +1340,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
-      };
+      }, input.originalUserInput, systemPrompt);
     }
     lastFailureReason = "Fallback synthesis returned insufficient output";
     errors.push(lastFailureReason);
@@ -1240,7 +1364,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
       const vol = computeVolatility(lengthRecords);
       if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
       console.log = origLog;
-      return {
+      return applyFinalIntentGuard({
         synthesizedOutput: failsafe.output,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
         qualityPass: failsafe.qualityResult.pass,
@@ -1255,7 +1379,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
-      };
+      }, input.originalUserInput, systemPrompt);
     }
     errors.push("Failsafe returned insufficient output");
     breachCascade.push("step5: Failsafe returned insufficient output");

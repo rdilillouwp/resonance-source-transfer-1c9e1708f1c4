@@ -160,7 +160,7 @@ function buildProof(
   } else if (allRouteCompleted) {
     if (integrityScore < 50) validationResult = "NEEDS REVIEW";
     else if (integrityScore < 75) validationResult = autoCorrected ? "PROVISIONAL - AUTO-CORRECTED" : "PROVISIONAL";
-    else validationResult = autoCorrected ? "CERTIFIED - AUTO-CORRECTED" : "CERTIFIED";
+    else validationResult = autoCorrected ? "Validated Analysis - AUTO-CORRECTED" : "Validated Analysis";
   } else {
     validationResult = "BLOCKED";
   }

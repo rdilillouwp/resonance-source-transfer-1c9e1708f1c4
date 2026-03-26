@@ -489,7 +489,7 @@ function RunCard({ run, label }: { run: RunSummary; label: string }) {
               : "bg-red-500/20 text-red-400 border-red-500/30"
             }
           >
-            {run.certificationValid ? "CERTIFIED" : "NOT CERTIFIED"}
+            {run.certificationValid ? "Validated" : "Not Validated"}
           </Badge>
         </CardTitle>
       </CardHeader>

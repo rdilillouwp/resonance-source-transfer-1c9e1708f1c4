@@ -265,7 +265,7 @@ describe("Route Governance Module", () => {
     it("express certification includes Express Analysis", () => {
       const label = getRouteAwareCertificationLabel("express", "completed", false);
       expect(label).toContain("Express Analysis");
-      expect(label).toContain("CERTIFIED");
+      expect(label).toContain("Validated");
     });
 
     it("deep certification includes Deep Analysis", () => {

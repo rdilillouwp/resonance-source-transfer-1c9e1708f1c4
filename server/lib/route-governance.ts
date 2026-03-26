@@ -341,8 +341,8 @@ export function getRouteAwareCertificationLabel(
 
   if (score < 50) return `NEEDS REVIEW - ${depthLabel}`;
   if (score < 75) return `PROVISIONAL - ${depthLabel}`;
-  if (autoCorrected) return `CERTIFIED - ${depthLabel} (Auto-Corrected)`;
-  return `CERTIFIED - ${depthLabel}`;
+  if (autoCorrected) return `Validated — ${depthLabel} (Auto-Corrected)`;
+  return `Validated — ${depthLabel}`;
 }
 
 export type CertificationTier = "certified" | "provisional" | "review_required";

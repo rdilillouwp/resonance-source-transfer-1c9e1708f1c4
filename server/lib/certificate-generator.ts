@@ -15,7 +15,7 @@ function getStatusConfig(status: string, wasAutoCorrected: boolean, integritySco
   const score = integrityScore ?? 100;
   if (s === "completed" && score >= 75) {
     return {
-      label: wasAutoCorrected ? "CERTIFIED - AUTO-CORRECTED" : "CERTIFIED IP RECORD",
+      label: wasAutoCorrected ? "Validated — AUTO-CORRECTED" : "Validated IP Record",
       subtitle: "Execution completed successfully",
       accentColor: "#00e5ff",
       badgeBg: "rgba(0,229,255,0.12)",
@@ -80,7 +80,7 @@ export async function generateCertificate(sessionId: number, statusOverride?: st
 
   const isSuccess = status === "completed";
   const certifiedOutput = finalPhaseLog?.output?.slice(0, 3000)
-    ?? (isSuccess ? "[Certified output not yet available - session may still be processing]" : "[Partial output - session did not complete successfully]");
+    ?? (isSuccess ? "[Validated output not yet available - session may still be processing]" : "[Partial output - session did not complete successfully]");
 
   const lastPassedLog = logs.filter(l => l.action === "phase_passed" && l.output).pop();
   const partialOutput = !isSuccess && !finalPhaseLog && lastPassedLog
@@ -164,7 +164,7 @@ export async function generateCertificate(sessionId: number, statusOverride?: st
         <p style="font-size:11px;color:${config.accentColor};text-transform:uppercase;letter-spacing:1px;margin:0 0 12px 0;">Use this template if your work is falsely claimed</p>
         <p style="font-size:13px;color:#b0b8c8;line-height:1.7;margin:0 0 8px 0;">To: [Platform DMCA Agent]<br/>Re: Counter-notification for content removed from [URL]</p>
         <p style="font-size:13px;color:#b0b8c8;line-height:1.7;margin:0 0 8px 0;">I am the creator of the content identified in this record (RESONANCE Session ${session.id}, processed ${sessionDate}). I have a good faith belief that the content was removed as a result of mistake or misidentification.</p>
-        <p style="font-size:13px;color:#b0b8c8;line-height:1.7;margin:0 0 8px 0;">My work is original and was created independently. Proof of creation and symbolic originality is documented in the RESONANCE certified execution record attached (Session ${session.id}).</p>
+        <p style="font-size:13px;color:#b0b8c8;line-height:1.7;margin:0 0 8px 0;">My work is original and was created independently. Proof of creation and symbolic originality is documented in the RESONANCE validated execution record attached (Session ${session.id}).</p>
         <p style="font-size:13px;color:#b0b8c8;line-height:1.7;margin:0 0 8px 0;">I consent to jurisdiction of the federal district court for the judicial district in which my address is located, and I will accept service of process from the complainant.</p>
         <p style="font-size:13px;color:#888;margin:12px 0 0 0;">Signature: _______________________<br/>Date: ${sessionDate}</p>
       </div>
@@ -212,12 +212,12 @@ export async function generateCertificate(sessionId: number, statusOverride?: st
       <tr><td style="padding:6px 0;color:#888;font-size:12px;" class="mono">Protocol Status</td><td style="padding:6px 0;font-size:13px;font-weight:600;color:${config.accentColor};">${escHtml(status.toUpperCase())}</td></tr>
       <tr><td style="padding:6px 0;color:#888;font-size:12px;" class="mono">Generated At</td><td style="padding:6px 0;color:#b0b8c8;font-size:13px;">${generatedAt}</td></tr>
     </table>
-    ${isSuccess ? `<p style="font-size:13px;color:#8a93a8;line-height:1.7;margin-top:14px;">This record certifies that the content identified above was processed through the RESONANCE enforcement protocol and that the certified output was produced under the conditions documented in this record.</p>` : `<p style="font-size:13px;color:#8a93a8;line-height:1.7;margin-top:14px;">This record documents that the content identified above was submitted to the RESONANCE protocol. The session did not complete successfully. See status above for details.</p>`}
+    ${isSuccess ? `<p style="font-size:13px;color:#8a93a8;line-height:1.7;margin-top:14px;">This record confirms that the content identified above was processed through the RESONANCE enforcement protocol and that the validated output was produced under the conditions documented in this record.</p>` : `<p style="font-size:13px;color:#8a93a8;line-height:1.7;margin-top:14px;">This record documents that the content identified above was submitted to the RESONANCE protocol. The session did not complete successfully. See status above for details.</p>`}
   </div>
 
   <!-- Section 2: Output Record -->
   <div style="margin-top:28px;">
-    <h2 style="font-size:14px;color:${config.accentColor};letter-spacing:2px;text-transform:uppercase;margin:0 0 14px 0;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,0.08);">2. ${isSuccess ? "CERTIFIED OUTPUT RECORD" : "OUTPUT RECORD"}</h2>
+    <h2 style="font-size:14px;color:${config.accentColor};letter-spacing:2px;text-transform:uppercase;margin:0 0 14px 0;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,0.08);">2. ${isSuccess ? "VALIDATED OUTPUT RECORD" : "OUTPUT RECORD"}</h2>
     <div style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);border-radius:6px;padding:16px;margin-top:8px;">
       <pre style="margin:0;white-space:pre-wrap;word-break:break-word;font-size:12px;line-height:1.6;color:#8a93a8;font-family:'JetBrains Mono','SF Mono','Fira Code',monospace;">${escHtml(certifiedOutput)}</pre>
     </div>
