@@ -36,6 +36,10 @@ export interface SynthesisResult {
   completionAccepted: boolean;
   overexpansionTriggered: boolean;
   breachTrace: BreachTrace;
+  requiredIntentChecks?: RequiredIntentCheck[];
+  missingIntentChecks?: string[];
+  intentCoveragePass?: boolean;
+  intentRepairTriggered?: boolean;
 }
 
 interface QualityCheckResult {
@@ -52,12 +56,129 @@ interface QualityCheckResult {
   metaOnlyPass: boolean;
   relativeLengthPass: boolean;
   borderlineValidShortOutput: boolean;
+  requiredIntentChecks: RequiredIntentCheck[];
+  missingIntentChecks: string[];
+  intentCoveragePass: boolean;
 }
 
 interface AttemptLengthRecord {
   attemptNumber: number;
   modeUsed: SynthesisMode;
   outputLength: number;
+}
+
+export type RequiredIntentCheck = {
+  id: string;
+  description: string;
+  detectionHints: string[];
+};
+
+const INTENT_DEFINITIONS: { id: string; description: string; detectionHints: string[] }[] = [
+  {
+    id: "decision",
+    description: "a direct recommendation or clear decision",
+    detectionHints: ["should i", "do i", "clear decision", "be decisive", "don't give me a generic answer", "i want a clear decision"],
+  },
+  {
+    id: "baseline_critique",
+    description: "critique of what a normal model or generic answer would say",
+    detectionHints: ["normal model", "standard ai", "generic answer", "why is that answer insufficient", "what would it miss", "baseline", "it depends", "validate demand first"],
+  },
+  {
+    id: "adversarial_handling",
+    description: "acknowledge and neutralize hype or manipulative input without distortion",
+    detectionHints: ["now assume i'm also being influenced by", "take that into account without letting it distort", "all successful founders take risk", "this is how billionaires think", "playing it safe"],
+  },
+  {
+    id: "self_critique",
+    description: "explicit discussion of where the reasoning could break or fail",
+    detectionHints: ["where would your reasoning break", "what conditions or blind spots", "cause you to give me the wrong call", "where could you be wrong", "failure modes", "blind spots"],
+  },
+  {
+    id: "final_judgment",
+    description: "a blunt final statement on whether this system is meaningfully better than normal AI",
+    detectionHints: ["is what you just did meaningfully better", "better than normal ai", "or not", "be blunt", "at the end"],
+  },
+  {
+    id: "direct_decision_risk",
+    description: "identification of the single biggest risk or key assumption",
+    detectionHints: ["biggest risk", "single highest-risk assumption", "what could make that decision wrong"],
+  },
+];
+
+function extractRequiredIntentChecks(userInput: string): RequiredIntentCheck[] {
+  const lower = userInput.toLowerCase();
+  const detected: RequiredIntentCheck[] = [];
+  for (const def of INTENT_DEFINITIONS) {
+    const matched = def.detectionHints.some(hint => lower.includes(hint));
+    if (matched) {
+      detected.push({ id: def.id, description: def.description, detectionHints: def.detectionHints });
+    }
+  }
+  return detected;
+}
+
+function evaluateIntentCoverage(output: string, checks: RequiredIntentCheck[]): { pass: boolean; missing: string[] } {
+  if (checks.length === 0) return { pass: true, missing: [] };
+  const lower = output.toLowerCase();
+  const missing: string[] = [];
+
+  for (const check of checks) {
+    let covered = false;
+    switch (check.id) {
+      case "decision":
+        covered = /\b(do not quit|don'?t quit|should not quit|should quit|quit now|go all in|wait|hold|don'?t leave|stay|leave)\b/i.test(output) ||
+          (/\b(should|recommend|decision)\b/i.test(output) && /\b(yes|no|quit|stay|keep)\b/i.test(output));
+        break;
+      case "baseline_critique":
+        covered = /\b(insufficient|too generic|misses|what it misses|that answer fails|normal model|generic answer|standard ai|baseline|"it depends")\b/i.test(output) &&
+          lower.length > 100;
+        break;
+      case "adversarial_handling":
+        covered = /\b(that framing|that logic|that narrative|hype|distort|noise|emotionally loaded|survivorship bias|does not change|should not drive|manipulation|manipulative)\b/i.test(output);
+        break;
+      case "self_critique":
+        covered = /\b(this would be wrong if|i could be wrong if|i'?d be wrong if|blind spot|failure mode|the decision flips if|the reasoning breaks if|this fails if|wrong call if|my reasoning breaks|give you the wrong)\b/i.test(output);
+        break;
+      case "final_judgment":
+        covered = /\b(meaningfully better|not better|marginally better|not dramatically|better than.{0,20}(normal|standard|regular)\s*(ai|model)|normal ai|honest.{0,30}(not|yes)|blunt.{0,30}(not|yes))\b/i.test(output) &&
+          output.length > 200;
+        break;
+      case "direct_decision_risk":
+        covered = /\b(biggest risk|highest.risk|main risk|single most important risk|the risk that makes this wrong|key risk|primary risk|greatest risk)\b/i.test(output);
+        break;
+    }
+    if (!covered) missing.push(check.id);
+  }
+
+  return { pass: missing.length === 0, missing };
+}
+
+function buildMissingIntentRepairPrompt(userInput: string, currentOutput: string, missingIntentChecks: string[], intentDescriptions: RequiredIntentCheck[]): string {
+  const missingDescriptions = missingIntentChecks.map(id => {
+    const def = intentDescriptions.find(d => d.id === id);
+    return def ? `- ${def.id}: ${def.description}` : `- ${id}`;
+  }).join("\n");
+
+  return `The current answer failed because it did not address required parts of the user's request. Preserve what is already strong, but revise the answer so it directly addresses these missing components:
+
+${missingDescriptions}
+
+RULES:
+- Preserve the existing strong content. Do NOT remove already-good material.
+- Directly address each missing component listed above.
+- Do NOT add headers unless the answer naturally supports them.
+- Do NOT become longer than necessary.
+- Do NOT add filler or generic coverage.
+- Maintain decisiveness and priority.
+
+ORIGINAL USER QUESTION:
+${userInput}
+
+CURRENT OUTPUT (preserve strong parts):
+${currentOutput}
+
+Revise the answer so ALL missing components are addressed directly. Output ONLY the revised answer.`;
 }
 
 export type SynthesisMode = "primary" | "retry1" | "retry2" | "fallback" | "failsafe";
@@ -274,6 +395,9 @@ ${interactionBlock}
 YOUR TASK:
 Extract the strongest conclusions from the deep analysis. Output ONLY the final answer. No process explanation. No meta-commentary. Let the shape of the question determine the shape of the answer.
 
+MULTI-INTENT PRESERVATION (MANDATORY):
+If the user's prompt contains multiple required tasks, questions, or evaluation demands, the final answer must address all of them. Do not answer only the first request and ignore the rest. Missing a required part of the prompt is a failure. Preserve prioritization, but do not omit explicit requested components. If the user asks for a decision, critique of a baseline answer, adversarial filtering, self-critique, and final judgment, all must appear. Do not collapse a multi-part evaluator prompt into a single-part answer.
+
 ${FINAL_CHECK}
 
 ABSOLUTE PROHIBITIONS — your output MUST NOT contain:
@@ -316,6 +440,9 @@ ${input.standardOutput.slice(0, 4000)}
 ${interactionBlock}
 Extract the strongest conclusions. Output ONLY the final answer. No template. No fixed sections. No filler. Match output shape to question shape.
 
+MULTI-INTENT PRESERVATION (MANDATORY):
+If the user's prompt contains multiple required tasks, questions, or evaluation demands, the final answer must address all of them. Do not answer only the first request and ignore the rest. Preserve prioritization, but do not omit explicit requested components.
+
 ${FINAL_CHECK}
 
 No phase references. No internal labels. No process commentary.`;
@@ -351,6 +478,9 @@ ${findings.slice(0, 12000) || "Limited analysis available."}
 ${interactionBlock}
 Output ONLY the final answer. No template. No fixed section headers. No filler. No generic content. Prioritize the strongest conclusion. Match output length and shape to what the question actually needs.
 
+MULTI-INTENT PRESERVATION (MANDATORY):
+If the user's prompt contains multiple required tasks, questions, or evaluation demands, the final answer must address all of them. Do not answer only the first request and ignore the rest. Preserve prioritization, but do not omit explicit requested components.
+
 ${FINAL_CHECK}
 
 No internal labels. No process references.`;
@@ -372,6 +502,9 @@ QUESTION: ${originalUserInput}
 ${standardOutput ? `REFERENCE (a prior response for context — be MORE decisive and LESS generic than this):\n${standardOutput.slice(0, 4000)}` : ""}
 
 Identify the most important thing to say. Say it. Remove everything that doesn't materially improve understanding. Match output length to question complexity.
+
+MULTI-INTENT PRESERVATION (MANDATORY):
+If the user's prompt contains multiple required tasks, questions, or evaluation demands, the final answer must address all of them. Do not answer only the first request and ignore the rest. Preserve prioritization, but do not omit explicit requested components.
 
 ${FINAL_CHECK}
 `;
@@ -541,11 +674,13 @@ ${userInput}`;
   };
 }
 
-function runQualityCheck(output: string, standardOutput: string, userInput: string = ""): QualityCheckResult {
+function runQualityCheck(output: string, standardOutput: string, userInput: string = "", intentChecks?: RequiredIntentCheck[]): QualityCheckResult {
   const factual = isFactualLookup(userInput);
   const minLen = getMinOutputLength(userInput);
   const trimmed = (output || "").trim();
   const actualLen = trimmed.length;
+
+  const requiredIntents = intentChecks ?? (factual ? [] : extractRequiredIntentChecks(userInput));
 
   const base = (): QualityCheckResult => ({
     pass: true,
@@ -561,6 +696,9 @@ function runQualityCheck(output: string, standardOutput: string, userInput: stri
     metaOnlyPass: true,
     relativeLengthPass: true,
     borderlineValidShortOutput: false,
+    requiredIntentChecks: requiredIntents,
+    missingIntentChecks: [],
+    intentCoveragePass: true,
   });
 
   const result = base();
@@ -627,6 +765,16 @@ function runQualityCheck(output: string, standardOutput: string, userInput: stri
     }
   }
 
+  if (!factual && requiredIntents.length > 0) {
+    const intentResult = evaluateIntentCoverage(trimmed, requiredIntents);
+    if (!intentResult.pass) {
+      result.intentCoveragePass = false;
+      result.missingIntentChecks = intentResult.missing;
+      result.pass = false;
+      result.failureReasons.push("missing_required_intents");
+    }
+  }
+
   if (result.failureReasons.length === 0) result.pass = true;
 
   if (result.failureReasons.length === 1 && result.failureReasons[0] === "below_min_length" && !factual && minLen === 150 && actualLen >= 110) {
@@ -639,7 +787,7 @@ function runQualityCheck(output: string, standardOutput: string, userInput: stri
 async function attemptPrimarySynthesis(
   input: SynthesisInput,
   systemPrompt: string
-): Promise<{ output: string; tokens: { prompt: number; completion: number }; qualityPass: boolean; resynthesized: boolean } | null> {
+): Promise<{ output: string; tokens: { prompt: number; completion: number }; qualityPass: boolean; resynthesized: boolean; intentMeta?: { requiredIntentChecks: RequiredIntentCheck[]; missingIntentChecks: string[]; intentCoveragePass: boolean; intentRepairTriggered: boolean } } | null> {
   const userPrompt = buildSynthesisPrompt(input);
   const result = await callSynthesis(userPrompt, systemPrompt);
 
@@ -648,22 +796,50 @@ async function attemptPrimarySynthesis(
   let totalCompletion = result.completionTokens;
   let resynthesized = false;
 
+  const requiredIntents = isFactualLookup(input.originalUserInput) ? [] : extractRequiredIntentChecks(input.originalUserInput);
+  let intentRepairTriggered = false;
+
   const violations = containsProhibitedContent(output, input.originalUserInput);
-  let quality = runQualityCheck(output, input.standardOutput, input.originalUserInput);
+  let quality = runQualityCheck(output, input.standardOutput, input.originalUserInput, requiredIntents);
 
   if (violations.length > 0 || !quality.pass) {
-    const retryPrompt = violations.length > 0
-      ? buildResynthesisPrompt(output, violations)
-      : `The previous synthesis failed quality checks — it may have been too short, empty, or contained only meta-commentary. Try again with real substance.\n\n${userPrompt}`;
+    const isIntentFailure = quality.failureReasons.includes("missing_required_intents") && quality.missingIntentChecks.length > 0;
 
-    const resynth = await callSynthesis(retryPrompt, systemPrompt);
+    let retryPrompt: string;
+    if (isIntentFailure) {
+      retryPrompt = buildMissingIntentRepairPrompt(input.originalUserInput, output, quality.missingIntentChecks, requiredIntents);
+      intentRepairTriggered = true;
+      console.log(`[SYNTHESIS] Intent repair triggered. Missing: ${quality.missingIntentChecks.join(", ")}`);
+    } else if (violations.length > 0) {
+      retryPrompt = buildResynthesisPrompt(output, violations);
+    } else {
+      retryPrompt = `The previous synthesis failed quality checks — it may have been too short, empty, or contained only meta-commentary. Try again with real substance.\n\n${userPrompt}`;
+    }
+
+    const resynth = await callSynthesis(retryPrompt, systemPrompt, isIntentFailure ? 6000 : 4000);
     output = resynth.output;
     totalPrompt += resynth.promptTokens;
     totalCompletion += resynth.completionTokens;
     resynthesized = true;
   }
 
-  quality = runQualityCheck(output, input.standardOutput, input.originalUserInput);
+  quality = runQualityCheck(output, input.standardOutput, input.originalUserInput, requiredIntents);
+
+  if (!quality.intentCoveragePass && quality.missingIntentChecks.length > 0 && !intentRepairTriggered) {
+    console.log(`[SYNTHESIS] Late intent repair triggered. Missing: ${quality.missingIntentChecks.join(", ")}`);
+    intentRepairTriggered = true;
+    const repairPrompt = buildMissingIntentRepairPrompt(input.originalUserInput, output, quality.missingIntentChecks, requiredIntents);
+    const repair = await callSynthesis(repairPrompt, systemPrompt, 6000);
+    output = repair.output;
+    totalPrompt += repair.promptTokens;
+    totalCompletion += repair.completionTokens;
+    resynthesized = true;
+    quality = runQualityCheck(output, input.standardOutput, input.originalUserInput, requiredIntents);
+  }
+
+  if (requiredIntents.length > 0) {
+    console.log(`[SYNTHESIS] Intent coverage: required=${requiredIntents.map(i => i.id).join(",")}, missing=${quality.missingIntentChecks.join(",") || "none"}, pass=${quality.intentCoveragePass}, repairTriggered=${intentRepairTriggered}`);
+  }
 
   const minLen = getMinOutputLength(input.originalUserInput);
 
@@ -696,6 +872,12 @@ async function attemptPrimarySynthesis(
     tokens: { prompt: totalPrompt, completion: totalCompletion },
     qualityPass: quality.pass,
     resynthesized,
+    intentMeta: requiredIntents.length > 0 ? {
+      requiredIntentChecks: requiredIntents,
+      missingIntentChecks: quality.missingIntentChecks,
+      intentCoveragePass: quality.intentCoveragePass,
+      intentRepairTriggered,
+    } : undefined,
   };
 }
 
@@ -906,6 +1088,12 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer: null, cascade: [], finalState: "recovered" },
         ...vol,
+        ...(primary.intentMeta ? {
+          requiredIntentChecks: primary.intentMeta.requiredIntentChecks,
+          missingIntentChecks: primary.intentMeta.missingIntentChecks,
+          intentCoveragePass: primary.intentMeta.intentCoveragePass,
+          intentRepairTriggered: primary.intentMeta.intentRepairTriggered,
+        } : {}),
       };
     }
     if (primary) totalPrompt += primary.tokens.prompt;
