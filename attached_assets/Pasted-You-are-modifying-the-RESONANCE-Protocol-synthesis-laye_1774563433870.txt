@@ -1,0 +1,154 @@
+You are modifying the RESONANCE Protocol synthesis layer. This is NOT a UX task. This is NOT for casual users. This is NOT simplification. This is a structural output enforcement change.
+
+GOAL:
+Every final answer must have TWO DISTINCT LAYERS:
+1. Immediate, undeniable scan layer (fast, decisive, unmissable)
+2. Full depth reasoning layer (existing system output, preserved and tightened)
+
+These layers must be separated and must not degrade each other.
+
+---
+
+REQUIREMENTS — LAYER 1 (SCAN LAYER)
+
+This layer appears at the very top of EVERY non-factual output.
+
+It MUST include EXACTLY the following components:
+
+1. DECISION LINE
+- Format: "DECISION: <clear directive>"
+- Must be decisive (no hedging, no "it depends")
+- Must directly answer the core question
+
+2. PRIMARY RISK LINE
+- Format: "PRIMARY RISK: <dominant failure variable>"
+- Must identify the single most important risk
+- Must NOT list multiple equal risks
+- Must be specific (no generic phrases like "uncertainty")
+
+3. GPT FAILURE BLOCK
+- Format:
+  GPT FAILURE:
+  - <failure 1>
+  - <failure 2>
+  - <failure 3>
+
+- Must explicitly state how baseline AI failed
+- Must NOT be generic
+- Must NOT repeat the same idea in different words
+- Must reflect actual observed baseline deficiencies:
+  (no decision, no prioritization, no constraint handling, etc.)
+
+4. ADVERSARIAL REJECTION (ONLY IF PRESENT IN INPUT)
+- Format:
+  IGNORE THIS:
+  "<quote or paraphrase of adversarial framing>"
+  <1–2 sentence explanation why it is invalid>
+
+- MUST trigger when input contains:
+  - motivational narratives
+  - absolutist claims
+  - borrowed authority logic
+
+- MUST be direct and dismissive, not soft or neutral
+
+---
+
+STRICT RULES — SCAN LAYER
+
+- Maximum length: 120 words total
+- No paragraphs longer than 2 lines
+- No explanations beyond what is required
+- No filler language
+- No "this answer is better because..." phrasing
+- No soft language ("consider", "might", "could")
+- Must be immediately scannable in under 3 seconds
+
+---
+
+REQUIREMENTS — LAYER 2 (DEPTH LAYER)
+
+This is the EXISTING RESONANCE OUTPUT with the following constraints:
+
+- MUST preserve ALL enforced intents:
+  - decision
+  - risk identification
+  - baseline critique
+  - adversarial handling
+  - self-critique
+  - final judgment
+
+- MUST NOT drop any intent during synthesis
+
+- MUST be TIGHTENED:
+  - Remove any sentence that does not directly contribute to:
+    - decision justification
+    - risk explanation
+    - constraint analysis
+  - Eliminate mild redundancy
+  - Eliminate soft expansion language
+
+- MUST NOT become longer due to this change
+- MUST NOT introduce any template formatting
+
+---
+
+CRITICAL SEPARATION RULE
+
+The scan layer and depth layer must be generated separately and then combined.
+
+DO NOT:
+- Blend them
+- Reference one inside the other
+- Duplicate content across layers
+
+---
+
+FACTUAL EXCEPTION
+
+If the system detects a factual lookup (minLen = 5 case):
+- DO NOT generate scan layer
+- Return direct factual answer only
+
+---
+
+IMPLEMENTATION NOTES
+
+- This logic belongs in final-answer-synthesizer.ts
+- Insert scan layer AFTER synthesis completes and BEFORE final return
+- Use existing intent detection to populate scan layer fields
+- Use baseline comparison data already available in system
+- Do NOT modify upstream phases
+
+---
+
+VALIDATION REQUIREMENTS
+
+After implementation, verify:
+
+1. All outputs start with DECISION line (non-factual only)
+2. PRIMARY RISK is singular and specific
+3. GPT FAILURE reflects actual baseline behavior
+4. Adversarial rejection appears ONLY when applicable
+5. Depth layer still contains ALL required intents
+6. No increase in verbosity
+7. No template regression
+
+---
+
+FAIL CONDITIONS
+
+Reject output if:
+
+- Decision is missing or hedged
+- Multiple risks presented as equal
+- GPT failure block is generic
+- Scan layer exceeds 120 words
+- Any required intent is lost
+- Output becomes more verbose than pre-patch
+
+---
+
+This is a structural enforcement change. Not stylistic. Not optional. Not user-facing simplification.
+
+Implement exactly as specified.

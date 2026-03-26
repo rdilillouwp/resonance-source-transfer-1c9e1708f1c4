@@ -1126,38 +1126,143 @@ function computeVolatility(records: AttemptLengthRecord[]): { unstableOutput: bo
   return { unstableOutput, volatilityRatio, lengthSpread };
 }
 
+const SCAN_LAYER_SYSTEM_PROMPT = "You generate structured scan headers for analytical outputs. You are terse, decisive, and never hedge. You never produce paragraphs. Maximum 120 words total.";
+
+async function generateScanLayer(
+  depthOutput: string,
+  userInput: string,
+  standardOutput: string,
+): Promise<string> {
+  const factual = isFactualLookup(userInput);
+  if (factual) return "";
+
+  const hasAdversarial = detectAdversarialContent(userInput);
+
+  const adversarialBlock = hasAdversarial
+    ? `\n5. ADVERSARIAL REJECTION — identify the manipulative framing in the user input. Format:\n  IGNORE THIS:\n  "<quote or paraphrase>"\n  <1-2 sentence dismissal>\n  Only include if present. Be direct and dismissive.`
+    : "";
+
+  const prompt = `Generate a scan header for the following analytical output.
+
+USER INPUT:
+${userInput}
+
+STANDARD AI RESPONSE (baseline — this is what failed):
+${standardOutput.slice(0, 4000)}
+
+PROTOCOL OUTPUT (the real answer):
+${depthOutput.slice(0, 6000)}
+
+REQUIRED FORMAT (output ONLY this, nothing else):
+
+1. DECISION LINE — format exactly: "DECISION: <clear directive>"
+   Must be decisive. No hedging. No "it depends". Directly answer the core question.
+
+2. PRIMARY RISK LINE — format exactly: "PRIMARY RISK: <dominant failure variable>"
+   Single most important risk. Not multiple. Not generic.
+
+3. GPT FAILURE BLOCK — format exactly:
+   GPT FAILURE:
+   - <specific failure 1>
+   - <specific failure 2>
+   - <specific failure 3>
+   Must reflect ACTUAL baseline deficiencies observed in the standard AI response above. Not generic. Not repetitive.
+
+4. Separator line: "---"
+${adversarialBlock}
+
+RULES:
+- Maximum 120 words total
+- No paragraphs longer than 2 lines
+- No filler, no "consider", no "might", no "could"
+- No "this answer is better because..."
+- Must be scannable in under 3 seconds
+- Output ONLY the scan header, nothing else`;
+
+  try {
+    const result = await callSynthesis(prompt, SCAN_LAYER_SYSTEM_PROMPT, 500, 30_000);
+    let scan = (result.output || "").trim();
+
+    if (!scan.startsWith("DECISION:")) return "";
+
+    const wordCount = scan.split(/\s+/).length;
+    if (wordCount > 150) {
+      const lines = scan.split("\n");
+      let trimmed: string[] = [];
+      let wc = 0;
+      for (const line of lines) {
+        const lineWords = line.split(/\s+/).length;
+        if (wc + lineWords > 130) break;
+        trimmed.push(line);
+        wc += lineWords;
+      }
+      scan = trimmed.join("\n");
+    }
+
+    if (!scan.includes("---")) {
+      scan += "\n---";
+    }
+
+    return scan;
+  } catch (err: any) {
+    console.error(`[SCAN-LAYER] Generation failed: ${err?.message || err}`);
+    return "";
+  }
+}
+
+function combineScanAndDepth(scanLayer: string, depthLayer: string): string {
+  if (!scanLayer) return depthLayer;
+  return scanLayer + "\n\n" + depthLayer;
+}
+
 async function applyFinalIntentGuard(
   result: SynthesisResult,
   userInput: string,
-  systemPrompt: string
+  systemPrompt: string,
+  standardOutput: string = ""
 ): Promise<SynthesisResult> {
   const factual = isFactualLookup(userInput);
-  if (factual) return result;
-  const requiredIntents = extractRequiredIntentChecks(userInput);
-  if (requiredIntents.length === 0) return result;
-  const guard = await repairMissingIntentPostSynthesis(result.synthesizedOutput, userInput, requiredIntents, systemPrompt);
-  if (!guard.repaired) {
-    return {
-      ...result,
-      requiredIntentChecks: requiredIntents,
-      postSynthesisRepairTriggered: false,
-      missingIntentsBeforeRepair: [],
-      missingIntentsAfterRepair: [],
-      finalIntentCoveragePass: true,
-    };
+
+  let currentResult = { ...result };
+
+  if (!factual) {
+    const requiredIntents = extractRequiredIntentChecks(userInput);
+    if (requiredIntents.length > 0) {
+      const guard = await repairMissingIntentPostSynthesis(currentResult.synthesizedOutput, userInput, requiredIntents, systemPrompt);
+      if (!guard.repaired) {
+        currentResult = {
+          ...currentResult,
+          requiredIntentChecks: requiredIntents,
+          postSynthesisRepairTriggered: false,
+          missingIntentsBeforeRepair: [],
+          missingIntentsAfterRepair: [],
+          finalIntentCoveragePass: true,
+        };
+      } else {
+        currentResult = {
+          ...currentResult,
+          synthesizedOutput: guard.output,
+          tokenUsage: { prompt: currentResult.tokenUsage.prompt + guard.tokens.prompt, completion: currentResult.tokenUsage.completion + guard.tokens.completion },
+          requiredIntentChecks: requiredIntents,
+          missingIntentChecks: guard.missingAfter,
+          intentCoveragePass: guard.missingAfter.length === 0,
+          postSynthesisRepairTriggered: true,
+          missingIntentsBeforeRepair: guard.missingBefore,
+          missingIntentsAfterRepair: guard.missingAfter,
+          finalIntentCoveragePass: guard.missingAfter.length === 0,
+        };
+      }
+    }
   }
-  return {
-    ...result,
-    synthesizedOutput: guard.output,
-    tokenUsage: { prompt: result.tokenUsage.prompt + guard.tokens.prompt, completion: result.tokenUsage.completion + guard.tokens.completion },
-    requiredIntentChecks: requiredIntents,
-    missingIntentChecks: guard.missingAfter,
-    intentCoveragePass: guard.missingAfter.length === 0,
-    postSynthesisRepairTriggered: true,
-    missingIntentsBeforeRepair: guard.missingBefore,
-    missingIntentsAfterRepair: guard.missingAfter,
-    finalIntentCoveragePass: guard.missingAfter.length === 0,
-  };
+
+  const depthLayer = currentResult.synthesizedOutput;
+  const scanLayer = await generateScanLayer(depthLayer, userInput, standardOutput);
+  if (scanLayer) {
+    currentResult.synthesizedOutput = combineScanAndDepth(scanLayer, depthLayer);
+    console.log(`[SCAN-LAYER] Applied scan layer (${scanLayer.split(/\s+/).length} words) to session output`);
+  }
+
+  return currentResult;
 }
 
 export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<SynthesisResult> {
@@ -1218,7 +1323,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
           intentCoveragePass: primary.intentMeta.intentCoveragePass,
           intentRepairTriggered: primary.intentMeta.intentRepairTriggered,
         } : {}),
-      }, input.originalUserInput, systemPrompt);
+      }, input.originalUserInput, systemPrompt, input.standardOutput);
     }
     if (primary) totalPrompt += primary.tokens.prompt;
     if (primary) totalCompletion += primary.tokens.completion;
@@ -1260,7 +1365,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "recovered" },
         ...vol,
-      }, input.originalUserInput, systemPrompt);
+      }, input.originalUserInput, systemPrompt, input.standardOutput);
     }
     if (retry1) totalPrompt += retry1.tokens.prompt;
     if (retry1) totalCompletion += retry1.tokens.completion;
@@ -1301,7 +1406,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
-      }, input.originalUserInput, systemPrompt);
+      }, input.originalUserInput, systemPrompt, input.standardOutput);
     }
     lastFailureReason = "Reduced synthesis returned insufficient output";
     errors.push(lastFailureReason);
@@ -1340,7 +1445,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
-      }, input.originalUserInput, systemPrompt);
+      }, input.originalUserInput, systemPrompt, input.standardOutput);
     }
     lastFailureReason = "Fallback synthesis returned insufficient output";
     errors.push(lastFailureReason);
@@ -1379,7 +1484,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
-      }, input.originalUserInput, systemPrompt);
+      }, input.originalUserInput, systemPrompt, input.standardOutput);
     }
     errors.push("Failsafe returned insufficient output");
     breachCascade.push("step5: Failsafe returned insufficient output");

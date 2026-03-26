@@ -586,13 +586,68 @@ async function runSequentialLoop(
 
     const freshSession = await storage.getSession(sessionId);
 
-    if (freshSession && (freshSession.status === "completed" || freshSession.status === "completed_with_errors")) {
+    if (freshSession && !freshSession.synthesizedOutput && (freshSession.status === "completed" || freshSession.status === "completed_with_errors" || freshSession.status === "finalizing")) {
+      console.log(`[SEQ-SYNTHESIS-SAFETY] Session ${sessionId}: No synthesized output detected after loop. Triggering synthesis safety net...`);
+      try {
+        const { synthesizeFinalAnswer } = await import("./lib/runtime/final-answer-synthesizer");
+        const { getInteractionSignal } = await import("./lib/runtime/structure-stream");
+        const safetyLogs = await storage.getAuditLogs(sessionId);
+        const safetyInputLog = safetyLogs.find(l => l.action === "session_input");
+        const safetyInput = safetyInputLog?.prompt || input;
+        const safetyPhaseOutputs = safetyLogs
+          .filter(l => l.action === "phase_passed" && l.output)
+          .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+          .map(l => ({ phaseId: (l.details as any)?.phaseId || "unknown", output: l.output || "" }));
+        const safetyStandard = freshSession.standardOutput || "";
+        const safetyRouteProfile = (freshSession.routeProfile as string) || "standard";
+        const interactionSignal = getInteractionSignal(sessionId);
+
+        if (safetyPhaseOutputs.length > 0 || safetyStandard.length > 0) {
+          const synthResult = await synthesizeFinalAnswer({
+            originalUserInput: safetyInput,
+            phaseOutputs: safetyPhaseOutputs,
+            standardOutput: safetyStandard,
+            routeProfile: safetyRouteProfile,
+            integrityScore: 0,
+            totalRetries: 0,
+            completionStatus: "completed",
+            phaseCount: routePhases.length,
+            interactionSignal,
+          });
+
+          await storage.updateSessionSynthesizedOutput(sessionId, synthResult.synthesizedOutput);
+          await storage.createAuditLog({
+            sessionId,
+            action: "final_synthesis_completed",
+            details: {
+              outputLength: synthResult.synthesizedOutput.length,
+              qualityPass: synthResult.qualityPass,
+              synthesisModeUsed: synthResult.synthesisModeUsed,
+              synthesisAttemptCount: synthResult.synthesisAttemptCount,
+              trigger: "sequential_loop_safety_net",
+            },
+          });
+          console.log(`[SEQ-SYNTHESIS-SAFETY] Session ${sessionId}: Safety net synthesis complete via ${synthResult.synthesisModeUsed} (${synthResult.synthesizedOutput.length} chars)`);
+        }
+      } catch (synthErr: any) {
+        console.error(`[SEQ-SYNTHESIS-SAFETY] Session ${sessionId}: Safety net synthesis failed:`, synthErr?.message || synthErr);
+        await storage.createAuditLog({
+          sessionId,
+          action: "synthesis_safety_net_failed",
+          details: { error: synthErr?.message || "Unknown", trigger: "sequential_loop_safety_net" },
+        }).catch(() => {});
+      }
+    }
+
+    const postSynthFresh = await storage.getSession(sessionId);
+
+    if (postSynthFresh && (postSynthFresh.status === "completed" || postSynthFresh.status === "completed_with_errors")) {
       try {
         const completedLogs = await storage.getAuditLogs(sessionId);
         const completedPassedLogs = completedLogs.filter(l => l.action === "phase_passed" && l.output);
         const rawOutput = completedPassedLogs[0]?.output?.slice(0, 50000) || null;
         const sanitized = rawOutput ? sanitizeProtocolOutput(rawOutput) : null;
-        const sessionMode = (freshSession.displayMode as DisplayMode) || "STANDARD";
+        const sessionMode = (postSynthFresh.displayMode as DisplayMode) || "STANDARD";
         const compressionMeta = compressOutput(sanitized, rawOutput, sessionMode);
         await storage.updateSessionCompressionMetadata(sessionId, {
           displayMode: sessionMode,
@@ -606,8 +661,8 @@ async function runSequentialLoop(
       }
     }
 
-    const resolvedEmail = freshSession?.notifyEmail || notifyEmail || undefined;
-    const emailStatus = freshSession?.status || "completed";
+    const resolvedEmail = postSynthFresh?.notifyEmail || notifyEmail || undefined;
+    const emailStatus = postSynthFresh?.status || "completed";
     sendCompletionNotification(sessionId, emailStatus, resolvedEmail).catch(e => {
       console.error(`[SEQ] Email notification error for session ${sessionId}:`, e);
     });
@@ -4459,9 +4514,53 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
             ],
             maxTokens: 4096,
           });
-          storage.updateSessionStandardOutput(session.id, callResult.output).catch(err2 => console.error(`[standard-output] Failed to save standard output for session ${session.id}:`, err2));
+          await storage.updateSessionStandardOutput(session.id, callResult.output);
         } catch (err: any) {
           console.error(`[standard-output] Standard AI call failed for test-run session ${session.id}:`, err?.message || err);
+        }
+
+        try {
+          const { synthesizeFinalAnswer } = await import("./lib/runtime/final-answer-synthesizer");
+          const { getInteractionSignal } = await import("./lib/runtime/structure-stream");
+          const synthSession = await storage.getSession(session.id);
+          const synthLogs = await storage.getAuditLogs(session.id);
+          const synthPhaseOutputs = synthLogs
+            .filter(l => l.action === "phase_passed" && l.output)
+            .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+            .map(l => ({ phaseId: (l.details as any)?.phaseId || "unknown", output: l.output || "" }));
+          const synthStandard = synthSession?.standardOutput || "";
+          const interactionSignal = getInteractionSignal(session.id);
+
+          if (synthPhaseOutputs.length > 0 || synthStandard.length > 0) {
+            console.log(`[ADMIN-SYNTHESIS] Session ${session.id}: Starting synthesis from ${synthPhaseOutputs.length} phase outputs...`);
+            const synthResult = await synthesizeFinalAnswer({
+              originalUserInput: input,
+              phaseOutputs: synthPhaseOutputs,
+              standardOutput: synthStandard,
+              routeProfile: "test_mode",
+              integrityScore: 0,
+              totalRetries: 0,
+              completionStatus: "completed",
+              phaseCount: ALL_PHASE_IDS.length,
+              interactionSignal,
+            });
+
+            await storage.updateSessionSynthesizedOutput(session.id, synthResult.synthesizedOutput);
+            await storage.createAuditLog({
+              sessionId: session.id,
+              action: "final_synthesis_completed",
+              details: {
+                outputLength: synthResult.synthesizedOutput.length,
+                qualityPass: synthResult.qualityPass,
+                synthesisModeUsed: synthResult.synthesisModeUsed,
+                synthesisAttemptCount: synthResult.synthesisAttemptCount,
+                trigger: "admin_test_run",
+              },
+            });
+            console.log(`[ADMIN-SYNTHESIS] Session ${session.id}: Synthesis complete via ${synthResult.synthesisModeUsed} (${synthResult.synthesizedOutput.length} chars)`);
+          }
+        } catch (synthErr: any) {
+          console.error(`[ADMIN-SYNTHESIS] Session ${session.id}: Synthesis failed:`, synthErr?.message || synthErr);
         }
       })().catch(err => console.error(`[ADMIN TEST RUN] Unhandled error in background IIFE for session ${session.id}:`, err));
 
