@@ -276,3 +276,9 @@ id = "2b0nnGmbyFtA1EiCYManu"
 uri = "file://.local/60-persona-validation-report.md"
 type = "text"
 title = "60-Persona Acquisition-Grade Validation Report (Updated)"
+
+[[outputs]]
+id = "ql3Glyi0yCrrYp3HhmJuz"
+uri = "file://attached_assets/RESONANCE_60_PERSONA_AUDIT_REPORT.md"
+type = "text"
+title = "RESONANCE Protocol — 60-Persona Validation Audit Report"
