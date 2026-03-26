@@ -455,7 +455,7 @@ async function advanceSessionInner(
   const priorLogs = await storage.getAuditLogs(sessionId);
   const passedPhaseIds = new Set(
     priorLogs
-      .filter(l => l.action === "phase_passed")
+      .filter(l => l.action === "phase_passed" || l.action === "phase_skipped_irrelevant")
       .map(l => (l.details as any)?.phaseId)
       .filter(Boolean)
   );
