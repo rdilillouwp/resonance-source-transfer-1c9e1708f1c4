@@ -194,6 +194,14 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
             {executionMode === "express" ? "Fast, focused answer · Under 60s" : executionMode === "analyze" ? "Full protocol · Multi-phase verification" : "Choose a mode to continue"}
           </span>
         </div>
+        {executionMode === "analyze" && !isRunning && (
+          <div className="mt-2 flex items-start gap-2 px-3 py-2 rounded-md" style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.15)" }} data-testid="analyze-entry-message">
+            <Microscope className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{ color: "rgba(0,229,255,0.70)" }} />
+            <p className="text-[12px] font-mono leading-relaxed" style={{ color: "rgba(0,229,255,0.80)" }}>
+              You are entering deep analysis mode. The system will break your problem down and surface structural insights before delivering a final answer.
+            </p>
+          </div>
+        )}
         {complexityWarning && (
           <div className="mt-2 flex items-start gap-2 px-3 py-2 rounded-md" style={{ background: "rgba(250,204,21,0.06)", border: "1px solid rgba(250,204,21,0.20)" }} data-testid="complexity-warning">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{ color: "rgba(250,204,21,0.80)" }} />
