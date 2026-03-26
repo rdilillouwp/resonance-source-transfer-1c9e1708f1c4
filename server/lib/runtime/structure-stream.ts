@@ -52,7 +52,18 @@ export function clearStructureBlocks(sessionId: number): void {
 export function scheduleCleanup(sessionId: number): void {
   setTimeout(() => {
     sessionStructureBlocks.delete(sessionId);
+    sessionInteractionSignals.delete(sessionId);
   }, 5 * 60 * 1000);
+}
+
+const sessionInteractionSignals = new Map<number, string>();
+
+export function setInteractionSignal(sessionId: number, signal: string): void {
+  sessionInteractionSignals.set(sessionId, signal);
+}
+
+export function getInteractionSignal(sessionId: number): string | null {
+  return sessionInteractionSignals.get(sessionId) ?? null;
 }
 
 const PROBLEM_FRAME_PATTERNS = [

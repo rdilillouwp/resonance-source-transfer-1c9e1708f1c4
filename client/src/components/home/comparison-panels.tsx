@@ -6,11 +6,14 @@ import { DiffPanel } from "@/components/diff-panel";
 import { PHASE_INFO } from "@shared/constants";
 import { PhaseBreakdownSection } from "./phase-components";
 import { StructureStreamPanel } from "./live-structure-stream";
-import type { PublicStatus, RunState, PhaseTimelineEntry, ResultTab } from "./types";
+import type { PublicStatus, RunState, PhaseTimelineEntry, ResultTab, StructureInteractionSignal } from "./types";
 import { TOTAL_PHASES } from "./types";
 
-export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin, activeTab, etaSecs }: {
+export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin, activeTab, etaSecs, onInteractionSignal, interactionSignal, showInteraction }: {
   status: PublicStatus | null; runState: RunState; elapsedSeconds: number; sessionId: number | null; isAdmin?: boolean; activeTab?: ResultTab; etaSecs: number | null;
+  onInteractionSignal?: (signal: StructureInteractionSignal) => void;
+  interactionSignal?: StructureInteractionSignal | null;
+  showInteraction?: boolean;
 }) {
   const [generatedImage, setGeneratedImage] = useState<{ imageBase64: string; prompt: string } | null>(null);
   const [showIpModal, setShowIpModal] = useState(false);
@@ -409,6 +412,9 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                     isRunning={runState === "running"}
                     completedCount={completedCount}
                     totalPhases={routePhaseCount}
+                    onInteractionSignal={onInteractionSignal}
+                    interactionSignal={interactionSignal}
+                    showInteraction={showInteraction}
                   />
                 </div>
               ) : (

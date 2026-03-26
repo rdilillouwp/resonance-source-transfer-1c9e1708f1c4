@@ -5,19 +5,20 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   Loader2, Zap, Shield, FileText, Terminal, Clock,
   Upload, XCircle, Mail, ChevronDown, ChevronRight, Beaker,
+  Gauge, Microscope, AlertTriangle,
 } from "lucide-react";
 import { useRuntimeStats } from "@/hooks/use-runtime-stats";
 import { useToast } from "@/hooks/use-toast";
 import { type SelectedAnalysisType } from "@/lib/analysis-types";
 import {
-  type RunState, type ProviderName,
+  type RunState, type ProviderName, type ExecutionMode,
   CONTENT_TYPE_OPTIONS, ACCEPTED_FILE_TYPES, PROVIDER_LIST, INPUT_LIMIT,
   SAMPLE_ANALYSIS_INPUT,
 } from "./types";
 import { HelpIcon } from "./shared-ui";
 import { AnalysisTypeSelector } from "./analysis-type-selector";
 
-export function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData, viewOnly, isAdmin, analysisType, setAnalysisType, notifyEmail, setNotifyEmail, disableMemory, setDisableMemory }: {
+export function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData, viewOnly, isAdmin, analysisType, setAnalysisType, notifyEmail, setNotifyEmail, disableMemory, setDisableMemory, executionMode, setExecutionMode, complexityWarning, onDismissWarning }: {
   input: string; setInput: (v: string) => void;
   onRun: () => void; runState: RunState;
   selectedProvider: ProviderName;
@@ -33,6 +34,10 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
   setNotifyEmail: (v: string) => void;
   disableMemory?: boolean;
   setDisableMemory?: (v: boolean) => void;
+  executionMode: ExecutionMode | null;
+  setExecutionMode: (v: ExecutionMode | null) => void;
+  complexityWarning: string | null;
+  onDismissWarning: () => void;
 }) {
   const isRunning = runState === "running";
   const selectedOption = CONTENT_TYPE_OPTIONS.find(o => o.value === contentType)!;
@@ -148,6 +153,73 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           setAnalysisType={handleSetAnalysisType}
           disabled={isRunning}
         />
+      </div>
+      <div className="px-3 sm:px-5 py-2.5 border-b border-white/5">
+        <div className="flex items-center gap-2 sm:gap-3 mb-2">
+          <span className="text-sm font-semibold uppercase tracking-wider shrink-0" style={{ color: "rgba(74,222,128,0.65)" }}>Mode</span>
+          <HelpIcon testId="help-execution-mode" text="EXPRESS delivers a fast, focused answer in under 60 seconds. ANALYZE runs the full multi-phase protocol for maximum depth and verification." />
+        </div>
+        <div className="flex items-center gap-2" data-testid="toggle-execution-mode">
+          <button
+            data-testid="mode-express"
+            onClick={() => !isRunning && setExecutionMode("express")}
+            disabled={isRunning}
+            aria-pressed={executionMode === "express"}
+            className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 min-h-[44px] rounded-md text-[12px] font-mono tracking-wide transition-all border ${
+              executionMode === "express"
+                ? "border"
+                : "text-white/60 border border-white/8 hover:text-white/70 hover:border-white/15"
+            }`}
+            style={executionMode === "express" ? { background: "rgba(250,204,21,0.12)", color: "rgba(250,204,21,0.95)", borderColor: "rgba(250,204,21,0.50)" } : undefined}
+          >
+            <Gauge className="w-3.5 h-3.5" />
+            EXPRESS
+          </button>
+          <button
+            data-testid="mode-analyze"
+            onClick={() => !isRunning && setExecutionMode("analyze")}
+            disabled={isRunning}
+            aria-pressed={executionMode === "analyze"}
+            className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 min-h-[44px] rounded-md text-[12px] font-mono tracking-wide transition-all border ${
+              executionMode === "analyze"
+                ? "border"
+                : "text-white/60 border border-white/8 hover:text-white/70 hover:border-white/15"
+            }`}
+            style={executionMode === "analyze" ? { background: "rgba(0,229,255,0.12)", color: "rgba(0,229,255,0.95)", borderColor: "rgba(0,229,255,0.50)" } : undefined}
+          >
+            <Microscope className="w-3.5 h-3.5" />
+            ANALYZE
+          </button>
+          <span className="text-[11px] font-mono hidden sm:inline" style={{ color: "rgba(229,233,240,0.45)" }}>
+            {executionMode === "express" ? "Fast, focused answer · Under 60s" : executionMode === "analyze" ? "Full protocol · Multi-phase verification" : "Choose a mode to continue"}
+          </span>
+        </div>
+        {complexityWarning && (
+          <div className="mt-2 flex items-start gap-2 px-3 py-2 rounded-md" style={{ background: "rgba(250,204,21,0.06)", border: "1px solid rgba(250,204,21,0.20)" }} data-testid="complexity-warning">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{ color: "rgba(250,204,21,0.80)" }} />
+            <div className="flex-1">
+              <p className="text-[12px] font-mono" style={{ color: "rgba(250,204,21,0.85)" }}>{complexityWarning}</p>
+              <div className="flex items-center gap-2 mt-1.5">
+                <button
+                  data-testid="button-switch-to-analyze"
+                  onClick={() => { setExecutionMode("analyze"); onDismissWarning(); }}
+                  className="text-[11px] font-mono px-2 py-1 rounded border transition-colors"
+                  style={{ borderColor: "rgba(0,229,255,0.30)", color: "rgba(0,229,255,0.85)", background: "rgba(0,229,255,0.06)" }}
+                >
+                  Switch to ANALYZE
+                </button>
+                <button
+                  data-testid="button-dismiss-warning"
+                  onClick={onDismissWarning}
+                  className="text-[11px] font-mono px-2 py-1 rounded border transition-colors"
+                  style={{ borderColor: "rgba(255,255,255,0.10)", color: "rgba(255,255,255,0.50)" }}
+                >
+                  Continue with EXPRESS
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
       <div className="px-3 sm:px-5 py-2 border-b border-white/5 flex items-center gap-2 flex-wrap">
         <input
@@ -316,7 +388,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
         <Button
           data-testid="button-run-protocol"
           onClick={viewOnly ? undefined : onRun}
-          disabled={viewOnly || (!input.trim() && !imageData) || isRunning || (!isAdmin && input.length > INPUT_LIMIT)}
+          disabled={viewOnly || (!input.trim() && !imageData) || isRunning || (!isAdmin && input.length > INPUT_LIMIT) || !executionMode}
           size="sm"
           className="font-orbitron tracking-widest text-sm min-w-[120px] sm:min-w-[160px] min-h-[44px] shrink-0"
           style={{ background: "rgba(74,222,128,0.95)", color: "#0b0f14", boxShadow: isRunning ? "none" : "0 0 20px rgba(74,222,128,0.38)" }}>

@@ -12,7 +12,7 @@ import { z } from "zod";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { advanceSession } from "./lib/runtime/phase-controller";
-import { extractInvariantStructure, getStructureBlocks, lockAllBlocks, scheduleCleanup } from "./lib/runtime/structure-stream";
+import { extractInvariantStructure, getStructureBlocks, lockAllBlocks, scheduleCleanup, setInteractionSignal, getInteractionSignal } from "./lib/runtime/structure-stream";
 import { runTestMode, testTimingStore } from "./lib/runtime/test-mode-executor";
 const activeAdminTestRuns = new Set<string>();
 import { logSessionEvent, logTelemetryEvent } from "./lib/runtime/audit-logger";
@@ -7327,7 +7327,14 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       if (!(await requireSessionToken(req, res))) return;
 
-      const { input, provider = "openai", userApiKey, inputContentType: userContentType, imageData, analysisType: rawAnalysisType, deviceInfo: rawDeviceInfo } = req.body;
+      const { input, provider = "openai", userApiKey, inputContentType: userContentType, imageData, analysisType: rawAnalysisType, deviceInfo: rawDeviceInfo, executionMode: rawExecutionMode, interactionSignal: rawInteractionSignal } = req.body;
+
+      const executionModeUser: "express" | "analyze" | null =
+        rawExecutionMode === "express" ? "express" :
+        rawExecutionMode === "analyze" ? "analyze" : null;
+
+      const validInteractionSignals = ["tensions", "limits", "dependencies", "system_decide"];
+      const interactionSignal: string | null = typeof rawInteractionSignal === "string" && validInteractionSignals.includes(rawInteractionSignal) ? rawInteractionSignal : null;
 
       if (typeof input !== "string") {
         return res.status(400).json({ error: "Input must be a string" });
@@ -7432,6 +7439,32 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             };
           })()
         : detectPhaseRoute(input, inputContentType, analysisType);
+
+      let complexityWarning: string | null = null;
+
+      if (executionModeUser === "express" && detected.complexityTier !== "express" && detected.phaseIds.length > 6) {
+        complexityWarning = "This input has significant depth. EXPRESS mode may miss important nuances. Consider ANALYZE for thorough results.";
+      }
+
+      if (executionModeUser === "express") {
+        const expressPhases = ["phase_1", "phase_24"];
+        detected.profile = "express";
+        detected.phaseIds = expressPhases;
+        detected.complexityTier = "express" as ComplexityTier;
+        detected.rationale.push("User selected EXPRESS mode — forced express pipeline");
+        detected.routeDepthLabel = getPublicRouteLabel("low-depth");
+      } else if (executionModeUser === "analyze") {
+        const fullRoute = detectPhaseRoute(input, inputContentType, analysisType);
+        if (fullRoute.phaseIds.length > detected.phaseIds.length) {
+          detected.profile = fullRoute.profile;
+          detected.phaseIds = fullRoute.phaseIds;
+          detected.complexityTier = fullRoute.complexityTier;
+          detected.routeMutationLog = fullRoute.routeMutationLog;
+          detected.routeDepthLabel = fullRoute.routeDepthLabel;
+        }
+        detected.rationale.push("User selected ANALYZE mode — enforced full analysis pipeline");
+      }
+
       const routeProfile = detected.profile;
       const phaseRoute = detected.phaseIds;
       const routeRationale = detected.rationale;
@@ -7829,10 +7862,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               completedIds.add(currentPhaseId);
             }
             if (advResult.success && advResult.result?.output && currentPhaseId) {
-              try {
-                extractInvariantStructure(session.id, currentPhaseId, advResult.result.output, enrichedInput, i, liveRoute.length);
-              } catch (structErr) {
-                console.error(`[structure-stream] Extraction failed for session ${session.id}, phase ${currentPhaseId}:`, structErr);
+              if (executionModeUser !== "express") {
+                try {
+                  extractInvariantStructure(session.id, currentPhaseId, advResult.result.output, enrichedInput, i, liveRoute.length);
+                } catch (structErr) {
+                  console.error(`[structure-stream] Extraction failed for session ${session.id}, phase ${currentPhaseId}:`, structErr);
+                }
               }
               const adaptation = evaluateRouteAdaptation(currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: detected.routeMutationLog.lowDepthEntry === true, originalInput: input });
               if (adaptation.added.length > 0 || adaptation.removed.length > 0) {
@@ -7918,15 +7953,53 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         }
       })().catch(err => console.error(`[PUBLIC RUN] Unhandled error in background IIFE for session ${session.id}:`, err));
 
-      console.log(`[ROUTE-DEBUG] Session ${session.id}: activePhaseRoute.length=${activePhaseRoute.length}, phaseRoute.length=${phaseRoute.length}, tier=${detected.complexityTier}, scPath=${selfCorrectionResult.executionPath}`);
+      console.log(`[ROUTE-DEBUG] Session ${session.id}: activePhaseRoute.length=${activePhaseRoute.length}, phaseRoute.length=${phaseRoute.length}, tier=${detected.complexityTier}, scPath=${selfCorrectionResult.executionPath}, userMode=${executionModeUser || "none"}`);
       res.json({
         sessionId: session.id,
         inputContentType,
         routePhaseCount: activePhaseRoute.length,
+        ...(complexityWarning ? { complexityWarning } : {}),
       });
     } catch (err: any) {
       console.error("[PUBLIC] Error starting run:", err);
       res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.post("/api/public/session/:id/interaction-signal", async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+      const sessionId = parseInt(req.params.id, 10);
+      if (isNaN(sessionId)) return res.status(400).json({ error: "Invalid session ID" });
+
+      const runToken = getSessionToken(req) as string | undefined;
+      const runUserSession = runToken ? await storage.getUserSessionByToken(runToken) : undefined;
+      const isAdminSession = await checkIsAdmin(req);
+
+      const session = await storage.getSession(sessionId);
+      if (!session) return res.status(404).json({ error: "Session not found" });
+      if (!isAdminSession) {
+        if (!runUserSession || session.userSessionId !== runUserSession.id) {
+          return res.status(403).json({ error: "Not authorized for this session" });
+        }
+      }
+
+      const { signal } = req.body;
+      const valid = ["tensions", "limits", "dependencies", "system_decide"];
+      if (!signal || !valid.includes(signal)) return res.status(400).json({ error: "Invalid interaction signal" });
+      const existing = getInteractionSignal(sessionId);
+      if (existing) return res.status(409).json({ error: "Signal already set for this session" });
+      setInteractionSignal(sessionId, signal);
+      await storage.createAuditLog({
+        sessionId,
+        action: "structure_interaction_signal",
+        details: { signal },
+      });
+      console.log(`[INTERACTION] Session ${sessionId}: User selected interaction signal "${signal}"`);
+      res.json({ ok: true });
+    } catch (err: any) {
+      console.error("[INTERACTION] Error:", err);
+      res.status(500).json({ error: "Internal server error" });
     }
   });
 

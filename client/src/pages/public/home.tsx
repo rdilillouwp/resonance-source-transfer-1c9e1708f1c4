@@ -15,6 +15,7 @@ import type { SelectedAnalysisType } from "@/lib/analysis-types";
 import {
   type RunState, type Section, type ResultTab, type ProviderName, type OutputMode,
   type PublicStatus, type PhaseTimelineEntry, type ComparisonGroupStatus, type CrossModelSummary,
+  type ExecutionMode, type StructureInteractionSignal,
   TOTAL_PHASES, PROVIDER_LIST,
 } from "@/components/home/types";
 import { getDeviceInfo } from "@/components/home/types";
@@ -88,6 +89,9 @@ export default function PublicHome() {
   const [bypassResult, setBypassResult] = useState<{ result: string; label: string } | null>(null);
   const [notifyEmail, setNotifyEmail] = useState("");
   const [disableMemory, setDisableMemory] = useState(false);
+  const [executionMode, setExecutionMode] = useState<ExecutionMode | null>(null);
+  const [complexityWarning, setComplexityWarning] = useState<string | null>(null);
+  const [interactionSignal, setInteractionSignal] = useState<StructureInteractionSignal | null>(null);
   const [codeExhaustedMsg, setCodeExhaustedMsg] = useState<string | null>(null);
   const [apiAccessDialogOpen, setApiAccessDialogOpen] = useState(false);
   const [showInviteGateModal, setShowInviteGateModal] = useState(false);
@@ -469,6 +473,8 @@ export default function PublicHome() {
     setTickerMessages([]);
     setActiveSection("execution");
     setBypassResult(null);
+    setComplexityWarning(null);
+    setInteractionSignal(null);
     const effectiveContentType = contentType === "auto" ? undefined : contentType;
     setLastRunContext({ input: input.trim(), provider, userApiKey, inputContentType: effectiveContentType });
     try {
@@ -485,6 +491,7 @@ export default function PublicHome() {
           ...(analysisType ? { analysisType: { categoryId: analysisType.categoryId, typeId: analysisType.typeId } } : {}),
           ...(notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifyEmail.trim()) ? { notifyEmail: notifyEmail.trim() } : {}),
           ...(disableMemory ? { disableMemory: true } : {}),
+          ...(executionMode ? { executionMode } : {}),
           deviceInfo: getDeviceInfo(),
         }),
       });
@@ -513,11 +520,29 @@ export default function PublicHome() {
         setRunState("idle");
         return;
       }
+      if (data.complexityWarning) {
+        setComplexityWarning(data.complexityWarning);
+      }
       setSessionId(data.sessionId);
       startPolling(data.sessionId, accessToken ?? undefined);
       refreshTokenInfo();
     } catch (err: any) {
       setRunState("error"); setError(err.message);
+    }
+  };
+
+  const handleInteractionSignal = async (signal: StructureInteractionSignal) => {
+    if (!sessionId || interactionSignal) return;
+    setInteractionSignal(signal);
+    try {
+      await fetch(`/api/public/session/${sessionId}/interaction-signal`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ signal }),
+      });
+    } catch (err) {
+      console.error("[INTERACTION] Failed to send signal:", err);
     }
   };
 
@@ -529,6 +554,9 @@ export default function PublicHome() {
     setShowFeedbackForm(false);
     setFeedbackDismissed(false);
     setBypassResult(null);
+    setExecutionMode(null);
+    setComplexityWarning(null);
+    setInteractionSignal(null);
     outputSeenRef.current = false;
     setComparisonGroupId(null); setComparisonGroupStatus(null);
     setCrossModelSummary(null); setCrossModelSummaryLoading(false);
@@ -552,6 +580,9 @@ export default function PublicHome() {
       setShowFeedbackForm(false);
       setFeedbackDismissed(false);
       setBypassResult(null);
+      setExecutionMode(null);
+      setComplexityWarning(null);
+      setInteractionSignal(null);
       outputSeenRef.current = false;
       setComparisonGroupId(null);
       setComparisonGroupStatus(null);
@@ -925,7 +956,7 @@ export default function PublicHome() {
                           </div>}
                         </div>
                       )}
-                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail} disableMemory={disableMemory} setDisableMemory={setDisableMemory} />
+                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail} disableMemory={disableMemory} setDisableMemory={setDisableMemory} executionMode={executionMode} setExecutionMode={setExecutionMode} complexityWarning={complexityWarning} onDismissWarning={() => setComplexityWarning(null)} />
                       {bypassResult && (
                         <div data-testid="panel-bypass-result" className="glass-panel rounded-xl p-5 space-y-3 animate-fade-up" style={{ border: "1px solid rgba(0,229,255,0.18)", background: "rgba(0,229,255,0.03)" }}>
                           <div className="flex items-center gap-2 mb-1">
@@ -1158,10 +1189,10 @@ export default function PublicHome() {
                               sessionId={sessionId}
                             />
                           )}
-                          <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} activeTab={isFinished ? resultTab : undefined} etaSecs={etaSecs} />
+                          <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} activeTab={isFinished ? resultTab : undefined} etaSecs={etaSecs} onInteractionSignal={handleInteractionSignal} interactionSignal={interactionSignal} showInteraction={executionMode === "analyze"} />
                         </div>
                       ) : (
-                        <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} activeTab={isFinished ? resultTab : undefined} etaSecs={etaSecs} />
+                        <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} activeTab={isFinished ? resultTab : undefined} etaSecs={etaSecs} onInteractionSignal={handleInteractionSignal} interactionSignal={interactionSignal} showInteraction={executionMode === "analyze"} />
                       )}
                       </div>
 

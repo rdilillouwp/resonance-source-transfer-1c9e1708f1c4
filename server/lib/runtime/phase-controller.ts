@@ -168,6 +168,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
 
   try {
     const { synthesizeFinalAnswer } = await import("./final-answer-synthesizer");
+    const { getInteractionSignal } = await import("./structure-stream");
     const synthSession = await storage.getSession(sessionId);
     const synthLogs = await storage.getAuditLogs(sessionId);
     const synthInputLog = synthLogs.find(l => l.action === "session_input");
@@ -179,9 +180,10 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
     const synthStandard = synthSession?.standardOutput || "";
     const synthRouteProfile = (synthSession?.routeProfile as string) || "standard";
     const synthPhaseRoute = (synthSession?.phaseRoute as string[]) || [];
+    const interactionSignal = getInteractionSignal(sessionId);
 
     if (synthPhaseOutputs.length > 0 || synthStandard.length > 0) {
-      console.log(`[SYNTHESIS] Session ${sessionId}: Starting synthesis recovery ladder from ${synthPhaseOutputs.length} phase outputs...`);
+      console.log(`[SYNTHESIS] Session ${sessionId}: Starting synthesis recovery ladder from ${synthPhaseOutputs.length} phase outputs...${interactionSignal ? ` (interaction: ${interactionSignal})` : ""}`);
       const synthResult = await synthesizeFinalAnswer({
         originalUserInput: synthOriginalInput,
         phaseOutputs: synthPhaseOutputs,
@@ -191,6 +193,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         totalRetries: 0,
         completionStatus: "completed",
         phaseCount: synthPhaseRoute.length,
+        interactionSignal,
       });
 
       await storage.updateSessionSynthesizedOutput(sessionId, synthResult.synthesizedOutput);

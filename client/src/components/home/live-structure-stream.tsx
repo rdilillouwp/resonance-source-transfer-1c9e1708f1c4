@@ -1,6 +1,46 @@
 import { useState, useEffect, useRef } from "react";
-import { Layers, Lock, Sparkles, ArrowRight } from "lucide-react";
-import type { StructureBlock } from "./types";
+import { Layers, Lock, Sparkles, ArrowRight, MessageCircle } from "lucide-react";
+import type { StructureBlock, StructureInteractionSignal } from "./types";
+import { STRUCTURE_INTERACTION_OPTIONS } from "./types";
+
+function StructureInteractionPrompt({ onSelect, isRunning }: {
+  onSelect: (signal: StructureInteractionSignal) => void;
+  isRunning: boolean;
+}) {
+  const [dismissed, setDismissed] = useState(false);
+
+  if (dismissed || !isRunning) return null;
+
+  return (
+    <div className="rounded-md px-3 py-3 transition-all duration-500 animate-in fade-in slide-in-from-bottom-2"
+      style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.18)" }}
+      data-testid="structure-interaction-prompt">
+      <div className="flex items-center gap-1.5 mb-2">
+        <MessageCircle className="w-3 h-3" style={{ color: "rgba(0,229,255,0.75)" }} />
+        <span className="text-[11px] font-semibold tracking-wide uppercase" style={{ color: "rgba(0,229,255,0.85)" }}>
+          Which of these feels most important?
+        </span>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {STRUCTURE_INTERACTION_OPTIONS.map(opt => (
+          <button
+            key={opt.id}
+            data-testid={`interaction-${opt.id}`}
+            onClick={() => { onSelect(opt.id); setDismissed(true); }}
+            className="px-2.5 py-1.5 rounded text-[11px] font-mono transition-all border hover:border-[rgba(0,229,255,0.40)]"
+            style={{ borderColor: "rgba(0,229,255,0.15)", color: "rgba(255,255,255,0.70)", background: "rgba(0,229,255,0.03)" }}
+            title={opt.desc}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+      <p className="text-[10px] font-mono mt-1.5" style={{ color: "rgba(255,255,255,0.30)" }}>
+        Optional · Helps shape the final synthesis
+      </p>
+    </div>
+  );
+}
 
 export function LiveStructureStream({ blocks, isRunning }: {
   blocks: StructureBlock[];
@@ -98,12 +138,44 @@ export function LiveStructureStream({ blocks, isRunning }: {
   );
 }
 
-export function StructureStreamPanel({ blocks, isRunning, completedCount, totalPhases }: {
+export function StructureStreamPanel({ blocks, isRunning, completedCount, totalPhases, onInteractionSignal, interactionSignal, showInteraction }: {
   blocks: StructureBlock[];
   isRunning: boolean;
   completedCount: number;
   totalPhases: number;
+  onInteractionSignal?: (signal: StructureInteractionSignal) => void;
+  interactionSignal?: StructureInteractionSignal | null;
+  showInteraction?: boolean;
 }) {
+  const [interactionShown, setInteractionShown] = useState(false);
+  const interactionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!showInteraction || !isRunning || interactionSignal || interactionShown) return;
+
+    if (blocks.length >= 2) {
+      setInteractionShown(true);
+      return;
+    }
+
+    interactionTimerRef.current = setTimeout(() => {
+      if (isRunning && !interactionSignal) {
+        setInteractionShown(true);
+      }
+    }, 30000);
+
+    return () => {
+      if (interactionTimerRef.current) clearTimeout(interactionTimerRef.current);
+    };
+  }, [blocks.length, isRunning, showInteraction, interactionSignal, interactionShown]);
+
+  useEffect(() => {
+    if (!isRunning) {
+      setInteractionShown(false);
+      if (interactionTimerRef.current) clearTimeout(interactionTimerRef.current);
+    }
+  }, [isRunning]);
+
   return (
     <div className="rounded-lg overflow-hidden flex flex-col transition-all duration-500"
       style={{
@@ -128,8 +200,19 @@ export function StructureStreamPanel({ blocks, isRunning, completedCount, totalP
           </span>
         )}
       </div>
-      <div className="p-3">
+      <div className="p-3 flex flex-col gap-2">
         <LiveStructureStream blocks={blocks} isRunning={isRunning} />
+        {interactionShown && !interactionSignal && onInteractionSignal && (
+          <StructureInteractionPrompt onSelect={onInteractionSignal} isRunning={isRunning} />
+        )}
+        {interactionSignal && (
+          <div className="flex items-center gap-1.5 px-2 py-1.5 rounded text-[10px] font-mono"
+            style={{ background: "rgba(74,222,128,0.04)", border: "1px solid rgba(74,222,128,0.12)", color: "rgba(74,222,128,0.70)" }}
+            data-testid="interaction-signal-confirmed">
+            <MessageCircle className="w-2.5 h-2.5" />
+            Focus signal received: {STRUCTURE_INTERACTION_OPTIONS.find(o => o.id === interactionSignal)?.label}
+          </div>
+        )}
       </div>
     </div>
   );

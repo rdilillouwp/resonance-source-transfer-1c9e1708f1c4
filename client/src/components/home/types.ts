@@ -7,6 +7,8 @@ export type Section = "runtime" | "execution";
 export type ResultTab = "results" | "analysis" | "certification" | "actions";
 export type ProviderName = "openai" | "anthropic" | "gemini";
 export type OutputMode = "user" | "system";
+export type ExecutionMode = "express" | "analyze";
+export type StructureInteractionSignal = "tensions" | "limits" | "dependencies" | "system_decide";
 export type TraceEvent = { id: number; time: string; type: "phase" | "system" | "error" | "activity"; message: string };
 
 export const PROVIDER_LIST: { id: ProviderName; label: string; model: string; integrated: boolean; guidance: string }[] = [
@@ -94,6 +96,7 @@ export interface PublicStatus {
   serverStartedAt?: number;
   serverCompletedAt?: number | null;
   structureBlocks?: StructureBlock[];
+  complexityWarning?: string | null;
 }
 
 export interface ComparisonSessionResult {
@@ -144,6 +147,13 @@ export const ACCEPTED_FILE_TYPES: Record<ProviderName, { exts: string[]; accept:
 };
 
 export const INPUT_LIMIT = 10000;
+
+export const STRUCTURE_INTERACTION_OPTIONS: { id: StructureInteractionSignal; label: string; desc: string }[] = [
+  { id: "tensions", label: "Key tensions", desc: "What forces are pulling in different directions?" },
+  { id: "limits", label: "What limits this", desc: "What constraints shape the outcome?" },
+  { id: "dependencies", label: "What depends on what", desc: "What must happen first for other things to work?" },
+  { id: "system_decide", label: "Let the system decide", desc: "The engine determines what matters most" },
+];
 
 export const PHASE_STATE_INFO: Record<string, { label: string; desc: string }> = {
   pending:    { label: "Queued",              desc: "This analysis stage is queued and waiting to begin." },

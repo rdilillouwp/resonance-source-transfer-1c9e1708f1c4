@@ -10,6 +10,7 @@ export interface SynthesisInput {
   totalRetries: number;
   completionStatus: string;
   phaseCount: number;
+  interactionSignal?: string | null;
 }
 
 export interface BreachTrace {
@@ -232,11 +233,26 @@ const FINAL_CHECK = `FINAL SELF-CHECK (MANDATORY — rewrite if any fail):
 
 const SYNTHESIS_SYSTEM_PROMPT = "You are a high-fidelity cognitive translator. You convert multi-phase analytical reasoning into precise, decisive final answers. You never expose internal process details. You prioritize the strongest conclusion over comprehensive coverage. You never apply templates. You match output shape to question shape.";
 
+function buildInteractionWeighting(signal: string | null | undefined): string {
+  if (!signal) return "";
+  const signalMap: Record<string, string> = {
+    tensions: "The user indicated particular interest in key tensions and competing forces within the problem. Where the analysis surfaced tradeoffs or opposing dynamics, give these additional emphasis in the final output.",
+    limits: "The user indicated particular interest in constraints and limiting factors. Where the analysis identified boundaries, resource limits, or structural constraints, give these additional emphasis in the final output.",
+    dependencies: "The user indicated particular interest in dependencies and causal ordering. Where the analysis mapped what must happen before other things can work, give these additional emphasis in the final output.",
+    system_decide: "",
+  };
+  const instruction = signalMap[signal];
+  if (!instruction) return "";
+  return `\nUSER FOCUS SIGNAL (advisory — do not override quality standards):\n${instruction}\n`;
+}
+
 function buildSynthesisPrompt(input: SynthesisInput): string {
   const phaseContent = input.phaseOutputs
     .map(p => p.output)
     .filter(o => o && o.length > 20)
     .join("\n\n---\n\n");
+
+  const interactionBlock = buildInteractionWeighting(input.interactionSignal);
 
   return `${FIDELITY_CORE}
 
@@ -254,7 +270,7 @@ ${phaseContent.slice(0, 60000)}
 
 STANDARD AI RESPONSE (for reference — your output must be MORE decisive, MORE prioritized, and LESS generic than this):
 ${input.standardOutput.slice(0, 8000)}
-
+${interactionBlock}
 YOUR TASK:
 Extract the strongest conclusions from the deep analysis. Output ONLY the final answer. No process explanation. No meta-commentary. Let the shape of the question determine the shape of the answer.
 
@@ -279,6 +295,8 @@ function buildReducedSynthesisPrompt(input: SynthesisInput): string {
     .map(p => p.output.slice(0, 4000))
     .join("\n\n---\n\n");
 
+  const interactionBlock = buildInteractionWeighting(input.interactionSignal);
+
   return `${FIDELITY_CORE}
 
 ${QUESTION_SHAPE_RULES}
@@ -295,7 +313,7 @@ ${phaseContent.slice(0, 20000)}
 
 STANDARD AI RESPONSE (for reference):
 ${input.standardOutput.slice(0, 4000)}
-
+${interactionBlock}
 Extract the strongest conclusions. Output ONLY the final answer. No template. No fixed sections. No filler. Match output shape to question shape.
 
 ${FINAL_CHECK}
@@ -314,6 +332,8 @@ function buildFallbackPrompt(input: SynthesisInput): string {
     .filter(t => t.length > 50)
     .join("\n\n");
 
+  const interactionBlock = buildInteractionWeighting(input.interactionSignal);
+
   return `Answer the user's question using the analysis findings below. If findings are limited, supplement with your own knowledge.
 
 ${FIDELITY_CORE}
@@ -328,7 +348,7 @@ QUESTION: ${input.originalUserInput}
 
 ANALYSIS FINDINGS:
 ${findings.slice(0, 12000) || "Limited analysis available."}
-
+${interactionBlock}
 Output ONLY the final answer. No template. No fixed section headers. No filler. No generic content. Prioritize the strongest conclusion. Match output length and shape to what the question actually needs.
 
 ${FINAL_CHECK}
