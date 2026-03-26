@@ -1,0 +1,179 @@
+Build a real-time “Analysis in Progress” panel for the RESONANCE system.
+
+CRITICAL: This panel must NOT expose any internal protocol structure, phase names, module names, or proprietary logic. It is a trust and transparency layer, not a protocol viewer.
+
+The purpose is to show users that real structured work is happening, without revealing how the system works internally.
+
+==================================================
+1. CORE FUNCTION
+==================================================
+
+When a user submits input, display a live panel that:
+
+- Appears immediately
+- Updates in real time based on actual backend execution events
+- Shows progress, effort, validation, and correction
+- Reflects real system activity (no fake progress)
+- Disappears or locks when the run completes
+
+This is NOT a spinner or fake animation.
+This must be driven by real execution signals.
+
+==================================================
+2. WHAT THE USER SEES (SAFE LANGUAGE ONLY)
+==================================================
+
+DO NOT show internal terms like:
+- symbolic parsing
+- tone mapping
+- protocol phases
+- module names
+- audit layers
+- gatekeeping systems
+
+INSTEAD use neutral, non-revealing language:
+
+Examples of activity states:
+- Understanding input…
+- Interpreting intent…
+- Evaluating context…
+- Cross-checking consistency…
+- Refining response…
+- Verifying output…
+- Finalizing…
+
+These should map internally to real steps, but never expose them.
+
+==================================================
+3. STRUCTURE OF THE PANEL
+==================================================
+
+HEADER:
+- Title: “Analysis in Progress”
+- Status badge:
+  - Running
+  - Validating
+  - Adjusting
+  - Finalizing
+  - Complete
+
+SUBHEADER:
+- Short message:
+  “Running deep analysis and validation”
+
+PROGRESS SECTION:
+- Progress bar OR step tracker
+- Must reflect real backend progress (not time-based guessing)
+
+TIME ESTIMATION (IMPORTANT):
+- Show:
+  - Estimated time remaining
+  - OR elapsed time + dynamic estimate
+- Must update based on actual run duration patterns, not static guesses
+
+ACTIVITY FEED (MOST IMPORTANT PART):
+- A live-updating list of actions
+- Shows what the system is doing in human-safe terms
+
+Example:
+✔ Understanding input  
+✔ Interpreting intent  
+→ Evaluating context  
+• Cross-checking consistency  
+• Refining response  
+• Verifying output  
+
+When a correction happens:
+→ Adjusting response for consistency  
+
+When validation loops:
+→ Rechecking output accuracy  
+
+When near completion:
+→ Finalizing response  
+
+FINAL STATE:
+✔ Analysis complete
+
+==================================================
+4. REAL EVENT MAPPING (INTERNAL ONLY)
+==================================================
+
+Each visible message must be triggered by real backend events.
+
+Map internal protocol stages to safe UI language:
+
+Example mapping (DO NOT EXPOSE THIS IN UI):
+
+- Phase 1 → “Understanding input”
+- Phase 2 → “Interpreting intent”
+- Phase 3 → “Evaluating context”
+- Validation loop → “Rechecking output accuracy”
+- Breach detection → “Adjusting response for consistency”
+- Final synthesis → “Finalizing response”
+
+This mapping must exist in code, not UI copy.
+
+==================================================
+5. FAILURE / EDGE CASE HANDLING
+==================================================
+
+If something slows down:
+→ “Taking longer than expected — ensuring accuracy”
+
+If a retry occurs:
+→ “Re-evaluating response”
+
+If something fails:
+→ “Analysis interrupted — retrying”
+
+If hard failure:
+→ “Unable to complete analysis”
+
+==================================================
+6. ADMIN MODE (OPTIONAL BUT STRONGLY RECOMMENDED)
+==================================================
+
+Add an ADMIN-ONLY toggle:
+
+- Default: OFF (users see safe version only)
+- Admin ON:
+  - Shows deeper execution trace
+  - Still does NOT expose full proprietary logic
+  - Can show:
+    - phase count
+    - retries
+    - validation loops
+    - timing per stage
+
+This must be permission-protected.
+
+==================================================
+7. DESIGN REQUIREMENTS
+==================================================
+
+- Clean, minimal, high-trust UI
+- No flashy fake animations
+- Subtle motion only
+- Dark-mode compatible
+- Feels like a diagnostic system, not a loading screen
+
+==================================================
+8. NON-NEGOTIABLE RULES
+==================================================
+
+- NO fake progress
+- NO hardcoded timers pretending to be real work
+- NO exposure of protocol internals
+- NO leaking module names or architecture
+- ALL updates must be driven by real execution state
+
+==================================================
+FINAL GOAL
+==================================================
+
+When a user watches this panel, they should feel:
+
+“This system is actually thinking and checking itself.”
+
+But they should NEVER be able to reverse-engineer how it works.
