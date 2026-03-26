@@ -61,8 +61,9 @@ export function CertificationBadge({
   integrityScore?: number;
   testId?: string;
 }) {
-  const score = integrityScore ?? 100;
-  if (status === "completed" && score >= 75) {
+  const score = integrityScore ?? 0;
+  const qualityPassed = score >= 70;
+  if (status === "completed" && qualityPassed) {
     return (
       <span
         className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
@@ -73,7 +74,7 @@ export function CertificationBadge({
         }}
         data-testid={testId}
       >
-        <CheckCircle2 className="w-3.5 h-3.5" /> Approved
+        <CheckCircle2 className="w-3.5 h-3.5" /> Certified
       </span>
     );
   }
@@ -89,6 +90,21 @@ export function CertificationBadge({
         data-testid={testId}
       >
         <AlertTriangle className="w-3.5 h-3.5" /> Provisional
+      </span>
+    );
+  }
+  if (status === "completed") {
+    return (
+      <span
+        className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
+        style={{
+          background: "rgba(255,191,0,0.12)",
+          border: "1px solid rgba(255,191,0,0.3)",
+          color: "rgba(255,191,0,0.9)",
+        }}
+        data-testid={testId}
+      >
+        <AlertCircle className="w-3.5 h-3.5" /> Completed — Needs Review
       </span>
     );
   }
@@ -142,8 +158,9 @@ export function CertificationSeal({
   const isCompleted = data.status === "completed";
   const isKnowledgeGap = data.status === "knowledge_gap";
   const score = data.integrityScore ?? 0;
-  const isCertified = isCompleted && score >= 75;
-  const isProvisional = isCompleted && score >= 50 && score < 75;
+  const qualityGatePassed = data.trustSignals?.qualityGatePassed ?? (score >= 70);
+  const isCertified = isCompleted && qualityGatePassed;
+  const isProvisional = isCompleted && !qualityGatePassed && score >= 50;
   const confidenceLevel = data.trustSignals?.confidenceLevel;
 
   const isCompletedLowIntegrity = isCompleted && !isCertified && !isProvisional;

@@ -276,13 +276,14 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               </span>
             )}
             {status?.protocolComplete && (() => {
-              const s = status?.integrityScore ?? 100;
-              const tier = s >= 75 ? "certified" : s >= 50 ? "provisional" : "review";
+              const s = status?.integrityScore ?? 0;
+              const qualityPassed = s >= 70;
+              const tier = qualityPassed ? "certified" : s >= 50 ? "provisional" : "review";
               const cfg = tier === "certified"
                 ? { bg: "rgba(0,229,255,0.10)", border: "rgba(0,229,255,0.38)", color: "rgba(0,229,255,0.92)", label: "CERTIFIED" }
                 : tier === "provisional"
                 ? { bg: "rgba(250,204,21,0.10)", border: "rgba(250,204,21,0.38)", color: "rgba(250,204,21,0.85)", label: "PROVISIONAL" }
-                : { bg: "rgba(255,191,0,0.10)", border: "rgba(255,191,0,0.30)", color: "rgba(255,191,0,0.70)", label: "COMPLETED" };
+                : { bg: "rgba(255,191,0,0.10)", border: "rgba(255,191,0,0.30)", color: "rgba(255,191,0,0.70)", label: "COMPLETED — NEEDS REVIEW" };
               return (
                 <span className="inline-flex items-center gap-1 text-[12px] font-mono font-bold px-1.5 py-0.5 rounded"
                   style={{ background: cfg.bg, border: `1px solid ${cfg.border}`, color: cfg.color }}>
@@ -503,7 +504,8 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
       )}
 
       {showSection("results") && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && (() => {
-        const tier = status?.certificationTier || (runState === "completed" && (status?.integrityScore ?? 100) >= 75 ? "certified" : (status?.integrityScore ?? 0) >= 50 ? "provisional" : "review_required");
+        const s = status?.integrityScore ?? 0;
+        const tier = status?.certificationTier || (runState === "completed" && s >= 70 ? "certified" : s >= 50 ? "provisional" : "review_required");
         const sealConfig = tier === "certified"
           ? { border: "rgba(0,229,255,0.92)", bg: "rgba(0,229,255,0.05)", shadow: "0 0 30px rgba(0,229,255,0.10)", icon: <Shield className="w-6 h-6" style={{ color: "rgba(0,229,255,0.92)" }} />, label: "CERTIFIED", labelColor: "rgba(0,229,255,0.95)" }
           : tier === "provisional"
