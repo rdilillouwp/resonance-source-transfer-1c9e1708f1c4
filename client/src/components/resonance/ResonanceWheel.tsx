@@ -37,7 +37,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
 
   const statusLabel = runState === "idle" || runState === "error" ? "READY"
     : runState === "running" ? "ANALYZING"
-    : runState === "completed" ? "APPROVED" : "NEEDS REVIEW";
+    : runState === "completed" ? "COMPLETE" : "NEEDS REVIEW";
 
   const statusColor = runState === "completed" ? "#00b8d4"
     : runState === "running" ? "#00e5ff"

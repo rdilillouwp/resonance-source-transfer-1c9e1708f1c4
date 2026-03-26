@@ -13,7 +13,7 @@ export function TelemetryConsole({ runState, completedCount, totalPhases, elapse
   const isLocked = runState === "hardlocked";
   const isIdle = runState === "idle" || runState === "error";
 
-  const stateLabel = isRunning ? "ANALYZING" : isComplete ? "APPROVED" : isLocked ? "BLOCKED" : "READY";
+  const stateLabel = isRunning ? "ANALYZING" : isComplete ? "COMPLETE" : isLocked ? "BLOCKED" : "READY";
   const stateColor = isRunning ? "rgba(102,240,255,0.85)" : isComplete ? "rgba(0,229,255,0.95)" : isLocked ? "rgba(255,92,92,0.80)" : "rgba(0,229,255,0.88)";
   const protoState = isRunning ? "PROCESSING" : isComplete ? "COMPLETE" : isLocked ? "ERROR" : "STANDBY";
 
@@ -87,7 +87,7 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
   const isComplete = runState === "completed";
   const isLocked = runState === "hardlocked";
 
-  const stateLabel = isRunning ? "ANALYZING" : isComplete ? "APPROVED" : isLocked ? "BLOCKED" : "READY";
+  const stateLabel = isRunning ? "ANALYZING" : isComplete ? "COMPLETE" : isLocked ? "BLOCKED" : "READY";
   const stateColor = isRunning ? "rgba(102,240,255,0.85)" : isComplete ? "rgba(0,229,255,0.92)" : isLocked ? "rgba(255,92,92,0.80)" : "rgba(0,229,255,0.95)";
 
   const sealFilled = Math.round(8 * Math.min(1, completedCount / totalPhases));

@@ -59,15 +59,15 @@ export function OnboardingOverlay({ onDismiss }: { onDismiss: () => void }) {
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4"
-      style={{ background: "rgba(4,8,14,0.88)", backdropFilter: "blur(4px)" }}
+      className="fixed inset-0 z-[70] flex items-end justify-center p-3 sm:p-4 pointer-events-none"
+      style={{ background: "transparent" }}
       data-testid="onboarding-overlay"
       role="dialog"
-      aria-modal="true"
+      aria-modal="false"
       aria-label="Orientation guide"
     >
       <div
-        className="relative w-full max-w-[min(28rem,calc(100vw-1.5rem))] rounded-xl animate-fade-up"
+        className="relative w-full max-w-[min(28rem,calc(100vw-1.5rem))] rounded-xl animate-fade-up pointer-events-auto"
         style={{
           background: "linear-gradient(160deg, #141b24 0%, #0e1520 60%, #0a1018 100%)",
           border: "1px solid rgba(0,229,255,0.22)",

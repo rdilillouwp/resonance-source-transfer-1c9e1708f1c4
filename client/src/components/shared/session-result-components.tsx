@@ -146,54 +146,58 @@ export function CertificationSeal({
   const isProvisional = isCompleted && score >= 50 && score < 75;
   const confidenceLevel = data.trustSignals?.confidenceLevel;
 
+  const isCompletedLowIntegrity = isCompleted && !isCertified && !isProvisional;
   const bgColor = isCertified
     ? "rgba(0,229,255,0.04)"
     : isProvisional
     ? "rgba(250,204,21,0.04)"
-    : isKnowledgeGap
+    : isCompletedLowIntegrity || isKnowledgeGap
     ? "rgba(255,191,0,0.04)"
     : "rgba(239,68,68,0.04)";
   const borderColor = isCertified
     ? "rgba(0,229,255,0.15)"
     : isProvisional
     ? "rgba(250,204,21,0.15)"
-    : isKnowledgeGap
+    : isCompletedLowIntegrity || isKnowledgeGap
     ? "rgba(255,191,0,0.15)"
     : "rgba(239,68,68,0.15)";
   const iconBorderClass = isCertified
     ? "border-[#00e5ff]/40"
     : isProvisional
     ? "border-yellow-400/40"
-    : isKnowledgeGap
+    : isCompletedLowIntegrity || isKnowledgeGap
     ? "border-amber-400/40"
     : "border-destructive/40";
   const iconBg = isCertified
     ? "rgba(0,229,255,0.06)"
     : isProvisional
     ? "rgba(250,204,21,0.06)"
-    : isKnowledgeGap
+    : isCompletedLowIntegrity || isKnowledgeGap
     ? "rgba(255,191,0,0.06)"
     : "rgba(239,68,68,0.06)";
   const iconShadow = isCertified
     ? "0 0 20px rgba(0,229,255,0.12)"
     : isProvisional
     ? "0 0 20px rgba(250,204,21,0.08)"
-    : isKnowledgeGap
+    : isCompletedLowIntegrity || isKnowledgeGap
     ? "0 0 20px rgba(255,191,0,0.08)"
     : "0 0 20px rgba(239,68,68,0.08)";
   const titleColor = isCertified
     ? "#00e5ff"
     : isProvisional
     ? "rgba(250,204,21,0.9)"
-    : isKnowledgeGap
+    : isCompletedLowIntegrity || isKnowledgeGap
     ? "rgba(255,191,0,0.9)"
     : "hsl(var(--destructive))";
+  const isCompletedNeedsReview = isCompleted && !isCertified && !isProvisional;
   const titleText = isCertified
     ? data.autoCorrected
-      ? "VALIDATED WITH AUTO-RECOVERY"
-      : "APPROVED"
+      ? "CERTIFIED (AUTO-RECOVERY)"
+      : "CERTIFIED"
     : isProvisional
     ? "PROVISIONAL"
+    : isCompletedNeedsReview
+    ? "COMPLETED — NEEDS REVIEW"
     : isKnowledgeGap
     ? "INCOMPLETE"
     : "NEEDS REVIEW";
@@ -212,6 +216,8 @@ export function CertificationSeal({
           <Shield className="w-5 h-5" style={{ color: "#00e5ff" }} />
         ) : isProvisional ? (
           <AlertTriangle className="w-5 h-5" style={{ color: "rgba(250,204,21,0.7)" }} />
+        ) : isCompletedNeedsReview ? (
+          <AlertCircle className="w-5 h-5" style={{ color: "rgba(255,191,0,0.8)" }} />
         ) : isKnowledgeGap ? (
           <AlertTriangle className="w-5 h-5" style={{ color: "rgba(255,191,0,0.7)" }} />
         ) : (

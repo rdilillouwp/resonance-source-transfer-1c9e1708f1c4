@@ -372,7 +372,7 @@ function SelfCorrectionReportPanel({ report }: { report: SelfCorrectionReport })
   );
 }
 
-function generateCertificationDoc(data: PublicSessionViewData): string {
+function generateRunReportDoc(data: PublicSessionViewData): string {
   const timestamp = new Date(data.createdAt).toISOString();
   const lines = [
     "╔══════════════════════════════════════════════════════════════╗",
@@ -389,13 +389,13 @@ function generateCertificationDoc(data: PublicSessionViewData): string {
     `Timestamp:         ${timestamp}`,
     ...(data.provider ? [`Model Provider:    ${data.provider}`] : []),
     `Route Profile:     ${data.routeProfile}`,
-    `Status:            ${data.status === "completed" ? (data.integrityScore >= 75 ? "APPROVED" : data.integrityScore >= 50 ? "PROVISIONAL" : "NEEDS REVIEW") : "NEEDS REVIEW"}`,
+    `Execution:         ${data.status === "completed" ? "COMPLETE" : "BLOCKED"}`,
     "",
     "─── ANALYSIS METRICS ─────────────────────────────────────────",
     "",
     `Quality Score:     ${data.integrityScore}%`,
     `Steps Completed:   ${data.completedCount} / ${data.routePhaseCount}`,
-    `Validation Pass:   ${data.status === "completed" ? "Complete" : "Incomplete, review required"}`,
+    `Quality Gate:      ${data.status === "completed" ? (data.integrityScore >= 70 ? "PASS" : "REVIEW") : "N/A"}`,
     `Result: ${data.proof?.validationResult || "Pending"}`,
     "",
     "─── VERIFICATION ─────────────────────────────────────────────",
@@ -406,8 +406,8 @@ function generateCertificationDoc(data: PublicSessionViewData): string {
     "─── STEP SUMMARY ─────────────────────────────────────────────",
     "",
     data.status === "completed"
-      ? "  Full protocol execution: Complete. All validation stages passed."
-      : "  Protocol execution: Incomplete. Not all validation stages passed.",
+      ? "  Protocol execution: Complete. Verification hashes recorded."
+      : "  Protocol execution: Incomplete. Verification hashes may be partial.",
   ];
 
   if (data.userInput) {
@@ -418,7 +418,7 @@ function generateCertificationDoc(data: PublicSessionViewData): string {
   }
 
   lines.push("");
-  lines.push("─── VALIDATED OUTPUT ──────────────────────────────────────────");
+  lines.push("─── PROTOCOL OUTPUT ───────────────────────────────────────────");
   lines.push("");
 
   if (data.protocolOutput) {
@@ -712,15 +712,15 @@ export default function SessionView() {
     toast({ title: "Link copied", description: "Shareable link copied to clipboard" });
   };
 
-  const handleDownloadCert = () => {
+  const handleExportReport = () => {
     if (!data) return;
     trackSaveBookmark(sessionId);
-    const doc = generateCertificationDoc(data);
+    const doc = generateRunReportDoc(data);
     const blob = new Blob([doc], { type: "text/plain" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `resonance-certification-${data.proof?.runId || sessionId}.txt`;
+    a.download = `resonance-report-${data.proof?.runId || sessionId}.txt`;
     a.style.display = "none";
     document.body.appendChild(a);
     a.click();
@@ -814,11 +814,11 @@ export default function SessionView() {
             <Button
               variant="outline"
               size="sm"
-              onClick={handleDownloadCert}
+              onClick={handleExportReport}
               className="gap-1.5 text-sm border-[#00e5ff]/20 text-[#00e5ff]/70 hover:bg-[#00e5ff]/10 hover:text-[#00e5ff]"
-              data-testid="button-download-cert"
+              data-testid="button-export-report"
             >
-              <Download className="w-3.5 h-3.5" /> Report
+              <Download className="w-3.5 h-3.5" /> Export Report
             </Button>
           </div>
         </div>
@@ -944,7 +944,7 @@ export default function SessionView() {
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.15)", border: "1px solid rgba(0,229,255,0.18)" }}>
             <div className="px-4 py-3 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.12)", background: "rgba(0,229,255,0.03)" }}>
               <Shield className="w-4 h-4" style={{ color: "rgba(0,229,255,0.8)" }} />
-              <span className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.8)" }}>Validated Analysis</span>
+              <span className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.8)" }}>Protocol Complete</span>
               <span className="text-[11px] font-mono px-1.5 py-0.5 rounded" style={{ color: "rgba(0,229,255,0.55)", border: "1px solid rgba(0,229,255,0.15)" }}>Synthesized</span>
             </div>
             <div className="p-4">
@@ -1048,7 +1048,7 @@ export default function SessionView() {
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {[
                 { label: "RUN ID", value: data.proof?.runId },
-                { label: "VALIDATION", value: data.proof?.validationResult || (data.status === "completed" ? (data.integrityScore >= 75 ? "CERTIFIED" : "PROVISIONAL") : "BLOCKED") },
+                { label: "EXECUTION", value: data.status === "completed" ? "COMPLETE" : "BLOCKED" },
                 { label: "TIMESTAMP", value: new Date(data.createdAt).toLocaleDateString() },
                 ...(data.proof?.inputHash ? [{ label: "INPUT HASH", value: data.proof.inputHash.slice(0, 16) + "..." }] : []),
                 ...(data.proof?.executionHash ? [{ label: "VERIFICATION ID", value: data.proof.executionHash.slice(0, 16) + "..." }] : []),

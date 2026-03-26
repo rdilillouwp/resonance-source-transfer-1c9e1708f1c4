@@ -258,7 +258,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           <div className="flex items-center gap-2">
             <Shield className="w-3 h-3" style={{ color: runState === "hardlocked" ? "rgba(239,68,68,0.65)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.65)" : "rgba(0,229,255,0.88)" }} />
             <span className="font-orbitron text-sm tracking-wider" style={{ color: runState === "hardlocked" ? "rgba(239,68,68,0.7)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.7)" : "rgba(0,229,255,0.88)" }}>
-              {!isAdmin && status?.protocolComplete ? "Validated Analysis" : "Deep Analysis"}
+              {!isAdmin && status?.protocolComplete ? "Protocol Complete" : "Deep Analysis"}
             </span>
           </div>
           <div className="flex items-center gap-1.5">
@@ -282,7 +282,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 ? { bg: "rgba(0,229,255,0.10)", border: "rgba(0,229,255,0.38)", color: "rgba(0,229,255,0.92)", label: "CERTIFIED" }
                 : tier === "provisional"
                 ? { bg: "rgba(250,204,21,0.10)", border: "rgba(250,204,21,0.38)", color: "rgba(250,204,21,0.85)", label: "PROVISIONAL" }
-                : { bg: "rgba(239,68,68,0.10)", border: "rgba(239,68,68,0.30)", color: "rgba(239,68,68,0.70)", label: "REVIEW REQUIRED" };
+                : { bg: "rgba(255,191,0,0.10)", border: "rgba(255,191,0,0.30)", color: "rgba(255,191,0,0.70)", label: "COMPLETED" };
               return (
                 <span className="inline-flex items-center gap-1 text-[12px] font-mono font-bold px-1.5 py-0.5 rounded"
                   style={{ background: cfg.bg, border: `1px solid ${cfg.border}`, color: cfg.color }}>
@@ -487,7 +487,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 color: mobileTab === "protocol" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.55)",
               }}
             >
-              {synthesizing ? "SYNTHESIZING..." : status?.protocolComplete ? "VALIDATED" : "DEEP ANALYSIS"}
+              {synthesizing ? "SYNTHESIZING..." : status?.protocolComplete ? "COMPLETE" : "DEEP ANALYSIS"}
             </button>
           </div>
 
@@ -508,6 +508,8 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           ? { border: "rgba(0,229,255,0.92)", bg: "rgba(0,229,255,0.05)", shadow: "0 0 30px rgba(0,229,255,0.10)", icon: <Shield className="w-6 h-6" style={{ color: "rgba(0,229,255,0.92)" }} />, label: "CERTIFIED", labelColor: "rgba(0,229,255,0.95)" }
           : tier === "provisional"
           ? { border: "rgba(250,204,21,0.60)", bg: "rgba(250,204,21,0.05)", shadow: "0 0 30px rgba(250,204,21,0.08)", icon: <AlertTriangle className="w-6 h-6" style={{ color: "rgba(250,204,21,0.70)" }} />, label: "PROVISIONAL", labelColor: "rgba(250,204,21,0.85)" }
+          : runState === "completed"
+          ? { border: "rgba(255,191,0,0.40)", bg: "rgba(255,191,0,0.05)", shadow: "0 0 30px rgba(255,191,0,0.08)", icon: <AlertTriangle className="w-6 h-6" style={{ color: "rgba(255,191,0,0.60)" }} />, label: "COMPLETED — NEEDS REVIEW", labelColor: "rgba(255,191,0,0.80)" }
           : { border: "rgba(239,68,68,0.30)", bg: "rgba(239,68,68,0.05)", shadow: "0 0 30px rgba(239,68,68,0.08)", icon: <Lock className="w-6 h-6" style={{ color: "rgba(239,68,68,0.60)" }} />, label: "REVIEW REQUIRED", labelColor: "rgba(239,68,68,0.70)" };
         return (
           <div className="flex items-center justify-center gap-3 py-3" data-testid="certification-seal">
@@ -530,6 +532,16 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                   Reduced confidence due to execution instability
                 </div>
               )}
+              {status?.proof?.runId && (
+                <div className="text-[11px] font-mono mt-1" style={{ color: "rgba(255,255,255,0.45)" }} data-testid="text-run-id">
+                  Run ID: {status.proof.runId}
+                </div>
+              )}
+              {status?.proof?.executionHash && (
+                <div className="text-[11px] font-mono" style={{ color: "rgba(255,255,255,0.45)" }} data-testid="text-verification-id">
+                  Verify ID: {status.proof.executionHash.slice(0, 16)}...
+                </div>
+              )}
             </div>
           </div>
         );
@@ -549,7 +561,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
       {showSection("actions") && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && sessionId && (
         <div className="flex gap-2" data-testid="results-actions">
           <button
-            data-testid="button-download-cert"
+            data-testid="button-export-report"
             onClick={() => {
               const proof = status?.proof;
               const timestamp = new Date().toISOString();
@@ -574,8 +586,8 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 `Session ID:        ${sessionId}`,
                 `Version:           ${proof?.protocolVersion || "1.1"}`,
                 `Provider/Model:    ${status?.provider || "openai"} / gpt-4o-mini`,
-                `Cert Generated:    ${timestamp}`,
-                `Status:            ${(() => { const s = status?.integrityScore ?? 0; return runState === "completed" ? (s >= 75 ? "CERTIFIED" : s >= 50 ? "PROVISIONAL" : "REVIEW REQUIRED") : "REVIEW REQUIRED"; })()}`,
+                `Report Generated:  ${timestamp}`,
+                `Execution:         ${runState === "completed" ? "COMPLETE" : "INCOMPLETE"}`,
                 "",
                 "─── EXECUTION METRICS ────────────────────────────────────────",
                 "",
@@ -590,8 +602,8 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 ...(isAdmin
                   ? (phaseLines.length > 0 ? phaseLines : ["  [Step data unavailable]"])
                   : [runState === "completed"
-                    ? "  Full protocol execution: Complete. All validation stages passed."
-                    : "  Protocol execution: Incomplete. Not all validation stages passed."]),
+                    ? "  Protocol execution: Complete. Verification hashes recorded."
+                    : "  Protocol execution: Incomplete. Verification hashes may be partial."]),
                 "",
                 "─── VERIFICATION ─────────────────────────────────────────────",
                 "",
@@ -599,7 +611,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 `Verification ID:    ${proof?.executionHash || "Pending"}`,
                 `Validation:        ${proof?.validationResult || "Pending"}`,
                 "",
-                "─── VALIDATED OUTPUT ──────────────────────────────────────────",
+                "─── PROTOCOL OUTPUT ───────────────────────────────────────────",
                 "",
                 status?.protocolOutput || "[OUTPUT WITHHELD]",
                 "",
@@ -616,7 +628,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               const url = URL.createObjectURL(blob);
               const a = document.createElement("a");
               a.href = url;
-              a.download = `resonance-cert-${proof?.runId || sessionId}.txt`;
+              a.download = `resonance-report-${proof?.runId || sessionId}.txt`;
               a.style.display = "none";
               document.body.appendChild(a);
               a.click();
@@ -626,7 +638,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
             className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-mono transition-all duration-200 hover:opacity-80"
             style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.90)" }}
           >
-            <FileText className="w-3.5 h-3.5" /> Download Certificate
+            <FileText className="w-3.5 h-3.5" /> Export Report
           </button>
           <a
             href={`/session/${sessionId}/view`}
