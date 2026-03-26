@@ -294,3 +294,9 @@ id = "S2Xn12bnVAlSG6RvOKj3p"
 uri = "file://RESONANCE_CODE_VS_AUDIT_ANALYSIS.md"
 type = "text"
 title = "Code vs. Audit Report — Root Cause & Contradiction Analysis"
+
+[[outputs]]
+id = "qMdoSqgxOLrM2VW6Q3mg9"
+uri = "file://resonance-report-RUN-00443.txt"
+type = "text"
+title = "RESONANCE Analysis Report — RUN-00443"
