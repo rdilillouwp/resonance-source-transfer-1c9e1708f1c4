@@ -389,7 +389,7 @@ function generateCertificationDoc(data: PublicSessionViewData): string {
     `Timestamp:         ${timestamp}`,
     ...(data.provider ? [`Model Provider:    ${data.provider}`] : []),
     `Route Profile:     ${data.routeProfile}`,
-    `Status:            ${data.status === "completed" ? "APPROVED" : "NEEDS REVIEW"}`,
+    `Status:            ${data.status === "completed" ? (data.integrityScore >= 75 ? "APPROVED" : data.integrityScore >= 50 ? "PROVISIONAL" : "NEEDS REVIEW") : "NEEDS REVIEW"}`,
     "",
     "─── ANALYSIS METRICS ─────────────────────────────────────────",
     "",
@@ -1048,7 +1048,7 @@ export default function SessionView() {
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {[
                 { label: "RUN ID", value: data.proof?.runId },
-                { label: "VALIDATION", value: data.proof?.validationResult || (data.status === "completed" ? "CERTIFIED" : "BLOCKED") },
+                { label: "VALIDATION", value: data.proof?.validationResult || (data.status === "completed" ? (data.integrityScore >= 75 ? "CERTIFIED" : "PROVISIONAL") : "BLOCKED") },
                 { label: "TIMESTAMP", value: new Date(data.createdAt).toLocaleDateString() },
                 ...(data.proof?.inputHash ? [{ label: "INPUT HASH", value: data.proof.inputHash.slice(0, 16) + "..." }] : []),
                 ...(data.proof?.executionHash ? [{ label: "VERIFICATION ID", value: data.proof.executionHash.slice(0, 16) + "..." }] : []),

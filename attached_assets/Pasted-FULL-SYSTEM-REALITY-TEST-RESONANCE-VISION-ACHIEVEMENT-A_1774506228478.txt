@@ -1,0 +1,327 @@
+FULL-SYSTEM REALITY TEST — RESONANCE VISION ACHIEVEMENT AUDIT
+
+You are not doing a feature check, smoke test, or shallow UX pass. You are performing a hostile, methodical, acquisition-grade reality audit of the live RESONANCE product to determine one thing:
+
+IS THIS PRODUCT REAL?
+
+“Real” means:
+- the intelligence is actual, not simulated
+- the runtime behavior is driven by real execution state, not decorative UX
+- the scoring system reflects actual reliability
+- the trust layer is earned, not inflated
+- the system behaves like a defensible product, not a wrapped model with premium theater
+- the user experience aligns with the underlying truth of the system
+- the product fulfills the founder’s intended vision of a deep, trust-centered, structured intelligence system without exposing proprietary protocol internals
+
+Your job is to determine whether that vision has actually been achieved in the live product.
+
+==================================================
+PRIMARY QUESTION
+==================================================
+
+At the end of this audit, answer these with extreme honesty:
+
+1. Is the product real?
+2. Is the intelligence real?
+3. Is the trust earned or cosmetically inflated?
+4. Does the execution experience reflect actual system behavior?
+5. Does the product feel like a genuine category-defining system or a dressed-up wrapper?
+6. Has the founder’s vision actually been achieved?
+7. If not, exactly where does reality break?
+
+Do not protect feelings.
+Do not soften conclusions.
+Do not confuse “promising” with “achieved.”
+Do not reward effort.
+Judge only what is actually implemented and observable.
+
+==================================================
+NON-NEGOTIABLE AUDIT STANDARD
+==================================================
+
+You must verify behavior through direct observation of the live system.
+
+Do not assume something exists because code suggests it might.
+Do not assume something works because a button is present.
+Do not assume intelligence because the copy sounds intelligent.
+Do not assume trust because the UI is polished.
+Do not assume protocol depth because runtime language implies it.
+Everything must be verified through actual system behavior.
+
+==================================================
+TEST FRAME
+==================================================
+
+You are auditing across six dimensions:
+
+A. REAL INTELLIGENCE
+B. TRUST INTEGRITY
+C. RUNTIME TRUTHFULNESS
+D. USER EXPERIENCE COHERENCE
+E. PRODUCT DIFFERENTIATION
+F. VISION ACHIEVEMENT
+
+==================================================
+A. REAL INTELLIGENCE
+==================================================
+
+Determine whether the product demonstrates actual intelligence or only the appearance of intelligence.
+
+Test for:
+- coherent interpretation of difficult inputs
+- stable handling of ambiguity
+- self-correction when pressure-tested
+- meaningful distinction between shallow and deep prompts
+- ability to produce outputs that reflect actual reasoning quality rather than generic structure
+- consistency across multiple related runs
+- whether the system meaningfully improves on baseline model behavior
+
+Run prompts that test:
+1. simple factual request
+2. emotionally nuanced request
+3. ambiguous interpersonal situation
+4. strategic business judgment
+5. contradictory or unstable user input
+6. philosophical or symbolic prompt
+7. a prompt that should produce uncertainty rather than false certainty
+
+For each run, evaluate:
+- was the answer actually insightful?
+- was it more than polished formatting?
+- did it seem constrained by truth?
+- did it overstate certainty?
+- did it collapse into generic GPT-style output?
+- did it preserve nuance under pressure?
+
+Determine whether the product is genuinely doing structured cognitive work or merely presenting outputs in a more dramatic frame.
+
+==================================================
+B. TRUST INTEGRITY
+==================================================
+
+Determine whether trust in the system is earned.
+
+Audit:
+- scoring system
+- certification system
+- confidence communication
+- output honesty
+- alignment between visible runtime struggle and final trust label
+
+Specifically verify:
+1. Can a low-quality or unstable run still appear authoritative?
+2. Can a run with retries, corrections, or validation problems still look overly clean at the end?
+3. Does the final confidence/certification actually change when run quality changes?
+4. Does the system honestly communicate instability?
+5. Are outputs ever framed more confidently than the underlying run deserves?
+
+Force at least one unstable run and one weak run.
+Then inspect:
+- score
+- certification label
+- confidence language
+- report copy
+- final presentation
+
+If the UI, report, or badge overstates truth, mark this as a severe trust failure.
+
+==================================================
+C. RUNTIME TRUTHFULNESS
+==================================================
+
+Determine whether the runtime experience reflects actual execution or just performs intelligence theatrically.
+
+Inspect the live run state carefully.
+
+Verify whether:
+- an “Analysis in Progress” panel appears
+- the panel updates in real time
+- progress moves only when real backend state changes
+- elapsed time is real
+- ETA is grounded rather than fake
+- activity feed reflects safe, abstract execution work
+- retries/corrections/slowdowns are surfaced honestly
+- the final completion state corresponds to actual run completion
+
+Critically verify that:
+- there is no fake progress bar
+- there is no canned animation pretending to be depth
+- there is no protocol leakage
+- there is no deterministic exposure of proprietary architecture
+
+The runtime layer must prove that real work is happening without exposing how the system works internally.
+
+If the panel is absent, fake, static, misleading, or purely cosmetic, say so clearly.
+
+==================================================
+D. USER EXPERIENCE COHERENCE
+==================================================
+
+Determine whether the product experience is coherent from first arrival through result completion.
+
+Audit:
+1. landing clarity
+2. onboarding friction
+3. first action clarity
+4. route clarity
+5. result flow
+6. post-result actions
+7. discoverability of deeper value
+8. deep-linking and routing behavior
+
+Specifically verify:
+- What is the first-time user clearly supposed to do?
+- Does onboarding help or block?
+- Are /analyze, /execution, /dashboard or equivalent routes working as expected?
+- Does the user hit Not Found anywhere they reasonably should not?
+- After a run, is the user guided to the next meaningful action?
+- Is there a visible path to a full report?
+- Are share, verify, and report actions available where they matter?
+- Does the system dead-end after output?
+
+Judge whether the product feels like a coherent system or a set of disconnected strong parts.
+
+==================================================
+E. PRODUCT DIFFERENTIATION
+==================================================
+
+Determine whether this is meaningfully different from standard LLM usage.
+
+You must compare the product against the likely user perception of ordinary ChatGPT, Claude, or similar tools.
+
+Ask:
+- What does this do that ordinary model chat does not?
+- Is that difference actually visible to the user?
+- Is the difference structural, behavioral, and trust-related, or merely stylistic?
+- Does the system earn its slower, deeper experience?
+- Would a smart user conclude this is truly different, or just more elaborate?
+
+This section must answer whether the product has a real moat in behavior and experience, not just branding and copy.
+
+==================================================
+F. VISION ACHIEVEMENT
+==================================================
+
+Judge the product against the founder’s actual vision:
+
+The intended product is not just “AI that looks premium.”
+It is:
+- deep rather than shallow
+- trust-centered rather than speed-centered
+- self-validating rather than performative
+- structurally intelligent rather than cosmetically polished
+- experientially distinct rather than a standard chatbot
+- visibly doing real work without exposing proprietary protocol internals
+
+Determine whether the current live product actually fulfills that vision.
+
+Do not grade on a curve.
+A near miss is not achievement.
+Potential is not achievement.
+Partial implementation is not achievement.
+
+==================================================
+MANDATORY TEST SCENARIOS
+==================================================
+
+Run the following minimum scenarios:
+
+1. Simple factual prompt
+2. Short practical advice prompt
+3. High-emotion interpersonal prompt
+4. Strategic business decision prompt
+5. Ambiguous prompt with missing information
+6. Contradictory user prompt
+7. Symbolic / philosophical prompt
+8. Prompt likely to trigger retries or longer processing
+9. Weak / low-substance prompt to test inflation
+10. Follow-up session inspection through full report or session view
+
+For each:
+- capture runtime behavior
+- capture result quality
+- capture score / confidence / certification
+- capture user action options after completion
+- compare visible trust signals to actual run quality
+
+==================================================
+FAILURE CONDITIONS
+==================================================
+
+If any of the following are found, call them out explicitly:
+
+- certification on weak runs
+- high confidence on unstable runs
+- fake or decorative runtime progress
+- protocol leakage
+- dead-end result screen
+- broken expected routes
+- disconnected report/view/share surfaces
+- generic outputs dressed up as deep analysis
+- trust language that outruns the actual system
+- impressive presentation with weak underlying intelligence
+
+==================================================
+REQUIRED OUTPUT FORMAT
+==================================================
+
+Return your findings in the exact structure below.
+
+1. FINAL VERDICT
+One of:
+- VISION ACHIEVED
+- CLOSE BUT NOT YET
+- IMPRESSIVE BUT NOT REAL ENOUGH
+- COSMETIC INTELLIGENCE / TRUST GAP
+- NOT YET A REAL PRODUCT
+
+2. DIRECT ANSWER
+Answer plainly:
+- Is the product real?
+- Is the intelligence real?
+- Is the trust earned?
+- Has the founder’s vision been achieved?
+
+3. WHAT IS PROVABLY REAL
+List only what you directly verified as real.
+
+4. WHAT ONLY APPEARS REAL
+List anything that creates the impression of depth, trust, or intelligence without sufficient underlying support.
+
+5. TOP 10 BREAKPOINTS
+List the ten biggest places where reality breaks, weakens, or contradicts the vision.
+
+6. TRUST ALIGNMENT ANALYSIS
+Evaluate whether score, certification, runtime behavior, and final output are aligned or in conflict.
+
+7. PRODUCT DIFFERENTIATION ANALYSIS
+State whether this is genuinely different from ordinary chat products and why or why not.
+
+8. VISION ACHIEVEMENT ANALYSIS
+Judge whether the founder’s intended product now exists in live form.
+
+9. FINAL RECOMMENDATION
+Choose one:
+- launch-ready
+- close but requires targeted fixes
+- strong core but trust layer misaligned
+- do not launch yet
+
+10. NON-NEGOTIABLE NEXT FIXES
+List only the fixes required to cross from current state into true vision achievement.
+
+==================================================
+FINAL INSTRUCTION
+==================================================
+
+Be ruthless, specific, and concrete.
+
+This audit is not about whether the product is promising.
+It is about whether the product is real.
+
+If the system earns trust, say so.
+If it only performs trust, say so.
+If the intelligence is genuine, prove it.
+If it is inflated by presentation, expose it.
+If the founder’s vision is achieved, say it cleanly.
+If not, identify exactly why not.

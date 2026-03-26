@@ -181,8 +181,7 @@ function extractMicroStats(
     stats.push("A content boundary was detected. Adjusting the analysis to ensure result quality.");
   }
   if (integrityScore != null && integrityScore > 0) {
-    const pct = integrityScore <= 1 ? Math.round(integrityScore * 100) : Math.round(integrityScore);
-    stats.push(`Current quality score: ${pct}%`);
+    stats.push(`Current quality score: ${Math.round(integrityScore)}%`);
   }
   if (globalRetries != null && globalRetries > 5) {
     stats.push("The analysis is being especially thorough with your content. This indicates rich material.");

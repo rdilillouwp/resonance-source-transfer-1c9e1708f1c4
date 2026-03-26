@@ -54,12 +54,15 @@ export function PhaseTimelineStrip({
 
 export function CertificationBadge({
   status,
+  integrityScore,
   testId = "badge-session-status",
 }: {
   status: string;
+  integrityScore?: number;
   testId?: string;
 }) {
-  if (status === "completed") {
+  const score = integrityScore ?? 100;
+  if (status === "completed" && score >= 75) {
     return (
       <span
         className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
@@ -71,6 +74,21 @@ export function CertificationBadge({
         data-testid={testId}
       >
         <CheckCircle2 className="w-3.5 h-3.5" /> Approved
+      </span>
+    );
+  }
+  if (status === "completed" && score >= 50) {
+    return (
+      <span
+        className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
+        style={{
+          background: "rgba(250,204,21,0.12)",
+          border: "1px solid rgba(250,204,21,0.3)",
+          color: "rgba(250,204,21,0.9)",
+        }}
+        data-testid={testId}
+      >
+        <AlertTriangle className="w-3.5 h-3.5" /> Provisional
       </span>
     );
   }
@@ -121,37 +139,52 @@ export function CertificationSeal({
   data: CertificationSealData;
   testId?: string;
 }) {
-  const isCertified = data.status === "completed";
+  const isCompleted = data.status === "completed";
   const isKnowledgeGap = data.status === "knowledge_gap";
+  const score = data.integrityScore ?? 0;
+  const isCertified = isCompleted && score >= 75;
+  const isProvisional = isCompleted && score >= 50 && score < 75;
   const confidenceLevel = data.trustSignals?.confidenceLevel;
 
   const bgColor = isCertified
     ? "rgba(0,229,255,0.04)"
+    : isProvisional
+    ? "rgba(250,204,21,0.04)"
     : isKnowledgeGap
     ? "rgba(255,191,0,0.04)"
     : "rgba(239,68,68,0.04)";
   const borderColor = isCertified
     ? "rgba(0,229,255,0.15)"
+    : isProvisional
+    ? "rgba(250,204,21,0.15)"
     : isKnowledgeGap
     ? "rgba(255,191,0,0.15)"
     : "rgba(239,68,68,0.15)";
   const iconBorderClass = isCertified
     ? "border-[#00e5ff]/40"
+    : isProvisional
+    ? "border-yellow-400/40"
     : isKnowledgeGap
     ? "border-amber-400/40"
     : "border-destructive/40";
   const iconBg = isCertified
     ? "rgba(0,229,255,0.06)"
+    : isProvisional
+    ? "rgba(250,204,21,0.06)"
     : isKnowledgeGap
     ? "rgba(255,191,0,0.06)"
     : "rgba(239,68,68,0.06)";
   const iconShadow = isCertified
     ? "0 0 20px rgba(0,229,255,0.12)"
+    : isProvisional
+    ? "0 0 20px rgba(250,204,21,0.08)"
     : isKnowledgeGap
     ? "0 0 20px rgba(255,191,0,0.08)"
     : "0 0 20px rgba(239,68,68,0.08)";
   const titleColor = isCertified
     ? "#00e5ff"
+    : isProvisional
+    ? "rgba(250,204,21,0.9)"
     : isKnowledgeGap
     ? "rgba(255,191,0,0.9)"
     : "hsl(var(--destructive))";
@@ -159,6 +192,8 @@ export function CertificationSeal({
     ? data.autoCorrected
       ? "VALIDATED WITH AUTO-RECOVERY"
       : "APPROVED"
+    : isProvisional
+    ? "PROVISIONAL"
     : isKnowledgeGap
     ? "INCOMPLETE"
     : "NEEDS REVIEW";
@@ -175,6 +210,8 @@ export function CertificationSeal({
       >
         {isCertified ? (
           <Shield className="w-5 h-5" style={{ color: "#00e5ff" }} />
+        ) : isProvisional ? (
+          <AlertTriangle className="w-5 h-5" style={{ color: "rgba(250,204,21,0.7)" }} />
         ) : isKnowledgeGap ? (
           <AlertTriangle className="w-5 h-5" style={{ color: "rgba(255,191,0,0.7)" }} />
         ) : (
@@ -237,7 +274,7 @@ export function CertificationSeal({
           {data.proof?.runId || `Session #${data.sessionId}`}
         </div>
       </div>
-      <CertificationBadge status={data.status} />
+      <CertificationBadge status={data.status} integrityScore={data.integrityScore} />
     </div>
   );
 }

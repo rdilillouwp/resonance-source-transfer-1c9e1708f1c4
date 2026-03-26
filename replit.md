@@ -40,7 +40,7 @@ The application features distinct Public User Interface and Admin Control Panel 
 - **Core Engine**: Manages 24 commercial and 10 psychological phases, incorporating validation, retry logic, hardlock management, audit logging, and global constraint enforcement across various route profiles.
 - **Adaptive Phase Routing**: Implements content-aware initial phase activation and mid-run route adaptation based on Spine outputs, including deterministic complexity tiering and goal validation.
 - **Self-Correction & Auto-Recovery**: Detects and routes recoverable inputs, with guards against unnecessary route inflation for shallower tiers.
-- **Integrity Score System**: Route-aware scoring that adjusts retry penalties and certification labels.
+- **Integrity Score System**: Route-aware scoring with 3-tier certification enforcement. Scores ≥75% earn CERTIFIED status, 50-74% receive PROVISIONAL (reduced confidence), and <50% are marked NEEDS REVIEW. Certification labels are consistent across all surfaces: API responses, UI badges, certificate downloads, session views, and HTML certificates. No completed session can display CERTIFIED unless its integrity score meets the threshold.
 - **Emergent Function Detection Layer (EFDL)**: Monitors and manages novel AI behaviors.
 - **Canonical Proof Chain (v2)**: Ensures verifiable execution proofs using a unified hashing formula.
 - **Final Answer Synthesis Engine with Recovery Ladder**: Transforms raw multi-phase protocol output into human-readable answers, employing a 5-step recovery ladder to ensure output delivery, even in failure scenarios, including synthesis stability patches for length and quality.

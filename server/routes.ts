@@ -59,6 +59,7 @@ import {
   buildAdminTelemetry,
   computeRouteAwareIntegrityScore,
   getRouteAwareCertificationLabel,
+  getCertificationTier,
 } from "./lib/route-governance";
 import { runDepthCalibration, evaluateExpansionGate, evaluateFailSafeEscalation } from "./lib/depth-calibration";
 import { generateCertificate } from "./lib/certificate-generator";
@@ -155,11 +156,13 @@ function buildProof(
 
   let validationResult: string;
   if (tier && (status === "completed" || status === "hardlocked")) {
-    validationResult = getRouteAwareCertificationLabel(tier, status, autoCorrected);
+    validationResult = getRouteAwareCertificationLabel(tier, status, autoCorrected, integrityScore);
+  } else if (allRouteCompleted) {
+    if (integrityScore < 50) validationResult = "NEEDS REVIEW";
+    else if (integrityScore < 75) validationResult = autoCorrected ? "PROVISIONAL - AUTO-CORRECTED" : "PROVISIONAL";
+    else validationResult = autoCorrected ? "CERTIFIED - AUTO-CORRECTED" : "CERTIFIED";
   } else {
-    validationResult = allRouteCompleted
-      ? (autoCorrected ? "CERTIFIED - AUTO-CORRECTED" : "CERTIFIED")
-      : "BLOCKED";
+    validationResult = "BLOCKED";
   }
 
   let hashChain: { chain: string[]; rootHash: string; steps: Array<{ phaseId: string; outputHash: string; timestamp: number; phaseInputHash?: string; phaseOutputHash?: string; proofVersion?: number | null }>; proofVersion: number } | undefined;
@@ -8855,6 +8858,7 @@ Be specific about content differences, not process details. Do not mention inter
         phaseTimeline: (isAdmin || status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? phaseTimeline : null,
         timeline: isAdmin ? timeline : userTimeline,
         integrityScore,
+        certificationTier: getCertificationTier(status, integrityScore),
         proof: (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? proof : null,
         estimatedCostUsd: (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? estimatedCostUsd : null,
         estimatedWaterMl: (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? estimatedWaterMl : null,
@@ -9046,6 +9050,7 @@ Be specific about content differences, not process details. Do not mention inter
         displayMode: isAdminViewer ? effectiveDisplayMode : sanitizeDisplayMode(effectiveDisplayMode),
         renderedCompressionLevel: compressionResult.renderedCompressionLevel,
         integrityScore,
+        certificationTier: getCertificationTier(normalizedStatus === "completed" ? "completed" : "hardlocked", integrityScore),
         proof: publicProof,
         phaseTimeline: publicPhaseTimeline,
         totalRetries,

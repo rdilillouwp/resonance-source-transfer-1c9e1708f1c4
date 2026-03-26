@@ -10,14 +10,31 @@ export interface CertificateData {
 
 type TerminalStatus = "completed" | "hardlocked" | "hardlocked_reviewable" | "failed" | "knowledge_gap";
 
-function getStatusConfig(status: string, wasAutoCorrected: boolean): { label: string; subtitle: string; accentColor: string; badgeBg: string } {
+function getStatusConfig(status: string, wasAutoCorrected: boolean, integrityScore?: number): { label: string; subtitle: string; accentColor: string; badgeBg: string } {
   const s = status as TerminalStatus;
-  if (s === "completed") {
+  const score = integrityScore ?? 100;
+  if (s === "completed" && score >= 75) {
     return {
       label: wasAutoCorrected ? "CERTIFIED - AUTO-CORRECTED" : "CERTIFIED IP RECORD",
       subtitle: "Execution completed successfully",
       accentColor: "#00e5ff",
       badgeBg: "rgba(0,229,255,0.12)",
+    };
+  }
+  if (s === "completed" && score >= 50) {
+    return {
+      label: "PROVISIONAL IP RECORD",
+      subtitle: "Execution completed with reduced confidence",
+      accentColor: "#facc15",
+      badgeBg: "rgba(250,204,21,0.12)",
+    };
+  }
+  if (s === "completed") {
+    return {
+      label: "EXECUTION RECORD - NEEDS REVIEW",
+      subtitle: "Execution completed but integrity below acceptable threshold",
+      accentColor: "#ef5350",
+      badgeBg: "rgba(239,83,80,0.12)",
     };
   }
   if (s === "hardlocked" || s === "hardlocked_reviewable") {
@@ -90,10 +107,19 @@ export async function generateCertificate(sessionId: number, statusOverride?: st
   const scDetails = selfCorrectionLog?.details as SelfCorrectionAuditDetails | undefined;
   const wasAutoCorrected = scDetails?.auto_corrected === true;
 
+  const phaseRoute = (session.phaseRoute as string[] | null) || [];
+  const totalPhases = phaseRoute.length || 1;
+  const completedPhases = logs.filter(l => l.action === "phase_passed").length;
+  const totalRetries = logs.filter(l => l.action === "phase_retried").length;
+  const completionRatio = Math.min(completedPhases / totalPhases, 1);
+  const baseScore = Math.round(completionRatio * 100);
+  const retryPenalty = totalRetries <= 0 ? 0 : totalRetries === 1 ? 6 : totalRetries === 2 ? 12 : totalRetries <= 4 ? 20 : Math.min(30, totalRetries * 4);
+  const integrityScore = status === "hardlocked" ? 0 : Math.max(0, baseScore - retryPenalty);
+
   const generatedAt = new Date().toISOString();
   const sessionDate = session.createdAt.toISOString().split("T")[0];
 
-  const config = getStatusConfig(status, wasAutoCorrected);
+  const config = getStatusConfig(status, wasAutoCorrected, integrityScore);
 
   const symbolRows = extractions.length > 0
     ? extractions.map(e => `

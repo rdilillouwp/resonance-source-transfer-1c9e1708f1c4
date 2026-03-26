@@ -331,11 +331,26 @@ export function getRouteAwareCertificationLabel(
   tier: ComplexityTier,
   status: "completed" | "hardlocked" | string,
   autoCorrected: boolean,
+  integrityScore?: number,
 ): string {
   if (status === "hardlocked") return "NEEDS REVIEW";
   if (status !== "completed") return "IN PROGRESS";
 
   const depthLabel = PUBLIC_ROUTE_LABELS[tier] || "Analysis";
+  const score = integrityScore ?? 100;
+
+  if (score < 50) return `NEEDS REVIEW - ${depthLabel}`;
+  if (score < 75) return `PROVISIONAL - ${depthLabel}`;
   if (autoCorrected) return `CERTIFIED - ${depthLabel} (Auto-Corrected)`;
   return `CERTIFIED - ${depthLabel}`;
+}
+
+export type CertificationTier = "certified" | "provisional" | "review_required";
+
+export function getCertificationTier(status: string, integrityScore: number): CertificationTier {
+  if (status === "hardlocked" || status === "knowledge_gap") return "review_required";
+  if (status !== "completed") return "review_required";
+  if (integrityScore < 50) return "review_required";
+  if (integrityScore < 75) return "provisional";
+  return "certified";
 }

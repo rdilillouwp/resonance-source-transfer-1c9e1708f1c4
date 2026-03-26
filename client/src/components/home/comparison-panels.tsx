@@ -275,12 +275,21 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 <AlertTriangle className="w-2 h-2" />KNOWLEDGE GAP
               </span>
             )}
-            {status?.protocolComplete && (
-              <span className="inline-flex items-center gap-1 text-[12px] font-mono font-bold px-1.5 py-0.5 rounded"
-                style={{ background: "rgba(0,229,255,0.10)", border: "1px solid rgba(0,229,255,0.38)", color: "rgba(0,229,255,0.92)" }}>
-                <CheckCircle2 className="w-2 h-2" />CERTIFIED
-              </span>
-            )}
+            {status?.protocolComplete && (() => {
+              const s = status?.integrityScore ?? 100;
+              const tier = s >= 75 ? "certified" : s >= 50 ? "provisional" : "review";
+              const cfg = tier === "certified"
+                ? { bg: "rgba(0,229,255,0.10)", border: "rgba(0,229,255,0.38)", color: "rgba(0,229,255,0.92)", label: "CERTIFIED" }
+                : tier === "provisional"
+                ? { bg: "rgba(250,204,21,0.10)", border: "rgba(250,204,21,0.38)", color: "rgba(250,204,21,0.85)", label: "PROVISIONAL" }
+                : { bg: "rgba(239,68,68,0.10)", border: "rgba(239,68,68,0.30)", color: "rgba(239,68,68,0.70)", label: "REVIEW REQUIRED" };
+              return (
+                <span className="inline-flex items-center gap-1 text-[12px] font-mono font-bold px-1.5 py-0.5 rounded"
+                  style={{ background: cfg.bg, border: `1px solid ${cfg.border}`, color: cfg.color }}>
+                  {tier === "certified" ? <CheckCircle2 className="w-2 h-2" /> : tier === "provisional" ? <AlertTriangle className="w-2 h-2" /> : <Lock className="w-2 h-2" />}{cfg.label}
+                </span>
+              );
+            })()}
             {synthesizing && (
               <span className="inline-flex items-center gap-1 text-[12px] font-mono px-1.5 py-0.5 rounded animate-pulse"
                 style={{ background: "rgba(0,229,255,0.08)", border: "1px solid rgba(0,229,255,0.30)", color: "rgba(0,229,255,0.92)" }}
@@ -493,31 +502,38 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
         </>
       )}
 
-      {showSection("results") && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && (
-        <div className="flex items-center justify-center gap-3 py-3" data-testid="certification-seal">
-          <div className={`w-14 h-14 rounded-full border flex items-center justify-center shrink-0`}
-            style={{
-              borderColor: runState === "knowledge_gap" ? "rgba(245,158,11,0.30)" : runState === "completed" ? "rgba(0,229,255,0.92)" : "rgba(239,68,68,0.30)",
-              background: runState === "knowledge_gap" ? "rgba(245,158,11,0.05)" : runState === "completed" ? "rgba(0,229,255,0.05)" : "rgba(239,68,68,0.05)",
-              boxShadow: runState === "completed" ? "0 0 30px rgba(0,229,255,0.10)" : "0 0 30px rgba(239,68,68,0.08)",
-            }}>
-            {runState === "completed"
-              ? <Shield className="w-6 h-6" style={{ color: "rgba(0,229,255,0.92)" }} />
-              : <Lock className="w-6 h-6" style={{ color: "rgba(239,68,68,0.60)" }} />}
-          </div>
-          <div>
-            <div className="font-orbitron text-[12px] tracking-[0.25em] font-bold"
-              style={{ color: runState === "completed" ? "rgba(0,229,255,0.95)" : "rgba(239,68,68,0.70)" }}>
-              {runState === "completed" ? "CERTIFIED" : "REVIEW REQUIRED"}
+      {showSection("results") && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && (() => {
+        const tier = (status as any)?.certificationTier || (runState === "completed" && (status?.integrityScore ?? 100) >= 75 ? "certified" : (status?.integrityScore ?? 0) >= 50 ? "provisional" : "review_required");
+        const sealConfig = tier === "certified"
+          ? { border: "rgba(0,229,255,0.92)", bg: "rgba(0,229,255,0.05)", shadow: "0 0 30px rgba(0,229,255,0.10)", icon: <Shield className="w-6 h-6" style={{ color: "rgba(0,229,255,0.92)" }} />, label: "CERTIFIED", labelColor: "rgba(0,229,255,0.95)" }
+          : tier === "provisional"
+          ? { border: "rgba(250,204,21,0.60)", bg: "rgba(250,204,21,0.05)", shadow: "0 0 30px rgba(250,204,21,0.08)", icon: <AlertTriangle className="w-6 h-6" style={{ color: "rgba(250,204,21,0.70)" }} />, label: "PROVISIONAL", labelColor: "rgba(250,204,21,0.85)" }
+          : { border: "rgba(239,68,68,0.30)", bg: "rgba(239,68,68,0.05)", shadow: "0 0 30px rgba(239,68,68,0.08)", icon: <Lock className="w-6 h-6" style={{ color: "rgba(239,68,68,0.60)" }} />, label: "REVIEW REQUIRED", labelColor: "rgba(239,68,68,0.70)" };
+        return (
+          <div className="flex items-center justify-center gap-3 py-3" data-testid="certification-seal">
+            <div className="w-14 h-14 rounded-full border flex items-center justify-center shrink-0"
+              style={{ borderColor: sealConfig.border, background: sealConfig.bg, boxShadow: sealConfig.shadow }}>
+              {sealConfig.icon}
             </div>
-            {status?.integrityScore != null && (
-              <div className="text-[12px] font-mono mt-0.5" style={{ color: "rgba(255,255,255,0.55)" }}>
-                Integrity: {typeof status.integrityScore === 'number' && status.integrityScore <= 1 ? `${(status.integrityScore * 100).toFixed(0)}%` : `${status.integrityScore}%`}
+            <div>
+              <div className="font-orbitron text-[12px] tracking-[0.25em] font-bold"
+                style={{ color: sealConfig.labelColor }}>
+                {sealConfig.label}
               </div>
-            )}
+              {status?.integrityScore != null && (
+                <div className="text-[12px] font-mono mt-0.5" style={{ color: "rgba(255,255,255,0.55)" }}>
+                  Integrity: {status.integrityScore}%
+                </div>
+              )}
+              {tier === "provisional" && (
+                <div className="text-[10px] font-mono mt-0.5" style={{ color: "rgba(250,204,21,0.55)" }}>
+                  Reduced confidence due to execution instability
+                </div>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {showSection("results") && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && (
         <p className="text-[11px] text-center italic leading-relaxed px-4" style={{ color: "rgba(255,255,255,0.35)" }} data-testid="text-ai-disclaimer-home">
@@ -559,7 +575,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 `Version:           ${proof?.protocolVersion || "1.1"}`,
                 `Provider/Model:    ${status?.provider || "openai"} / gpt-4o-mini`,
                 `Cert Generated:    ${timestamp}`,
-                `Status:            ${runState === "completed" ? "CERTIFIED" : "REVIEW REQUIRED"}`,
+                `Status:            ${(() => { const s = status?.integrityScore ?? 0; return runState === "completed" ? (s >= 75 ? "CERTIFIED" : s >= 50 ? "PROVISIONAL" : "REVIEW REQUIRED") : "REVIEW REQUIRED"; })()}`,
                 "",
                 "─── EXECUTION METRICS ────────────────────────────────────────",
                 "",
