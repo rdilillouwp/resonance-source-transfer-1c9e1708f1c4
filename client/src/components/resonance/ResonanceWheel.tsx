@@ -15,7 +15,7 @@ import { WheelTooltip } from "./WheelTooltip";
 import { getPhaseAngle } from "./wheelMath";
 import { RING_START_R, RING_THICKNESS } from "./wheelConfig";
 
-export default function ResonanceWheel({ phaseTimeline, runState, completedCount, size = 480 }: CircularProtocolEngineProps) {
+export default function ResonanceWheel({ phaseTimeline, runState, completedCount, size = 480, onCenterClick }: CircularProtocolEngineProps) {
   const scale = size / 480;
 
   const {
@@ -91,10 +91,18 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
     return `Analysis step ${num}, status ${stateLabel}`;
   }, [activePhaseNums, PHASE_LABELS, getState]);
 
+  const handleWheelClick = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    if (!onCenterClick) return;
+    const target = e.target as HTMLElement;
+    if (target.closest("[data-wheel-segment]") || target.closest("[data-testid='engine-sigil']")) return;
+    onCenterClick();
+  }, [onCenterClick]);
+
   return (
     <div
       className={`relative flex items-center justify-center select-none ${containerClass}`}
-      style={{ width: size, height: size, overflow: "visible" }}
+      style={{ width: size, height: size, overflow: "visible", cursor: onCenterClick ? "pointer" : undefined }}
+      onClick={handleWheelClick}
       data-testid="protocol-engine"
       aria-label={`Resonance analysis engine. Status: ${statusLabel}. ${completedCount} of ${TOTAL} steps completed.`}
     >
@@ -279,6 +287,7 @@ export default function ResonanceWheel({ phaseTimeline, runState, completedCount
         sigilPulse={sigilPulse}
         torquePulse={torquePulse}
         heartbeat={heartbeat}
+        onCenterClick={onCenterClick}
       />
 
       <WheelTooltip

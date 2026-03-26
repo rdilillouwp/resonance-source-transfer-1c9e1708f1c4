@@ -40,6 +40,7 @@ import { PatentNoticeFooter } from "@/components/patent-notice";
 import { LegalFooterLinks } from "@/components/legal-footer";
 import { OnboardingOverlay, useOnboarding } from "@/components/home/onboarding-overlay";
 import { WheelLegend } from "@/components/home/wheel-legend";
+import { PhaseDetailPanel } from "@/components/resonance/PhaseDetailPanel";
 import { useAuth } from "@/lib/auth";
 
 export default function PublicHome() {
@@ -95,6 +96,7 @@ export default function PublicHome() {
   const [codeExhaustedMsg, setCodeExhaustedMsg] = useState<string | null>(null);
   const [apiAccessDialogOpen, setApiAccessDialogOpen] = useState(false);
   const [showInviteGateModal, setShowInviteGateModal] = useState(false);
+  const [phaseDetailOpen, setPhaseDetailOpen] = useState(false);
   const onboarding = useOnboarding();
   const [termsAccepted, setTermsAccepted] = useState<boolean>(() => {
     try { return localStorage.getItem("resonance_terms_accepted") === "true"; } catch { return false; }
@@ -622,7 +624,7 @@ export default function PublicHome() {
     if (runState === "running") {
       setShowStopConfirm(true);
     } else {
-      setActiveSection("runtime");
+      setPhaseDetailOpen(true);
     }
   };
 
@@ -786,7 +788,7 @@ export default function PublicHome() {
   }, []);
 
   const enginePhaseTimeline = useMemo(() => {
-    if (status?.phaseTimeline && Array.isArray(status.phaseTimeline) && status.phaseTimeline.length > 0) {
+    if (runState !== "idle" && runState !== "error" && status?.phaseTimeline && Array.isArray(status.phaseTimeline) && status.phaseTimeline.length > 0) {
       return status.phaseTimeline.map((p: PhaseTimelineEntry) => ({
         phaseNumber: typeof p.phaseNumber === "number" ? p.phaseNumber : (parseInt(String(p.phaseNumber), 10) || 0),
         state: p.state as "complete" | "processing" | "pending" | "hardlock" | "retry" | "skipped",
@@ -1053,6 +1055,7 @@ export default function PublicHome() {
                             runState={runState}
                             completedCount={completedCount}
                             size={execEngineSize}
+                            onCenterClick={() => setPhaseDetailOpen(true)}
                           />
                           {runState === "running" && (
                             <InsightFeed
@@ -1377,13 +1380,20 @@ export default function PublicHome() {
 
       <ApiAccessRequestDialog open={apiAccessDialogOpen} onOpenChange={setApiAccessDialogOpen} />
 
+      <PhaseDetailPanel
+        open={phaseDetailOpen}
+        onClose={() => setPhaseDetailOpen(false)}
+        phaseTimeline={enginePhaseTimeline}
+        runState={runState}
+      />
+
       {termsAccepted && accessToken && !onboarding.dismissed && (
         <OnboardingOverlay onDismiss={onboarding.dismiss} />
       )}
 
       {isRunActive && (
         <button
-          onClick={scrollToInlineEngine}
+          onClick={() => setPhaseDetailOpen(true)}
           data-testid="button-floating-engine-thumb"
           className="fixed z-50 cursor-pointer group"
           style={{
@@ -1393,8 +1403,8 @@ export default function PublicHome() {
             transition: "opacity 0.3s ease, transform 0.3s ease",
             animation: "thumbFadeIn 0.35s ease forwards",
           }}
-          aria-label="Scroll to phase clock engine"
-          title="Click to scroll to engine"
+          aria-label="Open engine phase details"
+          title="Click to view phase details"
         >
           <div
             className="rounded-2xl overflow-hidden flex flex-col items-center"
@@ -1407,7 +1417,7 @@ export default function PublicHome() {
               padding: "8px 8px 6px",
             }}
           >
-            <div style={{ width: execEngineSize >= 340 ? 110 : 96, height: execEngineSize >= 340 ? 110 : 96, pointerEvents: "none" }}>
+            <div style={{ width: execEngineSize >= 340 ? 110 : 96, height: execEngineSize >= 340 ? 110 : 96 }}>
               <CircularProtocolEngine
                 phaseTimeline={enginePhaseTimeline}
                 runState={runState}

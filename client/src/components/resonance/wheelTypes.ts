@@ -12,6 +12,7 @@ export interface CircularProtocolEngineProps {
   runState: RunState;
   completedCount: number;
   size?: number;
+  onCenterClick?: () => void;
 }
 
 export interface CategoryDef {

@@ -86,8 +86,8 @@ export function CenterCoreSVG({ runState, heartbeat }: { runState: RunState; hea
   );
 }
 
-export function CenterCoreHTML({ runState, scale, sigilPulse, torquePulse, heartbeat }: {
-  runState: RunState; scale: number; sigilPulse: boolean; torquePulse: boolean; heartbeat: number;
+export function CenterCoreHTML({ runState, scale, sigilPulse, torquePulse, heartbeat, onCenterClick }: {
+  runState: RunState; scale: number; sigilPulse: boolean; torquePulse: boolean; heartbeat: number; onCenterClick?: () => void;
 }) {
   const { sigilStyle, sigilGlow, sigilBorder } = CenterCore({ runState, scale, sigilPulse, torquePulse, heartbeat, energyLevel: 0 });
 
@@ -99,10 +99,14 @@ export function CenterCoreHTML({ runState, scale, sigilPulse, torquePulse, heart
         border: sigilBorder, boxShadow: sigilGlow,
         transform: sigilPulse ? "scale(1.04)" : torquePulse ? "scale(0.97)" : "scale(1)",
         transition: "transform 0.15s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s ease-in-out, border-color 0.3s ease-in-out",
+        cursor: onCenterClick ? "pointer" : undefined,
       }}
+      onClick={onCenterClick}
+      onKeyDown={onCenterClick ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onCenterClick(); } } : undefined}
+      tabIndex={onCenterClick ? 0 : undefined}
       data-testid="engine-sigil"
-      role="img"
-      aria-label="Resonance Engine core indicator">
+      role={onCenterClick ? "button" : "img"}
+      aria-label={onCenterClick ? "Open engine phase details" : "Resonance Engine core indicator"}>
       <img src={wolfSigilPath} alt="Resonance Engine Core"
         style={{
           width: "100%", height: "100%", objectFit: "cover", objectPosition: "center 25%",
