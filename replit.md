@@ -64,6 +64,11 @@ The application features distinct Public User Interface and Admin Control Panel 
 - **Phase 1 Domain Guard**: Ensures non-music prompts are free of music-related vocabulary in initial phases.
 - **Unified Quality Enforcement**: Consistent quality checking across all synthesis paths.
 - **Route/Depth Classifier Hardening**: Blocks strategic prompt shapes and concept-level terms from shallow routing.
+- **Content Type Classifier**: Enhanced input classification detects emotional (personal/interpersonal phrases), philosophical (named philosophers, ethical dilemmas), and interpretive (art/creative) content types beyond basic factual detection. Uses phrase-based matching to avoid false positives on ambiguous single words.
+- **Express Phase Count Alignment**: Completed sessions report only actually-executed phases in `routePhaseCount` and phase timeline, not planned-but-skipped phases.
+- **Confidence Evaluator Calibration**: Standard output confidence levels are calibrated to match input quality — ambiguous/short inputs get Medium/Low rather than defaulting to High.
+- **Post-Result Navigation**: Comparison panels include "View Full Session" link alongside Download Certificate, enabling access to share/verify/display controls on the session view page.
+- **Dead Route Redirects**: `/analyze`, `/dashboard`, `/execution` redirect to home instead of showing NotFound.
 - **Breach-Root Tracing**: Identifies and traces failures within the synthesis process.
 - **Session Recovery**: Automated detection and classification of interrupted sessions on server startup.
 - **Admin Analytics Trends**: Provides quality, cost, and performance trends for administrators.

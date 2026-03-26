@@ -89,6 +89,7 @@ export interface PublicStatus {
   knowledgeGapDetected?: boolean;
   phaseTimeline?: PhaseTimelineEntry[];
   integrityScore?: number;
+  certificationTier?: string;
   proof?: ExecutionProof | null;
   estimatedCostUsd?: number | null;
   estimatedWaterMl?: number | null;

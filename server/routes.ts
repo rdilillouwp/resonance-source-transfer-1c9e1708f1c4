@@ -222,7 +222,36 @@ function detectInputContentType(input: string): "interpretive" | "factual" {
     "artwork", "illustration", "canvas", "mural", "sculpture", "photograph",
     "image", "portrait", "landscape", "cinema", "film", "theater", "dance",
   ];
-  return interpretiveMarkers.some(m => text.includes(m)) ? "interpretive" : "factual";
+  const emotionalPhrases = [
+    "i feel", "im feeling", "i'm feeling", "feeling hurt", "feeling lost",
+    "my father", "my mother", "my parent", "my family", "my friend",
+    "my relationship", "my marriage", "my divorce", "my breakup",
+    "betrayed", "abandoned", "lonely", "scared", "depressed", "anxious",
+    "grief", "estranged", "overwhelmed", "crying",
+    "not spoken", "havent spoken", "haven't spoken",
+    "dont know what to do", "don't know what to do",
+    "keeps happening", "cant stop", "can't stop",
+    "hurts me", "makes me sad", "makes me angry",
+    "forgive him", "forgive her", "forgive them",
+    "let him back", "let her back", "let them back",
+    "chose his", "chose her", "broke my heart",
+    "we broke up", "he left", "she left",
+    "emotional", "therapy", "trauma", "healing",
+  ];
+  const philosophicalMarkers = [
+    "philosophy", "philosophical", "epistemology", "ontology",
+    "consciousness", "selfless", "altruism", "free will", "determinism",
+    "plato", "aristotle", "kant", "nietzsche", "descartes",
+    "postmodern", "metaphysics", "phenomenology", "existential",
+    "is it possible to be", "what does it mean to", "meaning of life",
+    "purpose of life", "nature of reality", "nature of truth",
+    "truly selfless", "morally right", "morally wrong",
+    "ethical dilemma", "moral dilemma",
+  ];
+  if (interpretiveMarkers.some(m => text.includes(m))) return "interpretive";
+  if (emotionalPhrases.some(m => text.includes(m))) return "interpretive";
+  if (philosophicalMarkers.some(m => text.includes(m))) return "interpretive";
+  return "factual";
 }
 
 const ALL_PHASE_IDS = [
@@ -8614,7 +8643,10 @@ Be specific about content differences, not process details. Do not mention inter
       // Get route info from session (null = full 21)
       const sessionPhaseRoute = (session.phaseRoute as string[] | null) || ALL_PHASE_IDS;
       const sessionRouteProfile = (session.routeProfile as string) || "full";
-      const totalPhases = sessionPhaseRoute.length;
+      const executedPhaseCount = passedPhases.length;
+      const totalPhases = executedPhaseCount > 0 && executedPhaseCount < sessionPhaseRoute.length && (session.status === "completed" || session.status === "finalizing")
+        ? executedPhaseCount
+        : sessionPhaseRoute.length;
       const completedCount = Math.min(completedPhases.length, totalPhases);
 
       let status: "running" | "completed" | "finalizing" | "hardlocked" | "hardlocked_reviewable" | "knowledge_gap" | "cancelled" = "running";
@@ -8628,8 +8660,12 @@ Be specific about content differences, not process details. Do not mention inter
       const phaseExecMap = new Map(phaseExecutions.map(pe => [pe.phaseId, pe]));
       const isPsychRoute = sessionPhaseRoute.some(id => id.startsWith("psych_"));
       const isSubRoute = sessionRouteProfile !== "full" || isPsychRoute;
-      const timelinePhaseIds = isSubRoute ? sessionPhaseRoute : ALL_PHASE_IDS;
-      const phaseTimeline = timelinePhaseIds.map((phaseId) => {
+      const isTerminalSession = ["completed", "finalizing", "hardlocked", "hardlocked_reviewable", "knowledge_gap", "cancelled"].includes(session.status);
+      const executedPhaseIds = new Set(phaseExecutions.map(pe => pe.phaseId));
+      const effectiveTimelineIds = isTerminalSession && executedPhaseIds.size > 0
+        ? sessionPhaseRoute.filter(id => executedPhaseIds.has(id))
+        : (isSubRoute ? sessionPhaseRoute : ALL_PHASE_IDS);
+      const phaseTimeline = effectiveTimelineIds.map((phaseId) => {
         const inRoute = sessionPhaseRoute.includes(phaseId);
         const exec = phaseExecMap.get(phaseId);
         const canonicalOrdinal = ALL_PHASE_IDS.indexOf(phaseId) + 1;
@@ -8950,7 +8986,10 @@ Be specific about content differences, not process details. Do not mention inter
         userInput = sanitizeProtocolOutput(userInput);
       }
       const normalizedStatus = (session.status === "hardlocked_reviewable" ? "hardlocked" : session.status) as "completed" | "hardlocked";
-      const routePhaseCount = (session.phaseRoute as string[] || ALL_PHASE_IDS).length;
+      const executedViewPhaseCount = passedPhases.length;
+      const routePhaseCount = executedViewPhaseCount > 0 && executedViewPhaseCount < ((session.phaseRoute as string[] || ALL_PHASE_IDS).length) && (session.status === "completed" || session.status === "finalizing")
+        ? executedViewPhaseCount
+        : (session.phaseRoute as string[] || ALL_PHASE_IDS).length;
 
       const publicScLog = logs.find(l => l.action === "self_correction");
       const publicScDetails = publicScLog?.details as SelfCorrectionAuditDetails | undefined;

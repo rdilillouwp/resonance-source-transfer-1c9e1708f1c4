@@ -14,11 +14,14 @@ export interface ConfidenceEvaluation {
 const CONFIDENCE_PROMPT = `You are an analytical confidence evaluator. Given a protocol output and the original user input, evaluate the confidence level of the analysis and identify areas of uncertainty.
 
 Rate the overall confidence as Low, Medium, or High based on:
-- Ambiguity in the source material
+- Ambiguity in the source material — if the user input is vague, incomplete, or lacks context, confidence MUST be reduced
 - Missing data or gaps in evidence
-- Internal contradictions or tensions
-- Strength of causal chains
+- Internal contradictions or tensions in the input
+- Strength of causal chains in the analysis
 - Availability of corroborating evidence
+- Whether the input provides enough information to draw reliable conclusions
+
+CRITICAL: Do NOT default to High. Most inputs deserve Medium. Reserve High ONLY for inputs that are specific, well-defined, and produce analyses grounded in verifiable facts. Assign Low when the input is ambiguous, extremely short, contradictory, or missing essential context. Assign Medium for subjective, emotional, interpersonal, or philosophical inputs where reasonable people could disagree.
 
 Return ONLY valid JSON:
 {

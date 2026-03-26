@@ -503,7 +503,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
       )}
 
       {showSection("results") && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && (() => {
-        const tier = (status as any)?.certificationTier || (runState === "completed" && (status?.integrityScore ?? 100) >= 75 ? "certified" : (status?.integrityScore ?? 0) >= 50 ? "provisional" : "review_required");
+        const tier = status?.certificationTier || (runState === "completed" && (status?.integrityScore ?? 100) >= 75 ? "certified" : (status?.integrityScore ?? 0) >= 50 ? "provisional" : "review_required");
         const sealConfig = tier === "certified"
           ? { border: "rgba(0,229,255,0.92)", bg: "rgba(0,229,255,0.05)", shadow: "0 0 30px rgba(0,229,255,0.10)", icon: <Shield className="w-6 h-6" style={{ color: "rgba(0,229,255,0.92)" }} />, label: "CERTIFIED", labelColor: "rgba(0,229,255,0.95)" }
           : tier === "provisional"
@@ -628,6 +628,14 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           >
             <FileText className="w-3.5 h-3.5" /> Download Certificate
           </button>
+          <a
+            href={`/session/${sessionId}/view`}
+            data-testid="link-view-session"
+            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-mono transition-all duration-200 hover:opacity-80"
+            style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.10)", color: "rgba(255,255,255,0.70)" }}
+          >
+            <ScrollText className="w-3.5 h-3.5" /> View Full Session
+          </a>
         </div>
       )}
 

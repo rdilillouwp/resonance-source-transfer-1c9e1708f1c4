@@ -147,6 +147,9 @@ function AppRouter() {
           <Route path="/verify" component={VerifyPage} />
           <Route path="/evaluate/:token" component={EvaluatePage} />
           <Route path="/invite/preview/:code" component={InvitePreviewPage} />
+          <Route path="/analyze">{() => <Redirect to="/" />}</Route>
+          <Route path="/dashboard">{() => <Redirect to="/" />}</Route>
+          <Route path="/execution">{() => <Redirect to="/" />}</Route>
           <Route path="/admin" nest component={AdminPanel} />
           <Route component={NotFound} />
         </Switch>
