@@ -210,6 +210,17 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           synthesisFailureReason: synthResult.synthesisFailureReason,
         },
       });
+      await storage.createAuditLog({
+        sessionId,
+        action: "synthesis_triggered",
+        details: {
+          source: "finalizeSession",
+          outputLength: synthResult.synthesizedOutput.length,
+          qualityPass: synthResult.qualityPass,
+          synthesisModeUsed: synthResult.synthesisModeUsed,
+        },
+      });
+      console.log(`[SYNTHESIS] Session ${sessionId}: triggered from finalizeSession`);
       console.log(`[SYNTHESIS] Session ${sessionId}: Synthesis complete via ${synthResult.synthesisModeUsed} (${synthResult.synthesizedOutput.length} chars, attempts=${synthResult.synthesisAttemptCount}, quality=${synthResult.qualityPass})`);
     } else {
       console.warn(`[SYNTHESIS] Session ${sessionId}: No phase outputs and no standard output available for synthesis`);

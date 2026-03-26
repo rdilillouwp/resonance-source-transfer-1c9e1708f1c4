@@ -584,6 +584,69 @@ async function runSequentialLoop(
       }
     }
 
+    const preSynthSession = await storage.getSession(sessionId);
+    if (preSynthSession && (preSynthSession.status === "completed" || preSynthSession.status === "completed_with_errors" || preSynthSession.status === "finalizing") && !preSynthSession.synthesizedOutput) {
+      console.log(`[SYNTHESIS] Session ${sessionId}: triggered from runSequentialLoop completion (fallback — synthesizedOutput was null)`);
+      try {
+        const { synthesizeFinalAnswer } = await import("./lib/runtime/final-answer-synthesizer");
+        const synthLogs = await storage.getAuditLogs(sessionId);
+        const synthInputLog = synthLogs.find(l => l.action === "session_input");
+        const synthOriginalInput = synthInputLog?.prompt || input;
+        const synthPhaseOutputs = synthLogs
+          .filter(l => l.action === "phase_passed" && l.output)
+          .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+          .map(l => ({ phaseId: (l.details as any)?.phaseId || "unknown", output: l.output || "" }));
+        const synthStandard = preSynthSession.standardOutput || "";
+        const synthRouteProfile = (preSynthSession.routeProfile as string) || "standard";
+        const synthPhaseRoute = (preSynthSession.phaseRoute as string[]) || [];
+        const interactionSignal = getInteractionSignal(sessionId);
+
+        if (synthPhaseOutputs.length > 0 || synthStandard.length > 0) {
+          const synthResult = await synthesizeFinalAnswer({
+            originalUserInput: synthOriginalInput,
+            phaseOutputs: synthPhaseOutputs,
+            standardOutput: synthStandard,
+            routeProfile: synthRouteProfile,
+            integrityScore: 0,
+            totalRetries: 0,
+            completionStatus: preSynthSession.status || "completed",
+            phaseCount: synthPhaseRoute.length,
+            interactionSignal,
+          });
+          await storage.updateSessionSynthesizedOutput(sessionId, synthResult.synthesizedOutput);
+          await storage.createAuditLog({
+            sessionId,
+            action: "synthesis_triggered",
+            details: {
+              source: "sequential_loop_fallback",
+              outputLength: synthResult.synthesizedOutput.length,
+              qualityPass: synthResult.qualityPass,
+              resynthesized: synthResult.resynthesized,
+              synthesisModeUsed: synthResult.synthesisModeUsed,
+              synthesisAttemptCount: synthResult.synthesisAttemptCount,
+              synthesisFailureReason: synthResult.synthesisFailureReason,
+            },
+          });
+          console.log(`[SYNTHESIS] Session ${sessionId}: Sequential loop fallback synthesis complete (${synthResult.synthesizedOutput.length} chars, mode=${synthResult.synthesisModeUsed})`);
+        } else {
+          console.warn(`[SYNTHESIS] Session ${sessionId}: No phase outputs or standard output available for fallback synthesis`);
+        }
+      } catch (synthErr: any) {
+        console.error(`[SYNTHESIS] Session ${sessionId}: Sequential loop fallback synthesis failed:`, synthErr?.message || synthErr);
+        await storage.createAuditLog({
+          sessionId,
+          action: "synthesis_triggered",
+          details: {
+            source: "sequential_loop_fallback",
+            error: synthErr?.message || "Unknown synthesis failure",
+            status: "failed",
+          },
+        }).catch(logErr => console.error(`[SEQ] Failed to log synthesis failure for session ${sessionId}:`, logErr));
+      }
+    } else if (preSynthSession?.synthesizedOutput) {
+      console.log(`[SYNTHESIS] Session ${sessionId}: synthesizedOutput already present (${preSynthSession.synthesizedOutput.length} chars) — skipping fallback`);
+    }
+
     const freshSession = await storage.getSession(sessionId);
 
     if (freshSession && !freshSession.synthesizedOutput && (freshSession.status === "completed" || freshSession.status === "completed_with_errors" || freshSession.status === "finalizing")) {
@@ -4497,70 +4560,90 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       });
 
       (async () => {
-        try {
-          await runTestMode(session.id, input, provider, protocolDef, resolvedApiKey);
-        } catch (err) {
-          console.error("[ADMIN TEST RUN] Execution error:", err);
+        const standardOutputPromise = (async () => {
+          try {
+            const callResult = await callModel({
+              provider: "openai",
+              model: "gpt-4o-mini",
+              messages: [
+                { role: "user", content: input },
+              ],
+              maxTokens: 4096,
+            });
+            await storage.updateSessionStandardOutput(session.id, callResult.output);
+          } catch (err: any) {
+            console.error(`[standard-output] Standard AI call failed for test-run session ${session.id}:`, err?.message || err);
+          }
+        })();
+
+        const [testModeResult] = await Promise.allSettled([
+          runTestMode(session.id, input, provider, protocolDef, resolvedApiKey),
+          standardOutputPromise,
+        ]);
+        if (testModeResult.status === "rejected") {
+          console.error("[ADMIN TEST RUN] Execution error:", testModeResult.reason);
           await storage.updateSessionStatus(session.id, "completed", ALL_PHASE_IDS.length).catch(statusErr => console.error(`[ADMIN TEST RUN] Failed to update session ${session.id} status:`, statusErr));
-        } finally {
-          activeAdminTestRuns.delete(adminKey);
         }
-        try {
-          const callResult = await callModel({
-            provider: "openai",
-            model: "gpt-4o-mini",
-            messages: [
-              { role: "user", content: input },
-            ],
-            maxTokens: 4096,
-          });
-          await storage.updateSessionStandardOutput(session.id, callResult.output);
-        } catch (err: any) {
-          console.error(`[standard-output] Standard AI call failed for test-run session ${session.id}:`, err?.message || err);
-        }
+        activeAdminTestRuns.delete(adminKey);
 
         try {
-          const { synthesizeFinalAnswer } = await import("./lib/runtime/final-answer-synthesizer");
-          const { getInteractionSignal } = await import("./lib/runtime/structure-stream");
-          const synthSession = await storage.getSession(session.id);
-          const synthLogs = await storage.getAuditLogs(session.id);
-          const synthPhaseOutputs = synthLogs
-            .filter(l => l.action === "phase_passed" && l.output)
-            .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-            .map(l => ({ phaseId: (l.details as any)?.phaseId || "unknown", output: l.output || "" }));
-          const synthStandard = synthSession?.standardOutput || "";
-          const interactionSignal = getInteractionSignal(session.id);
+          const testSession = await storage.getSession(session.id);
+          if (testSession && !testSession.synthesizedOutput) {
+            console.log(`[SYNTHESIS] Session ${session.id}: triggered from test_run_fallback (synthesizedOutput was null)`);
+            const { synthesizeFinalAnswer } = await import("./lib/runtime/final-answer-synthesizer");
+            const { getInteractionSignal } = await import("./lib/runtime/structure-stream");
+            const synthLogs = await storage.getAuditLogs(session.id);
+            const synthInputLog = synthLogs.find(l => l.action === "session_input");
+            const synthOriginalInput = synthInputLog?.prompt || input;
+            const synthPhaseOutputs = synthLogs
+              .filter(l => l.action === "phase_passed" && l.output)
+              .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+              .map(l => ({ phaseId: (l.details as any)?.phaseId || "unknown", output: l.output || "" }));
+            const synthStandard = testSession.standardOutput || "";
+            const synthPhaseRoute = (testSession.phaseRoute as string[]) || [];
+            const interactionSignal = getInteractionSignal(session.id);
 
-          if (synthPhaseOutputs.length > 0 || synthStandard.length > 0) {
-            console.log(`[ADMIN-SYNTHESIS] Session ${session.id}: Starting synthesis from ${synthPhaseOutputs.length} phase outputs...`);
-            const synthResult = await synthesizeFinalAnswer({
-              originalUserInput: input,
-              phaseOutputs: synthPhaseOutputs,
-              standardOutput: synthStandard,
-              routeProfile: "test_mode",
-              integrityScore: 0,
-              totalRetries: 0,
-              completionStatus: "completed",
-              phaseCount: ALL_PHASE_IDS.length,
-              interactionSignal,
-            });
-
-            await storage.updateSessionSynthesizedOutput(session.id, synthResult.synthesizedOutput);
-            await storage.createAuditLog({
-              sessionId: session.id,
-              action: "final_synthesis_completed",
-              details: {
-                outputLength: synthResult.synthesizedOutput.length,
-                qualityPass: synthResult.qualityPass,
-                synthesisModeUsed: synthResult.synthesisModeUsed,
-                synthesisAttemptCount: synthResult.synthesisAttemptCount,
-                trigger: "admin_test_run",
-              },
-            });
-            console.log(`[ADMIN-SYNTHESIS] Session ${session.id}: Synthesis complete via ${synthResult.synthesisModeUsed} (${synthResult.synthesizedOutput.length} chars)`);
+            if (synthPhaseOutputs.length > 0 || synthStandard.length > 0) {
+              console.log(`[ADMIN-SYNTHESIS] Session ${session.id}: Starting synthesis from ${synthPhaseOutputs.length} phase outputs...`);
+              const synthResult = await synthesizeFinalAnswer({
+                originalUserInput: synthOriginalInput,
+                phaseOutputs: synthPhaseOutputs,
+                standardOutput: synthStandard,
+                routeProfile: "test_mode",
+                integrityScore: 0,
+                totalRetries: 0,
+                completionStatus: testSession.status || "completed",
+                phaseCount: synthPhaseRoute.length,
+                interactionSignal,
+              });
+              await storage.updateSessionSynthesizedOutput(session.id, synthResult.synthesizedOutput);
+              await storage.createAuditLog({
+                sessionId: session.id,
+                action: "synthesis_triggered",
+                details: {
+                  source: "test_run_fallback",
+                  outputLength: synthResult.synthesizedOutput.length,
+                  qualityPass: synthResult.qualityPass,
+                  synthesisModeUsed: synthResult.synthesisModeUsed,
+                  synthesisAttemptCount: synthResult.synthesisAttemptCount,
+                },
+              });
+              console.log(`[SYNTHESIS] Session ${session.id}: Test-run fallback synthesis complete (${synthResult.synthesizedOutput.length} chars, mode=${synthResult.synthesisModeUsed})`);
+            }
+          } else if (testSession?.synthesizedOutput) {
+            console.log(`[SYNTHESIS] Session ${session.id}: synthesizedOutput already present (${testSession.synthesizedOutput.length} chars) — skipping test-run fallback`);
           }
         } catch (synthErr: any) {
-          console.error(`[ADMIN-SYNTHESIS] Session ${session.id}: Synthesis failed:`, synthErr?.message || synthErr);
+          console.error(`[SYNTHESIS] Session ${session.id}: Test-run fallback synthesis failed:`, synthErr?.message || synthErr);
+          await storage.createAuditLog({
+            sessionId: session.id,
+            action: "synthesis_triggered",
+            details: {
+              source: "test_run_fallback",
+              error: synthErr?.message || "Unknown synthesis failure",
+              status: "failed",
+            },
+          }).catch(logErr => console.error(`[ADMIN TEST RUN] Failed to log synthesis failure for session ${session.id}:`, logErr));
         }
       })().catch(err => console.error(`[ADMIN TEST RUN] Unhandled error in background IIFE for session ${session.id}:`, err));
 
