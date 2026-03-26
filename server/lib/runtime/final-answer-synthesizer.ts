@@ -1183,7 +1183,16 @@ RULES:
     const result = await callSynthesis(prompt, SCAN_LAYER_SYSTEM_PROMPT, 500, 30_000);
     let scan = (result.output || "").trim();
 
-    if (!scan.startsWith("DECISION:")) return "";
+    if (!scan.startsWith("DECISION:")) {
+      const decisionIdx = scan.indexOf("DECISION:");
+      if (decisionIdx > 0 && decisionIdx < 100) {
+        scan = scan.substring(decisionIdx);
+        console.log(`[SCAN-LAYER] Trimmed ${decisionIdx} chars of preamble before DECISION:`);
+      } else {
+        console.warn(`[SCAN-LAYER] Output did not contain valid DECISION: prefix. First 120 chars: ${scan.substring(0, 120)}`);
+        return "";
+      }
+    }
 
     const wordCount = scan.split(/\s+/).length;
     if (wordCount > 150) {
