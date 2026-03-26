@@ -282,3 +282,9 @@ id = "ql3Glyi0yCrrYp3HhmJuz"
 uri = "file://attached_assets/RESONANCE_60_PERSONA_AUDIT_REPORT.md"
 type = "text"
 title = "RESONANCE Protocol — 60-Persona Validation Audit Report"
+
+[[outputs]]
+id = "wTjqX2WDxFuEMfMiWqEXn"
+uri = "file://RESONANCE_CODE_EXTRACTION.tar.gz"
+type = "unspecified"
+title = "RESONANCE Full Code Extraction + Audit Report"

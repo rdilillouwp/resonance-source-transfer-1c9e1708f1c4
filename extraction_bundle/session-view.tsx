@@ -1,0 +1,1118 @@
+import { useState, useMemo, useEffect } from "react";
+import { useParams } from "wouter";
+import { useQuery } from "@tanstack/react-query";
+import { startBehavioralTracking, stopBehavioralTracking, trackSaveBookmark, trackShare } from "@/lib/behavioral-tracker";
+import {
+  Shield, CheckCircle2, Lock, Copy, Download, ChevronDown, ChevronRight,
+  AlertCircle, Hash, Clock, Loader2, ExternalLink, MessageSquare, Brain,
+  Zap, ArrowLeftRight, FileCheck,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { useToast } from "@/hooks/use-toast";
+import { PhaseTimelineStrip, CertificationSeal, AtAGlanceBar, ConfidenceSeal, UncertaintySection, ScopeConstraintsBanner } from "@/components/shared/session-result-components";
+import { PatentNoticeFooter } from "@/components/patent-notice";
+import { PATENT_NOTICE_FULL } from "@shared/constants";
+import { DiffPanel } from "@/components/diff-panel";
+
+interface PhaseTimelineEntry {
+  phaseNumber: number | string;
+  state: "complete" | "retry" | "hardlock" | "skipped" | "pending" | "processing";
+  retries: number;
+  externalConstraintRetries?: number;
+}
+
+interface SessionProof {
+  runId: string;
+  protocolVersion: string;
+  inputHash?: string;
+  executionHash?: string;
+  validationResult: string;
+}
+
+interface SelfCorrectionReport {
+  autoCorrected: boolean;
+  recoveryReason?: string | null;
+  correctionApplied?: string | null;
+  inferredTaskType?: { categoryId: string; typeId: string } | null;
+  recoverabilityScore?: number | null;
+  missingElements?: string[];
+  scaffoldGenerated?: boolean;
+  scaffoldContent?: string | null;
+  originalInputPreserved?: string | null;
+  correctionChangedOutcome: boolean;
+  executionPath?: string | null;
+}
+
+interface TrustSignals {
+  confidenceLevel?: string;
+  confidenceJustification?: string | null;
+  uncertaintyAnalysis?: {
+    assumptions?: string[];
+    unknowns?: string[];
+    failurePoints?: string[];
+  };
+  qualityGatePassed?: boolean;
+  simulatedMemoryNote?: string | null;
+  valuePerRunScore?: number;
+}
+
+interface PublicSessionViewData {
+  sessionId: number;
+  status: "completed" | "hardlocked";
+  provider?: string;
+  createdAt: string;
+  routeProfile: string;
+  standardOutput: string | null;
+  userInput: string | null;
+  protocolOutput: string | null;
+  integrityScore: number;
+  proof: SessionProof | null;
+  phaseTimeline: PhaseTimelineEntry[];
+  totalRetries: number;
+  externalConstraintRetries?: number;
+  contentRetries?: number;
+  completedCount: number;
+  routePhaseCount: number;
+  hardlockReason: string | null;
+  autoCorrected?: boolean;
+  autoCorrectionNote?: string | null;
+  selfCorrectionReport?: SelfCorrectionReport | null;
+  displayMode?: string;
+  renderedCompressionLevel?: string;
+  trustSignals?: TrustSignals;
+}
+
+interface ParsedBlock {
+  type: "heading" | "bullet" | "numbered" | "paragraph" | "blank";
+  content: string;
+  level?: number;
+}
+
+function parseOutputText(text: string): ParsedBlock[] {
+  const lines = text.split("\n");
+  const blocks: ParsedBlock[] = [];
+  let paragraphBuffer: string[] = [];
+
+  const flushParagraph = () => {
+    if (paragraphBuffer.length > 0) {
+      blocks.push({ type: "paragraph", content: paragraphBuffer.join("\n") });
+      paragraphBuffer = [];
+    }
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const trimmed = line.trim();
+
+    if (trimmed === "") {
+      flushParagraph();
+      continue;
+    }
+
+    const stripped = trimmed.replace(/^[#*\-—─═]+\s*/, "").replace(/\s*[#*\-—─═]+$/, "");
+    const isAllCaps = /^[A-Z][A-Z\s,.:&\-—/()]{3,}$/.test(stripped) && stripped.length >= 4;
+    if (isAllCaps) {
+      flushParagraph();
+      const level = trimmed.startsWith("##") ? 2 : trimmed.startsWith("#") ? 1 : 1;
+      blocks.push({ type: "heading", content: stripped, level });
+      continue;
+    }
+
+    if (/^\s*[-•–]\s+/.test(line)) {
+      flushParagraph();
+      blocks.push({ type: "bullet", content: trimmed.replace(/^[-•–]\s+/, "") });
+      continue;
+    }
+
+    if (/^\s*\d+[.)]\s+/.test(line)) {
+      flushParagraph();
+      const match = trimmed.match(/^(\d+)[.)]\s+(.*)/);
+      if (match) {
+        blocks.push({ type: "numbered", content: match[2], level: parseInt(match[1]) });
+      }
+      continue;
+    }
+
+    paragraphBuffer.push(trimmed);
+  }
+
+  flushParagraph();
+  return blocks;
+}
+
+function FormattedOutput({ text, testId, textColor = "text-white/75" }: { text: string; testId: string; textColor?: string }) {
+  const blocks = useMemo(() => parseOutputText(text), [text]);
+
+  const groupedSections = useMemo(() => {
+    const sections: { heading: ParsedBlock | null; items: { block: ParsedBlock; idx: number }[] }[] = [];
+    let current: { heading: ParsedBlock | null; items: { block: ParsedBlock; idx: number }[] } = { heading: null, items: [] };
+    blocks.forEach((block, i) => {
+      if (block.type === "heading") {
+        if (current.heading !== null || current.items.length > 0) {
+          sections.push(current);
+        }
+        current = { heading: block, items: [] };
+      } else {
+        current.items.push({ block, idx: i });
+      }
+    });
+    if (current.heading !== null || current.items.length > 0) {
+      sections.push(current);
+    }
+    return sections;
+  }, [blocks]);
+
+  const renderBlock = (block: ParsedBlock, i: number) => {
+    switch (block.type) {
+      case "bullet":
+        return (
+          <div key={i} className="flex gap-2 pl-2">
+            <span className="shrink-0 mt-1.5 w-1.5 h-1.5 rounded-full" style={{ background: "rgba(0,229,255,0.4)" }} />
+            <p className={`text-sm leading-relaxed ${textColor}`}>{block.content}</p>
+          </div>
+        );
+      case "numbered":
+        return (
+          <div key={i} className="flex gap-2.5 pl-2">
+            <span className="shrink-0 text-sm font-bold" style={{ color: "rgba(0,229,255,0.5)", minWidth: "1.25rem" }}>
+              {block.level}.
+            </span>
+            <p className={`text-sm leading-relaxed ${textColor}`}>{block.content}</p>
+          </div>
+        );
+      case "paragraph":
+        return (
+          <p key={i} className={`text-sm leading-relaxed ${textColor}`}>
+            {block.content}
+          </p>
+        );
+      default:
+        return null;
+    }
+  };
+
+  return (
+    <div className="space-y-1" data-testid={testId}>
+      {groupedSections.map((section, sIdx) => (
+        <div
+          key={sIdx}
+          className={section.heading ? "pl-3 py-3 mt-4 first:mt-0" : "py-1"}
+          style={section.heading ? {
+            borderLeft: "2px solid rgba(0,229,255,0.18)",
+          } : undefined}
+          data-testid={section.heading ? `output-section-${sIdx}` : undefined}
+        >
+          {section.heading && (
+            <div className="pb-2.5 mb-3" style={{ borderBottom: "1px solid rgba(0,229,255,0.10)" }}>
+              <h3
+                className="font-orbitron text-sm tracking-[0.2em] font-bold uppercase"
+                style={{ color: "rgba(0,229,255,0.85)" }}
+                data-testid={`heading-section-${sIdx}`}
+              >
+                {section.heading.content}
+              </h3>
+            </div>
+          )}
+          <div className="space-y-2.5">
+            {section.items.map(({ block, idx }) => renderBlock(block, idx))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+
+function CompactHeader({ data }: { data: PublicSessionViewData }) {
+  const sealData = {
+    ...data,
+    trustSignals: data.trustSignals ? {
+      confidenceLevel: data.trustSignals.confidenceLevel,
+      qualityGatePassed: data.trustSignals.qualityGatePassed,
+      valuePerRunScore: data.trustSignals.valuePerRunScore,
+    } : undefined,
+  };
+  return (
+    <div className="mb-6">
+      <CertificationSeal data={sealData} />
+    </div>
+  );
+}
+
+const CONFIDENCE_GLANCE_COLORS: Record<string, string> = {
+  High: "#22c55e",
+  Medium: "#f59e0b",
+  Low: "#ef4444",
+};
+
+function AtAGlanceSummary({ data }: { data: PublicSessionViewData }) {
+  const confLevel = data.trustSignals?.confidenceLevel;
+  const confColor = confLevel ? CONFIDENCE_GLANCE_COLORS[confLevel] : undefined;
+  const items: { label: string; value: string; color?: string }[] = [
+    { label: "Quality", value: `${data.integrityScore}%` },
+    { label: "Phases", value: `${data.completedCount}/${data.routePhaseCount}` },
+    { label: "Route", value: data.routeProfile },
+    ...(data.provider ? [{ label: "Provider", value: data.provider }] : []),
+    ...(data.totalRetries > 0 ? [{ label: "Retries", value: String(data.totalRetries) }] : []),
+    ...(confLevel ? [{ label: "Confidence", value: confLevel, color: confColor }] : []),
+    ...(data.trustSignals?.valuePerRunScore !== undefined ? [{ label: "Value", value: `${data.trustSignals.valuePerRunScore}/100` }] : []),
+  ];
+
+  return (
+    <div className="mb-6">
+      <AtAGlanceBar items={items} />
+    </div>
+  );
+}
+
+function SelfCorrectionReportPanel({ report }: { report: SelfCorrectionReport }) {
+  const isAdminReport = 'inferredTaskType' in report && 'recoverabilityScore' in report;
+  const displayReason = report.correctionApplied || report.recoveryReason || "Pending";
+
+  return (
+    <div
+      className="rounded-lg px-5 py-4 mb-6"
+      style={{
+        background: "rgba(255,191,0,0.03)",
+        border: "1px solid rgba(255,191,0,0.12)",
+      }}
+      data-testid="self-correction-report"
+    >
+      <div className="flex items-center gap-2 mb-3">
+        <AlertCircle size={14} style={{ color: "rgba(255,191,0,0.7)" }} />
+        <span className="font-orbitron text-xs tracking-[0.15em] uppercase font-bold" style={{ color: "rgba(255,191,0,0.8)" }}>
+          {isAdminReport ? "Self-Correction Report" : "Input Correction Applied"}
+        </span>
+        {report.executionPath && (
+          <span className="text-[10px] px-2 py-0.5 rounded-full font-mono" style={{
+            background: "rgba(255,191,0,0.06)",
+            color: "rgba(255,191,0,0.5)",
+            border: "1px solid rgba(255,191,0,0.1)",
+          }} data-testid="execution-path-badge">
+            {report.executionPath}
+          </span>
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm" data-testid="sc-report-details">
+        <div>
+          <span style={{ color: "rgba(255,255,255,0.35)" }}>{isAdminReport ? "Recovery Reason" : "Correction Applied"}</span>
+          <div className="font-mono text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="sc-recovery-reason">
+            {displayReason}
+          </div>
+        </div>
+        {isAdminReport && (
+          <>
+            <div>
+              <span style={{ color: "rgba(255,255,255,0.35)" }}>Inferred Task Type</span>
+              <div className="font-mono text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="sc-inferred-task-type">
+                {report.inferredTaskType ? `${report.inferredTaskType.categoryId} / ${report.inferredTaskType.typeId}` : "Pending"}
+              </div>
+            </div>
+            <div>
+              <span style={{ color: "rgba(255,255,255,0.35)" }}>Recoverability Score</span>
+              <div className="font-mono text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="sc-recoverability-score">
+                {report.recoverabilityScore !== null && report.recoverabilityScore !== undefined ? `${report.recoverabilityScore}/100` : "Pending"}
+              </div>
+            </div>
+            <div>
+              <span style={{ color: "rgba(255,255,255,0.35)" }}>Scaffold Injected</span>
+              <div className="font-mono text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="sc-scaffold-generated">
+                {report.scaffoldGenerated ? "Yes" : "No"}
+              </div>
+            </div>
+          </>
+        )}
+        <div>
+          <span style={{ color: "rgba(255,255,255,0.35)" }}>Correction Changed Outcome</span>
+          <div className="font-mono text-xs mt-0.5" style={{ color: report.correctionChangedOutcome ? "rgba(255,191,0,0.9)" : "rgba(255,255,255,0.7)" }} data-testid="sc-changed-outcome">
+            {report.correctionChangedOutcome ? "Yes: task type was reclassified from original selection" : "No: original task type preserved"}
+          </div>
+        </div>
+        {isAdminReport && report.missingElements && report.missingElements.length > 0 && (
+          <div>
+            <span style={{ color: "rgba(255,255,255,0.35)" }}>Missing Elements</span>
+            <div className="font-mono text-xs mt-0.5" style={{ color: "rgba(255,255,255,0.7)" }} data-testid="sc-missing-elements">
+              {report.missingElements.join(", ")}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {isAdminReport && report.scaffoldContent && (
+        <div className="mt-3 pt-3" style={{ borderTop: "1px solid rgba(255,191,0,0.08)" }}>
+          <span className="text-xs" style={{ color: "rgba(255,255,255,0.35)" }}>Injected Scaffold</span>
+          <div className="font-mono text-xs mt-1 px-3 py-2 rounded" style={{
+            background: "rgba(0,0,0,0.3)",
+            color: "rgba(255,191,0,0.5)",
+            maxHeight: "120px",
+            overflow: "auto",
+          }} data-testid="sc-scaffold-content">
+            {report.scaffoldContent}
+          </div>
+        </div>
+      )}
+
+      {report.originalInputPreserved && (
+        <div className="mt-3 pt-3" style={{ borderTop: "1px solid rgba(255,191,0,0.08)" }}>
+          <span className="text-xs" style={{ color: "rgba(255,255,255,0.35)" }}>Original Input (Preserved)</span>
+          <div className="font-mono text-xs mt-1 px-3 py-2 rounded" style={{
+            background: "rgba(0,0,0,0.3)",
+            color: "rgba(255,255,255,0.5)",
+            maxHeight: "120px",
+            overflow: "auto",
+          }} data-testid="sc-original-input">
+            {report.originalInputPreserved}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function generateCertificationDoc(data: PublicSessionViewData): string {
+  const timestamp = new Date(data.createdAt).toISOString();
+  const lines = [
+    "╔══════════════════════════════════════════════════════════════╗",
+    "║              RESONANCE - ANALYSIS REPORT                    ║",
+    "╚══════════════════════════════════════════════════════════════╝",
+    "",
+    "┌──────────────────────────────────────────────────────────────┐",
+    ...PATENT_NOTICE_FULL.match(/.{1,58}/g)!.map(l => `│ ${l.padEnd(59)}│`),
+    "└──────────────────────────────────────────────────────────────┘",
+    "",
+    `Run ID:            ${data.proof?.runId || "Pending"}`,
+    `Session ID:        ${data.sessionId}`,
+    `Version:           ${data.proof?.protocolVersion || "1.1"}`,
+    `Timestamp:         ${timestamp}`,
+    ...(data.provider ? [`Model Provider:    ${data.provider}`] : []),
+    `Route Profile:     ${data.routeProfile}`,
+    `Status:            ${data.status === "completed" ? "APPROVED" : "NEEDS REVIEW"}`,
+    "",
+    "─── ANALYSIS METRICS ─────────────────────────────────────────",
+    "",
+    `Quality Score:     ${data.integrityScore}%`,
+    `Steps Completed:   ${data.completedCount} / ${data.routePhaseCount}`,
+    `Validation Pass:   ${data.status === "completed" ? "Complete" : "Incomplete, review required"}`,
+    `Result: ${data.proof?.validationResult || "Pending"}`,
+    "",
+    "─── VERIFICATION ─────────────────────────────────────────────",
+    "",
+    ...(data.proof?.inputHash ? [`Input Hash:        ${data.proof.inputHash}`] : []),
+    ...(data.proof?.executionHash ? [`Verification ID:    ${data.proof.executionHash}`] : []),
+    "",
+    "─── STEP SUMMARY ─────────────────────────────────────────────",
+    "",
+    data.status === "completed"
+      ? "  Full protocol execution: Complete. All validation stages passed."
+      : "  Protocol execution: Incomplete. Not all validation stages passed.",
+  ];
+
+  if (data.userInput) {
+    lines.push("");
+    lines.push("─── USER INPUT ───────────────────────────────────────────────");
+    lines.push("");
+    lines.push(data.userInput);
+  }
+
+  lines.push("");
+  lines.push("─── VALIDATED OUTPUT ──────────────────────────────────────────");
+  lines.push("");
+
+  if (data.protocolOutput) {
+    lines.push(data.protocolOutput);
+  } else if (data.hardlockReason) {
+    lines.push("[OUTPUT HELD BACK - QUALITY REVIEW REQUIRED]");
+    lines.push("The analysis engine could not fully verify this content.");
+  }
+
+  lines.push("");
+  lines.push("──────────────────────────────────────────────────────────────");
+  lines.push("This report was generated by RESONANCE AI Content Analysis");
+  lines.push(`Engine v${data.proof?.protocolVersion || "1.1"}. The verification hash above can be`);
+  lines.push("used to confirm the authenticity and quality of this output.");
+  lines.push("");
+  lines.push("This system is engineered for structured, high-confidence");
+  lines.push("analysis with built-in validation layers. As with all AI");
+  lines.push("systems, rare imperfections are possible, but safeguards");
+  lines.push("are in place to minimize them.");
+  lines.push("──────────────────────────────────────────────────────────────");
+
+  return lines.join("\n");
+}
+
+function SessionRequestAccessDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const [formData, setFormData] = useState({
+    fullName: "",
+    email: "",
+    company: "",
+    reason: "",
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const handleSubmit = async () => {
+    setFormError(null);
+    if (!formData.fullName.trim() || !formData.email.trim() || formData.reason.trim().length < 10) {
+      setFormError("Please fill in all required fields. Reason must be at least 10 characters.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/public/access-request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(formData),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setFormError(data.error || "Failed to submit request.");
+        return;
+      }
+      setSubmitted(true);
+    } catch {
+      setFormError("Network error. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const inputStyle = {
+    background: "rgba(6,8,12,0.8)",
+    border: "1px solid rgba(0,229,255,0.25)",
+    color: "#e5e9f0",
+    fontSize: "16px",
+    fontFamily: "monospace",
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) { setSubmitted(false); setFormError(null); } }}>
+      <DialogContent className="max-w-[min(28rem,calc(100vw-1.5rem))]" style={{ background: "#0c1018", border: "1px solid rgba(0,229,255,0.25)", color: "#e5e9f0" }}>
+        <DialogHeader>
+          <DialogTitle className="text-base uppercase tracking-wider" style={{ color: "#00e5ff" }} data-testid="text-request-access-title">
+            {submitted ? "Request Submitted" : "Request Access"}
+          </DialogTitle>
+          {!submitted && (
+            <DialogDescription className="text-sm" style={{ color: "rgba(229,233,240,0.5)" }}>
+              Request an invite code to use RESONANCE.
+            </DialogDescription>
+          )}
+        </DialogHeader>
+
+        {submitted ? (
+          <div className="py-6 text-center space-y-3">
+            <CheckCircle2 className="w-10 h-10 mx-auto" style={{ color: "#00e5ff" }} />
+            <p className="text-sm" style={{ color: "rgba(229,233,240,0.7)" }} data-testid="text-request-access-success">
+              Your request has been submitted for review. You will receive an invite code once approved.
+            </p>
+            <Button variant="outline" size="sm" onClick={() => onOpenChange(false)} className="text-sm" style={{ borderColor: "rgba(0,229,255,0.3)", color: "#00e5ff" }} data-testid="button-close-request-success">
+              Close
+            </Button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-sm uppercase tracking-wider block mb-1" style={{ color: "rgba(0,229,255,0.6)" }}>Full Name *</label>
+                <input value={formData.fullName} onChange={e => setFormData(d => ({ ...d, fullName: e.target.value }))} className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-request-full-name" />
+              </div>
+              <div>
+                <label className="text-sm uppercase tracking-wider block mb-1" style={{ color: "rgba(0,229,255,0.6)" }}>Email *</label>
+                <input type="email" value={formData.email} onChange={e => setFormData(d => ({ ...d, email: e.target.value }))} className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-request-email" />
+              </div>
+            </div>
+            <div>
+              <label className="text-sm uppercase tracking-wider block mb-1" style={{ color: "rgba(0,229,255,0.6)" }}>Company / Organization (optional)</label>
+              <input value={formData.company} onChange={e => setFormData(d => ({ ...d, company: e.target.value }))} className="w-full px-2 py-1.5 rounded" style={inputStyle} data-testid="input-request-company" />
+            </div>
+            <div>
+              <label className="text-sm uppercase tracking-wider block mb-1" style={{ color: "rgba(0,229,255,0.6)" }}>Why do you want access? * (min 10 chars)</label>
+              <Textarea value={formData.reason} onChange={e => setFormData(d => ({ ...d, reason: e.target.value }))} rows={3} className="font-mono" style={{ ...inputStyle, resize: "none", fontSize: "16px" }} data-testid="textarea-request-reason" />
+            </div>
+            {formError && <p className="text-sm text-red-400" data-testid="text-request-form-error">{formError}</p>}
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" size="sm" onClick={() => onOpenChange(false)} className="text-sm" style={{ borderColor: "rgba(0,229,255,0.2)", color: "rgba(229,233,240,0.5)" }} data-testid="button-cancel-request-access">Cancel</Button>
+              <Button size="sm" onClick={handleSubmit} disabled={submitting} className="text-sm" style={{ background: "rgba(0,229,255,0.2)", border: "1px solid rgba(0,229,255,0.4)", color: "#00e5ff" }} data-testid="button-submit-request-access">
+                {submitting ? "Submitting..." : "Submit Request"}
+              </Button>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+interface MemoryEntryData {
+  id: number;
+  category: string;
+  content: any;
+  impactScore: number;
+  active: boolean;
+  createdAt: string;
+}
+
+function MemoryInsightsSection({ sessionId }: { sessionId: number }) {
+  const { data } = useQuery<{ isMember: boolean; memoryEnabled: boolean; entries: MemoryEntryData[] }>({
+    queryKey: ["/api/public/memory/session", sessionId],
+    queryFn: async () => {
+      const res = await fetch(`/api/public/memory/session/${sessionId}`, { credentials: "include" });
+      if (!res.ok) return { isMember: false, memoryEnabled: false, entries: [] };
+      return res.json();
+    },
+  });
+
+  if (!data?.isMember || data.entries.length === 0) return null;
+
+  const categoryLabels: Record<string, string> = {
+    pattern_detected: "Pattern Detected",
+    symbol_extraction: "Symbol Extraction",
+    error_correction: "Error Correction",
+    reasoning_preference: "Reasoning Signal",
+    continuity_marker: "Continuity",
+  };
+
+  return (
+    <div
+      className="rounded-lg px-5 py-4 mb-6"
+      style={{
+        background: "rgba(147,51,234,0.03)",
+        border: "1px solid rgba(147,51,234,0.15)",
+      }}
+      data-testid="memory-insights-section"
+    >
+      <div className="flex items-center gap-2 mb-3">
+        <Brain size={14} style={{ color: "rgba(147,51,234,0.7)" }} />
+        <span className="font-orbitron text-xs tracking-[0.15em] uppercase font-bold" style={{ color: "rgba(147,51,234,0.8)" }}>
+          Memory-Assisted Insights
+        </span>
+        <span className="text-[10px] px-2 py-0.5 rounded-full" style={{
+          background: "rgba(147,51,234,0.08)",
+          color: "rgba(147,51,234,0.6)",
+          border: "1px solid rgba(147,51,234,0.15)",
+        }}>
+          {data.entries.length} entries captured
+        </span>
+      </div>
+      <div className="space-y-2" data-testid="memory-entries-list">
+        {data.entries.slice(0, 8).map((entry) => (
+          <div key={entry.id} className="flex items-start gap-3 text-sm rounded px-3 py-2" style={{
+            background: "rgba(147,51,234,0.02)",
+            border: "1px solid rgba(147,51,234,0.06)",
+          }} data-testid={`memory-entry-${entry.id}`}>
+            <span className="text-[10px] uppercase tracking-wider shrink-0 mt-0.5 px-1.5 py-0.5 rounded" style={{
+              color: "rgba(147,51,234,0.6)",
+              background: "rgba(147,51,234,0.06)",
+            }}>
+              {categoryLabels[entry.category] || entry.category}
+            </span>
+            <span className="flex-1 font-mono text-xs" style={{ color: "rgba(255,255,255,0.6)" }}>
+              {typeof entry.content === "object"
+                ? (entry.content.summary || entry.content.patternId || entry.content.lens || entry.content.phaseId || JSON.stringify(entry.content).slice(0, 80))
+                : String(entry.content).slice(0, 80)}
+            </span>
+            <span className="text-[10px] shrink-0" style={{ color: "rgba(147,51,234,0.4)" }}>
+              {(entry.impactScore * 100).toFixed(0)}%
+            </span>
+          </div>
+        ))}
+      </div>
+      {data.entries.length > 8 && (
+        <div className="text-[11px] text-center mt-2" style={{ color: "rgba(147,51,234,0.4)" }}>
+          +{data.entries.length - 8} more entries stored in memory
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function SessionView() {
+  const params = useParams<{ id: string }>();
+  const sessionId = Number(params.id);
+  const { toast } = useToast();
+  const [requestAccessOpen, setRequestAccessOpen] = useState(false);
+  const [hardlockNoticeOpen, setHardlockNoticeOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [selectedDisplayMode, setSelectedDisplayMode] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (sessionId > 0) {
+      startBehavioralTracking(sessionId);
+      return () => stopBehavioralTracking();
+    }
+  }, [sessionId]);
+
+  const displayModeParam = selectedDisplayMode ? `?displayMode=${selectedDisplayMode}` : "";
+
+  const { data, isLoading, error } = useQuery<PublicSessionViewData>({
+    queryKey: ["/api/public/session", sessionId, "view", selectedDisplayMode],
+    queryFn: async () => {
+      const res = await fetch(`/api/public/session/${sessionId}/view${displayModeParam}`);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ message: "Session not available" }));
+        throw new Error(err.message);
+      }
+      return res.json();
+    },
+    enabled: !isNaN(sessionId),
+  });
+
+  const { data: synthesisData } = useQuery<{ sections: Array<{ title: string; content: string }>; metadata: Record<string, any> }>({
+    queryKey: ["/api/public/session", sessionId, "synthesized-report"],
+    queryFn: async () => {
+      const res = await fetch(`/api/public/session/${sessionId}/synthesized-report`);
+      if (!res.ok) return { sections: [], metadata: {} };
+      return res.json();
+    },
+    enabled: !isNaN(sessionId) && !!data,
+  });
+
+  const [verifyState, setVerifyState] = useState<"idle" | "loading" | "valid" | "invalid">("idle");
+  const [verifyDetails, setVerifyDetails] = useState<string | null>(null);
+
+  const handleVerifySession = async () => {
+    if (!data?.proof) return;
+    setVerifyState("loading");
+    try {
+      const proofRes = await fetch(`/api/public/session/${sessionId}/view`);
+      if (!proofRes.ok) throw new Error("Failed to fetch proof");
+      const viewData = await proofRes.json();
+      const proof = viewData.proof;
+      if (!proof?.hashChain) {
+        setVerifyState("invalid");
+        setVerifyDetails("No proof chain available for this session.");
+        return;
+      }
+      const verifyRes = await fetch("/v1/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chain: proof.hashChain.chain,
+          rootHash: proof.hashChain.rootHash,
+          steps: proof.hashChain.steps,
+          proofVersion: proof.hashChain.proofVersion,
+        }),
+      });
+      const result = await verifyRes.json();
+      setVerifyState(result.valid ? "valid" : "invalid");
+      setVerifyDetails(result.valid ? `Verified: ${result.stepCount} steps, proof v${result.proofVersion}` : (result.reason || "Verification failed"));
+    } catch (err) {
+      setVerifyState("invalid");
+      setVerifyDetails("Verification request failed.");
+    }
+  };
+
+  const handleCopyLink = () => {
+    navigator.clipboard.writeText(window.location.href);
+    trackShare(sessionId, "clipboard");
+    toast({ title: "Link copied", description: "Shareable link copied to clipboard" });
+  };
+
+  const handleDownloadCert = () => {
+    if (!data) return;
+    trackSaveBookmark(sessionId);
+    const doc = generateCertificationDoc(data);
+    const blob = new Blob([doc], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `resonance-certification-${data.proof?.runId || sessionId}.txt`;
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center" style={{ background: "#060d14" }}>
+        <div className="flex flex-col items-center gap-4">
+          <Loader2 className="w-8 h-8 animate-spin" style={{ color: "#00e5ff" }} />
+          <span className="text-sm" style={{ color: "rgba(0,229,255,0.5)" }}>Loading session...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !data) {
+    return (
+      <div className="min-h-screen flex items-center justify-center" style={{ background: "#060d14" }}>
+        <div className="flex flex-col items-center gap-4 text-center max-w-md">
+          <AlertCircle className="w-10 h-10 text-destructive/60" />
+          <h2 className="font-orbitron text-lg tracking-wider text-white/60">Session Not Available</h2>
+          <p className="text-sm text-white/30">
+            {(error as Error)?.message || "This session could not be found or is not yet complete."}
+          </p>
+          <a href="/" className="text-sm px-4 py-2 rounded-lg" style={{ color: "#00e5ff", border: "1px solid rgba(0,229,255,0.3)" }}>
+            Return Home
+          </a>
+        </div>
+      </div>
+    );
+  }
+
+  const hasDetails = Boolean(data.proof || (data.phaseTimeline?.length ?? 0) > 0);
+
+  return (
+    <div className="min-h-screen" style={{ background: "#060d14" }}>
+      <div className="fixed inset-0 pointer-events-none overflow-hidden" style={{ zIndex: 0 }}>
+        <div className="absolute inset-0 neural-grid" />
+        <div className="absolute top-[-5%] left-[15%] w-[600px] h-[500px] ambient-glow-gold" />
+        <div className="absolute bottom-[10%] right-[10%] w-[500px] h-[400px] ambient-glow-amber" />
+      </div>
+
+      <div className="relative z-10 max-w-4xl mx-auto px-4 py-8">
+        <div className="flex items-center justify-between mb-6">
+          <div className="flex items-center gap-3">
+            <Shield className="w-5 h-5" style={{ color: "#00e5ff" }} />
+            <span className="font-orbitron text-sm tracking-[0.2em]" style={{ color: "rgba(0,229,255,0.6)" }}>
+              RESONANCE
+            </span>
+          </div>
+          <div className="flex gap-2 items-center">
+            <div className="flex items-center rounded-lg overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.2)" }} data-testid="selector-display-mode">
+              {(["QUICK", "STANDARD", "DEEP"] as const).map((mode) => {
+                const active = (selectedDisplayMode || data?.displayMode || "STANDARD") === mode;
+                return (
+                  <button
+                    key={mode}
+                    onClick={() => {
+                      setSelectedDisplayMode(mode);
+                      const token = localStorage.getItem("session_token") || sessionStorage.getItem("session_token");
+                      fetch("/api/public/display-mode-preference", {
+                        method: "PATCH",
+                        headers: { "Content-Type": "application/json", ...(token ? { "x-session-token": token } : {}) },
+                        body: JSON.stringify({ displayMode: mode }),
+                      }).catch(() => {});
+                    }}
+                    className="px-2.5 py-1 text-xs font-medium transition-colors"
+                    style={{
+                      background: active ? "rgba(0,229,255,0.15)" : "transparent",
+                      color: active ? "#00e5ff" : "rgba(0,229,255,0.4)",
+                    }}
+                    data-testid={`button-display-mode-${mode.toLowerCase()}`}
+                  >
+                    {mode === "QUICK" ? "Quick" : mode === "STANDARD" ? "Standard" : "Deep"}
+                  </button>
+                );
+              })}
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleCopyLink}
+              className="gap-1.5 text-sm border-[#00e5ff]/20 text-[#00e5ff]/70 hover:bg-[#00e5ff]/10 hover:text-[#00e5ff]"
+              data-testid="button-copy-link"
+            >
+              <Copy className="w-3.5 h-3.5" /> Share
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleDownloadCert}
+              className="gap-1.5 text-sm border-[#00e5ff]/20 text-[#00e5ff]/70 hover:bg-[#00e5ff]/10 hover:text-[#00e5ff]"
+              data-testid="button-download-cert"
+            >
+              <Download className="w-3.5 h-3.5" /> Report
+            </Button>
+          </div>
+        </div>
+
+        <CompactHeader data={data} />
+        <AtAGlanceSummary data={data} />
+
+        {data.trustSignals?.confidenceLevel && (
+          <div className="mb-4">
+            <ConfidenceSeal
+              level={data.trustSignals.confidenceLevel}
+              justification={data.trustSignals.confidenceJustification}
+              qualityGatePassed={data.trustSignals.qualityGatePassed}
+            />
+          </div>
+        )}
+
+        {data.trustSignals?.uncertaintyAnalysis && (
+          <div className="mb-4">
+            <UncertaintySection
+              assumptions={data.trustSignals.uncertaintyAnalysis.assumptions}
+              unknowns={data.trustSignals.uncertaintyAnalysis.unknowns}
+              failurePoints={data.trustSignals.uncertaintyAnalysis.failurePoints}
+              simulatedMemoryNote={data.trustSignals.simulatedMemoryNote}
+            />
+          </div>
+        )}
+
+        <div className="mb-4">
+          <ScopeConstraintsBanner
+            routePhaseCount={data.routePhaseCount}
+            completedCount={data.completedCount}
+            valuePerRunScore={data.trustSignals?.valuePerRunScore}
+            confidenceLevel={data.trustSignals?.confidenceLevel}
+          />
+        </div>
+
+        {data.selfCorrectionReport && (
+          <SelfCorrectionReportPanel report={data.selfCorrectionReport} />
+        )}
+
+        {data.userInput && (
+          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.2)", border: "1px solid rgba(255,255,255,0.10)" }}>
+            <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}>
+              <MessageSquare className="w-3.5 h-3.5" style={{ color: "rgba(255,255,255,0.5)" }} />
+              <span className="font-orbitron text-sm tracking-wider" style={{ color: "rgba(255,255,255,0.5)" }}>Your Input</span>
+            </div>
+            <div className="p-4">
+              <FormattedOutput text={data.userInput} testId="text-user-input" textColor="text-white/60" />
+            </div>
+          </div>
+        )}
+
+        {synthesisData && synthesisData.sections.length > 0 && (
+          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.2)", border: "1px solid rgba(0,229,255,0.18)" }} data-testid="section-synthesized-report">
+            <div className="px-4 py-3 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.12)", background: "rgba(0,229,255,0.04)" }}>
+              <FileCheck className="w-4 h-4" style={{ color: "#00e5ff" }} />
+              <span className="font-orbitron text-sm tracking-[0.15em]" style={{ color: "rgba(0,229,255,0.9)" }}>Synthesized Final Analysis</span>
+              <span className="text-[11px] ml-auto px-2 py-0.5 rounded-full" style={{ background: "rgba(0,229,255,0.08)", color: "rgba(0,229,255,0.5)", border: "1px solid rgba(0,229,255,0.12)" }}>
+                Compiled from {synthesisData.metadata?.phaseCount || "multi"}-phase execution
+              </span>
+            </div>
+            <div className="p-5 space-y-5">
+              {synthesisData.sections.map((section, idx) => (
+                <div key={idx} data-testid={`synthesis-section-${idx}`}>
+                  <h3 className="font-orbitron text-xs tracking-[0.2em] font-bold uppercase mb-2.5" style={{ color: "rgba(0,229,255,0.7)" }}>{section.title}</h3>
+                  <div className="text-sm leading-relaxed text-white/75 whitespace-pre-wrap pl-3" style={{ borderLeft: "2px solid rgba(0,229,255,0.12)" }}>
+                    {section.content}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {data.routeProfile && (
+          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }} data-testid="section-execution-profile">
+            <div className="px-4 py-2.5 flex items-center gap-2" style={{ background: "rgba(0,229,255,0.02)" }}>
+              <Zap className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.5)" }} />
+              <span className="font-orbitron text-xs tracking-[0.15em]" style={{ color: "rgba(0,229,255,0.6)" }}>Execution Profile</span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-4 py-3">
+              <div className="space-y-0.5">
+                <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Route Profile</div>
+                <div className="text-sm font-bold capitalize" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="text-route-profile">{data.routeProfile}</div>
+              </div>
+              <div className="space-y-0.5">
+                <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Phases Executed</div>
+                <div className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="text-phases-executed">{data.completedCount}/{data.routePhaseCount}</div>
+              </div>
+              <div className="space-y-0.5">
+                <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Integrity Score</div>
+                <div className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.65)" }} data-testid="text-integrity-score">{data.integrityScore}%</div>
+              </div>
+              {data.totalRetries > 0 && (
+                <div className="space-y-0.5">
+                  <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.35)" }}>Self-Corrections</div>
+                  <div className="text-sm font-bold" style={{ color: "rgba(255,191,0,0.7)" }} data-testid="text-retries">{data.totalRetries}</div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {data.protocolOutput && data.standardOutput && (
+          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.15)", border: "1px solid rgba(0,229,255,0.12)" }} data-testid="section-comparison">
+            <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.08)", background: "rgba(0,229,255,0.03)" }}>
+              <ArrowLeftRight className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.6)" }} />
+              <span className="font-orbitron text-xs tracking-[0.15em]" style={{ color: "rgba(0,229,255,0.7)" }}>Comparative Analysis & Scoring</span>
+            </div>
+            <div className="p-4">
+              <DiffPanel
+                baseline={data.standardOutput}
+                protocol={data.protocolOutput}
+                sessionId={data.sessionId}
+                isPublic={true}
+              />
+            </div>
+          </div>
+        )}
+
+        {data.protocolOutput && (
+          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.15)", border: "1px solid rgba(0,229,255,0.18)" }}>
+            <div className="px-4 py-3 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.12)", background: "rgba(0,229,255,0.03)" }}>
+              <Shield className="w-4 h-4" style={{ color: "rgba(0,229,255,0.8)" }} />
+              <span className="text-sm font-bold" style={{ color: "rgba(0,229,255,0.8)" }}>Validated Analysis</span>
+              <span className="text-[11px] font-mono px-1.5 py-0.5 rounded" style={{ color: "rgba(0,229,255,0.55)", border: "1px solid rgba(0,229,255,0.15)" }}>Synthesized</span>
+            </div>
+            <div className="p-4">
+              <FormattedOutput text={data.protocolOutput} testId="text-protocol-output" textColor="text-white/75" />
+            </div>
+            {data.standardOutput && (
+              <div className="px-4 pb-3">
+                <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.25)" }}>
+                  Compare this validated result to the standard single-pass baseline below.
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {data.standardOutput && !(data.status === "hardlocked" && !data.protocolOutput) && (
+          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.015)", border: "1px solid rgba(255,255,255,0.06)" }}>
+            <div className="px-4 py-2.5 flex flex-col gap-0.5" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-bold text-white/35">Standard AI First-Pass</span>
+                <span className="text-[11px] text-white/20 border border-white/8 px-1.5 py-0.5 rounded">Baseline</span>
+              </div>
+              <span className="text-[10px] font-mono text-white/20">Immediate single-pass response, shown for comparison.</span>
+            </div>
+            <div className="p-4">
+              <FormattedOutput text={data.standardOutput} testId="text-baseline-output" textColor="text-white/40" />
+            </div>
+          </div>
+        )}
+
+        {data.status === "hardlocked" && !data.protocolOutput && data.standardOutput && (
+          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.2)", border: "1px solid rgba(255,255,255,0.10)" }}>
+            <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}>
+              <span className="text-sm font-bold text-white/50">AI Response</span>
+              <span className="text-sm text-white/20 border border-white/8 px-2 py-0.5 rounded">Unverified</span>
+            </div>
+            <div className="p-4">
+              <FormattedOutput text={data.standardOutput} testId="text-standard-output-fallback" textColor="text-white/55" />
+            </div>
+          </div>
+        )}
+
+        {data.status === "hardlocked" && !data.protocolOutput && (
+          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(239,68,68,0.03)", border: "1px solid rgba(239,68,68,0.10)" }}>
+            <button
+              onClick={() => setHardlockNoticeOpen(!hardlockNoticeOpen)}
+              className="w-full flex items-center gap-2.5 px-4 py-3 text-left hover:opacity-80 transition-opacity"
+              data-testid="button-hardlock-notice-toggle"
+            >
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(239,68,68,0.45)" }} />
+              <span className="text-sm font-semibold flex-1" style={{ color: "rgba(239,68,68,0.50)" }}>
+                Analysis could not verify this content
+              </span>
+              {hardlockNoticeOpen
+                ? <ChevronDown className="w-3.5 h-3.5" style={{ color: "rgba(239,68,68,0.3)" }} />
+                : <ChevronRight className="w-3.5 h-3.5" style={{ color: "rgba(239,68,68,0.3)" }} />}
+            </button>
+            {hardlockNoticeOpen && (
+              <div className="px-4 pb-3 space-y-2 border-t" style={{ borderColor: "rgba(239,68,68,0.06)" }}>
+                <p className="text-sm text-white/40 leading-relaxed pt-2">
+                  The analysis engine could not fully verify this content. The output above may be incomplete or unverified.
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }} data-testid="section-proof-verify">
+          <div className="px-4 py-2.5 flex items-center justify-between" style={{ borderBottom: "1px solid rgba(0,229,255,0.06)", background: "rgba(0,229,255,0.02)" }}>
+            <div className="flex items-center gap-2">
+              <Hash className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.5)" }} />
+              <span className="font-orbitron text-xs tracking-[0.15em]" style={{ color: "rgba(0,229,255,0.6)" }}>Execution Proof & Verification</span>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleVerifySession}
+              disabled={verifyState === "loading"}
+              className="gap-1.5 text-xs"
+              style={{
+                borderColor: verifyState === "valid" ? "rgba(34,197,94,0.4)" : verifyState === "invalid" ? "rgba(239,68,68,0.4)" : "rgba(0,229,255,0.3)",
+                color: verifyState === "valid" ? "rgba(34,197,94,0.9)" : verifyState === "invalid" ? "rgba(239,68,68,0.9)" : "rgba(0,229,255,0.7)",
+                background: verifyState === "valid" ? "rgba(34,197,94,0.08)" : verifyState === "invalid" ? "rgba(239,68,68,0.08)" : "transparent",
+              }}
+              data-testid="button-verify-session"
+            >
+              {verifyState === "loading" ? <Loader2 className="w-3 h-3 animate-spin" /> : <CheckCircle2 className="w-3 h-3" />}
+              {verifyState === "idle" ? "Verify This Result" : verifyState === "loading" ? "Verifying..." : verifyState === "valid" ? "Verified" : "Verification Failed"}
+            </Button>
+          </div>
+          <div className="p-4">
+            {verifyDetails && (
+              <div className="mb-3 text-xs font-mono px-3 py-2 rounded" style={{
+                background: verifyState === "valid" ? "rgba(34,197,94,0.05)" : "rgba(239,68,68,0.05)",
+                border: `1px solid ${verifyState === "valid" ? "rgba(34,197,94,0.15)" : "rgba(239,68,68,0.15)"}`,
+                color: verifyState === "valid" ? "rgba(34,197,94,0.8)" : "rgba(239,68,68,0.8)",
+              }} data-testid="text-verify-result">
+                {verifyDetails}
+              </div>
+            )}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {[
+                { label: "RUN ID", value: data.proof?.runId },
+                { label: "VALIDATION", value: data.proof?.validationResult || (data.status === "completed" ? "CERTIFIED" : "BLOCKED") },
+                { label: "TIMESTAMP", value: new Date(data.createdAt).toLocaleDateString() },
+                ...(data.proof?.inputHash ? [{ label: "INPUT HASH", value: data.proof.inputHash.slice(0, 16) + "..." }] : []),
+                ...(data.proof?.executionHash ? [{ label: "VERIFICATION ID", value: data.proof.executionHash.slice(0, 16) + "..." }] : []),
+                { label: "PROTOCOL VER", value: data.proof?.protocolVersion || "1.1" },
+                { label: "PROOF VER", value: data.proof?.hashChain?.proofVersion ? `v${data.proof.hashChain.proofVersion}` : "v1" },
+              ].map(({ label, value }) => (
+                <div key={label} className="space-y-0.5">
+                  <div className="text-[10px] uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.3)" }}>{label}</div>
+                  <div className="text-xs font-mono font-bold" style={{ color: "rgba(0,229,255,0.6)" }} data-testid={`text-proof-${label.toLowerCase().replace(/\s/g, "-")}`}>
+                    {value || "Pending"}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {data.phaseTimeline && data.phaseTimeline.length > 0 && (
+          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.02)", border: "1px solid rgba(0,229,255,0.08)" }}>
+            <button
+              onClick={() => setDetailsOpen(!detailsOpen)}
+              className="w-full flex items-center gap-2.5 px-4 py-3 text-left hover:opacity-80 transition-opacity"
+              data-testid="button-details-toggle"
+            >
+              <Clock className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.5)" }} />
+              <span className="text-sm font-semibold flex-1" style={{ color: "rgba(0,229,255,0.6)" }}>Phase Timeline</span>
+              {detailsOpen
+                ? <ChevronDown className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.3)" }} />
+                : <ChevronRight className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.3)" }} />}
+            </button>
+            {detailsOpen && (
+              <div className="border-t p-4" style={{ borderColor: "rgba(0,229,255,0.06)" }}>
+                <PhaseTimelineStrip phaseTimeline={data.phaseTimeline} />
+              </div>
+            )}
+          </div>
+        )}
+
+        <MemoryInsightsSection sessionId={data.sessionId} />
+
+        <p className="text-[11px] text-center italic leading-relaxed px-4 pt-4" style={{ color: "rgba(255,255,255,0.35)" }} data-testid="text-ai-disclaimer">
+          This system is engineered for structured, high-confidence analysis with built-in validation layers. As with all AI systems, rare imperfections are possible, but safeguards are in place to minimize them.
+        </p>
+
+        <div className="text-center pt-6 pb-4 space-y-3" style={{ borderTop: "1px solid rgba(0,229,255,0.06)" }}>
+          <a href="/" className="inline-flex items-center gap-2 text-sm px-4 py-2 rounded-lg transition-colors"
+            style={{ color: "rgba(0,229,255,0.5)", border: "1px solid rgba(0,229,255,0.15)" }}
+            data-testid="link-return-home">
+            <ExternalLink className="w-3 h-3" /> Try RESONANCE
+          </a>
+          <div>
+            <button
+              data-testid="button-request-access-session"
+              onClick={() => setRequestAccessOpen(true)}
+              className="text-sm transition-colors hover:underline"
+              style={{ color: "rgba(0,229,255,0.45)" }}
+            >
+              Don't have a code? Request Access
+            </button>
+          </div>
+        </div>
+      </div>
+      <SessionRequestAccessDialog open={requestAccessOpen} onOpenChange={setRequestAccessOpen} />
+      <PatentNoticeFooter />
+    </div>
+  );
+}

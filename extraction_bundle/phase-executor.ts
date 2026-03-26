@@ -1,0 +1,389 @@
+import type { PhaseDefinition, PhaseExecutionContext, PhaseExecutionResult, AnalysisTypeSelection } from "../types";
+import type { ModelMessage, ContentBlock } from "../providers";
+import { executeWithRetry } from "../retry-manager";
+import { triggerHardlock } from "../hardlock-manager";
+import { logPhaseExecution, logSessionEvent } from "../audit-logger";
+import { storage } from "../../../storage";
+import { getSpecializedSystemPrompt, getDomainContext, getDomainHeadings } from "../specialized-prompts";
+import { detectAmbiguity, type AmbiguityDetectionResult } from "../ambiguity-detector";
+import { buildFrdrSystemConstraint, buildFrdrUserConstraint } from "../frdr-prompt-injector";
+import { createHash } from "crypto";
+
+const EXPLICIT_MUSIC_SIGNALS: RegExp[] = [
+  /\b(song|songs|lyrics?|album|albums?|artist|artists?|track|tracks?|verse|verses?|chorus|choruses?|beat|beats?|melody|melodies|instrumentation|singer|singers?|band|bands?|playlist|playlists?|music\s*video|discography)\b/i,
+];
+
+const MUSIC_SCAFFOLD_VOCABULARY: RegExp[] = [
+  /\bsong\b/i,
+  /\blyric/i,
+  /\bbeat\b/i,
+  /\bmelod/i,
+  /\binstrumentation\b/i,
+  /\bsonic\b/i,
+  /\bchorus\b/i,
+  /\bverse\b/i,
+  /\bartist\b/i,
+  /\bdiscography\b/i,
+];
+
+function hasExplicitMusicSignals(input: string): boolean {
+  return EXPLICIT_MUSIC_SIGNALS.some(rx => rx.test(input));
+}
+
+function containsMusicVocabulary(text: string): boolean {
+  return MUSIC_SCAFFOLD_VOCABULARY.some(rx => rx.test(text));
+}
+
+function stripMusicVocabularyFromPrompt(prompt: string): string {
+  let result = prompt;
+  result = result.replace(/\b(song|lyrics?|beat|melody|melodies|instrumentation|sonic|chorus|verse|artist|discography)\b/gi, "[content element]");
+  result = result.replace(/\b(album art|music video|vocal approach|singing style|beat structure|tempo)\b/gi, "[content attribute]");
+  result = result.replace(/\bFor EACH song\/artist\/piece provided,.*$/gm, "For EACH content element provided, observe and catalogue:");
+  return result;
+}
+import { computeCanonicalStepHash, hashText, genesisHash, CURRENT_PROOF_VERSION } from "../proof/step-hash";
+
+export function computeStepHash(previousStepHash: string, phaseId: string, phaseInput: string, phaseOutput: string, timestamp: number): string {
+  const phaseInputHash = hashText(phaseInput);
+  const phaseOutputHash = hashText(phaseOutput);
+  return computeCanonicalStepHash(previousStepHash, phaseId, phaseInputHash, phaseOutputHash, timestamp);
+}
+
+export async function getPreviousStepHash(sessionId: number): Promise<string> {
+  const executions = await storage.getPhaseExecutions(sessionId);
+  const sorted = executions
+    .filter(e => e.stepHash && e.status === "passed")
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  if (sorted.length > 0) {
+    return sorted[sorted.length - 1].stepHash!;
+  }
+  return genesisHash(sessionId);
+}
+
+export function buildPhasePrompt(
+  phase: PhaseDefinition,
+  userInput: string,
+  priorOutputs: Record<string, string>,
+  imageData?: string,
+  analysisType?: AnalysisTypeSelection
+): ModelMessage[] {
+  const ambiguityResult = detectAmbiguity(userInput);
+  const systemPrompt = buildSystemPrompt(phase, analysisType, ambiguityResult, userInput);
+  const userText = buildUserPrompt(phase, userInput, priorOutputs, analysisType, ambiguityResult);
+
+  const userContent: string | ContentBlock[] = imageData
+    ? [
+        { type: "image_url", image_url: { url: imageData } },
+        { type: "text", text: userText },
+      ]
+    : userText;
+
+  return [
+    { role: "system", content: systemPrompt },
+    { role: "user", content: userContent },
+  ];
+}
+
+export function getAmbiguityDetectionForInput(userInput: string): AmbiguityDetectionResult {
+  return detectAmbiguity(userInput);
+}
+
+function buildSystemPrompt(
+  phase: PhaseDefinition,
+  analysisType?: AnalysisTypeSelection,
+  ambiguityResult?: AmbiguityDetectionResult,
+  userInput?: string,
+): string {
+  const specializedPrompt = getSpecializedSystemPrompt(analysisType, phase.id);
+  if (specializedPrompt) {
+    if (userInput && !hasExplicitMusicSignals(userInput) && containsMusicVocabulary(specializedPrompt)) {
+      console.log(`[DOMAIN-GUARD] Phase ${phase.id}: Music vocabulary detected in prompt for non-music input — stripping`);
+      const cleaned = stripMusicVocabularyFromPrompt(specializedPrompt);
+      if (ambiguityResult?.detected) {
+        return cleaned + buildFrdrSystemConstraint(ambiguityResult);
+      }
+      return cleaned;
+    }
+    if (ambiguityResult?.detected) {
+      return specializedPrompt + buildFrdrSystemConstraint(ambiguityResult);
+    }
+    return specializedPrompt;
+  }
+
+  const domainContext = getDomainContext(analysisType);
+
+  const lines = [
+    "You are a structured content analysis engine.",
+    "",
+  ];
+
+  if (domainContext) {
+    lines.push(`DOMAIN CONTEXT: ${domainContext}`, "");
+  }
+
+  lines.push(
+    "TASK REQUIREMENTS:",
+    "- Produce complete, well-organized output for the analytical task provided.",
+    "- Do not abbreviate, compress, or summarize any section.",
+    "- All required output sections must be fully developed.",
+    "- Each required heading must appear exactly as specified in the task.",
+    "- Do not skip or omit any section.",
+    "- Do not use closing or transitional summary phrases such as: 'in conclusion', 'to summarize', 'to conclude', 'in brief', 'briefly', 'in short', 'in summary', 'to wrap up', or 'overall'.",
+    "- Do not end your response with a summary paragraph.",
+    "",
+    `TASK SCOPE: ${phase.description}`,
+  );
+
+  if (ambiguityResult?.detected) {
+    lines.push(buildFrdrSystemConstraint(ambiguityResult));
+  }
+
+  return lines.join("\n");
+}
+
+// Strip conversational gating instructions from user input so the protocol
+// always delivers all requested content in one complete output. Users who ask
+// the AI to "wait for Next" or "stop after each section" will still receive
+// everything — the protocol runs end-to-end and cannot pause mid-session.
+const USER_INPUT_GATING_PATTERNS: Array<RegExp> = [
+  /,?\s*and\s+wait\s+for\s+me\s+to\s+say\s+['"]?next['"]?\s+before\s+moving\s+on(\s+to\s+the\s+next\s+section)?/gi,
+  /,?\s*wait\s+for\s+me\s+to\s+say\s+['"]?next['"]?\s+before\s+(moving|proceeding|continuing|going)\s+\S+/gi,
+  /,?\s*do\s+not\s+(move|proceed|continue|go)\s+\S+\s+until\s+I\s+say\s+['"]?next['"]?/gi,
+  /,?\s*stop\s+(after|between)\s+each\s+(section|part|step)\s+and\s+wait(\s+for\s+(my\s+)?confirmation)?/gi,
+  /,?\s*pause\s+(after|between)\s+each\s+(section|part|step)\s+and\s+wait(\s+for\s+(my\s+)?confirmation)?/gi,
+  /,?\s*wait\s+for\s+my\s+(confirmation|response|reply|signal)\s+before\s+(moving|proceeding|continuing)/gi,
+  /,?\s*only\s+continue\s+(when|after|once)\s+I\s+(say|type|respond\s+with)\s+['"]?next['"]?/gi,
+];
+
+function sanitizeUserInput(input: string): string {
+  let result = input;
+  for (const pattern of USER_INPUT_GATING_PATTERNS) {
+    result = result.replace(pattern, "");
+  }
+  return result.trim();
+}
+
+// Redact any terms that would trigger the prompt inspector when prior outputs are
+// embedded into the next phase's user message. These are replaced with neutral
+// stand-in phrases so the analytical content is preserved without leaking internals.
+const PRIOR_OUTPUT_REDACTIONS: Array<[RegExp, string]> = [
+  [/urban wolf/gi, "[content system]"],
+  [/resonance protocol/gi, "[analysis protocol]"],
+  [/resonance runtime/gi, "[analysis engine]"],
+  [/enforcement engine/gi, "[analysis engine]"],
+  [/enforcement active/gi, "[analysis active]"],
+  [/section\s*0\b/gi, "[content policy]"],
+  [/\bhardlock\b/gi, "[block condition]"],
+  [/\bphase_\d+\b/gi, "[prior stage]"],
+];
+
+export function sanitizePriorOutput(text: string): string {
+  let result = text;
+  for (const [pattern, replacement] of PRIOR_OUTPUT_REDACTIONS) {
+    result = result.replace(pattern, replacement);
+  }
+  return result;
+}
+
+// Detect whether input is multi-source / multi-cultural (STRESS-class complexity).
+// Used to decide whether to inject a pre-segmentation scope notice for Phase 2.
+function isComplexMultiSourceInput(input: string): boolean {
+  let signals = 0;
+
+  // Signal 1: long input
+  if (input.length > 800) signals++;
+
+  // Signal 2: multiple numbered list items (e.g. "1. ...", "2. ...", "3. ...")
+  const numberedItems = input.match(/\b[1-9]\d*\.\s/g);
+  if (numberedItems && numberedItems.length >= 3) signals++;
+
+  // Signal 3: multiple content-type keywords present
+  const contentTypeKeywords = ["image", "photo", "audio", "video", "film", "text", "track", "playlist", "collage", "composition"];
+  const contentTypeHits = contentTypeKeywords.filter(k => input.toLowerCase().includes(k));
+  if (contentTypeHits.length >= 2) signals++;
+
+  // Signal 4: multiple language references
+  const languageKeywords = ["spanish", "french", "mandarin", "arabic", "hindi", "yoruba", "swahili", "portuguese", "japanese", "russian", "german", "english"];
+  const languageHits = languageKeywords.filter(l => input.toLowerCase().includes(l));
+  if (languageHits.length >= 2) signals++;
+
+  return signals >= 2;
+}
+
+function buildUserPrompt(
+  phase: PhaseDefinition,
+  userInput: string,
+  priorOutputs: Record<string, string>,
+  analysisType?: AnalysisTypeSelection,
+  ambiguityResult?: AmbiguityDetectionResult
+): string {
+  const cleanInput = sanitizeUserInput(userInput);
+
+  const hasSpecializedPrompt = !!getSpecializedSystemPrompt(analysisType, phase.id);
+
+  if (hasSpecializedPrompt) {
+    const lines = [
+      "CONTENT FOR ANALYSIS:",
+      cleanInput,
+      "",
+    ];
+    const priorKeys = Object.keys(priorOutputs).filter(k => !k.startsWith("__"));
+    if (priorKeys.length > 0) {
+      lines.push("PRIOR ANALYSIS OUTPUTS (use as context  -  do not repeat, build upon):");
+      for (let idx = 0; idx < priorKeys.length; idx++) {
+        const sanitized = sanitizePriorOutput(priorOutputs[priorKeys[idx]]);
+        if (sanitized.trim()) {
+          lines.push(`--- Stage ${idx + 1} ---`);
+          lines.push(sanitized);
+          lines.push("");
+        }
+      }
+    }
+    if (ambiguityResult?.detected) {
+      lines.push(buildFrdrUserConstraint(ambiguityResult));
+    }
+    return lines.join("\n");
+  }
+
+  // Phase 2 pre-segmentation scope hint: when input is multi-source/multi-cultural,
+  // tell the AI upfront to cover ALL content sources in every symbolic lens —
+  // rather than discovering this requirement through correction cycles.
+  const phase2ScopeNotice =
+    phase.id === "phase_2" && isComplexMultiSourceInput(cleanInput)
+      ? [
+          "SCOPE NOTICE: The content submitted contains multiple distinct sources, formats, and/or cultural contexts.",
+          "For EACH required section below, your analysis must explicitly address ALL distinct content elements individually.",
+          "Do not generalise, collapse, or omit any source. Every symbolic lens must be applied across the complete range",
+          "of submitted content before moving to the next section.",
+          "",
+        ]
+      : [];
+
+  // NOTE: Prior outputs are labeled as numbered reference blocks, not by phase ID.
+  const lines = [
+    ...phase2ScopeNotice,
+    "CONTENT FOR ANALYSIS:",
+    cleanInput,
+    "",
+    "REQUIRED OUTPUT STRUCTURE:",
+    "(Your response must include ALL of the following sections, fully developed:)",
+    ...(analysisType && analysisType.categoryId !== "full-protocol"
+      ? getDomainHeadings(analysisType.categoryId, phase.id, phase.requiredHeadings)
+      : phase.requiredHeadings
+    ).map(h => `- ${h}`),
+    "",
+  ];
+
+  if (phase.requiredOutputs.length > 0) {
+    lines.push("ADDITIONAL CONTENT REQUIREMENTS:");
+    lines.push(...phase.requiredOutputs.map(o => `- ${o}`));
+    lines.push("");
+  }
+
+  // Include prior context — either formatted spine routing data (normal path)
+  // or full canonical outputs (rehydration path). Content is pre-formatted by
+  // the caller; no slicing occurs here — the protocol requires full fidelity.
+  const priorEntries = Object.entries(priorOutputs);
+  if (priorEntries.length > 0) {
+    lines.push("PRIOR ANALYSIS CONTEXT:");
+    priorEntries.forEach(([, output]) => {
+      lines.push(sanitizePriorOutput(output));
+      lines.push("");
+    });
+  }
+
+  lines.push(
+    "PROHIBITED OUTPUT PHRASES:",
+    "Do not use any of the following phrases or any synonym that serves the same function:",
+    "'in conclusion', 'to summarize', 'in brief', 'in short', 'to wrap up', 'tldr',",
+    "'overall', 'ultimately', 'to sum up', 'in closing', 'all in all', 'to put it simply', 'in other words'.",
+    "Do not use any phrase that signals the analysis is ending or draws a final synthesis. Write through every section as continued analysis.",
+    "",
+    "Produce complete, structured output now.",
+    "Include all listed sections in full.",
+    "Do not compress or abbreviate."
+  );
+
+  if (ambiguityResult?.detected) {
+    lines.push(buildFrdrUserConstraint(ambiguityResult));
+  }
+
+  return lines.join("\n");
+}
+
+export async function executePhase(
+  ctx: PhaseExecutionContext
+): Promise<PhaseExecutionResult> {
+  const phase = ctx.phaseDefinition;
+
+  const ambiguityResult = detectAmbiguity(ctx.userInput);
+  if (ambiguityResult.detected) {
+    await logSessionEvent(ctx.sessionId, "frdr_detection", {
+      phaseId: phase.id,
+      detected: true,
+      signalTypes: ambiguityResult.signalTypes,
+      signals: ambiguityResult.signals.map(s => ({
+        type: s.type,
+        matchedPattern: s.matchedPattern,
+      })),
+    });
+  }
+
+  await logSessionEvent(ctx.sessionId, "phase_started", {
+    phaseId: phase.id,
+    phaseName: phase.name,
+    phaseOrder: phase.order,
+    provider: ctx.provider,
+  });
+
+  // Create phase execution record
+  const phaseExec = await storage.createPhaseExecution({
+    sessionId: ctx.sessionId,
+    phaseId: phase.id,
+    status: "executing",
+    retries: 0,
+    externalConstraintRetries: 0,
+    stepHash: null,
+    stepHashTimestamp: null,
+  });
+
+  // Execute with retry manager
+  const retryResult = await executeWithRetry(ctx, phaseExec.id);
+  const result = retryResult.result;
+
+  const finalStatus = result.status === "passed" ? "passed"
+    : result.status === "hardlocked" ? "hardlocked"
+      : result.status === "knowledge_gap" ? "knowledge_gap"
+        : "failed";
+
+  let stepHash: string | undefined;
+  let stepHashTimestamp: string | undefined;
+  let inputHashValue: string | undefined;
+  let outputHashValue: string | undefined;
+  if (finalStatus === "passed") {
+    const previousHash = await getPreviousStepHash(ctx.sessionId);
+    const timestamp = Date.now();
+    inputHashValue = hashText(ctx.userInput || "");
+    outputHashValue = hashText(result.output || "");
+    stepHash = computeCanonicalStepHash(previousHash, phase.id, inputHashValue, outputHashValue, timestamp);
+    stepHashTimestamp = String(timestamp);
+  }
+
+  await storage.updatePhaseExecution(phaseExec.id, finalStatus, result.retries, result.externalConstraintRetries, stepHash, stepHashTimestamp, inputHashValue, outputHashValue, CURRENT_PROOF_VERSION);
+
+  // Log the execution
+  await logPhaseExecution(ctx.sessionId, phaseExec.id, result);
+
+  if (retryResult.hardlocked) {
+    await triggerHardlock(
+      ctx.sessionId,
+      phase.id,
+      retryResult.hardlockReason || "Hardlock condition triggered",
+      retryResult.breachType || "HARDLOCK_CONDITION_MET",
+      result.prompt,
+      retryResult.failingRules
+    );
+  }
+
+  return result;
+}

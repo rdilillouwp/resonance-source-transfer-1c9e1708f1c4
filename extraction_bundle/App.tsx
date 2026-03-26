@@ -1,0 +1,173 @@
+import { Switch, Route, useLocation } from "wouter";
+import { useState, useEffect, lazy, Suspense } from "react";
+import { queryClient } from "./lib/queryClient";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { Toaster } from "@/components/ui/toaster";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { ErrorBoundary } from "@/components/error-boundary";
+import { Skeleton } from "@/components/ui/skeleton";
+import NotFound from "@/pages/not-found";
+import { AuthProvider, useAuth } from "@/lib/auth";
+
+import { AppLayout } from "@/components/layout/app-layout";
+import { AdminGuard } from "@/components/admin-guard";
+
+const PublicHome = lazy(() => import("@/pages/public/home"));
+const SessionView = lazy(() => import("@/pages/public/session-view"));
+const ProfilePage = lazy(() => import("@/pages/public/profile"));
+const PricingPage = lazy(() => import("@/pages/public/pricing"));
+const TermsPage = lazy(() => import("@/pages/public/terms"));
+const PrivacyPage = lazy(() => import("@/pages/public/privacy"));
+const AIDisclosurePage = lazy(() => import("@/pages/public/ai-disclosure"));
+const ReviewsPage = lazy(() => import("@/pages/public/reviews"));
+const BenchmarksPage = lazy(() => import("@/pages/public/benchmarks"));
+const MemoryPage = lazy(() => import("@/pages/public/memory"));
+const EvaluatePage = lazy(() => import("@/pages/public/evaluate"));
+const VerifyPage = lazy(() => import("@/pages/public/verify"));
+const LoginPage = lazy(() => import("@/pages/public/login"));
+const RegisterPage = lazy(() => import("@/pages/public/register"));
+const ForgotPasswordPage = lazy(() => import("@/pages/public/forgot-password"));
+const ResetPasswordPage = lazy(() => import("@/pages/public/reset-password"));
+const InvitePreviewPage = lazy(() => import("@/pages/public/invite-preview"));
+
+const Dashboard = lazy(() => import("@/pages/dashboard"));
+const Sessions = lazy(() => import("@/pages/sessions"));
+const SessionRunner = lazy(() => import("@/pages/session-runner"));
+const AuditLogs = lazy(() => import("@/pages/audit-logs"));
+const TestRun = lazy(() => import("@/pages/test-run"));
+const adminChunk = () => import("@/pages/admin/chunk");
+const OutputBundle = lazy(() => adminChunk().then(m => ({ default: m.OutputBundle })));
+const IntelligenceHub = lazy(() => adminChunk().then(m => ({ default: m.IntelligenceHub })));
+const BillingHub = lazy(() => adminChunk().then(m => ({ default: m.BillingHub })));
+const RequestsHub = lazy(() => adminChunk().then(m => ({ default: m.RequestsHub })));
+const SessionsHub = lazy(() => adminChunk().then(m => ({ default: m.SessionsHub })));
+const InsightsHub = lazy(() => adminChunk().then(m => ({ default: m.InsightsHub })));
+const SettingsHub = lazy(() => adminChunk().then(m => ({ default: m.SettingsHub })));
+const DownloadsHub = lazy(() => adminChunk().then(m => ({ default: m.DownloadsHub })));
+const AdminBenchmarks = lazy(() => adminChunk().then(m => ({ default: m.AdminBenchmarks })));
+
+function PageLoadingFallback() {
+  return (
+    <div className="space-y-6 p-6 animate-pulse" data-testid="page-loading-fallback">
+      <div className="flex items-center gap-3">
+        <Skeleton className="h-10 w-10 rounded-lg" />
+        <div className="space-y-2">
+          <Skeleton className="h-5 w-48" />
+          <Skeleton className="h-3 w-64" />
+        </div>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <Skeleton className="h-24 rounded-xl" />
+        <Skeleton className="h-24 rounded-xl" />
+        <Skeleton className="h-24 rounded-xl" />
+      </div>
+      <Skeleton className="h-64 rounded-xl" />
+    </div>
+  );
+}
+
+function Redirect({ to }: { to: string }) {
+  const [, setLocation] = useLocation();
+  useEffect(() => { setLocation(to, { replace: true }); }, [to, setLocation]);
+  return null;
+}
+
+function AdminPanel() {
+  return (
+    <AdminGuard>
+      <AppLayout>
+        <ErrorBoundary fallbackTitle="Admin panel error" showHomeButton={true}>
+          <Suspense fallback={<PageLoadingFallback />}>
+            <Switch>
+              <Route path="/" component={Dashboard} />
+              <Route path="/sessions/:id/bundle" component={OutputBundle} />
+              <Route path="/sessions/:id" component={SessionRunner} />
+              <Route path="/sessions" component={SessionsHub} />
+              <Route path="/insights" component={InsightsHub} />
+              <Route path="/intelligence">{() => <IntelligenceHub />}</Route>
+              <Route path="/downloads" component={DownloadsHub} />
+              <Route path="/requests" component={RequestsHub} />
+              <Route path="/billing" component={BillingHub} />
+              <Route path="/settings" component={SettingsHub} />
+              <Route path="/benchmarks" component={AdminBenchmarks} />
+              <Route path="/invites">{() => <Redirect to="/requests#invites" />}</Route>
+              <Route path="/usage">{() => <Redirect to="/billing#usage" />}</Route>
+              <Route path="/test-run" component={TestRun} />
+
+              <Route path="/audit-logs">{() => <Redirect to="/sessions#activity" />}</Route>
+              <Route path="/analytics">{() => <Redirect to="/insights#analytics" />}</Route>
+              <Route path="/forensic-audit">{() => <Redirect to="/insights#compare" />}</Route>
+              <Route path="/protocols">{() => <Redirect to="/settings#rules" />}</Route>
+              <Route path="/protocol-shield">{() => <Redirect to="/settings#protection" />}</Route>
+              <Route path="/explain">{() => <Redirect to="/insights#summary" />}</Route>
+              <Route component={NotFound} />
+            </Switch>
+          </Suspense>
+        </ErrorBoundary>
+      </AppLayout>
+    </AdminGuard>
+  );
+}
+
+
+function EmailVerificationBanner() {
+  const { user } = useAuth();
+  const [dismissed, setDismissed] = useState(false);
+  if (!user || user.emailVerified || dismissed) return null;
+  return (
+    <div className="bg-amber-500/10 border-b border-amber-500/20 px-4 py-2 text-center text-sm text-amber-300" data-testid="banner-email-unverified">
+      Your email is not verified. Please check your inbox or{" "}
+      <a href="/profile" className="underline font-medium hover:text-amber-200">visit your profile</a>{" "}
+      to resend the verification email.
+      <button onClick={() => setDismissed(true)} className="ml-3 text-amber-400 hover:text-amber-200" data-testid="button-dismiss-email-banner">&times;</button>
+    </div>
+  );
+}
+
+function AppRouter() {
+  return (
+    <>
+      <EmailVerificationBanner />
+      <Suspense fallback={<PageLoadingFallback />}>
+        <Switch>
+          <Route path="/" component={PublicHome} />
+          <Route path="/login" component={LoginPage} />
+          <Route path="/register" component={RegisterPage} />
+          <Route path="/forgot-password" component={ForgotPasswordPage} />
+          <Route path="/reset-password" component={ResetPasswordPage} />
+          <Route path="/reviews" component={ReviewsPage} />
+          <Route path="/benchmarks" component={BenchmarksPage} />
+          <Route path="/pricing" component={PricingPage} />
+          <Route path="/terms" component={TermsPage} />
+          <Route path="/privacy" component={PrivacyPage} />
+          <Route path="/ai-disclosure" component={AIDisclosurePage} />
+          <Route path="/profile" component={ProfilePage} />
+          <Route path="/memory" component={MemoryPage} />
+          <Route path="/session/:id/view" component={SessionView} />
+          <Route path="/verify" component={VerifyPage} />
+          <Route path="/evaluate/:token" component={EvaluatePage} />
+          <Route path="/invite/preview/:code" component={InvitePreviewPage} />
+          <Route path="/admin" nest component={AdminPanel} />
+          <Route component={NotFound} />
+        </Switch>
+      </Suspense>
+    </>
+  );
+}
+
+function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <TooltipProvider>
+          <Toaster />
+          <ErrorBoundary fallbackTitle="Application error" showHomeButton={true}>
+            <AppRouter />
+          </ErrorBoundary>
+        </TooltipProvider>
+      </AuthProvider>
+    </QueryClientProvider>
+  );
+}
+
+export default App;
