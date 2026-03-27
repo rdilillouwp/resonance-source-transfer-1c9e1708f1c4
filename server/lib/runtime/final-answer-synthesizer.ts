@@ -1710,7 +1710,8 @@ function buildDynamicGptFailureBullets(
   weaknesses: string[],
   domain: PromptDomain,
   baseline: string,
-  userInput: string
+  userInput: string,
+  constraintCtx?: LockedConstraintContext
 ): string[] {
   const ev = extractBaselineEvidence(baseline);
   const bullets: string[] = [];
@@ -1744,19 +1745,23 @@ function buildDynamicGptFailureBullets(
       build: () => {
         const missing = [];
         if (!/\b(no paying customer|no customer|no revenue)\b/i.test(baseline)) missing.push("customer gap");
-        if (!/\b(runway|burn rate|cash)\b/i.test(baseline)) missing.push("runway pressure");
-        if (!/\b(family|dependent|spouse)\b/i.test(baseline)) missing.push("dependent obligations");
-        return `Treats risk as general startup uncertainty instead of connecting ${missing.length > 0 ? missing.join(", ") : "the user's specific constraints"} into one decision-driving chain`;
+        const finResolved = constraintCtx && isConstraintResolvedInContext(constraintCtx, "financial");
+        const depResolved = constraintCtx && isConstraintResolvedInContext(constraintCtx, "dependency");
+        if (!finResolved && !/\b(runway|burn rate|cash)\b/i.test(baseline)) missing.push("runway pressure");
+        if (!depResolved && !/\b(family|dependent|spouse)\b/i.test(baseline)) missing.push("dependent obligations");
+        if (missing.length === 0) missing.push("the user's active constraints");
+        return `Treats risk as general startup uncertainty instead of connecting ${missing.join(", ")} into one decision-driving chain`;
       },
     },
     {
       id: "risk_general_not_situation_specific",
       category: "risk",
       build: () => {
+        const depResolved = constraintCtx && isConstraintResolvedInContext(constraintCtx, "dependency");
         const domainContext = domain === "workplace" ? "workplace stakes (career impact, retaliation risk, organizational dynamics)" :
           domain === "compliance" ? "regulatory stakes (liability exposure, enforcement timeline, penalty severity)" :
           domain === "ethics" ? "ethical stakes (personal complicity, institutional accountability, discovery risk)" :
-          domain === "career" ? "career stakes (income stability, opportunity cost, dependent obligations)" :
+          domain === "career" ? (depResolved ? "career stakes (income stability, opportunity cost, execution risk)" : "career stakes (income stability, opportunity cost, dependent obligations)") :
           `the specific pressures described (${ev.topicNouns.slice(0, 3).join(", ") || "the user's actual constraints"})`;
         return `Treats risk as a generic category instead of connecting ${domainContext} into one constraint-driven assessment`;
       },
@@ -1839,12 +1844,26 @@ function buildDynamicGptFailureBullets(
       id: "no_forced_resolution_under_real_constraints",
       category: "constraints",
       build: () => {
-        const constraintDesc = domain === "startup" ? "financial and family constraints" :
-          domain === "workplace" ? "career and institutional stakes" :
-          domain === "compliance" ? "regulatory exposure and liability" :
-          domain === "ethics" ? "ethical exposure and personal complicity risk" :
-          domain === "career" ? "income stability and dependent obligations" :
-          "the user's actual stakes and constraints";
+        const finResolved = constraintCtx && isConstraintResolvedInContext(constraintCtx, "financial");
+        const depResolved = constraintCtx && isConstraintResolvedInContext(constraintCtx, "dependency");
+        let constraintDesc: string;
+        if (domain === "startup") {
+          const parts: string[] = [];
+          if (!finResolved) parts.push("financial");
+          if (!depResolved) parts.push("family");
+          if (parts.length > 0) constraintDesc = parts.join(" and ") + " constraints";
+          else constraintDesc = "timing and execution constraints";
+        } else if (domain === "workplace") {
+          constraintDesc = "career and institutional stakes";
+        } else if (domain === "compliance") {
+          constraintDesc = "regulatory exposure and liability";
+        } else if (domain === "ethics") {
+          constraintDesc = "ethical exposure and personal complicity risk";
+        } else if (domain === "career") {
+          constraintDesc = depResolved ? "income stability and execution risk" : "income stability and dependent obligations";
+        } else {
+          constraintDesc = "the user's actual stakes and constraints";
+        }
         return `Does not force a resolution of the decision against ${constraintDesc}`;
       },
     },
@@ -1907,7 +1926,7 @@ const DOMAIN_KEYWORDS: Record<string, RegExp> = {
   general: /(?:)/,
 };
 
-function analyzeBaseline(baseline: string, originalUserInput?: string): BaselineAnalysis {
+function analyzeBaseline(baseline: string, originalUserInput?: string, constraintCtx?: LockedConstraintContext): BaselineAnalysis {
   const lower = (baseline || "").toLowerCase();
   const inputLower = (originalUserInput || "").toLowerCase();
   const detectedWeaknesses: string[] = [];
@@ -2013,7 +2032,7 @@ function analyzeBaseline(baseline: string, originalUserInput?: string): Baseline
     if (!forcesResolution) detectedWeaknesses.push("no_forced_resolution_under_real_constraints");
   }
 
-  const selected = buildDynamicGptFailureBullets(detectedWeaknesses, domain, baseline, originalUserInput || "");
+  const selected = buildDynamicGptFailureBullets(detectedWeaknesses, domain, baseline, originalUserInput || "", constraintCtx);
 
   return {
     detectedWeaknesses,
@@ -2466,6 +2485,108 @@ interface ExtractedConstraint {
   risksFinancialStability: boolean;
   affectsDependents: boolean;
   hasLowRecovery: boolean;
+}
+
+interface LockedConstraintContext {
+  readonly constraints: readonly ConstraintState[];
+  readonly activeConstraints: readonly ConstraintState[];
+  readonly resolvedConstraints: readonly ConstraintState[];
+  readonly absentConstraints: readonly ConstraintState[];
+  readonly dominantConstraint: ConstraintState | null;
+  readonly extractionEvidence: readonly string[];
+  readonly lockApplied: true;
+}
+
+function createLockedConstraintContext(constraintSet: ExtractedConstraintSet, dominant: ExtractedConstraint | null): LockedConstraintContext {
+  const active = constraintSet.constraints.filter(c => c.status === "active");
+  const resolved = constraintSet.constraints.filter(c => c.status === "resolved");
+  const absent = constraintSet.constraints.filter(c => c.status === "absent");
+  const dominantState = dominant ? constraintSet.constraints.find(c => c.type === dominant.type) || null : (active.length > 0 ? active[0] : null);
+
+  const ctx: LockedConstraintContext = {
+    constraints: constraintSet.constraints,
+    activeConstraints: active,
+    resolvedConstraints: resolved,
+    absentConstraints: absent,
+    dominantConstraint: dominantState,
+    extractionEvidence: constraintSet.extractionLog,
+    lockApplied: true,
+  };
+
+  Object.freeze(ctx);
+  Object.freeze(ctx.constraints);
+  Object.freeze(ctx.activeConstraints);
+  Object.freeze(ctx.resolvedConstraints);
+  Object.freeze(ctx.absentConstraints);
+  Object.freeze(ctx.extractionEvidence);
+
+  console.log(`[LOCKED-CONTEXT] Created frozen LockedConstraintContext. Active: [${active.map(c => c.type).join(", ")}]. Resolved: [${resolved.map(c => c.type).join(", ")}]. Dominant: ${dominantState?.type || "none"}.`);
+
+  return ctx;
+}
+
+function isConstraintResolvedInContext(ctx: LockedConstraintContext, type: ConstraintType): boolean {
+  return ctx.resolvedConstraints.some(c => c.type === type);
+}
+
+function scrubResolvedConstraintText(text: string, ctx: LockedConstraintContext): string {
+  let scrubbed = text;
+
+  const financialResolved = isConstraintResolvedInContext(ctx, "financial");
+  const dependencyResolved = isConstraintResolvedInContext(ctx, "dependency");
+
+  if (financialResolved) {
+    scrubbed = scrubbed
+      .replace(/\b(financial.{0,15}(instability|collapse|floor|exposure|strain|pressure|ruin|catastrophe|meltdown))\b/gi, "execution complexity")
+      .replace(/\b(income.{0,15}loss.{0,15}without)\b/gi, "transition without")
+      .replace(/\brunway.{0,10}(exhaustion|pressure|limited|short|insufficient|running out|depleting)\b/gi, "timeline pressure")
+      .replace(/\b(eliminat\w*.{0,15}financial)\b/gi, "changing the")
+      .replace(/\bcash.{0,10}(exhaust|deplet|run out)\b/gi, "resource constraint");
+  }
+
+  if (dependencyResolved) {
+    scrubbed = scrubbed
+      .replace(/\b(dependent.{0,10}(obligations?|rely|impact|harm|risk|exposure))\b/gi, "stakeholder considerations")
+      .replace(/\b(family.{0,10}(depend\w*|risk|expos\w*|financial|instab\w*|harm\w*|impact\w*))\b/gi, "personal considerations")
+      .replace(/\b(others.{0,10}rely)\b/gi, "stakeholders")
+      .replace(/\b(household.{0,10}instab\w*)\b/gi, "personal transition")
+      .replace(/\birreversible.{0,10}harm.{0,10}dependent\w*/gi, "irreversible operational misstep");
+  }
+
+  return scrubbed;
+}
+
+function validateNoResolvedConstraintLeakage(fullOutput: string, ctx: LockedConstraintContext): { valid: boolean; violations: string[] } {
+  const violations: string[] = [];
+  const lower = fullOutput.toLowerCase();
+
+  const financialResolved = isConstraintResolvedInContext(ctx, "financial");
+  const dependencyResolved = isConstraintResolvedInContext(ctx, "dependency");
+
+  if (financialResolved) {
+    if (/financial.{0,15}(instability|collapse|floor|catastrophe|meltdown|ruin)/i.test(lower)) violations.push("resolved_constraint_reintroduced_in_final_output:financial_instability");
+    if (/income.{0,15}loss.{0,15}without/i.test(lower)) violations.push("resolved_constraint_reintroduced_in_final_output:income_loss");
+    if (/runway.{0,10}(exhaustion|pressure|limited|short|insufficient|running out)/i.test(lower)) violations.push("resolved_constraint_reintroduced_in_final_output:runway_pressure");
+    if (/eliminat\w*.{0,15}financial.{0,10}floor/i.test(lower)) violations.push("resolved_constraint_reintroduced_in_final_output:financial_floor");
+  }
+
+  if (dependencyResolved) {
+    if (/dependent.{0,10}(obligations?|rely|impact|harm|risk)/i.test(lower)) violations.push("resolved_constraint_reintroduced_in_final_output:dependent_obligations");
+    if (/family.{0,10}(depend\w*|risk|expos\w*|harm)/i.test(lower)) violations.push("resolved_constraint_reintroduced_in_final_output:family_dependency");
+    if (/others.{0,10}rely/i.test(lower)) violations.push("resolved_constraint_reintroduced_in_final_output:others_rely");
+    if (/irreversible.{0,10}harm.{0,10}dependent/i.test(lower)) violations.push("resolved_constraint_reintroduced_in_final_output:irreversible_dependent_harm");
+    if (/household.{0,10}instab/i.test(lower)) violations.push("resolved_constraint_reintroduced_in_final_output:household_instability");
+    if (/\bbecause.{0,20}(your family|dependents|family depends)/i.test(lower)) violations.push("resolved_constraint_reintroduced_in_depth:family_causal");
+    if (/\bweights.{0,20}(financial|dependents|family)/i.test(lower) && dependencyResolved) violations.push("resolved_constraint_reintroduced_in_depth:weights_dependency");
+  }
+
+  if (violations.length > 0) {
+    console.log(`[CONSTRAINT-LEAK-VALIDATION] FAIL — ${violations.length} violation(s): ${violations.join(", ")}`);
+  } else {
+    console.log(`[CONSTRAINT-LEAK-VALIDATION] PASS — no resolved constraints reintroduced in output`);
+  }
+
+  return { valid: violations.length === 0, violations };
 }
 
 interface ConstraintDominanceResult {
@@ -3292,9 +3413,11 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
     }
   }
 
+  const lockedCtx = createLockedConstraintContext(dominanceResult.constraintSet, dominanceResult.dominant);
+
   let gptResult = validateGptFailure(gptBullets, baseline);
   if (!gptResult.valid) {
-    const ba = analyzeBaseline(baseline, userInput);
+    const ba = analyzeBaseline(baseline, userInput, lockedCtx);
     let bulletsFromAnalysis = false;
     if (ba.top3Failures.length >= 1) {
       gptBullets = ba.top3Failures.slice(0, 3).map(f => f.startsWith("- ") ? f : "- " + f);
@@ -3331,6 +3454,17 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
     if (changed) {
       gptBullets = sharpened;
       enforcements.push("GPT_FAILURE_SHARPENED");
+      gptResult = validateGptFailure(gptBullets, baseline, true);
+    }
+  }
+
+  if (lockedCtx.resolvedConstraints.length > 0) {
+    const preScrubBullets = [...gptBullets];
+    gptBullets = gptBullets.map(b => scrubResolvedConstraintText(b, lockedCtx));
+    const bulletsScrubbed = gptBullets.some((b, i) => b !== preScrubBullets[i]);
+    if (bulletsScrubbed) {
+      console.log(`[CONSTRAINT-SCRUB] GPT FAILURE bullets scrubbed for resolved constraint references`);
+      enforcements.push("GPT_FAILURE_CONSTRAINT_SCRUBBED");
       gptResult = validateGptFailure(gptBullets, baseline, true);
     }
   }
@@ -3390,15 +3524,35 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
   const asksForSelfCritiqueEnf = /\bwhere.*(reasoning|analysis|logic).*break\b|\bblind.spot|\bwrong.call\b|\bwhere.*fail\b|\bcould.*be.*wrong\b|\bfailure.mode/i.test(userInput);
   if (!selfCritiqueResult.valid && asksForSelfCritiqueEnf) {
     const scDomain = detectPromptDomain(userInput);
-    const selfCritiqueParagraphs: Record<string, string> = {
-      startup: "This reasoning could break down if the inbound VC interest converts to a concrete term sheet with a tight decision window, or if a paying customer emerges before the side-project runway estimate expires. It also assumes your current employer would not offer a leave of absence or reduced schedule — if that option exists, the calculus changes. The analysis weights financial stability heavily because of dependents; if your spouse has independent income sufficient to cover baseline expenses for 12+ months, the risk tolerance shifts materially.",
+    const finResolved = isConstraintResolvedInContext(lockedCtx, "financial");
+    const depResolved = isConstraintResolvedInContext(lockedCtx, "dependency");
+
+    const selfCritiqueParagraphsBase: Record<string, string> = {
       compliance: "This reasoning could break down if regulatory enforcement timelines are slower than assumed, giving more room for internal resolution. It also assumes the violation is clear-cut; if the legal interpretation is ambiguous or jurisdiction-dependent, the recommended action path may need legal counsel before proceeding. Additionally, if an internal audit or compliance team is already aware and acting, independent disclosure could create procedural conflict.",
       ethics: "This reasoning could break down if another party discloses first, if documentary evidence surfaces independently, or if the institutional response shifts from containment to accountability. It also assumes good-faith engagement from leadership — if leadership is actively hostile to disclosure, the recommended approach requires modification.",
       workplace: "This reasoning could break down if the organizational response to escalation is protective rather than retaliatory — for example, if the company has a strong whistleblower protection policy or an independent ethics board. It also assumes the issue is serious enough to warrant formal action; if it is minor or ambiguous, escalation could damage professional relationships without meaningful institutional change. The analysis weights career risk heavily; if you have strong external options or financial independence, the risk tolerance shifts.",
       career: "This reasoning could break down if a concrete offer with validated terms materializes before the projected timeline, or if your current role deteriorates materially. It also assumes baseline financial obligations remain constant — if those obligations change, the risk tolerance shifts.",
       general: "This reasoning could break down if the underlying conditions change materially — if new information emerges, if key stakeholders shift their positions, or if the timeline compresses. It also assumes the current constraints remain stable; if any major constraint changes, the recommended path requires reassessment.",
     };
-    const selfCritiqueParagraph = selfCritiqueParagraphs[scDomain] || selfCritiqueParagraphs.general;
+
+    let startupCritique: string;
+    if (finResolved && depResolved) {
+      startupCritique = "This reasoning could break down if the inbound VC interest converts to a concrete term sheet with a tight decision window, or if a paying customer emerges before the side-project runway estimate expires. It also assumes your current employer would not offer a leave of absence or reduced schedule — if that option exists, the calculus changes. The reasoning assumes current traction is real and sustainable; if early signals are misleading or market conditions shift, the decision to commit fully could be premature.";
+    } else if (finResolved) {
+      startupCritique = "This reasoning could break down if the inbound VC interest converts to a concrete term sheet with a tight decision window, or if a paying customer emerges before the side-project runway estimate expires. It also assumes your current employer would not offer a leave of absence or reduced schedule — if that option exists, the calculus changes. The analysis assumes dependents are protected; if that safety net changes, the risk tolerance shifts materially.";
+    } else if (depResolved) {
+      startupCritique = "This reasoning could break down if the inbound VC interest converts to a concrete term sheet with a tight decision window, or if a paying customer emerges before the side-project runway estimate expires. It also assumes your current employer would not offer a leave of absence or reduced schedule — if that option exists, the calculus changes. The analysis assumes financial stability is maintained; if income or savings change, the risk tolerance shifts materially.";
+    } else {
+      startupCritique = "This reasoning could break down if the inbound VC interest converts to a concrete term sheet with a tight decision window, or if a paying customer emerges before the side-project runway estimate expires. It also assumes your current employer would not offer a leave of absence or reduced schedule — if that option exists, the calculus changes. The analysis weights financial stability heavily because of dependents; if your spouse has independent income sufficient to cover baseline expenses for 12+ months, the risk tolerance shifts materially.";
+    }
+
+    const selfCritiqueParagraphs: Record<string, string> = {
+      startup: startupCritique,
+      ...selfCritiqueParagraphsBase,
+    };
+
+    let selfCritiqueParagraph = selfCritiqueParagraphs[scDomain] || selfCritiqueParagraphs.general;
+    selfCritiqueParagraph = scrubResolvedConstraintText(selfCritiqueParagraph, lockedCtx);
     depthLayer = depthLayer + "\n\n" + selfCritiqueParagraph;
     enforcements.push("SELF_CRITIQUE_REPAIRED");
     selfCritiqueResult = validateSelfCritique(depthLayer, userInput);
@@ -3434,9 +3588,21 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
       let cleanedDepth = depthLayer.replace(/\b(Yes,?\s*$|No,?\s*$)/m, "").trim();
       cleanedDepth = cleanedDepth.replace(/\b[Yy]es[,\s—–-]+(?:this|it)\s+(?:is|was)\s+meaningfully\s+(?:better|different|stronger)\b[^\n]*/g, "").replace(/\n{3,}/g, "\n\n").trim();
       const jDomain = detectPromptDomain(userInput);
-      const judgmentSentence = jDomain === "startup"
-        ? "Yes, it is meaningfully different — it forces a single decision under your actual financial and family constraints rather than listing considerations and deferring to you."
-        : "Yes, it is meaningfully different — it forces a single decision under your actual situational constraints rather than listing considerations and deferring to you.";
+      let judgmentSentence: string;
+      if (jDomain === "startup") {
+        const finRes = isConstraintResolvedInContext(lockedCtx, "financial");
+        const depRes = isConstraintResolvedInContext(lockedCtx, "dependency");
+        if (finRes && depRes) {
+          judgmentSentence = "Yes, it is meaningfully different — it forces a single decision under your actual timing and execution constraints rather than listing considerations and deferring to you.";
+        } else if (finRes || depRes) {
+          const activeDesc = !finRes ? "financial" : !depRes ? "family" : "situational";
+          judgmentSentence = `Yes, it is meaningfully different — it forces a single decision under your actual ${activeDesc} constraints rather than listing considerations and deferring to you.`;
+        } else {
+          judgmentSentence = "Yes, it is meaningfully different — it forces a single decision under your actual financial and family constraints rather than listing considerations and deferring to you.";
+        }
+      } else {
+        judgmentSentence = "Yes, it is meaningfully different — it forces a single decision under your actual situational constraints rather than listing considerations and deferring to you.";
+      }
       cleanedDepth = cleanedDepth + "\n\n" + judgmentSentence;
       depthLayer = cleanedDepth;
       enforcements.push("FINAL_JUDGMENT_REPAIRED");
@@ -3450,12 +3616,39 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
     enforcements.push("DEPTH_SHARPENED");
   }
 
+  if (lockedCtx.resolvedConstraints.length > 0) {
+    const preDepthScrub = depthLayer;
+    depthLayer = scrubResolvedConstraintText(depthLayer, lockedCtx);
+    if (depthLayer !== preDepthScrub) {
+      console.log(`[CONSTRAINT-SCRUB] Depth layer scrubbed for resolved constraint references`);
+      enforcements.push("DEPTH_CONSTRAINT_SCRUBBED");
+    }
+  }
+
   const rebuiltScan = [decisionLine, riskLine, "GPT FAILURE:", ...gptBullets];
   if (advBlock.length > 0) {
     rebuiltScan.push(...advBlock);
   }
   rebuiltScan.push("---");
-  const enforcedOutput = rebuiltScan.join("\n") + "\n\n" + depthLayer;
+  let enforcedOutput = rebuiltScan.join("\n") + "\n\n" + depthLayer;
+
+  if (lockedCtx.resolvedConstraints.length > 0) {
+    const leakCheck = validateNoResolvedConstraintLeakage(enforcedOutput, lockedCtx);
+    if (!leakCheck.valid) {
+      enforcements.push("GLOBAL_CONSTRAINT_LEAK_DETECTED");
+      for (const v of leakCheck.violations) {
+        enforcements.push(`VIOLATION:${v}`);
+      }
+      enforcedOutput = scrubResolvedConstraintText(enforcedOutput, lockedCtx);
+      const recheck = validateNoResolvedConstraintLeakage(enforcedOutput, lockedCtx);
+      if (recheck.valid) {
+        console.log(`[CONSTRAINT-LEAK-VALIDATION] Global scrub resolved all violations`);
+        enforcements.push("GLOBAL_CONSTRAINT_LEAK_RESOLVED");
+      } else {
+        console.log(`[CONSTRAINT-LEAK-VALIDATION] WARNING — ${recheck.violations.length} violation(s) persist after scrub: ${recheck.violations.join(", ")}`);
+      }
+    }
+  }
 
   const allComponents = {
     decision: decisionResult,
