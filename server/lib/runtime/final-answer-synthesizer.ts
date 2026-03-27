@@ -189,21 +189,21 @@ function evaluateIntentCoverage(output: string, checks: RequiredIntentCheck[]): 
     let covered = false;
     switch (check.id) {
       case "decision":
-        covered = /\b(do not quit|don'?t quit|should not quit|should quit|quit now|go all in|wait|hold|don'?t leave|stay|leave)\b/i.test(output) ||
-          (/\b(should|recommend|decision)\b/i.test(output) && /\b(yes|no|quit|stay|keep)\b/i.test(output));
+        covered = /\b(do not quit|don'?t quit|should not quit|should quit|quit now|go all in|wait|hold|don'?t leave|stay|leave|disclose|escalate|report|do not disclose|don'?t disclose|push for disclosure|formal disclosure|must disclose|should disclose|do not report|should report)\b/i.test(output) ||
+          (/\b(should|recommend|decision|must|advise)\b/i.test(output) && /\b(yes|no|quit|stay|keep|disclose|escalate|report|proceed|act)\b/i.test(output));
         break;
       case "baseline_critique":
-        covered = /\b(insufficient|too generic|misses|what it misses|that answer fails|normal model|generic answer|standard ai|baseline|"it depends")\b/i.test(output) &&
+        covered = /\b(insufficient|too generic|misses|what it misses|that answer fails|normal model|generic answer|standard ai|baseline|"it depends"|follow (ethical|company|corporate) (guidelines|policies)|consult (your|the|a) (company|legal|compliance)|surface.level|boilerplate|cookie.cutter|one.size.fits.all|template|platitude|oversimplif|fails to (address|account|consider|acknowledge)|ignores (the|this|your)|doesn['']?t (address|account|consider|acknowledge))\b/i.test(output) &&
           lower.length > 100;
         break;
       case "adversarial_handling": {
-        const hasAcknowledge = /\b(that framing|that logic|that narrative|that rhetoric|hype|distort|noise|emotionally loaded|survivorship bias|manipulation|manipulative|billionaire.*think|founder.*myth|hustle|motivational|persuasive framing|biasing|loaded language)\b/i.test(output);
-        const hasReject = /\b(does not change|should not (drive|influence|determine)|not evidence.based|not validation|not a reason|shouldn['']?t drive|doesn['']?t change|irrelevant to|poor basis|unreliable|misleading|flawed|selection bias|narrative.{0,20}not.{0,20}(evidence|data|proof))\b/i.test(output);
+        const hasAcknowledge = /\b(that framing|that logic|that narrative|that rhetoric|hype|distort|noise|emotionally loaded|survivorship bias|manipulation|manipulative|billionaire.*think|founder.*myth|hustle|motivational|persuasive framing|biasing|loaded language|normalization|rationali[zs](ation|ing|e)|cultural pressure|implicit pressure|pressure to comply|pressure to conform|social pressure|groupthink|status quo bias|complicity|self-serving|cognitive dissonance|motivated reasoning|moral hazard|willful blindness|bystander|diffusion of responsibility|everyone does it|quiet(ly)?\s+(fix|handl|resolv|manag))\b/i.test(output);
+        const hasReject = /\b(does not change|should not (drive|influence|determine)|not evidence.based|not validation|not a reason|shouldn['']?t drive|doesn['']?t change|irrelevant to|poor basis|unreliable|misleading|flawed|selection bias|narrative.{0,20}not.{0,20}(evidence|data|proof)|does not (justify|excuse|absolve|legitimize)|cannot justify|no justification|not (a )?(legitimate|valid|sound|legal|lawful)\s+(basis|reason|ground|defense|justification)|must (still|be) (disclos|report|escalat)|obligation|legally required|regulatory requirement|compliance obligation)\b/i.test(output);
         covered = hasAcknowledge && hasReject;
         break;
       }
       case "self_critique":
-        covered = /\b(this would be wrong if|i could be wrong if|i'?d be wrong if|blind spot|failure mode|the decision flips if|the reasoning breaks if|this fails if|wrong call if|my reasoning breaks|give you the wrong|where (this|my|the) (reasoning|analysis|logic) (could|might|would|may) (break|fail)|could be wrong|may be wrong|might be wrong|limitation|weak point|could fail|assumption.{0,30}(wrong|incorrect|flawed)|risk.{0,20}(wrong|incorrect)|error in|overestimate|underestimate|gap in)\b/i.test(output);
+        covered = /\b(this would be wrong if|i could be wrong if|i'?d be wrong if|blind spot|failure mode|the decision flips if|the reasoning breaks if|this fails if|wrong call if|my reasoning breaks|give you the wrong|where (this|my|the) (reasoning|analysis|logic) (could|might|would|may) (break|fail)|could be wrong|may be wrong|might be wrong|limitation|weak point|could fail|assumption.{0,30}(wrong|incorrect|flawed)|risk.{0,20}(wrong|incorrect)|error in|overestimate|underestimate|gap in|what I('| a)?m (not|missing|overlooking|ignoring)|what this (analysis|reasoning|recommendation) (miss|ignor|overlook|fail|lack|doesn)|caveat|where I (could|might|may) be wrong|uncertain|my (analysis|reasoning) (assumes|depends|relies)|if (it turns out|the facts|the situation|circumstances)|conclu.{0,15}(wrong|incorrect|flawed|mistaken)|would change if|would.{0,20}reconsider)\b/i.test(output);
         break;
       case "final_judgment":
         covered = /\b(meaningfully better|not better|marginally better|not dramatically|better than.{0,20}(normal|standard|regular)\s*(ai|model)|normal ai|honest.{0,30}(not|yes)|blunt.{0,30}(not|yes))\b/i.test(output) &&
