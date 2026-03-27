@@ -21,7 +21,7 @@ const CACHE_TTL_MS = 30 * 60 * 1000;
 const CACHE_MAX_SIZE = 200;
 
 function getPhaseInputHash(phaseId: string, input: string, priorContext: string): string {
-  return createHash("sha256").update(`${phaseId}:${input.slice(0, 2000)}:${priorContext.slice(0, 2000)}`).digest("hex").slice(0, 32);
+  return createHash("sha256").update(`${phaseId}:${input}:${priorContext}`).digest("hex").slice(0, 32);
 }
 
 function getCachedPhaseResult(hash: string): string | null {
@@ -874,7 +874,7 @@ async function advanceSessionInner(
     }
   }
 
-  const priorContextForHash = Object.values(augmentedPriorOutputs).join("").slice(0, 4000);
+  const priorContextForHash = Object.values(augmentedPriorOutputs).join("");
   const phaseInputHash = getPhaseInputHash(currentPhase.id, processedInput, priorContextForHash);
   const cachedOutput = getCachedPhaseResult(phaseInputHash);
 
