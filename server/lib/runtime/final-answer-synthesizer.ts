@@ -1912,12 +1912,15 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
         } else {
           const hasCompliance = /\b(compliance|violation|regulatory|hipaa|osha|fda|audit|inspection)\b/i.test(userInput);
           const hasEthics = /\b(ethic|moral|cover.?up|conceal|suppress|hide|quiet)\b/i.test(userInput);
+          const hasCareerDecision = /\b(side.?project|side.?hustle|quit|leave|walk away|career|job|stable|salary|depend|working on.*side)\b/i.test(userInput);
           if (hasCompliance) {
             builtRisk = "Delayed disclosure compounds regulatory exposure — the longer the gap between knowledge and action, the greater the institutional and personal liability";
           } else if (hasEthics) {
             builtRisk = "Concealment converts an institutional failure into personal complicity — discovery after delay eliminates all claim to good faith";
+          } else if (hasCareerDecision) {
+            builtRisk = "Premature commitment without concrete validation — early interest is not proof of viable demand, and abandoning stable income risks financial damage to dependents";
           } else {
-            builtRisk = "Primary constraint unresolved — dominant risk not addressed under actual decision conditions";
+            builtRisk = "Primary constraint unresolved — dominant risk not addressed under actual decision conditions, probability of failure compounds without concrete evidence of viability";
           }
         }
       }
