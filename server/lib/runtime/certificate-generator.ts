@@ -1,4 +1,4 @@
-import { createHash } from "crypto";
+import { createHash } from "node:crypto";
 import { storage } from "../../storage";
 import {
   buildCanonicalProofChain,
@@ -155,7 +155,11 @@ export async function generateProofCertificate(sessionId: number, baseUrl: strin
   const runId = `RUN-${sessionId.toString().padStart(5, "0")}`;
   const routeProfile = (session.routeProfile as string) || "full";
   const executionMode = "COMPLETE";
-  const verificationUrl = `${baseUrl}/session/${sessionId}`;
+  const verificationHash = createHash("sha256")
+    .update(`verify:${sessionId}:${session.createdAt.toISOString()}`)
+    .digest("hex")
+    .substring(0, 32);
+  const verificationUrl = `${baseUrl}/verify/${verificationHash}`;
 
   const certData: ProofCertificateData = {
     sessionId,

@@ -52,6 +52,7 @@ export const sessions = pgTable("sessions", {
   compressionIntegrityPass: boolean("compression_integrity_pass"),
   adaptiveIntelligence: json("adaptive_intelligence"),
   synthesizedOutput: text("synthesized_output"),
+  verificationId: text("verification_id"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });

@@ -300,12 +300,17 @@ export function CalibrationIntake({ onComplete }: CalibrationIntakeProps) {
   }, []);
 
   const handleStep2Next = useCallback(() => {
-    if (selectedContexts.length < 2 || !primaryContext) return;
+    const effectivePrimary = selectedContexts.length === 1 ? selectedContexts[0] : primaryContext;
+    if (selectedContexts.length < 1 || !effectivePrimary) return;
     if (selectedContexts.includes("Work / professional") && !workType) return;
     if (workType === "Other" && !workTypeOtherText.trim()) return;
 
-    const secondaryContexts = selectedContexts.filter(c => c !== primaryContext);
-    const primaryQs = QUESTION_BANK[primaryContext] || [];
+    if (selectedContexts.length === 1) {
+      setPrimaryContext(effectivePrimary);
+    }
+
+    const secondaryContexts = selectedContexts.filter(c => c !== effectivePrimary);
+    const primaryQs = QUESTION_BANK[effectivePrimary] || [];
     let secondaryQs: QuestionDef[] = [];
     for (const ctx of secondaryContexts) {
       const qs = SECONDARY_QUESTIONS[ctx];
@@ -406,7 +411,7 @@ export function CalibrationIntake({ onComplete }: CalibrationIntakeProps) {
   }, [selectedTone, primaryContext, selectedContexts, workType, workTypeOtherText, questionAnswers, specificText, onComplete]);
 
   const needsWorkType = selectedContexts.includes("Work / professional");
-  const showPrimarySelect = selectedContexts.length > 0;
+  const showPrimarySelect = selectedContexts.length >= 2;
 
   return (
     <div
@@ -607,9 +612,9 @@ export function CalibrationIntake({ onComplete }: CalibrationIntakeProps) {
 
               <Button
                 onClick={handleStep2Next}
-                disabled={selectedContexts.length < 2 || !primaryContext || (needsWorkType && !workType) || (workType === "Other" && !workTypeOtherText.trim())}
+                disabled={selectedContexts.length < 1 || (selectedContexts.length >= 2 && !primaryContext) || (needsWorkType && !workType) || (workType === "Other" && !workTypeOtherText.trim())}
                 className="w-full font-orbitron text-[12px] tracking-widest mt-4"
-                style={{ background: (selectedContexts.length >= 2 && primaryContext && (!needsWorkType || workType) && !(workType === "Other" && !workTypeOtherText.trim())) ? "#00e5ff" : "rgba(0,229,255,0.3)", color: "#0b0f14" }}
+                style={{ background: (selectedContexts.length >= 1 && (selectedContexts.length === 1 || primaryContext) && (!needsWorkType || workType) && !(workType === "Other" && !workTypeOtherText.trim())) ? "#00e5ff" : "rgba(0,229,255,0.3)", color: "#0b0f14" }}
                 data-testid="button-step2-next"
               >
                 Continue <ArrowRight className="w-4 h-4 ml-2" />

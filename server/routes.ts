@@ -586,6 +586,19 @@ async function runSequentialLoop(
       }
     }
 
+    try {
+      const verifySession = await storage.getSession(sessionId);
+      if (verifySession && (verifySession.status === "completed" || verifySession.status === "completed_with_errors") && !verifySession.verificationId) {
+        const vid = createHash("sha256")
+          .update(`verify:${verifySession.id}:${verifySession.createdAt.toISOString()}`)
+          .digest("hex")
+          .substring(0, 32);
+        await storage.setSessionVerificationId(sessionId, vid);
+      }
+    } catch (vidErr: any) {
+      console.error(`[SEQ] Failed to generate verification ID for session ${sessionId}:`, vidErr);
+    }
+
     const preSynthSession = await storage.getSession(sessionId);
     if (preSynthSession && (preSynthSession.status === "completed" || preSynthSession.status === "completed_with_errors" || preSynthSession.status === "finalizing") && !preSynthSession.synthesizedOutput) {
       console.log(`[SYNTHESIS] Session ${sessionId}: triggered from runSequentialLoop completion (fallback — synthesizedOutput was null)`);
@@ -9444,6 +9457,78 @@ Be specific about content differences, not process details. Do not mention inter
         return res.status(403).json({ message: "Certificate is only available for completed sessions" });
       }
       res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.get("/verify/:verificationId", async (req, res) => {
+    try {
+      const vIp = getClientIp(req);
+      const vRl = await storage.checkAndIncrementRateLimit(`pub-verify:${vIp}`, 15, 60_000);
+      if (!vRl.allowed) {
+        return res.status(429).json({ message: "Too many requests. Please wait before trying again." });
+      }
+
+      const { verificationId } = req.params;
+      if (!verificationId || verificationId.length < 10 || verificationId.length > 128) {
+        return res.status(400).json({ message: "Invalid verification ID" });
+      }
+
+      const matchedSession = await storage.getSessionByVerificationId(verificationId);
+
+      if (!matchedSession || (matchedSession.status !== "completed" && matchedSession.status !== "completed_with_errors")) {
+        return res.status(404).json({ message: "Certificate not found" });
+      }
+
+      const sessionId = matchedSession.id;
+      const phaseExecutions = await storage.getPhaseExecutions(sessionId);
+      const passedPhases = phaseExecutions.filter(pe => pe.status === "passed");
+      const session = await storage.getSession(sessionId);
+      const sessionPhaseRoute = (session?.phaseRoute as string[] | null) || [];
+      const totalRetries = phaseExecutions.reduce((sum, pe) => sum + pe.retries, 0);
+      const totalExternalConstraintRetries = phaseExecutions.reduce((sum, pe) => sum + (pe.externalConstraintRetries ?? 0), 0);
+      const routePhaseCount = sessionPhaseRoute.length;
+      const completedCount = passedPhases.length;
+
+      const totalPhases = routePhaseCount > 0 ? routePhaseCount : 1;
+      const completionRatio = totalPhases > 0 ? completedCount / totalPhases : 0;
+      const baseScore = Math.round(completionRatio * 100);
+      const penalizedRetries = Math.max(0, totalRetries - totalExternalConstraintRetries);
+      let retryPenalty = 0;
+      if (penalizedRetries <= 0) retryPenalty = 0;
+      else if (penalizedRetries === 1) retryPenalty = 6;
+      else if (penalizedRetries === 2) retryPenalty = 12;
+      else if (penalizedRetries <= 4) retryPenalty = 20;
+      else retryPenalty = Math.min(30, penalizedRetries * 4);
+      const integrityScore = Math.max(0, baseScore - retryPenalty);
+      const qualityGatePassed = integrityScore >= 70;
+
+      const proofSummary = {
+        phasesVerified: completedCount,
+        totalPhases: routePhaseCount,
+        phases: sessionPhaseRoute.map((phaseId: string) => {
+          const exec = phaseExecutions.find(pe => pe.phaseId === phaseId);
+          return {
+            phaseId,
+            status: exec ? (exec.status === "passed" ? "pass" : "fail") : "skip",
+          };
+        }),
+      };
+
+      return res.json({
+        verified: true,
+        sessionId: matchedSession.id,
+        status: matchedSession.status,
+        certificationStatus: qualityGatePassed ? "certified" : "needs_review",
+        integrityScore,
+        qualityGatePassed,
+        provider: matchedSession.provider.toUpperCase(),
+        routeProfile: matchedSession.routeProfile || "full",
+        createdAt: matchedSession.createdAt.toISOString(),
+        proofChainSummary: proofSummary,
+      });
+    } catch (err: any) {
+      console.error("[PUBLIC] Error in certificate verification:", err);
+      return res.status(500).json({ message: "Internal server error." });
     }
   });
 

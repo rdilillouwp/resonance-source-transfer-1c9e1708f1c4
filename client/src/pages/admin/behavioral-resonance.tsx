@@ -380,22 +380,26 @@ export default function BehavioralResonance() {
                             <ScoreGauge label="Identity Resonance" value={score.identityResonance} color="#8b7ec8" />
                             <ScoreGauge label="Behavioral Confirmation" value={score.behavioralConfirmation} color="#c87e7e" />
                           </div>
-                          {score.researchBackedDimensions && Object.keys(score.researchBackedDimensions).some(k => (score.researchBackedDimensions[k] || []).length > 0) && (
+                          {score.researchBackedDimensions && typeof score.researchBackedDimensions === "object" && Object.keys(score.researchBackedDimensions).some(k => {
+                            const v = score.researchBackedDimensions[k];
+                            return Array.isArray(v) && v.length > 0;
+                          }) && (
                             <div className="space-y-2">
                               <div className="text-xs font-mono uppercase tracking-wider text-zinc-500">Research-Backed Dimensions</div>
-                              {Object.entries(score.researchBackedDimensions).map(([dim, papers]) =>
-                                papers && papers.length > 0 ? (
+                              {Object.entries(score.researchBackedDimensions).map(([dim, papers]) => {
+                                const safePapers = Array.isArray(papers) ? papers.map(p => safeString(p)) : [];
+                                return safePapers.length > 0 ? (
                                   <div key={dim} className="flex items-start gap-2">
                                     <Badge variant="outline" className="text-xs shrink-0 border-amber-800/40 text-amber-400/70">
-                                      {dim.replace(/([A-Z])/g, " $1").trim()}
+                                      {String(dim).replace(/([A-Z])/g, " $1").trim()}
                                     </Badge>
                                     <div className="text-xs text-zinc-500 leading-relaxed">
-                                      {papers.slice(0, 3).join(" · ")}
-                                      {papers.length > 3 && ` (+${papers.length - 3} more)`}
+                                      {safePapers.slice(0, 3).join(" · ")}
+                                      {safePapers.length > 3 && ` (+${safePapers.length - 3} more)`}
                                     </div>
                                   </div>
-                                ) : null
-                              )}
+                                ) : null;
+                              })}
                             </div>
                           )}
                         </div>
@@ -453,7 +457,7 @@ export default function BehavioralResonance() {
                           <TableCell className="max-w-[300px]">
                             <div className="text-xs text-zinc-300 font-medium truncate">{cite.paperTitle}</div>
                             <div className="text-xs text-zinc-600 truncate">
-                              {cite.authors.slice(0, 3).join(", ")}{cite.authors.length > 3 ? " et al." : ""}
+                              {(Array.isArray(cite.authors) ? cite.authors : []).slice(0, 3).map(a => safeString(a)).join(", ")}{(Array.isArray(cite.authors) ? cite.authors : []).length > 3 ? " et al." : ""}
                             </div>
                           </TableCell>
                           <TableCell>
@@ -465,7 +469,7 @@ export default function BehavioralResonance() {
                             {cite.year || "-"}
                           </TableCell>
                           <TableCell className="max-w-[150px]">
-                            <span className="text-xs text-zinc-600 truncate block">{(cite.queryTerms || []).slice(0, 3).join(", ")}</span>
+                            <span className="text-xs text-zinc-600 truncate block">{(Array.isArray(cite.queryTerms) ? cite.queryTerms : []).slice(0, 3).map(t => safeString(t)).join(", ")}</span>
                           </TableCell>
                           <TableCell className="text-right">
                             <span className="text-xs font-mono font-bold" style={{ color: scoreColor(cite.relevanceScore) }}>
@@ -734,10 +738,23 @@ function MiniBar({ label, value }: { label: string; value: number }) {
   );
 }
 
+function safeString(val: unknown): string {
+  if (val == null) return "";
+  if (typeof val === "string") return val;
+  if (typeof val === "number" || typeof val === "boolean") return String(val);
+  try { return JSON.stringify(val); } catch { return String(val); }
+}
+
 function PatternCard({ pattern, isEmergent }: { pattern: BehavioralPattern; isEmergent?: boolean }) {
-  const symbolLabel = pattern.symbolStack.slice(0, 3).join(" + ");
+  const stack = Array.isArray(pattern.symbolStack) ? pattern.symbolStack : [];
+  const symbolLabel = stack.slice(0, 3).map(s => safeString(s)).join(" + ");
   const signals = pattern.behavioralSignals as Record<string, unknown>;
-  const dominantStates = (signals?.dominantStates as string[]) || [];
+  const rawStates = Array.isArray(signals?.dominantStates) ? signals.dominantStates : [];
+  const dominantStates = rawStates.map((s: unknown) => safeString(s));
+  const toneCode = typeof pattern.toneCode === "string" ? pattern.toneCode : null;
+  const archetypePrediction = typeof pattern.archetypePrediction === "string" ? pattern.archetypePrediction : null;
+  const notes = typeof pattern.notes === "string" ? pattern.notes : null;
+  const citationIds = Array.isArray(pattern.researchCitationIds) ? pattern.researchCitationIds : [];
   return (
     <div
       className={`p-3 rounded-lg border transition-all ${
@@ -750,16 +767,16 @@ function PatternCard({ pattern, isEmergent }: { pattern: BehavioralPattern; isEm
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span className="text-xs font-mono font-bold text-amber-400/90">{symbolLabel}</span>
-          {pattern.toneCode && (
+          {toneCode && (
             <>
               <span className="text-zinc-600">·</span>
-              <span className="text-xs text-zinc-500" title={pattern.toneCode}>{friendlyTone(pattern.toneCode)}</span>
+              <span className="text-xs text-zinc-500" title={toneCode}>{friendlyTone(toneCode)}</span>
             </>
           )}
-          {pattern.archetypePrediction && (
+          {archetypePrediction && (
             <>
               <span className="text-zinc-600">·</span>
-              <span className="text-xs text-zinc-500" title={pattern.archetypePrediction}>{friendlyArchetype(pattern.archetypePrediction)}</span>
+              <span className="text-xs text-zinc-500" title={archetypePrediction}>{friendlyArchetype(archetypePrediction)}</span>
             </>
           )}
           <span className="text-zinc-600">→</span>
@@ -779,15 +796,15 @@ function PatternCard({ pattern, isEmergent }: { pattern: BehavioralPattern; isEm
             {state.replace(/_/g, " ")}
           </Badge>
         ))}
-        {pattern.researchCitationIds.length > 0 && (
+        {citationIds.length > 0 && (
           <span className="text-xs text-zinc-600 flex items-center gap-1">
             <BookOpen className="w-3 h-3" />
-            {pattern.researchCitationIds.length} citations
+            {citationIds.length} citations
           </span>
         )}
       </div>
-      {pattern.notes && (
-        <div className="mt-1.5 text-xs text-zinc-600 italic">{pattern.notes}</div>
+      {notes && (
+        <div className="mt-1.5 text-xs text-zinc-600 italic">{notes}</div>
       )}
     </div>
   );

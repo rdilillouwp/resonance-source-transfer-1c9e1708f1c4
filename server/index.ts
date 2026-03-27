@@ -183,6 +183,30 @@ app.use((req, res, next) => {
 
   (async () => {
     try {
+      const { db: backfillDb } = await import("./db");
+      const { sessions: backfillSessions } = await import("../shared/schema");
+      const { eq, isNull, and, or, sql: backfillSql } = await import("drizzle-orm");
+      const { createHash } = await import("crypto");
+      await backfillDb.execute(backfillSql`CREATE INDEX IF NOT EXISTS sessions_verification_id_idx ON sessions (verification_id) WHERE verification_id IS NOT NULL`);
+      const unbacked = await backfillDb.select({ id: backfillSessions.id, createdAt: backfillSessions.createdAt, status: backfillSessions.status }).from(backfillSessions)
+        .where(and(
+          or(eq(backfillSessions.status, "completed"), eq(backfillSessions.status, "completed_with_errors")),
+          isNull(backfillSessions.verificationId)
+        ));
+      if (unbacked.length > 0) {
+        for (const s of unbacked) {
+          const vid = createHash("sha256").update(`verify:${s.id}:${s.createdAt.toISOString()}`).digest("hex").substring(0, 32);
+          await backfillDb.update(backfillSessions).set({ verificationId: vid }).where(eq(backfillSessions.id, s.id));
+        }
+        console.log(`[VERIFY] Backfilled verification IDs for ${unbacked.length} session(s)`);
+      }
+    } catch (err) {
+      console.error("[VERIFY] Verification ID backfill failed:", err);
+    }
+  })();
+
+  (async () => {
+    try {
       const stuckSessions = await storage.detectStuckSessions(5);
       if (stuckSessions.length > 0) {
         console.log(`[RECOVERY] Found ${stuckSessions.length} interrupted session(s) from prior run`);

@@ -103,6 +103,9 @@ export interface IStorage {
   findRecentInterruptedSession(userSessionId: number): Promise<Session | undefined>;
   findRecentInterruptedSessionByInviteCode(inviteCodeId: number): Promise<Session | undefined>;
 
+  getSessionByVerificationId(verificationId: string): Promise<Session | undefined>;
+  setSessionVerificationId(sessionId: number, verificationId: string): Promise<void>;
+
   createInviteCode(label?: string, maxUses?: number, customCode?: string, adaptiveCalibrationEnabled?: boolean): Promise<InviteCode>;
   listInviteCodes(): Promise<InviteCode[]>;
   redeemInviteCode(code: string): Promise<{ token: string; remainingUses: number; expired?: boolean; fullyUsed?: boolean } | null>;
@@ -965,6 +968,19 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(sessions.createdAt))
       .limit(1);
     return row;
+  }
+
+  async getSessionByVerificationId(verificationId: string): Promise<Session | undefined> {
+    const [row] = await db.select().from(sessions)
+      .where(eq(sessions.verificationId, verificationId))
+      .limit(1);
+    return row;
+  }
+
+  async setSessionVerificationId(sessionId: number, verificationId: string): Promise<void> {
+    await db.update(sessions)
+      .set({ verificationId })
+      .where(eq(sessions.id, sessionId));
   }
 
   async redeemInviteCode(code: string): Promise<{ token: string; remainingUses: number; expired?: boolean; fullyUsed?: boolean } | null> {

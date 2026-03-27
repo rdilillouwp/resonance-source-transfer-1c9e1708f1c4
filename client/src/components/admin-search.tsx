@@ -19,62 +19,77 @@ interface SearchResults {
   evidence?: SearchResult[];
 }
 
+function safe(val: unknown): string {
+  if (val == null) return "";
+  if (typeof val === "string") return val;
+  if (typeof val === "number" || typeof val === "boolean") return String(val);
+  try { return JSON.stringify(val); } catch { return String(val); }
+}
+
+function safeDate(val: unknown): string {
+  try {
+    if (!val) return "-";
+    const d = new Date(val as string | number);
+    return isNaN(d.getTime()) ? "-" : d.toLocaleDateString();
+  } catch { return "-"; }
+}
+
 const CATEGORY_CONFIG: Record<string, { label: string; icon: typeof Search; getPath: (r: SearchResult) => string; getTitle: (r: SearchResult) => string; getSubtitle: (r: SearchResult) => string }> = {
   sessions: {
     label: "Sessions",
     icon: Terminal,
     getPath: (r) => `/sessions/${r.id}`,
     getTitle: (r) => `Session #${r.id}`,
-    getSubtitle: (r) => `${r.status} · ${r.provider} · ${new Date(r.createdAt).toLocaleDateString()}`,
+    getSubtitle: (r) => `${safe(r.status)} · ${safe(r.provider)} · ${safeDate(r.createdAt)}`,
   },
   auditLogs: {
     label: "Audit Logs",
     icon: FileText,
     getPath: (r) => r.sessionId ? `/sessions/${r.sessionId}` : `/sessions#activity`,
-    getTitle: (r) => `${r.action}`,
-    getSubtitle: (r) => `Session #${r.sessionId || "-"} · ${new Date(r.createdAt).toLocaleDateString()}`,
+    getTitle: (r) => `${safe(r.action)}`,
+    getSubtitle: (r) => `Session #${r.sessionId || "-"} · ${safeDate(r.createdAt)}`,
   },
   patterns: {
     label: "Patterns",
     icon: Brain,
     getPath: () => `/intelligence#patterns`,
-    getTitle: (r) => r.patternId,
-    getSubtitle: (r) => `${r.patternType} · ${r.canonizationStatus} · ${new Date(r.createdAt).toLocaleDateString()}`,
+    getTitle: (r) => safe(r.patternId),
+    getSubtitle: (r) => `${safe(r.patternType)} · ${safe(r.canonizationStatus)} · ${safeDate(r.createdAt)}`,
   },
   organizations: {
     label: "Organizations",
     icon: Building2,
     getPath: () => `/billing`,
-    getTitle: (r) => r.name,
-    getSubtitle: (r) => `${r.contactEmail} · ${new Date(r.createdAt).toLocaleDateString()}`,
+    getTitle: (r) => safe(r.name),
+    getSubtitle: (r) => `${safe(r.contactEmail)} · ${safeDate(r.createdAt)}`,
   },
   inviteCodes: {
     label: "Invite Codes",
     icon: Ticket,
     getPath: () => `/requests#invites`,
-    getTitle: (r) => r.code,
-    getSubtitle: (r) => `${r.label || "No label"} · ${r.useCount}/${r.maxUses} uses`,
+    getTitle: (r) => safe(r.code),
+    getSubtitle: (r) => `${safe(r.label) || "No label"} · ${safe(r.useCount)}/${safe(r.maxUses)} uses`,
   },
   users: {
     label: "User Sessions",
     icon: Users,
     getPath: (r) => `/requests`,
     getTitle: (r) => `User Session #${r.id}`,
-    getSubtitle: (r) => `Invite #${r.inviteCodeId} · ${r.isAdmin ? "Admin" : "User"} · ${new Date(r.createdAt).toLocaleDateString()}`,
+    getSubtitle: (r) => `Invite #${safe(r.inviteCodeId)} · ${r.isAdmin ? "Admin" : "User"} · ${safeDate(r.createdAt)}`,
   },
   ips: {
     label: "IP Addresses",
     icon: Globe,
     getPath: (r) => `/sessions/${r.id}`,
-    getTitle: (r) => `${r.clientIp || "Unknown IP"}`,
-    getSubtitle: (r) => `Session #${r.id} · ${r.status} · ${r.provider} · ${new Date(r.createdAt).toLocaleDateString()}`,
+    getTitle: (r) => `${safe(r.clientIp) || "Unknown IP"}`,
+    getSubtitle: (r) => `Session #${r.id} · ${safe(r.status)} · ${safe(r.provider)} · ${safeDate(r.createdAt)}`,
   },
   evidence: {
     label: "Evidence Claims",
     icon: Shield,
     getPath: (r) => `/intelligence#evidence`,
-    getTitle: (r) => r.claimText?.slice(0, 80) + (r.claimText?.length > 80 ? "…" : ""),
-    getSubtitle: (r) => `${r.claimCategory} · Session #${r.sessionId} · ${new Date(r.createdAt).toLocaleDateString()}`,
+    getTitle: (r) => { const t = safe(r.claimText); return t.length > 80 ? t.slice(0, 80) + "…" : t; },
+    getSubtitle: (r) => `${safe(r.claimCategory)} · Session #${r.sessionId} · ${safeDate(r.createdAt)}`,
   },
 };
 

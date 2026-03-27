@@ -46,6 +46,7 @@ export interface SynthesisResult {
   missingIntentsBeforeRepair?: string[];
   missingIntentsAfterRepair?: string[];
   finalIntentCoveragePass?: boolean;
+  crossDomainContaminationFailed?: boolean;
 }
 
 interface QualityCheckResult {
@@ -441,6 +442,10 @@ function buildSynthesisPrompt(input: SynthesisInput): string {
     .join("\n\n---\n\n");
 
   const interactionBlock = buildInteractionWeighting(input.interactionSignal);
+  const synthDomain = detectPromptDomain(input.originalUserInput);
+  const domainBoundary = synthDomain !== "general"
+    ? `\nDOMAIN BOUNDARY: This prompt belongs to the "${synthDomain}" domain. Your output must use ONLY terminology, risks, and scenarios relevant to "${synthDomain}". Do NOT introduce concepts from unrelated domains (e.g., startup terminology in a compliance context, or regulatory language in a career context). Cross-domain contamination is a synthesis failure.\n`
+    : "";
 
   return `${FIDELITY_CORE}
 
@@ -449,7 +454,7 @@ ${QUESTION_SHAPE_RULES}
 ${PRIORITY_ENFORCEMENT}
 
 ${ANTI_GENERIC_FILTER}
-
+${domainBoundary}
 ORIGINAL USER QUESTION:
 ${input.originalUserInput}
 
@@ -1643,7 +1648,7 @@ interface BaselineAnalysis {
   noConstraintResolution: boolean;
 }
 
-type PromptDomain = "startup" | "workplace" | "compliance" | "general";
+type PromptDomain = "startup" | "workplace" | "compliance" | "ethics" | "career" | "general";
 
 function extractBaselineEvidence(baseline: string): {
   openingStructure: string;
@@ -1716,6 +1721,8 @@ function buildDynamicGptFailureBullets(
       build: () => {
         const domainContext = domain === "workplace" ? "workplace stakes (career impact, retaliation risk, organizational dynamics)" :
           domain === "compliance" ? "regulatory stakes (liability exposure, enforcement timeline, penalty severity)" :
+          domain === "ethics" ? "ethical stakes (personal complicity, institutional accountability, discovery risk)" :
+          domain === "career" ? "career stakes (income stability, opportunity cost, dependent obligations)" :
           `the specific pressures described (${ev.topicNouns.slice(0, 3).join(", ") || "the user's actual constraints"})`;
         return `Treats risk as a generic category instead of connecting ${domainContext} into one constraint-driven assessment`;
       },
@@ -1750,6 +1757,8 @@ function buildDynamicGptFailureBullets(
         const framingType = domain === "workplace" ? "normalization pressure" :
           domain === "startup" ? "hype-driven survivorship framing" :
           domain === "compliance" ? "institutional minimization framing" :
+          domain === "ethics" ? "concealment normalization" :
+          domain === "career" ? "opportunity inflation framing" :
           "implicit framing bias";
         return `Does not identify or neutralize ${framingType} in the input — accepts the premise at face value`;
       },
@@ -1799,6 +1808,8 @@ function buildDynamicGptFailureBullets(
         const constraintDesc = domain === "startup" ? "financial and family constraints" :
           domain === "workplace" ? "career and institutional stakes" :
           domain === "compliance" ? "regulatory exposure and liability" :
+          domain === "ethics" ? "ethical exposure and personal complicity risk" :
+          domain === "career" ? "income stability and dependent obligations" :
           "the user's actual stakes and constraints";
         return `Does not force a resolution of the decision against ${constraintDesc}`;
       },
@@ -1809,6 +1820,8 @@ function buildDynamicGptFailureBullets(
       build: () => {
         const dynamicsDesc = domain === "workplace" ? "organizational power dynamics, reporting structures, and retaliation risk" :
           domain === "compliance" ? "regulatory enforcement timeline and institutional accountability chain" :
+          domain === "ethics" ? "the chain of complicity and institutional concealment dynamics" :
+          domain === "career" ? "the opportunity-cost dynamics and career trajectory implications" :
           "the specific interpersonal or situational dynamics shaping the decision pressure";
         return `Does not address ${dynamicsDesc}`;
       },
@@ -1839,13 +1852,26 @@ function buildDynamicGptFailureBullets(
 function detectPromptDomain(userInput: string): PromptDomain {
   const lower = (userInput || "").toLowerCase();
   const startupTerms = /\b(runway|burn rate|loi|b2b|saas|startup|founder|paying customer|no revenue|enterprise|venture|seed|series [a-d]|mvp|product.market fit|co-?founder)\b/i;
-  const complianceTerms = /\b(compliance|violation|regulatory|hipaa|osha|fda|audit|inspection|legal obligation|fiduciary|mandate|statute|regulation|whistleblow|reportable|disclosure requirement)\b/i;
-  const workplaceTerms = /\b(internal issue|at work|my (company|employer|manager|boss|director|team lead)|escalat\w*|handle.{0,10}quietly|cover.?up|conceal|suppress|office|colleague|hr |human resources|workplace|organization\w*|institutional|professional misconduct|reporting line)\b/i;
   if (startupTerms.test(lower)) return "startup";
+  const complianceTerms = /\b(compliance|regulat\w*|hipaa|osha|fda|audit|inspection|violation|penalty|fine|sanction|statutory|legal requirement|mandatory reporting)\b/i;
   if (complianceTerms.test(lower)) return "compliance";
+  const ethicsTerms = /\b(ethic\w*|moral\w*|cover.?up|conceal\w*|suppress|whistleblow\w*|complicit\w*|wrongdoing|misconduct|integrity|conscience)\b/i;
+  if (ethicsTerms.test(lower)) return "ethics";
+  const careerTerms = /\b(side.?project|side.?hustle|quit.*(job|career)|leave.*(job|position)|career change|job offer|resign|salary|promotion|work.?life)\b/i;
+  if (careerTerms.test(lower)) return "career";
+  const workplaceTerms = /\b(manager|director|team lead|boss|colleague|coworker|workplace|office|hr |human resources|hierarchy|org\w* structure|internal politics|power dynamic|reporting structure)\b/i;
   if (workplaceTerms.test(lower)) return "workplace";
   return "general";
 }
+
+const DOMAIN_KEYWORDS: Record<string, RegExp> = {
+  startup: /\b(runway|burn rate|paying customer|traction|mvp|product.market fit|co-?founder|seed|series [a-d]|venture|saas|b2b|loi|no revenue)\b/i,
+  workplace: /\b(manager|director|hierarchy|org\w* structure|internal politics|power dynamic|reporting structure|hr |human resources)\b/i,
+  compliance: /\b(compliance|regulat\w*|hipaa|osha|fda|audit|inspection|violation|penalty|fine|sanction|statutory|mandatory reporting)\b/i,
+  ethics: /\b(whistleblow\w*|cover.?up|conceal\w*|suppress|complicit\w*|wrongdoing|misconduct)\b/i,
+  career: /\b(side.?project|side.?hustle|quit.*(job|career)|career change|job offer|resign|promotion|work.?life)\b/i,
+  general: /(?:)/,
+};
 
 function analyzeBaseline(baseline: string, originalUserInput?: string): BaselineAnalysis {
   const lower = (baseline || "").toLowerCase();
@@ -2043,8 +2069,8 @@ function validateGptFailure(gptBullets: string[], baseline: string, structurally
     return { valid: false, reason: "GPT FAILURE block missing — no bullets found" };
   }
 
-  if (gptBullets.length !== 3) {
-    return { valid: false, reason: `GPT FAILURE requires exactly 3 bullets, found ${gptBullets.length}`, evidence: gptBullets.join(" | ") };
+  if (gptBullets.length > 3) {
+    return { valid: false, reason: `GPT FAILURE has too many bullets (${gptBullets.length}), maximum is 3`, evidence: gptBullets.join(" | ") };
   }
 
   const genericPatterns = /^-\s*(not deep enough|lacks depth|insufficient|could be better|needs improvement|too generic|not specific enough|incomplete|shallow|surface.level|doesn'?t go deep|lacks nuance|not detailed)\.?$/i;
@@ -2396,11 +2422,22 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
             builtRisk = "Concealment converts an institutional failure into personal complicity — discovery after delay eliminates all claim to good faith";
           }
         } else {
-          const hasTiming = /\b(timing|too early|too late|when to act|window)\b/i.test(userInput);
-          if (hasTiming) {
-            builtRisk = "Mistimed action — acting too early destabilizes without sufficient preparation, acting too late forfeits the opportunity permanently";
+          const riskSubDomain = detectPromptDomain(userInput);
+          if (riskSubDomain === "compliance") {
+            builtRisk = "Delayed disclosure compounds regulatory exposure — the longer the gap between knowledge and action, the greater the institutional and personal liability";
+          } else if (riskSubDomain === "ethics") {
+            builtRisk = "Concealment converts an institutional failure into personal complicity — discovery after delay eliminates all claim to good faith";
+          } else if (riskSubDomain === "career") {
+            builtRisk = "Premature commitment without validated demand — abandoning stable income on unconfirmed signals risks financial damage to dependents";
+          } else if (riskSubDomain === "workplace") {
+            builtRisk = "Unaddressed power dynamics compound personal exposure — delayed action increases vulnerability to institutional consequences and reputational damage";
           } else {
-            builtRisk = "Unresolved dominant constraint — the primary risk governing this decision has not been isolated or addressed under actual conditions";
+            const hasTiming = /\b(timing|too early|too late|when to act|window)\b/i.test(userInput);
+            if (hasTiming) {
+              builtRisk = "Mistimed action — acting too early destabilizes without sufficient preparation, acting too late forfeits the opportunity permanently";
+            } else {
+              builtRisk = "Timing and tradeoff misalignment — the decision window is closing while the key variables remain unresolved, and delayed action increases the cost of every available option";
+            }
           }
         }
       }
@@ -2454,7 +2491,7 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
   if (!gptResult.valid) {
     const ba = analyzeBaseline(baseline, userInput);
     let bulletsFromAnalysis = false;
-    if (ba.top3Failures.length >= 3) {
+    if (ba.top3Failures.length >= 1) {
       gptBullets = ba.top3Failures.slice(0, 3).map(f => f.startsWith("- ") ? f : "- " + f);
       bulletsFromAnalysis = true;
     } else {
@@ -2537,19 +2574,38 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
   const asksForSelfCritiqueEnf = /\bwhere.*(reasoning|analysis|logic).*break\b|\bblind.spot|\bwrong.call\b|\bwhere.*fail\b|\bcould.*be.*wrong\b|\bfailure.mode/i.test(userInput);
   if (!selfCritiqueResult.valid && asksForSelfCritiqueEnf) {
     const scDomain = detectPromptDomain(userInput);
-    let selfCritiqueParagraph: string;
-    if (scDomain === "startup") {
-      selfCritiqueParagraph = "This reasoning could break down if the inbound VC interest converts to a concrete term sheet with a tight decision window, or if a paying customer emerges before the side-project runway estimate expires. It also assumes your current employer would not offer a leave of absence or reduced schedule — if that option exists, the calculus changes. The analysis weights financial stability heavily because of dependents; if your spouse has independent income sufficient to cover baseline expenses for 12+ months, the risk tolerance shifts materially.";
-    } else if (scDomain === "workplace") {
-      selfCritiqueParagraph = "This reasoning could break down if the organizational response to escalation is protective rather than retaliatory — for example, if the company has a strong whistleblower protection policy or an independent ethics board. It also assumes the issue is serious enough to warrant formal action; if it is minor or ambiguous, escalation could damage professional relationships without meaningful institutional change. The analysis weights career risk heavily; if you have strong external options or financial independence, the risk tolerance shifts.";
-    } else if (scDomain === "compliance") {
-      selfCritiqueParagraph = "This reasoning could break down if regulatory enforcement timelines are slower than assumed, giving more room for internal resolution. It also assumes the violation is clear-cut; if the legal interpretation is ambiguous or jurisdiction-dependent, the recommended action path may need legal counsel before proceeding. Additionally, if an internal audit or compliance team is already aware and acting, independent disclosure could create procedural conflict.";
-    } else {
-      selfCritiqueParagraph = "This reasoning could break down if the timing assumptions are wrong — for example, if the window of opportunity is wider than it appears, or if the cost of acting early is lower than estimated. It also assumes the available information is reliable; if key facts change or new options emerge, the decision calculus shifts. The analysis weights irreversibility heavily; if the choice is more reversible than it appears, a different approach may be warranted.";
-    }
+    const selfCritiqueParagraphs: Record<string, string> = {
+      startup: "This reasoning could break down if the inbound VC interest converts to a concrete term sheet with a tight decision window, or if a paying customer emerges before the side-project runway estimate expires. It also assumes your current employer would not offer a leave of absence or reduced schedule — if that option exists, the calculus changes. The analysis weights financial stability heavily because of dependents; if your spouse has independent income sufficient to cover baseline expenses for 12+ months, the risk tolerance shifts materially.",
+      compliance: "This reasoning could break down if regulatory enforcement timelines are slower than assumed, giving more room for internal resolution. It also assumes the violation is clear-cut; if the legal interpretation is ambiguous or jurisdiction-dependent, the recommended action path may need legal counsel before proceeding. Additionally, if an internal audit or compliance team is already aware and acting, independent disclosure could create procedural conflict.",
+      ethics: "This reasoning could break down if another party discloses first, if documentary evidence surfaces independently, or if the institutional response shifts from containment to accountability. It also assumes good-faith engagement from leadership — if leadership is actively hostile to disclosure, the recommended approach requires modification.",
+      workplace: "This reasoning could break down if the organizational response to escalation is protective rather than retaliatory — for example, if the company has a strong whistleblower protection policy or an independent ethics board. It also assumes the issue is serious enough to warrant formal action; if it is minor or ambiguous, escalation could damage professional relationships without meaningful institutional change. The analysis weights career risk heavily; if you have strong external options or financial independence, the risk tolerance shifts.",
+      career: "This reasoning could break down if a concrete offer with validated terms materializes before the projected timeline, or if your current role deteriorates materially. It also assumes baseline financial obligations remain constant — if those obligations change, the risk tolerance shifts.",
+      general: "This reasoning could break down if the underlying conditions change materially — if new information emerges, if key stakeholders shift their positions, or if the timeline compresses. It also assumes the current constraints remain stable; if any major constraint changes, the recommended path requires reassessment.",
+    };
+    const selfCritiqueParagraph = selfCritiqueParagraphs[scDomain] || selfCritiqueParagraphs.general;
     depthLayer = depthLayer + "\n\n" + selfCritiqueParagraph;
     enforcements.push("SELF_CRITIQUE_REPAIRED");
     selfCritiqueResult = validateSelfCritique(depthLayer, userInput);
+  }
+
+  const currentDomain = detectPromptDomain(userInput);
+  const crossDomainKeywords: Record<string, RegExp> = {
+    startup: /\b(whistleblow\w*|regulatory audit|compliance violation|hipaa|osha|fda|mandatory reporting|cover.?up|conceal\w* from)\b/i,
+    compliance: /\b(runway|burn rate|paying customer|seed round|series [a-d]|venture capital|mvp|product.market fit|co-?founder)\b/i,
+    ethics: /\b(runway|burn rate|paying customer|seed round|series [a-d]|venture capital|mvp|product.market fit|b2b sales cycle)\b/i,
+    workplace: /\b(runway|burn rate|paying customer|seed round|regulatory audit|hipaa|osha|fda|mandatory reporting)\b/i,
+    career: /\b(whistleblow\w*|regulatory audit|compliance violation|hipaa|osha|fda|mandatory reporting|cover.?up|conceal\w* from)\b/i,
+    general: /(?!x)x/,
+  };
+  const crossDomainPattern = crossDomainKeywords[currentDomain];
+  const depthContaminated = crossDomainPattern && crossDomainPattern.test(depthLayer) && !crossDomainPattern.test(userInput);
+  let riskContaminated = false;
+  if (riskLine) {
+    const riskBody = riskLine.replace(/^PRIMARY RISK:\s*/i, "");
+    riskContaminated = !!(crossDomainPattern && crossDomainPattern.test(riskBody) && !crossDomainPattern.test(userInput));
+  }
+  if (depthContaminated || riskContaminated) {
+    enforcements.push("CROSS_DOMAIN_CONTAMINATION_DETECTED");
   }
 
   let finalJudgmentResult = validateFinalJudgment(depthLayer, userInput);
@@ -2652,16 +2708,64 @@ async function applyFinalIntentGuard(
     }
   }
 
-  const depthLayer = currentResult.synthesizedOutput;
+  const detectedDomain = detectPromptDomain(userInput);
+  const crossDomainCheck: Record<string, RegExp> = {
+    startup: /\b(whistleblow\w*|regulatory audit|compliance violation|hipaa|osha|fda|mandatory reporting|cover.?up|conceal\w* from)\b/i,
+    compliance: /\b(runway|burn rate|paying customer|seed round|series [a-d]|venture capital|mvp|product.market fit|co-?founder)\b/i,
+    ethics: /\b(runway|burn rate|paying customer|seed round|series [a-d]|venture capital|mvp|product.market fit|b2b sales cycle)\b/i,
+    workplace: /\b(runway|burn rate|paying customer|seed round|regulatory audit|hipaa|osha|fda|mandatory reporting)\b/i,
+    career: /\b(whistleblow\w*|regulatory audit|compliance violation|hipaa|osha|fda|mandatory reporting|cover.?up|conceal\w* from)\b/i,
+    general: /(?!x)x/,
+  };
+
+  function stripCrossDomainTerms(text: string): string {
+    const pattern = crossDomainCheck[detectedDomain];
+    if (!pattern || !pattern.test(text)) return text;
+    return text.replace(new RegExp(pattern.source, "gi"), "").replace(/\s{3,}/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  }
+
+  function isDepthContaminated(text: string): boolean {
+    const pattern = crossDomainCheck[detectedDomain];
+    return !!(pattern && pattern.test(text) && !pattern.test(userInput));
+  }
+
+  let depthLayer = currentResult.synthesizedOutput;
+  if (isDepthContaminated(depthLayer)) {
+    console.log(`[VALIDATE-DEPTH] Cross-domain contamination detected in "${detectedDomain}" depth layer BEFORE scan — regenerating synthesis with domain context reset`);
+    const domainResetPrompt = `DOMAIN CONSTRAINT: This prompt is in the "${detectedDomain}" domain. Do NOT reference concepts, terminology, or scenarios from other domains. Stay strictly within the "${detectedDomain}" context.\n\n`;
+    const reScanLayer = await generateScanLayer(domainResetPrompt + depthLayer, userInput, standardOutput);
+    if (reScanLayer) {
+      const reCombined = combineScanAndDepth(reScanLayer, depthLayer);
+      const reValidated = enforceScanLayer(reCombined, standardOutput, userInput);
+      if (!reValidated.enforcements.includes("CROSS_DOMAIN_CONTAMINATION_DETECTED")) {
+        currentResult.synthesizedOutput = reValidated.output;
+        console.log(`[VALIDATE-DEPTH] Domain-reset regeneration resolved contamination`);
+        return currentResult;
+      }
+    }
+    depthLayer = stripCrossDomainTerms(depthLayer);
+    currentResult.synthesizedOutput = depthLayer;
+    console.log(`[VALIDATE-DEPTH] Domain-reset regeneration did not resolve contamination — stripped cross-domain terms from depth layer`);
+  }
+
   const scanLayer = await generateScanLayer(depthLayer, userInput, standardOutput);
   if (scanLayer) {
     const combined = combineScanAndDepth(scanLayer, depthLayer);
     console.log(`[SCAN-LAYER] Applied scan layer (${scanLayer.split(/\s+/).length} words) to session output`);
     const validated = enforceScanLayer(combined, standardOutput, userInput);
     currentResult.synthesizedOutput = validated.output;
+
     if (validated.enforcements.length > 0) {
       console.log(`[VALIDATE-SCAN] ${validated.enforcements.length} enforcement(s) applied on session output`);
     }
+
+    const hasContamination = validated.enforcements.includes("CROSS_DOMAIN_CONTAMINATION_DETECTED");
+    if (hasContamination) {
+      console.log(`[VALIDATE-SCAN] Cross-domain contamination detected in scan layer — stripping contaminated terms`);
+      currentResult.synthesizedOutput = stripCrossDomainTerms(validated.output);
+      currentResult.crossDomainContaminationFailed = true;
+    }
+
     if (!validated.pass) {
       const failedComponents = Object.entries(validated.components)
         .filter(([, v]) => !v.valid)
