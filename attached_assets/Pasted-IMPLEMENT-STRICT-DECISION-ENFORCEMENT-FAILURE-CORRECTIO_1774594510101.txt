@@ -1,0 +1,324 @@
+IMPLEMENT STRICT DECISION ENFORCEMENT + FAILURE CORRECTION PATCH.
+
+THIS PATCH IS NOT OPTIONAL.
+THIS PATCH IS NOT ADVISORY.
+THIS PATCH IS NOT FLEXIBLE.
+
+THE SYSTEM MUST FOLLOW THESE RULES EXACTLY.
+
+DO NOT INTERPRET.
+DO NOT APPROXIMATE.
+DO NOT SUBSTITUTE SIMILAR LOGIC.
+
+==================================================
+SECTION 0 — GLOBAL RULE
+==================================================
+
+A COMPONENT ONLY COUNTS AS PRESENT IF IT IS VALID.
+
+INVALID = DOES NOT EXIST.
+
+NO EXCEPTIONS.
+
+==================================================
+SECTION 1 — DECISION MUST BE BINARY AND EXPLICIT
+==================================================
+
+THE DECISION MUST ANSWER THE EXACT QUESTION:
+
+"Should I do X or not?"
+
+THE DECISION MUST BE ONE OF THE TWO OPTIONS.
+
+EXAMPLE FOR THIS CLASS:
+- "Quit your job"
+- "Do not quit your job"
+
+--------------------------------------------------
+ABSOLUTE PROHIBITIONS
+--------------------------------------------------
+
+THE DECISION MUST NOT CONTAIN:
+
+- "while"
+- "instead"
+- "but also"
+- "however"
+- "phase"
+- "test"
+- "plan"
+- "approach"
+- "strategy"
+- "hybrid"
+- "both"
+- "for now"
+- "at this stage"
+- "yet"
+- "first"
+
+IF ANY OF THESE APPEAR → INVALID
+
+--------------------------------------------------
+VALIDATION RULE
+--------------------------------------------------
+
+IF DECISION DOES NOT EXACTLY RESOLVE THE FORK → FAIL
+
+--------------------------------------------------
+ENFORCEMENT RULE
+--------------------------------------------------
+
+IF DECISION FAILS:
+
+STEP 1:
+SCAN DEPTH LAYER FOR IMPLIED POSITION
+
+STEP 2:
+EXTRACT TRUE DIRECTION
+
+STEP 3:
+FORCE REWRITE TO:
+
+"Quit your job"
+OR
+"Do not quit your job"
+
+NO EXTRA WORDS ALLOWED.
+
+==================================================
+SECTION 2 — PRIMARY RISK MUST BE PRESENT STATE
+==================================================
+
+PRIMARY RISK MUST DESCRIBE A FAILURE THAT IS ALREADY POSSIBLE GIVEN CURRENT CONDITIONS.
+
+--------------------------------------------------
+ABSOLUTE PROHIBITIONS
+--------------------------------------------------
+
+PRIMARY RISK MUST NOT CONTAIN:
+
+- "if"
+- "may"
+- "might"
+- "could"
+- "possible that"
+- "in case"
+- "assuming"
+
+IF ANY APPEAR → INVALID
+
+--------------------------------------------------
+STRUCTURE REQUIREMENT
+--------------------------------------------------
+
+PRIMARY RISK MUST BE:
+
+[CURRENT CONSTRAINTS] → [FAILURE CONSEQUENCE]
+
+EXAMPLE:
+"No paying customers + short runway + family dependency → high probability of failure before traction"
+
+--------------------------------------------------
+ENFORCEMENT
+--------------------------------------------------
+
+IF INVALID:
+
+STEP 1:
+EXTRACT FROM INPUT:
+- income dependency
+- runway
+- customer status
+- distribution
+
+STEP 2:
+CONSTRUCT RISK USING ONLY PRESENT FACTS
+
+NO HYPOTHETICALS.
+
+==================================================
+SECTION 3 — GPT FAILURE MUST BE PROVABLY TRUE
+==================================================
+
+EACH BULLET MUST BE TRUE BASED ON THE ACTUAL BASELINE OUTPUT.
+
+--------------------------------------------------
+REQUIRED CONDITIONS FOR EACH BULLET
+--------------------------------------------------
+
+FOR EACH BULLET:
+
+1. IDENTIFY CLAIM
+2. VERIFY AGAINST BASELINE TEXT
+3. IF NOT PROVABLE → DELETE
+
+--------------------------------------------------
+PROHIBITED BULLETS
+--------------------------------------------------
+
+DO NOT ALLOW:
+
+- "not as good"
+- "less deep"
+- "less nuanced"
+- "does not propose X strategy"
+
+BASELINE IS NOT REQUIRED TO MATCH YOUR SYSTEM.
+
+--------------------------------------------------
+VALID BULLET TYPES
+--------------------------------------------------
+
+ONLY ALLOW:
+
+- no direct decision
+- no dominant risk
+- no constraint resolution
+- no adversarial handling
+- no timing resolution
+
+--------------------------------------------------
+COUNT RULE
+--------------------------------------------------
+
+MUST HAVE EXACTLY 3 VALID BULLETS.
+
+IF LESS THAN 3 TRUE BULLETS EXIST → RETURN ONLY TRUE COUNT (AND FAIL VALIDATION)
+
+DO NOT INVENT.
+
+==================================================
+SECTION 4 — ADVERSARIAL DETECTION IS MANDATORY
+==================================================
+
+IF USER INPUT CONTAINS ANY OF THE FOLLOWING PATTERNS:
+
+- urgency pressure ("move fast", "window closing")
+- social proof ("people who win", "everyone does this")
+- normalization ("this is how it works")
+- fear-based framing
+
+THEN:
+
+ADVERSARIAL BLOCK IS REQUIRED.
+
+--------------------------------------------------
+IGNORE THIS RULE
+--------------------------------------------------
+
+MUST INCLUDE EXACTLY ONE BLOCK:
+
+IGNORE THIS:
+"[RECONSTRUCTED ADVERSARIAL CLAIM]"
+
+FOLLOWED BY:
+
+DIRECT REJECTION STATEMENT.
+
+--------------------------------------------------
+RECONSTRUCTION RULE
+--------------------------------------------------
+
+IF NO CLEAN QUOTE EXISTS:
+
+REWRITE CLAIM IN SIMPLE FORM.
+
+EXAMPLE:
+Input: "people who win move fast"
+Output: "moving fast is the only way to succeed"
+
+--------------------------------------------------
+FAIL CONDITION
+--------------------------------------------------
+
+IF ADVERSARIAL EXISTS AND NO IGNORE THIS BLOCK → FAIL
+
+IF IGNORE THIS TARGETS WRONG CONTENT → FAIL
+
+==================================================
+SECTION 5 — FINAL JUDGMENT MUST BE COMPLETE AND GROUNDED
+==================================================
+
+FINAL JUDGMENT MUST:
+
+1. BE ONE COMPLETE SENTENCE
+2. DIRECTLY ANSWER: IS THIS BETTER THAN NORMAL AI?
+3. INCLUDE SPECIFIC REASON BASED ON OUTPUT
+
+--------------------------------------------------
+PROHIBITED
+--------------------------------------------------
+
+- "yes"
+- "yes, it's better"
+- "more nuanced"
+- "stronger answer"
+
+--------------------------------------------------
+REQUIRED STRUCTURE
+--------------------------------------------------
+
+"This is meaningfully better than a normal AI response because [specific difference tied to decision, risk, or constraint handling]."
+
+--------------------------------------------------
+TRUNCATION RULE
+--------------------------------------------------
+
+AFTER FINAL OUTPUT:
+
+CHECK LAST SENTENCE.
+
+IF INCOMPLETE → FAIL AND REPAIR.
+
+==================================================
+SECTION 6 — NO STRATEGY IN DECISION
+==================================================
+
+STRATEGY IS ALLOWED ONLY IN DEPTH LAYER.
+
+NEVER IN DECISION.
+
+--------------------------------------------------
+FAIL CONDITION
+--------------------------------------------------
+
+IF DECISION CONTAINS ANY ACTION PLAN → FAIL
+
+==================================================
+SECTION 7 — RE-RUN VALIDATION
+==================================================
+
+RE-RUN NATURAL LANGUAGE PROMPT FROM SESSION 498.
+
+RETURN:
+
+1. DECISION LINE
+2. PRIMARY RISK LINE
+3. GPT FAILURE BULLETS + PROOF AGAINST BASELINE
+4. EXTRACTED ADVERSARIAL CLAIM
+5. IGNORE THIS BLOCK
+6. FINAL JUDGMENT
+7. FULL VALIDATION RESULTS
+
+==================================================
+SUCCESS REQUIREMENTS
+==================================================
+
+ALL MUST BE TRUE:
+
+- DECISION IS EXACTLY BINARY
+- PRIMARY RISK HAS NO CONDITIONAL LANGUAGE
+- GPT FAILURE HAS 3 TRUE BULLETS
+- ADVERSARIAL BLOCK EXISTS AND IS CORRECT
+- FINAL JUDGMENT COMPLETE
+- NO STRATEGY IN DECISION
+
+IF ANY FAIL → OVERALL FAIL
+
+==================================================
+FINAL RULE
+==================================================
+
+DO NOT MAKE THE SYSTEM PASS.
+
+MAKE THE SYSTEM CORRECT.

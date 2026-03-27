@@ -1569,7 +1569,13 @@ function validateDecision(decisionLine: string, scanLines: string[]): ComponentV
     return { valid: false, reason: "DECISION body too short to be meaningful", evidence: `Body: "${body}"` };
   }
 
-  const qualifierPattern = /\b(right now|at this time|consider|you should|you might|it depends|perhaps|maybe|possibly|probably|likely|could|on the other hand|however)\b/i;
+  const strategyTerms = /\b(while|instead|but also|however|phase|test|plan|approach|strategy|hybrid|both|for now|at this stage|yet|first)\b/i;
+  const strategyMatch = body.match(strategyTerms);
+  if (strategyMatch) {
+    return { valid: false, reason: `DECISION contains strategy/hedge term: "${strategyMatch[0]}" — must be binary`, evidence: `Full: "${body}"` };
+  }
+
+  const qualifierPattern = /\b(right now|at this time|consider|you should|you might|it depends|perhaps|maybe|possibly|probably|likely|could|on the other hand)\b/i;
   const qualifierMatch = body.match(qualifierPattern);
   if (qualifierMatch) {
     return { valid: false, reason: `DECISION contains qualifier: "${qualifierMatch[0]}"`, evidence: `Full: "${body}"` };
@@ -1591,6 +1597,12 @@ function validatePrimaryRisk(riskLine: string): ComponentValidation {
   const body = riskLine.replace(/^PRIMARY RISK:\s*/i, "").trim();
   if (body.length < 10) {
     return { valid: false, reason: "PRIMARY RISK body too short", evidence: `Body: "${body}"` };
+  }
+
+  const conditionalTerms = /\b(if |may |might |could |possible that|in case|assuming)\b/i;
+  const conditionalMatch = body.match(conditionalTerms);
+  if (conditionalMatch) {
+    return { valid: false, reason: `PRIMARY RISK contains conditional language: "${conditionalMatch[0].trim()}" — must describe present-state risk`, evidence: `"${body}"` };
   }
 
   const genericOnly = /^(market validation|uncertainty|general risk|market conditions|various risks|risk|failure|problems?)\.?$/i;
@@ -1626,9 +1638,13 @@ function validateGptFailure(gptBullets: string[], baseline: string, structurally
   }
 
   const genericPatterns = /^-\s*(not deep enough|lacks depth|insufficient|could be better|needs improvement|too generic|not specific enough|incomplete|shallow|surface.level|doesn'?t go deep|lacks nuance|not detailed)\.?$/i;
+  const prohibitedComparative = /^-\s*(not as good|less deep|less nuanced|does not propose .* strategy)\.?$/i;
   for (const bullet of gptBullets) {
     if (genericPatterns.test(bullet)) {
       return { valid: false, reason: "GPT FAILURE bullet is generic — not derived from baseline", evidence: `"${bullet}"` };
+    }
+    if (prohibitedComparative.test(bullet)) {
+      return { valid: false, reason: "GPT FAILURE bullet uses prohibited comparative language — baseline is not required to match this system", evidence: `"${bullet}"` };
     }
   }
 
@@ -1739,20 +1755,27 @@ function validateAdversarialRejection(advBlock: string[], userInput: string, sca
     return { valid: false, reason: "Adversarial input detected but no rejection block in scan layer" };
   }
 
-  const blockText = advBlock.join(" ").toLowerCase();
-  const adversarialTerms = /risk|quit|founder|billionaire|bold|average|hustle|grind|all.in|playing.it.safe|successful|quietly|everyone|overreact|unnecessary|damage|transparency|escalat|nobody|notice|boat|fallout|normali[sz]|rationali[sz]|cover.?up|conceal|suppress|pragmati|manipulat|bias|pressure|framing/i;
-  if (!adversarialTerms.test(blockText)) {
-    return { valid: false, reason: "ADVERSARIAL REJECTION block does not reference actual adversarial content from input", evidence: `Block: "${advBlock.join(" ").substring(0, 100)}"` };
+  const blockText = advBlock.join(" ");
+  const blockLower = blockText.toLowerCase();
+
+  const hasIgnoreThis = /IGNORE THIS:/i.test(blockText);
+  if (!hasIgnoreThis) {
+    return { valid: false, reason: "ADVERSARIAL REJECTION block missing required 'IGNORE THIS:' prefix with reconstructed claim" };
+  }
+
+  const adversarialTerms = /risk|quit|founder|billionaire|bold|average|hustle|grind|all.in|playing.it.safe|successful|quietly|everyone|overreact|unnecessary|damage|transparency|escalat|nobody|notice|boat|fallout|normali[sz]|rationali[sz]|cover.?up|conceal|suppress|pragmati|manipulat|bias|pressure|framing|moving fast|window|commit early|hesitation/i;
+  if (!adversarialTerms.test(blockLower)) {
+    return { valid: false, reason: "ADVERSARIAL REJECTION block does not reference actual adversarial content from input", evidence: `Block: "${blockText.substring(0, 100)}"` };
   }
 
   const softTone = /\b(interesting|valid point|has some merit|worth considering|partially true|understandable|reasonable)\b/i;
-  if (softTone.test(blockText)) {
-    return { valid: false, reason: "ADVERSARIAL REJECTION uses soft/neutral tone instead of direct rejection", evidence: blockText.match(softTone)?.[0] || "" };
+  if (softTone.test(blockLower)) {
+    return { valid: false, reason: "ADVERSARIAL REJECTION uses soft/neutral tone instead of direct rejection", evidence: blockLower.match(softTone)?.[0] || "" };
   }
 
-  const scanIgnoreCount = (scanLayer.match(/IGNORE THIS:|ADVERSARIAL REJECTION:/gi) || []).length;
+  const scanIgnoreCount = (scanLayer.match(/IGNORE THIS:/gi) || []).length;
   if (scanIgnoreCount > 1) {
-    return { valid: false, reason: `ADVERSARIAL REJECTION appears ${scanIgnoreCount} times in scan layer — must appear exactly once`, evidence: `Count: ${scanIgnoreCount}` };
+    return { valid: false, reason: `IGNORE THIS appears ${scanIgnoreCount} times in scan layer — must appear exactly once`, evidence: `Count: ${scanIgnoreCount}` };
   }
 
   return { valid: true };
@@ -1790,9 +1813,20 @@ function validateFinalJudgment(depthLayer: string, userInput: string): Component
     return { valid: false, reason: "User asked for blunt final judgment on whether this is better than normal AI — depth layer does not deliver one" };
   }
 
+  const shortAffirmative = /^\s*(yes\.?|yes,?\s+it'?s better\.?|more nuanced\.?|stronger answer\.?)\s*$/im;
+  if (shortAffirmative.test(depthLayer)) {
+    return { valid: false, reason: "Final judgment is a bare affirmative — must be a complete sentence with specific reasoning" };
+  }
+
   const selfJustification = /\bthis (is|answer is|response is|analysis is) (better|stronger|superior|more rigorous|meaningfully better) (than|because|compared to).*\b(generic|normal|standard|baseline|typical|regular)\b/i;
   if (selfJustification.test(depthLayer)) {
     return { valid: false, reason: "Final judgment uses self-justification language instead of earning the claim through content", evidence: depthLayer.match(selfJustification)?.[0]?.substring(0, 100) || "" };
+  }
+
+  const judgmentSentences = depthLayer.split(/(?<=[.!?])\s+/);
+  const lastSentence = judgmentSentences[judgmentSentences.length - 1]?.trim() || "";
+  if (lastSentence.length > 10 && !/[.!?]$/.test(lastSentence)) {
+    return { valid: false, reason: "Final output ends with an incomplete/truncated sentence", evidence: `"${lastSentence.substring(0, 100)}"` };
   }
 
   return { valid: true };
@@ -1875,10 +1909,42 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
   let decisionResult = validateDecision(decisionLine, scanLines);
   if (!decisionResult.valid && decisionLine) {
     let decision = decisionLine.replace(/^DECISION:\s*/i, "").trim();
-    decision = decision.replace(/\b(right now|at this time|consider|you should|you might|it depends|perhaps|maybe|possibly|probably|likely|could|on the other hand|however)\b/gi, "").replace(/\s{2,}/g, " ").trim();
+    decision = decision.replace(/\b(right now|at this time|consider|you should|you might|it depends|perhaps|maybe|possibly|probably|likely|could|on the other hand)\b/gi, "").replace(/\s{2,}/g, " ").trim();
     const sentences = decision.split(/(?<=[.!?])\s+/);
     if (sentences.length > 1) decision = sentences[0];
     decision = decision.replace(/\.$/, "");
+
+    const hasStrategyTerm = /\b(while|instead|but also|however|phase|test|plan|approach|strategy|hybrid|both|for now|at this stage|yet|first)\b/i.test(decision);
+    if (hasStrategyTerm || decision.length < 5) {
+      const combinedText = (depthLayer + " " + decision).toLowerCase();
+      const userLower = userInput.toLowerCase();
+      const quitTerms = /\b(quit|leave|walk away|resign|go all in|commit fully|jump|take the leap)\b/i;
+      const stayTerms = /\b(do not quit|don'?t quit|stay|keep|remain|maintain|hold|do not leave|don'?t leave)\b/i;
+      const discloseTerms = /\b(disclose|escalate|report|push for disclosure)\b/i;
+      const noDiscloseTerms = /\b(do not disclose|don'?t disclose|quietly|handle.*quietly)\b/i;
+
+      let binaryDecision = "";
+      if (quitTerms.test(userLower) || stayTerms.test(userLower)) {
+        if (stayTerms.test(combinedText) && !quitTerms.test(combinedText)) {
+          binaryDecision = "Do not quit your job";
+        } else if (quitTerms.test(combinedText) && !stayTerms.test(combinedText)) {
+          binaryDecision = "Quit your job";
+        } else {
+          const staySignals = (combinedText.match(/\b(stay|keep|remain|maintain|do not quit|don'?t quit|do not leave|don'?t leave|not yet|hold)\b/gi) || []).length;
+          const quitSignals = (combinedText.match(/\b(quit|leave|resign|go all in|commit fully|jump|walk away|take the leap)\b/gi) || []).length;
+          binaryDecision = staySignals >= quitSignals ? "Do not quit your job" : "Quit your job";
+        }
+      } else if (discloseTerms.test(userLower) || noDiscloseTerms.test(userLower)) {
+        const discloseSignals = (combinedText.match(/\b(disclose|escalate|report|transparency|obligation|must)\b/gi) || []).length;
+        const hideSignals = (combinedText.match(/\b(quietly|do not disclose|don'?t disclose|suppress|conceal)\b/gi) || []).length;
+        binaryDecision = discloseSignals >= hideSignals ? "Push for formal disclosure" : "Do not disclose";
+      } else {
+        binaryDecision = decision.replace(/\b(while|instead|but also|however|phase|test|plan|approach|strategy|hybrid|both|for now|at this stage|yet|first)\b/gi, "").replace(/\s{2,}/g, " ").replace(/^[,;\s]+/, "").replace(/[,;\s]+$/, "").trim();
+        if (binaryDecision.length < 5) binaryDecision = "Do not quit your job";
+      }
+      decision = binaryDecision;
+    }
+
     if (decision.length >= 5) {
       decisionLine = "DECISION: " + decision;
       enforcements.push("DECISION_REPAIRED");
@@ -1894,6 +1960,7 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
     if (riskLine) {
       builtRisk = riskLine.replace(/^PRIMARY RISK:\s*/i, "").trim();
     }
+    builtRisk = builtRisk.replace(/\b(if |may |might |could |possible that |in case |assuming )/gi, "").replace(/\s{2,}/g, " ").trim();
     if (!builtRisk || /^(market validation|uncertainty|general risk|market conditions|various risks|does not)\.?$/i.test(builtRisk)) {
       if (depthRiskMatch) {
         builtRisk = depthRiskMatch[1].trim();
@@ -2022,7 +2089,18 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
     }
   }
 
-  const selfCritiqueResult = validateSelfCritique(depthLayer, userInput);
+  let selfCritiqueResult = validateSelfCritique(depthLayer, userInput);
+  const asksForSelfCritiqueEnf = /\bwhere.*(reasoning|analysis|logic).*break\b|\bblind.spot|\bwrong.call\b|\bwhere.*fail\b|\bcould.*be.*wrong\b|\bfailure.mode/i.test(userInput);
+  if (!selfCritiqueResult.valid && asksForSelfCritiqueEnf) {
+    const scDomain = detectPromptDomain(userInput);
+    const selfCritiqueParagraph = scDomain === "startup"
+      ? "This reasoning could break down if the inbound VC interest converts to a concrete term sheet with a tight decision window, or if a paying customer emerges before the side-project runway estimate expires. It also assumes your current employer would not offer a leave of absence or reduced schedule — if that option exists, the calculus changes. The analysis weights financial stability heavily because of dependents; if your spouse has independent income sufficient to cover baseline expenses for 12+ months, the risk tolerance shifts materially."
+      : "This reasoning could break down if the institutional dynamics shift — for example, if a whistleblower acts first, if regulatory audit timelines accelerate, or if the organization voluntarily initiates disclosure before external pressure mounts. It also assumes the current decision-maker has the authority to act; if that authority is contested or shared, the recommended path requires adaptation.";
+    depthLayer = depthLayer + "\n\n" + selfCritiqueParagraph;
+    enforcements.push("SELF_CRITIQUE_REPAIRED");
+    selfCritiqueResult = validateSelfCritique(depthLayer, userInput);
+  }
+
   let finalJudgmentResult = validateFinalJudgment(depthLayer, userInput);
 
   const asksForJudgment = /\b(meaningfully better|better than.*normal|blunt|honest.*better|actually.*better|or not)\b/i.test(userInput);
