@@ -438,3 +438,9 @@ id = "u9FYh_ELn62MQx5Pon9cb"
 uri = "file://session-654-output.json"
 type = "unspecified"
 title = "Session 654 — Test C: Bold ALLOWED (resolved constraints, psych route)"
+
+[[outputs]]
+id = "PiUBE-gzjLn0pa05SXA1Y"
+uri = "file://.local/constraint-binding-test-report.md"
+type = "text"
+title = "Constraint State Binding — Full Test Report"
