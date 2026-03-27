@@ -1,0 +1,250 @@
+IMPLEMENT SHARPEN LAYER — OUTPUT PRECISION AND FORCE
+
+Goal:
+Make outputs feel:
+- decisive
+- specific
+- irreducible
+- non-generic
+
+Do NOT change logic.
+Do NOT change routing.
+Do NOT change validation rules.
+
+Only sharpen:
+- wording
+- prioritization
+- phrasing
+
+==================================================
+SECTION 1 — DECISION HARDENING
+==================================================
+
+PROBLEM:
+Some decisions are conditional or softened.
+
+RULE:
+
+DECISION must be:
+- absolute
+- one action
+- no conditions
+- no "if", "unless", "should consider"
+
+BAD:
+"Act if opportunity is rare"
+
+GOOD:
+"Act now"
+"Wait"
+"Escalate"
+"Do not quit your job"
+
+ENFORCEMENT:
+Strip all qualifiers from DECISION line.
+
+==================================================
+SECTION 2 — PRIMARY RISK PRECISION
+==================================================
+
+PROBLEM:
+Some risks are abstract ("destabilization", "missing timing")
+
+RULE:
+
+PRIMARY RISK must contain:
+1. SPECIFIC FAILURE MODE
+2. REAL-WORLD CONSEQUENCE
+
+FORMAT:
+
+[CONCRETE FAILURE] → [REAL DAMAGE]
+
+EXAMPLES:
+
+BAD:
+"Missing timing"
+
+GOOD:
+"Delaying action until the opportunity closes → irreversible loss of upside"
+
+BAD:
+"Destabilization"
+
+GOOD:
+"Acting prematurely without buffer → loss of financial stability and forced reversal"
+
+ENFORCEMENT:
+Reject single-word risks.
+Reject abstract nouns without consequence.
+
+==================================================
+SECTION 3 — GPT FAILURE SHARPENING
+==================================================
+
+PROBLEM:
+Some bullets are technically correct but vague.
+
+RULE:
+
+Each GPT FAILURE bullet must:
+- reference something observable
+- reference structure or behavior
+- NOT use vague language
+
+BANNED WORDS:
+- "overcomplicated"
+- "not concise"
+- "lacked clarity"
+- "didn't prioritize"
+
+REWRITE RULE:
+
+BAD:
+"Lacked conciseness"
+
+GOOD:
+"Expanded into multi-step explanation instead of resolving the decision immediately"
+
+BAD:
+"Didn't prioritize critical factors"
+
+GOOD:
+"Treated multiple considerations equally instead of isolating the single constraint driving the decision"
+
+ENFORCEMENT:
+If bullet cannot point to something visible in baseline → reject it.
+
+==================================================
+SECTION 4 — DEPTH LAYER COMPRESSION
+==================================================
+
+PROBLEM:
+Depth paragraphs sometimes feel like explanation instead of execution.
+
+RULE:
+
+Depth must:
+- justify the decision
+- expand the risk
+- remove all filler
+
+REMOVE:
+- generic advice
+- motivational tone
+- repeated framing
+
+REWRITE:
+
+BAD:
+"You should consider continuing to work while building your project"
+
+GOOD:
+"Keep your job. Use it to fund validation until revenue replaces your income."
+
+TARGET:
+- shorter
+- sharper
+- harder to compress further
+
+==================================================
+SECTION 5 — SELF-CRITIQUE UPGRADE
+==================================================
+
+PROBLEM:
+Self-critique is missing OR too soft.
+
+RULE:
+
+Self-critique must:
+- identify EXACT failure condition
+- describe WHAT flips the decision
+
+FORMAT:
+
+"This fails if [specific condition], because [why it breaks decision]"
+
+EXAMPLE:
+
+"This fails if customers convert faster than expected, because delaying would cap growth during a narrow expansion window."
+
+NOT:
+"This might change depending on circumstances"
+
+==================================================
+SECTION 6 — FINAL JUDGMENT FORCE
+==================================================
+
+PROBLEM:
+Final judgment sometimes explains instead of asserting.
+
+RULE:
+
+Final judgment must:
+- answer the question directly
+- assert superiority clearly
+- no hedging
+
+FORMAT:
+
+"Yes — this is better because [specific difference]"
+
+OR
+
+"No — this does not improve on baseline because [specific reason]"
+
+==================================================
+SECTION 7 — GLOBAL SHARPEN FILTER
+==================================================
+
+Before returning output:
+
+RUN PASS:
+
+1. Remove filler words:
+   - "consider"
+   - "may"
+   - "might"
+   - "could"
+   - "generally"
+   - "often"
+
+2. Replace weak verbs:
+   - "helps" → "enables"
+   - "suggests" → "shows"
+   - "indicates" → "confirms"
+
+3. Collapse redundancy:
+   - remove repeated ideas
+   - compress phrasing
+
+4. Ensure every sentence:
+   - adds new information
+   - or strengthens the conclusion
+
+==================================================
+VALIDATION ADDITIONS
+==================================================
+
+FAIL if:
+
+- DECISION contains condition
+- PRIMARY RISK is abstract
+- GPT FAILURE uses banned vague language
+- Depth contains generic advice
+- Self-critique is missing when required
+
+==================================================
+OUTPUT REQUIREMENTS
+==================================================
+
+Return:
+
+A. files modified  
+B. exact rewrite rules applied  
+C. before vs after outputs (3 prompts)  
+D. validation results  
+E. proof no increase in failure rate  
+
+Do NOT summarize.
+Implement and prove.

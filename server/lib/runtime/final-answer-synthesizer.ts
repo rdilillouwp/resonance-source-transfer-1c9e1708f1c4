@@ -2011,10 +2011,20 @@ function validateDecision(decisionLine: string, scanLines: string[]): ComponentV
     return { valid: false, reason: `DECISION contains strategy/hedge term: "${strategyMatch[0]}" — must be binary`, evidence: `Full: "${body}"` };
   }
 
-  const qualifierPattern = /\b(right now|at this time|consider|you should|you might|it depends|perhaps|maybe|possibly|probably|likely|could|on the other hand)\b/i;
+  const qualifierPattern = /\b(right now|at this time|consider|you should|you might|it depends|perhaps|maybe|possibly|probably|likely|could|on the other hand|should consider)\b/i;
   const qualifierMatch = body.match(qualifierPattern);
   if (qualifierMatch) {
     return { valid: false, reason: `DECISION contains qualifier: "${qualifierMatch[0]}"`, evidence: `Full: "${body}"` };
+  }
+
+  const conditionalPattern = /\b(if |unless |provided that |assuming |in case |when |until )/i;
+  const conditionalMatch = body.match(conditionalPattern);
+  if (conditionalMatch) {
+    return { valid: false, reason: `DECISION contains conditional: "${conditionalMatch[0].trim()}" — must be absolute`, evidence: `Full: "${body}"` };
+  }
+
+  if (body.includes(";")) {
+    return { valid: false, reason: "DECISION contains semicolon — must be one action", evidence: `Full: "${body}"` };
   }
 
   const sentences = body.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 0);
@@ -2041,9 +2051,14 @@ function validatePrimaryRisk(riskLine: string): ComponentValidation {
     return { valid: false, reason: `PRIMARY RISK contains conditional language: "${conditionalMatch[0].trim()}" — must describe present-state risk`, evidence: `"${body}"` };
   }
 
-  const genericOnly = /^(market validation|uncertainty|general risk|market conditions|various risks|risk|failure|problems?)\.?$/i;
+  const genericOnly = /^(market validation|uncertainty|general risk|market conditions|various risks|risk|failure|problems?|destabilization|missing timing|exposure|instability)\.?$/i;
   if (genericOnly.test(body)) {
     return { valid: false, reason: "PRIMARY RISK is generic — no specific constraint", evidence: `"${body}"` };
+  }
+
+  const abstractSingleConcept = /^[A-Z][a-z]+(?:\s[a-z]+){0,2}\.?$/;
+  if (abstractSingleConcept.test(body) && body.split(/\s+/).length <= 3) {
+    return { valid: false, reason: "PRIMARY RISK is an abstract noun without consequence — must describe concrete failure and real damage", evidence: `"${body}"` };
   }
 
   const multipleRisks = body.split(/\band\b|\balso\b|\badditionally\b|\bplus\b|\bas well as\b/i);
@@ -2075,12 +2090,17 @@ function validateGptFailure(gptBullets: string[], baseline: string, structurally
 
   const genericPatterns = /^-\s*(not deep enough|lacks depth|insufficient|could be better|needs improvement|too generic|not specific enough|incomplete|shallow|surface.level|doesn'?t go deep|lacks nuance|not detailed)\.?$/i;
   const prohibitedComparative = /^-\s*(not as good|less deep|less nuanced|does not propose .* strategy)\.?$/i;
+  const bannedVaguePattern = /\b(overcomplicated|not concise|lacked clarity|didn'?t prioritize|lacked conciseness|too verbose|not actionable|needs more detail|could have been better|wasn'?t specific|lacked specificity|overfocused)\b/i;
   for (const bullet of gptBullets) {
     if (genericPatterns.test(bullet)) {
       return { valid: false, reason: "GPT FAILURE bullet is generic — not derived from baseline", evidence: `"${bullet}"` };
     }
     if (prohibitedComparative.test(bullet)) {
       return { valid: false, reason: "GPT FAILURE bullet uses prohibited comparative language — baseline is not required to match this system", evidence: `"${bullet}"` };
+    }
+    const vagueMatch = bullet.match(bannedVaguePattern);
+    if (vagueMatch) {
+      return { valid: false, reason: `GPT FAILURE bullet uses banned vague language: "${vagueMatch[0]}" — must reference observable structure or behavior`, evidence: `"${bullet}"` };
     }
   }
 
@@ -2318,6 +2338,64 @@ function validateNoDuplication(scanLayer: string, depthLayer: string, gptBullets
   return { valid: true };
 }
 
+function sharpenGptBullet(bullet: string): string {
+  let b = bullet;
+  const vagueRewrites: [RegExp, string][] = [
+    [/\bOvercomplicated the decision process\b/i, "Expanded into multi-step explanation instead of resolving the decision immediately"],
+    [/\bOvercomplicated\b/i, "Expanded into unnecessary complexity instead of isolating the governing constraint"],
+    [/\bLacked conciseness and actionable guidance\b/i, "Produced extended analysis without converging on a single directive"],
+    [/\bLacked conciseness\b/i, "Produced extended output without converging on a directive"],
+    [/\bNot concise\b/i, "Produced extended output without converging on a directive"],
+    [/\bLacked clarity\b/i, "Failed to resolve ambiguity into a single actionable conclusion"],
+    [/\bDidn'?t prioritize critical factors influencing timing\b/i, "Treated multiple considerations equally instead of isolating the single constraint driving the decision"],
+    [/\bDidn'?t prioritize\b/i, "Treated multiple factors as equal instead of isolating the dominant constraint"],
+    [/\bFailed to prioritize financial safety\b/i, "Did not anchor the decision to the financial constraint that governs all other variables"],
+    [/\bLacked a decisive action plan\b/i, "Enumerated options without committing to a single course of action"],
+    [/\bOverfocused on process without clear directive\b/i, "Described analytical steps without delivering a conclusion the user can act on"],
+    [/\bOverfocused\b/i, "Concentrated on secondary concerns while leaving the primary constraint unresolved"],
+    [/\bToo verbose\b/i, "Used more words than necessary without adding information"],
+    [/\bNot actionable\b/i, "Described the situation without specifying what to do next"],
+    [/\bLacked specificity\b/i, "Referenced concepts without grounding them in the user's actual constraints"],
+    [/\bCould have been better\b/i, "Left the governing constraint unaddressed"],
+  ];
+  for (const [pattern, replacement] of vagueRewrites) {
+    if (pattern.test(b)) {
+      b = b.replace(pattern, replacement);
+      break;
+    }
+  }
+  return b;
+}
+
+function applySharpenFilter(text: string): string {
+  let s = text;
+  s = s.replace(/\b[Cc]onsider\s+/g, "");
+  s = s.replace(/\b[Yy]ou may want to\b/g, "");
+  s = s.replace(/\b[Yy]ou might want to\b/g, "");
+  s = s.replace(/\b[Gg]enerally speaking,?\s*/g, "");
+  s = s.replace(/\b[Oo]ften times?,?\s*/g, "");
+  s = s.replace(/\b[Ii]t is worth noting that\s*/g, "");
+  s = s.replace(/\bhelps\b/g, "enables");
+  s = s.replace(/\bHelps\b/g, "Enables");
+  s = s.replace(/\bsuggests\b/g, "shows");
+  s = s.replace(/\bSuggests\b/g, "Shows");
+  s = s.replace(/\bindicates\b/g, "confirms");
+  s = s.replace(/\bIndicates\b/g, "Confirms");
+  s = s.replace(/\s{2,}/g, " ");
+  const sentences = s.split(/(?<=[.!?])\s+/);
+  const seen = new Set<string>();
+  const deduped: string[] = [];
+  for (const sent of sentences) {
+    const norm = sent.toLowerCase().replace(/[^a-z\s]/g, "").replace(/\s+/g, " ").trim();
+    const key = norm.split(" ").slice(0, 8).join(" ");
+    if (!seen.has(key)) {
+      seen.add(key);
+      deduped.push(sent);
+    }
+  }
+  return deduped.join(" ").trim();
+}
+
 function enforceScanLayer(fullOutput: string, baseline: string, userInput: string): ScanDepthValidationResult {
   const parsed = parseScanDepthOutput(fullOutput);
   if (!parsed) {
@@ -2345,7 +2423,9 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
   let decisionResult = validateDecision(decisionLine, scanLines);
   if (!decisionResult.valid && decisionLine) {
     let decision = decisionLine.replace(/^DECISION:\s*/i, "").trim();
-    decision = decision.replace(/\b(right now|at this time|consider|you should|you might|it depends|perhaps|maybe|possibly|probably|likely|could|on the other hand)\b/gi, "").replace(/\s{2,}/g, " ").trim();
+    decision = decision.replace(/\b(right now|at this time|consider|you should|you might|it depends|perhaps|maybe|possibly|probably|likely|could|on the other hand|should consider)\b/gi, "").replace(/\s{2,}/g, " ").trim();
+    decision = decision.replace(/\s*;.*$/, "").trim();
+    decision = decision.replace(/\s+(?:if |unless |provided that |assuming |in case |when |until ).*$/i, "").trim();
     const sentences = decision.split(/(?<=[.!?])\s+/);
     if (sentences.length > 1) decision = sentences[0];
     decision = decision.replace(/\.$/, "");
@@ -2515,8 +2595,19 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
       }
       gptBullets = rebuilt.slice(0, 3);
     }
+    gptBullets = gptBullets.map(b => sharpenGptBullet(b));
     enforcements.push("GPT_FAILURE_REPAIRED");
     gptResult = validateGptFailure(gptBullets, baseline, bulletsFromAnalysis);
+  }
+
+  if (gptResult.valid) {
+    const sharpened = gptBullets.map(b => sharpenGptBullet(b));
+    const changed = sharpened.some((s, i) => s !== gptBullets[i]);
+    if (changed) {
+      gptBullets = sharpened;
+      enforcements.push("GPT_FAILURE_SHARPENED");
+      gptResult = validateGptFailure(gptBullets, baseline, true);
+    }
   }
 
   let advResult = validateAdversarialRejection(advBlock, userInput, scanLayer, depthLayer);
@@ -2626,6 +2717,12 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
       enforcements.push("FINAL_JUDGMENT_REPAIRED");
       finalJudgmentResult = validateFinalJudgment(depthLayer, userInput);
     }
+  }
+
+  const preSharpenDepth = depthLayer;
+  depthLayer = applySharpenFilter(depthLayer);
+  if (depthLayer !== preSharpenDepth) {
+    enforcements.push("DEPTH_SHARPENED");
   }
 
   const rebuiltScan = [decisionLine, riskLine, "GPT FAILURE:", ...gptBullets];

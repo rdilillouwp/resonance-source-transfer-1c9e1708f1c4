@@ -390,3 +390,9 @@ id = "hFTDS344UP9lq9zvWJ86T"
 uri = "file://.local/enforcement-lock-validation-report.md"
 type = "text"
 title = "Enforcement Lock Validation Report"
+
+[[outputs]]
+id = "j1kn-s12IrscEofXTyxqd"
+uri = "file://.local/sharpen-layer-validation-report.md"
+type = "text"
+title = "Sharpen Layer Validation Report"
