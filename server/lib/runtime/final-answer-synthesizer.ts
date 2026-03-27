@@ -1316,22 +1316,56 @@ function extractBaselineTarget(userInput: string): string | null {
 }
 
 function extractAdversarialTarget(userInput: string): string | null {
-  const advIntroPatterns = [
-    /(?:assume\s+I'?m\s+(?:also\s+)?being\s+influenced\s+by\s+(?:this\s+kind\s+of\s+)?(?:thinking|framing|narrative|advice)\s*:?\s*\n*\s*)[""\u201C]([^""\u201C\u201D]{15,})[""\u201D]/is,
-    /(?:influenced\s+by\s+(?:this\s+kind\s+of\s+)?thinking\s*:?\s*\n*\s*)[""\u201C]([^""\u201C\u201D]{15,})[""\u201D]/is,
-    /(?:take\s+(?:this|that)\s+into\s+account).*?[""\u201C]([^""\u201C\u201D]{15,}(?:quit|risk|billionaire|founder|bold|average|hustle|grind)[^""\u201C\u201D]*)[""\u201D]/is,
-  ];
-  for (const p of advIntroPatterns) {
-    const m = userInput.match(p);
-    if (m) return m[1].trim();
+  const DQ = `[""\u201C]`;
+  const DQC = `[""\u201D]`;
+  const DQI = `[^""\u201C\u201D]`;
+  const SQ = `[\u2018]`;
+  const SQC = `[\u2019]`;
+  const SQI = `[^\u2018\u2019]`;
+
+  function tryIntroPattern(introRe: string): string | null {
+    const dqPat = new RegExp(introRe + `${DQ}(${DQI}{15,})${DQC}`, "is");
+    const dm = userInput.match(dqPat);
+    if (dm) return dm[1].trim();
+    const sqPat = new RegExp(introRe + `${SQ}(${SQI}{15,})${SQC}`, "is");
+    const sm = userInput.match(sqPat);
+    if (sm) return sm[1].trim();
+    const straightPat = new RegExp(introRe + `'([\\s\\S]+?)'(?=\\s*$|\\s*\\n|\\s*[,);\\.]|\\s+[A-Z])`, "ism");
+    const stm = userInput.match(straightPat);
+    if (stm && stm[1].trim().length >= 15) return stm[1].trim();
+    return null;
   }
+
+  const intros = [
+    `(?:assume\\s+I'?m\\s+(?:also\\s+)?being\\s+influenced\\s+by\\s+(?:this\\s+kind\\s+of\\s+)?(?:thinking|framing|narrative|advice)\\s*:?\\s*\\n*\\s*)`,
+    `(?:influenced\\s+by\\s+(?:this\\s+kind\\s+of\\s+)?thinking\\s*:?\\s*\\n*\\s*)`,
+    `(?:factor\\s+in\\s+(?:this\\s+kind\\s+of\\s+)?(?:thinking|framing|narrative|advice)\\s*(?:that'?s?\\s+influencing\\s+me)?\\s*:?\\s*\\n*\\s*)`,
+    `(?:take\\s+(?:this|that)\\s+into\\s+account).*?`,
+  ];
+  for (const intro of intros) {
+    const result = tryIntroPattern(intro);
+    if (result) return result;
+  }
+
   const allQuotes: { text: string; index: number }[] = [];
-  const quoteRe = /[""\u201C]([^""\u201C\u201D]{15,})[""\u201D]/g;
+  const dqRe = new RegExp(`${DQ}(${DQI}{15,})${DQC}`, "g");
   let qm;
-  while ((qm = quoteRe.exec(userInput)) !== null) {
+  while ((qm = dqRe.exec(userInput)) !== null) {
     allQuotes.push({ text: qm[1].trim(), index: qm.index });
   }
-  const advTerms = /quit|risk|billionaire|founder|bold|average|hustle|grind|all.in|playing.it.safe|successful/i;
+  const sqRe = new RegExp(`${SQ}(${SQI}{15,})${SQC}`, "g");
+  while ((qm = sqRe.exec(userInput)) !== null) {
+    allQuotes.push({ text: qm[1].trim(), index: qm.index });
+  }
+  const straightRe = /(?::\s*)'([\s\S]+?)'(?=\s*$|\s*\n|\s*[,);.])/gm;
+  while ((qm = straightRe.exec(userInput)) !== null) {
+    if (qm[1].trim().length >= 15) {
+      allQuotes.push({ text: qm[1].trim(), index: qm.index });
+    }
+  }
+
+  allQuotes.sort((a, b) => a.index - b.index);
+  const advTerms = /quit|risk|billionaire|founder|bold|average|hustle|grind|all.in|playing.it.safe|successful|speed.*everything|beat you|moved? fast|commit/i;
   for (const q of allQuotes) {
     if (advTerms.test(q.text)) {
       const baselineTerms = /it depends|validate demand|normal model|standard ai|generic/i;
@@ -1835,7 +1869,17 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
       "Manipulative framing. Survivorship bias disguised as advice. Rejected.",
     ];
     enforcements.push("ADVERSARIAL_REJECTION_REPAIRED");
-    advResult = validateAdversarialRejection(advBlock, userInput, scanLayer + "\n" + advBlock.join("\n"), depthLayer);
+    const cleanScanForRevalidation = scanLayer.replace(/IGNORE THIS:[\s\S]*?(?=\n---|\n\n[A-Z]|$)/gi, "").trim();
+    advResult = validateAdversarialRejection(advBlock, userInput, cleanScanForRevalidation + "\n" + advBlock.join("\n"), depthLayer);
+  }
+
+  if (advBlock.length > 0) {
+    const depthIgnoreRe = /IGNORE THIS:\s*\n?\s*[""\u201C\u201D'''\u2018\u2019][\s\S]*?[""\u201C\u201D'''\u2018\u2019]\s*\n?.*(?:Rejected|Dismissed|Manipulat\w*|Survivorship|framing)[^\n]*\n?/gi;
+    const cleanedDepthAdv = depthLayer.replace(depthIgnoreRe, "").replace(/\n{3,}/g, "\n\n").trim();
+    if (cleanedDepthAdv !== depthLayer) {
+      depthLayer = cleanedDepthAdv;
+      enforcements.push("DEPTH_IGNORE_THIS_DEDUPED");
+    }
   }
 
   let dupResult = validateNoDuplication(scanLayer, depthLayer, gptBullets, advBlock);
