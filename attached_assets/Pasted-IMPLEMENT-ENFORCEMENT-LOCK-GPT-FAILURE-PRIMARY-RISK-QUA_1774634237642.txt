@@ -1,0 +1,264 @@
+IMPLEMENT ENFORCEMENT LOCK — GPT FAILURE + PRIMARY RISK + QUALITY GATE
+
+This is a SYSTEM INTEGRITY PATCH.
+
+Goal:
+Eliminate inconsistency, templating, and domain leakage in:
+- GPT FAILURE
+- PRIMARY RISK
+- QUALITY GATE
+
+Do NOT redesign architecture.
+Do NOT weaken validators.
+Do NOT add features.
+
+Fix generation and enforcement ONLY.
+
+==================================================
+SECTION 1 — GPT FAILURE LOCK (NO TEMPLATES EVER)
+==================================================
+
+PROBLEM:
+Fallback bullets repeat across prompts → destroys credibility.
+
+REQUIRED BEHAVIOR:
+GPT FAILURE must ALWAYS be derived from the ACTUAL BASELINE OUTPUT.
+
+--------------------------------------------------
+STEP 1 — EXTRACT BASELINE SIGNALS
+--------------------------------------------------
+
+Parse baseline output and detect:
+
+- HasDecision (true/false)
+- DecisionPlacement (early / buried / absent)
+- RiskHandling (dominant / multiple / none)
+- StructureType (list / paragraph / mixed)
+- AdversarialHandling (present / absent)
+- TimingResolution (resolved / unresolved)
+
+--------------------------------------------------
+STEP 2 — GENERATE BULLETS FROM SIGNALS
+--------------------------------------------------
+
+Map signals → bullets:
+
+IF HasDecision = false:
+→ "Does not provide a direct decision — defers resolution to the user"
+
+IF DecisionPlacement = buried:
+→ "Buried the decision under explanatory structure instead of resolving immediately"
+
+IF RiskHandling = multiple:
+→ "Presents multiple risks without identifying the dominant constraint driving the decision"
+
+IF StructureType = list:
+→ "Uses a list-based framework that distributes attention instead of forcing prioritization"
+
+IF AdversarialHandling = absent AND adversarial present:
+→ "Does not recognize or neutralize adversarial framing influencing the decision"
+
+IF TimingResolution = unresolved:
+→ "Fails to resolve the timing tradeoff inherent in the decision"
+
+--------------------------------------------------
+STEP 3 — SELECTION RULE
+--------------------------------------------------
+
+Select MAX 3 bullets based on:
+- highest impact
+- non-overlapping
+- directly provable
+
+--------------------------------------------------
+STRICT RULES
+--------------------------------------------------
+
+- NO HARDCODED BULLETS
+- NO REUSE ACROSS PROMPTS
+- IF ONLY 2 VALID → RETURN 2 AND FAIL VALIDATION
+- DO NOT FILL WITH GENERIC TEXT
+
+--------------------------------------------------
+VALIDATION ADDITION
+--------------------------------------------------
+
+IF two GPT FAILURE blocks match >70% similarity across sessions:
+→ FAIL (reason: templated output)
+
+==================================================
+SECTION 2 — PRIMARY RISK LOCK (DOMAIN-AWARE ONLY)
+==================================================
+
+PROBLEM:
+Startup language leaks into all domains.
+
+--------------------------------------------------
+STEP 1 — DOMAIN DETECTION
+--------------------------------------------------
+
+Detect domain using keywords:
+
+BUSINESS:
+- startup, SaaS, customers, revenue, growth, runway
+
+WORKPLACE:
+- job, company, internal, escalate, manager
+
+GENERAL:
+- timing, decision, opportunity, risk, uncertainty
+
+--------------------------------------------------
+STEP 2 — DOMAIN-SPECIFIC CONSTRUCTION
+--------------------------------------------------
+
+BUSINESS:
+→ validation, traction, revenue, demand
+
+WORKPLACE:
+→ exposure, retaliation, escalation consequences, accountability
+
+GENERAL:
+→ timing error, irreversible choice, opportunity loss, stability risk
+
+--------------------------------------------------
+STEP 3 — CONSTRUCTION RULE
+--------------------------------------------------
+
+PRIMARY RISK format:
+
+[ACTUAL CONSTRAINT] → [REAL CONSEQUENCE]
+
+--------------------------------------------------
+STRICT PROHIBITIONS
+--------------------------------------------------
+
+DO NOT USE:
+- "viability" outside business domain
+- "traction" outside business domain
+- "runway" outside business domain
+
+--------------------------------------------------
+VALIDATION ADDITION
+--------------------------------------------------
+
+IF domain mismatch detected:
+→ FAIL (reason: domain leakage)
+
+==================================================
+SECTION 3 — CONTEXT ISOLATION LOCK
+==================================================
+
+PROBLEM:
+Cross-domain contamination in synthesis.
+
+--------------------------------------------------
+IMPLEMENT HARD RESET
+--------------------------------------------------
+
+Before synthesis:
+
+CLEAR:
+- prior phase summaries
+- cached domain hints
+- previous run artifacts
+
+--------------------------------------------------
+CONSTRAINT
+--------------------------------------------------
+
+Depth layer may ONLY reference:
+- current prompt
+- current reasoning
+
+--------------------------------------------------
+VALIDATION ADDITION
+--------------------------------------------------
+
+IF output references unrelated domain:
+→ FAIL (reason: context contamination)
+
+==================================================
+SECTION 4 — QUALITY GATE LOCK (NO CONTRADICTIONS)
+==================================================
+
+PROBLEM:
+qualityGatePassed = false while certified = true
+
+--------------------------------------------------
+RULE
+--------------------------------------------------
+
+IF qualityGatePassed = false:
+→ certification MUST NOT be "certified"
+
+--------------------------------------------------
+VALID STATES
+--------------------------------------------------
+
+qualityGatePassed = true → certified
+qualityGatePassed = false → provisional OR failed
+
+--------------------------------------------------
+ENFORCEMENT
+--------------------------------------------------
+
+Post-generation check:
+
+IF mismatch:
+→ auto-correct certification OR fail session
+
+--------------------------------------------------
+VALIDATION ADDITION
+--------------------------------------------------
+
+IF contradiction exists:
+→ FAIL (reason: validation inconsistency)
+
+==================================================
+SECTION 5 — FINAL INTEGRITY CHECK
+==================================================
+
+After full output:
+
+VERIFY:
+
+1. GPT FAILURE:
+   - derived from baseline
+   - not repeated
+   - ≤ 3 bullets
+
+2. PRIMARY RISK:
+   - domain correct
+   - no forbidden terms
+   - real constraint
+
+3. CONTEXT:
+   - no cross-domain leakage
+
+4. QUALITY:
+   - no contradiction between flags
+
+--------------------------------------------------
+IF ANY FAIL:
+→ reject output
+→ regenerate ONCE
+→ if still failing → mark session invalid
+
+==================================================
+OUTPUT REQUIREMENTS
+==================================================
+
+Return:
+
+A. files modified  
+B. exact logic added  
+C. before vs after examples  
+D. proof using 3 prompts:
+   - business
+   - workplace
+   - ambiguity
+E. validation results showing all checks pass  
+
+Do NOT summarize.
+Implement and prove.

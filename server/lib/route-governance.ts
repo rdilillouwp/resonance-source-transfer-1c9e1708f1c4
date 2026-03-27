@@ -347,10 +347,11 @@ export function getRouteAwareCertificationLabel(
 
 export type CertificationTier = "certified" | "provisional" | "review_required";
 
-export function getCertificationTier(status: string, integrityScore: number): CertificationTier {
+export function getCertificationTier(status: string, integrityScore: number, qualityGatePassed?: boolean): CertificationTier {
   if (status === "hardlocked" || status === "knowledge_gap") return "review_required";
   if (status !== "completed") return "review_required";
   if (integrityScore < 50) return "review_required";
   if (integrityScore < 75) return "provisional";
+  if (qualityGatePassed === false) return "provisional";
   return "certified";
 }

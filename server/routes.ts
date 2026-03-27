@@ -9135,8 +9135,15 @@ Be specific about content differences, not process details. Do not mention inter
         phaseTimeline: (isAdmin || status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? phaseTimeline : null,
         timeline: isAdmin ? timeline : userTimeline,
         integrityScore,
-        certificationTier: getCertificationTier(status, integrityScore),
-        qualityGatePassed: (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable") ? (integrityScore >= 70) : undefined,
+        certificationTier: (() => {
+          const aiQg = (session.adaptiveIntelligence as Record<string, any>)?.qualityGate?.passed;
+          const qgVal = aiQg !== undefined ? aiQg : ((status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable") ? (integrityScore >= 70) : undefined);
+          return getCertificationTier(status, integrityScore, qgVal);
+        })(),
+        qualityGatePassed: (() => {
+          const aiQg = (session.adaptiveIntelligence as Record<string, any>)?.qualityGate?.passed;
+          return aiQg !== undefined ? aiQg : ((status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable") ? (integrityScore >= 70) : undefined);
+        })(),
         proof: (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? proof : null,
         estimatedCostUsd: (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? estimatedCostUsd : null,
         estimatedWaterMl: (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? estimatedWaterMl : null,
@@ -9331,7 +9338,7 @@ Be specific about content differences, not process details. Do not mention inter
         displayMode: isAdminViewer ? effectiveDisplayMode : sanitizeDisplayMode(effectiveDisplayMode),
         renderedCompressionLevel: compressionResult.renderedCompressionLevel,
         integrityScore,
-        certificationTier: getCertificationTier(normalizedStatus === "completed" ? "completed" : "hardlocked", integrityScore),
+        certificationTier: getCertificationTier(normalizedStatus === "completed" ? "completed" : "hardlocked", integrityScore, trustSignals.qualityGatePassed),
         proof: publicProof,
         phaseTimeline: publicPhaseTimeline,
         totalRetries,

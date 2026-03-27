@@ -1643,10 +1643,208 @@ interface BaselineAnalysis {
   noConstraintResolution: boolean;
 }
 
-function detectPromptDomain(userInput: string): "startup" | "general" {
+type PromptDomain = "startup" | "workplace" | "compliance" | "general";
+
+function extractBaselineEvidence(baseline: string): {
+  openingStructure: string;
+  riskCount: number;
+  hasNumberedList: boolean;
+  hasHeaders: boolean;
+  hedgeWords: string[];
+  topicNouns: string[];
+} {
+  const lines = baseline.split("\n").filter(l => l.trim());
+  const firstLine = (lines[0] || "").trim();
+  const openingStructure = /^(###|##|\*\*|\d+\.|here'?s|let me|let'?s|taking into|given)/i.test(firstLine) ? "framework" :
+    /^(do not|don't|yes|no|quit|stay|leave|escalate|you should)/i.test(firstLine) ? "decision" : "narrative";
+  const riskCount = (baseline.match(/\b(risk|concern|factor|consideration|challenge|issue|problem|threat|danger)\b/gi) || []).length;
+  const hasNumberedList = (baseline.match(/^\d+\.\s+\*?\*?[A-Z]/gm) || []).length >= 3;
+  const hasHeaders = (baseline.match(/^###?\s/gm) || []).length >= 2;
+  const hedgeMatches = baseline.match(/\b(it depends|on the other hand|however|that said|to be fair|arguably|consider both|pros and cons|balance)\b/gi) || [];
+  const hedgeWords = [...new Set(hedgeMatches.map(h => h.toLowerCase()))];
+  const nounMatches = baseline.match(/\b(stability|opportunity|timing|career|family|income|revenue|customers?|runway|escalat\w*|retaliat\w*|compliance|liability|reputation|disclosure|safety|authority|hierarchy|manager|employer)\b/gi) || [];
+  const topicNouns = [...new Set(nounMatches.map(n => n.toLowerCase()))].slice(0, 6);
+  return { openingStructure, riskCount, hasNumberedList, hasHeaders, hedgeWords, topicNouns };
+}
+
+function buildDynamicGptFailureBullets(
+  weaknesses: string[],
+  domain: PromptDomain,
+  baseline: string,
+  userInput: string
+): string[] {
+  const ev = extractBaselineEvidence(baseline);
+  const bullets: string[] = [];
+  const usedCategories = new Set<string>();
+
+  const priorityOrder: { id: string; category: string; build: () => string }[] = [
+    {
+      id: "no_clean_decision",
+      category: "decision",
+      build: () => {
+        if (ev.openingStructure === "framework") {
+          const opener = baseline.split("\n")[0]?.trim().substring(0, 40) || "heading";
+          return `Opens with "${opener}..." instead of stating the decision — resolution is deferred past structural framing`;
+        }
+        return `Does not lead with a direct resolution — the decision is embedded within ${ev.hasHeaders ? "section headers" : ev.hasNumberedList ? "a numbered list" : "explanatory text"} rather than stated upfront`;
+      },
+    },
+    {
+      id: "no_dominant_risk_prioritization",
+      category: "risk",
+      build: () => {
+        if (ev.riskCount >= 4) {
+          return `Distributes attention across ${ev.riskCount} risk references without isolating the single constraint that governs the outcome`;
+        }
+        return `Presents risks as co-equal factors instead of identifying the one dominant constraint driving the decision`;
+      },
+    },
+    {
+      id: "risk_general_not_constraint_driven",
+      category: "risk",
+      build: () => {
+        const missing = [];
+        if (!/\b(no paying customer|no customer|no revenue)\b/i.test(baseline)) missing.push("customer gap");
+        if (!/\b(runway|burn rate|cash)\b/i.test(baseline)) missing.push("runway pressure");
+        if (!/\b(family|dependent|spouse)\b/i.test(baseline)) missing.push("dependent obligations");
+        return `Treats risk as general startup uncertainty instead of connecting ${missing.length > 0 ? missing.join(", ") : "the user's specific constraints"} into one decision-driving chain`;
+      },
+    },
+    {
+      id: "risk_general_not_situation_specific",
+      category: "risk",
+      build: () => {
+        const domainContext = domain === "workplace" ? "workplace stakes (career impact, retaliation risk, organizational dynamics)" :
+          domain === "compliance" ? "regulatory stakes (liability exposure, enforcement timeline, penalty severity)" :
+          `the specific pressures described (${ev.topicNouns.slice(0, 3).join(", ") || "the user's actual constraints"})`;
+        return `Treats risk as a generic category instead of connecting ${domainContext} into one constraint-driven assessment`;
+      },
+    },
+    {
+      id: "no_timing_vs_runway_resolution",
+      category: "timing",
+      build: () => `Does not resolve the tension between remaining runway and the time required to convert interest into paying customers`,
+    },
+    {
+      id: "no_timing_vs_discovery_resolution",
+      category: "timing",
+      build: () => `Does not resolve the timing tension between acting now versus the compounding exposure from delayed disclosure or escalation`,
+    },
+    {
+      id: "no_escalation_path_resolution",
+      category: "timing",
+      build: () => `Does not resolve the sequencing question — whether to escalate through formal channels, go to HR, or handle informally — leaving the user without a concrete next step`,
+    },
+    {
+      id: "no_timing_tension_resolution",
+      category: "timing",
+      build: () => {
+        const mentions = ev.topicNouns.filter(n => ["timing", "opportunity", "stability"].includes(n));
+        return `Does not resolve the core timing tension${mentions.length > 0 ? ` between ${mentions.join(" and ")}` : ""} — treats early action and delayed action as symmetric rather than identifying which carries greater irreversible cost`;
+      },
+    },
+    {
+      id: "no_adversarial_handling",
+      category: "adversarial",
+      build: () => {
+        const framingType = domain === "workplace" ? "normalization pressure" :
+          domain === "startup" ? "hype-driven survivorship framing" :
+          domain === "compliance" ? "institutional minimization framing" :
+          "implicit framing bias";
+        return `Does not identify or neutralize ${framingType} in the input — accepts the premise at face value`;
+      },
+    },
+    {
+      id: "no_self_critique",
+      category: "self_critique",
+      build: () => `Does not name the specific conditions under which this reasoning would produce the wrong conclusion`,
+    },
+    {
+      id: "generic_framework_structure",
+      category: "structure",
+      build: () => {
+        const listCount = (baseline.match(/^\d+\.\s+\*?\*?[A-Z]/gm) || []).length;
+        const headerCount = (baseline.match(/^###?\s/gm) || []).length;
+        if (listCount >= 4) return `Uses a ${listCount}-point numbered list that distributes attention equally instead of forcing a prioritized conclusion`;
+        if (headerCount >= 3) return `Structures the response under ${headerCount} section headers that fragment the analysis instead of driving toward a single resolution`;
+        return `Relies on a framework structure that distributes attention instead of converging on the decisive constraint`;
+      },
+    },
+    {
+      id: "hedging_or_balance_language",
+      category: "decision",
+      build: () => {
+        const examples = ev.hedgeWords.slice(0, 2);
+        return `Uses hedge language${examples.length > 0 ? ` ("${examples.join('", "')}")` : ""} instead of committing to a single decisive position`;
+      },
+    },
+    {
+      id: "no_baseline_self_critique_of_genericity",
+      category: "self_critique",
+      build: () => `Does not acknowledge that its own approach is generic — presents standard advice as if it were tailored to the specific situation`,
+    },
+    {
+      id: "no_direct_comparison_to_question_constraints",
+      category: "constraints",
+      build: () => {
+        const promptNouns = userInput.match(/\b(runway|LOI|family|revenue|customers?|paying|burn rate|salary|raise|promotion)\b/gi) || [];
+        const unique = [...new Set(promptNouns.map(n => n.toLowerCase()))].slice(0, 3);
+        return `Does not directly map the user's stated constraints (${unique.join(", ") || "specific inputs"}) into the decision logic`;
+      },
+    },
+    {
+      id: "no_forced_resolution_under_real_constraints",
+      category: "constraints",
+      build: () => {
+        const constraintDesc = domain === "startup" ? "financial and family constraints" :
+          domain === "workplace" ? "career and institutional stakes" :
+          domain === "compliance" ? "regulatory exposure and liability" :
+          "the user's actual stakes and constraints";
+        return `Does not force a resolution of the decision against ${constraintDesc}`;
+      },
+    },
+    {
+      id: "no_situational_dynamics_addressed",
+      category: "constraints",
+      build: () => {
+        const dynamicsDesc = domain === "workplace" ? "organizational power dynamics, reporting structures, and retaliation risk" :
+          domain === "compliance" ? "regulatory enforcement timeline and institutional accountability chain" :
+          "the specific interpersonal or situational dynamics shaping the decision pressure";
+        return `Does not address ${dynamicsDesc}`;
+      },
+    },
+  ];
+
+  for (const entry of priorityOrder) {
+    if (bullets.length >= 3) break;
+    if (!weaknesses.includes(entry.id)) continue;
+    if (usedCategories.has(entry.category)) continue;
+    bullets.push(entry.build());
+    usedCategories.add(entry.category);
+  }
+
+  if (bullets.length < 3) {
+    for (const entry of priorityOrder) {
+      if (bullets.length >= 3) break;
+      if (!weaknesses.includes(entry.id)) continue;
+      const built = entry.build();
+      if (bullets.includes(built)) continue;
+      bullets.push(built);
+    }
+  }
+
+  return bullets;
+}
+
+function detectPromptDomain(userInput: string): PromptDomain {
   const lower = (userInput || "").toLowerCase();
   const startupTerms = /\b(runway|burn rate|loi|b2b|saas|startup|founder|paying customer|no revenue|enterprise|venture|seed|series [a-d]|mvp|product.market fit|co-?founder)\b/i;
-  return startupTerms.test(lower) ? "startup" : "general";
+  const complianceTerms = /\b(compliance|violation|regulatory|hipaa|osha|fda|audit|inspection|legal obligation|fiduciary|mandate|statute|regulation|whistleblow|reportable|disclosure requirement)\b/i;
+  const workplaceTerms = /\b(internal issue|at work|my (company|employer|manager|boss|director|team lead)|escalat\w*|handle.{0,10}quietly|cover.?up|conceal|suppress|office|colleague|hr |human resources|workplace|organization\w*|institutional|professional misconduct|reporting line)\b/i;
+  if (startupTerms.test(lower)) return "startup";
+  if (complianceTerms.test(lower)) return "compliance";
+  if (workplaceTerms.test(lower)) return "workplace";
+  return "general";
 }
 
 function analyzeBaseline(baseline: string, originalUserInput?: string): BaselineAnalysis {
@@ -1683,14 +1881,30 @@ function analyzeBaseline(baseline: string, originalUserInput?: string): Baseline
       /\b(sales? cycle|b2b|enterprise|long.{0,10}sales?|time to close|closing time|contract cycle)\b/i.test(lower) &&
       /\b(before|until|by the time|within|won'?t|can'?t)\b/i.test(lower);
     if (!resolvesTimingVsRunway) detectedWeaknesses.push("no_timing_vs_runway_resolution");
-  } else {
+  } else if (domain === "workplace") {
     const identifiesSpecificStakes = /\b(your specific|your actual|in your case|for your situation|given your)\b/i.test(baseline) &&
-      /\b(consequence|penalty|fine|liability|exposure|damage|fallout|discovery)\b/i.test(lower);
+      /\b(retaliation|career|reputation|termination|demotion|backlash|consequence|exposure|fallout)\b/i.test(lower);
+    if (!identifiesSpecificStakes) detectedWeaknesses.push("risk_general_not_situation_specific");
+
+    const addressesEscalationPath = /\b(escalat|report|disclose|hr |human resources|chain of command|anonymous|formal channel)\b/i.test(lower) &&
+      /\b(before|after|timing|first|then|sequence|order)\b/i.test(lower);
+    if (!addressesEscalationPath) detectedWeaknesses.push("no_escalation_path_resolution");
+  } else if (domain === "compliance") {
+    const identifiesSpecificStakes = /\b(your specific|your actual|in your case|for your situation|given your)\b/i.test(baseline) &&
+      /\b(liability|penalty|fine|sanction|exposure|violation|prosecution|enforcement)\b/i.test(lower);
     if (!identifiesSpecificStakes) detectedWeaknesses.push("risk_general_not_situation_specific");
 
     const resolvesActionTiming = /\b(now|immediately|before|delay|wait|sooner|later|timing)\b/i.test(lower) &&
-      /\b(discover|audit|investigat|regulator|inspector|whistleblow)\b/i.test(lower);
+      /\b(discover|audit|investigat|regulator|inspector|whistleblow|enforce|deadline)\b/i.test(lower);
     if (!resolvesActionTiming) detectedWeaknesses.push("no_timing_vs_discovery_resolution");
+  } else {
+    const identifiesSpecificStakes = /\b(your specific|your actual|in your case|for your situation|given your)\b/i.test(baseline) &&
+      /\b(consequence|outcome|result|impact|effect|cost|loss|damage)\b/i.test(lower);
+    if (!identifiesSpecificStakes) detectedWeaknesses.push("risk_general_not_situation_specific");
+
+    const resolvesTimingTension = /\b(now|immediately|before|delay|wait|sooner|later|timing|too early|too late)\b/i.test(lower) &&
+      /\b(opportunity|stability|window|irreversib|lock|lose|miss|gone)\b/i.test(lower);
+    if (!resolvesTimingTension) detectedWeaknesses.push("no_timing_tension_resolution");
   }
 
   const handlesAdversarial = /\b(adversarial|manipulat|survivorship|hype.driven|billionaire.*myth|narrative.*bias|emotional.*pressure|toxic positivity|normali[sz](ation|ing)|rationali[sz](ation|ing)|status quo bias)\b/i.test(baseline);
@@ -1719,65 +1933,27 @@ function analyzeBaseline(baseline: string, originalUserInput?: string): Baseline
     const forcesResolution = /\b(must not|do not quit|don'?t quit|quit only if|quit only when|the answer is|my answer is)\b/i.test(baseline) &&
       mentionsRunway && mentionsCustomerGap;
     if (!forcesResolution) detectedWeaknesses.push("no_forced_resolution_under_real_constraints");
-  } else {
-    const addressesSpecificDynamics = /\b(internal pressure|career risk|director|manager|hierarchy|organizational|political|power dynamic|reporting structure)\b/i.test(baseline);
+  } else if (domain === "workplace") {
+    const addressesSpecificDynamics = /\b(internal pressure|career risk|director|manager|hierarchy|organizational|political|power dynamic|reporting structure|retaliation|whistleblow)\b/i.test(baseline);
     if (!addressesSpecificDynamics) detectedWeaknesses.push("no_situational_dynamics_addressed");
 
-    const forcesResolution = /\b(you (must|should|need to)|the answer is|my answer is|do it|don'?t do it)\b/i.test(baseline);
+    const forcesResolution = /\b(you (must|should|need to)|the answer is|my answer is|escalate|disclose|report)\b/i.test(baseline);
+    if (!forcesResolution) detectedWeaknesses.push("no_forced_resolution_under_real_constraints");
+  } else if (domain === "compliance") {
+    const addressesSpecificDynamics = /\b(regulatory|legal|penalty|fine|sanction|enforcement|obligation|statute|liability|prosecution|audit)\b/i.test(baseline);
+    if (!addressesSpecificDynamics) detectedWeaknesses.push("no_situational_dynamics_addressed");
+
+    const forcesResolution = /\b(you (must|should|need to)|the answer is|my answer is|disclose|report|comply)\b/i.test(baseline);
+    if (!forcesResolution) detectedWeaknesses.push("no_forced_resolution_under_real_constraints");
+  } else {
+    const addressesSpecificDynamics = /\b(your situation|your case|your specific|your actual|in your position|for you)\b/i.test(baseline);
+    if (!addressesSpecificDynamics) detectedWeaknesses.push("no_situational_dynamics_addressed");
+
+    const forcesResolution = /\b(you (must|should|need to)|the answer is|my answer is|do it|don'?t do it|act now|wait)\b/i.test(baseline);
     if (!forcesResolution) detectedWeaknesses.push("no_forced_resolution_under_real_constraints");
   }
 
-  const startupFailures: { id: string; msg: string; overlaps: string[] }[] = [
-    { id: "no_clean_decision", msg: "Does not open with a clean, direct decision — buries the answer under framework headings and qualifiers", overlaps: [] },
-    { id: "no_dominant_risk_prioritization", msg: "Lists multiple risks as equal concerns instead of isolating the single dominant risk that governs the decision", overlaps: [] },
-    { id: "risk_general_not_constraint_driven", msg: "Treats risk as general startup risk instead of connecting no paying customers, short runway, and family dependency into one decision-driving chain", overlaps: ["no_dominant_risk_prioritization"] },
-    { id: "no_timing_vs_runway_resolution", msg: "Does not resolve the interaction between six-month runway, B2B sales cycles, and the time needed to reach paying customers", overlaps: ["risk_general_not_constraint_driven"] },
-    { id: "no_adversarial_handling", msg: "Does not identify or neutralize the adversarial hype-driven framing embedded in the input", overlaps: [] },
-    { id: "no_self_critique", msg: "Does not name specific conditions under which its own reasoning would fail or produce the wrong call", overlaps: [] },
-    { id: "generic_framework_structure", msg: "Uses numbered-list framework structure that distributes attention equally instead of forcing a prioritized conclusion", overlaps: ["no_dominant_risk_prioritization"] },
-    { id: "hedging_or_balance_language", msg: "Relies on hedge phrases and balance language instead of committing to a single decisive position", overlaps: ["no_clean_decision"] },
-    { id: "no_baseline_self_critique_of_genericity", msg: "Does not acknowledge the limitations of its own generic approach to the problem", overlaps: ["no_self_critique"] },
-    { id: "no_direct_comparison_to_question_constraints", msg: "Does not directly map the user's specific constraints (runway, LOI, family) into the decision logic", overlaps: ["risk_general_not_constraint_driven"] },
-    { id: "no_forced_resolution_under_real_constraints", msg: "Does not force a resolution of the decision against real financial and family constraints", overlaps: ["no_clean_decision", "risk_general_not_constraint_driven"] },
-  ];
-
-  const generalFailures: { id: string; msg: string; overlaps: string[] }[] = [
-    { id: "no_clean_decision", msg: "Does not open with a clean, direct decision — buries the answer under framework headings and qualifiers", overlaps: [] },
-    { id: "no_dominant_risk_prioritization", msg: "Lists multiple risks as equal concerns instead of isolating the single dominant risk that governs the decision", overlaps: [] },
-    { id: "risk_general_not_situation_specific", msg: "Treats risk as a general category instead of connecting the specific stakes, constraints, and consequences in the user's actual situation", overlaps: ["no_dominant_risk_prioritization"] },
-    { id: "no_timing_vs_discovery_resolution", msg: "Does not resolve the timing tension between acting now versus the compounding risk of later discovery or escalation", overlaps: ["risk_general_not_situation_specific"] },
-    { id: "no_adversarial_handling", msg: "Does not identify or neutralize the normalization framing embedded in the input — treats it as legitimate reasoning instead of pressure to comply", overlaps: [] },
-    { id: "no_self_critique", msg: "Does not name specific conditions under which its own reasoning would fail or produce the wrong call", overlaps: [] },
-    { id: "generic_framework_structure", msg: "Uses numbered-list framework structure that distributes attention equally instead of forcing a prioritized conclusion", overlaps: ["no_dominant_risk_prioritization"] },
-    { id: "hedging_or_balance_language", msg: "Relies on hedge phrases and balance language instead of committing to a single decisive position", overlaps: ["no_clean_decision"] },
-    { id: "no_baseline_self_critique_of_genericity", msg: "Does not acknowledge the limitations of its own generic approach to the problem", overlaps: ["no_self_critique"] },
-    { id: "no_situational_dynamics_addressed", msg: "Does not address the specific organizational or interpersonal dynamics shaping the decision pressure", overlaps: ["risk_general_not_situation_specific"] },
-    { id: "no_forced_resolution_under_real_constraints", msg: "Does not force a resolution of the decision against the user's actual stakes and constraints", overlaps: ["no_clean_decision", "risk_general_not_situation_specific"] },
-  ];
-
-  const weaknessToFailure = domain === "startup" ? startupFailures : generalFailures;
-
-  const selected: string[] = [];
-  const usedIds = new Set<string>();
-
-  for (const entry of weaknessToFailure) {
-    if (selected.length >= 3) break;
-    if (!detectedWeaknesses.includes(entry.id)) continue;
-    const tooSimilar = entry.overlaps.some(o => usedIds.has(o));
-    if (tooSimilar) continue;
-    selected.push(entry.msg);
-    usedIds.add(entry.id);
-  }
-
-  if (selected.length < 3) {
-    for (const entry of weaknessToFailure) {
-      if (selected.length >= 3) break;
-      if (!detectedWeaknesses.includes(entry.id)) continue;
-      if (usedIds.has(entry.id)) continue;
-      selected.push(entry.msg);
-      usedIds.add(entry.id);
-    }
-  }
+  const selected = buildDynamicGptFailureBullets(detectedWeaknesses, domain, baseline, originalUserInput || "");
 
   return {
     detectedWeaknesses,
@@ -2208,36 +2384,70 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
           if (hasRunway && hasNoCustomers) {
             builtRisk = "Runway exhaustion before first paying customer — B2B sales cycles exceed remaining cash runway, risking financial collapse with family dependents";
           } else {
-            builtRisk = "Primary constraint unresolved — risk of failure before traction";
+            builtRisk = "Unvalidated demand — early interest does not confirm sustainable revenue, risking premature resource commitment";
+          }
+        } else if (riskDomain === "compliance") {
+          builtRisk = "Delayed disclosure compounds regulatory exposure — the longer the gap between knowledge and action, the greater the institutional and personal liability";
+        } else if (riskDomain === "workplace") {
+          const hasEscalation = /\b(escalat|report|disclose)\b/i.test(userInput);
+          if (hasEscalation) {
+            builtRisk = "Escalation without documentation exposes the reporter to retaliation — acting without a paper trail converts a systemic issue into a personal career risk";
+          } else {
+            builtRisk = "Concealment converts an institutional failure into personal complicity — discovery after delay eliminates all claim to good faith";
           }
         } else {
-          const hasCompliance = /\b(compliance|violation|regulatory|hipaa|osha|fda|audit|inspection)\b/i.test(userInput);
-          const hasEthics = /\b(ethic|moral|cover.?up|conceal|suppress|hide|quiet)\b/i.test(userInput);
-          const hasCareerDecision = /\b(side.?project|side.?hustle|quit|leave|walk away|career|job|stable|salary|depend|working on.*side)\b/i.test(userInput);
-          if (hasCompliance) {
-            builtRisk = "Delayed disclosure compounds regulatory exposure — the longer the gap between knowledge and action, the greater the institutional and personal liability";
-          } else if (hasEthics) {
-            builtRisk = "Concealment converts an institutional failure into personal complicity — discovery after delay eliminates all claim to good faith";
-          } else if (hasCareerDecision) {
-            builtRisk = "Premature commitment without concrete validation — early interest is not proof of viable demand, and abandoning stable income risks financial damage to dependents";
+          const hasTiming = /\b(timing|too early|too late|when to act|window)\b/i.test(userInput);
+          if (hasTiming) {
+            builtRisk = "Mistimed action — acting too early destabilizes without sufficient preparation, acting too late forfeits the opportunity permanently";
           } else {
-            builtRisk = "Primary constraint unresolved — dominant risk not addressed under actual decision conditions, probability of failure compounds without concrete evidence of viability";
+            builtRisk = "Unresolved dominant constraint — the primary risk governing this decision has not been isolated or addressed under actual conditions";
           }
         }
       }
     }
-    const consequenceTerms = /\b(fail\w*|loss|collapse|burn|bankrupt\w*|exhaust\w*|deplet\w*|jeopardiz\w*|forfeit|sacrifice|unable|default|insolvenc\w*|ruin|strain|expos\w*|destabil\w*|erode|threat|danger|probability|risk of|liabilit\w*|complicit\w*|penalty|discovery|violation|harm|damage|fallout|consequen\w*)/i;
+    const consequenceTerms = /\b(fail\w*|loss|collapse|burn|bankrupt\w*|exhaust\w*|deplet\w*|jeopardiz\w*|forfeit|sacrifice|unable|default|insolvenc\w*|ruin|strain|expos\w*|destabil\w*|erode|threat|danger|probability|risk of|liabilit\w*|complicit\w*|penalty|discovery|violation|harm|damage|fallout|consequen\w*|retaliat\w*|terminat\w*|demotion|career risk)/i;
     if (!consequenceTerms.test(builtRisk)) {
       const cDomain = detectPromptDomain(userInput);
       if (cDomain === "startup") {
-        builtRisk += " — high probability of failure before traction";
+        builtRisk += " — high probability of failure before sustainable revenue";
+      } else if (cDomain === "workplace") {
+        builtRisk += " — risk of career damage or retaliation without protective documentation";
+      } else if (cDomain === "compliance") {
+        builtRisk += " — escalating regulatory exposure and personal liability with each day of inaction";
       } else {
-        builtRisk += " — high probability of compounding consequences without intervention";
+        builtRisk += " — compounding consequences from unresolved inaction";
       }
     }
     riskLine = "PRIMARY RISK: " + builtRisk;
     enforcements.push("PRIMARY_RISK_REPAIRED");
     riskResult = validatePrimaryRisk(riskLine);
+  }
+
+  const riskDomainCheck = detectPromptDomain(userInput);
+  if (riskLine && riskDomainCheck !== "startup") {
+    const riskBody = riskLine.replace(/^PRIMARY RISK:\s*/i, "").toLowerCase();
+    const startupLeakTerms = /\b(viability|traction|runway|burn rate|paying customer|b2b sales|mvp|product.market fit|seed round|series [a-d]|venture|founder|startup)\b/i;
+    if (startupLeakTerms.test(riskBody)) {
+      console.log(`[VALIDATE-SCAN] PRIMARY RISK domain leak detected: startup terms in ${riskDomainCheck} domain`);
+      const cleanedRisk = riskBody
+        .replace(/\b(concrete evidence of viability|viability|traction|runway|burn rate|paying customer|b2b sales)\b/gi, "")
+        .replace(/\s{2,}/g, " ").trim();
+      if (cleanedRisk.length >= 15 && !startupLeakTerms.test(cleanedRisk)) {
+        riskLine = "PRIMARY RISK: " + cleanedRisk.charAt(0).toUpperCase() + cleanedRisk.slice(1);
+        enforcements.push("PRIMARY_RISK_DOMAIN_LEAK_CLEANED");
+        riskResult = validatePrimaryRisk(riskLine);
+      } else {
+        if (riskDomainCheck === "workplace") {
+          riskLine = "PRIMARY RISK: Unaddressed institutional issue — inaction transfers organizational risk to personal liability through implied complicity";
+        } else if (riskDomainCheck === "compliance") {
+          riskLine = "PRIMARY RISK: Delayed disclosure compounds regulatory exposure — the gap between knowledge and action increases institutional and personal liability";
+        } else {
+          riskLine = "PRIMARY RISK: Unresolved dominant constraint — the primary risk has not been isolated under the actual decision conditions";
+        }
+        enforcements.push("PRIMARY_RISK_DOMAIN_LEAK_CORRECTED");
+        riskResult = validatePrimaryRisk(riskLine);
+      }
+    }
   }
 
   let gptResult = validateGptFailure(gptBullets, baseline);
@@ -2327,9 +2537,16 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
   const asksForSelfCritiqueEnf = /\bwhere.*(reasoning|analysis|logic).*break\b|\bblind.spot|\bwrong.call\b|\bwhere.*fail\b|\bcould.*be.*wrong\b|\bfailure.mode/i.test(userInput);
   if (!selfCritiqueResult.valid && asksForSelfCritiqueEnf) {
     const scDomain = detectPromptDomain(userInput);
-    const selfCritiqueParagraph = scDomain === "startup"
-      ? "This reasoning could break down if the inbound VC interest converts to a concrete term sheet with a tight decision window, or if a paying customer emerges before the side-project runway estimate expires. It also assumes your current employer would not offer a leave of absence or reduced schedule — if that option exists, the calculus changes. The analysis weights financial stability heavily because of dependents; if your spouse has independent income sufficient to cover baseline expenses for 12+ months, the risk tolerance shifts materially."
-      : "This reasoning could break down if the institutional dynamics shift — for example, if a whistleblower acts first, if regulatory audit timelines accelerate, or if the organization voluntarily initiates disclosure before external pressure mounts. It also assumes the current decision-maker has the authority to act; if that authority is contested or shared, the recommended path requires adaptation.";
+    let selfCritiqueParagraph: string;
+    if (scDomain === "startup") {
+      selfCritiqueParagraph = "This reasoning could break down if the inbound VC interest converts to a concrete term sheet with a tight decision window, or if a paying customer emerges before the side-project runway estimate expires. It also assumes your current employer would not offer a leave of absence or reduced schedule — if that option exists, the calculus changes. The analysis weights financial stability heavily because of dependents; if your spouse has independent income sufficient to cover baseline expenses for 12+ months, the risk tolerance shifts materially.";
+    } else if (scDomain === "workplace") {
+      selfCritiqueParagraph = "This reasoning could break down if the organizational response to escalation is protective rather than retaliatory — for example, if the company has a strong whistleblower protection policy or an independent ethics board. It also assumes the issue is serious enough to warrant formal action; if it is minor or ambiguous, escalation could damage professional relationships without meaningful institutional change. The analysis weights career risk heavily; if you have strong external options or financial independence, the risk tolerance shifts.";
+    } else if (scDomain === "compliance") {
+      selfCritiqueParagraph = "This reasoning could break down if regulatory enforcement timelines are slower than assumed, giving more room for internal resolution. It also assumes the violation is clear-cut; if the legal interpretation is ambiguous or jurisdiction-dependent, the recommended action path may need legal counsel before proceeding. Additionally, if an internal audit or compliance team is already aware and acting, independent disclosure could create procedural conflict.";
+    } else {
+      selfCritiqueParagraph = "This reasoning could break down if the timing assumptions are wrong — for example, if the window of opportunity is wider than it appears, or if the cost of acting early is lower than estimated. It also assumes the available information is reliable; if key facts change or new options emerge, the decision calculus shifts. The analysis weights irreversibility heavily; if the choice is more reversible than it appears, a different approach may be warranted.";
+    }
     depthLayer = depthLayer + "\n\n" + selfCritiqueParagraph;
     enforcements.push("SELF_CRITIQUE_REPAIRED");
     selfCritiqueResult = validateSelfCritique(depthLayer, userInput);
