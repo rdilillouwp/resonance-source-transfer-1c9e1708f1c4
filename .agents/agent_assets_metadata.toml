@@ -342,3 +342,9 @@ id = "R8HHR3FEkBDkQXqSDpGzz"
 uri = "file://resonance-session-494-report.txt"
 type = "text"
 title = "RESONANCE Session 494 — Validation Report"
+
+[[outputs]]
+id = "EhcRKd6d19daKgD2o3GgH"
+uri = "file://resonance-session-495-report.txt"
+type = "text"
+title = "RESONANCE Session 495 — Live Validation Report (New 7-Component System)"
