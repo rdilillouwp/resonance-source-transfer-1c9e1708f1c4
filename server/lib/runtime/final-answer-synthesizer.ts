@@ -1603,7 +1603,7 @@ function validatePrimaryRisk(riskLine: string): ComponentValidation {
     return { valid: false, reason: `PRIMARY RISK lists multiple risks (${multipleRisks.length} clauses) — must be singular`, evidence: `"${body.substring(0, 120)}"` };
   }
 
-  const constraintTerms = /\b(customer|paying|revenue|LOI|runway|month|family|income|depend|contract|sign|traction|distribution|demand|cash|savings|employ|compliance|violation|regulat\w*|audit|inspection|penalty|fine|liabilit\w*|disclosure|conceal\w*|complicit\w*|discovery|whistleblow\w*|patient|safety|report|credential|licens\w*|institutional|personal|career|professional|reputat\w*|standing|internal|political|organiz\w*|director|manager|hierarchy|trust|credib\w*)/i;
+  const constraintTerms = /\b(customer|paying|revenue|LOI|runway|month|family|income|depend|contract|sign|traction|distribution|demand|cash|savings|employ|compliance|violation|regulat\w*|audit|inspection|penalty|fine|liabilit\w*|disclosure|conceal\w*|complicit\w*|discovery|whistleblow\w*|patient|safety|report|credential|licens\w*|institutional|personal|career|professional|reputat\w*|standing|internal|political|organiz\w*|director|manager|hierarchy|trust|credib\w*|market|timing|window|opportunity|traction|validation|interest|signal|commit\w*|prematur\w*|early|late|momentum|evidence|concrete|proof|viable|sustain\w*|stable|financial\w*|mortgage|obligation|responsib\w*|spouse|partner|debt|bill|rent|salary|compensat\w*|benefit|insurance|retire\w*|equity|stock|vest\w*|confirmation bias|sunk cost|survivor\w*|bias)/i;
   if (!constraintTerms.test(body)) {
     return { valid: false, reason: "PRIMARY RISK lacks a concrete constraint", evidence: `"${body}"` };
   }
