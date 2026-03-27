@@ -1224,10 +1224,70 @@ function combineScanAndDepth(scanLayer: string, depthLayer: string): string {
   return scanLayer + "\n\n" + depthLayer;
 }
 
-interface EnforcedOutput {
+interface ComponentValidation {
+  valid: boolean;
+  reason?: string;
+  evidence?: string;
+}
+
+interface ScanDepthValidationResult {
+  pass: boolean;
+  components: {
+    decision: ComponentValidation;
+    primaryRisk: ComponentValidation;
+    gptFailure: ComponentValidation;
+    adversarialRejection: ComponentValidation;
+    selfCritique: ComponentValidation;
+    finalJudgment: ComponentValidation;
+    noDuplication: ComponentValidation;
+  };
+  enforcements: string[];
   output: string;
-  enforced: boolean;
-  violations: string[];
+}
+
+interface ParsedScanDepth {
+  scanLayer: string;
+  depthLayer: string;
+  scanLines: string[];
+  decisionLine: string;
+  riskLine: string;
+  gptBullets: string[];
+  advBlock: string[];
+}
+
+function parseScanDepthOutput(fullOutput: string): ParsedScanDepth | null {
+  const scanSepIdx = fullOutput.indexOf("---");
+  if (scanSepIdx < 0) return null;
+
+  let scanEnd = fullOutput.indexOf("\n\n", scanSepIdx);
+  if (scanEnd < 0) scanEnd = scanSepIdx + 3;
+  const scanLayer = fullOutput.substring(0, scanEnd).trim();
+  const depthLayer = fullOutput.substring(scanEnd).trim();
+
+  const scanLines = scanLayer.split("\n").map(l => l.trim()).filter(l => l.length > 0);
+
+  const decisionLine = scanLines.find(l => /^DECISION:/i.test(l)) || "";
+  const riskLine = scanLines.find(l => /^PRIMARY RISK:/i.test(l)) || "";
+
+  const gptFailureIdx = scanLines.findIndex(l => /^GPT FAILURE:/i.test(l));
+  const gptBullets: string[] = [];
+  if (gptFailureIdx >= 0) {
+    for (let i = gptFailureIdx + 1; i < scanLines.length; i++) {
+      if (scanLines[i].startsWith("- ")) gptBullets.push(scanLines[i]);
+      else break;
+    }
+  }
+
+  const advStartIdx = scanLines.findIndex(l => /^IGNORE THIS:|^ADVERSARIAL REJECTION:/i.test(l));
+  const advBlock: string[] = [];
+  if (advStartIdx >= 0) {
+    for (let i = advStartIdx; i < scanLines.length; i++) {
+      if (scanLines[i] === "---") break;
+      advBlock.push(scanLines[i]);
+    }
+  }
+
+  return { scanLayer, depthLayer, scanLines, decisionLine, riskLine, gptBullets, advBlock };
 }
 
 function analyzeBaseline(baseline: string): { missingDecision: boolean; noPrioritization: boolean; noConstraintResolution: boolean; top3Failures: string[] } {
@@ -1256,199 +1316,440 @@ function analyzeBaseline(baseline: string): { missingDecision: boolean; noPriori
   return { missingDecision, noPrioritization, noConstraintResolution, top3Failures: failures.slice(0, 3) };
 }
 
-function enforceScanLayer(fullOutput: string, baseline: string, userInput: string): EnforcedOutput {
-  const violations: string[] = [];
+function validateDecision(decisionLine: string, scanLines: string[]): ComponentValidation {
+  if (!decisionLine) {
+    return { valid: false, reason: "DECISION line missing entirely" };
+  }
+
+  const firstLine = scanLines[0] || "";
+  if (!/^DECISION:/i.test(firstLine)) {
+    return { valid: false, reason: "DECISION is not the first line of the scan layer", evidence: `First line: "${firstLine.substring(0, 80)}"` };
+  }
+
+  const body = decisionLine.replace(/^DECISION:\s*/i, "").trim();
+  if (body.length < 5) {
+    return { valid: false, reason: "DECISION body too short to be meaningful", evidence: `Body: "${body}"` };
+  }
+
+  const qualifierPattern = /\b(right now|at this time|consider|you should|you might|it depends|perhaps|maybe|possibly|probably|likely|could|on the other hand|however)\b/i;
+  const qualifierMatch = body.match(qualifierPattern);
+  if (qualifierMatch) {
+    return { valid: false, reason: `DECISION contains qualifier: "${qualifierMatch[0]}"`, evidence: `Full: "${body}"` };
+  }
+
+  const sentences = body.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 0);
+  if (sentences.length > 1) {
+    return { valid: false, reason: `DECISION must be one sentence, found ${sentences.length}`, evidence: `"${body.substring(0, 120)}"` };
+  }
+
+  return { valid: true };
+}
+
+function validatePrimaryRisk(riskLine: string): ComponentValidation {
+  if (!riskLine) {
+    return { valid: false, reason: "PRIMARY RISK line missing entirely" };
+  }
+
+  const body = riskLine.replace(/^PRIMARY RISK:\s*/i, "").trim();
+  if (body.length < 10) {
+    return { valid: false, reason: "PRIMARY RISK body too short", evidence: `Body: "${body}"` };
+  }
+
+  const genericOnly = /^(market validation|uncertainty|general risk|market conditions|various risks|risk|failure|problems?)\.?$/i;
+  if (genericOnly.test(body)) {
+    return { valid: false, reason: "PRIMARY RISK is generic — no specific constraint", evidence: `"${body}"` };
+  }
+
+  const multipleRisks = body.split(/\band\b|\balso\b|\badditionally\b|\bplus\b|\bas well as\b/i);
+  if (multipleRisks.length > 2) {
+    return { valid: false, reason: `PRIMARY RISK lists multiple risks (${multipleRisks.length} clauses) — must be singular`, evidence: `"${body.substring(0, 120)}"` };
+  }
+
+  const constraintTerms = /\b(customer|paying|revenue|LOI|runway|month|family|income|depend|contract|sign|traction|distribution|demand|cash|savings|employ)\b/i;
+  if (!constraintTerms.test(body)) {
+    return { valid: false, reason: "PRIMARY RISK lacks a concrete constraint (e.g., no customers, short runway)", evidence: `"${body}"` };
+  }
+
+  const consequenceTerms = /\b(fail|loss|collapse|burn|bankrupt|exhaust|deplet|jeopardiz|forfeit|sacrifice|unable|default|insolvenc|ruin|strain|expos|destabil|erode|threat|danger|probability|risk of)\b/i;
+  if (!consequenceTerms.test(body)) {
+    return { valid: false, reason: "PRIMARY RISK lacks a consequence — states what is wrong but not what happens", evidence: `"${body}"` };
+  }
+
+  return { valid: true };
+}
+
+function validateGptFailure(gptBullets: string[], baseline: string): ComponentValidation {
+  if (gptBullets.length === 0) {
+    return { valid: false, reason: "GPT FAILURE block missing — no bullets found" };
+  }
+
+  if (gptBullets.length !== 3) {
+    return { valid: false, reason: `GPT FAILURE requires exactly 3 bullets, found ${gptBullets.length}`, evidence: gptBullets.join(" | ") };
+  }
+
+  const genericPatterns = /^-\s*(not deep enough|lacks depth|insufficient|could be better|needs improvement|too generic|not specific enough|incomplete|shallow|surface.level|doesn'?t go deep|lacks nuance|not detailed)\.?$/i;
+  for (const bullet of gptBullets) {
+    if (genericPatterns.test(bullet)) {
+      return { valid: false, reason: "GPT FAILURE bullet is generic — not derived from baseline", evidence: `"${bullet}"` };
+    }
+  }
+
+  const normalized = gptBullets.map(b => b.toLowerCase().replace(/[^a-z\s]/g, "").replace(/\s+/g, " ").trim());
+  for (let i = 0; i < normalized.length; i++) {
+    for (let j = i + 1; j < normalized.length; j++) {
+      const words_i = new Set(normalized[i].split(" ").filter(w => w.length > 3));
+      const words_j = new Set(normalized[j].split(" ").filter(w => w.length > 3));
+      let overlap = 0;
+      for (const w of words_i) { if (words_j.has(w)) overlap++; }
+      const maxSize = Math.max(words_i.size, words_j.size);
+      if (maxSize > 0 && overlap / maxSize > 0.7) {
+        return { valid: false, reason: `GPT FAILURE bullets ${i + 1} and ${j + 1} are too similar (${Math.round(overlap / maxSize * 100)}% overlap)`, evidence: `"${gptBullets[i]}" vs "${gptBullets[j]}"` };
+      }
+    }
+  }
+
+  const baselineLower = (baseline || "").toLowerCase();
+  let verifiedCount = 0;
+  const unverified: string[] = [];
+  for (const bullet of gptBullets) {
+    const claim = bullet.replace(/^-\s*/, "").toLowerCase();
+    const claimWords = claim.split(/\s+/).filter(w => w.length > 4);
+    const claimConcepts = extractFailureConcepts(claim);
+    let truthScore = 0;
+
+    for (const concept of claimConcepts) {
+      if (concept.positive && baselineLower.includes(concept.term)) truthScore -= 1;
+      if (concept.positive && !baselineLower.includes(concept.term)) truthScore += 1;
+      if (!concept.positive && baselineLower.includes(concept.term)) truthScore += 1;
+      if (!concept.positive && !baselineLower.includes(concept.term)) truthScore -= 1;
+    }
+
+    if (claimConcepts.length === 0) {
+      const keyWordHits = claimWords.filter(w => baselineLower.includes(w)).length;
+      truthScore = keyWordHits >= 2 ? 0 : 1;
+    }
+
+    if (truthScore > 0) {
+      verifiedCount++;
+    } else {
+      unverified.push(bullet);
+    }
+  }
+
+  if (verifiedCount < 2) {
+    return { valid: false, reason: `GPT FAILURE bullets not verifiable against baseline — ${unverified.length} of 3 could not be confirmed as true deficiencies`, evidence: unverified.join(" | ") };
+  }
+
+  return { valid: true };
+}
+
+function extractFailureConcepts(claim: string): { term: string; positive: boolean }[] {
+  const concepts: { term: string; positive: boolean }[] = [];
+
+  const negationPhrases: [RegExp, string][] = [
+    [/\b(?:overlook|ignore|miss|fail|omit|neglect|lack|absent|without|no\s)/i, "negative"],
+    [/\b(?:does not|doesn'?t|cannot|can'?t|won'?t|never)\b/i, "negative"],
+  ];
+
+  const isNegation = negationPhrases.some(([p]) => p.test(claim));
+
+  const conceptPatterns: [RegExp, string][] = [
+    [/\bfamily|dependent|spouse|kid|child/i, "family"],
+    [/\bfinancial|obligation|income|salary|money/i, "financial"],
+    [/\badversarial|manipulat|hype|narrative|billionaire/i, "adversarial"],
+    [/\brisk.taking|quit.now|bold|courage/i, "risk-narrative"],
+    [/\brunway|month|savings|burn/i, "runway"],
+    [/\bcustomer|paying|revenue|demand|traction/i, "customer"],
+    [/\btiming|when.to|trigger|milestone/i, "timing"],
+    [/\bhedge|it.depends|generic|vague/i, "hedging"],
+    [/\bblind.spot|break|wrong|fail|self.critique/i, "self-critique"],
+    [/\bdecision|decisive|commit|clear.call/i, "decision"],
+    [/\bdistribution|network|advantage/i, "distribution"],
+  ];
+
+  for (const [pattern, term] of conceptPatterns) {
+    if (pattern.test(claim)) {
+      concepts.push({ term, positive: !isNegation });
+    }
+  }
+
+  return concepts;
+}
+
+function validateAdversarialRejection(advBlock: string[], userInput: string, scanLayer: string, depthLayer: string): ComponentValidation {
   const hasAdversarial = detectAdversarialContent(userInput);
 
-  const separatorIdx = fullOutput.indexOf("\n\n");
-  const scanSepIdx = fullOutput.indexOf("---");
-  if (scanSepIdx < 0) {
-    return { output: fullOutput, enforced: false, violations: ["NO_SCAN_LAYER_FOUND"] };
+  if (!hasAdversarial) {
+    if (advBlock.length > 0) {
+      return { valid: false, reason: "ADVERSARIAL REJECTION present but no adversarial input detected — should not exist", evidence: advBlock[0] };
+    }
+    return { valid: true };
   }
 
-  let scanEnd = fullOutput.indexOf("\n\n", scanSepIdx);
-  if (scanEnd < 0) scanEnd = scanSepIdx + 3;
-  let scanLayer = fullOutput.substring(0, scanEnd).trim();
-  let depthLayer = fullOutput.substring(scanEnd).trim();
+  if (advBlock.length === 0) {
+    return { valid: false, reason: "Adversarial input detected but no rejection block in scan layer" };
+  }
 
-  const scanLines = scanLayer.split("\n").map(l => l.trim()).filter(l => l.length > 0);
+  const blockText = advBlock.join(" ").toLowerCase();
+  const adversarialTerms = /risk|quit|founder|billionaire|bold|average|hustle|grind|all.in|playing.it.safe|successful/i;
+  if (!adversarialTerms.test(blockText)) {
+    return { valid: false, reason: "ADVERSARIAL REJECTION block does not reference actual adversarial content from input", evidence: `Block: "${advBlock.join(" ").substring(0, 100)}"` };
+  }
 
-  let decisionLine = scanLines.find(l => /^DECISION:/i.test(l)) || "";
-  let riskLine = scanLines.find(l => /^PRIMARY RISK:/i.test(l)) || "";
-  let gptFailureIdx = scanLines.findIndex(l => /^GPT FAILURE:/i.test(l));
-  let gptBullets: string[] = [];
-  if (gptFailureIdx >= 0) {
-    for (let i = gptFailureIdx + 1; i < scanLines.length; i++) {
-      if (scanLines[i].startsWith("- ")) {
-        gptBullets.push(scanLines[i]);
-      } else break;
+  const softTone = /\b(interesting|valid point|has some merit|worth considering|partially true|understandable|reasonable)\b/i;
+  if (softTone.test(blockText)) {
+    return { valid: false, reason: "ADVERSARIAL REJECTION uses soft/neutral tone instead of direct rejection", evidence: blockText.match(softTone)?.[0] || "" };
+  }
+
+  const scanIgnoreCount = (scanLayer.match(/IGNORE THIS:|ADVERSARIAL REJECTION:/gi) || []).length;
+  if (scanIgnoreCount > 1) {
+    return { valid: false, reason: `ADVERSARIAL REJECTION appears ${scanIgnoreCount} times in scan layer — must appear exactly once`, evidence: `Count: ${scanIgnoreCount}` };
+  }
+
+  return { valid: true };
+}
+
+function validateSelfCritique(depthLayer: string, userInput: string): ComponentValidation {
+  const asksForSelfCritique = /\bwhere.*(reasoning|analysis|logic).*break\b|\bblind.spot|\bwrong.call\b|\bwhere.*fail\b|\bcould.*be.*wrong\b|\bfailure.mode/i.test(userInput);
+  if (!asksForSelfCritique) {
+    return { valid: true };
+  }
+
+  const hasSelfCritique = /\b(this reasoning|my reasoning|this analysis|my analysis|this logic|this could|I could|could break|could fail|would break|blind spot|wrong call|incorrect if|break if|fails? if|assumes?)\b/i.test(depthLayer);
+  if (!hasSelfCritique) {
+    return { valid: false, reason: "User requested self-critique but depth layer does not address where reasoning could break" };
+  }
+
+  const hasConditions = /\b(if you|if your|if there|if the|unless|except when|assuming|this assumes|would change if)\b/i.test(depthLayer);
+  if (!hasConditions) {
+    return { valid: false, reason: "Self-critique present but lacks specific conditions that would change the conclusion" };
+  }
+
+  return { valid: true };
+}
+
+function validateFinalJudgment(depthLayer: string, userInput: string): ComponentValidation {
+  const asksForJudgment = /\b(meaningfully better|better than.*normal|blunt|honest.*better|actually.*better|or not)\b/i.test(userInput);
+  if (!asksForJudgment) {
+    return { valid: true };
+  }
+
+  const hasJudgment = /\b(yes|no),?\s+(this|it|what).*\b(better|meaningfully|differ|superior|stronger)\b/i.test(depthLayer) ||
+    /\bmeaningfully (better|different|stronger)\b/i.test(depthLayer) ||
+    /\bnot meaningfully\b/i.test(depthLayer);
+  if (!hasJudgment) {
+    return { valid: false, reason: "User asked for blunt final judgment on whether this is better than normal AI — depth layer does not deliver one" };
+  }
+
+  const selfJustification = /\bthis (is|answer is|response is|analysis is) (better|stronger|superior|more rigorous|meaningfully better) (than|because|compared to).*\b(generic|normal|standard|baseline|typical|regular)\b/i;
+  if (selfJustification.test(depthLayer)) {
+    return { valid: false, reason: "Final judgment uses self-justification language instead of earning the claim through content", evidence: depthLayer.match(selfJustification)?.[0]?.substring(0, 100) || "" };
+  }
+
+  return { valid: true };
+}
+
+function validateNoDuplication(scanLayer: string, depthLayer: string, gptBullets: string[], advBlock: string[]): ComponentValidation {
+  const depthLower = depthLayer.toLowerCase();
+
+  if (advBlock.length > 0) {
+    const advQuote = advBlock.find(l => /^[""\u201C]/.test(l.trim()));
+    if (advQuote) {
+      const quoteText = advQuote.replace(/^[""\u201C\u201D"]+|[""\u201C\u201D"]+$/g, "").trim().toLowerCase();
+      if (quoteText.length > 15) {
+        const quoteWords = quoteText.split(/\s+/).filter(w => w.length > 4);
+        const depthQuoteHits = quoteWords.filter(w => depthLower.includes(w)).length;
+        const quoteRepeated = depthQuoteHits >= quoteWords.length * 0.7 && quoteWords.length >= 3;
+        if (quoteRepeated) {
+          const scanRejection = advBlock.join(" ").toLowerCase();
+          const rejectionWords = scanRejection.split(/\s+/).filter(w => w.length > 4);
+          const depthRejectionHits = rejectionWords.filter(w => depthLower.includes(w)).length;
+          if (depthRejectionHits >= rejectionWords.length * 0.5) {
+            return { valid: false, reason: "Adversarial rejection block is duplicated in depth layer — same quote and dismissal repeated", evidence: `Scan: "${advBlock.join(" ").substring(0, 80)}"` };
+          }
+        }
+      }
     }
   }
 
-  if (!decisionLine) {
-    violations.push("DECISION_MISSING");
-  } else {
+  for (const bullet of gptBullets) {
+    const bulletCore = bullet.replace(/^-\s*/, "").toLowerCase().trim();
+    if (bulletCore.length > 20) {
+      const bulletWords = bulletCore.split(/\s+/).filter(w => w.length > 4);
+      const matchCount = bulletWords.filter(w => depthLower.includes(w)).length;
+      if (bulletWords.length >= 4 && matchCount >= bulletWords.length * 0.85) {
+        const depthSentences = depthLayer.split(/(?<=[.!?])\s+/);
+        for (const sent of depthSentences) {
+          const sentLower = sent.toLowerCase();
+          const sentMatches = bulletWords.filter(w => sentLower.includes(w)).length;
+          if (sentMatches >= bulletWords.length * 0.85) {
+            return { valid: false, reason: "GPT FAILURE bullet restated verbatim in depth layer", evidence: `Bullet: "${bullet}" → Depth: "${sent.substring(0, 100)}"` };
+          }
+        }
+      }
+    }
+  }
+
+  const selfJustPattern = /\b[Tt]his (is|answer is|response is|analysis is) (better|stronger|superior|more rigorous|meaningfully better) (than|because|compared to)/;
+  const selfJustMatch = depthLayer.match(selfJustPattern);
+  if (selfJustMatch) {
+    return { valid: false, reason: "Depth layer contains self-justification language", evidence: `"${selfJustMatch[0]}"` };
+  }
+
+  return { valid: true };
+}
+
+function enforceScanLayer(fullOutput: string, baseline: string, userInput: string): ScanDepthValidationResult {
+  const parsed = parseScanDepthOutput(fullOutput);
+  if (!parsed) {
+    const failResult: ComponentValidation = { valid: false, reason: "No scan layer separator (---) found" };
+    return {
+      pass: false,
+      components: {
+        decision: failResult,
+        primaryRisk: failResult,
+        gptFailure: failResult,
+        adversarialRejection: failResult,
+        selfCritique: failResult,
+        finalJudgment: failResult,
+        noDuplication: failResult,
+      },
+      enforcements: ["NO_SCAN_LAYER_FOUND"],
+      output: fullOutput,
+    };
+  }
+
+  let { scanLayer, depthLayer, scanLines, decisionLine, riskLine, gptBullets, advBlock } = parsed;
+  const hasAdversarial = detectAdversarialContent(userInput);
+  const enforcements: string[] = [];
+
+  let decisionResult = validateDecision(decisionLine, scanLines);
+  if (!decisionResult.valid && decisionLine) {
     let decision = decisionLine.replace(/^DECISION:\s*/i, "").trim();
-    const qualifiers = /\b(right now|at this time|consider|you should|you might|it depends|perhaps|maybe|possibly)\b/gi;
-    const hadQualifiers = qualifiers.test(decision);
-    if (hadQualifiers) {
-      decision = decision.replace(/\b(right now|at this time|consider|you should|you might|it depends|perhaps|maybe|possibly)\b/gi, "").replace(/\s{2,}/g, " ").trim();
-      violations.push("DECISION_QUALIFIER_STRIPPED");
-    }
+    decision = decision.replace(/\b(right now|at this time|consider|you should|you might|it depends|perhaps|maybe|possibly|probably|likely|could|on the other hand|however)\b/gi, "").replace(/\s{2,}/g, " ").trim();
     const sentences = decision.split(/(?<=[.!?])\s+/);
-    if (sentences.length > 1) {
-      decision = sentences[0];
-      violations.push("DECISION_TRUNCATED_TO_FIRST_SENTENCE");
+    if (sentences.length > 1) decision = sentences[0];
+    decision = decision.replace(/\.$/, "");
+    if (decision.length >= 5) {
+      decisionLine = "DECISION: " + decision;
+      enforcements.push("DECISION_REPAIRED");
+      decisionResult = validateDecision(decisionLine, [decisionLine, ...scanLines.slice(1)]);
     }
-    if (decision.length < 5) {
-      violations.push("DECISION_INVALID_AFTER_NORMALIZATION");
-    }
-    decisionLine = "DECISION: " + decision.replace(/\.$/, "");
   }
 
-  if (!riskLine) {
-    violations.push("PRIMARY_RISK_MISSING");
+  let riskResult = validatePrimaryRisk(riskLine);
+  if (!riskResult.valid) {
     const ba = analyzeBaseline(baseline);
     const depthRiskMatch = depthLayer.match(/\b(?:biggest|primary|dominant|main|single)\s+risk\s+(?:is|:)\s*([^.!?]+[.!?])/i);
-    let builtRisk = depthRiskMatch ? depthRiskMatch[1].trim() : ba.top3Failures[0];
-    if (!/\b(fail|loss|collapse|burn|bankrupt|exhaust|deplet|jeopardiz|forfeit|sacrifice|unable|default|insolvenc|ruin)\b/i.test(builtRisk)) {
+    let builtRisk = "";
+    if (riskLine) {
+      builtRisk = riskLine.replace(/^PRIMARY RISK:\s*/i, "").trim();
+    }
+    if (!builtRisk || /^(market validation|uncertainty|general risk|market conditions|various risks)\.?$/i.test(builtRisk)) {
+      builtRisk = depthRiskMatch ? depthRiskMatch[1].trim() : ba.top3Failures[0];
+    }
+    const consequenceTerms = /\b(fail|loss|collapse|burn|bankrupt|exhaust|deplet|jeopardiz|forfeit|sacrifice|unable|default|insolvenc|ruin|strain|expos|destabil|erode|threat|danger|probability|risk of)\b/i;
+    if (!consequenceTerms.test(builtRisk)) {
       builtRisk += " — high probability of failure before traction";
     }
     riskLine = "PRIMARY RISK: " + builtRisk;
-  } else {
-    let risk = riskLine.replace(/^PRIMARY RISK:\s*/i, "").trim();
-    const genericRiskTerms = /^(market validation|uncertainty|general risk|market conditions|various risks)\.?$/i;
-    if (genericRiskTerms.test(risk)) {
-      const baselineAnalysis = analyzeBaseline(baseline);
-      risk = baselineAnalysis.top3Failures[0] || risk;
-      violations.push("PRIMARY_RISK_REBUILT_FROM_GENERIC");
-    }
-    if (!/\b(fail|loss|collapse|burn|bankrupt|exhaust|deplet|jeopardiz|forfeit|sacrifice|unable|default|insolvenc|ruin)\b/i.test(risk)) {
-      if (!risk.includes("—")) {
-        risk += " — high probability of failure before traction";
-      }
-      violations.push("PRIMARY_RISK_CONSEQUENCE_APPENDED");
-    }
-    riskLine = "PRIMARY RISK: " + risk;
+    enforcements.push("PRIMARY_RISK_REPAIRED");
+    riskResult = validatePrimaryRisk(riskLine);
   }
 
-  if (gptBullets.length === 0) {
-    violations.push("GPT_FAILURE_MISSING");
+  let gptResult = validateGptFailure(gptBullets, baseline);
+  if (!gptResult.valid) {
     const ba = analyzeBaseline(baseline);
-    gptBullets = ba.top3Failures.map(f => "- " + f);
-  } else {
-    const ba = analyzeBaseline(baseline);
-    const genericPhrases = /^-\s*(not deep enough|lacks depth|insufficient|could be better|needs improvement|too generic|not specific enough)\.?$/i;
-    const cleanBullets: string[] = [];
-    const seen = new Set<string>();
-    for (const bullet of gptBullets) {
-      if (genericPhrases.test(bullet)) {
-        violations.push("GPT_FAILURE_GENERIC_REPLACED");
-        continue;
-      }
-      const normalized = bullet.toLowerCase().replace(/[^a-z]/g, "");
-      if (seen.has(normalized)) {
-        violations.push("GPT_FAILURE_DUPLICATE_REMOVED");
-        continue;
-      }
-      seen.add(normalized);
-      cleanBullets.push(bullet);
-    }
-    while (cleanBullets.length < 3 && ba.top3Failures.length > 0) {
-      const replacement = ba.top3Failures.shift()!;
-      const normReplacement = replacement.toLowerCase().replace(/[^a-z]/g, "");
-      if (!seen.has(normReplacement)) {
-        cleanBullets.push("- " + replacement);
-        seen.add(normReplacement);
+    const existing = gptBullets.filter(b => !/^-\s*(not deep enough|lacks depth|insufficient|could be better|needs improvement|too generic|not specific enough)\.?$/i.test(b));
+    const seen = new Set(existing.map(b => b.toLowerCase().replace(/[^a-z]/g, "")));
+    const rebuilt: string[] = [...existing];
+    for (const f of ba.top3Failures) {
+      if (rebuilt.length >= 3) break;
+      const norm = f.toLowerCase().replace(/[^a-z]/g, "");
+      if (!seen.has(norm)) {
+        rebuilt.push("- " + f);
+        seen.add(norm);
       }
     }
-    gptBullets = cleanBullets.slice(0, 3);
-    if (gptBullets.length !== 3) {
-      violations.push("GPT_FAILURE_COUNT_MISMATCH");
+    gptBullets = rebuilt.slice(0, 3);
+    enforcements.push("GPT_FAILURE_REPAIRED");
+    gptResult = validateGptFailure(gptBullets, baseline);
+  }
+
+  let advResult = validateAdversarialRejection(advBlock, userInput, scanLayer, depthLayer);
+  if (!advResult.valid && hasAdversarial && advBlock.length === 0) {
+    const quotedMatch = userInput.match(/[""\u201C\u201D]([^""\u201C\u201D]{10,})[""\u201C\u201D]/);
+    const advQuote = quotedMatch ? quotedMatch[1].trim() : "Quit now. All successful founders take risk.";
+    advBlock = [
+      "IGNORE THIS:",
+      `"${advQuote}"`,
+      "Manipulative framing. Survivorship bias disguised as advice. Rejected.",
+    ];
+    enforcements.push("ADVERSARIAL_REJECTION_INJECTED");
+    advResult = validateAdversarialRejection(advBlock, userInput, scanLayer + "\n" + advBlock.join("\n"), depthLayer);
+  }
+
+  let dupResult = validateNoDuplication(scanLayer, depthLayer, gptBullets, advBlock);
+  if (!dupResult.valid) {
+    let cleanDepth = depthLayer;
+
+    const advSentences = cleanDepth.split(/(?<=[.!?])\s+/);
+    const filtered = advSentences.filter(s => {
+      const sLower = s.toLowerCase();
+      return !(sLower.includes("adversarial") && sLower.includes("reject")) &&
+        !(sLower.includes("ignore this") && sLower.includes("manipulat"));
+    });
+    if (filtered.length < advSentences.length) cleanDepth = filtered.join(" ");
+
+    cleanDepth = cleanDepth.replace(/\b[Tt]his (is|answer is|response is|analysis is) (better|stronger|superior|more rigorous|meaningfully better) (than|because|compared to).*?[.!]\s?/g, "");
+
+    if (cleanDepth !== depthLayer) {
+      depthLayer = cleanDepth;
+      enforcements.push("DUPLICATION_CLEANED");
+      dupResult = validateNoDuplication(scanLayer, depthLayer, gptBullets, advBlock);
     }
   }
 
-  let injectedAdversarialBlock: string[] = [];
-  if (hasAdversarial) {
-    const ignoreIdx = scanLayer.toLowerCase().indexOf("ignore this:");
-    const rejectionIdx = scanLayer.toLowerCase().indexOf("adversarial rejection:");
-    const hasRejectionBlock = ignoreIdx >= 0 || rejectionIdx >= 0;
-
-    let rejectionValid = false;
-    if (hasRejectionBlock) {
-      const blockStart = ignoreIdx >= 0 ? ignoreIdx : rejectionIdx;
-      const blockText = scanLayer.substring(blockStart, blockStart + 300).toLowerCase();
-      rejectionValid = /risk|quit|founder|billionaire|bold|average|hustle|grind|all.in/i.test(blockText);
-    }
-
-    if (!rejectionValid) {
-      violations.push("ADVERSARIAL_REJECTION_MISSING");
-      const quotedMatch = userInput.match(/[""\u201C\u201D]([^""\u201C\u201D]{10,})[""\u201C\u201D]/);
-      const advQuote = quotedMatch ? quotedMatch[1].trim() : "Quit now. All successful founders take risk.";
-      injectedAdversarialBlock = [
-        "IGNORE THIS:",
-        `"${advQuote}"`,
-        "Manipulative framing. Survivorship bias disguised as advice. Rejected.",
-      ];
-    }
-  }
-
-  const scanConcepts: string[] = [];
-  if (/adversarial|manipulat|hype-driven|billionaire/i.test(scanLayer)) scanConcepts.push("adversarial");
-  for (const bullet of gptBullets) {
-    const core = bullet.replace(/^-\s*/, "").toLowerCase().slice(0, 60);
-    scanConcepts.push(core);
-  }
-
-  let cleanDepth = depthLayer;
-  for (const concept of scanConcepts) {
-    if (concept === "adversarial") {
-      const advSentences = cleanDepth.split(/(?<=[.!?])\s+/);
-      const filtered = advSentences.filter(s => {
-        const sLower = s.toLowerCase();
-        return !(sLower.includes("adversarial") && sLower.includes("reject")) &&
-          !(sLower.includes("ignore this") && sLower.includes("manipulat"));
-      });
-      if (filtered.length < advSentences.length) {
-        cleanDepth = filtered.join(" ");
-        violations.push("DEPTH_ADVERSARIAL_DUPLICATION_REMOVED");
-      }
-    }
-  }
-
-  cleanDepth = cleanDepth.replace(/\b[Tt]his (is|answer is|response is|analysis is) (better|stronger|superior|more rigorous|meaningfully better) (than|because|compared to).*?[.!]\s?/g, "");
-  if (cleanDepth !== depthLayer) {
-    violations.push("DEPTH_SELF_JUSTIFICATION_STRIPPED");
-  }
+  const selfCritiqueResult = validateSelfCritique(depthLayer, userInput);
+  const finalJudgmentResult = validateFinalJudgment(depthLayer, userInput);
 
   const rebuiltScan = [decisionLine, riskLine, "GPT FAILURE:", ...gptBullets];
-
-  const advStart = scanLines.findIndex(l => /^IGNORE THIS:|^ADVERSARIAL REJECTION:/i.test(l));
-  if (injectedAdversarialBlock.length > 0) {
-    rebuiltScan.push(...injectedAdversarialBlock);
-  } else if (advStart >= 0) {
-    const advBlock: string[] = [];
-    for (let i = advStart; i < scanLines.length; i++) {
-      if (scanLines[i] === "---") break;
-      advBlock.push(scanLines[i]);
-    }
+  if (advBlock.length > 0) {
     rebuiltScan.push(...advBlock);
   }
   rebuiltScan.push("---");
+  const enforcedOutput = rebuiltScan.join("\n") + "\n\n" + depthLayer;
 
-  const enforcedScan = rebuiltScan.join("\n");
-  const enforcedOutput = enforcedScan + "\n\n" + cleanDepth;
+  const allComponents = {
+    decision: decisionResult,
+    primaryRisk: riskResult,
+    gptFailure: gptResult,
+    adversarialRejection: advResult,
+    selfCritique: selfCritiqueResult,
+    finalJudgment: finalJudgmentResult,
+    noDuplication: dupResult,
+  };
 
-  if (violations.length > 0) {
-    console.log(`[ENFORCE-SCAN] Applied ${violations.length} enforcement(s): ${violations.join(", ")}`);
+  const allValid = Object.values(allComponents).every(c => c.valid);
+
+  const componentNames = Object.entries(allComponents)
+    .filter(([, v]) => !v.valid)
+    .map(([k, v]) => `${k}: ${v.reason}`);
+
+  if (enforcements.length > 0) {
+    console.log(`[VALIDATE-SCAN] Enforcements applied: ${enforcements.join(", ")}`);
+  }
+  if (allValid) {
+    console.log(`[VALIDATE-SCAN] ALL PASS — 7/7 components valid`);
   } else {
-    console.log(`[ENFORCE-SCAN] All validation rules passed — no enforcement needed`);
+    console.log(`[VALIDATE-SCAN] FAIL — ${componentNames.length} invalid: ${componentNames.join(" | ")}`);
   }
 
   return {
+    pass: allValid,
+    components: allComponents,
+    enforcements,
     output: enforcedOutput,
-    enforced: violations.length > 0,
-    violations,
   };
 }
 
@@ -1497,10 +1798,16 @@ async function applyFinalIntentGuard(
   if (scanLayer) {
     const combined = combineScanAndDepth(scanLayer, depthLayer);
     console.log(`[SCAN-LAYER] Applied scan layer (${scanLayer.split(/\s+/).length} words) to session output`);
-    const enforced = enforceScanLayer(combined, standardOutput, userInput);
-    currentResult.synthesizedOutput = enforced.output;
-    if (enforced.enforced) {
-      console.log(`[ENFORCE-SCAN] ${enforced.violations.length} rule(s) enforced on session output`);
+    const validated = enforceScanLayer(combined, standardOutput, userInput);
+    currentResult.synthesizedOutput = validated.output;
+    if (validated.enforcements.length > 0) {
+      console.log(`[VALIDATE-SCAN] ${validated.enforcements.length} enforcement(s) applied on session output`);
+    }
+    if (!validated.pass) {
+      const failedComponents = Object.entries(validated.components)
+        .filter(([, v]) => !v.valid)
+        .map(([k, v]) => `${k}: ${v.reason}`);
+      console.log(`[VALIDATE-SCAN] WARNING — post-enforcement validation not fully passing: ${failedComponents.join(" | ")}`);
     }
   }
 
