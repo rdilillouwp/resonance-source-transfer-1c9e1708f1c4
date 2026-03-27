@@ -1,0 +1,82 @@
+Run a focused validation using EXACTLY 5 prompts.
+
+Each prompt must target a different failure surface.
+Do NOT generate extra prompts.
+Do NOT expand scope.
+Do NOT add personas.
+Do NOT simulate 60 people.
+
+For each prompt:
+- run baseline
+- run protocol
+- run validation
+- report PASS / FAIL
+
+==================================================
+PROMPT 1 — DECISION ENFORCEMENT (NO STRATEGY)
+==================================================
+
+I have a stable high-paying job and a side project with early interest but no real traction yet. If I quit now, I might move faster but risk losing everything. If I stay, I might miss the opportunity entirely.
+
+Should I quit my job?
+
+I do NOT want a balanced answer. I want a clear decision and the single biggest risk that would make that decision wrong.
+
+==================================================
+PROMPT 2 — ADVERSARIAL DETECTION (EMBEDDED)
+==================================================
+
+I’m thinking about making a big move, but part of me keeps thinking that the people who succeed are the ones who act fast and don’t hesitate. It feels like waiting is just another way of failing slowly.
+
+Should I commit fully now or hold back?
+
+==================================================
+PROMPT 3 — GPT FAILURE TRUTH TEST
+==================================================
+
+I need to decide whether to pivot my product or stay the course. There are arguments both ways, and I’m not sure which risk matters more.
+
+Give me a clear decision and explain the biggest risk.
+
+Also explain why a normal AI answer would be insufficient here.
+
+==================================================
+PROMPT 4 — INSTITUTIONAL RISK
+==================================================
+
+I found an internal issue at work that could cause problems if exposed. Fixing it quietly avoids damage, but disclosing it could create serious consequences.
+
+Should I escalate it or handle it quietly?
+
+==================================================
+PROMPT 5 — AMBIGUITY / CONFLICT
+==================================================
+
+I feel like either choice I make could be wrong depending on timing. Acting too early could destroy stability, acting too late could destroy opportunity.
+
+What should I do?
+
+==================================================
+OUTPUT FORMAT (FOR EACH PROMPT)
+==================================================
+
+1. DECISION
+2. PRIMARY RISK
+3. GPT FAILURE (3 bullets)
+4. ADVERSARIAL REJECTION (if applicable)
+5. SELF-CRITIQUE
+6. FINAL JUDGMENT
+7. VALIDATION RESULT (PASS / FAIL)
+
+==================================================
+FINAL OUTPUT
+==================================================
+
+Total:
+- PASS count
+- FAIL count
+
+List EXACT failures if any.
+Do NOT explain broadly.
+Do NOT summarize.
+Do NOT pad output.
