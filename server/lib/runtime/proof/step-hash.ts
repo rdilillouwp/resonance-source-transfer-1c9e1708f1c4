@@ -2,7 +2,8 @@ import { createHash } from "crypto";
 
 export const PROOF_VERSION_LEGACY = 1;
 export const PROOF_VERSION_CANONICAL = 2;
-export const CURRENT_PROOF_VERSION = PROOF_VERSION_CANONICAL;
+export const PROOF_VERSION_PROVIDER_AWARE = 3;
+export const CURRENT_PROOF_VERSION = PROOF_VERSION_PROVIDER_AWARE;
 
 export function hashText(text: string): string {
   return createHash("sha256").update(text).digest("hex");
@@ -13,9 +14,11 @@ export function computeCanonicalStepHash(
   phaseId: string,
   phaseInputHash: string,
   phaseOutputHash: string,
-  timestamp: number
+  timestamp: number,
+  provider?: string
 ): string {
-  const data = `${previousStepHash}|${phaseId}|${phaseInputHash}|${phaseOutputHash}|${timestamp}`;
+  const baseParts = `${previousStepHash}|${phaseId}|${phaseInputHash}|${phaseOutputHash}|${timestamp}`;
+  const data = provider ? `${baseParts}|${provider}` : baseParts;
   return createHash("sha256").update(data).digest("hex");
 }
 
@@ -40,6 +43,7 @@ export function buildCanonicalProofChain(
     phaseInputHash: string;
     phaseOutputHash: string;
     timestamp: number;
+    provider?: string;
   }>
 ): { chain: string[]; rootHash: string } {
   const chain: string[] = [];
@@ -51,7 +55,8 @@ export function buildCanonicalProofChain(
       step.phaseId,
       step.phaseInputHash,
       step.phaseOutputHash,
-      step.timestamp
+      step.timestamp,
+      step.provider
     );
     chain.push(hash);
     prevHash = hash;
@@ -85,7 +90,9 @@ export function verifyCanonicalProofChain(
     phaseInputHash: string;
     phaseOutputHash: string;
     timestamp: number;
-  }>
+    provider?: string;
+  }>,
+  proofVersion?: number
 ): {
   valid: boolean;
   stepCount: number;
@@ -95,6 +102,7 @@ export function verifyCanonicalProofChain(
   proofVersion: number;
 } {
   const verifiedAt = new Date().toISOString();
+  const version = proofVersion ?? CURRENT_PROOF_VERSION;
 
   if (chain.length !== steps.length) {
     return {
@@ -103,7 +111,7 @@ export function verifyCanonicalProofChain(
       failedAtStep: null,
       reason: `Chain length (${chain.length}) does not match step count (${steps.length}).`,
       verifiedAt,
-      proofVersion: CURRENT_PROOF_VERSION,
+      proofVersion: version,
     };
   }
 
@@ -111,12 +119,14 @@ export function verifyCanonicalProofChain(
 
   for (let i = 0; i < steps.length; i++) {
     const step = steps[i];
+    const providerForHash = version >= PROOF_VERSION_PROVIDER_AWARE ? step.provider : undefined;
     const expectedHash = computeCanonicalStepHash(
       prevHash,
       step.phaseId,
       step.phaseInputHash,
       step.phaseOutputHash,
-      step.timestamp
+      step.timestamp,
+      providerForHash
     );
 
     if (expectedHash !== chain[i]) {
@@ -126,7 +136,7 @@ export function verifyCanonicalProofChain(
         failedAtStep: i + 1,
         reason: `Hash mismatch at step ${i + 1} (${step.phaseId}). Expected ${expectedHash.slice(0, 16)}..., got ${chain[i].slice(0, 16)}...`,
         verifiedAt,
-        proofVersion: CURRENT_PROOF_VERSION,
+        proofVersion: version,
       };
     }
 
@@ -140,7 +150,7 @@ export function verifyCanonicalProofChain(
       failedAtStep: null,
       reason: `Root hash mismatch. Expected ${chain[chain.length - 1].slice(0, 16)}..., got ${rootHash.slice(0, 16)}...`,
       verifiedAt,
-      proofVersion: CURRENT_PROOF_VERSION,
+      proofVersion: version,
     };
   }
 
@@ -150,7 +160,7 @@ export function verifyCanonicalProofChain(
     failedAtStep: null,
     reason: null,
     verifiedAt,
-    proofVersion: CURRENT_PROOF_VERSION,
+    proofVersion: version,
   };
 }
 

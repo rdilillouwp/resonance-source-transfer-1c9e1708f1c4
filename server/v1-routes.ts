@@ -736,6 +736,8 @@ import {
   verifyCanonicalProofChain,
   verifyLegacyProofChain,
   PROOF_VERSION_LEGACY,
+  PROOF_VERSION_CANONICAL,
+  PROOF_VERSION_PROVIDER_AWARE,
   CURRENT_PROOF_VERSION,
 } from "./lib/runtime/proof/step-hash";
 
@@ -744,9 +746,9 @@ export function computeStepHash(prevHash: string, phaseId: string, outputHash: s
 }
 
 export function buildProofChain(
-  steps: Array<{ phaseId: string; outputHash: string; timestamp: number; phaseInputHash?: string; phaseOutputHash?: string; proofVersion?: number | null }>
+  steps: Array<{ phaseId: string; outputHash: string; timestamp: number; phaseInputHash?: string; phaseOutputHash?: string; proofVersion?: number | null; provider?: string }>
 ): { chain: string[]; rootHash: string; proofVersion: number } {
-  const hasCanonical = steps.length > 0 && steps.every(s => s.proofVersion === CURRENT_PROOF_VERSION && s.phaseInputHash && s.phaseOutputHash);
+  const hasCanonical = steps.length > 0 && steps.every(s => (s.proofVersion ?? 0) >= PROOF_VERSION_CANONICAL && s.phaseInputHash && s.phaseOutputHash);
 
   if (hasCanonical) {
     const canonicalSteps = steps.map(s => ({
@@ -754,9 +756,11 @@ export function buildProofChain(
       phaseInputHash: s.phaseInputHash!,
       phaseOutputHash: s.phaseOutputHash!,
       timestamp: s.timestamp,
+      provider: (s.proofVersion ?? 0) >= PROOF_VERSION_PROVIDER_AWARE ? s.provider : undefined,
     }));
+    const maxVersion = Math.max(...steps.map(s => s.proofVersion ?? PROOF_VERSION_CANONICAL));
     const result = buildCanonicalProofChain(canonicalSteps);
-    return { ...result, proofVersion: CURRENT_PROOF_VERSION };
+    return { ...result, proofVersion: maxVersion };
   }
 
   const legacySteps = steps.map(s => ({
@@ -771,7 +775,7 @@ export function buildProofChain(
 function verifyProofChain(
   chain: string[],
   rootHash: string,
-  steps: Array<{ phaseId: string; outputHash: string; timestamp: number; phaseInputHash?: string; phaseOutputHash?: string }>,
+  steps: Array<{ phaseId: string; outputHash: string; timestamp: number; phaseInputHash?: string; phaseOutputHash?: string; provider?: string }>,
   proofVersion?: number
 ): {
   valid: boolean;
@@ -784,14 +788,15 @@ function verifyProofChain(
   const version = proofVersion ?? PROOF_VERSION_LEGACY;
   const hasCanonicalData = steps.every(s => s.phaseInputHash && s.phaseOutputHash);
 
-  if (version === CURRENT_PROOF_VERSION && hasCanonicalData) {
+  if (version >= PROOF_VERSION_CANONICAL && hasCanonicalData) {
     const canonicalSteps = steps.map(s => ({
       phaseId: s.phaseId,
       phaseInputHash: s.phaseInputHash!,
       phaseOutputHash: s.phaseOutputHash!,
       timestamp: s.timestamp,
+      provider: version >= PROOF_VERSION_PROVIDER_AWARE ? s.provider : undefined,
     }));
-    return verifyCanonicalProofChain(chain, rootHash, canonicalSteps);
+    return verifyCanonicalProofChain(chain, rootHash, canonicalSteps, version);
   }
 
   const legacySteps = steps.map(s => ({

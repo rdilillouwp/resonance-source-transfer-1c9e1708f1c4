@@ -687,6 +687,10 @@ async function advanceSessionInner(
       externalConstraintRetries: 0,
       stepHash: null,
       stepHashTimestamp: null,
+      phaseInputHash: null,
+      phaseOutputHash: null,
+      proofVersion: null,
+      providerUsed: null,
     });
     const { executePhase9B } = await import("./executors/phase-9b-executor");
     try {
@@ -745,9 +749,9 @@ async function advanceSessionInner(
       const ts9b = Date.now();
       const inputHash9b = hashText("phase_9b_internal");
       const outputHash9b = hashText(output);
-      const phase9bStepHash = computeCanonicalStepHash(prevHash9b, "phase_9b", inputHash9b, outputHash9b, ts9b);
+      const phase9bStepHash = computeCanonicalStepHash(prevHash9b, "phase_9b", inputHash9b, outputHash9b, ts9b, provider);
       const phase9bStepHashTs = String(ts9b);
-      await storage.updatePhaseExecution(phaseExec.id, "passed", 0, undefined, phase9bStepHash, phase9bStepHashTs, inputHash9b, outputHash9b, CURRENT_PROOF_VERSION);
+      await storage.updatePhaseExecution(phaseExec.id, "passed", 0, undefined, phase9bStepHash, phase9bStepHashTs, inputHash9b, outputHash9b, CURRENT_PROOF_VERSION, provider);
       await storage.updateSessionStatus(sessionId, session.status, currentPhaseIndex + 1);
       await logSessionEvent(sessionId, "phase_passed", {
         phaseId: "phase_9b",
@@ -812,6 +816,10 @@ async function advanceSessionInner(
       externalConstraintRetries: 0,
       stepHash: null,
       stepHashTimestamp: null,
+      phaseInputHash: null,
+      phaseOutputHash: null,
+      proofVersion: null,
+      providerUsed: null,
     });
     const { executePhase15B } = await import("./executors/phase-15b-executor");
     const symbolExtractions = await storage.getSymbolExtractionsBySession(sessionId);
@@ -838,9 +846,9 @@ async function advanceSessionInner(
       const ts15b = Date.now();
       const inputHash15b = hashText("phase_15b_internal");
       const outputHash15b = hashText(output);
-      const phase15bStepHash = computeCanonicalStepHash(prevHash15b, "phase_15b", inputHash15b, outputHash15b, ts15b);
+      const phase15bStepHash = computeCanonicalStepHash(prevHash15b, "phase_15b", inputHash15b, outputHash15b, ts15b, provider);
       const phase15bStepHashTs = String(ts15b);
-      await storage.updatePhaseExecution(phaseExec.id, "passed", 0, undefined, phase15bStepHash, phase15bStepHashTs, inputHash15b, outputHash15b, CURRENT_PROOF_VERSION);
+      await storage.updatePhaseExecution(phaseExec.id, "passed", 0, undefined, phase15bStepHash, phase15bStepHashTs, inputHash15b, outputHash15b, CURRENT_PROOF_VERSION, provider);
       await storage.updateSessionStatus(sessionId, session.status, currentPhaseIndex + 1);
       await logSessionEvent(sessionId, "phase_passed", {
         phaseId: "phase_15b",

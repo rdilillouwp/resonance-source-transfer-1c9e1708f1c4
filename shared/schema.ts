@@ -68,6 +68,7 @@ export const phaseExecutions = pgTable("phase_executions", {
   phaseInputHash: text("phase_input_hash"),
   phaseOutputHash: text("phase_output_hash"),
   proofVersion: integer("proof_version").default(1),
+  providerUsed: text("provider_used"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });

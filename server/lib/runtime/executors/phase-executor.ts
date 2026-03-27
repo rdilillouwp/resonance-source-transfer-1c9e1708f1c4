@@ -345,6 +345,10 @@ export async function executePhase(
     externalConstraintRetries: 0,
     stepHash: null,
     stepHashTimestamp: null,
+    phaseInputHash: null,
+    phaseOutputHash: null,
+    proofVersion: null,
+    providerUsed: null,
   });
 
   // Execute with retry manager
@@ -365,11 +369,11 @@ export async function executePhase(
     const timestamp = Date.now();
     inputHashValue = hashText(ctx.userInput || "");
     outputHashValue = hashText(result.output || "");
-    stepHash = computeCanonicalStepHash(previousHash, phase.id, inputHashValue, outputHashValue, timestamp);
+    stepHash = computeCanonicalStepHash(previousHash, phase.id, inputHashValue, outputHashValue, timestamp, result.provider);
     stepHashTimestamp = String(timestamp);
   }
 
-  await storage.updatePhaseExecution(phaseExec.id, finalStatus, result.retries, result.externalConstraintRetries, stepHash, stepHashTimestamp, inputHashValue, outputHashValue, CURRENT_PROOF_VERSION);
+  await storage.updatePhaseExecution(phaseExec.id, finalStatus, result.retries, result.externalConstraintRetries, stepHash, stepHashTimestamp, inputHashValue, outputHashValue, CURRENT_PROOF_VERSION, result.provider);
 
   // Log the execution
   await logPhaseExecution(ctx.sessionId, phaseExec.id, result);

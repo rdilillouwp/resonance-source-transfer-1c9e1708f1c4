@@ -86,4 +86,73 @@ export function getProviderStatus(): Record<ProviderName, ProviderStatus> {
 
 export const PROVIDER_STATUS = getProviderStatus();
 
+const ALL_PROVIDERS: ProviderName[] = ["openai", "anthropic", "gemini"];
+
+function getConfiguredFailoverPriority(): ProviderName[] {
+  const envVal = process.env.FAILOVER_PROVIDER_PRIORITY;
+  if (envVal) {
+    const parsed = envVal
+      .split(",")
+      .map(s => s.trim().toLowerCase())
+      .filter((s): s is ProviderName => ALL_PROVIDERS.includes(s as ProviderName));
+    if (parsed.length > 0) return parsed;
+  }
+  return ["openai", "anthropic", "gemini"];
+}
+
+function isProviderAvailableAsFailover(provider: ProviderName): boolean {
+  if (provider === "openai") {
+    return resolveProviderStatus(provider) === "ACTIVE";
+  }
+  return !!resolveServerApiKey(provider);
+}
+
+export function getFailoverProviders(
+  primaryProvider: ProviderName,
+  _userApiKey?: string
+): ProviderName[] {
+  const priority = getConfiguredFailoverPriority();
+  const ordered: ProviderName[] = [primaryProvider];
+
+  for (const candidate of priority) {
+    if (candidate === primaryProvider) continue;
+    if (isProviderAvailableAsFailover(candidate)) {
+      ordered.push(candidate);
+    }
+  }
+
+  return ordered;
+}
+
+export function isRetryableProviderError(error: any): boolean {
+  const message = (error?.message || "").toLowerCase();
+
+  if (message.includes("rate limit") || message.includes("429")) return true;
+
+  const status = error?.status ?? error?.statusCode ?? error?.response?.status;
+  if (typeof status === "number") {
+    if (status === 429) return true;
+    if (status >= 500 && status < 600) return true;
+  }
+
+  if (message.includes("api error 5")) return true;
+
+  if (
+    message.includes("econnrefused") ||
+    message.includes("etimedout") ||
+    message.includes("enotfound") ||
+    message.includes("econnreset") ||
+    message.includes("fetch failed") ||
+    message.includes("network") ||
+    message.includes("timed out")
+  ) {
+    return true;
+  }
+
+  if (error?.name === "AbortError") return true;
+  if (error?.code === "ECONNREFUSED" || error?.code === "ETIMEDOUT" || error?.code === "ENOTFOUND") return true;
+
+  return false;
+}
+
 export { type ModelMessage, type ModelCallResult, type ContentBlock };

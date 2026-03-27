@@ -71,7 +71,7 @@ export interface IStorage {
   touchSessionHeartbeat(id: number): Promise<void>;
 
   createPhaseExecution(execution: Omit<PhaseExecution, "id" | "createdAt" | "updatedAt">): Promise<PhaseExecution>;
-  updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string, phaseInputHash?: string, phaseOutputHash?: string, proofVersion?: number): Promise<PhaseExecution>;
+  updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string, phaseInputHash?: string, phaseOutputHash?: string, proofVersion?: number, providerUsed?: string): Promise<PhaseExecution>;
   getPhaseExecutions(sessionId: number): Promise<PhaseExecution[]>;
 
   getAuditLogs(sessionId?: number, limit?: number): Promise<AuditLog[]>;
@@ -550,7 +550,7 @@ export class DatabaseStorage implements IStorage {
     return created;
   }
 
-  async updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string, phaseInputHash?: string, phaseOutputHash?: string, proofVersion?: number): Promise<PhaseExecution> {
+  async updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string, phaseInputHash?: string, phaseOutputHash?: string, proofVersion?: number, providerUsed?: string): Promise<PhaseExecution> {
     const setData: Record<string, unknown> = { status, retries, updatedAt: new Date() };
     if (externalConstraintRetries !== undefined) {
       setData.externalConstraintRetries = externalConstraintRetries;
@@ -569,6 +569,9 @@ export class DatabaseStorage implements IStorage {
     }
     if (proofVersion !== undefined) {
       setData.proofVersion = proofVersion;
+    }
+    if (providerUsed !== undefined) {
+      setData.providerUsed = providerUsed;
     }
     const [updated] = await db.update(phaseExecutions)
       .set(setData)

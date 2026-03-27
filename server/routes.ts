@@ -146,7 +146,7 @@ function buildProof(
   routePhaseCount: number = ALL_PHASE_IDS.length,
   autoCorrected: boolean = false,
   tier?: ComplexityTier,
-  phaseExecutionData?: Array<{ phaseId: string; updatedAt: Date; status: string; stepHash?: string | null; stepHashTimestamp?: string | null }>
+  phaseExecutionData?: Array<{ phaseId: string; updatedAt: Date; status: string; stepHash?: string | null; stepHashTimestamp?: string | null; phaseInputHash?: string | null; phaseOutputHash?: string | null; proofVersion?: number | null; providerUsed?: string | null }>
 ) {
   const integrityScore = computeIntegrityScore(status, totalRetries, completedPhases.length, routePhaseCount, externalConstraintRetries, tier);
   const inputHash = createHash("sha256").update(input || "").digest("hex").slice(0, 16);
@@ -165,7 +165,7 @@ function buildProof(
     validationResult = "BLOCKED";
   }
 
-  let hashChain: { chain: string[]; rootHash: string; steps: Array<{ phaseId: string; outputHash: string; timestamp: number; phaseInputHash?: string; phaseOutputHash?: string; proofVersion?: number | null }>; proofVersion: number } | undefined;
+  let hashChain: { chain: string[]; rootHash: string; steps: Array<{ phaseId: string; outputHash: string; timestamp: number; phaseInputHash?: string; phaseOutputHash?: string; proofVersion?: number | null; provider?: string }>; proofVersion: number } | undefined;
   if (phaseExecutionData && phaseExecutionData.length > 0) {
     const steps = phaseExecutionData.map(pe => ({
       phaseId: pe.phaseId,
@@ -174,6 +174,7 @@ function buildProof(
       phaseInputHash: pe.phaseInputHash ?? undefined,
       phaseOutputHash: pe.phaseOutputHash ?? undefined,
       proofVersion: pe.proofVersion ?? undefined,
+      provider: pe.providerUsed ?? undefined,
     }));
     const { chain, rootHash, proofVersion } = buildProofChain(steps);
     hashChain = { chain, rootHash, steps, proofVersion };

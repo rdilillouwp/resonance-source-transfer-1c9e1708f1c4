@@ -2,7 +2,8 @@ import type { PhaseDefinition, PhaseExecutionContext, PhaseExecutionResult } fro
 import { validatePhaseOutput } from "./validators";
 import { checkHardlockConditions } from "./hardlock-manager";
 import { logRetry, logSecurityViolation, logTelemetryEvent, logSessionEvent } from "./audit-logger";
-import { callModel } from "./providers";
+import { callModel, getFailoverProviders, isRetryableProviderError } from "./providers";
+import type { ProviderName } from "./providers";
 import { hashPrompt } from "./validators";
 import { buildPhasePrompt, sanitizePriorOutput } from "./executors/phase-executor";
 import { FRDR_REQUIRED_HEADINGS } from "./frdr-prompt-injector";
@@ -183,6 +184,8 @@ export async function executeWithRetry(
   let promptTokens = 0;
   let completionTokens = 0;
   let model = "";
+  let activeProvider: ProviderName = ctx.provider as ProviderName;
+  const failoverProviders = getFailoverProviders(ctx.provider as ProviderName, ctx.userApiKey);
 
   // Emit module_started telemetry
   logTelemetryEvent(ctx.sessionId, {
@@ -306,7 +309,7 @@ export async function executeWithRetry(
     try {
       const callResult = await withCallTimeout(
         callModel({
-          provider: ctx.provider as any,
+          provider: activeProvider,
           messages: currentMessages,
           maxTokens: 25000,
           userApiKey: ctx.userApiKey,
@@ -320,11 +323,8 @@ export async function executeWithRetry(
       completionTokens += callResult.completionTokens;
       model = callResult.model;
 
-      // Continuation loop: if the model was cut off mid-output, silently continue
       const MAX_CONTINUATIONS = 3;
       const CONTINUATION_TOKENS = 16000;
-      // Tail context cap: only send the last N chars of accumulated output to avoid
-      // exponential prompt growth across multiple continuations
       const CONTINUATION_TAIL_CHARS = 6000;
       const isTruncated = (reason: string) =>
         reason === "length" || reason === "max_tokens" || reason === "MAX_TOKENS";
@@ -342,12 +342,9 @@ export async function executeWithRetry(
             content: "Continue exactly where you left off. Output only the continuation with no preamble, repeated content, or commentary.",
           },
         ];
-        // skipInspection: true for continuation calls — the assistant output being
-        // re-injected into the prompt contains phase_* IDs and other protocol terms
-        // that would trigger false PROTOCOL_ISOLATION_BREACH errors in the inspector.
         const cont = await withCallTimeout(
           callModel({
-            provider: ctx.provider as any,
+            provider: activeProvider,
             messages: continuationMessages,
             maxTokens: CONTINUATION_TOKENS,
             userApiKey: ctx.userApiKey,
@@ -363,8 +360,6 @@ export async function executeWithRetry(
         continuations++;
       }
     } catch (error: any) {
-      // Protocol isolation enforcement: if the prompt inspector detected a leak,
-      // block execution, log the violation, and immediately hardlock this session.
       if (error instanceof ProtocolLeakageError) {
         const prompt = currentMessages.map(m => `[${m.role.toUpperCase()}]: [BLOCKED]`).join("\n");
         const reason = `PROTOCOL_ISOLATION_BREACH: ${error.violation} (matched in ${error.messageRole} message)`;
@@ -395,7 +390,7 @@ export async function executeWithRetry(
             externalConstraintRetries,
             hardlockReason: reason,
             model: "",
-            provider: ctx.provider,
+            provider: activeProvider,
             promptTokens: 0,
             completionTokens: 0,
           },
@@ -404,19 +399,173 @@ export async function executeWithRetry(
           breachType: "PROTOCOL_ISOLATION_BREACH",
         };
       }
-      if (error instanceof PhaseTimeoutError) {
-        logTelemetryEvent(ctx.sessionId, {
-          event: "phase_timeout",
-          timestamp_ms: Date.now(),
-          run_id: String(ctx.sessionId),
-          module_id: moduleId,
-          module_type: moduleType,
-          attempt,
-          timeout_ms: PHASE_CALL_TIMEOUT_MS,
-        }).catch(() => {});
+
+      if (isRetryableProviderError(error) && failoverProviders.length > 1) {
+        const currentIdx = failoverProviders.indexOf(activeProvider);
+        let failedOver = false;
+
+        for (let fi = currentIdx + 1; fi < failoverProviders.length; fi++) {
+          const fallbackProvider = failoverProviders[fi];
+          console.log(`[FAILOVER] Session ${ctx.sessionId}, phase ${phase.id}: Provider ${activeProvider} failed (${error.message}). Attempting failover to ${fallbackProvider}...`);
+
+          logSessionEvent(ctx.sessionId, "provider_failover", {
+            phaseId: phase.id,
+            attempt,
+            fromProvider: activeProvider,
+            toProvider: fallbackProvider,
+            errorMessage: error.message,
+            timestamp: Date.now(),
+          }).catch(() => {});
+
+          try {
+            const fallbackResult = await withCallTimeout(
+              callModel({
+                provider: fallbackProvider,
+                messages: currentMessages,
+                maxTokens: 25000,
+                userApiKey: ctx.userApiKey,
+                skipInspection: false,
+              }),
+              PHASE_CALL_TIMEOUT_MS,
+              phase.id
+            );
+
+            output = fallbackResult.output;
+            promptTokens += fallbackResult.promptTokens;
+            completionTokens += fallbackResult.completionTokens;
+            model = fallbackResult.model;
+            activeProvider = fallbackProvider;
+            failedOver = true;
+
+            console.log(`[FAILOVER] Session ${ctx.sessionId}, phase ${phase.id}: Successfully failed over to ${fallbackProvider}`);
+
+            logSessionEvent(ctx.sessionId, "provider_failover_success", {
+              phaseId: phase.id,
+              attempt,
+              provider: fallbackProvider,
+              originalProvider: ctx.provider,
+              timestamp: Date.now(),
+            }).catch(() => {});
+
+            const MAX_CONTINUATIONS = 3;
+            const CONTINUATION_TOKENS = 16000;
+            const CONTINUATION_TAIL_CHARS = 6000;
+            const isTruncated = (reason: string) =>
+              reason === "length" || reason === "max_tokens" || reason === "MAX_TOKENS";
+
+            let continuationMessages = currentMessages;
+            let continuations = 0;
+            let lastFinishReason = fallbackResult.finishReason;
+
+            while (isTruncated(lastFinishReason) && continuations < MAX_CONTINUATIONS) {
+              continuationMessages = [
+                ...continuationMessages,
+                { role: "assistant" as const, content: output.slice(-CONTINUATION_TAIL_CHARS) },
+                {
+                  role: "user" as const,
+                  content: "Continue exactly where you left off. Output only the continuation with no preamble, repeated content, or commentary.",
+                },
+              ];
+              const cont = await withCallTimeout(
+                callModel({
+                  provider: activeProvider,
+                  messages: continuationMessages,
+                  maxTokens: CONTINUATION_TOKENS,
+                  userApiKey: ctx.userApiKey,
+                  skipInspection: true,
+                }),
+                PHASE_CALL_TIMEOUT_MS,
+                phase.id
+              );
+              output += cont.output;
+              promptTokens += cont.promptTokens;
+              completionTokens += cont.completionTokens;
+              lastFinishReason = cont.finishReason;
+              continuations++;
+            }
+
+            break;
+          } catch (fallbackError: any) {
+            if (fallbackError instanceof ProtocolLeakageError) {
+              const fbPrompt = currentMessages.map(m => `[${m.role.toUpperCase()}]: [BLOCKED]`).join("\n");
+              const fbReason = `PROTOCOL_ISOLATION_BREACH: ${fallbackError.violation} (matched in ${fallbackError.messageRole} message)`;
+              await logSecurityViolation(
+                ctx.sessionId,
+                fallbackError.violation,
+                fallbackError.matchedContent,
+                fallbackError.messageRole,
+                phase.id
+              );
+              return {
+                result: {
+                  phaseId: phase.id,
+                  phaseName: phase.name,
+                  status: "hardlocked",
+                  output: "[EXECUTION BLOCKED: Protocol isolation violation detected]",
+                  prompt: fbPrompt,
+                  promptHash: hashPrompt(fbPrompt),
+                  validatorResults: {
+                    phaseId: phase.id,
+                    passed: false,
+                    hardlocked: true,
+                    rules: [],
+                    summary: fbReason,
+                    corrections: [fbReason],
+                  },
+                  retries,
+                  externalConstraintRetries,
+                  hardlockReason: fbReason,
+                  model: "",
+                  provider: fallbackProvider,
+                  promptTokens: 0,
+                  completionTokens: 0,
+                },
+                hardlocked: true,
+                hardlockReason: fbReason,
+                breachType: "PROTOCOL_ISOLATION_BREACH",
+              };
+            }
+            console.warn(`[FAILOVER] Session ${ctx.sessionId}, phase ${phase.id}: Failover to ${fallbackProvider} also failed: ${fallbackError.message}`);
+            logSessionEvent(ctx.sessionId, "provider_failover_failed", {
+              phaseId: phase.id,
+              attempt,
+              provider: fallbackProvider,
+              errorMessage: fallbackError.message,
+              timestamp: Date.now(),
+            }).catch(() => {});
+          }
+        }
+
+        if (!failedOver) {
+          if (error instanceof PhaseTimeoutError) {
+            logTelemetryEvent(ctx.sessionId, {
+              event: "phase_timeout",
+              timestamp_ms: Date.now(),
+              run_id: String(ctx.sessionId),
+              module_id: moduleId,
+              module_type: moduleType,
+              attempt,
+              timeout_ms: PHASE_CALL_TIMEOUT_MS,
+            }).catch(() => {});
+          }
+          callError = error.message;
+          output = `[MODEL ERROR]: ${error.message}`;
+        }
+      } else {
+        if (error instanceof PhaseTimeoutError) {
+          logTelemetryEvent(ctx.sessionId, {
+            event: "phase_timeout",
+            timestamp_ms: Date.now(),
+            run_id: String(ctx.sessionId),
+            module_id: moduleId,
+            module_type: moduleType,
+            attempt,
+            timeout_ms: PHASE_CALL_TIMEOUT_MS,
+          }).catch(() => {});
+        }
+        callError = error.message;
+        output = `[MODEL ERROR]: ${error.message}`;
       }
-      callError = error.message;
-      output = `[MODEL ERROR]: ${error.message}`;
     }
 
     // Strip known Section 0 phrase patterns before validation (deterministic safety net)
@@ -467,7 +616,7 @@ export async function executeWithRetry(
             retries: 0,
             externalConstraintRetries: 0,
             model,
-            provider: ctx.provider,
+            provider: activeProvider,
             promptTokens,
             completionTokens,
           },
@@ -534,7 +683,7 @@ export async function executeWithRetry(
           externalConstraintRetries,
           hardlockReason: hardlockCheck.reason,
           model,
-          provider: ctx.provider,
+          provider: activeProvider,
           promptTokens,
           completionTokens,
         },
@@ -570,7 +719,7 @@ export async function executeWithRetry(
           retries,
           externalConstraintRetries,
           model,
-          provider: ctx.provider,
+          provider: activeProvider,
           promptTokens,
           completionTokens,
         },
@@ -611,7 +760,7 @@ export async function executeWithRetry(
           externalConstraintRetries,
           hardlockReason: reason,
           model,
-          provider: ctx.provider,
+          provider: activeProvider,
           promptTokens,
           completionTokens,
         },
@@ -634,7 +783,7 @@ export async function executeWithRetry(
       retries,
       externalConstraintRetries,
       model,
-      provider: ctx.provider,
+      provider: activeProvider,
       promptTokens,
       completionTokens,
     },
