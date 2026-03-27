@@ -686,28 +686,180 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
 function isFactualLookup(userInput: string): boolean {
   const input = userInput.trim().toLowerCase();
 
+  if (input.length < 5) return false;
+
   const philosophicalAbstractTerms = /\b(consciousness|reality|love|trust|leadership|power|authority|identity|freedom|justice|beauty|morality|existence|truth|meaning|purpose|ethics|virtue|wisdom|knowledge|faith|hope|suffering|happiness|evil|good|soul|spirit|mind|self|god|death|life|time|space|infinity|desire|emotion|reason|belief|perception|free will|determinism)\b/;
   if (philosophicalAbstractTerms.test(input)) return false;
 
-  const analyticalPhrases = /\b(best approach|best way|nature of|meaning of|role of|difference between|relationship between|cause of|reason for|effect of|impact of|implications of|consequences of|importance of|purpose of|value of|significance of|essence of|concept of|idea of|problem of|question of|basis of|foundation of|origin of|source of|root of)\b/i;
+  const analyticalPhrases = /\b(best approach|best way|best practice|nature of|meaning of|role of|difference between|relationship between|cause of|reason for|effect of|impact of|implications of|consequences of|importance of|purpose of|value of|significance of|essence of|concept of|idea of|problem of|question of|basis of|foundation of|origin of|source of|root of|how to (improve|build|create|design|develop|implement|manage|handle|deal with|approach|optimize|evaluate|assess|analyze|achieve)|what .{0,20} (think|feel|believe) about|compare .{1,40} (with|to|and|vs)|explain (how|why) .{5,}|what (should|would|could) .{5,} (do|choose|use|pick|select)|pros and cons|trade-?offs?)\b/i;
   if (analyticalPhrases.test(input)) return false;
 
-  const analyticalWords = /\b(benefits?|advantages?|disadvantages?|implications?|consequences?|impacts?|effects?|reasons?|ways?|strategies|strategy|tips|steps|principles?|factors?|considerations?|differences?|similarities?|pros?\b|cons?\b|challenges?|risks?|opportunities?|lessons?|examples?|methods?|approaches?|approach|techniques?|trends?|causes?|solutions?|recommendations?|advice|opinions?|perspectives?|arguments?|issues?|problems?|features?|characteristics?)\b/;
+  const analyticalWords = /\b(benefits?|advantages?|disadvantages?|implications?|consequences?|impacts?|effects?|reasons?|ways?|strategies|strategy|tips|steps|principles?|factors?|considerations?|differences?|similarities?|pros?\b|cons?\b|challenges?|risks?|opportunities?|lessons?|examples?|methods?|approaches?|approach|techniques?|trends?|causes?|solutions?|recommendations?|advice|opinions?|perspectives?|arguments?|issues?|problems?|features?|characteristics?|evaluate|assess|analyze|optimize|prioritize|justify|debate|discuss|critique)\b/;
   if (analyticalWords.test(input)) return false;
 
+  const processQuestions = /\b(how (do|does|can|should|would|could) (i|we|you|one|someone|they)\b|how to\b|what('?s| is| are) the best\b|what('?s| is| are) the most (effective|efficient|important)\b)/i;
+  if (processQuestions.test(input)) return false;
+
+  const multiStepIndicators = /\b(and also|as well as|in addition|furthermore|moreover|along with|combined with|together with|both .{1,30} and\b|not only .{1,30} but also)\b/i;
+  if (multiStepIndicators.test(input)) return false;
+
+  const comparativeQuestions = /\b(better|worse|more \w+ than|less \w+ than|compared to|versus|vs\.?|differ from|superior|inferior|preferable)\b/i;
+  if (comparativeQuestions.test(input)) return false;
+
+  const opinionReflective = /\b(thoughts? on|view on|views? about|your opinion|you think|you feel|you believe|what do you think|recommend|suggestion|suggest)\b/i;
+  if (opinionReflective.test(input)) return false;
+
   const factualPatterns = [
-    /^(what|which) (is|are|was|were) the (capital|population|currency|language|date|year|name|number|color|colour|height|length|distance|price|founder|ceo|president|area|weight|size|age|speed|temperature|zip\s*code|phone\s*number|address|symbol|abbreviation|acronym|formula|atomic\s*number|boiling\s*point|melting\s*point|density)\b/i,
-    /^who (is|are|was|were)\b/,
+    /^(what|which) (is|are|was|were|'s|'re) the (capital|population|currency|language|date|year|name|number|color|colour|height|length|distance|price|founder|ceo|president|area|weight|size|age|speed|temperature|zip\s*code|phone\s*number|address|symbol|abbreviation|acronym|formula|atomic\s*number|boiling\s*point|melting\s*point|density|diameter|volume|elevation|latitude|longitude|time\s*zone|country\s*code|gdp|area\s*code)\b/i,
+    /^who (is|are|was|were|'s)\b/,
     /^when (did|was|were|is)\b/,
-    /^where (is|are|was|were)\b/,
+    /^where (is|are|was|were|'s)\b/,
     /^how (many|much|old|tall|long|far)\b/,
     /^(what|which) (city|country|capital|language|currency|color|year|date|number|name)\b/,
-    /\b(capital of|population of|president of|ceo of|founder of)\b/,
+    /\b(capital of|population of|president of|ceo of|founder of|currency of|language of|area of|height of|weight of)\b/,
     /^define\b/,
     /^what does .{1,30} mean\??$/,
     /^(convert|translate)\b/,
+    /^(tell me|give me|name|list|state|identify) the (capital|population|currency|language|date|year|name|number|color|colour|height|length|distance|price|founder|ceo|president|area|weight|size|age|speed|temperature|symbol|abbreviation|formula)\b/i,
+    /^(tell me|i want to know|i('?d| would) like to know|can you tell me|do you know) (what|who|when|where|which) /i,
+    /^what('?s| is| are) \w+(\s\w+){0,4}\??$/i,
   ];
   return factualPatterns.some(p => p.test(input));
+}
+
+function factualSafetyFloorCheck(output: string, userInput: string): boolean {
+  const trimmed = (output || "").trim();
+  if (trimmed.length < 2) return false;
+
+  if (/^(.)\1+$/i.test(trimmed.replace(/\s/g, ""))) return false;
+
+  if (!/[a-zA-Z0-9]/.test(trimmed)) return false;
+
+  const inputLower = userInput.trim().toLowerCase();
+  const stopWords = new Set(["what", "is", "the", "a", "an", "of", "to", "in", "for", "and", "or", "how", "do", "does", "should", "i", "my", "me", "it", "that", "this", "be", "are", "was", "were", "if", "can", "will", "would", "could", "about", "with", "from", "on", "at", "by", "not", "but", "so", "as", "have", "has", "had", "you", "your", "they", "their", "we", "our", "its", "when", "where", "who", "which", "why", "than", "then", "there", "here", "all", "some", "any", "no", "more", "most", "very", "just", "also", "into", "over", "such", "up", "out", "much", "tell", "know", "give", "name", "list", "want", "like", "please", "define", "convert", "translate", "state", "identify", "many", "much", "old", "tall", "long", "far"]);
+  const entityWords = inputLower.replace(/[^a-z0-9\s]/g, "").split(/\s+/).filter(w => w.length > 2 && !stopWords.has(w));
+
+  if (entityWords.length === 0) return true;
+
+  const outputLower = trimmed.toLowerCase();
+
+  const subjectEntityMatch = entityWords.some(w => {
+    const boundary = new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
+    return boundary.test(outputLower);
+  });
+
+  const outputWords = trimmed.split(/\s+/).filter(w => w.length > 0);
+  const hasSubstantiveContent = outputWords.length >= 1 && /[A-Z]/.test(trimmed.charAt(0)) || /\d/.test(trimmed);
+
+  if (!subjectEntityMatch && !hasSubstantiveContent) return false;
+
+  if (!subjectEntityMatch && trimmed.length < 4) return false;
+
+  return true;
+}
+
+function validateFactualDetection(): void {
+  const expectFactual: string[] = [
+    "What is the capital of France?",
+    "What's the capital of France?",
+    "Tell me the capital of France",
+    "I want to know what the capital of France is",
+    "Can you tell me who the president of Brazil is?",
+    "Who is the CEO of Apple?",
+    "Who's the CEO of Apple?",
+    "When did World War 2 end?",
+    "Where is the Eiffel Tower?",
+    "Where's the Eiffel Tower?",
+    "How many continents are there?",
+    "How tall is Mount Everest?",
+    "Define photosynthesis",
+    "What does osmosis mean?",
+    "Convert 5 miles to kilometers",
+    "Give me the population of Japan",
+    "I'd like to know where the Nile River is",
+    "Name the founder of Microsoft",
+    "What is sushi?",
+    "What are dolphins?",
+  ];
+
+  const expectNotFactual: string[] = [
+    "What is the best approach to learning Python?",
+    "What are the benefits of meditation?",
+    "How do I improve my writing skills?",
+    "What is the meaning of life?",
+    "Tell me the best way to lose weight",
+    "What should I do about my career?",
+    "Compare Python with JavaScript",
+    "What are the pros and cons of remote work?",
+    "Explain how democracy evolved over time",
+    "What is consciousness?",
+    "What is love?",
+    "How can I build a startup?",
+    "What is the most effective study technique?",
+    "What would you recommend for a beginner?",
+    "Discuss the impact of AI on society",
+    "What is better, React or Angular?",
+    "What is the nature of reality?",
+    "abc",
+    "hi",
+    "Both the history and also the future implications of quantum computing",
+    "What are the challenges of climate change?",
+    "Evaluate the differences between capitalism and socialism",
+    "What are your thoughts on AI?",
+    "What do you think about remote work?",
+    "What would you suggest for dinner?",
+  ];
+
+  let failures = 0;
+  for (const q of expectFactual) {
+    if (!isFactualLookup(q)) {
+      console.error(`[FactualDetection] FALSE NEGATIVE: expected factual but got non-factual: "${q}"`);
+      failures++;
+    }
+  }
+  for (const q of expectNotFactual) {
+    if (isFactualLookup(q)) {
+      console.error(`[FactualDetection] FALSE POSITIVE: expected non-factual but got factual: "${q}"`);
+      failures++;
+    }
+  }
+
+  const sfExpectPass: Array<[string, string]> = [
+    ["Paris", "What is the capital of France?"],
+    ["Paris is the capital of France.", "What is the capital of France?"],
+    ["The Eiffel Tower is located in Paris, France.", "Where is the Eiffel Tower?"],
+    ["Tim Cook.", "Who is the CEO of Apple?"],
+    ["1989", "When did the Berlin Wall fall?"],
+  ];
+  const sfExpectFail: Array<[string, string]> = [
+    ["", "What is the capital of France?"],
+    ["x", "What is the capital of France?"],
+    ["ab", "What is the capital of France?"],
+    ["...", "What is the capital of France?"],
+    ["aaa", "What is the capital of France?"],
+  ];
+  for (const [output, input] of sfExpectPass) {
+    if (!factualSafetyFloorCheck(output, input)) {
+      console.error(`[SafetyFloor] FALSE NEGATIVE: expected pass for output="${output}" input="${input}"`);
+      failures++;
+    }
+  }
+  for (const [output, input] of sfExpectFail) {
+    if (factualSafetyFloorCheck(output, input)) {
+      console.error(`[SafetyFloor] FALSE POSITIVE: expected fail for output="${output}" input="${input}"`);
+      failures++;
+    }
+  }
+
+  if (failures === 0) {
+    console.log(`[FactualDetection] All ${expectFactual.length + expectNotFactual.length + sfExpectPass.length + sfExpectFail.length} validation cases passed.`);
+  } else {
+    console.error(`[FactualDetection] ${failures} validation case(s) FAILED.`);
+  }
+}
+
+if (process.env.NODE_ENV !== "production") {
+  validateFactualDetection();
 }
 
 function getMinOutputLength(userInput: string): number {
@@ -886,7 +1038,13 @@ function runQualityCheck(output: string, standardOutput: string, userInput: stri
     }
   }
 
-  if (!factual) { // factual lookups exempt: short direct answers would false-positive on relevance/generic/directness heuristics
+  if (factual) {
+    if (!factualSafetyFloorCheck(trimmed, userInput)) {
+      result.relevancePass = false;
+      result.pass = false;
+      result.failureReasons.push("factual_safety_floor_fail");
+    }
+  } else {
     if (!checkRelevance(trimmed, userInput)) {
       result.relevancePass = false;
       result.pass = false;
