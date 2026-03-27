@@ -377,4 +377,10 @@ title = "Admin Mode Routing Analysis Report"
 id = "bQ6LCttZIAEANaT_Cg8aQ"
 uri = "file://.local/launch-readiness-report.md"
 type = "text"
-title = "RESONANCE Launch Readiness Report"
+title = "Launch Readiness Report (Admin Runs)"
+
+[[outputs]]
+id = "SZb7JnTQ6nUVMml4xczkA"
+uri = "file://.local/user-mode-validation-report.md"
+type = "text"
+title = "User-Mode 5-Prompt Validation Report"

@@ -1,0 +1,212 @@
+Implement PRE-LAUNCH CRITICAL FIXES for RESONANCE Protocol.
+
+Do NOT change invite code behavior.
+Single-use invites remain as-is.
+
+Focus ONLY on the following issues identified in live launch testing.
+
+Do NOT redesign the system.
+Do NOT add new features.
+Fix the exact problems listed below.
+
+==================================================
+FIX 1 — CALIBRATION STEP 2 BLOCKING USER
+==================================================
+
+PROBLEM:
+Calibration Step 2 requires at least 2 selections, but:
+- UI says "Select all that apply"
+- No indication that 2+ are required
+- Selecting 1 still shows "Which one matters most?"
+- Continue button remains disabled with no explanation
+
+RESULT:
+Users get stuck and never reach the product.
+
+REQUIRED FIX (choose ONE of these approaches, implement fully):
+
+OPTION A (preferred):
+- Allow Continue with 1 selection
+- Hide "Which one matters most?" unless 2+ selections are made
+
+OPTION B:
+- Keep 2-selection requirement
+- Add explicit UI text: "Select at least 2"
+- Add live counter: "1 of 2 selected"
+- Disable Continue with visible reason message
+
+REQUIREMENTS:
+- No silent blocking
+- No hidden rules
+- UI must clearly communicate requirement
+- Must be impossible to get stuck without explanation
+
+PROVE:
+- Show behavior with 1 selection
+- Show behavior with 2 selections
+
+==================================================
+FIX 2 — GPT FAILURE BULLETS MUST BE UNIQUE PER PROMPT
+==================================================
+
+PROBLEM:
+Same 3 fallback bullets appear across multiple prompts:
+- "Does not open with a clean, direct decision..."
+- "Lists multiple risks as equal concerns..."
+- "Does not resolve the timing tension..."
+
+This makes scan layer look templated and fake.
+
+REQUIRED FIX:
+
+1. analyzeBaseline() MUST generate prompt-specific failures
+2. Fallback bullets must NOT repeat verbatim across runs
+3. If fallback is used:
+   - Must vary phrasing
+   - Must vary structure
+   - Must vary focus based on prompt content
+
+STRICT RULES:
+- No identical GPT FAILURE blocks across different prompts
+- Each bullet must map to actual baseline weakness
+- If only 1–2 real weaknesses exist → return fewer bullets and FAIL validation
+- DO NOT fabricate generic bullets just to hit 3
+
+PROVE:
+- Run 3 different prompts
+- Show GPT FAILURE blocks are different
+- Show each bullet ties to baseline output
+
+==================================================
+FIX 3 — PRIMARY RISK DOMAIN CORRECTION
+==================================================
+
+PROBLEM:
+Fallback PRIMARY RISK uses startup language:
+"concrete evidence of viability"
+This appears in:
+- workplace ethics prompt
+- ambiguity prompt
+
+This breaks domain consistency.
+
+REQUIRED FIX:
+
+1. Remove all domain-specific fallback language
+2. PRIMARY RISK must be constructed from:
+   - user context
+   - actual constraints
+   - domain of prompt
+
+3. Introduce domain-aware phrasing:
+   - business → viability / traction language
+   - workplace → consequences / escalation / exposure
+   - general → timing / decision / tradeoff language
+
+4. NEVER reuse startup phrasing outside business prompts
+
+VALIDATION RULE:
+If PRIMARY RISK contains irrelevant domain language → FAIL
+
+PROVE:
+- Run:
+  a) startup prompt
+  b) workplace prompt
+  c) ambiguity prompt
+- Show each PRIMARY RISK uses correct domain language
+
+==================================================
+FIX 4 — CROSS-DOMAIN CONTAMINATION (CRITICAL)
+==================================================
+
+PROBLEM:
+Self-critique leaked:
+- whistleblower
+- regulatory audit
+
+into unrelated prompt
+
+This indicates context bleed across runs or phases.
+
+REQUIRED FIX:
+
+1. Ensure strict isolation between:
+   - prompt context
+   - prior runs
+   - phase outputs
+
+2. Reset context before synthesis
+
+3. Self-critique MUST ONLY reference:
+   - current prompt domain
+   - current reasoning chain
+
+4. Add validation:
+IF unrelated domain language appears → FAIL
+
+PROVE:
+- Run ambiguity prompt again
+- Confirm no institutional / whistleblower language appears
+
+==================================================
+FIX 5 — CERTIFICATE ACCESSIBILITY
+==================================================
+
+PROBLEM:
+Certificate endpoint requires session cookie
+Shared links fail with "Session not found"
+
+REQUIRED FIX:
+
+1. Create public verification endpoint:
+   /verify/{verificationId}
+
+2. Endpoint must:
+   - NOT require session cookie
+   - load certificate using verification ID + hash
+
+3. Maintain security:
+   - no sensitive data exposed
+   - only verification-safe data returned
+
+4. Keep existing certificate format intact
+
+PROVE:
+- Generate certificate
+- Open in incognito / no session
+- Confirm it loads correctly
+
+==================================================
+FIX 6 — REACT ERROR #310
+==================================================
+
+PROBLEM:
+Console shows React error #310 in admin panel
+
+REQUIRED FIX:
+
+1. Identify exact component causing error
+2. Fix invalid render structure
+3. Ensure:
+   - no object rendered directly
+   - proper JSX structure
+
+PROVE:
+- Navigate admin panel
+- Confirm no console errors
+
+==================================================
+OUTPUT REQUIREMENTS
+==================================================
+
+Return:
+
+A. files changed  
+B. exact code changes  
+C. before/after behavior  
+D. proof for each fix (explicit examples)  
+E. confirmation no regressions introduced  
+
+Do NOT summarize.
+Do NOT skip steps.
+Fix and prove.
