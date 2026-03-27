@@ -336,3 +336,9 @@ id = "T8Y6uc11VfihZpmkAK3Ym"
 uri = "file://resonance-session-491-report.txt"
 type = "text"
 title = "RESONANCE Session 491 Full Report"
+
+[[outputs]]
+id = "R8HHR3FEkBDkQXqSDpGzz"
+uri = "file://resonance-session-494-report.txt"
+type = "text"
+title = "RESONANCE Session 494 — Final Enforced Validation Report"
