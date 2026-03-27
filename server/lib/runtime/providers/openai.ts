@@ -5,11 +5,11 @@ const replitBaseURL = process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
 const directKey     = process.env.OpenAI || process.env.OPENAI_API_KEY;
 
 const replitClient = replitApiKey
-  ? new OpenAI({ apiKey: replitApiKey, baseURL: replitBaseURL })
+  ? new OpenAI({ apiKey: replitApiKey, baseURL: replitBaseURL, maxRetries: 0, timeout: 120_000 })
   : null;
 
 const fallbackClient = directKey
-  ? new OpenAI({ apiKey: directKey })
+  ? new OpenAI({ apiKey: directKey, maxRetries: 0, timeout: 120_000 })
   : null;
 
 export const openai = replitClient ?? fallbackClient!;

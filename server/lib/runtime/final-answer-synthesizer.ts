@@ -1,5 +1,7 @@
-import { openai } from "./providers/openai";
+import { callOpenAI } from "./providers/openai";
 import type { ModelCallResult } from "./providers/openai";
+import { callAnthropic } from "./providers/anthropic";
+import { resolveServerApiKey } from "./providers/index";
 
 export interface SynthesisInput {
   originalUserInput: string;
@@ -655,31 +657,31 @@ CRITICAL: If the answer contains multiple required components (decision, risk, c
 }
 
 async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: number = 4000, timeoutMs: number = 120_000): Promise<ModelCallResult> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const messages = [
+    { role: "system" as const, content: systemPrompt },
+    { role: "user" as const, content: prompt },
+  ];
+
   try {
-    const response = await openai.chat.completions.create(
-      {
-        model: "gpt-4o",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: prompt },
-        ],
-        max_completion_tokens: maxTokens,
-        temperature: 0.3,
-      },
-      { signal: controller.signal }
-    );
-    const choice = response.choices[0];
-    return {
-      output: choice?.message?.content || "",
-      promptTokens: response.usage?.prompt_tokens || 0,
-      completionTokens: response.usage?.completion_tokens || 0,
-      model: response.model,
-      finishReason: choice?.finish_reason ?? "stop",
-    };
-  } finally {
-    clearTimeout(timeout);
+    const result = await Promise.race([
+      callOpenAI(messages, "gpt-4o", maxTokens),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`Synthesis timed out after ${timeoutMs}ms`)), timeoutMs)),
+    ]);
+    return result;
+  } catch (openaiErr: any) {
+    console.warn(`[SYNTHESIS-FALLBACK] OpenAI failed (${openaiErr?.message || openaiErr}), trying Anthropic`);
+    const anthropicKey = resolveServerApiKey("anthropic");
+    if (!anthropicKey) throw openaiErr;
+    try {
+      const result = await Promise.race([
+        callAnthropic(messages, anthropicKey, "claude-sonnet-4-20250514"),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`Anthropic synthesis timed out after ${timeoutMs}ms`)), timeoutMs)),
+      ]);
+      return result;
+    } catch (anthropicErr: any) {
+      console.error(`[SYNTHESIS-FALLBACK] Anthropic also failed: ${anthropicErr?.message || anthropicErr}`);
+      throw anthropicErr;
+    }
   }
 }
 

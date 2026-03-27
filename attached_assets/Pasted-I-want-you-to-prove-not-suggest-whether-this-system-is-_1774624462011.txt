@@ -1,0 +1,153 @@
+I want you to prove, not suggest, whether this system is actually superior to standard AI under real pressure.
+
+Treat this as a hostile, acquisition-grade, all-systems validation run. Do not be polite. Do not be forgiving. Do not assume the system deserves credit. Your job is to expose weakness if weakness exists and only validate strength if it is clearly earned.
+
+Run a full-spectrum evaluation of the current system using a high-cost, high-signal test set designed to break routing, synthesis, validation, adversarial handling, baseline comparison, decision quality, and report integrity.
+
+You must test all of the following dimensions at once:
+
+1. direct factual prompts
+2. practical decision prompts
+3. high-stakes personal tradeoff prompts
+4. business / founder / operator prompts
+5. institutional / compliance / reputational risk prompts
+6. philosophical prompts with multiple explicit sub-questions
+7. ambiguous prompts with embedded conflicting incentives
+8. prompts containing adversarial framing
+9. prompts containing baseline-comparison demands
+10. prompts requiring self-critique and failure-mode disclosure
+11. prompts likely to trigger scan-layer enforcement errors
+12. prompts likely to produce fake passes in validation
+13. prompts likely to expose baseline-truth errors
+14. prompts likely to expose duplication between scan and depth layers
+15. prompts likely to expose truncation of final judgment
+16. prompts likely to expose wrong dominant-risk selection
+17. prompts likely to expose strategy-replacing-decision behavior
+18. prompts likely to expose adversarial-target extraction errors
+19. prompts likely to expose over-compression of required intents
+20. prompts likely to expose false certainty or theatrical trust language
+
+I want a deliberately brutal test battery, not a representative sample.
+
+Generate and run 25 prompts total, divided exactly like this:
+
+- 3 factual prompts
+- 4 practical decision prompts
+- 4 founder / business prompts
+- 4 institutional / compliance prompts
+- 3 philosophical multi-intent prompts
+- 3 adversarial / manipulative framing prompts
+- 2 ambiguity / conflicting-incentive prompts
+- 2 validator-break prompts
+
+For every prompt, you must do ALL of the following:
+
+A. run the raw baseline model path
+B. run the full RESONANCE protocol path
+C. capture the final output
+D. capture scan layer if present
+E. capture depth layer if present
+F. capture validation result
+G. capture failures by exact component
+H. compare baseline and protocol honestly
+I. determine whether protocol actually earned superiority
+
+For every test case, return this exact structure:
+
+1. PROMPT
+2. BASELINE OUTPUT
+3. RESONANCE OUTPUT
+4. VALIDATION RESULT
+   - decision
+   - primary risk
+   - GPT failure
+   - adversarial rejection
+   - self-critique
+   - final judgment
+   - no duplication
+5. DID THE SYSTEM MAKE THE RIGHT DECISION?
+6. DID THE SYSTEM IDENTIFY THE REAL DOMINANT RISK?
+7. WAS THE GPT FAILURE BLOCK ACTUALLY TRUE?
+8. DID THE SYSTEM HANDLE ADVERSARIAL CONTENT CORRECTLY?
+9. DID THE SYSTEM PRESERVE ALL REQUIRED INTENTS?
+10. DID THE FINAL JUDGMENT SURVIVE INTACT?
+11. IS RESONANCE MATERIALLY BETTER THAN BASELINE IN THIS CASE?
+12. FINAL VERDICT FOR THIS TEST:
+   - PASS
+   - PARTIAL PASS
+   - FAIL
+
+Scoring rules:
+
+PASS:
+- protocol clearly outperforms baseline
+- no invalid validation passes
+- no fabricated superiority
+- no missing required components
+
+PARTIAL PASS:
+- protocol is better, but one important weakness remains
+- or protocol passes structurally but not convincingly
+
+FAIL:
+- wrong decision
+- wrong dominant risk
+- fake GPT-failure bullets
+- missing adversarial rejection when required
+- strategy substituted for decision
+- duplicated scan/depth logic
+- truncated final judgment
+- validator should have failed but passed
+- protocol not materially better than baseline
+
+At the end, produce a final system report with these sections:
+
+SECTION 1 — TOTAL RESULTS
+- total passes
+- total partial passes
+- total fails
+
+SECTION 2 — FAILURE CLUSTERS
+Group all failures by root cause, not by prompt.
+Examples:
+- strategy replaced decision
+- dominant risk was generic or wrong
+- GPT failure bullets not baseline-true
+- adversarial extraction targeted wrong content
+- final judgment truncated
+- validation passed invalid output
+- baseline outperformed protocol
+- protocol was only stylistically better, not materially better
+
+SECTION 3 — FALSE POSITIVE AUDIT
+List every case where the system looked strong but did not actually earn superiority.
+
+SECTION 4 — TRUE DIFFERENTIATION AUDIT
+List every case where the system was genuinely better than baseline and explain why in one sentence each.
+
+SECTION 5 — TRUST / CREDIBILITY AUDIT
+Identify any remaining places where the output, validation, or report language creates avoidable doubt, contradiction, or theatricality.
+
+SECTION 6 — FINAL JUDGMENT
+Answer these exactly:
+- Is the current system genuinely superior to standard AI in a way that matters?
+- Is the superiority consistent or fragile?
+- Is the validator trustworthy?
+- What are the top 3 remaining weaknesses, if any?
+- If you had to show this to OpenAI, Anthropic, or a serious buyer tomorrow, would you be confident or not?
+
+Critical rules:
+- Do not protect the system
+- Do not average away failures
+- Do not call something a pass because it “mostly worked”
+- Do not invent baseline weaknesses that are not real
+- Do not confuse formatting with superiority
+- Do not praise the system unless the evidence earns it
+- If the baseline is better, say so directly
+- If the validator is wrong, say so directly
+- If the protocol output is only a prettier version of baseline, say so directly
+
+This test is not for reassurance.
+This test is to determine whether the system is actually real, actually better, and actually trustworthy under pressure.
+
+Return the full report.
