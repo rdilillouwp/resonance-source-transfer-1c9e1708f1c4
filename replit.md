@@ -84,6 +84,7 @@ The application features distinct Public User Interface and Admin Control Panel 
 - **Admin Analytics Trends**: Provides quality, cost, and performance trends for administrators.
 - **Live Structure Stream**: Second output channel for invariant structural insights during multi-phase processing.
 - **Dual-Mode Execution (EXPRESS/ANALYZE)**: Users select execution mode before submission, with ANALYZE enforcing the full calibrated route and EXPRESS forcing a 2-phase pipeline.
+- **Admin Routing Alignment (Option B)**: `POST /api/admin/test-run` now uses adaptive routing (`detectPhaseRoute()` + `isLowDepthCandidate()`) by default instead of hardcoding all 36 phases. Pass `fullProtocol: true` in the request body to force legacy 36-phase behavior for regression testing. Response includes `routeProfile`, `routeComplexityTier`, `fullProtocolOverride`, and correct `totalModules`. GET/STOP endpoints use `executionMode === "admin"` check (not `routeProfile === "test_mode"`) and filter modules to only routed phases. Validated: express=2 phases, analysis=11 phases, fullProtocol=36 phases.
 
 ## External Dependencies
 - **Database**: PostgreSQL

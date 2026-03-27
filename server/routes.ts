@@ -4505,7 +4505,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         return res.status(503).json({ message: "Server is restarting. Please try again in a moment." });
       }
       if (!(await requireAdminToken(req, res))) return;
-      const { input, provider = "openai", userApiKey } = req.body;
+      const { input, provider = "openai", userApiKey, fullProtocol } = req.body;
 
       if (typeof input !== "string") {
         return res.status(400).json({ error: "Input must be a string" });
@@ -4539,17 +4539,61 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       }
       const protocol = protocols[0];
 
+      const useFullProtocol = fullProtocol === true;
+      let phaseRoute: string[];
+      let routeProfile: string;
+      let routeRationale: string[] = [];
+      let routeComplexityTier: string = "deep";
+
+      if (useFullProtocol) {
+        phaseRoute = [...ALL_PHASE_IDS];
+        routeProfile = "test_mode_full";
+        routeRationale = ["Admin explicit full-protocol override"];
+        routeComplexityTier = "deep";
+        console.log(`[ADMIN-ROUTE] Session using FULL protocol override (${phaseRoute.length} phases)`);
+      } else {
+        const inputContentType = detectInputContentType(input);
+        const lowDepth = isLowDepthCandidate(input.trim());
+        const detected = lowDepth
+          ? (() => {
+              const ldPhases = ["phase_1", "phase_24"];
+              const ldRationale = ["Low-depth classifier: factual one-liner, routed to low-depth"];
+              const mutLog = createInitialMutationLog("express", ldPhases, "Admin test-run: low-depth pre-router classification");
+              mutLog.lowDepthEntry = true;
+              return {
+                profile: "express" as const,
+                phaseIds: ldPhases,
+                rationale: ldRationale,
+                complexityTier: "express" as ComplexityTier,
+                routeMutationLog: mutLog,
+                routeDepthLabel: getPublicRouteLabel("low-depth"),
+              };
+            })()
+          : detectPhaseRoute(input, inputContentType, null);
+        phaseRoute = detected.phaseIds;
+        routeProfile = detected.profile;
+        routeRationale = detected.rationale;
+        routeComplexityTier = detected.complexityTier;
+        console.log(`[ADMIN-ROUTE] Session using adaptive routing: profile=${routeProfile}, tier=${routeComplexityTier}, phases=${phaseRoute.length} (${phaseRoute.join(",")})`);
+      }
+
+      const allProtocolPhases = protocolJson.phases;
+      const routedPhaseSet = new Set(phaseRoute);
+      const filteredPhases = useFullProtocol
+        ? allProtocolPhases
+        : allProtocolPhases.filter((p: any) => routedPhaseSet.has(p.id));
+
       const protocolDef = {
         id: protocol.id,
         name: protocol.name,
         version: protocol.version,
-        definition: { phases: protocolJson.phases },
+        definition: { phases: filteredPhases },
       };
       const session = await storage.createSession({
         protocolId: protocol.id,
         provider,
-        phaseRoute: ALL_PHASE_IDS,
-        routeProfile: "test_mode",
+        phaseRoute,
+        routeProfile,
         clientIp: getClientIp(req),
         executionMode: "admin",
         accountId: testAuthAccount?.id ?? null,
@@ -4561,7 +4605,15 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         sessionId: session.id,
         action: "session_input",
         prompt: input,
-        details: { inputLength: input.length, provider, routeProfile: "test_mode" },
+        details: {
+          inputLength: input.length,
+          provider,
+          routeProfile,
+          routeComplexityTier,
+          routeRationale,
+          phaseCount: phaseRoute.length,
+          fullProtocolOverride: useFullProtocol,
+        },
       });
 
       (async () => {
@@ -4587,7 +4639,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         ]);
         if (testModeResult.status === "rejected") {
           console.error("[ADMIN TEST RUN] Execution error:", testModeResult.reason);
-          await storage.updateSessionStatus(session.id, "completed", ALL_PHASE_IDS.length).catch(statusErr => console.error(`[ADMIN TEST RUN] Failed to update session ${session.id} status:`, statusErr));
+          await storage.updateSessionStatus(session.id, "completed", phaseRoute.length).catch(statusErr => console.error(`[ADMIN TEST RUN] Failed to update session ${session.id} status:`, statusErr));
         }
         activeAdminTestRuns.delete(adminKey);
 
@@ -4614,7 +4666,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                 originalUserInput: synthOriginalInput,
                 phaseOutputs: synthPhaseOutputs,
                 standardOutput: synthStandard,
-                routeProfile: "test_mode",
+                routeProfile: routeProfile || "test_mode",
                 integrityScore: 0,
                 totalRetries: 0,
                 completionStatus: testSession.status || "completed",
@@ -4652,7 +4704,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         }
       })().catch(err => console.error(`[ADMIN TEST RUN] Unhandled error in background IIFE for session ${session.id}:`, err));
 
-      res.json({ runId: session.id, totalModules: ALL_PHASE_IDS.length, status: "running" });
+      res.json({ runId: session.id, totalModules: phaseRoute.length, status: "running", routeProfile, routeComplexityTier, fullProtocolOverride: useFullProtocol });
     } catch (err: any) {
       if (adminKey) activeAdminTestRuns.delete(adminKey);
       res.status(500).json({ message: err.message });
@@ -4665,11 +4717,13 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       const sessionId = Number(req.params.id);
       const session = await storage.getSession(sessionId);
 
-      if (!session || session.routeProfile !== "test_mode") {
+      if (!session || session.executionMode !== "admin") {
         return res.status(404).json({ message: "Test run not found" });
       }
 
-      const allPhases: any[] = loadProtocolDefinition().phases;
+      const sessionPhaseRoute = (session.phaseRoute as string[] | null) || ALL_PHASE_IDS;
+      const routedPhaseSet = new Set(sessionPhaseRoute);
+      const allPhases: any[] = loadProtocolDefinition().phases.filter((p: any) => routedPhaseSet.has(p.id));
 
       const phaseExecutions = await storage.getPhaseExecutions(sessionId);
       const execByPhaseId = new Map(phaseExecutions.map(pe => [pe.phaseId, pe]));
@@ -5008,7 +5062,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       if (!(await requireAdminToken(req, res))) return;
       const sessionId = Number(req.params.id);
       const session = await storage.getSession(sessionId);
-      if (!session || session.routeProfile !== "test_mode") {
+      if (!session || session.executionMode !== "admin") {
         return res.status(404).json({ message: "Test run not found" });
       }
       if (session.status !== "in_progress") {
