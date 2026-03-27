@@ -354,3 +354,9 @@ id = "8D2exx9yKxG7u7FQwta6a"
 uri = "file://resonance-session-497-report.txt"
 type = "text"
 title = "Session 497 Validity Patch Validation Report"
+
+[[outputs]]
+id = "HsDhfy9890Li1u6_sz1fw"
+uri = "file://resonance-session-498-report.txt"
+type = "text"
+title = "Session 498 Validation Report"
