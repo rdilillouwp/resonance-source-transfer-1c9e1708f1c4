@@ -1078,6 +1078,10 @@ function runQualityCheck(output: string, standardOutput: string, userInput: stri
     result.borderlineValidShortOutput = true;
   }
 
+  if (result.failureReasons.length > 0) {
+    console.log(`[QUALITY-CHECK] failures=[${result.failureReasons.join(", ")}], len=${actualLen}, minLen=${minLen}, factual=${factual}`);
+  }
+
   return result;
 }
 
@@ -1238,7 +1242,16 @@ async function attemptReducedSynthesis(
     }
     if (!quality.pass) {
       quality = runQualityCheck(output, input.standardOutput, input.originalUserInput);
-      if (!quality.pass) return null;
+      if (!quality.pass) {
+        const onlySoftFailures = quality.failureReasons.every(r =>
+          r === "relevance_fail" || r === "generic_fail" || r === "directness_fail" || r === "below_min_length" || r === "missing_required_intents"
+        );
+        if (onlySoftFailures && output.trim().length >= minLen) {
+          console.log(`[SYNTHESIS] Reduced: accepting with soft quality failures (${quality.failureReasons.join(", ")}), len=${output.trim().length}`);
+        } else {
+          return null;
+        }
+      }
     }
   }
 
@@ -1283,7 +1296,16 @@ async function attemptFallbackSynthesis(
     }
     if (!quality.pass) {
       quality = runQualityCheck(output, input.standardOutput, input.originalUserInput);
-      if (!quality.pass) return null;
+      if (!quality.pass) {
+        const onlySoftFailures = quality.failureReasons.every(r =>
+          r === "relevance_fail" || r === "generic_fail" || r === "directness_fail" || r === "below_min_length" || r === "missing_required_intents"
+        );
+        if (onlySoftFailures && output.trim().length >= minLen) {
+          console.log(`[SYNTHESIS] Fallback: accepting with soft quality failures (${quality.failureReasons.join(", ")}), len=${output.trim().length}`);
+        } else {
+          return null;
+        }
+      }
     }
   }
 
@@ -1332,8 +1354,10 @@ async function attemptFailsafeSynthesis(
       console.log(`[SYNTHESIS] Failsafe: critical quality failure (${quality.failureReasons.join(", ")}), rejecting`);
       return null;
     }
-    if (!quality.relevancePass || !quality.directnessPass || !quality.genericPass) {
-      console.log(`[SYNTHESIS] Failsafe: quality failure (${quality.failureReasons.join(", ")}), rejecting`);
+    if (output.trim().length >= minLen) {
+      console.log(`[SYNTHESIS] Failsafe: accepting with soft quality failures (${quality.failureReasons.join(", ")}), len=${output.trim().length} — failsafe permissive mode`);
+    } else {
+      console.log(`[SYNTHESIS] Failsafe: quality failure + below min length (${quality.failureReasons.join(", ")}), len=${output.trim().length}, rejecting`);
       return null;
     }
   }
