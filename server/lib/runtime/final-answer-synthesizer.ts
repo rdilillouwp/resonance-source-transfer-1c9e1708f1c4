@@ -478,13 +478,44 @@ ABSOLUTE PROHIBITIONS — your output MUST NOT contain:
 - Section headers from any fixed template`;
 }
 
+function scorePhaseRelevance(phaseOutput: string, userInput: string): number {
+  let score = 0;
+
+  const conclusionMarkers = /\b(therefore|consequently|conclusion|ultimately|the answer|in summary|the key factor|the decisive|recommend|verdict|finding|result is|determined that|evidence suggests)\b/gi;
+  const conclusionMatches = phaseOutput.match(conclusionMarkers);
+  score += (conclusionMatches?.length || 0) * 3;
+
+  const analyticalMarkers = /\b(because|however|although|despite|whereas|compared to|in contrast|specifically|notably|critically|significantly|the data shows|analysis reveals|evidence indicates)\b/gi;
+  const analyticalMatches = phaseOutput.match(analyticalMarkers);
+  score += (analyticalMatches?.length || 0) * 2;
+
+  const genericMarkers = /\b(it is important to note|there are many|in today's world|it depends|various factors|generally speaking|as we know|it should be noted)\b/gi;
+  const genericMatches = phaseOutput.match(genericMarkers);
+  score -= (genericMatches?.length || 0) * 4;
+
+  const inputKeywords = userInput.toLowerCase().replace(/[^a-z0-9\s]/g, "").split(/\s+/).filter(w => w.length > 3);
+  const lowerOutput = phaseOutput.toLowerCase();
+  const keywordHits = inputKeywords.filter(kw => lowerOutput.includes(kw)).length;
+  score += keywordHits * 2;
+
+  const sentences = phaseOutput.split(/[.!?]+/).filter(s => s.trim().length > 10);
+  const avgSentenceLen = sentences.length > 0 ? sentences.reduce((sum, s) => sum + s.trim().length, 0) / sentences.length : 0;
+  if (avgSentenceLen > 30 && avgSentenceLen < 200) score += 3;
+
+  if (phaseOutput.length > 200) score += 2;
+  if (phaseOutput.length > 500) score += 1;
+
+  return score;
+}
+
 function buildReducedSynthesisPrompt(input: SynthesisInput): string {
-  const topOutputs = input.phaseOutputs
+  const scoredOutputs = input.phaseOutputs
     .filter(p => p.output && p.output.length > 50)
-    .sort((a, b) => b.output.length - a.output.length)
+    .map(p => ({ ...p, relevanceScore: scorePhaseRelevance(p.output, input.originalUserInput) }))
+    .sort((a, b) => b.relevanceScore - a.relevanceScore)
     .slice(0, 5);
 
-  const phaseContent = topOutputs
+  const phaseContent = scoredOutputs
     .map(p => p.output.slice(0, 4000))
     .join("\n\n---\n\n");
 
@@ -522,19 +553,20 @@ No phase references. No internal labels. No process commentary.`;
 }
 
 function buildFallbackPrompt(input: SynthesisInput): string {
-  const bestOutputs = input.phaseOutputs
+  const scoredOutputs = input.phaseOutputs
     .filter(p => p.output && p.output.length > 100)
-    .sort((a, b) => b.output.length - a.output.length)
+    .map(p => ({ ...p, relevanceScore: scorePhaseRelevance(p.output, input.originalUserInput) }))
+    .sort((a, b) => b.relevanceScore - a.relevanceScore)
     .slice(0, 3);
 
-  const findings = bestOutputs
+  const findings = scoredOutputs
     .map(p => stripProtocolLanguage(p.output, input.originalUserInput).slice(0, 3000))
     .filter(t => t.length > 50)
     .join("\n\n");
 
   const interactionBlock = buildInteractionWeighting(input.interactionSignal);
 
-  return `Answer the user's question using the analysis findings below. If findings are limited, supplement with your own knowledge.
+  return `You are synthesizing a final answer under constrained conditions. Prior synthesis attempts failed quality checks, so you are working from partial analysis. Despite limited context, your output must still meet the same standards: decisive, specific, and free of filler.
 
 ${FIDELITY_CORE}
 
@@ -546,9 +578,16 @@ ${ANTI_GENERIC_FILTER}
 
 QUESTION: ${input.originalUserInput}
 
-ANALYSIS FINDINGS:
-${findings.slice(0, 12000) || "Limited analysis available."}
+ANALYSIS FINDINGS (selected for highest analytical signal):
+${findings.slice(0, 12000) || "No substantive analysis findings survived filtering. Answer from first principles using your own knowledge, maintaining the same decisive voice."}
 ${interactionBlock}
+FALLBACK-SPECIFIC INSTRUCTIONS:
+- You have fewer analysis inputs than normal. This does NOT mean you should produce a weaker answer.
+- Extract the strongest conclusion from available findings. If findings are thin, supplement with your own reasoning — but commit to a position.
+- Do NOT hedge more than the evidence warrants. Limited input does not mean uncertain conclusions.
+- Do NOT acknowledge that this is a fallback or that context is limited. The user sees only your output.
+- Maintain the same analytical voice as a full synthesis — no shift toward generic summarization.
+
 Output ONLY the final answer. No template. No fixed section headers. No filler. No generic content. Prioritize the strongest conclusion. Match output length and shape to what the question actually needs.
 
 MULTI-INTENT PRESERVATION (MANDATORY):
@@ -564,7 +603,9 @@ No internal labels. No process references.`;
 }
 
 function buildFailsafePrompt(originalUserInput: string, standardOutput: string): string {
-  return `Answer the following question directly. Output only the answer — no template, no fixed sections, no filler.
+  return `You are the last line of defense in a synthesis pipeline. All prior attempts to synthesize a final answer have failed quality checks. You must produce a coherent, substantive answer working with minimal context.
+
+This is NOT permission to produce a weaker answer. The user will see your output as the final response. It must be indistinguishable in voice and quality from a primary synthesis.
 
 ${FIDELITY_CORE}
 
@@ -576,7 +617,16 @@ ${ANTI_GENERIC_FILTER}
 
 QUESTION: ${originalUserInput}
 
-${standardOutput ? `REFERENCE (a prior response for context — be MORE decisive and LESS generic than this):\n${standardOutput.slice(0, 4000)}` : ""}
+${standardOutput ? `REFERENCE (a prior response — use it as raw material, not as a template. Extract its strongest points and sharpen them. Be MORE decisive and LESS generic):\n${standardOutput.slice(0, 4000)}` : "No prior response available. Answer from first principles."}
+
+FAILSAFE-SPECIFIC INSTRUCTIONS:
+- You are working with less context than normal. Compensate by being more precise, not more cautious.
+- If the reference response exists, identify its strongest 1-2 conclusions and build your answer around them with sharper framing.
+- If no reference exists, answer the question directly using your own knowledge. Commit to the strongest defensible position.
+- Do NOT produce a summary of the topic. Produce an answer to the specific question.
+- Do NOT signal uncertainty about your own process. The user does not know this is a failsafe path.
+- Avoid AI-isms: do not say "it's important to note", "there are several factors", "it depends on context", or similar hedging phrases.
+- Your answer must feel like it was written by someone who deeply analyzed the question — because the analysis was done, only the prior synthesis failed.
 
 Identify the most important thing to say. Say it. Remove everything that doesn't materially improve understanding. Match output length to question complexity.
 
@@ -2284,14 +2334,17 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     }
     if (primary) totalPrompt += primary.tokens.prompt;
     if (primary) totalCompletion += primary.tokens.completion;
-    lastFailureReason = primary ? `Primary quality check failed (len=${primary.output.length}, quality=${primary.qualityPass})` : "Primary synthesis returned insufficient output";
+    const primaryPreview = primary ? `, outputPreview="${primary.output.trim().slice(0, 200).replace(/"/g, "'")}"` : "";
+    lastFailureReason = primary ? `Primary quality check failed (outputLen=${primary.output.length}, minRequired=${getMinOutputLength(input.originalUserInput)}, qualityPass=${primary.qualityPass}, resynthesized=${primary.resynthesized}, tokenUsage={prompt=${primary.tokens.prompt}, completion=${primary.tokens.completion}}${primaryPreview})` : `Primary synthesis returned null (no output generated, phaseOutputCount=${input.phaseOutputs.length}, standardOutputLen=${input.standardOutput.length})`;
     errors.push(lastFailureReason);
     if (!firstCorruptedLayer) firstCorruptedLayer = "primary-synthesis";
     breachCascade.push(`step1: ${lastFailureReason}`);
     console.log(`[SYNTHESIS] Step 1/5: FAILED — ${lastFailureReason}`);
   } catch (err: any) {
-    lastFailureReason = `Primary synthesis failed: ${err?.message || "unknown error"}`;
+    lastFailureReason = `Primary synthesis exception: ${err?.message || "unknown error"}`;
     errors.push(lastFailureReason);
+    if (!firstCorruptedLayer) firstCorruptedLayer = "primary-synthesis";
+    breachCascade.push(`step1: ${lastFailureReason}`);
     console.error(`[SYNTHESIS] Step 1/5 FAILED:`, err?.message);
   }
 
@@ -2326,13 +2379,15 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     }
     if (retry1) totalPrompt += retry1.tokens.prompt;
     if (retry1) totalCompletion += retry1.tokens.completion;
-    lastFailureReason = retry1 ? `Retry quality check failed (len=${retry1.output.length})` : "Retry returned insufficient output";
+    const retryPreview = retry1 ? `, outputPreview="${retry1.output.trim().slice(0, 200).replace(/"/g, "'")}"` : "";
+    lastFailureReason = retry1 ? `Retry quality check failed (outputLen=${retry1.output.length}, minRequired=${getMinOutputLength(input.originalUserInput)}, qualityPass=${retry1.qualityPass}, tokenUsage={prompt=${retry1.tokens.prompt}, completion=${retry1.tokens.completion}}${retryPreview})` : `Retry returned null (no output generated)`;
     errors.push(lastFailureReason);
     breachCascade.push(`step2: ${lastFailureReason}`);
     console.log(`[SYNTHESIS] Step 2/5: FAILED — ${lastFailureReason}`);
   } catch (err: any) {
-    lastFailureReason = `Retry #1 failed: ${err?.message || "unknown error"}`;
+    lastFailureReason = `Retry #1 exception: ${err?.message || "unknown error"}`;
     errors.push(lastFailureReason);
+    breachCascade.push(`step2: ${lastFailureReason}`);
     console.error(`[SYNTHESIS] Step 2/5 FAILED:`, err?.message);
   }
 
@@ -2365,13 +2420,15 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         ...vol,
       }, input.originalUserInput, systemPrompt, input.standardOutput);
     }
-    lastFailureReason = "Reduced synthesis returned insufficient output";
+    const reducedPreview = reduced?.output ? `, outputPreview="${reduced.output.trim().slice(0, 200).replace(/"/g, "'")}"` : "";
+    lastFailureReason = `Reduced synthesis returned insufficient output (outputLen=${reduced?.output?.trim().length ?? 0}, minRequired=${getMinOutputLength(input.originalUserInput)}, qualityPass=${reduced?.qualityResult?.pass ?? "null"}, qualityFailures=[${reduced?.qualityResult?.failureReasons?.join(", ") ?? "no result"}], tokenUsage={prompt=${reduced?.tokens?.prompt ?? 0}, completion=${reduced?.tokens?.completion ?? 0}}${reducedPreview})`;
     errors.push(lastFailureReason);
     breachCascade.push(`step3: ${lastFailureReason}`);
     console.log(`[SYNTHESIS] Step 3/5: FAILED — ${lastFailureReason}`);
   } catch (err: any) {
-    lastFailureReason = `Reduced synthesis failed: ${err?.message || "unknown error"}`;
+    lastFailureReason = `Reduced synthesis exception: ${err?.message || "unknown error"}`;
     errors.push(lastFailureReason);
+    breachCascade.push(`step3: ${lastFailureReason}`);
     console.error(`[SYNTHESIS] Step 3/5 FAILED:`, err?.message);
   }
 
@@ -2404,13 +2461,15 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         ...vol,
       }, input.originalUserInput, systemPrompt, input.standardOutput);
     }
-    lastFailureReason = "Fallback synthesis returned insufficient output";
+    const fallbackPreview = fallback?.output ? `, outputPreview="${fallback.output.trim().slice(0, 200).replace(/"/g, "'")}"` : "";
+    lastFailureReason = `Fallback synthesis returned insufficient output (outputLen=${fallback?.output?.trim().length ?? 0}, minRequired=${getMinOutputLength(input.originalUserInput)}, qualityPass=${fallback?.qualityResult?.pass ?? "null"}, qualityFailures=[${fallback?.qualityResult?.failureReasons?.join(", ") ?? "no result"}], tokenUsage={prompt=${fallback?.tokens?.prompt ?? 0}, completion=${fallback?.tokens?.completion ?? 0}}${fallbackPreview})`;
     errors.push(lastFailureReason);
     breachCascade.push(`step4: ${lastFailureReason}`);
     console.log(`[SYNTHESIS] Step 4/5: FAILED — ${lastFailureReason}`);
   } catch (err: any) {
-    lastFailureReason = `Fallback synthesis failed: ${err?.message || "unknown error"}`;
+    lastFailureReason = `Fallback synthesis exception: ${err?.message || "unknown error"}`;
     errors.push(lastFailureReason);
+    breachCascade.push(`step4: ${lastFailureReason}`);
     console.error(`[SYNTHESIS] Step 4/5 FAILED:`, err?.message);
   }
 
@@ -2443,14 +2502,18 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         ...vol,
       }, input.originalUserInput, systemPrompt, input.standardOutput);
     }
-    errors.push("Failsafe returned insufficient output");
-    breachCascade.push("step5: Failsafe returned insufficient output");
-    console.log(`[SYNTHESIS] Step 5/5: FAILED — failsafe returned insufficient output`);
+    const failsafePreview = failsafe?.output ? `, outputPreview="${failsafe.output.trim().slice(0, 200).replace(/"/g, "'")}"` : "";
+    const failsafeDetail = failsafe ? `outputLen=${failsafe.output.trim().length}, minRequired=${getMinOutputLength(input.originalUserInput)}, qualityPass=${failsafe.qualityResult.pass}, qualityFailures=[${failsafe.qualityResult.failureReasons.join(", ")}]${failsafePreview}` : "returned null";
+    errors.push(`Failsafe returned insufficient output (${failsafeDetail})`);
+    breachCascade.push(`step5: Failsafe insufficient (${failsafeDetail})`);
+    console.log(`[SYNTHESIS] Step 5/5: FAILED — failsafe returned insufficient output (${failsafeDetail})`);
   } catch (err: any) {
     errors.push(`Failsafe failed: ${err?.message || "unknown error"}`);
+    breachCascade.push(`step5: Failsafe exception: ${err?.message || "unknown error"}`);
     console.error(`[SYNTHESIS] Step 5/5 FAILED:`, err?.message);
   }
 
   console.log = origLog;
+  console.error(`[SYNTHESIS] TOTAL FAILURE — All 5 steps failed. Breach trace: firstCorrupted=${firstCorruptedLayer}, cascadeSteps=${breachCascade.length}, totalTokens={prompt=${totalPrompt}, completion=${totalCompletion}}, inputLen=${input.originalUserInput.length}, phaseCount=${input.phaseOutputs.length}, standardOutputLen=${input.standardOutput.length}`);
   throw new Error(`All 5 synthesis steps failed: ${errors.join("; ")}`);
 }

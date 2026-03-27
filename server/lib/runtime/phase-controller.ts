@@ -231,7 +231,8 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
       sessionId,
       action: "synthesis_all_steps_failed",
       details: {
-        error: synthErr?.message || "Unknown synthesis failure",
+        error: (synthErr?.message || "Unknown synthesis failure").slice(0, 2000),
+        inputPreview: (userInput || "").slice(0, 200),
       },
     });
   }
@@ -246,6 +247,13 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
       const lastPhaseOutput = contractPassed.length > 0 ? contractPassed[contractPassed.length - 1].output || "" : "";
 
+      const phasesCompleted = contractPassed.length;
+      const phaseIds = contractPassed.map(l => (l.details as any)?.phaseId || "unknown").filter((v, i, a) => a.indexOf(v) === i);
+      const synthFailLogs = contractLogs.filter(l => l.action === "synthesis_all_steps_failed");
+      const failureDetail = synthFailLogs.length > 0 ? (synthFailLogs[0].details as any)?.error || "" : "";
+
+      const truncatedQuestion = (userInput || "").slice(0, 200);
+
       let emergencyOutput = "";
       if (lastPhaseOutput.length > 100) {
         emergencyOutput = lastPhaseOutput
@@ -259,15 +267,29 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         emergencyOutput = postSynthSession.standardOutput;
       }
       if (emergencyOutput.length < 50) {
-        emergencyOutput = `Your question was fully analyzed but a processing limitation prevented the final answer from being generated. Please try submitting your question again.`;
+        const analysisScope = phasesCompleted > 0
+          ? `Your question was analyzed across ${phasesCompleted} analytical phase${phasesCompleted !== 1 ? "s" : ""} (${phaseIds.join(", ")}), but the final synthesis could not meet quality standards.`
+          : `Your question was received and initial analysis was attempted, but the synthesis pipeline could not produce a response that met quality standards.`;
+
+        emergencyOutput = `${analysisScope} Your question — "${truncatedQuestion}${truncatedQuestion.length >= 200 ? "..." : ""}" — was received and processing was attempted, but a limitation in the final answer assembly prevented a complete response from being delivered. Please try submitting your question again; this issue is typically transient.`;
       }
+
+      const emergencySource =
+        emergencyOutput === postSynthSession?.standardOutput ? "standard_output" :
+        lastPhaseOutput.length > 100 && emergencyOutput.length >= 100 && emergencyOutput !== postSynthSession?.standardOutput ? "last_phase_stripped" :
+        emergencyOutput.includes("was received and processing was attempted") ? "session_specific_fallback" :
+        "standard_output";
 
       await storage.updateSessionSynthesizedOutput(sessionId, emergencyOutput);
       await logSessionEvent(sessionId, "synthesis_emergency_contract_enforced", {
         outputLength: emergencyOutput.length,
-        source: lastPhaseOutput.length > 100 ? "last_phase_stripped" : postSynthSession?.standardOutput ? "standard_output" : "static_fallback",
+        source: emergencySource,
+        phasesCompleted,
+        phaseIds,
+        failureDetail: failureDetail.slice(0, 500),
+        questionPreview: truncatedQuestion,
       });
-      console.log(`[SYNTHESIS-CONTRACT] Session ${sessionId}: Emergency contract enforced (${emergencyOutput.length} chars)`);
+      console.log(`[SYNTHESIS-CONTRACT] Session ${sessionId}: Emergency contract enforced (${emergencyOutput.length} chars, source=${emergencySource}, phases=${phasesCompleted})`);
     } catch (contractErr) {
       console.error(`[SYNTHESIS-CONTRACT] Emergency contract enforcement failed for session ${sessionId}:`, contractErr);
     }
