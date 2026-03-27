@@ -1,7 +1,7 @@
 # RESONANCE Runtime Engine
 
 ## Overview
-RESONANCE Runtime Engine is a full-stack application designed for multi-phase AI content analysis and structured output generation. It aims to provide a reliable, certifiable, and reproducible AI content generation platform, ensuring "Controlled AI, Certified Output." The system achieves this through strict phase sequencing, deterministic validation, robust retry logic, global constraint enforcement, and verifiable execution proofs. The project addresses the market need for trustworthy and consistent AI-generated content by offering a platform for advanced analysis, content synthesis, and proof-of-execution capabilities.
+RESONANCE Runtime Engine is a full-stack application for multi-phase AI content analysis and structured output generation. Its primary purpose is to provide a reliable, certifiable, and reproducible AI content generation platform, ensuring "Controlled AI, Certified Output." This is achieved through strict phase sequencing, deterministic validation, robust retry logic, global constraint enforcement, and verifiable execution proofs. The project aims to meet the market demand for trustworthy and consistent AI-generated content by offering advanced analysis, content synthesis, and proof-of-execution capabilities.
 
 ## User Preferences
 - I prefer a premium command-platform visual design with a three-zone layout (left sidebar, center workspace, right telemetry panel).
@@ -31,19 +31,19 @@ The application features distinct Public User Interface and Admin Control Panel 
 
 **Frontend:**
 - **Technology Stack**: React, TypeScript, Vite, Wouter, TanStack Query, Shadcn/ui, and Tailwind CSS.
-- **UI/UX**: Dark mode, three-zone layout (left sidebar, center workspace, right telemetry panel), cyberpunk/luxury color palette, specific typography (Orbitron, JetBrains Mono, Inter), analysis type selection, image upload, comparative analysis panels, telemetry display, proof modal, and reproducibility features.
-- **Visualization**: A "CircularProtocolEngine" for progress visualization and an "InsightFeed" for contextual messages.
-- **Admin Interface**: Dedicated navigation for sessions, analytics, intelligence, downloads, and settings. Admin session details presented in a single-scroll narrative across key sections.
+- **UI/UX**: Dark mode, three-zone layout, cyberpunk/luxury color palette, specific typography (Orbitron, JetBrains Mono, Inter), analysis type selection, image upload, comparative analysis panels, telemetry display, proof modal, and reproducibility features.
+- **Visualization**: CircularProtocolEngine for progress visualization and InsightFeed for contextual messages.
+- **Admin Interface**: Dedicated navigation for sessions, analytics, intelligence, downloads, and settings.
 
 **Backend:**
 - **Technology Stack**: Express.js, TypeScript, PostgreSQL (Drizzle ORM).
-- **Core Engine**: Manages 24 commercial and 10 psychological phases, incorporating validation, retry logic, hardlock management, audit logging, and global constraint enforcement across various route profiles.
+- **Core Engine**: Manages 24 commercial and 10 psychological phases with validation, retry logic, hardlock management, audit logging, and global constraint enforcement across various route profiles.
 - **Adaptive Phase Routing**: Implements content-aware initial phase activation and mid-run route adaptation based on Spine outputs, including deterministic complexity tiering and goal validation.
-- **Self-Correction & Auto-Recovery**: Detects and routes recoverable inputs, with guards against unnecessary route inflation for shallower tiers.
-- **Integrity Score System**: Route-aware scoring with 3-tier certification enforcement. Scores ≥75% earn CERTIFIED status, 50-74% receive PROVISIONAL (reduced confidence), and <50% are marked NEEDS REVIEW. Certification labels are consistent across all surfaces: API responses, UI badges, certificate downloads, session views, and HTML certificates. No completed session can display CERTIFIED unless its integrity score meets the threshold.
+- **Self-Correction & Auto-Recovery**: Detects and routes recoverable inputs.
+- **Integrity Score System**: Route-aware scoring with 3-tier certification enforcement (CERTIFIED, PROVISIONAL, NEEDS REVIEW).
 - **Emergent Function Detection Layer (EFDL)**: Monitors and manages novel AI behaviors.
 - **Canonical Proof Chain (v2)**: Ensures verifiable execution proofs using a unified hashing formula.
-- **Final Answer Synthesis Engine with Recovery Ladder**: Transforms raw multi-phase protocol output into human-readable answers, employing a 5-step recovery ladder to ensure output delivery, even in failure scenarios, including synthesis stability patches for length and quality. Includes a **Scan Layer** prepended to non-factual outputs: DECISION line, PRIMARY RISK line, GPT FAILURE block (with specific baseline deficiencies), and optional ADVERSARIAL REJECTION. Synthesis is guaranteed to fire on every completed session via safety nets in both `runSequentialLoop` (routes.ts) and the admin test-run path.
+- **Final Answer Synthesis Engine with Recovery Ladder**: Transforms multi-phase protocol output into human-readable answers, employing a 5-step recovery ladder to ensure output delivery, even in failure scenarios, including synthesis stability patches for length and quality. Includes a **Scan Layer** prepended to non-factual outputs: DECISION line, PRIMARY RISK line, GPT FAILURE block (with specific baseline deficiencies), and optional ADVERSARIAL REJECTION. Synthesis is guaranteed to fire on every completed session via safety nets in both `runSequentialLoop` (routes.ts) and the admin test-run path.
 - **Scan/Depth Validation System (`enforceScanLayer` + 7 dedicated validators)**: A structural validation and enforcement gate that runs on EVERY combined scan+depth output. Returns `ScanDepthValidationResult` with per-component `{valid, reason?, evidence?}`. Components only count as present if they are valid — no separate "present but wrong" pass state. Overall pass requires ALL 7 validators to return valid. Validators: (1) `validateDecision` — must be first line, atomic, no qualifiers, one sentence; (2) `validatePrimaryRisk` — must be concrete, singular, include constraint term + consequence term; (3) `validateGptFailure` — exactly 3 bullets, no generics/duplicates, truth-checked against baseline via `analyzeBaseline()`; (4) `validateAdversarialRejection` — must tie to real adversarial input, direct rejection tone, exactly once; (5) `validateSelfCritique` — depth layer must address where reasoning could break (if user requested); (6) `validateFinalJudgment` — must deliver blunt judgment without self-justification (if user requested); (7) `validateNoDuplication` — no scan concepts restated in depth, no self-justification language. After validation, enforcement repairs attempt to fix invalid components, then re-validates. Logs as `[VALIDATE-SCAN]`.
 - **Validity Patch (Session 497)**: Three targeted fixes applied to make generation satisfy the validator: (1) `analyzeBaseline()` expanded with 11 weakness categories and overlap-aware priority selection to guarantee 3 distinct GPT FAILURE bullets; (2) `extractBaselineTarget()` and `extractAdversarialTarget()` added to permanently separate baseline critique from adversarial injection — IGNORE THIS now always quotes actual adversarial input; (3) Final judgment protection added post-assembly — repairs truncated fragments and appends complete judgment sentence as a failsafe. Validator NOT weakened. Session 497 validated 7/7 PASS.
 - **Session 498 Validation (new prompt variant)**: VP/SaaS prompt with "Speed is everything" adversarial framing — 7/7 PASS. Confirms fixes generalize beyond the original test prompt. Two refinement issues identified and fixed in Task #355.
@@ -52,6 +52,7 @@ The application features distinct Public User Interface and Admin Control Panel 
 - **Stricter Enforcement + Self-Critique Repair (Sessions 546-547)**: Five enforcement hardening changes: (1) `validateDecision` blocks strategy/hedge terms (while, phase, test, hybrid, both, first, etc.) — enforcement now forces binary rewrite by analyzing depth layer signal direction (stay vs quit, disclose vs conceal); (2) `validatePrimaryRisk` blocks conditional language (if, may, might, could) — enforcement strips conditionals before repair; (3) `validateGptFailure` blocks prohibited comparative bullets; (4) `validateAdversarialRejection` now requires 'IGNORE THIS:' prefix with reconstructed claim; (5) `validateFinalJudgment` blocks bare affirmatives and truncated sentences. New `SELF_CRITIQUE_REPAIRED` enforcement appends domain-appropriate self-critique paragraph when synthesis output lacks where-reasoning-could-break content. Session 547 validated 7/7 PASS with all five enforcements firing.
 - **Synthesized Report Endpoints**: Generates structured multi-section analysis reports.
 - **Public Session Evidence Layer**: Provides public-facing session details including synthesis, comparative analysis, objective scorecard, execution profile, proof verification, and phase timeline, with a dedicated `/verify` page.
+- **Proof Certificate Export**: Downloadable self-contained HTML proof certificate for certified sessions. Endpoint: `GET /api/public/sessions/:id/certificate`. Contains session metadata, integrity score, certification status, proof chain summary (root hash, genesis hash), phase execution summary, and verification URL. Available from both public session view and admin sessions hub.
 - **Output Bundle System**: Stores structured JSON bundles of completed sessions.
 - **Execution Mode & Permission System**: Two-tier role system with immutable logging for administrative overrides.
 - **Billing & API Access System**: Manages organizations, API keys, protocol tiers, entitlements, and credits.
@@ -70,16 +71,16 @@ The application features distinct Public User Interface and Admin Control Panel 
 - **Phase 1 Domain Guard**: Ensures non-music prompts are free of music-related vocabulary in initial phases.
 - **Unified Quality Enforcement**: Consistent quality checking across all synthesis paths.
 - **Route/Depth Classifier Hardening**: Blocks strategic prompt shapes and concept-level terms from shallow routing.
-- **Content Type Classifier**: Enhanced input classification detects emotional (personal/interpersonal phrases), philosophical (named philosophers, ethical dilemmas), and interpretive (art/creative) content types beyond basic factual detection. Uses phrase-based matching to avoid false positives on ambiguous single words.
-- **Express Phase Count Alignment**: Completed sessions report only actually-executed phases in `routePhaseCount` and phase timeline, not planned-but-skipped phases.
-- **Confidence Evaluator Calibration**: Standard output confidence levels are calibrated to match input quality — ambiguous/short inputs get Medium/Low rather than defaulting to High.
-- **Post-Result Navigation**: Comparison panels include "View Full Session" link alongside Download Certificate, enabling access to share/verify/display controls on the session view page.
-- **Dead Route Redirects**: `/analyze`, `/dashboard`, `/execution` redirect to home instead of showing NotFound.
+- **Content Type Classifier**: Enhanced input classification detects emotional, philosophical, and interpretive content types.
+- **Express Phase Count Alignment**: Completed sessions report only actually-executed phases.
+- **Confidence Evaluator Calibration**: Standard output confidence levels are calibrated to match input quality.
+- **Post-Result Navigation**: Comparison panels include "View Full Session" link.
+- **Dead Route Redirects**: `/analyze`, `/dashboard`, `/execution` redirect to home.
 - **Breach-Root Tracing**: Identifies and traces failures within the synthesis process.
 - **Session Recovery**: Automated detection and classification of interrupted sessions on server startup.
 - **Admin Analytics Trends**: Provides quality, cost, and performance trends for administrators.
-- **Live Structure Stream**: Second output channel for invariant structural insights during multi-phase processing, displayed in the "Deep Analysis" panel.
-- **Dual-Mode Execution (EXPRESS/ANALYZE)**: Users select execution mode before submission. EXPRESS forces a 2-phase express pipeline (suppresses Structure Stream extraction). ANALYZE unconditionally enforces the full calibrated route. Complexity mismatch warnings are shown when EXPRESS is selected for deep inputs. A non-blocking Structure Stream interaction module prompts users (in ANALYZE mode) to indicate focus areas (tensions, limits, dependencies, or system-decide), and user signals are woven as advisory weighting into all synthesis tiers.
+- **Live Structure Stream**: Second output channel for invariant structural insights during multi-phase processing.
+- **Dual-Mode Execution (EXPRESS/ANALYZE)**: Users select execution mode before submission, with ANALYZE enforcing the full calibrated route and EXPRESS forcing a 2-phase pipeline.
 
 ## External Dependencies
 - **Database**: PostgreSQL

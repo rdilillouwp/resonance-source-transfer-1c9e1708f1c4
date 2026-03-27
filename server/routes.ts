@@ -63,6 +63,7 @@ import {
 } from "./lib/route-governance";
 import { runDepthCalibration, evaluateExpansionGate, evaluateFailSafeEscalation } from "./lib/depth-calibration";
 import { generateCertificate } from "./lib/certificate-generator";
+import { generateProofCertificate } from "./lib/runtime/certificate-generator";
 import { sendCompletionNotification, sendRunCompletionEmail, sendRunStartEmail, sendStuckSessionNotification, isEmailConfigured } from "./lib/email-service";
 import { lookupIpIntelligence, getIpIntelligence } from "./lib/intelligence/ip-lookup";
 import { aggregateBehavior } from "./lib/intelligence/behavioral-aggregator";
@@ -9325,6 +9326,59 @@ Be specific about content differences, not process details. Do not mention inter
       res.json(isAdminViewer ? responsePayload : sanitizeSessionForPublic(responsePayload));
     } catch (err: any) {
       console.error("[PUBLIC] Error viewing session:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.get("/api/public/sessions/:id/certificate", async (req, res) => {
+    try {
+      const certIp = getClientIp(req);
+      const certRl = await storage.checkAndIncrementRateLimit(`cert-dl:${certIp}`, 10, 60_000);
+      if (!certRl.allowed) {
+        return res.status(429).json({ message: "Too many requests. Please wait before trying again." });
+      }
+
+      const token = getSessionToken(req);
+      const isAdmin = await checkAdminToken(req);
+      if (!token && !isAdmin) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      const sessionId = Number(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+
+      const session = await storage.getSession(sessionId);
+      if (!session) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      const userSession = token ? await storage.getUserSessionByToken(token) : null;
+      const ownsSession = !!(session.userSessionId && userSession?.id === session.userSessionId);
+
+      if (!isAdmin && !ownsSession) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      const baseUrl = process.env.REPLIT_DEV_DOMAIN
+        ? `https://${process.env.REPLIT_DEV_DOMAIN}`
+        : process.env.REPL_SLUG && process.env.REPL_OWNER
+          ? `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`
+          : `${req.protocol || "https"}://${req.get("host") || "localhost"}`;
+
+      const { html } = await generateProofCertificate(sessionId, baseUrl);
+
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="proof-certificate-${sessionId}.html"`);
+      res.send(html);
+    } catch (err: any) {
+      console.error("[PUBLIC] Error generating proof certificate:", err);
+      const msg = err?.message || "";
+      if (msg.includes("not found")) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+      if (msg.includes("only available for completed")) {
+        return res.status(403).json({ message: "Certificate is only available for completed sessions" });
+      }
       res.status(500).json({ message: "Internal server error." });
     }
   });

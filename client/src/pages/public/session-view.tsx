@@ -5,7 +5,7 @@ import { startBehavioralTracking, stopBehavioralTracking, trackSaveBookmark, tra
 import {
   Shield, CheckCircle2, Lock, Copy, Download, ChevronDown, ChevronRight,
   AlertCircle, Hash, Clock, Loader2, ExternalLink, MessageSquare, Brain,
-  Zap, ArrowLeftRight, FileCheck,
+  Zap, ArrowLeftRight, FileCheck, Award,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -672,6 +672,7 @@ export default function SessionView() {
   });
 
   const [verifyState, setVerifyState] = useState<"idle" | "loading" | "valid" | "invalid">("idle");
+  const [downloadingCert, setDownloadingCert] = useState(false);
   const [verifyDetails, setVerifyDetails] = useState<string | null>(null);
 
   const handleVerifySession = async () => {
@@ -726,6 +727,36 @@ export default function SessionView() {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadCertificate = async () => {
+    if (!data || downloadingCert) return;
+    setDownloadingCert(true);
+    try {
+      const res = await fetch(`/api/public/sessions/${sessionId}/certificate`, {
+        credentials: "include",
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({ message: "Failed to generate certificate" }));
+        toast({ title: "Error", description: errData.message, variant: "destructive" });
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `proof-certificate-${sessionId}.html`;
+      a.style.display = "none";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      toast({ title: "Certificate downloaded", description: "Open the HTML file in a browser to view or print as PDF." });
+    } catch {
+      toast({ title: "Error", description: "Failed to download certificate.", variant: "destructive" });
+    } finally {
+      setDownloadingCert(false);
+    }
   };
 
   if (isLoading) {
@@ -820,6 +851,18 @@ export default function SessionView() {
             >
               <Download className="w-3.5 h-3.5" /> Export Report
             </Button>
+            {data?.status === "completed" && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleDownloadCertificate}
+                disabled={downloadingCert}
+                className="gap-1.5 text-sm border-[#00e5ff]/20 text-[#00e5ff]/70 hover:bg-[#00e5ff]/10 hover:text-[#00e5ff]"
+                data-testid="button-download-certificate"
+              >
+                {downloadingCert ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Award className="w-3.5 h-3.5" />} Download Certificate
+              </Button>
+            )}
           </div>
         </div>
 

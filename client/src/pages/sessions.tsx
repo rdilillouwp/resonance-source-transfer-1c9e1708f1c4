@@ -15,7 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Loader2, Play, Terminal, Shield, Lock, Check, Activity, Globe, ShieldAlert, Server, Users, AlertTriangle, Trash2, Info, Clock, RefreshCw, XCircle } from "lucide-react";
+import { Loader2, Play, Terminal, Shield, Lock, Check, Activity, Globe, ShieldAlert, Server, Users, AlertTriangle, Trash2, Info, Clock, RefreshCw, XCircle, Award } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DetailPanel, DetailSection, DetailField } from "@/components/detail-panel";
 import { SectionHelper } from "@/components/section-helper";
@@ -718,6 +718,37 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
                     View activity log
                   </button>
                 </Link>
+                {selectedRow.status === "completed" && (
+                  <button
+                    className="w-full text-left text-xs font-mono px-3 py-2 rounded border border-white/10 text-white/50 hover:text-white/80 hover:border-white/20 transition-colors flex items-center gap-2"
+                    data-testid={`button-download-certificate-${selectedRow.id}`}
+                    onClick={async () => {
+                      try {
+                        const res = await adminFetch(`/api/public/sessions/${selectedRow.id}/certificate`);
+                        if (!res.ok) {
+                          const errData = await res.json().catch(() => ({ message: "Failed to download certificate" }));
+                          toast({ title: "Error", description: errData.message, variant: "destructive" });
+                          return;
+                        }
+                        const blob = await res.blob();
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = `proof-certificate-${selectedRow.id}.html`;
+                        a.style.display = "none";
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                        URL.revokeObjectURL(url);
+                      } catch {
+                        toast({ title: "Error", description: "Failed to download certificate.", variant: "destructive" });
+                      }
+                    }}
+                  >
+                    <Award className="w-3 h-3" />
+                    Download Proof Certificate
+                  </button>
+                )}
               </div>
             </>
           );
