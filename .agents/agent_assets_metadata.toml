@@ -408,3 +408,15 @@ id = "YvvlCAdIZJOR3RPJWYLKS"
 uri = "file://.local/constraint-dominance-lock-validation.md"
 type = "text"
 title = "Constraint Dominance Lock — Full Implementation Validation Report"
+
+[[outputs]]
+id = "bjwxqw8XTdV4J4CXAbnYR"
+uri = "file://session-650-output.json"
+type = "unspecified"
+title = "Session 650 — CDL Exception Test (Bold Allowed)"
+
+[[outputs]]
+id = "YjqhoYmkxqpsJ_B4H_ZjA"
+uri = "file://session-651-output.json"
+type = "unspecified"
+title = "Session 651 — CDL Regression Test (Bold Blocked)"
