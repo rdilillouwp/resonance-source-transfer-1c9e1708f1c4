@@ -360,3 +360,9 @@ id = "HsDhfy9890Li1u6_sz1fw"
 uri = "file://resonance-session-498-report.txt"
 type = "text"
 title = "Session 498 Validation Report"
+
+[[outputs]]
+id = "MFI4-KUSFpjICUwujdFmj"
+uri = "file://session_545_report.md"
+type = "text"
+title = "Session 545 Report — 7/7 Scorecard"
