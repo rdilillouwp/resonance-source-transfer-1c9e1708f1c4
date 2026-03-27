@@ -420,3 +420,21 @@ id = "YjqhoYmkxqpsJ_B4H_ZjA"
 uri = "file://session-651-output.json"
 type = "unspecified"
 title = "Session 651 — CDL Regression Test (Bold Blocked)"
+
+[[outputs]]
+id = "mMdSTf_ffGCc8JBYrXcAF"
+uri = "file://session-652-output.json"
+type = "unspecified"
+title = "Session 652 — Test A: Bold BLOCKED (active constraints)"
+
+[[outputs]]
+id = "UldD0A67igwCESfQtKaMp"
+uri = "file://session-653-output.json"
+type = "unspecified"
+title = "Session 653 — Test B: Bold ALLOWED (resolved constraints, analysis route)"
+
+[[outputs]]
+id = "u9FYh_ELn62MQx5Pon9cb"
+uri = "file://session-654-output.json"
+type = "unspecified"
+title = "Session 654 — Test C: Bold ALLOWED (resolved constraints, psych route)"
