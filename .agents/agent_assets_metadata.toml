@@ -402,3 +402,9 @@ id = "EpgavgBoDfS4-AUuMEyys"
 uri = "file://.local/session-645-user-mode-results.md"
 type = "text"
 title = "Session 645 — User Mode Live Test Results"
+
+[[outputs]]
+id = "YvvlCAdIZJOR3RPJWYLKS"
+uri = "file://.local/constraint-dominance-lock-validation.md"
+type = "text"
+title = "Constraint Dominance Lock — Full Implementation Validation Report"
