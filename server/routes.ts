@@ -3080,7 +3080,10 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
       let finalOutput: string | null = null;
-      if (passedLogs.length > 0) {
+
+      if (session?.synthesizedOutput) {
+        finalOutput = sanitizeProtocolOutput(session.synthesizedOutput);
+      } else if (passedLogs.length > 0) {
         const phaseRoute = session?.phaseRoute as string[] | null;
         if (phaseRoute && phaseRoute.length > 0) {
           const routeIndexMap = new Map(phaseRoute.map((pid, idx) => [pid, idx]));

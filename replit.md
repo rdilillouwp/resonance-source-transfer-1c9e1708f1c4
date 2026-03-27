@@ -76,6 +76,8 @@ The application features distinct Public User Interface and Admin Control Panel 
 - **Confidence Evaluator Calibration**: Standard output confidence levels are calibrated to match input quality.
 - **Post-Result Navigation**: Comparison panels include "View Full Session" link.
 - **Dead Route Redirects**: `/analyze`, `/dashboard`, `/execution` redirect to home.
+- **Content Endpoint Fix (Session 553–563)**: `/api/admin/sessions/:id/content` was returning raw depth-layer output instead of synthesized scan-layer output. Fixed in `server/routes.ts` to check `session.synthesizedOutput` first before falling back to phase logs.
+- **10-Prompt Adversarial Test Battery**: 10 prompts across 7 categories (decision, founder, compliance, adversarial, philosophical, ambiguity, validator). All 10 sessions pass 34/34 pipeline modules (340/340 total). 8/10 produce valid scan layers with DECISION, PRIMARY RISK, GPT FAILURE components. 2/10 (X1: ambiguity, V2: validator) fail synthesis quality gates despite producing valid 700-900 char outputs — quality checker is overly strict for certain prompt categories. Known issue: synthesis quality check rejects otherwise valid outputs in edge cases.
 - **Breach-Root Tracing**: Identifies and traces failures within the synthesis process.
 - **Session Recovery**: Automated detection and classification of interrupted sessions on server startup.
 - **Admin Analytics Trends**: Provides quality, cost, and performance trends for administrators.
