@@ -396,3 +396,9 @@ id = "j1kn-s12IrscEofXTyxqd"
 uri = "file://.local/sharpen-layer-validation-report.md"
 type = "text"
 title = "Sharpen Layer Validation Report"
+
+[[outputs]]
+id = "EpgavgBoDfS4-AUuMEyys"
+uri = "file://.local/session-645-user-mode-results.md"
+type = "text"
+title = "Session 645 — User Mode Live Test Results"
