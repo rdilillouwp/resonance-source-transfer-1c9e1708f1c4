@@ -384,3 +384,9 @@ id = "SZb7JnTQ6nUVMml4xczkA"
 uri = "file://.local/user-mode-validation-report.md"
 type = "text"
 title = "User-Mode 5-Prompt Validation Report"
+
+[[outputs]]
+id = "hFTDS344UP9lq9zvWJ86T"
+uri = "file://.local/enforcement-lock-validation-report.md"
+type = "text"
+title = "Enforcement Lock Validation Report"
