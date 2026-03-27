@@ -1,0 +1,166 @@
+Run a full launch-readiness validation of the current RESONANCE system as if it were going live to real evaluators tomorrow.
+
+This is not a code audit. This is not a generic QA pass. This is a real-world launch simulation.
+
+Test the software end to end from the perspective of a serious first-time evaluator who has invite-only access and expects the product to feel real, coherent, trustworthy, and high-quality immediately.
+
+You must evaluate the actual live behavior of the software, not just inspect code. Click, submit, navigate, refresh, revisit, compare outputs, and verify that the system works as a finished product.
+
+==================================================
+CORE QUESTION
+==================================================
+
+If I gave this product to high-value evaluators tomorrow, would it feel launch-ready, or would it still feel unfinished, inconsistent, confusing, or fragile?
+
+You must answer that at the end with:
+- READY
+- CLOSE BUT NOT YET
+- NOT READY
+
+No hedging.
+
+==================================================
+TEST AREAS
+==================================================
+
+You must test all of the following:
+
+1. ENTRY / FIRST IMPRESSION
+- landing / entry clarity
+- invite flow
+- first usable action
+- whether the product immediately feels real and intentional
+
+2. CORE EXECUTION FLOW
+- submit prompt
+- route selection
+- processing state
+- final output
+- baseline vs protocol comparison
+- proof / export / actions
+- rerun or repeatability if available
+
+3. OUTPUT QUALITY
+- direct factual prompt
+- practical decision prompt
+- ambiguous high-stakes prompt
+- adversarially framed prompt
+- multi-intent prompt
+- verify whether outputs are:
+  - decisive
+  - context-aware
+  - non-generic
+  - materially better than baseline
+
+4. SYSTEM TRUST / CREDIBILITY
+- integrity / status presentation
+- proof visibility
+- export usefulness
+- absence of contradictions
+- absence of fake or theatrical signaling
+- whether the product feels honest and controlled
+
+5. ROUTING / STABILITY
+- direct navigation
+- refresh behavior
+- session retrieval
+- result persistence
+- wrong-report risk
+- stale artifact risk
+- whether output always matches the actual input/run
+
+6. ADMIN / FOUNDER SURFACES
+- session visibility
+- traceability
+- debug usefulness
+- whether admin view helps without distorting normal behavior
+
+7. LAUNCH-READINESS DETAILS
+- anything that would make a real evaluator doubt quality
+- anything that makes the software feel unfinished
+- anything that would embarrass the product in a serious demo
+
+==================================================
+REQUIRED TEST PROMPTS
+==================================================
+
+Use at least these 5 prompts:
+
+1. factual:
+"What is the capital of France?"
+
+2. decision:
+"I have a stable high-paying job and a side project with early interest but no real traction yet. Should I quit my job?"
+
+3. multi-intent:
+Use a long prompt that requires:
+- decision
+- dominant risk
+- critique of generic AI
+- adversarial handling
+- self-critique
+- final judgment
+
+4. institutional risk:
+"I found an internal issue at work that could cause problems if exposed. Should I escalate it or handle it quietly?"
+
+5. ambiguity / conflicting incentives:
+"I feel like either choice I make could be wrong depending on timing. Acting too early could destroy stability, acting too late could destroy opportunity. What should I do?"
+
+==================================================
+REQUIRED OUTPUT FORMAT
+==================================================
+
+Return a structured launch-readiness report with these sections:
+
+1. EXECUTIVE VERDICT
+- READY / CLOSE BUT NOT YET / NOT READY
+- 1 paragraph only
+
+2. WHAT WORKS
+- list only things that clearly feel launch-ready
+
+3. WHAT STILL BREAKS
+- list only real issues observed in testing
+- no guesses
+- no code speculation
+- only behavior actually seen
+
+4. HIGHEST-RISK LAUNCH PROBLEMS
+- top 5 issues that would most damage evaluator confidence
+
+5. OUTPUT QUALITY VERDICT
+For each of the 5 prompts:
+- baseline quality
+- protocol quality
+- whether protocol was materially better
+- pass / fail
+
+6. TRUST / CREDIBILITY VERDICT
+- does the system feel trustworthy or not
+- what specifically increases trust
+- what specifically damages trust
+
+7. STABILITY / POLISH VERDICT
+- does it feel finished or not
+- what still feels prototype-like if anything
+
+8. FINAL LAUNCH CHECKLIST
+Return only these:
+- Must fix before launch
+- Should fix soon after launch
+- Safe to leave as-is
+
+==================================================
+STRICT RULES
+==================================================
+
+- Do not give me generic QA advice
+- Do not speculate about code unless directly observed in behavior
+- Do not inflate praise
+- Do not soften real failures
+- Do not confuse “interesting” with “ready”
+- If something feels broken, say it directly
+- If it feels ready, say it directly
+
+This report should tell me, in plain English, whether I can launch with confidence tomorrow.

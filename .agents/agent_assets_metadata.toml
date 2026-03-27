@@ -372,3 +372,9 @@ id = "90jaDR0IX5ph4uq2ai9jO"
 uri = "file://admin-mode-routing-report.md"
 type = "text"
 title = "Admin Mode Routing Analysis Report"
+
+[[outputs]]
+id = "bQ6LCttZIAEANaT_Cg8aQ"
+uri = "file://.local/launch-readiness-report.md"
+type = "text"
+title = "RESONANCE Launch Readiness Report"
