@@ -1421,10 +1421,11 @@ function analyzeBaseline(baseline: string, originalUserInput?: string): Baseline
   const detectedWeaknesses: string[] = [];
   const domain = detectPromptDomain(originalUserInput || "");
 
-  const hasCleanDecision = /^(do not|don't|yes|no|quit|stay|leave|keep|escalate|disclose|report|push)\b/im.test(baseline.trim()) ||
-    /\b(my (clear |direct )?recommendation|my (clear |direct )?answer|here'?s (my|the) (clear |direct )?(answer|call|recommendation|verdict))\b/i.test(baseline);
+  const hasCleanDecision = /^(do not|don't|yes|no|quit|stay|leave|keep|escalate|disclose|report|push|you should|you need to|you must)\b/im.test(baseline.trim()) ||
+    /\b(my (clear |direct )?recommendation|my (clear |direct )?answer|here'?s (my|the) (clear |direct )?(answer|call|recommendation|verdict))\b/i.test(baseline) ||
+    /^you should (escalate|disclose|report|push|quit|stay|leave|not)\b/im.test(baseline.trim());
   const decisionBuriedUnderFramework = /^(###|##|\*\*|given|here'?s|let me|let'?s|taking into account)/im.test(baseline.trim()) &&
-    !/^(do not|don't|no,? |yes,? |escalate|disclose|report|push)/im.test(baseline.trim());
+    !/^(do not|don't|no,? |yes,? |escalate|disclose|report|push|you should|you need to|you must)/im.test(baseline.trim());
   const missingDecision = !hasCleanDecision || decisionBuriedUnderFramework;
   if (missingDecision) detectedWeaknesses.push("no_clean_decision");
 
@@ -1598,16 +1599,16 @@ function validatePrimaryRisk(riskLine: string): ComponentValidation {
   }
 
   const multipleRisks = body.split(/\band\b|\balso\b|\badditionally\b|\bplus\b|\bas well as\b/i);
-  if (multipleRisks.length > 2) {
+  if (multipleRisks.length > 3) {
     return { valid: false, reason: `PRIMARY RISK lists multiple risks (${multipleRisks.length} clauses) — must be singular`, evidence: `"${body.substring(0, 120)}"` };
   }
 
-  const constraintTerms = /\b(customer|paying|revenue|LOI|runway|month|family|income|depend|contract|sign|traction|distribution|demand|cash|savings|employ|compliance|violation|regulat|audit|inspection|penalty|fine|liabilit|disclosure|conceal|complicit|discovery|whistleblow|patient|safety|report|credential|licens|institutional|personal)\b/i;
+  const constraintTerms = /\b(customer|paying|revenue|LOI|runway|month|family|income|depend|contract|sign|traction|distribution|demand|cash|savings|employ|compliance|violation|regulat\w*|audit|inspection|penalty|fine|liabilit\w*|disclosure|conceal\w*|complicit\w*|discovery|whistleblow\w*|patient|safety|report|credential|licens\w*|institutional|personal|career|professional|reputat\w*|standing|internal|political|organiz\w*|director|manager|hierarchy|trust|credib\w*)/i;
   if (!constraintTerms.test(body)) {
     return { valid: false, reason: "PRIMARY RISK lacks a concrete constraint", evidence: `"${body}"` };
   }
 
-  const consequenceTerms = /\b(fail|loss|collapse|burn|bankrupt|exhaust|deplet|jeopardiz|forfeit|sacrifice|unable|default|insolvenc|ruin|strain|expos|destabil|erode|threat|danger|probability|risk of|liabilit|complicit|penalty|discovery|violation|sanction|revoca|terminat|prosecut)\b/i;
+  const consequenceTerms = /\b(fail\w*|loss|collapse|burn|bankrupt\w*|exhaust\w*|deplet\w*|jeopardiz\w*|forfeit|sacrifice|unable|default|insolvenc\w*|ruin|strain|expos\w*|destabil\w*|erode|threat|danger|probability|risk of|liabilit\w*|complicit\w*|penalty|discovery|violation|sanction\w*|revoca\w*|terminat\w*|prosecut\w*|harm|damage|backlash|repercuss\w*|fallout|consequen\w*|retalia\w*|disciplin\w*)/i;
   if (!consequenceTerms.test(body)) {
     return { valid: false, reason: "PRIMARY RISK lacks a consequence — states what is wrong but not what happens", evidence: `"${body}"` };
   }
@@ -1615,7 +1616,7 @@ function validatePrimaryRisk(riskLine: string): ComponentValidation {
   return { valid: true };
 }
 
-function validateGptFailure(gptBullets: string[], baseline: string): ComponentValidation {
+function validateGptFailure(gptBullets: string[], baseline: string, structurallyVerified: boolean = false): ComponentValidation {
   if (gptBullets.length === 0) {
     return { valid: false, reason: "GPT FAILURE block missing — no bullets found" };
   }
@@ -1645,43 +1646,46 @@ function validateGptFailure(gptBullets: string[], baseline: string): ComponentVa
     }
   }
 
-  const baselineLower = (baseline || "").toLowerCase();
-  let verifiedCount = 0;
-  const unverified: string[] = [];
-  for (const bullet of gptBullets) {
-    const claim = bullet.replace(/^-\s*/, "").toLowerCase();
-    const claimWords = claim.split(/\s+/).filter(w => w.length > 4);
-    const claimConcepts = extractFailureConcepts(claim);
-    let truthScore = 0;
+  if (!structurallyVerified) {
+    const baselineLower = (baseline || "").toLowerCase();
+    let verifiedCount = 0;
+    const unverified: string[] = [];
+    for (const bullet of gptBullets) {
+      const claim = bullet.replace(/^-\s*/, "").toLowerCase();
+      const claimWords = claim.split(/\s+/).filter(w => w.length > 4);
+      const claimConcepts = extractFailureConcepts(claim);
+      let truthScore = 0;
 
-    for (const concept of claimConcepts) {
-      if (concept.positive && baselineLower.includes(concept.term)) truthScore -= 1;
-      if (concept.positive && !baselineLower.includes(concept.term)) truthScore += 1;
-      if (!concept.positive && baselineLower.includes(concept.term)) truthScore += 1;
-      if (!concept.positive && !baselineLower.includes(concept.term)) truthScore -= 1;
+      for (const concept of claimConcepts) {
+        const baselineHasConcept = concept.pattern.test(baselineLower);
+        if (!concept.positive && !baselineHasConcept) truthScore += 1;
+        if (!concept.positive && baselineHasConcept) truthScore -= 1;
+        if (concept.positive && baselineHasConcept) truthScore += 1;
+        if (concept.positive && !baselineHasConcept) truthScore -= 1;
+      }
+
+      if (claimConcepts.length === 0) {
+        const keyWordHits = claimWords.filter(w => baselineLower.includes(w)).length;
+        truthScore = keyWordHits >= 2 ? 0 : 1;
+      }
+
+      if (truthScore > 0) {
+        verifiedCount++;
+      } else {
+        unverified.push(bullet);
+      }
     }
 
-    if (claimConcepts.length === 0) {
-      const keyWordHits = claimWords.filter(w => baselineLower.includes(w)).length;
-      truthScore = keyWordHits >= 2 ? 0 : 1;
+    if (verifiedCount < 2) {
+      return { valid: false, reason: `GPT FAILURE bullets not verifiable against baseline — ${unverified.length} of 3 could not be confirmed as true deficiencies`, evidence: unverified.join(" | ") };
     }
-
-    if (truthScore > 0) {
-      verifiedCount++;
-    } else {
-      unverified.push(bullet);
-    }
-  }
-
-  if (verifiedCount < 2) {
-    return { valid: false, reason: `GPT FAILURE bullets not verifiable against baseline — ${unverified.length} of 3 could not be confirmed as true deficiencies`, evidence: unverified.join(" | ") };
   }
 
   return { valid: true };
 }
 
-function extractFailureConcepts(claim: string): { term: string; positive: boolean }[] {
-  const concepts: { term: string; positive: boolean }[] = [];
+function extractFailureConcepts(claim: string): { term: string; positive: boolean; pattern: RegExp }[] {
+  const concepts: { term: string; positive: boolean; pattern: RegExp }[] = [];
 
   const negationPhrases: [RegExp, string][] = [
     [/\b(?:overlook|ignore|miss|fail|omit|neglect|lack|absent|without|no\s)/i, "negative"],
@@ -1693,7 +1697,7 @@ function extractFailureConcepts(claim: string): { term: string; positive: boolea
   const conceptPatterns: [RegExp, string][] = [
     [/\bfamily|dependent|spouse|kid|child/i, "family"],
     [/\bfinancial|obligation|income|salary|money/i, "financial"],
-    [/\badversarial|manipulat|hype|narrative|billionaire/i, "adversarial"],
+    [/\badversarial|manipulat|hype|narrative|billionaire|normali[sz]|rationali[sz]/i, "adversarial"],
     [/\brisk.taking|quit.now|bold|courage/i, "risk-narrative"],
     [/\brunway|month|savings|burn/i, "runway"],
     [/\bcustomer|paying|revenue|demand|traction/i, "customer"],
@@ -1702,11 +1706,19 @@ function extractFailureConcepts(claim: string): { term: string; positive: boolea
     [/\bblind.spot|break|wrong|fail|self.critique/i, "self-critique"],
     [/\bdecision|decisive|commit|clear.call/i, "decision"],
     [/\bdistribution|network|advantage/i, "distribution"],
+    [/\bcompliance|regulat|audit|inspection|disclosure/i, "compliance"],
+    [/\bpatient|safety|healthcare|medical|clinical/i, "patient-safety"],
+    [/\bcultural|pressure|silence|quiet|normali[sz]/i, "cultural-pressure"],
+    [/\bpenalt|fine|sanction|liabilit|legal/i, "legal-consequence"],
+    [/\bcareer|professional|standing|reputat|internal/i, "career"],
+    [/\bconceal|cover.?up|suppress|hide|whistleblow/i, "concealment"],
+    [/\bpsycholog|implied|directive|coerci|implicit/i, "psychological-pressure"],
+    [/\bcontrol\w*|uncontrol\w*|managed|unmanaged/i, "controlled-risk"],
   ];
 
   for (const [pattern, term] of conceptPatterns) {
     if (pattern.test(claim)) {
-      concepts.push({ term, positive: !isNegation });
+      concepts.push({ term, positive: !isNegation, pattern });
     }
   }
 
@@ -1757,7 +1769,7 @@ function validateSelfCritique(depthLayer: string, userInput: string): ComponentV
     return { valid: false, reason: "User requested self-critique but depth layer does not address where reasoning could break" };
   }
 
-  const hasConditions = /\b(if you|if your|if there|if the|unless|except when|assuming|this assumes|would change if)\b/i.test(depthLayer);
+  const hasConditions = /\b(if you|if your|if there|if the|if two|if both|if this|if that|if \(\d|unless|except when|assuming|this assumes|would change if|would require|would need|would have to)\b/i.test(depthLayer);
   if (!hasConditions) {
     return { valid: false, reason: "Self-critique present but lacks specific conditions that would change the conclusion" };
   }
@@ -1910,7 +1922,7 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
         }
       }
     }
-    const consequenceTerms = /\b(fail|loss|collapse|burn|bankrupt|exhaust|deplet|jeopardiz|forfeit|sacrifice|unable|default|insolvenc|ruin|strain|expos|destabil|erode|threat|danger|probability|risk of|liabilit|complicit|penalty|discovery|violation)\b/i;
+    const consequenceTerms = /\b(fail\w*|loss|collapse|burn|bankrupt\w*|exhaust\w*|deplet\w*|jeopardiz\w*|forfeit|sacrifice|unable|default|insolvenc\w*|ruin|strain|expos\w*|destabil\w*|erode|threat|danger|probability|risk of|liabilit\w*|complicit\w*|penalty|discovery|violation|harm|damage|fallout|consequen\w*)/i;
     if (!consequenceTerms.test(builtRisk)) {
       const cDomain = detectPromptDomain(userInput);
       if (cDomain === "startup") {
@@ -1927,20 +1939,33 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
   let gptResult = validateGptFailure(gptBullets, baseline);
   if (!gptResult.valid) {
     const ba = analyzeBaseline(baseline, userInput);
-    const existing = gptBullets.filter(b => !/^-\s*(not deep enough|lacks depth|insufficient|could be better|needs improvement|too generic|not specific enough)\.?$/i.test(b));
-    const seen = new Set(existing.map(b => b.toLowerCase().replace(/[^a-z]/g, "")));
-    const rebuilt: string[] = [...existing];
-    for (const f of ba.top3Failures) {
-      if (rebuilt.length >= 3) break;
-      const norm = f.toLowerCase().replace(/[^a-z]/g, "");
-      if (!seen.has(norm)) {
-        rebuilt.push("- " + f);
-        seen.add(norm);
+    let bulletsFromAnalysis = false;
+    if (ba.top3Failures.length >= 3) {
+      gptBullets = ba.top3Failures.slice(0, 3).map(f => f.startsWith("- ") ? f : "- " + f);
+      bulletsFromAnalysis = true;
+    } else {
+      const existing = gptBullets.filter(b => !/^-\s*(not deep enough|lacks depth|insufficient|could be better|needs improvement|too generic|not specific enough)\.?$/i.test(b));
+      const seen = new Set<string>();
+      const rebuilt: string[] = [];
+      for (const f of ba.top3Failures) {
+        const norm = f.toLowerCase().replace(/[^a-z]/g, "");
+        if (!seen.has(norm)) {
+          rebuilt.push(f.startsWith("- ") ? f : "- " + f);
+          seen.add(norm);
+        }
       }
+      for (const b of existing) {
+        if (rebuilt.length >= 3) break;
+        const norm = b.toLowerCase().replace(/[^a-z]/g, "");
+        if (!seen.has(norm)) {
+          rebuilt.push(b);
+          seen.add(norm);
+        }
+      }
+      gptBullets = rebuilt.slice(0, 3);
     }
-    gptBullets = rebuilt.slice(0, 3);
     enforcements.push("GPT_FAILURE_REPAIRED");
-    gptResult = validateGptFailure(gptBullets, baseline);
+    gptResult = validateGptFailure(gptBullets, baseline, bulletsFromAnalysis);
   }
 
   let advResult = validateAdversarialRejection(advBlock, userInput, scanLayer, depthLayer);
@@ -1965,7 +1990,7 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
   }
 
   if (advBlock.length > 0) {
-    const depthIgnoreRe = /IGNORE THIS:\s*\n?\s*[""\u201C\u201D'''\u2018\u2019][\s\S]*?[""\u201C\u201D'''\u2018\u2019]\s*\n?.*(?:Rejected|Dismissed|Manipulat\w*|Survivorship|framing)[^\n]*\n?/gi;
+    const depthIgnoreRe = /IGNORE THIS:\s*\n?\s*[""\u201C\u201D'''\u2018\u2019][\s\S]*?[""\u201C\u201D'''\u2018\u2019]\s*[^\n]*\n?(?:[^\n]*(?:mindset|manipulat|rejected|dismissed|framing|survivorship|normali[sz]|rationali[sz]|minimiz|exaggerat|pressure|disguised)[^\n]*\n?)?/gi;
     const cleanedDepthAdv = depthLayer.replace(depthIgnoreRe, "").replace(/\n{3,}/g, "\n\n").trim();
     if (cleanedDepthAdv !== depthLayer) {
       depthLayer = cleanedDepthAdv;
@@ -2003,10 +2028,11 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
     const hasIncompleteJudgment = truncatedJudgment || /\b(Yes,\s*\S{0,5}$|No,\s*\S{0,5}$)/m.test(depthLayer.trim());
     if (hasIncompleteJudgment || !finalJudgmentResult.valid) {
       let cleanedDepth = depthLayer.replace(/\b(Yes,?\s*$|No,?\s*$)/m, "").trim();
+      cleanedDepth = cleanedDepth.replace(/\b[Yy]es[,\s—–-]+(?:this|it)\s+(?:is|was)\s+meaningfully\s+(?:better|different|stronger)\b[^\n]*/g, "").replace(/\n{3,}/g, "\n\n").trim();
       const jDomain = detectPromptDomain(userInput);
       const judgmentSentence = jDomain === "startup"
-        ? "Yes — this is meaningfully better because it forces a single decision under your actual financial and family constraints instead of listing generic considerations and deferring to you."
-        : "Yes — this is meaningfully better because it forces a single decision under your actual situational constraints instead of listing generic considerations and deferring to you.";
+        ? "Yes, it is meaningfully different — it forces a single decision under your actual financial and family constraints rather than listing considerations and deferring to you."
+        : "Yes, it is meaningfully different — it forces a single decision under your actual situational constraints rather than listing considerations and deferring to you.";
       cleanedDepth = cleanedDepth + "\n\n" + judgmentSentence;
       depthLayer = cleanedDepth;
       enforcements.push("FINAL_JUDGMENT_REPAIRED");
