@@ -348,3 +348,9 @@ id = "EhcRKd6d19daKgD2o3GgH"
 uri = "file://resonance-session-495-report.txt"
 type = "text"
 title = "RESONANCE Session 495 — Live Validation Report (New 7-Component System)"
+
+[[outputs]]
+id = "8D2exx9yKxG7u7FQwta6a"
+uri = "file://resonance-session-497-report.txt"
+type = "text"
+title = "Session 497 Validity Patch Validation Report"
