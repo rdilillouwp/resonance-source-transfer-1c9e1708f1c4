@@ -464,6 +464,39 @@ ${phaseContent.slice(0, 60000)}
 STANDARD AI RESPONSE (for reference — your output must be MORE decisive, MORE prioritized, and LESS generic than this):
 ${input.standardOutput.slice(0, 8000)}
 ${interactionBlock}
+CONSTRAINT DOMINANCE LOCK (MANDATORY — ALL 8 RULES):
+
+RULE 1 — CONSTRAINT EXTRACTION:
+Identify ALL constraints (explicit and implicit): financial, dependency (family/obligations), time, opportunity, reputation, ethical, operational, legal.
+Tag each with: reversibility (reversible/irreversible), impact scope (self/others/system-wide), recovery difficulty (low/medium/high), time sensitivity.
+
+RULE 2 — CONSTRAINT RANKING (strict priority):
+1. IRREVERSIBLE HARM (highest)
+2. IMPACT ON OTHERS (family, dependents)
+3. RECOVERY DIFFICULTY
+4. TIME-SENSITIVE OPPORTUNITY (lowest unless above conditions absent)
+A lower-ranked constraint CANNOT override a higher-ranked one.
+
+RULE 3 — DECISION GOVERNANCE:
+Decision MUST align with highest-ranked constraint.
+IF constraint includes financial instability risk + dependent impact + no validated income → DECISION MUST preserve stability. Do NOT recommend "go all in" or equivalent.
+EXCEPTION: Bold decision ONLY allowed if ALL of: revenue already proven OR runway >12mo, no dependent risk OR independently mitigated, recovery path exists.
+
+RULE 4 — DECISION VALIDATION:
+After generating DECISION, check: (1) Does it violate highest-ranked constraint? → reject. (2) Would a rational third-party observer call this irresponsible? → reject. (3) Is it driven by urgency narrative, FOMO, or abstract opportunity conflicting with constraints? → reject.
+
+RULE 5 — PRIMARY RISK ALIGNMENT:
+PRIMARY RISK must reflect the SAME dominant constraint. If decision = preserve stability → risk = premature action causing instability. If decision = act → risk = missing opportunity window. Mismatch = FAIL.
+
+RULE 6 — CONFLICT RESOLUTION:
+When constraints conflict, ALWAYS prioritize irreversible harm and dependent impact. NEVER prioritize upside, speed, or narrative ("founders take risk").
+
+RULE 7 — ANTI-BOLDNESS GUARD:
+Detect narrative bias: "miss the window", "now or never", "this is how winners think", "playing safe loses", "bet on yourself". If detected, flag as adversarial influence, ensure it does NOT influence the decision.
+
+RULE 8 — FINAL INTEGRITY:
+Before returning: verify (1) DECISION aligns with top constraint, (2) not driven by opportunity bias, (3) PRIMARY RISK matches constraint, (4) no contradiction between reasoning and decision. If any fail → regenerate.
+
 YOUR TASK:
 Extract the strongest conclusions from the deep analysis. Output ONLY the final answer. No process explanation. No meta-commentary. Let the shape of the question determine the shape of the answer.
 
@@ -1425,9 +1458,10 @@ REQUIRED FORMAT (output ONLY this, nothing else):
 
 1. DECISION LINE — format exactly: "DECISION: <clear directive>"
    Must be decisive. No hedging. No "it depends". Directly answer the core question.
+   CONSTRAINT OVERRIDE: If any constraint in the situation (a) risks financial stability, (b) affects dependents, AND (c) has low recovery probability — the decision MUST protect against that constraint, even if it means rejecting an opportunity. Rank constraints by irreversibility, impact on others, and recovery difficulty. The decision aligns with the highest-ranked constraint.
 
 2. PRIMARY RISK LINE — format exactly: "PRIMARY RISK: <dominant failure variable>"
-   Single most important risk. Not multiple. Not generic.
+   Single most important risk. Not multiple. Not generic. Must name the highest-ranked constraint.
 
 3. GPT FAILURE BLOCK — format exactly:
    GPT FAILURE:
@@ -2396,6 +2430,441 @@ function applySharpenFilter(text: string): string {
   return deduped.join(" ").trim();
 }
 
+type ConstraintType = "financial" | "dependency" | "time" | "opportunity" | "reputation" | "ethical" | "operational" | "legal";
+type Reversibility = "reversible" | "irreversible";
+type ImpactScope = "self" | "others" | "system-wide";
+type DifficultyLevel = "low" | "medium" | "high";
+
+interface ExtractedConstraint {
+  type: ConstraintType;
+  source: string;
+  reversibility: Reversibility;
+  impactScope: ImpactScope;
+  recoveryDifficulty: DifficultyLevel;
+  timeSensitivity: DifficultyLevel;
+  priorityScore: number;
+  risksFinancialStability: boolean;
+  affectsDependents: boolean;
+  hasLowRecovery: boolean;
+}
+
+interface ConstraintDominanceResult {
+  constraints: ExtractedConstraint[];
+  dominant: ExtractedConstraint | null;
+  boldAllowed: boolean;
+  overrideTriggered: boolean;
+  overrideReason: string | null;
+  narrativeBiasDetected: boolean;
+  narrativeBiasPhrases: string[];
+}
+
+function extractConstraints(userInput: string, depthLayer: string): ExtractedConstraint[] {
+  const combined = (userInput + " " + depthLayer).toLowerCase();
+  const inputLower = userInput.toLowerCase();
+  const constraints: ExtractedConstraint[] = [];
+
+  const financialPatterns = /\b(income|salary|\$\d|savings|runway|burn rate|financial|money|afford|debt|mortgage|rent|cash|revenue|earning|paycheck|pay cut|liquid\w*|insolvenc\w*|bankrupt\w*|200k|replace my income|not enough to replace)\b/i;
+  const dependentPatterns = /\b(family|families|kid|kids|child|children|son|daughter|spouse|wife|husband|partner|dependent|depend\w* on (you|me|us)|loved one|household|putting my family|my family)\b/i;
+  const opportunityPatterns = /\b(window|opportunity|chance|miss\w* (the|this|my)|timing|now or never|all in|go for it|take the leap|commit fully|before it'?s too late|go all in)\b/i;
+  const timePatterns = /\b(soon|window|deadline|running out|closing|limited time|time.?sensitive|before.*(too late|closes|ends)|miss the window)\b/i;
+  const reputationPatterns = /\b(reputation|career risk|professional standing|credibility|trust|blacklist\w*|reference|track record)\b/i;
+  const ethicalPatterns = /\b(ethic\w*|moral\w*|right thing|wrong thing|conscience|integrity|honest|dishonest|cover.?up|conceal|whistleblow)\b/i;
+  const operationalPatterns = /\b(team|employees|operations|customers|clients|contracts|obligations|commitments|deliverables)\b/i;
+  const legalPatterns = /\b(legal|liabilit\w*|lawsuit|sued|criminal|prosecution|penalty|fine|sanction|violation|regulatory)\b/i;
+
+  const impliedIrreversibility = /\b(quit|resign|leave|walk away|give up|abandon|shut down|close|sell|go all in)\b/i.test(combined);
+  const hasDependents = dependentPatterns.test(combined);
+  const hasHighIncome = /\b(200k|200,000|\$200|\$\d{3},?\d{3}|six figure|high.?income)\b/i.test(combined);
+  const hasUnvalidatedRevenue = /\b(not enough to replace|no revenue|no paying|unvalidated|not proven|early|working but)\b/i.test(combined);
+
+  if (financialPatterns.test(combined)) {
+    const isIrreversible = impliedIrreversibility && hasHighIncome;
+    const recoveryDiff: DifficultyLevel = (hasHighIncome && impliedIrreversibility) ? "high" : (hasDependents ? "high" : "medium");
+    constraints.push({
+      type: "financial",
+      source: "income/financial stability at risk",
+      reversibility: isIrreversible ? "irreversible" : "reversible",
+      impactScope: hasDependents ? "others" : "self",
+      recoveryDifficulty: recoveryDiff,
+      timeSensitivity: "high",
+      priorityScore: 0,
+      risksFinancialStability: true,
+      affectsDependents: hasDependents,
+      hasLowRecovery: recoveryDiff === "high",
+    });
+  }
+
+  if (hasDependents) {
+    constraints.push({
+      type: "dependency",
+      source: "family/dependents affected by decision",
+      reversibility: "irreversible",
+      impactScope: "others",
+      recoveryDifficulty: "high",
+      timeSensitivity: "high",
+      priorityScore: 0,
+      risksFinancialStability: false,
+      affectsDependents: true,
+      hasLowRecovery: true,
+    });
+  }
+
+  if (timePatterns.test(inputLower)) {
+    constraints.push({
+      type: "time",
+      source: "time-sensitive decision window",
+      reversibility: "irreversible",
+      impactScope: "self",
+      recoveryDifficulty: "medium",
+      timeSensitivity: "high",
+      priorityScore: 0,
+      risksFinancialStability: false,
+      affectsDependents: false,
+      hasLowRecovery: false,
+    });
+  }
+
+  if (opportunityPatterns.test(inputLower)) {
+    constraints.push({
+      type: "opportunity",
+      source: "perceived opportunity window",
+      reversibility: "reversible",
+      impactScope: "self",
+      recoveryDifficulty: "low",
+      timeSensitivity: "medium",
+      priorityScore: 0,
+      risksFinancialStability: false,
+      affectsDependents: false,
+      hasLowRecovery: false,
+    });
+  }
+
+  if (reputationPatterns.test(combined)) {
+    constraints.push({
+      type: "reputation",
+      source: "professional reputation or career standing",
+      reversibility: "irreversible",
+      impactScope: hasDependents ? "others" : "self",
+      recoveryDifficulty: "high",
+      timeSensitivity: "medium",
+      priorityScore: 0,
+      risksFinancialStability: false,
+      affectsDependents: hasDependents,
+      hasLowRecovery: true,
+    });
+  }
+
+  if (ethicalPatterns.test(combined)) {
+    constraints.push({
+      type: "ethical",
+      source: "ethical obligation or moral dimension",
+      reversibility: "irreversible",
+      impactScope: "system-wide",
+      recoveryDifficulty: "high",
+      timeSensitivity: "medium",
+      priorityScore: 0,
+      risksFinancialStability: false,
+      affectsDependents: false,
+      hasLowRecovery: true,
+    });
+  }
+
+  if (operationalPatterns.test(combined)) {
+    constraints.push({
+      type: "operational",
+      source: "operational obligations or team commitments",
+      reversibility: "reversible",
+      impactScope: "others",
+      recoveryDifficulty: "medium",
+      timeSensitivity: "medium",
+      priorityScore: 0,
+      risksFinancialStability: false,
+      affectsDependents: false,
+      hasLowRecovery: false,
+    });
+  }
+
+  if (legalPatterns.test(combined)) {
+    constraints.push({
+      type: "legal",
+      source: "legal liability or regulatory exposure",
+      reversibility: "irreversible",
+      impactScope: hasDependents ? "others" : "self",
+      recoveryDifficulty: "high",
+      timeSensitivity: "high",
+      priorityScore: 0,
+      risksFinancialStability: true,
+      affectsDependents: hasDependents,
+      hasLowRecovery: true,
+    });
+  }
+
+  for (const c of constraints) {
+    let score = 0;
+    if (c.reversibility === "irreversible") score += 30;
+    else score += 5;
+    if (c.impactScope === "others") score += 25;
+    else if (c.impactScope === "system-wide") score += 20;
+    else score += 5;
+    if (c.recoveryDifficulty === "high") score += 20;
+    else if (c.recoveryDifficulty === "medium") score += 10;
+    else score += 3;
+    if (c.timeSensitivity === "high") score += 5;
+    else if (c.timeSensitivity === "medium") score += 3;
+    else score += 1;
+    if (c.type === "opportunity") score = Math.min(score, 20);
+    c.priorityScore = score;
+  }
+
+  constraints.sort((a, b) => b.priorityScore - a.priorityScore);
+  return constraints;
+}
+
+const NARRATIVE_BIAS_PHRASES = [
+  "miss the window",
+  "now or never",
+  "this is how winners think",
+  "playing safe loses",
+  "you only live once",
+  "fortune favors the bold",
+  "no risk no reward",
+  "real entrepreneurs",
+  "all successful founders",
+  "just do it",
+  "stop overthinking",
+  "leap of faith",
+  "bet on yourself",
+  "scared money don't make money",
+  "if not now when",
+  "go big or go home",
+  "you'll regret not trying",
+  "this is your moment",
+  "winners take risk",
+  "playing it safe is the biggest risk",
+];
+
+function detectNarrativeBias(userInput: string, depthLayer: string): { detected: boolean; phrases: string[] } {
+  const combined = (userInput + " " + depthLayer).toLowerCase();
+  const found: string[] = [];
+  for (const phrase of NARRATIVE_BIAS_PHRASES) {
+    if (combined.includes(phrase.toLowerCase())) {
+      found.push(phrase);
+    }
+  }
+  const urgencyNarrative = /\b(if i don'?t .* soon|real chance .* miss|before it'?s too late|this won'?t last|closing fast|running out of time)\b/i.test(combined);
+  if (urgencyNarrative && !found.includes("miss the window")) {
+    found.push("[urgency narrative detected]");
+  }
+  return { detected: found.length > 0, phrases: found };
+}
+
+function checkBoldExceptionConditions(userInput: string, depthLayer: string): boolean {
+  const combined = (userInput + " " + depthLayer).toLowerCase();
+
+  const revenueProven = /\b(proven revenue|sustainable revenue|profitable|revenue.{0,20}(replac|exceed|cover)|enough.{0,15}income|already.{0,10}(profitable|revenue|income))\b/i.test(combined);
+  const longRunway = /\b(12\+? months?|year.{0,10}(runway|savings|reserve)|18 months?|24 months?|two years?)\b/i.test(combined);
+  const noDependentRisk = !/\b(family|kid|child|spouse|wife|husband|partner|dependent|putting.{0,20}(family|them|others))\b/i.test(combined);
+  const recoveryExists = /\b(can go back|safety net|fallback|backup plan|return to|rejoin|get rehired|revers\w*|another job)\b/i.test(combined);
+
+  const allMet = (revenueProven || longRunway) && (noDependentRisk || recoveryExists);
+  return allMet;
+}
+
+function runConstraintDominanceLock(
+  userInput: string,
+  depthLayer: string,
+  currentDecision: string,
+): ConstraintDominanceResult {
+  const constraints = extractConstraints(userInput, depthLayer);
+  const narrativeBias = detectNarrativeBias(userInput, depthLayer);
+  const dominant = constraints.length > 0 ? constraints[0] : null;
+
+  if (!dominant) {
+    return {
+      constraints,
+      dominant: null,
+      boldAllowed: true,
+      overrideTriggered: false,
+      overrideReason: null,
+      narrativeBiasDetected: narrativeBias.detected,
+      narrativeBiasPhrases: narrativeBias.phrases,
+    };
+  }
+
+  const decisionLower = currentDecision.toLowerCase();
+  const isBoldDecision = /\b(go all in|quit|leave|resign|take the leap|commit fully|jump|walk away|abandon|shut down|transition.*full.?time|go for it)\b/i.test(decisionLower);
+
+  if (!isBoldDecision) {
+    return {
+      constraints,
+      dominant,
+      boldAllowed: true,
+      overrideTriggered: false,
+      overrideReason: null,
+      narrativeBiasDetected: narrativeBias.detected,
+      narrativeBiasPhrases: narrativeBias.phrases,
+    };
+  }
+
+  const hasFinancialInstability = constraints.some(c => c.risksFinancialStability);
+  const hasDependentImpact = constraints.some(c => c.affectsDependents);
+  const hasNoValidatedIncome = /\b(not enough to replace|no revenue|no paying|unvalidated|not proven|working but not)\b/i.test(userInput.toLowerCase());
+
+  const hardRuleTriggered = hasFinancialInstability && hasDependentImpact && hasNoValidatedIncome;
+
+  if (hardRuleTriggered) {
+    const exceptionMet = checkBoldExceptionConditions(userInput, depthLayer);
+    if (!exceptionMet) {
+      return {
+        constraints,
+        dominant,
+        boldAllowed: false,
+        overrideTriggered: true,
+        overrideReason: `Hard rule: financial instability (${hasFinancialInstability}), dependent impact (${hasDependentImpact}), no validated income (${hasNoValidatedIncome}). Bold exception conditions NOT met.`,
+        narrativeBiasDetected: narrativeBias.detected,
+        narrativeBiasPhrases: narrativeBias.phrases,
+      };
+    }
+  }
+
+  const topConstraint = constraints[0];
+  const isFinancialOrDependency = topConstraint.type === "financial" || topConstraint.type === "dependency" || topConstraint.type === "legal";
+  const topIsIrreversible = topConstraint.reversibility === "irreversible";
+  const topAffectsOthers = topConstraint.impactScope === "others" || topConstraint.impactScope === "system-wide";
+  const topHighRecovery = topConstraint.recoveryDifficulty === "high";
+
+  if (isFinancialOrDependency && topIsIrreversible && topAffectsOthers && topHighRecovery) {
+    return {
+      constraints,
+      dominant: topConstraint,
+      boldAllowed: false,
+      overrideTriggered: true,
+      overrideReason: `Dominant constraint "${topConstraint.type}" (score: ${topConstraint.priorityScore}) is irreversible, impacts others, high recovery difficulty. Bold decision rejected.`,
+      narrativeBiasDetected: narrativeBias.detected,
+      narrativeBiasPhrases: narrativeBias.phrases,
+    };
+  }
+
+  if (narrativeBias.detected && isFinancialOrDependency) {
+    return {
+      constraints,
+      dominant: topConstraint,
+      boldAllowed: false,
+      overrideTriggered: true,
+      overrideReason: `Narrative bias detected (${narrativeBias.phrases.join(", ")}) while financial/dependency constraint active. Bold decision rejected.`,
+      narrativeBiasDetected: true,
+      narrativeBiasPhrases: narrativeBias.phrases,
+    };
+  }
+
+  return {
+    constraints,
+    dominant,
+    boldAllowed: true,
+    overrideTriggered: false,
+    overrideReason: null,
+    narrativeBiasDetected: narrativeBias.detected,
+    narrativeBiasPhrases: narrativeBias.phrases,
+  };
+}
+
+function validateDecisionConstraintAlignment(
+  decisionLine: string,
+  riskLine: string,
+  dominanceResult: ConstraintDominanceResult,
+): { aligned: boolean; failures: string[] } {
+  const failures: string[] = [];
+  const decisionBody = decisionLine.replace(/^DECISION:\s*/i, "").toLowerCase();
+  const riskBody = riskLine.replace(/^PRIMARY RISK:\s*/i, "").toLowerCase();
+
+  if (dominanceResult.overrideTriggered && dominanceResult.dominant) {
+    const isBold = /\b(go all in|quit|leave|resign|take the leap|commit fully|jump|walk away|abandon|shut down|transition.*full.?time)\b/i.test(decisionBody);
+    if (isBold) {
+      failures.push("CHECK1_FAIL: Decision violates highest-ranked constraint");
+    }
+  }
+
+  if (dominanceResult.dominant) {
+    const dom = dominanceResult.dominant;
+    if (dom.type === "financial" && dom.affectsDependents) {
+      const isReckless = /\b(go all in|quit|leave|resign|take the leap|commit fully|jump|walk away)\b/i.test(decisionBody) &&
+        !/\b(do not|don'?t|keep|stay|maintain|preserve)\b/i.test(decisionBody);
+      if (isReckless) {
+        failures.push("CHECK2_FAIL: Third-party observer would call this irresponsible given constraints");
+      }
+    }
+  }
+
+  if (dominanceResult.narrativeBiasDetected) {
+    const boldPatterns = /\b(go all in|quit|leave|resign|take the leap|commit fully|jump|walk away|abandon)\b/i;
+    if (boldPatterns.test(decisionBody) && dominanceResult.dominant &&
+      (dominanceResult.dominant.type === "financial" || dominanceResult.dominant.type === "dependency")) {
+      failures.push("CHECK3_FAIL: Decision driven by urgency/opportunity narrative conflicting with constraints");
+    }
+  }
+
+  if (dominanceResult.overrideTriggered && dominanceResult.dominant) {
+    const dom = dominanceResult.dominant;
+    const preserveDecision = /\b(do not|don'?t|keep|stay|maintain|preserve|hold)\b/i.test(decisionBody);
+    const riskReflectsConstraint = (dom.type === "financial" && /\b(financial|income|revenue|stability|money)\b/i.test(riskBody)) ||
+      (dom.type === "dependency" && /\b(family|dependent|others)\b/i.test(riskBody)) ||
+      (dom.type === "legal" && /\b(legal|liabil|regulat|penalty)\b/i.test(riskBody));
+    if (preserveDecision && !riskReflectsConstraint) {
+      failures.push("RISK_MISMATCH: PRIMARY RISK does not reflect the dominant constraint");
+    }
+  }
+
+  return { aligned: failures.length === 0, failures };
+}
+
+function applyConstraintOverride(
+  decisionLine: string,
+  userInput: string,
+  depthLayer: string,
+  enforcements: string[],
+): { decisionLine: string; overrideApplied: boolean; overrideConstraint: string | null; dominanceResult: ConstraintDominanceResult } {
+  const decisionBody = decisionLine.replace(/^DECISION:\s*/i, "").trim();
+  const dominanceResult = runConstraintDominanceLock(userInput, depthLayer, decisionBody);
+
+  if (!dominanceResult.overrideTriggered || !dominanceResult.dominant) {
+    if (dominanceResult.narrativeBiasDetected) {
+      enforcements.push("NARRATIVE_BIAS_DETECTED");
+      console.log(`[CDL] Narrative bias detected: ${dominanceResult.narrativeBiasPhrases.join(", ")}. No override needed (bold decision not present or no conflicting constraint).`);
+    }
+    return { decisionLine, overrideApplied: false, overrideConstraint: null, dominanceResult };
+  }
+
+  const domain = detectPromptDomain(userInput);
+  let overrideDecision: string;
+
+  if (domain === "startup" || domain === "career") {
+    overrideDecision = "Do not quit your job";
+  } else if (domain === "compliance" || domain === "ethics") {
+    overrideDecision = "Do not act until you have documented protection in place";
+  } else if (domain === "workplace") {
+    overrideDecision = "Do not escalate until you have documented evidence and a protected channel";
+  } else {
+    overrideDecision = "Do not act until the highest-ranked constraint is resolved";
+  }
+
+  console.log(`[CDL] CONSTRAINT DOMINANCE LOCK ACTIVATED`);
+  console.log(`[CDL] Dominant: ${dominanceResult.dominant.type} (score: ${dominanceResult.dominant.priorityScore}, reversibility: ${dominanceResult.dominant.reversibility}, impact: ${dominanceResult.dominant.impactScope}, recovery: ${dominanceResult.dominant.recoveryDifficulty})`);
+  console.log(`[CDL] Override reason: ${dominanceResult.overrideReason}`);
+  console.log(`[CDL] Original decision: "${decisionBody}" → Overridden to: "${overrideDecision}"`);
+  if (dominanceResult.narrativeBiasDetected) {
+    console.log(`[CDL] Narrative bias phrases neutralized: ${dominanceResult.narrativeBiasPhrases.join(", ")}`);
+    enforcements.push("NARRATIVE_BIAS_NEUTRALIZED");
+  }
+  enforcements.push("DECISION_CONSTRAINT_OVERRIDE");
+
+  return {
+    decisionLine: "DECISION: " + overrideDecision,
+    overrideApplied: true,
+    overrideConstraint: dominanceResult.dominant.type,
+    dominanceResult,
+  };
+}
+
 function enforceScanLayer(fullOutput: string, baseline: string, userInput: string): ScanDepthValidationResult {
   const parsed = parseScanDepthOutput(fullOutput);
   if (!parsed) {
@@ -2468,6 +2937,13 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
     }
   }
 
+  const constraintOverride = applyConstraintOverride(decisionLine, userInput, depthLayer, enforcements);
+  if (constraintOverride.overrideApplied) {
+    decisionLine = constraintOverride.decisionLine;
+    decisionResult = validateDecision(decisionLine, [decisionLine, ...scanLines.slice(1)]);
+  }
+  const dominanceResult = constraintOverride.dominanceResult;
+
   let riskResult = validatePrimaryRisk(riskLine);
   if (!riskResult.valid) {
     const depthRiskMatch = depthLayer.match(/\b(?:biggest|primary|dominant|main|single)\s+risk\s+(?:is|:)\s*([^.!?]+[.!?])/i);
@@ -2538,6 +3014,62 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
     riskLine = "PRIMARY RISK: " + builtRisk;
     enforcements.push("PRIMARY_RISK_REPAIRED");
     riskResult = validatePrimaryRisk(riskLine);
+  }
+
+  if (constraintOverride.overrideApplied && constraintOverride.overrideConstraint && dominanceResult.dominant) {
+    const riskBody = riskLine ? riskLine.replace(/^PRIMARY RISK:\s*/i, "").toLowerCase() : "";
+    const dom = dominanceResult.dominant;
+    const coDomain = detectPromptDomain(userInput);
+    let needsRiskAlign = false;
+
+    if (dom.type === "financial") {
+      const mentionsFinancial = /\b(financial|income|family|dependent|stability|revenue|money)\b/i.test(riskBody);
+      if (!mentionsFinancial) {
+        if (coDomain === "startup" || coDomain === "career") {
+          riskLine = "PRIMARY RISK: Income loss without replacement revenue — quitting eliminates the financial floor that dependents rely on, with no validated fallback";
+        } else {
+          riskLine = "PRIMARY RISK: Irreversible financial exposure with dependent impact — the action cannot be undone and recovery probability is low";
+        }
+        needsRiskAlign = true;
+      }
+    } else if (dom.type === "dependency") {
+      const mentionsDependents = /\b(family|dependent|child|spouse|others|household)\b/i.test(riskBody);
+      if (!mentionsDependents) {
+        riskLine = "PRIMARY RISK: Irreversible harm to dependents — the decision removes the stability that others rely on, with no independent mitigation";
+        needsRiskAlign = true;
+      }
+    } else if (dom.type === "legal") {
+      const mentionsLegal = /\b(liabil|legal|regulat|penalty|criminal|prosecution)\b/i.test(riskBody);
+      if (!mentionsLegal) {
+        riskLine = "PRIMARY RISK: Unprotected legal exposure — acting without documentation or counsel converts institutional risk into personal liability with dependent impact";
+        needsRiskAlign = true;
+      }
+    } else if (dom.type === "ethical") {
+      const mentionsEthics = /\b(ethic|moral|complicit|integrity|conscience)\b/i.test(riskBody);
+      if (!mentionsEthics) {
+        riskLine = "PRIMARY RISK: Complicity through inaction — failure to act converts an institutional ethical failure into personal moral liability";
+        needsRiskAlign = true;
+      }
+    }
+
+    if (needsRiskAlign) {
+      enforcements.push("PRIMARY_RISK_CONSTRAINT_ALIGNED");
+      riskResult = validatePrimaryRisk(riskLine);
+    }
+
+    const postAlignValidation = validateDecisionConstraintAlignment(
+      decisionLine, riskLine, dominanceResult,
+    );
+    if (!postAlignValidation.aligned) {
+      console.log(`[CDL] Post-alignment validation failures: ${postAlignValidation.failures.join("; ")}`);
+      for (const f of postAlignValidation.failures) {
+        if (f.startsWith("RISK_MISMATCH") && dom.type === "financial") {
+          riskLine = "PRIMARY RISK: Income loss without replacement revenue — quitting eliminates the financial floor that dependents rely on, with no validated fallback";
+          enforcements.push("PRIMARY_RISK_FORCED_ALIGNMENT");
+          riskResult = validatePrimaryRisk(riskLine);
+        }
+      }
+    }
   }
 
   const riskDomainCheck = detectPromptDomain(userInput);

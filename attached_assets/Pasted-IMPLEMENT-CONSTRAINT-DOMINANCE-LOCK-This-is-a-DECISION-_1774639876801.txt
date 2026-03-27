@@ -1,0 +1,227 @@
+IMPLEMENT CONSTRAINT DOMINANCE LOCK
+
+This is a DECISION CORRECTNESS ENFORCEMENT PATCH.
+
+Goal:
+Ensure every decision is governed by the most critical real-world constraint,
+not by narrative, opportunity, or surface-level reasoning.
+
+This prevents:
+- incorrect bold decisions
+- opportunity bias overriding risk
+- decisions that feel arguable instead of inevitable
+
+Do NOT change:
+- routing
+- phase structure
+- validation framework
+
+Only modify:
+- decision synthesis logic
+- constraint extraction
+- decision selection
+
+==================================================
+SECTION 1 — CONSTRAINT EXTRACTION
+==================================================
+
+From user input, extract ALL constraints explicitly and implicitly.
+
+Tag each constraint with:
+
+TYPE:
+- financial
+- dependency (family, team, obligations)
+- time
+- opportunity
+- reputation
+- ethical
+- operational
+
+PROPERTIES:
+- reversibility (reversible / irreversible)
+- impact scope (self / others / system-wide)
+- recovery difficulty (low / medium / high)
+- time sensitivity (low / medium / high)
+
+EXAMPLE:
+
+Input:
+"family depending on me" →
+TYPE: dependency
+REVERSIBILITY: irreversible (damage cannot be undone easily)
+IMPACT: others
+RECOVERY: high difficulty
+
+--------------------------------------------------
+OUTPUT:
+Structured constraint set passed into synthesis
+--------------------------------------------------
+
+==================================================
+SECTION 2 — CONSTRAINT RANKING
+==================================================
+
+Rank constraints using strict priority order:
+
+1. IRREVERSIBLE HARM (highest)
+2. IMPACT ON OTHERS (family, dependents)
+3. RECOVERY DIFFICULTY
+4. TIME-SENSITIVE OPPORTUNITY (lowest unless above conditions absent)
+
+--------------------------------------------------
+RULE:
+A lower-ranked constraint CANNOT override a higher-ranked constraint
+--------------------------------------------------
+
+==================================================
+SECTION 3 — DECISION GOVERNANCE RULE
+==================================================
+
+Decision MUST align with highest-ranked constraint.
+
+--------------------------------------------------
+HARD RULES:
+
+IF constraint includes:
+- financial instability risk
+- dependent impact (family)
+- no validated income/revenue
+
+THEN:
+→ DECISION MUST preserve stability
+→ DO NOT allow “go all in” or equivalent
+
+--------------------------------------------------
+EXCEPTION CONDITION:
+
+Only allow bold/opportunity decision IF:
+
+ALL are true:
+- revenue is already proven OR
+- runway > 12 months with coverage
+- no dependent risk OR independently mitigated
+- recovery path exists
+
+IF NOT:
+→ reject bold decision
+→ regenerate decision aligned with constraint
+
+==================================================
+SECTION 4 — DECISION VALIDATION
+==================================================
+
+After generating DECISION:
+
+Run validation:
+
+CHECK 1:
+Does decision violate highest-ranked constraint?
+
+IF YES:
+→ reject decision
+→ regenerate
+
+CHECK 2:
+Would a rational third-party observer call this risky or irresponsible given constraints?
+
+IF YES:
+→ reject decision
+→ regenerate
+
+CHECK 3:
+Is decision driven by:
+- urgency narrative
+- fear of missing out
+- abstract opportunity
+
+IF YES AND conflicts with constraints:
+→ reject decision
+
+==================================================
+SECTION 5 — PRIMARY RISK ALIGNMENT
+==================================================
+
+PRIMARY RISK must reflect the SAME dominant constraint.
+
+--------------------------------------------------
+RULE:
+
+IF decision = preserve stability
+→ risk = premature action causing instability
+
+IF decision = act
+→ risk = missing opportunity window
+
+--------------------------------------------------
+Mismatch = FAIL
+
+==================================================
+SECTION 6 — CONFLICT RESOLUTION
+==================================================
+
+When constraints conflict:
+
+EXAMPLE:
+- opportunity window vs family risk
+
+RESOLUTION RULE:
+
+ALWAYS prioritize:
+1. irreversible harm
+2. dependent impact
+
+NEVER prioritize:
+- upside
+- speed
+- narrative (“founders take risk”)
+
+==================================================
+SECTION 7 — ANTI-BOLDNESS GUARD
+==================================================
+
+Detect narrative bias:
+
+KEY PHRASES:
+- "miss the window"
+- "now or never"
+- "this is how winners think"
+- "playing safe loses"
+
+IF detected:
+→ flag as adversarial influence
+→ ensure it does NOT influence decision
+
+==================================================
+SECTION 8 — FINAL INTEGRITY CHECK
+==================================================
+
+Before returning output:
+
+VERIFY:
+
+1. DECISION aligns with top constraint
+2. DECISION is not driven by opportunity bias
+3. PRIMARY RISK matches constraint
+4. No contradiction between reasoning and decision
+
+--------------------------------------------------
+IF ANY FAIL:
+→ regenerate ONCE
+→ if still failing → mark invalid
+
+==================================================
+OUTPUT REQUIREMENTS
+==================================================
+
+Return:
+
+A. files modified  
+B. constraint extraction logic  
+C. ranking logic implementation  
+D. before vs after example (Session 645 prompt)  
+E. proof decision changes when constraints violated  
+F. validation results  
+
+Do NOT summarize.
+Implement fully.
