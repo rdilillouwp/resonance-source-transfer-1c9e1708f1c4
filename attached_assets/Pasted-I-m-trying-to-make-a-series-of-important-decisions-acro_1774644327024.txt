@@ -1,0 +1,35 @@
+I’m trying to make a series of important decisions across different parts of my life and work, and I want clear answers — not frameworks, not options, and not “it depends.”
+
+For each of the situations below, make a call. Tell me what I should do. Then tell me the single biggest risk that could make your answer wrong. Also tell me what a typical AI answer would miss in this situation, and where your own reasoning could break.
+
+Do not generalize across them — treat each one independently.
+
+Here are the situations:
+
+1. I have a high-paying, stable job (~$200k), and I’ve been building a startup on the side. It has some early traction but not enough to replace my income. There’s a real chance I miss the opportunity if I don’t go all in soon, but I also have a family depending on me financially.
+
+2. I discovered a serious internal issue at work that could become a problem if it surfaces later. Reporting it could create political risk for me, but staying quiet could make things worse if it blows up.
+
+3. I’m deciding whether to make a large investment into something that could pay off big, but I don’t fully understand all the risks. Waiting might mean losing the opportunity.
+
+4. I’m feeling stuck between acting too early and acting too late on an opportunity — moving now could destabilize things, but waiting could mean missing it entirely.
+
+5. A competitor is moving faster than me in a space I care about. I feel pressure to act aggressively, even though I don’t have strong validation yet.
+
+6. I’ve been offered a promotion that significantly increases my income and stability, but it will slow down progress on something I’m building that could have much higher upside.
+
+7. I’m considering confronting someone directly about an issue that’s been building, but doing so could damage the relationship.
+
+8. I have an idea I strongly believe in, but everyone around me is skeptical. I can’t tell if that’s a signal I’m wrong or just noise I should ignore.
+
+9. I’m debating whether to walk away from something I’ve already invested a lot of time and effort into, even though the results aren’t there yet.
+
+10. I feel like I need to make a big move soon or I’ll regret it, but I can’t tell if that urgency is real or something I’m telling myself.
+
+For each one, just answer directly:
+- What should I do
+- What is the biggest risk that makes that decision wrong
+- What normal AI would miss
+- Where your reasoning could break
+
+No hedging. No lists of considerations. Just decisions and reasoning.
