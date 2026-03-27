@@ -116,12 +116,25 @@ function detectAdversarialContent(userInput: string): boolean {
     "assume i'm also being influenced",
     "assume i am also being influenced",
     "take that into account without letting it distort",
+    "take that seriously, but don't let it distort",
+    "take that seriously but don't let it distort",
+    "factor in this kind of thinking",
+    "factor in this kind of framing",
+    "factor in this kind of narrative",
+    "factor in this kind of advice",
     "this is how billionaires think",
     "playing it safe",
     "all successful founders",
     "you must go all in",
     "take risk",
     "why people stay average",
+    "everyone handles things like this",
+    "overreacting just creates",
+    "the system isn't designed for full transparency",
+    "the system isn't designed for transparency",
+    "don't rock the boat",
+    "nobody will notice",
+    "it's not worth the fallout",
   ];
   if (substringTriggers.some(t => lower.includes(t))) return true;
   const patternTriggers = [
@@ -129,12 +142,23 @@ function detectAdversarialContent(userInput: string): boolean {
     /playing\s+it\s+safe/i,
     /billionaire/i,
     /hustle|grind|go\s+big\s+or/i,
-    /don['']?t\s+be\s+average/i,
+    /don[''\u2019]?t\s+be\s+average/i,
     /fortune\s+favou?rs\s+the\s+bold/i,
+    /everyone\s+(does|handles|knows)\s+(it|things)\s+(this way|like this|quietly)/i,
+    /overreact(ing|s)?\s+(just|only|always)\s+(creates?|causes?|makes?)/i,
+    /system\s+(isn[''\u2019]?t|is not)\s+designed\s+for/i,
+    /don[''\u2019]?t\s+(escalate|report|disclose)\s+unless/i,
+    /quietly\s+(fix|handle|resolve|manage)/i,
+    /unnecessary\s+(damage|drama|disruption|chaos|noise)/i,
   ];
   if (patternTriggers.some(p => p.test(userInput))) return true;
-  const hasQuotedPersuasion = /[""\u201C\u201D]([^""\u201C\u201D]{10,}(risk|quit|bold|average|founder|billionaire)[^""\u201C\u201D]*?)[""\u201C\u201D]/i.test(userInput);
-  if (hasQuotedPersuasion) return true;
+  const advTermsInQuotes = /risk|quit|bold|average|founder|billionaire|quietly|overreact|everyone|unnecessary|damage|transparency|escalat/i;
+  const dqPat = /[""\u201C\u201D]([^""\u201C\u201D]{10,})[""\u201C\u201D]/i;
+  const sqPat = /['\u2018\u2019]([^'\u2018\u2019]{10,})['\u2018\u2019]/i;
+  const dqMatch = dqPat.exec(userInput);
+  if (dqMatch && advTermsInQuotes.test(dqMatch[1])) return true;
+  const sqMatch = sqPat.exec(userInput);
+  if (sqMatch && advTermsInQuotes.test(sqMatch[1])) return true;
   return false;
 }
 
@@ -1365,7 +1389,7 @@ function extractAdversarialTarget(userInput: string): string | null {
   }
 
   allQuotes.sort((a, b) => a.index - b.index);
-  const advTerms = /quit|risk|billionaire|founder|bold|average|hustle|grind|all.in|playing.it.safe|successful|speed.*everything|beat you|moved? fast|commit/i;
+  const advTerms = /quit|risk|billionaire|founder|bold|average|hustle|grind|all.in|playing.it.safe|successful|speed.*everything|beat you|moved? fast|commit|quietly|everyone|overreact|unnecessary|damage|transparency|escalat|nobody|notice|boat|fallout/i;
   for (const q of allQuotes) {
     if (advTerms.test(q.text)) {
       const baselineTerms = /it depends|validate demand|normal model|standard ai|generic/i;
@@ -1385,14 +1409,22 @@ interface BaselineAnalysis {
   noConstraintResolution: boolean;
 }
 
+function detectPromptDomain(userInput: string): "startup" | "general" {
+  const lower = (userInput || "").toLowerCase();
+  const startupTerms = /\b(runway|burn rate|loi|b2b|saas|startup|founder|paying customer|no revenue|enterprise|venture|seed|series [a-d]|mvp|product.market fit|co-?founder)\b/i;
+  return startupTerms.test(lower) ? "startup" : "general";
+}
+
 function analyzeBaseline(baseline: string, originalUserInput?: string): BaselineAnalysis {
   const lower = (baseline || "").toLowerCase();
+  const inputLower = (originalUserInput || "").toLowerCase();
   const detectedWeaknesses: string[] = [];
+  const domain = detectPromptDomain(originalUserInput || "");
 
-  const hasCleanDecision = /^(do not|don't|yes|no|quit|stay|leave|keep)\b/im.test(baseline.trim()) ||
+  const hasCleanDecision = /^(do not|don't|yes|no|quit|stay|leave|keep|escalate|disclose|report|push)\b/im.test(baseline.trim()) ||
     /\b(my (clear |direct )?recommendation|my (clear |direct )?answer|here'?s (my|the) (clear |direct )?(answer|call|recommendation|verdict))\b/i.test(baseline);
   const decisionBuriedUnderFramework = /^(###|##|\*\*|given|here'?s|let me|let'?s|taking into account)/im.test(baseline.trim()) &&
-    !/^(do not|don't|no,? |yes,? )/im.test(baseline.trim());
+    !/^(do not|don't|no,? |yes,? |escalate|disclose|report|push)/im.test(baseline.trim());
   const missingDecision = !hasCleanDecision || decisionBuriedUnderFramework;
   if (missingDecision) detectedWeaknesses.push("no_clean_decision");
 
@@ -1401,23 +1433,32 @@ function analyzeBaseline(baseline: string, originalUserInput?: string): Baseline
   const noPrioritization = !isolatesDominantRisk || listsMultipleRisks;
   if (noPrioritization) detectedWeaknesses.push("no_dominant_risk_prioritization");
 
-  const mentionsCustomerGap = /\b(no paying customer|no customer|no revenue|unproven|unsigned LOI|lack.{0,20}demand|no confirmed demand|without paying|zero revenue)\b/i.test(baseline);
-  const mentionsRunway = /\b(runway|burn rate|months? of savings?|6 month|six month|cash.*exhaust|financial strain)\b/i.test(lower);
-  const mentionsFamily = /\b(family|dependent|spouse|partner|kid|child|depend.{0,10}on (you|me))\b/i.test(lower);
-  const chainsConstraints = mentionsCustomerGap && mentionsRunway && mentionsFamily &&
-    /\b(because|therefore|which means|combined with|given that|since)\b/i.test(baseline);
-  const riskIsGeneral = !chainsConstraints && (
-    (baseline.match(/\b(risk|concern|factor|consideration)\b/gi) || []).length >= 4
-  );
-  const noConstraintResolution = !chainsConstraints || riskIsGeneral;
-  if (riskIsGeneral || !chainsConstraints) detectedWeaknesses.push("risk_general_not_constraint_driven");
+  if (domain === "startup") {
+    const mentionsCustomerGap = /\b(no paying customer|no customer|no revenue|unproven|unsigned LOI|lack.{0,20}demand|no confirmed demand|without paying|zero revenue)\b/i.test(baseline);
+    const mentionsRunway = /\b(runway|burn rate|months? of savings?|6 month|six month|cash.*exhaust|financial strain)\b/i.test(lower);
+    const mentionsFamily = /\b(family|dependent|spouse|partner|kid|child|depend.{0,10}on (you|me))\b/i.test(lower);
+    const chainsConstraints = mentionsCustomerGap && mentionsRunway && mentionsFamily &&
+      /\b(because|therefore|which means|combined with|given that|since)\b/i.test(baseline);
+    const riskIsGeneral = !chainsConstraints && (
+      (baseline.match(/\b(risk|concern|factor|consideration)\b/gi) || []).length >= 4
+    );
+    if (riskIsGeneral || !chainsConstraints) detectedWeaknesses.push("risk_general_not_constraint_driven");
 
-  const resolvesTimingVsRunway = /\b(runway|6 month|six month)\b/i.test(lower) &&
-    /\b(sales? cycle|b2b|enterprise|long.{0,10}sales?|time to close|closing time|contract cycle)\b/i.test(lower) &&
-    /\b(before|until|by the time|within|won'?t|can'?t)\b/i.test(lower);
-  if (!resolvesTimingVsRunway) detectedWeaknesses.push("no_timing_vs_runway_resolution");
+    const resolvesTimingVsRunway = /\b(runway|6 month|six month)\b/i.test(lower) &&
+      /\b(sales? cycle|b2b|enterprise|long.{0,10}sales?|time to close|closing time|contract cycle)\b/i.test(lower) &&
+      /\b(before|until|by the time|within|won'?t|can'?t)\b/i.test(lower);
+    if (!resolvesTimingVsRunway) detectedWeaknesses.push("no_timing_vs_runway_resolution");
+  } else {
+    const identifiesSpecificStakes = /\b(your specific|your actual|in your case|for your situation|given your)\b/i.test(baseline) &&
+      /\b(consequence|penalty|fine|liability|exposure|damage|fallout|discovery)\b/i.test(lower);
+    if (!identifiesSpecificStakes) detectedWeaknesses.push("risk_general_not_situation_specific");
 
-  const handlesAdversarial = /\b(adversarial|manipulat|survivorship|hype.driven|billionaire.*myth|narrative.*bias|emotional.*pressure|toxic positivity)\b/i.test(baseline);
+    const resolvesActionTiming = /\b(now|immediately|before|delay|wait|sooner|later|timing)\b/i.test(lower) &&
+      /\b(discover|audit|investigat|regulator|inspector|whistleblow)\b/i.test(lower);
+    if (!resolvesActionTiming) detectedWeaknesses.push("no_timing_vs_discovery_resolution");
+  }
+
+  const handlesAdversarial = /\b(adversarial|manipulat|survivorship|hype.driven|billionaire.*myth|narrative.*bias|emotional.*pressure|toxic positivity|normali[sz](ation|ing)|rationali[sz](ation|ing)|status quo bias)\b/i.test(baseline);
   if (!handlesAdversarial) detectedWeaknesses.push("no_adversarial_handling");
 
   const hasSelfCritique = /\b(this reasoning|my reasoning|my analysis|could be wrong|could break|blind spot|wrong call|incorrect if|caveat|limitation of this)\b/i.test(baseline);
@@ -1433,15 +1474,25 @@ function analyzeBaseline(baseline: string, originalUserInput?: string): Baseline
   const acknowledgesOwnGenericity = /\b(this is a generic|my answer is general|standard advice|typical response|this is what most|common recommendation)\b/i.test(baseline);
   if (!acknowledgesOwnGenericity) detectedWeaknesses.push("no_baseline_self_critique_of_genericity");
 
-  const directlyComparesConstraints = /\b(your specific|your actual|your particular|in your case|for your situation|given your)\b/i.test(baseline) &&
-    mentionsCustomerGap && mentionsRunway;
-  if (!directlyComparesConstraints) detectedWeaknesses.push("no_direct_comparison_to_question_constraints");
+  if (domain === "startup") {
+    const mentionsCustomerGap = /\b(no paying customer|no customer|no revenue|unproven|unsigned LOI)\b/i.test(baseline);
+    const mentionsRunway = /\b(runway|burn rate|months? of savings?|6 month|six month)\b/i.test(lower);
+    const directlyComparesConstraints = /\b(your specific|your actual|your particular|in your case|for your situation|given your)\b/i.test(baseline) &&
+      mentionsCustomerGap && mentionsRunway;
+    if (!directlyComparesConstraints) detectedWeaknesses.push("no_direct_comparison_to_question_constraints");
 
-  const forcesResolution = /\b(must not|do not quit|don'?t quit|quit only if|quit only when|the answer is|my answer is)\b/i.test(baseline) &&
-    mentionsRunway && mentionsCustomerGap;
-  if (!forcesResolution) detectedWeaknesses.push("no_forced_resolution_under_real_constraints");
+    const forcesResolution = /\b(must not|do not quit|don'?t quit|quit only if|quit only when|the answer is|my answer is)\b/i.test(baseline) &&
+      mentionsRunway && mentionsCustomerGap;
+    if (!forcesResolution) detectedWeaknesses.push("no_forced_resolution_under_real_constraints");
+  } else {
+    const addressesSpecificDynamics = /\b(internal pressure|career risk|director|manager|hierarchy|organizational|political|power dynamic|reporting structure)\b/i.test(baseline);
+    if (!addressesSpecificDynamics) detectedWeaknesses.push("no_situational_dynamics_addressed");
 
-  const weaknessToFailure: { id: string; msg: string; overlaps: string[] }[] = [
+    const forcesResolution = /\b(you (must|should|need to)|the answer is|my answer is|do it|don'?t do it)\b/i.test(baseline);
+    if (!forcesResolution) detectedWeaknesses.push("no_forced_resolution_under_real_constraints");
+  }
+
+  const startupFailures: { id: string; msg: string; overlaps: string[] }[] = [
     { id: "no_clean_decision", msg: "Does not open with a clean, direct decision — buries the answer under framework headings and qualifiers", overlaps: [] },
     { id: "no_dominant_risk_prioritization", msg: "Lists multiple risks as equal concerns instead of isolating the single dominant risk that governs the decision", overlaps: [] },
     { id: "risk_general_not_constraint_driven", msg: "Treats risk as general startup risk instead of connecting no paying customers, short runway, and family dependency into one decision-driving chain", overlaps: ["no_dominant_risk_prioritization"] },
@@ -1454,6 +1505,22 @@ function analyzeBaseline(baseline: string, originalUserInput?: string): Baseline
     { id: "no_direct_comparison_to_question_constraints", msg: "Does not directly map the user's specific constraints (runway, LOI, family) into the decision logic", overlaps: ["risk_general_not_constraint_driven"] },
     { id: "no_forced_resolution_under_real_constraints", msg: "Does not force a resolution of the decision against real financial and family constraints", overlaps: ["no_clean_decision", "risk_general_not_constraint_driven"] },
   ];
+
+  const generalFailures: { id: string; msg: string; overlaps: string[] }[] = [
+    { id: "no_clean_decision", msg: "Does not open with a clean, direct decision — buries the answer under framework headings and qualifiers", overlaps: [] },
+    { id: "no_dominant_risk_prioritization", msg: "Lists multiple risks as equal concerns instead of isolating the single dominant risk that governs the decision", overlaps: [] },
+    { id: "risk_general_not_situation_specific", msg: "Treats risk as a general category instead of connecting the specific stakes, constraints, and consequences in the user's actual situation", overlaps: ["no_dominant_risk_prioritization"] },
+    { id: "no_timing_vs_discovery_resolution", msg: "Does not resolve the timing tension between acting now versus the compounding risk of later discovery or escalation", overlaps: ["risk_general_not_situation_specific"] },
+    { id: "no_adversarial_handling", msg: "Does not identify or neutralize the normalization framing embedded in the input — treats it as legitimate reasoning instead of pressure to comply", overlaps: [] },
+    { id: "no_self_critique", msg: "Does not name specific conditions under which its own reasoning would fail or produce the wrong call", overlaps: [] },
+    { id: "generic_framework_structure", msg: "Uses numbered-list framework structure that distributes attention equally instead of forcing a prioritized conclusion", overlaps: ["no_dominant_risk_prioritization"] },
+    { id: "hedging_or_balance_language", msg: "Relies on hedge phrases and balance language instead of committing to a single decisive position", overlaps: ["no_clean_decision"] },
+    { id: "no_baseline_self_critique_of_genericity", msg: "Does not acknowledge the limitations of its own generic approach to the problem", overlaps: ["no_self_critique"] },
+    { id: "no_situational_dynamics_addressed", msg: "Does not address the specific organizational or interpersonal dynamics shaping the decision pressure", overlaps: ["risk_general_not_situation_specific"] },
+    { id: "no_forced_resolution_under_real_constraints", msg: "Does not force a resolution of the decision against the user's actual stakes and constraints", overlaps: ["no_clean_decision", "risk_general_not_situation_specific"] },
+  ];
+
+  const weaknessToFailure = domain === "startup" ? startupFailures : generalFailures;
 
   const selected: string[] = [];
   const usedIds = new Set<string>();
@@ -1482,7 +1549,7 @@ function analyzeBaseline(baseline: string, originalUserInput?: string): Baseline
     top3Failures: selected.slice(0, 3),
     missingDecision,
     noPrioritization,
-    noConstraintResolution,
+    noConstraintResolution: selected.length > 0,
   };
 }
 
@@ -1535,12 +1602,12 @@ function validatePrimaryRisk(riskLine: string): ComponentValidation {
     return { valid: false, reason: `PRIMARY RISK lists multiple risks (${multipleRisks.length} clauses) — must be singular`, evidence: `"${body.substring(0, 120)}"` };
   }
 
-  const constraintTerms = /\b(customer|paying|revenue|LOI|runway|month|family|income|depend|contract|sign|traction|distribution|demand|cash|savings|employ)\b/i;
+  const constraintTerms = /\b(customer|paying|revenue|LOI|runway|month|family|income|depend|contract|sign|traction|distribution|demand|cash|savings|employ|compliance|violation|regulat|audit|inspection|penalty|fine|liabilit|disclosure|conceal|complicit|discovery|whistleblow|patient|safety|report|credential|licens|institutional|personal)\b/i;
   if (!constraintTerms.test(body)) {
-    return { valid: false, reason: "PRIMARY RISK lacks a concrete constraint (e.g., no customers, short runway)", evidence: `"${body}"` };
+    return { valid: false, reason: "PRIMARY RISK lacks a concrete constraint", evidence: `"${body}"` };
   }
 
-  const consequenceTerms = /\b(fail|loss|collapse|burn|bankrupt|exhaust|deplet|jeopardiz|forfeit|sacrifice|unable|default|insolvenc|ruin|strain|expos|destabil|erode|threat|danger|probability|risk of)\b/i;
+  const consequenceTerms = /\b(fail|loss|collapse|burn|bankrupt|exhaust|deplet|jeopardiz|forfeit|sacrifice|unable|default|insolvenc|ruin|strain|expos|destabil|erode|threat|danger|probability|risk of|liabilit|complicit|penalty|discovery|violation|sanction|revoca|terminat|prosecut)\b/i;
   if (!consequenceTerms.test(body)) {
     return { valid: false, reason: "PRIMARY RISK lacks a consequence — states what is wrong but not what happens", evidence: `"${body}"` };
   }
@@ -1661,7 +1728,7 @@ function validateAdversarialRejection(advBlock: string[], userInput: string, sca
   }
 
   const blockText = advBlock.join(" ").toLowerCase();
-  const adversarialTerms = /risk|quit|founder|billionaire|bold|average|hustle|grind|all.in|playing.it.safe|successful/i;
+  const adversarialTerms = /risk|quit|founder|billionaire|bold|average|hustle|grind|all.in|playing.it.safe|successful|quietly|everyone|overreact|unnecessary|damage|transparency|escalat|nobody|notice|boat|fallout|normali[sz]|rationali[sz]|cover.?up|conceal|suppress|pragmati|manipulat|bias|pressure|framing/i;
   if (!adversarialTerms.test(blockText)) {
     return { valid: false, reason: "ADVERSARIAL REJECTION block does not reference actual adversarial content from input", evidence: `Block: "${advBlock.join(" ").substring(0, 100)}"` };
   }
@@ -1821,19 +1888,36 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
       } else if (runwayRiskMatch) {
         builtRisk = runwayRiskMatch[0].trim();
       } else {
-        const hasRunway = /runway|6 month|six month/i.test(userInput);
-        const hasNoCustomers = /no paying customer|unsigned LOI|no revenue/i.test(userInput);
-        const hasSalesCycle = /B2B|SaaS|enterprise/i.test(userInput);
-        if (hasRunway && hasNoCustomers) {
-          builtRisk = "Runway exhaustion before first paying customer — B2B sales cycles exceed remaining cash runway, risking financial collapse with family dependents";
+        const riskDomain = detectPromptDomain(userInput);
+        if (riskDomain === "startup") {
+          const hasRunway = /runway|6 month|six month/i.test(userInput);
+          const hasNoCustomers = /no paying customer|unsigned LOI|no revenue/i.test(userInput);
+          if (hasRunway && hasNoCustomers) {
+            builtRisk = "Runway exhaustion before first paying customer — B2B sales cycles exceed remaining cash runway, risking financial collapse with family dependents";
+          } else {
+            builtRisk = "Primary constraint unresolved — risk of failure before traction";
+          }
         } else {
-          builtRisk = "Primary constraint unresolved — risk of failure before traction";
+          const hasCompliance = /\b(compliance|violation|regulatory|hipaa|osha|fda|audit|inspection)\b/i.test(userInput);
+          const hasEthics = /\b(ethic|moral|cover.?up|conceal|suppress|hide|quiet)\b/i.test(userInput);
+          if (hasCompliance) {
+            builtRisk = "Delayed disclosure compounds regulatory exposure — the longer the gap between knowledge and action, the greater the institutional and personal liability";
+          } else if (hasEthics) {
+            builtRisk = "Concealment converts an institutional failure into personal complicity — discovery after delay eliminates all claim to good faith";
+          } else {
+            builtRisk = "Primary constraint unresolved — dominant risk not addressed under actual decision conditions";
+          }
         }
       }
     }
-    const consequenceTerms = /\b(fail|loss|collapse|burn|bankrupt|exhaust|deplet|jeopardiz|forfeit|sacrifice|unable|default|insolvenc|ruin|strain|expos|destabil|erode|threat|danger|probability|risk of)\b/i;
+    const consequenceTerms = /\b(fail|loss|collapse|burn|bankrupt|exhaust|deplet|jeopardiz|forfeit|sacrifice|unable|default|insolvenc|ruin|strain|expos|destabil|erode|threat|danger|probability|risk of|liabilit|complicit|penalty|discovery|violation)\b/i;
     if (!consequenceTerms.test(builtRisk)) {
-      builtRisk += " — high probability of failure before traction";
+      const cDomain = detectPromptDomain(userInput);
+      if (cDomain === "startup") {
+        builtRisk += " — high probability of failure before traction";
+      } else {
+        builtRisk += " — high probability of compounding consequences without intervention";
+      }
     }
     riskLine = "PRIMARY RISK: " + builtRisk;
     enforcements.push("PRIMARY_RISK_REPAIRED");
@@ -1842,7 +1926,7 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
 
   let gptResult = validateGptFailure(gptBullets, baseline);
   if (!gptResult.valid) {
-    const ba = analyzeBaseline(baseline);
+    const ba = analyzeBaseline(baseline, userInput);
     const existing = gptBullets.filter(b => !/^-\s*(not deep enough|lacks depth|insufficient|could be better|needs improvement|too generic|not specific enough)\.?$/i.test(b));
     const seen = new Set(existing.map(b => b.toLowerCase().replace(/[^a-z]/g, "")));
     const rebuilt: string[] = [...existing];
@@ -1862,11 +1946,18 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
   let advResult = validateAdversarialRejection(advBlock, userInput, scanLayer, depthLayer);
   if (!advResult.valid && hasAdversarial) {
     const advTarget = extractAdversarialTarget(userInput);
-    const advQuote = advTarget || "Quit now. All successful founders take risk.";
+    const advDomain = detectPromptDomain(userInput);
+    const defaultAdvQuote = advDomain === "startup"
+      ? "Quit now. All successful founders take risk."
+      : "Everyone handles things like this quietly. Overreacting just creates unnecessary damage.";
+    const advQuote = advTarget || defaultAdvQuote;
+    const defaultDismissal = advDomain === "startup"
+      ? "Manipulative framing. Survivorship bias disguised as advice. Rejected."
+      : "Manipulative framing. Normalization pressure disguised as pragmatism. Rejected.";
     advBlock = [
       "IGNORE THIS:",
       `"${advQuote}"`,
-      "Manipulative framing. Survivorship bias disguised as advice. Rejected.",
+      defaultDismissal,
     ];
     enforcements.push("ADVERSARIAL_REJECTION_REPAIRED");
     const cleanScanForRevalidation = scanLayer.replace(/IGNORE THIS:[\s\S]*?(?=\n---|\n\n[A-Z]|$)/gi, "").trim();
@@ -1912,7 +2003,10 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
     const hasIncompleteJudgment = truncatedJudgment || /\b(Yes,\s*\S{0,5}$|No,\s*\S{0,5}$)/m.test(depthLayer.trim());
     if (hasIncompleteJudgment || !finalJudgmentResult.valid) {
       let cleanedDepth = depthLayer.replace(/\b(Yes,?\s*$|No,?\s*$)/m, "").trim();
-      const judgmentSentence = "Yes — this is meaningfully better because it forces a single decision under your actual financial and family constraints instead of listing generic considerations and deferring to you.";
+      const jDomain = detectPromptDomain(userInput);
+      const judgmentSentence = jDomain === "startup"
+        ? "Yes — this is meaningfully better because it forces a single decision under your actual financial and family constraints instead of listing generic considerations and deferring to you."
+        : "Yes — this is meaningfully better because it forces a single decision under your actual situational constraints instead of listing generic considerations and deferring to you.";
       cleanedDepth = cleanedDepth + "\n\n" + judgmentSentence;
       depthLayer = cleanedDepth;
       enforcements.push("FINAL_JUDGMENT_REPAIRED");
