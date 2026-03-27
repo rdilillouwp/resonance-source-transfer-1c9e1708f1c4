@@ -366,3 +366,9 @@ id = "MFI4-KUSFpjICUwujdFmj"
 uri = "file://session_545_report.md"
 type = "text"
 title = "Session 545 Report — 7/7 Scorecard"
+
+[[outputs]]
+id = "90jaDR0IX5ph4uq2ai9jO"
+uri = "file://admin-mode-routing-report.md"
+type = "text"
+title = "Admin Mode Routing Analysis Report"
