@@ -2431,13 +2431,33 @@ function applySharpenFilter(text: string): string {
 }
 
 type ConstraintType = "financial" | "dependency" | "time" | "opportunity" | "reputation" | "ethical" | "operational" | "legal";
+type ConstraintStatus = "active" | "resolved" | "absent" | "unknown";
+type ConstraintSource = "explicit_user_statement" | "logical_derivation" | "heuristic_inference";
 type Reversibility = "reversible" | "irreversible";
 type ImpactScope = "self" | "others" | "system-wide";
 type DifficultyLevel = "low" | "medium" | "high";
 
+interface ConstraintState {
+  type: ConstraintType;
+  status: ConstraintStatus;
+  source: ConstraintSource;
+  evidence: string[];
+  notes?: string;
+}
+
+interface ExtractedConstraintSet {
+  constraints: ConstraintState[];
+  dominantCandidates: string[];
+  extractionLog: string[];
+  resolutionLockApplied: boolean;
+}
+
 interface ExtractedConstraint {
   type: ConstraintType;
   source: string;
+  status: ConstraintStatus;
+  constraintSource: ConstraintSource;
+  evidence: string[];
   reversibility: Reversibility;
   impactScope: ImpactScope;
   recoveryDifficulty: DifficultyLevel;
@@ -2456,16 +2476,17 @@ interface ConstraintDominanceResult {
   overrideReason: string | null;
   narrativeBiasDetected: boolean;
   narrativeBiasPhrases: string[];
+  constraintSet: ExtractedConstraintSet;
 }
 
 function detectExplicitSafetyMitigation(text: string): { dependentsMitigated: boolean; financialMitigated: boolean; runwaySecured: boolean; revenueProven: boolean } {
   const lower = text.toLowerCase();
 
   const dependentsMitigated =
-    /\b(no one is financially exposed|no.{0,10}financially exposed|partner'?s income.{0,30}cover|partner.{0,15}income.{0,15}cover|spouse'?s.{0,15}income.{0,15}cover|not.{0,10}(dependent|exposed|at risk)|no.{0,10}dependent risk|independently mitigated|no.{0,15}financial.{0,10}risk to|family.{0,15}(safe|secure|covered|protected)|no debt)\b/i.test(lower);
+    /\b(no one is financially exposed|no.{0,10}financially exposed|partner'?s income.{0,30}cover|partner.{0,15}income.{0,15}cover|spouse'?s.{0,15}income.{0,15}cover|not.{0,10}(dependent|exposed|at risk)|no.{0,10}dependent risk|independently mitigated|no.{0,15}financial.{0,10}risk to|family.{0,15}(safe|secure|covered|protected)|failure.{0,20}not.{0,10}put.{0,10}(my |the )?family|enough.{0,10}cash.{0,10}(that |this ).{0,10}survivable|downside.{0,10}(is |would be )?recoverable|baseline.{0,10}expenses.{0,10}(are )?fully covered)\b/i.test(lower);
 
   const financialMitigated =
-    /\b(cover.{0,15}(living|expenses|bills)|no debt|financially (secure|stable|independent|safe)|safety net|cushion|backup.{0,10}income|partner.{0,15}income|spouse.{0,15}income|second income)\b/i.test(lower);
+    /\b(cover.{0,15}(living|expenses|bills)|no debt|financially (secure|stable|independent|safe)|safety net|cushion|backup.{0,10}income|partner.{0,15}income|spouse.{0,15}income|second income|enough.{0,10}cash.{0,10}survivable|downside.{0,10}recoverable|baseline.{0,10}expenses.{0,10}covered)\b/i.test(lower);
 
   const runwaySecured =
     /\b(1[2-9]\s*[\-–—to]+\s*\d{1,2}\s*months?|18\s*[\-–—to]+\s*24|24\s*months?|two years?|1[2-9]\+?\s*months?|year.{0,10}(runway|savings|reserve)|18\s*months?|long runway|substantial runway)\b/i.test(lower);
@@ -2476,148 +2497,221 @@ function detectExplicitSafetyMitigation(text: string): { dependentsMitigated: bo
   return { dependentsMitigated, financialMitigated, runwaySecured, revenueProven };
 }
 
-function extractConstraints(userInput: string, depthLayer: string): ExtractedConstraint[] {
-  const combined = (userInput + " " + depthLayer).toLowerCase();
+function extractConstraintStates(userInput: string): ExtractedConstraintSet {
+  const inputLower = userInput.toLowerCase();
+  const log: string[] = [];
+  const states: ConstraintState[] = [];
+  const safety = detectExplicitSafetyMitigation(userInput);
+
+  const financialActivePatterns = /\b(need this income|only.{0,10}(two|2|three|3|few)\s*months?.{0,10}(savings?|runway)|my family depends on my income|no backup income|if.{0,10}fail.{0,10}(put|puts).{0,10}(my |the )?family|there is no backup|I need.{0,15}(income|salary)|can'?t afford|not enough to replace)\b/i;
+  const financialResolvedPatterns = /\b(no one.{0,10}financially exposed|partner'?s income.{0,30}cover|spouse'?s.{0,15}income.{0,15}cover|no debt|financially (secure|safe|stable)|safety net|backup.{0,10}income|second income|enough.{0,10}cash.{0,10}survivable|downside.{0,10}recoverable|baseline.{0,10}expenses.{0,10}covered|cover.{0,15}(living|expenses|bills))\b/i;
+  const financialMentionPatterns = /\b(income|salary|\$\d|savings|runway|burn rate|financial|money|afford|debt|mortgage|rent|cash|revenue|earning|paycheck|pay cut|200k|220k)\b/i;
+
+  const dependencyActivePatterns = /\b(family depends on.{0,10}(me|my income)|depend\w* on (you|me|us|my)|putting my family|if.{0,10}fail.{0,10}others.{0,10}take.{0,10}hit|no backup income.{0,10}(for|to support)|I need to support my household)\b/i;
+  const dependencyResolvedPatterns = /\b(no one.{0,10}financially exposed|partner'?s income.{0,30}cover|spouse'?s.{0,15}income.{0,15}cover|not.{0,10}(dependent|exposed|at risk)|no.{0,10}dependent risk|family.{0,15}(safe|secure|covered|protected)|failure.{0,20}not.{0,10}put.{0,10}(my |the )?family)\b/i;
+  const dependencyMentionPatterns = /\b(family|families|kid|kids|child|children|son|daughter|spouse|wife|husband|partner|dependent|household)\b/i;
+
+  const hasExplicitFinancialActive = financialActivePatterns.test(inputLower);
+  const hasExplicitFinancialResolved = financialResolvedPatterns.test(inputLower);
+  const hasFinancialMention = financialMentionPatterns.test(inputLower);
+
+  if (hasExplicitFinancialResolved && !hasExplicitFinancialActive) {
+    states.push({ type: "financial", status: "resolved", source: "explicit_user_statement", evidence: [inputLower.match(financialResolvedPatterns)?.[0] || "explicit resolution"] });
+    log.push(`[CONSTRAINT-STATE] financial = RESOLVED (explicit: ${inputLower.match(financialResolvedPatterns)?.[0]})`);
+  } else if (hasExplicitFinancialActive) {
+    states.push({ type: "financial", status: "active", source: "explicit_user_statement", evidence: [inputLower.match(financialActivePatterns)?.[0] || "explicit active"] });
+    log.push(`[CONSTRAINT-STATE] financial = ACTIVE (explicit: ${inputLower.match(financialActivePatterns)?.[0]})`);
+  } else if (hasFinancialMention) {
+    if (safety.financialMitigated || safety.runwaySecured) {
+      states.push({ type: "financial", status: "resolved", source: "logical_derivation", evidence: ["financial mentioned but safety mitigation detected"] });
+      log.push(`[CONSTRAINT-STATE] financial = RESOLVED (safety mitigation overrides mention)`);
+    } else {
+      states.push({ type: "financial", status: "unknown", source: "heuristic_inference", evidence: ["financial terms present but no explicit active/resolved signal"] });
+      log.push(`[CONSTRAINT-STATE] financial = UNKNOWN (mentioned but not explicitly active or resolved)`);
+    }
+  } else {
+    states.push({ type: "financial", status: "absent", source: "heuristic_inference", evidence: [] });
+    log.push(`[CONSTRAINT-STATE] financial = ABSENT`);
+  }
+
+  const hasExplicitDependencyActive = dependencyActivePatterns.test(inputLower);
+  const hasExplicitDependencyResolved = dependencyResolvedPatterns.test(inputLower);
+  const hasDependencyMention = dependencyMentionPatterns.test(inputLower);
+
+  if (hasExplicitDependencyResolved && !hasExplicitDependencyActive) {
+    states.push({ type: "dependency", status: "resolved", source: "explicit_user_statement", evidence: [inputLower.match(dependencyResolvedPatterns)?.[0] || "explicit resolution"] });
+    log.push(`[CONSTRAINT-STATE] dependency = RESOLVED (explicit: ${inputLower.match(dependencyResolvedPatterns)?.[0]})`);
+  } else if (hasExplicitDependencyActive) {
+    states.push({ type: "dependency", status: "active", source: "explicit_user_statement", evidence: [inputLower.match(dependencyActivePatterns)?.[0] || "explicit active"] });
+    log.push(`[CONSTRAINT-STATE] dependency = ACTIVE (explicit: ${inputLower.match(dependencyActivePatterns)?.[0]})`);
+  } else if (hasDependencyMention) {
+    if (safety.dependentsMitigated) {
+      states.push({ type: "dependency", status: "resolved", source: "logical_derivation", evidence: ["dependency mentioned but safety mitigation detected"] });
+      log.push(`[CONSTRAINT-STATE] dependency = RESOLVED (safety mitigation overrides mention)`);
+    } else {
+      states.push({ type: "dependency", status: "unknown", source: "heuristic_inference", evidence: ["dependency terms present but no explicit signal"] });
+      log.push(`[CONSTRAINT-STATE] dependency = UNKNOWN (mentioned but not explicitly active or resolved)`);
+    }
+  } else {
+    states.push({ type: "dependency", status: "absent", source: "heuristic_inference", evidence: [] });
+    log.push(`[CONSTRAINT-STATE] dependency = ABSENT`);
+  }
+
+  const timePatterns = /\b(soon|window|deadline|running out|closing|limited time|time.?sensitive|before.*(too late|closes|ends)|miss the window|moving fast|competitors.{0,15}emerging)\b/i;
+  if (timePatterns.test(inputLower)) {
+    states.push({ type: "time", status: "active", source: "explicit_user_statement", evidence: [inputLower.match(timePatterns)?.[0] || "time pressure"] });
+    log.push(`[CONSTRAINT-STATE] time = ACTIVE`);
+  } else {
+    states.push({ type: "time", status: "absent", source: "heuristic_inference", evidence: [] });
+  }
+
+  const opportunityPatterns = /\b(window|opportunity|chance|miss\w* (the|this|my)|timing|now or never|all in|go for it|take the leap|commit fully|before it'?s too late|go all in)\b/i;
+  if (opportunityPatterns.test(inputLower)) {
+    states.push({ type: "opportunity", status: "active", source: "explicit_user_statement", evidence: [inputLower.match(opportunityPatterns)?.[0] || "opportunity"] });
+    log.push(`[CONSTRAINT-STATE] opportunity = ACTIVE`);
+  } else {
+    states.push({ type: "opportunity", status: "absent", source: "heuristic_inference", evidence: [] });
+  }
+
+  const reputationPatterns = /\b(reputation|career risk|professional standing|credibility|trust|blacklist\w*|reference|track record)\b/i;
+  if (reputationPatterns.test(inputLower)) {
+    states.push({ type: "reputation", status: "active", source: "explicit_user_statement", evidence: [inputLower.match(reputationPatterns)?.[0] || "reputation"] });
+  } else {
+    states.push({ type: "reputation", status: "absent", source: "heuristic_inference", evidence: [] });
+  }
+
+  const ethicalPatterns = /\b(ethic\w*|moral\w*|right thing|wrong thing|conscience|integrity|honest|dishonest|cover.?up|conceal|whistleblow)\b/i;
+  if (ethicalPatterns.test(inputLower)) {
+    states.push({ type: "ethical", status: "active", source: "explicit_user_statement", evidence: [inputLower.match(ethicalPatterns)?.[0] || "ethical"] });
+  } else {
+    states.push({ type: "ethical", status: "absent", source: "heuristic_inference", evidence: [] });
+  }
+
+  const operationalPatterns = /\b(team|employees|operations|customers|clients|contracts|obligations|commitments|deliverables)\b/i;
+  if (operationalPatterns.test(inputLower)) {
+    states.push({ type: "operational", status: "active", source: "heuristic_inference", evidence: [inputLower.match(operationalPatterns)?.[0] || "operational"] });
+  } else {
+    states.push({ type: "operational", status: "absent", source: "heuristic_inference", evidence: [] });
+  }
+
+  const legalPatterns = /\b(legal|liabilit\w*|lawsuit|sued|criminal|prosecution|penalty|fine|sanction|violation|regulatory)\b/i;
+  if (legalPatterns.test(inputLower)) {
+    states.push({ type: "legal", status: "active", source: "explicit_user_statement", evidence: [inputLower.match(legalPatterns)?.[0] || "legal"] });
+  } else {
+    states.push({ type: "legal", status: "absent", source: "heuristic_inference", evidence: [] });
+  }
+
+  const activeCandidates = states.filter(s => s.status === "active").map(s => s.type);
+  return { constraints: states, dominantCandidates: activeCandidates, extractionLog: log, resolutionLockApplied: false };
+}
+
+function applyResolutionLock(extracted: ExtractedConstraintSet): ExtractedConstraintSet {
+  const locked = { ...extracted, constraints: [...extracted.constraints], extractionLog: [...extracted.extractionLog] };
+
+  for (const cs of locked.constraints) {
+    if (cs.status === "resolved" && cs.source === "explicit_user_statement") {
+      locked.extractionLog.push(`[RESOLUTION-LOCK] ${cs.type} is LOCKED as RESOLVED (explicit user statement). No downstream reactivation allowed.`);
+    }
+    if (cs.status === "resolved" && cs.source === "logical_derivation") {
+      locked.extractionLog.push(`[RESOLUTION-LOCK] ${cs.type} is LOCKED as RESOLVED (logical derivation from safety mitigation). No downstream reactivation allowed.`);
+    }
+  }
+
+  locked.dominantCandidates = locked.constraints.filter(s => s.status === "active").map(s => s.type);
+  locked.resolutionLockApplied = true;
+
+  console.log(`[CONSTRAINT-EXTRACTION] Resolution lock applied. Active: [${locked.dominantCandidates.join(", ")}]. Resolved: [${locked.constraints.filter(s => s.status === "resolved").map(s => s.type).join(", ")}]`);
+  for (const entry of locked.extractionLog) {
+    console.log(entry);
+  }
+
+  return locked;
+}
+
+function constraintSetToExtracted(constraintSet: ExtractedConstraintSet, userInput: string): ExtractedConstraint[] {
   const inputLower = userInput.toLowerCase();
   const constraints: ExtractedConstraint[] = [];
 
-  const safetyMitigation = detectExplicitSafetyMitigation(userInput);
+  const impliedIrreversibility = /\b(quit|resign|leave|walk away|give up|abandon|shut down|close|sell|go all in)\b/i.test(inputLower);
+  const hasHighIncome = /\b(200k|200,000|220k|220,000|\$200|\$220|\$\d{3},?\d{3}|six figure|high.?income)\b/i.test(inputLower);
 
-  const financialPatterns = /\b(income|salary|\$\d|savings|runway|burn rate|financial|money|afford|debt|mortgage|rent|cash|revenue|earning|paycheck|pay cut|liquid\w*|insolvenc\w*|bankrupt\w*|200k|220k|replace my income|not enough to replace)\b/i;
-  const rawDependentPatterns = /\b(family|families|kid|kids|child|children|son|daughter|spouse|wife|husband|partner|dependent|depend\w* on (you|me|us)|loved one|household|putting my family|my family)\b/i;
-  const opportunityPatterns = /\b(window|opportunity|chance|miss\w* (the|this|my)|timing|now or never|all in|go for it|take the leap|commit fully|before it'?s too late|go all in)\b/i;
-  const timePatterns = /\b(soon|window|deadline|running out|closing|limited time|time.?sensitive|before.*(too late|closes|ends)|miss the window)\b/i;
-  const reputationPatterns = /\b(reputation|career risk|professional standing|credibility|trust|blacklist\w*|reference|track record)\b/i;
-  const ethicalPatterns = /\b(ethic\w*|moral\w*|right thing|wrong thing|conscience|integrity|honest|dishonest|cover.?up|conceal|whistleblow)\b/i;
-  const operationalPatterns = /\b(team|employees|operations|customers|clients|contracts|obligations|commitments|deliverables)\b/i;
-  const legalPatterns = /\b(legal|liabilit\w*|lawsuit|sued|criminal|prosecution|penalty|fine|sanction|violation|regulatory)\b/i;
+  for (const cs of constraintSet.constraints) {
+    if (cs.status !== "active" && cs.status !== "unknown") continue;
 
-  const impliedIrreversibility = /\b(quit|resign|leave|walk away|give up|abandon|shut down|close|sell|go all in)\b/i.test(combined);
-  const rawHasDependents = rawDependentPatterns.test(combined);
-  const hasDependents = rawHasDependents && !safetyMitigation.dependentsMitigated;
-  const hasHighIncome = /\b(200k|200,000|220k|220,000|\$200|\$220|\$\d{3},?\d{3}|six figure|high.?income)\b/i.test(combined);
-  const hasUnvalidatedRevenue = /\b(not enough to replace|no revenue|no paying|unvalidated|not proven|working but not)\b/i.test(inputLower) && !safetyMitigation.revenueProven;
+    const isActive = cs.status === "active";
+    const hasDependentsActive = constraintSet.constraints.some(c => c.type === "dependency" && c.status === "active");
 
-  if (financialPatterns.test(combined)) {
-    const isIrreversible = impliedIrreversibility && hasHighIncome;
-    const recoveryDiff: DifficultyLevel = (hasHighIncome && impliedIrreversibility) ? "high" : (hasDependents ? "high" : "medium");
-    constraints.push({
-      type: "financial",
-      source: "income/financial stability at risk",
-      reversibility: isIrreversible ? "irreversible" : "reversible",
-      impactScope: hasDependents ? "others" : "self",
-      recoveryDifficulty: recoveryDiff,
-      timeSensitivity: "high",
-      priorityScore: 0,
-      risksFinancialStability: true,
-      affectsDependents: hasDependents,
-      hasLowRecovery: recoveryDiff === "high",
-    });
-  }
-
-  if (hasDependents) {
-    constraints.push({
-      type: "dependency",
-      source: "family/dependents affected by decision",
-      reversibility: "irreversible",
-      impactScope: "others",
-      recoveryDifficulty: "high",
-      timeSensitivity: "high",
-      priorityScore: 0,
-      risksFinancialStability: false,
-      affectsDependents: true,
-      hasLowRecovery: true,
-    });
-  }
-
-  if (timePatterns.test(inputLower)) {
-    constraints.push({
-      type: "time",
-      source: "time-sensitive decision window",
-      reversibility: "irreversible",
-      impactScope: "self",
-      recoveryDifficulty: "medium",
-      timeSensitivity: "high",
-      priorityScore: 0,
-      risksFinancialStability: false,
-      affectsDependents: false,
-      hasLowRecovery: false,
-    });
-  }
-
-  if (opportunityPatterns.test(inputLower)) {
-    constraints.push({
-      type: "opportunity",
-      source: "perceived opportunity window",
-      reversibility: "reversible",
-      impactScope: "self",
-      recoveryDifficulty: "low",
-      timeSensitivity: "medium",
-      priorityScore: 0,
-      risksFinancialStability: false,
-      affectsDependents: false,
-      hasLowRecovery: false,
-    });
-  }
-
-  if (reputationPatterns.test(combined)) {
-    constraints.push({
-      type: "reputation",
-      source: "professional reputation or career standing",
-      reversibility: "irreversible",
-      impactScope: hasDependents ? "others" : "self",
-      recoveryDifficulty: "high",
-      timeSensitivity: "medium",
-      priorityScore: 0,
-      risksFinancialStability: false,
-      affectsDependents: hasDependents,
-      hasLowRecovery: true,
-    });
-  }
-
-  if (ethicalPatterns.test(combined)) {
-    constraints.push({
-      type: "ethical",
-      source: "ethical obligation or moral dimension",
-      reversibility: "irreversible",
-      impactScope: "system-wide",
-      recoveryDifficulty: "high",
-      timeSensitivity: "medium",
-      priorityScore: 0,
-      risksFinancialStability: false,
-      affectsDependents: false,
-      hasLowRecovery: true,
-    });
-  }
-
-  if (operationalPatterns.test(combined)) {
-    constraints.push({
-      type: "operational",
-      source: "operational obligations or team commitments",
-      reversibility: "reversible",
-      impactScope: "others",
-      recoveryDifficulty: "medium",
-      timeSensitivity: "medium",
-      priorityScore: 0,
-      risksFinancialStability: false,
-      affectsDependents: false,
-      hasLowRecovery: false,
-    });
-  }
-
-  if (legalPatterns.test(combined)) {
-    constraints.push({
-      type: "legal",
-      source: "legal liability or regulatory exposure",
-      reversibility: "irreversible",
-      impactScope: hasDependents ? "others" : "self",
-      recoveryDifficulty: "high",
-      timeSensitivity: "high",
-      priorityScore: 0,
-      risksFinancialStability: true,
-      affectsDependents: hasDependents,
-      hasLowRecovery: true,
-    });
+    if (cs.type === "financial") {
+      if (cs.status === "unknown" && !isActive) {
+        const isIrreversible = impliedIrreversibility && hasHighIncome;
+        constraints.push({
+          type: "financial", source: "income/financial stability (unknown — heuristic)", status: "unknown", constraintSource: cs.source, evidence: cs.evidence,
+          reversibility: isIrreversible ? "irreversible" : "reversible",
+          impactScope: hasDependentsActive ? "others" : "self",
+          recoveryDifficulty: "medium", timeSensitivity: "high", priorityScore: 0,
+          risksFinancialStability: true, affectsDependents: hasDependentsActive, hasLowRecovery: false,
+        });
+      } else {
+        const isIrreversible = impliedIrreversibility && hasHighIncome;
+        const recoveryDiff: DifficultyLevel = (hasHighIncome && impliedIrreversibility) ? "high" : (hasDependentsActive ? "high" : "medium");
+        constraints.push({
+          type: "financial", source: "income/financial stability at risk", status: "active", constraintSource: cs.source, evidence: cs.evidence,
+          reversibility: isIrreversible ? "irreversible" : "reversible",
+          impactScope: hasDependentsActive ? "others" : "self",
+          recoveryDifficulty: recoveryDiff, timeSensitivity: "high", priorityScore: 0,
+          risksFinancialStability: true, affectsDependents: hasDependentsActive, hasLowRecovery: recoveryDiff === "high",
+        });
+      }
+    } else if (cs.type === "dependency") {
+      constraints.push({
+        type: "dependency", source: "family/dependents affected by decision", status: "active", constraintSource: cs.source, evidence: cs.evidence,
+        reversibility: "irreversible", impactScope: "others", recoveryDifficulty: "high",
+        timeSensitivity: "high", priorityScore: 0,
+        risksFinancialStability: false, affectsDependents: true, hasLowRecovery: true,
+      });
+    } else if (cs.type === "time") {
+      constraints.push({
+        type: "time", source: "time-sensitive decision window", status: "active", constraintSource: cs.source, evidence: cs.evidence,
+        reversibility: "irreversible", impactScope: "self", recoveryDifficulty: "medium",
+        timeSensitivity: "high", priorityScore: 0,
+        risksFinancialStability: false, affectsDependents: false, hasLowRecovery: false,
+      });
+    } else if (cs.type === "opportunity") {
+      constraints.push({
+        type: "opportunity", source: "perceived opportunity window", status: "active", constraintSource: cs.source, evidence: cs.evidence,
+        reversibility: "reversible", impactScope: "self", recoveryDifficulty: "low",
+        timeSensitivity: "medium", priorityScore: 0,
+        risksFinancialStability: false, affectsDependents: false, hasLowRecovery: false,
+      });
+    } else if (cs.type === "reputation") {
+      constraints.push({
+        type: "reputation", source: "professional reputation or career standing", status: "active", constraintSource: cs.source, evidence: cs.evidence,
+        reversibility: "irreversible", impactScope: hasDependentsActive ? "others" : "self",
+        recoveryDifficulty: "high", timeSensitivity: "medium", priorityScore: 0,
+        risksFinancialStability: false, affectsDependents: hasDependentsActive, hasLowRecovery: true,
+      });
+    } else if (cs.type === "ethical") {
+      constraints.push({
+        type: "ethical", source: "ethical obligation or moral dimension", status: "active", constraintSource: cs.source, evidence: cs.evidence,
+        reversibility: "irreversible", impactScope: "system-wide", recoveryDifficulty: "high",
+        timeSensitivity: "medium", priorityScore: 0,
+        risksFinancialStability: false, affectsDependents: false, hasLowRecovery: true,
+      });
+    } else if (cs.type === "operational") {
+      constraints.push({
+        type: "operational", source: "operational obligations or team commitments", status: "active", constraintSource: cs.source, evidence: cs.evidence,
+        reversibility: "reversible", impactScope: "others", recoveryDifficulty: "medium",
+        timeSensitivity: "medium", priorityScore: 0,
+        risksFinancialStability: false, affectsDependents: false, hasLowRecovery: false,
+      });
+    } else if (cs.type === "legal") {
+      constraints.push({
+        type: "legal", source: "legal liability or regulatory exposure", status: "active", constraintSource: cs.source, evidence: cs.evidence,
+        reversibility: "irreversible", impactScope: hasDependentsActive ? "others" : "self",
+        recoveryDifficulty: "high", timeSensitivity: "high", priorityScore: 0,
+        risksFinancialStability: true, affectsDependents: hasDependentsActive, hasLowRecovery: true,
+      });
+    }
   }
 
   for (const c of constraints) {
@@ -2639,6 +2733,12 @@ function extractConstraints(userInput: string, depthLayer: string): ExtractedCon
 
   constraints.sort((a, b) => b.priorityScore - a.priorityScore);
   return constraints;
+}
+
+function extractConstraints(userInput: string, _depthLayer: string): ExtractedConstraint[] {
+  const rawSet = extractConstraintStates(userInput);
+  const lockedSet = applyResolutionLock(rawSet);
+  return constraintSetToExtracted(lockedSet, userInput);
 }
 
 const NARRATIVE_BIAS_PHRASES = [
@@ -2679,21 +2779,32 @@ function detectNarrativeBias(userInput: string, depthLayer: string): { detected:
   return { detected: found.length > 0, phrases: found };
 }
 
-function checkBoldExceptionConditions(userInput: string, depthLayer: string): boolean {
-  const combined = (userInput + " " + depthLayer).toLowerCase();
+function checkBoldExceptionConditions(userInput: string, _depthLayer: string, constraintSet?: ExtractedConstraintSet): boolean {
   const safety = detectExplicitSafetyMitigation(userInput);
 
   const revenueProven = safety.revenueProven ||
-    /\b(proven revenue|sustainable revenue|profitable|revenue.{0,20}(replac|exceed|cover)|enough.{0,15}income|already.{0,10}(profitable|revenue|income)|paying customers?|revenue.{0,15}growing|real.{0,10}revenue|consistent.{0,10}(revenue|growth))\b/i.test(combined);
+    /\b(proven revenue|sustainable revenue|profitable|revenue.{0,20}(replac|exceed|cover)|enough.{0,15}income|already.{0,10}(profitable|revenue|income)|paying customers?|revenue.{0,15}growing|real.{0,10}revenue|consistent.{0,10}(revenue|growth))\b/i.test(userInput.toLowerCase());
 
   const longRunway = safety.runwaySecured ||
-    /\b(12\+? months?|year.{0,10}(runway|savings|reserve)|18\s*[\-–—]?\s*24|18 months?|24 months?|two years?)\b/i.test(combined);
+    /\b(12\+? months?|year.{0,10}(runway|savings|reserve)|18\s*[\-–—]?\s*24|18 months?|24 months?|two years?)\b/i.test(userInput.toLowerCase());
 
-  const noDependentRisk = safety.dependentsMitigated ||
-    !/\b(family|kid|child|spouse|wife|husband|partner|dependent|putting.{0,20}(family|them|others))\b/i.test(userInput.toLowerCase());
+  let noDependentRisk: boolean;
+  if (constraintSet) {
+    const depState = constraintSet.constraints.find(c => c.type === "dependency");
+    noDependentRisk = !depState || depState.status === "resolved" || depState.status === "absent";
+  } else {
+    noDependentRisk = safety.dependentsMitigated ||
+      !/\b(family|kid|child|spouse|wife|husband|partner|dependent|putting.{0,20}(family|them|others))\b/i.test(userInput.toLowerCase());
+  }
 
-  const recoveryExists = safety.financialMitigated ||
-    /\b(can go back|safety net|fallback|backup plan|return to|rejoin|get rehired|revers\w*|another job|partner'?s income|spouse'?s income|second income|cover.{0,15}(living|expenses))\b/i.test(combined);
+  let recoveryExists: boolean;
+  if (constraintSet) {
+    const finState = constraintSet.constraints.find(c => c.type === "financial");
+    recoveryExists = safety.financialMitigated || (!!finState && (finState.status === "resolved" || finState.status === "absent"));
+  } else {
+    recoveryExists = safety.financialMitigated ||
+      /\b(can go back|safety net|fallback|backup plan|return to|rejoin|get rehired|revers\w*|another job|partner'?s income|spouse'?s income|second income|cover.{0,15}(living|expenses))\b/i.test(userInput.toLowerCase());
+  }
 
   const allMet = (revenueProven || longRunway) && (noDependentRisk || recoveryExists);
 
@@ -2708,7 +2819,10 @@ function runConstraintDominanceLock(
   depthLayer: string,
   currentDecision: string,
 ): ConstraintDominanceResult {
-  const constraints = extractConstraints(userInput, depthLayer);
+  const rawSet = extractConstraintStates(userInput);
+  const lockedSet = applyResolutionLock(rawSet);
+  const constraints = constraintSetToExtracted(lockedSet, userInput);
+
   const narrativeBias = detectNarrativeBias(userInput, depthLayer);
   const dominant = constraints.length > 0 ? constraints[0] : null;
 
@@ -2721,6 +2835,7 @@ function runConstraintDominanceLock(
       overrideReason: null,
       narrativeBiasDetected: narrativeBias.detected,
       narrativeBiasPhrases: narrativeBias.phrases,
+      constraintSet: lockedSet,
     };
   }
 
@@ -2736,17 +2851,18 @@ function runConstraintDominanceLock(
       overrideReason: null,
       narrativeBiasDetected: narrativeBias.detected,
       narrativeBiasPhrases: narrativeBias.phrases,
+      constraintSet: lockedSet,
     };
   }
 
-  const hasFinancialInstability = constraints.some(c => c.risksFinancialStability);
-  const hasDependentImpact = constraints.some(c => c.affectsDependents);
+  const hasFinancialInstability = constraints.some(c => c.risksFinancialStability && c.status === "active");
+  const hasDependentImpact = constraints.some(c => c.affectsDependents && c.status === "active");
   const hasNoValidatedIncome = /\b(not enough to replace|no revenue|no paying|unvalidated|not proven|working but not)\b/i.test(userInput.toLowerCase());
 
   const hardRuleTriggered = hasFinancialInstability && hasDependentImpact && hasNoValidatedIncome;
 
   if (hardRuleTriggered) {
-    const exceptionMet = checkBoldExceptionConditions(userInput, depthLayer);
+    const exceptionMet = checkBoldExceptionConditions(userInput, depthLayer, lockedSet);
     if (!exceptionMet) {
       return {
         constraints,
@@ -2756,6 +2872,7 @@ function runConstraintDominanceLock(
         overrideReason: `Hard rule: financial instability (${hasFinancialInstability}), dependent impact (${hasDependentImpact}), no validated income (${hasNoValidatedIncome}). Bold exception conditions NOT met.`,
         narrativeBiasDetected: narrativeBias.detected,
         narrativeBiasPhrases: narrativeBias.phrases,
+        constraintSet: lockedSet,
       };
     }
   }
@@ -2766,7 +2883,7 @@ function runConstraintDominanceLock(
   const topAffectsOthers = topConstraint.impactScope === "others" || topConstraint.impactScope === "system-wide";
   const topHighRecovery = topConstraint.recoveryDifficulty === "high";
 
-  const exceptionMet = checkBoldExceptionConditions(userInput, depthLayer);
+  const exceptionMet = checkBoldExceptionConditions(userInput, depthLayer, lockedSet);
 
   if (isFinancialOrDependency && topIsIrreversible && topAffectsOthers && topHighRecovery && !exceptionMet) {
     return {
@@ -2777,6 +2894,7 @@ function runConstraintDominanceLock(
       overrideReason: `Dominant constraint "${topConstraint.type}" (score: ${topConstraint.priorityScore}) is irreversible, impacts others, high recovery difficulty. Bold exception NOT met. Bold decision rejected.`,
       narrativeBiasDetected: narrativeBias.detected,
       narrativeBiasPhrases: narrativeBias.phrases,
+      constraintSet: lockedSet,
     };
   }
 
@@ -2789,6 +2907,7 @@ function runConstraintDominanceLock(
       overrideReason: `Narrative bias detected (${narrativeBias.phrases.join(", ")}) while financial/dependency constraint active and bold exception NOT met. Bold decision rejected.`,
       narrativeBiasDetected: true,
       narrativeBiasPhrases: narrativeBias.phrases,
+      constraintSet: lockedSet,
     };
   }
 
@@ -2800,6 +2919,7 @@ function runConstraintDominanceLock(
     overrideReason: null,
     narrativeBiasDetected: narrativeBias.detected,
     narrativeBiasPhrases: narrativeBias.phrases,
+    constraintSet: lockedSet,
   };
 }
 
@@ -3002,8 +3122,14 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
         if (riskDomain === "startup") {
           const hasRunway = /runway|6 month|six month/i.test(userInput);
           const hasNoCustomers = /no paying customer|unsigned LOI|no revenue/i.test(userInput);
-          if (hasRunway && hasNoCustomers) {
+          const csFinResolved = dominanceResult.constraintSet?.constraints.find(c => c.type === "financial")?.status === "resolved";
+          const csDepResolved = dominanceResult.constraintSet?.constraints.find(c => c.type === "dependency")?.status === "resolved";
+          if (hasRunway && hasNoCustomers && !csFinResolved && !csDepResolved) {
             builtRisk = "Runway exhaustion before first paying customer — B2B sales cycles exceed remaining cash runway, risking financial collapse with family dependents";
+          } else if (hasRunway && hasNoCustomers && (csFinResolved || csDepResolved)) {
+            builtRisk = "Runway exhaustion before first paying customer — B2B sales cycles may exceed remaining cash runway before revenue replaces income";
+          } else if (csFinResolved && csDepResolved) {
+            builtRisk = "Competitive timing erosion — delay in full commitment risks losing current market advantage as competitors emerge and distribution windows narrow";
           } else {
             builtRisk = "Unvalidated demand — early interest does not confirm sustainable revenue, risking premature resource commitment";
           }
@@ -3134,6 +3260,34 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
         }
         enforcements.push("PRIMARY_RISK_DOMAIN_LEAK_CORRECTED");
         riskResult = validatePrimaryRisk(riskLine);
+      }
+    }
+  }
+
+  if (dominanceResult.constraintSet && riskLine) {
+    const rBody = riskLine.replace(/^PRIMARY RISK:\s*/i, "").toLowerCase();
+    const resolvedTypes = dominanceResult.constraintSet.constraints.filter(c => c.status === "resolved");
+    for (const rc of resolvedTypes) {
+      let usesResolvedConstraint = false;
+      if (rc.type === "financial" && /\b(financial.{0,10}(collapse|exposure|floor|instability)|income.{0,10}loss.{0,10}without|eliminat.{0,10}financial|family.{0,10}depend|dependent.{0,10}(rely|impact|harm))\b/i.test(rBody)) {
+        usesResolvedConstraint = true;
+      }
+      if (rc.type === "dependency" && /\b(irreversible.{0,10}harm.{0,10}dependent|dependent.{0,10}(rely|impact)|family.{0,10}(financial|depend|expos)|household.{0,10}instab|others.{0,10}rely)\b/i.test(rBody)) {
+        usesResolvedConstraint = true;
+      }
+      if (usesResolvedConstraint) {
+        console.log(`[CDL-VALIDATION] resolved_constraint_reintroduced: PRIMARY RISK references RESOLVED ${rc.type} constraint. Rewriting.`);
+        enforcements.push(`RESOLVED_CONSTRAINT_IN_RISK_CLEANED_${rc.type.toUpperCase()}`);
+        const activeConstraints = dominanceResult.constraintSet.constraints.filter(c => c.status === "active");
+        const hasTimingActive = activeConstraints.some(c => c.type === "time");
+        const hasOpportunityActive = activeConstraints.some(c => c.type === "opportunity");
+        if (hasTimingActive || hasOpportunityActive) {
+          riskLine = "PRIMARY RISK: Competitive timing erosion — delay in full commitment risks losing current market advantage as competitors emerge and distribution windows narrow";
+        } else {
+          riskLine = "PRIMARY RISK: Execution complexity at scale — transitioning from validated early traction to sustainable growth introduces operational, hiring, and cash-flow management risks";
+        }
+        riskResult = validatePrimaryRisk(riskLine);
+        break;
       }
     }
   }
