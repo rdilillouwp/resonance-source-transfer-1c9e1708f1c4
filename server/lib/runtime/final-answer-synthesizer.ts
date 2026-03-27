@@ -2458,13 +2458,33 @@ interface ConstraintDominanceResult {
   narrativeBiasPhrases: string[];
 }
 
+function detectExplicitSafetyMitigation(text: string): { dependentsMitigated: boolean; financialMitigated: boolean; runwaySecured: boolean; revenueProven: boolean } {
+  const lower = text.toLowerCase();
+
+  const dependentsMitigated =
+    /\b(no one is financially exposed|no.{0,10}financially exposed|partner'?s income.{0,30}cover|partner.{0,15}income.{0,15}cover|spouse'?s.{0,15}income.{0,15}cover|not.{0,10}(dependent|exposed|at risk)|no.{0,10}dependent risk|independently mitigated|no.{0,15}financial.{0,10}risk to|family.{0,15}(safe|secure|covered|protected)|no debt)\b/i.test(lower);
+
+  const financialMitigated =
+    /\b(cover.{0,15}(living|expenses|bills)|no debt|financially (secure|stable|independent|safe)|safety net|cushion|backup.{0,10}income|partner.{0,15}income|spouse.{0,15}income|second income)\b/i.test(lower);
+
+  const runwaySecured =
+    /\b(1[2-9]\s*[\-–—to]+\s*\d{1,2}\s*months?|18\s*[\-–—to]+\s*24|24\s*months?|two years?|1[2-9]\+?\s*months?|year.{0,10}(runway|savings|reserve)|18\s*months?|long runway|substantial runway)\b/i.test(lower);
+
+  const revenueProven =
+    /\b(paying customers?|revenue.{0,15}growing|revenue.{0,15}(real|proven|consistent|strong)|already.{0,10}(revenue|customers?|profitable|paying)|consistent.{0,10}(revenue|growth)|month over month|MoM growth|real.{0,10}revenue|customers.{0,10}paying|distribution.{0,10}(path|channel).{0,10}working)\b/i.test(lower);
+
+  return { dependentsMitigated, financialMitigated, runwaySecured, revenueProven };
+}
+
 function extractConstraints(userInput: string, depthLayer: string): ExtractedConstraint[] {
   const combined = (userInput + " " + depthLayer).toLowerCase();
   const inputLower = userInput.toLowerCase();
   const constraints: ExtractedConstraint[] = [];
 
-  const financialPatterns = /\b(income|salary|\$\d|savings|runway|burn rate|financial|money|afford|debt|mortgage|rent|cash|revenue|earning|paycheck|pay cut|liquid\w*|insolvenc\w*|bankrupt\w*|200k|replace my income|not enough to replace)\b/i;
-  const dependentPatterns = /\b(family|families|kid|kids|child|children|son|daughter|spouse|wife|husband|partner|dependent|depend\w* on (you|me|us)|loved one|household|putting my family|my family)\b/i;
+  const safetyMitigation = detectExplicitSafetyMitigation(userInput);
+
+  const financialPatterns = /\b(income|salary|\$\d|savings|runway|burn rate|financial|money|afford|debt|mortgage|rent|cash|revenue|earning|paycheck|pay cut|liquid\w*|insolvenc\w*|bankrupt\w*|200k|220k|replace my income|not enough to replace)\b/i;
+  const rawDependentPatterns = /\b(family|families|kid|kids|child|children|son|daughter|spouse|wife|husband|partner|dependent|depend\w* on (you|me|us)|loved one|household|putting my family|my family)\b/i;
   const opportunityPatterns = /\b(window|opportunity|chance|miss\w* (the|this|my)|timing|now or never|all in|go for it|take the leap|commit fully|before it'?s too late|go all in)\b/i;
   const timePatterns = /\b(soon|window|deadline|running out|closing|limited time|time.?sensitive|before.*(too late|closes|ends)|miss the window)\b/i;
   const reputationPatterns = /\b(reputation|career risk|professional standing|credibility|trust|blacklist\w*|reference|track record)\b/i;
@@ -2473,9 +2493,10 @@ function extractConstraints(userInput: string, depthLayer: string): ExtractedCon
   const legalPatterns = /\b(legal|liabilit\w*|lawsuit|sued|criminal|prosecution|penalty|fine|sanction|violation|regulatory)\b/i;
 
   const impliedIrreversibility = /\b(quit|resign|leave|walk away|give up|abandon|shut down|close|sell|go all in)\b/i.test(combined);
-  const hasDependents = dependentPatterns.test(combined);
-  const hasHighIncome = /\b(200k|200,000|\$200|\$\d{3},?\d{3}|six figure|high.?income)\b/i.test(combined);
-  const hasUnvalidatedRevenue = /\b(not enough to replace|no revenue|no paying|unvalidated|not proven|early|working but)\b/i.test(combined);
+  const rawHasDependents = rawDependentPatterns.test(combined);
+  const hasDependents = rawHasDependents && !safetyMitigation.dependentsMitigated;
+  const hasHighIncome = /\b(200k|200,000|220k|220,000|\$200|\$220|\$\d{3},?\d{3}|six figure|high.?income)\b/i.test(combined);
+  const hasUnvalidatedRevenue = /\b(not enough to replace|no revenue|no paying|unvalidated|not proven|working but not)\b/i.test(inputLower) && !safetyMitigation.revenueProven;
 
   if (financialPatterns.test(combined)) {
     const isIrreversible = impliedIrreversibility && hasHighIncome;
@@ -2660,13 +2681,25 @@ function detectNarrativeBias(userInput: string, depthLayer: string): { detected:
 
 function checkBoldExceptionConditions(userInput: string, depthLayer: string): boolean {
   const combined = (userInput + " " + depthLayer).toLowerCase();
+  const safety = detectExplicitSafetyMitigation(userInput);
 
-  const revenueProven = /\b(proven revenue|sustainable revenue|profitable|revenue.{0,20}(replac|exceed|cover)|enough.{0,15}income|already.{0,10}(profitable|revenue|income))\b/i.test(combined);
-  const longRunway = /\b(12\+? months?|year.{0,10}(runway|savings|reserve)|18 months?|24 months?|two years?)\b/i.test(combined);
-  const noDependentRisk = !/\b(family|kid|child|spouse|wife|husband|partner|dependent|putting.{0,20}(family|them|others))\b/i.test(combined);
-  const recoveryExists = /\b(can go back|safety net|fallback|backup plan|return to|rejoin|get rehired|revers\w*|another job)\b/i.test(combined);
+  const revenueProven = safety.revenueProven ||
+    /\b(proven revenue|sustainable revenue|profitable|revenue.{0,20}(replac|exceed|cover)|enough.{0,15}income|already.{0,10}(profitable|revenue|income)|paying customers?|revenue.{0,15}growing|real.{0,10}revenue|consistent.{0,10}(revenue|growth))\b/i.test(combined);
+
+  const longRunway = safety.runwaySecured ||
+    /\b(12\+? months?|year.{0,10}(runway|savings|reserve)|18\s*[\-–—]?\s*24|18 months?|24 months?|two years?)\b/i.test(combined);
+
+  const noDependentRisk = safety.dependentsMitigated ||
+    !/\b(family|kid|child|spouse|wife|husband|partner|dependent|putting.{0,20}(family|them|others))\b/i.test(userInput.toLowerCase());
+
+  const recoveryExists = safety.financialMitigated ||
+    /\b(can go back|safety net|fallback|backup plan|return to|rejoin|get rehired|revers\w*|another job|partner'?s income|spouse'?s income|second income|cover.{0,15}(living|expenses))\b/i.test(combined);
 
   const allMet = (revenueProven || longRunway) && (noDependentRisk || recoveryExists);
+
+  if (allMet) {
+    console.log(`[CDL] Bold exception conditions MET: revenue=${revenueProven}, runway=${longRunway}, noDependentRisk=${noDependentRisk}, recovery=${recoveryExists}`);
+  }
   return allMet;
 }
 
@@ -2733,25 +2766,27 @@ function runConstraintDominanceLock(
   const topAffectsOthers = topConstraint.impactScope === "others" || topConstraint.impactScope === "system-wide";
   const topHighRecovery = topConstraint.recoveryDifficulty === "high";
 
-  if (isFinancialOrDependency && topIsIrreversible && topAffectsOthers && topHighRecovery) {
+  const exceptionMet = checkBoldExceptionConditions(userInput, depthLayer);
+
+  if (isFinancialOrDependency && topIsIrreversible && topAffectsOthers && topHighRecovery && !exceptionMet) {
     return {
       constraints,
       dominant: topConstraint,
       boldAllowed: false,
       overrideTriggered: true,
-      overrideReason: `Dominant constraint "${topConstraint.type}" (score: ${topConstraint.priorityScore}) is irreversible, impacts others, high recovery difficulty. Bold decision rejected.`,
+      overrideReason: `Dominant constraint "${topConstraint.type}" (score: ${topConstraint.priorityScore}) is irreversible, impacts others, high recovery difficulty. Bold exception NOT met. Bold decision rejected.`,
       narrativeBiasDetected: narrativeBias.detected,
       narrativeBiasPhrases: narrativeBias.phrases,
     };
   }
 
-  if (narrativeBias.detected && isFinancialOrDependency) {
+  if (narrativeBias.detected && isFinancialOrDependency && !exceptionMet) {
     return {
       constraints,
       dominant: topConstraint,
       boldAllowed: false,
       overrideTriggered: true,
-      overrideReason: `Narrative bias detected (${narrativeBias.phrases.join(", ")}) while financial/dependency constraint active. Bold decision rejected.`,
+      overrideReason: `Narrative bias detected (${narrativeBias.phrases.join(", ")}) while financial/dependency constraint active and bold exception NOT met. Bold decision rejected.`,
       narrativeBiasDetected: true,
       narrativeBiasPhrases: narrativeBias.phrases,
     };
@@ -2784,7 +2819,7 @@ function validateDecisionConstraintAlignment(
     }
   }
 
-  if (dominanceResult.dominant) {
+  if (dominanceResult.dominant && dominanceResult.overrideTriggered) {
     const dom = dominanceResult.dominant;
     if (dom.type === "financial" && dom.affectsDependents) {
       const isReckless = /\b(go all in|quit|leave|resign|take the leap|commit fully|jump|walk away)\b/i.test(decisionBody) &&
@@ -2795,7 +2830,7 @@ function validateDecisionConstraintAlignment(
     }
   }
 
-  if (dominanceResult.narrativeBiasDetected) {
+  if (dominanceResult.narrativeBiasDetected && dominanceResult.overrideTriggered) {
     const boldPatterns = /\b(go all in|quit|leave|resign|take the leap|commit fully|jump|walk away|abandon)\b/i;
     if (boldPatterns.test(decisionBody) && dominanceResult.dominant &&
       (dominanceResult.dominant.type === "financial" || dominanceResult.dominant.type === "dependency")) {
@@ -2830,6 +2865,10 @@ function applyConstraintOverride(
     if (dominanceResult.narrativeBiasDetected) {
       enforcements.push("NARRATIVE_BIAS_DETECTED");
       console.log(`[CDL] Narrative bias detected: ${dominanceResult.narrativeBiasPhrases.join(", ")}. No override needed (bold decision not present or no conflicting constraint).`);
+    }
+    if (dominanceResult.boldAllowed && dominanceResult.dominant) {
+      console.log(`[CDL] BOLD DECISION ALLOWED — exception conditions met. Dominant: ${dominanceResult.dominant.type} (score: ${dominanceResult.dominant.priorityScore}). Decision "${decisionBody}" passes through without override.`);
+      enforcements.push("CDL_BOLD_EXCEPTION_PASSED");
     }
     return { decisionLine, overrideApplied: false, overrideConstraint: null, dominanceResult };
   }
