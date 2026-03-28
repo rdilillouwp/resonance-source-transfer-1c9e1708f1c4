@@ -50,6 +50,33 @@ const BANNED_PHRASES = [
   "phase output",
   "was rejected because it fails under the governing constraint",
   "driven by:",
+  "section \\d+[a-z]?\\s*[—–-]",
+  "time decay test",
+  "contradiction detection",
+  "marked as time-sensitive due to",
+  "\\(family:\\s*\\w+",
+  "flag low rigor",
+  "if no measurable threshold exists",
+  "decision holds\\?",
+  "if degradation occurs",
+  "short-term \\(0-30 days\\)",
+  "mid-term \\(30-90 days\\)",
+  "long-term \\(90\\+ days\\)",
+  "block \\d+",
+  "deployment assessment",
+  "confidence level penalty",
+  "penalty for lack of",
+  ":\\s*-\\d+",
+  "time-sensitive:\\s*marked",
+  "time-sensitive:",
+  "degradation penalty",
+  "rigor penalty",
+  "score adjustment",
+  "confidence penalty",
+  "quality gate",
+  "gate status",
+  "validation gate",
+  "gate passed",
 ];
 
 const BANNED_ACTION_WORDS = [
@@ -141,14 +168,60 @@ function cleanFragmentedText(text: string): string {
   return result;
 }
 
+const SENTENCE_KILL_PATTERNS = [
+  /\(family:\s*\w+/i,
+  /SECTION\s+\d+[A-Za-z]?\s*[—–-]/i,
+  /(?:Short|Mid|Long)-term\s*\([^)]*\):\s*decision holds\?/i,
+  /If degradation occurs/i,
+  /If no measurable threshold exists/i,
+  /Marked as (?:TIME-SENSITIVE|HIGH-RISK|LOW-RIGOR)/i,
+  /TIME-SENSITIVE:\s*Marked/i,
+  /Confidence\s+level\s+penalty/i,
+  /penalty\s+for\s+lack\s+of/i,
+  /:\s*-\d+\b/,
+  /TIME-SENSITIVE:/i,
+  /degradation penalty/i,
+  /rigor penalty/i,
+  /score adjustment/i,
+  /confidence penalty/i,
+  /quality gate/i,
+  /gate status/i,
+  /validation gate/i,
+];
+
 function stripBannedPhrases(text: string): string {
   let result = text;
+
   for (const phrase of BANNED_PHRASES) {
     const regex = new RegExp(phrase, "gi");
-    result = result.replace(regex, "");
+    if (regex.test(result)) {
+      const sentences = result.split(/(?<=\.)\s+/);
+      const phraseRegex = new RegExp(phrase, "gi");
+      result = sentences.filter(s => !phraseRegex.test(s)).join(" ");
+    }
   }
+
+  for (const pattern of SENTENCE_KILL_PATTERNS) {
+    if (pattern.test(result)) {
+      const sentences = result.split(/(?<=\.)\s+/);
+      result = sentences.filter(s => !pattern.test(s)).join(" ");
+    }
+  }
+
+  result = result.replace(/\(family:\s*\w+\.?\s*/gi, "");
+  result = result.replace(/\)\s*\./g, ".");
+  result = result.replace(/SECTION\s+\d+[A-Za-z]?\s*[—–-][^\n]*/gi, "");
+  result = result.replace(/-\s*(?:Short|Mid|Long)-term\s*\([^)]*\):\s*decision holds\?\s*(?:Yes|No)\s*/gi, "");
+  result = result.replace(/Marked as (?:TIME-SENSITIVE|HIGH-RISK|LOW-RIGOR)[^\n]*/gi, "");
+  result = result.replace(/TIME-SENSITIVE:\s*Marked[^\n.]*/gi, "");
+  result = result.replace(/Confidence\s+level\s+penalty[^.]*\./gi, "");
+  result = result.replace(/-\s*Trigger:\s*/g, "");
+  result = result.replace(/-\s*:\s*(?:Yes|No)\s*/g, "");
+  result = result.replace(/^\s*\d+\.\s+/gm, "");
   result = result.replace(/\n{3,}/g, "\n\n");
   result = result.replace(/\s{2,}/g, " ");
+  result = result.replace(/^\s*[-•]\s*$/gm, "");
+  result = result.replace(/^\s*$/gm, "");
   return result.trim();
 }
 
@@ -238,6 +311,11 @@ function buildCleanWhy(state: DecisionState): string {
       constraint = removeAllParentheses(constraint);
     }
     constraint = stripBannedPhrases(constraint);
+    const openCount = (constraint.match(/\(/g) || []).length;
+    const closeCount = (constraint.match(/\)/g) || []).length;
+    if (openCount !== closeCount) {
+      constraint = removeAllParentheses(constraint);
+    }
     constraint = cleanFragmentedText(constraint);
     if (constraint.trim()) {
       parts.push(constraint);
@@ -392,6 +470,12 @@ function validateAndCorrect(fields: CorrectedOutput): { valid: boolean; correcti
       (corrected as any)[field] = removeNestedParentheses(corrected[field]);
       corrections.push(`${field}: removed nested parentheses`);
     }
+    const opens = (corrected[field].match(/\(/g) || []).length;
+    const closes = (corrected[field].match(/\)/g) || []).length;
+    if (opens !== closes) {
+      (corrected as any)[field] = removeAllParentheses(corrected[field]);
+      corrections.push(`${field}: removed unmatched parentheses`);
+    }
   }
 
   if (!isSingleRisk(corrected.primaryRisk)) {
@@ -449,17 +533,33 @@ function validateAndCorrect(fields: CorrectedOutput): { valid: boolean; correcti
     corrections.push("WHY: removed bullet points, enforced linear prose");
   }
 
-  const hasExtraSections = /^(?:TIME-SENSITIVE|CONTRADICTIONS?|MONITORING|RATIONALE|ASSUMPTIONS?|STABILITY|PRESSURE|EXECUTION|PHASE):/im.test(
-    `${corrected.decision}\n${corrected.primaryRisk}\n${corrected.why}\n${corrected.whatWouldMakeThisWrong}\n${corrected.doThisNext}`
-  );
+  const allFieldsText = `${corrected.decision}\n${corrected.primaryRisk}\n${corrected.why}\n${corrected.whatWouldMakeThisWrong}\n${corrected.doThisNext}`;
+  const hasExtraSections = /^(?:TIME-SENSITIVE|CONTRADICTIONS?|MONITORING|RATIONALE|ASSUMPTIONS?|STABILITY|PRESSURE|EXECUTION|PHASE|SECTION\s+\d):/im.test(allFieldsText)
+    || /SECTION\s+\d+[A-Za-z]?\s*[—–-]/i.test(allFieldsText);
+
   if (hasExtraSections) {
-    const stripHeaders = (t: string) => t.replace(/^(?:TIME-SENSITIVE|CONTRADICTIONS?|MONITORING|RATIONALE|ASSUMPTIONS?|STABILITY|PRESSURE|EXECUTION|PHASE):[^\n]*/gim, "").trim();
+    const stripHeaders = (t: string) => {
+      let r = t;
+      r = r.replace(/^(?:TIME-SENSITIVE|CONTRADICTIONS?|MONITORING|RATIONALE|ASSUMPTIONS?|STABILITY|PRESSURE|EXECUTION|PHASE|SECTION\s+\d+[A-Za-z]?)[\s:—–-][^\n]*/gim, "");
+      r = r.replace(/SECTION\s+\d+[A-Za-z]?\s*[—–-][^\n]*/gi, "");
+      return r.trim();
+    };
     corrected.decision = stripHeaders(corrected.decision);
     corrected.primaryRisk = stripHeaders(corrected.primaryRisk);
     corrected.why = stripHeaders(corrected.why);
     corrected.whatWouldMakeThisWrong = stripHeaders(corrected.whatWouldMakeThisWrong);
     corrected.doThisNext = stripHeaders(corrected.doThisNext);
     corrections.push("Removed extra section headers from output fields");
+  }
+
+  const allFieldsArr: (keyof CorrectedOutput)[] = ["decision", "primaryRisk", "why", "whatWouldMakeThisWrong", "doThisNext"];
+  for (const field of allFieldsArr) {
+    let val = corrected[field];
+    if (/^[-•*]\s/m.test(val) && field !== "why") {
+      val = val.replace(/^[-•*]\s+/gm, "").replace(/\n/g, " ").replace(/\s{2,}/g, " ").trim();
+      (corrected as any)[field] = val;
+      corrections.push(`${field}: removed bullet points`);
+    }
   }
 
   const allFieldsPresent = corrected.decision.trim().length > 0
