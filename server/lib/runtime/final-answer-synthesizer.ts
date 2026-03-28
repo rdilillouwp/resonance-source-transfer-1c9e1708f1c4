@@ -606,11 +606,14 @@ function buildSynthesisPrompt(input: SynthesisInput): string {
     ? `\nDOMAIN BOUNDARY: This prompt belongs to the "${synthDomain}" domain. Your output must use ONLY terminology, risks, and scenarios relevant to "${synthDomain}". Do NOT introduce concepts from unrelated domains (e.g., startup terminology in a compliance context, or regulatory language in a career context). Cross-domain contamination is a synthesis failure.\n`
     : "";
 
-  return `${HARD_OVERRIDE_SYNTHESIS_LAYER}
+  const isExpress = input.routeProfile === "express";
+  const overrideBlock = isExpress ? "" : `${HARD_OVERRIDE_SYNTHESIS_LAYER}
 
 OVERRIDE PRECEDENCE: The HARD OVERRIDE SYNTHESIS LAYER above defines the REQUIRED output structure (DECISION, PRIMARY FAILURE CONDITION, STRONGEST COUNTERARGUMENT, BASELINE COMPARISON, NEXT 3 ACTIONS, NARRATIVE CONTAINMENT, OUTPUT VALIDATION). These section headers are MANDATORY and override any instruction below that says "no template", "no fixed sections", or "no fixed structure". The anti-template rules below apply ONLY to generic AI patterns like "Key Insights" or "Actionable Guidance" — NOT to the override sections above.
 
-${FIDELITY_CORE}
+`;
+
+  return `${overrideBlock}${FIDELITY_CORE}
 
 ${QUESTION_SHAPE_RULES}
 
@@ -724,11 +727,14 @@ function buildReducedSynthesisPrompt(input: SynthesisInput): string {
 
   const interactionBlock = buildInteractionWeighting(input.interactionSignal);
 
-  return `${HARD_OVERRIDE_SYNTHESIS_LAYER}
+  const isExpress = input.routeProfile === "express";
+  const overrideBlock = isExpress ? "" : `${HARD_OVERRIDE_SYNTHESIS_LAYER}
 
 OVERRIDE PRECEDENCE: The HARD OVERRIDE SYNTHESIS LAYER above defines the REQUIRED output structure (DECISION, PRIMARY FAILURE CONDITION, STRONGEST COUNTERARGUMENT, BASELINE COMPARISON, NEXT 3 ACTIONS, NARRATIVE CONTAINMENT, OUTPUT VALIDATION). These section headers are MANDATORY and override any instruction below that says "no template", "no fixed sections", or "no fixed structure". The anti-template rules below apply ONLY to generic AI patterns like "Key Insights" or "Actionable Guidance" — NOT to the override sections above.
 
-${FIDELITY_CORE}
+`;
+
+  return `${overrideBlock}${FIDELITY_CORE}
 
 ${QUESTION_SHAPE_RULES}
 
@@ -3819,6 +3825,9 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
   const rebuiltScan = [decisionLine, riskLine, "GPT FAILURE:", ...gptBullets];
   if (advBlock.length > 0) {
     rebuiltScan.push(...advBlock);
+  }
+  if (nextActionsBlock.length > 0) {
+    rebuiltScan.push(...nextActionsBlock);
   }
   rebuiltScan.push("---");
   let enforcedOutput = rebuiltScan.join("\n") + "\n\n" + depthLayer;
