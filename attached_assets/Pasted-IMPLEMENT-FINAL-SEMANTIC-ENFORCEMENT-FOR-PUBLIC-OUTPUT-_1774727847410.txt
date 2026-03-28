@@ -1,0 +1,285 @@
+IMPLEMENT FINAL SEMANTIC ENFORCEMENT FOR PUBLIC OUTPUT.
+
+THIS LAYER MODIFIES ONLY:
+- WHY
+- DO THIS NEXT
+
+DO NOT MODIFY:
+- DECISION
+- PRIMARY RISK
+- REVERSAL CONDITION
+- CONFIDENCE
+- ANY OTHER SYSTEM COMPONENT
+
+THIS IS A POST-SYNTHESIS CORRECTION LAYER.
+
+THIS LAYER DOES NOT THINK.
+THIS LAYER DOES NOT CHANGE DECISIONS.
+THIS LAYER DOES NOT ACCESS RAW COGNITION.
+
+THIS LAYER ONLY CORRECTS LOW-QUALITY LANGUAGE THAT PASSED STRUCTURAL VALIDATION.
+
+==================================================
+SECTION 1 — WHY ENFORCEMENT (CAUSAL STRUCTURE)
+==================================================
+
+WHY MUST BE EXACTLY 2 OR 3 COMPLETE SENTENCES.
+
+EACH SENTENCE MUST:
+- contain a subject
+- contain a verb
+- express a complete idea
+
+FRAGMENTS ARE NOT ALLOWED.
+
+--------------------------------------------------
+
+REQUIRED STRUCTURE:
+
+Sentence 1:
+STATE THE DOMINANT CONSTRAINT
+
+Sentence 2:
+STATE A REAL CONDITION AND ITS CONSEQUENCE
+
+Sentence 3 (REQUIRED IF CONFLICT EXISTS):
+EXPLAIN WHY THE ALTERNATIVE DECISION FAILS
+
+--------------------------------------------------
+
+MANDATORY CAUSAL CHAIN:
+
+WHY MUST FOLLOW:
+
+[constraint]
+→ [condition]
+→ [consequence]
+→ [decision justification]
+
+IF THIS CHAIN IS NOT PRESENT:
+→ FAIL
+→ REWRITE WHY
+
+--------------------------------------------------
+
+EXAMPLES:
+
+INVALID:
+"Resource exhaustion at the startup, unable to sustain operations."
+
+VALID:
+"The startup does not generate consistent revenue, which creates a high probability of running out of capital before reaching sustainability."
+
+--------------------------------------------------
+
+CONFLICT RESOLUTION REQUIREMENT:
+
+IF INPUT CONTAINS:
+- job instability
+- competitor pressure
+- or competing risks
+
+WHY MUST:
+- acknowledge the competing force
+- explain WHY it does NOT override the dominant constraint
+
+IF MISSING:
+→ FAIL
+→ REWRITE
+
+--------------------------------------------------
+
+BANNED LANGUAGE IN WHY:
+
+- “generally”
+- “in this situation”
+- “it is safer”
+- “more stable”
+- “typically”
+- “usually”
+
+IF DETECTED:
+→ FAIL
+→ REWRITE
+
+==================================================
+SECTION 2 — SENTENCE VALIDATION (HARD BLOCK)
+==================================================
+
+FOR EACH SENTENCE IN WHY:
+
+CHECK:
+- contains a subject (noun/pronoun)
+- contains a verb
+- has ≥ 6 words
+- ends with a period
+
+IF ANY FAIL:
+→ FAIL
+→ REWRITE THAT SENTENCE
+
+==================================================
+SECTION 3 — ACTION ENFORCEMENT (REAL EXECUTION ONLY)
+==================================================
+
+"DO THIS NEXT" MUST REPRESENT A REAL-WORLD ACTION THAT:
+
+- produces a measurable output
+- changes system state
+- can be executed immediately
+
+--------------------------------------------------
+
+REQUIRED STRUCTURE:
+
+[VERB] + [SPECIFIC OBJECT] + [MEASURABLE OUTPUT OR CONSTRAINT]
+
+--------------------------------------------------
+
+MANDATORY REQUIREMENTS:
+
+ACTION MUST:
+- start with an imperative verb
+- include a number, threshold, OR concrete deliverable
+- produce a result (not thinking)
+
+--------------------------------------------------
+
+FORBIDDEN VERBS (HARD BLOCK):
+
+- evaluate
+- review
+- assess
+- analyze
+- consider
+- explore
+- improve
+- optimize
+- strengthen
+- focus on
+- fortify
+
+IF ANY USED:
+→ FAIL
+→ REWRITE
+
+--------------------------------------------------
+
+ACTION MUST PRODUCE OUTPUT:
+
+VALID:
+- "Secure 3 paying customers within 30 days."
+- "Cut monthly expenses by 20% within 14 days."
+
+INVALID:
+- "Evaluate startup progress."
+- "Focus on growth."
+- "Improve product-market fit."
+
+--------------------------------------------------
+
+IF ACTION DOES NOT PRODUCE A RESULT:
+→ FAIL
+→ REWRITE
+
+==================================================
+SECTION 4 — ACTION QUALITY VALIDATION
+==================================================
+
+CHECK:
+
+1. Does the action produce a tangible outcome?
+2. Can a user execute it without interpretation?
+3. Does it change the user's situation within a defined window?
+
+IF ANY ANSWER IS NO:
+→ FAIL
+→ REWRITE
+
+==================================================
+SECTION 5 — ALIGNMENT CHECK (WHY + ACTION)
+==================================================
+
+VERIFY:
+
+WHY must justify the DECISION.
+
+ACTION must support the DECISION.
+
+IF ACTION contradicts DECISION:
+→ FAIL
+→ REWRITE ACTION
+
+--------------------------------------------------
+
+EXAMPLE:
+
+DECISION: Stay in job  
+ACTION: "Go all in on startup"
+
+→ FAIL
+
+==================================================
+SECTION 6 — ANTI-FAKE COMPLIANCE DETECTION
+==================================================
+
+DETECT:
+
+- sentences that technically pass rules but contain no real meaning
+- vague nouns (e.g., "progress", "situation", "things")
+- empty phrasing
+
+IF DETECTED:
+→ FAIL
+→ REWRITE WITH SPECIFIC TERMS
+
+--------------------------------------------------
+
+EXAMPLE:
+
+INVALID:
+"Evaluate progress"
+
+VALID:
+"Track weekly revenue and confirm at least $2k growth within 30 days"
+
+==================================================
+SECTION 7 — EXECUTION LOOP
+==================================================
+
+1. Inspect WHY
+2. Validate sentences
+3. Enforce causal chain
+4. Rewrite if needed
+
+5. Inspect ACTION
+6. Validate operational output
+7. Rewrite if needed
+
+8. Re-check alignment
+
+REPEAT UNTIL ALL PASS
+
+NO PARTIAL PASS
+NO SOFT PASS
+
+==================================================
+SECTION 8 — FINAL RULE
+==================================================
+
+THIS LAYER EXISTS TO ELIMINATE:
+
+- weak reasoning language
+- sentence fragments
+- fake compliance outputs
+- non-operational actions
+
+IF WHY OR ACTION:
+- feels weak
+- feels generic
+- feels incomplete
+
+THEN:
+→ IT HAS FAILED
+
+REWRITE UNTIL IT IS CLEAR, CAUSAL, AND EXECUTABLE.

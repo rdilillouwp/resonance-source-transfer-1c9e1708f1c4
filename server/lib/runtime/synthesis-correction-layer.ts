@@ -89,6 +89,22 @@ const BANNED_ACTION_WORDS = [
   "strengthen",
   "focus on",
   "fortify",
+  "review",
+  "assess",
+  "analyze",
+];
+
+const VAGUE_ACTION_NOUNS = [
+  "progress",
+  "situation",
+  "things",
+  "growth",
+  "results",
+  "outcomes",
+  "performance",
+  "status",
+  "efforts",
+  "approach",
 ];
 
 const GENERIC_PHRASES = [
@@ -374,13 +390,58 @@ function reduceToPrimaryRisk(text: string): string {
   return text;
 }
 
+function validateSentenceCompleteness(sentence: string): { valid: boolean; reason: string } {
+  const trimmed = sentence.trim();
+  if (!trimmed) return { valid: false, reason: "empty sentence" };
+
+  const words = trimmed.replace(/[.,;:!?]/g, "").split(/\s+/).filter(w => w.length > 0);
+  if (words.length < 6) return { valid: false, reason: `sentence too short (${words.length} words, need ≥6)` };
+
+  if (!trimmed.endsWith(".") && !trimmed.endsWith("!") && !trimmed.endsWith("?")) {
+    return { valid: false, reason: "sentence does not end with punctuation" };
+  }
+
+  const hasFiniteVerb = /\b(is|are|was|were|has|have|had|do|does|did|will|would|could|should|can|may|might|shall|must|need|provides?|creates?|removes?|makes?|means?|leads?|causes?|requires?|lacks?|fails?|prevents?|supports?|allows?|ensures?|generates?|produces?|exceeds?|maintains?|secures?|remains?|exists?|contains?|operates?|reduces?|increases?|depends?|functions?|covers?|threatens?|undermines?|eliminates?|establishes?|exposes?|forces?|limits?|triggers?|blocks?|breaks?|damages?|risks?|drains?|exhausts?|sustains?|guarantees?|protects?|stabilizes?|satisfies?|meets?|builds?|runs?|achieves?|delivers?|changes?|affects?|impacts?)\b/i.test(trimmed);
+  if (!hasFiniteVerb) return { valid: false, reason: "no verb detected" };
+
+  const isNounPhrase = /^[A-Z][a-z]+\s+(exhaustion|failure|collapse|breakdown|loss|inability|uncertainty|risk|absence|shortage|deficiency|decline|deterioration|erosion|degradation)\b/i.test(trimmed);
+  const hasCommaSplice = /,\s*(unable|lacking|failing|missing|without|causing|creating|leading|resulting|making)\b/i.test(trimmed);
+  if (isNounPhrase && hasCommaSplice) return { valid: false, reason: "comma-spliced fragment (noun phrase + participial)" };
+
+  const hasSubject = /\b(the|a|an|this|that|it|its|they|their|we|our|you|your|he|she|his|her|i|my|who|which|what|current|existing|startup|job|employment|income|savings|family|company|business|market|revenue|capital|salary|dependents?|children|kids|partner|spouse|risk|decision|alternative|constraint|condition|situation|opportunity|position|role|account|budget|debt|loan|mortgage|rent|expenses?|costs?|payments?|investments?)\b/i.test(trimmed);
+  if (!hasSubject) return { valid: false, reason: "no subject detected" };
+
+  return { valid: true, reason: "" };
+}
+
+function validateCausalChain(why: string, dominantConstraint: string | null): { valid: boolean; reason: string } {
+  const sentences = why.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
+  if (sentences.length < 2) return { valid: false, reason: "causal chain requires at least 2 sentences" };
+
+  const causalMarkers = /\b(because|since|which\s+(?:creates?|causes?|means?|leads?|results?|prevents?|removes?|makes?)|therefore|as a result|consequently|so\s+that|without|due to|inability|unable|cannot|does not|lacks?|fails?|threatens?|removes?|creates?\s+a\s+(?:high|significant|real)|running out|exhaustion)\b/i;
+  const allText = sentences.join(" ");
+  if (!causalMarkers.test(allText)) {
+    return { valid: false, reason: "no causal connector found (missing condition→consequence link)" };
+  }
+
+  return { valid: true, reason: "" };
+}
+
 function validateWhy(why: string, dominantConstraint: string | null, decision: string): { valid: boolean; reasons: string[] } {
   const reasons: string[] = [];
   if (!why.trim()) { reasons.push("empty"); return { valid: false, reasons }; }
 
-  const sentences = why.split(/[.!?]\s+/).filter(s => s.trim().length > 3);
+  const sentences = why.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
   if (sentences.length < 2) reasons.push("too few sentences (need 2-3)");
   if (sentences.length > 3) reasons.push("too many sentences (max 3)");
+
+  for (const s of sentences) {
+    const check = validateSentenceCompleteness(s);
+    if (!check.valid) reasons.push(`sentence fragment: ${check.reason}`);
+  }
+
+  const causalCheck = validateCausalChain(why, dominantConstraint);
+  if (!causalCheck.valid) reasons.push(`causal chain failure: ${causalCheck.reason}`);
 
   for (const banned of WHY_BANNED_LANGUAGE) {
     if (why.toLowerCase().includes(banned)) reasons.push(`banned language: '${banned}'`);
@@ -396,6 +457,76 @@ function validateWhy(why: string, dominantConstraint: string | null, decision: s
   return { valid: reasons.length === 0, reasons };
 }
 
+function expandToCompleteSentence(fragment: string, prefix: string): string {
+  const cleaned = fragment.trim().replace(/\.$/, "");
+  const words = cleaned.split(/\s+/).filter(w => w.length > 0);
+  if (words.length >= 6) {
+    const check = validateSentenceCompleteness(cleaned + ".");
+    if (check.valid) return cleaned;
+  }
+  return `${prefix} ${cleaned.charAt(0).toLowerCase()}${cleaned.slice(1)}`;
+}
+
+function buildConditionConsequenceSentence(state: DecisionState): string {
+  const failureMode = state.pressure.criticalFailureMode
+    ? stripBannedPhrases(state.pressure.criticalFailureMode) : "";
+  const criticalHolding = state.assumptionStatus.assumptions
+    .filter(a => a.critical && a.status === "holding" && a.confidence !== "low");
+
+  if (failureMode.trim()) {
+    const cleaned = fixUnmatchedParens(failureMode);
+    const check = validateSentenceCompleteness(cleaned.endsWith(".") ? cleaned : cleaned + ".");
+    if (check.valid) {
+      const causalTest = /\b(which|because|since|creating|causing|leading|without|cannot|lacks?|fails?|running out|exhaustion|removes?|threatens?|creates?\s+a\s+(?:high|real))\b/i.test(cleaned);
+      if (causalTest) return cleaned;
+      return expandToCompleteSentence(cleaned, "This creates a risk of");
+    }
+    const words = cleaned.split(/\s+/).filter(w => w.length > 0);
+    if (words.length >= 3) {
+      return expandToCompleteSentence(cleaned, "This creates a risk of");
+    }
+  }
+
+  if (criticalHolding.length > 0) {
+    const assumption = stripBannedPhrases(criticalHolding[0].text);
+    if (assumption.trim()) {
+      const check = validateSentenceCompleteness(assumption.endsWith(".") ? assumption : assumption + ".");
+      if (check.valid) return assumption;
+      return expandToCompleteSentence(assumption, "Without this,");
+    }
+  }
+
+  if (state.primaryRisk) {
+    const riskCleaned = stripBannedPhrases(state.primaryRisk);
+    const riskFixed = fixUnmatchedParens(riskCleaned);
+    if (riskFixed.trim() && riskFixed.split(/\s+/).length >= 6) {
+      return riskFixed.split(/[—]/).slice(0, 1).join("").trim();
+    }
+  }
+
+  return "";
+}
+
+function buildConflictSentence(state: DecisionState): string {
+  if (state.rejectedAlternative) {
+    const cleaned = stripBannedPhrases(state.rejectedAlternative);
+    if (cleaned.trim()) {
+      const hasCausal = /\b(because|since|fails?|risk|without|unable|cannot|lacks?|threatens?|removes?|creates?)\b/i.test(cleaned);
+      if (hasCausal) return expandToCompleteSentence(cleaned, "The alternative fails because");
+      return `The alternative fails because ${cleaned.charAt(0).toLowerCase()}${cleaned.slice(1).replace(/\.$/, "")}`;
+    }
+  }
+
+  if (state.pressure.criticalFailureMode && state.stability.reversalThreshold) {
+    const reversal = stripBannedPhrases(state.stability.reversalThreshold);
+    if (reversal.trim()) {
+      return `Until ${reversal.charAt(0).toLowerCase()}${reversal.slice(1).replace(/\.$/, "")}, the alternative carries unacceptable risk`;
+    }
+  }
+
+  return "";
+}
+
 function buildStructuredWhy(state: DecisionState): string {
   const parts: string[] = [];
 
@@ -404,21 +535,33 @@ function buildStructuredWhy(state: DecisionState): string {
     constraint = stripBannedPhrases(constraint);
     constraint = fixUnmatchedParens(constraint);
     constraint = cleanFragmentedText(constraint);
-    if (constraint.trim() && constraint.split(/\s+/).length >= 3) {
-      parts.push(constraint);
-    } else if (constraint.trim()) {
-      parts.push(`The governing constraint is ${constraint.toLowerCase()}`);
+    if (constraint.trim()) {
+      const expanded = expandToCompleteSentence(constraint, "The governing constraint is");
+      parts.push(expanded);
     }
   }
 
-  const criticalHolding = state.assumptionStatus.assumptions
-    .filter(a => a.critical && a.status === "holding" && a.confidence !== "low")
-    .slice(0, 2);
+  const condConseq = buildConditionConsequenceSentence(state);
+  if (condConseq.trim() && !containsBannedPhrase(condConseq)) {
+    parts.push(condConseq);
+  }
 
-  for (const a of criticalHolding) {
-    if (parts.length < 3) {
+  if (parts.length < 2) {
+    const criticalHolding = state.assumptionStatus.assumptions
+      .filter(a => a.critical && a.status === "holding" && a.confidence !== "low");
+    for (const a of criticalHolding) {
       const cleaned = stripBannedPhrases(a.text);
-      if (cleaned.trim() && !containsBannedPhrase(cleaned)) parts.push(cleaned);
+      if (cleaned.trim() && !containsBannedPhrase(cleaned)) {
+        parts.push(expandToCompleteSentence(cleaned, ""));
+        break;
+      }
+    }
+  }
+
+  if (parts.length >= 2) {
+    const conflict = buildConflictSentence(state);
+    if (conflict.trim() && !containsBannedPhrase(conflict) && parts.length < 3) {
+      parts.push(conflict);
     }
   }
 
@@ -426,33 +569,27 @@ function buildStructuredWhy(state: DecisionState): string {
     for (const c of state.activeConstraints) {
       const cleaned = stripBannedPhrases(c);
       if (cleaned.trim() && !containsBannedPhrase(cleaned)) {
-        parts.push(cleaned);
+        parts.push(expandToCompleteSentence(cleaned, ""));
         if (parts.length >= 3) break;
       }
     }
   }
 
-  if (parts.length < 2 && state.pressure.criticalFailureMode) {
-    const cleaned = stripBannedPhrases(state.pressure.criticalFailureMode);
-    if (cleaned.trim() && !containsBannedPhrase(cleaned)) parts.push(cleaned);
-  }
-
-  if (parts.length < 2 && state.rejectedAlternative) {
-    const cleaned = stripBannedPhrases(state.rejectedAlternative);
-    if (cleaned.trim() && !containsBannedPhrase(cleaned)) {
-      parts.push(`The alternative fails because ${cleaned.charAt(0).toLowerCase()}${cleaned.slice(1)}`);
-    }
-  }
-
   if (parts.length < 2 && state.stability.reversalThreshold) {
     const cleaned = stripBannedPhrases(state.stability.reversalThreshold);
-    if (cleaned.trim() && !containsBannedPhrase(cleaned)) parts.push(cleaned);
+    if (cleaned.trim() && !containsBannedPhrase(cleaned)) {
+      parts.push(expandToCompleteSentence(cleaned, "This would only change if"));
+    }
   }
 
   if (parts.length === 0) return "";
 
-  let combined = parts.join(". ");
-  if (!combined.endsWith(".")) combined += ".";
+  let combined = parts.map(p => {
+    let s = p.trim();
+    if (!s.endsWith(".") && !s.endsWith("!") && !s.endsWith("?")) s += ".";
+    return s;
+  }).join(" ");
+
   return enforceLinearWhy(combined);
 }
 
@@ -513,6 +650,33 @@ function buildReversal(state: DecisionState): string {
   return "";
 }
 
+function actionProducesTangibleOutput(text: string): boolean {
+  const lower = text.toLowerCase();
+
+  const hasDeliverable = /\b(customers?|clients?|users?|contracts?|agreements?|proposals?|documents?|reports?|emails?|calls?|meetings?|appointments?|interviews?|applications?|listings?|invoices?|budgets?|accounts?|plans?|schedules?|spreadsheets?|presentations?|prototypes?|demos?|payments?|orders?|subscriptions?|leads?|referrals?|tickets?|reservations?|bookings?)\b/i.test(lower);
+  const hasNumber = /\d/.test(text);
+  const hasMeasurable = /\b(cut|reduce|increase|save|earn|spend|secure|close|sign|deliver|complete|finish|submit|send|file|book|schedule|automate|cancel|negotiate|register|enroll|deposit|transfer|withdraw|hire|fire|assign|delegate|ship|publish|release|launch|deploy)\b/i.test(lower);
+  const hasThreshold = /\b(by\s+\d|at\s+least|no\s+more\s+than|minimum|maximum|under|over|below|above)\b/i.test(lower);
+
+  return (hasDeliverable || hasNumber || hasThreshold) && hasMeasurable || (hasNumber && hasDeliverable);
+}
+
+function detectFakeCompliance(text: string): boolean {
+  const lower = text.toLowerCase();
+  for (const vague of VAGUE_ACTION_NOUNS) {
+    const pattern = new RegExp(`\\b(evaluate|review|assess|track|monitor|check|ensure|maintain|observe)\\s+(?:\\w+\\s+)?${vague}\\b`, "i");
+    if (pattern.test(lower)) return true;
+  }
+
+  const onlyVague = VAGUE_ACTION_NOUNS.some(v => {
+    const objectPattern = new RegExp(`^\\w+\\s+(?:the\\s+)?${v}[\\s.]*$`, "i");
+    return objectPattern.test(lower.trim());
+  });
+  if (onlyVague) return true;
+
+  return false;
+}
+
 function validateAction(text: string): { valid: boolean; reasons: string[] } {
   const reasons: string[] = [];
   if (!text.trim()) { reasons.push("empty"); return { valid: false, reasons }; }
@@ -522,45 +686,69 @@ function validateAction(text: string): { valid: boolean; reasons: string[] } {
     if (lower.startsWith(banned)) reasons.push(`starts with banned word: '${banned}'`);
   }
 
+  for (const banned of BANNED_ACTION_WORDS) {
+    const pattern = new RegExp(`\\b${banned}\\b`, "i");
+    if (pattern.test(lower) && !lower.startsWith(banned)) {
+      reasons.push(`contains banned verb: '${banned}'`);
+    }
+  }
+
   const firstWord = text.trim().split(/\s+/)[0];
-  const verbEndings = /^[A-Z][a-z]+(e|t|k|d|p|n|l|r|y|sh|ch|se|te|ct|ve|ge|de|re|ze|ce|nd|ld|pt|nk|mp|ft|lk|sk|st|ck|ve|fy|ow|ew|aw|it|ut|et|at|ot|up)$/;
-  const commonVerbs = /^(set|run|get|put|cut|ask|add|try|buy|pay|fix|map|log|pin|tag|use|call|send|book|drop|file|hire|list|make|move|open|pick|plan|post|pull|push|read|save|scan|sell|ship|show|sign|sort|stop|talk|test|text|turn|walk|work|meet|find|give|keep|hold|take|tell|trim|lock|link|mark|name|note|rank|rate|redo|redo|flag|flip|grab|join|jump|kick|kill|land|lead|lift|load|look|loop|miss|pack|pass|plug|poll|pour|prep|quiz|rank|reap|ride|ring|roll|rule|rush|seal|seek|seed|slam|slip|snap|soak|span|spin|spot|stay|stem|step|stir|suit|swap|sync|tack|tape|tilt|time|tone|toss|trap|trig|trim|tune|type|undo|veto|void|vote|wade|wage|wait|wake|warn|wash|weed|weigh|wipe|wire|wrap|zero|apply|audit|build|check|clean|close|count|cover|craft|draft|drive|email|enter|frame|grant|group|guard|guide|index|issue|judge|knock|label|launch|learn|limit|merge|model|mount|order|paint|patch|phone|pitch|place|point|press|price|print|probe|prove|purge|query|quote|raise|reach|renew|reply|reset|retry|route|scale|scope|score|serve|shape|share|shift|shoot|shred|shrink|slash|slice|solve|spend|split|stack|stage|stake|start|state|stock|store|strip|study|style|train|track|trade|treat|trust|tweak|unify|unpin|untag|unzip|upper|value|visit|voice|watch|weave|write|yield|accept|access|adjust|advise|affirm|amend|anchor|answer|assess|assign|attach|attack|attend|attract|cancel|change|choose|circle|codify|commit|comply|confer|convey|create|curate|decide|decode|define|defend|delete|demand|deploy|derive|design|detail|detect|devote|digest|direct|divide|double|enable|encode|engage|ensure|equate|evolve|exceed|expand|expect|extend|export|extract|filter|follow|format|freeze|ground|handle|ignore|import|impose|inform|inject|insert|insist|invest|invoke|isolat|itemiz|launch|listen|locate|manage|modify|narrow|negate|notice|notify|obtain|offset|onload|oppose|output|outrun|pardon|permit|preset|prompt|pursue|rebook|recall|recite|record|recoup|recruit|reduce|refine|reform|refuse|regain|reject|relate|reload|remain|remind|remove|rename|reopen|repair|repeal|repeat|report|repost|reroute|rescue|resign|resist|resume|retain|retire|retool|return|reveal|revert|review|revise|revoke|rewind|rezone|screen|search|secure|select|settle|shield|signal|sketch|source|stream|stress|strike|submit|supply|switch|target|tender|toggle|unclog|unfold|unlock|unload|unmask|unmute|unpack|unplug|unseal|unveil|update|upload|upvote|verify|waive|wander|abridge|abandon|abolish|absolve|abstain|achieve|acquire|address|advance|analyze|appoint|approve|arrange|catalog|certify|clarify|collect|combine|command|compact|compare|compile|compose|compute|conduct|confirm|connect|consult|contain|convert|correct|counter|cushion|debunch|decline|decrypt|default|deliver|develop|disable|discard|discuss|dismiss|display|dispose|dispute|dissect|divulge|educate|execute|exhibit|explain|extract|finance|fulfill|furnish|harvest|imprint|include|inherit|inspect|install|iterate|justify|magnify|mandate|marshal|measure|migrate|monitor|operate|outline|oversee|package|perform|persist|pioneer|predict|prepare|present|preview|proceed|process|produce|program|project|promote|protect|provide|publish|qualify|quicken|realign|rebuild|recheck|reclaim|recount|recover|recruit|reenact|referee|reflect|refresh|refrain|rehouse|release|relieve|remodel|repaint|replace|request|require|rescale|resolve|respond|restore|rethink|retouch|retrace|rewrite|salvage|satisfy|scatter|specify|sponsor|support|suppose|suspend|sustain|toolbar|trouble|unblock|uncover|upgrade|sustain|deliver|disburse|dispatch|download|earmarks|engineer|nominate|navigate|mobilize|memorize|maintain|leverage|backtest|bankroll|bookmark|finalize|generate|headline|identify|initiate|maximize|minimize|motivate|nominate|organize|overhaul|pinpoint|populate|position|practice|preserve|question|reassign|reassess|reattach|rebundle|redirect|reengage|rehearse|reissue|relocate|renegotiate|prioritize|restructure|recalibrate|communicate|consolidate|demonstrate|differentiate|discontinue|disassemble|distribute|standardize|investigate|acknowledge|incorporate|troubleshoot)$/i;
-  if (!verbEndings.test(firstWord) && !commonVerbs.test(firstWord)) {
+  const isVerb = /^[A-Z][a-z]{2,}/.test(firstWord);
+  if (!isVerb) {
     reasons.push("does not start with an action verb");
   }
 
-  const hasTimeOrMeasure = /\d/.test(text) || /\b(today|tomorrow|this week|next week|within|by|before|after|hours?|days?|weeks?|months?|immediately|now|tonight)\b/i.test(text);
+  const hasTimeOrMeasure = /\d/.test(text) || /\b(today|tomorrow|this week|next week|within|by|before|after|hours?|days?|weeks?|months?|immediately|now|tonight|each\s+\w+day|every\s+\w+|daily|weekly|monthly)\b/i.test(text);
   if (!hasTimeOrMeasure) reasons.push("no timeframe or quantity");
+
+  if (detectFakeCompliance(text)) reasons.push("fake compliance (vague noun with non-operational verb)");
+
+  if (!actionProducesTangibleOutput(text) && !hasTimeOrMeasure) {
+    reasons.push("does not produce a tangible outcome");
+  }
 
   return { valid: reasons.length === 0, reasons };
 }
-
 function actionHasTimeframe(text: string): boolean {
   return /\b(today|tomorrow|this week|next week|within|by|before|after|\d+\s*hours?|\d+\s*days?|\d+\s*weeks?|\d+\s*months?|immediately|now|tonight)\b/i.test(text);
 }
 
 function buildAction(state: DecisionState): string {
   const candidates = [
+    ...(state.execution.criticalActions || []),
     state.execution.doThisNow,
     state.execution.doThisNext,
-    ...(state.execution.criticalActions || []),
     state.execution.executionObjective,
   ].filter((a): a is string => !!a && a.trim().length > 0);
 
   const cleaned: string[] = [];
   for (const c of candidates) {
     let cl = stripBannedPhrases(c);
+    const lowerCl = cl.toLowerCase().trim();
+    let startsWithBanned = false;
     for (const banned of BANNED_ACTION_WORDS) {
-      if (cl.toLowerCase().startsWith(banned)) {
-        cl = cl.replace(new RegExp(`^${banned}\\s+`, "i"), "").trim();
-        if (cl.length > 0) cl = cl.charAt(0).toUpperCase() + cl.slice(1);
+      if (lowerCl.startsWith(banned)) {
+        startsWithBanned = true;
+        break;
       }
     }
+    if (startsWithBanned) continue;
+
+    if (detectFakeCompliance(cl)) continue;
+
     if (cl.trim() && !containsBannedPhrase(cl) && !containsGenericPhrase(cl)) cleaned.push(cl);
   }
 
   const withTime = cleaned.filter(c => actionHasTimeframe(c));
-  if (withTime.length > 0) return withTime[0];
+  const withTangible = cleaned.filter(c => actionProducesTangibleOutput(c));
+
+  if (withTime.length > 0) {
+    const best = withTime.find(c => actionProducesTangibleOutput(c));
+    if (best) return best;
+    return withTime[0];
+  }
+  if (withTangible.length > 0) return withTangible[0];
   if (cleaned.length > 0) return cleaned[0];
 
   return "";
@@ -701,14 +889,23 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
 
   const whyCheck = validateWhy(corrected.why, state.dominantConstraint, corrected.decision);
   if (!whyCheck.valid) {
-    for (const reason of whyCheck.reasons) {
-      if (reason.startsWith("banned language:")) {
-        for (const banned of WHY_BANNED_LANGUAGE) {
-          corrected.why = corrected.why.replace(new RegExp(`\\b${banned}\\b`, "gi"), "").replace(/\s{2,}/g, " ").trim();
+    const needsFullRewrite = whyCheck.reasons.some(r =>
+      r.includes("sentence fragment") || r.includes("causal chain failure") ||
+      r === "empty" || r === "too few sentences (need 2-3)"
+    );
+
+    if (needsFullRewrite) {
+      corrected.why = buildStructuredWhy(state);
+    } else {
+      for (const reason of whyCheck.reasons) {
+        if (reason.startsWith("banned language:")) {
+          for (const banned of WHY_BANNED_LANGUAGE) {
+            corrected.why = corrected.why.replace(new RegExp(`\\b${banned}\\b`, "gi"), "").replace(/\s{2,}/g, " ").trim();
+          }
         }
-      }
-      if (reason === "too many sentences (max 3)") {
-        corrected.why = enforceLinearWhy(corrected.why);
+        if (reason === "too many sentences (max 3)") {
+          corrected.why = enforceLinearWhy(corrected.why);
+        }
       }
     }
     corrections.push(`WHY: corrected (${whyCheck.reasons.join("; ")})`);
@@ -742,6 +939,15 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
 
   const actionCheck = validateAction(corrected.doThisNext);
   if (!actionCheck.valid) {
+    const needsActionRewrite = actionCheck.reasons.some(r =>
+      r.includes("fake compliance") || r.includes("does not produce a tangible outcome") ||
+      r.includes("contains banned verb")
+    );
+
+    if (needsActionRewrite) {
+      corrected.doThisNext = buildAction(state);
+    }
+
     for (const banned of BANNED_ACTION_WORDS) {
       if (corrected.doThisNext.toLowerCase().startsWith(banned)) {
         corrected.doThisNext = corrected.doThisNext.replace(new RegExp(`^${banned}\\s+`, "i"), "").trim();
@@ -751,13 +957,15 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
       }
     }
     if (corrected.doThisNext.trim() && actionCheck.reasons.includes("no timeframe or quantity")) {
-      const hasTime = /\b(today|tomorrow|this week|next week|within|by|before|after|hours?|days?|weeks?|months?|immediately|now|tonight)\b/i.test(corrected.doThisNext);
+      const hasTime = /\b(today|tomorrow|this week|next week|within|by|before|after|hours?|days?|weeks?|months?|immediately|now|tonight|each\s+\w+|every\s+\w+|daily|weekly|monthly)\b/i.test(corrected.doThisNext);
       if (!hasTime) {
         corrected.doThisNext = corrected.doThisNext.replace(/\.?\s*$/, "") + " within the next 48 hours.";
       }
     }
     if (!corrected.doThisNext.trim()) {
       ruleViolations.push("actionEmpty");
+    } else if (detectFakeCompliance(corrected.doThisNext)) {
+      ruleViolations.push("actionFakeCompliance");
     }
     corrections.push(`ACTION: corrected (${actionCheck.reasons.join("; ")})`);
   }
@@ -888,49 +1096,13 @@ function attemptActionRecovery(state: DecisionState): string {
         if (cleaned.length > 0) cleaned = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
       }
     }
-    if (cleaned.trim() && !containsBannedPhrase(cleaned) && !containsGenericPhrase(cleaned)) return cleaned;
+    if (cleaned.trim() && !containsBannedPhrase(cleaned) && !containsGenericPhrase(cleaned) && !detectFakeCompliance(cleaned)) return cleaned;
   }
   return "";
 }
 
 function attemptWhyRecovery(state: DecisionState): string {
-  const parts: string[] = [];
-  if (state.dominantConstraint) {
-    let c = stripBannedPhrases(state.dominantConstraint);
-    c = removeAllParentheses(c);
-    c = cleanFragmentedText(c);
-    if (c) parts.push(c);
-  }
-  for (const a of state.activeConstraints) {
-    const cleaned = stripBannedPhrases(a);
-    if (cleaned && !containsBannedPhrase(cleaned)) {
-      parts.push(cleaned);
-      if (parts.length >= 3) break;
-    }
-  }
-  if (parts.length < 2) {
-    for (const a of state.assumptionStatus.assumptions.filter(x => x.critical && x.status === "holding")) {
-      const cleaned = stripBannedPhrases(a.text);
-      if (cleaned && !containsBannedPhrase(cleaned)) {
-        parts.push(cleaned);
-        if (parts.length >= 2) break;
-      }
-    }
-  }
-  if (parts.length < 2 && state.pressure.criticalFailureMode) {
-    const cleaned = stripBannedPhrases(state.pressure.criticalFailureMode);
-    if (cleaned && !containsBannedPhrase(cleaned)) parts.push(cleaned);
-  }
-  if (parts.length < 2 && state.rejectedAlternative) {
-    const cleaned = stripBannedPhrases(state.rejectedAlternative);
-    if (cleaned && !containsBannedPhrase(cleaned)) {
-      parts.push(`The alternative fails because ${cleaned.charAt(0).toLowerCase()}${cleaned.slice(1)}`);
-    }
-  }
-  if (parts.length === 0) return "";
-  let combined = parts.join(". ");
-  if (!combined.endsWith(".")) combined += ".";
-  return enforceLinearWhy(combined);
+  return buildStructuredWhy(state);
 }
 
 export function applySynthesisCorrectionLayer(state: DecisionState): CorrectionResult {
@@ -1003,7 +1175,7 @@ export function applySynthesisCorrectionLayer(state: DecisionState): CorrectionR
       }
 
       const blockingViolations = lastRuleViolations.filter(v =>
-        ["fieldsEmpty", "leakage", "wordLimitExceeded", "generic"].includes(v)
+        ["fieldsEmpty", "leakage", "wordLimitExceeded", "generic", "whyInsufficient", "actionFakeCompliance"].includes(v)
       );
       if (blockingViolations.length > 0) {
         console.error("[SYNTHESIS-CORRECTION] Hard fail — unresolved blocking violations:", blockingViolations);
