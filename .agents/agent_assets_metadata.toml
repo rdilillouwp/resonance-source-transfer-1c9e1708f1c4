@@ -504,3 +504,9 @@ id = "Cx6EayZHxANhvaLu6SHON"
 uri = "file://resonance-enforcement-report-677.txt"
 type = "text"
 title = "RESONANCE — Final Public Output Enforcement Report (Session 677)"
+
+[[outputs]]
+id = "g5aYWSD9GE7P9vHbcHsGG"
+uri = "file://resonance-enforcement-report-681.txt"
+type = "text"
+title = "Enforcement Report — Session 681 (Live)"

@@ -74,6 +74,8 @@ const BANNED_INTERNAL_PHRASES = [
   "analysis",
   "protocol",
   "monitoring",
+  "mode \\d+",
+  "rationale",
 ];
 
 const BANNED_ACTION_WORDS = [
@@ -166,6 +168,10 @@ const SENTENCE_KILL_PATTERNS = [
   /quality gate/i,
   /gate status/i,
   /validation gate/i,
+  /Mode\s+\d+:/i,
+  /\*\*SECTION\s+\d+/i,
+  /RATIONALE\s*\(CONDENSED/i,
+  /CONDENSED\s+CORE\)/i,
 ];
 
 function validateInputState(state: DecisionState): string | null {
@@ -275,6 +281,8 @@ function stripBannedPhrases(text: string): string {
   result = result.replace(/\s{2,}/g, " ");
   result = result.replace(/^\s*[-•]\s*$/gm, "");
   result = result.replace(/^\s*$/gm, "");
+  result = result.replace(/^[-•*\s:]+/, "");
+  result = result.replace(/\*\*/g, "");
   return result.trim();
 }
 
@@ -418,7 +426,7 @@ function validateCausalChain(why: string, dominantConstraint: string | null): { 
   const sentences = why.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
   if (sentences.length < 2) return { valid: false, reason: "causal chain requires at least 2 sentences" };
 
-  const causalMarkers = /\b(because|since|which\s+(?:creates?|causes?|means?|leads?|results?|prevents?|removes?|makes?)|therefore|as a result|consequently|so\s+that|without|due to|inability|unable|cannot|does not|lacks?|fails?|threatens?|removes?|creates?\s+a\s+(?:high|significant|real)|running out|exhaustion)\b/i;
+  const causalMarkers = /\b(because|since|which\s+(?:creates?|causes?|means?|leads?|results?|prevents?|removes?|makes?)|therefore|as a result|consequently|so\s+that|without|due to|inability|unable|cannot|does not|do not|lacks?|fails?|threatens?|removes?|creates?\s+a\s+(?:high|significant|real)|introduces?\s+(?:unacceptable|significant|critical)|running out|exhaustion|will not|would not|carries?\s+(?:unacceptable|significant))\b/i;
   const allText = sentences.join(" ");
   if (!causalMarkers.test(allText)) {
     return { valid: false, reason: "no causal connector found (missing condition→consequence link)" };
@@ -509,11 +517,20 @@ function buildConditionConsequenceSentence(state: DecisionState): string {
 
 function buildConflictSentence(state: DecisionState): string {
   if (state.rejectedAlternative) {
-    const cleaned = stripBannedPhrases(state.rejectedAlternative);
+    let cleaned = stripBannedPhrases(state.rejectedAlternative);
+    cleaned = cleaned.split("\n").filter(l => l.trim() && !l.trim().startsWith("-") && !l.trim().startsWith("•")).join(" ").trim();
     if (cleaned.trim()) {
-      const hasCausal = /\b(because|since|fails?|risk|without|unable|cannot|lacks?|threatens?|removes?|creates?)\b/i.test(cleaned);
-      if (hasCausal) return expandToCompleteSentence(cleaned, "The alternative fails because");
-      return `The alternative fails because ${cleaned.charAt(0).toLowerCase()}${cleaned.slice(1).replace(/\.$/, "")}`;
+      const hasCausal = /\b(because|since|fails?|risk|without|unable|cannot|lacks?|threatens?|removes?|creates?|does not|do not|destabilizes?|jeopardizes?|undermines?)\b/i.test(cleaned);
+      if (hasCausal) {
+        const check = validateSentenceCompleteness(cleaned.endsWith(".") ? cleaned : cleaned + ".");
+        if (check.valid) return cleaned;
+        return expandToCompleteSentence(cleaned, "The alternative fails because");
+      }
+      const tail = cleaned.charAt(0).toLowerCase() + cleaned.slice(1).replace(/\.$/, "");
+      const sentence = `The alternative — ${tail} — introduces unacceptable risk to dependents`;
+      const check = validateSentenceCompleteness(sentence + ".");
+      if (check.valid) return sentence;
+      return `The alternative fails because it would ${tail}`;
     }
   }
 
@@ -527,33 +544,56 @@ function buildConflictSentence(state: DecisionState): string {
   return "";
 }
 
+function cleanAndValidateSentence(text: string, prefix: string): string | null {
+  const lines = text.split("\n").map(l => l.replace(/^[-•*\s]+/, "").trim()).filter(l => l.length > 3);
+  const firstLine = lines[0] || text;
+  let cleaned = stripBannedPhrases(firstLine);
+  cleaned = fixUnmatchedParens(cleaned);
+  cleaned = cleanFragmentedText(cleaned);
+  cleaned = cleaned.replace(/^\d+\.\s*/, "");
+  if (!cleaned.trim() || containsBannedPhrase(cleaned)) return null;
+
+  const expanded = expandToCompleteSentence(cleaned, prefix);
+  const withPeriod = expanded.endsWith(".") ? expanded : expanded + ".";
+  const check = validateSentenceCompleteness(withPeriod);
+  if (!check.valid) return null;
+  return expanded;
+}
+
 function buildStructuredWhy(state: DecisionState): string {
   const parts: string[] = [];
 
   if (state.dominantConstraint) {
-    let constraint = state.dominantConstraint;
-    constraint = stripBannedPhrases(constraint);
-    constraint = fixUnmatchedParens(constraint);
-    constraint = cleanFragmentedText(constraint);
-    if (constraint.trim()) {
-      const expanded = expandToCompleteSentence(constraint, "The governing constraint is");
-      parts.push(expanded);
-    }
+    const s1 = cleanAndValidateSentence(state.dominantConstraint, "The governing constraint is");
+    if (s1) parts.push(s1);
   }
 
   const condConseq = buildConditionConsequenceSentence(state);
   if (condConseq.trim() && !containsBannedPhrase(condConseq)) {
-    parts.push(condConseq);
+    const check = validateSentenceCompleteness(condConseq.endsWith(".") ? condConseq : condConseq + ".");
+    if (check.valid) parts.push(condConseq);
   }
 
   if (parts.length < 2) {
     const criticalHolding = state.assumptionStatus.assumptions
       .filter(a => a.critical && a.status === "holding" && a.confidence !== "low");
     for (const a of criticalHolding) {
-      const cleaned = stripBannedPhrases(a.text);
-      if (cleaned.trim() && !containsBannedPhrase(cleaned)) {
-        parts.push(expandToCompleteSentence(cleaned, ""));
-        break;
+      const s = cleanAndValidateSentence(a.text, "");
+      if (s && !parts.includes(s)) {
+        parts.push(s);
+        if (parts.length >= 2) break;
+      }
+    }
+  }
+
+  if (parts.length < 2) {
+    const allHolding = state.assumptionStatus.assumptions
+      .filter(a => a.status === "holding");
+    for (const a of allHolding) {
+      const s = cleanAndValidateSentence(a.text, "");
+      if (s && !parts.includes(s)) {
+        parts.push(s);
+        if (parts.length >= 2) break;
       }
     }
   }
@@ -561,25 +601,29 @@ function buildStructuredWhy(state: DecisionState): string {
   if (parts.length >= 2) {
     const conflict = buildConflictSentence(state);
     if (conflict.trim() && !containsBannedPhrase(conflict) && parts.length < 3) {
-      parts.push(conflict);
+      const check = validateSentenceCompleteness(conflict.endsWith(".") ? conflict : conflict + ".");
+      if (check.valid) parts.push(conflict);
     }
   }
 
   if (parts.length < 2 && state.activeConstraints.length > 0) {
     for (const c of state.activeConstraints) {
-      const cleaned = stripBannedPhrases(c);
-      if (cleaned.trim() && !containsBannedPhrase(cleaned)) {
-        parts.push(expandToCompleteSentence(cleaned, ""));
+      const s = cleanAndValidateSentence(c, "");
+      if (s && !parts.includes(s)) {
+        parts.push(s);
         if (parts.length >= 3) break;
       }
     }
   }
 
+  if (parts.length < 2 && state.primaryRisk) {
+    const s = cleanAndValidateSentence(state.primaryRisk, "");
+    if (s && !parts.includes(s)) parts.push(s);
+  }
+
   if (parts.length < 2 && state.stability.reversalThreshold) {
-    const cleaned = stripBannedPhrases(state.stability.reversalThreshold);
-    if (cleaned.trim() && !containsBannedPhrase(cleaned)) {
-      parts.push(expandToCompleteSentence(cleaned, "This would only change if"));
-    }
+    const s = cleanAndValidateSentence(state.stability.reversalThreshold, "This would only change if");
+    if (s && !parts.includes(s)) parts.push(s);
   }
 
   if (parts.length === 0) return "";
