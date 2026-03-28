@@ -456,3 +456,9 @@ id = "LogOyXa0nZ4jL5JuBveRK"
 uri = "file://resonance_run_664.txt"
 type = "text"
 title = "RESONANCE Protocol Run #664 — Full Analysis Report"
+
+[[outputs]]
+id = "Yl06TneMW8fi5o9-FavHj"
+uri = "file://resonance_run_665_export.json"
+type = "unspecified"
+title = "RESONANCE Run 665 — Full Export (Integrated Decision Stack Test)"
