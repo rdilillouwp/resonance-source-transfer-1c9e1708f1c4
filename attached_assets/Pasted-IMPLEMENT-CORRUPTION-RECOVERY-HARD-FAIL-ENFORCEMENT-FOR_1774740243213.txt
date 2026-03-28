@@ -1,0 +1,480 @@
+IMPLEMENT CORRUPTION RECOVERY + HARD FAIL ENFORCEMENT FOR RESONANCE.
+
+THIS IS A RUNTIME INTEGRITY CORRECTION.
+THIS IS NOT A STYLE CHANGE.
+THIS IS NOT A PROMPT POLISH PASS.
+THIS IS NOT A SYNTHESIS REWRITE.
+
+THIS MODIFIES:
+- phase corruption handling
+- retry / recovery behavior
+- terminal failure behavior
+- completion truth logic
+- public output blocking rules
+
+THIS DOES NOT MODIFY:
+- core cognition architecture
+- CDL
+- WHY logic enforcement
+- action enforcement
+- output wording rules
+- hidden cognition storage model
+
+THIS MUST BE IMPLEMENTED EXACTLY.
+NO INTERPRETATION.
+NO PARTIAL IMPLEMENTATION.
+NO “BEST EFFORT.”
+NO SILENT FALLBACKS.
+
+======================================================================
+SECTION 1 — CORE RULE
+======================================================================
+
+THE SYSTEM MUST NEVER CONTINUE FROM CORRUPTED PHASE OUTPUT AS IF IT WERE VALID.
+
+IF A PHASE OUTPUT IS CORRUPTED, OFF-TASK, MISCLASSIFIED, OR SEMANTICALLY INVALID, THE SYSTEM MUST DO EXACTLY ONE OF TWO THINGS:
+
+A. RECOVER
+OR
+B. HARD FAIL
+
+THE SYSTEM MUST NEVER:
+- continue normal execution using corrupted output
+- mark the run complete if corrupted output prevented valid final public output
+- leak corrupted phase output to the user
+- treat “detection” as equivalent to “recovery”
+
+DETECTION IS NOT RECOVERY.
+A FLAG IS NOT A FIX.
+A LOG ENTRY IS NOT A FIX.
+
+======================================================================
+SECTION 2 — DEFINE CORRUPTION (MANDATORY)
+======================================================================
+
+A phase output must be classified as CORRUPTED if ANY of the following is true:
+
+1. DOMAIN MISCLASSIFICATION
+   Example:
+   - user asks startup/job decision
+   - phase responds as if input were music, songs, lyrics, albums, artists, track lists, cover art, or similar irrelevant domain
+
+2. TASK-TYPE MISCLASSIFICATION
+   Example:
+   - user asks for decision
+   - phase outputs content analysis, media analysis, or unrelated interpretive content
+   - phase treats decision input as a list, artifact, or unrelated object class
+
+3. SEMANTIC NON-RESPONSIVENESS
+   Example:
+   - phase output does not materially map to the user’s actual input
+   - output is structurally formatted but about the wrong thing
+
+4. OUTPUT BUNDLE CONTAMINATION
+   Example:
+   - phase injects content from unrelated pipelines, prior corrupted branches, wrong analysis families, or foreign templates
+
+5. CONTROLLER-LEVEL EXECUTION ERROR THAT INVALIDATES OUTPUT
+   Example:
+   - controller error
+   - repeated phase failure
+   - downstream signal inconsistency
+   - phase marked passed despite unusable output
+
+6. DECISIONSTATE CORRUPTION
+   Example:
+   - extracted state missing core fields because upstream phase content was wrong-domain garbage
+   - final state cannot converge because upstream semantic material is invalid
+
+CORRUPTION MUST BE TREATED AS A RUNTIME INTEGRITY FAILURE, NOT A COSMETIC FAILURE.
+
+======================================================================
+SECTION 3 — CORRUPTION DETECTION LAYER
+======================================================================
+
+ADD A DEDICATED CORRUPTION DETECTION LAYER.
+
+THIS LAYER MUST RUN:
+- after every phase output
+- before phase is allowed to mark “passed”
+- before phase output is merged into DecisionState
+- before downstream phases consume upstream output
+
+THIS LAYER MUST CHECK:
+
+A. DOMAIN MATCH
+- does the output belong to the same domain as the user input and route?
+
+B. TASK MATCH
+- does the output correspond to the requested task type?
+  Example:
+  decision request → decision-relevant output
+  not lyric analysis, song listing, album parsing, etc.
+
+C. TOPICAL MATCH
+- does the output contain the core entities and tensions from the user input?
+  Example:
+  job / income / savings / dependents / startup / risk / opportunity
+  not music / lyrics / artist / album / track
+
+D. DECISION RELEVANCE
+- if route is decision-oriented, does the phase materially contribute to decision formation?
+
+E. STRUCTURE VS SEMANTIC VALIDITY
+- do not accept a cleanly formatted but semantically wrong response
+
+IF ANY OF THESE FAIL:
+→ phase output = CORRUPTED
+
+======================================================================
+SECTION 4 — PHASE PASS BLOCK
+======================================================================
+
+A phase must not be allowed to mark PASSED if corruption is detected.
+
+CURRENT INVALID BEHAVIOR:
+- phase produces off-task garbage
+- system logs it
+- phase still passes
+- downstream consumes it
+
+THIS MUST BE ELIMINATED.
+
+NEW REQUIRED BEHAVIOR:
+
+IF corruptionDetected = true
+THEN:
+- phase status must not equal passed
+- phase output must not merge into DecisionState
+- downstream consumers must not read it
+- recovery path must begin immediately
+
+NO EXCEPTIONS.
+
+======================================================================
+SECTION 5 — RECOVERY PATH (MANDATORY)
+======================================================================
+
+IF corruption is detected, the system must attempt RECOVERY before any decision to continue.
+
+RECOVERY OPTIONS MAY INCLUDE:
+1. targeted phase retry with corruption reason attached
+2. phase-local repair prompt
+3. re-run with stricter task/domain lock
+4. rebuild phase output from last valid state only
+5. re-extract DecisionState from valid upstream components only
+
+RECOVERY MUST:
+- remain bounded
+- not loop forever
+- not introduce new invented facts
+- not bypass corruption checks
+
+RECOVERY MUST NOT:
+- reuse corrupted output as valid source material
+- allow the corrupted response to contaminate future retries
+- weaken task specificity to “get something out”
+
+ADD:
+maxCorruptionRecoveryAttempts = explicit numeric bound
+
+WHEN BOUND IS EXCEEDED:
+→ HARD FAIL
+
+======================================================================
+SECTION 6 — TARGETED RETRY CONTRACT
+======================================================================
+
+WHEN A CORRUPTED PHASE IS RETRIED, THE RETRY MUST BE EXPLICITLY INFORMED OF THE FAILURE TYPE.
+
+RETRY INPUT MUST STATE:
+
+- the original task type
+- the detected corruption type
+- the forbidden drift domain
+- the requirement to stay inside route scope
+- the requirement not to preserve any corrupted content
+
+EXAMPLE FAILURE TYPES:
+- wrong domain: music
+- wrong task type: media analysis instead of decision analysis
+- semantically non-responsive
+- structurally valid but topically unrelated
+
+RETRY MUST NOT SAY:
+“improve previous output”
+
+RETRY MUST SAY:
+“previous output is invalid and unusable; regenerate from task constraints only”
+
+======================================================================
+SECTION 7 — DECISIONSTATE MERGE PROTECTION
+======================================================================
+
+DecisionState must never absorb corrupted phase data.
+
+ADD MERGE RULE:
+
+IF phaseOutput.corruptionDetected = true
+THEN:
+- phaseOutput.privateOutput may be logged privately
+- phaseOutput.stateDelta must be discarded
+- no governing fields may be updated from this phase
+- no extracted facts from this phase may influence final output
+
+THIS IS MANDATORY.
+
+A corrupted phase may exist in private audit logs, but it must have zero authority over public decision state.
+
+======================================================================
+SECTION 8 — TERMINAL CORRUPTION RULE
+======================================================================
+
+IF corruption prevents valid DecisionState convergence after bounded recovery attempts, the run must HARD FAIL.
+
+THE SYSTEM MUST NOT:
+- continue to full report generation as substitute
+- dump the cognition trail
+- ship partial output bundle
+- mark session completed
+- label session successful
+- let admin-phase content stand in for public output
+
+INSTEAD:
+- final public output must be blocked
+- session status must be failed
+- public response must be explicit hard failure only
+
+======================================================================
+SECTION 9 — HARD FAIL OUTPUT CONTRACT
+======================================================================
+
+IF unrecoverable corruption occurs, the ONLY allowed public result is:
+
+FINAL_OUTPUT_VALIDATION_FAILED
+
+No explanation.
+No report.
+No phase transcript.
+No private cognition.
+No debug content.
+No “best effort” answer.
+No partial structure.
+
+Private logs may record detailed cause.
+Public output may not.
+
+======================================================================
+SECTION 10 — COMPLETION TRUTH RULE
+======================================================================
+
+A run may be marked COMPLETED only if:
+- all required final public output fields exist
+- terminal convergence succeeded
+- no unrecovered corruption remains
+- final public output passed validation
+
+IF corruption occurred and was not fully recovered:
+- session status must not equal completed
+- session status must equal failed or equivalent hard-fail terminal state
+
+DO NOT ALLOW:
+“completed with corrupted phase history and missing valid public output”
+
+THIS STATE IS ILLEGAL.
+
+======================================================================
+SECTION 11 — CONTROLLER ERROR PROPAGATION
+======================================================================
+
+A controller error that materially affects output validity must propagate to terminal state truth.
+
+IF:
+- phase controller error repeats
+- phase completion signal is emitted despite corrupted or absent usable output
+- downstream output cannot converge because of controller instability
+
+THEN:
+- run must not be treated as healthy
+- terminal convergence must fail if recovery cannot fully restore validity
+
+DO NOT ALLOW CONTROLLER ERROR + PASSED SESSION TO COEXIST IF PUBLIC OUTPUT IS INVALID.
+
+======================================================================
+SECTION 12 — ADMIN / PUBLIC MODE SEPARATION
+======================================================================
+
+ADMIN MODE MAY:
+- inspect corrupted outputs
+- inspect retries
+- inspect controller errors
+- inspect failed phases
+- inspect hidden cognition
+
+BUT EVEN IN ADMIN MODE:
+- corrupted runs must still be classified truthfully
+- public-output simulation must still obey hard-fail rules
+- admin full-export must not be mistaken for valid final public answer
+
+DO NOT LET ADMIN DIAGNOSTIC OUTPUT MASK USER-FACING FAILURE.
+
+======================================================================
+SECTION 13 — CORRUPTION VALIDATORS (REQUIRED)
+======================================================================
+
+ADD ALL OF THE FOLLOWING:
+
+1. validateDomainMatch(output, input, route)
+   - blocks wrong-domain drift
+
+2. validateTaskMatch(output, route)
+   - blocks wrong task family behavior
+
+3. validateTopicalRelevance(output, input)
+   - blocks semantically unrelated but well-formed content
+
+4. validateDecisionContribution(output, route)
+   - blocks phases that do not contribute to decision path when required
+
+5. validateCorruptionRecoveryState(run)
+   - confirms corruption was actually repaired before continuation
+
+6. validateNoCorruptedMerge(stateTransitions)
+   - confirms corrupted phases did not update DecisionState
+
+7. validateTerminalTruth(session)
+   - confirms no corrupted run ended as completed
+
+NONE OF THESE MAY BE ADVISORY ONLY.
+THEY MUST HAVE ENFORCEMENT POWER.
+
+======================================================================
+SECTION 14 — REQUIRED RUNTIME STATE FIELDS
+======================================================================
+
+ADD OR ENSURE THE FOLLOWING STATE EXISTS:
+
+runIntegrity = {
+  corruptionDetected: boolean,
+  corruptedPhases: string[],
+  corruptionReasons: Array<{
+    phaseId: string,
+    reason: string,
+    category: "domain" | "task" | "semantic" | "controller" | "state"
+  }>,
+  recoveryAttempted: boolean,
+  recoverySucceeded: boolean,
+  unrecoverableCorruption: boolean,
+  terminalFailureReason: string | null
+}
+
+IF corruption occurs:
+- this state must be populated
+- private logs must reflect actual truth
+- terminal completion logic must consume this state
+
+======================================================================
+SECTION 15 — EXECUTION ORDER (MANDATORY)
+======================================================================
+
+NEW REQUIRED FLOW:
+
+1. phase produces output
+2. corruption detection runs
+3. if clean:
+   - phase may pass
+   - state may merge
+4. if corrupted:
+   - phase may not pass
+   - state may not merge
+   - recovery path starts
+5. retry or repair runs
+6. corruption detection runs again
+7. if recovered:
+   - continue pipeline
+8. if not recovered within bounds:
+   - set unrecoverableCorruption = true
+   - skip to terminal hard fail
+9. final public output either:
+   - valid answer
+   OR
+   - FINAL_OUTPUT_VALIDATION_FAILED
+
+NO OTHER PATHS ARE ALLOWED.
+
+======================================================================
+SECTION 16 — FORBIDDEN BEHAVIORS
+======================================================================
+
+THE FOLLOWING MUST BE ELIMINATED:
+
+- corrupted phase counted as passed
+- corrupted output merged into state
+- recovery logged but not actually enforced
+- controller errors ignored
+- session marked completed after unrecoverable corruption
+- public bundle replaced by internal export
+- phase transcript shown instead of answer
+- private cognition exposed because final output missing
+- semantic mismatch treated as acceptable because structure looks fine
+
+IF ANY OF THESE STILL EXIST:
+IMPLEMENTATION IS INVALID.
+
+======================================================================
+SECTION 17 — LIVE TEST REQUIREMENT
+======================================================================
+
+PROVE THIS WITH A LIVE TEST THAT INTENTIONALLY TRIGGERS WRONG-DOMAIN DRIFT OR EQUIVALENT CORRUPTION.
+
+THE TEST MUST SHOW:
+
+CASE A — RECOVERABLE CORRUPTION
+- corruption detected
+- recovery attempted
+- phase repaired
+- final output valid
+- session completed truthfully
+
+CASE B — UNRECOVERABLE CORRUPTION
+- corruption detected
+- recovery attempted and fails
+- final output blocked
+- public result = FINAL_OUTPUT_VALIDATION_FAILED
+- session marked failed, not completed
+
+DO NOT PROVIDE ONLY UNIT TEST CLAIMS.
+SHOW LIVE EXECUTION RESULT.
+
+======================================================================
+SECTION 18 — REQUIRED IMPLEMENTATION REPORT
+======================================================================
+
+RETURN FULL REPORT WITH:
+
+A. exact files modified
+B. exact corruption detectors added
+C. exact pass/block logic added
+D. exact retry/recovery logic added
+E. exact merge protection added
+F. exact terminal hard-fail logic added
+G. exact completion truth logic changed
+H. exact admin/public separation preserved
+I. live Case A result
+J. live Case B result
+
+DO NOT SUMMARIZE.
+DO NOT SAY “should.”
+DO NOT SAY “recommended.”
+IMPLEMENT AND PROVE.
+
+======================================================================
+SECTION 19 — ABSOLUTE RULE
+======================================================================
+
+THE SYSTEM IS ONLY DONE WHEN THIS IS TRUE:
+
+“If a phase corrupts, the system either repairs it or fails hard. It never continues as if nothing happened.”
+
+IF THAT IS NOT TRUE:
+THE IMPLEMENTATION IS NOT COMPLETE.
