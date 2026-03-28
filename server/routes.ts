@@ -9005,7 +9005,12 @@ Be specific about content differences, not process details. Do not mention inter
       const logs = await storage.getAuditLogs(sessionId);
       const isTerminal = status === "completed" || status === "finalizing" || status === "hardlocked" || status === "knowledge_gap";
       if (isAdmin || isTerminal) {
-        if (session.synthesizedOutput) {
+        const aiData = (session.adaptiveIntelligence as Record<string, any>) || {};
+        const hasPublicDecisionOutput = !!(aiData.publicDecisionOutput && typeof aiData.publicDecisionOutput === "string" && aiData.publicDecisionOutput.length > 30);
+
+        if (!isAdmin && hasPublicDecisionOutput) {
+          protocolOutput = aiData.publicDecisionOutput;
+        } else if (session.synthesizedOutput) {
           protocolOutput = sanitizeProtocolOutput(session.synthesizedOutput);
         } else if (status === "finalizing") {
           if (isAdmin) {

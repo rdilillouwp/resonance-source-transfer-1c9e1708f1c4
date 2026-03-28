@@ -1,0 +1,224 @@
+import type { DecisionState } from "./decision-state";
+import { validatePublicSerializerBoundary } from "./decision-validators";
+
+export interface PublicDecisionOutput {
+  decision: string;
+  primaryRisk: string;
+  why: string;
+  whatCouldMakeThisWrong: string;
+  nextStep: string;
+  confidence?: string;
+  monitoringSignal?: string;
+}
+
+export function composePublicDecision(
+  decisionState: DecisionState
+): PublicDecisionOutput | null {
+  const boundaryCheck = validatePublicSerializerBoundary(decisionState);
+  if (!boundaryCheck.valid) {
+    console.error("[PUBLIC-COMPOSER] Serializer boundary violation:", boundaryCheck.errors);
+    return null;
+  }
+
+  if (!decisionState.finalDecision) {
+    return null;
+  }
+
+  const why = buildWhySection(decisionState);
+  const whatCouldMakeThisWrong = buildReversalSection(decisionState);
+  const nextStep = buildNextStepSection(decisionState);
+  const confidence = buildConfidenceLabel(decisionState);
+
+  const output: PublicDecisionOutput = {
+    decision: decisionState.finalDecision,
+    primaryRisk: decisionState.primaryRisk || "Risk assessment pending",
+    why,
+    whatCouldMakeThisWrong,
+    nextStep,
+  };
+
+  if (confidence) {
+    output.confidence = confidence;
+  }
+
+  if (decisionState.monitoring.liveSignals.length > 0) {
+    output.monitoringSignal = decisionState.monitoring.liveSignals[0];
+  }
+
+  return output;
+}
+
+function buildWhySection(state: DecisionState): string {
+  const parts: string[] = [];
+
+  if (state.dominantConstraint) {
+    parts.push(state.dominantConstraint);
+  }
+
+  const criticalAssumptions = state.assumptionStatus.assumptions
+    .filter(a => a.critical && a.status === "holding")
+    .map(a => a.text);
+  if (criticalAssumptions.length > 0) {
+    parts.push(criticalAssumptions[0]);
+  }
+
+  if (state.rejectedAlternative) {
+    parts.push(`The alternative (${state.rejectedAlternative}) was rejected because it fails under the governing constraint.`);
+  }
+
+  if (parts.length === 0) {
+    if (state.activeConstraints.length > 0) {
+      parts.push(`Driven by: ${state.activeConstraints.slice(0, 2).join(", ")}`);
+    } else {
+      parts.push("Based on the analysis of constraints, risks, and execution feasibility.");
+    }
+  }
+
+  return parts.join(" ");
+}
+
+function buildReversalSection(state: DecisionState): string {
+  const parts: string[] = [];
+
+  if (state.stability.reversalThreshold) {
+    parts.push(state.stability.reversalThreshold);
+  }
+
+  if (state.pressure.criticalFailureMode) {
+    parts.push(state.pressure.criticalFailureMode);
+  }
+
+  const brokenAssumptions = state.assumptionStatus.assumptions
+    .filter(a => a.critical && a.confidence === "low");
+  if (brokenAssumptions.length > 0) {
+    parts.push(`Key assumption at risk: ${brokenAssumptions[0].text}`);
+  }
+
+  if (parts.length === 0) {
+    if (state.pressure.breakpoint) {
+      parts.push(state.pressure.breakpoint);
+    } else {
+      parts.push("No specific reversal condition identified — monitor for changes in core assumptions.");
+    }
+  }
+
+  return parts.join(" ");
+}
+
+function buildNextStepSection(state: DecisionState): string {
+  if (state.execution.doThisNow) {
+    return state.execution.doThisNow;
+  }
+  if (state.execution.doThisNext) {
+    return state.execution.doThisNext;
+  }
+  if (state.execution.criticalActions.length > 0) {
+    return state.execution.criticalActions[0];
+  }
+  return "Proceed with the decision and monitor key assumptions.";
+}
+
+function buildConfidenceLabel(state: DecisionState): string | null {
+  const score = state.stability.confidenceScore;
+  if (score === null) return null;
+  if (score >= 80) return "High";
+  if (score >= 50) return "Medium";
+  return "Low";
+}
+
+export function serializePublicDecisionOutput(
+  decisionState: DecisionState
+): string {
+  const composed = composePublicDecision(decisionState);
+
+  if (!composed) {
+    return buildFailsafeOutput(decisionState);
+  }
+
+  const lines: string[] = [];
+
+  lines.push("DECISION:");
+  lines.push(composed.decision);
+  lines.push("");
+
+  lines.push("PRIMARY RISK:");
+  lines.push(composed.primaryRisk);
+  lines.push("");
+
+  lines.push("WHY:");
+  lines.push(composed.why);
+  lines.push("");
+
+  lines.push("WHAT WOULD MAKE THIS WRONG:");
+  lines.push(composed.whatCouldMakeThisWrong);
+  lines.push("");
+
+  lines.push("DO THIS NEXT:");
+  lines.push(composed.nextStep);
+
+  if (composed.confidence) {
+    lines.push("");
+    lines.push("CONFIDENCE:");
+    lines.push(composed.confidence);
+  }
+
+  return lines.join("\n");
+}
+
+function buildFailsafeOutput(decisionState: DecisionState): string {
+  const missingFields: string[] = [];
+  if (!decisionState.finalDecision) missingFields.push("finalDecision");
+  if (!decisionState.primaryRisk) missingFields.push("primaryRisk");
+
+  return [
+    "STATUS:",
+    "INSUFFICIENT STRUCTURED STATE",
+    "",
+    "REASON:",
+    `Missing governing fields: ${missingFields.join(", ")}`,
+    "",
+    "ACTION:",
+    "Rerun synthesis or internal state extraction",
+  ].join("\n");
+}
+
+export function serializeAdminSession(
+  decisionState: DecisionState,
+  privateSynthesizedOutput: string
+): Record<string, unknown> {
+  return {
+    publicOutput: serializePublicDecisionOutput(decisionState),
+    fullSynthesizedOutput: privateSynthesizedOutput,
+    decisionState,
+    overrideHistory: decisionState.overrideAuditTrail,
+    metadata: decisionState.metadata,
+    authority: decisionState.authority,
+    stability: decisionState.stability,
+    pressure: decisionState.pressure,
+    execution: decisionState.execution,
+    monitoring: decisionState.monitoring,
+  };
+}
+
+export function serializeAuditArtifact(
+  decisionState: DecisionState,
+  privateSynthesizedOutput: string,
+  validatorResults: Record<string, unknown>,
+  phaseExecutionSummary: Array<{ phaseId: string; status: string }>
+): Record<string, unknown> {
+  return {
+    version: "1.0",
+    timestamp: new Date().toISOString(),
+    sessionId: decisionState.sessionId,
+    publicOutput: serializePublicDecisionOutput(decisionState),
+    fullSynthesizedOutput: privateSynthesizedOutput,
+    decisionState,
+    overrideAuditTrail: decisionState.overrideAuditTrail,
+    validatorResults,
+    phaseExecutionSummary,
+    metadata: {
+      ...decisionState.metadata,
+      exportType: "audit",
+    },
+  };
+}

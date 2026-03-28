@@ -222,6 +222,62 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
       });
       console.log(`[SYNTHESIS] Session ${sessionId}: triggered from finalizeSession`);
       console.log(`[SYNTHESIS] Session ${sessionId}: Synthesis complete via ${synthResult.synthesisModeUsed} (${synthResult.synthesizedOutput.length} chars, attempts=${synthResult.synthesisAttemptCount}, quality=${synthResult.qualityPass})`);
+
+      try {
+        const { extractDecisionStateFromSynthesis, finalizeDecisionState } = await import("./decision-state");
+        const { serializePublicDecisionOutput } = await import("./decision-serializers");
+        const { runAllDecisionValidators } = await import("./decision-validators");
+
+        const currentAI = (synthSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+        const confidenceLevel = (currentAI.confidenceLevel as string) || undefined;
+
+        const decisionState = extractDecisionStateFromSynthesis(
+          synthResult.synthesizedOutput,
+          sessionId,
+          synthOriginalInput,
+          synthRouteProfile,
+          synthPhaseOutputs.length,
+          confidenceLevel,
+          currentAI
+        );
+
+        const finalState = finalizeDecisionState(decisionState);
+        const publicOutput = serializePublicDecisionOutput(finalState);
+
+        const privateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
+        const validationResults = runAllDecisionValidators(publicOutput, finalState, privateArtifacts);
+
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          decisionState: finalState,
+          publicDecisionOutput: publicOutput,
+          decisionValidation: {
+            allPassed: validationResults.allPassed,
+            results: Object.fromEntries(
+              Object.entries(validationResults.results).map(([k, v]) => [k, { valid: v.valid, errorCount: v.errors.length, warningCount: v.warnings.length }])
+            ),
+          },
+        });
+
+        await storage.createAuditLog({
+          sessionId,
+          action: "decision_state_extracted",
+          details: {
+            hasDecision: !!finalState.finalDecision,
+            hasPrimaryRisk: !!finalState.primaryRisk,
+            hasDominantConstraint: !!finalState.dominantConstraint,
+            hasNextStep: !!(finalState.execution.doThisNow || finalState.execution.doThisNext),
+            validationPassed: validationResults.allPassed,
+            publicOutputLength: publicOutput.length,
+            inputType: finalState.inputType,
+            decisionMode: finalState.decisionMode,
+            authorityLocked: finalState.authority.decisionLocked,
+          },
+        });
+
+        console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted (decision=${!!finalState.finalDecision}, risk=${!!finalState.primaryRisk}, validation=${validationResults.allPassed ? "PASS" : "FAIL"}, publicOutput=${publicOutput.length} chars)`);
+      } catch (dsErr: any) {
+        console.error(`[DECISION-STATE] Session ${sessionId}: DecisionState extraction failed:`, dsErr?.message || dsErr);
+      }
     } else {
       console.warn(`[SYNTHESIS] Session ${sessionId}: No phase outputs and no standard output available for synthesis`);
     }
