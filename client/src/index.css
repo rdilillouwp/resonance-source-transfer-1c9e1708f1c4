@@ -898,3 +898,24 @@ select:focus-visible {
   color: rgba(229, 233, 240, 0.60);
 }
 
+.input-glow-box {
+  animation: inputGlow 3s ease-in-out infinite;
+  transition: border-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+.input-glow-box:focus-within {
+  border-color: rgba(74, 222, 128, 0.50) !important;
+  box-shadow: 0 0 20px rgba(74, 222, 128, 0.20), 0 0 40px rgba(74, 222, 128, 0.08), inset 0 1px 0 rgba(74, 222, 128, 0.12), inset 0 2px 8px rgba(0, 0, 0, 0.20) !important;
+}
+
+@keyframes inputGlow {
+  0%, 100% {
+    box-shadow: 0 0 15px rgba(74, 222, 128, 0.12), 0 0 30px rgba(74, 222, 128, 0.06), inset 0 1px 0 rgba(74, 222, 128, 0.10), inset 0 2px 8px rgba(0, 0, 0, 0.25);
+    border-color: rgba(74, 222, 128, 0.30);
+  }
+  50% {
+    box-shadow: 0 0 22px rgba(74, 222, 128, 0.20), 0 0 44px rgba(74, 222, 128, 0.10), inset 0 1px 0 rgba(74, 222, 128, 0.14), inset 0 2px 8px rgba(0, 0, 0, 0.20);
+    border-color: rgba(74, 222, 128, 0.42);
+  }
+}
+

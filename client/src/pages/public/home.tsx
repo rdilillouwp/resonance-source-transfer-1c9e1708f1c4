@@ -90,7 +90,7 @@ export default function PublicHome() {
   const [bypassResult, setBypassResult] = useState<{ result: string; label: string } | null>(null);
   const [notifyEmail, setNotifyEmail] = useState("");
   const [disableMemory, setDisableMemory] = useState(false);
-  const [executionMode, setExecutionMode] = useState<ExecutionMode | null>(null);
+  const [executionMode, setExecutionMode] = useState<ExecutionMode | null>("analyze");
   const [complexityWarning, setComplexityWarning] = useState<string | null>(null);
   const [interactionSignal, setInteractionSignal] = useState<StructureInteractionSignal | null>(null);
   const [codeExhaustedMsg, setCodeExhaustedMsg] = useState<string | null>(null);

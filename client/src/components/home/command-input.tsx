@@ -274,7 +274,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           </span>
         )}
       </div>
-      <div className="m-3 sm:m-4 rounded-lg" style={{ background: "rgba(74,222,128,0.03)", border: "1px solid rgba(74,222,128,0.12)", boxShadow: "inset 0 1px 0 rgba(74,222,128,0.05), inset 0 2px 8px rgba(0, 0, 0, 0.3)" }}>
+      <div className="m-3 sm:m-4 rounded-lg input-glow-box" style={{ background: "rgba(74,222,128,0.08)", border: "1px solid rgba(74,222,128,0.30)", boxShadow: "0 0 15px rgba(74,222,128,0.12), 0 0 30px rgba(74,222,128,0.06), inset 0 1px 0 rgba(74,222,128,0.10), inset 0 2px 8px rgba(0, 0, 0, 0.25)" }}>
         {showSuggestionOverlay && (
           <div className="px-4 pt-3 pb-1 pointer-events-none flex flex-col gap-1" data-testid="suggestion-overlay">
             <span
