@@ -9491,6 +9491,18 @@ Be specific about content differences, not process details. Do not mention inter
         trustSignals.valuePerRunScore = aiData.valuePerRunScore;
       }
 
+      const decisionStateAudit = isAdminViewer ? (() => {
+        const ds = aiData.decisionState as Record<string, any> | undefined;
+        if (!ds) return undefined;
+        return {
+          overrideAuditTrail: ds.overrideAuditTrail || [],
+          authorityState: ds.authority || null,
+          stateTransitionLog: aiData.stateTransitionLog || [],
+          reconciliationMode: aiData.reconciliationMode || "unknown",
+          progressiveStatePhases: aiData.progressiveStatePhases || [],
+        };
+      })() : undefined;
+
       const responsePayload: Record<string, any> = {
         sessionId,
         status: session.status,
@@ -9520,6 +9532,7 @@ Be specific about content differences, not process details. Do not mention inter
         autoCorrected: publicWasAutoCorrected,
         autoCorrectionNote: publicWasAutoCorrected ? "Input interpreted and structured automatically" : null,
         trustSignals,
+        ...(decisionStateAudit ? { decisionStateAudit } : {}),
         selfCorrectionReport: publicWasAutoCorrected && isAdminViewer ? (() => {
           const pubInferredType = publicScDetails?.inferred_task_type ?? null;
           const pubOriginalType = session.analysisType as { categoryId?: string; typeId?: string } | null;

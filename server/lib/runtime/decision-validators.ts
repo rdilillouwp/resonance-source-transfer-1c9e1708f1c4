@@ -269,13 +269,21 @@ export function validatePublicOutputNotGeneric(
 export function runAllDecisionValidators(
   publicOutput: string,
   decisionState: DecisionState,
-  privateArtifacts: string[] = []
+  privateArtifacts: string[] = [],
+  stateTransitions: Array<{ phaseId: string; field: string; rejected: boolean; reason?: string }> = []
 ): { allPassed: boolean; results: Record<string, DecisionValidationResult> } {
+  const transitionsForValidator = stateTransitions.map(t => ({
+    sourcePhase: t.phaseId,
+    field: t.field,
+    rejected: t.rejected,
+    reason: t.reason,
+  }));
+
   const results: Record<string, DecisionValidationResult> = {
     noPrivateLeakage: validateNoPrivateLeakage(publicOutput, privateArtifacts),
     serializerBoundary: validatePublicSerializerBoundary(decisionState),
     stateCompleteness: validateDecisionStateCompleteness(decisionState),
-    authorityRespect: validateAuthorityRespect([]),
+    authorityRespect: validateAuthorityRespect(transitionsForValidator),
     userInstructionCompliance: validateUserInstructionCompliance(publicOutput, decisionState.userInstructionFlags),
     noRawPhaseNames: validateNoRawPhaseNamesInPublicOutput(publicOutput),
     notGeneric: validatePublicOutputNotGeneric(publicOutput, decisionState),

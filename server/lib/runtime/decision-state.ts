@@ -413,6 +413,125 @@ export function finalizeDecisionState(state: DecisionState): DecisionState {
   return Object.freeze(finalized) as DecisionState;
 }
 
+export function reconcileWithProgressiveState(
+  progressiveState: DecisionState,
+  synthesisState: DecisionState
+): DecisionState {
+  const reconciled = { ...progressiveState };
+
+  if (!reconciled.finalDecision && synthesisState.finalDecision) {
+    reconciled.finalDecision = synthesisState.finalDecision;
+  }
+  if (!reconciled.primaryRisk && synthesisState.primaryRisk) {
+    reconciled.primaryRisk = synthesisState.primaryRisk;
+  }
+  if (!reconciled.dominantConstraint && synthesisState.dominantConstraint) {
+    reconciled.dominantConstraint = synthesisState.dominantConstraint;
+  }
+  if (!reconciled.rejectedAlternative && synthesisState.rejectedAlternative) {
+    reconciled.rejectedAlternative = synthesisState.rejectedAlternative;
+  }
+
+  if (synthesisState.activeConstraints.length > 0) {
+    reconciled.activeConstraints = [...new Set([...reconciled.activeConstraints, ...synthesisState.activeConstraints])];
+  }
+  if (synthesisState.resolvedConstraints.length > 0) {
+    reconciled.resolvedConstraints = [...new Set([...reconciled.resolvedConstraints, ...synthesisState.resolvedConstraints])];
+  }
+
+  if (!reconciled.stability.confidenceScore && synthesisState.stability.confidenceScore) {
+    reconciled.stability = { ...reconciled.stability, confidenceScore: synthesisState.stability.confidenceScore };
+  }
+  if (!reconciled.stability.stabilityVerdict && synthesisState.stability.stabilityVerdict) {
+    reconciled.stability = { ...reconciled.stability, stabilityVerdict: synthesisState.stability.stabilityVerdict };
+  }
+  if (!reconciled.stability.reversalThreshold && synthesisState.stability.reversalThreshold) {
+    reconciled.stability = { ...reconciled.stability, reversalThreshold: synthesisState.stability.reversalThreshold };
+  }
+  if (!reconciled.stability.volatilityLevel && synthesisState.stability.volatilityLevel) {
+    reconciled.stability = { ...reconciled.stability, volatilityLevel: synthesisState.stability.volatilityLevel };
+  }
+
+  if (!reconciled.pressure.pressureVerdict && synthesisState.pressure.pressureVerdict) {
+    reconciled.pressure = { ...reconciled.pressure, pressureVerdict: synthesisState.pressure.pressureVerdict };
+  }
+  if (reconciled.pressure.resilienceScore === null && synthesisState.pressure.resilienceScore !== null) {
+    reconciled.pressure = { ...reconciled.pressure, resilienceScore: synthesisState.pressure.resilienceScore };
+  }
+  if (!reconciled.pressure.criticalFailureMode && synthesisState.pressure.criticalFailureMode) {
+    reconciled.pressure = { ...reconciled.pressure, criticalFailureMode: synthesisState.pressure.criticalFailureMode };
+  }
+  if (!reconciled.pressure.breakpoint && synthesisState.pressure.breakpoint) {
+    reconciled.pressure = { ...reconciled.pressure, breakpoint: synthesisState.pressure.breakpoint };
+  }
+
+  if (!reconciled.execution.doThisNow && synthesisState.execution.doThisNow) {
+    reconciled.execution = { ...reconciled.execution, doThisNow: synthesisState.execution.doThisNow };
+  }
+  if (!reconciled.execution.doThisNext && synthesisState.execution.doThisNext) {
+    reconciled.execution = { ...reconciled.execution, doThisNext: synthesisState.execution.doThisNext };
+  }
+  if (reconciled.execution.criticalActions.length === 0 && synthesisState.execution.criticalActions.length > 0) {
+    reconciled.execution = { ...reconciled.execution, criticalActions: synthesisState.execution.criticalActions };
+  }
+  if (!reconciled.execution.executionObjective && synthesisState.execution.executionObjective) {
+    reconciled.execution = { ...reconciled.execution, executionObjective: synthesisState.execution.executionObjective };
+  }
+  if (!reconciled.execution.commitmentVerdict && synthesisState.execution.commitmentVerdict) {
+    reconciled.execution = { ...reconciled.execution, commitmentVerdict: synthesisState.execution.commitmentVerdict };
+  }
+  if (reconciled.execution.executionReadinessScore === null && synthesisState.execution.executionReadinessScore !== null) {
+    reconciled.execution = { ...reconciled.execution, executionReadinessScore: synthesisState.execution.executionReadinessScore };
+  }
+  if (!reconciled.execution.doNotDo && synthesisState.execution.doNotDo) {
+    reconciled.execution = { ...reconciled.execution, doNotDo: synthesisState.execution.doNotDo };
+  }
+  if (!reconciled.execution.checkpoint && synthesisState.execution.checkpoint) {
+    reconciled.execution = { ...reconciled.execution, checkpoint: synthesisState.execution.checkpoint };
+  }
+
+  if (reconciled.monitoring.liveSignals.length === 0 && synthesisState.monitoring.liveSignals.length > 0) {
+    reconciled.monitoring = { ...reconciled.monitoring, liveSignals: synthesisState.monitoring.liveSignals };
+  }
+  if (!reconciled.monitoring.nextCheckpoint && synthesisState.monitoring.nextCheckpoint) {
+    reconciled.monitoring = { ...reconciled.monitoring, nextCheckpoint: synthesisState.monitoring.nextCheckpoint };
+  }
+  if (!reconciled.monitoring.decisionStatus && synthesisState.monitoring.decisionStatus) {
+    reconciled.monitoring = { ...reconciled.monitoring, decisionStatus: synthesisState.monitoring.decisionStatus };
+  }
+  if (!reconciled.monitoring.requiredAction && synthesisState.monitoring.requiredAction) {
+    reconciled.monitoring = { ...reconciled.monitoring, requiredAction: synthesisState.monitoring.requiredAction };
+  }
+  if (!reconciled.monitoring.timeSensitivity && synthesisState.monitoring.timeSensitivity) {
+    reconciled.monitoring = { ...reconciled.monitoring, timeSensitivity: synthesisState.monitoring.timeSensitivity };
+  }
+  if (!reconciled.monitoring.systemState && synthesisState.monitoring.systemState) {
+    reconciled.monitoring = { ...reconciled.monitoring, systemState: synthesisState.monitoring.systemState };
+  }
+  if (reconciled.monitoring.alertConditions.length === 0 && synthesisState.monitoring.alertConditions.length > 0) {
+    reconciled.monitoring = { ...reconciled.monitoring, alertConditions: synthesisState.monitoring.alertConditions };
+  }
+
+  if (reconciled.assumptionStatus.assumptions.length === 0 && synthesisState.assumptionStatus.assumptions.length > 0) {
+    reconciled.assumptionStatus = synthesisState.assumptionStatus;
+  }
+
+  reconciled.metadata = {
+    ...reconciled.metadata,
+    phasesExecuted: Math.max(reconciled.metadata.phasesExecuted, synthesisState.metadata.phasesExecuted),
+    reconciliationSource: "progressive+synthesis",
+  } as DecisionState["metadata"];
+
+  reconciled.overrideAuditTrail = [
+    ...reconciled.overrideAuditTrail,
+    ...synthesisState.overrideAuditTrail.filter(
+      t => !reconciled.overrideAuditTrail.some(e => e.timestamp === t.timestamp)
+    ),
+  ];
+
+  return reconciled;
+}
+
 export function extractDecisionStateFromSynthesis(
   synthesizedOutput: string,
   sessionId: number,
@@ -618,4 +737,137 @@ function extractAssumptions(text: string): Assumption[] {
 function countMatches(text: string, pattern: RegExp): number {
   const matches = text.match(pattern);
   return matches ? matches.length : 0;
+}
+
+export function extractStateDeltaFromPhaseOutput(
+  phaseId: string,
+  phaseOutput: string
+): Partial<DecisionState> {
+  const delta: Partial<DecisionState> = {};
+
+  const decision = extractSection(phaseOutput, "DECISION") ||
+    extractSection(phaseOutput, "FINAL DECISION") ||
+    extractSection(phaseOutput, "RECOMMENDATION");
+  if (decision) {
+    delta.finalDecision = decision;
+  }
+
+  const primaryRisk = extractSection(phaseOutput, "PRIMARY RISK") ||
+    extractSection(phaseOutput, "PRIMARY FAILURE CONDITION") ||
+    extractSection(phaseOutput, "SINGLE POINT OF FAILURE");
+  if (primaryRisk) {
+    delta.primaryRisk = primaryRisk;
+  }
+
+  const dominantConstraint = extractSection(phaseOutput, "DOMINANT CONSTRAINT") ||
+    extractBulletAfter(phaseOutput, "RATIONALE");
+  if (dominantConstraint) {
+    delta.dominantConstraint = dominantConstraint;
+  }
+
+  const rejectedAlt = extractSection(phaseOutput, "DO NOT") ||
+    extractSection(phaseOutput, "REJECTED ALTERNATIVE");
+  if (rejectedAlt) {
+    delta.rejectedAlternative = rejectedAlt;
+  }
+
+  const activeConstraintBullets = extractNumberedList(phaseOutput, "ACTIVE CONSTRAINTS") ||
+    extractNumberedList(phaseOutput, "CONSTRAINTS");
+  if (activeConstraintBullets && activeConstraintBullets.length > 0) {
+    delta.activeConstraints = activeConstraintBullets;
+  }
+
+  const resolvedConstraintBullets = extractNumberedList(phaseOutput, "RESOLVED CONSTRAINTS");
+  if (resolvedConstraintBullets && resolvedConstraintBullets.length > 0) {
+    delta.resolvedConstraints = resolvedConstraintBullets;
+  }
+
+  const stabilityDelta: Partial<DecisionState["stability"]> = {};
+  const stabilityVerdict = extractLabeledValue(phaseOutput, "STABILITY VERDICT") as DecisionState["stability"]["stabilityVerdict"];
+  const volatilityLevel = extractLabeledValue(phaseOutput, "VOLATILITY LEVEL") as DecisionState["stability"]["volatilityLevel"];
+  const confidenceScore = extractNumericValue(phaseOutput, "CONFIDENCE SCORE");
+  const reversalThreshold = extractSection(phaseOutput, "DECISION REVERSAL CONDITION") ||
+    extractSection(phaseOutput, "WHAT WOULD MAKE THIS DECISION WRONG TOMORROW") ||
+    extractSection(phaseOutput, "WHAT WOULD MAKE THIS WRONG");
+
+  if (stabilityVerdict) stabilityDelta.stabilityVerdict = stabilityVerdict;
+  if (volatilityLevel) stabilityDelta.volatilityLevel = volatilityLevel;
+  if (confidenceScore !== null) stabilityDelta.confidenceScore = confidenceScore;
+  if (reversalThreshold) stabilityDelta.reversalThreshold = reversalThreshold;
+  const contradictions = countMatches(phaseOutput, /CONTRADICTION/gi);
+  if (contradictions > 0) stabilityDelta.contradictionCount = contradictions;
+  if (Object.keys(stabilityDelta).length > 0) {
+    delta.stability = stabilityDelta as DecisionState["stability"];
+  }
+
+  const pressureDelta: Partial<DecisionState["pressure"]> = {};
+  const pressureVerdict = extractLabeledValue(phaseOutput, "PRESSURE VERDICT") as DecisionState["pressure"]["pressureVerdict"];
+  const resilienceScore = extractNumericValue(phaseOutput, "RESILIENCE SCORE");
+  const criticalFailureMode = extractSection(phaseOutput, "CRITICAL FAILURE MODE");
+  const breakpoint = extractSection(phaseOutput, "BREAKPOINT");
+
+  if (pressureVerdict) pressureDelta.pressureVerdict = pressureVerdict;
+  if (resilienceScore !== null) pressureDelta.resilienceScore = resilienceScore;
+  if (criticalFailureMode) pressureDelta.criticalFailureMode = criticalFailureMode;
+  if (breakpoint) pressureDelta.breakpoint = breakpoint;
+  if (Object.keys(pressureDelta).length > 0) {
+    delta.pressure = pressureDelta as DecisionState["pressure"];
+  }
+
+  const executionDelta: Partial<DecisionState["execution"]> = {};
+  const executionObjective = extractSection(phaseOutput, "EXECUTION OBJECTIVE");
+  const commitmentVerdict = extractLabeledValue(phaseOutput, "COMMITMENT VERDICT") as DecisionState["execution"]["commitmentVerdict"];
+  const doThisNow = extractFirstNumberedItem(phaseOutput, "NEXT 3 ACTIONS") ||
+    extractFirstNumberedItem(phaseOutput, "CRITICAL ACTIONS") ||
+    extractSection(phaseOutput, "DO THIS NOW");
+  const doThisNext = extractNthNumberedItem(phaseOutput, "NEXT 3 ACTIONS", 2) ||
+    extractSection(phaseOutput, "DO THIS NEXT");
+  const criticalActions = extractNumberedList(phaseOutput, "CRITICAL ACTIONS") ||
+    extractNumberedList(phaseOutput, "NEXT 3 ACTIONS");
+  const executionReadiness = extractNumericValue(phaseOutput, "EXECUTION READINESS");
+  const doNotDo = extractSection(phaseOutput, "DO NOT DO");
+  const checkpoint = extractSection(phaseOutput, "CHECKPOINT");
+
+  if (executionObjective) executionDelta.executionObjective = executionObjective;
+  if (commitmentVerdict) executionDelta.commitmentVerdict = commitmentVerdict;
+  if (doThisNow) executionDelta.doThisNow = doThisNow;
+  if (doThisNext) executionDelta.doThisNext = doThisNext;
+  if (criticalActions && criticalActions.length > 0) executionDelta.criticalActions = criticalActions;
+  if (executionReadiness !== null) executionDelta.executionReadinessScore = executionReadiness;
+  if (doNotDo) executionDelta.doNotDo = doNotDo;
+  if (checkpoint) executionDelta.checkpoint = checkpoint;
+  if (Object.keys(executionDelta).length > 0) {
+    delta.execution = executionDelta as DecisionState["execution"];
+  }
+
+  const monitoringDelta: Partial<DecisionState["monitoring"]> = {};
+  const whatToMonitor = extractNumberedList(phaseOutput, "WHAT TO MONITOR WEEKLY");
+  const monitoringInterval = extractSection(phaseOutput, "MONITORING INTERVAL");
+  const monitorCheckpoint = extractSection(phaseOutput, "CHECKPOINT");
+
+  if (whatToMonitor && whatToMonitor.length > 0) monitoringDelta.liveSignals = whatToMonitor;
+  if (monitoringInterval) {
+    monitoringDelta.timeSensitivity = monitoringInterval.toLowerCase().includes("daily") ? "high" :
+      monitoringInterval.toLowerCase().includes("weekly") ? "medium" : "low";
+  }
+  if (monitorCheckpoint) monitoringDelta.nextCheckpoint = monitorCheckpoint;
+  if (Object.keys(monitoringDelta).length > 0) {
+    delta.monitoring = monitoringDelta as DecisionState["monitoring"];
+  }
+
+  const assumptions = extractAssumptions(phaseOutput);
+  if (assumptions.length > 0) {
+    delta.assumptionStatus = { assumptions };
+  }
+
+  return delta;
+}
+
+export interface StateTransitionRecord {
+  phaseId: string;
+  field: string;
+  rejected: boolean;
+  reason?: string;
+  previousValue?: string;
+  newValue?: string;
 }

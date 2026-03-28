@@ -15,6 +15,9 @@ import { runPostSessionIntelligencePipelines } from "./intelligence-pipeline-tri
 import { runGoalValidation } from "./goal-validation-engine";
 import { getMemoryContext } from "../memory-gate";
 import { createHash } from "crypto";
+import { createInitialDecisionState, mergeStateDelta, extractStateDeltaFromPhaseOutput, type DecisionState, type StateTransitionRecord } from "./decision-state";
+
+const sessionTransitionLogs = new Map<number, StateTransitionRecord[]>();
 
 const phaseResultCache = new Map<string, { output: string; timestamp: number }>();
 const CACHE_TTL_MS = 30 * 60 * 1000;
@@ -224,14 +227,15 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
       console.log(`[SYNTHESIS] Session ${sessionId}: Synthesis complete via ${synthResult.synthesisModeUsed} (${synthResult.synthesizedOutput.length} chars, attempts=${synthResult.synthesisAttemptCount}, quality=${synthResult.qualityPass})`);
 
       try {
-        const { extractDecisionStateFromSynthesis, finalizeDecisionState } = await import("./decision-state");
+        const { extractDecisionStateFromSynthesis, finalizeDecisionState, reconcileWithProgressiveState } = await import("./decision-state");
         const { serializePublicDecisionOutput, buildValidatorFailsafeOutput } = await import("./decision-serializers");
         const { runAllDecisionValidators } = await import("./decision-validators");
 
         const currentAI = (synthSession?.adaptiveIntelligence as Record<string, unknown>) || {};
         const confidenceLevel = (currentAI.confidenceLevel as string) || undefined;
+        const existingProgressiveState = currentAI.decisionState as DecisionState | undefined;
 
-        const decisionState = extractDecisionStateFromSynthesis(
+        const synthesisState = extractDecisionStateFromSynthesis(
           synthResult.synthesizedOutput,
           sessionId,
           synthOriginalInput,
@@ -241,11 +245,23 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           currentAI
         );
 
-        const finalState = finalizeDecisionState(decisionState);
+        let reconciledState: DecisionState;
+        let reconciliationMode: string;
+        if (existingProgressiveState && existingProgressiveState.sessionId) {
+          reconciledState = reconcileWithProgressiveState(existingProgressiveState, synthesisState);
+          reconciliationMode = "progressive+synthesis";
+          console.log(`[DECISION-STATE] Session ${sessionId}: Reconciled progressive state with synthesis (progressive fields preserved)`);
+        } else {
+          reconciledState = synthesisState;
+          reconciliationMode = "synthesis_only";
+        }
+
+        const transitions = getSessionTransitionLogs(sessionId);
+        const finalState = finalizeDecisionState(reconciledState);
         const publicOutput = serializePublicDecisionOutput(finalState);
 
         const privateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
-        const validationResults = runAllDecisionValidators(publicOutput, finalState, privateArtifacts);
+        const validationResults = runAllDecisionValidators(publicOutput, finalState, privateArtifacts, transitions);
 
         const enforcedPublicOutput = validationResults.allPassed
           ? publicOutput
@@ -260,7 +276,11 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
               Object.entries(validationResults.results).map(([k, v]) => [k, { valid: v.valid, errorCount: v.errors.length, warningCount: v.warnings.length }])
             ),
           },
+          stateTransitionLog: transitions,
+          reconciliationMode,
         });
+
+        clearSessionTransitionLogs(sessionId);
 
         await storage.createAuditLog({
           sessionId,
@@ -275,10 +295,13 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
             inputType: finalState.inputType,
             decisionMode: finalState.decisionMode,
             authorityLocked: finalState.authority.decisionLocked,
+            reconciliationMode,
+            transitionCount: transitions.length,
+            rejectedTransitions: transitions.filter(t => t.rejected).length,
           },
         });
 
-        console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted (decision=${!!finalState.finalDecision}, risk=${!!finalState.primaryRisk}, validation=${validationResults.allPassed ? "PASS" : "FAIL"}, publicOutput=${publicOutput.length} chars)`);
+        console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted (decision=${!!finalState.finalDecision}, risk=${!!finalState.primaryRisk}, validation=${validationResults.allPassed ? "PASS" : "FAIL"}, publicOutput=${publicOutput.length} chars, reconciliation=${reconciliationMode})`);
       } catch (dsErr: any) {
         console.error(`[DECISION-STATE] Session ${sessionId}: DecisionState extraction failed:`, dsErr?.message || dsErr);
       }
@@ -1062,6 +1085,12 @@ async function advanceSessionInner(
       priorPhaseIds
     );
     logRuntimeSpine(sessionId, currentPhase.id, spine as unknown as Record<string, unknown>).catch(err => console.error(`[runtime-spine] Failed to log runtime spine for session ${sessionId}:`, err));
+
+    try {
+      await progressiveDecisionStateMerge(sessionId, currentPhase.id, result.output, userInput, session);
+    } catch (pdErr: any) {
+      console.error(`[PROGRESSIVE-DS] Session ${sessionId} phase ${currentPhase.id}: merge failed:`, pdErr?.message || pdErr);
+    }
   }
 
   const finishTs = Date.now();
@@ -1110,6 +1139,10 @@ async function advanceSessionInner(
     } catch (err) { console.error("Failed to update session runtime layers:", err); }
   }).catch(err => console.error(`[session-layers] Failed to classify session layers for session ${sessionId}:`, err));
 
+  if (isHardlocked || isKnowledgeGap || isReviewableGate) {
+    clearSessionTransitionLogs(sessionId);
+  }
+
   let ecpeSummary: Record<string, unknown> | null = null;
   if (isComplete) {
     const finResult = await finalizeSession(sessionId, userInput);
@@ -1141,6 +1174,81 @@ async function advanceSessionInner(
   } finally {
     clearInterval(heartbeatInterval);
   }
+}
+
+async function progressiveDecisionStateMerge(
+  sessionId: number,
+  phaseId: string,
+  phaseOutput: string,
+  userInput: string,
+  session: any
+): Promise<void> {
+  const delta = extractStateDeltaFromPhaseOutput(phaseId, phaseOutput);
+
+  const deltaKeys = Object.keys(delta).filter(k => delta[k as keyof typeof delta] !== undefined);
+  if (deltaKeys.length === 0) return;
+
+  const currentAI = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
+  let currentState = currentAI.decisionState as DecisionState | undefined;
+
+  const routeProfile = (currentAI.routeProfile as string) || session?.routeProfile || "standard";
+
+  if (!currentState || !currentState.sessionId) {
+    currentState = createInitialDecisionState(sessionId, userInput, routeProfile);
+    console.log(`[PROGRESSIVE-DS] Session ${sessionId}: Created initial DecisionState at phase ${phaseId}`);
+  }
+
+  const mergeResult = mergeStateDelta(currentState, delta, phaseId);
+
+  if (!sessionTransitionLogs.has(sessionId)) {
+    sessionTransitionLogs.set(sessionId, []);
+  }
+  const transitions = sessionTransitionLogs.get(sessionId)!;
+
+  for (const field of deltaKeys) {
+    transitions.push({
+      phaseId,
+      field,
+      rejected: false,
+    });
+  }
+  for (const reason of mergeResult.rejected) {
+    const fieldMatch = reason.match(/modify (?:governing field: )?(\w+)|set (\w+)|change (\w+)/);
+    const rejectedField = fieldMatch?.[1] || fieldMatch?.[2] || fieldMatch?.[3] || "unknown";
+    transitions.push({
+      phaseId,
+      field: rejectedField,
+      rejected: true,
+      reason,
+    });
+  }
+
+  if (mergeResult.rejected.length > 0) {
+    await logSessionEvent(sessionId, "decision_state_authority_rejection", {
+      phaseId,
+      rejectedCount: mergeResult.rejected.length,
+      rejections: mergeResult.rejected,
+    });
+    console.log(`[PROGRESSIVE-DS] Session ${sessionId} phase ${phaseId}: ${mergeResult.rejected.length} field(s) rejected by authority tier`);
+  }
+
+  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+    decisionState: mergeResult.state,
+    progressiveStatePhases: [
+      ...((currentAI.progressiveStatePhases as string[]) || []),
+      phaseId,
+    ],
+  });
+
+  console.log(`[PROGRESSIVE-DS] Session ${sessionId} phase ${phaseId}: merged ${deltaKeys.length} field(s), rejected ${mergeResult.rejected.length}`);
+}
+
+export function getSessionTransitionLogs(sessionId: number): StateTransitionRecord[] {
+  return sessionTransitionLogs.get(sessionId) || [];
+}
+
+export function clearSessionTransitionLogs(sessionId: number): void {
+  sessionTransitionLogs.delete(sessionId);
 }
 
 function buildEcpeSummary(ecpeReports: Array<{ evidenceId: number; sourceType: string; claims: Array<{ baseCredibilityScore: number; reasoningWeight: number; eliminationEligible: boolean; memoryEligible: boolean }>; isQuarantined: boolean; isFlaggedAdversarial: boolean }>): Record<string, unknown> {
