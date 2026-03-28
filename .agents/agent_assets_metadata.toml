@@ -450,3 +450,9 @@ id = "4lilctEpaw7flXf8EtENY"
 uri = "file://resonance-protocol.tar.gz"
 type = "unspecified"
 title = "RESONANCE Protocol - Full Project Download"
+
+[[outputs]]
+id = "LogOyXa0nZ4jL5JuBveRK"
+uri = "file://resonance_run_664.txt"
+type = "text"
+title = "RESONANCE Protocol Run #664 — Full Analysis Report"
