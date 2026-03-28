@@ -492,3 +492,9 @@ id = "KA40yQEGFfiY6d1qTSKTL"
 uri = "file://session-673-user-report.pdf"
 type = "pdf"
 title = "Session #673 - User-Facing Report (as seen by a regular user)"
+
+[[outputs]]
+id = "235wxIJsRHzSPH7DbghmE"
+uri = "file://resonance-report-676.txt"
+type = "text"
+title = "RESONANCE Protocol Analysis Report — Session 676"
