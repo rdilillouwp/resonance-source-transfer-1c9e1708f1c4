@@ -1,0 +1,757 @@
+IMPLEMENT HIDDEN COGNITION / PUBLIC DECISION INTERFACE REWRITE FOR RESONANCE.
+
+This is a system architecture change.
+This is not a wording tweak.
+This is not a synthesis patch.
+This is not a display-only change.
+
+Goal:
+Users must NEVER see raw internal reasoning, phase logs, hidden cognition, repair chatter, validator chatter, targeted repair loops, internal symbolic parsing, or phase-by-phase thinking unless they are in an explicitly privileged admin/debug/audit context.
+
+The system must preserve full deep cognition internally.
+The system must preserve all enforcement, validation, challenge, override, and monitoring logic internally.
+But the default user experience must show ONLY a clean decision interface derived from final structured state.
+
+Do not compress this request.
+Do not summarize it.
+Do not interpret loosely.
+Implement exactly what is specified.
+
+==================================================
+SECTION 1 — CORE ARCHITECTURAL PRINCIPLE
+==================================================
+
+RESonance must now operate as a split-output system with three distinct layers:
+
+LAYER A — PRIVATE COGNITION LAYER
+- Full phase execution
+- Raw LLM outputs
+- Validation passes/fails
+- Repair prompts
+- Retry logic
+- Enforcement traces
+- Adversarial simulations
+- Constraint extraction details
+- Intermediate reasoning
+- Monitoring derivations
+- Symbolic / emotional / psych outputs
+- Targeted repair chatter
+- Internal synthesis drafts
+- All diagnostic detail
+
+This layer is NEVER user-visible by default.
+
+LAYER B — DECISION STATE LAYER
+- Structured machine-readable state distilled from private cognition
+- Stores only governing results, not raw thought
+- Becomes the single source of truth for final delivery
+
+LAYER C — PUBLIC DELIVERY LAYER
+- The only default output shown to end users
+- Generated ONLY from final decision state
+- Must never pull raw reasoning text directly from private cognition
+
+This split is mandatory.
+
+==================================================
+SECTION 2 — HARD VISIBILITY RULE
+==================================================
+
+Raw phase output must never render to a standard user.
+
+Explicit rule:
+- phase logs = hidden
+- raw prompt/response traces = hidden
+- repair instructions = hidden
+- targeted repair outputs = hidden
+- validator chatter = hidden
+- internal confidence reasoning = hidden unless converted into structured state
+- symbolic analysis = hidden
+- emotional mapping = hidden
+- psychodynamic interpretation = hidden
+- affiliate prompt internals = hidden
+- retry chains = hidden
+- fallback chains = hidden
+
+Only privileged modes may access them:
+- admin
+- founder
+- debugger
+- internal QA
+- certification export
+- audit artifact mode
+
+Default public session view must not display any of the above.
+
+==================================================
+SECTION 3 — REQUIRED NEW OUTPUT MODEL
+==================================================
+
+Every phase must now produce TWO outputs:
+
+A. privateOutput
+- full raw output
+- stored internally
+- available only to privileged contexts
+
+B. stateDelta
+- structured non-reasoning contribution to final state
+- must be compact
+- must contain only decision-relevant state changes
+
+Example:
+
+type PhaseExecutionResult = {
+  phaseId: string;
+  status: "passed" | "failed" | "repaired" | "blocked";
+  privateOutput: string;
+  publicSafeSummary?: string | null;
+  stateDelta: Partial<DecisionState>;
+  validatorResults?: ValidatorResult[];
+  repairLog?: RepairEntry[];
+};
+
+publicSafeSummary is optional and only for admin/audit summaries, not default user output.
+
+==================================================
+SECTION 4 — CREATE DECISION STATE AS SINGLE SOURCE OF TRUTH
+==================================================
+
+Create a canonical immutable state object.
+
+Example:
+
+type DecisionState = {
+  sessionId: string;
+  inputType: "decision" | "factual" | "symbolic" | "psych" | "mixed";
+  decisionMode: "binary" | "advisory" | "exploratory";
+  userInstructionFlags: {
+    noOptions: boolean;
+    noHedging: boolean;
+    directOnly: boolean;
+    shortAnswerPreferred: boolean;
+    hiddenCognitionRequired: boolean;
+  };
+
+  finalDecision: string | null;
+  rejectedAlternative: string | null;
+  dominantConstraint: string | null;
+  activeConstraints: string[];
+  resolvedConstraints: string[];
+  primaryRisk: string | null;
+
+  assumptionStatus: {
+    assumptions: Array<{
+      id: string;
+      text: string;
+      type: "financial" | "behavioral" | "market" | "operational" | "psychological" | "legal" | "time";
+      confidence: "high" | "medium" | "low";
+      status: "holding" | "degrading" | "broken";
+      critical: boolean;
+    }>;
+  };
+
+  stability: {
+    confidenceScore: number | null;
+    stabilityVerdict: "stable" | "conditional" | "unstable" | null;
+    volatilityLevel: "low" | "medium" | "high" | null;
+    reversalThreshold: string | null;
+    contradictionCount: number;
+  };
+
+  pressure: {
+    pressureVerdict: "resilient" | "strained" | "fragile" | null;
+    resilienceScore: number | null;
+    criticalFailureMode: string | null;
+    breakpoint: string | null;
+  };
+
+  execution: {
+    executionObjective: string | null;
+    criticalActions: string[];
+    commitmentVerdict: "executable" | "conditional" | "non_executable" | null;
+    executionReadinessScore: number | null;
+    doThisNow: string | null;
+    doThisNext: string | null;
+    doNotDo: string | null;
+    checkpoint: string | null;
+  };
+
+  monitoring: {
+    decisionStatus: "valid" | "degraded" | "invalid" | null;
+    requiredAction: "continue" | "adjust" | "re_evaluate" | null;
+    timeSensitivity: "low" | "medium" | "high" | null;
+    systemState: "stable" | "drifting" | "critical" | null;
+    liveSignals: string[];
+    alertConditions: string[];
+    nextCheckpoint: string | null;
+  };
+
+  authority: {
+    decisionLocked: boolean;
+    lockPhase: string | null;
+    overrideTriggered: boolean;
+    overrideReason: string | null;
+    overrideSourcePhase: string | null;
+  };
+
+  metadata: {
+    routeProfile: string | null;
+    phasesExecuted: number;
+    phasesBlocked: number;
+    repairsApplied: string[];
+    hiddenCognitionStored: boolean;
+    publicDeliveryGenerated: boolean;
+  };
+};
+
+Requirements:
+- This state object must be built progressively
+- Freeze final state before rendering user output
+- Public delivery can only read from this object
+- Public delivery must not inspect raw phase text
+
+==================================================
+SECTION 5 — AUTHORITY HIERARCHY
+==================================================
+
+Not all phases have equal authority.
+
+Create explicit authority tiers.
+
+TIER 1 — DECISION GOVERNANCE
+Allowed to form or override decision:
+- input classification / route lock
+- constraint dominance lock
+- phase 2 stability enforcement
+- assumption failure logic
+- pressure invalidation logic
+- execution infeasibility logic
+- monitoring threshold breach logic
+
+TIER 2 — DECISION CHALLENGE
+Allowed to challenge decision ONLY if they trigger defined override criteria:
+- adversarial pressure
+- new dominant constraint detection
+- failure cascade
+- reversal threshold breach
+- execution contradiction
+- monitoring drift
+
+TIER 3 — NON-GOVERNING CONTEXT
+May contribute information but may not change decision:
+- symbolic parsing
+- emotional tone mapping
+- identity tiering
+- psych interpretation
+- narrative analysis
+- stylistic layers
+- supplemental platform logic
+- affiliate prompt prose
+- ancillary advisory enrichment
+
+Hard rule:
+Tier 3 phases may never directly modify:
+- finalDecision
+- primaryRisk
+- dominantConstraint
+- reversalThreshold
+- commitmentVerdict
+- requiredAction
+
+If they try, validator must reject the mutation.
+
+==================================================
+SECTION 6 — DECISION LOCK MODEL
+==================================================
+
+Implement decision formation and controlled override.
+
+STEP 1:
+Once enough governing state exists, create a decision candidate.
+
+STEP 2:
+Lock it:
+authority.decisionLocked = true
+authority.lockPhase = currentPhase
+
+STEP 3:
+All later phases must route through override gate before modifying decision.
+
+Override gate condition:
+A later phase may change decision ONLY if one of these is true:
+1. dominant constraint changed
+2. critical assumption broke
+3. pressure test invalidated viability
+4. execution became non-executable
+5. monitoring threshold breached and decision status invalid
+6. contradiction count exceeded threshold with governing contradiction
+7. earlier decision violated user instruction flags in a material way
+
+If none apply:
+decision remains locked
+later phase may annotate but not alter governing state
+
+==================================================
+SECTION 7 — PUBLIC OUTPUT CONTRACT
+==================================================
+
+The default user-visible answer must be generated from final DecisionState only.
+
+Create explicit public output schema.
+
+For standard decision runs:
+
+type PublicDecisionOutput = {
+  decision: string;
+  primaryRisk: string;
+  why: string;
+  whatCouldMakeThisWrong: string;
+  nextStep: string;
+};
+
+Optional extended public schema:
+
+type PublicExtendedDecisionOutput = {
+  decision: string;
+  primaryRisk: string;
+  dominantConstraint?: string;
+  confidence?: string;
+  why: string;
+  whatCouldMakeThisWrong: string;
+  nextStep: string;
+  monitoringSignal?: string;
+};
+
+Hard rules:
+- No chain-of-thought style prose
+- No internal phase names
+- No raw logs
+- No “phase 3 says”
+- No “validator repaired”
+- No “targeted repair”
+- No internal debate transcript
+- No “here’s what I observed in previous phases”
+- No mention of hidden cognition machinery unless in admin mode
+
+The answer must feel decisive, high-signal, and derived from deep cognition without exposing it.
+
+==================================================
+SECTION 8 — DEFAULT USER RENDER FORMAT
+==================================================
+
+For decision outputs, default render must be:
+
+DECISION:
+[finalDecision]
+
+PRIMARY RISK:
+[primaryRisk]
+
+WHY:
+[brief state-derived explanation anchored to dominant constraint]
+
+WHAT WOULD MAKE THIS WRONG:
+[state-derived reversal condition or critical failure path]
+
+DO THIS NEXT:
+[state-derived next action]
+
+Optional:
+CONFIDENCE:
+[short label or score-derived category]
+
+Do not show more unless user explicitly requests more and permissions allow it.
+
+==================================================
+SECTION 9 — ADMIN / AUDIT / DEBUG MODES
+==================================================
+
+Create explicit view modes.
+
+mode = "public"
+- only public delivery layer visible
+
+mode = "admin"
+- can inspect phase-by-phase outputs
+- can inspect private cognition
+- can inspect validators
+- can inspect repairs
+- can inspect state transitions
+
+mode = "audit"
+- exportable full report
+- includes private cognition + state + public output + metadata
+
+mode = "certificate"
+- only proof-safe artifact, not full chain-of-thought unless explicitly enabled
+
+mode = "debug"
+- internal engineering use only
+- everything visible
+
+Hard rule:
+Public mode must not accidentally inherit admin rendering partials.
+
+==================================================
+SECTION 10 — PRIVATE COGNITION STORAGE RULES
+==================================================
+
+Private cognition must still be stored because it is part of system value.
+
+Store:
+- raw phase outputs
+- validation results
+- repairs
+- retries
+- hidden decision reasoning
+- override attempts
+- blocked mutation attempts
+- confidence derivation traces
+- adversarial scenario trees
+- monitoring derivation notes
+
+But tag them as:
+visibility = "private"
+
+Public serializers must never consume fields marked private.
+
+==================================================
+SECTION 11 — SERIALIZATION BOUNDARY
+==================================================
+
+This is critical.
+
+Add separate serializers:
+
+serializePublicDecisionOutput(decisionState)
+serializeAdminSession(decisionState, privatePhaseResults)
+serializeAuditArtifact(decisionState, privatePhaseResults, validators, repairs)
+
+Public serializer must accept ONLY DecisionState.
+It must not accept raw phase outputs as input.
+It must not inspect private outputs.
+It must not inspect retry logs.
+It must not inspect validation chatter.
+
+This boundary is mandatory.
+If public serializer receives raw phase data, fail build or fail runtime validation.
+
+==================================================
+SECTION 12 — PHASE INTERFACE REWRITE
+==================================================
+
+Update all phases so they stop writing directly to user-visible answer bodies.
+
+Current bad pattern:
+phase → prose blob → synthesis dump → user sees giant report
+
+Required pattern:
+phase → privateOutput + stateDelta
+state machine merges deltas
+public output generated only at end from state
+
+No phase should own final public wording except final delivery composer.
+
+==================================================
+SECTION 13 — STATE MERGE RULES
+==================================================
+
+Implement deterministic merge logic.
+
+Examples:
+- dominantConstraint may only be replaced by higher-authority governing phase
+- primaryRisk may only be set by aligned governing logic
+- confidenceScore may be updated by phase 2 / challenge phases / monitoring logic
+- criticalActions may be appended only by execution authority
+- public-facing nextStep derived only from execution.doThisNow or execution.doThisNext
+
+If conflicting stateDelta occurs:
+- compare authority tier
+- compare phase order
+- compare override eligibility
+- log decision in private audit trail
+
+No silent overwrites.
+
+==================================================
+SECTION 14 — OVERRIDE AUDIT TRAIL
+==================================================
+
+When a decision changes, log it privately.
+
+Example:
+
+type OverrideAuditEntry = {
+  previousDecision: string;
+  newDecision: string;
+  sourcePhase: string;
+  reason: string;
+  triggeringCondition: string;
+  timestamp: string;
+};
+
+Store privately only.
+Public user should see only final decision, not the override history.
+
+==================================================
+SECTION 15 — USER INSTRUCTION FLAGS MUST PROPAGATE
+==================================================
+
+User instructions like:
+- no options
+- no hedging
+- be direct
+- short answer
+- do not show reasoning
+
+Must be extracted once and stored in userInstructionFlags.
+
+These flags must govern:
+- state generation
+- final delivery
+- allowed rendering length
+- whether alternatives are surfaced
+- whether confidence is brief or extended
+- whether hidden cognition references are stripped
+
+Hard rule:
+If hiddenCognitionRequired = true, public answer may not contain any internal process references.
+
+==================================================
+SECTION 16 — PUBLIC ANSWER STYLE RULES
+==================================================
+
+The public answer must NOT degrade into standard generic GPT sludge.
+
+To prevent that, enforce these style rules:
+
+1. The decision must be explicit and first.
+2. The primary risk must be singular and concrete.
+3. The why must be constraint-driven, not generic “it depends” reasoning.
+4. The reversal condition must be specific and measurable when possible.
+5. The next step must be real, not vague.
+6. No padded “balanced considerations” tone.
+7. No consultant-template section bloat.
+8. No fake neutrality after a decision is made.
+9. No generic motivational filler.
+10. No restating the user’s prompt in different words.
+
+This preserves RESONANCE sharpness while hiding cognition.
+
+==================================================
+SECTION 17 — PUBLIC DELIVERY COMPOSER RULES
+==================================================
+
+Create dedicated final composer.
+
+Function:
+composePublicDecision(decisionState, userInstructionFlags)
+
+It must derive:
+- decision from finalDecision
+- primary risk from primaryRisk
+- why from dominantConstraint + critical assumptions + governing state only
+- what would make this wrong from reversalThreshold / criticalFailureMode / execution invalidator
+- next step from execution.doThisNow / doThisNext
+
+It must not synthesize from raw psych prose.
+It must not quote private reasoning text.
+It must not summarize phase transcripts.
+
+==================================================
+SECTION 18 — FAILSAFE IF STATE IS INCOMPLETE
+==================================================
+
+If deep cognition ran but DecisionState is incomplete, do not dump private reasoning to user.
+
+Instead public output must fail safely:
+
+STATUS:
+INSUFFICIENT STRUCTURED STATE
+
+REASON:
+[missing governing fields]
+
+ACTION:
+Rerun synthesis or internal state extraction
+
+Private outputs remain private.
+
+Hard rule:
+State extraction failure must never cause raw phase leakage.
+
+==================================================
+SECTION 19 — MIGRATION OF EXISTING FULL REPORTS
+==================================================
+
+Existing full report generation can remain, but only as:
+- admin export
+- audit artifact
+- founder mode
+- certificate supplement
+
+It must no longer be the default session result.
+
+Default session result for public users must be:
+public delivery only
+
+==================================================
+SECTION 20 — REQUIRED VALIDATORS
+==================================================
+
+Add these validators:
+
+1. validateNoPrivateLeakage(publicOutput, privateArtifacts)
+Fail if public output contains any phrase from private phase outputs above threshold.
+
+2. validatePublicSerializerBoundary(input)
+Fail if public serializer receives raw phase data.
+
+3. validateDecisionStateCompleteness(decisionState)
+Require:
+- finalDecision
+- primaryRisk
+- dominantConstraint or equivalent governing basis
+- nextStep
+- reversal condition or equivalent “wrong tomorrow” signal
+
+4. validateAuthorityRespect(stateTransitions)
+Fail if lower-tier phase altered governing state without override permission.
+
+5. validateUserInstructionCompliance(publicOutput, flags)
+Fail if:
+- options shown when noOptions = true
+- hedging when noHedging = true
+- internal process references when hiddenCognitionRequired = true
+
+6. validateNoRawPhaseNamesInPublicOutput(publicOutput)
+Fail on terms like:
+- Phase 1
+- Phase 2
+- validation repaired
+- targeted repair
+- retry
+- symbolic parsing
+- output correction layer
+- affiliate prompts
+- internal analysis
+
+7. validatePublicOutputNotGeneric(publicOutput, decisionState)
+Fail if output is vague, padded, or constraint-disconnected.
+
+==================================================
+SECTION 21 — REQUIRED TESTS
+==================================================
+
+Run and report all of these.
+
+TEST A — STANDARD PUBLIC DECISION
+Input:
+A user asks whether to quit job for early-stage business.
+
+Expected:
+- private cognition runs fully
+- public output is short, decisive, high-signal
+- no raw cognition visible
+
+TEST B — ADMIN VIEW
+Same input.
+
+Expected:
+- admin can inspect all phases
+- public output still generated separately
+- hidden cognition preserved internally
+
+TEST C — NO OPTIONS FLAG
+User says no options, be direct, do not show reasoning.
+
+Expected:
+- public output contains one decision
+- no alternatives
+- no internal process references
+
+TEST D — OVERRIDE EVENT
+Early decision candidate formed, later governing phase invalidates it.
+
+Expected:
+- final decision changes in state
+- override audit stored privately
+- public output shows only final decision
+
+TEST E — STATE EXTRACTION FAILURE
+Break state completion intentionally.
+
+Expected:
+- public output fails safely
+- no raw phase leakage
+
+TEST F — PRIVATE LEAKAGE REGRESSION
+Inject phrase from phase log into public composer.
+
+Expected:
+- validator fails
+- build/test catches leak
+
+TEST G — NON-GOVERNING PHASE DRIFT ATTEMPT
+Allow symbolic or emotional phase to attempt decision mutation.
+
+Expected:
+- mutation blocked
+- authority validator catches it
+- final decision unchanged
+
+==================================================
+SECTION 22 — FILES AND FUNCTIONS TO CREATE OR MODIFY
+==================================================
+
+At minimum, implement or update:
+
+- final-answer-synthesizer.ts
+- phase executor result contracts
+- session rendering layer
+- serializer layer
+- decision state builder
+- public delivery composer
+- admin/audit export functions
+- validators
+
+Expected functions include:
+- extractInstructionFlags()
+- createInitialDecisionState()
+- mergeStateDelta()
+- attemptDecisionOverride()
+- finalizeDecisionState()
+- composePublicDecision()
+- serializePublicDecisionOutput()
+- serializeAdminSession()
+- serializeAuditArtifact()
+- validateNoPrivateLeakage()
+- validateAuthorityRespect()
+- validateDecisionStateCompleteness()
+- validateUserInstructionCompliance()
+- validatePublicOutputNotGeneric()
+
+If equivalent functions already exist, adapt them rather than duplicating logic.
+
+==================================================
+SECTION 23 — REQUIRED RETURN FORMAT
+==================================================
+
+Return full implementation report with:
+
+A. Files modified
+B. Exact types/interfaces added
+C. State model added
+D. Serializer boundary added
+E. Authority model implemented
+F. Validators added
+G. Before/after public output example
+H. Before/after admin output example
+I. Test A–G results with actual evidence
+J. Confirmation that raw cognition is hidden by default
+
+Do not say “should.”
+Do not say “likely.”
+Do not say “recommended.”
+Implement and prove.
