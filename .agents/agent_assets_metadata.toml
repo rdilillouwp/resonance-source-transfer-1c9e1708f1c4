@@ -474,3 +474,9 @@ id = "T82ob1tV_GlOlr6yHVKI3"
 uri = "file://resonance_run_665_export.pdf"
 type = "pdf"
 title = "RESONANCE Run 665 — Full Session Report (PDF)"
+
+[[outputs]]
+id = "PrXRH3hZM4bAy4fB-O5U1"
+uri = "file://resonance_run_666_export.pdf"
+type = "pdf"
+title = "RESONANCE Run 666 — Full Session Report (PDF)"
