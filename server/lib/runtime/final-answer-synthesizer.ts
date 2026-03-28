@@ -2450,7 +2450,84 @@ interface ScanDepthValidationResult {
   };
   enforcements: string[];
   output: string;
+  lockedCtx?: LockedConstraintContext;
 }
+
+interface UserInstructionFlags {
+  readonly noOptions: boolean;
+  readonly noHedging: boolean;
+  readonly directOnly: boolean;
+  readonly noProsCons: boolean;
+}
+
+interface Phase2State {
+  assumptions: string[];
+  volatilityLevel: "LOW" | "MEDIUM" | "HIGH" | null;
+  contradictionCount: number;
+  confidenceScore: number | null;
+  reversalThreshold: string | null;
+  stabilityVerdict: "STABLE" | "CONDITIONAL" | "UNSTABLE" | null;
+  rawOutput: string;
+}
+
+interface Phase3State {
+  adversarialForces: string[];
+  failureModes: string[];
+  criticalFailureMode: string | null;
+  resilienceScore: number | null;
+  pressureVerdict: "RESILIENT" | "STRAINED" | "FRAGILE" | null;
+  breakpoint: string | null;
+  rawOutput: string;
+}
+
+interface Phase4State {
+  executionObjective: string | null;
+  criticalActions: string[];
+  executionReadinessScore: number | null;
+  commitmentVerdict: "EXECUTABLE" | "CONDITIONAL" | "NON-EXECUTABLE" | null;
+  rawOutput: string;
+}
+
+interface Phase5State {
+  liveSignals: string[];
+  triggerEvents: string[];
+  decisionStatus: "VALID" | "DEGRADED" | "INVALID" | null;
+  requiredAction: "CONTINUE" | "ADJUST" | "RE-EVALUATE" | null;
+  timeSensitivity: "LOW" | "MEDIUM" | "HIGH" | null;
+  systemState: "STABLE" | "DRIFTING" | "CRITICAL" | null;
+  rawOutput: string;
+}
+
+interface DecisionRuntimeState {
+  readonly decision: string;
+  readonly rejectedAlternative: string | null;
+  readonly dominantConstraint: string;
+  readonly dominantConstraintFamily: string;
+  readonly activeConstraints: string[];
+  readonly resolvedConstraints: string[];
+  readonly primaryRisk: string;
+  readonly userInstructionFlags: UserInstructionFlags;
+  phase2: Phase2State | null;
+  phase3: Phase3State | null;
+  phase4: Phase4State | null;
+  phase5: Phase5State | null;
+  phaseGateLog: string[];
+  validationErrors: string[];
+}
+
+type PhaseValidationError =
+  | "phase2_missing_required_fields"
+  | "primary_risk_dominant_constraint_mismatch"
+  | "phase3_failure_softened"
+  | "phase4_soft_action_invalid"
+  | "phase5_abstract_signal_invalid"
+  | "phase5_status_logic_mismatch"
+  | "cross_phase_inconsistency"
+  | "instruction_flag_violation"
+  | "violated_no_options"
+  | "violated_no_hedging"
+  | "violated_direct_only"
+  | "breakpoint_not_specific";
 
 interface ParsedScanDepth {
   scanLayer: string;
@@ -4619,6 +4696,333 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
     components: allComponents,
     enforcements,
     output: enforcedOutput,
+    lockedCtx,
+  };
+}
+
+function extractInstructionFlags(userInput: string): UserInstructionFlags {
+  const lower = userInput.toLowerCase();
+  return Object.freeze({
+    noOptions: /\b(do\s*not\s*want\s*options|no\s+options|don'?t\s+give\s+me\s+options|i\s+don'?t\s+want\s+options|no\s+hybrid|no\s+alternatives|not\s+looking\s+for\s+options)\b/i.test(userInput),
+    noHedging: /\b(no\s+hedging|don'?t\s+hedge|stop\s+hedging|without\s+hedging)\b/i.test(userInput),
+    directOnly: /\b(be\s+direct|direct\s+answer|straight\s+answer|blunt|no\s+fluff|cut\s+the|get\s+to\s+the\s+point)\b/i.test(userInput),
+    noProsCons: /\b(no\s+(?:lists?\s+of\s+)?pros\s*(?:\/|and)\s*cons|no\s+pro\s*con|don'?t\s+list\s+pros|no\s+pros\s*\/?\s*cons)\b/i.test(userInput),
+  });
+}
+
+function buildDecisionRuntimeState(
+  phase1Output: string,
+  lockedCtx: LockedConstraintContext,
+  userInput: string
+): DecisionRuntimeState {
+  const decisionMatch = phase1Output.match(/^DECISION:\s*(.+)/m);
+  const decision = decisionMatch ? decisionMatch[1].trim() : "";
+
+  const doNotMatch = phase1Output.match(/^DO NOT:\s*(.+)/m);
+  const rejectedAlternative = doNotMatch ? doNotMatch[1].trim() : null;
+
+  const riskMatch = phase1Output.match(/^PRIMARY (?:RISK|FAILURE CONDITION):\s*(.+)/m);
+  const primaryRisk = riskMatch ? riskMatch[1].trim() : "";
+
+  const dominant = lockedCtx.dominantConstraint;
+  const dominantType = dominant?.type || "none";
+
+  const constraintFamilyMap: Record<string, string> = {
+    financial: "financial",
+    dependency: "financial",
+    time: "opportunity",
+    opportunity: "opportunity",
+    reputation: "reputational",
+    ethical: "legal",
+    legal: "legal",
+    operational: "operational",
+  };
+
+  return {
+    decision,
+    rejectedAlternative,
+    dominantConstraint: dominantType,
+    dominantConstraintFamily: constraintFamilyMap[dominantType] || "general",
+    activeConstraints: lockedCtx.activeConstraints.map(c => c.type),
+    resolvedConstraints: lockedCtx.resolvedConstraints.map(c => c.type),
+    primaryRisk,
+    userInstructionFlags: extractInstructionFlags(userInput),
+    phase2: null,
+    phase3: null,
+    phase4: null,
+    phase5: null,
+    phaseGateLog: [],
+    validationErrors: [],
+  };
+}
+
+function validatePrimaryRiskAlignment(state: DecisionRuntimeState): { valid: boolean; error: string | null } {
+  const riskLower = state.primaryRisk.toLowerCase();
+  const family = state.dominantConstraintFamily;
+
+  if (family === "financial") {
+    const hasFinancialRisk = /\b(financ|runway|savings|income|burn|cash|money|capital|salary|revenue|depend|family|child|partner|spouse|support)\b/i.test(riskLower);
+    if (!hasFinancialRisk && /\b(opportunit|miss|window|timing|market|competitive)\b/i.test(riskLower)) {
+      return { valid: false, error: `PRIMARY RISK is opportunity-focused but dominant constraint is ${state.dominantConstraint}` };
+    }
+  } else if (family === "opportunity") {
+    const hasOpportunityRisk = /\b(opportunit|timing|window|market|competi|speed|first.?mover|traction|momentum)\b/i.test(riskLower);
+    if (!hasOpportunityRisk && /\b(financ|runway|savings|family|depend|collapse)\b/i.test(riskLower)) {
+      return { valid: false, error: `PRIMARY RISK is financial-focused but dominant constraint is ${state.dominantConstraint}` };
+    }
+  } else if (family === "legal") {
+    const hasLegalRisk = /\b(legal|regulat|compliance|liabilit|exposure|escalat|violation|lawsuit|penalty)\b/i.test(riskLower);
+    if (!hasLegalRisk) {
+      return { valid: false, error: `PRIMARY RISK does not match legal/ethical constraint family` };
+    }
+  }
+
+  return { valid: true, error: null };
+}
+
+function validateInstructionCompliance(output: string, flags: UserInstructionFlags): { valid: boolean; violations: PhaseValidationError[] } {
+  const violations: PhaseValidationError[] = [];
+
+  if (flags.noOptions) {
+    const optionPatterns = /\b(consider\s+(?:also|alternatively|instead)|hybrid\s+(?:approach|path|option|model)|alternatively,?\s|another\s+option|you\s+(?:could|might)\s+also|backup\s+(?:plan|option)|plan\s+[Bb]|option\s+[Bb2]|split\s+(?:your\s+)?time|part[- ]time\s+(?:on|startup)|explore\s+(?:a\s+)?middle)\b/i;
+    if (optionPatterns.test(output)) {
+      violations.push("violated_no_options");
+    }
+  }
+
+  if (flags.noHedging) {
+    const hedgePatterns = /\b(it\s+depends|on\s+the\s+other\s+hand|(?:having\s+said|that\s+said)\s+that|however,?\s+(?:you\s+might|it'?s?\s+worth|consider)|then\s+again)\b/i;
+    if (hedgePatterns.test(output)) {
+      violations.push("violated_no_hedging");
+    }
+  }
+
+  if (flags.directOnly) {
+    const indirectPatterns = /\b(there\s+are\s+(?:many|several|multiple)\s+(?:factors|considerations|aspects)|it'?s?\s+(?:important|worth)\s+to\s+(?:note|consider|remember|keep\s+in\s+mind))\b/i;
+    if (indirectPatterns.test(output)) {
+      violations.push("violated_direct_only");
+    }
+  }
+
+  return { valid: violations.length === 0, violations };
+}
+
+function validatePressureFailureTone(phase3Output: string): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  const responseBlocks = phase3Output.split(/(?=Under\s|PRESSURE RESPONSE)/i);
+  for (const block of responseBlocks) {
+    const failsMatch = /Decision holds\?\s*(?:\[?\s*)?No/i.test(block);
+    if (failsMatch) {
+      const defensivePatterns = /\b(although|nevertheless|on\s+the\s+(?:bright|positive)\s+side|silver\s+lining|still\s+(?:possible|viable)|not\s+all\s+(?:is\s+)?lost|(?:could|might)\s+still\s+(?:work|succeed)|remain(?:s|ing)\s+(?:possible|viable)|balanced\s+by)\b/i;
+      if (defensivePatterns.test(block)) {
+        errors.push("phase3_failure_softened");
+      }
+    }
+  }
+  const allHold = !/Decision holds\?\s*(?:\[?\s*)?No/i.test(phase3Output) && /Decision holds\?\s*(?:\[?\s*)?Yes/i.test(phase3Output);
+  if (allHold) {
+    const hasExplanation = /\b(all\s+scenarios\s+hold|pressure\s+insufficient|no\s+realistic\s+failure)\b/i.test(phase3Output);
+    if (!hasExplanation) {
+      errors.push("cross_phase_inconsistency");
+    }
+  }
+  return { valid: errors.length === 0, errors };
+}
+
+function validateBreakpointSpecificity(breakpoint: string | null): { valid: boolean; error: string | null } {
+  if (!breakpoint || breakpoint.trim().length < 10) {
+    return { valid: false, error: "breakpoint_not_specific" };
+  }
+  const vaguePatterns = /^(?:significant|financial\s+issues|competition\s+increases|market\s+(?:shifts?|changes?)|things?\s+(?:get|worsen|deteriorate)|situation\s+(?:worsens?|deteriorates?)|conditions?\s+(?:change|worsen))$/i;
+  if (vaguePatterns.test(breakpoint.trim())) {
+    return { valid: false, error: "breakpoint_not_specific" };
+  }
+  const hasMeasurable = /\b(\d+|%|month|week|day|dollar|\$|customer|account|revenue|MRR|ARR|employee|notice|freeze|layoff)\b/i.test(breakpoint);
+  if (!hasMeasurable) {
+    return { valid: false, error: "breakpoint_not_specific" };
+  }
+  return { valid: true, error: null };
+}
+
+function validateActionFriction(actions: string[]): { valid: boolean; softActions: string[] } {
+  const softPatterns = /^\s*(?:explore|consider|think\s+about|monitor|improve|allocate\s+some|look\s+into|keep\s+(?:an\s+)?eye|stay\s+aware|remain\s+open|evaluate|assess|review\s+your)\b/i;
+  const softActions = actions.filter(a => softPatterns.test(a));
+  return { valid: softActions.length === 0, softActions };
+}
+
+function validateMonitoringSignalSpecificity(signals: string[]): { valid: boolean; abstractSignals: string[] } {
+  const abstractPatterns = /^(?:competitor\s+momentum|market\s+dynamics?|savings?\s+fluctuat|job\s+stability\s+updates?|general\s+(?:market|economic)\s+conditions?|industry\s+trends?|overall\s+performance)$/i;
+  const abstractSignals = signals.filter(s => abstractPatterns.test(s.trim()));
+  return { valid: abstractSignals.length === 0, abstractSignals };
+}
+
+function validateDecisionStatusConsistency(state: DecisionRuntimeState): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  if (!state.phase5) return { valid: true, errors };
+
+  const p5 = state.phase5;
+  const p2 = state.phase2;
+  const p3 = state.phase3;
+
+  if (p5.decisionStatus === "VALID") {
+    if (p5.triggerEvents.length > 0 && p5.triggerEvents.some(t => !/none|no\s+trigger/i.test(t))) {
+      errors.push("phase5_status_logic_mismatch: status=VALID but triggers fired");
+    }
+  }
+
+  if (p5.decisionStatus === "INVALID" && p5.requiredAction !== "RE-EVALUATE") {
+    errors.push("phase5_status_logic_mismatch: INVALID must require RE-EVALUATE");
+  }
+
+  if (p5.decisionStatus === "DEGRADED" && p5.requiredAction === "CONTINUE") {
+    errors.push("phase5_status_logic_mismatch: DEGRADED cannot default to CONTINUE without justification");
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+function validateCrossPhaseConsistency(state: DecisionRuntimeState): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+
+  if (state.phase3 && state.phase3.pressureVerdict) {
+    if (state.phase3.pressureVerdict === "RESILIENT" && state.phase3.resilienceScore !== null && state.phase3.resilienceScore < 50) {
+      errors.push("cross_phase_inconsistency: RESILIENT verdict but resilience score < 50");
+    }
+    if (state.phase3.pressureVerdict === "FRAGILE" && state.phase3.resilienceScore !== null && state.phase3.resilienceScore > 75) {
+      errors.push("cross_phase_inconsistency: FRAGILE verdict but resilience score > 75");
+    }
+  }
+
+  if (state.phase4 && state.phase4.commitmentVerdict) {
+    if (state.phase4.commitmentVerdict === "EXECUTABLE" && state.phase4.executionReadinessScore !== null && state.phase4.executionReadinessScore < 50) {
+      errors.push("cross_phase_inconsistency: EXECUTABLE verdict but readiness score < 50");
+    }
+  }
+
+  if (state.phase5 && state.phase5.systemState) {
+    if (state.phase5.systemState === "STABLE" && state.phase5.decisionStatus === "INVALID") {
+      errors.push("cross_phase_inconsistency: STABLE system state but INVALID decision status");
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+function repairInstructionViolations(output: string, flags: UserInstructionFlags): string {
+  let repaired = output;
+
+  if (flags.noOptions) {
+    repaired = repaired.replace(/\b(?:Consider\s+(?:also|alternatively|instead)[^.]*\.|[Aa]lternatively,?\s[^.]*\.|[Aa]nother\s+option[^.]*\.|[Yy]ou\s+(?:could|might)\s+also[^.]*\.)/g, "");
+    repaired = repaired.replace(/\b(?:[Hh]ybrid\s+(?:approach|path|option|model)[^.]*\.)/g, "");
+    repaired = repaired.replace(/\b(?:[Ee]xplore\s+a\s+middle[^.]*\.)/g, "");
+  }
+
+  if (flags.noHedging) {
+    repaired = repaired.replace(/\b(?:[Hh]owever,?\s+(?:you\s+might|it'?s?\s+worth|consider)[^.]*\.)/g, "");
+    repaired = repaired.replace(/\b(?:[Tt]hen\s+again[^.]*\.)/g, "");
+  }
+
+  return repaired.replace(/\n{3,}/g, "\n\n").trim();
+}
+
+function extractPhase2State(rawOutput: string): Phase2State {
+  const assumptions: string[] = [];
+  const assumptionMatches = rawOutput.matchAll(/^\d+\.\s+(.+)/gm);
+  for (const m of assumptionMatches) {
+    if (m[1] && !m[1].startsWith("[")) assumptions.push(m[1].trim());
+  }
+
+  const volMatch = rawOutput.match(/VOLATILITY LEVEL:\s*\n?-?\s*(LOW|MEDIUM|HIGH)/mi);
+  const confMatch = rawOutput.match(/CONFIDENCE SCORE:\s*(\d+)/mi);
+  const revMatch = rawOutput.match(/DECISION REVERSAL CONDITION:\s*\n([\s\S]*?)(?=\n\n|If no measurable|SECTION)/mi);
+  const verdictMatch = rawOutput.match(/STABILITY VERDICT:\s*\n?-?\s*(STABLE|CONDITIONAL|UNSTABLE)/mi);
+  const contradictionMatches = rawOutput.match(/CONTRADICTIONS:\s*\n([\s\S]*?)(?=\n\n[A-Z]|RULE:|$)/mi);
+  let contradictionCount = 0;
+  if (contradictionMatches) {
+    const lines = contradictionMatches[1].split("\n").filter(l => l.trim().startsWith("-") && !/none/i.test(l));
+    contradictionCount = lines.length;
+  }
+
+  return {
+    assumptions,
+    volatilityLevel: volMatch ? volMatch[1] as "LOW" | "MEDIUM" | "HIGH" : null,
+    confidenceScore: confMatch ? parseInt(confMatch[1], 10) : null,
+    reversalThreshold: revMatch ? revMatch[1].trim() : null,
+    stabilityVerdict: verdictMatch ? verdictMatch[1] as "STABLE" | "CONDITIONAL" | "UNSTABLE" : null,
+    contradictionCount,
+    rawOutput,
+  };
+}
+
+function extractPhase3State(rawOutput: string): Phase3State {
+  const forces: string[] = [];
+  const forceMatches = rawOutput.matchAll(/^\d+\.\s+(?:Competitive Pressure|Market Shift|Resource Shock|Execution Failure):\s*\n?\s*(.+)/gmi);
+  for (const m of forceMatches) forces.push(m[1].trim());
+
+  const modeMatches = rawOutput.matchAll(/Mode\s+\d+:\s*(.+)/gmi);
+  const failureModes: string[] = [];
+  for (const m of modeMatches) failureModes.push(m[1].trim());
+
+  const critMatch = rawOutput.match(/CRITICAL FAILURE MODE:\s*\n?\s*(.+)/mi);
+  const resMatch = rawOutput.match(/RESILIENCE SCORE:\s*(\d+)/mi);
+  const verdictMatch = rawOutput.match(/PRESSURE VERDICT:\s*\n?-?\s*(RESILIENT|STRAINED|FRAGILE)/mi);
+  const bpMatch = rawOutput.match(/The decision fails when:\s*\n?\s*(.+)/mi);
+
+  return {
+    adversarialForces: forces,
+    failureModes,
+    criticalFailureMode: critMatch ? critMatch[1].trim() : null,
+    resilienceScore: resMatch ? parseInt(resMatch[1], 10) : null,
+    pressureVerdict: verdictMatch ? verdictMatch[1] as "RESILIENT" | "STRAINED" | "FRAGILE" : null,
+    breakpoint: bpMatch ? bpMatch[1].trim() : null,
+    rawOutput,
+  };
+}
+
+function extractPhase4State(rawOutput: string): Phase4State {
+  const objMatch = rawOutput.match(/EXECUTION OBJECTIVE:\s*\n?\s*(.+)/mi);
+  const actMatches = rawOutput.matchAll(/^\d+\.\s+(.+)/gm);
+  const actions: string[] = [];
+  for (const m of actMatches) {
+    if (m[1] && !m[1].startsWith("[")) actions.push(m[1].trim());
+  }
+  const readMatch = rawOutput.match(/EXECUTION READINESS SCORE:\s*(\d+)/mi);
+  const verdictMatch = rawOutput.match(/COMMITMENT VERDICT:\s*\n?-?\s*(EXECUTABLE|CONDITIONAL|NON-EXECUTABLE)/mi);
+
+  return {
+    executionObjective: objMatch ? objMatch[1].trim() : null,
+    criticalActions: actions.slice(0, 7),
+    executionReadinessScore: readMatch ? parseInt(readMatch[1], 10) : null,
+    commitmentVerdict: verdictMatch ? verdictMatch[1] as "EXECUTABLE" | "CONDITIONAL" | "NON-EXECUTABLE" : null,
+    rawOutput,
+  };
+}
+
+function extractPhase5State(rawOutput: string): Phase5State {
+  const sigMatches = rawOutput.matchAll(/Signal\s+\d+:\s*(.+)/gmi);
+  const signals: string[] = [];
+  for (const m of sigMatches) signals.push(m[1].trim());
+
+  const trigMatch = rawOutput.match(/TRIGGER EVENTS:\s*\n([\s\S]*?)(?=\n\n[A-Z]|RULE:|SECTION|$)/mi);
+  const triggers: string[] = [];
+  if (trigMatch) {
+    const lines = trigMatch[1].split("\n").filter(l => l.trim().length > 0);
+    triggers.push(...lines.map(l => l.replace(/^[\s\-*]+/, "").trim()));
+  }
+
+  const statusMatch = rawOutput.match(/DECISION STATUS:\s*\n?-?\s*(VALID|DEGRADED|INVALID)/mi);
+  const actionMatch = rawOutput.match(/REQUIRED ACTION:\s*\n?-?\s*(CONTINUE|ADJUST|RE-EVALUATE)/mi);
+  const timeMatch = rawOutput.match(/TIME SENSITIVITY:\s*\n?-?\s*(LOW|MEDIUM|HIGH)/mi);
+  const stateMatch = rawOutput.match(/SYSTEM STATE:\s*\n?-?\s*(STABLE|DRIFTING|CRITICAL)/mi);
+
+  return {
+    liveSignals: signals,
+    triggerEvents: triggers,
+    decisionStatus: statusMatch ? statusMatch[1] as "VALID" | "DEGRADED" | "INVALID" : null,
+    requiredAction: actionMatch ? actionMatch[1] as "CONTINUE" | "ADJUST" | "RE-EVALUATE" : null,
+    timeSensitivity: timeMatch ? timeMatch[1] as "LOW" | "MEDIUM" | "HIGH" : null,
+    systemState: stateMatch ? stateMatch[1] as "STABLE" | "DRIFTING" | "CRITICAL" : null,
+    rawOutput,
   };
 }
 
@@ -4685,6 +5089,7 @@ async function applyFinalIntentGuard(
   }
 
   let depthLayer = currentResult.synthesizedOutput;
+  let scanValidated: ScanDepthValidationResult | null = null;
   if (isDepthContaminated(depthLayer)) {
     console.log(`[VALIDATE-DEPTH] Cross-domain contamination detected in "${detectedDomain}" depth layer BEFORE scan — regenerating synthesis with domain context reset`);
     const domainResetPrompt = `DOMAIN CONSTRAINT: This prompt is in the "${detectedDomain}" domain. Do NOT reference concepts, terminology, or scenarios from other domains. Stay strictly within the "${detectedDomain}" context.\n\n`;
@@ -4694,35 +5099,38 @@ async function applyFinalIntentGuard(
       const reValidated = enforceScanLayer(reCombined, standardOutput, userInput);
       if (!reValidated.enforcements.includes("CROSS_DOMAIN_CONTAMINATION_DETECTED")) {
         currentResult.synthesizedOutput = reValidated.output;
-        console.log(`[VALIDATE-DEPTH] Domain-reset regeneration resolved contamination`);
-        return currentResult;
+        scanValidated = reValidated;
+        depthLayer = reValidated.output;
+        console.log(`[VALIDATE-DEPTH] Domain-reset regeneration resolved contamination — continuing to post-processing`);
       }
     }
-    depthLayer = stripCrossDomainTerms(depthLayer);
-    currentResult.synthesizedOutput = depthLayer;
-    console.log(`[VALIDATE-DEPTH] Domain-reset regeneration did not resolve contamination — stripped cross-domain terms from depth layer`);
+    if (!scanValidated) {
+      depthLayer = stripCrossDomainTerms(depthLayer);
+      currentResult.synthesizedOutput = depthLayer;
+      console.log(`[VALIDATE-DEPTH] Domain-reset regeneration did not resolve contamination — stripped cross-domain terms from depth layer`);
+    }
   }
 
   const scanLayer = await generateScanLayer(depthLayer, userInput, standardOutput);
   if (scanLayer) {
     const combined = combineScanAndDepth(scanLayer, depthLayer);
     console.log(`[SCAN-LAYER] Applied scan layer (${scanLayer.split(/\s+/).length} words) to session output`);
-    const validated = enforceScanLayer(combined, standardOutput, userInput);
-    currentResult.synthesizedOutput = validated.output;
+    scanValidated = enforceScanLayer(combined, standardOutput, userInput);
+    currentResult.synthesizedOutput = scanValidated.output;
 
-    if (validated.enforcements.length > 0) {
-      console.log(`[VALIDATE-SCAN] ${validated.enforcements.length} enforcement(s) applied on session output`);
+    if (scanValidated.enforcements.length > 0) {
+      console.log(`[VALIDATE-SCAN] ${scanValidated.enforcements.length} enforcement(s) applied on session output`);
     }
 
-    const hasContamination = validated.enforcements.includes("CROSS_DOMAIN_CONTAMINATION_DETECTED");
+    const hasContamination = scanValidated.enforcements.includes("CROSS_DOMAIN_CONTAMINATION_DETECTED");
     if (hasContamination) {
       console.log(`[VALIDATE-SCAN] Cross-domain contamination detected in scan layer — stripping contaminated terms`);
-      currentResult.synthesizedOutput = stripCrossDomainTerms(validated.output);
+      currentResult.synthesizedOutput = stripCrossDomainTerms(scanValidated.output);
       currentResult.crossDomainContaminationFailed = true;
     }
 
-    if (!validated.pass) {
-      const failedComponents = Object.entries(validated.components)
+    if (!scanValidated.pass) {
+      const failedComponents = Object.entries(scanValidated.components)
         .filter(([, v]) => !v.valid)
         .map(([k, v]) => `${k}: ${v.reason}`);
       console.log(`[VALIDATE-SCAN] WARNING — post-enforcement validation not fully passing: ${failedComponents.join(" | ")}`);
@@ -4731,10 +5139,13 @@ async function applyFinalIntentGuard(
 
   if (currentResult.synthesizedOutput && currentResult.synthesizedOutput.trim().length > 0 && routeProfile !== "express") {
     currentResult = await applyHardOverrideLayer(currentResult, userInput, result.synthesisModeUsed);
-    currentResult = await applyDecisionStabilityLayer(currentResult, userInput);
-    currentResult = await applyAdversarialPressureLayer(currentResult, userInput);
-    currentResult = await applyDecisionCommitmentLayer(currentResult, userInput);
-    currentResult = await applyDecisionMonitoringLayer(currentResult, userInput);
+
+    const scanLockedCtx = scanValidated?.lockedCtx;
+    if (scanLockedCtx) {
+      currentResult = await applyIntegratedDecisionStack(currentResult, userInput, scanLockedCtx);
+    } else {
+      console.log(`[DECISION-STACK] No locked constraint context — skipping integrated decision stack`);
+    }
   }
 
   return currentResult;
@@ -4857,285 +5268,398 @@ Output ONLY the restructured content in the required format above. No meta-comme
   }
 }
 
-async function applyDecisionStabilityLayer(
+async function applyIntegratedDecisionStack(
   result: SynthesisResult,
-  userInput: string
+  userInput: string,
+  lockedCtx: LockedConstraintContext
 ): Promise<SynthesisResult> {
   const output = result.synthesizedOutput;
-
   const hasDecision = /^DECISION:/m.test(output);
   if (!hasDecision) {
-    console.log(`[STABILITY-LAYER] Skipping — no DECISION section found in output`);
+    console.log(`[DECISION-STACK] Skipping — no DECISION section found in output`);
     return result;
   }
 
-  console.log(`[STABILITY-LAYER] Phase 2 Decision Stability test initiated`);
+  const state = buildDecisionRuntimeState(output, lockedCtx, userInput);
+  console.log(`[DECISION-STACK] Runtime state built: decision="${state.decision.slice(0, 60)}...", dominant=${state.dominantConstraint}, family=${state.dominantConstraintFamily}, flags=${JSON.stringify(state.userInstructionFlags)}`);
 
-  const stabilityPrompt = `${DECISION_STABILITY_LAYER}
+  const riskCheck = validatePrimaryRiskAlignment(state);
+  if (!riskCheck.valid) {
+    console.log(`[DECISION-STACK] PRIMARY RISK misalignment: ${riskCheck.error} — will inject constraint binding into prompts`);
+    state.validationErrors.push(`primary_risk_dominant_constraint_mismatch: ${riskCheck.error}`);
+  }
+
+  const instructionCheck = validateInstructionCompliance(output, state.userInstructionFlags);
+  if (!instructionCheck.valid) {
+    console.log(`[DECISION-STACK] Instruction violations in Phase 1: ${instructionCheck.violations.join(", ")} — repairing`);
+    state.validationErrors.push(...instructionCheck.violations);
+    result = {
+      ...result,
+      synthesizedOutput: repairInstructionViolations(result.synthesizedOutput, state.userInstructionFlags),
+    };
+  }
+
+  let currentResult = { ...result };
+  let totalPromptTokens = 0;
+  let totalCompletionTokens = 0;
+
+  const stateInjection = `SHARED DECISION RUNTIME STATE (immutable — do not reinterpret):
+DECISION: ${state.decision}
+${state.rejectedAlternative ? `REJECTED ALTERNATIVE: ${state.rejectedAlternative}` : ""}
+DOMINANT CONSTRAINT: ${state.dominantConstraint} (family: ${state.dominantConstraintFamily})
+ACTIVE CONSTRAINTS: ${state.activeConstraints.join(", ") || "none"}
+RESOLVED CONSTRAINTS: ${state.resolvedConstraints.join(", ") || "none"}
+PRIMARY RISK: ${state.primaryRisk}
+${state.userInstructionFlags.noOptions ? "USER INSTRUCTION: NO OPTIONS — do not introduce alternatives, hybrid paths, or backup plans" : ""}
+${state.userInstructionFlags.noHedging ? "USER INSTRUCTION: NO HEDGING — do not hedge or equivocate" : ""}
+${state.userInstructionFlags.directOnly ? "USER INSTRUCTION: BE DIRECT — no preamble, no qualifiers" : ""}
+${state.userInstructionFlags.noProsCons ? "USER INSTRUCTION: NO PROS/CONS — do not list pros and cons" : ""}`;
+
+  console.log(`[DECISION-STACK] Phase 2 — Decision Stability initiated (MANDATORY)`);
+  try {
+    const stabilityPrompt = `${stateInjection}
+
+${DECISION_STABILITY_LAYER}
 
 DECISION OUTPUT TO TEST:
-${output}
+${currentResult.synthesizedOutput}
 
 USER'S ORIGINAL QUESTION:
 ${userInput}
 
+CRITICAL RULES FOR THIS EXECUTION:
+- REVERSAL THRESHOLD must be measurable (revenue below $X, runway below Y months, customer count unchanged for Z weeks, competitor captures N accounts). Not "if things get worse."
+- ASSUMPTION COVERAGE must include at least 1 financial/resource, 1 market/external, 1 execution/behavioral assumption.
+- CONFIDENCE PENALTIES must be explicitly shown with point values.
+- FALSE CONFIDENCE CHECK is mandatory.
+
 BEGIN.`;
 
-  try {
     const stabilityResult = await callSynthesis(
       stabilityPrompt,
       "You are a decision stability diagnostic engine. You test existing decisions for structural integrity, assumption validity, and failure propagation. You produce diagnostic reports, not analysis essays. You are strict, quantitative, and precise.",
-      4000,
+      5000,
       90_000
     );
 
-    if (!stabilityResult.output || stabilityResult.output.trim().length < 200) {
-      console.log(`[STABILITY-LAYER] Stability report too short (${stabilityResult.output?.length || 0} chars) — skipping`);
-      return result;
+    if (stabilityResult.output && stabilityResult.output.trim().length >= 200) {
+      const p2 = extractPhase2State(stabilityResult.output);
+      state.phase2 = p2;
+      totalPromptTokens += stabilityResult.promptTokens;
+      totalCompletionTokens += stabilityResult.completionTokens;
+
+      const bpCheck = validateBreakpointSpecificity(p2.reversalThreshold);
+      if (!bpCheck.valid) {
+        console.log(`[DECISION-STACK] Phase 2 reversal threshold not specific enough: "${p2.reversalThreshold?.slice(0, 80)}"`);
+        state.validationErrors.push("breakpoint_not_specific");
+      }
+
+      console.log(`[DECISION-STACK] Phase 2 complete: confidence=${p2.confidenceScore ?? "unknown"}, verdict=${p2.stabilityVerdict ?? "unknown"}, reversal=${p2.reversalThreshold ? "present" : "MISSING"}, volatility=${p2.volatilityLevel ?? "unknown"}`);
+
+      const separator = "\n\n════════════════════════════════════════\nDECISION STABILITY REPORT (Phase 2)\n════════════════════════════════════════\n\n";
+      currentResult.synthesizedOutput += separator + stabilityResult.output;
+      state.phaseGateLog.push("phase2:SUCCESS");
+    } else {
+      console.log(`[DECISION-STACK] Phase 2 output too short (${stabilityResult.output?.length || 0} chars) — marking FAILED`);
+      state.phaseGateLog.push("phase2:FAILED:output_too_short");
+
+      const failBlock = "\n\n════════════════════════════════════════\nDECISION STABILITY REPORT (Phase 2)\n════════════════════════════════════════\n\nPHASE STATUS: FAILED\nREASON: Stability analysis output was insufficient (below minimum threshold)\n";
+      currentResult.synthesizedOutput += failBlock;
     }
+  } catch (err: any) {
+    console.error(`[DECISION-STACK] Phase 2 execution error: ${err?.message || "unknown"}`);
+    state.phaseGateLog.push(`phase2:ERROR:${err?.message || "unknown"}`);
 
-    const hasConfidence = /CONFIDENCE SCORE:\s*\d+/m.test(stabilityResult.output);
-    const hasVerdict = /STABILITY VERDICT:/m.test(stabilityResult.output);
-    const hasCoreAssumptions = /CORE ASSUMPTIONS:/m.test(stabilityResult.output);
+    const failBlock = "\n\n════════════════════════════════════════\nDECISION STABILITY REPORT (Phase 2)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 2 execution failed — " + (err?.message || "unknown error") + "\n";
+    currentResult.synthesizedOutput += failBlock;
+  }
 
-    if (!hasConfidence && !hasVerdict) {
-      console.log(`[STABILITY-LAYER] Stability report missing required sections (confidence=${hasConfidence}, verdict=${hasVerdict}) — skipping`);
-      return result;
-    }
+  const phase2Ready = state.phase2 && state.phase2.confidenceScore !== null && state.phase2.stabilityVerdict !== null;
+  if (!phase2Ready) {
+    console.log(`[DECISION-STACK] GATE: Phase 2 missing required fields (confidence=${state.phase2?.confidenceScore}, verdict=${state.phase2?.stabilityVerdict}) — blocking Phases 3-5`);
+    state.validationErrors.push("phase2_missing_required_fields");
 
-    const confidenceMatch = stabilityResult.output.match(/CONFIDENCE SCORE:\s*(\d+)/);
-    const verdictMatch = stabilityResult.output.match(/STABILITY VERDICT:\s*\n?-?\s*(STABLE|CONDITIONAL|UNSTABLE)/);
-    const confidenceScore = confidenceMatch ? parseInt(confidenceMatch[1], 10) : null;
-    const verdict = verdictMatch ? verdictMatch[1] : null;
-
-    console.log(`[STABILITY-LAYER] Report generated: confidence=${confidenceScore ?? "unknown"}, verdict=${verdict ?? "unknown"}, assumptions=${hasCoreAssumptions}, sections=${[hasConfidence, hasVerdict, hasCoreAssumptions].filter(Boolean).length}/3`);
-
-    const separator = "\n\n════════════════════════════════════════\nDECISION STABILITY REPORT (Phase 2)\n════════════════════════════════════════\n\n";
+    const blockMsg = "\n\n════════════════════════════════════════\nADVERSARIAL PRESSURE SIMULATION (Phase 3)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 2 did not produce required confidenceScore and stabilityVerdict\n"
+      + "\n\n════════════════════════════════════════\nDECISION COMMITMENT & ACTION BINDING (Phase 4)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 2 dependency not met\n"
+      + "\n\n════════════════════════════════════════\nDECISION MONITORING DASHBOARD (Phase 5)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 2 dependency not met\n";
+    currentResult.synthesizedOutput += blockMsg;
 
     return {
-      ...result,
-      synthesizedOutput: output + separator + stabilityResult.output,
-      tokenUsage: {
-        prompt: result.tokenUsage.prompt + stabilityResult.promptTokens,
-        completion: result.tokenUsage.completion + stabilityResult.completionTokens,
-      },
+      ...currentResult,
+      tokenUsage: { prompt: result.tokenUsage.prompt + totalPromptTokens, completion: result.tokenUsage.completion + totalCompletionTokens },
     };
-  } catch (err: any) {
-    console.error(`[STABILITY-LAYER] Decision stability test failed: ${err?.message || "unknown"} — preserving original output`);
-    return result;
-  }
-}
-
-async function applyAdversarialPressureLayer(
-  result: SynthesisResult,
-  userInput: string
-): Promise<SynthesisResult> {
-  const output = result.synthesizedOutput;
-
-  const hasDecision = /^DECISION:/m.test(output);
-  if (!hasDecision) {
-    console.log(`[PRESSURE-LAYER] Skipping — no DECISION section found`);
-    return result;
   }
 
-  console.log(`[PRESSURE-LAYER] Phase 3 Adversarial Pressure Simulation initiated`);
+  console.log(`[DECISION-STACK] Phase 3 — Adversarial Pressure Simulation initiated`);
+  try {
+    const pressurePrompt = `${stateInjection}
 
-  const pressurePrompt = `${ADVERSARIAL_PRESSURE_LAYER}
+PHASE 2 RESULTS (from prior layer):
+- Confidence Score: ${state.phase2!.confidenceScore}
+- Stability Verdict: ${state.phase2!.stabilityVerdict}
+- Reversal Threshold: ${state.phase2!.reversalThreshold || "NOT SPECIFIED"}
+- Volatility Level: ${state.phase2!.volatilityLevel || "UNKNOWN"}
+
+${ADVERSARIAL_PRESSURE_LAYER}
 
 DECISION OUTPUT TO PRESSURE TEST:
-${output}
+${currentResult.synthesizedOutput}
 
 USER'S ORIGINAL QUESTION:
 ${userInput}
 
+CRITICAL RULES FOR THIS EXECUTION:
+- If a pressure scenario causes decision failure (Decision holds? No), do NOT soften, defend, or add "although/nevertheless/still possible" language. State how it fails and why. Period.
+- BREAKPOINT must be measurable: specific dollar amounts, customer counts, time periods, competitor metrics. Not "significant market share" or "financial issues worsen."
+- TIMELINE SIMULATION must include both survival path AND degradation path at each interval.
+- At least ONE pressure scenario must genuinely challenge the decision.
+${state.userInstructionFlags.noOptions ? "- Do NOT introduce alternative paths or hybrid approaches anywhere in this analysis." : ""}
+
 BEGIN.`;
 
-  try {
     const pressureResult = await callSynthesis(
       pressurePrompt,
-      "You are an adversarial pressure simulation engine. You apply hostile conditions, competitive forces, resource shocks, and execution failures to test whether decisions survive. You produce war-game simulations, not consultant reports. You are ruthless, realistic, and precise.",
-      4000,
+      "You are an adversarial pressure simulation engine. You apply hostile conditions, competitive forces, resource shocks, and execution failures to test whether decisions survive. You produce war-game simulations, not consultant reports. You are ruthless, realistic, and precise. When a decision fails under pressure, you state the failure clearly without defensive language.",
+      5000,
       90_000
     );
 
-    if (!pressureResult.output || pressureResult.output.trim().length < 200) {
-      console.log(`[PRESSURE-LAYER] Pressure report too short (${pressureResult.output?.length || 0} chars) — skipping`);
-      return result;
+    if (pressureResult.output && pressureResult.output.trim().length >= 200) {
+      const p3 = extractPhase3State(pressureResult.output);
+      state.phase3 = p3;
+      totalPromptTokens += pressureResult.promptTokens;
+      totalCompletionTokens += pressureResult.completionTokens;
+
+      const toneCheck = validatePressureFailureTone(pressureResult.output);
+      if (!toneCheck.valid) {
+        console.log(`[DECISION-STACK] Phase 3 tone violations: ${toneCheck.errors.join(", ")}`);
+        state.validationErrors.push(...toneCheck.errors);
+      }
+
+      const bpCheck = validateBreakpointSpecificity(p3.breakpoint);
+      if (!bpCheck.valid) {
+        console.log(`[DECISION-STACK] Phase 3 breakpoint not specific: "${p3.breakpoint?.slice(0, 80)}"`);
+        state.validationErrors.push("breakpoint_not_specific");
+      }
+
+      console.log(`[DECISION-STACK] Phase 3 complete: resilience=${p3.resilienceScore ?? "unknown"}, verdict=${p3.pressureVerdict ?? "unknown"}, breakpoint=${p3.breakpoint ? "present" : "MISSING"}, failureModes=${p3.failureModes.length}`);
+
+      let phase3Output = pressureResult.output;
+      if (state.userInstructionFlags.noOptions) {
+        phase3Output = repairInstructionViolations(phase3Output, state.userInstructionFlags);
+      }
+
+      const separator = "\n\n════════════════════════════════════════\nADVERSARIAL PRESSURE SIMULATION (Phase 3)\n════════════════════════════════════════\n\n";
+      currentResult.synthesizedOutput += separator + phase3Output;
+      state.phaseGateLog.push("phase3:SUCCESS");
+    } else {
+      console.log(`[DECISION-STACK] Phase 3 output too short — marking FAILED`);
+      state.phaseGateLog.push("phase3:FAILED:output_too_short");
+
+      const failBlock = "\n\n════════════════════════════════════════\nADVERSARIAL PRESSURE SIMULATION (Phase 3)\n════════════════════════════════════════\n\nPHASE STATUS: FAILED\nREASON: Adversarial pressure output was insufficient\n";
+      currentResult.synthesizedOutput += failBlock;
     }
+  } catch (err: any) {
+    console.error(`[DECISION-STACK] Phase 3 execution error: ${err?.message || "unknown"}`);
+    state.phaseGateLog.push(`phase3:ERROR:${err?.message || "unknown"}`);
 
-    const hasResilience = /RESILIENCE SCORE:\s*\d+/m.test(pressureResult.output);
-    const hasVerdict = /PRESSURE VERDICT:/m.test(pressureResult.output);
-    const hasBreakpoint = /BREAKPOINT:/m.test(pressureResult.output);
+    const failBlock = "\n\n════════════════════════════════════════\nADVERSARIAL PRESSURE SIMULATION (Phase 3)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 3 execution failed — " + (err?.message || "unknown error") + "\n";
+    currentResult.synthesizedOutput += failBlock;
+  }
 
-    if (!hasResilience && !hasVerdict) {
-      console.log(`[PRESSURE-LAYER] Pressure report missing required sections (resilience=${hasResilience}, verdict=${hasVerdict}) — skipping`);
-      return result;
-    }
-
-    const resilienceMatch = pressureResult.output.match(/RESILIENCE SCORE:\s*(\d+)/);
-    const verdictMatch = pressureResult.output.match(/PRESSURE VERDICT:\s*\n?-?\s*(RESILIENT|STRAINED|FRAGILE)/);
-    const resilienceScore = resilienceMatch ? parseInt(resilienceMatch[1], 10) : null;
-    const verdict = verdictMatch ? verdictMatch[1] : null;
-
-    console.log(`[PRESSURE-LAYER] Report generated: resilience=${resilienceScore ?? "unknown"}, verdict=${verdict ?? "unknown"}, breakpoint=${hasBreakpoint}, sections=${[hasResilience, hasVerdict, hasBreakpoint].filter(Boolean).length}/3`);
-
-    const separator = "\n\n════════════════════════════════════════\nADVERSARIAL PRESSURE SIMULATION (Phase 3)\n════════════════════════════════════════\n\n";
+  const phase3Ready = !!state.phase3;
+  if (!phase3Ready) {
+    const blockMsg = "\n\n════════════════════════════════════════\nDECISION COMMITMENT & ACTION BINDING (Phase 4)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 3 did not complete successfully\n"
+      + "\n\n════════════════════════════════════════\nDECISION MONITORING DASHBOARD (Phase 5)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 3 dependency not met\n";
+    currentResult.synthesizedOutput += blockMsg;
 
     return {
-      ...result,
-      synthesizedOutput: output + separator + pressureResult.output,
-      tokenUsage: {
-        prompt: result.tokenUsage.prompt + pressureResult.promptTokens,
-        completion: result.tokenUsage.completion + pressureResult.completionTokens,
-      },
+      ...currentResult,
+      tokenUsage: { prompt: result.tokenUsage.prompt + totalPromptTokens, completion: result.tokenUsage.completion + totalCompletionTokens },
     };
-  } catch (err: any) {
-    console.error(`[PRESSURE-LAYER] Adversarial pressure test failed: ${err?.message || "unknown"} — preserving original output`);
-    return result;
-  }
-}
-
-async function applyDecisionCommitmentLayer(
-  result: SynthesisResult,
-  userInput: string
-): Promise<SynthesisResult> {
-  const output = result.synthesizedOutput;
-
-  const hasDecision = /^DECISION:/m.test(output);
-  if (!hasDecision) {
-    console.log(`[COMMITMENT-LAYER] Skipping — no DECISION section found`);
-    return result;
   }
 
-  console.log(`[COMMITMENT-LAYER] Phase 4 Decision Commitment and Action Binding initiated`);
+  console.log(`[DECISION-STACK] Phase 4 — Decision Commitment and Action Binding initiated`);
+  try {
+    const commitmentPrompt = `${stateInjection}
 
-  const commitmentPrompt = `${DECISION_COMMITMENT_LAYER}
+PHASE 2 RESULTS:
+- Confidence: ${state.phase2!.confidenceScore}, Verdict: ${state.phase2!.stabilityVerdict}
+PHASE 3 RESULTS:
+- Resilience: ${state.phase3!.resilienceScore}, Verdict: ${state.phase3!.pressureVerdict}
+- Breakpoint: ${state.phase3!.breakpoint || "NOT SPECIFIED"}
+
+${DECISION_COMMITMENT_LAYER}
 
 DECISION OUTPUT TO BIND:
-${output}
+${currentResult.synthesizedOutput}
 
 USER'S ORIGINAL QUESTION:
 ${userInput}
 
+CRITICAL RULES FOR THIS EXECUTION:
+- CRITICAL ACTIONS must require real tradeoffs. Invalid: "explore", "consider", "allocate some time", "monitor", "improve". Valid: "Block 6-8AM Mon-Fri for customer outreach", "Cut monthly expenses by $X within 14 days", "Schedule manager meeting by Friday."
+- Each action must bind specific time (hours/week), money (dollars), or resources.
+- COMMITMENT THRESHOLDS must use specific numbers: hours/week, dollar amounts, runway months.
+- IRREVERSIBILITY must name the exact point of no return.
+- FAILURE ACCOUNTABILITY must assign clear ownership (user/team/market/timing).
+${state.userInstructionFlags.noOptions ? "- Do NOT introduce hybrid paths, backup plans, or alternative approaches. The decision is made. Bind execution to THIS decision only." : ""}
+
 BEGIN.`;
 
-  try {
     const commitmentResult = await callSynthesis(
       commitmentPrompt,
-      "You are an execution enforcement engine. You convert decisions into irreversible commitments, measurable actions, and accountability structures. You produce command systems, not advice. You are concrete, binary, and uncompromising.",
-      4000,
+      "You are an execution enforcement engine. You convert decisions into irreversible commitments, measurable actions, and accountability structures. You produce command systems, not advice. You are concrete, binary, and uncompromising. Every action must require real sacrifice of time, money, or priority.",
+      5000,
       90_000
     );
 
-    if (!commitmentResult.output || commitmentResult.output.trim().length < 200) {
-      console.log(`[COMMITMENT-LAYER] Commitment report too short (${commitmentResult.output?.length || 0} chars) — skipping`);
-      return result;
+    if (commitmentResult.output && commitmentResult.output.trim().length >= 200) {
+      const p4 = extractPhase4State(commitmentResult.output);
+      state.phase4 = p4;
+      totalPromptTokens += commitmentResult.promptTokens;
+      totalCompletionTokens += commitmentResult.completionTokens;
+
+      const frictionCheck = validateActionFriction(p4.criticalActions);
+      if (!frictionCheck.valid) {
+        console.log(`[DECISION-STACK] Phase 4 soft actions detected: ${frictionCheck.softActions.join("; ")}`);
+        state.validationErrors.push("phase4_soft_action_invalid");
+      }
+
+      console.log(`[DECISION-STACK] Phase 4 complete: readiness=${p4.executionReadinessScore ?? "unknown"}, verdict=${p4.commitmentVerdict ?? "unknown"}, actions=${p4.criticalActions.length}, softActions=${frictionCheck.softActions.length}`);
+
+      let phase4Output = commitmentResult.output;
+      if (state.userInstructionFlags.noOptions) {
+        phase4Output = repairInstructionViolations(phase4Output, state.userInstructionFlags);
+      }
+
+      const separator = "\n\n════════════════════════════════════════\nDECISION COMMITMENT & ACTION BINDING (Phase 4)\n════════════════════════════════════════\n\n";
+      currentResult.synthesizedOutput += separator + phase4Output;
+      state.phaseGateLog.push("phase4:SUCCESS");
+    } else {
+      console.log(`[DECISION-STACK] Phase 4 output too short — marking FAILED`);
+      state.phaseGateLog.push("phase4:FAILED:output_too_short");
+
+      const failBlock = "\n\n════════════════════════════════════════\nDECISION COMMITMENT & ACTION BINDING (Phase 4)\n════════════════════════════════════════\n\nPHASE STATUS: FAILED\nREASON: Commitment binding output was insufficient\n";
+      currentResult.synthesizedOutput += failBlock;
     }
+  } catch (err: any) {
+    console.error(`[DECISION-STACK] Phase 4 execution error: ${err?.message || "unknown"}`);
+    state.phaseGateLog.push(`phase4:ERROR:${err?.message || "unknown"}`);
 
-    const hasReadiness = /EXECUTION READINESS SCORE:\s*\d+/m.test(commitmentResult.output);
-    const hasVerdict = /COMMITMENT VERDICT:/m.test(commitmentResult.output);
-    const hasCommand = /DO THIS NOW:/m.test(commitmentResult.output);
+    const failBlock = "\n\n════════════════════════════════════════\nDECISION COMMITMENT & ACTION BINDING (Phase 4)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 4 execution failed — " + (err?.message || "unknown error") + "\n";
+    currentResult.synthesizedOutput += failBlock;
+  }
 
-    if (!hasReadiness && !hasVerdict) {
-      console.log(`[COMMITMENT-LAYER] Commitment report missing required sections (readiness=${hasReadiness}, verdict=${hasVerdict}) — skipping`);
-      return result;
-    }
-
-    const readinessMatch = commitmentResult.output.match(/EXECUTION READINESS SCORE:\s*(\d+)/);
-    const verdictMatch = commitmentResult.output.match(/COMMITMENT VERDICT:\s*\n?-?\s*(EXECUTABLE|CONDITIONAL|NON-EXECUTABLE)/);
-    const readinessScore = readinessMatch ? parseInt(readinessMatch[1], 10) : null;
-    const verdict = verdictMatch ? verdictMatch[1] : null;
-
-    console.log(`[COMMITMENT-LAYER] Report generated: readiness=${readinessScore ?? "unknown"}, verdict=${verdict ?? "unknown"}, command=${hasCommand}, sections=${[hasReadiness, hasVerdict, hasCommand].filter(Boolean).length}/3`);
-
-    const separator = "\n\n════════════════════════════════════════\nDECISION COMMITMENT & ACTION BINDING (Phase 4)\n════════════════════════════════════════\n\n";
+  const phase4Ready = !!state.phase4;
+  if (!phase4Ready) {
+    const blockMsg = "\n\n════════════════════════════════════════\nDECISION MONITORING DASHBOARD (Phase 5)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 4 did not complete successfully\n";
+    currentResult.synthesizedOutput += blockMsg;
 
     return {
-      ...result,
-      synthesizedOutput: output + separator + commitmentResult.output,
-      tokenUsage: {
-        prompt: result.tokenUsage.prompt + commitmentResult.promptTokens,
-        completion: result.tokenUsage.completion + commitmentResult.completionTokens,
-      },
+      ...currentResult,
+      tokenUsage: { prompt: result.tokenUsage.prompt + totalPromptTokens, completion: result.tokenUsage.completion + totalCompletionTokens },
     };
-  } catch (err: any) {
-    console.error(`[COMMITMENT-LAYER] Decision commitment binding failed: ${err?.message || "unknown"} — preserving original output`);
-    return result;
-  }
-}
-
-async function applyDecisionMonitoringLayer(
-  result: SynthesisResult,
-  userInput: string
-): Promise<SynthesisResult> {
-  const output = result.synthesizedOutput;
-
-  const hasDecision = /^DECISION:/m.test(output);
-  if (!hasDecision) {
-    console.log(`[MONITORING-LAYER] Skipping — no DECISION section found`);
-    return result;
   }
 
-  console.log(`[MONITORING-LAYER] Phase 5 Continuous Decision Monitoring initiated`);
+  console.log(`[DECISION-STACK] Phase 5 — Continuous Decision Monitoring initiated`);
+  try {
+    const monitoringPrompt = `${stateInjection}
 
-  const monitoringPrompt = `${DECISION_MONITORING_LAYER}
+PHASE 2 RESULTS:
+- Confidence: ${state.phase2!.confidenceScore}, Verdict: ${state.phase2!.stabilityVerdict}
+- Reversal Threshold: ${state.phase2!.reversalThreshold || "NOT SPECIFIED"}
+PHASE 3 RESULTS:
+- Resilience: ${state.phase3!.resilienceScore}, Verdict: ${state.phase3!.pressureVerdict}
+- Breakpoint: ${state.phase3!.breakpoint || "NOT SPECIFIED"}
+PHASE 4 RESULTS:
+- Execution Objective: ${state.phase4!.executionObjective || "NOT SPECIFIED"}
+- Readiness: ${state.phase4!.executionReadinessScore}, Verdict: ${state.phase4!.commitmentVerdict}
+
+${DECISION_MONITORING_LAYER}
 
 FULL SYSTEM OUTPUT (including all prior phase reports):
-${output}
+${currentResult.synthesizedOutput}
 
 USER'S ORIGINAL QUESTION:
 ${userInput}
 
+CRITICAL RULES FOR THIS EXECUTION:
+- ALL LIVE SIGNALS must be threshold-based and measurable. Invalid: "competitor momentum", "market dynamics", "savings fluctuation", "job stability updates". Valid: "savings < 4 months runway", "MRR growth < 5% for 2 consecutive months", "competitor closes 3+ accounts in ICP segment", "formal layoff notice received."
+- ALERT CONDITIONS must tie directly to the reversal threshold and breakpoint from prior phases.
+- If live values are unknown, mark as: UNKNOWN / TO BE TRACKED / USER INPUT REQUIRED. Do NOT fabricate drift data.
+- DECISION STATUS logic: if reversal threshold hit = cannot be VALID. If breakpoint reached = cannot be VALID. If dominant constraint changed = cannot be VALID. INVALID requires RE-EVALUATE. DEGRADED cannot default to CONTINUE without justification.
+- TIME SENSITIVITY must include a specific next checkpoint date or condition.
+
 BEGIN.`;
 
-  try {
     const monitoringResult = await callSynthesis(
       monitoringPrompt,
-      "You are a continuous decision monitoring engine. You track decision validity against reality, detect assumption drift, and classify system state. You produce live operational dashboards, not reports. You are real-time, measurable, and alert-driven.",
-      4000,
+      "You are a continuous decision monitoring engine. You track decision validity against reality, detect assumption drift, and classify system state. You produce live operational dashboards, not reports. You are real-time, measurable, and alert-driven. All signals must be threshold-based with specific numbers.",
+      5000,
       90_000
     );
 
-    if (!monitoringResult.output || monitoringResult.output.trim().length < 200) {
-      console.log(`[MONITORING-LAYER] Monitoring report too short (${monitoringResult.output?.length || 0} chars) — skipping`);
-      return result;
+    if (monitoringResult.output && monitoringResult.output.trim().length >= 200) {
+      const p5 = extractPhase5State(monitoringResult.output);
+      state.phase5 = p5;
+      totalPromptTokens += monitoringResult.promptTokens;
+      totalCompletionTokens += monitoringResult.completionTokens;
+
+      const sigCheck = validateMonitoringSignalSpecificity(p5.liveSignals);
+      if (!sigCheck.valid) {
+        console.log(`[DECISION-STACK] Phase 5 abstract signals detected: ${sigCheck.abstractSignals.join("; ")}`);
+        state.validationErrors.push("phase5_abstract_signal_invalid");
+      }
+
+      const statusCheck = validateDecisionStatusConsistency(state);
+      if (!statusCheck.valid) {
+        console.log(`[DECISION-STACK] Phase 5 status logic errors: ${statusCheck.errors.join("; ")}`);
+        state.validationErrors.push(...statusCheck.errors);
+      }
+
+      console.log(`[DECISION-STACK] Phase 5 complete: status=${p5.decisionStatus ?? "unknown"}, systemState=${p5.systemState ?? "unknown"}, action=${p5.requiredAction ?? "unknown"}, signals=${p5.liveSignals.length}, timeSensitivity=${p5.timeSensitivity ?? "unknown"}`);
+
+      const separator = "\n\n════════════════════════════════════════\nDECISION MONITORING DASHBOARD (Phase 5)\n════════════════════════════════════════\n\n";
+      currentResult.synthesizedOutput += separator + monitoringResult.output;
+      state.phaseGateLog.push("phase5:SUCCESS");
+    } else {
+      console.log(`[DECISION-STACK] Phase 5 output too short — marking FAILED`);
+      state.phaseGateLog.push("phase5:FAILED:output_too_short");
+
+      const failBlock = "\n\n════════════════════════════════════════\nDECISION MONITORING DASHBOARD (Phase 5)\n════════════════════════════════════════\n\nPHASE STATUS: FAILED\nREASON: Monitoring output was insufficient\n";
+      currentResult.synthesizedOutput += failBlock;
     }
-
-    const hasStatus = /DECISION STATUS:/mi.test(monitoringResult.output);
-    const hasSystemState = /SYSTEM STATE:/mi.test(monitoringResult.output);
-    const hasAction = /REQUIRED ACTION:/mi.test(monitoringResult.output);
-    const hasDrift = /DRIFT LEVEL:/mi.test(monitoringResult.output);
-    const hasTrigger = /TRIGGER CHECK:/mi.test(monitoringResult.output);
-
-    const sectionCount = [hasStatus, hasSystemState, hasAction, hasDrift, hasTrigger].filter(Boolean).length;
-    if (sectionCount < 2) {
-      console.log(`[MONITORING-LAYER] Monitoring report missing required sections (status=${hasStatus}, systemState=${hasSystemState}, action=${hasAction}, drift=${hasDrift}, trigger=${hasTrigger}, total=${sectionCount}/5) — skipping`);
-      return result;
-    }
-
-    const statusMatch = monitoringResult.output.match(/DECISION STATUS:\s*\n?-?\s*(VALID|DEGRADED|INVALID)/mi);
-    const stateMatch = monitoringResult.output.match(/SYSTEM STATE:\s*\n?-?\s*(STABLE|DRIFTING|CRITICAL)/mi);
-    const actionMatch = monitoringResult.output.match(/REQUIRED ACTION:\s*\n?-?\s*(CONTINUE|ADJUST|RE-EVALUATE)/mi);
-    const status = statusMatch ? statusMatch[1] : null;
-    const systemState = stateMatch ? stateMatch[1] : null;
-    const requiredAction = actionMatch ? actionMatch[1] : null;
-
-    console.log(`[MONITORING-LAYER] Report generated: status=${status ?? "unknown"}, systemState=${systemState ?? "unknown"}, action=${requiredAction ?? "unknown"}, sections=${[hasStatus, hasSystemState, hasAction].filter(Boolean).length}/3`);
-
-    const separator = "\n\n════════════════════════════════════════\nDECISION MONITORING DASHBOARD (Phase 5)\n════════════════════════════════════════\n\n";
-
-    return {
-      ...result,
-      synthesizedOutput: output + separator + monitoringResult.output,
-      tokenUsage: {
-        prompt: result.tokenUsage.prompt + monitoringResult.promptTokens,
-        completion: result.tokenUsage.completion + monitoringResult.completionTokens,
-      },
-    };
   } catch (err: any) {
-    console.error(`[MONITORING-LAYER] Decision monitoring failed: ${err?.message || "unknown"} — preserving original output`);
-    return result;
+    console.error(`[DECISION-STACK] Phase 5 execution error: ${err?.message || "unknown"}`);
+    state.phaseGateLog.push(`phase5:ERROR:${err?.message || "unknown"}`);
+
+    const failBlock = "\n\n════════════════════════════════════════\nDECISION MONITORING DASHBOARD (Phase 5)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 5 execution failed — " + (err?.message || "unknown error") + "\n";
+    currentResult.synthesizedOutput += failBlock;
   }
+
+  const crossCheck = validateCrossPhaseConsistency(state);
+  if (!crossCheck.valid) {
+    console.log(`[DECISION-STACK] Cross-phase inconsistencies: ${crossCheck.errors.join("; ")}`);
+    state.validationErrors.push(...crossCheck.errors);
+  }
+
+  const finalInstructionCheck = validateInstructionCompliance(currentResult.synthesizedOutput, state.userInstructionFlags);
+  if (!finalInstructionCheck.valid) {
+    console.log(`[DECISION-STACK] Final instruction violations: ${finalInstructionCheck.violations.join(", ")} — repairing`);
+    currentResult.synthesizedOutput = repairInstructionViolations(currentResult.synthesizedOutput, state.userInstructionFlags);
+    state.validationErrors.push(...finalInstructionCheck.violations);
+  }
+
+  console.log(`[DECISION-STACK] COMPLETE — gates=[${state.phaseGateLog.join(", ")}], validationErrors=${state.validationErrors.length > 0 ? state.validationErrors.join("; ") : "none"}`);
+
+  return {
+    ...currentResult,
+    tokenUsage: {
+      prompt: result.tokenUsage.prompt + totalPromptTokens,
+      completion: result.tokenUsage.completion + totalCompletionTokens,
+    },
+  };
 }
 
 export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<SynthesisResult> {
