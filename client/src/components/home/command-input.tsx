@@ -191,7 +191,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
             ANALYZE
           </button>
           <span className="text-[11px] font-mono hidden sm:inline" style={{ color: "rgba(229,233,240,0.45)" }}>
-            {executionMode === "express" ? "Fast, focused answer · Under 60s" : executionMode === "analyze" ? "Full protocol · Multi-phase verification" : "Choose a mode to continue"}
+            {executionMode === "express" ? "Fast, focused answer · Under 60s · Auto-switches to Analyze if deeper analysis is needed" : executionMode === "analyze" ? "Full protocol · Multi-phase verification" : "Choose a mode to continue"}
           </span>
         </div>
         {executionMode === "analyze" && !isRunning && (
