@@ -597,12 +597,12 @@ function esc(text: string | null | undefined): string {
     .replace(/"/g, "&quot;");
 }
 
-export function generateFullReportHtml(data: ReportData): string {
+export function generateFullReportHtml(data: ReportData, options?: { adminView?: boolean }): string {
   const report = buildStructuredReport(data);
-  return renderHtml(report);
+  return renderHtml(report, options?.adminView === true);
 }
 
-function renderHtml(report: StructuredReportJson): string {
+function renderHtml(report: StructuredReportJson, adminView: boolean = false): string {
   const { header } = report;
   const sections: string[] = [];
 
@@ -624,9 +624,9 @@ function renderHtml(report: StructuredReportJson): string {
         <div class="meta-row"><span class="meta-label">Execution Mode</span><span class="meta-value">${esc(header.executionMode)}</span></div>
         <div class="meta-row"><span class="meta-label">Status</span><span class="meta-value status-${header.status}">${header.status.toUpperCase()}</span></div>
         <div class="meta-row"><span class="meta-label">Runtime</span><span class="meta-value">${esc(header.runtimeDuration)}</span></div>
-        <div class="meta-row"><span class="meta-label">Total Tokens</span><span class="meta-value">${header.totalTokens.toLocaleString()}</span></div>
-        <div class="meta-row"><span class="meta-label">Route Profile</span><span class="meta-value">${esc(header.routeProfile)}</span></div>
-        <div class="meta-row"><span class="meta-label">Phases Executed</span><span class="meta-value">${header.phaseCount}</span></div>
+        ${adminView ? `<div class="meta-row"><span class="meta-label">Total Tokens</span><span class="meta-value">${header.totalTokens.toLocaleString()}</span></div>` : ""}
+        ${adminView ? `<div class="meta-row"><span class="meta-label">Route Profile</span><span class="meta-value">${esc(header.routeProfile)}</span></div>` : ""}
+        ${adminView ? `<div class="meta-row"><span class="meta-label">Phases Executed</span><span class="meta-value">${header.phaseCount}</span></div>` : ""}
       </div>
       <div class="cover-generated">Generated ${formatDate(new Date())}</div>
     </div>
@@ -635,13 +635,13 @@ function renderHtml(report: StructuredReportJson): string {
   const tocItems: { id: string; label: string }[] = [];
   if (report.executiveSummary) tocItems.push({ id: "sec-executive-summary", label: "Executive Summary" });
   tocItems.push({ id: "sec-user-input", label: "User Input" });
-  if (report.phases.length > 0) tocItems.push({ id: "sec-phases", label: "Phase-by-Phase Thinking Steps" });
-  if (report.symbolExtractions.length > 0) tocItems.push({ id: "sec-symbols", label: "Symbol Extractions" });
-  if (report.outputBundle) tocItems.push({ id: "sec-bundle", label: "Output Bundle" });
+  if (adminView && report.phases.length > 0) tocItems.push({ id: "sec-phases", label: "Phase-by-Phase Thinking Steps" });
+  if (adminView && report.symbolExtractions.length > 0) tocItems.push({ id: "sec-symbols", label: "Symbol Extractions" });
+  if (adminView && report.outputBundle) tocItems.push({ id: "sec-bundle", label: "Output Bundle" });
   const hasScoresForToc = report.scoring.engagement != null || report.scoring.conversion != null || report.scoring.resonance != null || report.scoring.objectiveScores;
   if (hasScoresForToc) tocItems.push({ id: "sec-scoring", label: "Scoring Summary" });
-  if (report.auditTrail.length > 0) tocItems.push({ id: "sec-audit", label: "Audit Trail" });
-  if (report.behavioralSignals && report.behavioralSignals.length > 0) tocItems.push({ id: "sec-behavioral", label: "Behavioral Signals" });
+  if (adminView && report.auditTrail.length > 0) tocItems.push({ id: "sec-audit", label: "Audit Trail" });
+  if (adminView && report.behavioralSignals && report.behavioralSignals.length > 0) tocItems.push({ id: "sec-behavioral", label: "Behavioral Signals" });
 
   sections.push(`
     <div class="toc">
