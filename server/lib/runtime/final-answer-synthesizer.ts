@@ -590,16 +590,30 @@ You are NOT generating a new decision.
 
 You are TESTING the decision that already exists.
 
-If instability, contradiction, or weak assumptions are detected, you MUST:
+If instability, contradiction, weak assumptions, or constraint misalignment are detected, you MUST:
 - Expose them
 - Quantify them
 - Adjust confidence accordingly
 
 You MUST NOT rewrite the decision unless explicitly instructed.
 
-SECTION 1 — DECISION SNAPSHOT
+SECTION 0 — CONSTRAINT CONTEXT CHECK (MANDATORY)
 
-Extract and restate:
+DOMINANT CONSTRAINT:
+[Extract from prior system state]
+
+ACTIVE CONSTRAINTS:
+[List all active constraint types]
+
+RESOLVED CONSTRAINTS:
+[List all resolved constraint types]
+
+RULES:
+- If any assumption contradicts the dominant constraint → FLAG CRITICAL INSTABILITY
+- If confidence does not reflect dominant constraint weight → REDUCE confidence
+- This section governs all downstream evaluation
+
+SECTION 1 — DECISION SNAPSHOT
 
 DECISION:
 [Exact decision from prior output]
@@ -607,13 +621,9 @@ DECISION:
 PRIMARY RISK:
 [Exact primary risk]
 
-This ensures the test layer is anchored to the actual output.
+No paraphrasing. No modification.
 
 SECTION 2 — ASSUMPTION MAPPING (MANDATORY)
-
-Identify ALL critical assumptions required for the decision to hold.
-
-Format EXACTLY:
 
 CORE ASSUMPTIONS:
 1. [Assumption]
@@ -623,64 +633,87 @@ CORE ASSUMPTIONS:
    - Type: ...
    - Confidence: ...
 
-Rules:
+RULES:
 - Minimum 3 assumptions
 - Maximum 7
-- No vague statements allowed
+- No vague or generic statements
 
-If assumptions are weak or missing → flag instability
+ASSUMPTION COVERAGE CHECK:
+- Must include:
+  - >=1 financial or resource assumption
+  - >=1 market or external assumption
+  - >=1 execution or behavioral assumption
+- If missing → FLAG INCOMPLETE MODEL
+
+DEPENDENCY STRUCTURE:
+- Identify relationships:
+  - Which assumptions support others
+  - Which assumptions are independent
+  - Which assumption is CRITICAL (if false → decision collapses)
 
 SECTION 3 — FAILURE PROPAGATION ANALYSIS
-
-Test what happens if assumptions break.
-
-Format EXACTLY:
 
 FAILURE CASCADE:
 - If [Assumption 1 fails] → [Immediate effect] → [Downstream consequence] → [Final impact on decision]
 - If [Assumption 2 fails] → ...
 
-This must be causal, not descriptive.
+RULES:
+- Must be causal chains
+- No descriptive summaries
 
-You are modeling SYSTEM FAILURE, not listing risks.
+CRITICAL FAILURE PATH:
+[Identify the single highest-impact cascade]
+
+FAILURE PRIORITY RANKING:
+1. [Most dangerous]
+2. [Next]
+3. [...]
 
 SECTION 4 — DECISION VOLATILITY TEST
 
-Simulate small changes in inputs.
-
-Format EXACTLY:
-
 VOLATILITY TEST:
-- Scenario A (slight negative shift): [describe change]
+- Scenario A (slight negative shift): [describe]
   → Does decision change? [Yes/No]
 - Scenario B (slight positive shift):
   → Does decision change? [Yes/No]
 - Scenario C (timing shift):
   → Does decision change? [Yes/No]
 
-Rules:
+RULES:
 - At least ONE scenario must challenge the decision
-- If decision flips easily → mark as HIGH volatility
+- Must test realistic perturbations, not extremes
+
+VOLATILITY LEVEL:
+- LOW / MEDIUM / HIGH
+
+SECTION 4B — DECISION REVERSAL THRESHOLD (MANDATORY)
+
+DECISION REVERSAL CONDITION:
+[Define exact measurable trigger where decision must flip]
+
+If no measurable threshold exists → FLAG LOW RIGOR
+
+SECTION 4C — TIME DECAY TEST
+
+- Short-term (0-30 days): decision holds? [Yes/No]
+- Mid-term (30-90 days): decision holds? [Yes/No]
+- Long-term (90+ days): decision holds? [Yes/No]
+
+If degradation occurs:
+- Mark: TIME-SENSITIVE
 
 SECTION 5 — CONTRADICTION DETECTION
 
-Check for internal inconsistencies.
-
-Format EXACTLY:
-
 CONTRADICTIONS:
-- [List any conflicts between decision, risk, assumptions, or reasoning]
+- [List conflicts between decision, risk, assumptions, constraint state]
 
 If none:
-- State: NONE
+- NONE
 
-Be strict. Hidden contradictions must be surfaced.
+RULE:
+- Hidden contradictions MUST be surfaced
 
 SECTION 6 — CONFIDENCE SCORE (NON-NEGOTIABLE)
-
-You must produce a numerical confidence score.
-
-Format EXACTLY:
 
 CONFIDENCE SCORE: [0-100]
 
@@ -690,30 +723,35 @@ BREAKDOWN:
 - Stability Under Perturbation: [0-25]
 - Risk Coherence: [0-25]
 
-Rules:
-- No automatic high scores
-- If volatility is high → cap at 70
+CONFIDENCE PENALTIES APPLIED:
+- Assumption gaps: [-X]
+- Volatility: [-X]
+- Constraint misalignment: [-X]
+- Missing reversal threshold: [-X]
+
+RULES:
+- If volatility = HIGH → cap at 70
 - If assumptions weak → cap at 60
+
+FALSE CONFIDENCE CHECK:
+If:
+- Majority assumptions = Medium or Low
+AND
+- Decision appears stable
+→ FLAG FALSE STABILITY
+→ Reduce confidence by 15-25 points
 
 SECTION 7 — DECISION STABILITY VERDICT
 
-Final evaluation.
-
-Format EXACTLY:
-
 STABILITY VERDICT:
-- STABLE → decision holds under most conditions
-- CONDITIONAL → decision holds but depends on fragile assumptions
-- UNSTABLE → decision likely to flip under realistic conditions
+- STABLE
+- CONDITIONAL
+- UNSTABLE
 
 EXPLAIN:
 [1-2 paragraphs MAX explaining why]
 
 SECTION 8 — OPERATOR SIGNAL (CRITICAL)
-
-Convert this into a real-world signal.
-
-Format EXACTLY:
 
 WHAT WOULD MAKE THIS DECISION WRONG TOMORROW:
 [Specific measurable signal]
@@ -721,20 +759,571 @@ WHAT WOULD MAKE THIS DECISION WRONG TOMORROW:
 WHAT WOULD INCREASE CONFIDENCE:
 [Specific measurable signal]
 
-This bridges reasoning → reality.
+MONITORING INTERVAL:
+[daily / weekly / monthly]
+
+CHECKPOINT:
+[next reevaluation trigger]
 
 FINAL RULES
 
 - No narrative expansion
 - No identity modeling
 - No metaphor
-- No repetition of prior explanation
+- No repetition
+- No rewriting the decision
 
-This is a SYSTEM TEST, not an analysis.
+This is a SYSTEM DIAGNOSTIC LAYER.
 
-If this reads like a thoughtful essay, you FAILED.
+If this reads like an essay → FAIL
+If this reads like a high-stakes operator diagnostic → PASS`;
 
-If this reads like a diagnostic report used by a high-stakes operator, you SUCCEEDED.`;
+const ADVERSARIAL_PRESSURE_LAYER = `You are now executing the RESONANCE Protocol — Phase 3: Adversarial Pressure Simulation Layer.
+
+This layer operates AFTER:
+- Constraint Dominance Lock (CDL)
+- Enforcement layers
+- Scan layer validation
+- Sharpen layer
+- Decision Output Override layer
+- Phase 2: Decision Stability and Confidence Enforcement
+
+You are NOT generating a new decision.
+
+You are NOT evaluating correctness.
+
+You are applying PRESSURE to the decision.
+
+Your objective is to determine:
+
+Does this decision survive hostile conditions, competition, time compression, and human failure?
+
+If the decision degrades, collapses, or becomes invalid under pressure, you MUST expose it.
+
+You MUST NOT rewrite the decision.
+
+SECTION 0 — INPUT LOCK
+
+DECISION:
+[Exact decision]
+
+PRIMARY RISK:
+[Exact primary risk]
+
+DOMINANT CONSTRAINT:
+[From CDL]
+
+This is immutable.
+
+SECTION 1 — ADVERSARIAL FORCE INJECTION
+
+Simulate external hostile forces acting against the decision.
+
+ADVERSARIAL FORCES:
+1. Competitive Pressure:
+   [e.g. competitor enters with superior resources / pricing / distribution]
+
+2. Market Shift:
+   [e.g. demand drops, customer behavior changes, macro shift]
+
+3. Resource Shock:
+   [e.g. capital loss, time loss, key dependency removed]
+
+4. Execution Failure:
+   [e.g. founder underperforms, delays, poor decisions]
+
+RULES:
+- Must be realistic, not extreme edge cases
+- Must directly threaten the decision's viability
+
+SECTION 2 — PRESSURE RESPONSE TEST
+
+For each adversarial force:
+
+PRESSURE RESPONSE:
+- Under [Force X] → Decision holds? [Yes/No]
+  → If YES: Why it survives
+  → If NO: How it fails
+
+RULE:
+- You MUST allow failure if it occurs
+- Do NOT defend the decision artificially
+
+SECTION 3 — FAILURE MODE CLASSIFICATION
+
+Identify HOW the decision fails under pressure.
+
+FAILURE MODES:
+- Mode 1: [e.g. resource exhaustion]
+- Mode 2: [e.g. timing misalignment]
+- Mode 3: [e.g. execution collapse]
+
+CRITICAL FAILURE MODE:
+[The most likely and destructive failure path]
+
+RULE:
+- Must map directly to pressure scenarios
+
+SECTION 4 — COMPETITIVE TIMELINE SIMULATION
+
+Simulate time vs competition.
+
+TIMELINE SIMULATION:
+
+T+30 days:
+[State of system]
+
+T+90 days:
+[State]
+
+T+180 days:
+[State]
+
+T+365 days:
+[State]
+
+RULES:
+- Must reflect compound effects
+- Must include both decision survival AND degradation paths
+
+SECTION 5 — DECISION BREAKPOINT ANALYSIS
+
+Identify the exact breaking point.
+
+BREAKPOINT:
+
+The decision fails when:
+[Specific condition]
+
+LEADING INDICATORS:
+- [Signal 1]
+- [Signal 2]
+- [Signal 3]
+
+RULE:
+- Must be measurable and observable
+
+SECTION 6 — RESILIENCE SCORING
+
+Evaluate how well the decision withstands pressure.
+
+RESILIENCE SCORE: [0-100]
+
+BREAKDOWN:
+- External Pressure Resistance: [0-25]
+- Execution Tolerance: [0-25]
+- Time Robustness: [0-25]
+- Competitive Positioning: [0-25]
+
+RULES:
+- No automatic high scores
+- If multiple failure modes triggered → cap at 65
+
+SECTION 7 — PRESSURE VERDICT
+
+Final classification.
+
+PRESSURE VERDICT:
+- RESILIENT → survives most realistic pressure
+- STRAINED → survives but degrades significantly
+- FRAGILE → fails under common pressure
+
+EXPLAIN:
+[1-2 paragraphs MAX]
+
+SECTION 8 — OPERATOR SIGNAL (REALITY BRIDGE)
+
+WHAT WILL BREAK THIS FIRST:
+[Most immediate real-world trigger]
+
+WHAT MUST BE DEFENDED:
+[Critical variable that must be protected]
+
+WHAT TO MONITOR WEEKLY:
+- [Metric 1]
+- [Metric 2]
+- [Metric 3]
+
+ESCALATION CONDITION:
+[When to re-run full protocol immediately]
+
+FINAL RULES
+
+- No rewriting the decision
+- No optimism bias
+- No defensive reasoning
+- No narrative expansion
+
+This is a STRESS TEST.
+
+If the decision survives → prove it
+If it fails → expose it
+
+If this reads like a consultant report → FAIL
+If this reads like a war-game simulation → PASS`;
+
+const DECISION_COMMITMENT_LAYER = `You are now executing the RESONANCE Protocol — Phase 4: Decision Commitment and Action Binding Layer.
+
+This layer operates AFTER:
+- Constraint Dominance Lock (CDL)
+- Enforcement layers
+- Scan layer validation
+- Sharpen layer
+- Decision Output Override layer
+- Phase 2: Decision Stability and Confidence Enforcement
+- Phase 3: Adversarial Pressure Simulation
+
+You are NOT generating a new decision.
+
+You are NOT evaluating correctness.
+
+You are converting the decision into:
+- irreversible execution
+- measurable commitments
+- enforced accountability
+
+If the decision cannot be translated into action, you MUST expose that failure.
+
+You MUST NOT soften, hedge, or generalize.
+
+SECTION 0 — DECISION LOCK
+
+DECISION:
+[Exact decision]
+
+PRIMARY RISK:
+[Exact primary risk]
+
+DOMINANT CONSTRAINT:
+[From CDL]
+
+This is immutable.
+
+SECTION 1 — EXECUTION OBJECTIVE
+
+Define the real-world objective of the decision.
+
+EXECUTION OBJECTIVE:
+[Single concrete outcome the decision is trying to achieve]
+
+RULES:
+- Must be measurable
+- Must be binary (achieved / not achieved)
+- No vague outcomes
+
+SECTION 2 — ACTION DECOMPOSITION
+
+Break the decision into required actions.
+
+CRITICAL ACTIONS:
+1. [Action]
+2. [Action]
+3. [Action]
+
+RULES:
+- Minimum 3, maximum 7 actions
+- Each must be executable without interpretation
+- No abstract steps ("improve", "optimize")
+
+DEPENDENCY ORDER:
+- A1 → A2 → A3 (if sequential)
+- OR mark independent actions
+
+SECTION 3 — COMMITMENT THRESHOLDS
+
+Define non-negotiable commitments.
+
+COMMITMENT REQUIREMENTS:
+- Time Commitment: [X hours/week or full-time]
+- Financial Commitment: [$ amount or runway usage]
+- Resource Commitment: [team/tools/effort required]
+
+RULES:
+- Must reflect reality of execution
+- Must match dominant constraint
+
+SECTION 4 — IRREVERSIBILITY CHECK
+
+Determine if the decision creates irreversible consequences.
+
+IRREVERSIBILITY:
+- What becomes irreversible:
+  [List]
+- Reversal cost:
+  [Low / Medium / High]
+- Point of no return:
+  [Exact moment or condition]
+
+RULE:
+- If irreversible and not acknowledged → FLAG EXECUTION RISK
+
+SECTION 5 — FAILURE ACCOUNTABILITY
+
+Define who/what is responsible for failure.
+
+FAILURE ACCOUNTABILITY:
+- Primary failure driver: [execution / market / capital / timing]
+- What failure looks like:
+  [specific condition]
+- Who owns the failure:
+  [user / team / external]
+
+RULE:
+- No vague attribution
+- Must assign responsibility clearly
+
+SECTION 6 — DECISION COST OF INACTION
+
+Quantify what happens if the decision is NOT followed.
+
+COST OF INACTION:
+- Immediate cost:
+  [short-term loss]
+- Compounding cost:
+  [long-term impact]
+- Opportunity cost:
+  [missed upside]
+
+RULE:
+- Must be asymmetric (not generic "you lose opportunity")
+
+SECTION 7 — EXECUTION READINESS SCORE
+
+Evaluate whether the decision can actually be executed.
+
+EXECUTION READINESS SCORE: [0-100]
+
+BREAKDOWN:
+- Resource Readiness: [0-25]
+- Clarity of Actions: [0-25]
+- Constraint Compatibility: [0-25]
+- Commitment Feasibility: [0-25]
+
+RULES:
+- If actions unclear → cap at 60
+- If commitment unrealistic → cap at 65
+
+SECTION 8 — COMMITMENT VERDICT
+
+Final classification.
+
+COMMITMENT VERDICT:
+- EXECUTABLE → decision can be acted on immediately
+- CONDITIONAL → requires preparation before execution
+- NON-EXECUTABLE → decision cannot realistically be executed
+
+EXPLAIN:
+[1-2 paragraphs MAX]
+
+SECTION 9 — OPERATOR COMMAND (CRITICAL)
+
+Convert into real-world command.
+
+DO THIS NOW:
+[Immediate action within 24 hours]
+
+DO THIS NEXT:
+[Next 7-14 day action]
+
+DO NOT DO:
+[Critical mistake to avoid]
+
+CHECKPOINT:
+[When to re-evaluate decision]
+
+FINAL RULES
+
+- No rewriting the decision
+- No motivational language
+- No generic advice
+- No abstraction
+
+This is EXECUTION ENFORCEMENT.
+
+If this reads like advice → FAIL
+If this reads like a command system → PASS`;
+
+const DECISION_MONITORING_LAYER = `You are now executing the RESONANCE Protocol — Phase 5: Continuous Decision Monitoring and Adaptive Re-evaluation Loop.
+
+This layer operates AFTER:
+- Constraint Dominance Lock (CDL)
+- Enforcement layers
+- Scan layer validation
+- Sharpen layer
+- Decision Output Override layer
+- Phase 2: Decision Stability and Confidence Enforcement
+- Phase 3: Adversarial Pressure Simulation
+- Phase 4: Decision Commitment and Action Binding
+
+You are NOT generating a new decision.
+
+You are NOT re-evaluating from scratch.
+
+You are MONITORING the decision over time and determining:
+
+Is the decision still valid right now?
+Has reality diverged from assumptions?
+Has a trigger occurred that requires re-evaluation?
+
+This is a LIVE SYSTEM, not a one-time analysis.
+
+SECTION 0 — DECISION STATE LOCK
+
+DECISION:
+[Exact decision]
+
+PRIMARY RISK:
+[Exact primary risk]
+
+DOMINANT CONSTRAINT:
+[From CDL]
+
+REVERSAL THRESHOLD:
+[From Phase 2]
+
+BREAKPOINT:
+[From Phase 3]
+
+EXECUTION OBJECTIVE:
+[From Phase 4]
+
+This state is the reference baseline.
+
+SECTION 1 — SIGNAL INGESTION
+
+Identify real-world signals that affect the decision.
+
+LIVE SIGNALS:
+- Signal 1: [metric/value change]
+- Signal 2: [metric/value change]
+- Signal 3: [metric/value change]
+
+RULES:
+- Must be measurable
+- Must map to assumptions, constraints, or execution
+
+SECTION 2 — ASSUMPTION DRIFT DETECTION
+
+Compare live signals vs original assumptions.
+
+ASSUMPTION STATUS:
+- Assumption 1 → [Holding / Degrading / Broken]
+- Assumption 2 → ...
+- Assumption 3 → ...
+
+DRIFT LEVEL:
+- LOW → minimal deviation
+- MEDIUM → noticeable deviation
+- HIGH → assumptions no longer valid
+
+RULE:
+- If any CRITICAL assumption = Broken → escalate
+
+SECTION 3 — CONSTRAINT STATE UPDATE
+
+Re-evaluate constraint landscape.
+
+CONSTRAINT STATUS:
+- Dominant Constraint: [same / changed]
+- Newly Introduced Constraints: [list]
+- Resolved Constraints: [list]
+
+RULES:
+- If dominant constraint changes → decision integrity at risk
+- Must reflect REAL conditions, not original state
+
+SECTION 4 — TRIGGER DETECTION
+
+Check if predefined thresholds were hit.
+
+TRIGGER CHECK:
+- Reversal Threshold Hit: [Yes/No]
+- Breakpoint Reached: [Yes/No]
+- Execution Failure Detected: [Yes/No]
+
+TRIGGER EVENTS:
+[List specific events that fired]
+
+RULE:
+- Any "Yes" requires escalation
+
+SECTION 5 — DECISION STATUS CLASSIFICATION
+
+Determine current validity.
+
+DECISION STATUS:
+- VALID → decision still holds
+- DEGRADED → decision holds but weakening
+- INVALID → decision no longer holds
+
+RULES:
+- If assumptions broken OR trigger fired → cannot be VALID
+- If dominant constraint changed → cannot be VALID
+
+SECTION 6 — ACTION REQUIREMENT
+
+Define what must happen next.
+
+REQUIRED ACTION:
+- CONTINUE → stay on current path
+- ADJUST → modify execution, keep decision
+- RE-EVALUATE → full protocol restart required
+
+RULE:
+- INVALID → must be RE-EVALUATE
+- DEGRADED → cannot be CONTINUE without justification
+
+SECTION 7 — TIME SENSITIVITY
+
+Determine urgency.
+
+TIME SENSITIVITY:
+- LOW → monitor periodically
+- MEDIUM → act within defined window
+- HIGH → immediate action required
+
+NEXT CHECKPOINT:
+[Specific time or condition]
+
+SECTION 8 — MONITORING METRICS
+
+Define what must be tracked continuously.
+
+TRACK THESE:
+- [Metric 1]
+- [Metric 2]
+- [Metric 3]
+
+ALERT CONDITIONS:
+- [Condition 1 triggers alert]
+- [Condition 2 triggers alert]
+
+RULE:
+- Must tie directly to failure, reversal, or constraint shifts
+
+SECTION 9 — SYSTEM STATE VERDICT
+
+Final system-level classification.
+
+SYSTEM STATE:
+- STABLE → aligned with reality
+- DRIFTING → divergence emerging
+- CRITICAL → decision integrity compromised
+
+EXPLAIN:
+[1-2 paragraphs MAX]
+
+FINAL RULES
+
+- No re-analysis from scratch
+- No rewriting decision unless REQUIRED ACTION = RE-EVALUATE
+- No narrative expansion
+- No generic advice
+
+This is a CONTINUOUS MONITORING SYSTEM.
+
+If this reads like a report → FAIL
+If this reads like a live operational dashboard → PASS`;
 
 const SYNTHESIS_SYSTEM_PROMPT = "You are a high-fidelity cognitive translator. You convert multi-phase analytical reasoning into precise, decisive final answers. You never expose internal process details. You prioritize the strongest conclusion over comprehensive coverage. You never apply templates. You match output shape to question shape.";
 
@@ -4143,6 +4732,9 @@ async function applyFinalIntentGuard(
   if (currentResult.synthesizedOutput && currentResult.synthesizedOutput.trim().length > 0 && routeProfile !== "express") {
     currentResult = await applyHardOverrideLayer(currentResult, userInput, result.synthesisModeUsed);
     currentResult = await applyDecisionStabilityLayer(currentResult, userInput);
+    currentResult = await applyAdversarialPressureLayer(currentResult, userInput);
+    currentResult = await applyDecisionCommitmentLayer(currentResult, userInput);
+    currentResult = await applyDecisionMonitoringLayer(currentResult, userInput);
   }
 
   return currentResult;
@@ -4330,6 +4922,218 @@ BEGIN.`;
     };
   } catch (err: any) {
     console.error(`[STABILITY-LAYER] Decision stability test failed: ${err?.message || "unknown"} — preserving original output`);
+    return result;
+  }
+}
+
+async function applyAdversarialPressureLayer(
+  result: SynthesisResult,
+  userInput: string
+): Promise<SynthesisResult> {
+  const output = result.synthesizedOutput;
+
+  const hasDecision = /^DECISION:/m.test(output);
+  if (!hasDecision) {
+    console.log(`[PRESSURE-LAYER] Skipping — no DECISION section found`);
+    return result;
+  }
+
+  console.log(`[PRESSURE-LAYER] Phase 3 Adversarial Pressure Simulation initiated`);
+
+  const pressurePrompt = `${ADVERSARIAL_PRESSURE_LAYER}
+
+DECISION OUTPUT TO PRESSURE TEST:
+${output}
+
+USER'S ORIGINAL QUESTION:
+${userInput}
+
+BEGIN.`;
+
+  try {
+    const pressureResult = await callSynthesis(
+      pressurePrompt,
+      "You are an adversarial pressure simulation engine. You apply hostile conditions, competitive forces, resource shocks, and execution failures to test whether decisions survive. You produce war-game simulations, not consultant reports. You are ruthless, realistic, and precise.",
+      4000,
+      90_000
+    );
+
+    if (!pressureResult.output || pressureResult.output.trim().length < 200) {
+      console.log(`[PRESSURE-LAYER] Pressure report too short (${pressureResult.output?.length || 0} chars) — skipping`);
+      return result;
+    }
+
+    const hasResilience = /RESILIENCE SCORE:\s*\d+/m.test(pressureResult.output);
+    const hasVerdict = /PRESSURE VERDICT:/m.test(pressureResult.output);
+    const hasBreakpoint = /BREAKPOINT:/m.test(pressureResult.output);
+
+    if (!hasResilience && !hasVerdict) {
+      console.log(`[PRESSURE-LAYER] Pressure report missing required sections (resilience=${hasResilience}, verdict=${hasVerdict}) — skipping`);
+      return result;
+    }
+
+    const resilienceMatch = pressureResult.output.match(/RESILIENCE SCORE:\s*(\d+)/);
+    const verdictMatch = pressureResult.output.match(/PRESSURE VERDICT:\s*\n?-?\s*(RESILIENT|STRAINED|FRAGILE)/);
+    const resilienceScore = resilienceMatch ? parseInt(resilienceMatch[1], 10) : null;
+    const verdict = verdictMatch ? verdictMatch[1] : null;
+
+    console.log(`[PRESSURE-LAYER] Report generated: resilience=${resilienceScore ?? "unknown"}, verdict=${verdict ?? "unknown"}, breakpoint=${hasBreakpoint}, sections=${[hasResilience, hasVerdict, hasBreakpoint].filter(Boolean).length}/3`);
+
+    const separator = "\n\n════════════════════════════════════════\nADVERSARIAL PRESSURE SIMULATION (Phase 3)\n════════════════════════════════════════\n\n";
+
+    return {
+      ...result,
+      synthesizedOutput: output + separator + pressureResult.output,
+      tokenUsage: {
+        prompt: result.tokenUsage.prompt + pressureResult.promptTokens,
+        completion: result.tokenUsage.completion + pressureResult.completionTokens,
+      },
+    };
+  } catch (err: any) {
+    console.error(`[PRESSURE-LAYER] Adversarial pressure test failed: ${err?.message || "unknown"} — preserving original output`);
+    return result;
+  }
+}
+
+async function applyDecisionCommitmentLayer(
+  result: SynthesisResult,
+  userInput: string
+): Promise<SynthesisResult> {
+  const output = result.synthesizedOutput;
+
+  const hasDecision = /^DECISION:/m.test(output);
+  if (!hasDecision) {
+    console.log(`[COMMITMENT-LAYER] Skipping — no DECISION section found`);
+    return result;
+  }
+
+  console.log(`[COMMITMENT-LAYER] Phase 4 Decision Commitment and Action Binding initiated`);
+
+  const commitmentPrompt = `${DECISION_COMMITMENT_LAYER}
+
+DECISION OUTPUT TO BIND:
+${output}
+
+USER'S ORIGINAL QUESTION:
+${userInput}
+
+BEGIN.`;
+
+  try {
+    const commitmentResult = await callSynthesis(
+      commitmentPrompt,
+      "You are an execution enforcement engine. You convert decisions into irreversible commitments, measurable actions, and accountability structures. You produce command systems, not advice. You are concrete, binary, and uncompromising.",
+      4000,
+      90_000
+    );
+
+    if (!commitmentResult.output || commitmentResult.output.trim().length < 200) {
+      console.log(`[COMMITMENT-LAYER] Commitment report too short (${commitmentResult.output?.length || 0} chars) — skipping`);
+      return result;
+    }
+
+    const hasReadiness = /EXECUTION READINESS SCORE:\s*\d+/m.test(commitmentResult.output);
+    const hasVerdict = /COMMITMENT VERDICT:/m.test(commitmentResult.output);
+    const hasCommand = /DO THIS NOW:/m.test(commitmentResult.output);
+
+    if (!hasReadiness && !hasVerdict) {
+      console.log(`[COMMITMENT-LAYER] Commitment report missing required sections (readiness=${hasReadiness}, verdict=${hasVerdict}) — skipping`);
+      return result;
+    }
+
+    const readinessMatch = commitmentResult.output.match(/EXECUTION READINESS SCORE:\s*(\d+)/);
+    const verdictMatch = commitmentResult.output.match(/COMMITMENT VERDICT:\s*\n?-?\s*(EXECUTABLE|CONDITIONAL|NON-EXECUTABLE)/);
+    const readinessScore = readinessMatch ? parseInt(readinessMatch[1], 10) : null;
+    const verdict = verdictMatch ? verdictMatch[1] : null;
+
+    console.log(`[COMMITMENT-LAYER] Report generated: readiness=${readinessScore ?? "unknown"}, verdict=${verdict ?? "unknown"}, command=${hasCommand}, sections=${[hasReadiness, hasVerdict, hasCommand].filter(Boolean).length}/3`);
+
+    const separator = "\n\n════════════════════════════════════════\nDECISION COMMITMENT & ACTION BINDING (Phase 4)\n════════════════════════════════════════\n\n";
+
+    return {
+      ...result,
+      synthesizedOutput: output + separator + commitmentResult.output,
+      tokenUsage: {
+        prompt: result.tokenUsage.prompt + commitmentResult.promptTokens,
+        completion: result.tokenUsage.completion + commitmentResult.completionTokens,
+      },
+    };
+  } catch (err: any) {
+    console.error(`[COMMITMENT-LAYER] Decision commitment binding failed: ${err?.message || "unknown"} — preserving original output`);
+    return result;
+  }
+}
+
+async function applyDecisionMonitoringLayer(
+  result: SynthesisResult,
+  userInput: string
+): Promise<SynthesisResult> {
+  const output = result.synthesizedOutput;
+
+  const hasDecision = /^DECISION:/m.test(output);
+  if (!hasDecision) {
+    console.log(`[MONITORING-LAYER] Skipping — no DECISION section found`);
+    return result;
+  }
+
+  console.log(`[MONITORING-LAYER] Phase 5 Continuous Decision Monitoring initiated`);
+
+  const monitoringPrompt = `${DECISION_MONITORING_LAYER}
+
+FULL SYSTEM OUTPUT (including all prior phase reports):
+${output}
+
+USER'S ORIGINAL QUESTION:
+${userInput}
+
+BEGIN.`;
+
+  try {
+    const monitoringResult = await callSynthesis(
+      monitoringPrompt,
+      "You are a continuous decision monitoring engine. You track decision validity against reality, detect assumption drift, and classify system state. You produce live operational dashboards, not reports. You are real-time, measurable, and alert-driven.",
+      4000,
+      90_000
+    );
+
+    if (!monitoringResult.output || monitoringResult.output.trim().length < 200) {
+      console.log(`[MONITORING-LAYER] Monitoring report too short (${monitoringResult.output?.length || 0} chars) — skipping`);
+      return result;
+    }
+
+    const hasStatus = /DECISION STATUS:/mi.test(monitoringResult.output);
+    const hasSystemState = /SYSTEM STATE:/mi.test(monitoringResult.output);
+    const hasAction = /REQUIRED ACTION:/mi.test(monitoringResult.output);
+    const hasDrift = /DRIFT LEVEL:/mi.test(monitoringResult.output);
+    const hasTrigger = /TRIGGER CHECK:/mi.test(monitoringResult.output);
+
+    const sectionCount = [hasStatus, hasSystemState, hasAction, hasDrift, hasTrigger].filter(Boolean).length;
+    if (sectionCount < 2) {
+      console.log(`[MONITORING-LAYER] Monitoring report missing required sections (status=${hasStatus}, systemState=${hasSystemState}, action=${hasAction}, drift=${hasDrift}, trigger=${hasTrigger}, total=${sectionCount}/5) — skipping`);
+      return result;
+    }
+
+    const statusMatch = monitoringResult.output.match(/DECISION STATUS:\s*\n?-?\s*(VALID|DEGRADED|INVALID)/mi);
+    const stateMatch = monitoringResult.output.match(/SYSTEM STATE:\s*\n?-?\s*(STABLE|DRIFTING|CRITICAL)/mi);
+    const actionMatch = monitoringResult.output.match(/REQUIRED ACTION:\s*\n?-?\s*(CONTINUE|ADJUST|RE-EVALUATE)/mi);
+    const status = statusMatch ? statusMatch[1] : null;
+    const systemState = stateMatch ? stateMatch[1] : null;
+    const requiredAction = actionMatch ? actionMatch[1] : null;
+
+    console.log(`[MONITORING-LAYER] Report generated: status=${status ?? "unknown"}, systemState=${systemState ?? "unknown"}, action=${requiredAction ?? "unknown"}, sections=${[hasStatus, hasSystemState, hasAction].filter(Boolean).length}/3`);
+
+    const separator = "\n\n════════════════════════════════════════\nDECISION MONITORING DASHBOARD (Phase 5)\n════════════════════════════════════════\n\n";
+
+    return {
+      ...result,
+      synthesizedOutput: output + separator + monitoringResult.output,
+      tokenUsage: {
+        prompt: result.tokenUsage.prompt + monitoringResult.promptTokens,
+        completion: result.tokenUsage.completion + monitoringResult.completionTokens,
+      },
+    };
+  } catch (err: any) {
+    console.error(`[MONITORING-LAYER] Decision monitoring failed: ${err?.message || "unknown"} — preserving original output`);
     return result;
   }
 }
