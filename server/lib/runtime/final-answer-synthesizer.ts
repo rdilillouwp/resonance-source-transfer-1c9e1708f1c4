@@ -222,16 +222,11 @@ function evaluateIntentCoverage(output: string, checks: RequiredIntentCheck[]): 
   return { pass: missing.length === 0, missing };
 }
 
-function buildMissingIntentRepairPrompt(userInput: string, currentOutput: string, missingIntentChecks: string[], intentDescriptions: RequiredIntentCheck[], routeProfile?: string): string {
+function buildMissingIntentRepairPrompt(userInput: string, currentOutput: string, missingIntentChecks: string[], intentDescriptions: RequiredIntentCheck[]): string {
   const missingDescriptions = missingIntentChecks.map(id => {
     const def = intentDescriptions.find(d => d.id === id);
     return def ? `- ${def.id}: ${def.description}` : `- ${id}`;
   }).join("\n");
-
-  const isExpress = routeProfile === "express";
-  const overrideStructureNote = isExpress ? "" : `
-REQUIRED OUTPUT STRUCTURE (from Hard Override): Your revised output MUST preserve the following section structure if present: DECISION, DO NOT, RATIONALE, PRIMARY FAILURE CONDITION, STRONGEST COUNTERARGUMENT, WHERE MY REASONING BREAKS, WHAT NORMAL AI WOULD DO, WHAT THIS SYSTEM DID DIFFERENTLY, WHY THAT DIFFERENCE MATTERS, NEXT 3 ACTIONS, CONTEXT (IF RELEVANT). These are MANDATORY protocol sections — do not remove, merge, or reorganize them. Add the missing components within this structure.
-`;
 
   return `The current answer failed because it did not address required parts of the user's request. Preserve what is already strong, but revise the answer so it directly addresses these missing components:
 
@@ -243,7 +238,7 @@ RULES:
 - Do NOT become longer than necessary.
 - Do NOT add filler or generic coverage.
 - Maintain decisiveness and priority.
-${overrideStructureNote}
+
 ORIGINAL USER QUESTION:
 ${userInput}
 
@@ -609,14 +604,7 @@ function buildSynthesisPrompt(input: SynthesisInput): string {
     ? `\nDOMAIN BOUNDARY: This prompt belongs to the "${synthDomain}" domain. Your output must use ONLY terminology, risks, and scenarios relevant to "${synthDomain}". Do NOT introduce concepts from unrelated domains (e.g., startup terminology in a compliance context, or regulatory language in a career context). Cross-domain contamination is a synthesis failure.\n`
     : "";
 
-  const isExpress = input.routeProfile === "express";
-  const overrideBlock = isExpress ? "" : `${HARD_OVERRIDE_SYNTHESIS_LAYER}
-
-OVERRIDE PRECEDENCE: The HARD OVERRIDE SYNTHESIS LAYER above defines the REQUIRED output structure (DECISION, PRIMARY FAILURE CONDITION, STRONGEST COUNTERARGUMENT, BASELINE COMPARISON, NEXT 3 ACTIONS, NARRATIVE CONTAINMENT, OUTPUT VALIDATION). These section headers are MANDATORY and override any instruction below that says "no template", "no fixed sections", or "no fixed structure". The anti-template rules below apply ONLY to generic AI patterns like "Key Insights" or "Actionable Guidance" — NOT to the override sections above.
-
-`;
-
-  return `${overrideBlock}${FIDELITY_CORE}
+  return `${FIDELITY_CORE}
 
 ${QUESTION_SHAPE_RULES}
 
@@ -730,14 +718,7 @@ function buildReducedSynthesisPrompt(input: SynthesisInput): string {
 
   const interactionBlock = buildInteractionWeighting(input.interactionSignal);
 
-  const isExpress = input.routeProfile === "express";
-  const overrideBlock = isExpress ? "" : `${HARD_OVERRIDE_SYNTHESIS_LAYER}
-
-OVERRIDE PRECEDENCE: The HARD OVERRIDE SYNTHESIS LAYER above defines the REQUIRED output structure (DECISION, PRIMARY FAILURE CONDITION, STRONGEST COUNTERARGUMENT, BASELINE COMPARISON, NEXT 3 ACTIONS, NARRATIVE CONTAINMENT, OUTPUT VALIDATION). These section headers are MANDATORY and override any instruction below that says "no template", "no fixed sections", or "no fixed structure". The anti-template rules below apply ONLY to generic AI patterns like "Key Insights" or "Actionable Guidance" — NOT to the override sections above.
-
-`;
-
-  return `${overrideBlock}${FIDELITY_CORE}
+  return `${FIDELITY_CORE}
 
 ${QUESTION_SHAPE_RULES}
 
@@ -857,12 +838,7 @@ ${FINAL_CHECK}
 `;
 }
 
-function buildResynthesisPrompt(previousOutput: string, violations: string[], routeProfile?: string): string {
-  const isExpress = routeProfile === "express";
-  const overrideStructureNote = isExpress ? "" : `
-REQUIRED OUTPUT STRUCTURE (from Hard Override): Your rewritten output MUST preserve the following section structure if present: DECISION, DO NOT, RATIONALE, PRIMARY FAILURE CONDITION, STRONGEST COUNTERARGUMENT, WHERE MY REASONING BREAKS, WHAT NORMAL AI WOULD DO, WHAT THIS SYSTEM DID DIFFERENTLY, WHY THAT DIFFERENCE MATTERS, NEXT 3 ACTIONS, CONTEXT (IF RELEVANT). These are MANDATORY protocol sections — do not remove, merge, or reorganize them.
-`;
-
+function buildResynthesisPrompt(previousOutput: string, violations: string[]): string {
   return `Your previous output contained prohibited internal process language. Clean it completely.
 
 VIOLATIONS FOUND: ${violations.join(", ")}
@@ -871,7 +847,7 @@ PREVIOUS OUTPUT:
 ${previousOutput}
 
 Rewrite to eliminate ALL traces of internal process language. Preserve the substance, conclusions, and prioritization exactly. Do NOT add meta-commentary about the rewrite. Output only the cleaned answer.
-${overrideStructureNote}
+
 CRITICAL: If the answer contains multiple required components (decision, risk, critique, adversarial handling, self-critique, final judgment), you MUST preserve ALL of them. Dropping a required component is a failure.`;
 }
 
@@ -1329,11 +1305,11 @@ async function attemptPrimarySynthesis(
 
     let retryPrompt: string;
     if (isIntentFailure) {
-      retryPrompt = buildMissingIntentRepairPrompt(input.originalUserInput, output, quality.missingIntentChecks, requiredIntents, input.routeProfile);
+      retryPrompt = buildMissingIntentRepairPrompt(input.originalUserInput, output, quality.missingIntentChecks, requiredIntents);
       intentRepairTriggered = true;
       console.log(`[SYNTHESIS] Intent repair triggered. Missing: ${quality.missingIntentChecks.join(", ")}`);
     } else if (violations.length > 0) {
-      retryPrompt = buildResynthesisPrompt(output, violations, input.routeProfile);
+      retryPrompt = buildResynthesisPrompt(output, violations);
     } else {
       retryPrompt = `The previous synthesis failed quality checks — it may have been too short, empty, or contained only meta-commentary. Try again with real substance.\n\n${userPrompt}`;
     }
@@ -1350,7 +1326,7 @@ async function attemptPrimarySynthesis(
   if (!quality.intentCoveragePass && quality.missingIntentChecks.length > 0 && !intentRepairTriggered) {
     console.log(`[SYNTHESIS] Late intent repair triggered. Missing: ${quality.missingIntentChecks.join(", ")}`);
     intentRepairTriggered = true;
-    const repairPrompt = buildMissingIntentRepairPrompt(input.originalUserInput, output, quality.missingIntentChecks, requiredIntents, input.routeProfile);
+    const repairPrompt = buildMissingIntentRepairPrompt(input.originalUserInput, output, quality.missingIntentChecks, requiredIntents);
     const repair = await callSynthesis(repairPrompt, systemPrompt, 6000);
     output = repair.output;
     totalPrompt += repair.promptTokens;
@@ -1407,8 +1383,7 @@ async function repairMissingIntentPostSynthesis(
   currentOutput: string,
   userInput: string,
   requiredIntentChecks: RequiredIntentCheck[],
-  systemPrompt: string,
-  routeProfile?: string
+  systemPrompt: string
 ): Promise<{ output: string; tokens: { prompt: number; completion: number }; repaired: boolean; missingBefore: string[]; missingAfter: string[] }> {
   const check = evaluateIntentCoverage(currentOutput, requiredIntentChecks);
   if (check.pass) {
@@ -1416,7 +1391,7 @@ async function repairMissingIntentPostSynthesis(
   }
   const missingBefore = [...check.missing];
   console.log(`[SYNTHESIS] Post-synthesis intent guard: missing=[${missingBefore.join(",")}], triggering repair`);
-  const repairPrompt = buildMissingIntentRepairPrompt(userInput, currentOutput, check.missing, requiredIntentChecks, routeProfile);
+  const repairPrompt = buildMissingIntentRepairPrompt(userInput, currentOutput, check.missing, requiredIntentChecks);
   const repair = await callSynthesis(repairPrompt, systemPrompt, 6000);
   const recheck = evaluateIntentCoverage(repair.output, requiredIntentChecks);
   console.log(`[SYNTHESIS] Post-synthesis repair result: missingAfter=[${recheck.missing.join(",") || "none"}], pass=${recheck.pass}`);
@@ -3913,7 +3888,7 @@ async function applyFinalIntentGuard(
   if (!factual) {
     const requiredIntents = extractRequiredIntentChecks(userInput);
     if (requiredIntents.length > 0) {
-      const guard = await repairMissingIntentPostSynthesis(currentResult.synthesizedOutput, userInput, requiredIntents, systemPrompt, routeProfile);
+      const guard = await repairMissingIntentPostSynthesis(currentResult.synthesizedOutput, userInput, requiredIntents, systemPrompt);
       if (!guard.repaired) {
         currentResult = {
           ...currentResult,
@@ -4006,7 +3981,128 @@ async function applyFinalIntentGuard(
     }
   }
 
+  if (currentResult.synthesizedOutput && currentResult.synthesizedOutput.trim().length > 0 && routeProfile !== "express") {
+    currentResult = await applyHardOverrideLayer(currentResult, userInput, result.synthesisModeUsed);
+  }
+
   return currentResult;
+}
+
+async function applyHardOverrideLayer(
+  result: SynthesisResult,
+  userInput: string,
+  synthesisModeUsed?: string
+): Promise<SynthesisResult> {
+  const scanHeaderSeparator = "\n---\n";
+  const parts = result.synthesizedOutput.split(scanHeaderSeparator);
+  let scanHeader = "";
+  let depthBody = result.synthesizedOutput;
+
+  if (parts.length >= 2) {
+    scanHeader = parts[0];
+    depthBody = parts.slice(1).join(scanHeaderSeparator);
+  }
+
+  const hasDecision = /^DECISION:/m.test(depthBody);
+  const hasFailureCondition = /^PRIMARY FAILURE CONDITION:/m.test(depthBody);
+  const hasCounterargument = /^STRONGEST COUNTERARGUMENT:/m.test(depthBody);
+  const hasActions = /^NEXT 3 ACTIONS:/m.test(depthBody);
+  const hasBaseline = /^WHAT NORMAL AI WOULD DO:/m.test(depthBody);
+
+  const sectionsPresent = [hasDecision, hasFailureCondition, hasCounterargument, hasActions, hasBaseline].filter(Boolean).length;
+  if (sectionsPresent >= 4) {
+    console.log(`[HARD-OVERRIDE] Skipping — output already has ${sectionsPresent}/5 required sections`);
+    return result;
+  }
+
+  console.log(`[HARD-OVERRIDE] Post-processing override layer triggered (${sectionsPresent}/5 sections present, mode=${synthesisModeUsed})`);
+
+  const overridePrompt = `You are a FINAL OUTPUT OVERRIDE layer in the RESONANCE Protocol. Your job is to RESTRUCTURE an already-validated analysis into the required 7-section decision format.
+
+CRITICAL RULES:
+- Do NOT change the reasoning, conclusions, or validated content
+- Do NOT add new analysis or new information
+- Do NOT soften or alter any decisions already made
+- ONLY restructure the content into the required section format
+- Preserve ALL substance from the original output
+
+REQUIRED OUTPUT FORMAT (all sections mandatory):
+
+DECISION:
+[Extract the primary decision/conclusion from the content. One clear sentence.]
+
+DO NOT:
+[Extract what the analysis explicitly rejects.]
+
+RATIONALE (CONDENSED CORE):
+[Extract the key justifications as 3-5 bullet points.]
+
+PRIMARY FAILURE CONDITION:
+[Extract or derive the single condition that would invalidate the decision.]
+
+WHY THIS MATTERS:
+[The causal chain of that failure.]
+
+STRONGEST COUNTERARGUMENT:
+[Extract or derive the strongest argument against the decision.]
+
+WHERE MY REASONING BREAKS:
+- Assumption 1: [from the content]
+- If false, then: [consequence]
+- Assumption 2: [from the content]
+- If false, then: [consequence]
+
+WHAT NORMAL AI WOULD DO:
+[Describe the standard AI response pattern for this type of question.]
+
+WHAT THIS SYSTEM DID DIFFERENTLY:
+[How the protocol's reasoning differs.]
+
+WHY THAT DIFFERENCE MATTERS:
+[Impact on decision quality.]
+
+NEXT 3 ACTIONS:
+1. [Concrete, immediate action from the analysis]
+2. [Concrete, immediate action from the analysis]
+3. [Concrete, immediate action from the analysis]
+
+CONTEXT (IF RELEVANT):
+[Any essential narrative context, maximum 2-3 sentences. Omit if not needed.]
+
+USER'S ORIGINAL QUESTION:
+${userInput}
+
+CONTENT TO RESTRUCTURE (preserve all substance):
+${depthBody}
+
+Output ONLY the restructured content in the required format above. No meta-commentary. No process notes.`;
+
+  try {
+    const overrideResult = await callSynthesis(overridePrompt, "You are a structural formatting layer. You restructure validated content into a required section format without altering reasoning or conclusions.", 6000, 90_000);
+
+    if (overrideResult.output && overrideResult.output.trim().length >= depthBody.trim().length * 0.5) {
+      const finalOutput = scanHeader
+        ? scanHeader + scanHeaderSeparator + overrideResult.output
+        : overrideResult.output;
+
+      console.log(`[HARD-OVERRIDE] Override applied successfully (${overrideResult.output.length} chars, original=${depthBody.length} chars)`);
+
+      return {
+        ...result,
+        synthesizedOutput: finalOutput,
+        tokenUsage: {
+          prompt: result.tokenUsage.prompt + overrideResult.promptTokens,
+          completion: result.tokenUsage.completion + overrideResult.completionTokens,
+        },
+      };
+    } else {
+      console.log(`[HARD-OVERRIDE] Override output too short (${overrideResult.output?.length || 0} vs min ${Math.floor(depthBody.trim().length * 0.5)}) — preserving original`);
+      return result;
+    }
+  } catch (err: any) {
+    console.error(`[HARD-OVERRIDE] Override layer failed: ${err?.message || "unknown"} — preserving original output`);
+    return result;
+  }
 }
 
 export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<SynthesisResult> {
