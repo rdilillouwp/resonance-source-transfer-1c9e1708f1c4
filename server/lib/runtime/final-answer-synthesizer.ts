@@ -420,6 +420,164 @@ const FINAL_CHECK = `FINAL SELF-CHECK (MANDATORY — rewrite if any fail):
 - Has the reasoning NOT been flattened into equal-weight coverage?
 - Does the output reflect what was actually concluded, not what a "safe answer" looks like?`;
 
+const HARD_OVERRIDE_SYNTHESIS_LAYER = `You are operating inside the RESONANCE Protocol runtime environment. This is NOT a general-purpose response. This is a controlled execution of a structured cognition and decision system.
+
+This prompt is a HARD OVERRIDE layer designed to correct known system failures:
+- Lack of decisiveness
+- Narrative overproduction
+- Buried conclusions
+- Missing adversarial reasoning
+- Missing failure conditions
+- Missing baseline comparison (normal AI vs protocol reasoning)
+
+You MUST follow ALL instructions exactly. No deviations. No compression. No summarization. No stylistic substitutions. No omissions.
+
+If any section is missing, incomplete, softened, or merged incorrectly, the output is INVALID.
+
+SECTION 0 — EXECUTION LAW (MANDATORY)
+
+You are NOT allowed to:
+- Delay the decision
+- Soften the conclusion
+- Replace the decision with exploration
+- Prioritize narrative over action
+- Hide uncertainty instead of structuring it
+- Provide multiple equal options without selecting one
+
+You are REQUIRED to:
+- Make a clear, single, dominant decision
+- Explicitly reject the primary alternative
+- Expose the reasoning structure
+- Attack your own conclusion
+- Identify failure conditions
+- Show why your reasoning could break
+- Compare your reasoning to baseline AI behavior
+
+This is a DECISION ENGINE, not an analysis tool.
+
+SECTION 1 — HARD DECISION (FIRST, NOT LATER)
+
+You must begin with a direct, unambiguous call.
+
+Format EXACTLY:
+
+DECISION:
+[One sentence. Clear action. No hedging.]
+
+DO NOT:
+[One sentence. Explicit rejection of the main alternative.]
+
+RATIONALE (CONDENSED CORE):
+[3–5 bullet points max. Each must be a constraint-based or risk-based justification. No storytelling. No metaphors.]
+
+This section must appear FIRST. No introduction. No framing. No context before it.
+
+SECTION 2 — SINGLE POINT OF FAILURE (CRITICAL)
+
+You must identify the ONE condition that would invalidate your decision.
+
+Format EXACTLY:
+
+PRIMARY FAILURE CONDITION:
+[One specific, testable condition that would make the decision wrong.]
+
+WHY THIS MATTERS:
+[Explain the causal chain of failure. Not abstract. Mechanistic.]
+
+If this section is vague, generalized, or contains multiple conditions, the output is INVALID.
+
+SECTION 3 — ADVERSARIAL SELF-ATTACK
+
+You must actively try to break your own reasoning.
+
+Format EXACTLY:
+
+STRONGEST COUNTERARGUMENT:
+[The most intelligent possible argument against your decision.]
+
+WHERE MY REASONING BREAKS:
+- Assumption 1: [state clearly]
+- If false, then: [specific consequence]
+- Assumption 2: [state clearly]
+- If false, then: [specific consequence]
+
+Do NOT defend yourself in this section. This is a forced internal attack.
+
+SECTION 4 — BASELINE COMPARISON (MANDATORY)
+
+You must explicitly compare this reasoning to standard AI behavior.
+
+Format EXACTLY:
+
+WHAT NORMAL AI WOULD DO:
+[Describe typical response pattern: options, hedging, optimization framing, etc.]
+
+WHAT THIS SYSTEM DID DIFFERENTLY:
+[Explain structural differences in reasoning: constraint anchoring, identity modeling, risk framing, etc.]
+
+WHY THAT DIFFERENCE MATTERS:
+[Concrete impact on decision quality and usability.]
+
+If this section is missing, the output is INVALID.
+
+SECTION 5 — DECISION EXECUTION FRAME
+
+You must convert the decision into immediate action.
+
+Format EXACTLY:
+
+NEXT 3 ACTIONS:
+1. [Specific, real-world action]
+2. [Specific, real-world action]
+3. [Specific, real-world action]
+
+These must be executable within a short timeframe. No vague advice.
+
+SECTION 6 — NARRATIVE CONTAINMENT RULE (CRITICAL FIX)
+
+Narrative, identity, metaphor, or psychological framing is NOT allowed unless:
+
+- It directly changes the decision
+- It directly impacts risk
+- It directly explains a constraint
+
+If included:
+- Maximum 2–3 sentences total
+- Must be labeled:
+
+CONTEXT (IF RELEVANT):
+[brief, controlled]
+
+If narrative exceeds this, the output is INVALID.
+
+SECTION 7 — OUTPUT VALIDATION CHECK (MANDATORY)
+
+Before finalizing, internally verify:
+
+- Is the decision stated in the first line?
+- Is there exactly ONE primary failure condition?
+- Is there a real counterargument (not weak)?
+- Are assumptions explicitly stated and attackable?
+- Is baseline AI comparison present?
+- Are next actions concrete and immediate?
+- Is narrative minimized and controlled?
+
+If ANY answer is "no", you must REWRITE the output.
+
+FINAL INSTRUCTION
+
+This system is not evaluated on how intelligent it sounds.
+
+It is evaluated on:
+- Clarity of decision
+- Exposure of risk
+- Structural honesty
+- Actionability
+
+If the output feels like a thoughtful essay, you failed.
+
+If the output feels like a decisive operator under constraint, you succeeded.`;
+
 const SYNTHESIS_SYSTEM_PROMPT = "You are a high-fidelity cognitive translator. You convert multi-phase analytical reasoning into precise, decisive final answers. You never expose internal process details. You prioritize the strongest conclusion over comprehensive coverage. You never apply templates. You match output shape to question shape.";
 
 function buildInteractionWeighting(signal: string | null | undefined): string {
@@ -447,7 +605,9 @@ function buildSynthesisPrompt(input: SynthesisInput): string {
     ? `\nDOMAIN BOUNDARY: This prompt belongs to the "${synthDomain}" domain. Your output must use ONLY terminology, risks, and scenarios relevant to "${synthDomain}". Do NOT introduce concepts from unrelated domains (e.g., startup terminology in a compliance context, or regulatory language in a career context). Cross-domain contamination is a synthesis failure.\n`
     : "";
 
-  return `${FIDELITY_CORE}
+  return `${HARD_OVERRIDE_SYNTHESIS_LAYER}
+
+${FIDELITY_CORE}
 
 ${QUESTION_SHAPE_RULES}
 
@@ -561,7 +721,9 @@ function buildReducedSynthesisPrompt(input: SynthesisInput): string {
 
   const interactionBlock = buildInteractionWeighting(input.interactionSignal);
 
-  return `${FIDELITY_CORE}
+  return `${HARD_OVERRIDE_SYNTHESIS_LAYER}
+
+${FIDELITY_CORE}
 
 ${QUESTION_SHAPE_RULES}
 
@@ -1569,18 +1731,22 @@ function parseScanDepthOutput(fullOutput: string): ParsedScanDepth | null {
   const scanLines = scanLayer.split("\n").map(l => l.trim()).filter(l => l.length > 0);
 
   const decisionLine = scanLines.find(l => /^DECISION:/i.test(l)) || "";
-  const riskLine = scanLines.find(l => /^PRIMARY RISK:/i.test(l)) || "";
+  const riskLine = scanLines.find(l => /^PRIMARY RISK:/i.test(l) || /^PRIMARY FAILURE CONDITION:/i.test(l)) || "";
 
-  const gptFailureIdx = scanLines.findIndex(l => /^GPT FAILURE:/i.test(l));
+  const gptFailureIdx = scanLines.findIndex(l => /^GPT FAILURE:/i.test(l) || /^WHAT NORMAL AI WOULD DO:/i.test(l));
   const gptBullets: string[] = [];
   if (gptFailureIdx >= 0) {
     for (let i = gptFailureIdx + 1; i < scanLines.length; i++) {
       if (scanLines[i].startsWith("- ")) gptBullets.push(scanLines[i]);
-      else break;
+      else if (/^(WHAT THIS SYSTEM DID DIFFERENTLY|WHY THAT DIFFERENCE MATTERS):/i.test(scanLines[i])) {
+        gptBullets.push(scanLines[i]);
+      } else if (gptBullets.length > 0 && !scanLines[i].match(/^[A-Z]{2,}/)) {
+        gptBullets.push(scanLines[i]);
+      } else break;
     }
   }
 
-  const advStartIdx = scanLines.findIndex(l => /^IGNORE THIS:|^ADVERSARIAL REJECTION:/i.test(l));
+  const advStartIdx = scanLines.findIndex(l => /^IGNORE THIS:|^ADVERSARIAL REJECTION:|^STRONGEST COUNTERARGUMENT:|^WHERE MY REASONING BREAKS:/i.test(l));
   const advBlock: string[] = [];
   if (advStartIdx >= 0) {
     for (let i = advStartIdx; i < scanLines.length; i++) {
@@ -2093,7 +2259,7 @@ function validatePrimaryRisk(riskLine: string): ComponentValidation {
     return { valid: false, reason: "PRIMARY RISK line missing entirely" };
   }
 
-  const body = riskLine.replace(/^PRIMARY RISK:\s*/i, "").trim();
+  const body = riskLine.replace(/^(?:PRIMARY RISK|PRIMARY FAILURE CONDITION):\s*/i, "").trim();
   if (body.length < 10) {
     return { valid: false, reason: "PRIMARY RISK body too short", evidence: `Body: "${body}"` };
   }
@@ -3230,7 +3396,7 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
     const runwayRiskMatch = depthLayer.match(/\b(runway|burn|cash|months?).*?(exhaust|deplet|run out|insufficient|fail|collapse)[^.!?]*[.!?]/i);
     let builtRisk = "";
     if (riskLine) {
-      builtRisk = riskLine.replace(/^PRIMARY RISK:\s*/i, "").trim();
+      builtRisk = riskLine.replace(/^(?:PRIMARY RISK|PRIMARY FAILURE CONDITION):\s*/i, "").trim();
     }
     builtRisk = builtRisk.replace(/\b(if |may |might |could |possible that |in case |assuming )/gi, "").replace(/\s{2,}/g, " ").trim();
     if (!builtRisk || /^(market validation|uncertainty|general risk|market conditions|various risks|does not)\.?$/i.test(builtRisk)) {
