@@ -558,7 +558,7 @@ export default function PublicHome() {
     setShowFeedbackForm(false);
     setFeedbackDismissed(false);
     setBypassResult(null);
-    setExecutionMode(null);
+    setExecutionMode("analyze");
     setComplexityWarning(null);
     setInteractionSignal(null);
     outputSeenRef.current = false;
@@ -584,7 +584,7 @@ export default function PublicHome() {
       setShowFeedbackForm(false);
       setFeedbackDismissed(false);
       setBypassResult(null);
-      setExecutionMode(null);
+      setExecutionMode("analyze");
       setComplexityWarning(null);
       setInteractionSignal(null);
       outputSeenRef.current = false;
