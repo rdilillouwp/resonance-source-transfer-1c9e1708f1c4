@@ -203,16 +203,19 @@ function clearAllTimers(refs: React.MutableRefObject<ReturnType<typeof setTimeou
   });
 }
 
+const MIN_VISIBLE_MS = 20000;
+const FADE_DURATION_MS = 2000;
+
 export default function InsightFeed({ phaseTimeline, completedCount, runState, totalPhases, executionTrace, integrityScore, totalRetries: globalRetries }: InsightFeedProps) {
   const [currentMessage, setCurrentMessage] = useState<FeedMessage | null>(null);
   const [visible, setVisible] = useState(false);
   const categoryRef = useRef<MessageCategory>("phase");
-  const rotationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const transitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const phaseChangeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const factIndexRef = useRef(Math.floor(Math.random() * DID_YOU_KNOW.length));
   const mountedRef = useRef(true);
   const lastMessageTimeRef = useRef<number>(0);
+  const pendingPhaseRef = useRef<string | null>(null);
 
   const activePhase = useMemo(() => {
     const active = phaseTimeline.find(p => p.state === "processing" || p.state === "retry");
@@ -225,6 +228,13 @@ export default function InsightFeed({ phaseTimeline, completedCount, runState, t
   );
 
   const getNextMessage = useCallback((): FeedMessage => {
+    const pending = pendingPhaseRef.current;
+    if (pending && (pending as PhaseKey) in PHASE_DESCRIPTIONS) {
+      pendingPhaseRef.current = null;
+      categoryRef.current = "phase";
+      return { text: PHASE_DESCRIPTIONS[pending as PhaseKey], category: "phase" };
+    }
+
     const cat = categoryRef.current;
     let nextCat: MessageCategory;
 
@@ -256,64 +266,72 @@ export default function InsightFeed({ phaseTimeline, completedCount, runState, t
     return () => { mountedRef.current = false; };
   }, []);
 
+  const getNextMessageRef = useRef(getNextMessage);
+  getNextMessageRef.current = getNextMessage;
+
+  const showAndScheduleRef = useRef<() => void>(() => {});
+  const scheduleRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    showAndScheduleRef.current = () => {
+      if (!mountedRef.current) return;
+      if (transitionTimerRef.current) { clearTimeout(transitionTimerRef.current); transitionTimerRef.current = null; }
+      if (fadeTimerRef.current) { clearTimeout(fadeTimerRef.current); fadeTimerRef.current = null; }
+      setVisible(false);
+      fadeTimerRef.current = setTimeout(() => {
+        if (!mountedRef.current) return;
+        fadeTimerRef.current = null;
+        const msg = getNextMessageRef.current();
+        setCurrentMessage(msg);
+        setVisible(true);
+        lastMessageTimeRef.current = Date.now();
+        scheduleRef.current();
+      }, FADE_DURATION_MS);
+    };
+
+    scheduleRef.current = () => {
+      if (transitionTimerRef.current) { clearTimeout(transitionTimerRef.current); transitionTimerRef.current = null; }
+      const delay = MIN_VISIBLE_MS + Math.random() * 2000;
+      transitionTimerRef.current = setTimeout(() => {
+        if (!mountedRef.current) return;
+        showAndScheduleRef.current();
+      }, delay);
+    };
+  });
+
   useEffect(() => {
     if (runState !== "running") {
-      clearAllTimers([rotationTimerRef, fadeTimerRef, phaseChangeTimerRef]);
+      clearAllTimers([transitionTimerRef, fadeTimerRef]);
+      pendingPhaseRef.current = null;
       setVisible(false);
       setCurrentMessage(null);
       return;
     }
 
-    const showNext = () => {
-      if (!mountedRef.current) return;
-      setVisible(false);
-      fadeTimerRef.current = setTimeout(() => {
-        if (!mountedRef.current) return;
-        const msg = getNextMessage();
-        setCurrentMessage(msg);
-        setVisible(true);
-        lastMessageTimeRef.current = Date.now();
-      }, 2000);
-    };
-
-    const scheduleNext = () => {
-      const interval = 15000 + Math.random() * 5000;
-      rotationTimerRef.current = setTimeout(() => {
-        showNext();
-        scheduleNext();
-      }, interval);
-    };
-
-    showNext();
-    scheduleNext();
+    showAndScheduleRef.current();
 
     return () => {
-      clearAllTimers([rotationTimerRef, fadeTimerRef]);
+      clearAllTimers([transitionTimerRef, fadeTimerRef]);
     };
-  }, [runState, getNextMessage]);
+  }, [runState]);
 
   useEffect(() => {
-    if (runState === "running" && activePhase && (activePhase as PhaseKey) in PHASE_DESCRIPTIONS) {
-      if (phaseChangeTimerRef.current) { clearTimeout(phaseChangeTimerRef.current); phaseChangeTimerRef.current = null; }
-      const timeSinceLastMessage = Date.now() - lastMessageTimeRef.current;
-      const minVisibleTime = 7000;
-      const deferDelay = Math.max(0, minVisibleTime - timeSinceLastMessage);
-      phaseChangeTimerRef.current = setTimeout(() => {
+    if (runState !== "running") return;
+    if (!activePhase || !((activePhase as PhaseKey) in PHASE_DESCRIPTIONS)) return;
+
+    pendingPhaseRef.current = activePhase;
+
+    const timeSinceLast = Date.now() - lastMessageTimeRef.current;
+    if (timeSinceLast >= MIN_VISIBLE_MS) {
+      showAndScheduleRef.current();
+    } else {
+      if (transitionTimerRef.current) { clearTimeout(transitionTimerRef.current); transitionTimerRef.current = null; }
+      const remaining = MIN_VISIBLE_MS - timeSinceLast;
+      transitionTimerRef.current = setTimeout(() => {
         if (!mountedRef.current) return;
-        setVisible(false);
-        fadeTimerRef.current = setTimeout(() => {
-          if (!mountedRef.current) return;
-          setCurrentMessage({ text: PHASE_DESCRIPTIONS[activePhase as PhaseKey], category: "phase" });
-          categoryRef.current = "phase";
-          setVisible(true);
-          lastMessageTimeRef.current = Date.now();
-        }, 2000);
-        phaseChangeTimerRef.current = null;
-      }, deferDelay);
+        showAndScheduleRef.current();
+      }, remaining);
     }
-    return () => {
-      if (phaseChangeTimerRef.current) { clearTimeout(phaseChangeTimerRef.current); phaseChangeTimerRef.current = null; }
-    };
   }, [activePhase, runState]);
 
   if (runState !== "running" || !currentMessage) return null;

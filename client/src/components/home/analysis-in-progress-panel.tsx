@@ -160,7 +160,7 @@ function SubheaderMessage({
   if (badge === "Complete") return <span>All checks passed — results ready</span>;
   if (badge === "Interrupted") return <span>Analysis interrupted — output held for review</span>;
   if (badge === "Error") return <span>Unable to complete analysis</span>;
-  if (isSlow) return <span>Taking longer than expected — ensuring accuracy</span>;
+  if (isSlow) return <span>Running additional verification passes</span>;
   if (badge === "Adjusting") return <span>Rechecking output accuracy</span>;
   if (badge === "Finalizing") return <span>Assembling final results</span>;
   if (badge === "Validating") return <span>Running final validation checks</span>;
