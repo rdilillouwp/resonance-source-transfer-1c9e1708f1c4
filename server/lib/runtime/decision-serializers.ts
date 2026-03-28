@@ -211,7 +211,7 @@ export function buildValidatorFailsafeOutput(
     .filter(([, v]) => !v.valid)
     .map(([k]) => k);
 
-  const hasLeakage = failedValidators.includes("privateLeakage") || failedValidators.includes("boundaryIntegrity");
+  const hasLeakage = failedValidators.includes("noPrivateLeakage") || failedValidators.includes("serializerBoundary");
   
   if (hasLeakage) {
     return [
