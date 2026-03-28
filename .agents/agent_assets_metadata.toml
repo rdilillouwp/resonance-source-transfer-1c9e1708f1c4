@@ -444,3 +444,9 @@ id = "PiUBE-gzjLn0pa05SXA1Y"
 uri = "file://.local/constraint-binding-test-report.md"
 type = "text"
 title = "Constraint State Binding — Full Test Report"
+
+[[outputs]]
+id = "4lilctEpaw7flXf8EtENY"
+uri = "file://resonance-protocol.tar.gz"
+type = "unspecified"
+title = "RESONANCE Protocol - Full Project Download"
