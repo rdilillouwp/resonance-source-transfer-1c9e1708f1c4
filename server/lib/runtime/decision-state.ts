@@ -231,27 +231,47 @@ export function mergeStateDelta(
   if (delta.finalDecision !== undefined && delta.finalDecision !== state.finalDecision) {
     if (state.authority.decisionLocked && tier > 1) {
       rejected.push(`${sourcePhase} (tier ${tier}) attempted to change locked decision`);
+      merged.overrideAuditTrail = [
+        ...state.overrideAuditTrail,
+        {
+          previousDecision: state.finalDecision || "",
+          newDecision: delta.finalDecision,
+          sourcePhase,
+          reason: `tier_${tier}_rejected`,
+          triggeringCondition: "authority_block",
+          timestamp: new Date().toISOString(),
+        },
+      ];
     } else if (tier <= 1 || !state.authority.decisionLocked) {
-      if (state.finalDecision && state.authority.decisionLocked) {
+      if (state.finalDecision) {
         merged.overrideAuditTrail = [
           ...state.overrideAuditTrail,
           {
             previousDecision: state.finalDecision,
             newDecision: delta.finalDecision,
             sourcePhase,
-            reason: "tier_1_override",
-            triggeringCondition: "governing_phase_update",
+            reason: state.authority.decisionLocked ? "tier_1_override" : "progressive_update",
+            triggeringCondition: state.authority.decisionLocked ? "governing_phase_update" : "progressive_phase_completion",
             timestamp: new Date().toISOString(),
           },
         ];
-        merged.authority = {
-          ...merged.authority,
-          overrideTriggered: true,
-          overrideReason: "governing_phase_update",
-          overrideSourcePhase: sourcePhase,
-        };
+        if (state.authority.decisionLocked) {
+          merged.authority = {
+            ...merged.authority,
+            overrideTriggered: true,
+            overrideReason: "governing_phase_update",
+            overrideSourcePhase: sourcePhase,
+          };
+        }
       }
       merged.finalDecision = delta.finalDecision;
+      if (!state.authority.decisionLocked && tier <= 1) {
+        merged.authority = {
+          ...merged.authority,
+          decisionLocked: true,
+          lockPhase: sourcePhase,
+        };
+      }
     }
   }
 

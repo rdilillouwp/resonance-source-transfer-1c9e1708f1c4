@@ -1205,22 +1205,27 @@ async function progressiveDecisionStateMerge(
   }
   const transitions = sessionTransitionLogs.get(sessionId)!;
 
-  for (const field of deltaKeys) {
-    transitions.push({
-      phaseId,
-      field,
-      rejected: false,
-    });
-  }
+  const rejectedFields = new Set<string>();
   for (const reason of mergeResult.rejected) {
     const fieldMatch = reason.match(/modify (?:governing field: )?(\w+)|set (\w+)|change (\w+)/);
     const rejectedField = fieldMatch?.[1] || fieldMatch?.[2] || fieldMatch?.[3] || "unknown";
+    rejectedFields.add(rejectedField);
     transitions.push({
       phaseId,
       field: rejectedField,
       rejected: true,
       reason,
     });
+  }
+
+  for (const field of deltaKeys) {
+    if (!rejectedFields.has(field)) {
+      transitions.push({
+        phaseId,
+        field,
+        rejected: false,
+      });
+    }
   }
 
   if (mergeResult.rejected.length > 0) {
