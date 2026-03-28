@@ -235,10 +235,11 @@ ${missingDescriptions}
 RULES:
 - Preserve the existing strong content. Do NOT remove already-good material.
 - Directly address each missing component listed above.
-- Do NOT add headers unless the answer naturally supports them.
 - Do NOT become longer than necessary.
 - Do NOT add filler or generic coverage.
 - Maintain decisiveness and priority.
+
+REQUIRED OUTPUT STRUCTURE (from Hard Override): Your revised output MUST preserve the following section structure if present: DECISION, DO NOT, RATIONALE, PRIMARY FAILURE CONDITION, STRONGEST COUNTERARGUMENT, WHERE MY REASONING BREAKS, WHAT NORMAL AI WOULD DO, WHAT THIS SYSTEM DID DIFFERENTLY, WHY THAT DIFFERENCE MATTERS, NEXT 3 ACTIONS, CONTEXT (IF RELEVANT). These are MANDATORY protocol sections — do not remove, merge, or reorganize them. Add the missing components within this structure.
 
 ORIGINAL USER QUESTION:
 ${userInput}
@@ -607,6 +608,8 @@ function buildSynthesisPrompt(input: SynthesisInput): string {
 
   return `${HARD_OVERRIDE_SYNTHESIS_LAYER}
 
+OVERRIDE PRECEDENCE: The HARD OVERRIDE SYNTHESIS LAYER above defines the REQUIRED output structure (DECISION, PRIMARY FAILURE CONDITION, STRONGEST COUNTERARGUMENT, BASELINE COMPARISON, NEXT 3 ACTIONS, NARRATIVE CONTAINMENT, OUTPUT VALIDATION). These section headers are MANDATORY and override any instruction below that says "no template", "no fixed sections", or "no fixed structure". The anti-template rules below apply ONLY to generic AI patterns like "Key Insights" or "Actionable Guidance" — NOT to the override sections above.
+
 ${FIDELITY_CORE}
 
 ${QUESTION_SHAPE_RULES}
@@ -722,6 +725,8 @@ function buildReducedSynthesisPrompt(input: SynthesisInput): string {
   const interactionBlock = buildInteractionWeighting(input.interactionSignal);
 
   return `${HARD_OVERRIDE_SYNTHESIS_LAYER}
+
+OVERRIDE PRECEDENCE: The HARD OVERRIDE SYNTHESIS LAYER above defines the REQUIRED output structure (DECISION, PRIMARY FAILURE CONDITION, STRONGEST COUNTERARGUMENT, BASELINE COMPARISON, NEXT 3 ACTIONS, NARRATIVE CONTAINMENT, OUTPUT VALIDATION). These section headers are MANDATORY and override any instruction below that says "no template", "no fixed sections", or "no fixed structure". The anti-template rules below apply ONLY to generic AI patterns like "Key Insights" or "Actionable Guidance" — NOT to the override sections above.
 
 ${FIDELITY_CORE}
 
@@ -851,7 +856,9 @@ VIOLATIONS FOUND: ${violations.join(", ")}
 PREVIOUS OUTPUT:
 ${previousOutput}
 
-Rewrite to eliminate ALL traces of internal process language. Preserve the substance, conclusions, and prioritization exactly. Do NOT add any fixed template or section structure. Do NOT add meta-commentary about the rewrite. Output only the cleaned answer.
+Rewrite to eliminate ALL traces of internal process language. Preserve the substance, conclusions, and prioritization exactly. Do NOT add meta-commentary about the rewrite. Output only the cleaned answer.
+
+REQUIRED OUTPUT STRUCTURE (from Hard Override): Your rewritten output MUST preserve the following section structure if present: DECISION, DO NOT, RATIONALE, PRIMARY FAILURE CONDITION, STRONGEST COUNTERARGUMENT, WHERE MY REASONING BREAKS, WHAT NORMAL AI WOULD DO, WHAT THIS SYSTEM DID DIFFERENTLY, WHY THAT DIFFERENCE MATTERS, NEXT 3 ACTIONS, CONTEXT (IF RELEVANT). These are MANDATORY protocol sections — do not remove, merge, or reorganize them.
 
 CRITICAL: If the answer contains multiple required components (decision, risk, critique, adversarial handling, self-critique, final judgment), you MUST preserve ALL of them. Dropping a required component is a failure.`;
 }
@@ -1717,6 +1724,7 @@ interface ParsedScanDepth {
   riskLine: string;
   gptBullets: string[];
   advBlock: string[];
+  nextActionsBlock: string[];
 }
 
 function parseScanDepthOutput(fullOutput: string): ParsedScanDepth | null {
@@ -1755,7 +1763,24 @@ function parseScanDepthOutput(fullOutput: string): ParsedScanDepth | null {
     }
   }
 
-  return { scanLayer, depthLayer, scanLines, decisionLine, riskLine, gptBullets, advBlock };
+  const nextActionsIdx = scanLines.findIndex(l => /^NEXT \d+ ACTIONS?:/i.test(l));
+  const nextActionsBlock: string[] = [];
+  if (nextActionsIdx >= 0) {
+    nextActionsBlock.push(scanLines[nextActionsIdx]);
+    for (let i = nextActionsIdx + 1; i < scanLines.length; i++) {
+      if (/^\d+\.\s+/.test(scanLines[i]) || scanLines[i].startsWith("- ")) {
+        nextActionsBlock.push(scanLines[i]);
+      } else break;
+    }
+  }
+
+  const depthActionsMatch = depthLayer.match(/NEXT \d+ ACTIONS?:\s*\n((?:\d+\.\s+[^\n]+\n?){1,5})/i);
+  if (nextActionsBlock.length === 0 && depthActionsMatch) {
+    const lines = depthActionsMatch[0].split("\n").map(l => l.trim()).filter(l => l.length > 0);
+    nextActionsBlock.push(...lines);
+  }
+
+  return { scanLayer, depthLayer, scanLines, decisionLine, riskLine, gptBullets, advBlock, nextActionsBlock };
 }
 
 function extractBaselineTarget(userInput: string): string | null {
@@ -3331,7 +3356,7 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
     };
   }
 
-  let { scanLayer, depthLayer, scanLines, decisionLine, riskLine, gptBullets, advBlock } = parsed;
+  let { scanLayer, depthLayer, scanLines, decisionLine, riskLine, gptBullets, advBlock, nextActionsBlock } = parsed;
   const hasAdversarial = detectAdversarialContent(userInput);
   const enforcements: string[] = [];
 
