@@ -11,6 +11,24 @@ export interface PublicDecisionOutput {
   monitoringSignal?: string;
 }
 
+function sanitizeForPublic(text: string): string {
+  return text
+    .replace(/^#{1,4}\s+SECTION\s+\d+[^\n]*/gm, "")
+    .replace(/^#{1,4}\s+[A-Z][^\n]*/gm, "")
+    .replace(/^SECTION\s+\d+[^\n]*/gm, "")
+    .replace(/^(?:ACTIVE|RESOLVED)\s+CONSTRAINTS?:\s*None\s*/gm, "")
+    .replace(/^-\s*(?:No dominant constraint|Confidence adjustment)[^\n]*/gm, "")
+    .replace(/^(?:TIME-SENSITIVE|CONTRADICTIONS?):\s*[^\n]*/gm, "")
+    .replace(/^RATIONALE\s*\(CONDENSED CORE\):\s*/gm, "")
+    .replace(/════+/g, "")
+    .replace(/\(family:\s*\w+\s*/g, "(")
+    .replace(/^\s*\d+\.\s*(?=\S)/gm, "")
+    .replace(/^None\s*$/gm, "")
+    .replace(/\(\s*\)/g, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 export function composePublicDecision(
   decisionState: DecisionState
 ): PublicDecisionOutput | null {
@@ -30,11 +48,11 @@ export function composePublicDecision(
   const confidence = buildConfidenceLabel(decisionState);
 
   const output: PublicDecisionOutput = {
-    decision: decisionState.finalDecision,
-    primaryRisk: decisionState.primaryRisk || "Risk assessment pending",
-    why,
-    whatCouldMakeThisWrong,
-    nextStep,
+    decision: sanitizeForPublic(decisionState.finalDecision),
+    primaryRisk: sanitizeForPublic(decisionState.primaryRisk || "Risk assessment pending"),
+    why: sanitizeForPublic(why),
+    whatCouldMakeThisWrong: sanitizeForPublic(whatCouldMakeThisWrong),
+    nextStep: sanitizeForPublic(nextStep),
   };
 
   if (confidence) {

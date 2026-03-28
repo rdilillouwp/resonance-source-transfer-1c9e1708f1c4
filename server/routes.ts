@@ -643,6 +643,46 @@ async function runSequentialLoop(
             },
           });
           console.log(`[SYNTHESIS] Session ${sessionId}: Sequential loop fallback synthesis complete (${synthResult.synthesizedOutput.length} chars, mode=${synthResult.synthesisModeUsed})`);
+
+          try {
+            const { extractDecisionStateFromSynthesis, finalizeDecisionState } = await import("./lib/runtime/decision-state");
+            const { serializePublicDecisionOutput } = await import("./lib/runtime/decision-serializers");
+            const { runAllDecisionValidators } = await import("./lib/runtime/decision-validators");
+
+            const currentAI = (preSynthSession.adaptiveIntelligence as Record<string, any>) || {};
+            const confidenceLevel = (currentAI.confidenceLevel as string) || undefined;
+
+            const decisionState = extractDecisionStateFromSynthesis(
+              synthResult.synthesizedOutput,
+              sessionId,
+              synthOriginalInput,
+              synthRouteProfile,
+              synthPhaseOutputs.length,
+              confidenceLevel,
+              currentAI
+            );
+
+            const finalState = finalizeDecisionState(decisionState);
+            const publicOutput = serializePublicDecisionOutput(finalState);
+
+            const privateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
+            const validationResults = runAllDecisionValidators(publicOutput, finalState, privateArtifacts);
+
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              decisionState: finalState,
+              publicDecisionOutput: publicOutput,
+              decisionValidation: {
+                allPassed: validationResults.allPassed,
+                results: Object.fromEntries(
+                  Object.entries(validationResults.results).map(([k, v]) => [k, { valid: v.valid, errorCount: v.errors.length, warningCount: v.warnings.length }])
+                ),
+              },
+            });
+
+            console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted (decision=${!!finalState.finalDecision}, risk=${!!finalState.primaryRisk}, validation=${validationResults.allPassed ? "PASS" : "FAIL"}, publicOutput=${publicOutput.length} chars)`);
+          } catch (dsErr: any) {
+            console.error(`[DECISION-STATE] Session ${sessionId}: DecisionState extraction failed:`, dsErr?.message || dsErr);
+          }
         } else {
           console.warn(`[SYNTHESIS] Session ${sessionId}: No phase outputs or standard output available for fallback synthesis`);
         }
@@ -706,6 +746,46 @@ async function runSequentialLoop(
             },
           });
           console.log(`[SEQ-SYNTHESIS-SAFETY] Session ${sessionId}: Safety net synthesis complete via ${synthResult.synthesisModeUsed} (${synthResult.synthesizedOutput.length} chars)`);
+
+          try {
+            const { extractDecisionStateFromSynthesis, finalizeDecisionState } = await import("./lib/runtime/decision-state");
+            const { serializePublicDecisionOutput } = await import("./lib/runtime/decision-serializers");
+            const { runAllDecisionValidators } = await import("./lib/runtime/decision-validators");
+
+            const currentAI = (freshSession.adaptiveIntelligence as Record<string, any>) || {};
+            const confidenceLevel = (currentAI.confidenceLevel as string) || undefined;
+
+            const decisionState = extractDecisionStateFromSynthesis(
+              synthResult.synthesizedOutput,
+              sessionId,
+              safetyInput,
+              safetyRouteProfile,
+              safetyPhaseOutputs.length,
+              confidenceLevel,
+              currentAI
+            );
+
+            const finalState = finalizeDecisionState(decisionState);
+            const publicOutput = serializePublicDecisionOutput(finalState);
+
+            const privateArtifacts = safetyPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
+            const validationResults = runAllDecisionValidators(publicOutput, finalState, privateArtifacts);
+
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              decisionState: finalState,
+              publicDecisionOutput: publicOutput,
+              decisionValidation: {
+                allPassed: validationResults.allPassed,
+                results: Object.fromEntries(
+                  Object.entries(validationResults.results).map(([k, v]) => [k, { valid: v.valid, errorCount: v.errors.length, warningCount: v.warnings.length }])
+                ),
+              },
+            });
+
+            console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted via safety net (decision=${!!finalState.finalDecision}, risk=${!!finalState.primaryRisk}, validation=${validationResults.allPassed ? "PASS" : "FAIL"}, publicOutput=${publicOutput.length} chars)`);
+          } catch (dsErr: any) {
+            console.error(`[DECISION-STATE] Session ${sessionId}: DecisionState extraction failed in safety net:`, dsErr?.message || dsErr);
+          }
         }
       } catch (synthErr: any) {
         console.error(`[SEQ-SYNTHESIS-SAFETY] Session ${sessionId}: Safety net synthesis failed:`, synthErr?.message || synthErr);
@@ -4699,6 +4779,46 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                 },
               });
               console.log(`[SYNTHESIS] Session ${session.id}: Test-run fallback synthesis complete (${synthResult.synthesizedOutput.length} chars, mode=${synthResult.synthesisModeUsed})`);
+
+              try {
+                const { extractDecisionStateFromSynthesis, finalizeDecisionState } = await import("./lib/runtime/decision-state");
+                const { serializePublicDecisionOutput } = await import("./lib/runtime/decision-serializers");
+                const { runAllDecisionValidators } = await import("./lib/runtime/decision-validators");
+
+                const currentAI = (testSession.adaptiveIntelligence as Record<string, any>) || {};
+                const confidenceLevel = (currentAI.confidenceLevel as string) || undefined;
+
+                const decisionState = extractDecisionStateFromSynthesis(
+                  synthResult.synthesizedOutput,
+                  session.id,
+                  synthOriginalInput,
+                  routeProfile || "test_mode",
+                  synthPhaseOutputs.length,
+                  confidenceLevel,
+                  currentAI
+                );
+
+                const finalState = finalizeDecisionState(decisionState);
+                const publicOutput = serializePublicDecisionOutput(finalState);
+
+                const privateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
+                const validationResults = runAllDecisionValidators(publicOutput, finalState, privateArtifacts);
+
+                await storage.updateSessionAdaptiveIntelligence(session.id, {
+                  decisionState: finalState,
+                  publicDecisionOutput: publicOutput,
+                  decisionValidation: {
+                    allPassed: validationResults.allPassed,
+                    results: Object.fromEntries(
+                      Object.entries(validationResults.results).map(([k, v]) => [k, { valid: v.valid, errorCount: v.errors.length, warningCount: v.warnings.length }])
+                    ),
+                  },
+                });
+
+                console.log(`[DECISION-STATE] Session ${session.id}: DecisionState extracted (decision=${!!finalState.finalDecision}, risk=${!!finalState.primaryRisk}, validation=${validationResults.allPassed ? "PASS" : "FAIL"}, publicOutput=${publicOutput.length} chars)`);
+              } catch (dsErr: any) {
+                console.error(`[DECISION-STATE] Session ${session.id}: DecisionState extraction failed:`, dsErr?.message || dsErr);
+              }
             }
           } else if (testSession?.synthesizedOutput) {
             console.log(`[SYNTHESIS] Session ${session.id}: synthesizedOutput already present (${testSession.synthesizedOutput.length} chars) — skipping test-run fallback`);
@@ -9010,7 +9130,9 @@ Be specific about content differences, not process details. Do not mention inter
 
         if (!isAdmin && hasPublicDecisionOutput) {
           protocolOutput = aiData.publicDecisionOutput;
-        } else if (session.synthesizedOutput) {
+        } else if (!isAdmin && !hasPublicDecisionOutput && session.synthesizedOutput) {
+          protocolOutput = "Analysis complete. Decision output is being finalized.";
+        } else if (isAdmin && session.synthesizedOutput) {
           protocolOutput = sanitizeProtocolOutput(session.synthesizedOutput);
         } else if (status === "finalizing") {
           if (isAdmin) {
@@ -9020,7 +9142,7 @@ Be specific about content differences, not process details. Do not mention inter
               protocolOutput = sanitizeProtocolOutput((lastPassedLog.output || "").slice(0, 50000));
             }
           }
-        } else {
+        } else if (isAdmin) {
           const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
           const lastPassedLog = passedLogs[0];
           if (lastPassedLog?.output) {
@@ -9241,9 +9363,15 @@ Be specific about content differences, not process details. Do not mention inter
       }
 
       let protocolOutput: string | null = null;
-      if (session.synthesizedOutput) {
+      const viewAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
+      const viewHasPublicDecision = !!(viewAiData.publicDecisionOutput && typeof viewAiData.publicDecisionOutput === "string" && viewAiData.publicDecisionOutput.length > 30);
+      if (!isAdminViewer && viewHasPublicDecision) {
+        protocolOutput = viewAiData.publicDecisionOutput;
+      } else if (!isAdminViewer && session.synthesizedOutput) {
+        protocolOutput = "Analysis complete. Decision output is being finalized.";
+      } else if (session.synthesizedOutput) {
         protocolOutput = sanitizeProtocolOutput(session.synthesizedOutput);
-      } else {
+      } else if (isAdminViewer) {
         protocolOutput = rawProtocolOutput;
       }
 
@@ -9299,14 +9427,23 @@ Be specific about content differences, not process details. Do not mention inter
       })();
 
       const hasSynthesizedOutput = !!session.synthesizedOutput;
-      const compressionResult = hasSynthesizedOutput
-        ? { renderedOutput: sanitizeProtocolOutput(session.synthesizedOutput!), renderedCompressionLevel: "NONE" as const, decisiveReasoningElements: [], compressionIntegrityPass: true }
-        : compressOutput(
+      const compressionResult = (() => {
+        if (!isAdminViewer && viewHasPublicDecision) {
+          return { renderedOutput: viewAiData.publicDecisionOutput as string, renderedCompressionLevel: "NONE" as const, decisiveReasoningElements: [], compressionIntegrityPass: true };
+        }
+        if (!isAdminViewer && hasSynthesizedOutput) {
+          return { renderedOutput: "Analysis complete. Decision output is being finalized.", renderedCompressionLevel: "NONE" as const, decisiveReasoningElements: [], compressionIntegrityPass: true };
+        }
+        if (hasSynthesizedOutput) {
+          return { renderedOutput: sanitizeProtocolOutput(session.synthesizedOutput!), renderedCompressionLevel: "NONE" as const, decisiveReasoningElements: [], compressionIntegrityPass: true };
+        }
+        return compressOutput(
             rawProtocolOutput,
             passedLogs[0]?.output?.slice(0, 50000) || null,
             effectiveDisplayMode,
             { executionPath: session.executionPath || undefined }
           );
+      })();
 
       const compressedStandardOutput = session.standardOutput || null;
 

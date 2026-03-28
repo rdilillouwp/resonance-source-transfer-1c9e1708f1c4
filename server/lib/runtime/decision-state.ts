@@ -533,12 +533,20 @@ function classifyDecisionMode(userInput: string): DecisionState["decisionMode"] 
 
 function extractSection(text: string, header: string): string | null {
   const escapedHeader = header.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(`(?:^|\\n)\\s*${escapedHeader}[:\\s]*\\n?([^\\n](?:[\\s\\S]*?)?)(?=\\n\\s*[A-Z][A-Z\\s]{3,}[:\\s]*\\n|$)`, "i");
+  const sectionTerminator = `\\n\\s*(?:[A-Z][A-Z ]{3,}:\\s|#{1,4}\\s+(?:SECTION|[A-Z])|════)`;
+  const exactHeader = `(?:^|\\n)\\s*${escapedHeader}(?:\\s*:)\\s*\\n?`;
+  const pattern = new RegExp(`${exactHeader}([^\\n](?:[\\s\\S]*?)?)(?=${sectionTerminator}|$)`);
   const match = pattern.exec(text);
   if (!match) return null;
-  const result = match[1].trim();
+  let result = match[1].trim();
   if (result.length < 3) return null;
-  return result.replace(/^[\[（\(]/, "").replace(/[\]）\)]$/, "").trim();
+  result = result.replace(/^[\[（\(]/, "").replace(/[\]）\)]$/, "").trim();
+  const maxLen = 500;
+  if (result.length > maxLen) {
+    const cutPoint = result.lastIndexOf(".", maxLen);
+    result = cutPoint > 100 ? result.slice(0, cutPoint + 1) : result.slice(0, maxLen);
+  }
+  return result;
 }
 
 function extractBulletAfter(text: string, header: string): string | null {
