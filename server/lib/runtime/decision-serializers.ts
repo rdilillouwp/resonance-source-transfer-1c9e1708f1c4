@@ -1,5 +1,6 @@
 import type { DecisionState } from "./decision-state";
 import { validatePublicSerializerBoundary } from "./decision-validators";
+import { applySynthesisCorrectionLayer, buildCorrectionLayerErrorOutput } from "./synthesis-correction-layer";
 
 export interface PublicDecisionOutput {
   decision: string;
@@ -145,6 +146,25 @@ function buildConfidenceLabel(state: DecisionState): string | null {
 }
 
 export function serializePublicDecisionOutput(
+  decisionState: DecisionState
+): string {
+  const correctionResult = applySynthesisCorrectionLayer(decisionState);
+
+  if (correctionResult.success && correctionResult.output) {
+    console.log(`[PUBLIC-SERIALIZER] Synthesis correction layer applied successfully (${correctionResult.corrections.length} corrections)`);
+    return correctionResult.output;
+  }
+
+  if (correctionResult.hardFail) {
+    console.error("[PUBLIC-SERIALIZER] Synthesis correction layer hard-failed:", correctionResult.hardFailReason);
+    return buildCorrectionLayerErrorOutput(correctionResult.hardFailReason || "Unknown correction failure");
+  }
+
+  console.warn("[PUBLIC-SERIALIZER] Synthesis correction layer returned no output, falling back to legacy serializer");
+  return legacySerializePublicDecisionOutput(decisionState);
+}
+
+function legacySerializePublicDecisionOutput(
   decisionState: DecisionState
 ): string {
   const composed = composePublicDecision(decisionState);

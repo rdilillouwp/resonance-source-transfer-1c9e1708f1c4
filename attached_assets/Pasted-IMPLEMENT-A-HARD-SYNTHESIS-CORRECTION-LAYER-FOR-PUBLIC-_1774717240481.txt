@@ -1,0 +1,249 @@
+IMPLEMENT A HARD SYNTHESIS CORRECTION LAYER FOR PUBLIC OUTPUT IN RESONANCE.
+
+THIS IS NOT OPTIONAL.
+THIS IS NOT STYLING.
+THIS IS NOT A SUGGESTION.
+
+THIS IS A MANDATORY POST-PROCESSING LAYER THAT OPERATES AFTER:
+- CDL (Constraint Dominance Lock)
+- Phase 2 (Decision Stability)
+- Phase 3 (Adversarial Pressure)
+- Phase 4 (Execution Binding)
+- Phase 5 (Monitoring)
+- All validation + enforcement layers
+- Final DecisionState is already complete
+
+This layer ONLY transforms DecisionState → Public Output.
+
+It MUST NOT:
+- access raw phase outputs
+- access private cognition text
+- access repair logs
+- access validation chatter
+- reconstruct reasoning from internal logs
+
+It MUST ONLY read from DecisionState.
+
+==================================================
+SECTION 1 — INPUT CONTRACT
+==================================================
+
+Input:
+DecisionState (fully finalized and frozen)
+
+Required fields:
+- finalDecision
+- primaryRisk
+- dominantConstraint
+- assumptionStatus
+- stability
+- pressure
+- execution
+- monitoring
+
+If any required field is missing:
+→ FAIL HARD
+→ DO NOT FALL BACK TO RAW OUTPUT
+→ RETURN STRUCTURED ERROR
+
+==================================================
+SECTION 2 — OUTPUT CONTRACT (NON-NEGOTIABLE)
+==================================================
+
+Public output MUST follow EXACTLY this structure:
+
+DECISION:
+[finalDecision]
+
+PRIMARY RISK:
+[primaryRisk]
+
+WHY:
+[clean, linear explanation derived ONLY from dominantConstraint + 1–2 supporting facts]
+
+WHAT WOULD MAKE THIS WRONG:
+[explicit, measurable reversal condition OR clearly defined failure signal]
+
+DO THIS NEXT:
+[actionable, specific, operational instruction]
+
+CONFIDENCE:
+[High / Medium / Low — MUST be justified internally but NOT verbose]
+
+Nothing else.
+
+No extra sections.
+No headers beyond these.
+No metadata.
+No logs.
+No phase references.
+
+==================================================
+SECTION 3 — SYNTHESIS RULES (STRICT)
+==================================================
+
+RULE 1 — NO NESTED STRUCTURES
+- No parentheses inside parentheses
+- No recursive clauses
+- No “the alternative (X) was rejected because (Y (Z))”
+- If detected → REWRITE
+
+RULE 2 — NO INTERNAL LANGUAGE LEAKAGE
+BANNED PHRASES:
+- “the system determined”
+- “the alternative was rejected”
+- “based on analysis”
+- “phase X shows”
+- “validator”
+- “repair”
+- “constraint dominance lock”
+- “adversarial test”
+- “monitoring layer”
+
+If detected → REMOVE AND REWRITE
+
+RULE 3 — LINEAR REASONING ONLY
+WHY must follow:
+
+[Dominant constraint]
+→ [Key supporting fact 1]
+→ [Key supporting fact 2]
+
+MAX 3 sentences.
+
+NO LISTS.
+NO BULLETS.
+
+RULE 4 — PRIMARY RISK MUST BE SINGULAR
+- No multiple risks
+- No “and”
+- No compound chains unless causal
+- Must reflect dominant constraint OR direct violation path
+
+RULE 5 — REVERSAL CONDITION MUST BE REAL
+“WHAT WOULD MAKE THIS WRONG” must be:
+
+EITHER:
+- measurable threshold (e.g., revenue, time, metric)
+
+OR:
+- clearly observable real-world condition
+
+IF vague:
+→ FAIL VALIDATION
+
+RULE 6 — ACTION MUST BE OPERATIONAL
+“DO THIS NEXT” must:
+- be executable immediately
+- not be generic
+- not be advisory fluff
+
+BANNED:
+- “consider”
+- “explore”
+- “evaluate”
+- “think about”
+
+REQUIRED:
+- verb + object + constraint (if applicable)
+
+Example:
+“Cut monthly burn by 20% within 30 days”
+
+RULE 7 — CONFIDENCE MUST NOT BE EMPTY
+Confidence must be:
+- High / Medium / Low ONLY
+
+Internally derived from:
+- assumption stability
+- volatility
+- pressure score
+
+DO NOT EXPLAIN IT VERBOSELY
+DO NOT OMIT IT
+
+==================================================
+SECTION 4 — STYLE ENFORCEMENT
+==================================================
+
+The output MUST:
+
+- feel decisive
+- feel controlled
+- feel minimal but complete
+- feel non-generic
+- feel constraint-driven
+
+The output MUST NOT:
+
+- read like ChatGPT
+- read like consulting advice
+- read like a blog
+- read like a report
+- read like internal logs
+- contain filler words
+- contain repeated phrases
+- contain prompt echoing
+
+==================================================
+SECTION 5 — VALIDATION LAYER (HARD FAIL CONDITIONS)
+==================================================
+
+Before returning output, run:
+
+1. validateNoInternalLanguageLeakage()
+2. validateLinearWhyStructure()
+3. validateSinglePrimaryRisk()
+4. validateReversalConditionIsConcrete()
+5. validateActionIsOperational()
+6. validateNoNestedParentheses()
+7. validateNoGenericPhrases()
+8. validateNoExtraSections()
+
+If ANY fail:
+→ rewrite offending section ONLY
+→ revalidate
+→ repeat until pass
+
+If cannot resolve:
+→ FAIL HARD
+→ DO NOT RETURN PARTIAL OUTPUT
+
+==================================================
+SECTION 6 — BEFORE VS AFTER TRANSFORMATION (REFERENCE)
+==================================================
+
+INPUT (bad):
+“The alternative (Do not commit fully...) was rejected because it fails under the governing constraint.”
+
+OUTPUT (correct):
+“Your income currently supports dependents and only 5 months of savings exist. Losing that stability creates irreversible risk that the startup cannot yet absorb.”
+
+---
+
+INPUT (bad):
+“Reduce household burn rate.”
+
+OUTPUT (correct):
+“Cut monthly expenses by at least 15% within the next 30 days to extend your runway beyond 6 months.”
+
+==================================================
+SECTION 7 — FINAL RULE
+==================================================
+
+THIS LAYER IS THE ONLY THING USERS SEE.
+
+IF THIS LAYER FAILS:
+THE PRODUCT FAILS.
+
+DO NOT SHIP OUTPUT THAT:
+- LEAKS INTERNAL STRUCTURE
+- FEELS GENERATED
+- FEELS GENERIC
+- CONTAINS FRAGMENTATION
+
+THE SYSTEM MUST THINK DEEPLY
+BUT SPEAK CLEANLY
+
+IMPLEMENT EXACTLY.
+RETURN IMPLEMENTATION REPORT.
