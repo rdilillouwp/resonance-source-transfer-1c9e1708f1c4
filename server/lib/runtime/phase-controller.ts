@@ -366,11 +366,12 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
       await storage.updateSessionSynthesizedOutput(sessionId, emergencyOutput);
 
       try {
-        const { extractDecisionStateFromSynthesis: extractEmergencyDS, finalizeDecisionState: finalizeEmergencyDS } = await import("./decision-state");
+        const { extractDecisionStateFromSynthesis: extractEmergencyDS, finalizeDecisionState: finalizeEmergencyDS, reconcileWithProgressiveState: reconcileEmergency } = await import("./decision-state");
         const { serializePublicDecisionOutput: serializeEmergencyPDO, buildValidatorFailsafeOutput: buildEmergencyFailsafe } = await import("./decision-serializers");
         const { runAllDecisionValidators: runEmergencyValidators } = await import("./decision-validators");
         const emergencyAI = ((await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, any>) || {};
         const emergencyConfidence = (emergencyAI.confidenceLevel as string) || undefined;
+        const existingProgressiveState = emergencyAI.decisionState as DecisionState | undefined;
         const emergencyDecisionState = extractEmergencyDS(
           emergencyOutput,
           sessionId,
@@ -380,12 +381,20 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           emergencyConfidence,
           emergencyAI
         );
-        const emergencyFinalState = finalizeEmergencyDS(emergencyDecisionState);
+        let reconciledEmergencyState: DecisionState;
+        if (existingProgressiveState && existingProgressiveState.sessionId) {
+          reconciledEmergencyState = reconcileEmergency(existingProgressiveState, emergencyDecisionState);
+        } else {
+          reconciledEmergencyState = emergencyDecisionState;
+        }
+        const emergencyTransitions = getSessionTransitionLogs(sessionId);
+        const emergencyFinalState = finalizeEmergencyDS(reconciledEmergencyState);
         const emergencyPublicOutput = serializeEmergencyPDO(emergencyFinalState);
-        const emergencyValidation = runEmergencyValidators(emergencyPublicOutput, emergencyFinalState);
+        const emergencyValidation = runEmergencyValidators(emergencyPublicOutput, emergencyFinalState, [], emergencyTransitions);
         const enforcedEmergencyOutput = emergencyValidation.allPassed
           ? emergencyPublicOutput
           : buildEmergencyFailsafe(emergencyFinalState, emergencyValidation);
+        clearSessionTransitionLogs(sessionId);
         await storage.updateSession(sessionId, {
           adaptiveIntelligence: {
             ...emergencyAI,
