@@ -1,0 +1,265 @@
+IMPLEMENT WHY LOGIC CORRECTNESS ENFORCEMENT.
+
+THIS IS A HARD VALIDATION LAYER.
+
+THIS LAYER ONLY MODIFIES:
+- WHY
+
+THIS LAYER DOES NOT MODIFY:
+- DECISION
+- PRIMARY RISK
+- REVERSAL
+- ACTION
+- CONFIDENCE
+
+THIS LAYER OPERATES AFTER ALL OTHER ENFORCEMENT PASSES.
+
+THIS LAYER DOES NOT THINK.
+THIS LAYER DOES NOT GENERATE NEW DECISIONS.
+
+THIS LAYER ONLY ENSURES THAT WHY IS LOGICALLY CORRECT.
+
+==================================================
+SECTION 1 — PURPOSE
+==================================================
+
+WHY MUST:
+
+- accurately explain the decision
+- resolve all competing constraints
+- contain no contradictions
+- contain no unsupported assumptions
+
+IF WHY FAILS ANY OF THE ABOVE:
+→ FAIL
+→ REWRITE WHY
+
+==================================================
+SECTION 2 — COMPETING CONSTRAINT DETECTION
+==================================================
+
+SCAN INPUT AND DecisionState FOR:
+
+- financial dependency (income, savings, dependents)
+- job instability (layoffs, uncertainty)
+- opportunity pressure (startup, competitor, timing)
+- resource constraints (runway, revenue inconsistency)
+
+IF MORE THAN ONE CONSTRAINT EXISTS:
+→ competingConstraints = TRUE
+
+==================================================
+SECTION 3 — MANDATORY CONFLICT RESOLUTION
+==================================================
+
+IF competingConstraints = TRUE:
+
+WHY MUST INCLUDE ALL THREE:
+
+1. Constraint A (dominant constraint)
+2. Constraint B (competing constraint)
+3. Explicit resolution (why A overrides B)
+
+--------------------------------------------------
+
+REQUIRED STRUCTURE:
+
+Sentence 1:
+State dominant constraint.
+
+Sentence 2:
+State competing constraint OR conflicting condition.
+
+Sentence 3:
+Explain WHY dominant constraint overrides competing constraint.
+
+--------------------------------------------------
+
+IF ANY ELEMENT IS MISSING:
+→ FAIL
+→ REWRITE WHY
+
+==================================================
+SECTION 4 — CONTRADICTION DETECTION (HARD BLOCK)
+==================================================
+
+IF WHY CONTAINS:
+
+- statements that weaken the decision
+- statements that contradict the decision
+- statements that elevate a losing constraint without resolution
+
+EXAMPLES:
+
+INVALID:
+"Job instability creates risk"
+(without resolving why staying is still correct)
+
+→ FAIL
+
+--------------------------------------------------
+
+RULE:
+
+IF WHY introduces a risk that would logically flip the decision
+AND does not explicitly resolve it
+
+→ FAIL
+
+==================================================
+SECTION 5 — UNVERIFIED ASSERTION BLOCK
+==================================================
+
+WHY MUST NOT CONTAIN:
+
+- invented certainty
+- unsupported predictions
+- fabricated outcomes
+
+BANNED PATTERNS:
+
+- "will not succeed"
+- "will fail"
+- "will not secure funding"
+- "will collapse"
+- "will not work"
+
+UNLESS:
+- directly supported by input
+- OR explicitly framed as risk, not certainty
+
+IF DETECTED:
+→ FAIL
+→ REWRITE
+
+==================================================
+SECTION 6 — CAUSAL CHAIN VALIDATION (STRICT)
+==================================================
+
+WHY MUST FOLLOW:
+
+[constraint]
+→ [real condition]
+→ [consequence]
+→ [decision justification]
+
+CHECK:
+
+1. Constraint is clearly stated
+2. Condition is grounded in input facts
+3. Consequence logically follows condition
+4. Decision is justified by consequence
+
+IF ANY STEP IS MISSING:
+→ FAIL
+→ REWRITE
+
+==================================================
+SECTION 7 — SENTENCE VALIDATION (UPGRADED)
+==================================================
+
+FOR EACH SENTENCE:
+
+MUST:
+- start with a subject
+- contain a verb
+- be grammatically complete
+- be independently understandable
+
+MUST NOT:
+- be a fragment
+- be a clause
+- be missing subject or verb
+
+IF ANY FAIL:
+→ FAIL
+→ REWRITE
+
+==================================================
+SECTION 8 — LOGICAL CONSISTENCY CHECK
+==================================================
+
+VERIFY:
+
+WHY must not:
+
+- contradict PRIMARY RISK
+- contradict DECISION
+- introduce stronger opposing logic without resolution
+
+IF DETECTED:
+→ FAIL
+→ REWRITE
+
+==================================================
+SECTION 9 — FALSE CAUSAL DETECTION
+==================================================
+
+BLOCK:
+
+fake causality such as:
+
+- presence of "will" or "because" without logical linkage
+- keyword-based causality without actual reasoning
+
+CHECK:
+
+Does sentence actually explain cause-effect?
+
+IF NO:
+→ FAIL
+→ REWRITE
+
+==================================================
+SECTION 10 — STRUCTURE ENFORCEMENT
+==================================================
+
+WHY MUST:
+
+- contain EXACTLY 2 or 3 sentences
+- follow correct order:
+  constraint → conflict → resolution
+
+NO EXTRA SENTENCES
+NO MISSING SENTENCES
+
+==================================================
+SECTION 11 — EXECUTION LOOP
+==================================================
+
+1. Detect constraints
+2. Check for conflict
+3. Validate structure
+4. Validate causality
+5. Validate contradiction
+6. Validate assertions
+7. Validate sentences
+
+IF ANY FAIL:
+→ REWRITE WHY ONLY
+
+REPEAT UNTIL PASS
+
+NO PARTIAL PASS
+NO SOFT PASS
+
+==================================================
+SECTION 12 — FINAL RULE
+==================================================
+
+WHY MUST:
+
+- explain the decision under real-world conflict
+- resolve competing forces explicitly
+- contain no logical errors
+- contain no fabricated certainty
+
+IF WHY:
+- feels wrong
+- feels inconsistent
+- feels weak under scrutiny
+
+THEN:
+→ IT HAS FAILED
+
+REWRITE UNTIL LOGIC IS SOUND.
