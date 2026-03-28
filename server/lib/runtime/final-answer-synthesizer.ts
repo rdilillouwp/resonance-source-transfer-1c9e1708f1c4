@@ -3839,7 +3839,11 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
     rebuiltScan.push(...advBlock);
   }
   if (nextActionsBlock.length > 0) {
-    rebuiltScan.push(...nextActionsBlock);
+    const advLines = new Set(advBlock.map(l => l.trim()));
+    const dedupedActions = nextActionsBlock.filter(l => !advLines.has(l.trim()));
+    if (dedupedActions.length > 0) {
+      rebuiltScan.push(...dedupedActions);
+    }
   }
   rebuiltScan.push("---");
   let enforcedOutput = rebuiltScan.join("\n") + "\n\n" + depthLayer;
