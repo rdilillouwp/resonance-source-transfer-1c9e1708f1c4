@@ -498,3 +498,9 @@ id = "235wxIJsRHzSPH7DbghmE"
 uri = "file://resonance-report-676.txt"
 type = "text"
 title = "RESONANCE Protocol Analysis Report — Session 676"
+
+[[outputs]]
+id = "Cx6EayZHxANhvaLu6SHON"
+uri = "file://resonance-enforcement-report-677.txt"
+type = "text"
+title = "RESONANCE — Final Public Output Enforcement Report (Session 677)"
