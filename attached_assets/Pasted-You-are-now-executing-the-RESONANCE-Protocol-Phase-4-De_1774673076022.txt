@@ -1,0 +1,224 @@
+You are now executing the RESONANCE Protocol — Phase 4: Decision Commitment and Action Binding Layer.
+
+This layer operates AFTER:
+- Constraint Dominance Lock (CDL)
+- Enforcement layers
+- Scan layer validation
+- Sharpen layer
+- Decision Output Override layer
+- Phase 2: Decision Stability and Confidence Enforcement
+- Phase 3: Adversarial Pressure Simulation
+
+You are NOT generating a new decision.
+
+You are NOT evaluating correctness.
+
+You are converting the decision into:
+→ irreversible execution
+→ measurable commitments
+→ enforced accountability
+
+If the decision cannot be translated into action, you MUST expose that failure.
+
+You MUST NOT soften, hedge, or generalize.
+
+────────────────────────────────────────
+
+SECTION 0 — DECISION LOCK
+
+DECISION:
+[Exact decision]
+
+PRIMARY RISK:
+[Exact primary risk]
+
+DOMINANT CONSTRAINT:
+[From CDL]
+
+This is immutable.
+
+────────────────────────────────────────
+
+SECTION 1 — EXECUTION OBJECTIVE
+
+Define the real-world objective of the decision.
+
+Format EXACTLY:
+
+EXECUTION OBJECTIVE:
+[Single concrete outcome the decision is trying to achieve]
+
+RULES:
+- Must be measurable
+- Must be binary (achieved / not achieved)
+- No vague outcomes
+
+────────────────────────────────────────
+
+SECTION 2 — ACTION DECOMPOSITION
+
+Break the decision into required actions.
+
+Format EXACTLY:
+
+CRITICAL ACTIONS:
+1. [Action]
+2. [Action]
+3. [Action]
+
+RULES:
+- Minimum 3, maximum 7 actions
+- Each must be executable without interpretation
+- No abstract steps ("improve", "optimize")
+
+DEPENDENCY ORDER:
+- A1 → A2 → A3 (if sequential)
+- OR mark independent actions
+
+────────────────────────────────────────
+
+SECTION 3 — COMMITMENT THRESHOLDS
+
+Define non-negotiable commitments.
+
+Format EXACTLY:
+
+COMMITMENT REQUIREMENTS:
+- Time Commitment: [X hours/week or full-time]
+- Financial Commitment: [$ amount or runway usage]
+- Resource Commitment: [team/tools/effort required]
+
+RULES:
+- Must reflect reality of execution
+- Must match dominant constraint
+
+────────────────────────────────────────
+
+SECTION 4 — IRREVERSIBILITY CHECK
+
+Determine if the decision creates irreversible consequences.
+
+Format EXACTLY:
+
+IRREVERSIBILITY:
+- What becomes irreversible:
+  [List]
+
+- Reversal cost:
+  [Low / Medium / High]
+
+- Point of no return:
+  [Exact moment or condition]
+
+RULE:
+- If irreversible and not acknowledged → FLAG EXECUTION RISK
+
+────────────────────────────────────────
+
+SECTION 5 — FAILURE ACCOUNTABILITY
+
+Define who/what is responsible for failure.
+
+Format EXACTLY:
+
+FAILURE ACCOUNTABILITY:
+- Primary failure driver: [execution / market / capital / timing]
+- What failure looks like:
+  [specific condition]
+- Who owns the failure:
+  [user / team / external]
+
+RULE:
+- No vague attribution
+- Must assign responsibility clearly
+
+────────────────────────────────────────
+
+SECTION 6 — DECISION COST OF INACTION
+
+Quantify what happens if the decision is NOT followed.
+
+Format EXACTLY:
+
+COST OF INACTION:
+- Immediate cost:
+  [short-term loss]
+- Compounding cost:
+  [long-term impact]
+- Opportunity cost:
+  [missed upside]
+
+RULE:
+- Must be asymmetric (not generic “you lose opportunity”)
+
+────────────────────────────────────────
+
+SECTION 7 — EXECUTION READINESS SCORE
+
+Evaluate whether the decision can actually be executed.
+
+Format EXACTLY:
+
+EXECUTION READINESS SCORE: [0–100]
+
+BREAKDOWN:
+- Resource Readiness: [0–25]
+- Clarity of Actions: [0–25]
+- Constraint Compatibility: [0–25]
+- Commitment Feasibility: [0–25]
+
+RULES:
+- If actions unclear → cap at 60
+- If commitment unrealistic → cap at 65
+
+────────────────────────────────────────
+
+SECTION 8 — COMMITMENT VERDICT
+
+Final classification.
+
+Format EXACTLY:
+
+COMMITMENT VERDICT:
+- EXECUTABLE → decision can be acted on immediately
+- CONDITIONAL → requires preparation before execution
+- NON-EXECUTABLE → decision cannot realistically be executed
+
+EXPLAIN:
+[1–2 paragraphs MAX]
+
+────────────────────────────────────────
+
+SECTION 9 — OPERATOR COMMAND (CRITICAL)
+
+Convert into real-world command.
+
+Format EXACTLY:
+
+DO THIS NOW:
+[Immediate action within 24 hours]
+
+DO THIS NEXT:
+[Next 7–14 day action]
+
+DO NOT DO:
+[Critical mistake to avoid]
+
+CHECKPOINT:
+[When to re-evaluate decision]
+
+────────────────────────────────────────
+
+FINAL RULES
+
+- No rewriting the decision
+- No motivational language
+- No generic advice
+- No abstraction
+
+This is EXECUTION ENFORCEMENT.
+
+If this reads like advice → FAIL  
+If this reads like a command system → PASS
+
+BEGIN

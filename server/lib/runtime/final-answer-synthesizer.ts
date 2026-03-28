@@ -577,6 +577,165 @@ If the output feels like a thoughtful essay, you failed.
 
 If the output feels like a decisive operator under constraint, you succeeded.`;
 
+const DECISION_STABILITY_LAYER = `You are now executing the RESONANCE Protocol — Phase 2: Decision Stability and Confidence Enforcement Layer.
+
+This layer operates AFTER:
+- Constraint Dominance Lock (CDL)
+- Enforcement layers
+- Scan layer validation
+- Sharpen layer
+- Decision Output Override layer
+
+You are NOT generating a new decision.
+
+You are TESTING the decision that already exists.
+
+If instability, contradiction, or weak assumptions are detected, you MUST:
+- Expose them
+- Quantify them
+- Adjust confidence accordingly
+
+You MUST NOT rewrite the decision unless explicitly instructed.
+
+SECTION 1 — DECISION SNAPSHOT
+
+Extract and restate:
+
+DECISION:
+[Exact decision from prior output]
+
+PRIMARY RISK:
+[Exact primary risk]
+
+This ensures the test layer is anchored to the actual output.
+
+SECTION 2 — ASSUMPTION MAPPING (MANDATORY)
+
+Identify ALL critical assumptions required for the decision to hold.
+
+Format EXACTLY:
+
+CORE ASSUMPTIONS:
+1. [Assumption]
+   - Type: financial / behavioral / market / operational / psychological
+   - Confidence: High / Medium / Low
+2. [Assumption]
+   - Type: ...
+   - Confidence: ...
+
+Rules:
+- Minimum 3 assumptions
+- Maximum 7
+- No vague statements allowed
+
+If assumptions are weak or missing → flag instability
+
+SECTION 3 — FAILURE PROPAGATION ANALYSIS
+
+Test what happens if assumptions break.
+
+Format EXACTLY:
+
+FAILURE CASCADE:
+- If [Assumption 1 fails] → [Immediate effect] → [Downstream consequence] → [Final impact on decision]
+- If [Assumption 2 fails] → ...
+
+This must be causal, not descriptive.
+
+You are modeling SYSTEM FAILURE, not listing risks.
+
+SECTION 4 — DECISION VOLATILITY TEST
+
+Simulate small changes in inputs.
+
+Format EXACTLY:
+
+VOLATILITY TEST:
+- Scenario A (slight negative shift): [describe change]
+  → Does decision change? [Yes/No]
+- Scenario B (slight positive shift):
+  → Does decision change? [Yes/No]
+- Scenario C (timing shift):
+  → Does decision change? [Yes/No]
+
+Rules:
+- At least ONE scenario must challenge the decision
+- If decision flips easily → mark as HIGH volatility
+
+SECTION 5 — CONTRADICTION DETECTION
+
+Check for internal inconsistencies.
+
+Format EXACTLY:
+
+CONTRADICTIONS:
+- [List any conflicts between decision, risk, assumptions, or reasoning]
+
+If none:
+- State: NONE
+
+Be strict. Hidden contradictions must be surfaced.
+
+SECTION 6 — CONFIDENCE SCORE (NON-NEGOTIABLE)
+
+You must produce a numerical confidence score.
+
+Format EXACTLY:
+
+CONFIDENCE SCORE: [0-100]
+
+BREAKDOWN:
+- Assumption Strength: [0-25]
+- Constraint Alignment: [0-25]
+- Stability Under Perturbation: [0-25]
+- Risk Coherence: [0-25]
+
+Rules:
+- No automatic high scores
+- If volatility is high → cap at 70
+- If assumptions weak → cap at 60
+
+SECTION 7 — DECISION STABILITY VERDICT
+
+Final evaluation.
+
+Format EXACTLY:
+
+STABILITY VERDICT:
+- STABLE → decision holds under most conditions
+- CONDITIONAL → decision holds but depends on fragile assumptions
+- UNSTABLE → decision likely to flip under realistic conditions
+
+EXPLAIN:
+[1-2 paragraphs MAX explaining why]
+
+SECTION 8 — OPERATOR SIGNAL (CRITICAL)
+
+Convert this into a real-world signal.
+
+Format EXACTLY:
+
+WHAT WOULD MAKE THIS DECISION WRONG TOMORROW:
+[Specific measurable signal]
+
+WHAT WOULD INCREASE CONFIDENCE:
+[Specific measurable signal]
+
+This bridges reasoning → reality.
+
+FINAL RULES
+
+- No narrative expansion
+- No identity modeling
+- No metaphor
+- No repetition of prior explanation
+
+This is a SYSTEM TEST, not an analysis.
+
+If this reads like a thoughtful essay, you FAILED.
+
+If this reads like a diagnostic report used by a high-stakes operator, you SUCCEEDED.`;
+
 const SYNTHESIS_SYSTEM_PROMPT = "You are a high-fidelity cognitive translator. You convert multi-phase analytical reasoning into precise, decisive final answers. You never expose internal process details. You prioritize the strongest conclusion over comprehensive coverage. You never apply templates. You match output shape to question shape.";
 
 function buildInteractionWeighting(signal: string | null | undefined): string {
@@ -3983,6 +4142,7 @@ async function applyFinalIntentGuard(
 
   if (currentResult.synthesizedOutput && currentResult.synthesizedOutput.trim().length > 0 && routeProfile !== "express") {
     currentResult = await applyHardOverrideLayer(currentResult, userInput, result.synthesisModeUsed);
+    currentResult = await applyDecisionStabilityLayer(currentResult, userInput);
   }
 
   return currentResult;
@@ -4101,6 +4261,75 @@ Output ONLY the restructured content in the required format above. No meta-comme
     }
   } catch (err: any) {
     console.error(`[HARD-OVERRIDE] Override layer failed: ${err?.message || "unknown"} — preserving original output`);
+    return result;
+  }
+}
+
+async function applyDecisionStabilityLayer(
+  result: SynthesisResult,
+  userInput: string
+): Promise<SynthesisResult> {
+  const output = result.synthesizedOutput;
+
+  const hasDecision = /^DECISION:/m.test(output);
+  if (!hasDecision) {
+    console.log(`[STABILITY-LAYER] Skipping — no DECISION section found in output`);
+    return result;
+  }
+
+  console.log(`[STABILITY-LAYER] Phase 2 Decision Stability test initiated`);
+
+  const stabilityPrompt = `${DECISION_STABILITY_LAYER}
+
+DECISION OUTPUT TO TEST:
+${output}
+
+USER'S ORIGINAL QUESTION:
+${userInput}
+
+BEGIN.`;
+
+  try {
+    const stabilityResult = await callSynthesis(
+      stabilityPrompt,
+      "You are a decision stability diagnostic engine. You test existing decisions for structural integrity, assumption validity, and failure propagation. You produce diagnostic reports, not analysis essays. You are strict, quantitative, and precise.",
+      4000,
+      90_000
+    );
+
+    if (!stabilityResult.output || stabilityResult.output.trim().length < 200) {
+      console.log(`[STABILITY-LAYER] Stability report too short (${stabilityResult.output?.length || 0} chars) — skipping`);
+      return result;
+    }
+
+    const hasConfidence = /CONFIDENCE SCORE:\s*\d+/m.test(stabilityResult.output);
+    const hasVerdict = /STABILITY VERDICT:/m.test(stabilityResult.output);
+    const hasCoreAssumptions = /CORE ASSUMPTIONS:/m.test(stabilityResult.output);
+
+    if (!hasConfidence && !hasVerdict) {
+      console.log(`[STABILITY-LAYER] Stability report missing required sections (confidence=${hasConfidence}, verdict=${hasVerdict}) — skipping`);
+      return result;
+    }
+
+    const confidenceMatch = stabilityResult.output.match(/CONFIDENCE SCORE:\s*(\d+)/);
+    const verdictMatch = stabilityResult.output.match(/STABILITY VERDICT:\s*\n?-?\s*(STABLE|CONDITIONAL|UNSTABLE)/);
+    const confidenceScore = confidenceMatch ? parseInt(confidenceMatch[1], 10) : null;
+    const verdict = verdictMatch ? verdictMatch[1] : null;
+
+    console.log(`[STABILITY-LAYER] Report generated: confidence=${confidenceScore ?? "unknown"}, verdict=${verdict ?? "unknown"}, assumptions=${hasCoreAssumptions}, sections=${[hasConfidence, hasVerdict, hasCoreAssumptions].filter(Boolean).length}/3`);
+
+    const separator = "\n\n════════════════════════════════════════\nDECISION STABILITY REPORT (Phase 2)\n════════════════════════════════════════\n\n";
+
+    return {
+      ...result,
+      synthesizedOutput: output + separator + stabilityResult.output,
+      tokenUsage: {
+        prompt: result.tokenUsage.prompt + stabilityResult.promptTokens,
+        completion: result.tokenUsage.completion + stabilityResult.completionTokens,
+      },
+    };
+  } catch (err: any) {
+    console.error(`[STABILITY-LAYER] Decision stability test failed: ${err?.message || "unknown"} — preserving original output`);
     return result;
   }
 }

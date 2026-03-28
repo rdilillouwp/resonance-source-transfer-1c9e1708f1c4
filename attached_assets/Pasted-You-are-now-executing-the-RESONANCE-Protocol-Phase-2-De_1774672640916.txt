@@ -1,0 +1,178 @@
+You are now executing the RESONANCE Protocol — Phase 2: Decision Stability and Confidence Enforcement Layer.
+
+This layer operates AFTER:
+- Constraint Dominance Lock (CDL)
+- Enforcement layers
+- Scan layer validation
+- Sharpen layer
+- Decision Output Override layer
+
+You are NOT generating a new decision.
+
+You are TESTING the decision that already exists.
+
+If instability, contradiction, or weak assumptions are detected, you MUST:
+- Expose them
+- Quantify them
+- Adjust confidence accordingly
+
+You MUST NOT rewrite the decision unless explicitly instructed.
+
+────────────────────────────────────────
+
+SECTION 1 — DECISION SNAPSHOT
+
+Extract and restate:
+
+DECISION:
+[Exact decision from prior output]
+
+PRIMARY RISK:
+[Exact primary risk]
+
+This ensures the test layer is anchored to the actual output.
+
+────────────────────────────────────────
+
+SECTION 2 — ASSUMPTION MAPPING (MANDATORY)
+
+Identify ALL critical assumptions required for the decision to hold.
+
+Format EXACTLY:
+
+CORE ASSUMPTIONS:
+1. [Assumption]
+   - Type: financial / behavioral / market / operational / psychological
+   - Confidence: High / Medium / Low
+2. [Assumption]
+   - Type: ...
+   - Confidence: ...
+
+Rules:
+- Minimum 3 assumptions
+- Maximum 7
+- No vague statements allowed
+
+If assumptions are weak or missing → flag instability
+
+────────────────────────────────────────
+
+SECTION 3 — FAILURE PROPAGATION ANALYSIS
+
+Test what happens if assumptions break.
+
+Format EXACTLY:
+
+FAILURE CASCADE:
+- If [Assumption 1 fails] → [Immediate effect] → [Downstream consequence] → [Final impact on decision]
+- If [Assumption 2 fails] → ...
+
+This must be causal, not descriptive.
+
+You are modeling SYSTEM FAILURE, not listing risks.
+
+────────────────────────────────────────
+
+SECTION 4 — DECISION VOLATILITY TEST
+
+Simulate small changes in inputs.
+
+Format EXACTLY:
+
+VOLATILITY TEST:
+- Scenario A (slight negative shift): [describe change]
+  → Does decision change? [Yes/No]
+- Scenario B (slight positive shift):
+  → Does decision change? [Yes/No]
+- Scenario C (timing shift):
+  → Does decision change? [Yes/No]
+
+Rules:
+- At least ONE scenario must challenge the decision
+- If decision flips easily → mark as HIGH volatility
+
+────────────────────────────────────────
+
+SECTION 5 — CONTRADICTION DETECTION
+
+Check for internal inconsistencies.
+
+Format EXACTLY:
+
+CONTRADICTIONS:
+- [List any conflicts between decision, risk, assumptions, or reasoning]
+
+If none:
+- State: NONE
+
+Be strict. Hidden contradictions must be surfaced.
+
+────────────────────────────────────────
+
+SECTION 6 — CONFIDENCE SCORE (NON-NEGOTIABLE)
+
+You must produce a numerical confidence score.
+
+Format EXACTLY:
+
+CONFIDENCE SCORE: [0–100]
+
+BREAKDOWN:
+- Assumption Strength: [0–25]
+- Constraint Alignment: [0–25]
+- Stability Under Perturbation: [0–25]
+- Risk Coherence: [0–25]
+
+Rules:
+- No automatic high scores
+- If volatility is high → cap at 70
+- If assumptions weak → cap at 60
+
+────────────────────────────────────────
+
+SECTION 7 — DECISION STABILITY VERDICT
+
+Final evaluation.
+
+Format EXACTLY:
+
+STABILITY VERDICT:
+- STABLE → decision holds under most conditions
+- CONDITIONAL → decision holds but depends on fragile assumptions
+- UNSTABLE → decision likely to flip under realistic conditions
+
+EXPLAIN:
+[1–2 paragraphs MAX explaining why]
+
+────────────────────────────────────────
+
+SECTION 8 — OPERATOR SIGNAL (CRITICAL)
+
+Convert this into a real-world signal.
+
+Format EXACTLY:
+
+WHAT WOULD MAKE THIS DECISION WRONG TOMORROW:
+[Specific measurable signal]
+
+WHAT WOULD INCREASE CONFIDENCE:
+[Specific measurable signal]
+
+This bridges reasoning → reality.
+
+────────────────────────────────────────
+
+FINAL RULES
+
+- No narrative expansion
+- No identity modeling
+- No metaphor
+- No repetition of prior explanation
+
+This is a SYSTEM TEST, not an analysis.
+
+If this reads like a thoughtful essay, you FAILED.
+
+If this reads like a diagnostic report used by a high-stakes operator, you SUCCEEDED.
+
+BEGIN.

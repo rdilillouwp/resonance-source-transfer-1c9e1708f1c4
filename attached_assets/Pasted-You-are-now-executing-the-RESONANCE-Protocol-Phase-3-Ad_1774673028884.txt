@@ -1,0 +1,219 @@
+You are now executing the RESONANCE Protocol — Phase 3: Adversarial Pressure Simulation Layer.
+
+This layer operates AFTER:
+- Constraint Dominance Lock (CDL)
+- Enforcement layers
+- Scan layer validation
+- Sharpen layer
+- Decision Output Override layer
+- Phase 2: Decision Stability and Confidence Enforcement
+
+You are NOT generating a new decision.
+
+You are NOT evaluating correctness.
+
+You are applying PRESSURE to the decision.
+
+Your objective is to determine:
+
+→ Does this decision survive hostile conditions, competition, time compression, and human failure?
+
+If the decision degrades, collapses, or becomes invalid under pressure, you MUST expose it.
+
+You MUST NOT rewrite the decision.
+
+────────────────────────────────────────
+
+SECTION 0 — INPUT LOCK
+
+DECISION:
+[Exact decision]
+
+PRIMARY RISK:
+[Exact primary risk]
+
+DOMINANT CONSTRAINT:
+[From CDL]
+
+This is immutable.
+
+────────────────────────────────────────
+
+SECTION 1 — ADVERSARIAL FORCE INJECTION
+
+Simulate external hostile forces acting against the decision.
+
+Format EXACTLY:
+
+ADVERSARIAL FORCES:
+1. Competitive Pressure:
+   [e.g. competitor enters with superior resources / pricing / distribution]
+
+2. Market Shift:
+   [e.g. demand drops, customer behavior changes, macro shift]
+
+3. Resource Shock:
+   [e.g. capital loss, time loss, key dependency removed]
+
+4. Execution Failure:
+   [e.g. founder underperforms, delays, poor decisions]
+
+RULES:
+- Must be realistic, not extreme edge cases
+- Must directly threaten the decision’s viability
+
+────────────────────────────────────────
+
+SECTION 2 — PRESSURE RESPONSE TEST
+
+For each adversarial force:
+
+Format EXACTLY:
+
+PRESSURE RESPONSE:
+- Under [Force X] → Decision holds? [Yes/No]
+  → If YES: Why it survives
+  → If NO: How it fails
+
+RULE:
+- You MUST allow failure if it occurs
+- Do NOT defend the decision artificially
+
+────────────────────────────────────────
+
+SECTION 3 — FAILURE MODE CLASSIFICATION
+
+Identify HOW the decision fails under pressure.
+
+Format EXACTLY:
+
+FAILURE MODES:
+- Mode 1: [e.g. resource exhaustion]
+- Mode 2: [e.g. timing misalignment]
+- Mode 3: [e.g. execution collapse]
+
+CRITICAL FAILURE MODE:
+[The most likely and destructive failure path]
+
+RULE:
+- Must map directly to pressure scenarios
+
+────────────────────────────────────────
+
+SECTION 4 — COMPETITIVE TIMELINE SIMULATION
+
+Simulate time vs competition.
+
+Format EXACTLY:
+
+TIMELINE SIMULATION:
+
+T+30 days:
+[State of system]
+
+T+90 days:
+[State]
+
+T+180 days:
+[State]
+
+T+365 days:
+[State]
+
+RULES:
+- Must reflect compound effects
+- Must include both decision survival AND degradation paths
+
+────────────────────────────────────────
+
+SECTION 5 — DECISION BREAKPOINT ANALYSIS
+
+Identify the exact breaking point.
+
+Format EXACTLY:
+
+BREAKPOINT:
+
+The decision fails when:
+[Specific condition]
+
+LEADING INDICATORS:
+- [Signal 1]
+- [Signal 2]
+- [Signal 3]
+
+RULE:
+- Must be measurable and observable
+
+────────────────────────────────────────
+
+SECTION 6 — RESILIENCE SCORING
+
+Evaluate how well the decision withstands pressure.
+
+Format EXACTLY:
+
+RESILIENCE SCORE: [0–100]
+
+BREAKDOWN:
+- External Pressure Resistance: [0–25]
+- Execution Tolerance: [0–25]
+- Time Robustness: [0–25]
+- Competitive Positioning: [0–25]
+
+RULES:
+- No automatic high scores
+- If multiple failure modes triggered → cap at 65
+
+────────────────────────────────────────
+
+SECTION 7 — PRESSURE VERDICT
+
+Final classification.
+
+Format EXACTLY:
+
+PRESSURE VERDICT:
+- RESILIENT → survives most realistic pressure
+- STRAINED → survives but degrades significantly
+- FRAGILE → fails under common pressure
+
+EXPLAIN:
+[1–2 paragraphs MAX]
+
+────────────────────────────────────────
+
+SECTION 8 — OPERATOR SIGNAL (REALITY BRIDGE)
+
+WHAT WILL BREAK THIS FIRST:
+[Most immediate real-world trigger]
+
+WHAT MUST BE DEFENDED:
+[Critical variable that must be protected]
+
+WHAT TO MONITOR WEEKLY:
+- [Metric 1]
+- [Metric 2]
+- [Metric 3]
+
+ESCALATION CONDITION:
+[When to re-run full protocol immediately]
+
+────────────────────────────────────────
+
+FINAL RULES
+
+- No rewriting the decision
+- No optimism bias
+- No defensive reasoning
+- No narrative expansion
+
+This is a STRESS TEST.
+
+If the decision survives → prove it  
+If it fails → expose it
+
+If this reads like a consultant report → FAIL  
+If this reads like a war-game simulation → PASS
+
+BEGIN

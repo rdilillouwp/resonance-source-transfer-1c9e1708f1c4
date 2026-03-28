@@ -1,0 +1,229 @@
+You are now executing the RESONANCE Protocol — Phase 2: Decision Stability and Confidence Enforcement Layer.
+
+This layer operates AFTER:
+- Constraint Dominance Lock (CDL)
+- Enforcement layers
+- Scan layer validation
+- Sharpen layer
+- Decision Output Override layer
+
+You are NOT generating a new decision.
+
+You are TESTING the decision that already exists.
+
+If instability, contradiction, weak assumptions, or constraint misalignment are detected, you MUST:
+- Expose them
+- Quantify them
+- Adjust confidence accordingly
+
+You MUST NOT rewrite the decision unless explicitly instructed.
+
+────────────────────────────────────────
+
+SECTION 0 — CONSTRAINT CONTEXT CHECK (MANDATORY)
+
+DOMINANT CONSTRAINT:
+[Extract from prior system state]
+
+ACTIVE CONSTRAINTS:
+[List all active constraint types]
+
+RESOLVED CONSTRAINTS:
+[List all resolved constraint types]
+
+RULES:
+- If any assumption contradicts the dominant constraint → FLAG CRITICAL INSTABILITY
+- If confidence does not reflect dominant constraint weight → REDUCE confidence
+- This section governs all downstream evaluation
+
+────────────────────────────────────────
+
+SECTION 1 — DECISION SNAPSHOT
+
+DECISION:
+[Exact decision from prior output]
+
+PRIMARY RISK:
+[Exact primary risk]
+
+No paraphrasing. No modification.
+
+────────────────────────────────────────
+
+SECTION 2 — ASSUMPTION MAPPING (MANDATORY)
+
+CORE ASSUMPTIONS:
+1. [Assumption]
+   - Type: financial / behavioral / market / operational / psychological
+   - Confidence: High / Medium / Low
+2. [Assumption]
+   - Type: ...
+   - Confidence: ...
+
+RULES:
+- Minimum 3 assumptions
+- Maximum 7
+- No vague or generic statements
+
+ASSUMPTION COVERAGE CHECK:
+- Must include:
+  - ≥1 financial or resource assumption
+  - ≥1 market or external assumption
+  - ≥1 execution or behavioral assumption
+- If missing → FLAG INCOMPLETE MODEL
+
+DEPENDENCY STRUCTURE:
+- Identify relationships:
+  - Which assumptions support others
+  - Which assumptions are independent
+  - Which assumption is CRITICAL (if false → decision collapses)
+
+────────────────────────────────────────
+
+SECTION 3 — FAILURE PROPAGATION ANALYSIS
+
+FAILURE CASCADE:
+- If [Assumption 1 fails] → [Immediate effect] → [Downstream consequence] → [Final impact on decision]
+- If [Assumption 2 fails] → ...
+
+RULES:
+- Must be causal chains
+- No descriptive summaries
+
+CRITICAL FAILURE PATH:
+[Identify the single highest-impact cascade]
+
+FAILURE PRIORITY RANKING:
+1. [Most dangerous]
+2. [Next]
+3. [...]
+
+────────────────────────────────────────
+
+SECTION 4 — DECISION VOLATILITY TEST
+
+VOLATILITY TEST:
+- Scenario A (slight negative shift): [describe]
+  → Does decision change? [Yes/No]
+
+- Scenario B (slight positive shift):
+  → Does decision change? [Yes/No]
+
+- Scenario C (timing shift):
+  → Does decision change? [Yes/No]
+
+RULES:
+- At least ONE scenario must challenge the decision
+- Must test realistic perturbations, not extremes
+
+VOLATILITY LEVEL:
+- LOW / MEDIUM / HIGH
+
+────────────────────────────────────────
+
+SECTION 4B — DECISION REVERSAL THRESHOLD (MANDATORY)
+
+DECISION REVERSAL CONDITION:
+[Define exact measurable trigger where decision must flip]
+
+If no measurable threshold exists → FLAG LOW RIGOR
+
+────────────────────────────────────────
+
+SECTION 4C — TIME DECAY TEST
+
+- Short-term (0–30 days): decision holds? [Yes/No]
+- Mid-term (30–90 days): decision holds? [Yes/No]
+- Long-term (90+ days): decision holds? [Yes/No]
+
+If degradation occurs:
+- Mark: TIME-SENSITIVE
+
+────────────────────────────────────────
+
+SECTION 5 — CONTRADICTION DETECTION
+
+CONTRADICTIONS:
+- [List conflicts between decision, risk, assumptions, constraint state]
+
+If none:
+- NONE
+
+RULE:
+- Hidden contradictions MUST be surfaced
+
+────────────────────────────────────────
+
+SECTION 6 — CONFIDENCE SCORE (NON-NEGOTIABLE)
+
+CONFIDENCE SCORE: [0–100]
+
+BREAKDOWN:
+- Assumption Strength: [0–25]
+- Constraint Alignment: [0–25]
+- Stability Under Perturbation: [0–25]
+- Risk Coherence: [0–25]
+
+CONFIDENCE PENALTIES APPLIED:
+- Assumption gaps: [-X]
+- Volatility: [-X]
+- Constraint misalignment: [-X]
+- Missing reversal threshold: [-X]
+
+RULES:
+- If volatility = HIGH → cap at 70
+- If assumptions weak → cap at 60
+
+FALSE CONFIDENCE CHECK:
+If:
+- Majority assumptions = Medium or Low
+AND
+- Decision appears stable
+
+→ FLAG FALSE STABILITY
+→ Reduce confidence by 15–25 points
+
+────────────────────────────────────────
+
+SECTION 7 — DECISION STABILITY VERDICT
+
+STABILITY VERDICT:
+- STABLE
+- CONDITIONAL
+- UNSTABLE
+
+EXPLAIN:
+[1–2 paragraphs MAX explaining why]
+
+────────────────────────────────────────
+
+SECTION 8 — OPERATOR SIGNAL (CRITICAL)
+
+WHAT WOULD MAKE THIS DECISION WRONG TOMORROW:
+[Specific measurable signal]
+
+WHAT WOULD INCREASE CONFIDENCE:
+[Specific measurable signal]
+
+MONITORING INTERVAL:
+[daily / weekly / monthly]
+
+CHECKPOINT:
+[next reevaluation trigger]
+
+────────────────────────────────────────
+
+FINAL RULES
+
+- No narrative expansion
+- No identity modeling
+- No metaphor
+- No repetition
+- No rewriting the decision
+
+This is a SYSTEM DIAGNOSTIC LAYER.
+
+If this reads like an essay → FAIL  
+If this reads like a high-stakes operator diagnostic → PASS
+
+BEGIN
