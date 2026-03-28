@@ -339,24 +339,32 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
       await storage.updateSessionSynthesizedOutput(sessionId, emergencyOutput);
 
       try {
-        const { extractDecisionStateFromSynthesis: extractEmergencyDS } = await import("./decision-state");
+        const { extractDecisionStateFromSynthesis: extractEmergencyDS, finalizeDecisionState: finalizeEmergencyDS } = await import("./decision-state");
         const { serializePublicDecisionOutput: serializeEmergencyPDO } = await import("./decision-serializers");
         const { runAllDecisionValidators: runEmergencyValidators } = await import("./decision-validators");
-        const emergencyDecisionState = extractEmergencyDS(emergencyOutput, userInput || "");
-        if (emergencyDecisionState) {
-          const emergencyValidation = runEmergencyValidators(emergencyDecisionState, emergencyOutput);
-          const emergencyPublicOutput = serializeEmergencyPDO(emergencyDecisionState);
-          const emergencyAI = ((await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, any>) || {};
-          await storage.updateSession(sessionId, {
-            adaptiveIntelligence: {
-              ...emergencyAI,
-              decisionState: emergencyDecisionState,
-              publicDecisionOutput: emergencyPublicOutput,
-              decisionValidation: emergencyValidation,
-            },
-          });
-          console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted from emergency contract (decision=${!!emergencyDecisionState.finalDecision}, publicOutput=${emergencyPublicOutput?.length || 0} chars)`);
-        }
+        const emergencyAI = ((await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, any>) || {};
+        const emergencyConfidence = (emergencyAI.confidenceLevel as string) || undefined;
+        const emergencyDecisionState = extractEmergencyDS(
+          emergencyOutput,
+          sessionId,
+          userInput || "",
+          routeProfile,
+          phasesCompleted,
+          emergencyConfidence,
+          emergencyAI
+        );
+        const emergencyFinalState = finalizeEmergencyDS(emergencyDecisionState);
+        const emergencyPublicOutput = serializeEmergencyPDO(emergencyFinalState);
+        const emergencyValidation = runEmergencyValidators(emergencyPublicOutput, emergencyFinalState);
+        await storage.updateSession(sessionId, {
+          adaptiveIntelligence: {
+            ...emergencyAI,
+            decisionState: emergencyFinalState,
+            publicDecisionOutput: emergencyPublicOutput,
+            decisionValidation: emergencyValidation,
+          },
+        });
+        console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted from emergency contract (decision=${!!emergencyFinalState.finalDecision}, publicOutput=${emergencyPublicOutput?.length || 0} chars)`);
       } catch (dsErr) {
         console.warn(`[DECISION-STATE] Session ${sessionId}: Emergency contract DecisionState extraction failed:`, dsErr);
       }

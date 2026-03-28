@@ -410,7 +410,7 @@ export function finalizeDecisionState(state: DecisionState): DecisionState {
     hiddenCognitionStored: true,
     publicDeliveryGenerated: true,
   };
-  return finalized;
+  return Object.freeze(finalized) as DecisionState;
 }
 
 export function extractDecisionStateFromSynthesis(
