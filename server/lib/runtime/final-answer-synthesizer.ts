@@ -222,11 +222,16 @@ function evaluateIntentCoverage(output: string, checks: RequiredIntentCheck[]): 
   return { pass: missing.length === 0, missing };
 }
 
-function buildMissingIntentRepairPrompt(userInput: string, currentOutput: string, missingIntentChecks: string[], intentDescriptions: RequiredIntentCheck[]): string {
+function buildMissingIntentRepairPrompt(userInput: string, currentOutput: string, missingIntentChecks: string[], intentDescriptions: RequiredIntentCheck[], routeProfile?: string): string {
   const missingDescriptions = missingIntentChecks.map(id => {
     const def = intentDescriptions.find(d => d.id === id);
     return def ? `- ${def.id}: ${def.description}` : `- ${id}`;
   }).join("\n");
+
+  const isExpress = routeProfile === "express";
+  const overrideStructureNote = isExpress ? "" : `
+REQUIRED OUTPUT STRUCTURE (from Hard Override): Your revised output MUST preserve the following section structure if present: DECISION, DO NOT, RATIONALE, PRIMARY FAILURE CONDITION, STRONGEST COUNTERARGUMENT, WHERE MY REASONING BREAKS, WHAT NORMAL AI WOULD DO, WHAT THIS SYSTEM DID DIFFERENTLY, WHY THAT DIFFERENCE MATTERS, NEXT 3 ACTIONS, CONTEXT (IF RELEVANT). These are MANDATORY protocol sections — do not remove, merge, or reorganize them. Add the missing components within this structure.
+`;
 
   return `The current answer failed because it did not address required parts of the user's request. Preserve what is already strong, but revise the answer so it directly addresses these missing components:
 
@@ -238,9 +243,7 @@ RULES:
 - Do NOT become longer than necessary.
 - Do NOT add filler or generic coverage.
 - Maintain decisiveness and priority.
-
-REQUIRED OUTPUT STRUCTURE (from Hard Override): Your revised output MUST preserve the following section structure if present: DECISION, DO NOT, RATIONALE, PRIMARY FAILURE CONDITION, STRONGEST COUNTERARGUMENT, WHERE MY REASONING BREAKS, WHAT NORMAL AI WOULD DO, WHAT THIS SYSTEM DID DIFFERENTLY, WHY THAT DIFFERENCE MATTERS, NEXT 3 ACTIONS, CONTEXT (IF RELEVANT). These are MANDATORY protocol sections — do not remove, merge, or reorganize them. Add the missing components within this structure.
-
+${overrideStructureNote}
 ORIGINAL USER QUESTION:
 ${userInput}
 
@@ -854,7 +857,12 @@ ${FINAL_CHECK}
 `;
 }
 
-function buildResynthesisPrompt(previousOutput: string, violations: string[]): string {
+function buildResynthesisPrompt(previousOutput: string, violations: string[], routeProfile?: string): string {
+  const isExpress = routeProfile === "express";
+  const overrideStructureNote = isExpress ? "" : `
+REQUIRED OUTPUT STRUCTURE (from Hard Override): Your rewritten output MUST preserve the following section structure if present: DECISION, DO NOT, RATIONALE, PRIMARY FAILURE CONDITION, STRONGEST COUNTERARGUMENT, WHERE MY REASONING BREAKS, WHAT NORMAL AI WOULD DO, WHAT THIS SYSTEM DID DIFFERENTLY, WHY THAT DIFFERENCE MATTERS, NEXT 3 ACTIONS, CONTEXT (IF RELEVANT). These are MANDATORY protocol sections — do not remove, merge, or reorganize them.
+`;
+
   return `Your previous output contained prohibited internal process language. Clean it completely.
 
 VIOLATIONS FOUND: ${violations.join(", ")}
@@ -863,9 +871,7 @@ PREVIOUS OUTPUT:
 ${previousOutput}
 
 Rewrite to eliminate ALL traces of internal process language. Preserve the substance, conclusions, and prioritization exactly. Do NOT add meta-commentary about the rewrite. Output only the cleaned answer.
-
-REQUIRED OUTPUT STRUCTURE (from Hard Override): Your rewritten output MUST preserve the following section structure if present: DECISION, DO NOT, RATIONALE, PRIMARY FAILURE CONDITION, STRONGEST COUNTERARGUMENT, WHERE MY REASONING BREAKS, WHAT NORMAL AI WOULD DO, WHAT THIS SYSTEM DID DIFFERENTLY, WHY THAT DIFFERENCE MATTERS, NEXT 3 ACTIONS, CONTEXT (IF RELEVANT). These are MANDATORY protocol sections — do not remove, merge, or reorganize them.
-
+${overrideStructureNote}
 CRITICAL: If the answer contains multiple required components (decision, risk, critique, adversarial handling, self-critique, final judgment), you MUST preserve ALL of them. Dropping a required component is a failure.`;
 }
 
@@ -1323,11 +1329,11 @@ async function attemptPrimarySynthesis(
 
     let retryPrompt: string;
     if (isIntentFailure) {
-      retryPrompt = buildMissingIntentRepairPrompt(input.originalUserInput, output, quality.missingIntentChecks, requiredIntents);
+      retryPrompt = buildMissingIntentRepairPrompt(input.originalUserInput, output, quality.missingIntentChecks, requiredIntents, input.routeProfile);
       intentRepairTriggered = true;
       console.log(`[SYNTHESIS] Intent repair triggered. Missing: ${quality.missingIntentChecks.join(", ")}`);
     } else if (violations.length > 0) {
-      retryPrompt = buildResynthesisPrompt(output, violations);
+      retryPrompt = buildResynthesisPrompt(output, violations, input.routeProfile);
     } else {
       retryPrompt = `The previous synthesis failed quality checks — it may have been too short, empty, or contained only meta-commentary. Try again with real substance.\n\n${userPrompt}`;
     }
@@ -1344,7 +1350,7 @@ async function attemptPrimarySynthesis(
   if (!quality.intentCoveragePass && quality.missingIntentChecks.length > 0 && !intentRepairTriggered) {
     console.log(`[SYNTHESIS] Late intent repair triggered. Missing: ${quality.missingIntentChecks.join(", ")}`);
     intentRepairTriggered = true;
-    const repairPrompt = buildMissingIntentRepairPrompt(input.originalUserInput, output, quality.missingIntentChecks, requiredIntents);
+    const repairPrompt = buildMissingIntentRepairPrompt(input.originalUserInput, output, quality.missingIntentChecks, requiredIntents, input.routeProfile);
     const repair = await callSynthesis(repairPrompt, systemPrompt, 6000);
     output = repair.output;
     totalPrompt += repair.promptTokens;
@@ -1401,7 +1407,8 @@ async function repairMissingIntentPostSynthesis(
   currentOutput: string,
   userInput: string,
   requiredIntentChecks: RequiredIntentCheck[],
-  systemPrompt: string
+  systemPrompt: string,
+  routeProfile?: string
 ): Promise<{ output: string; tokens: { prompt: number; completion: number }; repaired: boolean; missingBefore: string[]; missingAfter: string[] }> {
   const check = evaluateIntentCoverage(currentOutput, requiredIntentChecks);
   if (check.pass) {
@@ -1409,7 +1416,7 @@ async function repairMissingIntentPostSynthesis(
   }
   const missingBefore = [...check.missing];
   console.log(`[SYNTHESIS] Post-synthesis intent guard: missing=[${missingBefore.join(",")}], triggering repair`);
-  const repairPrompt = buildMissingIntentRepairPrompt(userInput, currentOutput, check.missing, requiredIntentChecks);
+  const repairPrompt = buildMissingIntentRepairPrompt(userInput, currentOutput, check.missing, requiredIntentChecks, routeProfile);
   const repair = await callSynthesis(repairPrompt, systemPrompt, 6000);
   const recheck = evaluateIntentCoverage(repair.output, requiredIntentChecks);
   console.log(`[SYNTHESIS] Post-synthesis repair result: missingAfter=[${recheck.missing.join(",") || "none"}], pass=${recheck.pass}`);
@@ -3892,7 +3899,8 @@ async function applyFinalIntentGuard(
   result: SynthesisResult,
   userInput: string,
   systemPrompt: string,
-  standardOutput: string = ""
+  standardOutput: string = "",
+  routeProfile?: string
 ): Promise<SynthesisResult> {
   const factual = isFactualLookup(userInput);
 
@@ -3901,7 +3909,7 @@ async function applyFinalIntentGuard(
   if (!factual) {
     const requiredIntents = extractRequiredIntentChecks(userInput);
     if (requiredIntents.length > 0) {
-      const guard = await repairMissingIntentPostSynthesis(currentResult.synthesizedOutput, userInput, requiredIntents, systemPrompt);
+      const guard = await repairMissingIntentPostSynthesis(currentResult.synthesizedOutput, userInput, requiredIntents, systemPrompt, routeProfile);
       if (!guard.repaired) {
         currentResult = {
           ...currentResult,
@@ -4055,7 +4063,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
           intentCoveragePass: primary.intentMeta.intentCoveragePass,
           intentRepairTriggered: primary.intentMeta.intentRepairTriggered,
         } : {}),
-      }, input.originalUserInput, systemPrompt, input.standardOutput);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile);
     }
     if (primary) totalPrompt += primary.tokens.prompt;
     if (primary) totalCompletion += primary.tokens.completion;
@@ -4100,7 +4108,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "recovered" },
         ...vol,
-      }, input.originalUserInput, systemPrompt, input.standardOutput);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile);
     }
     if (retry1) totalPrompt += retry1.tokens.prompt;
     if (retry1) totalCompletion += retry1.tokens.completion;
@@ -4143,7 +4151,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
-      }, input.originalUserInput, systemPrompt, input.standardOutput);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile);
     }
     const reducedPreview = reduced?.output ? `, outputPreview="${reduced.output.trim().slice(0, 200).replace(/"/g, "'")}"` : "";
     lastFailureReason = `Reduced synthesis returned insufficient output (outputLen=${reduced?.output?.trim().length ?? 0}, minRequired=${getMinOutputLength(input.originalUserInput)}, qualityPass=${reduced?.qualityResult?.pass ?? "null"}, qualityFailures=[${reduced?.qualityResult?.failureReasons?.join(", ") ?? "no result"}], tokenUsage={prompt=${reduced?.tokens?.prompt ?? 0}, completion=${reduced?.tokens?.completion ?? 0}}${reducedPreview})`;
@@ -4184,7 +4192,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
-      }, input.originalUserInput, systemPrompt, input.standardOutput);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile);
     }
     const fallbackPreview = fallback?.output ? `, outputPreview="${fallback.output.trim().slice(0, 200).replace(/"/g, "'")}"` : "";
     lastFailureReason = `Fallback synthesis returned insufficient output (outputLen=${fallback?.output?.trim().length ?? 0}, minRequired=${getMinOutputLength(input.originalUserInput)}, qualityPass=${fallback?.qualityResult?.pass ?? "null"}, qualityFailures=[${fallback?.qualityResult?.failureReasons?.join(", ") ?? "no result"}], tokenUsage={prompt=${fallback?.tokens?.prompt ?? 0}, completion=${fallback?.tokens?.completion ?? 0}}${fallbackPreview})`;
@@ -4225,7 +4233,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
-      }, input.originalUserInput, systemPrompt, input.standardOutput);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile);
     }
     const failsafePreview = failsafe?.output ? `, outputPreview="${failsafe.output.trim().slice(0, 200).replace(/"/g, "'")}"` : "";
     const failsafeDetail = failsafe ? `outputLen=${failsafe.output.trim().length}, minRequired=${getMinOutputLength(input.originalUserInput)}, qualityPass=${failsafe.qualityResult.pass}, qualityFailures=[${failsafe.qualityResult.failureReasons.join(", ")}]${failsafePreview}` : "returned null";
