@@ -462,3 +462,9 @@ id = "Yl06TneMW8fi5o9-FavHj"
 uri = "file://resonance_run_665_export.json"
 type = "unspecified"
 title = "RESONANCE Run 665 — Full Export (Integrated Decision Stack Test)"
+
+[[outputs]]
+id = "WH8JI8T4zjQ_8Zw0c4jQs"
+uri = "file://resonance_run_665_export.rtf"
+type = "unspecified"
+title = "RESONANCE Run 665 — Full Session Report (.rtf)"
