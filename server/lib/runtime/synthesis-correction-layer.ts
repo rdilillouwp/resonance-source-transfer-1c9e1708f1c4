@@ -16,6 +16,15 @@ export interface CorrectionResult {
   corrections: string[];
   hardFail: boolean;
   hardFailReason: string | null;
+  validationFlags?: ValidationFlags;
+}
+
+interface ValidationFlags {
+  incompleteDecisionState: boolean;
+  missingFields: string[];
+  downstreamCorrectionsExecuted: boolean;
+  finalOutputBlocked: boolean;
+  finalBlockReason: string | null;
 }
 
 const BANNED_INTERNAL_PHRASES = [
@@ -76,6 +85,13 @@ const BANNED_INTERNAL_PHRASES = [
   "monitoring",
   "mode \\d+",
   "rationale",
+  "why logic layer",
+  "validation flag",
+  "incompleteDecisionState",
+  "trust gate",
+  "correction layer",
+  "enforcement layer",
+  "logic correctness",
 ];
 
 const BANNED_ACTION_WORDS = [
@@ -94,6 +110,13 @@ const BANNED_ACTION_WORDS = [
   "review",
   "assess",
   "analyze",
+  "maintain employment",
+  "maintain the job",
+  "maintain your",
+  "maintain current",
+  "monitor progress",
+  "stay focused",
+  "dedicate time",
 ];
 
 const VAGUE_ACTION_NOUNS = [
@@ -174,7 +197,7 @@ const SENTENCE_KILL_PATTERNS = [
   /CONDENSED\s+CORE\)/i,
 ];
 
-function validateInputState(state: DecisionState): string | null {
+function validateInputState(state: DecisionState): ValidationFlags {
   const missing: string[] = [];
 
   if (!state.finalDecision) missing.push("finalDecision");
@@ -193,10 +216,13 @@ function validateInputState(state: DecisionState): string | null {
     || state.execution.criticalActions.length > 0 || state.execution.executionObjective);
   if (!hasAction) missing.push("executionAction (no doThisNow, doThisNext, or criticalActions)");
 
-  if (missing.length > 0) {
-    return `INCOMPLETE_DECISION_STATE: ${missing.join(", ")}`;
-  }
-  return null;
+  return {
+    incompleteDecisionState: missing.length > 0,
+    missingFields: missing,
+    downstreamCorrectionsExecuted: false,
+    finalOutputBlocked: false,
+    finalBlockReason: null,
+  };
 }
 
 function hasNestedParentheses(text: string): boolean {
@@ -1080,6 +1106,107 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState): { corr
 }
 
 // ═══════════════════════════════════════════════════════════════
+// TRUST GATE (SECTION 19) — Semantic quality check beyond structure
+// ═══════════════════════════════════════════════════════════════
+
+function runTrustGate(fields: CorrectedOutput, state: DecisionState): { passed: boolean; failedSections: string[] } {
+  const failedSections: string[] = [];
+
+  const whySentences = fields.why.split(/(?<=[.!?])\s+/).filter(s => s.trim().length > 3);
+  const whyLower = fields.why.toLowerCase();
+
+  const whyIsLowResolution = whySentences.length >= 2
+    && whySentences.every(s => s.split(/\s+/).filter(w => w.length > 3).length <= 5);
+  if (whyIsLowResolution) failedSections.push("WHY");
+
+  const listsWithoutResolving = whySentences.length >= 2
+    && !(/\b(override|outweigh|takes?\s+priority|more\s+important|dominant|because|which\s+means|therefore|makes?\s+\w+\s+the|less\s+damaging|carries?\s+unacceptable|introduces?\s+unacceptable|does\s+not\s+justify)\b/i.test(whyLower));
+  if (listsWithoutResolving) {
+    if (!failedSections.includes("WHY")) failedSections.push("WHY");
+  }
+
+  const actionLower = fields.doThisNext.toLowerCase();
+  const CONSULTANT_PATTERNS = [
+    /\b(evaluate|assess|review|analyze|monitor)\s+(your|the|overall|current|ongoing)\b/i,
+    /\b(focus on|maintain|stay focused|dedicate time|keep track)\b/i,
+    /\b(improve|optimize|strengthen|fortify)\s+(your|the|overall|current)\b/i,
+  ];
+  const isConsultantAdvice = CONSULTANT_PATTERNS.some(p => p.test(actionLower));
+  if (isConsultantAdvice) failedSections.push("ACTION");
+
+  const actionChangesState = /\b(cut|reduce|increase|save|earn|spend|secure|close|sign|deliver|complete|finish|submit|send|file|book|schedule|automate|cancel|negotiate|register|enroll|deposit|transfer|withdraw|hire|assign|delegate|ship|publish|release|launch|deploy|open|create|build|set up|apply|request|purchase|sell|list|post)\b/i.test(actionLower);
+  const actionHasTarget = /\d/.test(fields.doThisNext) || /\b(customers?|clients?|contracts?|proposals?|accounts?|dollars?|\$|invoices?|leads?|payments?|orders?|appointments?|meetings?)\b/i.test(actionLower);
+  if (!actionChangesState && !actionHasTarget) {
+    if (!failedSections.includes("ACTION")) failedSections.push("ACTION");
+  }
+
+  return { passed: failedSections.length === 0, failedSections };
+}
+
+function validateActionChangesState(text: string): { valid: boolean; reason: string } {
+  const lower = text.toLowerCase();
+
+  const MAINTAIN_PATTERNS = [
+    /^maintain\b/i,
+    /^stay\b/i,
+    /^keep\b/i,
+    /^continue\b/i,
+    /\bmaintain\s+(?:employment|the\s+job|current|your)\b/i,
+    /\bmonitor\s+progress\b/i,
+    /\bstay\s+focused\b/i,
+    /\bdedicate\s+time\b/i,
+  ];
+  for (const p of MAINTAIN_PATTERNS) {
+    if (p.test(lower)) return { valid: false, reason: `action does not change state: "${text.substring(0, 60)}"` };
+  }
+
+  const hasStateChange = /\b(cut|reduce|increase|save|earn|spend|secure|close|sign|deliver|complete|finish|submit|send|file|book|schedule|automate|cancel|negotiate|register|enroll|deposit|transfer|withdraw|hire|assign|delegate|ship|publish|release|launch|deploy|open|create|build|set\s+up|apply|request|purchase|sell|list|post)\b/i.test(lower);
+  const hasSpecificTarget = /\d/.test(text) || /\b(customers?|clients?|contracts?|proposals?|accounts?|dollars?|\$|invoices?|leads?|payments?|orders?|meetings?|appointments?)\b/i.test(lower);
+
+  if (!hasStateChange && !hasSpecificTarget) {
+    return { valid: false, reason: "action does not produce a measurable state change" };
+  }
+
+  return { valid: true, reason: "" };
+}
+
+function validateRiskWhyActionAlignment(fields: CorrectedOutput): { valid: boolean; failures: string[] } {
+  const failures: string[] = [];
+  const riskLower = fields.primaryRisk.toLowerCase();
+  const whyLower = fields.why.toLowerCase();
+  const actionLower = fields.doThisNext.toLowerCase();
+  const decLower = fields.decision.toLowerCase();
+
+  const riskMentionsDependents = /\b(family|dependents?|children|kids?|household|partner|spouse)\b/i.test(riskLower);
+  const whyMentionsDependents = /\b(family|dependents?|children|kids?|household|partner|spouse)\b/i.test(whyLower);
+  const actionMentionsDependents = /\b(family|dependents?|children|kids?|household|partner|spouse|income|salary|savings|expenses?|budget)\b/i.test(actionLower);
+
+  if (riskMentionsDependents && !whyMentionsDependents) {
+    failures.push("PRIMARY RISK references dependents but WHY does not");
+  }
+
+  const riskTopicWords = riskLower.replace(/[^a-z\s]/g, "").split(/\s+/).filter(w => w.length > 4);
+  const actionTopicWords = actionLower.replace(/[^a-z\s]/g, "").split(/\s+/).filter(w => w.length > 4);
+  const whyTopicWords = whyLower.replace(/[^a-z\s]/g, "").split(/\s+/).filter(w => w.length > 4);
+
+  const riskSet = new Set(riskTopicWords);
+  const decSet = new Set(decLower.replace(/[^a-z\s]/g, "").split(/\s+/).filter(w => w.length > 4));
+
+  const allDecAndRisk = new Set([...decSet, ...riskSet]);
+  const actionOverlap = actionTopicWords.filter(w => allDecAndRisk.has(w));
+  if (actionOverlap.length === 0 && allDecAndRisk.size > 2 && actionTopicWords.length > 2) {
+    failures.push("ACTION is disconnected from DECISION and PRIMARY RISK topics");
+  }
+
+  const whyOverlapWithRisk = whyTopicWords.filter(w => riskSet.has(w));
+  if (whyOverlapWithRisk.length === 0 && riskSet.size > 2 && whyTopicWords.length > 3) {
+    failures.push("WHY does not reference PRIMARY RISK topic");
+  }
+
+  return { valid: failures.length === 0, failures };
+}
+
+// ═══════════════════════════════════════════════════════════════
 // WHY LOGIC CORRECTNESS ENFORCEMENT LAYER (HARD VALIDATION)
 // Operates AFTER all other enforcement passes.
 // Modifies ONLY WHY. Does not touch DECISION, PRIMARY RISK,
@@ -1510,17 +1637,12 @@ function attemptWhyRecovery(state: DecisionState): string {
 }
 
 export function applySynthesisCorrectionLayer(state: DecisionState): CorrectionResult {
-  const inputError = validateInputState(state);
-  if (inputError) {
-    console.error("[SYNTHESIS-CORRECTION] Hard fail —", inputError);
-    return {
-      success: false,
-      output: null,
-      correctedFields: null,
-      corrections: [],
-      hardFail: true,
-      hardFailReason: inputError,
-    };
+  const vFlags = validateInputState(state);
+  const allCorrections: string[] = [];
+
+  if (vFlags.incompleteDecisionState) {
+    console.warn("[SYNTHESIS-CORRECTION] Incomplete DecisionState — flagged, continuing through full pipeline. Missing:", vFlags.missingFields);
+    allCorrections.push(`INPUT-FLAGS: incomplete state (${vFlags.missingFields.join(", ")}) — deferred, running full pipeline`);
   }
 
   const raw: CorrectedOutput = {
@@ -1534,7 +1656,6 @@ export function applySynthesisCorrectionLayer(state: DecisionState): CorrectionR
 
   const MAX_PASSES = 3;
   let current = { ...raw };
-  const allCorrections: string[] = [];
   let lastRuleViolations: string[] = [];
 
   for (let pass = 0; pass < MAX_PASSES; pass++) {
@@ -1558,43 +1679,8 @@ export function applySynthesisCorrectionLayer(state: DecisionState): CorrectionR
 
     if (result.corrections.length === 0 && result.ruleViolations.length === 0) break;
 
-    if (pass === MAX_PASSES - 1) {
-      const emptyFields: string[] = [];
-      if (!current.decision.trim()) emptyFields.push("decision");
-      if (!current.primaryRisk.trim()) emptyFields.push("primaryRisk");
-      if (!current.why.trim()) emptyFields.push("why");
-      if (!current.whatWouldMakeThisWrong.trim()) emptyFields.push("whatWouldMakeThisWrong");
-      if (!current.doThisNext.trim()) emptyFields.push("doThisNext");
-
-      if (emptyFields.length > 0) {
-        console.error("[SYNTHESIS-CORRECTION] Hard fail — could not resolve empty fields:", emptyFields);
-        return {
-          success: false,
-          output: null,
-          correctedFields: null,
-          corrections: allCorrections,
-          hardFail: true,
-          hardFailReason: `Unresolvable empty fields after ${MAX_PASSES} correction passes: ${emptyFields.join(", ")}`,
-        };
-      }
-
-      const blockingViolations = lastRuleViolations.filter(v =>
-        ["fieldsEmpty", "leakage", "wordLimitExceeded", "generic", "whyInsufficient", "actionFakeCompliance"].includes(v)
-      );
-      if (blockingViolations.length > 0) {
-        console.error("[SYNTHESIS-CORRECTION] Hard fail — unresolved blocking violations:", blockingViolations);
-        return {
-          success: false,
-          output: null,
-          correctedFields: null,
-          corrections: allCorrections,
-          hardFail: true,
-          hardFailReason: `Unresolved blocking violations after ${MAX_PASSES} correction passes: ${blockingViolations.join(", ")}`,
-        };
-      }
-      if (lastRuleViolations.length > 0) {
-        console.warn("[SYNTHESIS-CORRECTION] Non-blocking violations remaining:", lastRuleViolations);
-      }
+    if (pass === MAX_PASSES - 1 && lastRuleViolations.length > 0) {
+      console.warn("[SYNTHESIS-CORRECTION] Unresolved violations after main loop — continuing to downstream layers:", lastRuleViolations);
     }
   }
 
@@ -1603,8 +1689,81 @@ export function applySynthesisCorrectionLayer(state: DecisionState): CorrectionR
     allCorrections.push(...logicResult.corrections);
     current.why = logicResult.correctedWhy;
   }
-  if (logicResult.hardFail) {
-    lastRuleViolations.push("whyLogicFail");
+
+  const actionStateCheck = validateActionChangesState(current.doThisNext);
+  if (!actionStateCheck.valid) {
+    allCorrections.push(`ACTION-STATE: ${actionStateCheck.reason}`);
+    const recovered = attemptActionRecovery(state);
+    if (recovered.trim() && validateActionChangesState(recovered).valid) {
+      current.doThisNext = recovered;
+      allCorrections.push("ACTION-STATE: recovered operational action from state");
+    }
+  }
+
+  const alignmentCheck = validateRiskWhyActionAlignment(current);
+  if (!alignmentCheck.valid) {
+    for (const f of alignmentCheck.failures) {
+      allCorrections.push(`ALIGNMENT: ${f}`);
+    }
+  }
+
+  const TRUST_GATE_PASSES = 2;
+  for (let tgPass = 0; tgPass < TRUST_GATE_PASSES; tgPass++) {
+    const trustResult = runTrustGate(current, state);
+    if (trustResult.passed) break;
+
+    allCorrections.push(`TRUST-GATE pass ${tgPass + 1}: failed sections — ${trustResult.failedSections.join(", ")}`);
+
+    if (trustResult.failedSections.includes("WHY")) {
+      const logicRewrite = buildLogicCorrectedWhy(
+        state, current.decision, current.primaryRisk,
+        detectConstraintCategories(state, current.decision, current.primaryRisk)
+      );
+      if (logicRewrite.trim()) {
+        current.why = logicRewrite;
+        allCorrections.push("TRUST-GATE: rewrote WHY for semantic resolution");
+      }
+    }
+
+    if (trustResult.failedSections.includes("ACTION")) {
+      const actionRecovered = attemptActionRecovery(state);
+      if (actionRecovered.trim() && !detectFakeCompliance(actionRecovered) && validateActionChangesState(actionRecovered).valid) {
+        current.doThisNext = actionRecovered;
+        allCorrections.push("TRUST-GATE: rewrote ACTION for operationality");
+      }
+    }
+  }
+
+  vFlags.downstreamCorrectionsExecuted = true;
+
+  const finalEmpty: string[] = [];
+  if (!current.decision.trim()) finalEmpty.push("decision");
+  if (!current.primaryRisk.trim()) finalEmpty.push("primaryRisk");
+  if (!current.why.trim()) finalEmpty.push("why");
+  if (!current.whatWouldMakeThisWrong.trim()) finalEmpty.push("whatWouldMakeThisWrong");
+  if (!current.doThisNext.trim()) finalEmpty.push("doThisNext");
+
+  const hasLeakage = ["decision", "primaryRisk", "why", "whatWouldMakeThisWrong", "doThisNext"].some(
+    f => containsBannedPhrase((current as any)[f])
+  );
+
+  if (finalEmpty.length > 0 || hasLeakage) {
+    vFlags.finalOutputBlocked = true;
+    vFlags.finalBlockReason = finalEmpty.length > 0
+      ? `FINAL_OUTPUT_VALIDATION_FAILED: empty fields after full pipeline — ${finalEmpty.join(", ")}`
+      : "FINAL_OUTPUT_VALIDATION_FAILED: internal leakage persists after full pipeline";
+
+    console.error("[SYNTHESIS-CORRECTION] Final hard block —", vFlags.finalBlockReason);
+
+    return {
+      success: false,
+      output: null,
+      correctedFields: null,
+      corrections: allCorrections,
+      hardFail: true,
+      hardFailReason: vFlags.finalBlockReason,
+      validationFlags: vFlags,
+    };
   }
 
   const output = formatOutput(current);
@@ -1620,6 +1779,7 @@ export function applySynthesisCorrectionLayer(state: DecisionState): CorrectionR
     corrections: allCorrections,
     hardFail: false,
     hardFailReason: null,
+    validationFlags: vFlags,
   };
 }
 
