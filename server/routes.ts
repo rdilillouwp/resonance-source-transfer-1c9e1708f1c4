@@ -646,7 +646,7 @@ async function runSequentialLoop(
 
           try {
             const { extractDecisionStateFromSynthesis, finalizeDecisionState } = await import("./lib/runtime/decision-state");
-            const { serializePublicDecisionOutput } = await import("./lib/runtime/decision-serializers");
+            const { serializePublicDecisionOutput, buildValidatorFailsafeOutput } = await import("./lib/runtime/decision-serializers");
             const { runAllDecisionValidators } = await import("./lib/runtime/decision-validators");
 
             const currentAI = (preSynthSession.adaptiveIntelligence as Record<string, any>) || {};
@@ -668,9 +668,13 @@ async function runSequentialLoop(
             const privateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
             const validationResults = runAllDecisionValidators(publicOutput, finalState, privateArtifacts);
 
+            const enforcedPublicOutput = validationResults.allPassed
+              ? publicOutput
+              : buildValidatorFailsafeOutput(finalState, validationResults);
+
             await storage.updateSessionAdaptiveIntelligence(sessionId, {
               decisionState: finalState,
-              publicDecisionOutput: publicOutput,
+              publicDecisionOutput: enforcedPublicOutput,
               decisionValidation: {
                 allPassed: validationResults.allPassed,
                 results: Object.fromEntries(
@@ -749,7 +753,7 @@ async function runSequentialLoop(
 
           try {
             const { extractDecisionStateFromSynthesis, finalizeDecisionState } = await import("./lib/runtime/decision-state");
-            const { serializePublicDecisionOutput } = await import("./lib/runtime/decision-serializers");
+            const { serializePublicDecisionOutput, buildValidatorFailsafeOutput } = await import("./lib/runtime/decision-serializers");
             const { runAllDecisionValidators } = await import("./lib/runtime/decision-validators");
 
             const currentAI = (freshSession.adaptiveIntelligence as Record<string, any>) || {};
@@ -771,9 +775,13 @@ async function runSequentialLoop(
             const privateArtifacts = safetyPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
             const validationResults = runAllDecisionValidators(publicOutput, finalState, privateArtifacts);
 
+            const enforcedPublicOutput = validationResults.allPassed
+              ? publicOutput
+              : buildValidatorFailsafeOutput(finalState, validationResults);
+
             await storage.updateSessionAdaptiveIntelligence(sessionId, {
               decisionState: finalState,
-              publicDecisionOutput: publicOutput,
+              publicDecisionOutput: enforcedPublicOutput,
               decisionValidation: {
                 allPassed: validationResults.allPassed,
                 results: Object.fromEntries(
@@ -4782,7 +4790,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
               try {
                 const { extractDecisionStateFromSynthesis, finalizeDecisionState } = await import("./lib/runtime/decision-state");
-                const { serializePublicDecisionOutput } = await import("./lib/runtime/decision-serializers");
+                const { serializePublicDecisionOutput, buildValidatorFailsafeOutput } = await import("./lib/runtime/decision-serializers");
                 const { runAllDecisionValidators } = await import("./lib/runtime/decision-validators");
 
                 const currentAI = (testSession.adaptiveIntelligence as Record<string, any>) || {};
@@ -4804,9 +4812,13 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                 const privateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
                 const validationResults = runAllDecisionValidators(publicOutput, finalState, privateArtifacts);
 
+                const enforcedPublicOutput = validationResults.allPassed
+                  ? publicOutput
+                  : buildValidatorFailsafeOutput(finalState, validationResults);
+
                 await storage.updateSessionAdaptiveIntelligence(session.id, {
                   decisionState: finalState,
-                  publicDecisionOutput: publicOutput,
+                  publicDecisionOutput: enforcedPublicOutput,
                   decisionValidation: {
                     allPassed: validationResults.allPassed,
                     results: Object.fromEntries(

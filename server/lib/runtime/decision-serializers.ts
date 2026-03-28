@@ -189,15 +189,47 @@ function buildFailsafeOutput(decisionState: DecisionState): string {
   if (!decisionState.primaryRisk) missingFields.push("primaryRisk");
 
   return [
-    "STATUS:",
-    "INSUFFICIENT STRUCTURED STATE",
+    "DECISION:",
+    "Analysis could not produce a structured decision for this input.",
     "",
-    "REASON:",
-    `Missing governing fields: ${missingFields.join(", ")}`,
+    "PRIMARY RISK:",
+    "Incomplete analysis — key fields could not be extracted.",
     "",
-    "ACTION:",
-    "Rerun synthesis or internal state extraction",
+    "WHY:",
+    `Missing governing fields: ${missingFields.join(", ")}. The analysis was run but could not be structured into a decision format.`,
+    "",
+    "DO THIS NEXT:",
+    "Try submitting your question again. This issue is typically transient.",
   ].join("\n");
+}
+
+export function buildValidatorFailsafeOutput(
+  decisionState: DecisionState,
+  validationResults: { allPassed: boolean; results: Record<string, { valid: boolean; errors: string[]; warnings: string[] }> }
+): string {
+  const failedValidators = Object.entries(validationResults.results)
+    .filter(([, v]) => !v.valid)
+    .map(([k]) => k);
+
+  const hasLeakage = failedValidators.includes("privateLeakage") || failedValidators.includes("boundaryIntegrity");
+  
+  if (hasLeakage) {
+    return [
+      "DECISION:",
+      decisionState.finalDecision ? sanitizeForPublic(decisionState.finalDecision) : "Decision could not be verified for public delivery.",
+      "",
+      "PRIMARY RISK:",
+      "Decision output requires additional review before full delivery.",
+      "",
+      "WHY:",
+      "The analysis completed but output verification flagged content that needs review.",
+      "",
+      "DO THIS NEXT:",
+      "Contact support or rerun the analysis if the output appears incomplete.",
+    ].join("\n");
+  }
+
+  return serializePublicDecisionOutput(decisionState);
 }
 
 export function serializeAdminSession(

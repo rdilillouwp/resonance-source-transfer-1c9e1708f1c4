@@ -225,7 +225,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
 
       try {
         const { extractDecisionStateFromSynthesis, finalizeDecisionState } = await import("./decision-state");
-        const { serializePublicDecisionOutput } = await import("./decision-serializers");
+        const { serializePublicDecisionOutput, buildValidatorFailsafeOutput } = await import("./decision-serializers");
         const { runAllDecisionValidators } = await import("./decision-validators");
 
         const currentAI = (synthSession?.adaptiveIntelligence as Record<string, unknown>) || {};
@@ -247,9 +247,13 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         const privateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
         const validationResults = runAllDecisionValidators(publicOutput, finalState, privateArtifacts);
 
+        const enforcedPublicOutput = validationResults.allPassed
+          ? publicOutput
+          : buildValidatorFailsafeOutput(finalState, validationResults);
+
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           decisionState: finalState,
-          publicDecisionOutput: publicOutput,
+          publicDecisionOutput: enforcedPublicOutput,
           decisionValidation: {
             allPassed: validationResults.allPassed,
             results: Object.fromEntries(
@@ -340,7 +344,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
 
       try {
         const { extractDecisionStateFromSynthesis: extractEmergencyDS, finalizeDecisionState: finalizeEmergencyDS } = await import("./decision-state");
-        const { serializePublicDecisionOutput: serializeEmergencyPDO } = await import("./decision-serializers");
+        const { serializePublicDecisionOutput: serializeEmergencyPDO, buildValidatorFailsafeOutput: buildEmergencyFailsafe } = await import("./decision-serializers");
         const { runAllDecisionValidators: runEmergencyValidators } = await import("./decision-validators");
         const emergencyAI = ((await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, any>) || {};
         const emergencyConfidence = (emergencyAI.confidenceLevel as string) || undefined;
@@ -356,11 +360,14 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         const emergencyFinalState = finalizeEmergencyDS(emergencyDecisionState);
         const emergencyPublicOutput = serializeEmergencyPDO(emergencyFinalState);
         const emergencyValidation = runEmergencyValidators(emergencyPublicOutput, emergencyFinalState);
+        const enforcedEmergencyOutput = emergencyValidation.allPassed
+          ? emergencyPublicOutput
+          : buildEmergencyFailsafe(emergencyFinalState, emergencyValidation);
         await storage.updateSession(sessionId, {
           adaptiveIntelligence: {
             ...emergencyAI,
             decisionState: emergencyFinalState,
-            publicDecisionOutput: emergencyPublicOutput,
+            publicDecisionOutput: enforcedEmergencyOutput,
             decisionValidation: emergencyValidation,
           },
         });
