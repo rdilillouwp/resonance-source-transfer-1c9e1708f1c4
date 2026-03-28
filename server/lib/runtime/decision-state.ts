@@ -220,8 +220,10 @@ export function mergeStateDelta(
   const rejected: string[] = [];
   const merged = { ...state };
 
+  const explicitlyHandledFields = new Set(["finalDecision", "primaryRisk", "dominantConstraint"]);
   if (tier === 3) {
     for (const field of TIER_1_FIELDS) {
+      if (explicitlyHandledFields.has(field)) continue;
       if (field in delta && delta[field] !== undefined && delta[field] !== state[field]) {
         rejected.push(`${sourcePhase} (tier 3) attempted to modify governing field: ${field}`);
       }
@@ -229,8 +231,10 @@ export function mergeStateDelta(
   }
 
   if (delta.finalDecision !== undefined && delta.finalDecision !== state.finalDecision) {
-    if (state.authority.decisionLocked && tier > 1) {
-      rejected.push(`${sourcePhase} (tier ${tier}) attempted to change locked decision`);
+    const canSetDecision = tier <= 1 || (!state.authority.decisionLocked && tier <= 2);
+
+    if (!canSetDecision) {
+      rejected.push(`${sourcePhase} (tier ${tier}) attempted to modify finalDecision`);
       merged.overrideAuditTrail = [
         ...state.overrideAuditTrail,
         {
@@ -238,11 +242,11 @@ export function mergeStateDelta(
           newDecision: delta.finalDecision,
           sourcePhase,
           reason: `tier_${tier}_rejected`,
-          triggeringCondition: "authority_block",
+          triggeringCondition: state.authority.decisionLocked ? "authority_block" : "tier_restriction",
           timestamp: new Date().toISOString(),
         },
       ];
-    } else if (tier <= 1 || !state.authority.decisionLocked) {
+    } else {
       if (state.finalDecision) {
         merged.overrideAuditTrail = [
           ...state.overrideAuditTrail,
