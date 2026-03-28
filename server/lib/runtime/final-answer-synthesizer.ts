@@ -1750,6 +1750,11 @@ function parseScanDepthOutput(fullOutput: string): ParsedScanDepth | null {
   const gptFailureIdx = scanLines.findIndex(l => /^GPT FAILURE:/i.test(l) || /^WHAT NORMAL AI WOULD DO:/i.test(l));
   const gptBullets: string[] = [];
   if (gptFailureIdx >= 0) {
+    const gptHeader = scanLines[gptFailureIdx];
+    const gptHeaderPayload = gptHeader.replace(/^(?:GPT FAILURE|WHAT NORMAL AI WOULD DO):\s*/i, "").trim();
+    if (gptHeaderPayload.length > 0) {
+      gptBullets.push(gptHeaderPayload);
+    }
     for (let i = gptFailureIdx + 1; i < scanLines.length; i++) {
       if (scanLines[i].startsWith("- ")) gptBullets.push(scanLines[i]);
       else if (/^(WHAT THIS SYSTEM DID DIFFERENTLY|WHY THAT DIFFERENCE MATTERS):/i.test(scanLines[i])) {
