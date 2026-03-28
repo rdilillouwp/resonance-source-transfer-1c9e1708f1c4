@@ -480,3 +480,9 @@ id = "PrXRH3hZM4bAy4fB-O5U1"
 uri = "file://resonance_run_666_export.pdf"
 type = "pdf"
 title = "RESONANCE Run 666 — Full Session Report (PDF)"
+
+[[outputs]]
+id = "mLFYLcARyHy-X9iZXHQl6"
+uri = "file://session-672-full-report.pdf"
+type = "pdf"
+title = "Session #672 - Full Decision Report (PDF)"
