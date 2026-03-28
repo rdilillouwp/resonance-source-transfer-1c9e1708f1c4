@@ -3253,7 +3253,7 @@ function validateDecisionConstraintAlignment(
 ): { aligned: boolean; failures: string[] } {
   const failures: string[] = [];
   const decisionBody = decisionLine.replace(/^DECISION:\s*/i, "").toLowerCase();
-  const riskBody = riskLine.replace(/^PRIMARY RISK:\s*/i, "").toLowerCase();
+  const riskBody = riskLine.replace(/^(?:PRIMARY RISK|PRIMARY FAILURE CONDITION):\s*/i, "").toLowerCase();
 
   if (dominanceResult.overrideTriggered && dominanceResult.dominant) {
     const isBold = /\b(go all in|quit|leave|resign|take the leap|commit fully|jump|walk away|abandon|shut down|transition.*full.?time)\b/i.test(decisionBody);
@@ -3505,7 +3505,7 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
   }
 
   if (constraintOverride.overrideApplied && constraintOverride.overrideConstraint && dominanceResult.dominant) {
-    const riskBody = riskLine ? riskLine.replace(/^PRIMARY RISK:\s*/i, "").toLowerCase() : "";
+    const riskBody = riskLine ? riskLine.replace(/^(?:PRIMARY RISK|PRIMARY FAILURE CONDITION):\s*/i, "").toLowerCase() : "";
     const dom = dominanceResult.dominant;
     const coDomain = detectPromptDomain(userInput);
     let needsRiskAlign = false;
@@ -3562,7 +3562,7 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
 
   const riskDomainCheck = detectPromptDomain(userInput);
   if (riskLine && riskDomainCheck !== "startup") {
-    const riskBody = riskLine.replace(/^PRIMARY RISK:\s*/i, "").toLowerCase();
+    const riskBody = riskLine.replace(/^(?:PRIMARY RISK|PRIMARY FAILURE CONDITION):\s*/i, "").toLowerCase();
     const startupLeakTerms = /\b(viability|traction|runway|burn rate|paying customer|b2b sales|mvp|product.market fit|seed round|series [a-d]|venture|founder|startup)\b/i;
     if (startupLeakTerms.test(riskBody)) {
       console.log(`[VALIDATE-SCAN] PRIMARY RISK domain leak detected: startup terms in ${riskDomainCheck} domain`);
@@ -3588,7 +3588,7 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
   }
 
   if (dominanceResult.constraintSet && riskLine) {
-    const rBody = riskLine.replace(/^PRIMARY RISK:\s*/i, "").toLowerCase();
+    const rBody = riskLine.replace(/^(?:PRIMARY RISK|PRIMARY FAILURE CONDITION):\s*/i, "").toLowerCase();
     const resolvedTypes = dominanceResult.constraintSet.constraints.filter(c => c.status === "resolved");
     for (const rc of resolvedTypes) {
       let usesResolvedConstraint = false;
@@ -3773,7 +3773,7 @@ function enforceScanLayer(fullOutput: string, baseline: string, userInput: strin
   const depthContaminated = crossDomainPattern && crossDomainPattern.test(depthLayer) && !crossDomainPattern.test(userInput);
   let riskContaminated = false;
   if (riskLine) {
-    const riskBody = riskLine.replace(/^PRIMARY RISK:\s*/i, "");
+    const riskBody = riskLine.replace(/^(?:PRIMARY RISK|PRIMARY FAILURE CONDITION):\s*/i, "");
     riskContaminated = !!(crossDomainPattern && crossDomainPattern.test(riskBody) && !crossDomainPattern.test(userInput));
   }
   if (depthContaminated || riskContaminated) {
