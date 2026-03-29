@@ -1041,6 +1041,7 @@ async function advanceSessionInner(
     } catch (err: any) {
       await storage.updatePhaseExecution(phaseExec.id, "failed", 0);
       await logSessionEvent(sessionId, "phase_9b_controller_error", { error: err?.message || String(err) });
+      await storage.updateSessionStatus(sessionId, session.status, currentPhaseIndex + 1);
       const failSignal: PhaseCompletionSignal = {
         phase: currentPhaseIndex + 1,
         phaseId: "phase_9b",
@@ -1059,8 +1060,8 @@ async function advanceSessionInner(
         success: false,
         hardlocked: false,
         sessionComplete: false,
-        nextPhaseIndex: currentPhaseIndex,
-        message: `Phase IX-B failed: ${err?.message || String(err)}`,
+        nextPhaseIndex: currentPhaseIndex + 1,
+        message: `Phase IX-B failed (non-blocking, advancing): ${err?.message || String(err)}`,
         completionSignal: failSignal,
       };
     }

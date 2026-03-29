@@ -782,7 +782,7 @@ export const evidenceItems = pgTable("evidence_items", {
 
 export const evidenceClaims = pgTable("evidence_claims", {
   id: serial("id").primaryKey(),
-  evidenceItemId: integer("evidence_item_id").references(() => evidenceItems.id).notNull(),
+  evidenceItemId: integer("evidence_item_id").references(() => evidenceItems.id, { onDelete: "cascade" }).notNull(),
   sessionId: integer("session_id").references(() => sessions.id).notNull(),
   claimId: text("claim_id").notNull(),
   claimText: text("claim_text").notNull(),
@@ -799,7 +799,7 @@ export const evidenceClaims = pgTable("evidence_claims", {
 
 export const credibilityDimensionScores = pgTable("credibility_dimension_scores", {
   id: serial("id").primaryKey(),
-  claimId: integer("claim_id").references(() => evidenceClaims.id).notNull(),
+  claimId: integer("claim_id").references(() => evidenceClaims.id, { onDelete: "cascade" }).notNull(),
   sessionId: integer("session_id").references(() => sessions.id).notNull(),
   traceability: numeric("traceability", { precision: 5, scale: 4 }).notNull().default("0"),
   verification: numeric("verification", { precision: 5, scale: 4 }).notNull().default("0"),
@@ -825,8 +825,8 @@ export const credibilityDimensionScores = pgTable("credibility_dimension_scores"
 export const evidenceConflicts = pgTable("evidence_conflicts", {
   id: serial("id").primaryKey(),
   sessionId: integer("session_id").references(() => sessions.id).notNull(),
-  claimIdA: integer("claim_id_a").references(() => evidenceClaims.id).notNull(),
-  claimIdB: integer("claim_id_b").references(() => evidenceClaims.id).notNull(),
+  claimIdA: integer("claim_id_a").references(() => evidenceClaims.id, { onDelete: "cascade" }).notNull(),
+  claimIdB: integer("claim_id_b").references(() => evidenceClaims.id, { onDelete: "cascade" }).notNull(),
   scopeMismatch: boolean("scope_mismatch").notNull().default(false),
   measurementMismatch: boolean("measurement_mismatch").notNull().default(false),
   reliabilityAsymmetry: boolean("reliability_asymmetry").notNull().default(false),
@@ -854,19 +854,19 @@ export const evidenceConflicts = pgTable("evidence_conflicts", {
 export const claimWeightAdjustments = pgTable("claim_weight_adjustments", {
   id: serial("id").primaryKey(),
   sessionId: integer("session_id").references(() => sessions.id).notNull(),
-  claimId: integer("claim_id").references(() => evidenceClaims.id).notNull(),
+  claimId: integer("claim_id").references(() => evidenceClaims.id, { onDelete: "cascade" }).notNull(),
   preConflictWeight: numeric("pre_conflict_weight", { precision: 5, scale: 4 }).notNull(),
   postConflictWeight: numeric("post_conflict_weight", { precision: 5, scale: 4 }).notNull(),
   adjustmentReason: text("adjustment_reason").notNull(),
-  sourceConflictId: integer("source_conflict_id").references(() => evidenceConflicts.id),
+  sourceConflictId: integer("source_conflict_id").references(() => evidenceConflicts.id, { onDelete: "cascade" }),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
 export const evidenceQuarantine = pgTable("evidence_quarantine", {
   id: serial("id").primaryKey(),
   sessionId: integer("session_id").references(() => sessions.id).notNull(),
-  claimId: integer("claim_id").references(() => evidenceClaims.id).notNull(),
-  evidenceItemId: integer("evidence_item_id").references(() => evidenceItems.id).notNull(),
+  claimId: integer("claim_id").references(() => evidenceClaims.id, { onDelete: "cascade" }).notNull(),
+  evidenceItemId: integer("evidence_item_id").references(() => evidenceItems.id, { onDelete: "cascade" }).notNull(),
   quarantineReason: text("quarantine_reason").notNull(),
   quarantineStatus: text("quarantine_status").notNull().default("active"),
   reviewNotes: text("review_notes"),
@@ -889,7 +889,7 @@ export const broadTermDefinitions = pgTable("broad_term_definitions", {
 export const evidenceDecisionOutcomes = pgTable("evidence_decision_outcomes", {
   id: serial("id").primaryKey(),
   sessionId: integer("session_id").references(() => sessions.id).notNull(),
-  evidenceItemId: integer("evidence_item_id").references(() => evidenceItems.id).notNull(),
+  evidenceItemId: integer("evidence_item_id").references(() => evidenceItems.id, { onDelete: "cascade" }).notNull(),
   decisionClass: integer("decision_class").notNull(),
   decisionLabel: text("decision_label").notNull(),
   canInfluencePredictions: boolean("can_influence_predictions").notNull().default(false),
