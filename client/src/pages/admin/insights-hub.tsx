@@ -139,8 +139,9 @@ function CertificatesPanel() {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<"newest" | "oldest">("newest");
 
+  const queryUrl = `/api/admin/certificates?search=${encodeURIComponent(search)}&sort=${sort}`;
   const { data, isLoading } = useQuery<{ certificates: CertificateListItem[]; total: number }>({
-    queryKey: ["/api/admin/certificates", { search, sort }],
+    queryKey: [queryUrl],
   });
 
   const certs = data?.certificates || [];
