@@ -505,6 +505,8 @@ export class DatabaseStorage implements IStorage {
       status: "in_progress",
       currentPhaseIndex: 0,
       executionMode: session.executionMode || "user",
+      executionVersion: session.executionVersion || "governor-v1",
+      protocolVersion: session.protocolVersion || "1.1",
     }).returning();
     db.insert(auditLogs).values({
       sessionId: created.id,

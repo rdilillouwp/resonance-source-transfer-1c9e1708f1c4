@@ -53,6 +53,8 @@ export const sessions = pgTable("sessions", {
   adaptiveIntelligence: json("adaptive_intelligence"),
   synthesizedOutput: text("synthesized_output"),
   verificationId: text("verification_id"),
+  executionVersion: text("execution_version"),
+  protocolVersion: text("protocol_version"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
@@ -70,6 +72,8 @@ export const phaseExecutions = pgTable("phase_executions", {
   phaseOutputHash: text("phase_output_hash"),
   proofVersion: integer("proof_version").default(1),
   providerUsed: text("provider_used"),
+  executionUnitId: text("execution_unit_id"),
+  executionMode: text("execution_mode"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
@@ -1338,6 +1342,8 @@ export const decisionProofObjects = pgTable("decision_proof_objects", {
   id: serial("id").primaryKey(),
   sessionId: integer("session_id").references(() => sessions.id).notNull().unique(),
   proofVersion: integer("proof_version").notNull().default(1),
+  protocolVersion: text("protocol_version"),
+  executionVersion: text("execution_version"),
   inputHash: text("input_hash").notNull(),
   decision: text("decision").notNull(),
   primaryRisk: text("primary_risk").notNull(),

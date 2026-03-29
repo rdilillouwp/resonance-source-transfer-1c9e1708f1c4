@@ -115,3 +115,75 @@ export const CORE_PHASE_IDS = [
 export const PACKAGING_PHASE_IDS = [
   "phase_17","phase_18","phase_19","phase_20","phase_21","phase_22","phase_23","phase_24",
 ];
+
+export const EXECUTION_VERSION_LEGACY = "legacy";
+export const EXECUTION_VERSION_GOVERNOR = "governor-v1";
+export const CURRENT_EXECUTION_VERSION = EXECUTION_VERSION_GOVERNOR;
+
+export const PROTOCOL_VERSION_V1 = "1.0";
+export const PROTOCOL_VERSION_V1_1 = "1.1";
+export const CURRENT_PROTOCOL_VERSION = PROTOCOL_VERSION_V1_1;
+
+export type ExecutionMode = "normal" | "degraded";
+
+export interface LogicalPhase {
+  phaseId: string;
+  phaseName: string;
+  order: number;
+  structuredInput: Record<string, unknown>;
+  structuredOutput: Record<string, unknown>;
+  previousPhaseHash: string;
+  protocolVersion: string;
+  executionVersion: string;
+  timestamp: number;
+  provider?: string;
+}
+
+export interface LogicalPhaseHashRecord {
+  phaseId: string;
+  structuredInputHash: string;
+  structuredOutputHash: string;
+  previousPhaseHash: string;
+  protocolVersion: string;
+  executionVersion: string;
+  hash: string;
+  timestamp: number;
+  provider?: string;
+}
+
+export interface ExecutionUnit {
+  executionUnitId: string;
+  logicalPhaseIds: string[];
+  executionMode: ExecutionMode;
+  combinedRawOutput: string;
+  parsedPhaseOutputs: Map<string, Record<string, unknown>>;
+  startedAt: number;
+  completedAt: number;
+  provider: string;
+  model: string;
+  promptTokens: number;
+  completionTokens: number;
+  degradedReason?: string;
+}
+
+export interface ExecutionUnitResult {
+  executionUnit: ExecutionUnit;
+  logicalPhaseResults: LogicalPhaseResult[];
+}
+
+export interface LogicalPhaseResult {
+  phaseId: string;
+  phaseName: string;
+  status: "passed" | "failed" | "hardlocked" | "knowledge_gap";
+  structuredOutput: Record<string, unknown>;
+  rawOutput: string;
+  hashRecord: LogicalPhaseHashRecord;
+}
+
+export function isLegacySession(session: { executionVersion?: string | null }): boolean {
+  return !session.executionVersion || session.executionVersion === EXECUTION_VERSION_LEGACY;
+}
+
+export function isGovernorSession(session: { executionVersion?: string | null }): boolean {
+  return session.executionVersion === EXECUTION_VERSION_GOVERNOR;
+}

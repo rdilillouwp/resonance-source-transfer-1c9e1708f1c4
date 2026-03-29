@@ -41,7 +41,8 @@ function stripMusicVocabularyFromPrompt(prompt: string): string {
   result = result.replace(/\bFor EACH song\/artist\/piece provided,.*$/gm, "For EACH content element provided, observe and catalogue:");
   return result;
 }
-import { computeCanonicalStepHash, hashText, genesisHash, CURRENT_PROOF_VERSION } from "../proof/step-hash";
+import { computeCanonicalStepHash, computeLogicalPhaseHash, hashText, hashStructuredData, genesisHash, CURRENT_PROOF_VERSION, PROOF_VERSION_LOGICAL_PHASE, PROOF_VERSION_PROVIDER_AWARE } from "../proof/step-hash";
+import { CURRENT_EXECUTION_VERSION, CURRENT_PROTOCOL_VERSION, isLegacySession } from "../types";
 
 export function computeStepHash(previousStepHash: string, phaseId: string, phaseInput: string, phaseOutput: string, timestamp: number): string {
   const phaseInputHash = hashText(phaseInput);
@@ -336,7 +337,11 @@ export async function executePhase(
     provider: ctx.provider,
   });
 
-  // Create phase execution record
+  const session = await storage.getSession(ctx.sessionId);
+  const sessionIsLegacy = !session || isLegacySession(session);
+  const sessionExecutionVersion = (session as any)?.executionVersion || "legacy";
+  const sessionProtocolVersion = (session as any)?.protocolVersion || "1.1";
+
   const phaseExec = await storage.createPhaseExecution({
     sessionId: ctx.sessionId,
     phaseId: phase.id,
@@ -349,9 +354,10 @@ export async function executePhase(
     phaseOutputHash: null,
     proofVersion: null,
     providerUsed: null,
+    executionUnitId: null,
+    executionMode: null,
   });
 
-  // Execute with retry manager
   const retryResult = await executeWithRetry(ctx, phaseExec.id);
   const result = retryResult.result;
 
@@ -364,16 +370,33 @@ export async function executePhase(
   let stepHashTimestamp: string | undefined;
   let inputHashValue: string | undefined;
   let outputHashValue: string | undefined;
+  let proofVersion: number | undefined;
   if (finalStatus === "passed") {
     const previousHash = await getPreviousStepHash(ctx.sessionId);
     const timestamp = Date.now();
     inputHashValue = hashText(ctx.userInput || "");
     outputHashValue = hashText(result.output || "");
-    stepHash = computeCanonicalStepHash(previousHash, phase.id, inputHashValue, outputHashValue, timestamp, result.provider);
+
+    if (!sessionIsLegacy) {
+      stepHash = computeLogicalPhaseHash({
+        phaseId: phase.id,
+        structuredInputHash: inputHashValue,
+        structuredOutputHash: outputHashValue,
+        previousPhaseHash: previousHash,
+        protocolVersion: sessionProtocolVersion,
+        executionVersion: sessionExecutionVersion,
+        timestamp,
+        provider: result.provider,
+      });
+      proofVersion = PROOF_VERSION_LOGICAL_PHASE;
+    } else {
+      stepHash = computeCanonicalStepHash(previousHash, phase.id, inputHashValue, outputHashValue, timestamp, result.provider);
+      proofVersion = PROOF_VERSION_PROVIDER_AWARE;
+    }
     stepHashTimestamp = String(timestamp);
   }
 
-  await storage.updatePhaseExecution(phaseExec.id, finalStatus, result.retries, result.externalConstraintRetries, stepHash, stepHashTimestamp, inputHashValue, outputHashValue, CURRENT_PROOF_VERSION, result.provider);
+  await storage.updatePhaseExecution(phaseExec.id, finalStatus, result.retries, result.externalConstraintRetries, stepHash, stepHashTimestamp, inputHashValue, outputHashValue, proofVersion, result.provider);
 
   // Log the execution
   await logPhaseExecution(ctx.sessionId, phaseExec.id, result);

@@ -167,7 +167,8 @@ function buildProof(
   routePhaseCount: number = ALL_PHASE_IDS.length,
   autoCorrected: boolean = false,
   tier?: ComplexityTier,
-  phaseExecutionData?: Array<{ phaseId: string; updatedAt: Date; status: string; stepHash?: string | null; stepHashTimestamp?: string | null; phaseInputHash?: string | null; phaseOutputHash?: string | null; proofVersion?: number | null; providerUsed?: string | null }>
+  phaseExecutionData?: Array<{ phaseId: string; updatedAt: Date; status: string; stepHash?: string | null; stepHashTimestamp?: string | null; phaseInputHash?: string | null; phaseOutputHash?: string | null; proofVersion?: number | null; providerUsed?: string | null }>,
+  sessionVersions?: { protocolVersion?: string; executionVersion?: string }
 ) {
   const integrityScore = computeIntegrityScore(status, totalRetries, completedPhases.length, routePhaseCount, externalConstraintRetries, tier);
   const inputHash = createHash("sha256").update(input || "").digest("hex").slice(0, 16);
@@ -186,6 +187,9 @@ function buildProof(
     validationResult = "BLOCKED";
   }
 
+  const sProtocolVersion = sessionVersions?.protocolVersion || "1.1";
+  const sExecutionVersion = sessionVersions?.executionVersion || "legacy";
+
   let hashChain: { chain: string[]; rootHash: string; steps: Array<{ phaseId: string; outputHash: string; timestamp: number; phaseInputHash?: string; phaseOutputHash?: string; proofVersion?: number | null; provider?: string }>; proofVersion: number } | undefined;
   if (phaseExecutionData && phaseExecutionData.length > 0) {
     const steps = phaseExecutionData.map(pe => ({
@@ -196,6 +200,8 @@ function buildProof(
       phaseOutputHash: pe.phaseOutputHash ?? undefined,
       proofVersion: pe.proofVersion ?? undefined,
       provider: pe.providerUsed ?? undefined,
+      protocolVersion: sProtocolVersion,
+      executionVersion: sExecutionVersion,
     }));
     const { chain, rootHash, proofVersion } = buildProofChain(steps);
     hashChain = { chain, rootHash, steps, proofVersion };
@@ -323,7 +329,11 @@ async function runSequentialLoop(
   activeSequentialLoops.add(sessionId);
   const sessionAbort = new AbortController();
   sessionAbortControllers.set(sessionId, sessionAbort);
-  console.log(`[SEQ] Starting sequential loop for session ${sessionId}`);
+
+  const versionCheckSession = await storage.getSession(sessionId);
+  const executionVersion = (versionCheckSession as any)?.executionVersion || "legacy";
+  const isLegacy = !executionVersion || executionVersion === "legacy";
+  console.log(`[SEQ] Starting sequential loop for session ${sessionId} (execution_version=${executionVersion}, mode=${isLegacy ? "legacy-sequential" : "governor-sequential"})`);
 
   const session = await storage.getSession(sessionId);
   let routePhases = (session?.phaseRoute as string[] | null) ?? ALL_PHASE_IDS.slice();
@@ -755,10 +765,14 @@ async function runSequentialLoop(
             totalPhases: routePhases.length,
             routeProfile: proofSession.routeProfile,
           },
+          protocolVersion: (proofSession as any).protocolVersion || "1.1",
+          executionVersion: (proofSession as any).executionVersion || "legacy",
         });
         await storage.createDecisionProofObject({
           sessionId,
           proofVersion: decisionProof.proofVersion,
+          protocolVersion: decisionProof.protocolVersion,
+          executionVersion: decisionProof.executionVersion,
           inputHash: decisionProof.inputHash,
           decision: decisionProof.decision,
           primaryRisk: decisionProof.primaryRisk,

@@ -15,6 +15,7 @@ export interface ProofCertificateData {
   provider: string;
   routeProfile: string;
   protocolVersion: string;
+  executionVersion: string;
   executionMode: string;
   integrityScore: number;
   certificationStatus: string;
@@ -167,7 +168,8 @@ export async function generateProofCertificate(sessionId: number, baseUrl: strin
     createdAt: session.createdAt.toISOString(),
     provider: session.provider.toUpperCase(),
     routeProfile,
-    protocolVersion: "1.1",
+    protocolVersion: (session as any).protocolVersion || "1.1",
+    executionVersion: (session as any).executionVersion || "legacy",
     executionMode,
     integrityScore,
     certificationStatus: qualityGatePassed ? "certified" : "needs_review",
@@ -457,6 +459,10 @@ function renderProofCertificateHtml(data: ProofCertificateData): string {
       <div>
         <div class="meta-label">Protocol Version</div>
         <div class="meta-value">v${escHtml(data.protocolVersion)}</div>
+      </div>
+      <div>
+        <div class="meta-label">Execution Version</div>
+        <div class="meta-value">${escHtml(data.executionVersion)}</div>
       </div>
       <div>
         <div class="meta-label">Route Profile</div>

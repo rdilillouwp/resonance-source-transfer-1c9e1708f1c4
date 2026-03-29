@@ -4,6 +4,8 @@ const PROOF_HMAC_SECRET = process.env.PROOF_HMAC_SECRET || process.env.API_KEY_H
 
 export interface DecisionProofObject {
   proofVersion: number;
+  protocolVersion: string;
+  executionVersion: string;
   inputHash: string;
   decision: string;
   primaryRisk: string;
@@ -34,6 +36,8 @@ export interface DecisionProofInput {
   executionPath: string[];
   modelParameters: Record<string, unknown>;
   decisionState: Record<string, unknown>;
+  protocolVersion?: string;
+  executionVersion?: string;
 }
 
 export const DECISION_PROOF_VERSION = 1;
@@ -50,6 +54,8 @@ export function computeReasoningFingerprint(reasoning: string): string {
 export function computeExecutionHash(proof: Omit<DecisionProofObject, "executionHash">): string {
   const fields = [
     proof.proofVersion.toString(),
+    proof.protocolVersion,
+    proof.executionVersion,
     proof.inputHash,
     proof.decision,
     proof.primaryRisk,
@@ -94,6 +100,8 @@ export function generateDecisionProof(input: DecisionProofInput): DecisionProofO
 
   const partial: Omit<DecisionProofObject, "executionHash"> = {
     proofVersion: DECISION_PROOF_VERSION,
+    protocolVersion: input.protocolVersion || "1.1",
+    executionVersion: input.executionVersion || "legacy",
     inputHash,
     decision: input.decision,
     primaryRisk: input.primaryRisk,

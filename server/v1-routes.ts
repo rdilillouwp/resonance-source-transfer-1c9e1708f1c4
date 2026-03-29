@@ -925,13 +925,16 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
 import {
   computeCanonicalStepHash,
   computeLegacyStepHashV1,
+  computeLogicalPhaseHash,
   buildCanonicalProofChain,
   buildLegacyProofChain,
+  buildLogicalPhaseProofChain,
   verifyCanonicalProofChain,
   verifyLegacyProofChain,
   PROOF_VERSION_LEGACY,
   PROOF_VERSION_CANONICAL,
   PROOF_VERSION_PROVIDER_AWARE,
+  PROOF_VERSION_LOGICAL_PHASE,
   CURRENT_PROOF_VERSION,
 } from "./lib/runtime/proof/step-hash";
 
@@ -940,8 +943,29 @@ export function computeStepHash(prevHash: string, phaseId: string, outputHash: s
 }
 
 export function buildProofChain(
-  steps: Array<{ phaseId: string; outputHash: string; timestamp: number; phaseInputHash?: string; phaseOutputHash?: string; proofVersion?: number | null; provider?: string }>
+  steps: Array<{ phaseId: string; outputHash: string; timestamp: number; phaseInputHash?: string; phaseOutputHash?: string; proofVersion?: number | null; provider?: string; protocolVersion?: string; executionVersion?: string }>
 ): { chain: string[]; rootHash: string; proofVersion: number } {
+  const hasLogicalPhase = steps.length > 0 && steps.every(s =>
+    (s.proofVersion ?? 0) >= PROOF_VERSION_LOGICAL_PHASE &&
+    s.phaseInputHash && s.phaseOutputHash &&
+    s.protocolVersion && s.executionVersion
+  );
+
+  if (hasLogicalPhase) {
+    const logicalSteps = steps.map(s => ({
+      phaseId: s.phaseId,
+      structuredInputHash: s.phaseInputHash!,
+      structuredOutputHash: s.phaseOutputHash!,
+      previousPhaseHash: "0".repeat(64),
+      protocolVersion: s.protocolVersion!,
+      executionVersion: s.executionVersion!,
+      timestamp: s.timestamp,
+      provider: s.provider,
+    }));
+    const result = buildLogicalPhaseProofChain(logicalSteps);
+    return { ...result, proofVersion: PROOF_VERSION_LOGICAL_PHASE };
+  }
+
   const hasCanonical = steps.length > 0 && steps.every(s => (s.proofVersion ?? 0) >= PROOF_VERSION_CANONICAL && s.phaseInputHash && s.phaseOutputHash);
 
   if (hasCanonical) {
@@ -969,7 +993,7 @@ export function buildProofChain(
 function verifyProofChain(
   chain: string[],
   rootHash: string,
-  steps: Array<{ phaseId: string; outputHash: string; timestamp: number; phaseInputHash?: string; phaseOutputHash?: string; provider?: string }>,
+  steps: Array<{ phaseId: string; outputHash: string; timestamp: number; phaseInputHash?: string; phaseOutputHash?: string; provider?: string; protocolVersion?: string; executionVersion?: string }>,
   proofVersion?: number
 ): {
   valid: boolean;
@@ -981,6 +1005,19 @@ function verifyProofChain(
 } {
   const version = proofVersion ?? PROOF_VERSION_LEGACY;
   const hasCanonicalData = steps.every(s => s.phaseInputHash && s.phaseOutputHash);
+
+  if (version >= PROOF_VERSION_LOGICAL_PHASE && hasCanonicalData && steps.every(s => s.protocolVersion && s.executionVersion)) {
+    const logicalSteps = steps.map(s => ({
+      phaseId: s.phaseId,
+      phaseInputHash: s.phaseInputHash!,
+      phaseOutputHash: s.phaseOutputHash!,
+      timestamp: s.timestamp,
+      provider: s.provider,
+      protocolVersion: s.protocolVersion,
+      executionVersion: s.executionVersion,
+    }));
+    return verifyCanonicalProofChain(chain, rootHash, logicalSteps, version);
+  }
 
   if (version >= PROOF_VERSION_CANONICAL && hasCanonicalData) {
     const canonicalSteps = steps.map(s => ({
