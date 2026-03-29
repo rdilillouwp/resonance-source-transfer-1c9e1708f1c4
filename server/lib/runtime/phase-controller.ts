@@ -312,7 +312,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
               reason: `Constraint selection validation failed after retry: ${gateResult.errors.join("; ")}`,
             });
             console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Session marked FAILED — constraint selection gate could not be satisfied`);
-            return;
+            return { ecpeSummary: null };
           }
         }
 
