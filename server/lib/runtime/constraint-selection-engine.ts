@@ -355,11 +355,18 @@ export async function runConstraintSelectionEngine(
 
   if (candidates.length === 1) {
     const sole = candidates[0];
+    const isWeakCategory = sole.category === "opportunity" || sole.category === "structural";
+    const isShortConstraint = sole.constraint.length < 40;
+    const isWeakSoleCandidate = isWeakCategory || isShortConstraint;
+    const soleConfidenceAdjustment = isWeakSoleCandidate ? confidenceLabelToScore("Low") : null;
+
     const selection: ConstraintSelection = {
       candidates: allCandidates,
       eliminations: [],
       dominant: sole.constraint,
-      selectionReason: `Sole candidate — "${sole.constraint}" (${sole.category}) is dominant by default`,
+      selectionReason: isWeakSoleCandidate
+        ? `Sole candidate — "${sole.constraint}" (${sole.category}) is dominant by default — weak dominance, Low confidence`
+        : `Sole candidate — "${sole.constraint}" (${sole.category}) is dominant by default`,
       discarded: [],
       tieBreakUsed: false,
       crossValidationPassed: true,
@@ -374,18 +381,23 @@ export async function runConstraintSelectionEngine(
       dominant: sole.constraint,
       category: sole.category,
       method: "sole_candidate",
+      weakDominance: isWeakSoleCandidate,
     });
 
-    return { constraintSelection: selection, confidenceAdjustment: null };
+    return { constraintSelection: selection, confidenceAdjustment: soleConfidenceAdjustment };
   }
 
   const eliminations: ConstraintEliminationRound[] = [];
   let tieBreakUsed = false;
   let remaining = [...candidates];
+  let lastRoundAConstraint = "";
+  let lastRoundBConstraint = "";
 
   for (let round = 1; remaining.length > 1; round++) {
     const a = remaining[0];
     const b = remaining[1];
+    lastRoundAConstraint = a.constraint;
+    lastRoundBConstraint = b.constraint;
 
     if (a.category === "opportunity" && b.category !== "opportunity") {
       eliminations.push({
@@ -444,8 +456,7 @@ export async function runConstraintSelectionEngine(
 
   let crossValidationPassed = true;
   if (runnerUp) {
-    const lastElim = eliminations[eliminations.length - 1];
-    const winnerWasA = lastElim.winner === tournamentWinner.constraint;
+    const winnerWasA = lastRoundAConstraint === tournamentWinner.constraint;
 
     try {
       const cvA = winnerWasA ? runnerUp.constraint : tournamentWinner.constraint;
@@ -460,6 +471,7 @@ export async function runConstraintSelectionEngine(
         await logSessionEvent(sessionId, "constraint_selection_cross_validation_failed", {
           originalWinner: tournamentWinner.constraint,
           runnerUp: runnerUp.constraint,
+          originalOrder: { A: lastRoundAConstraint.slice(0, 50), B: lastRoundBConstraint.slice(0, 50) },
           reversedOrder: { A: cvA.slice(0, 50), B: cvB.slice(0, 50) },
           reversedResult: "flipped",
         });

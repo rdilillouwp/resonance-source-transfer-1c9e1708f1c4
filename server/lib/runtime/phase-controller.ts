@@ -1121,8 +1121,22 @@ async function advanceSessionInner(
         });
 
         console.log(`[CONSTRAINT-SELECTION] Session ${sessionId}: Pre-psych lock — dominant="${selectionResult.constraintSelection.dominant?.slice(0, 60)}", candidates=${selectionResult.constraintSelection.candidates.length}`);
-      } catch (prePsychErr: any) {
-        console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Pre-psych selection failed:`, prePsychErr?.message || prePsychErr);
+      } catch (prePsychErr: unknown) {
+        const errMsg = prePsychErr instanceof Error ? prePsychErr.message : String(prePsychErr);
+        console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Pre-psych selection FAILED — blocking psych progression:`, errMsg);
+        await storage.createAuditLog({
+          sessionId,
+          action: "constraint_selection_pre_psych_failed",
+          details: { error: errMsg.slice(0, 500) },
+        });
+        await storage.updateSessionStatus(sessionId, "failed", currentPhaseIndex);
+        return {
+          success: false,
+          hardlocked: false,
+          sessionComplete: false,
+          nextPhaseIndex: currentPhaseIndex,
+          message: `Session failed — constraint selection engine could not produce valid pre-psych lock: ${errMsg.slice(0, 200)}`,
+        };
       }
     }
   }
