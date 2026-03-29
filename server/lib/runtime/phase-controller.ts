@@ -17,6 +17,7 @@ import { getMemoryContext } from "../memory-gate";
 import { createHash } from "crypto";
 import { createInitialDecisionState, mergeStateDelta, extractStateDeltaFromPhaseOutput, type DecisionState, type StateTransitionRecord } from "./decision-state";
 import { detectPhaseCorruption, buildCorruptionRetryContext, createRunIntegrity, validateTerminalTruth, MAX_CORRUPTION_RECOVERY_ATTEMPTS, type RunIntegrity } from "./corruption-detector";
+import { runSufficiencyGate, isEnhancingPhase, isPsychEligibleInput, evaluateTerminalExit, getLastCoreCriticalPhaseIndex, type SufficiencyGateResult } from "./sufficiency-gate";
 
 const sessionTransitionLogs = new Map<number, StateTransitionRecord[]>();
 const sessionRunIntegrity = new Map<number, RunIntegrity>();
@@ -198,7 +199,103 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
     const synthPhaseRoute = (synthSession?.phaseRoute as string[]) || [];
     const interactionSignal = getInteractionSignal(sessionId);
 
-    if (synthPhaseOutputs.length > 0 || synthStandard.length > 0) {
+    const synthCurrentAI = (synthSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+    const synthProgressiveState = synthCurrentAI.decisionState as DecisionState | undefined;
+    let leanSynthesisUsed = false;
+
+    if (synthProgressiveState && synthProgressiveState.sessionId) {
+      const { evaluateSufficiency } = await import("./sufficiency-gate");
+      const suffCheck = evaluateSufficiency(synthProgressiveState);
+
+      if (suffCheck.sufficient && suffCheck.score >= 9) {
+        console.log(`[LEAN-SYNTHESIS] Session ${sessionId}: Sufficiency gate passed (score=${suffCheck.score}/9) — attempting lean synthesis from progressive state`);
+
+        try {
+          const { finalizeDecisionState, generatePublicOutputFields, identifyMissingRequiredFields } = await import("./decision-state");
+          const { serializePublicDecisionOutput, buildValidatorFailsafeOutput } = await import("./decision-serializers");
+          const { runAllDecisionValidators } = await import("./decision-validators");
+
+          let leanState = await generatePublicOutputFields(synthProgressiveState, synthStandard || synthPhaseOutputs.map(p => p.output).join("\n"), synthOriginalInput);
+          leanState = finalizeDecisionState(leanState);
+          const leanMissing = identifyMissingRequiredFields(leanState);
+
+          if (leanMissing.length === 0) {
+            const transitions = getSessionTransitionLogs(sessionId);
+            const leanPublicOutput = serializePublicDecisionOutput(leanState);
+            const leanPrivateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
+            const leanValidation = runAllDecisionValidators(leanPublicOutput, leanState, leanPrivateArtifacts, transitions);
+
+            if (leanValidation.allPassed) {
+              leanSynthesisUsed = true;
+
+              const leanSynthOutput = `[Lean synthesis — direct field generation from progressive state]\n\n${leanPublicOutput}`;
+              await storage.updateSessionSynthesizedOutput(sessionId, leanSynthOutput);
+
+              let leanPostConfidence: { level: string; justification: string; assumptions: string[]; unknowns: string[]; failurePoints: string[] } | null = null;
+              try {
+                const { evaluateConfidence } = await import("./confidence-evaluator");
+                leanPostConfidence = await evaluateConfidence(leanSynthOutput, synthOriginalInput);
+                if (leanPostConfidence) {
+                  const confScore = leanPostConfidence.level === "High" ? 90 : leanPostConfidence.level === "Low" ? 30 : 60;
+                  leanState = {
+                    ...leanState,
+                    stability: { ...leanState.stability, confidenceScore: confScore },
+                  } as DecisionState;
+                }
+              } catch (confErr: any) {
+                console.warn(`[LEAN-SYNTHESIS] Session ${sessionId}: Confidence evaluation failed: ${confErr?.message}`);
+              }
+
+              const enforcedLeanOutput = leanPublicOutput;
+              clearSessionTransitionLogs(sessionId);
+
+              await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                decisionState: leanState,
+                publicDecisionOutput: enforcedLeanOutput,
+                decisionValidation: {
+                  allPassed: leanValidation.allPassed,
+                  results: Object.fromEntries(
+                    Object.entries(leanValidation.results).map(([k, v]) => [k, { valid: v.valid, errorCount: v.errors.length, warningCount: v.warnings.length }])
+                  ),
+                },
+                stateTransitionLog: transitions,
+                reconciliationMode: "lean_synthesis",
+                ...(leanPostConfidence ? {
+                  confidenceLevel: leanPostConfidence.level,
+                  confidenceJustification: leanPostConfidence.justification,
+                  uncertaintyAnalysis: {
+                    assumptions: leanPostConfidence.assumptions,
+                    unknowns: leanPostConfidence.unknowns,
+                    failurePoints: leanPostConfidence.failurePoints,
+                  },
+                } : {}),
+              });
+
+              await storage.createAuditLog({
+                sessionId,
+                action: "lean_synthesis_completed",
+                details: {
+                  sufficiencyScore: suffCheck.score,
+                  publicOutputLength: enforcedLeanOutput.length,
+                  validationPassed: true,
+                  synthesisMode: "lean",
+                },
+              });
+
+              console.log(`[LEAN-SYNTHESIS] Session ${sessionId}: Lean synthesis complete — ${enforcedLeanOutput.length} chars, validation PASS`);
+            } else {
+              console.log(`[LEAN-SYNTHESIS] Session ${sessionId}: Lean validation failed — falling back to full synthesis`);
+            }
+          } else {
+            console.log(`[LEAN-SYNTHESIS] Session ${sessionId}: ${leanMissing.length} fields still missing after generation — falling back to full synthesis`);
+          }
+        } catch (leanErr: any) {
+          console.warn(`[LEAN-SYNTHESIS] Session ${sessionId}: Lean synthesis failed, falling back to full: ${leanErr?.message}`);
+        }
+      }
+    }
+
+    if (!leanSynthesisUsed && (synthPhaseOutputs.length > 0 || synthStandard.length > 0)) {
       console.log(`[SYNTHESIS] Session ${sessionId}: Starting synthesis recovery ladder from ${synthPhaseOutputs.length} phase outputs...${interactionSignal ? ` (interaction: ${interactionSignal})` : ""}`);
       const synthResult = await synthesizeFinalAnswer({
         originalUserInput: synthOriginalInput,
@@ -355,6 +452,8 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
       } catch (dsErr: any) {
         console.error(`[DECISION-STATE] Session ${sessionId}: DecisionState extraction failed:`, dsErr?.message || dsErr);
       }
+    } else if (leanSynthesisUsed) {
+      console.log(`[SYNTHESIS] Session ${sessionId}: Lean synthesis completed — full synthesis skipped`);
     } else {
       console.warn(`[SYNTHESIS] Session ${sessionId}: No phase outputs and no standard output available for synthesis`);
     }
@@ -802,7 +901,7 @@ async function advanceSessionInner(
   const priorLogs = await storage.getAuditLogs(sessionId);
   const passedPhaseIds = new Set(
     priorLogs
-      .filter(l => l.action === "phase_passed" || l.action === "phase_skipped_irrelevant")
+      .filter(l => l.action === "phase_passed" || l.action === "phase_skipped_irrelevant" || l.action === "phase_skipped_sufficiency" || l.action === "phase_skipped_psych_irrelevant")
       .map(l => (l.details as any)?.phaseId)
       .filter(Boolean)
   );
@@ -859,6 +958,71 @@ async function advanceSessionInner(
       nextPhaseIndex: skipNextIndex,
       message: `Phase ${currentPhaseIndex + 1} (${currentPhase.name}) skipped — not relevant to input content.`,
     };
+  }
+
+  if (currentPhaseIndex > 0 && currentPhase.id.startsWith("psych_") && !isPsychEligibleInput(userInput)) {
+    const currentAIForPsych = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
+    const currentStateForPsych = currentAIForPsych.decisionState as DecisionState | undefined;
+    const { evaluateSufficiency } = await import("./sufficiency-gate");
+    const psychSuffCheck = evaluateSufficiency(currentStateForPsych);
+    const decisionUnstable = !psychSuffCheck.sufficient || psychSuffCheck.score < 6;
+
+    if (!decisionUnstable) {
+      const skipNextIndex = currentPhaseIndex + 1;
+      await storage.updateSessionStatus(sessionId, "in_progress", skipNextIndex);
+      await storage.createAuditLog({
+        sessionId,
+        action: "phase_skipped_psych_irrelevant",
+        details: {
+          phaseId: currentPhase.id,
+          phaseName: currentPhase.name,
+          reason: "Psych phase gated — input not identity-heavy/emotionally structured and decision is stable",
+          sufficiencyScore: psychSuffCheck.score,
+        },
+      });
+      console.log(`[PSYCH-GATE] Session ${sessionId}: Skipping psych phase ${currentPhase.id} — input not psych-eligible and decision stable (score=${psychSuffCheck.score}/9)`);
+      return {
+        success: true,
+        hardlocked: false,
+        sessionComplete: false,
+        nextPhaseIndex: skipNextIndex,
+        message: `Phase ${currentPhaseIndex + 1} (${currentPhase.name}) skipped — psych phase not warranted by input content.`,
+      };
+    } else {
+      console.log(`[PSYCH-GATE] Session ${sessionId}: Retaining psych phase ${currentPhase.id} despite non-psych input — decision unstable (score=${psychSuffCheck.score}/9)`);
+    }
+  }
+
+  const phaseIds = phases.map((p: any) => p.id);
+  const lastCoreCriticalIdx = getLastCoreCriticalPhaseIndex(phaseIds);
+  if (currentPhaseIndex > 0 && currentPhaseIndex > lastCoreCriticalIdx && isEnhancingPhase(currentPhase.id) && !currentPhase.id.startsWith("psych_")) {
+    const currentAIForGate = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
+    const currentStateForGate = currentAIForGate.decisionState as DecisionState | undefined;
+    const gateResult = runSufficiencyGate(currentStateForGate, phaseIds, currentPhaseIndex, userInput);
+
+    if (gateResult.gateTriggered && gateResult.skippablePhaseIds.includes(currentPhase.id)) {
+      const skipNextIndex = currentPhaseIndex + 1;
+      await storage.updateSessionStatus(sessionId, "in_progress", skipNextIndex);
+      await storage.createAuditLog({
+        sessionId,
+        action: "phase_skipped_sufficiency",
+        details: {
+          phaseId: currentPhase.id,
+          phaseName: currentPhase.name,
+          reason: "Sufficiency gate passed — enhancing phase skipped",
+          sufficiencyScore: gateResult.sufficiency.score,
+          leanSynthesisEligible: gateResult.leanSynthesisEligible,
+        },
+      });
+      console.log(`[SUFFICIENCY-GATE] Session ${sessionId}: Skipping enhancing phase ${currentPhase.id} (${currentPhase.name}) — sufficiency score=${gateResult.sufficiency.score}/9`);
+      return {
+        success: true,
+        hardlocked: false,
+        sessionComplete: false,
+        nextPhaseIndex: skipNextIndex,
+        message: `Phase ${currentPhaseIndex + 1} (${currentPhase.name}) skipped — sufficiency gate passed (score=${gateResult.sufficiency.score}/9).`,
+      };
+    }
   }
 
   let evidenceCredibilityContext: string | null = null;
@@ -1384,13 +1548,48 @@ async function advanceSessionInner(
     }
   }
 
+  let terminalExitTriggered = false;
+  if (result.status === "passed" && !phaseIsCorrupted) {
+    try {
+      const postMergeSession = await storage.getSession(sessionId);
+      const postMergeAI = (postMergeSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const postMergeState = postMergeAI.decisionState as DecisionState | undefined;
+      const terminalCheck = evaluateTerminalExit(postMergeState);
+
+      if (terminalCheck.shouldTerminate && currentPhaseIndex + 1 < phases.length) {
+        const remainingPhases = phases.slice(currentPhaseIndex + 1);
+        const allRemainingEnhancing = remainingPhases.every((p: any) => isEnhancingPhase(p.id));
+
+        if (allRemainingEnhancing) {
+          terminalExitTriggered = true;
+          console.log(`[TERMINAL-EXIT] Session ${sessionId}: Terminal exit triggered after ${currentPhase.id} — ${terminalCheck.reason} (${remainingPhases.length} enhancing phases skipped)`);
+          await storage.createAuditLog({
+            sessionId,
+            action: "terminal_exit_triggered",
+            details: {
+              afterPhaseId: currentPhase.id,
+              reason: terminalCheck.reason,
+              remainingPhasesSkipped: remainingPhases.map((p: any) => p.id),
+              allRemainingWereEnhancing: true,
+            },
+          });
+        } else {
+          const remainingCriticalIds = remainingPhases.filter((p: any) => !isEnhancingPhase(p.id)).map((p: any) => p.id);
+          console.log(`[TERMINAL-EXIT] Session ${sessionId}: Terminal conditions met but ${remainingCriticalIds.length} critical phase(s) remain: ${remainingCriticalIds.join(", ")}`);
+        }
+      }
+    } catch (termErr: any) {
+      console.error(`[TERMINAL-EXIT] Session ${sessionId}: Terminal exit check failed:`, termErr?.message || termErr);
+    }
+  }
+
   const finishTs = Date.now();
   const isHardlocked = result.status === "hardlocked";
   const isKnowledgeGap = result.status === "knowledge_gap";
   const corruptionSkipped = result.status === "failed" && (result as any)._corruptionSkipped === true;
   const shouldAdvance = result.status === "passed" || corruptionSkipped;
-  const nextPhaseIndex = shouldAdvance ? currentPhaseIndex + 1 : currentPhaseIndex;
-  const isComplete = result.status === "passed" && nextPhaseIndex >= phases.length;
+  const nextPhaseIndex = terminalExitTriggered ? phases.length : (shouldAdvance ? currentPhaseIndex + 1 : currentPhaseIndex);
+  const isComplete = terminalExitTriggered || (result.status === "passed" && nextPhaseIndex >= phases.length);
 
   const refreshedSession = await storage.getSession(sessionId);
   const isReviewableGate = refreshedSession?.status === "hardlocked_reviewable";
