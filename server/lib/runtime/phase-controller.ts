@@ -717,6 +717,16 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
     if (terminalResult.converged) {
       await storage.updateSessionStatus(sessionId, "completed", undefined);
       console.log(`[FINALIZE] Session ${sessionId}: Terminal convergence PASSED — session completed`);
+
+      try {
+        const { generateDecisionCertificate } = await import("./decision-certificate-generator");
+        const cert = await generateDecisionCertificate(sessionId);
+        if (cert) {
+          console.log(`[FINALIZE] Session ${sessionId}: Decision certificate generated (hash=${cert.certificateHash.slice(0, 16)}...)`);
+        }
+      } catch (certErr: any) {
+        console.error(`[FINALIZE] Session ${sessionId}: Certificate generation failed:`, certErr?.message);
+      }
     } else {
       await storage.updateSessionStatus(sessionId, "failed", undefined);
       console.error(`[FINALIZE] Session ${sessionId}: Terminal convergence FAILED — session marked failed. Reason: ${terminalResult.reason}`);

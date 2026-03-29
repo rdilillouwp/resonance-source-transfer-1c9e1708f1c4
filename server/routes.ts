@@ -84,6 +84,7 @@ import {
 } from "./lib/runtime/execution-governor";
 import { generateCertificate } from "./lib/certificate-generator";
 import { generateProofCertificate } from "./lib/runtime/certificate-generator";
+import { generateDecisionCertificate, verifyCertificateIntegrity, renderCertificateHtml } from "./lib/runtime/decision-certificate-generator";
 import { sendCompletionNotification, sendRunCompletionEmail, sendRunStartEmail, sendStuckSessionNotification, isEmailConfigured } from "./lib/email-service";
 import { lookupIpIntelligence, getIpIntelligence } from "./lib/intelligence/ip-lookup";
 import { aggregateBehavior } from "./lib/intelligence/behavioral-aggregator";
@@ -9944,6 +9945,18 @@ Be specific about content differences, not process details. Do not mention inter
         return res.status(404).json({ message: "Session not found" });
       }
 
+      let decisionCert = await storage.getDecisionCertificateBySession(sessionId);
+      if (!decisionCert && session.status === "completed") {
+        decisionCert = await generateDecisionCertificate(sessionId);
+      }
+
+      if (decisionCert) {
+        const certHtml = renderCertificateHtml(decisionCert);
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        res.setHeader("Content-Disposition", `attachment; filename="decision-certificate-${sessionId}.html"`);
+        return res.send(certHtml);
+      }
+
       const baseUrl = process.env.REPLIT_DEV_DOMAIN
         ? `https://${process.env.REPLIT_DEV_DOMAIN}`
         : process.env.REPL_SLUG && process.env.REPL_OWNER
@@ -10036,6 +10049,107 @@ Be specific about content differences, not process details. Do not mention inter
       });
     } catch (err: any) {
       console.error("[PUBLIC] Error in certificate verification:", err);
+      return res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.get("/api/certificates/verify/:certificateHash", async (req, res) => {
+    try {
+      const vIp = getClientIp(req);
+      const vRl = await storage.checkAndIncrementRateLimit(`cert-verify:${vIp}`, 20, 60_000);
+      if (!vRl.allowed) {
+        return res.status(429).json({ message: "Too many requests. Please wait before trying again." });
+      }
+
+      const { certificateHash } = req.params;
+      if (!certificateHash || certificateHash.length !== 64) {
+        return res.status(400).json({ message: "Invalid certificate hash" });
+      }
+
+      const cert = await storage.getDecisionCertificateByHash(certificateHash);
+      if (!cert) {
+        return res.json({ verified: false, message: "Certificate not found" });
+      }
+
+      const integrityValid = verifyCertificateIntegrity(cert);
+
+      return res.json({
+        verified: integrityValid,
+        sessionId: cert.sessionId,
+        certificateHash: cert.certificateHash,
+        generatedAt: new Date(cert.generatedAt).toISOString(),
+        integrityStatus: integrityValid ? "INTACT" : "TAMPERED",
+      });
+    } catch (err: any) {
+      console.error("[CERT-VERIFY] Error:", err);
+      return res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.get("/api/certificates/:sessionId", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const sessionId = Number(req.params.sessionId);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+
+      let cert = await storage.getDecisionCertificateBySession(sessionId);
+      if (!cert) {
+        cert = await generateDecisionCertificate(sessionId);
+      }
+      if (!cert) {
+        return res.status(404).json({ message: "No certificate available for this session" });
+      }
+
+      const integrityValid = verifyCertificateIntegrity(cert);
+      return res.json({ ...cert, integrityValid });
+    } catch (err: any) {
+      console.error("[CERT-JSON] Error:", err);
+      return res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.get("/api/certificates/:sessionId/html", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const sessionId = Number(req.params.sessionId);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+
+      let cert = await storage.getDecisionCertificateBySession(sessionId);
+      if (!cert) {
+        cert = await generateDecisionCertificate(sessionId);
+      }
+      if (!cert) {
+        return res.status(404).json({ message: "No certificate available for this session" });
+      }
+
+      const certHtml = renderCertificateHtml(cert);
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      return res.send(certHtml);
+    } catch (err: any) {
+      console.error("[CERT-HTML] Error:", err);
+      return res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  app.get("/api/admin/certificates", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const limit = Math.min(Number(req.query.limit) || 50, 200);
+      const offset = Number(req.query.offset) || 0;
+
+      const certs = await storage.listDecisionCertificates(limit, offset);
+      const results = certs.map(cert => ({
+        id: cert.id,
+        sessionId: cert.sessionId,
+        certificateHash: cert.certificateHash,
+        inputHash: cert.inputHash,
+        generatedAt: new Date(cert.generatedAt).toISOString(),
+        integrityValid: verifyCertificateIntegrity(cert),
+      }));
+
+      return res.json({ certificates: results, count: results.length, limit, offset });
+    } catch (err: any) {
+      console.error("[ADMIN-CERTS] Error:", err);
       return res.status(500).json({ message: "Internal server error." });
     }
   });

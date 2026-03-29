@@ -46,7 +46,8 @@ The application has distinct Public User Interface and Admin Control Panel layer
 - **Decision Proof Objects**: Standardized, HMAC-signed objects containing input hashes, decisions, risks, reasoning fingerprints, confidence, execution hashes, and deterministic replay data, stored in `decision_proof_objects` table for tamper resistance.
 - **External Verification Layer**: Endpoint (`/v1/verify`) for validating both legacy hash chain proofs and Decision Proof Objects by recomputing hashes and validating HMAC signatures.
 - **Enterprise Audit API**: Authenticated endpoints (`/v1/audit`) for structured JSON audit records of sessions.
-- **Proof Certificate Export**: Downloadable self-contained HTML proof certificate for certified sessions.
+- **Decision Certificate System**: Hash-chain cryptographic certificates auto-generated after valid session completion. SHA-256 hash chain binds sessionId → inputHash → constraintSelectionSnapshot → validatedFields → v2Output → validationResults → timestampChain into a single `certificateHash`. Stored in `decision_certificates` table (unique per session). Public verification at `GET /api/certificates/verify/:certificateHash` (returns integrity status, no private data). Admin JSON at `GET /api/certificates/:sessionId`, HTML at `GET /api/certificates/:sessionId/html`, list at `GET /api/admin/certificates`. User download via existing certificate button on session-view. Admin Certificates tab in InsightsHub.
+- **Proof Certificate Export**: Downloadable self-contained HTML proof certificate for certified sessions (legacy, used when no decision certificate exists).
 - **Output Bundle System**: Stores structured JSON bundles of completed sessions.
 - **Execution Mode & Permission System**: Two-tier role system with immutable logging for administrative overrides.
 - **Billing & API Access System**: Manages organizations, API keys, protocol tiers, entitlements, and credits.

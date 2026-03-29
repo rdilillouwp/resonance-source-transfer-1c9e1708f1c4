@@ -1,0 +1,377 @@
+import { createHash } from "crypto";
+import { storage } from "../../storage";
+import type { DecisionState } from "./decision-state";
+import type { DecisionCertificate } from "@shared/schema";
+
+export interface CertificateTimestampChain {
+  sessionCreated: string;
+  phasesCompleted: string;
+  selectionLocked: string;
+  synthesisCompleted: string;
+  certificateGenerated: string;
+}
+
+export interface CertificateValidatedFields {
+  decision: string;
+  primaryRisk: string;
+  why: string;
+  reversalCondition: string;
+  nextAction: string;
+  confidence: string;
+}
+
+export interface CertificateConstraintSnapshot {
+  candidates: Array<{ constraint: string; category: string; source: string }>;
+  eliminations: Array<{ round: number; winner: string; loser: string; reason: string }>;
+  dominant: string;
+  selectionReason: string;
+  discarded: string[];
+  tieBreakUsed: boolean;
+  crossValidationPassed: boolean;
+}
+
+function sha256(input: string): string {
+  return createHash("sha256").update(input).digest("hex");
+}
+
+function buildHashChain(
+  sessionId: number,
+  inputHash: string,
+  constraintSelectionSnapshot: CertificateConstraintSnapshot,
+  validatedFields: CertificateValidatedFields,
+  v2Output: string,
+  validationResults: Record<string, { valid: boolean; errorCount: number; warningCount: number }>,
+  timestampChain: CertificateTimestampChain,
+): string {
+  const step1 = sha256(String(sessionId) + inputHash + JSON.stringify(constraintSelectionSnapshot));
+  const step2 = sha256(step1 + JSON.stringify(validatedFields));
+  const step3 = sha256(step2 + sha256(v2Output));
+  const step4 = sha256(step3 + JSON.stringify(validationResults));
+  const step5 = sha256(step4 + JSON.stringify(timestampChain));
+  return step5;
+}
+
+export async function generateDecisionCertificate(
+  sessionId: number,
+): Promise<DecisionCertificate | null> {
+  try {
+    const existing = await storage.getDecisionCertificateBySession(sessionId);
+    if (existing) {
+      console.log(`[CERTIFICATE] Session ${sessionId}: Certificate already exists (hash=${existing.certificateHash.slice(0, 16)}...)`);
+      return existing;
+    }
+
+    const session = await storage.getSession(sessionId);
+    if (!session) {
+      console.warn(`[CERTIFICATE] Session ${sessionId}: Session not found`);
+      return null;
+    }
+
+    const ai = (session.adaptiveIntelligence as Record<string, unknown>) || {};
+    const decisionState = ai.decisionState as DecisionState | undefined;
+    const decisionValidation = ai.decisionValidation as { allPassed: boolean; results: Record<string, { valid: boolean; errorCount: number; warningCount: number }> } | undefined;
+    const publicDecisionOutput = ai.publicDecisionOutput as string | undefined;
+    const terminalState = ai.terminalState as string | undefined;
+
+    if (!decisionState || !decisionState.sessionId) {
+      console.warn(`[CERTIFICATE] Session ${sessionId}: No decision state — skipping certificate`);
+      return null;
+    }
+
+    if (terminalState !== "VALID_DECISION" && terminalState !== "INSUFFICIENT_CONFIDENCE") {
+      console.warn(`[CERTIFICATE] Session ${sessionId}: Terminal state "${terminalState}" not eligible for certificate`);
+      return null;
+    }
+
+    if (!decisionValidation) {
+      console.warn(`[CERTIFICATE] Session ${sessionId}: No validation results — skipping certificate`);
+      return null;
+    }
+
+    const v2Output = publicDecisionOutput || session.synthesizedOutput || "";
+    if (!v2Output.trim()) {
+      console.warn(`[CERTIFICATE] Session ${sessionId}: No output — skipping certificate`);
+      return null;
+    }
+
+    const logs = await storage.getAuditLogs(sessionId);
+    const inputLog = logs.find(l => l.action === "session_input");
+    const userInput = inputLog?.prompt || "";
+    const inputHash = sha256(userInput);
+
+    const constraintSelectionSnapshot = buildConstraintSnapshot(decisionState);
+    const validatedFields = buildValidatedFields(decisionState);
+    const validationResults = decisionValidation.results || {};
+
+    const phaseExecutions = await storage.getPhaseExecutions(sessionId);
+    const completedPhases = phaseExecutions
+      .filter(p => p.status === "completed")
+      .sort((a, b) => new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime());
+
+    const lastPhaseTime = completedPhases.length > 0
+      ? new Date(completedPhases[completedPhases.length - 1].updatedAt).toISOString()
+      : new Date(session.updatedAt).toISOString();
+
+    const selectionLog = logs.find(l => l.action === "constraint_selection_completed" || l.action === "lean_synthesis_completed" || l.action === "final_synthesis_completed");
+    const selectionTime = selectionLog
+      ? new Date(selectionLog.createdAt).toISOString()
+      : lastPhaseTime;
+
+    const synthesisLog = logs.find(l => l.action === "lean_synthesis_completed" || l.action === "final_synthesis_completed");
+    const synthesisTime = synthesisLog
+      ? new Date(synthesisLog.createdAt).toISOString()
+      : new Date(session.updatedAt).toISOString();
+
+    const now = new Date().toISOString();
+
+    const timestampChain: CertificateTimestampChain = {
+      sessionCreated: new Date(session.createdAt).toISOString(),
+      phasesCompleted: lastPhaseTime,
+      selectionLocked: selectionTime,
+      synthesisCompleted: synthesisTime,
+      certificateGenerated: now,
+    };
+
+    const certificateHash = buildHashChain(
+      sessionId,
+      inputHash,
+      constraintSelectionSnapshot,
+      validatedFields,
+      v2Output,
+      validationResults,
+      timestampChain,
+    );
+
+    const certificate = await storage.createDecisionCertificate({
+      sessionId,
+      certificateHash,
+      inputHash,
+      constraintSelectionSnapshot,
+      validatedFields,
+      v2Output,
+      validationResults,
+      timestampChain,
+    });
+
+    console.log(`[CERTIFICATE] Session ${sessionId}: Certificate generated (hash=${certificateHash.slice(0, 16)}...)`);
+
+    await storage.createAuditLog({
+      sessionId,
+      action: "decision_certificate_generated",
+      details: {
+        certificateHash: certificateHash.slice(0, 32),
+        validationAllPassed: decisionValidation.allPassed,
+        terminalState,
+      },
+    });
+
+    return certificate;
+  } catch (err: any) {
+    console.error(`[CERTIFICATE] Session ${sessionId}: Generation failed:`, err?.message || String(err));
+    return null;
+  }
+}
+
+function buildConstraintSnapshot(state: DecisionState): CertificateConstraintSnapshot {
+  const cs = state.constraintSelection;
+  if (!cs) {
+    return {
+      candidates: [],
+      eliminations: [],
+      dominant: state.dominantConstraint || "",
+      selectionReason: "No constraint selection engine run",
+      discarded: [],
+      tieBreakUsed: false,
+      crossValidationPassed: false,
+    };
+  }
+
+  return {
+    candidates: cs.candidates.map(c => ({
+      constraint: c.constraint,
+      category: c.category,
+      source: c.source,
+    })),
+    eliminations: cs.eliminations.map(e => ({
+      round: e.round,
+      winner: e.winner,
+      loser: e.loser,
+      reason: e.reason,
+    })),
+    dominant: cs.dominant || "",
+    selectionReason: cs.selectionReason || "",
+    discarded: cs.discarded || [],
+    tieBreakUsed: cs.tieBreakUsed,
+    crossValidationPassed: cs.crossValidationPassed,
+  };
+}
+
+function buildValidatedFields(state: DecisionState): CertificateValidatedFields {
+  return {
+    decision: state.finalDecision || "",
+    primaryRisk: state.primaryRisk || "",
+    why: state.dominantConstraint || state.why || "",
+    reversalCondition: state.stability.reversalThreshold || state.pressure.criticalFailureMode || state.pressure.breakpoint || "",
+    nextAction: state.execution.doThisNow || state.execution.doThisNext || (state.execution.criticalActions[0] || ""),
+    confidence: state.stability.confidenceScore !== null ? String(state.stability.confidenceScore) : "unknown",
+  };
+}
+
+export function verifyCertificateIntegrity(certificate: DecisionCertificate): boolean {
+  const recomputedHash = buildHashChain(
+    certificate.sessionId,
+    certificate.inputHash,
+    certificate.constraintSelectionSnapshot as CertificateConstraintSnapshot,
+    certificate.validatedFields as CertificateValidatedFields,
+    certificate.v2Output,
+    certificate.validationResults as Record<string, { valid: boolean; errorCount: number; warningCount: number }>,
+    certificate.timestampChain as CertificateTimestampChain,
+  );
+  return recomputedHash === certificate.certificateHash;
+}
+
+export function renderCertificateHtml(certificate: DecisionCertificate): string {
+  const cs = certificate.constraintSelectionSnapshot as CertificateConstraintSnapshot;
+  const vf = certificate.validatedFields as CertificateValidatedFields;
+  const vr = certificate.validationResults as Record<string, { valid: boolean; errorCount: number; warningCount: number }>;
+  const tc = certificate.timestampChain as CertificateTimestampChain;
+  const verified = verifyCertificateIntegrity(certificate);
+
+  const validatorRows = Object.entries(vr).map(([name, result]) => {
+    const status = result.valid ? "✓ PASS" : "✗ FAIL";
+    const color = result.valid ? "#22c55e" : "#ef4444";
+    return `<tr><td style="padding:6px 12px;border-bottom:1px solid #333;">${name}</td><td style="padding:6px 12px;border-bottom:1px solid #333;color:${color};font-weight:600;">${status}</td><td style="padding:6px 12px;border-bottom:1px solid #333;">${result.errorCount} errors, ${result.warningCount} warnings</td></tr>`;
+  }).join("");
+
+  const eliminationRows = cs.eliminations.map(e =>
+    `<tr><td style="padding:6px 12px;border-bottom:1px solid #333;">Round ${e.round}</td><td style="padding:6px 12px;border-bottom:1px solid #333;">${escapeHtml(e.winner)}</td><td style="padding:6px 12px;border-bottom:1px solid #333;">${escapeHtml(e.loser)}</td><td style="padding:6px 12px;border-bottom:1px solid #333;">${escapeHtml(e.reason)}</td></tr>`
+  ).join("");
+
+  const candidateRows = cs.candidates.map(c =>
+    `<tr><td style="padding:6px 12px;border-bottom:1px solid #333;">${escapeHtml(c.constraint)}</td><td style="padding:6px 12px;border-bottom:1px solid #333;">${c.category}</td><td style="padding:6px 12px;border-bottom:1px solid #333;">${c.source}</td></tr>`
+  ).join("");
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Decision Certificate — Session ${certificate.sessionId}</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0a0a0a; color: #e5e5e5; margin: 0; padding: 40px; }
+  .container { max-width: 900px; margin: 0 auto; }
+  .header { text-align: center; margin-bottom: 40px; padding-bottom: 20px; border-bottom: 2px solid #333; }
+  .header h1 { font-size: 28px; margin: 0 0 8px; color: #fff; }
+  .header .subtitle { color: #888; font-size: 14px; }
+  .badge { display: inline-block; padding: 4px 12px; border-radius: 4px; font-size: 12px; font-weight: 600; }
+  .badge-verified { background: #22c55e20; color: #22c55e; border: 1px solid #22c55e40; }
+  .badge-tampered { background: #ef444420; color: #ef4444; border: 1px solid #ef444440; }
+  .section { margin-bottom: 32px; }
+  .section h2 { font-size: 18px; color: #fff; margin: 0 0 16px; padding-bottom: 8px; border-bottom: 1px solid #333; }
+  .output-block { background: #111; border: 1px solid #333; border-radius: 8px; padding: 20px; white-space: pre-wrap; font-size: 14px; line-height: 1.6; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; padding: 8px 12px; border-bottom: 2px solid #444; color: #aaa; font-weight: 600; }
+  .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .meta-item { background: #111; border: 1px solid #333; border-radius: 6px; padding: 12px; }
+  .meta-label { color: #888; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .meta-value { color: #fff; font-size: 13px; margin-top: 4px; word-break: break-all; }
+  .hash-display { font-family: 'SF Mono', Monaco, monospace; font-size: 12px; color: #888; word-break: break-all; }
+  .footer { text-align: center; margin-top: 40px; padding-top: 20px; border-top: 1px solid #333; color: #666; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>RESONANCE Decision Certificate</h1>
+    <p class="subtitle">Cryptographic Proof of Reasoning — Session #${certificate.sessionId}</p>
+    <div style="margin-top:12px;">
+      <span class="badge ${verified ? "badge-verified" : "badge-tampered"}">${verified ? "INTEGRITY VERIFIED" : "INTEGRITY FAILED — TAMPERED"}</span>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>Decision Output</h2>
+    <div class="output-block">${escapeHtml(certificate.v2Output)}</div>
+  </div>
+
+  <div class="section">
+    <h2>Constraint Selection Trail</h2>
+    ${cs.candidates.length > 0 ? `
+    <p style="margin-bottom:12px;color:#aaa;font-size:13px;">Dominant constraint: <strong style="color:#fff;">${escapeHtml(cs.dominant)}</strong></p>
+    <p style="margin-bottom:8px;color:#aaa;font-size:13px;">Selection reason: ${escapeHtml(cs.selectionReason)}</p>
+    <p style="margin-bottom:8px;color:#aaa;font-size:13px;">Cross-validation: ${cs.crossValidationPassed ? "✓ Passed" : "✗ Failed"} | Tie-break used: ${cs.tieBreakUsed ? "Yes" : "No"}</p>
+    <h3 style="font-size:14px;color:#ccc;margin:16px 0 8px;">Candidates</h3>
+    <table><thead><tr><th>Constraint</th><th>Category</th><th>Source</th></tr></thead><tbody>${candidateRows}</tbody></table>
+    ${cs.eliminations.length > 0 ? `
+    <h3 style="font-size:14px;color:#ccc;margin:16px 0 8px;">Elimination Tournament</h3>
+    <table><thead><tr><th>Round</th><th>Winner</th><th>Loser</th><th>Reason</th></tr></thead><tbody>${eliminationRows}</tbody></table>
+    ` : ""}
+    ` : `<p style="color:#888;">No constraint selection data available.</p>`}
+  </div>
+
+  <div class="section">
+    <h2>Validation Results</h2>
+    <table><thead><tr><th>Validator</th><th>Status</th><th>Details</th></tr></thead><tbody>${validatorRows}</tbody></table>
+  </div>
+
+  <div class="section">
+    <h2>Integrity</h2>
+    <div class="meta">
+      <div class="meta-item">
+        <div class="meta-label">Certificate Hash</div>
+        <div class="meta-value hash-display">${certificate.certificateHash}</div>
+      </div>
+      <div class="meta-item">
+        <div class="meta-label">Input Hash (SHA-256)</div>
+        <div class="meta-value hash-display">${certificate.inputHash}</div>
+      </div>
+      <div class="meta-item">
+        <div class="meta-label">Session ID</div>
+        <div class="meta-value">${certificate.sessionId}</div>
+      </div>
+      <div class="meta-item">
+        <div class="meta-label">Generated At</div>
+        <div class="meta-value">${new Date(certificate.generatedAt).toISOString()}</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>Timestamp Chain</h2>
+    <div class="meta">
+      <div class="meta-item">
+        <div class="meta-label">Session Created</div>
+        <div class="meta-value">${tc.sessionCreated}</div>
+      </div>
+      <div class="meta-item">
+        <div class="meta-label">Phases Completed</div>
+        <div class="meta-value">${tc.phasesCompleted}</div>
+      </div>
+      <div class="meta-item">
+        <div class="meta-label">Selection Locked</div>
+        <div class="meta-value">${tc.selectionLocked}</div>
+      </div>
+      <div class="meta-item">
+        <div class="meta-label">Synthesis Completed</div>
+        <div class="meta-value">${tc.synthesisCompleted}</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <p>This certificate was generated by the RESONANCE Protocol decision engine.</p>
+    <p>Verify this certificate: <span class="hash-display">/api/certificates/verify/${certificate.certificateHash}</span></p>
+  </div>
+</div>
+</body>
+</html>`;
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}

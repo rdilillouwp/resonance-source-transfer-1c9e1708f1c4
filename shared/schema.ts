@@ -1381,3 +1381,21 @@ export const insertEnterpriseAuditEntrySchema = createInsertSchema(enterpriseAud
 
 export type EnterpriseAuditEntry = typeof enterpriseAuditEntries.$inferSelect;
 export type InsertEnterpriseAuditEntry = z.infer<typeof insertEnterpriseAuditEntrySchema>;
+
+export const decisionCertificates = pgTable("decision_certificates", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id).notNull().unique(),
+  certificateHash: text("certificate_hash").notNull().unique(),
+  inputHash: text("input_hash").notNull(),
+  constraintSelectionSnapshot: json("constraint_selection_snapshot").notNull(),
+  validatedFields: json("validated_fields").notNull(),
+  v2Output: text("v2_output").notNull(),
+  validationResults: json("validation_results").notNull(),
+  timestampChain: json("timestamp_chain").notNull(),
+  generatedAt: timestamp("generated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertDecisionCertificateSchema = createInsertSchema(decisionCertificates).omit({ id: true, generatedAt: true });
+
+export type DecisionCertificate = typeof decisionCertificates.$inferSelect;
+export type InsertDecisionCertificate = z.infer<typeof insertDecisionCertificateSchema>;

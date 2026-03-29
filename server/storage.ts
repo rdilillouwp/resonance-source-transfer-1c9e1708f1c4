@@ -52,6 +52,8 @@ benchmarks, benchmarkResults,
   type DecisionProofObjectRecord, type InsertDecisionProofObject,
   enterpriseAuditEntries,
   type EnterpriseAuditEntry, type InsertEnterpriseAuditEntry,
+  decisionCertificates,
+  type DecisionCertificate, type InsertDecisionCertificate,
 } from "@shared/schema";
 import { eq, desc, asc, and, gte, gt, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -465,6 +467,11 @@ export interface IStorage {
   createEnterpriseAuditEntry(data: InsertEnterpriseAuditEntry): Promise<EnterpriseAuditEntry>;
   getEnterpriseAuditEntries(sessionId: number): Promise<EnterpriseAuditEntry[]>;
   getEnterpriseAuditEntriesPaginated(options?: { sessionId?: number; limit?: number; offset?: number }): Promise<EnterpriseAuditEntry[]>;
+
+  createDecisionCertificate(data: InsertDecisionCertificate): Promise<DecisionCertificate>;
+  getDecisionCertificateBySession(sessionId: number): Promise<DecisionCertificate | undefined>;
+  getDecisionCertificateByHash(certificateHash: string): Promise<DecisionCertificate | undefined>;
+  listDecisionCertificates(limit?: number, offset?: number): Promise<DecisionCertificate[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -3169,6 +3176,28 @@ export class DatabaseStorage implements IStorage {
         .offset(off);
     }
     return await query;
+  }
+
+  async createDecisionCertificate(data: InsertDecisionCertificate): Promise<DecisionCertificate> {
+    const [created] = await db.insert(decisionCertificates).values(data).returning();
+    return created;
+  }
+
+  async getDecisionCertificateBySession(sessionId: number): Promise<DecisionCertificate | undefined> {
+    const [row] = await db.select().from(decisionCertificates).where(eq(decisionCertificates.sessionId, sessionId));
+    return row;
+  }
+
+  async getDecisionCertificateByHash(certificateHash: string): Promise<DecisionCertificate | undefined> {
+    const [row] = await db.select().from(decisionCertificates).where(eq(decisionCertificates.certificateHash, certificateHash));
+    return row;
+  }
+
+  async listDecisionCertificates(limit: number = 50, offset: number = 0): Promise<DecisionCertificate[]> {
+    return await db.select().from(decisionCertificates)
+      .orderBy(desc(decisionCertificates.generatedAt))
+      .limit(limit)
+      .offset(offset);
   }
 }
 

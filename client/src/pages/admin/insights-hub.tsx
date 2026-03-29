@@ -1,8 +1,11 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
+import { useQuery } from "@tanstack/react-query";
 import { WolfPageHeader, EmbeddedProvider } from "@/components/wolf-page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { TrendingUp, Search, MessageCircle, Brain, Users } from "lucide-react";
+import { TrendingUp, Search, MessageCircle, Brain, Users, Shield, CheckCircle2, XCircle, ExternalLink, Loader2, Copy } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
 
 import AdminAnalytics from "@/pages/admin/analytics";
 import ForensicAudit from "@/pages/admin/forensic-audit";
@@ -16,6 +19,7 @@ const TABS = [
   { value: "summary", label: "Summary", icon: MessageCircle },
   { value: "memory", label: "Memory", icon: Brain },
   { value: "evaluations", label: "Evaluations", icon: Users },
+  { value: "certificates", label: "Certificates", icon: Shield },
 ] as const;
 
 type TabValue = (typeof TABS)[number]["value"];
@@ -26,6 +30,7 @@ const TAB_HASH_MAP: Record<string, TabValue> = {
   summary: "summary",
   memory: "memory",
   evaluations: "evaluations",
+  certificates: "certificates",
 };
 
 function getInitialTab(): TabValue {
@@ -111,8 +116,103 @@ export default function InsightsHub() {
           <TabsContent value="evaluations" className="mt-6">
             <AdminEvaluations embedded />
           </TabsContent>
+          <TabsContent value="certificates" className="mt-6">
+            <CertificatesPanel />
+          </TabsContent>
         </EmbeddedProvider>
       </Tabs>
+    </div>
+  );
+}
+
+interface CertificateListItem {
+  id: number;
+  sessionId: number;
+  certificateHash: string;
+  inputHash: string;
+  generatedAt: string;
+  integrityValid: boolean;
+}
+
+function CertificatesPanel() {
+  const { toast } = useToast();
+  const { data, isLoading } = useQuery<{ certificates: CertificateListItem[] }>({
+    queryKey: ["/api/admin/certificates"],
+  });
+
+  const certs = data?.certificates || [];
+
+  const copyHash = (hash: string) => {
+    navigator.clipboard.writeText(hash);
+    toast({ title: "Copied", description: "Certificate hash copied to clipboard." });
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-16" data-testid="certificates-loading">
+        <Loader2 className="w-6 h-6 animate-spin text-cyan-400" />
+      </div>
+    );
+  }
+
+  if (certs.length === 0) {
+    return (
+      <div className="text-center py-16 text-gray-500" data-testid="certificates-empty">
+        <Shield className="w-12 h-12 mx-auto mb-4 opacity-30" />
+        <p>No decision certificates generated yet.</p>
+        <p className="text-sm mt-1">Certificates are auto-generated when sessions complete successfully.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3" data-testid="certificates-list">
+      <p className="text-sm text-gray-400 mb-4">{certs.length} certificate{certs.length !== 1 ? "s" : ""} generated</p>
+      {certs.map((cert) => (
+        <div
+          key={cert.id}
+          className="rounded-lg border border-gray-800 bg-[rgba(255,255,255,0.02)] p-4 flex items-center gap-4"
+          data-testid={`certificate-row-${cert.sessionId}`}
+        >
+          <div className="flex-shrink-0">
+            {cert.integrityValid ? (
+              <CheckCircle2 className="w-5 h-5 text-green-500" />
+            ) : (
+              <XCircle className="w-5 h-5 text-red-500" />
+            )}
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="font-medium text-sm text-white">Session #{cert.sessionId}</span>
+              <span className={`text-xs px-2 py-0.5 rounded ${cert.integrityValid ? "bg-green-900/30 text-green-400" : "bg-red-900/30 text-red-400"}`}>
+                {cert.integrityValid ? "VERIFIED" : "TAMPERED"}
+              </span>
+            </div>
+            <div className="text-xs text-gray-500 mt-1 font-mono truncate">{cert.certificateHash}</div>
+            <div className="text-xs text-gray-500 mt-0.5">
+              {new Date(cert.generatedAt).toLocaleString()}
+            </div>
+          </div>
+          <div className="flex gap-1 flex-shrink-0">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => copyHash(cert.certificateHash)}
+              data-testid={`button-copy-hash-${cert.sessionId}`}
+            >
+              <Copy className="w-3.5 h-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => window.open(`/api/certificates/${cert.sessionId}/html`, "_blank")}
+              data-testid={`button-view-cert-${cert.sessionId}`}
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+            </Button>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
