@@ -552,3 +552,9 @@ id = "iDAajf0SlHtBfnL9Y81mz"
 uri = "file://resonance-runtime-truth-dump.txt"
 type = "text"
 title = "RESONANCE — Full System Introspection + Runtime Truth Dump"
+
+[[outputs]]
+id = "55BRdUerj-YmGW6QVBVID"
+uri = "file://resonance-alignment-fix-report.txt"
+type = "text"
+title = "RESONANCE Alignment Fix Report — Session 694"
