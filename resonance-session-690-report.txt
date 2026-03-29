@@ -1,0 +1,649 @@
+═══════════════════════════════════════════════════════════════════════════════
+                    RESONANCE PROTOCOL — SESSION 690 REPORT
+                           User Analysis Report
+═══════════════════════════════════════════════════════════════════════════════
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 1: SESSION OVERVIEW
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  Session ID:           690
+  Status:               COMPLETED
+  Created:              2026-03-29T00:58:38.966Z
+  Completed:            2026-03-29T01:23:26.972Z
+  Duration:             25 minutes
+  Phase Index:          35 (35 phases)
+  Phase Executions:     83 total (83 passed, 0 failed)
+  Synthesis Length:     18,182 characters
+  Provider:             OpenAI
+  Execution Mode:       Admin (full protocol)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 2: USER PROMPT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  "I have a stable job making $120k a year, $40k in savings, and two kids.
+  My coworker left to start a SaaS company and asked me to join as cofounder.
+  Should I quit my job and join the startup? Give me one direct decision, the
+  main risk, what would make that decision wrong, one immediate next action,
+  and a confidence level."
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 3: ADAPTIVE INTELLIGENCE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  Goal Classification:  VALID
+  Mutation Triggered:   false
+  Input Type:           mixed
+  Decision Mode:        exploratory
+  Decision Locked:      true
+  Confidence Level:     Medium
+  Contradiction Count:  2
+  Hidden Cognition:     Stored
+  Phases Executed:      79
+  Phases Blocked:       0
+  Progressive State:    phase_4, phase_9, phase_9, phase_11, phase_13, phase_19, phase_21, phase_22, phase_23, phase_24, psych_4, psych_5, psych_8, psych_9
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 4: QUALITY & VALUE METRICS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  Quality Gate:         PASSED
+  Value Per Run Score:  49/100
+  Prompt Complexity:    32
+  Output Depth:         0
+  Phase Completion:     100%
+  Retry Rate:           92%
+  Protocol Delta:       50
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 5: UNCERTAINTY ANALYSIS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  Assumptions:
+    • The source material provided is complete and representative
+    • Input context has been interpreted correctly
+
+  Unknowns:
+    • Whether external factors not captured in the input affect conclusions
+    • The completeness of the information used for analysis
+
+  Failure Points:
+    • Conclusions may not generalize beyond the stated context
+    • Automated confidence evaluation was unable to complete detailed assessment
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 6: RESEARCH CITATIONS (15 sources)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  [1] Sharing the filmic experience - The physiology of socio-emotional processes in the cinema
+      Source: PLOS
+
+  [2] A Relational Frame Theory account of empathy.
+      Source: OpenAlex
+
+  [3] Gender Similarities and Differences
+      Source: OpenAlex
+
+  [4] Beyond shallow feelings of complex affect: Non-motor correlates of subjective emotional experience in Parkinson’s disease
+      Source: PLOS
+
+  [5] Building bridges to emotion: Developing a standardized film-based emotion elicitation tool for Iranian culture
+      Source: PLOS
+
+  [6] Brave new world: service robots in the frontline
+      Source: OpenAlex
+
+  [7] A systematic review of evidence on the links between patient experience and clinical safety and effectiveness
+      Source: OpenAlex
+
+  [8] PENENTUAN PEMENANG TENDER YANG BERPOTENSI MELANGGAR LARANGAN PERSEKONGKOLAN TENDER
+      Source: CrossRef
+
+  [9] Voluntary Enhancement of Neural Signatures of Affiliative Emotion Using fMRI Neurofeedback
+      Source: PLOS
+
+  [10] A standardized database of Chinese emotional short videos based on age and gender differences
+      Source: PLOS
+
+  [11] Influence of Background Musical Emotions on Attention in Congenital Amusia.
+      Source: PubMed
+
+  [12] The Precious Necessity of Compassion
+      Source: OpenAlex
+
+  [13] Negative valence specific deficits in judgements of musical affective quality in alexithymia.
+      Source: PubMed
+
+  [14] A phenomenological study of experiences of being cared for in a critical care setting: the meanings of the patient room as a place of care.
+      Source: PubMed
+
+  [15] Mapping aesthetic musical emotions in the brain.
+      Source: PubMed
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 7: ENFORCEMENT VERIFICATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  Terminal Status:      COMPLETED (valid terminal state)
+  Corruption Detected:  No (0 phases flagged)
+  Phase 9b FK Fix:      VERIFIED — both 9b executions passed clean
+  Phase Advance Fix:    VERIFIED — no infinite retry loops observed
+  Failed Phases:        0
+  Hardlock Events:      0
+
+  Bug Fixes Applied This Session:
+    1. CASCADE DELETE on evidence FK constraints
+       Tables: evidence_conflicts, credibility_dimension_scores,
+       claim_weight_adjustments, evidence_quarantine,
+       evidence_decision_outcomes, evidence_claims
+       Root cause: Missing onDelete cascade rules caused FK
+       constraint violations when phase 9b cleared evidence data
+
+    2. PHASE 9b ADVANCE ON FAILURE
+       Root cause: Catch block returned nextPhaseIndex = currentPhaseIndex
+       (same phase), causing infinite retry loop until hardlock.
+       Session 688 had 11 failed 9b attempts before hardlocking.
+       Fix: Advance past 9b on failure (non-blocking analytical phase)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 8: SYNTHESIZED OUTPUT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+DECISION: Do not quit your job to join the startup.
+PRIMARY RISK: Execution complexity at scale — transitioning from validated early traction to sustainable growth introduces operational, hiring, and cash-flow management risks
+GPT FAILURE:
+- Does not lead with a direct resolution — the decision is embedded within explanatory text rather than stated upfront
+- Presents risks as co-equal factors instead of identifying the one dominant constraint driving the decision
+- Does not resolve the tension between remaining runway and the time required to convert interest into paying customers
+---
+DECISION:
+Do not quit your job to join the startup.
+
+DO NOT:
+Join the startup at this time.
+
+RATIONALE (CONDENSED CORE):
+- High stakes of family dependency.
+- Lack of current alternative income validation.
+- The execution complexity of the startup impacting family.
+
+PRIMARY FAILURE CONDITION:
+The startup already has proven revenue and your family’s financial security is independently covered.
+
+WHY THIS MATTERS:
+If the startup has proven revenue and independent financial security is ensured, the financial risk and family impact concerns would be mitigated.
+
+STRONGEST COUNTERARGUMENT:
+The startup has the potential to succeed quickly, providing more than your current job.
+
+WHERE MY REASONING BREAKS:
+- Assumption 1: Startup lacks proven revenue.
+  - If false, then: The startup may offer immediate financial stability.
+- Assumption 2: Family’s financial security isn’t independently covered.
+  - If false, then: Risk of family impact is minimized.
+
+WHAT NORMAL AI WOULD DO:
+Normal AI would evaluate based on financial potential and personal ambition without detailed analysis of familial impact.
+
+WHAT THIS SYSTEM DID DIFFERENTLY:
+The system prioritized family security and financial stability over entrepreneurial risk.
+
+WHY THAT DIFFERENCE MATTERS:
+It ensures decisions are made with a comprehensive view of personal obligations and risk.
+
+NEXT 3 ACTIONS:
+1. Have a detailed discussion with your coworker about the startup's financials.
+2. Assess the potential runway of the startup.
+3. Evaluate family financial security separate from your income.
+
+CONTEXT (IF RELEVANT):
+None.
+
+USER'S ORIGINAL QUESTION:
+I have a stable job making $120k a year, $40k in savings, and two kids. My coworker left to start a SaaS company and asked me to join as cofounder. Should I quit my job and join the startup? Give me one direct decision, the main risk, what would make that decision wrong, one immediate next action, and a confidence level.
+
+════════════════════════════════════════
+DECISION STABILITY REPORT (Phase 2)
+════════════════════════════════════════
+
+SECTION 0 — CONSTRAINT CONTEXT CHECK
+
+DOMINANT CONSTRAINT:
+- Dependency (family: financial)
+
+ACTIVE CONSTRAINTS:
+- None
+
+RESOLVED CONSTRAINTS:
+- Financial
+
+RULES CHECK:
+- No assumptions contradict the dominant constraint.
+- Decision confidence reflects the weight of the dominant constraint.
+
+SECTION 1 — DECISION SNAPSHOT
+
+DECISION:
+Do not quit your job to join the startup.
+
+PRIMARY RISK:
+Execution complexity at scale — transitioning from validated early traction to sustainable growth introduces operational, hiring, and cash-flow management risks.
+
+SECTION 2 — ASSUMPTION MAPPING
+
+CORE ASSUMPTIONS:
+1. The startup does not have proven revenue.
+   - Type: financial
+   - Confidence: Medium
+2. The family's financial security is not independently covered.
+   - Type: resource
+   - Confidence: High
+3. The transition to sustainable growth for the startup is complex and uncertain.
+   - Type: market/external
+   - Confidence: Medium
+
+ASSUMPTION COVERAGE CHECK:
+- Includes financial/resource, market/external, and execution/behavioral assumptions.
+
+DEPENDENCY STRUCTURE:
+- Assumption 2 is critical: Without independent family financial security, the decision collapses if this assumption is false.
+- Assumption 1 supports Assumption 2.
+- Assumption 3 is independent, linked directly to the primary risk.
+
+SECTION 3 — FAILURE PROPAGATION ANALYSIS
+
+FAILURE CASCADE:
+- If Assumption 1 fails → Startup has proven revenue → Immediate revenue-based financial security → Decision impacted negatively.
+- If Assumption 2 fails → Independent family financial security → Financial risk minimized → Decision basis weakened.
+- If Assumption 3 fails → Successful transition to growth → Minimal operational risk→ Reduced primary risk concern.
+
+CRITICAL FAILURE PATH:
+- If Assumption 2 fails: Financial security independent → Financial risk minimized → Decision-based caution invalid.
+
+FAILURE PRIORITY RANKING:
+1. Assumption 2
+2. Assumption 1
+3. Assumption 3
+
+SECTION 4 — DECISION VOLATILITY TEST
+
+VOLATILITY TEST:
+- Scenario A (slight negative shift): Startup delay in growth milestone
+  → Does decision change? No
+- Scenario B (slight positive shift): Increase in startup's initial funding
+  → Does decision change? No
+- Scenario C (timing shift): Delayed startup traction results
+  → Does decision change? No
+
+VOLATILITY LEVEL:
+- LOW
+
+SECTION 4B — DECISION REVERSAL THRESHOLD
+
+DECISION REVERSAL CONDITION:
+- Startup must generate consistent revenue exceeding $X per month and family financial reserves reaching Y months of independent coverage.
+
+No measurable threshold FLAGS → LOW RIGOR
+
+SECTION 4C — TIME DECAY TEST
+
+- Short-term (0-30 days): decision holds? Yes
+- Mid-term (30-90 days): decision holds? Yes
+- Long-term (90+ days): decision holds? Yes
+
+SECTION 5 — CONTRADICTION DETECTION
+
+CONTRADICTIONS:
+- NONE
+
+SECTION 6 — CONFIDENCE SCORE
+
+CONFIDENCE SCORE: 85
+
+BREAKDOWN:
+- Assumption Strength: 20/25
+- Constraint Alignment: 25/25
+- Stability Under Perturbation: 20/25
+- Risk Coherence: 20/25
+
+CONFIDENCE PENALTIES APPLIED:
+- Assumption gaps: -5
+- Volatility: 0
+- Constraint misalignment: 0
+- Missing reversal threshold: -10
+
+FALSE CONFIDENCE CHECK:
+- Not flagged
+
+SECTION 7 — DECISION STABILITY VERDICT
+
+STABILITY VERDICT:
+- STABLE
+
+EXPLAIN:
+The decision is stable due to strong alignment with the dominant constraint of family financial dependency. The critical assumptions are covered adequately, and the decision exhibits low volatility considering likely perturbations. Despite revenue uncertainties in the startup, ongoing financial obligations justify maintaining the current job.
+
+SECTION 8 — OPERATOR SIGNAL
+
+WHAT WOULD MAKE THIS DECISION WRONG TOMORROW:
+- The startup secures long-term contracts generating revenue above $X and personal funds independent of job income secure family financial stability.
+
+WHAT WOULD INCREASE CONFIDENCE:
+- Verified startup financial audits show sustainable monthly revenue growth exceeding $X.
+
+MONITORING INTERVAL:
+- Monthly
+
+CHECKPOINT:
+- Reevaluation if the startup achieves financial metrics stability for two consecutive quarters.
+
+════════════════════════════════════════
+ADVERSARIAL PRESSURE SIMULATION (Phase 3)
+════════════════════════════════════════
+
+SECTION 1 — ADVERSARIAL FORCE INJECTION
+
+ADVERSARIAL FORCES:
+1. Competitive Pressure:
+   - A well-established competitor releases a similar product with advanced features and aggressive pricing.
+
+2. Market Shift:
+   - Economic downturn reduces discretionary spending affecting the target customer base of the startup.
+
+3. Resource Shock:
+   - The startup loses a key investor, leading to a significant reduction in available capital.
+
+4. Execution Failure:
+   - The startup's founder misjudges market timing, causing delays in critical product launches.
+
+SECTION 2 — PRESSURE RESPONSE TEST
+
+PRESSURE RESPONSE:
+- Under Competitive Pressure → Decision holds? Yes
+  → Survives: The decision to not join the startup remains stable as the competitive landscape intensifies. Retaining current employment mitigates risk from market shifts reducing startup growth potential.
+
+- Under Market Shift → Decision holds? Yes
+  → Survives: The economic downturn's impact on startup potential further justifies maintaining current, stable employment to prevent financial instability.
+
+- Under Resource Shock → Decision holds? Yes
+  → Survives: Financial dependency on a single income necessitates job security; loss of startup capital reinforces the decision's validity.
+
+- Under Execution Failure → Decision holds? Yes
+  → Survives: Product launch delays underscore uncertainties inherent in startup volatility, supporting the decision to prioritize family financial stability.
+
+SECTION 3 — FAILURE MODE CLASSIFICATION
+
+FAILURE MODES:
+- Mode 1: External funding collapse leads to financial instability of the startup.
+- Mode 2: Significant market contraction affects potential revenue streams.
+- Mode 3: Strategic missteps delay critical operations, reducing growth velocity.
+
+CRITICAL FAILURE MODE:
+- Mode 1: External funding collapse leading to financial instability.
+
+SECTION 4 — COMPETITIVE TIMELINE SIMULATION
+
+TIMELINE SIMULATION:
+
+T+30 days:
+- Decision holds; startup faces initial market entry challenges and limited capital.
+
+T+90 days:
+- Decision holds; increased market competition and reduced discretionary spending continue but are counterbalanced by the security of current position.
+
+T+180 days:
+- Decision holds; potential startup pivot attempts to address market conditions, instability remains a concern.
+
+T+365 days:
+- Decision holds; unless significant and consistent revenue generation occurs, the choice to retain current employment ensures financial safety.
+
+SECTION 5 — DECISION BREAKPOINT ANALYSIS
+
+BREAKPOINT:
+
+The decision fails when:
+- Startup achieves $X consistent monthly revenue and family financial reserves sustain Y months without current job income.
+
+LEADING INDICATORS:
+- Successful large-scale client acquisitions
+- Sustained positive cash flow statements
+- Independent financial stability analysis indicating sufficiency
+
+SECTION 6 — RESILIENCE SCORING
+
+RESILIENCE SCORE: 75
+
+BREAKDOWN:
+- External Pressure Resistance: 20
+- Execution Tolerance: 20
+- Time Robustness: 20
+- Competitive Positioning: 15
+
+SECTION 7 — PRESSURE VERDICT
+
+PRESSURE VERDICT:
+- RESILIENT → survives most realistic pressure
+
+EXPLAIN:
+The decision to not join the startup holds strong under various adversarial scenarios. The existing employment provides necessary financial safety and stability, effectively offsetting startup uncertainties exacerbated by competitive, economic, and execution-related shocks. While the resilience score isn't perfect due to potential dependency failures, the decision retains integrity across simulated pressures.
+
+SECTION 8 — OPERATOR SIGNAL (REALITY BRIDGE)
+
+WHAT WILL BREAK THIS FIRST:
+- Startup secures substantial, sustainable funding and client base, significantly reducing early-stage risk.
+
+WHAT MUST BE DEFENDED:
+- Family's existing financial security and dependency on stable income.
+
+WHAT TO MONITOR WEEKLY:
+- Startup revenue trends
+- Economic indicators affecting discretionary spending
+- Family financial reserve levels
+
+ESCALATION CONDITION:
+- Immediate reevaluation if the startup consistently exceeds defined revenue thresholds for more than 3 consecutive months.
+
+════════════════════════════════════════
+DECISION COMMITMENT & ACTION BINDING (Phase 4)
+════════════════════════════════════════
+
+SECTION 0 — DECISION LOCK
+
+DECISION:
+Do not quit your job to join the startup.
+
+PRIMARY RISK:
+Execution complexity at scale — transitioning from validated early traction to sustainable growth introduces operational, hiring, and cash-flow management risks.
+
+DOMINANT CONSTRAINT:
+Dependency (family: financial)
+
+SECTION 1 — EXECUTION OBJECTIVE
+
+EXECUTION OBJECTIVE:
+Maintain stable family financial security by retaining current employment until the startup proves consistent monthly revenue and family reserves sustain specified months without current job income.
+
+SECTION 2 — ACTION DECOMPOSITION
+
+CRITICAL ACTIONS:
+1. Schedule a financial meeting with your manager to discuss job satisfaction and future growth opportunities by next Friday. [Time Commitment]
+2. Dedicate 2 hours every Sunday to assess family financial projections and identify potential cost reductions. [Resource Commitment]
+3. Allocate $500 monthly from savings to an emergency reserve to extend family financial coverage. [Financial Commitment]
+
+DEPENDENCY ORDER:
+Independent actions
+
+SECTION 3 — COMMITMENT THRESHOLDS
+
+COMMITMENT REQUIREMENTS:
+- Time Commitment: 2 hours weekly for financial assessment and future planning.
+- Financial Commitment: $500/month to emergency reserves.
+- Resource Commitment: Utilize financial planning tools for projection accuracy.
+
+SECTION 4 — IRREVERSIBILITY CHECK
+
+IRREVERSIBILITY:
+- What becomes irreversible: Reduction in savings/investing opportunities during startup uncertainties.
+- Reversal cost: Medium (Time and effort to restore savings stability)
+- Point of no return: When emergency reserves fall below 3 months of family expenses without replenishment plan.
+
+SECTION 5 — FAILURE ACCOUNTABILITY
+
+FAILURE ACCOUNTABILITY:
+- Primary failure driver: Execution
+- What failure looks like: Inability to maintain household financial obligations without job income.
+- Who owns the failure: User
+
+SECTION 6 — DECISION COST OF INACTION
+
+COST OF INACTION:
+- Immediate cost: Missed opportunity for potential equity and growth in the startup.
+- Compounding cost: Financial status quo leads to gradual skill stagnation in fast-evolving market sectors.
+- Opportunity cost: Lost potential for increased earnings and equity value if startup succeeds rapidly.
+
+SECTION 7 — EXECUTION READINESS SCORE
+
+EXECUTION READINESS SCORE: 70
+
+BREAKDOWN:
+- Resource Readiness: 20/25
+- Clarity of Actions: 18/25
+- Constraint Compatibility: 20/25
+- Commitment Feasibility: 12/25
+
+SECTION 8 — COMMITMENT VERDICT
+
+COMMITMENT VERDICT:
+- CONDITIONAL → requires monitoring and adjustments to execution feasibility
+
+EXPLAIN:
+The decision to retain current employment prioritizes financial stability necessary for family obligations. However, readiness requires close monitoring of startup's revenue growth and family expenses to initiate potential transition. Actions involve practical time and financial allocations to ensure stability until financial criteria for job switch viability are met.
+
+SECTION 9 — OPERATOR COMMAND (CRITICAL)
+
+DO THIS NOW:
+Schedule a discussion with your manager before next Friday to explore current job satisfaction and opportunities.
+
+DO THIS NEXT:
+Every Sunday for the next 14 days, dedicate 2 hours assessing family financial forecast and implement cost-cutting measures to improve savings.
+
+DO NOT DO:
+Do not reduce the commitment toward emergency reserves as long as job transition remains uncertain.
+
+CHECKPOINT:
+Review decision at the end of each quarter or upon significant startup revenue consistency.
+
+This completes the action binding process for maintaining the decision stability and readiness before considering a transition to a cofounder role in the startup. The focus is on ensuring all personal and family financial responsibilities are securely met.
+
+════════════════════════════════════════
+DECISION MONITORING DASHBOARD (Phase 5)
+════════════════════════════════════════
+
+════════════════════════════════════════
+LIVE DECISION MONITORING DASHBOARD (Phase 5)
+════════════════════════════════════════
+
+SECTION 0 — DECISION STATE LOCK
+
+DECISION:
+- Do not quit your job to join the startup.
+
+PRIMARY RISK:
+- Execution complexity at scale — transitioning from validated early traction to sustainable growth introduces operational, hiring, and cash-flow management risks.
+
+DOMINANT CONSTRAINT:
+- Dependency (family: financial)
+
+REVERSAL THRESHOLD:
+- Startup must generate consistent revenue exceeding $X per month and family financial reserves reaching Y months of independent coverage.
+
+BREAKPOINT:
+- Startup achieves $X consistent monthly revenue and family financial reserves sustain Y months without current job income.
+
+EXECUTION OBJECTIVE:
+- Maintain stable family financial security by retaining current employment.
+
+SECTION 1 — SIGNAL INGESTION
+
+LIVE SIGNALS:
+- Signal 1: Startup Monthly Revenue = $UNKNOWN
+- Signal 2: Family Financial Reserves Coverage = $UNKNOWN
+- Signal 3: Cost of Living (Family) = $USER INPUT REQUIRED
+
+SECTION 2 — ASSUMPTION DRIFT DETECTION
+
+ASSUMPTION STATUS:
+- Assumption 1 → UNKNOWN
+- Assumption 2 → UNKNOWN
+- Assumption 3 → UNKNOWN
+
+DRIFT LEVEL:
+- HIGH → assumptions no longer valid without current data
+
+RULE:
+- Need USER INPUT to determine drift level accurately.
+
+SECTION 3 — CONSTRAINT STATE UPDATE
+
+CONSTRAINT STATUS:
+- Dominant Constraint: same
+- Newly Introduced Constraints: NONE
+- Resolved Constraints: NONE
+
+SECTION 4 — TRIGGER DETECTION
+
+TRIGGER CHECK:
+- Reversal Threshold Hit: UNKNOWN
+- Breakpoint Reached: UNKNOWN
+- Execution Failure Detected: UNKNOWN
+
+RULE:
+- UNKNOWN values require escalation to confirm current state.
+
+SECTION 5 — DECISION STATUS CLASSIFICATION
+
+DECISION STATUS:
+- DEGRADED
+
+RULE:
+- Due to UNKNOWN signals affecting core assumptions, assume DEGRADED status.
+
+SECTION 6 — ACTION REQUIREMENT
+
+REQUIRED ACTION:
+- ADJUST → verify current values affecting decision assumptions and constraints
+
+SECTION 7 — TIME SENSITIVITY
+
+TIME SENSITIVITY:
+- HIGH → immediate action required
+
+NEXT CHECKPOINT:
+- Within 7 days or upon receiving necessary input data
+
+SECTION 8 — MONITORING METRICS
+
+TRACK THESE:
+- Startup Monthly Revenue
+- Family Financial Reserves Coverage
+- Updated Cost of Living (Family)
+
+ALERT CONDITIONS:
+- Revenue <$X for 2 consecutive months triggers alert
+- Reserves <Y months coverage triggers alert
+
+SECTION 9 — SYSTEM STATE VERDICT
+
+SYSTEM STATE:
+- CRITICAL → decision integrity compromised due to lack of current data
+
+EXPLAIN:
+The decision cannot be accurately monitored due to missing data on key financial metrics and family resources. Immediate attention is required to update and verify signals that influence the stability and potential reversal of the decision. Without this information, maintaining the status quo risks unforeseen changes that could invalidate the decision rationale.
+
+FULL SYSTEM OUTPUT:
+Immediate action is required to acquire key financial data and reassess the decision. Continuing without current figures on startup revenue and family financial standing risks decision degradation. Prioritize acquiring and monitoring these metrics to maintain decision integrity.
+
+═══════════════════════════════════════════════════════════════════════════════
+                           END OF SESSION 690 REPORT
+═══════════════════════════════════════════════════════════════════════════════
