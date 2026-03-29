@@ -910,65 +910,56 @@ export function identifyMissingRequiredFields(state: DecisionState): MissingFiel
   return missing;
 }
 
-export async function generateMissingFields(
+export async function generatePublicOutputFields(
   state: DecisionState,
   synthesizedOutput: string,
   userInput: string,
 ): Promise<DecisionState> {
-  const missing = identifyMissingRequiredFields(state);
-  if (missing.length === 0) return state;
-
   const { callModel } = await import("./providers");
 
-  const fieldDescriptions = missing.map(m => {
-    switch (m.field) {
-      case "decision": return "decision: A single clear directive. No hedging. Example: 'Keep your job and run a 3-month side test of the business.'";
-      case "primary_risk": return "primary_risk: The single most important risk. One sentence with a causal chain. Example: 'Moving too slowly lets the opportunity window close while costs compound.'";
-      case "what_would_make_this_wrong": return "what_would_make_this_wrong: A specific, measurable condition that would invalidate this decision. Must be numeric or binary. Example: 'Side business revenue stays below $1,000/month after 90 days.'";
-      case "do_this_next": return "do_this_next: One concrete action starting with an imperative verb, including a timeframe. Must be executable within 72 hours. Example: 'Block 15 hours this week for business development outreach.'";
-      default: return "";
-    }
-  }).filter(Boolean);
+  const dominantConstraint = state.dominantConstraint || null;
+  const rejectedAlt = state.rejectedAlternative || null;
 
-  const prompt = `You are completing a decision analysis. The analysis is done but some required output fields were not captured during processing.
+  const prompt = `You are producing the final 6 public output fields for a completed decision analysis.
+You have the user's question, the dominant constraint, and the full synthesis. Generate all 6 fields directly.
 
 USER'S ORIGINAL QUESTION:
 ${userInput.slice(0, 1500)}
 
-EXISTING DECISION STATE:
-- Decision: ${state.finalDecision || "MISSING"}
-- Primary Risk: ${state.primaryRisk || "MISSING"}  
-- Rejected Alternative: ${state.rejectedAlternative || "not set"}
-- Dominant Constraint: ${state.dominantConstraint || "not set"}
-- Reversal Threshold: ${state.stability.reversalThreshold || "MISSING"}
-- Next Action: ${state.execution.doThisNext || state.execution.doThisNow || "MISSING"}
+DOMINANT CONSTRAINT: ${dominantConstraint || "Not identified"}
+REJECTED ALTERNATIVE: ${rejectedAlt || "Not identified"}
 
-SYNTHESIS EXCERPT (for context):
-${synthesizedOutput.slice(0, 4000)}
+SYNTHESIS (full analysis context):
+${synthesizedOutput.slice(0, 6000)}
 
-GENERATE ONLY THESE MISSING FIELDS:
-${fieldDescriptions.join("\n")}
+Generate these 6 fields as JSON:
 
-Respond in strict JSON format:
 {
-${missing.map(m => `  "${m.field}": "..."`).join(",\n")}
+  "decision": "A single clear directive. No hedging, no 'if', no 'but'. One sentence. Example: 'Keep your job and run a 3-month side test of the business.'",
+  "primary_risk": "The single biggest threat to this decision succeeding. MUST be causally connected to the DOMINANT CONSTRAINT above. One sentence. Example: 'Loss of stable income impacts dependents before startup revenue is validated.'",
+  "why": "2-3 sentences. Causal chain: [constraint] forces [action] because [consequence]. Third sentence explains why the rejected alternative fails.",
+  "reversal_condition": "A specific, measurable threshold or binary event that would make this decision wrong. Must contain a number, date, or yes/no condition. Example: 'Startup fails to reach $5K MRR within 6 months of part-time operation.'",
+  "action": "One concrete action starting with an imperative verb. Include a timeframe. Must be executable within 72 hours. Example: 'Block 15 hours this week for business development outreach.'",
+  "confidence": "Exactly one of: High, Medium, or Low. High = specific input with verifiable facts. Medium = subjective/interpersonal where reasonable people could disagree. Low = ambiguous, vague, or missing essential context."
 }
 
-Rules:
-- Use information from the synthesis excerpt above — do not invent new analysis
-- Each field must be a single string, no line breaks
-- Be specific and concrete, not generic
-- For what_would_make_this_wrong: must be a measurable threshold or binary event`;
+CRITICAL RULES:
+- primary_risk MUST reflect the dominant constraint. If dominant constraint is about family/financial dependency, the risk must be about losing income or financial exposure — NOT about execution complexity, scaling, or market timing.
+- why MUST reference the dominant constraint as the driving force.
+- reversal_condition must be measurable (number, date, binary event) — no vague words like "significant" or "meaningful".
+- action must produce a tangible outcome, not "evaluate" or "consider".
+- confidence: Most decisions with personal/financial stakes = Medium. Only use High if the input has hard data and the conclusion is near-certain. Use Low if the input is vague or contradictory.
+- Each field is a single string, no line breaks within a field.`;
 
   try {
     const result = await callModel({
       provider: "openai",
       model: "gpt-4.1-mini",
       messages: [
-        { role: "system", content: "You complete missing decision fields from existing analysis. Respond only in valid JSON. Be specific and concrete." },
+        { role: "system", content: "You produce the 6 public output fields for a decision analysis. Respond only in valid JSON. Every field must be specific, concrete, and grounded in the analysis provided. The primary_risk MUST be causally linked to the dominant constraint." },
         { role: "user", content: prompt },
       ],
-      maxTokens: 500,
+      maxTokens: 800,
       skipInspection: true,
     });
 
@@ -976,36 +967,63 @@ Rules:
     try {
       parsed = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim());
     } catch {
-      console.warn(`[FIELD-GEN] Session ${state.sessionId}: Failed to parse field generation response`);
+      console.warn(`[FIELD-GEN] Session ${state.sessionId}: Failed to parse field-first generation response`);
       return state;
     }
 
-    const patched = { ...state };
-    let fieldsGenerated = 0;
+    const patched = {
+      ...state,
+      stability: { ...state.stability },
+      execution: { ...state.execution },
+    };
+    let fieldsSet = 0;
 
-    if (parsed.decision && !patched.finalDecision) {
+    if (parsed.decision) {
       patched.finalDecision = parsed.decision;
-      fieldsGenerated++;
+      fieldsSet++;
     }
-    if (parsed.primary_risk && !patched.primaryRisk) {
+    if (parsed.primary_risk) {
       patched.primaryRisk = parsed.primary_risk;
-      fieldsGenerated++;
+      fieldsSet++;
     }
-    if (parsed.what_would_make_this_wrong && !patched.stability.reversalThreshold) {
-      patched.stability = { ...patched.stability, reversalThreshold: parsed.what_would_make_this_wrong };
-      fieldsGenerated++;
+    if (parsed.reversal_condition) {
+      patched.stability.reversalThreshold = parsed.reversal_condition;
+      fieldsSet++;
     }
-    if (parsed.do_this_next && !patched.execution.doThisNext && !patched.execution.doThisNow) {
-      patched.execution = { ...patched.execution, doThisNext: parsed.do_this_next };
-      fieldsGenerated++;
+    if (parsed.action) {
+      patched.execution.doThisNext = parsed.action;
+      fieldsSet++;
+    }
+    if (parsed.confidence) {
+      const level = parsed.confidence.trim();
+      if (level === "High") {
+        patched.stability.confidenceScore = 90;
+      } else if (level === "Low") {
+        patched.stability.confidenceScore = 30;
+      } else {
+        patched.stability.confidenceScore = 60;
+      }
+      fieldsSet++;
+    }
+    if (parsed.why) {
+      patched.dominantConstraint = parsed.why;
+      fieldsSet++;
     }
 
-    console.log(`[FIELD-GEN] Session ${state.sessionId}: Generated ${fieldsGenerated}/${missing.length} missing fields: ${missing.map(m => m.field).join(", ")}`);
+    console.log(`[FIELD-GEN] Session ${state.sessionId}: Field-first generation set ${fieldsSet}/6 public fields (dominant_constraint=${dominantConstraint?.slice(0, 50) || "none"})`);
     return patched;
   } catch (err: any) {
-    console.error(`[FIELD-GEN] Session ${state.sessionId}: Field generation failed: ${err?.message}`);
+    console.error(`[FIELD-GEN] Session ${state.sessionId}: Field-first generation failed: ${err?.message}`);
     return state;
   }
+}
+
+export async function generateMissingFields(
+  state: DecisionState,
+  synthesizedOutput: string,
+  userInput: string,
+): Promise<DecisionState> {
+  return generatePublicOutputFields(state, synthesizedOutput, userInput);
 }
 
 export interface StateTransitionRecord {

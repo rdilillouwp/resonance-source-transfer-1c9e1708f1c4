@@ -272,18 +272,31 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         const transitions = getSessionTransitionLogs(sessionId);
         let finalState = finalizeDecisionState(reconciledState);
 
-        const { identifyMissingRequiredFields, generateMissingFields } = await import("./decision-state");
-        const missingBefore = identifyMissingRequiredFields(finalState);
-        if (missingBefore.length > 0) {
-          console.log(`[FIELD-GEN] Session ${sessionId}: ${missingBefore.length} required fields missing before serialization: ${missingBefore.map(m => m.field).join(", ")}`);
-          finalState = await generateMissingFields(finalState, synthResult.synthesizedOutput, synthOriginalInput);
-          finalState = finalizeDecisionState(finalState);
-          const missingAfter = identifyMissingRequiredFields(finalState);
-          if (missingAfter.length > 0) {
-            console.warn(`[FIELD-GEN] Session ${sessionId}: ${missingAfter.length} fields still missing after generation: ${missingAfter.map(m => m.field).join(", ")}`);
-          } else {
-            console.log(`[FIELD-GEN] Session ${sessionId}: All required fields now populated`);
+        const { generatePublicOutputFields, identifyMissingRequiredFields } = await import("./decision-state");
+        console.log(`[FIELD-GEN] Session ${sessionId}: Running field-first generation (dominant_constraint=${finalState.dominantConstraint?.slice(0, 60) || "none"})`);
+        finalState = await generatePublicOutputFields(finalState, synthResult.synthesizedOutput, synthOriginalInput);
+        finalState = finalizeDecisionState(finalState);
+        const missingAfter = identifyMissingRequiredFields(finalState);
+        if (missingAfter.length > 0) {
+          console.warn(`[FIELD-GEN] Session ${sessionId}: ${missingAfter.length} fields still missing after generation: ${missingAfter.map(m => m.field).join(", ")}`);
+        }
+
+        let postSynthConfidence: { level: string; justification: string; assumptions: string[]; unknowns: string[]; failurePoints: string[] } | null = null;
+        try {
+          const { evaluateConfidence } = await import("./confidence-evaluator");
+          const inputLog = (await storage.getAuditLogs(sessionId)).find(l => l.action === "session_input");
+          const confInput = inputLog?.prompt || userInput;
+          postSynthConfidence = await evaluateConfidence(synthResult.synthesizedOutput, confInput);
+          console.log(`[CONFIDENCE] Session ${sessionId}: Unified confidence=${postSynthConfidence.level}`);
+          if (postSynthConfidence) {
+            const confScore = postSynthConfidence.level === "High" ? 90 : postSynthConfidence.level === "Low" ? 30 : 60;
+            finalState = {
+              ...finalState,
+              stability: { ...finalState.stability, confidenceScore: confScore },
+            };
           }
+        } catch (confErr: any) {
+          console.warn(`[CONFIDENCE] Session ${sessionId}: Confidence evaluation failed: ${confErr?.message}`);
         }
 
         const publicOutput = serializePublicDecisionOutput(finalState);
@@ -294,17 +307,6 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         const enforcedPublicOutput = validationResults.allPassed
           ? publicOutput
           : buildValidatorFailsafeOutput(finalState, validationResults);
-
-        let postSynthConfidence: { level: string; justification: string; assumptions: string[]; unknowns: string[]; failurePoints: string[] } | null = null;
-        try {
-          const { evaluateConfidence } = await import("./confidence-evaluator");
-          const inputLog = (await storage.getAuditLogs(sessionId)).find(l => l.action === "session_input");
-          const confInput = inputLog?.prompt || userInput;
-          postSynthConfidence = await evaluateConfidence(enforcedPublicOutput, confInput);
-          console.log(`[CONFIDENCE] Session ${sessionId}: Post-synthesis confidence=${postSynthConfidence.level}`);
-        } catch (confErr: any) {
-          console.warn(`[CONFIDENCE] Session ${sessionId}: Post-synthesis confidence evaluation failed: ${confErr?.message}`);
-        }
 
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           decisionState: finalState,
@@ -438,13 +440,10 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         const emergencyTransitions = getSessionTransitionLogs(sessionId);
         let emergencyFinalState = finalizeEmergencyDS(reconciledEmergencyState);
 
-        const { identifyMissingRequiredFields: identifyEmergencyMissing, generateMissingFields: generateEmergencyFields } = await import("./decision-state");
-        const emergencyMissing = identifyEmergencyMissing(emergencyFinalState);
-        if (emergencyMissing.length > 0) {
-          console.log(`[FIELD-GEN] Session ${sessionId}: Emergency path — ${emergencyMissing.length} missing fields: ${emergencyMissing.map(m => m.field).join(", ")}`);
-          emergencyFinalState = await generateEmergencyFields(emergencyFinalState, emergencyOutput, userInput || "");
-          emergencyFinalState = finalizeEmergencyDS(emergencyFinalState);
-        }
+        const { generatePublicOutputFields: generateEmergencyFields } = await import("./decision-state");
+        console.log(`[FIELD-GEN] Session ${sessionId}: Emergency path — running field-first generation`);
+        emergencyFinalState = await generateEmergencyFields(emergencyFinalState, emergencyOutput, userInput || "");
+        emergencyFinalState = finalizeEmergencyDS(emergencyFinalState);
 
         const emergencyPublicOutput = serializeEmergencyPDO(emergencyFinalState);
         const emergencyValidation = runEmergencyValidators(emergencyPublicOutput, emergencyFinalState, [], emergencyTransitions);

@@ -1,0 +1,140 @@
+════════════════════════════════════════════════════════════
+  RESONANCE PROTOCOL — SESSION 697 REPORT
+  Field-First Generation + Alignment Fix Verification
+════════════════════════════════════════════════════════════
+
+ALIGNMENT FIX VERIFICATION
+────────────────────────────────────────
+
+FIX 1: PRIMARY RISK → DOMINANT CONSTRAINT ALIGNMENT
+  Before (Session 696): "Execution complexity at scale"
+  After  (Session 697): "Loss of steady salary compromises your family's financial stability during the startup's revenue gap."
+  Dominant Constraint:  "Your family's financial dependency requires a stable income, so maintaining your current job is essential to avoid finan..."
+  ALIGNED: YES — risk reflects family financial dependency
+
+FIX 2: CONFIDENCE UNIFICATION
+  Before (Session 696): Score=85, Level=Medium, Output=High (3 different values)
+  After  (Session 697): Score=60, Level=Medium
+  Public Output Says:   Medium
+  UNIFIED: YES — one value everywhere
+
+FIX 3: FIELD-FIRST GENERATION (PRIMARY PATH)
+  Mode: Always generates all 6 fields directly (not fallback)
+  Fields locked to dominant constraint: YES
+  Status: completed
+  Convergence: true
+
+SESSION METADATA
+────────────────────────────────────────
+Session ID:        697
+Status:            completed
+Provider:          openai
+Execution Mode:    admin
+Created:           2026-03-29T07:29:31.541Z
+Updated:           2026-03-29T07:47:47.284Z
+Phase Count:       35
+Reconciliation:    progressive+synthesis
+Confidence Level:  Medium
+Confidence Just:   The analysis is thorough, considers multiple constraints, and includes detailed failure mode and volatility tests. However, key unknowns about market dynamics, competitor moves, and personal risk tolerance remain, and the advice rests on assumptions with medium confidence.
+Synthesis Length:   18857 chars
+Public Output Len: 872 chars
+VPR Score:         65
+
+TERMINAL CONVERGENCE
+────────────────────────────────────────
+Converged:         true
+Reason:            All required public output sections present and valid
+
+RUN INTEGRITY
+────────────────────────────────────────
+Corruption Detected:      true
+Recovery Attempted:       true
+Recovery Succeeded:       true
+Details:
+  - psych_1: Task-type mismatch: output treats input as media/music content when user asked a decision question. [task]
+
+DECISION STATE FIELDS
+────────────────────────────────────────
+Final Decision:       Keep your corporate law job while developing the legal tech startup part-time.
+Primary Risk:         Loss of steady salary compromises your family's financial stability during the startup's revenue gap.
+Rejected Alternative: Do not resign from your corporate law position at this time.
+
+RATIONALE (CONDENSED CORE):
+- The risk to your family's financial stability is high due to uncertain startup income.
+- The opportunity cost of losing a $350K salary is significant.
+- Maintaining your current job allows for financial security while exploring the startup.
+Reversal Threshold:   The startup achieves $100,000 in monthly recurring revenue within 12 months after full-time commitment.
+Do This Now:          Continue in your current role while building financial safeguards.
+Do This Next:         Allocate 10 hours this week to refine the startup prototype and validate customer interest through targeted outreach.
+Confidence Score:     60
+Stability Verdict:    stability
+
+VALIDATION
+────────────────────────────────────────
+All Passed:  true
+  noPrivateLeakage: valid=true errors=0 warnings=0
+  serializerBoundary: valid=true errors=0 warnings=0
+  stateCompleteness: valid=true errors=0 warnings=0
+  authorityRespect: valid=true errors=0 warnings=0
+  userInstructionCompliance: valid=true errors=0 warnings=0
+  noRawPhaseNames: valid=true errors=0 warnings=0
+  notGeneric: valid=true errors=0 warnings=0
+
+UNCERTAINTY ANALYSIS
+────────────────────────────────────────
+Assumptions:
+  - Startup will take at least 18 months to generate revenue
+  - Current corporate job offers unmatched financial security
+  - Operational scaling post-revenue is complex and risky
+  - Market demand aligns sufficiently with startup product
+  - User can adapt skills effectively to startup environment
+Unknowns:
+  - Actual speed of startup revenue generation
+  - Future stability of current corporate job
+  - Competitor and market responses over next 18 months
+  - User’s risk tolerance and family financial needs specifics
+  - Availability of alternate funding or income sources
+Failure Points:
+  - Startup fails to reach revenue milestones in projected time
+  - Sudden job loss or reduction in salary from corporate position
+  - Competitive pressures cause market share erosion
+  - Unexpected capital constraints reduce runway
+  - Overestimation of user’s adaptability to startup demands
+
+════════════════════════════════════════════════════════════
+  PUBLIC DECISION OUTPUT
+════════════════════════════════════════════════════════════
+
+DECISION:
+Keep your corporate law job while developing the legal tech startup part-time.
+
+PRIMARY RISK:
+Loss of steady salary compromises your family's financial stability during the startup's revenue gap.
+
+WHY:
+Your family's financial dependency requires a stable income, so maintaining your current job is essential to avoid financial risk while the startup develops. Leaving your job would expose your family to income loss before the startup generates revenue. The rejected alternative fails because it risks family financial instability due to uncertain early-stage startup income.
+
+WHAT WOULD MAKE THIS WRONG:
+The startup achieves $100,000 in monthly recurring revenue within 12 months after full-time commitment.
+
+DO THIS NEXT:
+Allocate 10 hours this week to refine the startup prototype and validate customer interest through targeted outreach.
+
+CONFIDENCE:
+Medium
+
+════════════════════════════════════════════════════════════
+  COMPARISON: SESSION 696 vs 697
+════════════════════════════════════════════════════════════
+
+                    696                          697
+Primary Risk:       Execution complexity         Loss of salary → family stability
+Confidence Score:   85                           60
+Confidence Level:   Medium (metadata)            Medium
+Public Confidence:  High (WRONG)                 Medium (ALIGNED)
+Field Generation:   Fallback (gaps only)         Primary (all 6 fields)
+Risk↔Constraint:   MISALIGNED                   ALIGNED
+
+════════════════════════════════════════════════════════════
+  END OF REPORT
+════════════════════════════════════════════════════════════
