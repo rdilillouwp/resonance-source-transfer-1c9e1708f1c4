@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Loader2, Zap, Shield, FileText, Terminal, Clock,
-  Upload, XCircle, Mail, ChevronDown, ChevronRight, Beaker,
+  Upload, XCircle, Mail, ChevronDown, ChevronRight,
   Gauge, Microscope, AlertTriangle,
 } from "lucide-react";
 import { useRuntimeStats } from "@/hooks/use-runtime-stats";
@@ -13,7 +13,7 @@ import { type SelectedAnalysisType } from "@/lib/analysis-types";
 import {
   type RunState, type ProviderName, type ExecutionMode,
   CONTENT_TYPE_OPTIONS, ACCEPTED_FILE_TYPES, PROVIDER_LIST, INPUT_LIMIT,
-  SAMPLE_ANALYSIS_INPUT,
+  DEMO_PROMPTS, type DemoPrompt,
 } from "./types";
 import { HelpIcon } from "./shared-ui";
 import { AnalysisTypeSelector } from "./analysis-type-selector";
@@ -100,10 +100,11 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
     setUploadedFileName(null);
   }
 
-  function handleTrySample() {
-    setInput(SAMPLE_ANALYSIS_INPUT);
+  function handleDemoSelect(demo: DemoPrompt) {
+    setInput(demo.prompt);
     setImageData(null);
     setUploadedFileName(null);
+    setContentType(demo.contentTypeHint);
   }
 
   return (
@@ -121,27 +122,30 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
         </div>
       </div>
       {!input.trim() && !isRunning && (
-        <div className="px-3 sm:px-5 py-2.5 border-b border-white/5" data-testid="section-getting-started">
-          <p className="text-[13px] font-mono leading-relaxed mb-2" style={{ color: "rgba(229,233,240,0.72)" }}>
-            Paste any text, upload a document, or describe something personal. Choose a focus area, then press Analyze.
+        <div className="px-3 sm:px-5 py-3 border-b border-white/5" data-testid="section-getting-started">
+          <p className="text-[12px] font-mono mb-3" style={{ color: "rgba(229,233,240,0.50)" }}>
+            Try a realistic scenario to see what the engine surfaces across different input types
           </p>
-          <div className="flex items-center gap-3 mt-2">
-            <button
-              onClick={handleTrySample}
-              data-testid="button-try-sample"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-mono transition-all border"
-              style={{
-                borderColor: "rgba(0,229,255,0.20)",
-                background: "rgba(0,229,255,0.04)",
-                color: "rgba(0,229,255,0.80)",
-              }}
-            >
-              <Beaker className="w-3 h-3" />
-              Try a sample analysis
-            </button>
-            <span className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.40)" }}>
-              Pre-fills example content to demonstrate depth
-            </span>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2" data-testid="demo-prompt-gallery">
+            {DEMO_PROMPTS.map((demo) => (
+              <button
+                key={demo.id}
+                onClick={() => handleDemoSelect(demo)}
+                data-testid={`button-demo-${demo.id}`}
+                className="group text-left px-3 py-2.5 rounded-lg text-[12px] font-mono transition-all border hover:border-[rgba(74,222,128,0.28)] hover:bg-[rgba(74,222,128,0.07)] cursor-pointer"
+                style={{
+                  borderColor: "rgba(74,222,128,0.12)",
+                  background: "rgba(74,222,128,0.03)",
+                }}
+              >
+                <span className="block font-semibold tracking-wide mb-1 transition-colors group-hover:brightness-125" style={{ color: "rgba(74,222,128,0.85)" }}>
+                  {demo.title}
+                </span>
+                <span className="block leading-relaxed line-clamp-2" style={{ color: "rgba(229,233,240,0.50)" }}>
+                  {demo.prompt.slice(0, 90)}…
+                </span>
+              </button>
+            ))}
           </div>
         </div>
       )}

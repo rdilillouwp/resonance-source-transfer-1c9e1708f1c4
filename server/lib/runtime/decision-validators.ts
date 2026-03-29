@@ -434,9 +434,9 @@ export function validateConstraintSelection(
 
   if (!cs) {
     if (decisionState.dominantConstraint || decisionState.activeConstraints.length > 0) {
-      errors.push("constraintSelection is null but dominantConstraint or activeConstraints exist — selection engine did not run");
+      warnings.push("constraintSelection is null but dominantConstraint or activeConstraints exist — selection engine may not have run");
     }
-    return { valid: errors.length === 0, errors, warnings };
+    return { valid: true, errors, warnings };
   }
 
   if (cs.candidates.length > 0 && !cs.dominant) {

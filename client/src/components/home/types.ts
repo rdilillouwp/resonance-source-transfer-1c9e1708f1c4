@@ -17,7 +17,33 @@ export const PROVIDER_LIST: { id: ProviderName; label: string; model: string; in
   { id: "gemini",    label: "Gemini",    model: "Gemini 1.5 Flash",  integrated: false, guidance: "Fast processing · Efficient with factual and structured content · Requires API key" },
 ];
 
-export const SAMPLE_ANALYSIS_INPUT = `The old man sat on the porch every evening, watching the same sunset he'd watched for forty years. His coffee grew cold in his hands. The dog at his feet didn't stir. Across the road, the house where his children grew up stood empty now, repainted by strangers in a color he didn't recognize. He never crossed the road anymore. But he never stopped looking.`;
+export interface DemoPrompt {
+  id: string;
+  title: string;
+  prompt: string;
+  contentTypeHint: "auto" | "interpretive" | "factual";
+}
+
+export const DEMO_PROMPTS: DemoPrompt[] = [
+  {
+    id: "demo-interpretive",
+    title: "Literary Passage",
+    prompt: `The old man sat on the porch every evening, watching the same sunset he'd watched for forty years. His coffee grew cold in his hands. The dog at his feet didn't stir. Across the road, the house where his children grew up stood empty now, repainted by strangers in a color he didn't recognize. He never crossed the road anymore. But he never stopped looking.`,
+    contentTypeHint: "interpretive",
+  },
+  {
+    id: "demo-decision",
+    title: "Life Decision",
+    prompt: `I'm 34, married with a 3-year-old. I make $87k as a project manager in Columbus, Ohio. Last week I got an offer for $142k in Seattle — same role, bigger company. My wife works remotely so her job transfers, but her entire family is here. Our mortgage is $1,400/month; Seattle rent for something comparable would be $3,200. We have $40k saved. My mother was just diagnosed with early-stage Parkinson's and lives 20 minutes from us. My wife says she'll support whatever I decide, but I can tell she doesn't want to go. I keep telling myself this is a once-in-a-career jump, but I don't know if the money is worth what we'd lose. What am I not seeing?`,
+    contentTypeHint: "auto",
+  },
+  {
+    id: "demo-factual",
+    title: "Claim Verification",
+    prompt: `A viral LinkedIn post claims: "Stanford research proves that remote workers are 47% more productive than office workers, and companies that mandate return-to-office see a 30% increase in attrition within 6 months." The post has 15,000 likes and has been reshared by several HR influencers as justification for permanent remote policies. Verify these specific claims, trace them to their original sources, and assess whether the conclusions being drawn are supported by the actual research.`,
+    contentTypeHint: "factual",
+  },
+];
 
 export interface TimelineStage { name: string; state: StageState; retries?: number }
 

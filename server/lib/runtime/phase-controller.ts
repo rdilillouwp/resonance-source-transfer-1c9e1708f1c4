@@ -342,7 +342,6 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
       });
       return { ecpeSummary: null };
     }
-
     if (synthProgressiveState && synthProgressiveState.sessionId) {
       const { evaluateSufficiency } = await import("./sufficiency-gate");
       const suffCheck = evaluateSufficiency(synthProgressiveState);
