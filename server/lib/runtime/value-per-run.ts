@@ -56,7 +56,9 @@ export async function computeValuePerRun(sessionId: number): Promise<ValuePerRun
 
   const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
   const sectionCount = passedLogs.length;
-  const outputDepth = computeOutputDepth(session.standardOutput, sectionCount);
+  const ai = (session.adaptiveIntelligence as Record<string, any>) || {};
+  const publicOutput = (ai.publicDecisionOutput as string) || session.synthesizedOutput || session.standardOutput;
+  const outputDepth = computeOutputDepth(publicOutput, sectionCount);
 
   const phaseCompletion = routePhaseCount > 0
     ? Math.round((passedPhases.length / routePhaseCount) * 100)

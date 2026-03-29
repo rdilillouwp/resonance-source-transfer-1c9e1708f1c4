@@ -660,7 +660,7 @@ export function extractDecisionStateFromSynthesis(
 
 function classifyInputType(userInput: string): DecisionState["inputType"] {
   const lower = userInput.toLowerCase();
-  if (/should\s+i|quit|leave|stay|start|stop|invest|buy|sell|hire|fire|accept|reject|choose/i.test(lower)) return "decision";
+  if (/should\s+i|ought\s+i|do\s+i|would\s+it\s+be\s+(wise|smart|better)|quit|leave|stay|start|stop|invest|buy|sell|hire|fire|accept|reject|choose|join|switch|take\s+the\s+(job|offer|deal)|walk\s+away|go\s+for\s+it/i.test(lower)) return "decision";
   if (/what\s+is|who\s+is|how\s+does|define|explain|when\s+was/i.test(lower)) return "factual";
   if (/symbol|archetype|metaphor|meaning|represents/i.test(lower)) return "symbolic";
   if (/feel|emotion|anxiety|fear|stress|relationship|therapy|coping/i.test(lower)) return "psych";
@@ -669,8 +669,9 @@ function classifyInputType(userInput: string): DecisionState["inputType"] {
 
 function classifyDecisionMode(userInput: string): DecisionState["decisionMode"] {
   const lower = userInput.toLowerCase();
-  if (/should\s+i|yes\s+or\s+no|do\s+i|quit\s+or\s+stay|go\s+or\s+not/i.test(lower)) return "binary";
-  if (/what\s+would\s+you\s+recommend|advice|suggest|guide/i.test(lower)) return "advisory";
+  if (/should\s+i|ought\s+i|do\s+i|yes\s+or\s+no|quit\s+or\s+stay|go\s+or\s+not|stay\s+or\s+(go|leave)|keep\s+or|join\s+or|take\s+it\s+or|accept\s+or|give\s+me\s+(one|a)\s+direct/i.test(lower)) return "binary";
+  if (/what\s+would\s+you\s+recommend|what\s+do\s+you\s+suggest|advice|suggest|guide|recommend/i.test(lower)) return "advisory";
+  if (/should\s+i|ought\s+i|do\s+i|is\s+it\s+worth|would\s+it\s+be\s+(wise|smart|better)/i.test(lower)) return "binary";
   return "exploratory";
 }
 

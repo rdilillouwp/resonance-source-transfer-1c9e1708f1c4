@@ -280,6 +280,17 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           ? publicOutput
           : buildValidatorFailsafeOutput(finalState, validationResults);
 
+        let postSynthConfidence: { level: string; justification: string; assumptions: string[]; unknowns: string[]; failurePoints: string[] } | null = null;
+        try {
+          const { evaluateConfidence } = await import("./confidence-evaluator");
+          const inputLog = (await storage.getAuditLogs(sessionId)).find(l => l.action === "session_input");
+          const confInput = inputLog?.prompt || userInput;
+          postSynthConfidence = await evaluateConfidence(enforcedPublicOutput, confInput);
+          console.log(`[CONFIDENCE] Session ${sessionId}: Post-synthesis confidence=${postSynthConfidence.level}`);
+        } catch (confErr: any) {
+          console.warn(`[CONFIDENCE] Session ${sessionId}: Post-synthesis confidence evaluation failed: ${confErr?.message}`);
+        }
+
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           decisionState: finalState,
           publicDecisionOutput: enforcedPublicOutput,
@@ -291,6 +302,15 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           },
           stateTransitionLog: transitions,
           reconciliationMode,
+          ...(postSynthConfidence ? {
+            confidenceLevel: postSynthConfidence.level,
+            confidenceJustification: postSynthConfidence.justification,
+            uncertaintyAnalysis: {
+              assumptions: postSynthConfidence.assumptions,
+              unknowns: postSynthConfidence.unknowns,
+              failurePoints: postSynthConfidence.failurePoints,
+            },
+          } : {}),
         });
 
         clearSessionTransitionLogs(sessionId);
