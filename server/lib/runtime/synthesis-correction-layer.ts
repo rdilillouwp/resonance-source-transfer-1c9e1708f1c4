@@ -832,8 +832,8 @@ function buildConfidence(state: DecisionState): "High" | "Medium" | "Low" {
   const sysState = state.monitoring.systemState;
 
   if (score !== null) {
-    if (score >= 80) return "High";
-    if (score >= 50) return "Medium";
+    if (score > 70) return "High";
+    if (score > 40) return "Medium";
     return "Low";
   }
 
@@ -1783,8 +1783,44 @@ export function applySynthesisCorrectionLayer(state: DecisionState): CorrectionR
   };
 }
 
+const INTERNAL_TOKEN_PATTERNS = [
+  /FINAL_OUTPUT_VALIDATION_FAILED/gi,
+  /GPT\s+FAILURE/gi,
+  /\bphase[_\s]+\d+/gi,
+  /\bsynthesis[_\s]+layer/gi,
+  /\bcorrection[_\s]+layer/gi,
+  /\bvalidation[_\s]+flag/gi,
+  /\bstate[_\s]*delta/gi,
+  /\bdecision[_\s]*state[_\s]*machine/gi,
+  /\bhidden[_\s]+cognition/gi,
+  /\boverride[_\s]+audit[_\s]+trail/gi,
+  /\bauthority[_\s]+tier/gi,
+  /\brun[_\s]+integrity/gi,
+  /\bunrecoverable[_\s]+corruption/gi,
+  /\bcorruption[_\s]+detected/gi,
+  /\bterminal[_\s]+convergence/gi,
+  /\bphase[_\s]+executor/gi,
+  /\bdashboard\s+(content|data|view)/gi,
+  /\bphase\s+log/gi,
+  /\bcomparison\s+(data|artifact)/gi,
+  /\binternal\s+reasoning/gi,
+];
+
+function sanitizeReasonForPublic(reason: string): string {
+  let cleaned = stripBannedPhrases(reason);
+  for (const pattern of INTERNAL_TOKEN_PATTERNS) {
+    pattern.lastIndex = 0;
+    cleaned = cleaned.replace(pattern, "").trim();
+  }
+  cleaned = cleaned.replace(/\s{2,}/g, " ").trim();
+  if (!cleaned || cleaned.length < 10) {
+    return "Insufficient information to generate a reliable answer.";
+  }
+  return cleaned;
+}
+
 export function buildCorrectionLayerErrorOutput(reason: string): string {
-  const cleanReason = stripBannedPhrases(reason);
+  const cleanReason = sanitizeReasonForPublic(reason);
   return [
     "DECISION:",
     "Unable to produce a verified output for this question.",
@@ -1793,7 +1829,7 @@ export function buildCorrectionLayerErrorOutput(reason: string): string {
     "The input could not be structured into a complete decision.",
     "",
     "WHY:",
-    cleanReason || "Insufficient information to generate a reliable answer.",
+    cleanReason,
     "",
     "WHAT WOULD MAKE THIS WRONG:",
     "Rerunning with clearer input may resolve this.",

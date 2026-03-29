@@ -211,15 +211,15 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         console.log(`[LEAN-SYNTHESIS] Session ${sessionId}: Sufficiency gate passed (score=${suffCheck.score}/9) — attempting lean synthesis from progressive state`);
 
         try {
-          const { finalizeDecisionState, generatePublicOutputFields, identifyMissingRequiredFields } = await import("./decision-state");
+          const { enforcePostSynthesisContract: enforceLean, identifyMissingRequiredFields } = await import("./decision-state");
           const { serializePublicDecisionOutput, buildValidatorFailsafeOutput } = await import("./decision-serializers");
           const { runAllDecisionValidators } = await import("./decision-validators");
 
-          let leanState = await generatePublicOutputFields(synthProgressiveState, synthStandard || synthPhaseOutputs.map(p => p.output).join("\n"), synthOriginalInput);
-          leanState = finalizeDecisionState(leanState);
+          const leanSynthInput = synthStandard || synthPhaseOutputs.map(p => p.output).join("\n");
+          const { finalState: leanState, terminalResolution: leanTerminal } = await enforceLean(synthProgressiveState, leanSynthInput, synthOriginalInput);
           const leanMissing = identifyMissingRequiredFields(leanState);
 
-          if (leanMissing.length === 0) {
+          if (leanMissing.length === 0 && !leanTerminal.blocksOutput) {
             const transitions = getSessionTransitionLogs(sessionId);
             const leanPublicOutput = serializePublicDecisionOutput(leanState);
             const leanPrivateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
@@ -231,27 +231,14 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
               const leanSynthOutput = `[Lean synthesis — direct field generation from progressive state]\n\n${leanPublicOutput}`;
               await storage.updateSessionSynthesizedOutput(sessionId, leanSynthOutput);
 
-              let leanPostConfidence: { level: string; justification: string; assumptions: string[]; unknowns: string[]; failurePoints: string[] } | null = null;
-              try {
-                const { evaluateConfidence } = await import("./confidence-evaluator");
-                leanPostConfidence = await evaluateConfidence(leanSynthOutput, synthOriginalInput);
-                if (leanPostConfidence) {
-                  const confScore = leanPostConfidence.level === "High" ? 90 : leanPostConfidence.level === "Low" ? 30 : 60;
-                  leanState = {
-                    ...leanState,
-                    stability: { ...leanState.stability, confidenceScore: confScore },
-                  } as DecisionState;
-                }
-              } catch (confErr: any) {
-                console.warn(`[LEAN-SYNTHESIS] Session ${sessionId}: Confidence evaluation failed: ${confErr?.message}`);
-              }
-
               const enforcedLeanOutput = leanPublicOutput;
               clearSessionTransitionLogs(sessionId);
 
               await storage.updateSessionAdaptiveIntelligence(sessionId, {
                 decisionState: leanState,
                 publicDecisionOutput: enforcedLeanOutput,
+                terminalState: leanTerminal.terminalState,
+                terminalStateResolution: leanTerminal,
                 decisionValidation: {
                   allPassed: leanValidation.allPassed,
                   results: Object.fromEntries(
@@ -260,15 +247,6 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
                 },
                 stateTransitionLog: transitions,
                 reconciliationMode: "lean_synthesis",
-                ...(leanPostConfidence ? {
-                  confidenceLevel: leanPostConfidence.level,
-                  confidenceJustification: leanPostConfidence.justification,
-                  uncertaintyAnalysis: {
-                    assumptions: leanPostConfidence.assumptions,
-                    unknowns: leanPostConfidence.unknowns,
-                    failurePoints: leanPostConfidence.failurePoints,
-                  },
-                } : {}),
               });
 
               await storage.createAuditLog({
@@ -367,47 +345,28 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         }
 
         const transitions = getSessionTransitionLogs(sessionId);
-        let finalState = finalizeDecisionState(reconciledState);
 
-        const { generatePublicOutputFields, identifyMissingRequiredFields } = await import("./decision-state");
-        console.log(`[FIELD-GEN] Session ${sessionId}: Running field-first generation (dominant_constraint=${finalState.dominantConstraint?.slice(0, 60) || "none"})`);
-        finalState = await generatePublicOutputFields(finalState, synthResult.synthesizedOutput, synthOriginalInput);
-        finalState = finalizeDecisionState(finalState);
-        const missingAfter = identifyMissingRequiredFields(finalState);
-        if (missingAfter.length > 0) {
-          console.warn(`[FIELD-GEN] Session ${sessionId}: ${missingAfter.length} fields still missing after generation: ${missingAfter.map(m => m.field).join(", ")}`);
-        }
-
-        let postSynthConfidence: { level: string; justification: string; assumptions: string[]; unknowns: string[]; failurePoints: string[] } | null = null;
-        try {
-          const { evaluateConfidence } = await import("./confidence-evaluator");
-          const inputLog = (await storage.getAuditLogs(sessionId)).find(l => l.action === "session_input");
-          const confInput = inputLog?.prompt || userInput;
-          postSynthConfidence = await evaluateConfidence(synthResult.synthesizedOutput, confInput);
-          console.log(`[CONFIDENCE] Session ${sessionId}: Unified confidence=${postSynthConfidence.level}`);
-          if (postSynthConfidence) {
-            const confScore = postSynthConfidence.level === "High" ? 90 : postSynthConfidence.level === "Low" ? 30 : 60;
-            finalState = {
-              ...finalState,
-              stability: { ...finalState.stability, confidenceScore: confScore },
-            };
-          }
-        } catch (confErr: any) {
-          console.warn(`[CONFIDENCE] Session ${sessionId}: Confidence evaluation failed: ${confErr?.message}`);
-        }
+        const { enforcePostSynthesisContract } = await import("./decision-state");
+        const { finalState, terminalResolution: mainTerminalResolution } = await enforcePostSynthesisContract(
+          reconciledState,
+          synthResult.synthesizedOutput,
+          synthOriginalInput,
+        );
 
         const publicOutput = serializePublicDecisionOutput(finalState);
 
         const privateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
         const validationResults = runAllDecisionValidators(publicOutput, finalState, privateArtifacts, transitions);
 
-        const enforcedPublicOutput = validationResults.allPassed
+        const enforcedPublicOutput = mainTerminalResolution.blocksOutput
           ? publicOutput
-          : buildValidatorFailsafeOutput(finalState, validationResults);
+          : (validationResults.allPassed ? publicOutput : buildValidatorFailsafeOutput(finalState, validationResults));
 
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           decisionState: finalState,
           publicDecisionOutput: enforcedPublicOutput,
+          terminalState: mainTerminalResolution.terminalState,
+          terminalStateResolution: mainTerminalResolution,
           decisionValidation: {
             allPassed: validationResults.allPassed,
             results: Object.fromEntries(
@@ -416,15 +375,6 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           },
           stateTransitionLog: transitions,
           reconciliationMode,
-          ...(postSynthConfidence ? {
-            confidenceLevel: postSynthConfidence.level,
-            confidenceJustification: postSynthConfidence.justification,
-            uncertaintyAnalysis: {
-              assumptions: postSynthConfidence.assumptions,
-              unknowns: postSynthConfidence.unknowns,
-              failurePoints: postSynthConfidence.failurePoints,
-            },
-          } : {}),
         });
 
         clearSessionTransitionLogs(sessionId);
@@ -537,18 +487,16 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           reconciledEmergencyState = emergencyDecisionState;
         }
         const emergencyTransitions = getSessionTransitionLogs(sessionId);
-        let emergencyFinalState = finalizeEmergencyDS(reconciledEmergencyState);
 
-        const { generatePublicOutputFields: generateEmergencyFields } = await import("./decision-state");
-        console.log(`[FIELD-GEN] Session ${sessionId}: Emergency path — running field-first generation`);
-        emergencyFinalState = await generateEmergencyFields(emergencyFinalState, emergencyOutput, userInput || "");
-        emergencyFinalState = finalizeEmergencyDS(emergencyFinalState);
+        const { enforcePostSynthesisContract: enforceEmergency } = await import("./decision-state");
+        console.log(`[FIELD-GEN] Session ${sessionId}: Emergency path — running unified post-synthesis enforcement`);
+        const { finalState: emergencyFinalState, terminalResolution: emergencyTerminal } = await enforceEmergency(reconciledEmergencyState, emergencyOutput, userInput || "");
 
         const emergencyPublicOutput = serializeEmergencyPDO(emergencyFinalState);
         const emergencyValidation = runEmergencyValidators(emergencyPublicOutput, emergencyFinalState, [], emergencyTransitions);
-        const enforcedEmergencyOutput = emergencyValidation.allPassed
+        const enforcedEmergencyOutput = emergencyTerminal.blocksOutput
           ? emergencyPublicOutput
-          : buildEmergencyFailsafe(emergencyFinalState, emergencyValidation);
+          : (emergencyValidation.allPassed ? emergencyPublicOutput : buildEmergencyFailsafe(emergencyFinalState, emergencyValidation));
         clearSessionTransitionLogs(sessionId);
         await storage.updateSession(sessionId, {
           adaptiveIntelligence: {
@@ -642,6 +590,7 @@ interface TerminalConvergenceResult {
   converged: boolean;
   reason: string;
   missingFields: string[];
+  terminalState?: string;
 }
 
 async function runTerminalConvergence(sessionId: number): Promise<TerminalConvergenceResult> {
@@ -653,14 +602,53 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
   const ai = (session.adaptiveIntelligence as Record<string, unknown>) || {};
   const publicOutput = (ai.publicDecisionOutput as string) || "";
   const integrity = sessionRunIntegrity.get(sessionId) || createRunIntegrity();
+  const decisionState = ai.decisionState as DecisionState | undefined;
 
-  if (integrity.unrecoverableCorruption) {
-    console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Unrecoverable corruption blocks convergence — ${integrity.terminalFailureReason}`);
+  const { resolveTerminalState, DecisionTerminalState } = await import("./decision-state");
 
+  if (decisionState) {
+    const resolution = resolveTerminalState(decisionState, {
+      unrecoverableCorruption: integrity.unrecoverableCorruption,
+      corruptionDetected: integrity.corruptionDetected,
+      recoverySucceeded: integrity.recoverySucceeded,
+    });
+
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      terminalState: resolution.terminalState,
+      terminalStateResolution: resolution,
+    });
+
+    console.log(`[TERMINAL-STATE] Session ${sessionId}: Resolved to ${resolution.terminalState} — ${resolution.reason}`);
+
+    if (resolution.blocksOutput) {
+      const { buildCorrectionLayerErrorOutput } = await import("./synthesis-correction-layer");
+      const { serializePublicDecisionOutput } = await import("./decision-serializers");
+
+      const enforcedOutput = serializePublicDecisionOutput(decisionState, {
+        unrecoverableCorruption: integrity.unrecoverableCorruption,
+        corruptionDetected: integrity.corruptionDetected,
+        recoverySucceeded: integrity.recoverySucceeded,
+      });
+
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        publicDecisionOutput: enforcedOutput,
+        terminalConvergence: {
+          converged: false,
+          reason: resolution.reason,
+          terminalState: resolution.terminalState,
+          runIntegrity: integrity.corruptionDetected ? integrity : undefined,
+        },
+      });
+
+      console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Terminal state ${resolution.terminalState} blocks convergence — ${resolution.reason}`);
+      return { converged: false, reason: resolution.reason, missingFields: [], terminalState: resolution.terminalState };
+    }
+  } else if (integrity.unrecoverableCorruption) {
     const { buildCorrectionLayerErrorOutput } = await import("./synthesis-correction-layer");
-    const failOutput = buildCorrectionLayerErrorOutput("FINAL_OUTPUT_VALIDATION_FAILED");
+    const failOutput = buildCorrectionLayerErrorOutput("Execution could not be completed reliably.");
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
       publicDecisionOutput: failOutput,
+      terminalState: DecisionTerminalState.CORRUPTED_EXECUTION,
       terminalConvergence: {
         converged: false,
         reason: integrity.terminalFailureReason,
@@ -668,17 +656,12 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
       },
     });
 
-    return { converged: false, reason: integrity.terminalFailureReason || "Unrecoverable corruption", missingFields: [] };
+    return { converged: false, reason: integrity.terminalFailureReason || "Unrecoverable corruption", missingFields: [], terminalState: DecisionTerminalState.CORRUPTED_EXECUTION };
   }
 
   if (!publicOutput || publicOutput.trim().length === 0) {
     console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: No public output exists`);
-    return { converged: false, reason: "No public decision output produced", missingFields: ["publicDecisionOutput"] };
-  }
-
-  if (publicOutput.includes("FINAL_OUTPUT_VALIDATION_FAILED")) {
-    console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Public output is a hard-fail message`);
-    return { converged: false, reason: "Public output is FINAL_OUTPUT_VALIDATION_FAILED", missingFields: [] };
+    return { converged: false, reason: "No public decision output produced", missingFields: ["publicDecisionOutput"], terminalState: DecisionTerminalState.INCOMPLETE_STATE };
   }
 
   const requiredSections = ["DECISION:", "PRIMARY RISK:", "WHY:", "WHAT WOULD MAKE THIS WRONG:", "DO THIS NEXT:", "CONFIDENCE:"];
@@ -713,16 +696,26 @@ async function runTerminalConvergence(sessionId: number): Promise<TerminalConver
     return { converged: false, reason: truthCheck.reason, missingFields: [] };
   }
 
+  const finalTerminalState = decisionState
+    ? resolveTerminalState(decisionState, {
+        unrecoverableCorruption: integrity.unrecoverableCorruption,
+        corruptionDetected: integrity.corruptionDetected,
+        recoverySucceeded: integrity.recoverySucceeded,
+      }).terminalState
+    : DecisionTerminalState.VALID_DECISION;
+
   await storage.updateSessionAdaptiveIntelligence(sessionId, {
+    terminalState: finalTerminalState,
     terminalConvergence: {
       converged: true,
       reason: "All required public output sections present and valid",
+      terminalState: finalTerminalState,
       ...(integrity.corruptionDetected ? { runIntegrity: integrity } : {}),
     },
   });
 
-  console.log(`[TERMINAL-CONVERGENCE] Session ${sessionId}: CONVERGED — valid public output confirmed`);
-  return { converged: true, reason: "Valid public output", missingFields: [] };
+  console.log(`[TERMINAL-CONVERGENCE] Session ${sessionId}: CONVERGED — valid public output confirmed (terminal=${finalTerminalState})`);
+  return { converged: true, reason: "Valid public output", missingFields: [], terminalState: finalTerminalState };
 }
 
 function extractSectionValues(output: string, sections: string[]): Record<string, string> {

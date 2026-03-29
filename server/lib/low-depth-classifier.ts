@@ -22,6 +22,19 @@ const ABSTRACT_CONCEPT_BLOCKLIST: RegExp[] = [
   /\b(personality)\b/i,
 ];
 
+const TRADEOFF_SIGNALS: RegExp[] = [
+  /\b(or\s+should\s+I|vs\.?|versus|compared\s+to|instead\s+of|rather\s+than|trade\s*off|weigh)\b/i,
+  /\b(quit|leave|stay|keep|switch|join|accept|reject|choose)\b/i,
+  /\b(risk|stakes|consequences|impact|downside|upside)\b/i,
+  /\b(should\s+I|ought\s+I|do\s+I|would\s+it\s+be)\b/i,
+];
+
+const CONSTRAINT_SIGNALS: RegExp[] = [
+  /\b(budget|deadline|family|dependents?|salary|income|savings|kids?|children|mortgage|rent|debt|loan)\b/i,
+  /\b(time\s+(?:limit|constraint|pressure)|limited\s+(?:time|money|resources))\b/i,
+  /\b(can['']?t\s+afford|not\s+enough|limited|constraint|restriction)\b/i,
+];
+
 const STRATEGIC_PROMPT_SHAPES: RegExp[] = [
   /^what\s+makes\s+/i,
   /^what\s+is\s+the\s+best\s+(approach|way|method|strategy)\b/i,
@@ -84,6 +97,10 @@ export function isLowDepthCandidate(input: string): boolean {
   if (INTERPRETATION_SIGNALS.some(rx => rx.test(trimmed))) return false;
 
   if (ABSTRACT_CONCEPT_BLOCKLIST.some(rx => rx.test(trimmed))) return false;
+
+  if (TRADEOFF_SIGNALS.some(rx => rx.test(trimmed))) return false;
+
+  if (CONSTRAINT_SIGNALS.some(rx => rx.test(trimmed))) return false;
 
   if (STRATEGIC_PROMPT_SHAPES.some(rx => rx.test(trimmed))) return false;
 

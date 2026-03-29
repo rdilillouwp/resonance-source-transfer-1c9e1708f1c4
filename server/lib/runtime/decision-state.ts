@@ -1,3 +1,120 @@
+export enum DecisionTerminalState {
+  VALID_DECISION = "VALID_DECISION",
+  INSUFFICIENT_CONFIDENCE = "INSUFFICIENT_CONFIDENCE",
+  CONSTRAINT_CONFLICT = "CONSTRAINT_CONFLICT",
+  CORRUPTED_EXECUTION = "CORRUPTED_EXECUTION",
+  INCOMPLETE_STATE = "INCOMPLETE_STATE",
+}
+
+export const REQUIRED_OUTPUT_FIELDS = [
+  "decision",
+  "primary_risk",
+  "why",
+  "reversal_condition",
+  "next_action",
+  "confidence",
+] as const;
+
+export type RequiredOutputField = typeof REQUIRED_OUTPUT_FIELDS[number];
+
+export interface TerminalStateResolution {
+  terminalState: DecisionTerminalState;
+  reason: string;
+  blocksOutput: boolean;
+  outputBehavior: "full_output" | "structured_low_confidence" | "conflict_notice" | "validation_failed";
+  contractSignal?: "FINAL_OUTPUT_VALIDATION_FAILED" | null;
+}
+
+export function resolveTerminalState(
+  state: DecisionState,
+  integrity?: { unrecoverableCorruption: boolean; corruptionDetected: boolean; recoverySucceeded: boolean },
+): TerminalStateResolution {
+  if (integrity?.unrecoverableCorruption) {
+    return {
+      terminalState: DecisionTerminalState.CORRUPTED_EXECUTION,
+      reason: "Unrecoverable corruption detected during execution",
+      blocksOutput: true,
+      outputBehavior: "validation_failed",
+      contractSignal: "FINAL_OUTPUT_VALIDATION_FAILED",
+    };
+  }
+
+  if (integrity?.corruptionDetected && !integrity?.recoverySucceeded) {
+    return {
+      terminalState: DecisionTerminalState.CORRUPTED_EXECUTION,
+      reason: "Corruption detected and recovery failed",
+      blocksOutput: true,
+      outputBehavior: "validation_failed",
+      contractSignal: "FINAL_OUTPUT_VALIDATION_FAILED",
+    };
+  }
+
+  const hasConflictingConstraints = state.activeConstraints.length >= 2
+    && !state.dominantConstraint
+    && !state.finalDecision;
+  if (hasConflictingConstraints) {
+    return {
+      terminalState: DecisionTerminalState.CONSTRAINT_CONFLICT,
+      reason: "Multiple active constraints with no dominant constraint resolved and no decision produced",
+      blocksOutput: true,
+      outputBehavior: "conflict_notice",
+    };
+  }
+
+  const missingFields: string[] = [];
+  if (!state.finalDecision?.trim()) missingFields.push("decision");
+  if (!state.primaryRisk?.trim()) missingFields.push("primary_risk");
+  if (!state.why?.trim()) missingFields.push("why");
+  if (!state.stability.reversalThreshold?.trim() && !state.pressure.breakpoint?.trim() && !state.pressure.criticalFailureMode?.trim()) missingFields.push("reversal_condition");
+  if (!state.execution.doThisNow?.trim() && !state.execution.doThisNext?.trim() && state.execution.criticalActions.length === 0) missingFields.push("next_action");
+  if (state.stability.confidenceScore === null) missingFields.push("confidence");
+
+  if (missingFields.length > 0) {
+    return {
+      terminalState: DecisionTerminalState.INCOMPLETE_STATE,
+      reason: `Missing required fields: ${missingFields.join(", ")}`,
+      blocksOutput: true,
+      outputBehavior: "validation_failed",
+      contractSignal: "FINAL_OUTPUT_VALIDATION_FAILED",
+    };
+  }
+
+  const confidenceScore = state.stability.confidenceScore!;
+  const confidenceLabel = mapConfidenceScore(confidenceScore);
+  if (confidenceLabel === "Low") {
+    return {
+      terminalState: DecisionTerminalState.INSUFFICIENT_CONFIDENCE,
+      reason: `Confidence score ${confidenceScore ?? "null"} maps to Low`,
+      blocksOutput: false,
+      outputBehavior: "structured_low_confidence",
+    };
+  }
+
+  return {
+    terminalState: DecisionTerminalState.VALID_DECISION,
+    reason: "All fields present, confidence sufficient, no corruption",
+    blocksOutput: false,
+    outputBehavior: "full_output",
+  };
+}
+
+export function mapConfidenceScore(score: number | null): "Low" | "Medium" | "High" {
+  if (score === null) {
+    console.warn("[CONFIDENCE] mapConfidenceScore called with null — returning Low (contract violation: score should be set before mapping)");
+    return "Low";
+  }
+  if (score <= 40) return "Low";
+  if (score <= 70) return "Medium";
+  return "High";
+}
+
+export function confidenceLabelToScore(label: string): number {
+  const normalized = label.trim();
+  if (normalized === "High") return 85;
+  if (normalized === "Low") return 25;
+  return 55;
+}
+
 export interface UserInstructionFlags {
   noOptions: boolean;
   noHedging: boolean;
@@ -27,6 +144,7 @@ export interface DecisionState {
   activeConstraints: string[];
   resolvedConstraints: string[];
   primaryRisk: string | null;
+  why: string | null;
 
   assumptionStatus: {
     assumptions: Assumption[];
@@ -83,6 +201,10 @@ export interface DecisionState {
     repairsApplied: string[];
     hiddenCognitionStored: boolean;
     publicDeliveryGenerated: boolean;
+    finalizationBlocked?: boolean;
+    missingRequiredFields?: string[];
+    fieldsGeneratedInRun?: boolean;
+    fieldsGeneratedCount?: number;
   };
 
   overrideAuditTrail: OverrideAuditEntry[];
@@ -159,6 +281,7 @@ export function createInitialDecisionState(sessionId: number, userInput: string,
     activeConstraints: [],
     resolvedConstraints: [],
     primaryRisk: null,
+    why: null,
     assumptionStatus: { assumptions: [] },
     stability: {
       confidenceScore: null,
@@ -420,8 +543,76 @@ export function attemptDecisionOverride(
   return { state: updated, accepted: true, rejectionReason: null };
 }
 
+export interface PostSynthesisEnforcementResult {
+  finalState: DecisionState;
+  terminalResolution: TerminalStateResolution;
+  riskRegenerated: boolean;
+  confidenceEvaluated: boolean;
+}
+
+export async function enforcePostSynthesisContract(
+  state: DecisionState,
+  synthesizedOutput: string,
+  userInput: string,
+  integrity?: { unrecoverableCorruption: boolean; corruptionDetected: boolean; recoverySucceeded: boolean },
+): Promise<PostSynthesisEnforcementResult> {
+  let current = await generatePublicOutputFields(state, synthesizedOutput, userInput);
+
+  const { validatePrimaryRiskAlignment, derivePrimaryRiskFromConstraint } = await import("./decision-validators");
+  let riskRegenerated = false;
+  const riskAlignment = validatePrimaryRiskAlignment(current);
+  if (!riskAlignment.valid && current.dominantConstraint) {
+    console.warn(`[POST-SYNTH-ENFORCE] Session ${current.sessionId}: Primary risk alignment failed — regenerating`);
+    const regeneratedRisk = derivePrimaryRiskFromConstraint(current);
+    if (regeneratedRisk) {
+      current = { ...current, primaryRisk: regeneratedRisk };
+      riskRegenerated = true;
+      console.log(`[POST-SYNTH-ENFORCE] Session ${current.sessionId}: Primary risk regenerated successfully`);
+    }
+  }
+
+  let confidenceEvaluated = false;
+  try {
+    const { evaluateConfidence } = await import("./confidence-evaluator");
+    const confResult = await evaluateConfidence(synthesizedOutput, userInput);
+    if (confResult) {
+      const confScore = confidenceLabelToScore(confResult.level);
+      current = {
+        ...current,
+        stability: { ...current.stability, confidenceScore: confScore },
+      };
+      confidenceEvaluated = true;
+    }
+  } catch (confErr: any) {
+    console.warn(`[POST-SYNTH-ENFORCE] Session ${current.sessionId}: Confidence evaluation failed: ${confErr?.message}`);
+  }
+
+  const finalState = finalizeDecisionState(current);
+  const terminalResolution = resolveTerminalState(finalState, integrity);
+
+  return { finalState, terminalResolution, riskRegenerated, confidenceEvaluated };
+}
+
 export function finalizeDecisionState(state: DecisionState): DecisionState {
   const finalized = { ...state };
+
+  const finalMissing: string[] = [];
+  if (!finalized.finalDecision?.trim()) finalMissing.push("decision");
+  if (!finalized.primaryRisk?.trim()) finalMissing.push("primary_risk");
+  if (!finalized.why?.trim()) finalMissing.push("why");
+  if (!finalized.stability.reversalThreshold?.trim() && !finalized.pressure.breakpoint?.trim() && !finalized.pressure.criticalFailureMode?.trim()) finalMissing.push("reversal_condition");
+  if (!finalized.execution.doThisNow?.trim() && !finalized.execution.doThisNext?.trim() && finalized.execution.criticalActions.length === 0) finalMissing.push("next_action");
+  if (finalized.stability.confidenceScore === null) finalMissing.push("confidence");
+
+  if (finalMissing.length > 0) {
+    console.error(`[FINALIZE] HARD BLOCK — missing required fields: ${finalMissing.join(", ")}`);
+    finalized.metadata = {
+      ...finalized.metadata,
+      finalizationBlocked: true,
+      missingRequiredFields: finalMissing,
+    };
+  }
+
   if (finalized.finalDecision && !finalized.authority.decisionLocked) {
     finalized.authority = {
       ...finalized.authority,
@@ -584,8 +775,9 @@ export function extractDecisionStateFromSynthesis(
   const volatilityLevel = extractLabeledValue(synthesizedOutput, "VOLATILITY LEVEL") as DecisionState["stability"]["volatilityLevel"];
   const confidenceScore = extractNumericValue(synthesizedOutput, "CONFIDENCE SCORE");
 
+  const seededScore = confidenceScore ?? (confidenceLevel ? confidenceLabelToScore(confidenceLevel) : null);
   state.stability = {
-    confidenceScore: confidenceScore ?? (confidenceLevel === "High" ? 85 : confidenceLevel === "Medium" ? 55 : confidenceLevel === "Low" ? 30 : null),
+    confidenceScore: seededScore,
     stabilityVerdict: stabilityVerdict || null,
     volatilityLevel: volatilityLevel || null,
     reversalThreshold: reversalThreshold || null,
@@ -905,8 +1097,10 @@ export function identifyMissingRequiredFields(state: DecisionState): MissingFiel
   const missing: MissingFieldSpec[] = [];
   if (isMissingValue(state.finalDecision)) missing.push({ field: "decision", stateKey: "finalDecision" });
   if (isMissingValue(state.primaryRisk)) missing.push({ field: "primary_risk", stateKey: "primaryRisk" });
+  if (isMissingValue(state.why)) missing.push({ field: "why", stateKey: "why" });
   if (isMissingValue(state.stability.reversalThreshold)) missing.push({ field: "what_would_make_this_wrong", stateKey: "stability.reversalThreshold" });
   if (isMissingValue(state.execution.doThisNext) && isMissingValue(state.execution.doThisNow)) missing.push({ field: "do_this_next", stateKey: "execution.doThisNext" });
+  if (state.stability.confidenceScore === null) missing.push({ field: "confidence", stateKey: "stability.confidenceScore" });
   return missing;
 }
 
@@ -995,21 +1189,25 @@ CRITICAL RULES:
       fieldsSet++;
     }
     if (parsed.confidence) {
-      const level = parsed.confidence.trim();
-      if (level === "High") {
-        patched.stability.confidenceScore = 90;
-      } else if (level === "Low") {
-        patched.stability.confidenceScore = 30;
-      } else {
-        patched.stability.confidenceScore = 60;
-      }
+      patched.stability.confidenceScore = confidenceLabelToScore(parsed.confidence);
       fieldsSet++;
     }
     if (parsed.why) {
-      patched.dominantConstraint = parsed.why;
+      patched.why = parsed.why;
+      if (!patched.dominantConstraint) {
+        const constraintMatch = parsed.why.match(/^([^.]+(?:forces|requires|demands|prevents|limits|constrains)[^.]*\.)/i);
+        if (constraintMatch) {
+          patched.dominantConstraint = constraintMatch[1].trim();
+        }
+      }
       fieldsSet++;
     }
 
+    patched.metadata = {
+      ...patched.metadata,
+      fieldsGeneratedInRun: fieldsSet >= 6,
+      fieldsGeneratedCount: fieldsSet,
+    };
     console.log(`[FIELD-GEN] Session ${state.sessionId}: Field-first generation set ${fieldsSet}/6 public fields (dominant_constraint=${dominantConstraint?.slice(0, 50) || "none"})`);
     return patched;
   } catch (err: any) {

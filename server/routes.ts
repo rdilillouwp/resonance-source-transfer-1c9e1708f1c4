@@ -645,7 +645,7 @@ async function runSequentialLoop(
           console.log(`[SYNTHESIS] Session ${sessionId}: Sequential loop fallback synthesis complete (${synthResult.synthesizedOutput.length} chars, mode=${synthResult.synthesisModeUsed})`);
 
           try {
-            const { extractDecisionStateFromSynthesis, finalizeDecisionState } = await import("./lib/runtime/decision-state");
+            const { extractDecisionStateFromSynthesis, enforcePostSynthesisContract } = await import("./lib/runtime/decision-state");
             const { serializePublicDecisionOutput, buildValidatorFailsafeOutput } = await import("./lib/runtime/decision-serializers");
             const { runAllDecisionValidators } = await import("./lib/runtime/decision-validators");
 
@@ -662,19 +662,21 @@ async function runSequentialLoop(
               currentAI
             );
 
-            const finalState = finalizeDecisionState(decisionState);
+            const { finalState, terminalResolution } = await enforcePostSynthesisContract(decisionState, synthResult.synthesizedOutput, synthOriginalInput);
             const publicOutput = serializePublicDecisionOutput(finalState);
 
             const privateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
             const validationResults = runAllDecisionValidators(publicOutput, finalState, privateArtifacts);
 
-            const enforcedPublicOutput = validationResults.allPassed
+            const enforcedPublicOutput = terminalResolution.blocksOutput
               ? publicOutput
-              : buildValidatorFailsafeOutput(finalState, validationResults);
+              : (validationResults.allPassed ? publicOutput : buildValidatorFailsafeOutput(finalState, validationResults));
 
             await storage.updateSessionAdaptiveIntelligence(sessionId, {
               decisionState: finalState,
               publicDecisionOutput: enforcedPublicOutput,
+              terminalState: terminalResolution.terminalState,
+              terminalStateResolution: terminalResolution,
               decisionValidation: {
                 allPassed: validationResults.allPassed,
                 results: Object.fromEntries(
@@ -683,7 +685,7 @@ async function runSequentialLoop(
               },
             });
 
-            console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted (decision=${!!finalState.finalDecision}, risk=${!!finalState.primaryRisk}, validation=${validationResults.allPassed ? "PASS" : "FAIL"}, publicOutput=${publicOutput.length} chars)`);
+            console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted (decision=${!!finalState.finalDecision}, risk=${!!finalState.primaryRisk}, terminal=${terminalResolution.terminalState}, validation=${validationResults.allPassed ? "PASS" : "FAIL"}, publicOutput=${publicOutput.length} chars)`);
           } catch (dsErr: any) {
             console.error(`[DECISION-STATE] Session ${sessionId}: DecisionState extraction failed:`, dsErr?.message || dsErr);
           }
@@ -752,7 +754,7 @@ async function runSequentialLoop(
           console.log(`[SEQ-SYNTHESIS-SAFETY] Session ${sessionId}: Safety net synthesis complete via ${synthResult.synthesisModeUsed} (${synthResult.synthesizedOutput.length} chars)`);
 
           try {
-            const { extractDecisionStateFromSynthesis, finalizeDecisionState } = await import("./lib/runtime/decision-state");
+            const { extractDecisionStateFromSynthesis, enforcePostSynthesisContract: enforceSafety } = await import("./lib/runtime/decision-state");
             const { serializePublicDecisionOutput, buildValidatorFailsafeOutput } = await import("./lib/runtime/decision-serializers");
             const { runAllDecisionValidators } = await import("./lib/runtime/decision-validators");
 
@@ -769,19 +771,21 @@ async function runSequentialLoop(
               currentAI
             );
 
-            const finalState = finalizeDecisionState(decisionState);
+            const { finalState, terminalResolution } = await enforceSafety(decisionState, synthResult.synthesizedOutput, safetyInput);
             const publicOutput = serializePublicDecisionOutput(finalState);
 
             const privateArtifacts = safetyPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
             const validationResults = runAllDecisionValidators(publicOutput, finalState, privateArtifacts);
 
-            const enforcedPublicOutput = validationResults.allPassed
+            const enforcedPublicOutput = terminalResolution.blocksOutput
               ? publicOutput
-              : buildValidatorFailsafeOutput(finalState, validationResults);
+              : (validationResults.allPassed ? publicOutput : buildValidatorFailsafeOutput(finalState, validationResults));
 
             await storage.updateSessionAdaptiveIntelligence(sessionId, {
               decisionState: finalState,
               publicDecisionOutput: enforcedPublicOutput,
+              terminalState: terminalResolution.terminalState,
+              terminalStateResolution: terminalResolution,
               decisionValidation: {
                 allPassed: validationResults.allPassed,
                 results: Object.fromEntries(
@@ -790,7 +794,7 @@ async function runSequentialLoop(
               },
             });
 
-            console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted via safety net (decision=${!!finalState.finalDecision}, risk=${!!finalState.primaryRisk}, validation=${validationResults.allPassed ? "PASS" : "FAIL"}, publicOutput=${publicOutput.length} chars)`);
+            console.log(`[DECISION-STATE] Session ${sessionId}: DecisionState extracted via safety net (decision=${!!finalState.finalDecision}, risk=${!!finalState.primaryRisk}, terminal=${terminalResolution.terminalState}, validation=${validationResults.allPassed ? "PASS" : "FAIL"}, publicOutput=${publicOutput.length} chars)`);
           } catch (dsErr: any) {
             console.error(`[DECISION-STATE] Session ${sessionId}: DecisionState extraction failed in safety net:`, dsErr?.message || dsErr);
           }
@@ -4789,7 +4793,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
               console.log(`[SYNTHESIS] Session ${session.id}: Test-run fallback synthesis complete (${synthResult.synthesizedOutput.length} chars, mode=${synthResult.synthesisModeUsed})`);
 
               try {
-                const { extractDecisionStateFromSynthesis, finalizeDecisionState } = await import("./lib/runtime/decision-state");
+                const { extractDecisionStateFromSynthesis, enforcePostSynthesisContract: enforceTest } = await import("./lib/runtime/decision-state");
                 const { serializePublicDecisionOutput, buildValidatorFailsafeOutput } = await import("./lib/runtime/decision-serializers");
                 const { runAllDecisionValidators } = await import("./lib/runtime/decision-validators");
 
@@ -4806,19 +4810,21 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                   currentAI
                 );
 
-                const finalState = finalizeDecisionState(decisionState);
+                const { finalState, terminalResolution } = await enforceTest(decisionState, synthResult.synthesizedOutput, synthOriginalInput);
                 const publicOutput = serializePublicDecisionOutput(finalState);
 
                 const privateArtifacts = synthPhaseOutputs.map(p => p.output).filter(o => o.length > 0);
                 const validationResults = runAllDecisionValidators(publicOutput, finalState, privateArtifacts);
 
-                const enforcedPublicOutput = validationResults.allPassed
+                const enforcedPublicOutput = terminalResolution.blocksOutput
                   ? publicOutput
-                  : buildValidatorFailsafeOutput(finalState, validationResults);
+                  : (validationResults.allPassed ? publicOutput : buildValidatorFailsafeOutput(finalState, validationResults));
 
                 await storage.updateSessionAdaptiveIntelligence(session.id, {
                   decisionState: finalState,
                   publicDecisionOutput: enforcedPublicOutput,
+                  terminalState: terminalResolution.terminalState,
+                  terminalStateResolution: terminalResolution,
                   decisionValidation: {
                     allPassed: validationResults.allPassed,
                     results: Object.fromEntries(
@@ -4827,7 +4833,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                   },
                 });
 
-                console.log(`[DECISION-STATE] Session ${session.id}: DecisionState extracted (decision=${!!finalState.finalDecision}, risk=${!!finalState.primaryRisk}, validation=${validationResults.allPassed ? "PASS" : "FAIL"}, publicOutput=${publicOutput.length} chars)`);
+                console.log(`[DECISION-STATE] Session ${session.id}: DecisionState extracted (decision=${!!finalState.finalDecision}, risk=${!!finalState.primaryRisk}, terminal=${terminalResolution.terminalState}, validation=${validationResults.allPassed ? "PASS" : "FAIL"}, publicOutput=${publicOutput.length} chars)`);
               } catch (dsErr: any) {
                 console.error(`[DECISION-STATE] Session ${session.id}: DecisionState extraction failed:`, dsErr?.message || dsErr);
               }

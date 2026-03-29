@@ -1,4 +1,5 @@
 import type { DecisionState, UserInstructionFlags } from "./decision-state";
+import { mapConfidenceScore, REQUIRED_OUTPUT_FIELDS } from "./decision-state";
 
 export interface DecisionValidationResult {
   valid: boolean;
@@ -266,6 +267,161 @@ export function validatePublicOutputNotGeneric(
   return { valid: errors.length === 0, errors, warnings };
 }
 
+export function validateRequiredFieldsHard(
+  publicOutput: string,
+): DecisionValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  const fieldChecks: Array<{ label: string; header: string }> = [
+    { label: "decision", header: "DECISION:" },
+    { label: "primary_risk", header: "PRIMARY RISK:" },
+    { label: "why", header: "WHY:" },
+    { label: "reversal_condition", header: "WHAT WOULD MAKE THIS WRONG:" },
+    { label: "next_action", header: "DO THIS NEXT:" },
+    { label: "confidence", header: "CONFIDENCE:" },
+  ];
+
+  for (const { label, header } of fieldChecks) {
+    const headerIdx = publicOutput.indexOf(header);
+    if (headerIdx === -1) {
+      errors.push(`Required field missing from output: ${label} (header "${header}" not found)`);
+      continue;
+    }
+
+    const afterHeader = publicOutput.slice(headerIdx + header.length);
+    const nextHeaderMatch = afterHeader.match(/\n\s*[A-Z][A-Z ]+:/);
+    const fieldContent = nextHeaderMatch
+      ? afterHeader.slice(0, nextHeaderMatch.index).trim()
+      : afterHeader.trim();
+
+    if (!fieldContent || fieldContent.length === 0) {
+      errors.push(`Required field empty: ${label}`);
+    }
+  }
+
+  return { valid: errors.length === 0, errors, warnings };
+}
+
+export function validatePrimaryRiskAlignment(
+  decisionState: DecisionState,
+): DecisionValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  const risk = decisionState.primaryRisk;
+  const constraint = decisionState.dominantConstraint;
+
+  if (!risk || !constraint) {
+    if (!risk) errors.push("No primary risk set — risk must derive from dominant constraint");
+    if (!constraint) errors.push("No dominant constraint set — risk-constraint alignment cannot be verified");
+    return { valid: errors.length === 0, errors, warnings };
+  }
+
+  const constraintWords = constraint
+    .toLowerCase()
+    .replace(/[^a-z\s]/g, "")
+    .split(/\s+/)
+    .filter(w => w.length > 3);
+
+  const riskLower = risk.toLowerCase();
+
+  if (constraintWords.length >= 2) {
+    const overlap = constraintWords.filter(w => riskLower.includes(w));
+    if (overlap.length === 0) {
+      errors.push(
+        `Primary risk is misaligned with dominant constraint. Risk "${risk.slice(0, 80)}" does not reference dominant constraint "${constraint.slice(0, 80)}". Risk must be regenerated from constraint.`
+      );
+    }
+  }
+
+  const hasCausalLanguage = /\b(because|since|which|causing|leading|without|unable|cannot|fails?|threatens?|removes?|creates?|risk of|loss of|impact|consequence|result)\b/i.test(risk);
+  if (!hasCausalLanguage) {
+    errors.push("Primary risk must contain causal language (consequence/causal chain/impact statement)");
+  }
+
+  return { valid: errors.length === 0, errors, warnings };
+}
+
+export function derivePrimaryRiskFromConstraint(decisionState: DecisionState): string | null {
+  const constraint = decisionState.dominantConstraint;
+  if (!constraint) return null;
+
+  const decision = decisionState.finalDecision;
+  if (!decision) return null;
+
+  return `If ${constraint.toLowerCase().replace(/\.$/, "")} is violated, ${decision.toLowerCase().replace(/\.$/, "")} fails — creating risk of adverse outcome.`;
+}
+
+export function validateConfidenceUnified(
+  decisionState: DecisionState,
+  publicOutput?: string,
+): DecisionValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  const score = decisionState.stability.confidenceScore;
+
+  if (score !== null && (score < 0 || score > 100)) {
+    errors.push(`Confidence score out of range: ${score} (must be 0-100)`);
+  }
+
+  if (publicOutput) {
+    const confidenceHeaderIdx = publicOutput.indexOf("CONFIDENCE:");
+    if (confidenceHeaderIdx !== -1) {
+      const afterHeader = publicOutput.slice(confidenceHeaderIdx + "CONFIDENCE:".length);
+      const nextHeaderMatch = afterHeader.match(/\n\s*[A-Z][A-Z ]+:/);
+      const serializedLabel = (nextHeaderMatch
+        ? afterHeader.slice(0, nextHeaderMatch.index)
+        : afterHeader
+      ).trim();
+
+      const expectedLabel = mapConfidenceScore(score);
+
+      if (serializedLabel && serializedLabel !== expectedLabel) {
+        errors.push(`Confidence label in output "${serializedLabel}" does not match score-derived label "${expectedLabel}" for score ${score}`);
+      }
+    }
+  }
+
+  return { valid: errors.length === 0, errors, warnings };
+}
+
+export function validateOutputAuthority(
+  publicOutput: string,
+): DecisionValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  const internalArtifactPatterns = [
+    /GPT\s+FAILURE/gi,
+    /FINAL_OUTPUT_VALIDATION_FAILED/gi,
+    /\bdashboard\s+(content|data|view)\b/gi,
+    /\bphase\s+log/gi,
+    /\bcomparison\s+(data|artifact)/gi,
+    /\binternal\s+reasoning\b/gi,
+    /\bstate\s*delta\b/gi,
+    /\bdecision\s*state\s*machine\b/gi,
+    /\bhidden\s+cognition\b/gi,
+    /\boverride\s+audit\s+trail\b/gi,
+    /\bauthority\s+tier\b/gi,
+    /\bphase_\d+\b/gi,
+    /\bsynthesis\s+layer\b/gi,
+    /\bcorrection\s+layer\b/gi,
+    /\bvalidation\s+flag\b/gi,
+  ];
+
+  for (const pattern of internalArtifactPatterns) {
+    pattern.lastIndex = 0;
+    const match = pattern.exec(publicOutput);
+    if (match) {
+      errors.push(`Internal artifact leaked into public output: "${match[0]}"`);
+    }
+  }
+
+  return { valid: errors.length === 0, errors, warnings };
+}
+
 export function runAllDecisionValidators(
   publicOutput: string,
   decisionState: DecisionState,
@@ -283,6 +439,10 @@ export function runAllDecisionValidators(
     noPrivateLeakage: validateNoPrivateLeakage(publicOutput, privateArtifacts),
     serializerBoundary: validatePublicSerializerBoundary(decisionState),
     stateCompleteness: validateDecisionStateCompleteness(decisionState),
+    requiredFieldsHard: validateRequiredFieldsHard(publicOutput),
+    primaryRiskAlignment: validatePrimaryRiskAlignment(decisionState),
+    confidenceUnified: validateConfidenceUnified(decisionState, publicOutput),
+    outputAuthority: validateOutputAuthority(publicOutput),
     authorityRespect: validateAuthorityRespect(transitionsForValidator),
     userInstructionCompliance: validateUserInstructionCompliance(publicOutput, decisionState.userInstructionFlags),
     noRawPhaseNames: validateNoRawPhaseNamesInPublicOutput(publicOutput),
