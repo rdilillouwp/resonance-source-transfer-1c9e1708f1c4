@@ -5,10 +5,16 @@ import {
   type ConstraintSelectionCandidate,
   type ConstraintEliminationRound,
   type ConstraintSelection,
+  type ConstraintSecondaryScores,
   type DecisionState,
   CONSTRAINT_CATEGORY_RANK,
   confidenceLabelToScore,
 } from "./decision-state";
+
+interface ClassificationModelEntry {
+  constraint: string;
+  category: string;
+}
 
 const MAX_TOURNAMENT_CANDIDATES = 5;
 
@@ -99,18 +105,18 @@ async function classifyConstraintsWithModel(
       skipInspection: true,
     });
 
-    let parsed: any[];
+    let parsed: ClassificationModelEntry[];
     try {
-      parsed = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim());
+      const rawParsed: unknown = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim());
+      if (!Array.isArray(rawParsed)) {
+        return constraints.map(c => ({
+          constraint: c,
+          category: classifyConstraintLocally(c),
+          source: "extracted" as const,
+        }));
+      }
+      parsed = rawParsed as ClassificationModelEntry[];
     } catch {
-      return constraints.map(c => ({
-        constraint: c,
-        category: classifyConstraintLocally(c),
-        source: "extracted" as const,
-      }));
-    }
-
-    if (!Array.isArray(parsed)) {
       return constraints.map(c => ({
         constraint: c,
         category: classifyConstraintLocally(c),
@@ -120,9 +126,9 @@ async function classifyConstraintsWithModel(
 
     const validCategories: ConstraintCategory[] = ["survival", "dependency", "time", "irreversibility", "structural", "opportunity"];
     return constraints.map(c => {
-      const match = parsed.find((p: any) => p.constraint === c);
-      const modelCategory = match?.category?.toLowerCase();
-      const category: ConstraintCategory = validCategories.includes(modelCategory) ? modelCategory : classifyConstraintLocally(c);
+      const match = parsed.find((p: ClassificationModelEntry) => p.constraint === c);
+      const modelCategory = match?.category?.toLowerCase() as ConstraintCategory | undefined;
+      const category: ConstraintCategory = modelCategory && validCategories.includes(modelCategory) ? modelCategory : classifyConstraintLocally(c);
       return { constraint: c, category, source: "extracted" as const };
     });
   } catch {
@@ -337,6 +343,7 @@ export async function runConstraintSelectionEngine(
       reselectionTriggered: false,
       reselectionReason: null,
       originalDominant: null,
+      newDominant: null,
     };
     return { constraintSelection: emptySelection, confidenceAdjustment: confidenceLabelToScore("Low") };
   }
@@ -359,6 +366,7 @@ export async function runConstraintSelectionEngine(
       reselectionTriggered: false,
       reselectionReason: null,
       originalDominant: null,
+      newDominant: null,
     };
 
     await logSessionEvent(sessionId, "constraint_selection_completed", {
@@ -434,10 +442,13 @@ export async function runConstraintSelectionEngine(
 
   const isAmbiguous = assessAmbiguity(eliminations);
 
+  const tieBreakRounds = eliminations.filter(e => e.reason.startsWith("Tie-break")).length;
+  const ambiguityRatio = eliminations.length > 0 ? tieBreakRounds / eliminations.length : 0;
+  const uniqueCategories = new Set(allCandidates.map(c => c.category));
+  const noClearDominance = isAmbiguous && ambiguityRatio > 0.5 && allCandidates.length >= 3;
+
   let confidenceAdjustment: number | null = null;
-  if (!crossValidationPassed) {
-    confidenceAdjustment = confidenceLabelToScore("Low");
-  } else if (isAmbiguous) {
+  if (!crossValidationPassed || isAmbiguous || noClearDominance) {
     confidenceAdjustment = confidenceLabelToScore("Low");
   }
 
@@ -450,6 +461,13 @@ export async function runConstraintSelectionEngine(
     ? `"${tournamentWinner.constraint}" (${tournamentWinner.category}) won the elimination tournament: ${lastRound.reason}`
     : `"${tournamentWinner.constraint}" (${tournamentWinner.category}) selected as dominant constraint`;
 
+  const secondaryScores: ConstraintSecondaryScores = {
+    nonAuthoritative: true,
+    ambiguityRatio,
+    tieBreakDepth: tieBreakRounds,
+    categorySpread: uniqueCategories.size,
+  };
+
   const selection: ConstraintSelection = {
     candidates: allCandidates,
     eliminations,
@@ -461,6 +479,8 @@ export async function runConstraintSelectionEngine(
     reselectionTriggered: false,
     reselectionReason: null,
     originalDominant: null,
+    newDominant: null,
+    secondaryScores,
   };
 
   await logSessionEvent(sessionId, "constraint_selection_completed", {
@@ -472,6 +492,8 @@ export async function runConstraintSelectionEngine(
     crossValidationPassed,
     tieBreakUsed,
     isAmbiguous,
+    noClearDominance,
+    ambiguityRatio,
     method: "pairwise_elimination",
   });
 
@@ -560,6 +582,7 @@ export async function runPsychBoundaryGate(
   result.constraintSelection.reselectionTriggered = true;
   result.constraintSelection.reselectionReason = `Psych phases surfaced ${qualifyingNew.length} new constraint(s) at or above current dominant's category rank`;
   result.constraintSelection.originalDominant = decisionState.constraintSelection.dominant;
+  result.constraintSelection.newDominant = result.constraintSelection.dominant;
 
   return result;
 }

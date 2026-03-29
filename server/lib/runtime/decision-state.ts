@@ -147,6 +147,13 @@ export interface ConstraintEliminationRound {
   reason: string;
 }
 
+export interface ConstraintSecondaryScores {
+  nonAuthoritative: true;
+  ambiguityRatio: number;
+  tieBreakDepth: number;
+  categorySpread: number;
+}
+
 export interface ConstraintSelection {
   candidates: ConstraintSelectionCandidate[];
   eliminations: ConstraintEliminationRound[];
@@ -158,6 +165,8 @@ export interface ConstraintSelection {
   reselectionTriggered: boolean;
   reselectionReason: string | null;
   originalDominant: string | null;
+  newDominant: string | null;
+  secondaryScores?: ConstraintSecondaryScores;
 }
 
 export interface Assumption {
@@ -628,11 +637,15 @@ export async function enforcePostSynthesisContract(
 
   if (current.constraintSelection) {
     const cs = current.constraintSelection;
-    if (!cs.crossValidationPassed || cs.tieBreakUsed) {
+    const ambiguityTriggered = cs.secondaryScores && cs.secondaryScores.ambiguityRatio > 0.5;
+    if (!cs.crossValidationPassed || cs.tieBreakUsed || ambiguityTriggered) {
       const capScore = confidenceLabelToScore("Low");
       const currentScore = current.stability.confidenceScore ?? 100;
       if (currentScore > capScore) {
-        console.log(`[POST-SYNTH-ENFORCE] Session ${current.sessionId}: Constraint selection confidence cap applied — ${!cs.crossValidationPassed ? "cross-validation failed" : "tie-break used"} — capping confidence from ${currentScore} to ${capScore}`);
+        const reason = !cs.crossValidationPassed ? "cross-validation failed"
+          : cs.tieBreakUsed ? "tie-break used"
+          : "high ambiguity ratio";
+        console.log(`[POST-SYNTH-ENFORCE] Session ${current.sessionId}: Constraint selection confidence cap applied — ${reason} — capping confidence from ${currentScore} to ${capScore}`);
         current = {
           ...current,
           stability: { ...current.stability, confidenceScore: capScore },
