@@ -320,12 +320,27 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
           decisionState: synthProgressiveState,
         });
 
-      } catch (csErr: any) {
-        console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Engine failed:`, csErr?.message || csErr);
+      } catch (csErr: unknown) {
+        const errMsg = csErr instanceof Error ? csErr.message : String(csErr);
+        console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Engine failed — blocking synthesis:`, errMsg);
         await logSessionEvent(sessionId, "constraint_selection_engine_error", {
-          error: (csErr?.message || String(csErr)).slice(0, 500),
+          error: errMsg.slice(0, 500),
         });
+        await storage.updateSessionStatus(sessionId, "failed", -1);
+        await logSessionEvent(sessionId, "session_failed_constraint_engine", {
+          reason: `Constraint selection engine threw — session cannot proceed to synthesis: ${errMsg.slice(0, 300)}`,
+        });
+        return { ecpeSummary: null };
       }
+    }
+
+    if (!synthProgressiveState || !synthProgressiveState.sessionId) {
+      console.error(`[CONSTRAINT-SELECTION] Session ${sessionId}: Progressive state missing/corrupt — cannot validate constraint selection, failing session`);
+      await storage.updateSessionStatus(sessionId, "failed", -1);
+      await logSessionEvent(sessionId, "session_failed_missing_state", {
+        reason: "Progressive decision state missing or corrupt before synthesis — constraint selection gate cannot be satisfied",
+      });
+      return { ecpeSummary: null };
     }
 
     if (synthProgressiveState && synthProgressiveState.sessionId) {
