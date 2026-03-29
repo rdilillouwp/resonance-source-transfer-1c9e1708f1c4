@@ -88,6 +88,11 @@ export async function generateDecisionCertificate(
       return null;
     }
 
+    if (!decisionValidation.allPassed) {
+      console.warn(`[CERTIFICATE] Session ${sessionId}: Validation did not pass all checks (allPassed=false) — skipping certificate`);
+      return null;
+    }
+
     const v2Output = publicDecisionOutput || session.synthesizedOutput || "";
     if (!v2Output.trim()) {
       console.warn(`[CERTIFICATE] Session ${sessionId}: No output — skipping certificate`);

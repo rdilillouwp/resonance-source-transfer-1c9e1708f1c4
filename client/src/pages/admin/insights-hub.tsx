@@ -129,15 +129,18 @@ interface CertificateListItem {
   id: number;
   sessionId: number;
   certificateHash: string;
-  inputHash: string;
+  questionSummary: string;
   generatedAt: string;
   integrityValid: boolean;
 }
 
 function CertificatesPanel() {
   const { toast } = useToast();
-  const { data, isLoading } = useQuery<{ certificates: CertificateListItem[] }>({
-    queryKey: ["/api/admin/certificates"],
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<"newest" | "oldest">("newest");
+
+  const { data, isLoading } = useQuery<{ certificates: CertificateListItem[]; total: number }>({
+    queryKey: ["/api/admin/certificates", { search, sort }],
   });
 
   const certs = data?.certificates || [];
@@ -155,64 +158,89 @@ function CertificatesPanel() {
     );
   }
 
-  if (certs.length === 0) {
-    return (
-      <div className="text-center py-16 text-gray-500" data-testid="certificates-empty">
-        <Shield className="w-12 h-12 mx-auto mb-4 opacity-30" />
-        <p>No decision certificates generated yet.</p>
-        <p className="text-sm mt-1">Certificates are auto-generated when sessions complete successfully.</p>
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-3" data-testid="certificates-list">
-      <p className="text-sm text-gray-400 mb-4">{certs.length} certificate{certs.length !== 1 ? "s" : ""} generated</p>
-      {certs.map((cert) => (
-        <div
-          key={cert.id}
-          className="rounded-lg border border-gray-800 bg-[rgba(255,255,255,0.02)] p-4 flex items-center gap-4"
-          data-testid={`certificate-row-${cert.sessionId}`}
-        >
-          <div className="flex-shrink-0">
-            {cert.integrityValid ? (
-              <CheckCircle2 className="w-5 h-5 text-green-500" />
-            ) : (
-              <XCircle className="w-5 h-5 text-red-500" />
-            )}
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="font-medium text-sm text-white">Session #{cert.sessionId}</span>
-              <span className={`text-xs px-2 py-0.5 rounded ${cert.integrityValid ? "bg-green-900/30 text-green-400" : "bg-red-900/30 text-red-400"}`}>
-                {cert.integrityValid ? "VERIFIED" : "TAMPERED"}
-              </span>
-            </div>
-            <div className="text-xs text-gray-500 mt-1 font-mono truncate">{cert.certificateHash}</div>
-            <div className="text-xs text-gray-500 mt-0.5">
-              {new Date(cert.generatedAt).toLocaleString()}
-            </div>
-          </div>
-          <div className="flex gap-1 flex-shrink-0">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => copyHash(cert.certificateHash)}
-              data-testid={`button-copy-hash-${cert.sessionId}`}
-            >
-              <Copy className="w-3.5 h-3.5" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => window.open(`/api/certificates/${cert.sessionId}/html`, "_blank")}
-              data-testid={`button-view-cert-${cert.sessionId}`}
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-            </Button>
-          </div>
+    <div className="space-y-4" data-testid="certificates-panel">
+      <div className="flex items-center gap-3 flex-wrap">
+        <div className="flex-1 min-w-[200px]">
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by session ID, hash, or question..."
+            className="w-full bg-[rgba(255,255,255,0.04)] border border-gray-700 rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500/40"
+            data-testid="input-certificate-search"
+          />
         </div>
-      ))}
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setSort(s => s === "newest" ? "oldest" : "newest")}
+          className="text-xs border-gray-700"
+          data-testid="button-certificate-sort"
+        >
+          {sort === "newest" ? "Newest first" : "Oldest first"}
+        </Button>
+      </div>
+
+      {certs.length === 0 ? (
+        <div className="text-center py-16 text-gray-500" data-testid="certificates-empty">
+          <Shield className="w-12 h-12 mx-auto mb-4 opacity-30" />
+          <p>{search ? "No certificates match your search." : "No decision certificates generated yet."}</p>
+          {!search && <p className="text-sm mt-1">Certificates are auto-generated when sessions complete with all validations passed.</p>}
+        </div>
+      ) : (
+        <div className="space-y-3" data-testid="certificates-list">
+          <p className="text-sm text-gray-400">{data?.total ?? certs.length} certificate{(data?.total ?? certs.length) !== 1 ? "s" : ""}</p>
+          {certs.map((cert) => (
+            <div
+              key={cert.id}
+              className="rounded-lg border border-gray-800 bg-[rgba(255,255,255,0.02)] p-4 flex items-center gap-4"
+              data-testid={`certificate-row-${cert.sessionId}`}
+            >
+              <div className="flex-shrink-0">
+                {cert.integrityValid ? (
+                  <CheckCircle2 className="w-5 h-5 text-green-500" />
+                ) : (
+                  <XCircle className="w-5 h-5 text-red-500" />
+                )}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-medium text-sm text-white">Session #{cert.sessionId}</span>
+                  <span className={`text-xs px-2 py-0.5 rounded ${cert.integrityValid ? "bg-green-900/30 text-green-400" : "bg-red-900/30 text-red-400"}`}>
+                    {cert.integrityValid ? "VERIFIED" : "TAMPERED"}
+                  </span>
+                </div>
+                {cert.questionSummary && (
+                  <div className="text-xs text-gray-400 mt-1 truncate" data-testid={`text-question-${cert.sessionId}`}>{cert.questionSummary}</div>
+                )}
+                <div className="text-xs text-gray-500 mt-1 font-mono truncate">{cert.certificateHash}</div>
+                <div className="text-xs text-gray-500 mt-0.5">
+                  {new Date(cert.generatedAt).toLocaleString()}
+                </div>
+              </div>
+              <div className="flex gap-1 flex-shrink-0">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => copyHash(cert.certificateHash)}
+                  data-testid={`button-copy-hash-${cert.sessionId}`}
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => window.open(`/api/certificates/${cert.sessionId}/html`, "_blank")}
+                  data-testid={`button-view-cert-${cert.sessionId}`}
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

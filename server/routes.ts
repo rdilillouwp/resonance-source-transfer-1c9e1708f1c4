@@ -10136,18 +10136,46 @@ Be specific about content differences, not process details. Do not mention inter
       if (!(await requireAdminToken(req, res))) return;
       const limit = Math.min(Number(req.query.limit) || 50, 200);
       const offset = Number(req.query.offset) || 0;
+      const search = (req.query.search as string || "").trim();
+      const sort = (req.query.sort as string) === "oldest" ? "oldest" : "newest";
 
-      const certs = await storage.listDecisionCertificates(limit, offset);
-      const results = certs.map(cert => ({
-        id: cert.id,
-        sessionId: cert.sessionId,
-        certificateHash: cert.certificateHash,
-        inputHash: cert.inputHash,
-        generatedAt: new Date(cert.generatedAt).toISOString(),
-        integrityValid: verifyCertificateIntegrity(cert),
+      let certs = await storage.listDecisionCertificates(limit + 50, offset);
+
+      if (sort === "oldest") {
+        certs = certs.reverse();
+      }
+
+      const enriched = await Promise.all(certs.map(async (cert) => {
+        let questionSummary = "";
+        try {
+          const logs = await storage.getAuditLogs(cert.sessionId);
+          const inputLog = logs.find(l => l.action === "session_input");
+          const rawInput = inputLog?.prompt || "";
+          questionSummary = rawInput.length > 120 ? rawInput.slice(0, 120) + "..." : rawInput;
+        } catch {}
+        return {
+          id: cert.id,
+          sessionId: cert.sessionId,
+          certificateHash: cert.certificateHash,
+          questionSummary,
+          generatedAt: new Date(cert.generatedAt).toISOString(),
+          integrityValid: verifyCertificateIntegrity(cert),
+        };
       }));
 
-      return res.json({ certificates: results, count: results.length, limit, offset });
+      let filtered = enriched;
+      if (search) {
+        const lowerSearch = search.toLowerCase();
+        filtered = enriched.filter(c =>
+          String(c.sessionId).includes(search) ||
+          c.certificateHash.includes(search) ||
+          c.questionSummary.toLowerCase().includes(lowerSearch)
+        );
+      }
+
+      const page = filtered.slice(0, limit);
+
+      return res.json({ certificates: page, count: page.length, total: filtered.length, limit, offset });
     } catch (err: any) {
       console.error("[ADMIN-CERTS] Error:", err);
       return res.status(500).json({ message: "Internal server error." });
