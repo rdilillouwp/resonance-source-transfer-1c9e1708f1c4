@@ -1,3 +1,15 @@
+/**
+ * VALIDATION-ONLY MODULE
+ * 
+ * As of Governor v1, all skip/gate/route decisions are made by execution-governor.ts.
+ * This module retains its evaluation functions (evaluateSufficiency, isPsychEligibleInput,
+ * isEnhancingPhase, runSufficiencyGate, evaluateTerminalExit, getLastCoreCriticalPhaseIndex)
+ * as validation primitives called BY the Governor — but no function here makes a final
+ * routing or skipping decision on its own.
+ * 
+ * Do not add new decision-making logic here. All new gating/skipping/routing logic
+ * belongs in execution-governor.ts.
+ */
 import type { DecisionState } from "./decision-state";
 
 export type PhaseRole = "critical" | "enhancing";

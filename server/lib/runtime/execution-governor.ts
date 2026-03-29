@@ -1,0 +1,941 @@
+import type { DecisionState } from "./decision-state";
+import { evaluateSufficiency, evaluateTerminalExit, isPsychEligibleInput, isEnhancingPhase, getLastCoreCriticalPhaseIndex, runSufficiencyGate } from "./sufficiency-gate";
+import { logTelemetryEvent, logSessionEvent } from "./audit-logger";
+
+export interface RouteAdaptation {
+  added: string[];
+  removed: string[];
+  reasons: string[];
+}
+
+export type ComplexityTier = "express" | "low-depth" | "standard" | "deep";
+
+export interface RouteDetectionResult {
+  profile: "full" | "creative" | "analysis" | "psych" | "express";
+  phaseIds: string[];
+  rationale: string[];
+  complexityTier: ComplexityTier;
+  routeMutationLog: any;
+  routeDepthLabel: string;
+}
+
+type LegacyDetectPhaseRoute = (input: string, inputContentType: "interpretive" | "factual", analysisType?: { categoryId: string; typeId: string } | null, goalClassification?: string | null) => RouteDetectionResult;
+type LegacyEvaluateRouteAdaptation = (completedPhaseId: string, spineOutput: string, currentRoute: string[], completedPhaseIds: Set<string>, initialTier?: ComplexityTier, options?: { lowDepthEntry?: boolean; originalInput?: string }) => RouteAdaptation;
+type LegacyApplyRouteAdaptation = (currentRoute: string[], adaptation: RouteAdaptation, completedPhaseIds: Set<string>) => string[];
+
+let _legacyDetect: LegacyDetectPhaseRoute | null = null;
+let _legacyAdapt: LegacyEvaluateRouteAdaptation | null = null;
+let _legacyApply: LegacyApplyRouteAdaptation | null = null;
+
+export function registerLegacyRouteDelegates(
+  detect: LegacyDetectPhaseRoute,
+  adapt: LegacyEvaluateRouteAdaptation,
+  apply: LegacyApplyRouteAdaptation,
+): void {
+  _legacyDetect = detect;
+  _legacyAdapt = adapt;
+  _legacyApply = apply;
+  console.log("[GOVERNOR] Legacy route delegates registered — Governor is sole routing authority");
+}
+
+export type GovernorTier = "LOW" | "MEDIUM" | "HIGH";
+
+export const GOVERNOR_CONFIG_VERSION = 1;
+
+export interface ClassifierWeights {
+  w1_input_length: number;
+  w2_constraint_count: number;
+  w3_entity_count: number;
+  w4_ambiguity_score: number;
+  w5_domain_flag: number;
+}
+
+function parseEnvFloat(key: string, fallback: number): number {
+  const val = process.env[key];
+  if (val == null || val === "") return fallback;
+  const parsed = parseFloat(val);
+  return isNaN(parsed) ? fallback : parsed;
+}
+
+export const DEFAULT_CLASSIFIER_WEIGHTS: ClassifierWeights = {
+  w1_input_length: parseEnvFloat("GOVERNOR_W1_INPUT_LENGTH", 0.15),
+  w2_constraint_count: parseEnvFloat("GOVERNOR_W2_CONSTRAINT_COUNT", 0.20),
+  w3_entity_count: parseEnvFloat("GOVERNOR_W3_ENTITY_COUNT", 0.15),
+  w4_ambiguity_score: parseEnvFloat("GOVERNOR_W4_AMBIGUITY_SCORE", 0.25),
+  w5_domain_flag: parseEnvFloat("GOVERNOR_W5_DOMAIN_FLAG", 0.25),
+};
+
+export interface TierThresholds {
+  lowCeiling: number;
+  highFloor: number;
+  version: number;
+}
+
+export const DEFAULT_TIER_THRESHOLDS: TierThresholds = {
+  lowCeiling: parseEnvFloat("GOVERNOR_LOW_CEILING", 0.25),
+  highFloor: parseEnvFloat("GOVERNOR_HIGH_FLOOR", 0.55),
+  version: GOVERNOR_CONFIG_VERSION,
+};
+
+export interface ExecutionBudget {
+  maxCalls: number;
+  maxTimeMs: number;
+}
+
+export const TIER_BUDGETS: Record<GovernorTier, ExecutionBudget> = {
+  LOW: { maxCalls: 2, maxTimeMs: 3000 },
+  MEDIUM: { maxCalls: 5, maxTimeMs: 15000 },
+  HIGH: { maxCalls: 15, maxTimeMs: 60000 },
+};
+
+export type SynthesisPolicy = "single_shot" | "bounded_retry" | "full_ladder";
+
+export interface SynthesisBudget {
+  policy: SynthesisPolicy;
+  maxAttempts: number;
+  uncertaintyFallback: boolean;
+}
+
+export const TIER_SYNTHESIS_BUDGETS: Record<GovernorTier, SynthesisBudget> = {
+  LOW: { policy: "single_shot", maxAttempts: 1, uncertaintyFallback: true },
+  MEDIUM: { policy: "bounded_retry", maxAttempts: 3, uncertaintyFallback: false },
+  HIGH: { policy: "full_ladder", maxAttempts: 5, uncertaintyFallback: false },
+};
+
+export type DecisionType = "deterministic" | "conditional" | "underdetermined";
+
+export interface ClassificationResult {
+  tier: GovernorTier;
+  scores: {
+    inputLength: number;
+    constraintCount: number;
+    entityCount: number;
+    ambiguityScore: number;
+    domainFlag: number;
+    composite: number;
+  };
+  hardOverride: string | null;
+  configVersion: number;
+}
+
+export interface GovernorDecision {
+  classification: ClassificationResult;
+  budget: ExecutionBudget;
+  synthesisBudget: SynthesisBudget;
+  phaseSkipDecisions: Map<string, PhaseSkipDecision>;
+  preflightSufficiency: PreflightResult;
+}
+
+export interface PhaseSkipDecision {
+  phaseId: string;
+  skip: boolean;
+  reason: string;
+  authority: "governor";
+}
+
+export interface PreflightResult {
+  pass: boolean;
+  estimatedComplexity: GovernorTier;
+  signals: string[];
+}
+
+export interface RuntimeSufficiencyResult {
+  sufficient: boolean;
+  shouldEscalate: boolean;
+  escalationTarget: GovernorTier | null;
+  reason: string;
+  sufficiencyScore: number;
+}
+
+export interface EscalationEvent {
+  sessionId: number;
+  fromTier: GovernorTier;
+  toTier: GovernorTier;
+  reason: string;
+  timestamp: number;
+  phaseIndex: number;
+}
+
+export interface ClassificationTelemetry {
+  sessionId: number;
+  assignedTier: GovernorTier;
+  retriesTriggered: number;
+  validationFailures: number;
+  escalationEvents: EscalationEvent[];
+  latencyMs: number;
+  finalOutcome: string;
+  configVersion: number;
+  scores: ClassificationResult["scores"];
+  hardOverride: string | null;
+  decisionType: DecisionType | null;
+}
+
+const HIGH_RISK_DOMAIN_PATTERNS: RegExp[] = [
+  /\b(trauma|ptsd|abuse|assault|neglect|grief|death\s+of)\b/i,
+  /\b(suicid|self[- ]?harm|eating\s+disorder|addiction)\b/i,
+  /\b(legal\s+risk|lawsuit|litigation|regulatory\s+compliance)\b/i,
+  /\b(medical\s+diagnosis|clinical\s+evaluation|health\s+assessment)\b/i,
+  /\b(identity\s+(crisis|conflict|fragmentation)|self[- ]?concept\s+fracture)\b/i,
+  /\b(financial\s+crisis|bankruptcy|insolvency|debt\s+crisis)\b/i,
+];
+
+const SIMPLE_FACTUAL_PATTERNS: RegExp[] = [
+  /^(what|who|when|where|how much|how many|how old|how far|how long|how tall)\s+(is|are|was|were|did|does|do)\s+(the\s+)?(capital|population|currency|president|ceo|founder|author|inventor|creator|height|weight|age|birthday|color|size|length|width|area|volume|speed|temperature|distance|cost|price)\s+(of|in)\b/i,
+  /^(capital|population|currency|president|ceo|founder|author|inventor|creator)\s+of\s+/i,
+  /^(what('s| is) the (capital|population|currency|president|ceo) of)\b/i,
+  /^(how\s+do\s+you\s+spell|spell)\s+/i,
+  /^(what\s+year\s+(was|did|is))\b/i,
+  /^(convert|translate)\s+\d/i,
+  /^(calculate|compute|solve)\s+\d/i,
+  /^\d[\d\s+\-*/().^%]*[=?]?\s*$/,
+  /^(yes|no|true|false|maybe)\s*[.!?]?\s*$/i,
+];
+
+const CONTENT_TYPE_SKIP_MAP: Record<string, { requiresAny: RegExp[] }> = {
+  phase_7: { requiresAny: [/\blyric/i, /\bsong\b/i, /\bmusic\b/i, /\bartist/i, /\balbum\b/i, /\bstory\b/i, /\bpoem\b/i, /\bcreative\s+writ/i] },
+  phase_12: { requiresAny: [/\blyric/i, /\bsong\b/i, /\bmusic\b/i, /\bartist/i, /\bmelod/i, /\bgenre\b/i, /\bband\b/i] },
+  phase_8: { requiresAny: [/\bplatform\b/i, /\bsocial\s+media\b/i, /\byoutube\b/i, /\btiktok\b/i, /\binstagram\b/i, /\btwitter\b/i, /\breddit\b/i, /\bpost\b/i, /\bpublish/i] },
+};
+
+export function mapLegacyTier(tier: "express" | "standard" | "deep"): GovernorTier {
+  switch (tier) {
+    case "express": return "LOW";
+    case "standard": return "MEDIUM";
+    case "deep": return "HIGH";
+    default: return "MEDIUM";
+  }
+}
+
+export function mapToLegacyTier(tier: GovernorTier): "express" | "standard" | "deep" {
+  switch (tier) {
+    case "LOW": return "express";
+    case "MEDIUM": return "standard";
+    case "HIGH": return "deep";
+    default: return "standard";
+  }
+}
+
+function scoreInputLength(input: string): number {
+  const wordCount = input.trim().split(/\s+/).filter(Boolean).length;
+  if (wordCount <= 5) return 0.0;
+  if (wordCount <= 15) return 0.2;
+  if (wordCount <= 40) return 0.4;
+  if (wordCount <= 80) return 0.7;
+  return 1.0;
+}
+
+function scoreConstraintCount(input: string): number {
+  const constraintPatterns = [
+    /\b(must|should|require|need to|has to|have to|cannot|must not|should not)\b/gi,
+    /\b(at least|at most|no more than|no less than|exactly|precisely|within)\b/gi,
+    /\b(ensure|guarantee|verify|confirm|validate)\b/gi,
+  ];
+  let count = 0;
+  for (const rx of constraintPatterns) {
+    const matches = input.match(rx);
+    if (matches) count += matches.length;
+  }
+  if (count === 0) return 0.0;
+  if (count <= 2) return 0.3;
+  if (count <= 5) return 0.6;
+  return 1.0;
+}
+
+function scoreEntityCount(input: string): number {
+  const entityPatterns = [
+    /\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+\b/g,
+    /\b(company|organization|person|brand|product|service|platform|institution)\b/gi,
+    /\b(compare|contrast|differentiate|between)\b/gi,
+  ];
+  let count = 0;
+  for (const rx of entityPatterns) {
+    const matches = input.match(rx);
+    if (matches) count += matches.length;
+  }
+  if (count === 0) return 0.0;
+  if (count <= 2) return 0.2;
+  if (count <= 5) return 0.5;
+  return 1.0;
+}
+
+function scoreAmbiguity(input: string): number {
+  const ambiguityPatterns = [
+    /\b(might|could|perhaps|possibly|maybe|unclear|uncertain|ambiguous)\b/i,
+    /\b(it depends|on one hand|on the other|some say|others argue)\b/i,
+    /\b(interpret|interpretation|reading|perspective)\b/i,
+    /\b(contradiction|paradox|tension|conflict|dilemma)\b/i,
+    /\b(multiple|several|various|different|conflicting)\s+(perspectives?|viewpoints?|angles?|dimensions?|layers?|interpretations?)\b/i,
+  ];
+  let signalCount = 0;
+  for (const rx of ambiguityPatterns) {
+    if (rx.test(input)) signalCount++;
+  }
+  if (signalCount === 0) return 0.0;
+  if (signalCount === 1) return 0.3;
+  if (signalCount === 2) return 0.6;
+  return 1.0;
+}
+
+function scoreDomainFlag(input: string): number {
+  const highRiskMatch = HIGH_RISK_DOMAIN_PATTERNS.some(rx => rx.test(input));
+  if (highRiskMatch) return 1.0;
+
+  const moderateDomainPatterns = [
+    /\b(psychology|emotional|identity|symbolic|archetype)\b/i,
+    /\b(financial\s+(analysis|risk|decision)|investment|portfolio)\b/i,
+    /\b(legal|compliance|regulatory|contract)\b/i,
+    /\b(medical|clinical|health|diagnosis)\b/i,
+    /\b(strategic|competitive|market\s+analysis)\b/i,
+  ];
+  const moderateMatch = moderateDomainPatterns.some(rx => rx.test(input));
+  if (moderateMatch) return 0.6;
+
+  return 0.0;
+}
+
+export function classifyInput(
+  input: string,
+  weights: ClassifierWeights = DEFAULT_CLASSIFIER_WEIGHTS,
+  thresholds: TierThresholds = DEFAULT_TIER_THRESHOLDS,
+): ClassificationResult {
+  const hardOverride = checkHardOverrides(input);
+  if (hardOverride) {
+    const tier = hardOverride.tier;
+    return {
+      tier,
+      scores: {
+        inputLength: scoreInputLength(input),
+        constraintCount: scoreConstraintCount(input),
+        entityCount: scoreEntityCount(input),
+        ambiguityScore: scoreAmbiguity(input),
+        domainFlag: scoreDomainFlag(input),
+        composite: tier === "HIGH" ? 1.0 : 0.0,
+      },
+      hardOverride: hardOverride.reason,
+      configVersion: thresholds.version,
+    };
+  }
+
+  const s1 = scoreInputLength(input);
+  const s2 = scoreConstraintCount(input);
+  const s3 = scoreEntityCount(input);
+  const s4 = scoreAmbiguity(input);
+  const s5 = scoreDomainFlag(input);
+
+  const composite =
+    weights.w1_input_length * s1 +
+    weights.w2_constraint_count * s2 +
+    weights.w3_entity_count * s3 +
+    weights.w4_ambiguity_score * s4 +
+    weights.w5_domain_flag * s5;
+
+  let tier: GovernorTier;
+  if (composite <= thresholds.lowCeiling) {
+    tier = "LOW";
+  } else if (composite >= thresholds.highFloor) {
+    tier = "HIGH";
+  } else {
+    tier = "MEDIUM";
+  }
+
+  tier = applyDeploymentBias(tier, composite, thresholds);
+
+  return {
+    tier,
+    scores: {
+      inputLength: s1,
+      constraintCount: s2,
+      entityCount: s3,
+      ambiguityScore: s4,
+      domainFlag: s5,
+      composite,
+    },
+    hardOverride: null,
+    configVersion: thresholds.version,
+  };
+}
+
+function checkHardOverrides(input: string): { tier: GovernorTier; reason: string } | null {
+  if (HIGH_RISK_DOMAIN_PATTERNS.some(rx => rx.test(input))) {
+    return { tier: "HIGH", reason: "FORCE_HIGH: high-risk domain content detected" };
+  }
+
+  if (SIMPLE_FACTUAL_PATTERNS.some(rx => rx.test(input))) {
+    const wordCount = input.trim().split(/\s+/).filter(Boolean).length;
+    if (wordCount <= 12) {
+      return { tier: "LOW", reason: "FORCE_LOW: simple factual query detected" };
+    }
+  }
+
+  return null;
+}
+
+function applyDeploymentBias(tier: GovernorTier, composite: number, thresholds: TierThresholds): GovernorTier {
+  if (tier === "LOW") {
+    const margin = thresholds.lowCeiling - composite;
+    if (margin < 0.05) {
+      return "MEDIUM";
+    }
+  }
+  return tier;
+}
+
+export function preflightSufficiency(input: string): PreflightResult {
+  const signals: string[] = [];
+  const wordCount = input.trim().split(/\s+/).filter(Boolean).length;
+
+  if (wordCount <= 5) signals.push("very_short_input");
+  if (wordCount > 100) signals.push("very_long_input");
+
+  const hasMultipleSentences = input.split(/[.!?]+/).filter(s => s.trim().length > 5).length >= 3;
+  if (hasMultipleSentences) signals.push("multi_sentence_complexity");
+
+  const hasMultiPart = /\b(first|second|third|next|then|also|additionally|furthermore|moreover)\b.*\b(first|second|third|next|then|also|additionally|furthermore|moreover)\b/i.test(input);
+  if (hasMultiPart) signals.push("multi_part_structure");
+
+  const highRisk = HIGH_RISK_DOMAIN_PATTERNS.some(rx => rx.test(input));
+  if (highRisk) signals.push("high_risk_domain");
+
+  let estimatedComplexity: GovernorTier = "MEDIUM";
+  if (signals.length === 0 || (signals.length === 1 && signals[0] === "very_short_input")) {
+    estimatedComplexity = "LOW";
+  } else if (signals.includes("high_risk_domain") || signals.includes("multi_sentence_complexity")) {
+    estimatedComplexity = "HIGH";
+  }
+
+  return {
+    pass: !highRisk,
+    estimatedComplexity,
+    signals,
+  };
+}
+
+export function checkRuntimeSufficiency(
+  sessionId: number,
+  decisionState: DecisionState | null | undefined,
+  currentTier: GovernorTier,
+  phaseIndex: number,
+): RuntimeSufficiencyResult {
+  if (phaseIndex > 3) {
+    return { sufficient: true, shouldEscalate: false, escalationTarget: null, reason: "Past early phases — runtime sufficiency check skipped", sufficiencyScore: -1 };
+  }
+
+  const sufficiency = evaluateSufficiency(decisionState);
+
+  if (sufficiency.score <= 2 && currentTier === "LOW") {
+    return {
+      sufficient: false,
+      shouldEscalate: true,
+      escalationTarget: "MEDIUM",
+      reason: `Runtime sufficiency low (score=${sufficiency.score}/9) contradicts LOW tier — escalating to MEDIUM`,
+      sufficiencyScore: sufficiency.score,
+    };
+  }
+
+  if (sufficiency.score <= 3 && currentTier === "MEDIUM") {
+    return {
+      sufficient: false,
+      shouldEscalate: true,
+      escalationTarget: "HIGH",
+      reason: `Runtime sufficiency low (score=${sufficiency.score}/9) contradicts MEDIUM tier — escalating to HIGH`,
+      sufficiencyScore: sufficiency.score,
+    };
+  }
+
+  return {
+    sufficient: sufficiency.sufficient || sufficiency.score >= 5,
+    shouldEscalate: false,
+    escalationTarget: null,
+    reason: `Runtime sufficiency score=${sufficiency.score}/9 — ${sufficiency.sufficient ? "sufficient" : "below threshold but not triggering escalation"}`,
+    sufficiencyScore: sufficiency.score,
+  };
+}
+
+export function shouldSkipPhase(
+  tier: GovernorTier,
+  phaseId: string,
+  userInput: string,
+  decisionState: DecisionState | null | undefined,
+  phaseIndex: number,
+  phaseRoute: string[],
+): PhaseSkipDecision {
+  const skipRule = CONTENT_TYPE_SKIP_MAP[phaseId];
+  if (skipRule && !skipRule.requiresAny.some(rx => rx.test(userInput))) {
+    return {
+      phaseId,
+      skip: true,
+      reason: "Content type mismatch — no relevant signals in input",
+      authority: "governor",
+    };
+  }
+
+  if (phaseIndex > 0 && phaseId.startsWith("psych_") && !isPsychEligibleInput(userInput)) {
+    const psychSuffCheck = evaluateSufficiency(decisionState);
+    const decisionUnstable = !psychSuffCheck.sufficient || psychSuffCheck.score < 6;
+
+    if (!decisionUnstable) {
+      return {
+        phaseId,
+        skip: true,
+        reason: `Psych phase gated — input not psych-eligible and decision stable (score=${psychSuffCheck.score}/9)`,
+        authority: "governor",
+      };
+    }
+  }
+
+  const lastCoreCriticalIdx = getLastCoreCriticalPhaseIndex(phaseRoute);
+  if (phaseIndex > 0 && phaseIndex > lastCoreCriticalIdx && isEnhancingPhase(phaseId) && !phaseId.startsWith("psych_")) {
+    const gateResult = runSufficiencyGate(decisionState, phaseRoute, phaseIndex, userInput);
+
+    if (gateResult.gateTriggered && gateResult.skippablePhaseIds.includes(phaseId)) {
+      return {
+        phaseId,
+        skip: true,
+        reason: `Sufficiency gate passed — enhancing phase skippable (score=${gateResult.sufficiency.score}/9)`,
+        authority: "governor",
+      };
+    }
+  }
+
+  return {
+    phaseId,
+    skip: false,
+    reason: "Phase execution required",
+    authority: "governor",
+  };
+}
+
+export function evaluateTerminalExitDecision(
+  decisionState: DecisionState | null | undefined,
+): { shouldTerminate: boolean; reason: string; authority: "governor" } {
+  const result = evaluateTerminalExit(decisionState);
+  return { ...result, authority: "governor" };
+}
+
+export interface RouteAdaptationDecision {
+  approved: boolean;
+  reason: string;
+  authority: "governor";
+  tier: GovernorTier;
+}
+
+export function authorizeRouteAdaptation(
+  tier: GovernorTier,
+  added: string[],
+  removed: string[],
+  currentPhaseCount: number,
+): RouteAdaptationDecision {
+  const budget = TIER_BUDGETS[tier];
+  const projectedPhaseCount = currentPhaseCount + added.length - removed.length;
+
+  if (projectedPhaseCount > budget.maxCalls) {
+    return {
+      approved: false,
+      reason: `Route adaptation rejected: projected ${projectedPhaseCount} phases exceeds ${tier} tier budget of ${budget.maxCalls} calls`,
+      authority: "governor",
+      tier,
+    };
+  }
+
+  return {
+    approved: true,
+    reason: `Route adaptation approved by governor (tier=${tier}, projected=${projectedPhaseCount}/${budget.maxCalls})`,
+    authority: "governor",
+    tier,
+  };
+}
+
+export function applyPreflightToTier(
+  preflight: PreflightResult,
+  classifiedTier: GovernorTier,
+): GovernorTier {
+  if (preflight.signals.includes("high_risk_domain") && classifiedTier !== "HIGH") {
+    return "HIGH";
+  }
+  if (preflight.signals.includes("multi_sentence_complexity") && classifiedTier === "LOW") {
+    return "MEDIUM";
+  }
+  if (preflight.signals.includes("multi_part_structure") && classifiedTier === "LOW") {
+    return "MEDIUM";
+  }
+  return classifiedTier;
+}
+
+export interface GovernorRouteSelection {
+  phaseIds: string[];
+  tier: GovernorTier;
+  adjustments: string[];
+  authority: "governor";
+  detectionResult: RouteDetectionResult;
+}
+
+export function governorDetectRoute(
+  input: string,
+  inputContentType: "interpretive" | "factual",
+  analysisType?: { categoryId: string; typeId: string } | null,
+  goalClassification?: string | null,
+  overrideTier?: GovernorTier,
+): GovernorRouteSelection {
+  if (!_legacyDetect) {
+    throw new Error("[GOVERNOR] Legacy route delegate not registered — call registerLegacyRouteDelegates first");
+  }
+
+  const detected = _legacyDetect(input, inputContentType, analysisType, goalClassification);
+
+  const classification = classifyInput(input);
+  const preflight = preflightSufficiency(input);
+  const tier = overrideTier ?? applyPreflightToTier(preflight, classification.tier);
+
+  const budget = TIER_BUDGETS[tier];
+  const adjustments: string[] = [];
+  let finalPhaseIds = [...detected.phaseIds];
+
+  if (finalPhaseIds.length > budget.maxCalls) {
+    const excess = finalPhaseIds.length - budget.maxCalls;
+    adjustments.push(`Route trimmed: ${excess} trailing phases removed to fit ${tier} tier budget of ${budget.maxCalls}`);
+    finalPhaseIds = finalPhaseIds.slice(0, budget.maxCalls);
+  }
+
+  const skipDecisions: Array<{ idx: number; phaseId: string; reason: string }> = [];
+  for (let i = 0; i < finalPhaseIds.length; i++) {
+    const skip = shouldSkipPhase(tier, finalPhaseIds[i], input, null, i, finalPhaseIds);
+    if (skip.skip) {
+      skipDecisions.push({ idx: i, phaseId: finalPhaseIds[i], reason: skip.reason });
+    }
+  }
+
+  if (skipDecisions.length > 0) {
+    const skipIds = new Set(skipDecisions.map(s => s.phaseId));
+    finalPhaseIds = finalPhaseIds.filter(id => !skipIds.has(id));
+    adjustments.push(`${skipDecisions.length} phases pre-skipped by governor: ${skipDecisions.map(s => s.phaseId).join(", ")}`);
+  }
+
+  return {
+    phaseIds: finalPhaseIds,
+    tier,
+    adjustments,
+    authority: "governor",
+    detectionResult: { ...detected, phaseIds: finalPhaseIds },
+  };
+}
+
+export function governorAdaptRoute(
+  tier: GovernorTier,
+  completedPhaseId: string,
+  spineOutput: string,
+  currentRoute: string[],
+  completedPhaseIds: Set<string>,
+  initialTier?: ComplexityTier,
+  options?: { lowDepthEntry?: boolean; originalInput?: string },
+): { adaptation: RouteAdaptation; approved: boolean; newRoute: string[] | null; reason: string; authority: "governor" } {
+  if (!_legacyAdapt || !_legacyApply) {
+    throw new Error("[GOVERNOR] Legacy route delegates not registered — call registerLegacyRouteDelegates first");
+  }
+
+  const adaptation = _legacyAdapt(completedPhaseId, spineOutput, currentRoute, completedPhaseIds, initialTier, options);
+
+  if (adaptation.added.length === 0 && adaptation.removed.length === 0) {
+    return { adaptation, approved: true, newRoute: null, reason: "No route changes proposed", authority: "governor" };
+  }
+
+  const budget = TIER_BUDGETS[tier];
+  const projectedPhaseCount = currentRoute.length + adaptation.added.length - adaptation.removed.length;
+
+  if (projectedPhaseCount > budget.maxCalls) {
+    return {
+      adaptation,
+      approved: false,
+      newRoute: null,
+      reason: `Route adaptation rejected: projected ${projectedPhaseCount} phases exceeds ${tier} tier budget of ${budget.maxCalls} calls`,
+      authority: "governor",
+    };
+  }
+
+  const newRoute = _legacyApply(currentRoute, adaptation, completedPhaseIds);
+
+  return {
+    adaptation,
+    approved: true,
+    newRoute,
+    reason: `Route adaptation approved by governor (tier=${tier}, projected=${projectedPhaseCount}/${budget.maxCalls})`,
+    authority: "governor",
+  };
+}
+
+export function governorApplyRouteAdaptation(
+  currentRoute: string[],
+  adaptation: RouteAdaptation,
+  completedPhaseIds: Set<string>,
+): string[] {
+  if (!_legacyApply) {
+    throw new Error("[GOVERNOR] Legacy route delegate not registered");
+  }
+  return _legacyApply(currentRoute, adaptation, completedPhaseIds);
+}
+
+export function governorValidateRoute(
+  tier: GovernorTier,
+  proposedPhaseIds: string[],
+  input: string,
+  decisionState: DecisionState | null | undefined,
+): Omit<GovernorRouteSelection, "detectionResult"> {
+  const budget = TIER_BUDGETS[tier];
+  const adjustments: string[] = [];
+  let finalPhaseIds = [...proposedPhaseIds];
+
+  if (finalPhaseIds.length > budget.maxCalls) {
+    const excess = finalPhaseIds.length - budget.maxCalls;
+    adjustments.push(`Route trimmed: ${excess} trailing phases removed to fit ${tier} tier budget of ${budget.maxCalls}`);
+    finalPhaseIds = finalPhaseIds.slice(0, budget.maxCalls);
+  }
+
+  const skipDecisions: Array<{ idx: number; phaseId: string; reason: string }> = [];
+  for (let i = 0; i < finalPhaseIds.length; i++) {
+    const skip = shouldSkipPhase(tier, finalPhaseIds[i], input, decisionState, i, finalPhaseIds);
+    if (skip.skip) {
+      skipDecisions.push({ idx: i, phaseId: finalPhaseIds[i], reason: skip.reason });
+    }
+  }
+
+  if (skipDecisions.length > 0) {
+    const skipIds = new Set(skipDecisions.map(s => s.phaseId));
+    finalPhaseIds = finalPhaseIds.filter(id => !skipIds.has(id));
+    adjustments.push(`${skipDecisions.length} phases pre-skipped by governor: ${skipDecisions.map(s => s.phaseId).join(", ")}`);
+  }
+
+  return {
+    phaseIds: finalPhaseIds,
+    tier,
+    adjustments,
+    authority: "governor",
+  };
+}
+
+export function classifyPreSynthesisDecisionType(
+  phaseOutputs: Array<{ phaseId: string; output: string }>,
+  standardOutput: string,
+): DecisionType {
+  const combinedEvidence = [
+    ...phaseOutputs.map(p => p.output),
+    standardOutput,
+  ].join("\n");
+
+  return classifyDecisionType(combinedEvidence);
+}
+
+export function classifyDecisionType(output: string): DecisionType {
+  if (!output || output.trim().length === 0) {
+    return "underdetermined";
+  }
+
+  const lower = output.toLowerCase();
+
+  const deterministicPatterns = [
+    /\b(the answer is|the result is|the correct answer|definitively|conclusively|without question)\b/i,
+    /\b(do not|don't|should not|must not|never)\s+\w+/i,
+    /\b(you should|you must|the decision is|the recommendation is)\b/i,
+  ];
+  const deterministicScore = deterministicPatterns.filter(rx => rx.test(output)).length;
+
+  const conditionalPatterns = [
+    /\b(if\s+.+then|depending\s+on|contingent\s+on|provided\s+that|assuming\s+that|in\s+the\s+case\s+of)\b/i,
+    /\b(under\s+these\s+conditions|when\s+.+changes|should\s+.+change)\b/i,
+    /\b(this\s+would\s+be\s+wrong\s+if|the\s+decision\s+flips\s+if|reversal\s+threshold)\b/i,
+  ];
+  const conditionalScore = conditionalPatterns.filter(rx => rx.test(output)).length;
+
+  const underdeterminedPatterns = [
+    /\b(insufficient\s+(data|information|context|evidence)|cannot\s+determine|not\s+enough\s+information)\b/i,
+    /\b(unclear|ambiguous|indeterminate|unknown|unresolvable)\b/i,
+    /\b(missing\s+(inputs?|data|information|context)|need\s+more\s+(data|information|context))\b/i,
+    /\b(multiple\s+equally\s+valid|no\s+clear\s+winner|too\s+close\s+to\s+call)\b/i,
+  ];
+  const underdeterminedScore = underdeterminedPatterns.filter(rx => rx.test(output)).length;
+
+  if (underdeterminedScore >= 2) return "underdetermined";
+  if (deterministicScore >= 2 && conditionalScore === 0) return "deterministic";
+  if (conditionalScore >= 1) return "conditional";
+  if (deterministicScore >= 1) return "deterministic";
+
+  return "conditional";
+}
+
+export function getExecutionBudget(tier: GovernorTier): ExecutionBudget {
+  return { ...TIER_BUDGETS[tier] };
+}
+
+export function getSynthesisBudget(tier: GovernorTier): SynthesisBudget {
+  return { ...TIER_SYNTHESIS_BUDGETS[tier] };
+}
+
+export function createGovernorDecision(
+  input: string,
+  phaseRoute: string[],
+  decisionState: DecisionState | null | undefined,
+  weights?: ClassifierWeights,
+  thresholds?: TierThresholds,
+): GovernorDecision {
+  const classification = classifyInput(input, weights, thresholds);
+  const budget = getExecutionBudget(classification.tier);
+  const synthesisBudget = getSynthesisBudget(classification.tier);
+  const preflight = preflightSufficiency(input);
+
+  const skipDecisions = new Map<string, PhaseSkipDecision>();
+  for (let i = 0; i < phaseRoute.length; i++) {
+    const phaseId = phaseRoute[i];
+    const decision = shouldSkipPhase(classification.tier, phaseId, input, decisionState, i, phaseRoute);
+    skipDecisions.set(phaseId, decision);
+  }
+
+  return {
+    classification,
+    budget,
+    synthesisBudget,
+    phaseSkipDecisions: skipDecisions,
+    preflightSufficiency: preflight,
+  };
+}
+
+export function checkBudgetExceeded(
+  tier: GovernorTier,
+  callCount: number,
+  elapsedMs: number,
+): { exceeded: boolean; reason: string | null } {
+  const budget = TIER_BUDGETS[tier];
+  if (callCount > budget.maxCalls) {
+    return { exceeded: true, reason: `Call budget exceeded: ${callCount}/${budget.maxCalls} calls for ${tier} tier` };
+  }
+  if (elapsedMs > budget.maxTimeMs) {
+    return { exceeded: true, reason: `Time budget exceeded: ${elapsedMs}ms/${budget.maxTimeMs}ms for ${tier} tier` };
+  }
+  return { exceeded: false, reason: null };
+}
+
+export function buildEscalationEvent(
+  sessionId: number,
+  fromTier: GovernorTier,
+  toTier: GovernorTier,
+  reason: string,
+  phaseIndex: number,
+): EscalationEvent {
+  return {
+    sessionId,
+    fromTier,
+    toTier,
+    reason,
+    timestamp: Date.now(),
+    phaseIndex,
+  };
+}
+
+export async function logClassificationTelemetry(
+  sessionId: number,
+  telemetry: ClassificationTelemetry,
+): Promise<void> {
+  try {
+    await logTelemetryEvent(sessionId, {
+      event: "governor_classification",
+      timestamp_ms: Date.now(),
+      run_id: String(sessionId),
+      module_id: "GOVERNOR",
+      module_type: "routing",
+      attempt: 0,
+      tier: telemetry.assignedTier,
+      composite_score: telemetry.scores.composite,
+      hard_override: telemetry.hardOverride,
+      config_version: telemetry.configVersion,
+      retries_triggered: telemetry.retriesTriggered,
+      validation_failures: telemetry.validationFailures,
+      escalation_count: telemetry.escalationEvents.length,
+      latency_ms: telemetry.latencyMs,
+      final_outcome: telemetry.finalOutcome,
+      decision_type: telemetry.decisionType,
+    });
+
+    await logSessionEvent(sessionId, "governor_classification", {
+      assignedTier: telemetry.assignedTier,
+      scores: telemetry.scores,
+      hardOverride: telemetry.hardOverride,
+      configVersion: telemetry.configVersion,
+      retriesTriggered: telemetry.retriesTriggered,
+      validationFailures: telemetry.validationFailures,
+      escalationEvents: telemetry.escalationEvents.map(e => ({
+        fromTier: e.fromTier,
+        toTier: e.toTier,
+        reason: e.reason,
+        phaseIndex: e.phaseIndex,
+      })),
+      latencyMs: telemetry.latencyMs,
+      finalOutcome: telemetry.finalOutcome,
+      decisionType: telemetry.decisionType,
+    });
+  } catch (err) {
+    console.error(`[GOVERNOR] Failed to log classification telemetry for session ${sessionId}:`, err);
+  }
+}
+
+export async function logEscalation(
+  sessionId: number,
+  event: EscalationEvent,
+): Promise<void> {
+  try {
+    await logSessionEvent(sessionId, "governor_escalation", {
+      fromTier: event.fromTier,
+      toTier: event.toTier,
+      reason: event.reason,
+      phaseIndex: event.phaseIndex,
+      timestamp: event.timestamp,
+    });
+    console.log(`[GOVERNOR] Session ${sessionId}: ESCALATION ${event.fromTier} → ${event.toTier} at phase ${event.phaseIndex} — ${event.reason}`);
+  } catch (err) {
+    console.error(`[GOVERNOR] Failed to log escalation for session ${sessionId}:`, err);
+  }
+}
+
+export function extractMissingInputs(output: string): string[] {
+  const missingInputs: string[] = [];
+
+  const patterns = [
+    /(?:missing|need|require|lack)\s+(?:more\s+)?(?:information|data|context|details)\s+(?:about|on|regarding|for)\s+([^.!?\n]+)/gi,
+    /(?:without|lacking)\s+(?:knowing|understanding|seeing)\s+([^.!?\n]+)/gi,
+    /(?:unclear|unknown|unspecified):\s*([^.!?\n]+)/gi,
+    /(?:need to know|would need to know|must know|should specify)\s+([^.!?\n]+)/gi,
+    /(?:insufficient|incomplete)\s+(?:data|information|context)\s+(?:about|on|regarding|for)\s+([^.!?\n]+)/gi,
+  ];
+
+  for (const rx of patterns) {
+    let match: RegExpExecArray | null;
+    while ((match = rx.exec(output)) !== null) {
+      const extracted = match[1]?.trim();
+      if (extracted && extracted.length > 3 && extracted.length < 200 && !missingInputs.includes(extracted)) {
+        missingInputs.push(extracted);
+      }
+    }
+  }
+
+  if (missingInputs.length === 0) {
+    const lower = output.toLowerCase();
+    if (lower.includes("insufficient data") || lower.includes("not enough information")) {
+      missingInputs.push("Additional context or data to support a definitive conclusion");
+    }
+    if (lower.includes("ambiguous") || lower.includes("unclear")) {
+      missingInputs.push("Clarification of the specific scenario or parameters in question");
+    }
+  }
+
+  return missingInputs;
+}
+
+export function formatUnderdeterminedOutput(
+  currentOutput: string,
+  missingInputs?: string[],
+): string {
+  const conditionalGuidance = currentOutput.trim();
+  const resolvedMissing = missingInputs && missingInputs.length > 0 ? missingInputs : extractMissingInputs(currentOutput);
+  const missingSection = resolvedMissing.length > 0
+    ? `\n\nMISSING INPUTS:\nThe following information would be needed to provide a definitive answer:\n${resolvedMissing.map(m => `- ${m}`).join("\n")}`
+    : "";
+  const disclaimer = "\n\nNOTE: This response is conditional. The guidance above is based on available information but cannot be treated as a definitive recommendation without the missing inputs identified above.";
+
+  return `${conditionalGuidance}${missingSection}${disclaimer}`;
+}

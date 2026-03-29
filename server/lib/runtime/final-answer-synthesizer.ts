@@ -2,6 +2,7 @@ import { callOpenAI } from "./providers/openai";
 import type { ModelCallResult } from "./providers/openai";
 import { callAnthropic } from "./providers/anthropic";
 import { resolveServerApiKey } from "./providers/index";
+import { getSynthesisBudget, mapLegacyTier, type GovernorTier, type SynthesisBudget } from "./execution-governor";
 
 export interface SynthesisInput {
   originalUserInput: string;
@@ -13,6 +14,8 @@ export interface SynthesisInput {
   completionStatus: string;
   phaseCount: number;
   interactionSignal?: string | null;
+  governorTier?: GovernorTier;
+  preSynthesisDecisionType?: "deterministic" | "conditional" | "underdetermined";
 }
 
 export interface BreachTrace {
@@ -5665,6 +5668,12 @@ BEGIN.`;
 export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<SynthesisResult> {
   const systemPrompt = SYNTHESIS_SYSTEM_PROMPT;
 
+  const governorTier: GovernorTier = input.governorTier
+    ?? mapLegacyTier((input.routeProfile?.toLowerCase() as "express" | "standard" | "deep") || "standard");
+  const synthBudget: SynthesisBudget = getSynthesisBudget(governorTier);
+  const governorMaxAttempts = synthBudget.maxAttempts;
+  console.log(`[SYNTHESIS] Governor synthesis budget: tier=${governorTier}, policy=${synthBudget.policy}, maxAttempts=${governorMaxAttempts}, uncertaintyFallback=${synthBudget.uncertaintyFallback}`);
+
   let totalPrompt = 0;
   let totalCompletion = 0;
   let attemptCount = 0;
@@ -5738,6 +5747,38 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     console.error(`[SYNTHESIS] Step 1/5 FAILED:`, err?.message);
   }
 
+  if (attemptCount >= governorMaxAttempts) {
+    console.log(`[SYNTHESIS] Governor budget exhausted after ${attemptCount} attempts (max=${governorMaxAttempts}, tier=${governorTier}, policy=${synthBudget.policy})`);
+    if (synthBudget.uncertaintyFallback) {
+      const fallbackText = input.standardOutput?.trim() || input.phaseOutputs?.[input.phaseOutputs.length - 1]?.output?.trim() || "";
+      if (fallbackText.length > 0) {
+        const disclaimerOutput = `${fallbackText}\n\nNOTE: This response was produced under constrained synthesis (${governorTier} tier). Full validation was not completed. Treat this as preliminary guidance.`;
+        console.log(`[SYNTHESIS] Uncertainty fallback triggered — returning best available output with disclaimer (${fallbackText.length} chars)`);
+        console.log = origLog;
+        const vol = computeVolatility(lengthRecords);
+        return {
+          synthesizedOutput: disclaimerOutput,
+          tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
+          qualityPass: false,
+          resynthesized: false,
+          synthesisModeUsed: "primary",
+          synthesisAttemptCount: attemptCount,
+          synthesisFailureReason: `Governor budget exhausted — uncertainty fallback used: ${errors.join("; ")}`,
+          usedFailsafe: true,
+          failsafeQualityEvaluated: false,
+          completionTriggered,
+          completionAccepted,
+          overexpansionTriggered,
+          breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
+          ...vol,
+        };
+      }
+    }
+    console.log = origLog;
+    console.error(`[SYNTHESIS] GOVERNOR BUDGET LIMIT — stopped after ${attemptCount}/${governorMaxAttempts} attempts. Errors: ${errors.join("; ")}`);
+    throw new Error(`Governor synthesis budget exhausted (tier=${governorTier}, maxAttempts=${governorMaxAttempts}): ${errors.join("; ")}`);
+  }
+
   try {
     attemptCount++;
     console.log(`[SYNTHESIS] Step 2/5: Retry primary path...`);
@@ -5781,6 +5822,12 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     console.error(`[SYNTHESIS] Step 2/5 FAILED:`, err?.message);
   }
 
+  if (attemptCount >= governorMaxAttempts) {
+    console.log(`[SYNTHESIS] Governor budget exhausted after ${attemptCount} attempts (max=${governorMaxAttempts}, tier=${governorTier})`);
+    console.log = origLog;
+    throw new Error(`Governor synthesis budget exhausted (tier=${governorTier}, maxAttempts=${governorMaxAttempts}): ${errors.join("; ")}`);
+  }
+
   try {
     attemptCount++;
     console.log(`[SYNTHESIS] Step 3/5: Reduced synthesis (shorter context)...`);
@@ -5822,6 +5869,12 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     console.error(`[SYNTHESIS] Step 3/5 FAILED:`, err?.message);
   }
 
+  if (attemptCount >= governorMaxAttempts) {
+    console.log(`[SYNTHESIS] Governor budget exhausted after ${attemptCount} attempts (max=${governorMaxAttempts}, tier=${governorTier})`);
+    console.log = origLog;
+    throw new Error(`Governor synthesis budget exhausted (tier=${governorTier}, maxAttempts=${governorMaxAttempts}): ${errors.join("; ")}`);
+  }
+
   try {
     attemptCount++;
     console.log(`[SYNTHESIS] Step 4/5: Fallback synthesis from phase outputs...`);
@@ -5861,6 +5914,12 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     errors.push(lastFailureReason);
     breachCascade.push(`step4: ${lastFailureReason}`);
     console.error(`[SYNTHESIS] Step 4/5 FAILED:`, err?.message);
+  }
+
+  if (attemptCount >= governorMaxAttempts) {
+    console.log(`[SYNTHESIS] Governor budget exhausted after ${attemptCount} attempts (max=${governorMaxAttempts}, tier=${governorTier})`);
+    console.log = origLog;
+    throw new Error(`Governor synthesis budget exhausted (tier=${governorTier}, maxAttempts=${governorMaxAttempts}): ${errors.join("; ")}`);
   }
 
   try {

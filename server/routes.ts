@@ -62,6 +62,26 @@ import {
   getCertificationTier,
 } from "./lib/route-governance";
 import { runDepthCalibration, evaluateExpansionGate, evaluateFailSafeEscalation } from "./lib/depth-calibration";
+import {
+  classifyInput as governorClassifyInput,
+  logClassificationTelemetry,
+  logEscalation,
+  buildEscalationEvent,
+  checkRuntimeSufficiency,
+  checkBudgetExceeded,
+  classifyDecisionType,
+  classifyPreSynthesisDecisionType,
+  formatUnderdeterminedOutput,
+  mapLegacyTier,
+  preflightSufficiency as governorPreflightSufficiency,
+  applyPreflightToTier,
+  governorDetectRoute,
+  governorAdaptRoute,
+  governorValidateRoute,
+  registerLegacyRouteDelegates,
+  type GovernorTier,
+  type EscalationEvent,
+} from "./lib/runtime/execution-governor";
 import { generateCertificate } from "./lib/certificate-generator";
 import { generateProofCertificate } from "./lib/runtime/certificate-generator";
 import { sendCompletionNotification, sendRunCompletionEmail, sendRunStartEmail, sendStuckSessionNotification, isEmailConfigured } from "./lib/email-service";
@@ -314,6 +334,16 @@ async function runSequentialLoop(
 
   const startIndex = session?.currentPhaseIndex ?? 0;
 
+  const sessionAI = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
+  const persistedGovernorTier = sessionAI.governorTier as GovernorTier | undefined;
+  let governorTier: GovernorTier = persistedGovernorTier ?? governorClassifyInput(input).tier;
+  const governorLoopStartMs = Date.now();
+  let governorModelCallCount = 0;
+  const governorEscalationEvents: EscalationEvent[] = [];
+  let governorRetries = 0;
+  let governorValidationFailures = 0;
+  let governorFinalDecisionType: "deterministic" | "conditional" | "underdetermined" | null = null;
+
   try {
     let coreFailed = false;
 
@@ -470,6 +500,9 @@ async function runSequentialLoop(
         break;
       }
 
+      const callsUsed = (phaseResult as any).governorSkipped ? 0 : ((phaseResult as any).modelCallsConsumed ?? 1);
+      governorModelCallCount += callsUsed;
+
       if (phaseResult.success && currentPhaseId) {
         completedPhaseIds.add(currentPhaseId);
       }
@@ -477,29 +510,89 @@ async function runSequentialLoop(
       if (!phaseResult.success && !phaseResult.sessionComplete) {
         if (currentPhaseId && corePhaseIds.has(currentPhaseId)) {
           coreFailed = true;
+          governorValidationFailures++;
         }
       }
 
-      if (phaseResult.success && phaseResult.result?.output && currentPhaseId) {
-        const adaptation = evaluateRouteAdaptation(currentPhaseId, phaseResult.result.output, routePhases, completedPhaseIds, undefined, { originalInput: input });
-        if (adaptation.added.length > 0 || adaptation.removed.length > 0) {
-          routePhases = applyRouteAdaptation(routePhases, adaptation, completedPhaseIds);
-          await storage.updateSessionPhaseRoute(sessionId, routePhases);
-          for (const reason of adaptation.reasons) {
-            console.log(`[SEQ] Session ${sessionId} route adaptation: ${reason}`);
-          }
+      if (phaseResult.success && currentPhaseId && i <= 3) {
+        const currentSession = await storage.getSession(sessionId);
+        const aiState = (currentSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+        const decisionState = aiState.decisionState as import("./lib/runtime/decision-state").DecisionState | undefined;
+        const runtimeSuff = checkRuntimeSufficiency(sessionId, decisionState, governorTier, i);
+        if (runtimeSuff.shouldEscalate && runtimeSuff.escalationTarget) {
+          const escalation = buildEscalationEvent(sessionId, governorTier, runtimeSuff.escalationTarget, runtimeSuff.reason, i);
+          governorEscalationEvents.push(escalation);
+          governorTier = runtimeSuff.escalationTarget;
+          logEscalation(sessionId, escalation).catch(err => console.error(`[GOVERNOR] Escalation log failed:`, err));
           await storage.createAuditLog({
             sessionId,
-            action: "route_adaptation",
+            action: "governor_escalation",
             details: {
-              trigger: currentPhaseId,
-              added: adaptation.added,
-              removed: adaptation.removed,
-              reasons: adaptation.reasons,
-              newRouteLength: routePhases.length,
-              newRoute: routePhases,
+              fromTier: escalation.fromTier,
+              toTier: escalation.toTier,
+              reason: escalation.reason,
+              phaseIndex: i,
+              sufficiencyScore: runtimeSuff.sufficiencyScore,
             },
           });
+        }
+      }
+
+      const budgetCheck = checkBudgetExceeded(governorTier, governorModelCallCount, Date.now() - governorLoopStartMs);
+      if (budgetCheck.exceeded) {
+        console.log(`[GOVERNOR] Session ${sessionId}: Execution budget exceeded — ${budgetCheck.reason}. Terminating execution loop.`);
+        await storage.createAuditLog({
+          sessionId,
+          action: "governor_budget_exceeded",
+          details: {
+            tier: governorTier,
+            callCount: governorModelCallCount,
+            elapsedMs: Date.now() - governorLoopStartMs,
+            reason: budgetCheck.reason,
+            phaseIndex: i,
+            action: "execution_terminated",
+          },
+        });
+        break;
+      }
+
+      if (phaseResult.success && phaseResult.result?.output && currentPhaseId) {
+        const govAdapt = governorAdaptRoute(governorTier, currentPhaseId, phaseResult.result.output, routePhases, completedPhaseIds, undefined, { originalInput: input });
+        if (govAdapt.adaptation.added.length > 0 || govAdapt.adaptation.removed.length > 0) {
+          if (govAdapt.approved && govAdapt.newRoute) {
+            routePhases = govAdapt.newRoute;
+            await storage.updateSessionPhaseRoute(sessionId, routePhases);
+            for (const reason of govAdapt.adaptation.reasons) {
+              console.log(`[SEQ] Session ${sessionId} route adaptation: ${reason}`);
+            }
+            await storage.createAuditLog({
+              sessionId,
+              action: "route_adaptation",
+              details: {
+                trigger: currentPhaseId,
+                added: govAdapt.adaptation.added,
+                removed: govAdapt.adaptation.removed,
+                reasons: govAdapt.adaptation.reasons,
+                newRouteLength: routePhases.length,
+                newRoute: routePhases,
+                governorAuthority: govAdapt.authority,
+                governorApproval: govAdapt.reason,
+              },
+            });
+          } else {
+            console.log(`[GOVERNOR] Session ${sessionId}: Route adaptation REJECTED — ${govAdapt.reason}`);
+            await storage.createAuditLog({
+              sessionId,
+              action: "route_adaptation_rejected",
+              details: {
+                trigger: currentPhaseId,
+                proposedAdded: govAdapt.adaptation.added,
+                proposedRemoved: govAdapt.adaptation.removed,
+                governorAuthority: govAdapt.authority,
+                rejectionReason: govAdapt.reason,
+              },
+            });
+          }
         }
       }
 
@@ -518,6 +611,7 @@ async function runSequentialLoop(
     const totalRetries = allPhaseExecs.reduce((sum: number, p: any) => sum + (p.retries ?? 0), 0);
     const efRows = await storage.getEmergentFunctions().catch(err => { console.error(`[SEQ] Failed to get emergent functions:`, err); return []; });
     const efCount = efRows.filter((e: any) => e.firstSeenSessionId === sessionId || e.lastSeenSessionId === sessionId).length;
+    governorRetries = totalRetries;
     logTelemetryEvent(sessionId, {
       event: "run_completed",
       timestamp_ms: Date.now(),
@@ -530,7 +624,23 @@ async function runSequentialLoop(
       phase_count: allPhaseExecs.length,
       ef_count: efCount,
     }).catch(err => console.error(`[TELEMETRY] Failed to log run_completed for session ${sessionId}:`, err));
-    console.log(`[SEQ] Session ${sessionId} loop completed`);
+
+    const governorClassification = governorClassifyInput(input);
+    logClassificationTelemetry(sessionId, {
+      sessionId,
+      assignedTier: governorTier,
+      retriesTriggered: governorRetries,
+      validationFailures: governorValidationFailures,
+      escalationEvents: governorEscalationEvents,
+      latencyMs: Date.now() - governorLoopStartMs,
+      finalOutcome: coreFailed ? "completed_with_errors" : "completed",
+      configVersion: governorClassification.configVersion,
+      scores: governorClassification.scores,
+      hardOverride: governorClassification.hardOverride,
+      decisionType: governorFinalDecisionType,
+    }).catch(err => console.error(`[GOVERNOR] Lifecycle telemetry failed for session ${sessionId}:`, err));
+
+    console.log(`[SEQ] Session ${sessionId} loop completed (governor: tier=${governorTier}, calls=${governorModelCallCount}, escalations=${governorEscalationEvents.length}, elapsed=${Date.now() - governorLoopStartMs}ms)`);
 
     const finalSess = await storage.getSession(sessionId);
     const finalStatus = finalSess?.status || "completed";
@@ -696,6 +806,9 @@ async function runSequentialLoop(
         const interactionSignal = getInteractionSignal(sessionId);
 
         if (synthPhaseOutputs.length > 0 || synthStandard.length > 0) {
+          const preSynthDecisionType = classifyPreSynthesisDecisionType(synthPhaseOutputs, synthStandard);
+          console.log(`[GOVERNOR] Session ${sessionId}: Pre-synthesis decision type: ${preSynthDecisionType}`);
+
           const synthResult = await synthesizeFinalAnswer({
             originalUserInput: synthOriginalInput,
             phaseOutputs: synthPhaseOutputs,
@@ -706,8 +819,18 @@ async function runSequentialLoop(
             completionStatus: preSynthSession.status || "completed",
             phaseCount: synthPhaseRoute.length,
             interactionSignal,
+            governorTier,
+            preSynthesisDecisionType: preSynthDecisionType,
           });
           await storage.updateSessionSynthesizedOutput(sessionId, synthResult.synthesizedOutput);
+          const governorDecisionType = classifyDecisionType(synthResult.synthesizedOutput);
+          governorFinalDecisionType = governorDecisionType;
+
+          if (governorDecisionType === "underdetermined" || preSynthDecisionType === "underdetermined") {
+            const underdeterminedOutput = formatUnderdeterminedOutput(synthResult.synthesizedOutput);
+            await storage.updateSessionSynthesizedOutput(sessionId, underdeterminedOutput);
+            console.log(`[GOVERNOR] Session ${sessionId}: Decision type is underdetermined — applied conditional guidance output`);
+          }
           await storage.createAuditLog({
             sessionId,
             action: "synthesis_triggered",
@@ -719,9 +842,11 @@ async function runSequentialLoop(
               synthesisModeUsed: synthResult.synthesisModeUsed,
               synthesisAttemptCount: synthResult.synthesisAttemptCount,
               synthesisFailureReason: synthResult.synthesisFailureReason,
+              governorDecisionType,
+              governorTier,
             },
           });
-          console.log(`[SYNTHESIS] Session ${sessionId}: Sequential loop fallback synthesis complete (${synthResult.synthesizedOutput.length} chars, mode=${synthResult.synthesisModeUsed})`);
+          console.log(`[SYNTHESIS] Session ${sessionId}: Sequential loop fallback synthesis complete (${synthResult.synthesizedOutput.length} chars, mode=${synthResult.synthesisModeUsed}, decisionType=${governorDecisionType})`);
 
           try {
             const { extractDecisionStateFromSynthesis, enforcePostSynthesisContract } = await import("./lib/runtime/decision-state");
@@ -806,6 +931,9 @@ async function runSequentialLoop(
         const interactionSignal = getInteractionSignal(sessionId);
 
         if (safetyPhaseOutputs.length > 0 || safetyStandard.length > 0) {
+          const safetyPreSynthType = classifyPreSynthesisDecisionType(safetyPhaseOutputs, safetyStandard);
+          console.log(`[GOVERNOR] Session ${sessionId}: Safety net pre-synthesis decision type: ${safetyPreSynthType}`);
+
           const synthResult = await synthesizeFinalAnswer({
             originalUserInput: safetyInput,
             phaseOutputs: safetyPhaseOutputs,
@@ -816,9 +944,19 @@ async function runSequentialLoop(
             completionStatus: "completed",
             phaseCount: routePhases.length,
             interactionSignal,
+            governorTier,
+            preSynthesisDecisionType: safetyPreSynthType,
           });
 
           await storage.updateSessionSynthesizedOutput(sessionId, synthResult.synthesizedOutput);
+          const safetyDecisionType = classifyDecisionType(synthResult.synthesizedOutput);
+          governorFinalDecisionType = safetyDecisionType;
+
+          if (safetyDecisionType === "underdetermined" || safetyPreSynthType === "underdetermined") {
+            const underdeterminedOutput = formatUnderdeterminedOutput(synthResult.synthesizedOutput);
+            await storage.updateSessionSynthesizedOutput(sessionId, underdeterminedOutput);
+            console.log(`[GOVERNOR] Session ${sessionId}: Safety net decision type is underdetermined — applied conditional guidance output`);
+          }
           await storage.createAuditLog({
             sessionId,
             action: "final_synthesis_completed",
@@ -828,9 +966,11 @@ async function runSequentialLoop(
               synthesisModeUsed: synthResult.synthesisModeUsed,
               synthesisAttemptCount: synthResult.synthesisAttemptCount,
               trigger: "sequential_loop_safety_net",
+              governorDecisionType: safetyDecisionType,
+              governorTier,
             },
           });
-          console.log(`[SEQ-SYNTHESIS-SAFETY] Session ${sessionId}: Safety net synthesis complete via ${synthResult.synthesisModeUsed} (${synthResult.synthesizedOutput.length} chars)`);
+          console.log(`[SEQ-SYNTHESIS-SAFETY] Session ${sessionId}: Safety net synthesis complete via ${synthResult.synthesisModeUsed} (${synthResult.synthesizedOutput.length} chars, decisionType=${safetyDecisionType})`);
 
           try {
             const { extractDecisionStateFromSynthesis, enforcePostSynthesisContract: enforceSafety } = await import("./lib/runtime/decision-state");
@@ -1278,7 +1418,7 @@ const EXPRESS_CLOSING = ["phase_24"];
 const EXPRESS_ROUTE = ["phase_1", ...EXPRESS_CLOSING];
 const STANDARD_CLOSING = ["phase_23", "phase_24"];
 
-function detectPhaseRoute(input: string, inputContentType: "interpretive" | "factual", analysisType?: { categoryId: string; typeId: string } | null, goalClassification?: string | null): {
+export function _legacyDetectPhaseRoute(input: string, inputContentType: "interpretive" | "factual", analysisType?: { categoryId: string; typeId: string } | null, goalClassification?: string | null): {
   profile: "full" | "creative" | "analysis" | "psych" | "express";
   phaseIds: string[];
   rationale: string[];
@@ -1424,7 +1564,7 @@ interface RouteAdaptation {
 
 const COMPLEXITY_ESCALATION_SIGNALS: RegExp[] = [...ESCALATION_SIGNALS];
 
-function evaluateRouteAdaptation(
+export function _legacyEvaluateRouteAdaptation(
   completedPhaseId: string,
   spineOutput: string,
   currentRoute: string[],
@@ -1688,7 +1828,7 @@ function evaluateRouteAdaptation(
   return result;
 }
 
-function applyRouteAdaptation(currentRoute: string[], adaptation: RouteAdaptation, completedPhaseIds: Set<string>): string[] {
+export function _legacyApplyRouteAdaptation(currentRoute: string[], adaptation: RouteAdaptation, completedPhaseIds: Set<string>): string[] {
   const executedPrefix = currentRoute.filter(id => completedPhaseIds.has(id));
   const remainingTail = currentRoute.filter(id => !completedPhaseIds.has(id));
 
@@ -1753,6 +1893,12 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+  registerLegacyRouteDelegates(
+    _legacyDetectPhaseRoute,
+    _legacyEvaluateRouteAdaptation,
+    _legacyApplyRouteAdaptation,
+  );
+
   app.use(cookieParser());
 
   await registerAuthRoutes(app);
@@ -4788,7 +4934,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                 routeDepthLabel: getPublicRouteLabel("low-depth"),
               };
             })()
-          : detectPhaseRoute(input, inputContentType, null);
+          : governorDetectRoute(input, inputContentType, null).detectionResult;
         phaseRoute = detected.phaseIds;
         routeProfile = detected.profile;
         routeRationale = detected.rationale;
@@ -4893,6 +5039,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                 interactionSignal,
               });
               await storage.updateSessionSynthesizedOutput(session.id, synthResult.synthesizedOutput);
+              const testDecisionType = classifyDecisionType(synthResult.synthesizedOutput);
               await storage.createAuditLog({
                 sessionId: session.id,
                 action: "synthesis_triggered",
@@ -4902,9 +5049,10 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                   qualityPass: synthResult.qualityPass,
                   synthesisModeUsed: synthResult.synthesisModeUsed,
                   synthesisAttemptCount: synthResult.synthesisAttemptCount,
+                  governorDecisionType: testDecisionType,
                 },
               });
-              console.log(`[SYNTHESIS] Session ${session.id}: Test-run fallback synthesis complete (${synthResult.synthesizedOutput.length} chars, mode=${synthResult.synthesisModeUsed})`);
+              console.log(`[SYNTHESIS] Session ${session.id}: Test-run fallback synthesis complete (${synthResult.synthesizedOutput.length} chars, mode=${synthResult.synthesisModeUsed}, decisionType=${testDecisionType})`);
 
               try {
                 const { extractDecisionStateFromSynthesis, enforcePostSynthesisContract: enforceTest } = await import("./lib/runtime/decision-state");
@@ -7954,53 +8102,61 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       const lowDepthCandidate = isLowDepthCandidate(input.trim());
 
-      const detected: {
+      let detected: {
         profile: "full" | "creative" | "analysis" | "psych" | "express";
         phaseIds: string[];
         rationale: string[];
         complexityTier: ComplexityTier;
         routeMutationLog: RouteMutationLog;
         routeDepthLabel: string;
-      } = lowDepthCandidate
-        ? (() => {
-            const lowDepthPhases = ["phase_1", "phase_24"];
-            const rationale = ["Low-depth classifier: factual one-liner, routed to low-depth"];
-            const mutLog = createInitialMutationLog("express", lowDepthPhases, "Low-depth pre-router classification: simple factual prompt");
-            mutLog.lowDepthEntry = true;
-            return {
-              profile: "express" as const,
-              phaseIds: lowDepthPhases,
-              rationale,
-              complexityTier: "express" as ComplexityTier,
-              routeMutationLog: mutLog,
-              routeDepthLabel: getPublicRouteLabel("low-depth"),
-            };
-          })()
-        : detectPhaseRoute(input, inputContentType, analysisType);
+      };
 
       let complexityWarning: string | null = null;
 
-      if (executionModeUser === "express" && detected.complexityTier !== "express" && detected.phaseIds.length > 6) {
-        complexityWarning = "This input has significant depth. EXPRESS mode may miss important nuances. Consider ANALYZE for thorough results.";
-      }
-
-      if (executionModeUser === "express") {
-        const expressPhases = ["phase_1", "phase_24"];
-        detected.profile = "express";
-        detected.phaseIds = expressPhases;
-        detected.complexityTier = "express" as ComplexityTier;
-        detected.rationale.push("User selected EXPRESS mode — forced express pipeline");
-        detected.routeDepthLabel = getPublicRouteLabel("low-depth");
-      } else if (executionModeUser === "analyze") {
-        const fullRoute = detectPhaseRoute(input, inputContentType, analysisType);
-        if (fullRoute.phaseIds.length > detected.phaseIds.length) {
-          detected.profile = fullRoute.profile;
-          detected.phaseIds = fullRoute.phaseIds;
-          detected.complexityTier = fullRoute.complexityTier;
-          detected.routeMutationLog = fullRoute.routeMutationLog;
-          detected.routeDepthLabel = fullRoute.routeDepthLabel;
+      if (lowDepthCandidate) {
+        const lowDepthPhases = ["phase_1", "phase_24"];
+        const rationale = ["Low-depth classifier: factual one-liner, routed to low-depth"];
+        const mutLog = createInitialMutationLog("express", lowDepthPhases, "Low-depth pre-router classification: simple factual prompt");
+        mutLog.lowDepthEntry = true;
+        detected = {
+          profile: "express" as const,
+          phaseIds: lowDepthPhases,
+          rationale,
+          complexityTier: "express" as ComplexityTier,
+          routeMutationLog: mutLog,
+          routeDepthLabel: getPublicRouteLabel("low-depth"),
+        };
+      } else if (executionModeUser === "express") {
+        const govResult = governorDetectRoute(input, inputContentType, analysisType, null, "LOW");
+        detected = {
+          ...govResult.detectionResult,
+          profile: "express",
+          phaseIds: ["phase_1", "phase_24"],
+          complexityTier: "express" as ComplexityTier,
+          routeDepthLabel: getPublicRouteLabel("low-depth"),
+        };
+        detected.rationale.push("User selected EXPRESS mode — forced express pipeline via Governor");
+        if (govResult.detectionResult.phaseIds.length > 6) {
+          complexityWarning = "This input has significant depth. EXPRESS mode may miss important nuances. Consider ANALYZE for thorough results.";
         }
-        detected.rationale.push("User selected ANALYZE mode — enforced full analysis pipeline");
+      } else if (executionModeUser === "analyze") {
+        const govResult = governorDetectRoute(input, inputContentType, analysisType, null, "HIGH");
+        detected = govResult.detectionResult;
+        detected.rationale.push("User selected ANALYZE mode — enforced full analysis pipeline via Governor");
+        if (govResult.adjustments.length > 0) {
+          for (const adj of govResult.adjustments) {
+            detected.rationale.push(`[GOVERNOR] ${adj}`);
+          }
+        }
+      } else {
+        const govResult = governorDetectRoute(input, inputContentType, analysisType);
+        detected = govResult.detectionResult;
+        if (govResult.adjustments.length > 0) {
+          for (const adj of govResult.adjustments) {
+            detected.rationale.push(`[GOVERNOR] ${adj}`);
+          }
+          console.log(`[GOVERNOR] Initial route: tier=${govResult.tier}, adjustments=${govResult.adjustments.length} (${govResult.adjustments.join("; ")})`);
+        }
       }
 
       const routeProfile = detected.profile;
@@ -8119,6 +8275,39 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         },
       });
 
+      const governorClassification = governorClassifyInput(input);
+      const governorPreflight = governorPreflightSufficiency(input);
+      const governorSessionTier = applyPreflightToTier(governorPreflight, governorClassification.tier);
+
+      storage.updateSessionAdaptiveIntelligence(session.id, {
+        governorTier: governorSessionTier,
+        governorClassification: {
+          tier: governorClassification.tier,
+          scores: governorClassification.scores,
+          hardOverride: governorClassification.hardOverride,
+          configVersion: governorClassification.configVersion,
+        },
+        governorPreflight: {
+          pass: governorPreflight.pass,
+          estimatedComplexity: governorPreflight.estimatedComplexity,
+          signals: governorPreflight.signals,
+        },
+      }).catch(err => console.error(`[GOVERNOR] Failed to persist governor state for session ${session.id}:`, err));
+
+      logClassificationTelemetry(session.id, {
+        sessionId: session.id,
+        assignedTier: governorSessionTier,
+        retriesTriggered: 0,
+        validationFailures: 0,
+        escalationEvents: [],
+        latencyMs: 0,
+        finalOutcome: "initial_classification",
+        configVersion: governorClassification.configVersion,
+        scores: governorClassification.scores,
+        hardOverride: governorClassification.hardOverride,
+        decisionType: null,
+      }).catch(err => console.error(`[GOVERNOR] Telemetry logging failed for session ${session.id}:`, err));
+
       const selfCorrectionResult = runSelfCorrection(input, analysisType, detected.complexityTier);
 
       await logSelfCorrectionEvent(session.id, selfCorrectionResult);
@@ -8187,7 +8376,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       let activePhaseRoute = phaseRoute;
       if (selfCorrectionResult.executionPath === "AUTO_CORRECTED_EXECUTION" && effectiveAnalysisType) {
-        const correctedRoute = detectPhaseRoute(enrichedInput, inputContentType, effectiveAnalysisType);
+        const correctedRoute = governorDetectRoute(enrichedInput, inputContentType, effectiveAnalysisType).detectionResult;
         const allowReroute = correctedRoute.phaseIds.length <= phaseRoute.length
           || (detected.complexityTier === "deep");
         if (allowReroute) {
@@ -8217,7 +8406,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const goalValidation = await runGoalValidation(session.id, enrichedInput);
 
       if (goalValidation.classification !== "VALID") {
-        const reRouted = detectPhaseRoute(enrichedInput, inputContentType, effectiveAnalysisType ?? analysisType, goalValidation.classification);
+        const reRouted = governorDetectRoute(enrichedInput, inputContentType, effectiveAnalysisType ?? analysisType, goalValidation.classification).detectionResult;
         if (reRouted.phaseIds.length < activePhaseRoute.length) {
           activePhaseRoute = reRouted.phaseIds;
           await storage.updateSessionPhaseRoute(session.id, activePhaseRoute);
@@ -8407,18 +8596,27 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                   console.error(`[structure-stream] Extraction failed for session ${session.id}, phase ${currentPhaseId}:`, structErr);
                 }
               }
-              const adaptation = evaluateRouteAdaptation(currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: detected.routeMutationLog.lowDepthEntry === true, originalInput: input });
-              if (adaptation.added.length > 0 || adaptation.removed.length > 0) {
-                liveRoute = applyRouteAdaptation(liveRoute, adaptation, completedIds);
-                await storage.updateSessionPhaseRoute(session.id, liveRoute);
-                for (const reason of adaptation.reasons) {
-                  console.log(`[PUBLIC RUN] Session ${session.id} route adaptation: ${reason}`);
+              const govAdapt = governorAdaptRoute(governorSessionTier, currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: detected.routeMutationLog.lowDepthEntry === true, originalInput: input });
+              if (govAdapt.adaptation.added.length > 0 || govAdapt.adaptation.removed.length > 0) {
+                if (govAdapt.approved && govAdapt.newRoute) {
+                  liveRoute = govAdapt.newRoute;
+                  await storage.updateSessionPhaseRoute(session.id, liveRoute);
+                  for (const reason of govAdapt.adaptation.reasons) {
+                    console.log(`[PUBLIC RUN] Session ${session.id} route adaptation: ${reason}`);
+                  }
+                  await storage.createAuditLog({
+                    sessionId: session.id,
+                    action: "route_adaptation",
+                    details: { trigger: currentPhaseId, added: govAdapt.adaptation.added, removed: govAdapt.adaptation.removed, reasons: govAdapt.adaptation.reasons, newRouteLength: liveRoute.length, newRoute: liveRoute, governorAuthority: govAdapt.authority },
+                  });
+                } else {
+                  console.log(`[GOVERNOR] Session ${session.id}: Route adaptation REJECTED — ${govAdapt.reason}`);
+                  await storage.createAuditLog({
+                    sessionId: session.id,
+                    action: "route_adaptation_rejected",
+                    details: { trigger: currentPhaseId, proposedAdded: govAdapt.adaptation.added, proposedRemoved: govAdapt.adaptation.removed, governorAuthority: govAdapt.authority, rejectionReason: govAdapt.reason },
+                  });
                 }
-                await storage.createAuditLog({
-                  sessionId: session.id,
-                  action: "route_adaptation",
-                  details: { trigger: currentPhaseId, added: adaptation.added, removed: adaptation.removed, reasons: adaptation.reasons, newRouteLength: liveRoute.length, newRoute: liveRoute },
-                });
               }
             }
           }
@@ -8620,7 +8818,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         return res.status(503).json({ message: "No protocol available" });
       }
       const protocol = protocols[0];
-      const detected = detectPhaseRoute(input, inputContentType, analysisType);
+      const govCompResult = governorDetectRoute(input, inputContentType, analysisType);
+      const detected = govCompResult.detectionResult;
       const routeProfile = detected.profile;
       const phaseRoute = detected.phaseIds;
       const compRouteRationale = detected.rationale;
@@ -8742,7 +8941,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
         let compActivePhaseRoute = phaseRoute;
         if (compScResult.executionPath === "AUTO_CORRECTED_EXECUTION" && compEffectiveAnalysisType) {
-          const correctedCompRoute = detectPhaseRoute(compEnrichedInput, inputContentType, compEffectiveAnalysisType);
+          const correctedCompRoute = governorDetectRoute(compEnrichedInput, inputContentType, compEffectiveAnalysisType).detectionResult;
           if (detected.complexityTier !== "express" || correctedCompRoute.phaseIds.length <= phaseRoute.length) {
             compActivePhaseRoute = correctedCompRoute.phaseIds;
             await storage.updateSessionPhaseRoute(session.id, compActivePhaseRoute);
@@ -8752,7 +8951,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         const compGoalValidation = await runGoalValidation(session.id, compEnrichedInput);
 
         if (compGoalValidation.classification !== "VALID") {
-          const compReRouted = detectPhaseRoute(compEnrichedInput, inputContentType, compEffectiveAnalysisType ?? analysisType, compGoalValidation.classification);
+          const compReRouted = governorDetectRoute(compEnrichedInput, inputContentType, compEffectiveAnalysisType ?? analysisType, compGoalValidation.classification).detectionResult;
           if (compReRouted.phaseIds.length < compActivePhaseRoute.length) {
             compActivePhaseRoute = compReRouted.phaseIds;
             await storage.updateSessionPhaseRoute(session.id, compActivePhaseRoute);
@@ -8850,15 +9049,24 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                   } catch (structErr) {
                     console.error(`[structure-stream] Extraction failed for comp session ${currentSid}:`, structErr);
                   }
-                  const adaptation = evaluateRouteAdaptation(currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: detected.routeMutationLog.lowDepthEntry === true, originalInput: compEnrichedInput });
-                  if (adaptation.added.length > 0 || adaptation.removed.length > 0) {
-                    liveRoute = applyRouteAdaptation(liveRoute, adaptation, completedIds);
-                    await storage.updateSessionPhaseRoute(currentSid, liveRoute);
-                    await storage.createAuditLog({
-                      sessionId: currentSid,
-                      action: "route_adaptation",
-                      details: { trigger: currentPhaseId, added: adaptation.added, removed: adaptation.removed, reasons: adaptation.reasons, newRouteLength: liveRoute.length },
-                    });
+                  const govAdapt = governorAdaptRoute(governorSessionTier, currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: detected.routeMutationLog.lowDepthEntry === true, originalInput: compEnrichedInput });
+                  if (govAdapt.adaptation.added.length > 0 || govAdapt.adaptation.removed.length > 0) {
+                    if (govAdapt.approved && govAdapt.newRoute) {
+                      liveRoute = govAdapt.newRoute;
+                      await storage.updateSessionPhaseRoute(currentSid, liveRoute);
+                      await storage.createAuditLog({
+                        sessionId: currentSid,
+                        action: "route_adaptation",
+                        details: { trigger: currentPhaseId, added: govAdapt.adaptation.added, removed: govAdapt.adaptation.removed, reasons: govAdapt.adaptation.reasons, newRouteLength: liveRoute.length, governorAuthority: govAdapt.authority },
+                      });
+                    } else {
+                      console.log(`[GOVERNOR] Session ${currentSid}: Comp route adaptation REJECTED — ${govAdapt.reason}`);
+                      await storage.createAuditLog({
+                        sessionId: currentSid,
+                        action: "route_adaptation_rejected",
+                        details: { trigger: currentPhaseId, proposedAdded: govAdapt.adaptation.added, proposedRemoved: govAdapt.adaptation.removed, governorAuthority: govAdapt.authority, rejectionReason: govAdapt.reason },
+                      });
+                    }
                   }
                 }
               }

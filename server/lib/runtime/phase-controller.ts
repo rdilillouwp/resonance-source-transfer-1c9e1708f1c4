@@ -17,7 +17,9 @@ import { getMemoryContext } from "../memory-gate";
 import { createHash } from "crypto";
 import { createInitialDecisionState, mergeStateDelta, extractStateDeltaFromPhaseOutput, type DecisionState, type StateTransitionRecord } from "./decision-state";
 import { detectPhaseCorruption, buildCorruptionRetryContext, createRunIntegrity, validateTerminalTruth, MAX_CORRUPTION_RECOVERY_ATTEMPTS, type RunIntegrity } from "./corruption-detector";
-import { runSufficiencyGate, isEnhancingPhase, isPsychEligibleInput, evaluateTerminalExit, getLastCoreCriticalPhaseIndex, type SufficiencyGateResult } from "./sufficiency-gate";
+import { isEnhancingPhase } from "./sufficiency-gate";
+import { evaluateTerminalExitDecision } from "./execution-governor";
+import { shouldSkipPhase as governorShouldSkipPhase, classifyInput as governorClassifyInput, mapLegacyTier, type PhaseSkipDecision, type GovernorTier } from "./execution-governor";
 
 const sessionTransitionLogs = new Map<number, StateTransitionRecord[]>();
 const sessionRunIntegrity = new Map<number, RunIntegrity>();
@@ -413,7 +415,10 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
     }
 
     if (!leanSynthesisUsed && (synthPhaseOutputs.length > 0 || synthStandard.length > 0)) {
-      console.log(`[SYNTHESIS] Session ${sessionId}: Starting synthesis recovery ladder from ${synthPhaseOutputs.length} phase outputs...${interactionSignal ? ` (interaction: ${interactionSignal})` : ""}`);
+      const synthSessionForTier = await storage.getSession(sessionId);
+      const synthAIForTier = (synthSessionForTier?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const synthGovernorTier = synthAIForTier.governorTier as GovernorTier | undefined;
+      console.log(`[SYNTHESIS] Session ${sessionId}: Starting synthesis recovery ladder from ${synthPhaseOutputs.length} phase outputs...${interactionSignal ? ` (interaction: ${interactionSignal})` : ""}${synthGovernorTier ? ` (governorTier: ${synthGovernorTier})` : ""}`);
       const synthResult = await synthesizeFinalAnswer({
         originalUserInput: synthOriginalInput,
         phaseOutputs: synthPhaseOutputs,
@@ -424,6 +429,7 @@ async function finalizeSession(sessionId: number, userInput: string): Promise<{ 
         completionStatus: "completed",
         phaseCount: synthPhaseRoute.length,
         interactionSignal,
+        governorTier: synthGovernorTier,
       });
 
       await storage.updateSessionSynthesizedOutput(sessionId, synthResult.synthesizedOutput);
@@ -1086,28 +1092,50 @@ async function advanceSessionInner(
     }
   }
 
-  const CONTENT_TYPE_SKIP_MAP: Record<string, { requiresAny: RegExp[] }> = {
-    phase_7: { requiresAny: [/\blyric/i, /\bsong\b/i, /\bmusic\b/i, /\bartist/i, /\balbum\b/i, /\bstory\b/i, /\bpoem\b/i, /\bcreative\s+writ/i] },
-    phase_12: { requiresAny: [/\blyric/i, /\bsong\b/i, /\bmusic\b/i, /\bartist/i, /\bmelod/i, /\bgenre\b/i, /\bband\b/i] },
-    phase_8: { requiresAny: [/\bplatform\b/i, /\bsocial\s+media\b/i, /\byoutube\b/i, /\btiktok\b/i, /\binstagram\b/i, /\btwitter\b/i, /\breddit\b/i, /\bpost\b/i, /\bpublish/i] },
-  };
+  const phaseIds = phases.map((p: any) => p.id);
+  const sessionAI = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
+  const currentStateForGov = sessionAI.decisionState as DecisionState | undefined;
+  const persistedTier = sessionAI.governorTier as GovernorTier | undefined;
+  const governorTier: GovernorTier = persistedTier ?? governorClassifyInput(userInput).tier;
 
-  const skipRule = CONTENT_TYPE_SKIP_MAP[currentPhase.id];
-  if (skipRule && !skipRule.requiresAny.some(rx => rx.test(userInput))) {
+  const governorSkipDecision: PhaseSkipDecision = governorShouldSkipPhase(
+    governorTier,
+    currentPhase.id,
+    userInput,
+    currentStateForGov,
+    currentPhaseIndex,
+    phaseIds,
+  );
+
+  if (governorSkipDecision.skip) {
     const skipNextIndex = currentPhaseIndex + 1;
     await storage.updateSessionStatus(sessionId, "in_progress", skipNextIndex);
+
+    const isContentTypeSkip = governorSkipDecision.reason.includes("Content type mismatch");
+    const isPsychSkip = governorSkipDecision.reason.includes("Psych phase gated");
+
+    const auditAction = isContentTypeSkip ? "phase_skipped_irrelevant"
+      : isPsychSkip ? "phase_skipped_psych_irrelevant"
+      : "phase_skipped_sufficiency";
+
     await storage.createAuditLog({
       sessionId,
-      action: "phase_skipped_irrelevant",
-      details: { phaseId: currentPhase.id, phaseName: currentPhase.name, reason: "Content type mismatch — no relevant signals in input" },
+      action: auditAction,
+      details: {
+        phaseId: currentPhase.id,
+        phaseName: currentPhase.name,
+        reason: governorSkipDecision.reason,
+        authority: governorSkipDecision.authority,
+      },
     });
-    console.log(`[SKIP] Session ${sessionId}: Skipping ${currentPhase.id} (${currentPhase.name}) — irrelevant to input content`);
+    console.log(`[GOVERNOR] Session ${sessionId}: Skipping ${currentPhase.id} (${currentPhase.name}) — ${governorSkipDecision.reason}`);
     return {
       success: true,
       hardlocked: false,
       sessionComplete: false,
       nextPhaseIndex: skipNextIndex,
-      message: `Phase ${currentPhaseIndex + 1} (${currentPhase.name}) skipped — not relevant to input content.`,
+      message: `Phase ${currentPhaseIndex + 1} (${currentPhase.name}) skipped — ${governorSkipDecision.reason}`,
+      governorSkipped: true,
     };
   }
 
@@ -1173,70 +1201,6 @@ async function advanceSessionInner(
     }
   }
 
-  if (currentPhaseIndex > 0 && currentPhase.id.startsWith("psych_") && !isPsychEligibleInput(userInput)) {
-    const currentAIForPsych = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
-    const currentStateForPsych = currentAIForPsych.decisionState as DecisionState | undefined;
-    const { evaluateSufficiency } = await import("./sufficiency-gate");
-    const psychSuffCheck = evaluateSufficiency(currentStateForPsych);
-    const decisionUnstable = !psychSuffCheck.sufficient || psychSuffCheck.score < 6;
-
-    if (!decisionUnstable) {
-      const skipNextIndex = currentPhaseIndex + 1;
-      await storage.updateSessionStatus(sessionId, "in_progress", skipNextIndex);
-      await storage.createAuditLog({
-        sessionId,
-        action: "phase_skipped_psych_irrelevant",
-        details: {
-          phaseId: currentPhase.id,
-          phaseName: currentPhase.name,
-          reason: "Psych phase gated — input not identity-heavy/emotionally structured and decision is stable",
-          sufficiencyScore: psychSuffCheck.score,
-        },
-      });
-      console.log(`[PSYCH-GATE] Session ${sessionId}: Skipping psych phase ${currentPhase.id} — input not psych-eligible and decision stable (score=${psychSuffCheck.score}/9)`);
-      return {
-        success: true,
-        hardlocked: false,
-        sessionComplete: false,
-        nextPhaseIndex: skipNextIndex,
-        message: `Phase ${currentPhaseIndex + 1} (${currentPhase.name}) skipped — psych phase not warranted by input content.`,
-      };
-    } else {
-      console.log(`[PSYCH-GATE] Session ${sessionId}: Retaining psych phase ${currentPhase.id} despite non-psych input — decision unstable (score=${psychSuffCheck.score}/9)`);
-    }
-  }
-
-  const phaseIds = phases.map((p: any) => p.id);
-  const lastCoreCriticalIdx = getLastCoreCriticalPhaseIndex(phaseIds);
-  if (currentPhaseIndex > 0 && currentPhaseIndex > lastCoreCriticalIdx && isEnhancingPhase(currentPhase.id) && !currentPhase.id.startsWith("psych_")) {
-    const currentAIForGate = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
-    const currentStateForGate = currentAIForGate.decisionState as DecisionState | undefined;
-    const gateResult = runSufficiencyGate(currentStateForGate, phaseIds, currentPhaseIndex, userInput);
-
-    if (gateResult.gateTriggered && gateResult.skippablePhaseIds.includes(currentPhase.id)) {
-      const skipNextIndex = currentPhaseIndex + 1;
-      await storage.updateSessionStatus(sessionId, "in_progress", skipNextIndex);
-      await storage.createAuditLog({
-        sessionId,
-        action: "phase_skipped_sufficiency",
-        details: {
-          phaseId: currentPhase.id,
-          phaseName: currentPhase.name,
-          reason: "Sufficiency gate passed — enhancing phase skipped",
-          sufficiencyScore: gateResult.sufficiency.score,
-          leanSynthesisEligible: gateResult.leanSynthesisEligible,
-        },
-      });
-      console.log(`[SUFFICIENCY-GATE] Session ${sessionId}: Skipping enhancing phase ${currentPhase.id} (${currentPhase.name}) — sufficiency score=${gateResult.sufficiency.score}/9`);
-      return {
-        success: true,
-        hardlocked: false,
-        sessionComplete: false,
-        nextPhaseIndex: skipNextIndex,
-        message: `Phase ${currentPhaseIndex + 1} (${currentPhase.name}) skipped — sufficiency gate passed (score=${gateResult.sufficiency.score}/9).`,
-      };
-    }
-  }
 
   let evidenceCredibilityContext: string | null = null;
   let quarantinedEvidenceItemIds: Set<string> = new Set();
@@ -1767,7 +1731,7 @@ async function advanceSessionInner(
       const postMergeSession = await storage.getSession(sessionId);
       const postMergeAI = (postMergeSession?.adaptiveIntelligence as Record<string, unknown>) || {};
       const postMergeState = postMergeAI.decisionState as DecisionState | undefined;
-      const terminalCheck = evaluateTerminalExit(postMergeState);
+      const terminalCheck = evaluateTerminalExitDecision(postMergeState);
 
       if (terminalCheck.shouldTerminate && currentPhaseIndex + 1 < phases.length) {
         const remainingPhases = phases.slice(currentPhaseIndex + 1);
@@ -1775,13 +1739,14 @@ async function advanceSessionInner(
 
         if (allRemainingEnhancing) {
           terminalExitTriggered = true;
-          console.log(`[TERMINAL-EXIT] Session ${sessionId}: Terminal exit triggered after ${currentPhase.id} — ${terminalCheck.reason} (${remainingPhases.length} enhancing phases skipped)`);
+          console.log(`[GOVERNOR/TERMINAL-EXIT] Session ${sessionId}: Terminal exit triggered after ${currentPhase.id} — ${terminalCheck.reason} (authority: ${terminalCheck.authority}, ${remainingPhases.length} enhancing phases skipped)`);
           await storage.createAuditLog({
             sessionId,
             action: "terminal_exit_triggered",
             details: {
               afterPhaseId: currentPhase.id,
               reason: terminalCheck.reason,
+              authority: terminalCheck.authority,
               remainingPhasesSkipped: remainingPhases.map((p: any) => p.id),
               allRemainingWereEnhancing: true,
             },
@@ -1876,6 +1841,7 @@ async function advanceSessionInner(
     dependencyViolation: false,
     adapterNote: adapterTranslated ? "External observation schema detected and translated to Phase I structure." : undefined,
     ecpeSummary,
+    modelCallsConsumed: 1 + (integrity.recoveryAttempted ? Math.min(integrity.corruptionReasons.length, MAX_CORRUPTION_RECOVERY_ATTEMPTS) : 0),
   };
   } finally {
     clearInterval(heartbeatInterval);

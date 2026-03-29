@@ -1,7 +1,7 @@
 # RESONANCE Runtime Engine
 
 ## Overview
-RESONANCE Runtime Engine is a full-stack application for multi-phase AI content analysis and structured output generation. Its core purpose is to provide a reliable, certifiable, and reproducible AI content generation platform through "Controlled AI, Certified Output." This is achieved via strict phase sequencing, deterministic validation, robust retry logic, global constraint enforcement, and verifiable execution proofs. The project aims to deliver trustworthy and consistent AI-generated content, focusing on advanced analysis, content synthesis, and proof-of-execution capabilities, with a business vision to be a leading platform for certifiable AI outputs.
+RESONANCE Runtime Engine is a full-stack application for multi-phase AI content analysis and structured output generation. Its core purpose is to provide a reliable, certifiable, and reproducible AI content generation platform, enforcing "Controlled AI, Certified Output." This is achieved through strict phase sequencing, deterministic validation, robust retry logic, global constraint enforcement, and verifiable execution proofs. The project aims to deliver trustworthy and consistent AI-generated content through advanced analysis, content synthesis, and proof-of-execution capabilities, ensuring high integrity and certifiability in AI outputs.
 
 ## User Preferences
 - I prefer a premium command-platform visual design with a three-zone layout (left sidebar, center workspace, right telemetry panel).
@@ -32,26 +32,30 @@ The application has distinct Public User Interface and Admin Control Panel layer
 **Frontend:**
 - **Technology Stack**: React, TypeScript, Vite, Wouter, TanStack Query, Shadcn/ui, and Tailwind CSS.
 - **UI/UX**: Dark mode, three-zone layout, cyberpunk/luxury color palette, specific typography (Orbitron, JetBrains Mono, Inter), analysis type selection, image upload, comparative analysis panels, telemetry display, proof modal, and reproducibility features.
+- **Visualization**: CircularProtocolEngine for progress visualization and InsightFeed for contextual messages.
 - **Admin Interface**: Dedicated navigation for sessions, analytics, intelligence, downloads, and settings.
 
 **Backend:**
 - **Technology Stack**: Express.js, TypeScript, PostgreSQL (Drizzle ORM).
-- **Core Engine**: Manages commercial and psychological phases with validation, retry logic, hardlock management, audit logging, and global constraint enforcement, implementing adaptive phase routing, self-correction, auto-recovery, and a 3-tier certification integrity score system.
+- **Core Engine**: Manages commercial and psychological phases with validation, retry logic, hardlock management, audit logging, and global constraint enforcement, including adaptive phase routing, self-correction, auto-recovery, and a 3-tier certification integrity score system.
+- **Emergent Function Detection Layer (EFDL)**: Monitors and manages novel AI behaviors.
 - **Canonical Proof Chain (v2)**: Ensures verifiable execution proofs using a unified hashing formula.
 - **Final Answer Synthesis Engine with Recovery Ladder**: Transforms multi-phase protocol output into human-readable answers via a 5-step recovery ladder. Includes a Scan Layer for non-factual outputs, structural validation, and enforcement repairs. Domain detection supports 4 categories (startup, workplace, compliance, general).
 - **Integrated Decision Stack**: Executes phases with shared `DecisionRuntimeState` ensuring constraint enforcement and consistency across phases. It includes shared state management, state injection, phase gating, various validators (e.g., `validatePrimaryRiskAlignment`, `validateInstructionCompliance`), state extractors, and instruction repair mechanisms.
 - **Public Session Evidence Layer**: Provides public-facing session details including synthesis, comparative analysis, objective scorecard, execution profile, proof verification, and a phase timeline, accessible via a dedicated `/verify` page.
-- **Decision Proof Objects**: Standardized objects containing input_hash, decision, primary_risk, reasoning_fingerprint, constraint_map, confidence, execution_hash (SHA-256), HMAC signature, and deterministic replay data, stored in `decision_proof_objects` table.
-- **External Verification Layer**: The `/v1/verify` endpoint recomputes execution hashes, validates HMAC signatures, and cross-checks against stored proofs for Decision Proof Objects.
-- **Enterprise Audit API**: Authenticated `/v1/audit` endpoints provide structured JSON audit records.
+- **Decision Proof Objects**: Standardized, HMAC-signed objects containing input hashes, decisions, risks, reasoning fingerprints, confidence, execution hashes, and deterministic replay data, stored in `decision_proof_objects` table for tamper resistance.
+- **External Verification Layer**: Endpoint (`/v1/verify`) for validating both legacy hash chain proofs and Decision Proof Objects by recomputing hashes and validating HMAC signatures.
+- **Enterprise Audit API**: Authenticated endpoints (`/v1/audit`) for structured JSON audit records of sessions.
 - **Proof Certificate Export**: Downloadable self-contained HTML proof certificate for certified sessions.
 - **Output Bundle System**: Stores structured JSON bundles of completed sessions.
 - **Execution Mode & Permission System**: Two-tier role system with immutable logging for administrative overrides.
 - **Billing & API Access System**: Manages organizations, API keys, protocol tiers, entitlements, and credits.
 - **Domain-Specific Prompt Framing**: Utilizes domain-specific heading maps and system prompt contexts.
+- **User Intelligence & Risk Profiling**: Incorporates IP geolocation, behavioral aggregation, and AI risk scoring.
+- **Multi-Perspective Analysis Engine**: Normalizes requests and dynamically selects analysis perspectives.
 - **User Account System**: Includes email/password, OAuth (Google/GitHub), TOTP 2FA, email verification, and password reset functionalities.
 - **Security Architecture**: Employs httpOnly, secure, sameSite:lax cookies and cryptographic state parameter validation for OAuth.
-- **Adaptive Calibration Intake System**: Multi-step onboarding questionnaire for new users building persistent calibration profiles.
+- **Adaptive Calibration Intake System**: Multi-step onboarding questionnaire for new users.
 - **Benchmark Dataset System**: Curated datasets for automated comparison scoring and regression testing.
 - **Human Evaluation Tool**: Interface for blind A/B comparison of AI outputs by human reviewers.
 - **Hidden Cognition / Public Decision Layer**: Splits internal reasoning from a clean V2 public decision output, enforced by validators to prevent private leakage.
@@ -64,9 +68,24 @@ The application has distinct Public User Interface and Admin Control Panel layer
 - **Confidence Unification**: Ensures a single confidence value flows from the post-synthesis evaluator through the state and into public output.
 - **Corruption Recovery & Hard Fail Enforcement**: Detects and attempts to recover from corruption per phase. Unrecoverable corruption leads to hardlock.
 - **Session Finalization Pipeline**: A consolidated function for comprehensive session completion, including quality gates and scoring.
+- **Execution Governor**: Sole authority for all routing decisions, including complexity classification, tier assignment (LOW/MEDIUM/HIGH), execution budgets, synthesis budgets, phase skip decisions, runtime sufficiency hooks, route adaptation authorization, and pre-synthesis decision type classification. Module: `server/lib/runtime/execution-governor.ts`.
 - **Content-Aware Phase Skipping**: Dynamically skips irrelevant phases to optimize execution.
-- **Dual-Mode Execution (EXPRESS/ANALYZE)**: Users select between full calibrated routes (ANALYZE) and a 2-phase pipeline (EXPRESS).
+- **Dual-Mode Execution (EXPRESS/ANALYZE)**: Allows users to select between full calibrated routes (ANALYZE) and a 2-phase pipeline (EXPRESS).
+- **Phase Result Cache**: In-memory, hash-based cache for benchmark mode.
+- **Synthesis Isolation Harness**: Tools for independent testing and auditing of the synthesis engine.
+- **Live Structure Stream**: Second output channel for invariant structural insights during multi-phase processing.
 
+**System Boundary & Domain Positioning**
+- **System Role**: Post-model decision enforcement layer.
+- **System Boundary**: Defined in `server/lib/system-boundary.ts`, ensuring the system always post-processes model output and enforces structure.
+- **Domain Wedge**: Enterprise AI Decision Enforcement, defined in `server/lib/domain-wedge.ts`, including constraint templates and domain validation rules.
+- **REST API Spec**: OpenAPI-style specification in `server/api-spec.ts`.
+- **Health Endpoint**: GET `/v1/health` for system status.
+- **System Manifest**: GET `/v1/system-manifest` for full system boundary and domain manifests.
+
+**Integration SDKs**
+- **Node.js SDK**: `sdk/node/index.ts` — TypeScript client (`ResonanceClient`) wrapping all REST API endpoints.
+- **Python SDK**: `sdk/python/resonance_sdk.py` — Python client (`ResonanceClient`) with type hints.
 ## External Dependencies
 - **Database**: PostgreSQL
 - **AI Providers**: OpenAI GPT, Anthropic Claude, Google Gemini
