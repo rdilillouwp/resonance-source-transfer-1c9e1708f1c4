@@ -37,6 +37,7 @@ import { InviteGate } from "@/components/home/invite-gate";
 import { ApiAccessRequestDialog } from "@/components/home/modals";
 import { POLLING_INTERVAL_ACTIVE_MS, POLLING_INTERVAL_IDLE_MS } from "@shared/constants";
 import { PatentNoticeFooter } from "@/components/patent-notice";
+import { AttestationSummary } from "@/components/shared/attestation-summary";
 import { LegalFooterLinks } from "@/components/legal-footer";
 import { OnboardingOverlay, useOnboarding } from "@/components/home/onboarding-overlay";
 import { WheelLegend } from "@/components/home/wheel-legend";
@@ -1105,7 +1106,7 @@ export default function PublicHome() {
                       {/* ── Result Tabs — visible when run is active or finished ── */}
                       {isRunActive && (() => {
                         const hasDiffContent = runState === "completed" && !!status?.standardOutput && !!status?.protocolOutput;
-                        const hasCertContent = isAdmin && isFinished;
+                        const hasCertContent = isFinished;
                         const tabs: { key: ResultTab; label: string }[] = [
                           { key: "results", label: "Results" },
                           ...(hasDiffContent ? [{ key: "analysis" as ResultTab, label: "Analysis" }] : []),
@@ -1228,6 +1229,29 @@ export default function PublicHome() {
                       </div>
 
 
+                      {/* ── Certification: Attestation Summary (all users) ── */}
+                      {resultTab === "certification" && isFinished && status && (
+                        <div className="space-y-3">
+                          <AttestationSummary
+                            runId={status.proof?.runId}
+                            protocolVersion={status.proof?.protocolVersion}
+                            integrityScore={status.integrityScore}
+                            certificationTier={status.certificationTier}
+                            qualityGatePassed={status.qualityGatePassed}
+                            completedCount={status.completedCount}
+                            routePhaseCount={status.routePhaseCount}
+                            totalRetries={status.totalRetries}
+                            status={status.status}
+                            mode={isAdmin ? "Admin" : "Standard"}
+                          />
+                        </div>
+                      )}
+
+                      {/* ── Certification: Execution Trace (all users, filtered by role) ── */}
+                      {resultTab === "certification" && isFinished && status?.executionTrace && status.executionTrace.length > 0 && (
+                        <ExecutionTracePanel signals={status.executionTrace} isAdmin={isAdmin} />
+                      )}
+
                       {/* ── System Mode: Phase Timeline + Execution Proof ── */}
                       {resultTab === "certification" && isFinished && outputMode === "system" && status?.phaseTimeline && (
                         <div className="space-y-3">
@@ -1237,9 +1261,6 @@ export default function PublicHome() {
                               <ExecutionProofPanel proof={status.proof} integrityScore={status.integrityScore} />
                             )}
                           </div>
-                          {status.executionTrace && status.executionTrace.length > 0 && (
-                            <ExecutionTracePanel signals={status.executionTrace} />
-                          )}
                         </div>
                       )}
 

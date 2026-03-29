@@ -644,8 +644,8 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
         </div>
       )}
 
-      {showSection("certification") && isAdmin && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && status?.phaseTimeline && (
-        <PhaseBreakdownSection phaseTimeline={status.phaseTimeline} />
+      {showSection("certification") && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && status?.phaseTimeline && (
+        <PhaseBreakdownSection phaseTimeline={status.phaseTimeline} isAdmin={!!isAdmin} />
       )}
 
       {showSection("actions") && isAdmin && runState === "completed" && sessionId && (

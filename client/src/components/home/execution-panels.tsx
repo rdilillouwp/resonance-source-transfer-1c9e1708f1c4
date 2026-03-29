@@ -101,13 +101,21 @@ export function PhaseExecutionTimeline({ phases }: { phases: PhaseTimelineEntry[
   );
 }
 
-export function ExecutionTracePanel({ signals }: { signals: ExecutionTraceSignal[] }) {
+export function ExecutionTracePanel({ signals, isAdmin = false }: { signals: ExecutionTraceSignal[]; isAdmin?: boolean }) {
   const statusColors: Record<string, string> = {
     PASS: "rgba(0,229,255,0.95)",
     FAILED: "rgba(255,92,92,0.8)",
     BLOCKED: "rgba(225,29,72,0.7)",
     SKIPPED: "rgba(255,255,255,0.2)",
     PARTIAL: "rgba(139,92,246,0.7)",
+  };
+
+  const standardStatusLabels: Record<string, string> = {
+    PASS: "Complete",
+    FAILED: "Incomplete",
+    BLOCKED: "Held",
+    SKIPPED: "Not Run",
+    PARTIAL: "Partial",
   };
 
   const coreSignals = signals.filter(s => s.pipeline === "core");
@@ -129,7 +137,7 @@ export function ExecutionTracePanel({ signals }: { signals: ExecutionTraceSignal
 
   const renderSignalRow = (s: ExecutionTraceSignal, idx: number) => {
     const phaseKey = normalizePhaseKey(s);
-    const phaseName = TRACE_PHASE_NAMES[phaseKey] || s.phaseName || `Step ${s.phase}`;
+    const phaseName = s.phaseName || TRACE_PHASE_NAMES[phaseKey] || `Step ${s.phase}`;
     const displayReason = s.blockReason ? humanizeReason(s.blockReason) : s.failureReason ? humanizeReason(s.failureReason) : s.skipReason ? humanizeReason(s.skipReason) : null;
 
     return (
@@ -139,23 +147,25 @@ export function ExecutionTracePanel({ signals }: { signals: ExecutionTraceSignal
             style={{ background: statusColors[s.status] || "rgba(255,255,255,0.08)", color: s.status === "SKIPPED" ? "rgba(255,255,255,0.3)" : "#0a0e14" }}>
             {s.phase}
           </div>
-          <span className="text-[12px] font-mono font-bold shrink-0 w-12" style={{ color: statusColors[s.status] || "rgba(255,255,255,0.3)" }}>
-            {s.status}
+          <span className="text-[12px] font-mono font-bold shrink-0 w-16" style={{ color: statusColors[s.status] || "rgba(255,255,255,0.3)" }}>
+            {isAdmin ? s.status : (standardStatusLabels[s.status] || s.status)}
           </span>
           <span className="text-[12px] font-mono text-white/55 flex-1 truncate">{phaseName}</span>
-          <span className="text-[12px] font-mono text-white/55 shrink-0">
-            {s.dependenciesVerified ? "ok" : "check"}
-          </span>
+          {isAdmin && (
+            <span className="text-[12px] font-mono text-white/55 shrink-0">
+              {s.dependenciesVerified ? "ok" : "check"}
+            </span>
+          )}
           <span className="text-[12px] font-mono text-white/55 shrink-0">
             {s.finished - s.started}ms
           </span>
         </div>
-        {s.stepHash && (
+        {isAdmin && s.stepHash && (
           <span className="text-[10px] font-mono pl-7 truncate" style={{ color: "rgba(0,229,255,0.4)" }} title={s.stepHash} data-testid={`text-step-hash-${s.phaseId || s.phase}`}>
             hash: {s.stepHash}
           </span>
         )}
-        {displayReason && (
+        {isAdmin && displayReason && (
           <span className="text-[12px] font-mono pl-7 truncate" style={{ color: s.blockReason ? "rgba(225,29,72,0.5)" : s.failureReason ? "rgba(255,92,92,0.5)" : "rgba(255,255,255,0.15)" }}>
             {displayReason}
           </span>
@@ -165,10 +175,10 @@ export function ExecutionTracePanel({ signals }: { signals: ExecutionTraceSignal
   };
 
   return (
-    <SystemBundleCard title="Step Execution Trace" icon={Activity}>
+    <SystemBundleCard title={isAdmin ? "Step Execution Trace" : "Execution Steps"} icon={Activity}>
       {coreSignals.length > 0 && (
         <div>
-          <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(0,229,255,0.88)" }}>Core Analysis (1-16)</div>
+          <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(0,229,255,0.88)" }}>{isAdmin ? "Core Analysis (1-16)" : "Analysis Steps"}</div>
           {coreSignals.map(renderSignalRow)}
           {coreGroupSummary && (
             <div className="text-[12px] font-mono px-2 py-1.5 mt-1 rounded" style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.12)", color: "rgba(0,229,255,0.7)" }}>
@@ -179,8 +189,8 @@ export function ExecutionTracePanel({ signals }: { signals: ExecutionTraceSignal
       )}
       {packagingSignals.length > 0 && (
         <div className="mt-2">
-          <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(0,229,255,0.88)" }}>Quality Assurance (17-21)</div>
-          {hasIncompleteCore && (
+          <div className="text-[12px] font-mono uppercase tracking-widest mb-1" style={{ color: "rgba(0,229,255,0.88)" }}>{isAdmin ? "Quality Assurance (17-21)" : "Quality Checks"}</div>
+          {isAdmin && hasIncompleteCore && (
             <div className="text-[12px] font-mono px-2 py-1 rounded mb-1" style={{ background: "rgba(225,29,72,0.08)", border: "1px solid rgba(225,29,72,0.15)", color: "rgba(225,29,72,0.6)" }}>
               Quality checks running on partial analysis results
             </div>

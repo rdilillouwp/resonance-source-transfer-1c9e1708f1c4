@@ -9583,8 +9583,7 @@ Be specific about content differences, not process details. Do not mention inter
         return { name: userNames[s.name] || s.name, state: s.state };
       });
 
-      const executionTrace = isAdmin
-        ? (() => {
+      const executionTrace = (() => {
             const phaseHashMap = new Map(
               phaseExecutions
                 .filter(pe => pe.stepHash)
@@ -9599,8 +9598,7 @@ Be specific about content differences, not process details. Do not mention inter
                 const hash = phaseId ? phaseHashMap.get(phaseId) : undefined;
                 return hash ? { ...details, stepHash: hash } : details;
               });
-          })()
-        : null;
+          })();
 
       const serverStartedAt = new Date(session.createdAt).getTime();
       const statusIsTerminal = ["completed", "hardlocked", "hardlocked_reviewable", "knowledge_gap", "cancelled"].includes(status);
@@ -9848,6 +9846,7 @@ Be specific about content differences, not process details. Do not mention inter
       const responsePayload: Record<string, any> = {
         sessionId,
         status: session.status,
+        isAdmin: isAdminViewer,
         ...(isAdminViewer ? { provider: session.provider } : {}),
         createdAt: session.createdAt,
         routeProfile: isAdminViewer ? (session.routeProfile || "full") : routeDepthLabel,

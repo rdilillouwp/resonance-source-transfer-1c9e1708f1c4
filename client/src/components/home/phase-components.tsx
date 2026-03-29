@@ -73,7 +73,7 @@ export function PhaseDotGrid({ phaseTimeline }: { phaseTimeline: PhaseTimelineEn
   );
 }
 
-export function PhaseBreakdownSection({ phaseTimeline }: { phaseTimeline: PhaseTimelineEntry[] }) {
+export function PhaseBreakdownSection({ phaseTimeline, isAdmin = false }: { phaseTimeline: PhaseTimelineEntry[]; isAdmin?: boolean }) {
   const [isOpen, setIsOpen] = useState(false);
   const [expandedPhases, setExpandedPhases] = useState<Set<string | number>>(new Set());
 
@@ -130,34 +130,52 @@ export function PhaseBreakdownSection({ phaseTimeline }: { phaseTimeline: PhaseT
               <div key={p.phaseNumber} className="rounded-lg overflow-hidden transition-all"
                 style={{ background: cfg.bg, border: `1px solid ${cfg.color}20` }}
                 data-testid={`phase-row-${p.phaseNumber}`}>
-                <button
-                  onClick={() => togglePhase(p.phaseNumber)}
-                  className="w-full flex items-center gap-3 px-3 py-2 text-left hover:opacity-80 transition-opacity"
-                  data-testid={`button-phase-toggle-${p.phaseNumber}`}
-                >
-                  <div className="w-6 h-6 rounded flex items-center justify-center text-[12px] font-mono font-bold shrink-0"
-                    style={{ background: cfg.color, color: p.state === "skipped" || p.state === "pending" ? "rgba(255,255,255,0.4)" : "#0a0e14" }}>
-                    {p.phaseNumber}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <span className="text-xs font-mono font-semibold" style={{ color: cfg.color }}>
-                      {info?.name || `Step ${p.phaseNumber}`}
+                {isAdmin ? (
+                  <button
+                    onClick={() => togglePhase(p.phaseNumber)}
+                    className="w-full flex items-center gap-3 px-3 py-2 text-left hover:opacity-80 transition-opacity"
+                    data-testid={`button-phase-toggle-${p.phaseNumber}`}
+                  >
+                    <div className="w-6 h-6 rounded flex items-center justify-center text-[12px] font-mono font-bold shrink-0"
+                      style={{ background: cfg.color, color: p.state === "skipped" || p.state === "pending" ? "rgba(255,255,255,0.4)" : "#0a0e14" }}>
+                      {p.phaseNumber}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <span className="text-xs font-mono font-semibold" style={{ color: cfg.color }}>
+                        {info?.name || `Step ${p.phaseNumber}`}
+                      </span>
+                    </div>
+                    <span className="text-[12px] font-mono font-bold px-2 py-0.5 rounded shrink-0"
+                      style={{ color: cfg.color, background: `${cfg.color}15` }}>
+                      {cfg.label}
+                    </span>
+                    {p.retries > 0 && (
+                      <span className="text-[12px] font-mono shrink-0" style={{ color: (p.externalConstraintRetries ?? 0) >= p.retries ? "rgba(96,165,250,0.7)" : "rgba(225,29,72,0.7)" }}>
+                        x{p.retries}{(p.externalConstraintRetries ?? 0) > 0 ? "†" : ""}
+                      </span>
+                    )}
+                    {isExpanded
+                      ? <ChevronDown className="w-3.5 h-3.5 shrink-0" style={{ color: cfg.color }} />
+                      : <ChevronRight className="w-3.5 h-3.5 shrink-0" style={{ color: cfg.color }} />}
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-3 px-3 py-2" data-testid={`phase-row-standard-${p.phaseNumber}`}>
+                    <div className="w-6 h-6 rounded flex items-center justify-center text-[12px] font-mono font-bold shrink-0"
+                      style={{ background: cfg.color, color: p.state === "skipped" || p.state === "pending" ? "rgba(255,255,255,0.4)" : "#0a0e14" }}>
+                      {p.phaseNumber}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <span className="text-xs font-mono font-semibold" style={{ color: cfg.color }}>
+                        {info?.name || `Step ${p.phaseNumber}`}
+                      </span>
+                    </div>
+                    <span className="text-[12px] font-mono font-bold px-2 py-0.5 rounded shrink-0"
+                      style={{ color: cfg.color, background: `${cfg.color}15` }}>
+                      {cfg.label}
                     </span>
                   </div>
-                  <span className="text-[12px] font-mono font-bold px-2 py-0.5 rounded shrink-0"
-                    style={{ color: cfg.color, background: `${cfg.color}15` }}>
-                    {cfg.label}
-                  </span>
-                  {p.retries > 0 && (
-                    <span className="text-[12px] font-mono shrink-0" style={{ color: (p.externalConstraintRetries ?? 0) >= p.retries ? "rgba(96,165,250,0.7)" : "rgba(225,29,72,0.7)" }}>
-                      x{p.retries}{(p.externalConstraintRetries ?? 0) > 0 ? "†" : ""}
-                    </span>
-                  )}
-                  {isExpanded
-                    ? <ChevronDown className="w-3.5 h-3.5 shrink-0" style={{ color: cfg.color }} />
-                    : <ChevronRight className="w-3.5 h-3.5 shrink-0" style={{ color: cfg.color }} />}
-                </button>
-                {isExpanded && info && (
+                )}
+                {isAdmin && isExpanded && info && (
                   <div className="px-3 pb-2 pl-12">
                     <p className="text-[12px] font-mono" style={{ color: "rgba(255,255,255,0.50)" }}>
                       {info.desc}

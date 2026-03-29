@@ -125,11 +125,28 @@ export function sanitizeSessionForPublic<T extends Record<string, any>>(session:
     "phaseRoute",
     "internalExecutionDepth",
     "adaptiveIntelligence",
+    "rawProtocolOutput",
+    "decisionStateAudit",
+    "objectiveScores",
+    "tokenSummary",
+    "structureBlocks",
+    "comparisonGroupId",
   ];
   for (const field of fieldsToStrip) {
     if (field in sanitized) {
       delete sanitized[field];
     }
+  }
+
+  if ("executionTrace" in sanitized && Array.isArray(sanitized.executionTrace)) {
+    sanitized.executionTrace = (sanitized.executionTrace as any[]).map((signal: any) => ({
+      phase: signal.phase,
+      phaseName: PHASE_PUBLIC_NAMES[signal.phaseId] || `Step ${signal.phase}`,
+      pipeline: signal.pipeline,
+      status: signal.status,
+      started: signal.started,
+      finished: signal.finished,
+    }));
   }
 
   return sanitized as T;
