@@ -11,18 +11,27 @@ function useSteps() {
     {
       title: "RESONANCE: AI Content Intelligence",
       body: "RESONANCE is a deep analysis engine. It examines text, documents, and creative works across multiple analytical dimensions, surfacing meaning, patterns, and connections that surface-level AI tools consistently miss.",
+      target: null,
     },
     {
-      title: "The Analysis Engine",
+      title: "The Resonance Wheel",
       body: "The circular visualization represents the engine's layered analysis structure. The center core drives the process. Inner rings handle deep analytical passes. Outer rings manage output quality and verification. Watch it in real time as your content is analyzed.",
+      target: "#resonance-wheel, [data-testid='panel-circular-engine']",
     },
     {
-      title: "Start an Analysis",
-      body: `Navigate to 'Analyze' in the sidebar. Paste or upload your content, choose a Focus Area for targeted depth (or leave it on Auto), then press Analyze. Results arrive in ${tierTimes.express.min}–${tierTimes.full.max} minutes depending on the depth selected.`,
+      title: "Command Input",
+      body: `Navigate to 'Analyze' in the sidebar. Paste or upload your content in the Command Input area, choose a Focus Area for targeted depth (or leave it on Auto), then press Analyze. Tip: Use Ctrl+K (or ⌘K) to jump straight to the input from anywhere. Results arrive in ${tierTimes.express.min}–${tierTimes.full.max} minutes depending on the depth selected.`,
+      target: "[data-testid='input-subject']",
+    },
+    {
+      title: "Output & Results Area",
+      body: "Once analysis completes, results appear below the input. You'll see the synthesized deep analysis alongside a standard AI baseline for comparison. Toggle between Express and full Analysis modes with Ctrl+E (or ⌘E) to control depth and speed.",
+      target: "#output-area, [data-testid='result-tabs']",
     },
     {
       title: "Depth at Your Pace",
       body: "The default view gives you everything you need to run an analysis. Expand 'Advanced Options' to access provider selection, content type tuning, model comparison, and notification settings. Full control when you want it.",
+      target: null,
     },
   ];
 }
@@ -56,6 +65,23 @@ export function OnboardingOverlay({ onDismiss }: { onDismiss: () => void }) {
   const current = steps[step];
   const isLast = step === steps.length - 1;
   const isFirst = step === 0;
+
+  useEffect(() => {
+    if (current.target) {
+      const el = document.querySelector(current.target);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        (el as HTMLElement).style.outline = "2px solid rgba(0,229,255,0.5)";
+        (el as HTMLElement).style.outlineOffset = "4px";
+        (el as HTMLElement).style.borderRadius = "8px";
+        (el as HTMLElement).style.transition = "outline 0.3s ease";
+        return () => {
+          (el as HTMLElement).style.outline = "";
+          (el as HTMLElement).style.outlineOffset = "";
+        };
+      }
+    }
+  }, [step, current.target]);
 
   return (
     <div

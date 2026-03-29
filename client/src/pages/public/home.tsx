@@ -43,9 +43,19 @@ import { OnboardingOverlay, useOnboarding } from "@/components/home/onboarding-o
 import { WheelLegend } from "@/components/home/wheel-legend";
 import { PhaseDetailPanel } from "@/components/resonance/PhaseDetailPanel";
 import { useAuth } from "@/lib/auth";
+import { PublicMobileBottomNav } from "@/components/home/public-mobile-nav";
+import { SystemStatusBar } from "@/components/home/status-bar";
+import { KeyboardShortcutsSheet } from "@/components/home/keyboard-shortcuts-sheet";
+import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 
 export default function PublicHome() {
-  const [activeSection, setActiveSection] = useState<Section>("runtime");
+  const [activeSection, setActiveSection] = useState<Section>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("mode") === "analyze") return "execution";
+    } catch {}
+    return "runtime";
+  });
   const [input, setInput]         = useState("");
   const [runState, setRunState]   = useState<RunState>("idle");
   const [sessionId, setSessionId] = useState<number | null>(null);
@@ -98,7 +108,34 @@ export default function PublicHome() {
   const [apiAccessDialogOpen, setApiAccessDialogOpen] = useState(false);
   const [showInviteGateModal, setShowInviteGateModal] = useState(false);
   const [phaseDetailOpen, setPhaseDetailOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const onboarding = useOnboarding();
+
+  const focusCommandInput = useCallback(() => {
+    if (!accessToken) {
+      setShowInviteGateModal(true);
+      return;
+    }
+    setActiveSection("execution");
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        const el = document.querySelector<HTMLTextAreaElement>('[data-testid="input-subject"]');
+        if (el) {
+          el.focus();
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      }, 100);
+    });
+  }, [accessToken]);
+
+  const toggleExecutionMode = useCallback(() => {
+    setExecutionMode(prev => prev === "express" ? "analyze" : "express");
+  }, []);
+
+  useKeyboardShortcuts({
+    onFocusCommandInput: focusCommandInput,
+    onToggleExecutionMode: toggleExecutionMode,
+  });
   const [termsAccepted, setTermsAccepted] = useState<boolean>(() => {
     try { return localStorage.getItem("resonance_terms_accepted") === "true"; } catch { return false; }
   });
@@ -839,9 +876,10 @@ export default function PublicHome() {
           } else {
             setActiveSection(s);
           }
-        }} onCogClick={handleCogClick} onApiAccessClick={() => setApiAccessDialogOpen(true)} isAuthenticated={!!accessToken} onLogout={handleLogout} onReopenGuide={onboarding.reopen} />
+        }} onCogClick={handleCogClick} onApiAccessClick={() => setApiAccessDialogOpen(true)} isAuthenticated={!!accessToken} onLogout={handleLogout} onReopenGuide={onboarding.reopen} onOpenShortcuts={() => setShortcutsOpen(true)} accessToken={accessToken} maxUses={maxUses} />
 
         <SidebarInset className="flex flex-col flex-1 min-h-0 overflow-hidden relative z-10">
+          <SystemStatusBar />
           <header className="grid grid-cols-[1fr_auto_1fr] items-center px-4 py-2.5 shrink-0 backdrop-blur-sm"
             style={{ background: "rgba(8,11,16,0.92)", borderBottom: "1px solid rgba(0,229,255,0.08)" }}>
             <div className="flex items-center gap-3 min-w-0">
@@ -880,7 +918,7 @@ export default function PublicHome() {
 
           {/* Content + right panel */}
           <div className="flex flex-1 min-h-0 overflow-hidden">
-            <main className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 space-y-3 sm:space-y-5">
+            <main className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 pb-20 md:pb-5 space-y-3 sm:space-y-5">
 
               {/* EXECUTION */}
               {activeSection === "execution" && (
@@ -1046,7 +1084,7 @@ export default function PublicHome() {
                     <>
                       {/* ── Engine Chamber — visible only during/after execution ── */}
                       {(runState === "running" || isFinished) && (
-                        <div ref={inlineEngineRef} className="flex flex-col items-center animate-fade-up" data-testid="panel-circular-engine"
+                        <div ref={inlineEngineRef} className="flex flex-col items-center animate-fade-up" data-testid="panel-circular-engine" id="resonance-wheel"
                           style={{ background: "radial-gradient(ellipse at 50% 60%, rgba(0,229,255,0.04) 0%, transparent 65%)", marginBottom: 0 }}>
                           <div className="flex justify-end w-full px-2 mb-1">
                             <WheelLegend />
@@ -1167,7 +1205,7 @@ export default function PublicHome() {
                           <div
                             className="flex items-stretch overflow-x-auto scrollbar-hide rounded-xl"
                             style={{ background: "rgba(0,0,0,0.35)", border: `1px solid ${isDone ? "rgba(0,229,255,0.20)" : "rgba(0,229,255,0.10)"}` }}
-                            data-testid="result-tabs"
+                            data-testid="result-tabs" id="output-area"
                           >
                             {tabs.map((tab, idx) => {
                               const isActiveTab = resultTab === tab.key;
@@ -1349,6 +1387,13 @@ export default function PublicHome() {
             </main>
           </div>
         </SidebarInset>
+        <PublicMobileBottomNav activeSection={activeSection} onSelect={(s) => {
+          if (s === "execution" && !accessToken) {
+            setShowInviteGateModal(true);
+          } else {
+            setActiveSection(s);
+          }
+        }} />
       </div>
 
 
@@ -1400,6 +1445,8 @@ export default function PublicHome() {
       </Dialog>
 
       <ApiAccessRequestDialog open={apiAccessDialogOpen} onOpenChange={setApiAccessDialogOpen} />
+
+      <KeyboardShortcutsSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
       <PhaseDetailPanel
         open={phaseDetailOpen}

@@ -7381,13 +7381,26 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const userSession = await storage.getUserSessionByToken(token);
       const clientIp = getClientIp(req);
 
+      const accountUser = await getAuthenticatedAccount(req);
+      const isAccountAuth = !!accountUser;
+
       const hasInviteCode = !!userSession?.inviteCodeId;
 
-      const identityConditions: ReturnType<typeof eq>[] = [];
+      let isMultiUseInvite = false;
       if (hasInviteCode) {
+        const inviteCode = await storage.getInviteCodeById(userSession!.inviteCodeId!);
+        isMultiUseInvite = !!inviteCode && inviteCode.maxUses > 1;
+      }
+
+      if (!isAccountAuth && !isMultiUseInvite) {
+        return res.json({ sessions: [] });
+      }
+
+      const identityConditions: ReturnType<typeof eq>[] = [];
+      if (isAccountAuth && accountUser) {
+        identityConditions.push(eq(sessions.accountId, accountUser.id));
+      } else if (hasInviteCode) {
         identityConditions.push(eq(sessions.inviteCodeId, userSession!.inviteCodeId!));
-      } else if (clientIp && clientIp !== "unknown") {
-        identityConditions.push(eq(sessions.clientIp, clientIp));
       }
       if (identityConditions.length === 0) {
         return res.json({ sessions: [] });
@@ -7399,9 +7412,10 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         createdAt: sessions.createdAt,
         clientIp: sessions.clientIp,
         inviteCodeId: sessions.inviteCodeId,
+        accountId: sessions.accountId,
       }).from(sessions).where(
         and(
-          eq(sessions.status, "completed"),
+          or(eq(sessions.status, "completed"), eq(sessions.status, "in_progress"), eq(sessions.status, "hardlocked")),
           or(...identityConditions),
         )
       ).orderBy(desc(sessions.createdAt)).limit(10);
@@ -7416,12 +7430,14 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           const inputLog = logs.find(l => l.action === "session_input");
           const fullPrompt = inputLog?.prompt ?? "";
           const topic = fullPrompt.slice(0, 120) || "Unknown topic";
-          const isOwned = hasInviteCode && s.inviteCodeId === userSession!.inviteCodeId;
+          const isOwned = (isAccountAuth && accountUser && s.accountId === accountUser.id) ||
+            (hasInviteCode && s.inviteCodeId === userSession!.inviteCodeId);
           return {
             id: s.id,
-            topic,
+            topic: isOwned ? topic : `Session #${s.id}`,
             prompt: isOwned ? fullPrompt : "",
             date: s.createdAt.toISOString(),
+            status: s.status,
           };
         })
       );

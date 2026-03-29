@@ -20,6 +20,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { PatentNoticeSidebar } from "@/components/patent-notice";
+import { useKeyboardOpen } from "@/hooks/use-keyboard-open";
 import type { LucideIcon } from "lucide-react";
 
 interface NavItem {
@@ -83,14 +84,69 @@ function handleAdminLogout() {
   });
 }
 
+const DEEP_ROUTE_PATTERNS: { pattern: RegExp; build: (m: RegExpMatchArray) => { label: string; path: string }[] }[] = [
+  {
+    pattern: /^\/sessions\/(\d+)\/bundle$/,
+    build: (m) => [
+      { label: "Sessions", path: "/sessions" },
+      { label: `Run #${m[1]}`, path: `/sessions/${m[1]}` },
+      { label: "Output Bundle", path: m.input! },
+    ],
+  },
+  {
+    pattern: /^\/sessions\/(\d+)$/,
+    build: (m) => [
+      { label: "Sessions", path: "/sessions" },
+      { label: `Run #${m[1]}`, path: m.input! },
+    ],
+  },
+  {
+    pattern: /^\/test-run$/,
+    build: () => [
+      { label: "Sessions", path: "/sessions" },
+      { label: "Test Run", path: "/test-run" },
+    ],
+  },
+  {
+    pattern: /^\/insights(#\w+)?$/,
+    build: () => [{ label: "Analytics", path: "/insights" }],
+  },
+  {
+    pattern: /^\/intelligence(#\w+)?$/,
+    build: () => [{ label: "Intelligence", path: "/intelligence" }],
+  },
+  {
+    pattern: /^\/requests(#\w+)?$/,
+    build: () => [{ label: "People & Access", path: "/requests" }],
+  },
+  {
+    pattern: /^\/billing(#\w+)?$/,
+    build: () => [{ label: "Billing", path: "/billing" }],
+  },
+  {
+    pattern: /^\/settings(#\w+)?$/,
+    build: () => [{ label: "Settings", path: "/settings" }],
+  },
+];
+
 function getBreadcrumb(location: string): { label: string; path: string }[] {
   const crumbs: { label: string; path: string }[] = [{ label: "Admin", path: "/" }];
+
+  for (const route of DEEP_ROUTE_PATTERNS) {
+    const m = location.match(route.pattern);
+    if (m) {
+      crumbs.push(...route.build(m));
+      return crumbs;
+    }
+  }
+
   const item = allNavItemsWithHidden.find(i => i.exact ? location === i.url : location.startsWith(i.url));
   if (item && !item.exact) {
     crumbs.push({ label: item.title, path: item.url });
     const segments = location.replace(item.url, "").split("/").filter(Boolean);
     if (segments.length > 0) {
-      crumbs.push({ label: segments.join("/").toUpperCase(), path: location });
+      const label = segments.map(s => /^\d+$/.test(s) ? `#${s}` : s.replace(/-/g, " ")).join(" / ");
+      crumbs.push({ label, path: location });
     }
   } else if (item && item.exact && location !== "/") {
     crumbs.push({ label: item.title, path: item.url });
@@ -259,27 +315,6 @@ const mobileNavItems = [
 const moreNavItems = allNavItemsWithHidden.filter(
   i => !mobileNavItems.some(m => m.url === i.url)
 );
-
-function useKeyboardOpen() {
-  const [isOpen, setIsOpen] = useState(false);
-  useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv) return;
-    let baselineHeight = vv.height;
-    const threshold = 0.75;
-    const check = () => {
-      if (vv.height > baselineHeight) baselineHeight = vv.height;
-      setIsOpen(vv.height < baselineHeight * threshold);
-    };
-    vv.addEventListener("resize", check);
-    vv.addEventListener("scroll", check);
-    return () => {
-      vv.removeEventListener("resize", check);
-      vv.removeEventListener("scroll", check);
-    };
-  }, []);
-  return isOpen;
-}
 
 function MobileBottomNav() {
   const [location] = useLocation();

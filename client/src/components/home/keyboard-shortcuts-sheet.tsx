@@ -1,0 +1,112 @@
+import { Keyboard, X } from "lucide-react";
+
+const SHORTCUTS = [
+  { keys: ["⌘/Ctrl", "K"], description: "Focus Command Input" },
+  { keys: ["⌘/Ctrl", "E"], description: "Toggle Express / Analyze mode" },
+];
+
+export function KeyboardShortcutsHint({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      data-testid="button-keyboard-shortcuts"
+      aria-label="Keyboard shortcuts"
+      className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-1.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(0,229,255,0.05)]"
+      style={{ color: "rgba(0,229,255,0.55)" }}
+      onMouseEnter={e => (e.currentTarget.style.color = "rgba(0,229,255,0.85)")}
+      onMouseLeave={e => (e.currentTarget.style.color = "rgba(0,229,255,0.55)")}
+    >
+      <Keyboard className="w-3 h-3" />
+      <span>Shortcuts</span>
+      <span
+        className="ml-auto text-[10px] font-mono px-1.5 py-0.5 rounded"
+        style={{
+          background: "rgba(0,229,255,0.08)",
+          border: "1px solid rgba(0,229,255,0.15)",
+          color: "rgba(0,229,255,0.55)",
+        }}
+      >
+        ?
+      </span>
+    </button>
+  );
+}
+
+export function KeyboardShortcutsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-[80] flex items-center justify-center p-4" onClick={onClose}>
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+      <div
+        className="relative w-full max-w-sm rounded-xl overflow-hidden animate-fade-up"
+        style={{
+          background: "linear-gradient(160deg, #141b24 0%, #0e1520 60%, #0a1018 100%)",
+          border: "1px solid rgba(0,229,255,0.22)",
+          boxShadow: "0 0 60px rgba(0,229,255,0.08)",
+        }}
+        onClick={e => e.stopPropagation()}
+        data-testid="sheet-keyboard-shortcuts"
+      >
+        <div
+          className="px-5 py-4 flex items-center justify-between"
+          style={{ borderBottom: "1px solid rgba(0,229,255,0.10)" }}
+        >
+          <div className="flex items-center gap-2">
+            <Keyboard className="w-4 h-4" style={{ color: "#00e5ff" }} />
+            <span
+              className="text-[12px] font-mono uppercase tracking-[0.18em] font-bold"
+              style={{ color: "rgba(0,229,255,0.80)" }}
+            >
+              Keyboard Shortcuts
+            </span>
+          </div>
+          <button
+            onClick={onClose}
+            className="text-white/40 hover:text-white/65 transition-colors"
+            data-testid="button-close-shortcuts"
+            aria-label="Close"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="px-5 py-4 space-y-3">
+          {SHORTCUTS.map((shortcut, i) => (
+            <div
+              key={i}
+              className="flex items-center justify-between py-2"
+              data-testid={`shortcut-row-${i}`}
+            >
+              <span
+                className="text-[13px] font-mono"
+                style={{ color: "rgba(229,233,240,0.70)" }}
+              >
+                {shortcut.description}
+              </span>
+              <div className="flex items-center gap-1">
+                {shortcut.keys.map((key, j) => (
+                  <span key={j}>
+                    <kbd
+                      className="text-[11px] font-mono px-2 py-1 rounded"
+                      style={{
+                        background: "rgba(0,229,255,0.08)",
+                        border: "1px solid rgba(0,229,255,0.20)",
+                        color: "rgba(0,229,255,0.80)",
+                      }}
+                    >
+                      {key}
+                    </kbd>
+                    {j < shortcut.keys.length - 1 && (
+                      <span className="mx-0.5 text-white/25 text-xs">+</span>
+                    )}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

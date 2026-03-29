@@ -8,6 +8,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { Activity, Play, Star, Terminal, KeyRound, History, LogOut, HelpCircle, BarChart3 } from "lucide-react";
 import { NAV_ITEMS_DATA } from "@shared/constants";
 import { PatentNoticeSidebar } from "@/components/patent-notice";
+import { KeyboardShortcutsHint } from "@/components/home/keyboard-shortcuts-sheet";
+import { RecentSessionsPopover } from "@/components/home/recent-sessions";
 
 const ICON_MAP: Record<string, typeof Activity> = {
   runtime: Activity,
@@ -37,7 +39,7 @@ const EXTERNAL_NAV_ITEMS = NAV_ITEMS_DATA
     path: item.path,
   }));
 
-export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick, isAuthenticated, onLogout, onReopenGuide }: { activeSection: Section; onSelect: (s: Section) => void; onCogClick: () => void; onApiAccessClick: () => void; isAuthenticated: boolean; onLogout: () => void; onReopenGuide?: () => void }) {
+export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccessClick, isAuthenticated, onLogout, onReopenGuide, onOpenShortcuts, accessToken, maxUses }: { activeSection: Section; onSelect: (s: Section) => void; onCogClick: () => void; onApiAccessClick: () => void; isAuthenticated: boolean; onLogout: () => void; onReopenGuide?: () => void; onOpenShortcuts?: () => void; accessToken?: string | null; maxUses?: number | null }) {
   const [, setLocation] = useLocation();
   return (
     <Sidebar style={{ background: "#060910", borderRight: "1px solid rgba(0,229,255,0.08)" }}>
@@ -202,6 +204,10 @@ export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccess
               <span>Quick Guide</span>
             </button>
           )}
+          {onOpenShortcuts && (
+            <KeyboardShortcutsHint onClick={onOpenShortcuts} />
+          )}
+          <RecentSessionsPopover accessToken={accessToken ?? null} maxUses={maxUses ?? null} />
           <button
             data-testid="link-admin-access"
             onClick={() => setLocation("/admin")}

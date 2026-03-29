@@ -11,6 +11,7 @@ import { AuthProvider, useAuth } from "@/lib/auth";
 
 import { AppLayout } from "@/components/layout/app-layout";
 import { AdminGuard } from "@/components/admin-guard";
+import { PublicLayoutWrapper } from "@/components/home/public-layout-wrapper";
 
 const PublicHome = lazy(() => import("@/pages/public/home"));
 const SessionView = lazy(() => import("@/pages/public/session-view"));
@@ -135,16 +136,16 @@ function AppRouter() {
           <Route path="/register" component={RegisterPage} />
           <Route path="/forgot-password" component={ForgotPasswordPage} />
           <Route path="/reset-password" component={ResetPasswordPage} />
-          <Route path="/reviews" component={ReviewsPage} />
-          <Route path="/benchmarks" component={BenchmarksPage} />
-          <Route path="/pricing" component={PricingPage} />
+          <Route path="/reviews">{() => <PublicLayoutWrapper><ReviewsPage /></PublicLayoutWrapper>}</Route>
+          <Route path="/benchmarks">{() => <PublicLayoutWrapper><BenchmarksPage /></PublicLayoutWrapper>}</Route>
+          <Route path="/pricing">{() => <PublicLayoutWrapper><PricingPage /></PublicLayoutWrapper>}</Route>
           <Route path="/terms" component={TermsPage} />
           <Route path="/privacy" component={PrivacyPage} />
           <Route path="/ai-disclosure" component={AIDisclosurePage} />
-          <Route path="/profile" component={ProfilePage} />
-          <Route path="/memory" component={MemoryPage} />
-          <Route path="/session/:id/view" component={SessionView} />
-          <Route path="/verify" component={VerifyPage} />
+          <Route path="/profile">{() => <PublicLayoutWrapper><ProfilePage /></PublicLayoutWrapper>}</Route>
+          <Route path="/memory">{() => <PublicLayoutWrapper><MemoryPage /></PublicLayoutWrapper>}</Route>
+          <Route path="/session/:id/view">{() => <PublicLayoutWrapper><SessionView /></PublicLayoutWrapper>}</Route>
+          <Route path="/verify">{() => <PublicLayoutWrapper><VerifyPage /></PublicLayoutWrapper>}</Route>
           <Route path="/evaluate/:token" component={EvaluatePage} />
           <Route path="/invite/preview/:code" component={InvitePreviewPage} />
           <Route path="/analyze">{() => <Redirect to="/" />}</Route>
