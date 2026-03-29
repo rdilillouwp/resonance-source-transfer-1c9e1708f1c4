@@ -612,15 +612,18 @@ export async function runPsychBoundaryGate(
     originalDominant: decisionState.constraintSelection.dominant,
   });
 
-  const expandedCandidates = [...decisionState.constraintSelection.candidates, ...qualifyingNew];
-  const expandedPhaseOutputs = [...allPhaseOutputs, ...psychPhaseOutputs];
+  const psychPhaseIds = new Set(psychPhaseOutputs.map(p => p.phaseId));
+  const deduplicatedOutputs = [
+    ...allPhaseOutputs.filter(p => !psychPhaseIds.has(p.phaseId)),
+    ...psychPhaseOutputs,
+  ];
 
   const expandedState: DecisionState = {
     ...decisionState,
     activeConstraints: [...decisionState.activeConstraints, ...qualifyingNew.map(c => c.constraint)],
   };
 
-  const result = await runConstraintSelectionEngine(sessionId, expandedState, expandedPhaseOutputs, userInput);
+  const result = await runConstraintSelectionEngine(sessionId, expandedState, deduplicatedOutputs, userInput);
 
   result.constraintSelection.reselectionTriggered = true;
   result.constraintSelection.reselectionReason = `Psych phases surfaced ${qualifyingNew.length} new constraint(s) at or above current dominant's category rank`;
