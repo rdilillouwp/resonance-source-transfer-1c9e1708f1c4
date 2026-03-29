@@ -74,6 +74,18 @@ The application features distinct Public User Interface and Admin Control Panel 
 - **Live Structure Stream**: Second output channel for invariant structural insights during multi-phase processing.
 - **Dual-Mode Execution (EXPRESS/ANALYZE)**: Users select between full calibrated routes (ANALYZE) and a 2-phase pipeline (EXPRESS).
 
+## System Boundary & Domain Positioning
+- **System Role**: Post-model decision enforcement layer — pipeline: INPUT → MODEL → RESONANCE → OUTPUT
+- **System Boundary**: Defined in `server/lib/system-boundary.ts`. The system never replaces the model, never bypasses the model, always post-processes model output, always enforces structure after model generation.
+- **Domain Wedge**: Enterprise AI Decision Enforcement — defined in `server/lib/domain-wedge.ts`. Includes constraint templates (audit trail, integrity score, compliance, risk threshold, proof chain, multi-phase minimum) and domain validation rules.
+- **REST API Spec**: OpenAPI-style specification in `server/api-spec.ts` covering all v1 endpoints.
+- **Health Endpoint**: GET `/v1/health` — returns system status, boundary info, and domain wedge summary.
+- **System Manifest**: GET `/v1/system-manifest` — returns full system boundary and domain manifests.
+
+## Integration SDKs
+- **Node.js SDK**: `sdk/node/index.ts` — TypeScript client (`ResonanceClient`) wrapping all REST API endpoints with typed methods: `submitDecision`, `getResult`, `pollForResult`, `verifyProof`, `getUsage`, `checkHealth`, `queryAuditLogs`, `getSessionAudit`, `getSystemManifest`.
+- **Python SDK**: `sdk/python/resonance_sdk.py` — Python client (`ResonanceClient`) with type hints, supporting `requests` or `httpx` as HTTP backends. Methods: `submit_decision`, `get_result`, `poll_for_result`, `verify_proof`, `get_usage`, `check_health`, `query_audit_logs`, `get_session_audit`, `get_system_manifest`.
+
 ## External Dependencies
 - **Database**: PostgreSQL
 - **AI Providers**: OpenAI GPT, Anthropic Claude, Google Gemini

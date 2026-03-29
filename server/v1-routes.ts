@@ -62,6 +62,10 @@ async function chargeOverageViaPaypal(orgId: number, orgName: string, chargeAmou
 }
 
 import { isAtomicBypassCandidate, safeEvalArithmetic } from "./lib/arithmetic-bypass";
+import { SYSTEM_POSITIONING, getSystemManifest, enforceSystemBoundary } from "./lib/system-boundary";
+import { DOMAIN, validateDomainConstraints, getDomainManifest, getDefaultConstraints, type EnforcementPolicy } from "./lib/domain-wedge";
+
+const SERVER_START_TIME = Date.now();
 
 export function generateApiKey(): { plaintext: string; hash: string; prefix: string } {
   const raw = randomBytes(32).toString("hex");
@@ -205,16 +209,35 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
         return res.status(400).json({ error: "Idempotency-Key header is required." });
       }
 
-      const { input, tier: tierSlug } = req.body;
+      const { input, tier: tierSlug, domain, constraints, modelOutput } = req.body;
       if (!input || typeof input !== "string" || !input.trim()) {
         return res.status(400).json({ error: "input is required." });
       }
 
-      if (isAtomicBypassCandidate(input.trim())) {
-        const evalResult = safeEvalArithmetic(input.trim());
-        if (evalResult.success) {
-          return res.json({ bypass: true, result: evalResult.result, label: "Quick Response" });
-        }
+      const hasExplicitModelOutput = !!modelOutput && typeof modelOutput === "string" && modelOutput.trim().length > 0;
+
+      const boundaryCheck = enforceSystemBoundary(input.trim(), hasExplicitModelOutput);
+      if (!boundaryCheck.valid) {
+        return res.status(400).json({
+          error: "System boundary violation.",
+          violations: boundaryCheck.violations,
+          enforcementMode: boundaryCheck.enforcementMode,
+        });
+      }
+
+      const enforcementPolicy = (constraints?.enforcementPolicy as EnforcementPolicy) || "standard";
+      const domainValidation = validateDomainConstraints({
+        input: input.trim(),
+        tier: tierSlug || "standard",
+        constraints: constraints || getDefaultConstraints(enforcementPolicy),
+        enforcementPolicy,
+        domain: domain || DOMAIN.id,
+      });
+      if (!domainValidation.valid) {
+        return res.status(400).json({
+          error: "Domain constraint validation failed.",
+          violations: domainValidation.errors.map((e: { message: string }) => e.message),
+        });
       }
 
       const resolvedTierSlug = tierSlug || "standard";
@@ -391,7 +414,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
           });
         }
 
-        dispatchParseRun(parseRun.id, input.trim(), tier).catch(err => {
+        dispatchParseRun(parseRun.id, input.trim(), tier, hasExplicitModelOutput ? modelOutput.trim() : undefined).catch(err => {
           console.error(`[V1] Parse run ${parseRun.id} dispatch error:`, err);
         });
 
@@ -687,6 +710,46 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
     }
   });
 
+  app.get("/v1/health", async (_req: Request, res: Response) => {
+    try {
+      const manifest = getSystemManifest();
+      const domainManifest = getDomainManifest();
+      return res.json({
+        status: "healthy",
+        version: SYSTEM_POSITIONING.version,
+        system: {
+          role: SYSTEM_POSITIONING.role,
+          pipeline: SYSTEM_POSITIONING.pipeline,
+          domain: DOMAIN.id,
+        },
+        uptime: (Date.now() - SERVER_START_TIME) / 1000,
+        timestamp: new Date().toISOString(),
+        boundary: manifest.enforcementPolicy,
+        domainWedge: {
+          id: domainManifest.domain.id,
+          name: domainManifest.domain.name,
+          constraintTemplateCount: domainManifest.constraintTemplates.length,
+          validationRuleCount: domainManifest.validationRules.length,
+        },
+      });
+    } catch (err: any) {
+      console.error("[V1] GET /v1/health error:", err);
+      return res.status(500).json({ status: "unhealthy", error: "Internal server error." });
+    }
+  });
+
+  app.get("/v1/system-manifest", async (_req: Request, res: Response) => {
+    try {
+      return res.json({
+        system: getSystemManifest(),
+        domain: getDomainManifest(),
+      });
+    } catch (err: any) {
+      console.error("[V1] GET /v1/system-manifest error:", err);
+      return res.status(500).json({ error: "Internal server error." });
+    }
+  });
+
   app.post("/v1/verify", async (req: Request, res: Response) => {
     try {
       const ip = getClientIp(req);
@@ -939,7 +1002,7 @@ function verifyProofChain(
 }
 
 
-async function dispatchParseRun(parseRunId: number, input: string, tier: any): Promise<void> {
+async function dispatchParseRun(parseRunId: number, input: string, tier: any, modelOutput?: string): Promise<void> {
   try {
     await storage.updateParseRun(parseRunId, { status: "running" });
 
@@ -984,6 +1047,19 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any): P
       inviteCodeId: null,
     });
 
+    if (modelOutput) {
+      await storage.createAuditLog({
+        sessionId: session.id,
+        action: "model_output_received",
+        details: {
+          source: "external",
+          modelOutputLength: modelOutput.length,
+          enforcementMode: "post-model",
+          pipeline: "INPUT → MODEL → RESONANCE → OUTPUT",
+        },
+      });
+    }
+
     const sessionRoute = (session.phaseRoute as string[] | null) ?? phaseIds;
 
     await storage.updateParseRun(parseRunId, { sessionId: session.id });
@@ -997,6 +1073,10 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any): P
 
     const { advanceSession } = await import("./lib/runtime/phase-controller");
 
+    const enforcementInput = modelOutput
+      ? `[POST-MODEL ENFORCEMENT]\nOriginal Input: ${input}\n\nModel Output to Enforce:\n${modelOutput}`
+      : input;
+
     for (let i = 0; i < sessionRoute.length; i++) {
       const currentSession = await storage.getSession(session.id);
       if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed") {
@@ -1004,7 +1084,7 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any): P
       }
 
       const startTs = Date.now();
-      const result = await advanceSession(session.id, protocolDef, input, "openai", undefined, "interpretive");
+      const result = await advanceSession(session.id, protocolDef, enforcementInput, "openai", undefined, "interpretive");
 
       await storage.createParsePhaseEvent({
         parseRunId,
